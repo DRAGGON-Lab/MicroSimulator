@@ -1,0 +1,94 @@
+{
+  "009": {
+    "reference_end_um2": 1714.1600000000003,
+    "reference_rmse_um2": 142.07885418803912,
+    "observed_hours_to_500": 22.499755859375,
+    "predicted_hours_to_500": 25.999717881944445,
+    "halved_step": {
+      "end_area_um2": 1722.0400000000004,
+      "rmse_um2": 139.0301170755359
+    },
+    "halved_spacing": {
+      "end_area_um2": 1752.9200000000003,
+      "rmse_um2": 137.31279067539074
+    },
+    "contrast_0.20": {
+      "end_area_um2": 1644.0637143883446,
+      "hours_to_500": 22.499755859375
+    },
+    "contrast_0.30": {
+      "end_area_um2": 1631.053043922049,
+      "hours_to_500": 22.499755859375
+    }
+  },
+  "013": {
+    "reference_end_um2": 1654.4400000000003,
+    "reference_rmse_um2": 90.03424323254134,
+    "observed_hours_to_500": 26.9996923828125,
+    "predicted_hours_to_500": 26.499698079427084
+  },
+  "025": {
+    "reference_end_um2": 1172.0800000000002,
+    "reference_rmse_um2": 186.2410773800574,
+    "observed_hours_to_500": 20.499671902126735,
+    "predicted_hours_to_500": 24.499607883029515
+  },
+  "032": {
+    "reference_end_um2": 2784.0000000000005,
+    "reference_rmse_um2": 466.2424108312729,
+    "observed_hours_to_500": 15.999565972222221,
+    "predicted_hours_to_500": 18.99948459201389
+  },
+  "059": {
+    "reference_end_um2": 820.8000000000002,
+    "reference_rmse_um2": 182.06640282239945,
+    "observed_hours_to_500": 17.499166870117186,
+    "predicted_hours_to_500": 21.998952636718748
+  },
+  "060": {
+    "reference_end_um2": 715.9200000000002,
+    "reference_rmse_um2": 142.22087208461605,
+    "observed_hours_to_500": 15.999241536458333,
+    "predicted_hours_to_500": 18.99909932454427
+  },
+  "061": {
+    "reference_end_um2": 1828.3600000000004,
+    "reference_rmse_um2": 139.5238939631685,
+    "observed_hours_to_500": 18.499107971191407,
+    "predicted_hours_to_500": 21.998939208984375
+  },
+  "165": {
+    "reference_end_um2": 241.44000000000005,
+    "reference_rmse_um2": 202.56456912397377,
+    "observed_hours_to_500": 42.500317043728295,
+    "predicted_hours_to_500": null,
+    "halved_step": {
+      "end_area_um2": 240.28000000000006,
+      "rmse_um2": 202.1672223194262
+    },
+    "halved_spacing": {
+      "end_area_um2": 241.56000000000006,
+      "rmse_um2": 202.0425140195463
+    },
+    "contrast_0.20": {
+      "end_area_um2": 596.1639961017098,
+      "hours_to_500": 42.500317043728295
+    },
+    "contrast_0.30": {
+      "end_area_um2": 593.0506114813116,
+      "hours_to_500": 43.50032450358072
+    }
+  },
+  "184": {
+    "reference_end_um2": 329.6000000000001,
+    "reference_rmse_um2": 291.6077795360033,
+    "observed_hours_to_500": 27.999677191840277,
+    "predicted_hours_to_500": null
+  },
+  "214": {
+    "reference_end_um2": 329.1600000000001,
+    "reference_rmse_um2": 298.5747700034902,
+    "observed_hours_to_500": 27.99903157552083,
+    "predicted_hours_to_500": null
+  }
+}

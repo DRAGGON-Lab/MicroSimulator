@@ -58,6 +58,7 @@ Follow [getting started](docs/tutorials/getting-started.md) to checkpoint and re
 | Flow around pillars, attached founders, and released daughters | [Pillar channel](examples/tutorials/pillar_channel.py) |
 | A quorum-sensing clock in a flowing device | [Danino clock](examples/tutorials/danino_clock.py) |
 | A single biopixel trap with documented dimensions and CAD provenance | [Biopixel tutorial](docs/tutorials/microfluidics.md#a-source-backed-prindle-biopixel-example) |
+| Published division, nutrient-gradient, and colony-growth measurements | [Experimental reproduction studies](experiments/reproduction/README.md) |
 | Nutrient penetration, biomass gain, and conservation | [Controlled nutrient study](docs/tutorials/nutrient-validation.md) |
 
 The [tutorial suite](docs/tutorials/README.md) also covers growth, gene circuits, signaling, plasmids, contacts, and analysis. Device examples state their geometry, units, and modeling assumptions alongside the runnable code.
