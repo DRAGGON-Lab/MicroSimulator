@@ -8,6 +8,7 @@ struct NutrientReservation {
   FootprintMatrix cells, sites;
   std::vector<float> capacity, activity, reserved, allowed_gain;
   std::size_t offset{};
+  std::string transport_solver;
   SignalSolveReport report;
 };
 

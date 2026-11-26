@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include <span>
+#include <string>
 #include <vector>
 
 #include "microsimulator/signals.hpp"
@@ -20,6 +20,7 @@ struct NutrientGrowth {
 };
 
 struct NutrientReport {
+  std::string transport_solver;
   SignalSolveReport correction_solve;
   std::vector<float> transport_nutrient_levels;
   double reserved_amount{}, consumed_amount{}, refunded_amount{};

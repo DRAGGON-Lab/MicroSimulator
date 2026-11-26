@@ -298,8 +298,9 @@ class MetalBackend final : public ComputeBackend {
     return result;
   }
 
-  std::vector<float> solve_nutrient_line(const std::vector<float>& diagonal, std::vector<float> rhs,
-                                         float diffusion) override {
+  std::vector<float> solve_nutrient_diffusion(std::vector<float> diagonal, std::vector<float> rhs,
+                                              float diffusion, std::vector<float> edges,
+                                              unsigned bandwidth) override {
     @autoreleasepool {
       const auto bytes = rhs.size() * sizeof(float);
       const auto count = static_cast<unsigned>(rhs.size());
@@ -308,11 +309,15 @@ class MetalBackend final : public ComputeBackend {
       if (!cmd || !enc) throw std::runtime_error("failed to create Metal nutrient line command");
       [enc setComputePipelineState:line_pipeline_];
       for (unsigned i = 0; i < 3; ++i) {
-        if (footprint_buffers_[i].length < bytes)
+        const auto required = i == 2 && bandwidth ? edges.size() * sizeof(float) : bytes;
+        if (footprint_buffers_[i].length < required)
           footprint_buffers_[i] =
-              allocate_shared_buffer(device_, std::bit_ceil(bytes), "nutrient line");
+              allocate_shared_buffer(device_, std::bit_ceil(required), "nutrient diffusion");
         [enc setBuffer:footprint_buffers_[i] offset:0 atIndex:i];
       }
+      if (bandwidth)
+        std::memcpy(footprint_buffers_[2].contents, edges.data(), edges.size() * sizeof(float));
+      [enc setBytes:&bandwidth length:sizeof(bandwidth) atIndex:5];
       std::memcpy(footprint_buffers_[0].contents, diagonal.data(), bytes);
       std::memcpy(footprint_buffers_[1].contents, rhs.data(), bytes);
       [enc setBytes:&count length:sizeof(count) atIndex:3];

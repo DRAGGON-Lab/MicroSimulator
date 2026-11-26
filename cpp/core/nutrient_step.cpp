@@ -18,42 +18,102 @@ void NutrientGrowth::validate() const {
 namespace detail {
 namespace {
 
-SignalSolveReport advance_field(SignalGrid& field, ComputeBackend& backend, float dt) {
+SignalSolveReport advance_field(SignalGrid& field, ComputeBackend& backend, float dt,
+                                std::string& method) {
   const auto& spec = field.spec();
-  if (spec.shape.y != 1 || spec.shape.z != 1 || spec.signal_count != 1 || spec.has_obstacles() ||
-      spec.velocity_field || norm(spec.advection[0]) != 0 ||
-      spec.x_lower.kind == GridBoundaryKind::periodic ||
-      spec.x_upper.kind == GridBoundaryKind::periodic ||
-      spec.y_lower.kind != GridBoundaryKind::no_flux ||
-      spec.y_upper.kind != GridBoundaryKind::no_flux ||
-      spec.z_lower.kind != GridBoundaryKind::no_flux ||
-      spec.z_upper.kind != GridBoundaryKind::no_flux)
+  const std::array<std::size_t, 3> shape{spec.shape.x, spec.shape.y, spec.shape.z};
+  const std::array<std::size_t, 3> stride{shape[1] * shape[2], shape[2], 1};
+  const std::array<float, 3> spacing{spec.spacing.x, spec.spacing.y, spec.spacing.z};
+  const std::array<GridFace, 3> lower{GridFace::x_lower, GridFace::y_lower, GridFace::z_lower};
+  const std::array<GridFace, 3> upper{GridFace::x_upper, GridFace::y_upper, GridFace::z_upper};
+  const auto n = spec.site_count();
+  std::size_t width = 1, dimensions = 0, line_axis = 0;
+  bool periodic = false;
+  for (unsigned axis = 0; axis < 3; ++axis) {
+    if (shape[axis] > 1) {
+      ++dimensions;
+      line_axis = axis;
+      width = std::max(width, stride[axis]);
+    }
+    periodic |= spec.boundary(lower[axis]).kind == GridBoundaryKind::periodic ||
+                spec.boundary(upper[axis]).kind == GridBoundaryKind::periodic;
+  }
+  const bool line = dimensions <= 1 && !spec.has_obstacles();
+  // Banded fill costs O(n*w*w). Retain the native iterative transport solver
+  // for large cross sections, periodic faces, flow and multi-channel grids.
+  if (spec.signal_count != 1 || periodic || spec.velocity_field || norm(spec.advection[0]) != 0 ||
+      (!line && (width > 64 || n > 4096 || n * width * width > 4000000))) {
+    method = "jacobi";
     return backend.advance_signal_grid(field, dt);
-  const auto n = spec.shape.x;
-  const float strength = dt * spec.diffusion[0] / spec.spacing.x / spec.spacing.x;
+  }
+  method = line ? "tridiagonal" : "banded";
+  std::array<float, 3> strength{};
+  for (unsigned axis = 0; axis < 3; ++axis)
+    strength[axis] = dt * spec.diffusion[0] / spacing[axis] / spacing[axis];
   std::vector<float> diagonal(n, 1.0F), rhs(field.levels().begin(), field.levels().end());
-  if (spec.reaction)
-    for (std::size_t i = 0; i < n; ++i) {
+  std::vector<float> edges(line ? 0 : n * width);
+  for (std::size_t i = 0; i < n; ++i) {
+    if (spec.solid_site(i)) continue;
+    if (spec.reaction) {
       diagonal[i] += dt * spec.reaction->loss_rates[i];
       rhs[i] += dt * spec.reaction->source_rates[i];
     }
-  const auto fix_boundary = [&](const GridBoundary& face, std::size_t i) {
-    if (face.kind == GridBoundaryKind::fixed) {
-      diagonal[i] += strength;
-      rhs[i] += strength * face.values_at(0, 0)[0];
+    const std::array<std::uint32_t, 3> coord{static_cast<std::uint32_t>(i / stride[0]),
+                                             static_cast<std::uint32_t>((i / stride[1]) % shape[1]),
+                                             static_cast<std::uint32_t>(i % shape[2])};
+    for (unsigned axis = 0; axis < 3; ++axis) {
+      const auto boundary = [&](GridFace face) {
+        const auto& bc = spec.boundary(face);
+        if (bc.kind == GridBoundaryKind::fixed) {
+          diagonal[i] += strength[axis];
+          rhs[i] +=
+              strength[axis] * bc.values_at(coord[axis == 0 ? 1 : 0], coord[axis == 2 ? 1 : 2])[0];
+        }
+      };
+      if (coord[axis] == 0) boundary(lower[axis]);
+      if (coord[axis] + 1 == shape[axis])
+        boundary(upper[axis]);
+      else if (!line && !spec.solid_site(i + stride[axis]))
+        edges[i * width + stride[axis] - 1] = strength[axis];
     }
-  };
-  fix_boundary(spec.x_lower, 0);
-  fix_boundary(spec.x_upper, n - 1);
-  auto answer = backend.solve_nutrient_line(diagonal, rhs, strength);
-  double squares = 0;
-  for (std::size_t i = 0; i < n; ++i) {
-    const double center = answer[i];
-    double residual = rhs[i] - diagonal[i] * center;
-    if (i > 0) residual += strength * (answer[i - 1] - center);
-    if (i + 1 < n) residual += strength * (answer[i + 1] - center);
-    squares += residual * residual;
   }
+  auto answer = backend.solve_nutrient_diffusion(diagonal, rhs, strength[line_axis], edges,
+                                                 line ? 0U : static_cast<unsigned>(width));
+  std::vector<double> residual(n);
+  for (std::size_t i = 0; i < n; ++i)
+    residual[i] = rhs[i] - static_cast<double>(diagonal[i]) * answer[i];
+  for (std::size_t i = 0; i < n; ++i) {
+    for (std::size_t j = 0; j < std::min(width, n - i - 1); ++j) {
+      const auto other = i + j + 1;
+      const double flux = (line ? strength[line_axis] : edges[i * width + j]) *
+                          (static_cast<double>(answer[other]) - answer[i]);
+      residual[i] += flux;
+      residual[other] -= flux;
+    }
+  }
+  double squares = 0, scale_squared = 0;
+  for (std::size_t i = 0; i < n; ++i) {
+    squares += residual[i] * residual[i];
+    double scale = std::abs(rhs[i]) + std::abs(static_cast<double>(diagonal[i]) * answer[i]);
+    for (std::size_t j = 0; j < std::min(width, n - i - 1); ++j) {
+      const auto coupling = line ? strength[line_axis] : edges[i * width + j];
+      scale += coupling * (std::abs(static_cast<double>(answer[i])) +
+                           std::abs(static_cast<double>(answer[i + j + 1])));
+    }
+    for (std::size_t j = 0; j < std::min(width, i); ++j) {
+      const auto coupling = line ? strength[line_axis] : edges[(i - j - 1) * width + j];
+      scale += coupling * (std::abs(static_cast<double>(answer[i])) +
+                           std::abs(static_cast<double>(answer[i - j - 1])));
+    }
+    scale_squared += scale * scale;
+  }
+  const double relative_floor = 8.0 * (width + 1) * std::numeric_limits<float>::epsilon();
+  const double tolerance =
+      spec.solver.absolute_tolerance * std::sqrt(static_cast<double>(n)) +
+      std::max(relative_floor, static_cast<double>(spec.solver.relative_tolerance)) *
+          std::sqrt(scale_squared);
+  if (!std::isfinite(squares) || !std::isfinite(tolerance) || std::sqrt(squares) > tolerance)
+    throw std::runtime_error("native direct nutrient solve exceeded its backward-error tolerance");
   field.replace_levels(std::move(answer));
   return {.converged = true,
           .iterations = 1,
@@ -158,7 +218,7 @@ NutrientReservation reserve_nutrient(const WorldState& world, SignalGrid& field,
     reaction.loss_rates[j] += site_capacity[i] / denominator[i] / dt;
   }
   field.set_reaction(std::move(reaction));
-  plan.report = advance_field(field, backend, dt);
+  plan.report = advance_field(field, backend, dt, plan.transport_solver);
   field.set_reaction(background);
   plan.activity.resize(count);
   plan.reserved.resize(count);
@@ -196,6 +256,7 @@ NutrientReport settle_nutrient(const NutrientReservation& plan, SignalGrid& fiel
   const auto used_at_site = backend.footprint_sum(plan.sites, used);
   std::vector<float> levels(field.levels().begin(), field.levels().end());
   NutrientReport report;
+  report.transport_solver = plan.transport_solver;
   report.transport_nutrient_levels.assign(
       levels.begin() + static_cast<std::ptrdiff_t>(plan.offset),
       levels.begin() + static_cast<std::ptrdiff_t>(plan.offset + used_at_site.size()));
@@ -223,7 +284,7 @@ NutrientReport settle_nutrient(const NutrientReservation& plan, SignalGrid& fiel
     }
     if (correction_spec.reaction) std::ranges::fill(correction_spec.reaction->source_rates, 0.0F);
     SignalGrid correction(std::move(correction_spec), std::move(refund_levels));
-    report.correction_solve = advance_field(correction, backend, dt);
+    report.correction_solve = advance_field(correction, backend, dt, report.transport_solver);
     for (std::size_t i = 0; i < used_at_site.size(); ++i)
       levels[plan.offset + i] += correction.levels()[plan.offset + i];
   }

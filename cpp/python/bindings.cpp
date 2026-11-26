@@ -38,6 +38,7 @@ NB_MODULE(_core, module) {
   nb::class_<microsimulator::NutrientReport>(module, "NutrientReport")
       .def_ro("transport_nutrient_levels",
               &microsimulator::NutrientReport::transport_nutrient_levels)
+      .def_ro("transport_solver", &microsimulator::NutrientReport::transport_solver)
       .def_ro("correction_solve", &microsimulator::NutrientReport::correction_solve)
       .def_ro("reserved_amount", &microsimulator::NutrientReport::reserved_amount)
       .def_ro("consumed_amount", &microsimulator::NutrientReport::consumed_amount)

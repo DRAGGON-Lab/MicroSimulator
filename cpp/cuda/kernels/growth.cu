@@ -25,13 +25,16 @@ void launch_growth(float* lengths, const float* growth_rates, const float* radii
                                                                 biomass, dt, count);
 }
 
-__global__ void nutrient_line(const float* diagonal, float* rhs, float* upper, unsigned count,
-                              float diffusion) {
-  nutrient_line_eliminate(diagonal, rhs, upper, count, diffusion);
+__global__ void nutrient_line(float* diagonal, float* rhs, float* upper, unsigned count,
+                              float diffusion, unsigned bandwidth) {
+  if (bandwidth)
+    nutrient_band_eliminate(diagonal, rhs, upper, count, bandwidth);
+  else
+    nutrient_line_eliminate(diagonal, rhs, upper, count, diffusion);
 }
-void launch_nutrient_line(const float* diagonal, float* rhs, float* upper, unsigned count,
-                          float diffusion, cudaStream_t stream) {
-  nutrient_line<<<1, 1, 0, stream>>>(diagonal, rhs, upper, count, diffusion);
+void launch_nutrient_line(float* diagonal, float* rhs, float* upper, unsigned count,
+                          float diffusion, unsigned bandwidth, cudaStream_t stream) {
+  nutrient_line<<<1, 1, 0, stream>>>(diagonal, rhs, upper, count, diffusion, bandwidth);
 }
 
 __global__ void footprint(const std::uint32_t* offsets, const std::uint32_t* columns,

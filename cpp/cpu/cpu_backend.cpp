@@ -39,8 +39,14 @@ class CpuBackend final : public ComputeBackend {
     return result;
   }
 
-  std::vector<float> solve_nutrient_line(const std::vector<float>& diagonal, std::vector<float> rhs,
-                                         float diffusion) override {
+  std::vector<float> solve_nutrient_diffusion(std::vector<float> diagonal, std::vector<float> rhs,
+                                              float diffusion, std::vector<float> edges,
+                                              unsigned bandwidth) override {
+    if (bandwidth) {
+      nutrient_band_eliminate(diagonal.data(), rhs.data(), edges.data(),
+                              static_cast<unsigned>(rhs.size()), bandwidth);
+      return rhs;
+    }
     std::vector<float> upper(rhs.size());
     nutrient_line_eliminate(diagonal.data(), rhs.data(), upper.data(),
                             static_cast<unsigned>(rhs.size()), diffusion);

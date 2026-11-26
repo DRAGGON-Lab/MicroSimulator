@@ -28,8 +28,10 @@ class ComputeBackend {
   virtual void advance_growth(WorldState& state, float dt, GrowthLaw law) = 0;
   virtual std::vector<float> footprint_sum(const FootprintMatrix& matrix,
                                            const std::vector<float>& values) = 0;
-  virtual std::vector<float> solve_nutrient_line(const std::vector<float>& diagonal,
-                                                 std::vector<float> rhs, float diffusion) = 0;
+  virtual std::vector<float> solve_nutrient_diffusion(std::vector<float> diagonal,
+                                                      std::vector<float> rhs, float diffusion,
+                                                      std::vector<float> edges = {},
+                                                      unsigned bandwidth = 0) = 0;
   virtual void advance_species(WorldState& state, const SpeciesRatePlan& plan,
                                std::span<const float> previous_lengths, float dt) = 0;
   [[nodiscard]] virtual SignalSolveReport advance_signal_grid(SignalGrid& grid, float dt) = 0;

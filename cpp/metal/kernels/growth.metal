@@ -17,11 +17,14 @@ kernel void advance_growth(device float* lengths [[buffer(0)]],
   }
 }
 
-kernel void nutrient_line(device const float* diagonal [[buffer(0)]],
-                          device float* rhs [[buffer(1)]], device float* upper [[buffer(2)]],
-                          constant uint& count [[buffer(3)]],
-                          constant float& diffusion [[buffer(4)]]) {
-  nutrient_line_eliminate(diagonal, rhs, upper, count, diffusion);
+kernel void nutrient_line(device float* diagonal [[buffer(0)]], device float* rhs [[buffer(1)]],
+                          device float* upper [[buffer(2)]], constant uint& count [[buffer(3)]],
+                          constant float& diffusion [[buffer(4)]],
+                          constant uint& bandwidth [[buffer(5)]]) {
+  if (bandwidth)
+    nutrient_band_eliminate(diagonal, rhs, upper, count, bandwidth);
+  else
+    nutrient_line_eliminate(diagonal, rhs, upper, count, diffusion);
 }
 
 kernel void footprint_sum(device const uint* offsets [[buffer(0)]],

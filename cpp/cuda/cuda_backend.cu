@@ -155,16 +155,18 @@ class CudaBackend final : public ComputeBackend {
     return result;
   }
 
-  std::vector<float> solve_nutrient_line(const std::vector<float>& diagonal, std::vector<float> rhs,
-                                         float diffusion) override {
+  std::vector<float> solve_nutrient_diffusion(std::vector<float> diagonal, std::vector<float> rhs,
+                                              float diffusion, std::vector<float> edges,
+                                              unsigned bandwidth) override {
     activate_device();
     fp_weights_.reserve(rhs.size(), "line diagonal");
     fp_values_.reserve(rhs.size(), "line right hand side");
-    fp_out_.reserve(rhs.size(), "line elimination workspace");
+    fp_out_.reserve(std::max(rhs.size(), edges.size()), "diffusion elimination workspace");
+    if (bandwidth) copy_to_device(fp_out_, edges, "upload diffusion conductances");
     copy_to_device(fp_weights_, diagonal, "upload line diagonal");
     copy_to_device(fp_values_, rhs, "upload line right hand side");
     cuda::launch_nutrient_line(fp_weights_.data(), fp_values_.data(), fp_out_.data(),
-                               static_cast<unsigned>(rhs.size()), diffusion, stream_);
+                               static_cast<unsigned>(rhs.size()), diffusion, bandwidth, stream_);
     check_cuda(cudaGetLastError(), "CUDA nutrient line launch failed");
     copy_to_host(rhs, fp_values_, "download nutrient line");
     check_cuda(cudaStreamSynchronize(stream_), "CUDA nutrient line solve failed");
