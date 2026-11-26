@@ -12,7 +12,7 @@ MicroSimulator needs reproducible restart files that can cross CPU, Metal, and C
 
 ## Decision
 
-The public checkpoint is UTF-8 JSON with the format identifier `microsimulator-checkpoint` and format version 11. It records:
+The public checkpoint is UTF-8 JSON with the format identifier `microsimulator-checkpoint` and format version 12. Readers also accept version 11, verify its original digests, and restore centerline growth with no nutrient model. New files store the growth law and optional nutrient signal, half-saturation and volume yield. It records:
 
 - simulation time;
 - every active cell in compact slot order, including its stable identifier, geometry, attributes, whether it is fixed in mechanics, and fixed-schema species levels;

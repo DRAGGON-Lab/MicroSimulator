@@ -32,6 +32,7 @@ struct ContactDrift {
 [[nodiscard]] ContactDynamicsResult advance_contact_dynamics(
     WorldState& state, const ConstraintSet& constraints, ComputeBackend& backend, float dt,
     const ContactDynamicsParameters& parameters, const ContactParameters& contact_parameters,
-    const ConstraintContactParameters& constraint_parameters, const ContactDrift& drift = {});
+    const ConstraintContactParameters& constraint_parameters, const ContactDrift& drift,
+    std::span<const float> length_rates);
 
 }  // namespace microsimulator::detail

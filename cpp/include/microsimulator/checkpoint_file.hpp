@@ -15,7 +15,7 @@
 namespace microsimulator {
 
 inline constexpr std::string_view checkpoint_format = "microsimulator-checkpoint";
-inline constexpr std::uint32_t checkpoint_format_version = 11;
+inline constexpr std::uint32_t checkpoint_format_version = 12;
 inline constexpr std::size_t max_checkpoint_bytes = std::size_t{1} << 30U;
 
 // Raised when a checkpoint document cannot be encoded, decoded, or validated.
@@ -45,8 +45,8 @@ struct CheckpointDocument {
 [[nodiscard]] std::string encode_checkpoint(const CheckpointDocument& document);
 
 // Decodes checkpoint text. Rejects text that is not strict JSON, objects with
-// unknown or missing keys, values outside their numeric ranges, any other
-// format version, a digest mismatch, and state that fails validation.
+// unknown or missing keys, values outside their numeric ranges, format versions
+// other than 11 or 12, a digest mismatch, and state that fails validation.
 [[nodiscard]] CheckpointDocument parse_checkpoint(std::string_view text);
 
 // Atomically replaces the file at the path with the encoded document.

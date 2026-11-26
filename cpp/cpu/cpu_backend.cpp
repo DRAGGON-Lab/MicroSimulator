@@ -2,6 +2,7 @@
 #include <stdexcept>
 
 #include "microsimulator/backend.hpp"
+#include "shared/nutrient_line.h"
 
 namespace microsimulator {
 namespace {
@@ -27,8 +28,26 @@ class CpuBackend final : public ComputeBackend {
            feature == BackendFeature::resolved_flow || feature == BackendFeature::contact_dynamics;
   }
 
-  void advance_growth(WorldState& state, float dt) override {
-    state.advance_growth(dt);
+  std::vector<float> footprint_sum(const FootprintMatrix& matrix,
+                                   const std::vector<float>& values) override {
+    std::vector<float> result(matrix.offsets.size() - 1);
+    for (std::size_t row = 0; row < result.size(); ++row) {
+      for (auto edge = matrix.offsets[row]; edge < matrix.offsets[row + 1]; ++edge) {
+        result[row] += matrix.weights[edge] * values[matrix.columns[edge]];
+      }
+    }
+    return result;
+  }
+
+  std::vector<float> solve_nutrient_line(const std::vector<float>& diagonal, std::vector<float> rhs,
+                                         float diffusion) override {
+    std::vector<float> upper(rhs.size());
+    nutrient_line_eliminate(diagonal.data(), rhs.data(), upper.data(),
+                            static_cast<unsigned>(rhs.size()), diffusion);
+    return rhs;
+  }
+  void advance_growth(WorldState& state, float dt, GrowthLaw law) override {
+    state.advance_growth(dt, law);
   }
 
   void advance_species(WorldState& state, const SpeciesRatePlan& plan,

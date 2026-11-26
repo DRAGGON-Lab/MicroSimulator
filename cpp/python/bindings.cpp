@@ -32,6 +32,22 @@ NB_MODULE(_core, module) {
       },
       "count"_a, "Sets the native CPU thread count. Zero restores the default.");
 
+  nb::enum_<microsimulator::GrowthLaw>(module, "GrowthLaw")
+      .value("CENTERLINE", microsimulator::GrowthLaw::centerline)
+      .value("BIOMASS", microsimulator::GrowthLaw::biomass);
+  nb::class_<microsimulator::NutrientReport>(module, "NutrientReport")
+      .def_ro("transport_nutrient_levels",
+              &microsimulator::NutrientReport::transport_nutrient_levels)
+      .def_ro("correction_solve", &microsimulator::NutrientReport::correction_solve)
+      .def_ro("reserved_amount", &microsimulator::NutrientReport::reserved_amount)
+      .def_ro("consumed_amount", &microsimulator::NutrientReport::consumed_amount)
+      .def_ro("refunded_amount", &microsimulator::NutrientReport::refunded_amount);
+  nb::class_<microsimulator::NutrientGrowth>(module, "NutrientGrowth")
+      .def(nb::init<std::uint32_t, float, float>(), "signal"_a, "half_saturation"_a,
+           "yield_volume"_a)
+      .def_ro("signal", &microsimulator::NutrientGrowth::signal)
+      .def_ro("half_saturation", &microsimulator::NutrientGrowth::half_saturation)
+      .def_ro("yield_volume", &microsimulator::NutrientGrowth::yield_volume);
   nb::enum_<microsimulator::BackendKind>(module, "BackendKind")
       .value("CPU", microsimulator::BackendKind::cpu)
       .value("METAL", microsimulator::BackendKind::metal)
@@ -555,6 +571,8 @@ NB_MODULE(_core, module) {
 
   nb::class_<microsimulator::SimulationCheckpoint>(module, "_SimulationCheckpoint")
       .def(nb::init<>())
+      .def_rw("growth_law", &microsimulator::SimulationCheckpoint::growth_law)
+      .def_rw("nutrient_growth", &microsimulator::SimulationCheckpoint::nutrient_growth)
       .def_rw("schema_version", &microsimulator::SimulationCheckpoint::schema_version)
       .def_rw("time", &microsimulator::SimulationCheckpoint::time)
       .def_rw("world", &microsimulator::SimulationCheckpoint::world)
@@ -656,6 +674,16 @@ NB_MODULE(_core, module) {
                    microsimulator::python::exclusive(&microsimulator::Simulation::backend_info))
       .def("supports", microsimulator::python::exclusive(&microsimulator::Simulation::supports),
            "feature"_a)
+      .def_prop_ro("last_nutrient_report", microsimulator::python::exclusive(
+                                               &microsimulator::Simulation::last_nutrient_report))
+      .def_prop_rw("growth_law",
+                   microsimulator::python::exclusive(&microsimulator::Simulation::growth_law),
+                   microsimulator::python::exclusive(&microsimulator::Simulation::set_growth_law))
+      .def_prop_rw(
+          "nutrient_growth",
+          microsimulator::python::exclusive(&microsimulator::Simulation::nutrient_growth),
+          microsimulator::python::exclusive(&microsimulator::Simulation::set_nutrient_growth),
+          nb::for_setter(nb::arg("model").none()))
       .def_prop_ro("time", microsimulator::python::exclusive(&microsimulator::Simulation::time))
       .def_prop_ro("cell_count",
                    microsimulator::python::exclusive(&microsimulator::Simulation::cell_count))

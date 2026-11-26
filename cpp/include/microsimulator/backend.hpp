@@ -11,6 +11,7 @@
 #include "microsimulator/coupled_rates.hpp"
 #include "microsimulator/flow.hpp"
 #include "microsimulator/mechanics.hpp"
+#include "microsimulator/nutrient_growth.hpp"
 #include "microsimulator/signals.hpp"
 #include "microsimulator/species.hpp"
 #include "microsimulator/types.hpp"
@@ -24,7 +25,11 @@ class ComputeBackend {
 
   [[nodiscard]] virtual BackendInfo info() const = 0;
   [[nodiscard]] virtual bool supports(BackendFeature feature) const noexcept = 0;
-  virtual void advance_growth(WorldState& state, float dt) = 0;
+  virtual void advance_growth(WorldState& state, float dt, GrowthLaw law) = 0;
+  virtual std::vector<float> footprint_sum(const FootprintMatrix& matrix,
+                                           const std::vector<float>& values) = 0;
+  virtual std::vector<float> solve_nutrient_line(const std::vector<float>& diagonal,
+                                                 std::vector<float> rhs, float diffusion) = 0;
   virtual void advance_species(WorldState& state, const SpeciesRatePlan& plan,
                                std::span<const float> previous_lengths, float dt) = 0;
   [[nodiscard]] virtual SignalSolveReport advance_signal_grid(SignalGrid& grid, float dt) = 0;

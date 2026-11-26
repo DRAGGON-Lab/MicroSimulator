@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+from pathlib import Path
 from typing import cast
 
 import pytest
@@ -158,3 +159,83 @@ def test_capped_founder_length_rounds_down_when_nearest_float_exceeds_target() -
             capped_founder_length(invalid, 3.0)
         with pytest.raises(ValueError):
             capped_founder_length(3.0, invalid)
+
+
+def test_birth_conditioned_division_draws_in_pole_length_units() -> None:
+    from microsimulator import BirthConditionedDivision
+
+    policy = BirthConditionedDivision(mean_added=1.0, reference_birth=2.0, slope=0.5)
+    sim = Simulation()
+    founders: list[CellInit] = []
+    for length, radius in [(1.0, 0.5), (1.0, 1.0), (0.0, 0.5)]:
+        c = CellInit()
+        c.length, c.radius = length, radius
+        founders.append(c)
+    state: dict[str, JSONValue] = {}
+    ids = policy.initialize_founders(sim, state, random.Random(91), tuple(founders))
+    targets = cast(dict[str, dict[str, float]], state[policy.state_key])["targets"]
+    assert [targets[str(i)] for i in ids] == [2.0, 2.5, 1.0]
+    assert [sim.cell(i).length for i in ids] == [1.0, 1.0, 0.0]
+
+
+def test_existing_newborns_get_targets_from_their_own_geometry() -> None:
+    from microsimulator import BirthConditionedDivision
+
+    policy = BirthConditionedDivision(2.0, 3.0, slope=-0.25)
+    sim = Simulation()
+    c = CellInit()
+    c.length, c.radius = 1.0, 0.5
+    first = sim.add_cell(c)
+    c.length = 3.0
+    second = sim.add_cell(c)
+    state: dict[str, JSONValue] = {}
+    policy.initialize(sim, state, random.Random(1), (first, second))
+    assert state[policy.state_key] == {"targets": {str(first): 3.25, str(second): 4.75}}
+    with pytest.raises(ControllerStateError, match="already contains"):
+        policy.initialize(sim, state, random.Random(1), (first, second))
+
+
+def test_birth_conditioned_division_continues_draws_after_restore(tmp_path: Path) -> None:
+    from microsimulator import BirthConditionedDivision, load_checkpoint_bundle, save_checkpoint
+
+    policy = BirthConditionedDivision(1.0, 2.0, slope=-0.1, residual_cv=0.2)
+    sim, rng = Simulation(), random.Random(23)
+    founder = CellInit()
+    founder.length = 1.0
+    state: dict[str, JSONValue] = {}
+    policy.initialize_founders(sim, state, rng, (founder,))
+
+    def regulate(step: ControllerStep) -> StepPlan:
+        return StepPlan(divisions=policy.requests(step))
+
+    controller = NativeController(
+        sim,
+        rng=rng,
+        state=state,
+        model_id="adder-resume",
+        model_version=1,
+        regulate=regulate,
+        on_division=policy.on_division,
+    )
+    save_checkpoint(sim, tmp_path / "state.json", controller=controller.controller_state())
+    restored = NativeController.from_checkpoint(
+        load_checkpoint_bundle(tmp_path / "state.json"),
+        model_id="adder-resume",
+        model_version=1,
+        regulate=regulate,
+        on_division=policy.on_division,
+    )
+    for engine in (controller, restored):
+        cell = engine.simulation.cells()[0]
+        engine.simulation.set_cell_geometry(cell.id, cell.position, cell.direction, 4.0)
+        engine.step(0.0)
+    assert len(sim.cells()) == 2
+    assert restored.controller_state() == controller.controller_state()
+
+
+@pytest.mark.parametrize(("slope", "cv"), [(0.0, -1.0), (float("nan"), 0.0)])
+def test_birth_conditioned_division_rejects_invalid_parameters(slope: float, cv: float) -> None:
+    from microsimulator import BirthConditionedDivision
+
+    with pytest.raises(ValueError):
+        BirthConditionedDivision(1.0, 2.0, slope=slope, residual_cv=cv)

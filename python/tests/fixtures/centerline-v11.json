@@ -1,0 +1,71 @@
+{
+  "channel_metadata": {
+    "signals": [],
+    "species": []
+  },
+  "controller": null,
+  "format": "microsimulator-checkpoint",
+  "integrity": {
+    "algorithm": "sha256",
+    "channel_metadata": "41af924c9380b53098094b94e5679d73426e209bf5c3a29d309b3dea07dc4320",
+    "controller": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "simulation": "32f4e085ae896e54b59a06dce7223b645aa65ee8ce1a745f8faabfce709716c1"
+  },
+  "producer": {
+    "name": "microsimulator",
+    "version": "0.1.0"
+  },
+  "provenance": {},
+  "simulation": {
+    "constraints": {
+      "boxes": [],
+      "cylinders": [],
+      "next_id": 1,
+      "planes": [],
+      "spheres": []
+    },
+    "coupled_rate_plan": null,
+    "signal_grid": null,
+    "species_rate_plan": {
+      "instructions": [],
+      "outputs": [],
+      "species_count": 0
+    },
+    "time": 0.0,
+    "world": {
+      "cells": [
+        {
+          "cell_type": 0,
+          "direction": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "fixed": false,
+          "growth_rate": 0.25,
+          "id": 1,
+          "length": 2.0,
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "radius": 0.5,
+          "slot": 0,
+          "species": []
+        }
+      ],
+      "lineage": [],
+      "next_id": 2,
+      "species_count": 0
+    }
+  },
+  "source_backend": {
+    "device": "host",
+    "device_index": 0,
+    "kind": "cpu",
+    "name": "cpu-reference",
+    "native": true
+  },
+  "version": 11
+}

@@ -7,6 +7,7 @@
 #include <tuple>
 
 #include "core/contact_stepper.hpp"
+#include "core/nutrient_step.hpp"
 #include "core/parallel.hpp"
 
 namespace microsimulator {
@@ -80,6 +81,8 @@ Simulation::Simulation(BackendKind backend, const SimulationCheckpoint& checkpoi
                        ? std::optional<SignalGrid>(SignalGrid(*checkpoint.signal_grid))
                        : std::nullopt),
       coupled_rate_plan_(checkpoint.coupled_rate_plan),
+      growth_law_(checkpoint.growth_law),
+      nutrient_growth_(checkpoint.nutrient_growth),
       time_(checkpoint.time) {
   validate();
 }
@@ -304,6 +307,29 @@ void Simulation::set_species_rate_plan(const SpeciesRatePlan& plan) {
   species_rate_plan_ = plan;
 }
 
+void Simulation::set_growth_law(GrowthLaw law) {
+  if (law != GrowthLaw::centerline && law != GrowthLaw::biomass)
+    throw std::invalid_argument("unknown growth law");
+  if (nutrient_growth_ && law != GrowthLaw::biomass)
+    throw std::invalid_argument("nutrient growth requires the biomass growth law");
+  growth_law_ = law;
+}
+
+void Simulation::set_nutrient_growth(std::optional<NutrientGrowth> model) {
+  if (model) {
+    model->validate();
+    if (coupled_rate_plan_)
+      throw std::invalid_argument("coupled rate plan already owns the exchange step");
+    if (!signal_grid_ || model->signal >= signal_grid_->spec().signal_count ||
+        (signal_grid_->spec().integration != SignalIntegrationKind::backward_euler ||
+         signal_grid_->spec().advection_scheme != SignalAdvectionKind::upwind))
+      throw std::invalid_argument(
+          "nutrient growth requires a valid signal in a backward Euler upwind grid");
+    growth_law_ = GrowthLaw::biomass;
+  }
+  nutrient_growth_ = model;
+}
+
 void Simulation::set_coupled_rate_plan(const CoupledRatePlan& plan) {
   plan.validate();
   if (!signal_grid_.has_value()) {
@@ -313,6 +339,8 @@ void Simulation::set_coupled_rate_plan(const CoupledRatePlan& plan) {
       plan.signal_count() != signal_grid_->spec().signal_count) {
     throw std::invalid_argument("coupled rate plan counts disagree with the simulation");
   }
+  if (nutrient_growth_)
+    throw std::invalid_argument("nutrient growth already owns the exchange step");
   coupled_rate_plan_ = plan;
 }
 
@@ -439,7 +467,24 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
   }
   ContactDynamicsResult result;
   try {
+    std::optional<SignalGrid> candidate;
+    std::optional<detail::NutrientReservation> reservation;
+    std::vector<float> length_rates;
+    const bool need_target = dynamics == nullptr || growth_law_ == GrowthLaw::biomass;
+    if (need_target) backend_->advance_growth(state_, dt, growth_law_);
+    auto lengths = state_.growth_state().lengths;
+    if (nutrient_growth_ && dt > 0 && !previous_lengths.empty()) {
+      candidate.emplace(*signal_grid_);
+      reservation = detail::reserve_nutrient(state_, *candidate, *backend_, *nutrient_growth_,
+                                             previous_lengths, lengths, dt);
+    }
     if (dynamics != nullptr) {
+      length_rates.resize(lengths.size());
+      const auto rates = state_.cell_attributes().growth_rates;
+      for (std::size_t i = 0; i < lengths.size(); ++i)
+        length_rates[i] = need_target ? (dt > 0 ? (lengths[i] - previous_lengths[i]) / dt : 0.0F)
+                                      : rates[i] * previous_lengths[i];
+      std::ranges::copy(previous_lengths, lengths.begin());
       detail::ContactDrift drift;
       if (dynamics->dynamics.flow_drift) {
         if (!signal_grid_.has_value() || !signal_grid_->spec().velocity_field.has_value()) {
@@ -449,17 +494,19 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
         drift.rates = [this](float length) { return flow_drift_rates(length); };
         drift.travel_limit = 0.25F * std::min({spacing.x, spacing.y, spacing.z});
       }
-      result =
-          detail::advance_contact_dynamics(state_, constraints_, *backend_, dt, dynamics->dynamics,
-                                           dynamics->contacts, dynamics->constraints, drift);
-    } else {
-      backend_->advance_growth(state_, dt);
+      result = detail::advance_contact_dynamics(state_, constraints_, *backend_, dt,
+                                                dynamics->dynamics, dynamics->contacts,
+                                                dynamics->constraints, drift, length_rates);
     }
     if (!std::ranges::all_of(state_.geometry_state().lengths, [](float length) {
           return std::isfinite(length) && length >= 0.0F;
         })) {
       throw std::runtime_error("growth produced a non-finite or negative cell length");
     }
+    std::optional<NutrientReport> nutrient_report;
+    if (reservation)
+      nutrient_report = detail::settle_nutrient(*reservation, *candidate, *backend_,
+                                                previous_lengths, lengths, dt);
     last_signal_solve_report_.reset();
     if (coupled_rate_plan_.has_value()) {
       last_signal_solve_report_ = backend_->advance_coupled(
@@ -468,10 +515,14 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
       if (state_.species_count() != 0) {
         backend_->advance_species(state_, species_rate_plan_, previous_lengths, dt);
       }
-      if (signal_grid_.has_value()) {
+      if (reservation) {
+        signal_grid_->set_levels(candidate->levels());
+        last_signal_solve_report_ = reservation->report;
+      } else if (signal_grid_.has_value()) {
         last_signal_solve_report_ = backend_->advance_signal_grid(*signal_grid_, dt);
       }
     }
+    last_nutrient_report_ = std::move(nutrient_report);
   } catch (...) {
     std::ranges::copy(previous_lengths, state_.growth_state().lengths.begin());
     for (std::size_t slot = 0; slot < saved_positions.size(); ++slot) {
@@ -582,6 +633,8 @@ SimulationCheckpoint Simulation::checkpoint() const {
                          ? std::optional<SignalGridCheckpoint>(signal_grid_->checkpoint())
                          : std::nullopt,
       .coupled_rate_plan = coupled_rate_plan_,
+      .growth_law = growth_law_,
+      .nutrient_growth = nutrient_growth_,
   };
   result.validate();
   return result;

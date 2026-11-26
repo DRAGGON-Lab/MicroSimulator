@@ -46,8 +46,11 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     GridFace,
     GridFacePatch,
     GridShape,
+    GrowthLaw,
     GrowthLoadLaw,
     GrowthLoadResponse,
+    NutrientGrowth,
+    NutrientReport,
     PlaneConstraintInit,
     RateInstruction,
     RateOp,
@@ -103,7 +106,7 @@ from .controller import (
     capture_random_state,
     restore_random_state,
 )
-from .division import UniformLengthDivision, capped_founder_length
+from .division import BirthConditionedDivision, UniformLengthDivision, capped_founder_length
 from .rates import RateExpression, RatePlanBuilder, RatePlanError
 from .run_manifest import (
     MAX_RUN_MANIFEST_BYTES,
@@ -163,6 +166,7 @@ __all__ = [
     "BackendInfo",
     "BackendKind",
     "BatchError",
+    "BirthConditionedDivision",
     "BoxConstraintInit",
     "CellContact",
     "CellInit",
@@ -208,11 +212,14 @@ __all__ = [
     "GridFace",
     "GridFacePatch",
     "GridShape",
+    "GrowthLaw",
     "GrowthLoadLaw",
     "GrowthLoadResponse",
     "MechanicsConfig",
     "ModelContext",
     "NativeController",
+    "NutrientGrowth",
+    "NutrientReport",
     "PlaneConstraintInit",
     "RateExpression",
     "RateInstruction",

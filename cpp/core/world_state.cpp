@@ -316,11 +316,15 @@ void WorldState::remove_cell(CellId id) {
   id_to_slot_.erase(id);
 }
 
-void WorldState::advance_growth(float dt) {
+void WorldState::advance_growth(float dt, GrowthLaw law) {
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("time step must be finite and non-negative");
   }
   const auto grown = [&](std::size_t index) {
+    if (law == GrowthLaw::biomass) {
+      return length_[index] +
+             std::expm1(growth_rate_[index] * dt) * (length_[index] + 2.0F * radius_[index]);
+    }
     return length_[index] + (growth_rate_[index] * length_[index] * dt);
   };
   for (std::size_t index = 0; index < size(); ++index) {

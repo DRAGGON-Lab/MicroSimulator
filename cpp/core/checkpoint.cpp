@@ -12,6 +12,16 @@ void SimulationCheckpoint::validate() const {
   if (!std::isfinite(time) || time < 0.0) {
     throw std::invalid_argument("checkpoint time must be finite and non-negative");
   }
+  if (growth_law != GrowthLaw::centerline && growth_law != GrowthLaw::biomass)
+    throw std::invalid_argument("invalid checkpoint growth law");
+  if (nutrient_growth) {
+    nutrient_growth->validate();
+    if (growth_law != GrowthLaw::biomass || coupled_rate_plan || !signal_grid ||
+        nutrient_growth->signal >= signal_grid->spec.signal_count ||
+        (signal_grid->spec.integration != SignalIntegrationKind::backward_euler ||
+         signal_grid->spec.advection_scheme != SignalAdvectionKind::upwind))
+      throw std::invalid_argument("incompatible checkpoint nutrient growth configuration");
+  }
   world.validate();
   constraints.validate();
   species_rate_plan.validate();

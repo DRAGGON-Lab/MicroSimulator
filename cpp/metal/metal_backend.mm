@@ -162,6 +162,10 @@ class MetalBackend final : public ComputeBackend {
       growth_pipeline_ = compile_pipeline(device_, growth_library, @"advance_growth",
                                           "failed to create the Metal growth pipeline");
 
+      line_pipeline_ = compile_pipeline(device_, growth_library, @"nutrient_line",
+                                        "failed to create nutrient line pipeline");
+      footprint_pipeline_ = compile_pipeline(device_, growth_library, @"footprint_sum",
+                                             "failed to create Metal footprint pipeline");
       const auto species_library =
           compile_library(device_, metal::species_source, "failed to compile Metal species");
       species_pipeline_ = compile_pipeline(device_, species_library, @"advance_species",
@@ -262,7 +266,65 @@ class MetalBackend final : public ComputeBackend {
            feature == BackendFeature::resolved_flow || feature == BackendFeature::contact_dynamics;
   }
 
-  void advance_growth(WorldState& state, float dt) override {
+  std::vector<float> footprint_sum(const FootprintMatrix& matrix,
+                                   const std::vector<float>& values) override {
+    const auto rows = static_cast<std::uint32_t>(matrix.offsets.size() - 1);
+    std::vector<float> result(rows);
+    if (matrix.columns.empty()) return result;
+    @autoreleasepool {
+      auto cmd = [queue_ commandBuffer];
+      auto enc = [cmd computeCommandEncoder];
+      if (!cmd || !enc) throw std::runtime_error("failed to create Metal footprint command");
+      [enc setComputePipelineState:footprint_pipeline_];
+      const std::array<std::size_t, 5> sizes{
+          matrix.offsets.size() * sizeof(std::uint32_t),
+          matrix.columns.size() * sizeof(std::uint32_t), matrix.weights.size() * sizeof(float),
+          values.size() * sizeof(float), result.size() * sizeof(float)};
+      const std::array<const void*, 4> sources{matrix.offsets.data(), matrix.columns.data(),
+                                               matrix.weights.data(), values.data()};
+      for (std::size_t i = 0; i < sizes.size(); ++i) {
+        if (footprint_buffers_[i].length < sizes[i])
+          footprint_buffers_[i] =
+              allocate_shared_buffer(device_, std::bit_ceil(sizes[i]), "footprint");
+        if (i < sources.size()) std::memcpy(footprint_buffers_[i].contents, sources[i], sizes[i]);
+        [enc setBuffer:footprint_buffers_[i] offset:0 atIndex:i];
+      }
+      [enc setBytes:&rows length:sizeof(rows) atIndex:5];
+      dispatch_1d(enc, footprint_pipeline_, rows);
+      [enc endEncoding];
+      wait_for_command(cmd, "Metal footprint calculation failed");
+      std::memcpy(result.data(), footprint_buffers_[4].contents, sizes[4]);
+    }
+    return result;
+  }
+
+  std::vector<float> solve_nutrient_line(const std::vector<float>& diagonal, std::vector<float> rhs,
+                                         float diffusion) override {
+    @autoreleasepool {
+      const auto bytes = rhs.size() * sizeof(float);
+      const auto count = static_cast<unsigned>(rhs.size());
+      auto cmd = [queue_ commandBuffer];
+      auto enc = [cmd computeCommandEncoder];
+      if (!cmd || !enc) throw std::runtime_error("failed to create Metal nutrient line command");
+      [enc setComputePipelineState:line_pipeline_];
+      for (unsigned i = 0; i < 3; ++i) {
+        if (footprint_buffers_[i].length < bytes)
+          footprint_buffers_[i] =
+              allocate_shared_buffer(device_, std::bit_ceil(bytes), "nutrient line");
+        [enc setBuffer:footprint_buffers_[i] offset:0 atIndex:i];
+      }
+      std::memcpy(footprint_buffers_[0].contents, diagonal.data(), bytes);
+      std::memcpy(footprint_buffers_[1].contents, rhs.data(), bytes);
+      [enc setBytes:&count length:sizeof(count) atIndex:3];
+      [enc setBytes:&diffusion length:sizeof(diffusion) atIndex:4];
+      dispatch_1d(enc, line_pipeline_, 1);
+      [enc endEncoding];
+      wait_for_command(cmd, "Metal nutrient line solve failed");
+      std::memcpy(rhs.data(), footprint_buffers_[1].contents, bytes);
+    }
+    return rhs;
+  }
+  void advance_growth(WorldState& state, float dt, GrowthLaw law) override {
     if (!std::isfinite(dt) || dt < 0.0F) {
       throw std::invalid_argument("time step must be finite and non-negative");
     }
@@ -286,6 +348,11 @@ class MetalBackend final : public ComputeBackend {
         throw std::runtime_error("failed to create a Metal growth command");
       }
 
+      const std::uint32_t biomass = law == GrowthLaw::biomass;
+      if (biomass)
+        std::memcpy(growth_radii_.contents, state.geometry_state().radii.data(), byte_count);
+      [encoder setBuffer:growth_radii_ offset:0 atIndex:4];
+      [encoder setBytes:&biomass length:sizeof(biomass) atIndex:5];
       const auto count = static_cast<std::uint32_t>(view.lengths.size());
       [encoder setComputePipelineState:growth_pipeline_];
       [encoder setBuffer:lengths_ offset:0 atIndex:0];
@@ -866,6 +933,7 @@ class MetalBackend final : public ComputeBackend {
     const auto growth_capacity = std::bit_ceil(count);
     const auto byte_count = growth_capacity * sizeof(float);
     lengths_ = allocate_shared_buffer(device_, byte_count, "growth lengths");
+    growth_radii_ = allocate_shared_buffer(device_, byte_count, "growth radii");
     growth_rates_ = allocate_shared_buffer(device_, byte_count, "growth rates");
     growth_capacity_ = growth_capacity;
   }
@@ -2061,6 +2129,10 @@ class MetalBackend final : public ComputeBackend {
   id<MTLComputePipelineState> contact_advance_pipeline_{nil};
   std::unique_ptr<metal::FlowSolver> flow_solver_;
 
+  id<MTLComputePipelineState> line_pipeline_{nil};
+  id<MTLComputePipelineState> footprint_pipeline_{nil};
+  id<MTLBuffer> footprint_buffers_[5]{};
+  id<MTLBuffer> growth_radii_{nil};
   id<MTLBuffer> lengths_{nil};
   id<MTLBuffer> growth_rates_{nil};
   std::size_t growth_capacity_{0};

@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "microsimulator/nutrient_growth.hpp"
 #include "microsimulator/types.hpp"
 
 namespace microsimulator {
@@ -103,7 +104,7 @@ class WorldState {
   void remove_cell(CellId id);
   std::pair<CellId, CellId> divide(CellId parent_id, float first_fraction);
   std::pair<CellId, CellId> divide_equal(CellId parent_id);
-  void advance_growth(float dt);
+  void advance_growth(float dt, GrowthLaw law = GrowthLaw::centerline);
   void set_cell_geometry(Slot slot, Vec3 position, Vec3 direction, float length);
   void set_cell_geometry(CellId id, Vec3 position, Vec3 direction, float length);
   void set_cell_attributes(CellId id, float growth_rate, std::int32_t cell_type);

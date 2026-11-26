@@ -252,10 +252,11 @@ struct ForceMemory {
 }
 
 // Mobilities come from the geometry the state holds. Elongation rates come
-// from `rate_lengths`, the lengths at the start of the whole step, so that the
+// from `length_rates`, the free length increments per unit time calculated at
+// the start of the whole step, so that the
 // elongation of an unloaded cell does not depend on how the step is divided.
 [[nodiscard]] std::vector<ContactBody> make_bodies(const WorldState& state,
-                                                   std::span<const float> rate_lengths,
+                                                   std::span<const float> length_rates,
                                                    float drag) {
   const auto geometry = state.geometry_state();
   const auto attributes = state.cell_attributes();
@@ -265,7 +266,7 @@ struct ForceMemory {
       auto& body = bodies[slot];
       body.axis = {geometry.direction_x[slot], geometry.direction_y[slot],
                    geometry.direction_z[slot]};
-      body.length_rate = attributes.growth_rates[slot] * rate_lengths[slot];
+      body.length_rate = length_rates[slot];
       if (attributes.fixed[slot] != 0) {
         continue;
       }
@@ -415,13 +416,13 @@ struct SubstepAttempt {
 // given up after the first few solver iterations rather than solved to the
 // end and then discarded.
 [[nodiscard]] SubstepAttempt advance_substep(
-    WorldState& state, const Geometry& base, std::span<const float> rate_lengths,
+    WorldState& state, const Geometry& base, std::span<const float> length_rates,
     const ConstraintSet& constraints, ComputeBackend& backend, float dt,
     const ContactDynamicsParameters& parameters, const ContactParameters& contact_parameters,
     const ConstraintContactParameters& constraint_parameters, const detail::ContactDrift& drift,
     const ForceMemory& remembered, bool probe, std::uint64_t& iterations) {
   const auto radii = state.geometry_state().radii;
-  auto bodies = make_bodies(state, rate_lengths, parameters.drag);
+  auto bodies = make_bodies(state, length_rates, parameters.drag);
   if (drift.rates) {
     const auto rates = drift.rates(dt);
     for (std::size_t slot = 0; slot < bodies.size(); ++slot) {
@@ -674,7 +675,8 @@ namespace detail {
 ContactDynamicsResult advance_contact_dynamics(
     WorldState& state, const ConstraintSet& constraints, ComputeBackend& backend, float dt,
     const ContactDynamicsParameters& parameters, const ContactParameters& contact_parameters,
-    const ConstraintContactParameters& constraint_parameters, const ContactDrift& drift) {
+    const ConstraintContactParameters& constraint_parameters, const ContactDrift& drift,
+    std::span<const float> length_rates) {
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("time step must be finite and non-negative");
   }
@@ -695,11 +697,9 @@ ContactDynamicsResult advance_contact_dynamics(
   try {
     // The first substep is as long as the growth bound allows.
     const auto view = state.geometry_state();
-    const auto rates = state.cell_attributes().growth_rates;
     auto growth = 0.0F;
     for (std::size_t slot = 0; slot < view.size(); ++slot) {
-      growth = std::max(growth,
-                        std::abs(rates[slot]) * view.lengths[slot] * 0.5F * dt / view.radii[slot]);
+      growth = std::max(growth, std::abs(length_rates[slot]) * 0.5F * dt / view.radii[slot]);
     }
     auto pieces = std::max(1.0F, std::ceil(growth / parameters.max_growth_fraction));
     if (drift.rates && drift.travel_limit > 0.0F) {
@@ -725,7 +725,7 @@ ContactDynamicsResult advance_contact_dynamics(
       if (static_cast<double>(length) >= remaining * (1.0 - 1.0e-6)) {
         length = static_cast<float>(remaining);
       }
-      auto attempt = advance_substep(state, base, initial.lengths, constraints, backend, length,
+      auto attempt = advance_substep(state, base, length_rates, constraints, backend, length,
                                      parameters, contact_parameters, constraint_parameters, drift,
                                      forces, length > proven, result.report.iterations);
       auto& substep = attempt.substep;

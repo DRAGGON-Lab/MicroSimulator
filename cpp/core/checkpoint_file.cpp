@@ -138,6 +138,13 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
 [[nodiscard]] JsonValue simulation_json(const SimulationCheckpoint& checkpoint) {
   const auto& constraints = checkpoint.constraints;
   const auto& plan = checkpoint.species_rate_plan;
+  JsonValue nutrient;
+  if (checkpoint.nutrient_growth) {
+    const auto& model = *checkpoint.nutrient_growth;
+    nutrient = JsonValue::object({{"signal", unsigned_json(model.signal)},
+                                  {"half_saturation", JsonValue::number(model.half_saturation)},
+                                  {"yield_volume", JsonValue::number(model.yield_volume)}});
+  }
   JsonValue coupled;
   if (checkpoint.coupled_rate_plan.has_value()) {
     const auto& coupled_plan = *checkpoint.coupled_rate_plan;
@@ -151,6 +158,9 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   }
   return JsonValue::object({
       {"time", JsonValue::number(checkpoint.time)},
+      {"growth_law",
+       name_json(checkpoint.growth_law == GrowthLaw::biomass ? "biomass" : "centerline")},
+      {"nutrient_growth", std::move(nutrient)},
       {"world", JsonValue::object({
                     {"species_count", unsigned_json(checkpoint.world.species_count)},
                     {"next_id", unsigned_json(checkpoint.world.next_id)},
@@ -400,11 +410,32 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   return grid;
 }
 
-[[nodiscard]] SimulationCheckpoint decode_simulation(const JsonValue& value, const JsonPath& path) {
-  expect_object(
-      value, path,
-      {"time", "world", "constraints", "species_rate_plan", "signal_grid", "coupled_rate_plan"});
+[[nodiscard]] SimulationCheckpoint decode_simulation(const JsonValue& value, const JsonPath& path,
+                                                     bool legacy) {
   SimulationCheckpoint checkpoint;
+  if (legacy) {
+    expect_object(
+        value, path,
+        {"time", "world", "constraints", "species_rate_plan", "signal_grid", "coupled_rate_plan"});
+  } else {
+    expect_object(value, path,
+                  {"time", "world", "constraints", "species_rate_plan", "signal_grid",
+                   "coupled_rate_plan", "growth_law", "nutrient_growth"});
+    const auto law = expect_string(*value.find("growth_law"), path["growth_law"]);
+    if (law == "biomass")
+      checkpoint.growth_law = GrowthLaw::biomass;
+    else if (law != "centerline")
+      fail(path["growth_law"], "unknown growth law");
+    const auto& nutrient = *value.find("nutrient_growth");
+    if (!nutrient.is_null()) {
+      const auto p = path["nutrient_growth"];
+      expect_object(nutrient, p, {"signal", "half_saturation", "yield_volume"});
+      checkpoint.nutrient_growth =
+          NutrientGrowth{decode_uint32(*nutrient.find("signal"), p["signal"]),
+                         expect_float(*nutrient.find("half_saturation"), p["half_saturation"]),
+                         expect_float(*nutrient.find("yield_volume"), p["yield_volume"])};
+    }
+  }
   checkpoint.time = expect_number(*value.find("time"), path["time"]);
 
   const auto& world = *value.find("world");
@@ -561,7 +592,7 @@ void verify_digest(const JsonValue& integrity, std::string_view member, const Js
     fail(path, "missing keys ['version']");
   }
   const auto found_version = expect_unsigned(*version, path["version"], 0, uint32_max);
-  if (found_version != checkpoint_format_version) {
+  if (found_version != checkpoint_format_version && found_version != 11) {
     fail(path["version"], "unsupported checkpoint version " + std::to_string(found_version));
   }
   expect_object(root, path,
@@ -612,7 +643,8 @@ void verify_digest(const JsonValue& integrity, std::string_view member, const Js
                 "channel metadata digest does not match");
 
   document.controller = *root.find("controller");
-  document.simulation = decode_simulation(*root.find("simulation"), path["simulation"]);
+  document.simulation =
+      decode_simulation(*root.find("simulation"), path["simulation"], found_version == 11);
   validate_state(document.simulation);
   document.channel_metadata = channel_metadata_from_json(
       *root.find("channel_metadata"), document.simulation.world.species_count,

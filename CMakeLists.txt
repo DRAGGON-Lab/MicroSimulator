@@ -37,6 +37,7 @@ add_library(microsimulator_core STATIC
   cpp/core/species.cpp
   cpp/core/world_state.cpp
   cpp/core/simulation.cpp
+  cpp/core/nutrient_step.cpp
   cpp/cpu/cpu_backend.cpp
   cpp/cpu/cpu_contacts.cpp
   cpp/cpu/cpu_constraints.cpp
@@ -104,7 +105,7 @@ if(MICROSIMULATOR_ENABLE_METAL)
     target_sources(microsimulator_core PRIVATE "${output}")
   endfunction()
 
-  microsimulator_embed_metal_source(growth cpp/metal/kernels/growth.metal)
+  microsimulator_embed_metal_source(growth cpp/shared/nutrient_line.h cpp/metal/kernels/growth.metal)
   microsimulator_embed_metal_source(species cpp/metal/kernels/species.metal)
   microsimulator_embed_metal_source(contacts cpp/metal/kernels/contacts.metal)
   microsimulator_embed_metal_source(contact_dynamics cpp/metal/kernels/contact_dynamics.metal)

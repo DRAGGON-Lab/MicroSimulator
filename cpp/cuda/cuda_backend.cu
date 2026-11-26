@@ -132,7 +132,45 @@ class CudaBackend final : public ComputeBackend {
            feature == BackendFeature::resolved_flow || feature == BackendFeature::contact_dynamics;
   }
 
-  void advance_growth(WorldState& state, float dt) override {
+  std::vector<float> footprint_sum(const FootprintMatrix& matrix,
+                                   const std::vector<float>& values) override {
+    activate_device();
+    std::vector<float> result(matrix.offsets.size() - 1);
+    if (matrix.columns.empty()) return result;
+    fp_offsets_.reserve(matrix.offsets.size(), "footprint offsets");
+    fp_columns_.reserve(matrix.columns.size(), "footprint columns");
+    fp_weights_.reserve(matrix.weights.size(), "footprint weights");
+    fp_values_.reserve(values.size(), "footprint values");
+    fp_out_.reserve(result.size(), "footprint result");
+    copy_to_device(fp_offsets_, matrix.offsets, "upload footprint offsets");
+    copy_to_device(fp_columns_, matrix.columns, "upload footprint columns");
+    copy_to_device(fp_weights_, matrix.weights, "upload footprint weights");
+    copy_to_device(fp_values_, values, "upload footprint values");
+    cuda::launch_footprint(fp_offsets_.data(), fp_columns_.data(), fp_weights_.data(),
+                           fp_values_.data(), fp_out_.data(),
+                           static_cast<std::uint32_t>(result.size()), stream_);
+    check_cuda(cudaGetLastError(), "CUDA footprint kernel launch failed");
+    copy_to_host(result, fp_out_, "download footprint result");
+    check_cuda(cudaStreamSynchronize(stream_), "CUDA footprint calculation failed");
+    return result;
+  }
+
+  std::vector<float> solve_nutrient_line(const std::vector<float>& diagonal, std::vector<float> rhs,
+                                         float diffusion) override {
+    activate_device();
+    fp_weights_.reserve(rhs.size(), "line diagonal");
+    fp_values_.reserve(rhs.size(), "line right hand side");
+    fp_out_.reserve(rhs.size(), "line elimination workspace");
+    copy_to_device(fp_weights_, diagonal, "upload line diagonal");
+    copy_to_device(fp_values_, rhs, "upload line right hand side");
+    cuda::launch_nutrient_line(fp_weights_.data(), fp_values_.data(), fp_out_.data(),
+                               static_cast<unsigned>(rhs.size()), diffusion, stream_);
+    check_cuda(cudaGetLastError(), "CUDA nutrient line launch failed");
+    copy_to_host(rhs, fp_values_, "download nutrient line");
+    check_cuda(cudaStreamSynchronize(stream_), "CUDA nutrient line solve failed");
+    return rhs;
+  }
+  void advance_growth(WorldState& state, float dt, GrowthLaw law) override {
     activate_device();
     if (!std::isfinite(dt) || dt < 0.0F) {
       throw std::invalid_argument("time step must be finite and non-negative");
@@ -155,7 +193,14 @@ class CudaBackend final : public ComputeBackend {
                                cudaMemcpyHostToDevice, stream_),
                "failed to upload CUDA growth rates");
 
-    cuda::launch_growth(lengths_.data(), growth_rates_.data(), dt,
+    if (law == GrowthLaw::biomass) {
+      growth_radii_.reserve(view.lengths.size(), "growth radii");
+      check_cuda(cudaMemcpyAsync(growth_radii_.data(), state.geometry_state().radii.data(),
+                                 byte_count, cudaMemcpyHostToDevice, stream_),
+                 "upload growth radii");
+    }
+    cuda::launch_growth(lengths_.data(), growth_rates_.data(), growth_radii_.data(),
+                        law == GrowthLaw::biomass, dt,
                         static_cast<std::uint32_t>(view.lengths.size()), stream_);
     check_cuda(cudaGetLastError(), "failed to launch the CUDA growth kernel");
     check_cuda(cudaMemcpyAsync(view.lengths.data(), lengths_.data(), byte_count,
@@ -1428,7 +1473,9 @@ class CudaBackend final : public ComputeBackend {
   cudaStream_t stream_{nullptr};
 
   CudaBuffer<float> lengths_;
-  CudaBuffer<float> growth_rates_;
+  CudaBuffer<float> growth_rates_, growth_radii_;
+  CudaBuffer<float> fp_weights_, fp_values_, fp_out_;
+  CudaBuffer<std::uint32_t> fp_offsets_, fp_columns_;
 
   CudaBuffer<float> species_levels_;
   CudaBuffer<float> species_previous_lengths_;

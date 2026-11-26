@@ -11,7 +11,7 @@
 
 namespace microsimulator {
 
-inline constexpr std::uint32_t checkpoint_schema_version = 5;
+inline constexpr std::uint32_t checkpoint_schema_version = 6;
 
 struct SimulationCheckpoint {
   std::uint32_t schema_version{checkpoint_schema_version};
@@ -22,6 +22,8 @@ struct SimulationCheckpoint {
   std::optional<SignalGridCheckpoint> signal_grid;
   std::optional<CoupledRatePlan> coupled_rate_plan;
 
+  GrowthLaw growth_law{GrowthLaw::centerline};
+  std::optional<NutrientGrowth> nutrient_growth;
   void validate() const;
 };
 
