@@ -1,0 +1,175 @@
+{
+  "backend": "cpu",
+  "batch": [
+    {
+      "glucose_percent_w_v": 0.0001,
+      "initial_uM": 5.550744909966918,
+      "unconsumed_fraction": 0.00034034724562475454,
+      "apparent_dry_mass_yield_g_g": 0.39986488555875366,
+      "consumed_glucose_yield_g_g": 0.40000102480579336,
+      "observed_time_h": 20.000001043081284,
+      "dry_mass_increment_pg": 3.998648855587536e-05,
+      "figure_yield_g_g": 2.0830188679245283,
+      "residual_g_g": -1.6831539823657746
+    },
+    {
+      "glucose_percent_w_v": 0.0005,
+      "initial_uM": 27.753724549834587,
+      "unconsumed_fraction": 6.23793368822895e-05,
+      "apparent_dry_mass_yield_g_g": 0.39997499062132147,
+      "consumed_glucose_yield_g_g": 0.39999994235247843,
+      "observed_time_h": 20.000001043081284,
+      "dry_mass_increment_pg": 0.00019998749531066073,
+      "figure_yield_g_g": 1.4150943396226414,
+      "residual_g_g": -1.01511934900132
+    },
+    {
+      "glucose_percent_w_v": 0.05,
+      "initial_uM": 2775.3724549834587,
+      "unconsumed_fraction": 2.097007311344147e-06,
+      "apparent_dry_mass_yield_g_g": 0.39999921373508635,
+      "consumed_glucose_yield_g_g": 0.4000000525381211,
+      "observed_time_h": 0.23333334550261497,
+      "dry_mass_increment_pg": 0.019999960686754317,
+      "figure_yield_g_g": 0.30566037735849055,
+      "residual_g_g": 0.09433883637659579
+    },
+    {
+      "glucose_percent_w_v": 0.1,
+      "initial_uM": 5550.7449099669175,
+      "unconsumed_fraction": 3.2666049084663393e-06,
+      "apparent_dry_mass_yield_g_g": 0.3999986632097735,
+      "consumed_glucose_yield_g_g": 0.39999996985163844,
+      "observed_time_h": 0.36666668578982353,
+      "dry_mass_increment_pg": 0.03999986632097735,
+      "figure_yield_g_g": 0.37358490566037733,
+      "residual_g_g": 0.026413757549396177
+    },
+    {
+      "glucose_percent_w_v": 0.2,
+      "initial_uM": 11101.489819933835,
+      "unconsumed_fraction": 3.21257061624527e-06,
+      "apparent_dry_mass_yield_g_g": 0.3999987549639923,
+      "consumed_glucose_yield_g_g": 0.4000000399923674,
+      "observed_time_h": 0.6000000312924385,
+      "dry_mass_increment_pg": 0.07999975099279846,
+      "figure_yield_g_g": 0.30566037735849055,
+      "residual_g_g": 0.09433837760550173
+    },
+    {
+      "glucose_percent_w_v": 0.5,
+      "initial_uM": 27753.724549834587,
+      "unconsumed_fraction": 5.3713694480896e-06,
+      "apparent_dry_mass_yield_g_g": 0.39999774566758545,
+      "consumed_glucose_yield_g_g": 0.3999998942147964,
+      "observed_time_h": 1.1333333924412727,
+      "dry_mass_increment_pg": 0.1999988728337927,
+      "figure_yield_g_g": 0.1471698113207547,
+      "residual_g_g": 0.2528279343468307
+    },
+    {
+      "glucose_percent_w_v": 1.0,
+      "initial_uM": 55507.449099669175,
+      "unconsumed_fraction": 3.1876796207427977e-07,
+      "apparent_dry_mass_yield_g_g": 0.3999998376637743,
+      "consumed_glucose_yield_g_g": 0.399999965170948,
+      "observed_time_h": 1.7500000912696123,
+      "dry_mass_increment_pg": 0.3999998376637742,
+      "figure_yield_g_g": 0.07924528301886792,
+      "residual_g_g": 0.3207545546449064
+    }
+  ],
+  "perfusion": [
+    {
+      "glucose_percent_w_v": 4.8128622683965665e-06,
+      "observed_per_h": 0.09803921568627451,
+      "predicted_per_h": 0.0597189010109644,
+      "residual_per_h": -0.03832031467531011,
+      "final_feed_fraction": 1.000000034545934
+    },
+    {
+      "glucose_percent_w_v": 9.804293618690288e-06,
+      "observed_per_h": 0.12941176470588237,
+      "predicted_per_h": 0.11121970906250557,
+      "residual_per_h": -0.018192055643376795,
+      "final_feed_fraction": 0.9999999982212243
+    },
+    {
+      "glucose_percent_w_v": 2.339368902300003e-05,
+      "observed_per_h": 0.13725490196078433,
+      "predicted_per_h": 0.21512994340650943,
+      "residual_per_h": 0.0778750414457251,
+      "final_feed_fraction": 1.0000000149436532
+    },
+    {
+      "glucose_percent_w_v": 4.957685464950161e-05,
+      "observed_per_h": 0.42352941176470593,
+      "predicted_per_h": 0.3340453307861828,
+      "residual_per_h": -0.08948408097852312,
+      "final_feed_fraction": 0.9999999865142936
+    },
+    {
+      "glucose_percent_w_v": 9.707881434638271e-05,
+      "observed_per_h": 0.3647058823529412,
+      "predicted_per_h": 0.440493574784579,
+      "residual_per_h": 0.0757876924316378,
+      "final_feed_fraction": 1.0000000264290017
+    },
+    {
+      "glucose_percent_w_v": 0.0004908933224135219,
+      "observed_per_h": 0.45098039215686275,
+      "predicted_per_h": 0.6007914339605631,
+      "residual_per_h": 0.14981104180370036,
+      "final_feed_fraction": 0.9999999851468768
+    },
+    {
+      "glucose_percent_w_v": 0.001,
+      "observed_per_h": 0.6235294117647059,
+      "predicted_per_h": 0.6295428317602041,
+      "residual_per_h": 0.006013419995498204,
+      "final_feed_fraction": 1.0000000180892945
+    },
+    {
+      "glucose_percent_w_v": 0.0048606603967484355,
+      "observed_per_h": 0.5215686274509804,
+      "predicted_per_h": 0.6534936996915992,
+      "residual_per_h": 0.13192507224061878,
+      "final_feed_fraction": 0.9999999884434914
+    },
+    {
+      "glucose_percent_w_v": 0.010300908666147728,
+      "observed_per_h": 0.6470588235294118,
+      "predicted_per_h": 0.6569130012909451,
+      "residual_per_h": 0.0098541777615333,
+      "final_feed_fraction": 0.9999999950645023
+    },
+    {
+      "glucose_percent_w_v": 0.09804293618690288,
+      "observed_per_h": 0.6196078431372549,
+      "predicted_per_h": 0.6596721970902597,
+      "residual_per_h": 0.04006435395300478,
+      "final_feed_fraction": 0.999999998396464
+    },
+    {
+      "glucose_percent_w_v": 1.0506528126116832,
+      "observed_per_h": 0.5843137254901961,
+      "predicted_per_h": 0.6599678192452499,
+      "residual_per_h": 0.07565409375505383,
+      "final_feed_fraction": 1.0000000184550777
+    },
+    {
+      "glucose_percent_w_v": 5.106866516993974,
+      "observed_per_h": 0.5450980392156863,
+      "predicted_per_h": 0.6599914828354932,
+      "residual_per_h": 0.11489344361980691,
+      "final_feed_fraction": 0.9999999708933114
+    }
+  ],
+  "perfusion_rmse_per_h": 0.08272702665795496,
+  "physical_density_pg_um3_reported": [
+    0.13,
+    0.28
+  ],
+  "inferred_half_saturation_uM": 2.697662026243922,
+  "half_saturation_sd_uM": 1.2988743089322587
+}

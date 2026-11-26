@@ -17,6 +17,23 @@ INPUTS = {
         "sha256",
         "77ee86f173cce95bc6b87b3f6aa23c9e080bc81a25db89f5b2eb67d56a7308f8",
     ),
+    "gradient-count.csv": (
+        "sha256",
+        "ffa93c326b1a364171ecc3d83a12880fb9bc1e2e474c38128f2338d38d735993",
+    ),
+    "gradient-sem.csv": (
+        "sha256",
+        "3c8232b79f2c4132674a977097dae0658d3c1f781fcd38f9f1e30eb0c37df1ba",
+    ),
+    "independent800-count.csv": (
+        "sha256",
+        "2cf1e9955a2e076c9ee9c60f41b41f14a18f223e1a96cfd6295d195f726ada5e",
+    ),
+    "independent800-sem.csv": (
+        "sha256",
+        "8068caa4a460557fef9b0e77f0b319e2d1aa3f72e206802f246b158ea64e1609",
+    ),
+    "dataFig2C.mat": ("sha256", "07a84285c8ccfb903aa6891c930a7100f4936659ffdabda4df21e79fddddbdaf"),
     "GrowthChannelExperiments.zip": ("md5", "a174564e1b56c530becf376c04064e9b"),
     "GrowthChamberExperiments.zip": ("md5", "26c17b62a6ce222a4c5a2bb73dcc52e7"),
 }
@@ -43,6 +60,11 @@ def save(path, value):
 SOURCES = {
     "jun": {"Ecoli_data.zip": "https://jun.ucsd.edu/files/repository/Ecoli_data.zip"},
     "dal-co": {
+        "gradient-count.csv": "https://borealisdata.ca/api/access/datafile/75570",
+        "gradient-sem.csv": "https://borealisdata.ca/api/access/datafile/75553",
+        "independent800-count.csv": "https://borealisdata.ca/api/access/datafile/75578",
+        "independent800-sem.csv": "https://borealisdata.ca/api/access/datafile/75588",
+        "dataFig2C.mat": "https://borealisdata.ca/api/access/datafile/75501",
         "gradient.csv": "https://borealisdata.ca/api/access/datafile/75496",
         "independent800.csv": "https://borealisdata.ca/api/access/datafile/75514",
     },

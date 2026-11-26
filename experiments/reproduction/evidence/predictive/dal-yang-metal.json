@@ -1,0 +1,93 @@
+{
+  "backend": "metal",
+  "unloaded_liquid_minutes": 71.67247386759581,
+  "training_grid": [
+    {
+      "stall": 50.0,
+      "training_minutes": null
+    },
+    {
+      "stall": 100.0,
+      "training_minutes": null
+    },
+    {
+      "stall": 200.0,
+      "training_minutes": null
+    },
+    {
+      "stall": 400.0,
+      "training_minutes": 126.33333992213011
+    },
+    {
+      "stall": 800.0,
+      "training_minutes": 97.33333840966225
+    },
+    {
+      "stall": 1600.0,
+      "training_minutes": 84.33333773165941
+    },
+    {
+      "stall": 3200.0,
+      "training_minutes": 78.000004068017
+    }
+  ],
+  "selected_stall": 1600.0,
+  "results": [
+    {
+      "length_um": 15,
+      "calibration": false,
+      "observed_min": 73.2404181184669,
+      "figure_sem_min": 3.4494773519163764,
+      "predicted_min": 75.33333726227283,
+      "residual_min": 2.092919143805929,
+      "unloaded_min": 72.00000375509262
+    },
+    {
+      "length_um": 19,
+      "calibration": false,
+      "observed_min": 79.61672473867596,
+      "figure_sem_min": 0.5226480836236934,
+      "predicted_min": 77.33333736658096,
+      "residual_min": -2.2833873720949924,
+      "unloaded_min": 72.00000375509262
+    },
+    {
+      "length_um": 20,
+      "calibration": false,
+      "observed_min": 74.80836236933798,
+      "figure_sem_min": 3.1358885017421603,
+      "predicted_min": 78.000004068017,
+      "residual_min": 3.191641698679021,
+      "unloaded_min": 72.00000375509262
+    },
+    {
+      "length_um": 29,
+      "calibration": true,
+      "observed_min": 85.47038327526133,
+      "figure_sem_min": 3.0313588850174216,
+      "predicted_min": 84.33333773165941,
+      "residual_min": -1.1370455436019142,
+      "unloaded_min": 72.00000375509262
+    },
+    {
+      "length_um": 39,
+      "calibration": false,
+      "observed_min": 94.45993031358884,
+      "figure_sem_min": 2.508710801393728,
+      "predicted_min": 94.33333825320005,
+      "residual_min": -0.12659206038878779,
+      "unloaded_min": 72.00000375509262
+    },
+    {
+      "length_um": 49,
+      "calibration": false,
+      "observed_min": 102.50871080139373,
+      "figure_sem_min": 0.9407665505226481,
+      "predicted_min": 108.00000563263893,
+      "residual_min": 5.491294831245199,
+      "unloaded_min": 72.00000375509262
+    }
+  ],
+  "dt_halved_49_um_minutes": 107.83333895727992,
+  "held_out_rmse_min": 3.160730600342669
+}

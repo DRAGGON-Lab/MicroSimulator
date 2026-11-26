@@ -107,7 +107,8 @@ SignalSolveReport advance_field(SignalGrid& field, ComputeBackend& backend, floa
     }
     scale_squared += scale * scale;
   }
-  const double relative_floor = 8.0 * (width + 1) * std::numeric_limits<float>::epsilon();
+  const double relative_floor =
+      8.0 * static_cast<double>(width + 1) * std::numeric_limits<float>::epsilon();
   const double tolerance =
       spec.solver.absolute_tolerance * std::sqrt(static_cast<double>(n)) +
       std::max(relative_floor, static_cast<double>(spec.solver.relative_tolerance)) *
@@ -117,7 +118,7 @@ SignalSolveReport advance_field(SignalGrid& field, ComputeBackend& backend, floa
   field.replace_levels(std::move(answer));
   return {.converged = true,
           .iterations = 1,
-          .residual_rms = static_cast<float>(std::sqrt(squares / n))};
+          .residual_rms = static_cast<float>(std::sqrt(squares / static_cast<double>(n)))};
 }
 
 void build_footprints(NutrientReservation& plan, const SignalGridSpec& spec,

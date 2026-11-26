@@ -1,0 +1,86 @@
+{
+  "009": {
+    "1.0": {
+      "runtime_s": 0.00032195798121392727,
+      "iterations": 1,
+      "transport_solver": "banded",
+      "specific_pole_growth_per_h": 0.193759181721711,
+      "nutrient_range_uM": [
+        193.66000366210938,
+        194.9785919189453
+      ]
+    },
+    "5.0": {
+      "runtime_s": 0.000242958078160882,
+      "iterations": 1,
+      "transport_solver": "banded",
+      "specific_pole_growth_per_h": 0.1933512260287777,
+      "nutrient_range_uM": [
+        193.22479248046875,
+        194.9440155029297
+      ]
+    },
+    "60.0": {
+      "runtime_s": 0.00024500000290572643,
+      "iterations": 1,
+      "transport_solver": "banded",
+      "specific_pole_growth_per_h": 0.19311716062808676,
+      "nutrient_range_uM": [
+        192.96458435058594,
+        194.92080688476562
+      ]
+    },
+    "450.0": {
+      "runtime_s": 0.00024262513034045696,
+      "iterations": 1,
+      "transport_solver": "banded",
+      "specific_pole_growth_per_h": 0.1931911096417579,
+      "nutrient_range_uM": [
+        192.9142303466797,
+        194.9174346923828
+      ]
+    }
+  },
+  "165": {
+    "1.0": {
+      "runtime_s": 0.00025949999690055847,
+      "iterations": 1,
+      "transport_solver": "banded",
+      "specific_pole_growth_per_h": 0.12794886820541315,
+      "nutrient_range_uM": [
+        18.13009262084961,
+        19.481473922729492
+      ]
+    },
+    "5.0": {
+      "runtime_s": 0.00024145888164639473,
+      "iterations": 1,
+      "transport_solver": "banded",
+      "specific_pole_growth_per_h": 0.12534327438546752,
+      "nutrient_range_uM": [
+        17.75650405883789,
+        19.448413848876953
+      ]
+    },
+    "60.0": {
+      "runtime_s": 0.00024008308537304401,
+      "iterations": 1,
+      "transport_solver": "banded",
+      "specific_pole_growth_per_h": 0.12386908784845213,
+      "nutrient_range_uM": [
+        17.535892486572266,
+        19.426006317138672
+      ]
+    },
+    "450.0": {
+      "runtime_s": 0.00024387496523559093,
+      "iterations": 1,
+      "transport_solver": "banded",
+      "specific_pole_growth_per_h": 0.12411656026168158,
+      "nutrient_range_uM": [
+        17.492767333984375,
+        19.422801971435547
+      ]
+    }
+  }
+}

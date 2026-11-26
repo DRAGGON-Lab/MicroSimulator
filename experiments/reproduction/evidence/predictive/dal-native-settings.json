@@ -1,0 +1,66 @@
+{
+  "primary": {
+    "feeds_uM": [
+      200,
+      500,
+      800,
+      1100
+    ],
+    "seed": 42,
+    "dt_minutes": 2,
+    "warm_minutes": 120,
+    "depth_bins": 30,
+    "width_bins": 1,
+    "training_parameters_source": "evidence/dal-co.json, models.*.fit"
+  },
+  "diagnostics": {
+    "feed_uM": 800,
+    "model": "nutrient_and_load",
+    "changes_one_at_a_time": [
+      {
+        "name": "time",
+        "dt_minutes": 1
+      },
+      {
+        "name": "depth",
+        "bins": 60
+      },
+      {
+        "name": "width",
+        "width_bins": 10
+      },
+      {
+        "name": "affinity_low",
+        "half_saturation_uM": 1.4
+      },
+      {
+        "name": "affinity_high",
+        "half_saturation_uM": 4.0
+      },
+      {
+        "name": "higher_density",
+        "volume_yield_scale": 0.7142857142857143
+      },
+      {
+        "name": "paired_diffusion_and_yield",
+        "diffusion_scale": 2.0,
+        "volume_yield_scale": 0.5
+      }
+    ],
+    "seed_repeats": {
+      "at_feeds_uM": [
+        200,
+        800
+      ],
+      "nutrient": [
+        43
+      ],
+      "nutrient_and_load": [
+        43,
+        44,
+        45,
+        46
+      ]
+    }
+  }
+}

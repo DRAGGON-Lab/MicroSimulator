@@ -1,0 +1,124 @@
+{
+  "feeds": {
+    "19.5": {
+      "movies": 3,
+      "median_native_rmse_um2": 302.05653660456363,
+      "median_historical_rmse_um2": 291.6077795360033,
+      "final_ratio_range": [
+        0.38957626238461784,
+        0.4345898564389792
+      ]
+    },
+    "195.0": {
+      "movies": 7,
+      "median_native_rmse_um2": 221.08315912150948,
+      "median_historical_rmse_um2": 142.22087208461605,
+      "final_ratio_range": [
+        0.6830585539197875,
+        1.3679444454643095
+      ]
+    }
+  },
+  "movies": {
+    "009": {
+      "feed_uM": 195.0,
+      "native_rmse_um2": 274.0991838052319,
+      "historical_rmse_um2": 142.07885418803912,
+      "final_predicted_to_measured_ratio": 0.8539979983634275,
+      "time_nearest_16h": 15.99982638888889,
+      "predicted_to_measured_ratio_nearest_16h": 0.42647803366579873,
+      "hours_to_500_um2_native": 28.999685329861112,
+      "hours_to_500_um2_observed": 22.499755859375
+    },
+    "013": {
+      "feed_uM": 195.0,
+      "native_rmse_um2": 93.05708392813465,
+      "historical_rmse_um2": 90.03424323254134,
+      "final_predicted_to_measured_ratio": 1.2054369154076239,
+      "time_nearest_16h": 15.999817708333333,
+      "predicted_to_measured_ratio_nearest_16h": 1.8574118123262007,
+      "hours_to_500_um2_native": 26.499698079427084,
+      "hours_to_500_um2_observed": 26.9996923828125
+    },
+    "025": {
+      "feed_uM": 195.0,
+      "native_rmse_um2": 264.69745653188244,
+      "historical_rmse_um2": 186.2410773800574,
+      "final_predicted_to_measured_ratio": 0.7460662361192679,
+      "time_nearest_16h": 15.999743923611112,
+      "predicted_to_measured_ratio_nearest_16h": 0.4203500034032431,
+      "hours_to_500_um2_native": 25.999583875868055,
+      "hours_to_500_um2_observed": 20.499671902126735
+    },
+    "032": {
+      "feed_uM": 195.0,
+      "native_rmse_um2": 469.3700299208337,
+      "historical_rmse_um2": 466.2424108312729,
+      "final_predicted_to_measured_ratio": 1.3679444454643095,
+      "time_nearest_16h": 15.999565972222221,
+      "predicted_to_measured_ratio_nearest_16h": 0.6027483527031345,
+      "hours_to_500_um2_native": 18.99948459201389,
+      "hours_to_500_um2_observed": 15.999565972222221
+    },
+    "059": {
+      "feed_uM": 195.0,
+      "native_rmse_um2": 221.08315912150948,
+      "historical_rmse_um2": 182.06640282239945,
+      "final_predicted_to_measured_ratio": 0.7120992702017344,
+      "time_nearest_16h": 15.99923828125,
+      "predicted_to_measured_ratio_nearest_16h": 0.42063857874619714,
+      "hours_to_500_um2_native": 22.998905029296875,
+      "hours_to_500_um2_observed": 17.499166870117186
+    },
+    "060": {
+      "feed_uM": 195.0,
+      "native_rmse_um2": 184.9662258963267,
+      "historical_rmse_um2": 142.22087208461605,
+      "final_predicted_to_measured_ratio": 0.6830585539197875,
+      "time_nearest_16h": 15.999241536458333,
+      "predicted_to_measured_ratio_nearest_16h": 0.46914039474985986,
+      "hours_to_500_um2_native": 20.499028218587238,
+      "hours_to_500_um2_observed": 15.999241536458333
+    },
+    "061": {
+      "feed_uM": 195.0,
+      "native_rmse_um2": 192.62916544349173,
+      "historical_rmse_um2": 139.5238939631685,
+      "final_predicted_to_measured_ratio": 1.020992831889594,
+      "time_nearest_16h": 15.999228515625,
+      "predicted_to_measured_ratio_nearest_16h": 0.49790186760486294,
+      "hours_to_500_um2_native": 22.998890991210935,
+      "hours_to_500_um2_observed": 18.499107971191407
+    },
+    "165": {
+      "feed_uM": 19.5,
+      "native_rmse_um2": 208.48924119692742,
+      "historical_rmse_um2": 202.56456912397377,
+      "final_predicted_to_measured_ratio": 0.38958883226546437,
+      "time_nearest_16h": 16.000119357638887,
+      "predicted_to_measured_ratio_nearest_16h": 0.3309185996713824,
+      "hours_to_500_um2_native": null,
+      "hours_to_500_um2_observed": 42.500317043728295
+    },
+    "184": {
+      "feed_uM": 19.5,
+      "native_rmse_um2": 302.05653660456363,
+      "historical_rmse_um2": 291.6077795360033,
+      "final_predicted_to_measured_ratio": 0.4345898564389792,
+      "time_nearest_16h": 15.999815538194444,
+      "predicted_to_measured_ratio_nearest_16h": 0.3249796253670091,
+      "hours_to_500_um2_native": null,
+      "hours_to_500_um2_observed": 27.999677191840277
+    },
+    "214": {
+      "feed_uM": 19.5,
+      "native_rmse_um2": 315.391463029605,
+      "historical_rmse_um2": 298.5747700034902,
+      "final_predicted_to_measured_ratio": 0.38957626238461784,
+      "time_nearest_16h": 15.999446614583333,
+      "predicted_to_measured_ratio_nearest_16h": 0.3340037277557388,
+      "hours_to_500_um2_native": null,
+      "hours_to_500_um2_observed": 27.99903157552083
+    }
+  }
+}

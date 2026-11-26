@@ -1,6 +1,8 @@
 """Fit Hornung channel physiology on the 390 µM experiments and score frozen predictions."""
 
 import argparse
+import hashlib
+import json
 import re
 import zipfile
 from pathlib import Path
@@ -8,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from inputs import save, verified
 from microsimulator import (
+    BackendKind,
     GridBoundaryKind,
     SignalGridAffineReaction,
     SignalIntegrationKind,
@@ -35,6 +38,21 @@ SERIES = {
     "nd112_series7": 585.0,
     "nd112_series8": 585.0,
 }
+
+
+# Historical evidence used as the fixed calibration and the absolute-time
+# comparison. New native fits and predictions are written separately.
+FROZEN_SHA256 = {
+    "channel": "75bf57c05eda23729a1d8e9e35e20f2fb06d0d2122c18015e1ad48dd156645cb",
+    "chamber": "1fd743d639794dec250cdfa258c03bbb1b7e6153dfc92a23a64b3c9c92ebdf62",
+}
+
+
+def read_frozen(path, study):
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != FROZEN_SHA256[study]:
+        raise ValueError(f"{study} evidence differs from the frozen calibration")
+    return json.loads(raw)
 
 
 def calibration(image):
@@ -112,7 +130,7 @@ def velocity(feed, rate, scale, affinity, nodes=151):
     raise RuntimeError("steady channel nutrient calculation did not converge")
 
 
-def native_velocity(feed, rate, scale, affinity, n=100):
+def native_velocity(feed, rate, scale, affinity, n=100, *, backend=BackendKind.CPU, device_index=0):
     # A native fixed ghost site lies one grid spacing from the first unknown.
     # The center has no flux half a spacing beyond the last cell center.
     h = HALF_LENGTH / (n + 0.5)
@@ -122,7 +140,7 @@ def native_velocity(feed, rate, scale, affinity, n=100):
     spec.y_upper.values = []
     spec.integration = SignalIntegrationKind.BACKWARD_EULER
     spec.solver.relative_tolerance = 1e-7
-    sim = Simulation()
+    sim = Simulation(backend, device_index=device_index)
     sim.configure_signal_grid(spec, [feed / affinity] * n)
     rx = SignalGridAffineReaction()
     rx.source_rates = [0.0] * n
@@ -138,7 +156,7 @@ def native_velocity(feed, rate, scale, affinity, n=100):
     raise RuntimeError("native steady channel did not converge")
 
 
-def study(data):
+def study(data, *, backend=BackendKind.CPU, device_index=0):
     with zipfile.ZipFile(verified(data, "GrowthChannelExperiments.zip")) as archive:
         records = {series: observe(archive, series) for series in SERIES}
     training = {name: r["velocity_um_h"] for name, r in records.items() if r["feed_uM"] == 390}
@@ -161,7 +179,7 @@ def study(data):
     }
     native_checks = {}
     for feed in sorted(set(SERIES.values())):
-        v, steps = native_velocity(feed, *fit.x)
+        v, steps = native_velocity(feed, *fit.x, backend=backend, device_index=device_index)
         error = np.max(abs(v - velocity(feed, *fit.x)))
         if error > 0.01:
             raise RuntimeError(f"native channel profile differs by {error} µm/h")
@@ -194,5 +212,10 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("data", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--backend", choices=["cpu", "metal", "cuda"], default="cpu")
+    p.add_argument("--device-index", type=int, default=0)
     args = p.parse_args()
-    save(args.output, study(args.data))
+    save(
+        args.output,
+        study(args.data, backend=BackendKind[args.backend.upper()], device_index=args.device_index),
+    )

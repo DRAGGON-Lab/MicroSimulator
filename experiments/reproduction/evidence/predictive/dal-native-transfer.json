@@ -1,0 +1,239 @@
+{
+  "frozen_training_sha256": "b2077d76a06e60068a6a1722448a0318313128f5952e603d91590116ac873910",
+  "outcomes": [
+    {
+      "class": "nutrient",
+      "feed_uM": 200,
+      "nutrient_budget_fraction": 2.056732912665182e-07,
+      "biomass_budget_fraction": 1.7366181476778414e-08,
+      "maximum_uM": 200.0,
+      "binary_sha256": "c21aa2ce82867bd64f5fa7136c4375b2d9765a9d6025b2996831aab570791654",
+      "wall_seconds": 3.188859916990623,
+      "passes_numerics": true,
+      "predicted_depth_um": 16.373999999999995,
+      "sweep": {
+        "acquisition": 1,
+        "chambers": 10,
+        "profile_bins": 601,
+        "profile_rmse_per_h": 0.09693777101745948,
+        "profile_bias_per_h": -0.035699568059615945,
+        "chamber_bootstrap_rmse_interval_per_h": [
+          0.07638817361554358,
+          0.11827049035549228
+        ],
+        "chamber_bootstrap_draws_supported": 1000,
+        "profile_fraction_inside_published_interval": 0.78369384359401,
+        "observed_depth_um": 22.1226,
+        "depth_error_um": -5.748600000000003
+      }
+    },
+    {
+      "class": "nutrient",
+      "feed_uM": 800,
+      "nutrient_budget_fraction": 4.305425385156845e-07,
+      "biomass_budget_fraction": 1.616174126927546e-08,
+      "maximum_uM": 800.0,
+      "binary_sha256": "c21aa2ce82867bd64f5fa7136c4375b2d9765a9d6025b2996831aab570791654",
+      "wall_seconds": 9.85907525010407,
+      "passes_numerics": true,
+      "predicted_depth_um": 29.112,
+      "independent_800": [
+        {
+          "acquisition": 1,
+          "chambers": 9,
+          "profile_bins": 606,
+          "profile_rmse_per_h": 0.0866544552036282,
+          "profile_bias_per_h": -0.05751953108622281,
+          "chamber_bootstrap_rmse_interval_per_h": [
+            0.07934706250629474,
+            0.1000055096629019
+          ],
+          "chamber_bootstrap_draws_supported": 1000,
+          "profile_fraction_inside_published_interval": 0.3234323432343234,
+          "observed_depth_um": 57.21333333333333,
+          "depth_error_um": -28.101333333333333
+        },
+        {
+          "acquisition": 2,
+          "chambers": 10,
+          "profile_bins": 606,
+          "profile_rmse_per_h": 0.07685513008040129,
+          "profile_bias_per_h": -0.02660842296725759,
+          "chamber_bootstrap_rmse_interval_per_h": [
+            0.07106887952939533,
+            0.08548068355920616
+          ],
+          "chamber_bootstrap_draws_supported": 1000,
+          "profile_fraction_inside_published_interval": 0.1254125412541254,
+          "observed_depth_um": 59.4852,
+          "depth_error_um": -30.3732
+        },
+        {
+          "acquisition": 3,
+          "chambers": 9,
+          "profile_bins": 606,
+          "profile_rmse_per_h": 0.09590125151097599,
+          "profile_bias_per_h": -0.016258175630907534,
+          "chamber_bootstrap_rmse_interval_per_h": [
+            0.07601129132962975,
+            0.11829716599652541
+          ],
+          "chamber_bootstrap_draws_supported": 1000,
+          "profile_fraction_inside_published_interval": 0.16501650165016502,
+          "observed_depth_um": 58.46,
+          "depth_error_um": -29.348000000000003
+        }
+      ]
+    },
+    {
+      "class": "nutrient",
+      "feed_uM": 1100,
+      "nutrient_budget_fraction": 5.505511650674398e-07,
+      "biomass_budget_fraction": 1.607330060683422e-08,
+      "maximum_uM": 1100.0,
+      "binary_sha256": "c21aa2ce82867bd64f5fa7136c4375b2d9765a9d6025b2996831aab570791654",
+      "wall_seconds": 11.09056904213503,
+      "passes_numerics": true,
+      "predicted_depth_um": 32.808,
+      "sweep": {
+        "acquisition": 4,
+        "chambers": 10,
+        "profile_bins": 606,
+        "profile_rmse_per_h": 0.14158082535530786,
+        "profile_bias_per_h": 0.028623427428108087,
+        "chamber_bootstrap_rmse_interval_per_h": [
+          0.11950121635727451,
+          0.15999071925466515
+        ],
+        "chamber_bootstrap_draws_supported": 1000,
+        "profile_fraction_inside_published_interval": 0.20957095709570958,
+        "observed_depth_um": 46.503,
+        "depth_error_um": -13.695
+      }
+    },
+    {
+      "class": "nutrient_and_load",
+      "feed_uM": 200,
+      "nutrient_budget_fraction": 2.435361857240643e-07,
+      "biomass_budget_fraction": 1.722473483397291e-08,
+      "maximum_uM": 200.0,
+      "binary_sha256": "c21aa2ce82867bd64f5fa7136c4375b2d9765a9d6025b2996831aab570791654",
+      "wall_seconds": 4.3097675000317395,
+      "passes_numerics": true,
+      "predicted_depth_um": 19.674,
+      "sweep": {
+        "acquisition": 1,
+        "chambers": 10,
+        "profile_bins": 601,
+        "profile_rmse_per_h": 0.07678639325698575,
+        "profile_bias_per_h": -0.024844656023701905,
+        "chamber_bootstrap_rmse_interval_per_h": [
+          0.05683816646209599,
+          0.09737656217571175
+        ],
+        "chamber_bootstrap_draws_supported": 1000,
+        "profile_fraction_inside_published_interval": 0.8202995008319468,
+        "observed_depth_um": 22.1226,
+        "depth_error_um": -2.448599999999999
+      }
+    },
+    {
+      "class": "nutrient_and_load",
+      "feed_uM": 800,
+      "nutrient_budget_fraction": 6.332069011849072e-07,
+      "biomass_budget_fraction": 1.5822015577746776e-08,
+      "maximum_uM": 800.0,
+      "binary_sha256": "c21aa2ce82867bd64f5fa7136c4375b2d9765a9d6025b2996831aab570791654",
+      "wall_seconds": 8.157787750009447,
+      "passes_numerics": true,
+      "predicted_depth_um": 37.692,
+      "independent_800": [
+        {
+          "acquisition": 1,
+          "chambers": 9,
+          "profile_bins": 606,
+          "profile_rmse_per_h": 0.19672848041975285,
+          "profile_bias_per_h": -0.13695583592869212,
+          "chamber_bootstrap_rmse_interval_per_h": [
+            0.17796931135101188,
+            0.21906607592917324
+          ],
+          "chamber_bootstrap_draws_supported": 1000,
+          "profile_fraction_inside_published_interval": 0.19801980198019803,
+          "observed_depth_um": 57.21333333333333,
+          "depth_error_um": -19.52133333333333
+        },
+        {
+          "acquisition": 2,
+          "chambers": 10,
+          "profile_bins": 606,
+          "profile_rmse_per_h": 0.16506423903166859,
+          "profile_bias_per_h": -0.1060447278097269,
+          "chamber_bootstrap_rmse_interval_per_h": [
+            0.15720814585321752,
+            0.17492777496046516
+          ],
+          "chamber_bootstrap_draws_supported": 1000,
+          "profile_fraction_inside_published_interval": 0.3580858085808581,
+          "observed_depth_um": 59.4852,
+          "depth_error_um": -21.7932
+        },
+        {
+          "acquisition": 3,
+          "chambers": 9,
+          "profile_bins": 606,
+          "profile_rmse_per_h": 0.1783908069435829,
+          "profile_bias_per_h": -0.09569448047337685,
+          "chamber_bootstrap_rmse_interval_per_h": [
+            0.1519501418312671,
+            0.20531983501833817
+          ],
+          "chamber_bootstrap_draws_supported": 1000,
+          "profile_fraction_inside_published_interval": 0.47029702970297027,
+          "observed_depth_um": 58.46,
+          "depth_error_um": -20.768
+        }
+      ]
+    },
+    {
+      "class": "nutrient_and_load",
+      "feed_uM": 1100,
+      "nutrient_budget_fraction": 9.699835869778807e-07,
+      "biomass_budget_fraction": 1.5159390193161366e-08,
+      "maximum_uM": 1100.0,
+      "binary_sha256": "c21aa2ce82867bd64f5fa7136c4375b2d9765a9d6025b2996831aab570791654",
+      "wall_seconds": 9.569441374856979,
+      "passes_numerics": true,
+      "predicted_depth_um": 39.804,
+      "sweep": {
+        "acquisition": 4,
+        "chambers": 10,
+        "profile_bins": 606,
+        "profile_rmse_per_h": 0.17048950056829915,
+        "profile_bias_per_h": -0.11068084410338883,
+        "chamber_bootstrap_rmse_interval_per_h": [
+          0.15200081011009323,
+          0.1940246364650864
+        ],
+        "chamber_bootstrap_draws_supported": 1000,
+        "profile_fraction_inside_published_interval": 0.12871287128712872,
+        "observed_depth_um": 46.503,
+        "depth_error_um": -6.698999999999998
+      }
+    }
+  ],
+  "loaded_model_refinement": {
+    "profile_rms_limit_per_h": 0.03743092546926299,
+    "depth_limit_um": 3.5810972620134183,
+    "time": {
+      "status": "pass",
+      "profile_rms_per_h": 0.0026652526154856493,
+      "depth_delta_um": 0.5279999999999987
+    },
+    "depth": {
+      "status": "pass",
+      "profile_rms_per_h": 0.0018439730095805749,
+      "depth_delta_um": 0.5279999999999987
+    }
+  }
+}

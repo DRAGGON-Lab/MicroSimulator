@@ -1,0 +1,66 @@
+{
+  "study": "Loaded 800 \u00b5M chamber with 30 depth bins and 10 width bins. Solver development comparison at fixed biological parameters.",
+  "relaxation_solver": {
+    "binary_sha256": "c21aa2ce82867bd64f5fa7136c4375b2d9765a9d6025b2996831aab570791654",
+    "signal_solver": "backward Euler Jacobi",
+    "bins": 30,
+    "width_bins": 10,
+    "backend": "CPU",
+    "dt_minutes": 2.0,
+    "warm_minutes": 120,
+    "diffusion": 300.0,
+    "half_saturation_uM": 2.7,
+    "volume_yield": 3.60312e-07,
+    "nutrient_balance_fraction": 0.0016164489859580467,
+    "biomass_balance_fraction": 1.4813093531916163e-08,
+    "maximum_glucose_uM": 800.0,
+    "growth_depth_um": 42.774,
+    "wall_seconds": 28.388833167031407
+  },
+  "cpu_banded_solver": {
+    "binary_sha256": "f60528cef395ea24e45b482b6cda3167b05d6ae2b1714ae8cfe21afd66a6e869",
+    "signal_solver": "banded",
+    "bins": 30,
+    "width_bins": 10,
+    "backend": "CPU",
+    "dt_minutes": 2.0,
+    "warm_minutes": 120,
+    "diffusion": 300,
+    "half_saturation_uM": 2.7,
+    "volume_yield": 3.60312e-07,
+    "nutrient_balance_fraction": 6.59375652654807e-07,
+    "biomass_balance_fraction": 1.4740382922575699e-08,
+    "maximum_glucose_uM": 800.0,
+    "growth_depth_um": 44.028,
+    "wall_seconds": 2.155788959003985
+  },
+  "metal_banded_solver": {
+    "binary_sha256": "f60528cef395ea24e45b482b6cda3167b05d6ae2b1714ae8cfe21afd66a6e869",
+    "signal_solver": "banded",
+    "bins": 30,
+    "width_bins": 10,
+    "backend": "METAL",
+    "dt_minutes": 2.0,
+    "warm_minutes": 120,
+    "diffusion": 300,
+    "half_saturation_uM": 2.7,
+    "volume_yield": 3.60312e-07,
+    "nutrient_balance_fraction": 7.39315211189976e-07,
+    "biomass_balance_fraction": 1.4729960977770738e-08,
+    "maximum_glucose_uM": 800.0,
+    "growth_depth_um": 45.282,
+    "wall_seconds": 9.467203750042245
+  },
+  "recalibrated_800": {
+    "diffusion": 150,
+    "stall": 200,
+    "cpu_depth_um": 37.692,
+    "metal_depth_um": 38.22,
+    "profile_rms_between_backends_per_h": 0.0013898317578223518,
+    "independent_800_metal_rmse_per_h": [
+      0.19713759085935276,
+      0.16540855510734742,
+      0.17862108948601085
+    ]
+  }
+}

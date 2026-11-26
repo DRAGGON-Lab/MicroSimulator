@@ -6,6 +6,7 @@ import json
 import zipfile
 from pathlib import Path
 
+import microsimulator as ms
 import numpy as np
 from hornung_channel import calibration
 from inputs import save, verified
@@ -49,7 +50,7 @@ def disk(radius):
     return x * x + y * y <= radius**2
 
 
-def footprint(movie, series, contrast=0.25, inspect=None):
+def footprint(movie, series, contrast=0.25, inspect=None, *, first_frame_only=False):
     pixel, interval = calibration(movie)
     # Average 2x2 camera pixels before filtering. ImageJ stores 16-bit phase data.
     h, w = movie.height // 2, movie.width // 2
@@ -71,7 +72,7 @@ def footprint(movie, series, contrast=0.25, inspect=None):
     previous = seed_mask
     area = []
     initial = []
-    for t in range(movie.n_frames):
+    for t in range(1 if first_frame_only else movie.n_frames):
         movie.seek(t)
         image = (
             np.asarray(movie, dtype=float)[: 2 * h, : 2 * w].reshape(h, 2, w, 2).mean(axis=(1, 3))
@@ -107,7 +108,7 @@ def footprint(movie, series, contrast=0.25, inspect=None):
                 )
         previous = mask
         area.append(mask.sum() * spacing**2)
-        if inspect is not None and t in (0, movie.n_frames // 2, movie.n_frames - 1):
+        if inspect is not None and (t == 0 or t in (movie.n_frames // 2, movie.n_frames - 1)):
             inspect(t, image, mask)
     return {
         "interval_h": interval,
@@ -178,12 +179,8 @@ def cell_grid_weights(cells, h, nx, ny):
     return indices.reshape(shape), weights.reshape(shape)
 
 
-def simulate(observation, feed, rate, scale, affinity, *, h=2.0, steps_per_frame=4):
-    # Dimensionless quasi-steady Monod field on the entire 2D device, with
-    # local uptake proportional to projected bacterial coverage.
-    a, source, nx, ny = monod_grid(h)
-    sim = Simulation()
-    device = LayoutDevice(
+def chamber_device():
+    return LayoutDevice(
         (
             ((0.0, PORT_LENGTH, 0.0), (WIDTH, PORT_LENGTH + LENGTH, 1.0)),
             ((WIDTH / 2 - OPENING / 2, 0.0, 0.0), (WIDTH / 2 + OPENING / 2, PORT_LENGTH, 1.0)),
@@ -194,64 +191,92 @@ def simulate(observation, feed, rate, scale, affinity, *, h=2.0, steps_per_frame
         ),
         (WIDTH, LENGTH + 2 * PORT_LENGTH),
     )
-    device.add_constraints(sim)
-    rng = np.random.default_rng(42)
-    radius = 0.43
-    targets = {}
+
+
+def outline(sim, observation):
+    dx = 0.20
+    mask = np.zeros((round(LENGTH / dx), round(WIDTH / dx)), dtype=bool)
+    for c in sim.cells():
+        px, py = c.position.x, c.position.y - PORT_LENGTH
+        ax, ay = c.direction.x, c.direction.y
+        extent = c.length / 2 + c.radius + dx
+        x0, x1 = (
+            max(0, int((px - extent) / dx)),
+            min(mask.shape[1], int((px + extent) / dx) + 1),
+        )
+        y0, y1 = (
+            max(0, int((py - extent) / dx)),
+            min(mask.shape[0], int((py + extent) / dx) + 1),
+        )
+        if x0 >= x1 or y0 >= y1:
+            continue
+        yy, xx = np.ogrid[y0:y1, x0:x1]
+        rx, ry = (xx + 0.5) * dx - px, (yy + 0.5) * dx - py
+        along = np.clip(ax * rx + ay * ry, -c.length / 2, c.length / 2)
+        mask[y0:y1, x0:x1] |= (rx - along * ax) ** 2 + (ry - along * ay) ** 2 <= c.radius**2
+    outline_mask = ndi.binary_fill_holes(ndi.binary_closing(mask, structure=disk(3)))
+    ox, oy = observation["crop_origin_um"]
+    width, height = observation["crop_size_um"]
+    yy, xx = np.ogrid[: mask.shape[0], : mask.shape[1]]
+    x, y = (xx + 0.5) * dx, (yy + 0.5) * dx
+    visible = (x >= max(-ox, WALL_MARGIN)) & (x < min(width - ox, WIDTH - WALL_MARGIN))
+    visible = visible & (y >= max(-oy, WALL_MARGIN)) & (y < min(height - oy, LENGTH - WALL_MARGIN))
+    return float((outline_mask & visible).sum() * dx**2)
+
+
+def _legacy_founders(observation, radius, rng):
     for x, y, area in observation["initial_xy_area"]:
         # Estimate integer founder count, distributing the measured component
         # area evenly among rods within the first-frame colony.
         count = max(1, round(area / 1.8))
         length = max(0.15, (area / count - np.pi * radius**2) / (2 * radius))
         for i in range(count):
-            cell = CellInit()
             theta = rng.uniform(0, 2 * np.pi)
-            cell.position = Vec3(
-                x + 0.8 * (i % 3 - min(2, count - 1) / 2), y + PORT_LENGTH + 0.8 * (i // 3), 0.5
-            )
-            cell.direction = Vec3(np.cos(theta), np.sin(theta), 0.0)
-            cell.radius, cell.length = radius, length
-            cid = sim.add_cell(cell)
-            targets[cid] = length + rng.uniform(0.4, 1.8)
+            yield (x + 0.8 * (i % 3 - min(2, count - 1) / 2), y + 0.8 * (i // 3), theta, length)
+
+
+def seed_rods(sim, founders, radius, rate, rng):
+    targets = {}
+    for x, y, theta, length in founders:
+        cell = CellInit()
+        cell.position = Vec3(x, y + PORT_LENGTH, 0.5)
+        cell.direction = Vec3(np.cos(theta), np.sin(theta), 0.0)
+        cell.radius, cell.length, cell.growth_rate = radius, length, rate
+        targets[sim.add_cell(cell)] = length + rng.uniform(0.4, 1.8)
+    return targets
+
+
+def simulate(
+    observation,
+    feed,
+    rate,
+    scale,
+    affinity,
+    *,
+    h=2.0,
+    steps_per_frame=4,
+    founders=None,
+    backend=ms.BackendKind.CPU,
+    device_index=0,
+):
+    # Dimensionless quasi-steady Monod field on the entire 2D device, with
+    # local uptake proportional to projected bacterial coverage.
+    a, source, nx, ny = monod_grid(h)
+    sim = Simulation(backend, device_index=device_index)
+    if hasattr(sim, "growth_law"):
+        sim.growth_law = ms.GrowthLaw.CENTERLINE
+    device = chamber_device()
+    device.add_constraints(sim)
+    rng = np.random.default_rng(42)
+    radius = 0.43
+    if founders is None:
+        founders = _legacy_founders(observation, radius, rng)
+    targets = seed_rods(sim, founders, radius, rate, rng)
     params = ContactDynamicsParameters()
     dt = observation["interval_h"] / steps_per_frame
     measured = observation["observed_um2"]
 
-    # The measurement is a filled projected silhouette. Rasterize the same
-    # capsule shape, close one subcell gap, and fill enclosed holes.
-    def outline():
-        dx = 0.20
-        mask = np.zeros((round(LENGTH / dx), round(WIDTH / dx)), dtype=bool)
-        for c in sim.cells():
-            px, py = c.position.x, c.position.y - PORT_LENGTH
-            ax, ay = c.direction.x, c.direction.y
-            extent = c.length / 2 + c.radius + dx
-            x0, x1 = (
-                max(0, int((px - extent) / dx)),
-                min(mask.shape[1], int((px + extent) / dx) + 1),
-            )
-            y0, y1 = (
-                max(0, int((py - extent) / dx)),
-                min(mask.shape[0], int((py + extent) / dx) + 1),
-            )
-            if x0 >= x1 or y0 >= y1:
-                continue
-            yy, xx = np.ogrid[y0:y1, x0:x1]
-            rx, ry = (xx + 0.5) * dx - px, (yy + 0.5) * dx - py
-            along = np.clip(ax * rx + ay * ry, -c.length / 2, c.length / 2)
-            mask[y0:y1, x0:x1] |= (rx - along * ax) ** 2 + (ry - along * ay) ** 2 <= c.radius**2
-        outline_mask = ndi.binary_fill_holes(ndi.binary_closing(mask, structure=disk(3)))
-        ox, oy = observation["crop_origin_um"]
-        width, height = observation["crop_size_um"]
-        yy, xx = np.ogrid[: mask.shape[0], : mask.shape[1]]
-        x, y = (xx + 0.5) * dx, (yy + 0.5) * dx
-        visible = (x >= max(-ox, WALL_MARGIN)) & (x < min(width - ox, WIDTH - WALL_MARGIN))
-        visible = (
-            visible & (y >= max(-oy, WALL_MARGIN)) & (y < min(height - oy, LENGTH - WALL_MARGIN))
-        )
-        return float((outline_mask & visible).sum() * dx**2)
-
-    areas = [outline()]
+    areas = [outline(sim, observation)]
     for step in range(1, (len(measured) - 1) * steps_per_frame + 1):
         for c in sim.cells():
             if c.position.y < PORT_LENGTH or c.position.y > PORT_LENGTH + LENGTH:
@@ -287,7 +312,7 @@ def simulate(observation, feed, rate, scale, affinity, *, h=2.0, steps_per_frame
             )
         sim.step(dt, params)
         if step % steps_per_frame == 0:
-            areas.append(outline())
+            areas.append(outline(sim, observation))
     return areas
 
 
@@ -296,6 +321,8 @@ def main():
     p.add_argument("data", type=Path)
     p.add_argument("channel", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--backend", choices=("cpu", "metal", "cuda"), default="cpu")
+    p.add_argument("--device-index", type=int, default=0)
     args = p.parse_args()
     fit = json.loads(args.channel.read_text())
     result = {}
@@ -307,7 +334,15 @@ def main():
             with Image.open(io.BytesIO(z.read(f))) as movie:
                 obs = footprint(movie, name)
             feed = 19.5 if int(name) >= 165 else 195.0
-            pred = simulate(obs, feed, fit["rate_per_h"], fit["scale_um"], fit["affinity_uM"])
+            pred = simulate(
+                obs,
+                feed,
+                fit["rate_per_h"],
+                fit["scale_um"],
+                fit["affinity_uM"],
+                backend=ms.BackendKind[args.backend.upper()],
+                device_index=args.device_index,
+            )
             err = np.array(pred) - obs["observed_um2"]
             result[name] = {
                 **obs,

@@ -1,0 +1,3945 @@
+{
+  "protocol_sha256": "4d419f87b4e7119be942b650027e8050d6caa20868ba0ccaaa7abe95ea365dea",
+  "jun_archive_sha256": "b24ba9a5246ec8f19e0865d72e2e51f1fb152d33189a0d1ddc82f79b6ff99a49",
+  "device": "Apple M4 Max",
+  "backend": "METAL",
+  "device_index": 0,
+  "Jun": {
+    "TSB": {
+      "training_media": [
+        "glucose",
+        "glucose_12aa",
+        "glucose_6aa",
+        "glycerol",
+        "sorbitol",
+        "synthetic_rich"
+      ],
+      "parameters": {
+        "rate_per_min": 0.03946314883832372,
+        "reference_birth": 3.994536537250822,
+        "mean_added": 4.076908981176889,
+        "slope": -0.11782616079733522,
+        "residual_cv": 0.19403588076977848,
+        "rate_cv": 0.07783277920235689,
+        "division_cv": 0.11314518793689343
+      },
+      "predicted": {
+        "absolute": {
+          "cycles": 1024,
+          "added_vs_birth_slope": -0.9778149428428305,
+          "birth_quantiles_um": [
+            3.427705180644989,
+            4.034334361553192,
+            4.659000813961029
+          ],
+          "added_quantiles_um": [
+            2.731182336807251,
+            4.070733666419983,
+            5.406264925003052
+          ],
+          "generation_quantiles_min": [
+            12.25,
+            17.75,
+            23.25
+          ],
+          "division_quantiles_um": [
+            6.854161965847015,
+            8.076241195201874,
+            9.340481173992158
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -1.0758262204376654,
+              -0.8787756390010227
+            ],
+            "birth_quantiles_um": [
+              [
+                3.400179088115692,
+                3.455897600650787
+              ],
+              [
+                3.9987465739250183,
+                4.070802873373031
+              ],
+              [
+                4.625598421096802,
+                4.715999898910523
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                2.6508586406707764,
+                2.8004058837890624
+              ],
+              [
+                4.016744577884674,
+                4.115339612960815
+              ],
+              [
+                5.320660829544067,
+                5.4664300918579105
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                11.75,
+                12.75
+              ],
+              [
+                17.5,
+                17.75
+              ],
+              [
+                22.67500000000001,
+                23.5
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                6.799904716014862,
+                6.9003966784477235
+              ],
+              [
+                8.000278496742249,
+                8.161073517799377
+              ],
+              [
+                9.269585778713227,
+                9.439144313335419
+              ]
+            ]
+          }
+        },
+        "adder": {
+          "cycles": 1024,
+          "added_vs_birth_slope": 0.05568856983984203,
+          "birth_quantiles_um": [
+            3.5573543906211853,
+            4.103809416294098,
+            4.755379140377045
+          ],
+          "added_quantiles_um": [
+            3.1720413684844972,
+            4.062657117843628,
+            5.197269725799561
+          ],
+          "generation_quantiles_min": [
+            13.75,
+            17.5,
+            21.75
+          ],
+          "division_quantiles_um": [
+            7.134059035778046,
+            8.20400995016098,
+            9.525172126293183
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -0.027062152017870957,
+              0.13152804459114667
+            ],
+            "birth_quantiles_um": [
+              [
+                3.47307094335556,
+                3.626767315864563
+              ],
+              [
+                4.05881279706955,
+                4.141802453994751
+              ],
+              [
+                4.692758738994598,
+                4.809823741912842
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                3.0872833728790283,
+                3.2505894148349763
+              ],
+              [
+                4.007175725698471,
+                4.099734574556351
+              ],
+              [
+                5.088059186935425,
+                5.278594040870667
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                13.5,
+                13.75
+              ],
+              [
+                17.25,
+                17.75
+              ],
+              [
+                21.5,
+                22.0
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                6.968531930446625,
+                7.253211693763733
+              ],
+              [
+                8.098845624923706,
+                8.28051677942276
+              ],
+              [
+                9.402855908870697,
+                9.629268825054169
+              ]
+            ]
+          }
+        },
+        "birth_conditioned": {
+          "cycles": 1024,
+          "added_vs_birth_slope": -0.06270518592186974,
+          "birth_quantiles_um": [
+            3.5612155318260195,
+            4.080803692340851,
+            4.711528861522675
+          ],
+          "added_quantiles_um": [
+            3.1548793792724608,
+            4.055977821350098,
+            5.194778847694398
+          ],
+          "generation_quantiles_min": [
+            13.5,
+            17.5,
+            21.75
+          ],
+          "division_quantiles_um": [
+            7.141320168972015,
+            8.161607205867767,
+            9.444246852397919
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -0.1493578379969017,
+              0.013037209362863754
+            ],
+            "birth_quantiles_um": [
+              [
+                3.4997137439250947,
+                3.616511116027832
+              ],
+              [
+                4.049510896205902,
+                4.12942818403244
+              ],
+              [
+                4.651666820049286,
+                4.774002254009247
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                3.086353302001953,
+                3.223929762840271
+              ],
+              [
+                4.003724932670593,
+                4.090483313798904
+              ],
+              [
+                5.096483063697815,
+                5.255979347229004
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                13.5,
+                13.75
+              ],
+              [
+                17.49375,
+                17.75
+              ],
+              [
+                21.5,
+                22.0
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                7.010050163269042,
+                7.234979808330536
+              ],
+              [
+                8.08819431066513,
+                8.25884884595871
+              ],
+              [
+                9.325926005840302,
+                9.556355655193329
+              ]
+            ]
+          }
+        }
+      },
+      "measured": {
+        "cycles": 11110,
+        "added_vs_birth_slope": 0.06917681928294797,
+        "birth_quantiles_um": [
+          3.315,
+          3.9,
+          4.875
+        ],
+        "added_quantiles_um": [
+          2.8600000000000003,
+          3.7699999999999996,
+          5.199999999999999
+        ],
+        "generation_quantiles_min": [
+          12.75,
+          16.5,
+          21.75
+        ],
+        "division_quantiles_um": [
+          6.63,
+          7.67,
+          9.555
+        ],
+        "clusters": 28,
+        "cluster_intervals": {
+          "added_vs_birth_slope": [
+            0.03008542765972099,
+            0.10732663988332893
+          ],
+          "birth_quantiles_um": [
+            [
+              3.25,
+              3.315
+            ],
+            [
+              3.835,
+              3.9
+            ],
+            [
+              4.81,
+              4.94
+            ]
+          ],
+          "added_quantiles_um": [
+            [
+              2.86,
+              2.925
+            ],
+            [
+              3.705,
+              3.7700000000000005
+            ],
+            [
+              5.07,
+              5.265000000000001
+            ]
+          ],
+          "generation_quantiles_min": [
+            [
+              12.75,
+              12.75
+            ],
+            [
+              16.5,
+              17.25
+            ],
+            [
+              21.0,
+              21.75
+            ]
+          ],
+          "division_quantiles_um": [
+            [
+              6.63,
+              6.695
+            ],
+            [
+              7.67,
+              7.735
+            ],
+            [
+              9.425,
+              9.685
+            ]
+          ]
+        }
+      },
+      "excluded": 2,
+      "scores": {
+        "absolute": {
+          "added_vs_birth_slope": {
+            "errors": [
+              -1.0469917621257785
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              0.11270518064498924,
+              0.13433436155319223,
+              -0.21599918603897095
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.12881766319274934,
+              0.30073366641998334,
+              0.20626492500305282
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -0.5,
+              1.25,
+              1.5
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              0.2241619658470153,
+              0.40624119520187385,
+              -0.21451882600784167
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        },
+        "adder": {
+          "added_vs_birth_slope": {
+            "errors": [
+              -0.013488249443105942
+            ],
+            "inside_cluster_interval": [
+              true
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              0.24235439062118536,
+              0.203809416294098,
+              -0.11962085962295532
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              0.31204136848449693,
+              0.29265711784362836,
+              -0.002730274200438032
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              true
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              1.0,
+              1.0,
+              0.0
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              true
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              0.5040590357780461,
+              0.5340099501609803,
+              -0.029827873706816277
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              true
+            ]
+          }
+        },
+        "birth_conditioned": {
+          "added_vs_birth_slope": {
+            "errors": [
+              -0.13188200520481771
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              0.24621553182601952,
+              0.18080369234085092,
+              -0.16347113847732508
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              0.29487937927246044,
+              0.2859778213500981,
+              -0.005221152305601606
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              true
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              0.75,
+              1.0,
+              0.0
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              true
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              0.5113201689720155,
+              0.4916072058677674,
+              -0.11075314760208066
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              true
+            ]
+          }
+        }
+      }
+    },
+    "glucose": {
+      "training_media": [
+        "TSB",
+        "glucose_12aa",
+        "glucose_6aa",
+        "glycerol",
+        "sorbitol",
+        "synthetic_rich"
+      ],
+      "parameters": {
+        "rate_per_min": 0.018744111329876512,
+        "reference_birth": 2.452144434061483,
+        "mean_added": 2.392049545709082,
+        "slope": -0.08693869592613668,
+        "residual_cv": 0.21192717183510612,
+        "rate_cv": 0.08028181817099753,
+        "division_cv": 0.12432259733006738
+      },
+      "predicted": {
+        "absolute": {
+          "cycles": 1024,
+          "added_vs_birth_slope": -0.9775295032399804,
+          "birth_quantiles_um": [
+            2.0142189621925355,
+            2.414255917072296,
+            2.8298598885536195
+          ],
+          "added_quantiles_um": [
+            1.5536105751991272,
+            2.440889298915863,
+            3.316047191619873
+          ],
+          "generation_quantiles_min": [
+            24.75,
+            37.25,
+            50.17500000000001
+          ],
+          "division_quantiles_um": [
+            4.025634372234345,
+            4.839118421077728,
+            5.6716400504112245
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -1.0719124387156067,
+              -0.8797882122924597
+            ],
+            "birth_quantiles_um": [
+              [
+                1.9973701238632202,
+                2.0340402722358704
+              ],
+              [
+                2.3878745257854463,
+                2.436920726299286
+              ],
+              [
+                2.802490100860596,
+                2.8592191267013547
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                1.5066521406173707,
+                1.604822039604187
+              ],
+              [
+                2.4036797881126404,
+                2.475446581840515
+              ],
+              [
+                3.2533552050590515,
+                3.3633704799413686
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                23.75,
+                25.75
+              ],
+              [
+                36.5,
+                37.75
+              ],
+              [
+                48.75,
+                50.92500000000001
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                3.9945990443229675,
+                4.065396221876144
+              ],
+              [
+                4.780118668079377,
+                4.898704707622528
+              ],
+              [
+                5.620521230697633,
+                5.726989924907684
+              ]
+            ]
+          }
+        },
+        "adder": {
+          "cycles": 1024,
+          "added_vs_birth_slope": 0.05121042086101155,
+          "birth_quantiles_um": [
+            2.0448448300361632,
+            2.3930922150611877,
+            2.8027022957801817
+          ],
+          "added_quantiles_um": [
+            1.7976204991340639,
+            2.3625755310058594,
+            3.0910245299339296
+          ],
+          "generation_quantiles_min": [
+            28.0,
+            36.875,
+            46.25
+          ],
+          "division_quantiles_um": [
+            4.102458131313324,
+            4.778670966625214,
+            5.614599645137787
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -0.02965373688979332,
+              0.1245041680540289
+            ],
+            "birth_quantiles_um": [
+              [
+                1.9980352878570558,
+                2.0934788256883623
+              ],
+              [
+                2.3601388335227966,
+                2.4177857041358948
+              ],
+              [
+                2.76625944852829,
+                2.850554293394089
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                1.754782485961914,
+                1.83995190680027
+              ],
+              [
+                2.333044174313545,
+                2.3862577080726624
+              ],
+              [
+                3.022713315486908,
+                3.144107794761658
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                27.5,
+                28.5
+              ],
+              [
+                36.5,
+                37.25
+              ],
+              [
+                45.75,
+                47.17500000000001
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                4.013195643424988,
+                4.186957828998566
+              ],
+              [
+                4.714532792568207,
+                4.835571467876434
+              ],
+              [
+                5.544686546325684,
+                5.701108407974243
+              ]
+            ]
+          }
+        },
+        "birth_conditioned": {
+          "cycles": 1024,
+          "added_vs_birth_slope": -0.03580802620542535,
+          "birth_quantiles_um": [
+            2.0608436703681945,
+            2.390463650226593,
+            2.803333723545075
+          ],
+          "added_quantiles_um": [
+            1.7944846630096436,
+            2.3710122108459473,
+            3.1038957953453066
+          ],
+          "generation_quantiles_min": [
+            28.0,
+            36.75,
+            46.42500000000001
+          ],
+          "division_quantiles_um": [
+            4.1287375569343565,
+            4.7786330580711365,
+            5.614941298961639
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -0.12017962267754426,
+              0.03900706422983794
+            ],
+            "birth_quantiles_um": [
+              [
+                2.019039130806923,
+                2.093805653452873
+              ],
+              [
+                2.3672251105308533,
+                2.420426070690155
+              ],
+              [
+                2.763410747051239,
+                2.8426307082176208
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                1.7584340572357178,
+                1.8443511724472046
+              ],
+              [
+                2.3393062353134155,
+                2.3958117187023165
+              ],
+              [
+                3.0391926527023316,
+                3.1450544953346253
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                27.5,
+                28.5
+              ],
+              [
+                36.5,
+                37.25
+              ],
+              [
+                45.75,
+                47.25
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                4.04708822965622,
+                4.187516943216324
+              ],
+              [
+                4.729273617267609,
+                4.840822160243988
+              ],
+              [
+                5.553236701488495,
+                5.696199727058412
+              ]
+            ]
+          }
+        }
+      },
+      "measured": {
+        "cycles": 12592,
+        "added_vs_birth_slope": -0.11614796994424315,
+        "birth_quantiles_um": [
+          1.885,
+          2.145,
+          2.47
+        ],
+        "added_quantiles_um": [
+          1.7550000000000003,
+          2.1450000000000005,
+          2.6649999999999996
+        ],
+        "generation_quantiles_min": [
+          30.0,
+          38.0,
+          44.0
+        ],
+        "division_quantiles_um": [
+          3.835,
+          4.29,
+          4.875
+        ],
+        "clusters": 15,
+        "cluster_intervals": {
+          "added_vs_birth_slope": [
+            -0.15747866405671,
+            -0.07613550204678746
+          ],
+          "birth_quantiles_um": [
+            [
+              1.82,
+              1.885
+            ],
+            [
+              2.145,
+              2.145
+            ],
+            [
+              2.47,
+              2.47
+            ]
+          ],
+          "added_quantiles_um": [
+            [
+              1.755,
+              1.8199999999999998
+            ],
+            [
+              2.145,
+              2.2099999999999995
+            ],
+            [
+              2.6000000000000005,
+              2.665
+            ]
+          ],
+          "generation_quantiles_min": [
+            [
+              30.0,
+              30.0
+            ],
+            [
+              38.0,
+              38.0
+            ],
+            [
+              44.0,
+              44.0
+            ]
+          ],
+          "division_quantiles_um": [
+            [
+              3.835,
+              3.9
+            ],
+            [
+              4.29,
+              4.355
+            ],
+            [
+              4.875,
+              4.875
+            ]
+          ]
+        }
+      },
+      "excluded": 0,
+      "scores": {
+        "absolute": {
+          "added_vs_birth_slope": {
+            "errors": [
+              -0.8613815332957373
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              0.12921896219253548,
+              0.2692559170722961,
+              0.3598598885536193
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.20138942480087318,
+              0.2958892989158626,
+              0.6510471916198735
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -5.25,
+              -0.75,
+              6.175000000000011
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              0.19063437223434487,
+              0.5491184210777282,
+              0.7966400504112245
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        },
+        "adder": {
+          "added_vs_birth_slope": {
+            "errors": [
+              0.1673583908052547
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              0.15984483003616323,
+              0.24809221506118773,
+              0.3327022957801815
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              0.042620499134063516,
+              0.2175755310058589,
+              0.42602452993393003
+            ],
+            "inside_cluster_interval": [
+              true,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -2.0,
+              -1.125,
+              2.25
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              0.2674581313133242,
+              0.4886709666252136,
+              0.7395996451377869
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        },
+        "birth_conditioned": {
+          "added_vs_birth_slope": {
+            "errors": [
+              0.0803399437388178
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              0.17584367036819448,
+              0.245463650226593,
+              0.3333337235450746
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              0.03948466300964326,
+              0.2260122108459468,
+              0.438895795345307
+            ],
+            "inside_cluster_interval": [
+              true,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -2.0,
+              -1.25,
+              2.4250000000000114
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              0.29373755693435655,
+              0.48863305807113644,
+              0.7399412989616394
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        }
+      }
+    },
+    "glucose_12aa": {
+      "training_media": [
+        "TSB",
+        "glucose",
+        "glucose_6aa",
+        "glycerol",
+        "sorbitol",
+        "synthetic_rich"
+      ],
+      "parameters": {
+        "rate_per_min": 0.025773784403721203,
+        "reference_birth": 2.839253875346867,
+        "mean_added": 2.794567225041761,
+        "slope": -0.10652686280332979,
+        "residual_cv": 0.21171531262013635,
+        "rate_cv": 0.08170082110629688,
+        "division_cv": 0.12380674382839808
+      },
+      "predicted": {
+        "absolute": {
+          "cycles": 1024,
+          "added_vs_birth_slope": -0.9769451016046902,
+          "birth_quantiles_um": [
+            2.351652729511261,
+            2.814740240573883,
+            3.290362370014191
+          ],
+          "added_quantiles_um": [
+            1.8203927040100099,
+            2.8377639055252075,
+            3.858639895915985
+          ],
+          "generation_quantiles_min": [
+            18.0,
+            27.0,
+            36.42500000000001
+          ],
+          "division_quantiles_um": [
+            4.688937246799469,
+            5.635015428066254,
+            6.595986640453339
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -1.070595062765506,
+              -0.8808039357028207
+            ],
+            "birth_quantiles_um": [
+              [
+                2.3240497708320618,
+                2.3682814037799833
+              ],
+              [
+                2.7826491713523867,
+                2.8356465637683868
+              ],
+              [
+                3.2608423113822935,
+                3.3228216111660003
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                1.7596474766731263,
+                1.8828763246536255
+              ],
+              [
+                2.7956349670886995,
+                2.875130259990692
+              ],
+              [
+                3.7727026265859607,
+                3.9142478704452515
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                17.25,
+                18.75
+              ],
+              [
+                26.5,
+                27.5
+              ],
+              [
+                35.5,
+                37.0
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                4.647614657878876,
+                4.727701127529144
+              ],
+              [
+                5.567282855510712,
+                5.709719884395599
+              ],
+              [
+                6.540635526180267,
+                6.659955189228058
+              ]
+            ]
+          }
+        },
+        "adder": {
+          "cycles": 1024,
+          "added_vs_birth_slope": 0.05344757842331248,
+          "birth_quantiles_um": [
+            2.3968989491462707,
+            2.7996193766593933,
+            3.2829387068748477
+          ],
+          "added_quantiles_um": [
+            2.1085801839828493,
+            2.7581105828285217,
+            3.6173895359039308
+          ],
+          "generation_quantiles_min": [
+            20.5,
+            26.75,
+            33.75
+          ],
+          "division_quantiles_um": [
+            4.8007458567619326,
+            5.595549762248993,
+            6.580125892162323
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -0.02908232377035421,
+              0.12797511712450899
+            ],
+            "birth_quantiles_um": [
+              [
+                2.3365911358594897,
+                2.4489694237709045
+              ],
+              [
+                2.759614133834839,
+                2.8262125194072723
+              ],
+              [
+                3.240119384527207,
+                3.33909994840622
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                2.0566826736927033,
+                2.154082298874855
+              ],
+              [
+                2.725024017691612,
+                2.800759434700012
+              ],
+              [
+                3.5469219261407856,
+                3.667454242706299
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                20.0,
+                20.75
+              ],
+              [
+                26.5,
+                27.0
+              ],
+              [
+                33.25,
+                34.35000000000002
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                4.694255864620208,
+                4.8974352240562435
+              ],
+              [
+                5.507969081401825,
+                5.652385890483856
+              ],
+              [
+                6.490567843914032,
+                6.682133853435516
+              ]
+            ]
+          }
+        },
+        "birth_conditioned": {
+          "cycles": 1024,
+          "added_vs_birth_slope": -0.056101840938413354,
+          "birth_quantiles_um": [
+            2.4100295662879945,
+            2.797372877597809,
+            3.268121707439423
+          ],
+          "added_quantiles_um": [
+            2.10606791973114,
+            2.77232825756073,
+            3.625385403633118
+          ],
+          "generation_quantiles_min": [
+            20.25,
+            26.75,
+            33.75
+          ],
+          "division_quantiles_um": [
+            4.829800212383271,
+            5.594745576381683,
+            6.55900605916977
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -0.14121354410950349,
+              0.019019979761405043
+            ],
+            "birth_quantiles_um": [
+              [
+                2.363642395734787,
+                2.452313698530197
+              ],
+              [
+                2.7682885944843294,
+                2.8321121513843535
+              ],
+              [
+                3.220939826965332,
+                3.3133342146873477
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                2.0598634773492814,
+                2.1492617964744567
+              ],
+              [
+                2.737982392311096,
+                2.802332043647766
+              ],
+              [
+                3.556860793232918,
+                3.6802500605583193
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                20.0,
+                20.75
+              ],
+              [
+                26.5,
+                27.0
+              ],
+              [
+                33.5,
+                34.5
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                4.740649497509002,
+                4.904729743003845
+              ],
+              [
+                5.53154057264328,
+                5.664414620399475
+              ],
+              [
+                6.486867101192474,
+                6.64737046957016
+              ]
+            ]
+          }
+        }
+      },
+      "measured": {
+        "cycles": 13313,
+        "added_vs_birth_slope": 0.0013810313189151788,
+        "birth_quantiles_um": [
+          2.535,
+          2.86,
+          3.315
+        ],
+        "added_quantiles_um": [
+          2.405,
+          2.9249999999999994,
+          3.51
+        ],
+        "generation_quantiles_min": [
+          22.0,
+          26.0,
+          31.0
+        ],
+        "division_quantiles_um": [
+          5.2,
+          5.785,
+          6.565
+        ],
+        "clusters": 12,
+        "cluster_intervals": {
+          "added_vs_birth_slope": [
+            -0.06581119328364908,
+            0.062163428731020126
+          ],
+          "birth_quantiles_um": [
+            [
+              2.535,
+              2.535
+            ],
+            [
+              2.86,
+              2.925
+            ],
+            [
+              3.315,
+              3.38
+            ]
+          ],
+          "added_quantiles_um": [
+            [
+              2.405,
+              2.4050000000000002
+            ],
+            [
+              2.8600000000000003,
+              2.925
+            ],
+            [
+              3.4450000000000003,
+              3.5100000000000002
+            ]
+          ],
+          "generation_quantiles_min": [
+            [
+              22.0,
+              22.0
+            ],
+            [
+              26.0,
+              26.0
+            ],
+            [
+              31.0,
+              31.0
+            ]
+          ],
+          "division_quantiles_um": [
+            [
+              5.135,
+              5.2
+            ],
+            [
+              5.785,
+              5.85
+            ],
+            [
+              6.5,
+              6.63
+            ]
+          ]
+        }
+      },
+      "excluded": 0,
+      "scores": {
+        "absolute": {
+          "added_vs_birth_slope": {
+            "errors": [
+              -0.9783261329236054
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              -0.18334727048873933,
+              -0.04525975942611682,
+              -0.024637629985809095
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.58460729598999,
+              -0.08723609447479186,
+              0.3486398959159853
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -4.0,
+              1.0,
+              5.425000000000011
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              -0.5110627532005312,
+              -0.14998457193374648,
+              0.030986640453338765
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              true
+            ]
+          }
+        },
+        "adder": {
+          "added_vs_birth_slope": {
+            "errors": [
+              0.0520665471043973
+            ],
+            "inside_cluster_interval": [
+              true
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              -0.13810105085372948,
+              -0.060380623340606565,
+              -0.03206129312515227
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.2964198160171505,
+              -0.16688941717147765,
+              0.10738953590393097
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -1.5,
+              0.75,
+              2.75
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              -0.3992541432380676,
+              -0.18945023775100722,
+              0.015125892162322963
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              true
+            ]
+          }
+        },
+        "birth_conditioned": {
+          "added_vs_birth_slope": {
+            "errors": [
+              -0.05748287225732853
+            ],
+            "inside_cluster_interval": [
+              true
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              -0.12497043371200567,
+              -0.06262712240219104,
+              -0.04687829256057707
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.29893208026885976,
+              -0.1526717424392694,
+              0.11538540363311833
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -1.75,
+              0.75,
+              2.75
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              -0.37019978761672956,
+              -0.1902544236183168,
+              -0.005993940830230748
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              true
+            ]
+          }
+        }
+      }
+    },
+    "glucose_6aa": {
+      "training_media": [
+        "TSB",
+        "glucose",
+        "glucose_12aa",
+        "glycerol",
+        "sorbitol",
+        "synthetic_rich"
+      ],
+      "parameters": {
+        "rate_per_min": 0.022853628976137994,
+        "reference_birth": 2.701010513573052,
+        "mean_added": 2.649214147788848,
+        "slope": -0.08243134086129139,
+        "residual_cv": 0.21121168862005144,
+        "rate_cv": 0.07997792484742317,
+        "division_cv": 0.1243392922655475
+      },
+      "predicted": {
+        "absolute": {
+          "cycles": 1024,
+          "added_vs_birth_slope": -0.9783819631047305,
+          "birth_quantiles_um": [
+            2.224307918548584,
+            2.6698052287101746,
+            3.127045524120331
+          ],
+          "added_quantiles_um": [
+            1.7185720920562744,
+            2.6959744691848755,
+            3.6679253816604613
+          ],
+          "generation_quantiles_min": [
+            20.25,
+            30.5,
+            41.25
+          ],
+          "division_quantiles_um": [
+            4.447969615459442,
+            5.349108874797821,
+            6.261461532115936
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -1.0744849298753734,
+              -0.879138715404125
+            ],
+            "birth_quantiles_um": [
+              [
+                2.2060243755578997,
+                2.246368682384491
+              ],
+              [
+                2.639007234573364,
+                2.6958191990852356
+              ],
+              [
+                3.094232976436615,
+                3.1588728308677676
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                1.6570120334625245,
+                1.7757725596427918
+              ],
+              [
+                2.6558432787656785,
+                2.7333996653556825
+              ],
+              [
+                3.590457332134247,
+                3.709436297416687
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                19.5,
+                21.0
+              ],
+              [
+                30.0,
+                31.0
+              ],
+              [
+                39.92500000000001,
+                41.75
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                4.407505667209625,
+                4.484870612621307
+              ],
+              [
+                5.278340518474579,
+                5.40968120098114
+              ],
+              [
+                6.2040669322013855,
+                6.324516713619232
+              ]
+            ]
+          }
+        },
+        "adder": {
+          "cycles": 1024,
+          "added_vs_birth_slope": 0.05243044678479187,
+          "birth_quantiles_um": [
+            2.2684511303901673,
+            2.6509068608283997,
+            3.1084171414375303
+          ],
+          "added_quantiles_um": [
+            1.995822501182556,
+            2.623203158378601,
+            3.4205275058746336
+          ],
+          "generation_quantiles_min": [
+            23.0,
+            30.25,
+            38.0
+          ],
+          "division_quantiles_um": [
+            4.543236172199249,
+            5.29404753446579,
+            6.224291217327118
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -0.02872466588159408,
+              0.1251788759076609
+            ],
+            "birth_quantiles_um": [
+              [
+                2.216076171398163,
+                2.3208042979240417
+              ],
+              [
+                2.6161630749702454,
+                2.681371784210205
+              ],
+              [
+                3.062919714450836,
+                3.1655721545219424
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                1.9460665583610535,
+                2.0442457139492034
+              ],
+              [
+                2.580778306722641,
+                2.649743837118149
+              ],
+              [
+                3.3580040109157565,
+                3.4783230900764464
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                22.75,
+                23.5
+              ],
+              [
+                30.0,
+                30.5
+              ],
+              [
+                37.5,
+                38.67500000000001
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                4.454182543754578,
+                4.6421954274177555
+              ],
+              [
+                5.229282152652741,
+                5.362709224224091
+              ],
+              [
+                6.1337801814079285,
+                6.3263972377777105
+              ]
+            ]
+          }
+        },
+        "birth_conditioned": {
+          "cycles": 1024,
+          "added_vs_birth_slope": -0.030329819680933328,
+          "birth_quantiles_um": [
+            2.2870002150535584,
+            2.6470945477485657,
+            3.1042922139167786
+          ],
+          "added_quantiles_um": [
+            1.9909443378448486,
+            2.624976396560669,
+            3.4318023443222048
+          ],
+          "generation_quantiles_min": [
+            23.0,
+            30.25,
+            38.0
+          ],
+          "division_quantiles_um": [
+            4.582150828838349,
+            5.291369616985321,
+            6.222505748271942
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -0.11585720707147175,
+              0.046002596624498085
+            ],
+            "birth_quantiles_um": [
+              [
+                2.2362837499380115,
+                2.32121157348156
+              ],
+              [
+                2.623137891292572,
+                2.6837261378765107
+              ],
+              [
+                3.0568899512290955,
+                3.15273140668869
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                1.9523990339040755,
+                2.0415228605270386
+              ],
+              [
+                2.5915353894233704,
+                2.652442342042923
+              ],
+              [
+                3.3571401834487915,
+                3.47787150144577
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                22.5,
+                23.333749999999995
+              ],
+              [
+                30.0,
+                30.5
+              ],
+              [
+                37.67500000000001,
+                38.75
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                4.484411607980729,
+                4.642423206567765
+              ],
+              [
+                5.2379791140556335,
+                5.371378064155579
+              ],
+              [
+                6.1300055384635925,
+                6.306870639324188
+              ]
+            ]
+          }
+        }
+      },
+      "measured": {
+        "cycles": 16841,
+        "added_vs_birth_slope": -0.14319210033331511,
+        "birth_quantiles_um": [
+          2.08,
+          2.34,
+          2.73
+        ],
+        "added_quantiles_um": [
+          1.9499999999999997,
+          2.405,
+          2.8600000000000003
+        ],
+        "generation_quantiles_min": [
+          24.0,
+          30.0,
+          36.0
+        ],
+        "division_quantiles_um": [
+          4.225,
+          4.745,
+          5.33
+        ],
+        "clusters": 29,
+        "cluster_intervals": {
+          "added_vs_birth_slope": [
+            -0.1798074423615176,
+            -0.11076103763980184
+          ],
+          "birth_quantiles_um": [
+            [
+              2.015,
+              2.08
+            ],
+            [
+              2.34,
+              2.405
+            ],
+            [
+              2.665,
+              2.73
+            ]
+          ],
+          "added_quantiles_um": [
+            [
+              1.9499999999999997,
+              1.9500000000000002
+            ],
+            [
+              2.405,
+              2.405
+            ],
+            [
+              2.8600000000000003,
+              2.925
+            ]
+          ],
+          "generation_quantiles_min": [
+            [
+              24.0,
+              25.5
+            ],
+            [
+              30.0,
+              30.0
+            ],
+            [
+              36.0,
+              36.0
+            ]
+          ],
+          "division_quantiles_um": [
+            [
+              4.225,
+              4.29
+            ],
+            [
+              4.745,
+              4.81
+            ],
+            [
+              5.33,
+              5.395
+            ]
+          ]
+        }
+      },
+      "excluded": 1,
+      "scores": {
+        "absolute": {
+          "added_vs_birth_slope": {
+            "errors": [
+              -0.8351898627714154
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              0.14430791854858382,
+              0.3298052287101747,
+              0.397045524120331
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.23142790794372536,
+              0.2909744691848757,
+              0.807925381660461
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -3.75,
+              0.5,
+              5.25
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              0.2229696154594425,
+              0.6041088747978209,
+              0.9314615321159359
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        },
+        "adder": {
+          "added_vs_birth_slope": {
+            "errors": [
+              0.19562254711810698
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              0.18845113039016725,
+              0.3109068608283998,
+              0.37841714143753036
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              0.045822501182556374,
+              0.21820315837860127,
+              0.5605275058746333
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -1.0,
+              0.25,
+              2.0
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              0.31823617219924927,
+              0.5490475344657897,
+              0.894291217327118
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        },
+        "birth_conditioned": {
+          "added_vs_birth_slope": {
+            "errors": [
+              0.11286228065238178
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              0.20700021505355837,
+              0.3070945477485658,
+              0.3742922139167786
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              0.040944337844848855,
+              0.21997639656066914,
+              0.5718023443222044
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -1.0,
+              0.25,
+              2.0
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              0.3571508288383489,
+              0.5463696169853209,
+              0.8925057482719421
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        }
+      }
+    },
+    "glycerol": {
+      "training_media": [
+        "TSB",
+        "glucose",
+        "glucose_12aa",
+        "glucose_6aa",
+        "sorbitol",
+        "synthetic_rich"
+      ],
+      "parameters": {
+        "rate_per_min": 0.013165830673513283,
+        "reference_birth": 2.0726407447086768,
+        "mean_added": 2.0369032447247295,
+        "slope": -0.06840362725304104,
+        "residual_cv": 0.20798280114350365,
+        "rate_cv": 0.07493996674015761,
+        "division_cv": 0.12280165965206626
+      },
+      "predicted": {
+        "absolute": {
+          "cycles": 1024,
+          "added_vs_birth_slope": -0.9765507390300415,
+          "birth_quantiles_um": [
+            1.7120406866073608,
+            2.0489799976348877,
+            2.3916374802589417
+          ],
+          "added_quantiles_um": [
+            1.3299713373184205,
+            2.0697293877601624,
+            2.800361490249634
+          ],
+          "generation_quantiles_min": [
+            35.5,
+            52.75,
+            71.0
+          ],
+          "division_quantiles_um": [
+            3.421790969371796,
+            4.10447496175766,
+            4.790840423107148
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -1.0715570162223171,
+              -0.8776570986596575
+            ],
+            "birth_quantiles_um": [
+              [
+                1.6972065567970276,
+                1.7283441364765166
+              ],
+              [
+                2.024747133255005,
+                2.0652131736278534
+              ],
+              [
+                2.3733916878700256,
+                2.4161377549171448
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                1.2837715029716492,
+                1.3723962372541427
+              ],
+              [
+                2.0373319387435913,
+                2.09913047850132
+              ],
+              [
+                2.751774799823761,
+                2.839781641960144
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                34.0,
+                37.0
+              ],
+              [
+                52.0,
+                53.75
+              ],
+              [
+                69.0,
+                71.92500000000001
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                3.3900176882743835,
+                3.4514868378639223
+              ],
+              [
+                4.053083336353302,
+                4.147123938798904
+              ],
+              [
+                4.755613029003143,
+                4.84402706861496
+              ]
+            ]
+          }
+        },
+        "adder": {
+          "cycles": 1024,
+          "added_vs_birth_slope": 0.05034818752098466,
+          "birth_quantiles_um": [
+            1.7445856571197509,
+            2.0344706773757935,
+            2.377271091938019
+          ],
+          "added_quantiles_um": [
+            1.5350428104400635,
+            2.0139784812927246,
+            2.6240976572036745
+          ],
+          "generation_quantiles_min": [
+            40.0,
+            52.5,
+            65.5
+          ],
+          "division_quantiles_um": [
+            3.4948007225990296,
+            4.066587150096893,
+            4.7612295031547545
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -0.03243595338851108,
+              0.1239475285641832
+            ],
+            "birth_quantiles_um": [
+              [
+                1.7063531279563904,
+                1.781785786151886
+              ],
+              [
+                2.007187008857727,
+                2.0539446383714677
+              ],
+              [
+                2.3486259329319,
+                2.41757719039917
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                1.5002375239133836,
+                1.576281534433365
+              ],
+              [
+                1.9820468425750732,
+                2.035759136080742
+              ],
+              [
+                2.565779078006744,
+                2.6578006345033645
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                39.575,
+                41.0
+              ],
+              [
+                51.75,
+                53.0
+              ],
+              [
+                65.0,
+                66.5
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                3.4237968420982363,
+                3.560229749679565
+              ],
+              [
+                4.00969295501709,
+                4.110346955060959
+              ],
+              [
+                4.704061005115509,
+                4.83335369348526
+              ]
+            ]
+          }
+        },
+        "birth_conditioned": {
+          "cycles": 1024,
+          "added_vs_birth_slope": -0.01716114833206924,
+          "birth_quantiles_um": [
+            1.7551787734031676,
+            2.033555746078491,
+            2.3747578501701354
+          ],
+          "added_quantiles_um": [
+            1.5336776494979858,
+            2.016310453414917,
+            2.627506375312805
+          ],
+          "generation_quantiles_min": [
+            40.0,
+            52.5,
+            65.67500000000001
+          ],
+          "division_quantiles_um": [
+            3.5171026587486267,
+            4.067111551761627,
+            4.7556135058403015
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -0.10096165979659623,
+              0.05675801432445339
+            ],
+            "birth_quantiles_um": [
+              [
+                1.7218977570533753,
+                1.7835219871997834
+              ],
+              [
+                2.011613190174103,
+                2.057447576522827
+              ],
+              [
+                2.3407117009162905,
+                2.4108110070228577
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                1.503924012184143,
+                1.5758336782455444
+              ],
+              [
+                1.9913631349802017,
+                2.036931312084198
+              ],
+              [
+                2.57218713760376,
+                2.65855987071991
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                39.5,
+                40.825
+              ],
+              [
+                51.75,
+                52.875
+              ],
+              [
+                64.75,
+                66.5
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                3.4452452063560486,
+                3.565675699710846
+              ],
+              [
+                4.021276843547821,
+                4.112827795743942
+              ],
+              [
+                4.696758855581284,
+                4.82162207365036
+              ]
+            ]
+          }
+        }
+      },
+      "measured": {
+        "cycles": 11271,
+        "added_vs_birth_slope": -0.22735838198281735,
+        "birth_quantiles_um": [
+          1.755,
+          2.08,
+          2.47
+        ],
+        "added_quantiles_um": [
+          1.625,
+          2.015,
+          2.5349999999999997
+        ],
+        "generation_quantiles_min": [
+          42.0,
+          51.0,
+          63.0
+        ],
+        "division_quantiles_um": [
+          3.64,
+          4.095,
+          4.745
+        ],
+        "clusters": 9,
+        "cluster_intervals": {
+          "added_vs_birth_slope": [
+            -0.2792355978963214,
+            -0.18276713155482216
+          ],
+          "birth_quantiles_um": [
+            [
+              1.755,
+              1.755
+            ],
+            [
+              2.08,
+              2.08
+            ],
+            [
+              2.47,
+              2.535
+            ]
+          ],
+          "added_quantiles_um": [
+            [
+              1.56,
+              1.6250000000000002
+            ],
+            [
+              2.015,
+              2.0799999999999996
+            ],
+            [
+              2.47,
+              2.5349999999999997
+            ]
+          ],
+          "generation_quantiles_min": [
+            [
+              42.0,
+              42.0
+            ],
+            [
+              51.0,
+              51.0
+            ],
+            [
+              60.0,
+              63.0
+            ]
+          ],
+          "division_quantiles_um": [
+            [
+              3.64,
+              3.705
+            ],
+            [
+              4.095,
+              4.16
+            ],
+            [
+              4.68,
+              4.745
+            ]
+          ]
+        }
+      },
+      "excluded": 3,
+      "scores": {
+        "absolute": {
+          "added_vs_birth_slope": {
+            "errors": [
+              -0.7491923570472242
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              -0.04295931339263914,
+              -0.031020002365112376,
+              -0.07836251974105846
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.29502866268157946,
+              0.05472938776016223,
+              0.2653614902496342
+            ],
+            "inside_cluster_interval": [
+              false,
+              true,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -6.5,
+              1.75,
+              8.0
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              -0.2182090306282043,
+              0.00947496175766016,
+              0.04584042310714764
+            ],
+            "inside_cluster_interval": [
+              false,
+              true,
+              false
+            ]
+          }
+        },
+        "adder": {
+          "added_vs_birth_slope": {
+            "errors": [
+              0.277706569503802
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              -0.010414342880249006,
+              -0.045529322624206614,
+              -0.09272890806198131
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.08995718955993648,
+              -0.001021518707275515,
+              0.0890976572036748
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -2.0,
+              1.5,
+              2.5
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              -0.1451992774009705,
+              -0.02841284990310644,
+              0.016229503154754354
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        },
+        "birth_conditioned": {
+          "added_vs_birth_slope": {
+            "errors": [
+              0.2101972336507481
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              0.00017877340316774237,
+              -0.04644425392150886,
+              -0.09524214982986479
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.0913223505020142,
+              0.0013104534149168678,
+              0.09250637531280548
+            ],
+            "inside_cluster_interval": [
+              false,
+              true,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -2.0,
+              1.5,
+              2.6750000000000114
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              -0.12289734125137342,
+              -0.027888448238372554,
+              0.010613505840301407
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        }
+      }
+    },
+    "sorbitol": {
+      "training_media": [
+        "TSB",
+        "glucose",
+        "glucose_12aa",
+        "glucose_6aa",
+        "glycerol",
+        "synthetic_rich"
+      ],
+      "parameters": {
+        "rate_per_min": 0.012952692498055906,
+        "reference_birth": 1.9689149464036535,
+        "mean_added": 1.9758646659573418,
+        "slope": -0.08799787791438175,
+        "residual_cv": 0.20482770089525215,
+        "rate_cv": 0.07329507293276775,
+        "division_cv": 0.12033990264229284
+      },
+      "predicted": {
+        "absolute": {
+          "cycles": 1024,
+          "added_vs_birth_slope": -0.9772934301108354,
+          "birth_quantiles_um": [
+            1.6508404850959777,
+            1.9669885039329529,
+            2.2900274634361266
+          ],
+          "added_quantiles_um": [
+            1.2920542359352112,
+            1.9876980781555176,
+            2.6761518716812134
+          ],
+          "generation_quantiles_min": [
+            36.5,
+            53.75,
+            71.67500000000001
+          ],
+          "division_quantiles_um": [
+            3.297701919078827,
+            3.94299179315567,
+            4.588629186153412
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -1.0726287347788952,
+              -0.8793610394229301
+            ],
+            "birth_quantiles_um": [
+              [
+                1.6357001662254333,
+                1.66308862388134
+              ],
+              [
+                1.942245602607727,
+                1.982152557373047
+              ],
+              [
+                2.271437194943428,
+                2.313977336883545
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                1.250270773768425,
+                1.3286447525024414
+              ],
+              [
+                1.9549480319023131,
+                2.012594163417816
+              ],
+              [
+                2.6285460895299915,
+                2.7090172946453097
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                35.0,
+                37.825
+              ],
+              [
+                53.0,
+                54.5
+              ],
+              [
+                69.75,
+                72.5
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                3.2708936607837678,
+                3.323569221496582
+              ],
+              [
+                3.888584554195404,
+                3.9874669909477234
+              ],
+              [
+                4.549306786060333,
+                4.637013460397721
+              ]
+            ]
+          }
+        },
+        "adder": {
+          "cycles": 1024,
+          "added_vs_birth_slope": 0.050957823956302495,
+          "birth_quantiles_um": [
+            1.6974496126174927,
+            1.9741398096084595,
+            2.302125096321106
+          ],
+          "added_quantiles_um": [
+            1.4961459517478943,
+            1.9539568424224854,
+            2.5367002487182617
+          ],
+          "generation_quantiles_min": [
+            41.0,
+            53.25,
+            66.25
+          ],
+          "division_quantiles_um": [
+            3.3986297965049745,
+            3.9474077820777893,
+            4.610862767696381
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -0.031372338572401896,
+              0.12471562083417437
+            ],
+            "birth_quantiles_um": [
+              [
+                1.656121551990509,
+                1.7330766320228577
+              ],
+              [
+                1.947928074002266,
+                1.9937916815280914
+              ],
+              [
+                2.272933340072632,
+                2.3407513457536697
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                1.4648799169063569,
+                1.5338904857635498
+              ],
+              [
+                1.9240499138832092,
+                1.971572756767273
+              ],
+              [
+                2.484763109683991,
+                2.567728428840637
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                40.5,
+                41.75
+              ],
+              [
+                52.75,
+                53.75
+              ],
+              [
+                65.75,
+                67.5
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                3.326847543716431,
+                3.4668299555778503
+              ],
+              [
+                3.89093679189682,
+                3.988166630268097
+              ],
+              [
+                4.54964908361435,
+                4.682828366756439
+              ]
+            ]
+          }
+        },
+        "birth_conditioned": {
+          "cycles": 1024,
+          "added_vs_birth_slope": -0.036712883270533306,
+          "birth_quantiles_um": [
+            1.7048091411590576,
+            1.9670239686965942,
+            2.2936429262161253
+          ],
+          "added_quantiles_um": [
+            1.4929742813110352,
+            1.95391845703125,
+            2.539089298248291
+          ],
+          "generation_quantiles_min": [
+            40.825,
+            53.25,
+            66.5
+          ],
+          "division_quantiles_um": [
+            3.418400990962982,
+            3.9340479969978333,
+            4.604334509372712
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -0.12037372181617198,
+              0.038274780702480894
+            ],
+            "birth_quantiles_um": [
+              [
+                1.6697605085372926,
+                1.7336593174934387
+              ],
+              [
+                1.9494391232728958,
+                1.9944662392139434
+              ],
+              [
+                2.2625644314289093,
+                2.3290881156921386
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                1.4623043537139893,
+                1.5329022407531738
+              ],
+              [
+                1.9310786724090576,
+                1.97140371799469
+              ],
+              [
+                2.4816404581069946,
+                2.5661067962646484
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                40.5,
+                41.50375
+              ],
+              [
+                52.75,
+                53.75
+              ],
+              [
+                65.5,
+                67.505
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                3.351357400417328,
+                3.467318694591522
+              ],
+              [
+                3.893722712993622,
+                3.9897266387939454
+              ],
+              [
+                4.536809623241425,
+                4.659299439191819
+              ]
+            ]
+          }
+        }
+      },
+      "measured": {
+        "cycles": 7443,
+        "added_vs_birth_slope": -0.10979287801477283,
+        "birth_quantiles_um": [
+          1.885,
+          2.275,
+          2.795
+        ],
+        "added_quantiles_um": [
+          1.625,
+          2.1449999999999996,
+          2.6650000000000005
+        ],
+        "generation_quantiles_min": [
+          40.0,
+          50.0,
+          62.0
+        ],
+        "division_quantiles_um": [
+          3.783000000000003,
+          4.355,
+          5.135
+        ],
+        "clusters": 12,
+        "cluster_intervals": {
+          "added_vs_birth_slope": [
+            -0.16292299099756943,
+            -0.0659231732460269
+          ],
+          "birth_quantiles_um": [
+            [
+              1.885,
+              1.885
+            ],
+            [
+              2.21,
+              2.275
+            ],
+            [
+              2.73,
+              2.795
+            ]
+          ],
+          "added_quantiles_um": [
+            [
+              1.625,
+              1.6899999999999995
+            ],
+            [
+              2.08,
+              2.1449999999999996
+            ],
+            [
+              2.665,
+              2.7299999999999995
+            ]
+          ],
+          "generation_quantiles_min": [
+            [
+              40.0,
+              40.0
+            ],
+            [
+              50.0,
+              50.0
+            ],
+            [
+              62.0,
+              62.0
+            ]
+          ],
+          "division_quantiles_um": [
+            [
+              3.77,
+              3.835
+            ],
+            [
+              4.355,
+              4.42
+            ],
+            [
+              5.135,
+              5.2
+            ]
+          ]
+        }
+      },
+      "excluded": 0,
+      "scores": {
+        "absolute": {
+          "added_vs_birth_slope": {
+            "errors": [
+              -0.8675005520960626
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              -0.23415951490402231,
+              -0.30801149606704703,
+              -0.5049725365638733
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.3329457640647888,
+              -0.157301921844482,
+              0.0111518716812129
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              true
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -3.5,
+              3.75,
+              9.675000000000011
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              -0.4852980809211762,
+              -0.41200820684433026,
+              -0.5463708138465879
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        },
+        "adder": {
+          "added_vs_birth_slope": {
+            "errors": [
+              0.16075070197107533
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              -0.1875503873825073,
+              -0.30086019039154044,
+              -0.49287490367889397
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.12885404825210567,
+              -0.19104315757751422,
+              -0.12829975128173876
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              1.0,
+              3.25,
+              4.25
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              -0.3843702034950285,
+              -0.4075922179222111,
+              -0.5241372323036186
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        },
+        "birth_conditioned": {
+          "added_vs_birth_slope": {
+            "errors": [
+              0.07307999474423953
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              -0.18019085884094244,
+              -0.3079760313034057,
+              -0.5013570737838746
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.13202571868896484,
+              -0.19108154296874957,
+              -0.12591070175170938
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              0.8250000000000028,
+              3.25,
+              4.5
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              -0.364599009037021,
+              -0.4209520030021672,
+              -0.5306654906272881
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        }
+      }
+    },
+    "synthetic_rich": {
+      "training_media": [
+        "TSB",
+        "glucose",
+        "glucose_12aa",
+        "glucose_6aa",
+        "glycerol",
+        "sorbitol"
+      ],
+      "parameters": {
+        "rate_per_min": 0.029927617377653315,
+        "reference_birth": 3.090068035823371,
+        "mean_added": 3.075871229151499,
+        "slope": -0.0876555799455473,
+        "residual_cv": 0.19687515303935463,
+        "rate_cv": 0.0783464963946597,
+        "division_cv": 0.11687043517215667
+      },
+      "predicted": {
+        "absolute": {
+          "cycles": 1024,
+          "added_vs_birth_slope": -0.9776289042375689,
+          "birth_quantiles_um": [
+            2.5989569544792177,
+            3.080727517604828,
+            3.577329099178314
+          ],
+          "added_quantiles_um": [
+            2.055581068992615,
+            3.1138208508491516,
+            4.168412315845489
+          ],
+          "generation_quantiles_min": [
+            16.0,
+            23.25,
+            31.0
+          ],
+          "division_quantiles_um": [
+            5.195777499675751,
+            6.174357831478119,
+            7.167171514034272
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -1.0700070219066882,
+              -0.8812195307846311
+            ],
+            "birth_quantiles_um": [
+              [
+                2.5739486837387084,
+                2.6195189368724825
+              ],
+              [
+                3.0445902943611145,
+                3.1032649755477903
+              ],
+              [
+                3.5429880023002625,
+                3.608912525177002
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                1.9874887466430664,
+                2.1115330696105956
+              ],
+              [
+                3.061843457818031,
+                3.1479446321725844
+              ],
+              [
+                4.075330746173859,
+                4.2163029432296755
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                15.5,
+                16.5
+              ],
+              [
+                23.0,
+                23.625
+              ],
+              [
+                30.0,
+                31.258749999999992
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                5.147208392620087,
+                5.2330915331840515
+              ],
+              [
+                6.098493278026581,
+                6.235985040664673
+              ],
+              [
+                7.0942769885063175,
+                7.223272333145141
+              ]
+            ]
+          }
+        },
+        "adder": {
+          "cycles": 1024,
+          "added_vs_birth_slope": 0.04989480411814175,
+          "birth_quantiles_um": [
+            2.673418700695038,
+            3.089437782764435,
+            3.583126962184906
+          ],
+          "added_quantiles_um": [
+            2.3720343351364135,
+            3.0550615787506104,
+            3.9333071231842043
+          ],
+          "generation_quantiles_min": [
+            18.0,
+            23.125,
+            28.75
+          ],
+          "division_quantiles_um": [
+            5.349429643154144,
+            6.17656797170639,
+            7.171980559825897
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -0.03199510269419756,
+              0.12347825572575404
+            ],
+            "birth_quantiles_um": [
+              [
+                2.6110611081123354,
+                2.7241312861442566
+              ],
+              [
+                3.052868902683258,
+                3.1210414946079252
+              ],
+              [
+                3.531352937221527,
+                3.6412431836128234
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                2.3170127868652344,
+                2.432026523351669
+              ],
+              [
+                3.014475953578949,
+                3.0882664620876312
+              ],
+              [
+                3.849398040771485,
+                3.97995924949646
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                17.75,
+                18.25
+              ],
+              [
+                23.0,
+                23.25
+              ],
+              [
+                28.42500000000001,
+                29.17500000000001
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                5.238833332061768,
+                5.448262393474579
+              ],
+              [
+                6.098670184612274,
+                6.238018321990967
+              ],
+              [
+                7.0792036652565,
+                7.282494184970855
+              ]
+            ]
+          }
+        },
+        "birth_conditioned": {
+          "cycles": 1024,
+          "added_vs_birth_slope": -0.03572927821734664,
+          "birth_quantiles_um": [
+            2.687719261646271,
+            3.080394208431244,
+            3.5701251387596136
+          ],
+          "added_quantiles_um": [
+            2.3703489661216737,
+            3.061461567878723,
+            3.9366238236427313
+          ],
+          "generation_quantiles_min": [
+            17.75,
+            23.0,
+            28.75
+          ],
+          "division_quantiles_um": [
+            5.378796231746674,
+            6.159806907176971,
+            7.160044705867768
+          ],
+          "clusters": 32,
+          "cluster_intervals": {
+            "added_vs_birth_slope": [
+              -0.1212887100811611,
+              0.039612615214456165
+            ],
+            "birth_quantiles_um": [
+              [
+                2.631605535745621,
+                2.721970053911209
+              ],
+              [
+                3.052030140161514,
+                3.1172722399234774
+              ],
+              [
+                3.5138651728630066,
+                3.6170894503593445
+              ]
+            ],
+            "added_quantiles_um": [
+              [
+                2.319898843765259,
+                2.413583993911743
+              ],
+              [
+                3.0186732172966004,
+                3.0942174196243286
+              ],
+              [
+                3.849014239907265,
+                3.975791989564896
+              ]
+            ],
+            "generation_quantiles_min": [
+              [
+                17.5,
+                18.25
+              ],
+              [
+                23.0,
+                23.25
+              ],
+              [
+                28.42500000000001,
+                29.25
+              ]
+            ],
+            "division_quantiles_um": [
+              [
+                5.27402850151062,
+                5.444812986850739
+              ],
+              [
+                6.0950905084609985,
+                6.235400378704071
+              ],
+              [
+                7.04310260295868,
+                7.245302593708039
+              ]
+            ]
+          }
+        }
+      },
+      "measured": {
+        "cycles": 10915,
+        "added_vs_birth_slope": -0.11184666582777936,
+        "birth_quantiles_um": [
+          2.86,
+          3.38,
+          4.03
+        ],
+        "added_quantiles_um": [
+          2.47,
+          3.1850000000000005,
+          4.225
+        ],
+        "generation_quantiles_min": [
+          17.0,
+          22.0,
+          28.0
+        ],
+        "division_quantiles_um": [
+          5.785,
+          6.63,
+          7.8
+        ],
+        "clusters": 23,
+        "cluster_intervals": {
+          "added_vs_birth_slope": [
+            -0.14744918061816198,
+            -0.08002656235497702
+          ],
+          "birth_quantiles_um": [
+            [
+              2.86,
+              2.925
+            ],
+            [
+              3.315,
+              3.38
+            ],
+            [
+              3.965,
+              4.03
+            ]
+          ],
+          "added_quantiles_um": [
+            [
+              2.4699999999999998,
+              2.47
+            ],
+            [
+              3.185,
+              3.2499999999999996
+            ],
+            [
+              4.16,
+              4.225
+            ]
+          ],
+          "generation_quantiles_min": [
+            [
+              17.0,
+              17.0
+            ],
+            [
+              22.0,
+              22.0
+            ],
+            [
+              28.0,
+              28.0
+            ]
+          ],
+          "division_quantiles_um": [
+            [
+              5.72,
+              5.785
+            ],
+            [
+              6.565,
+              6.63
+            ],
+            [
+              7.735,
+              7.865
+            ]
+          ]
+        }
+      },
+      "excluded": 0,
+      "scores": {
+        "absolute": {
+          "added_vs_birth_slope": {
+            "errors": [
+              -0.8657822384097895
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              -0.26104304552078217,
+              -0.299272482395172,
+              -0.45267090082168604
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.41441893100738536,
+              -0.07117914915084889,
+              -0.05658768415451032
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              true
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              -1.0,
+              1.25,
+              3.0
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              -0.589222500324249,
+              -0.455642168521881,
+              -0.632828485965728
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        },
+        "adder": {
+          "added_vs_birth_slope": {
+            "errors": [
+              0.1617414699459211
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              -0.18658129930496203,
+              -0.2905622172355651,
+              -0.44687303781509424
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.09796566486358671,
+              -0.12993842124939015,
+              -0.29169287681579537
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              1.0,
+              1.125,
+              0.75
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              -0.4355703568458562,
+              -0.4534320282936095,
+              -0.6280194401741026
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        },
+        "birth_conditioned": {
+          "added_vs_birth_slope": {
+            "errors": [
+              0.07611738761043271
+            ],
+            "inside_cluster_interval": [
+              false
+            ]
+          },
+          "birth_quantiles_um": {
+            "errors": [
+              -0.17228073835372903,
+              -0.299605791568756,
+              -0.4598748612403867
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "added_quantiles_um": {
+            "errors": [
+              -0.09965103387832652,
+              -0.12353843212127735,
+              -0.2883761763572683
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "generation_quantiles_min": {
+            "errors": [
+              0.75,
+              1.0,
+              0.75
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          },
+          "division_quantiles_um": {
+            "errors": [
+              -0.4062037682533264,
+              -0.47019309282302846,
+              -0.639955294132232
+            ],
+            "inside_cluster_interval": [
+              false,
+              false,
+              false
+            ]
+          }
+        }
+      }
+    }
+  },
+  "Wang": {
+    "training_media": [
+      "TSB",
+      "glucose",
+      "glucose_12aa",
+      "glucose_6aa",
+      "glycerol",
+      "sorbitol",
+      "synthetic_rich"
+    ],
+    "parameters": {
+      "rate_per_min": 0.03946314883832372,
+      "reference_birth": 4.007817126638204,
+      "mean_added": 3.987601998314654,
+      "slope": -0.09111144935729475,
+      "residual_cv": 0.20551081556045467,
+      "rate_cv": 0.07805355419923707,
+      "division_cv": 0.12080368840391745
+    },
+    "predicted": {
+      "birth_conditioned": {
+        "cycles": 1024,
+        "added_vs_birth_slope": -0.03783684961378462,
+        "birth_quantiles_um": [
+          3.4663917899131773,
+          4.001431405544281,
+          4.668202960491181
+        ],
+        "added_quantiles_um": [
+          3.046743392944336,
+          3.9699504375457764,
+          5.129478526115418
+        ],
+        "generation_quantiles_min": [
+          13.25,
+          17.5,
+          21.92500000000001
+        ],
+        "division_quantiles_um": [
+          6.944069802761078,
+          8.000079095363617,
+          9.352337157726287
+        ],
+        "clusters": 32,
+        "cluster_intervals": {
+          "added_vs_birth_slope": [
+            -0.12275114390556421,
+            0.038635000481309335
+          ],
+          "birth_quantiles_um": [
+            [
+              3.3943702292442324,
+              3.521936643123627
+            ],
+            [
+              3.9670797646045686,
+              4.053859478235244
+            ],
+            [
+              4.5970826029777525,
+              4.7377088212966925
+            ]
+          ],
+          "added_quantiles_um": [
+            [
+              2.9725353538990023,
+              3.103609926700592
+            ],
+            [
+              3.9223108291625977,
+              4.007026553153992
+            ],
+            [
+              5.044701691865921,
+              5.20420185804367
+            ]
+          ],
+          "generation_quantiles_min": [
+            [
+              13.25,
+              13.75
+            ],
+            [
+              17.25,
+              17.75
+            ],
+            [
+              21.74625,
+              22.25
+            ]
+          ],
+          "division_quantiles_um": [
+            [
+              6.800898158550263,
+              7.0416460442543025
+            ],
+            [
+              7.923609864711762,
+              8.113926827907562
+            ],
+            [
+              9.212229907512665,
+              9.479875266551973
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "mean_absolute_slope_error": {
+    "absolute": 0.8863377769528018,
+    "adder": 0.14696206798452335,
+    "birth_conditioned": 0.10599453112268088
+  }
+}

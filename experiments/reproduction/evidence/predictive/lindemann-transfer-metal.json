@@ -1,0 +1,256 @@
+{
+  "descriptive_rmse_within_original_channel_feed_range_per_h": 0.03745140299354679,
+  "doi": "10.1039/C9RA02454A",
+  "backend": "metal",
+  "device_index": 0,
+  "native_primary_rmse_per_h": 0.12744301362084678,
+  "source": "https://pmc-oa-opendata.s3.amazonaws.com/PMC9064036.1/c9ra02454a-f5.jpg",
+  "sha256": "f4c6caa11da0d324532c1a6ca24a948eb0f5fe7d5f27ad9d5a4d3ab5a4692183",
+  "observable": "Population growth rate from the authors' generation times. log(2)/rate gives the implied population doubling time.",
+  "digitization_precision_per_h": 0.002066115702479339,
+  "primary_rule": "Feed above 0.05 mM (authors' spatial-gradient range excluded). Equal weight per independent concentration summary. No refitting.",
+  "primary_rmse_per_h": 0.1274429723458131,
+  "primary_mae_per_h": 0.10579357404554784,
+  "rows": [
+    {
+      "feed_mM": 0.01,
+      "group": "spatial_gradient",
+      "observed_rate_per_h": 0.05785123966942149,
+      "native_rate_per_h": 0.10406019997693385,
+      "final_external_uM": 9.99981689453125,
+      "predicted_rate_per_h": 0.1040203934269923,
+      "residual_per_h": 0.046169153757570816,
+      "training_leave_one_out_range_per_h": [
+        0.09950905422206198,
+        0.10730547810533783
+      ],
+      "observed_population_doubling_h": 11.981544121107625,
+      "predicted_population_doubling_h": 6.663570072405438
+    },
+    {
+      "feed_mM": 0.02,
+      "group": "spatial_gradient",
+      "observed_rate_per_h": 0.047520661157024795,
+      "native_rate_per_h": 0.13797947283184384,
+      "final_external_uM": 19.99974822998047,
+      "predicted_rate_per_h": 0.13794470549640797,
+      "residual_per_h": 0.09042404433938317,
+      "training_leave_one_out_range_per_h": [
+        0.1342880845425312,
+        0.14051124461105152
+      ],
+      "observed_population_doubling_h": 14.586227625696239,
+      "predicted_population_doubling_h": 5.024819024880912
+    },
+    {
+      "feed_mM": 0.05,
+      "group": "spatial_gradient",
+      "observed_rate_per_h": 0.08574380165289257,
+      "native_rate_per_h": 0.17152483397412094,
+      "final_external_uM": 49.999725341796875,
+      "predicted_rate_per_h": 0.17150450334656192,
+      "residual_per_h": 0.08576070169366935,
+      "training_leave_one_out_range_per_h": [
+        0.16992118883512608,
+        0.17438744668719816
+      ],
+      "observed_population_doubling_h": 8.083933382915989,
+      "predicted_population_doubling_h": 4.041568396366197
+    },
+    {
+      "feed_mM": 0.1,
+      "group": "primary",
+      "observed_rate_per_h": 0.17768595041322313,
+      "native_rate_per_h": 0.18665112268775383,
+      "final_external_uM": 99.99972534179688,
+      "predicted_rate_per_h": 0.1866400415109588,
+      "residual_per_h": 0.008954091097735678,
+      "training_leave_one_out_range_per_h": [
+        0.1840681849069266,
+        0.1896266305016939
+      ],
+      "observed_population_doubling_h": 3.9009678533838783,
+      "predicted_population_doubling_h": 3.7138181868612916
+    },
+    {
+      "feed_mM": 0.2,
+      "group": "primary",
+      "observed_rate_per_h": 0.17665289256198347,
+      "native_rate_per_h": 0.19526125100967914,
+      "final_external_uM": 199.9996337890625,
+      "predicted_rate_per_h": 0.19525585749622276,
+      "residual_per_h": 0.018602964934239297,
+      "training_leave_one_out_range_per_h": [
+        0.19168628952031622,
+        0.19829063557075174
+      ],
+      "observed_population_doubling_h": 3.923780530889047,
+      "predicted_population_doubling_h": 3.549943082108839
+    },
+    {
+      "feed_mM": 0.4,
+      "group": "primary",
+      "observed_rate_per_h": 0.26136363636363635,
+      "native_rate_per_h": 0.19986962716828308,
+      "final_external_uM": 399.999267578125,
+      "predicted_rate_per_h": 0.19986911053552667,
+      "residual_per_h": -0.061494525828109686,
+      "training_leave_one_out_range_per_h": [
+        0.19573680886281405,
+        0.2029264717268764
+      ],
+      "observed_population_doubling_h": 2.6520413864902257,
+      "predicted_population_doubling_h": 3.4680055297326127
+    },
+    {
+      "feed_mM": 0.6,
+      "group": "primary",
+      "observed_rate_per_h": 0.2334710743801653,
+      "native_rate_per_h": 0.2014557701132842,
+      "final_external_uM": 600.0,
+      "predicted_rate_per_h": 0.20145568874854697,
+      "residual_per_h": -0.03201538563161832,
+      "training_leave_one_out_range_per_h": [
+        0.1971252924662899,
+        0.2045202982000363
+      ],
+      "observed_population_doubling_h": 2.9688781893010048,
+      "predicted_population_doubling_h": 3.4406930122738704
+    },
+    {
+      "feed_mM": 1.0,
+      "group": "primary",
+      "observed_rate_per_h": 0.2799586776859504,
+      "native_rate_per_h": 0.20274290459024344,
+      "final_external_uM": 1000.0,
+      "predicted_rate_per_h": 0.20274320315475572,
+      "residual_per_h": -0.07721547453119468,
+      "training_leave_one_out_range_per_h": [
+        0.19825034340710565,
+        0.20581349962990336
+      ],
+      "observed_population_doubling_h": 2.4758910360960407,
+      "predicted_population_doubling_h": 3.418842998306877
+    },
+    {
+      "feed_mM": 2.0,
+      "group": "primary",
+      "observed_rate_per_h": 0.3367768595041322,
+      "native_rate_per_h": 0.20371667456634532,
+      "final_external_uM": 2000.0,
+      "predicted_rate_per_h": 0.20371969098166942,
+      "residual_per_h": -0.1330571685224628,
+      "training_leave_one_out_range_per_h": [
+        0.1991025953915985,
+        0.20679418420150023
+      ],
+      "observed_population_doubling_h": 2.058179358227077,
+      "predicted_population_doubling_h": 3.4024554878316318
+    },
+    {
+      "feed_mM": 6.0,
+      "group": "primary",
+      "observed_rate_per_h": 0.39462809917355374,
+      "native_rate_per_h": 0.2043725203291259,
+      "final_external_uM": 6000.0,
+      "predicted_rate_per_h": 0.20437592540421662,
+      "residual_per_h": -0.19025217376933712,
+      "training_leave_one_out_range_per_h": [
+        0.19967484587964188,
+        0.20745318255299885
+      ],
+      "observed_population_doubling_h": 1.7564567297958822,
+      "predicted_population_doubling_h": 3.3915304808481346
+    },
+    {
+      "feed_mM": 8.0,
+      "group": "primary",
+      "observed_rate_per_h": 0.3409090909090909,
+      "native_rate_per_h": 0.20445417502533042,
+      "final_external_uM": 8000.0,
+      "predicted_rate_per_h": 0.20445825209435614,
+      "residual_per_h": -0.13645083881473474,
+      "training_leave_one_out_range_per_h": [
+        0.19974660856435927,
+        0.2075358527846292
+      ],
+      "observed_population_doubling_h": 2.033231729642506,
+      "predicted_population_doubling_h": 3.3901648549751977
+    },
+    {
+      "feed_mM": 10.0,
+      "group": "primary",
+      "observed_rate_per_h": 0.38636363636363635,
+      "native_rate_per_h": 0.2045053380711585,
+      "final_external_uM": 10000.0,
+      "predicted_rate_per_h": 0.20450767995245234,
+      "residual_per_h": -0.18185595641118402,
+      "training_leave_one_out_range_per_h": [
+        0.1997896909402216,
+        0.20758548655754783
+      ],
+      "observed_population_doubling_h": 1.7940279967433879,
+      "predicted_population_doubling_h": 3.3893454794514355
+    },
+    {
+      "feed_mM": 20.0,
+      "group": "primary",
+      "observed_rate_per_h": 0.23140495867768596,
+      "native_rate_per_h": 0.20460611300190557,
+      "final_external_uM": 20000.0,
+      "predicted_rate_per_h": 0.2046066073985441,
+      "residual_per_h": -0.026798351279141847,
+      "training_leave_one_out_range_per_h": [
+        0.19987591146937733,
+        0.2076848253592268
+      ],
+      "observed_population_doubling_h": 2.995386030276906,
+      "predicted_population_doubling_h": 3.3877067284039106
+    },
+    {
+      "feed_mM": 30.0,
+      "group": "primary",
+      "observed_rate_per_h": 0.10537190082644628,
+      "native_rate_per_h": 0.20463712046859384,
+      "final_external_uM": 30000.0,
+      "predicted_rate_per_h": 0.20463960448606303,
+      "residual_per_h": 0.09926770365961675,
+      "training_leave_one_out_range_per_h": [
+        0.19990466818548638,
+        0.2077179594244877
+      ],
+      "observed_population_doubling_h": 6.578102654725756,
+      "predicted_population_doubling_h": 3.387160478054736
+    },
+    {
+      "feed_mM": 50.0,
+      "group": "primary",
+      "observed_rate_per_h": 0.0,
+      "native_rate_per_h": 0.2046619263727167,
+      "final_external_uM": 50000.0,
+      "predicted_rate_per_h": 0.20466600981998273,
+      "residual_per_h": 0.20466600981998273,
+      "training_leave_one_out_range_per_h": [
+        0.19992767951678667,
+        0.20774447428981518
+      ],
+      "observed_population_doubling_h": null,
+      "predicted_population_doubling_h": 3.386723477775396
+    },
+    {
+      "feed_mM": 100.0,
+      "group": "primary",
+      "observed_rate_per_h": 0.0,
+      "native_rate_per_h": 0.2046805307604288,
+      "final_external_uM": 100000.0,
+      "predicted_rate_per_h": 0.20468581829276428,
+      "residual_per_h": 0.20468581829276428,
+      "training_leave_one_out_range_per_h": [
+        0.1999449414922032,
+        0.20776436488149758
+      ],
+      "observed_population_doubling_h": null,
+      "predicted_population_doubling_h": 3.3863957275658914
+    }
+  ]
+}

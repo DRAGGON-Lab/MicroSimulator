@@ -1,0 +1,298 @@
+{
+  "half_step": {
+    "009": {
+      "feed_uM": 195.0,
+      "peak_grid_iterations": 1,
+      "transport_solvers": [
+        "banded"
+      ],
+      "backend": "cpu-reference",
+      "device": "host",
+      "frames": 9,
+      "final_time_h": 3.9999566078186035,
+      "native_area_um2": [
+        2.0800000000000005,
+        2.3600000000000003,
+        2.5600000000000005,
+        2.9200000000000004,
+        3.1600000000000006,
+        3.3600000000000008,
+        3.8000000000000007,
+        4.240000000000001,
+        4.680000000000001
+      ],
+      "native_rmse_um2": 2.510924483845763,
+      "legacy_rmse_same_frames_um2": 0.597007531569778,
+      "final_observed_um2": 7.8981651949047365,
+      "final_cell_count": 2,
+      "initial_count": 1,
+      "final_nutrient_range_uM": [
+        190.81973266601562,
+        194.82070922851562
+      ],
+      "D_um2_h": 1800000.0,
+      "Y_um3_per_uM_um3": 7.339692680850348e-08,
+      "grid_um": 2.0,
+      "steps_per_frame": 8,
+      "runtime_s": 0.046096083940938115
+    },
+    "165": {
+      "feed_uM": 19.5,
+      "peak_grid_iterations": 1,
+      "transport_solvers": [
+        "banded"
+      ],
+      "backend": "cpu-reference",
+      "device": "host",
+      "frames": 9,
+      "final_time_h": 4.000030040740967,
+      "native_area_um2": [
+        4.120000000000001,
+        4.160000000000001,
+        4.640000000000001,
+        4.800000000000001,
+        5.440000000000001,
+        5.7200000000000015,
+        6.120000000000001,
+        6.520000000000001,
+        6.920000000000002
+      ],
+      "native_rmse_um2": 1.294287120086634,
+      "legacy_rmse_same_frames_um2": 0.2288955666427902,
+      "final_observed_um2": 8.619159528049567,
+      "final_cell_count": 3,
+      "initial_count": 2,
+      "final_nutrient_range_uM": [
+        16.175752639770508,
+        19.365928649902344
+      ],
+      "D_um2_h": 1800000.0,
+      "Y_um3_per_uM_um3": 7.339692680850348e-08,
+      "grid_um": 2.0,
+      "steps_per_frame": 8,
+      "runtime_s": 0.045134833082556725
+    }
+  },
+  "half_grid": {
+    "009": {
+      "feed_uM": 195.0,
+      "peak_grid_iterations": 8137,
+      "transport_solvers": [
+        "jacobi"
+      ],
+      "backend": "cpu-reference",
+      "device": "host",
+      "frames": 9,
+      "final_time_h": 3.9999566078186035,
+      "native_area_um2": [
+        2.0800000000000005,
+        2.3600000000000003,
+        2.5600000000000005,
+        2.9200000000000004,
+        3.1600000000000006,
+        3.3600000000000008,
+        3.8000000000000007,
+        4.240000000000001,
+        4.680000000000001
+      ],
+      "native_rmse_um2": 2.510924483845763,
+      "legacy_rmse_same_frames_um2": 0.597007531569778,
+      "final_observed_um2": 7.8981651949047365,
+      "final_cell_count": 2,
+      "initial_count": 1,
+      "final_nutrient_range_uM": [
+        190.89083862304688,
+        194.92337036132812
+      ],
+      "D_um2_h": 1800000.0,
+      "Y_um3_per_uM_um3": 7.339692680850348e-08,
+      "grid_um": 1.0,
+      "steps_per_frame": 4,
+      "runtime_s": 84.75210558297113
+    },
+    "165": {
+      "feed_uM": 19.5,
+      "peak_grid_iterations": 16262,
+      "transport_solvers": [
+        "jacobi"
+      ],
+      "backend": "cpu-reference",
+      "device": "host",
+      "frames": 9,
+      "final_time_h": 4.000030040740967,
+      "native_area_um2": [
+        4.120000000000001,
+        4.160000000000001,
+        4.640000000000001,
+        4.800000000000001,
+        5.440000000000001,
+        5.7200000000000015,
+        6.120000000000001,
+        6.520000000000001,
+        6.920000000000002
+      ],
+      "native_rmse_um2": 1.294287120086634,
+      "legacy_rmse_same_frames_um2": 0.2288955666427902,
+      "final_observed_um2": 8.619159528049567,
+      "final_cell_count": 3,
+      "initial_count": 2,
+      "final_nutrient_range_uM": [
+        16.160917282104492,
+        19.4394474029541
+      ],
+      "D_um2_h": 1800000.0,
+      "Y_um3_per_uM_um3": 7.339692680850348e-08,
+      "grid_um": 1.0,
+      "steps_per_frame": 4,
+      "runtime_s": 54.02410762500949
+    }
+  },
+  "pca_diffusivity": {
+    "009": {
+      "feed_uM": 195.0,
+      "peak_grid_iterations": 1,
+      "transport_solvers": [
+        "banded"
+      ],
+      "backend": "cpu-reference",
+      "device": "host",
+      "frames": 9,
+      "final_time_h": 3.9999566078186035,
+      "native_area_um2": [
+        2.0800000000000005,
+        2.3600000000000003,
+        2.5600000000000005,
+        2.9200000000000004,
+        3.1600000000000006,
+        3.3600000000000008,
+        3.8000000000000007,
+        4.240000000000001,
+        4.680000000000001
+      ],
+      "native_rmse_um2": 2.510924483845763,
+      "legacy_rmse_same_frames_um2": 0.597007531569778,
+      "final_observed_um2": 7.8981651949047365,
+      "final_cell_count": 2,
+      "initial_count": 1,
+      "final_nutrient_range_uM": [
+        190.8376922607422,
+        194.82192993164062
+      ],
+      "D_um2_h": 1008000.0,
+      "Y_um3_per_uM_um3": 1.3106594072947053e-07,
+      "grid_um": 2.0,
+      "steps_per_frame": 4,
+      "runtime_s": 0.09158358280546963
+    },
+    "165": {
+      "feed_uM": 19.5,
+      "peak_grid_iterations": 1,
+      "transport_solvers": [
+        "banded"
+      ],
+      "backend": "cpu-reference",
+      "device": "host",
+      "frames": 9,
+      "final_time_h": 4.000030040740967,
+      "native_area_um2": [
+        4.120000000000001,
+        4.160000000000001,
+        4.640000000000001,
+        4.800000000000001,
+        5.440000000000001,
+        5.7200000000000015,
+        6.120000000000001,
+        6.520000000000001,
+        6.920000000000002
+      ],
+      "native_rmse_um2": 1.294287120086634,
+      "legacy_rmse_same_frames_um2": 0.2288955666427902,
+      "final_observed_um2": 8.619159528049567,
+      "final_cell_count": 3,
+      "initial_count": 2,
+      "final_nutrient_range_uM": [
+        16.18036460876465,
+        19.366235733032227
+      ],
+      "D_um2_h": 1008000.0,
+      "Y_um3_per_uM_um3": 1.3106594072947053e-07,
+      "grid_um": 2.0,
+      "steps_per_frame": 4,
+      "runtime_s": 0.07227845815941691
+    }
+  },
+  "finer_grid": {
+    "009": {
+      "feed_uM": 195.0,
+      "peak_grid_iterations": 1,
+      "transport_solvers": [
+        "banded"
+      ],
+      "backend": "cpu-reference",
+      "device": "host",
+      "frames": 9,
+      "final_time_h": 3.9999566078186035,
+      "native_area_um2": [
+        2.0800000000000005,
+        2.3600000000000003,
+        2.5600000000000005,
+        2.9200000000000004,
+        3.1600000000000006,
+        3.3600000000000008,
+        3.8000000000000007,
+        4.240000000000001,
+        4.680000000000001
+      ],
+      "native_rmse_um2": 2.510924483845763,
+      "legacy_rmse_same_frames_um2": 0.597007531569778,
+      "final_observed_um2": 7.8981651949047365,
+      "final_cell_count": 2,
+      "initial_count": 1,
+      "final_nutrient_range_uM": [
+        190.8037567138672,
+        194.85662841796875
+      ],
+      "D_um2_h": 1800000.0,
+      "Y_um3_per_uM_um3": 7.339692680850348e-08,
+      "grid_um": 1.6666666666666667,
+      "steps_per_frame": 4,
+      "runtime_s": 0.13692958396859467
+    },
+    "165": {
+      "feed_uM": 19.5,
+      "peak_grid_iterations": 1,
+      "transport_solvers": [
+        "banded"
+      ],
+      "backend": "cpu-reference",
+      "device": "host",
+      "frames": 9,
+      "final_time_h": 4.000030040740967,
+      "native_area_um2": [
+        4.120000000000001,
+        4.160000000000001,
+        4.640000000000001,
+        4.800000000000001,
+        5.440000000000001,
+        5.7200000000000015,
+        6.120000000000001,
+        6.520000000000001,
+        6.920000000000002
+      ],
+      "native_rmse_um2": 1.294287120086634,
+      "legacy_rmse_same_frames_um2": 0.2288955666427902,
+      "final_observed_um2": 8.619159528049567,
+      "final_cell_count": 3,
+      "initial_count": 2,
+      "final_nutrient_range_uM": [
+        16.238903045654297,
+        19.390705108642578
+      ],
+      "D_um2_h": 1800000.0,
+      "Y_um3_per_uM_um3": 7.339692680850348e-08,
+      "grid_um": 1.6666666666666667,
+      "steps_per_frame": 4,
+      "runtime_s": 0.08441533404402435
+    }
+  }
+}

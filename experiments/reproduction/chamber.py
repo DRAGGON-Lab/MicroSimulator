@@ -12,6 +12,7 @@ from microsimulator import (
     BackendKind,
     CellInit,
     ContactDynamicsParameters,
+    GrowthLaw,
     GrowthLoadLaw,
     Simulation,
     Vec3,
@@ -106,10 +107,32 @@ def advance(sim, params, field, cells, bins):
 
 
 def chamber(feed, diffusion, stall, seed, *, dt_minutes=2.0, n=30, warm_minutes=120):
+    field = DepthField(DEPTH, WIDTH * HEIGHT, n, diffusion, feed, dt_minutes / 60)
+    sim = Simulation()
+    # Checkpoints and the frozen benchmark use cylinder-length growth rates.
+    sim.growth_law = GrowthLaw.CENTERLINE
+
+    def take_step(sim, params, cells):
+        bins = np.array([min(n - 1, int((c.position.x - MOUTH) / field.h)) for c in cells])
+        return advance(sim, params, field, cells, bins)
+
+    run = tracked_chamber(sim, take_step, stall, seed, dt_minutes, warm_minutes, 1.0)
+    net_b = run.pop("net_biomass")
+    return {
+        **run,
+        "feed": feed,
+        "diffusion": diffusion,
+        "bins": n,
+        "nutrient_balance_fraction": field.budget_error / field.consumed,
+        "biomass_balance_fraction": abs(net_b - field.consumed * YIELD) / (field.consumed * YIELD),
+    }
+
+
+def tracked_chamber(sim, take_step, stall, seed, dt_minutes, warm_minutes, growth_rate):
+    """Seed, displace, divide, export and observe rods with the same geometry and camera timing."""
     if 2 % dt_minutes or warm_minutes % 2:
         raise ValueError("choose a timestep dividing the two-minute observation interval")
     rng = np.random.default_rng(seed)
-    sim = Simulation()
     device = LayoutDevice(
         (
             ((0.0, 0.0, 0.0), (MOUTH, 60.0, 23.0)),
@@ -122,8 +145,6 @@ def chamber(feed, diffusion, stall, seed, *, dt_minutes=2.0, n=30, warm_minutes=
     if stall is not None:
         params.growth.law = GrowthLoadLaw.LINEAR
         params.growth.stall_load = stall
-    dt = dt_minutes / 60
-    field = DepthField(DEPTH, WIDTH * HEIGHT, n, diffusion, feed, dt)
     targets = {}
     for y in np.arange(10.4, 49.7, 0.78):
         row_offset = rng.uniform(0.0, 3.15)
@@ -132,6 +153,7 @@ def chamber(feed, diffusion, stall, seed, *, dt_minutes=2.0, n=30, warm_minutes=
             rod.position = Vec3(x + rng.uniform(-0.08, 0.08), y, HEIGHT / 2)
             rod.direction = Vec3(1.0, rng.uniform(-0.02, 0.02), 0.0)
             rod.radius, rod.length = RADIUS, rng.uniform(2.0, 2.25)
+            rod.growth_rate = growth_rate
             cid = sim.add_cell(rod)
             targets[cid] = rod.length + rng.uniform(0.2, 1.7)
     initial_b = sum(np.pi * RADIUS**2 * (c.length + 2 * RADIUS) for c in sim.cells())
@@ -153,8 +175,7 @@ def chamber(feed, diffusion, stall, seed, *, dt_minutes=2.0, n=30, warm_minutes=
                 for child in sim.divide(c.id, 0.5):
                     targets[child] = sim.cell(child).length + rng.uniform(1.7, 2.5)
         cells = sim.cells()
-        bins = np.array([min(n - 1, int((c.position.x - MOUTH) / field.h)) for c in cells])
-        sim, after = advance(sim, params, field, cells, bins)
+        sim, after = take_step(sim, params, cells)
         if step % round(2 / dt_minutes):
             continue
         if step * dt_minutes > warm_minutes:
@@ -179,19 +200,14 @@ def chamber(feed, diffusion, stall, seed, *, dt_minutes=2.0, n=30, warm_minutes=
     valid = (np.arange(len(x)) < 720) & (estimated > 0.05)
     endpoint = float(np.max(x[valid])) if valid.any() else None
     return {
-        "feed": feed,
-        "diffusion": diffusion,
         "stall": stall,
         "seed": seed,
         "dt_minutes": dt_minutes,
-        "bins": n,
         "warm_minutes": warm_minutes,
         "growth_depth_um": endpoint,
         "mean_cells": float(np.mean(occupancy)),
         "occupancy_first_last": [occupancy[0], occupancy[-1]],
-        "nutrient_balance_fraction": field.budget_error / field.consumed,
-        "biomass_balance_fraction": abs(final_b + lost_b - initial_b - field.consumed * YIELD)
-        / (field.consumed * YIELD),
+        "net_biomass": final_b + lost_b - initial_b,
         "profile": [None if not np.isfinite(v) else float(v) for v in estimated],
         "samples_per_window": count.tolist(),
     }

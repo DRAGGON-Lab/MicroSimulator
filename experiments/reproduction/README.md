@@ -1,5 +1,19 @@
 # Reproducing published microfluidic growth experiments
 
+## Native models and independent predictions
+
+New physiological models can grow biochemical volume exponentially, allocate nutrient across each rod’s footprint, pay for realized growth under load, and draw a birth-conditioned division target. All fitted coefficients and their domain of application are specified in the study reports. The frozen comparisons at commit `07c5e79` remain available below. [Native model API and equations](../../docs/architecture/nutrient-growth.md)
+
+| Study | What transfers across experiments |
+| --- | --- |
+| Taheri-Araghi and Wang | Birth-conditioned division improves the added-length slope across seven held-out media. Wang’s independent mother tracks support the predicted slope while their measured size and generation-time distributions differ. [Lineage results](mother_machine_transfer.md) |
+| Dal Co, Yang and Smaluch | The recalibrated load model passes the mesh and time-step checks at 800 µM. All three independent Dal Co acquisitions favor nutrient-only growth. Yang’s separate channel-length assay supports load sensitivity in confinement. Batch glucose yield changes across the concentration range. [Glucose and confinement results](predictive_dal_co.md) |
+| Hornung and Lindemann | A channel-fitted PCA physiology predicts growth too slowly in low-feed chamber movies and misses the independent dose response. Founder reconstruction and direct field solves quantify how much of the discrepancy remains. [PCA results](hornung-predictive.md) |
+
+The evidence supports offering these models explicitly. No single strain-independent set of division, load and uptake coefficients passed the joint prediction checks. The existing trap example and low-level default continue to reproduce the historical model.
+
+## Frozen baseline
+
 These CPU studies compare MicroSimulator with three experimental datasets. The strongest agreement is in the division-size relation of laboratory *E. coli* and the thickness of the growing layer at low glucose. Matching the glucose layer at one feed gives limited information about elongation elsewhere in the chamber. The channel-to-chamber study measures how much a fitted physiology transfers to another device in the same organism. Each study reports measurements, model outputs, units and the data used for fitting.
 
 ## Division across seven media

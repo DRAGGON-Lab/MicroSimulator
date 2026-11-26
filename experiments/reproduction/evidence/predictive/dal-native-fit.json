@@ -1,0 +1,112 @@
+{
+  "training_feeds_uM": [
+    500,
+    800
+  ],
+  "objective": "equal mean of each feed's profile RMSE over 15\u201355 \u00b5m",
+  "solver": "native CPU direct line, 30 depth bins, 2 min",
+  "candidates": [
+    {
+      "diffusion": 150.0,
+      "stall": null,
+      "profile_rmse_500_800_per_h": [
+        0.14872923648488715,
+        0.13962124601974174
+      ],
+      "training_loss": 0.14417524125231446
+    },
+    {
+      "diffusion": 150.0,
+      "stall": 50.0,
+      "profile_rmse_500_800_per_h": [
+        0.22809252680641642,
+        0.15472154322199225
+      ],
+      "training_loss": 0.19140703501420434
+    },
+    {
+      "diffusion": 150.0,
+      "stall": 200.0,
+      "profile_rmse_500_800_per_h": [
+        0.18203955896977755,
+        0.09975059306102257
+      ],
+      "training_loss": 0.14089507601540008
+    },
+    {
+      "diffusion": 300.0,
+      "stall": null,
+      "profile_rmse_500_800_per_h": [
+        0.0708606210885832,
+        0.2602119442319676
+      ],
+      "training_loss": 0.1655362826602754
+    },
+    {
+      "diffusion": 300.0,
+      "stall": 50.0,
+      "profile_rmse_500_800_per_h": [
+        0.2372984315686544,
+        0.16696231203905054
+      ],
+      "training_loss": 0.20213037180385246
+    },
+    {
+      "diffusion": 300.0,
+      "stall": 200.0,
+      "profile_rmse_500_800_per_h": [
+        0.1858072367212298,
+        0.10492899634934223
+      ],
+      "training_loss": 0.14536811653528603
+    },
+    {
+      "diffusion": 600.0,
+      "stall": null,
+      "profile_rmse_500_800_per_h": [
+        0.2831546961133455,
+        0.3965589653556689
+      ],
+      "training_loss": 0.33985683073450723
+    },
+    {
+      "diffusion": 600.0,
+      "stall": 50.0,
+      "profile_rmse_500_800_per_h": [
+        0.24344094082649884,
+        0.1685867510084423
+      ],
+      "training_loss": 0.20601384591747057
+    },
+    {
+      "diffusion": 600.0,
+      "stall": 200.0,
+      "profile_rmse_500_800_per_h": [
+        0.1869823614360884,
+        0.1015749840098981
+      ],
+      "training_loss": 0.14427867272299325
+    }
+  ],
+  "selected": {
+    "nutrient": {
+      "diffusion": 150.0,
+      "stall": null,
+      "profile_rmse_500_800_per_h": [
+        0.14872923648488715,
+        0.13962124601974174
+      ],
+      "training_loss": 0.14417524125231446
+    },
+    "nutrient_and_load": {
+      "diffusion": 150.0,
+      "stall": 200.0,
+      "profile_rmse_500_800_per_h": [
+        0.18203955896977755,
+        0.09975059306102257
+      ],
+      "training_loss": 0.14089507601540008
+    }
+  },
+  "binary_sha256": "c21aa2ce82867bd64f5fa7136c4375b2d9765a9d6025b2996831aab570791654"
+}

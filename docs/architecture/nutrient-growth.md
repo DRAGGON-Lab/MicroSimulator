@@ -18,4 +18,3 @@ Native CPU, Metal and CUDA implementations perform the free-growth, sparse footp
 ## Division policy and parameter scope
 
 `BirthConditionedDivision` samples a positive added pole-to-pole length once at birth. Its conditional mean depends on measured birth length and the fitted slope. A slope of zero implements an adder. Checkpointed targets and the controller RNG preserve the continuation of each lineage. Units, yield, density, acquisition protocol and strain all affect experimental comparisons. Fitted medium-specific means, assumed initial founders and numerical convergence each have independent checks in the [experimental studies](../../experiments/reproduction/README.md).
-

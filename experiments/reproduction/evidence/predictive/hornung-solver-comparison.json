@@ -1,0 +1,122 @@
+{
+  "comparison": "Matched founder geometry, biological parameters, seed, grid and steps. The previous native 2D route used Jacobi. Concurrent wall times are illustrative.",
+  "original_native_chamber_evidence_sha256": "74faaf3ac7b0dd56f4060c51ad87d07286bad1d2af3d08cb19d44f93654fd2f7",
+  "movies": {
+    "009": {
+      "prior_jacobi_s": 229.70503079192713,
+      "banded_s": 9.774004916194826,
+      "prior_jacobi_peak_iterations": 3181,
+      "banded_peak_iterations": 1,
+      "rmse_change_um2": 1.0061452313374843,
+      "final_area_change_um2": -9.480000000000018,
+      "max_trajectory_difference_um2": 9.480000000000018
+    },
+    "013": {
+      "prior_jacobi_s": 121.05021770787425,
+      "banded_s": 14.153809417039156,
+      "prior_jacobi_peak_iterations": 3744,
+      "banded_peak_iterations": 1,
+      "rmse_change_um2": -2.373276653618788,
+      "final_area_change_um2": -10.400000000000091,
+      "max_trajectory_difference_um2": 10.400000000000091
+    },
+    "025": {
+      "prior_jacobi_s": 93.36454616603442,
+      "banded_s": 5.267411167034879,
+      "prior_jacobi_peak_iterations": 3711,
+      "banded_peak_iterations": 1,
+      "rmse_change_um2": -0.3147120589991914,
+      "final_area_change_um2": 1.1599999999999682,
+      "max_trajectory_difference_um2": 2.3600000000000136
+    },
+    "032": {
+      "prior_jacobi_s": 202.27554649999365,
+      "banded_s": 118.64913575001992,
+      "prior_jacobi_peak_iterations": 4992,
+      "banded_peak_iterations": 1,
+      "rmse_change_um2": 1.331300166432925,
+      "final_area_change_um2": 0.0,
+      "max_trajectory_difference_um2": 10.840000000000146
+    },
+    "059": {
+      "prior_jacobi_s": 60.05460137501359,
+      "banded_s": 3.564169165911153,
+      "prior_jacobi_peak_iterations": 4515,
+      "banded_peak_iterations": 1,
+      "rmse_change_um2": -2.2775637310276977,
+      "final_area_change_um2": 2.599999999999909,
+      "max_trajectory_difference_um2": 9.199999999999989
+    },
+    "060": {
+      "prior_jacobi_s": 45.34995837509632,
+      "banded_s": 1.5764545830897987,
+      "prior_jacobi_peak_iterations": 4215,
+      "banded_peak_iterations": 1,
+      "rmse_change_um2": -0.11990131136036553,
+      "final_area_change_um2": -0.2800000000000864,
+      "max_trajectory_difference_um2": 2.6399999999999864
+    },
+    "061": {
+      "prior_jacobi_s": 72.35244670789689,
+      "banded_s": 9.91752495802939,
+      "prior_jacobi_peak_iterations": 4232,
+      "banded_peak_iterations": 1,
+      "rmse_change_um2": -0.4127356291992612,
+      "final_area_change_um2": -7.279999999999973,
+      "max_trajectory_difference_um2": 10.239999999999782
+    },
+    "165": {
+      "prior_jacobi_s": 249.3888430420775,
+      "banded_s": 1.0620209160260856,
+      "prior_jacobi_peak_iterations": 5291,
+      "banded_peak_iterations": 1,
+      "rmse_change_um2": -0.024304279583532207,
+      "final_area_change_um2": -0.7599999999999909,
+      "max_trajectory_difference_um2": 0.7599999999999909
+    },
+    "184": {
+      "prior_jacobi_s": 241.24925475008786,
+      "banded_s": 1.1935549159534276,
+      "prior_jacobi_peak_iterations": 5606,
+      "banded_peak_iterations": 1,
+      "rmse_change_um2": 0.21270972234083274,
+      "final_area_change_um2": -0.8000000000000114,
+      "max_trajectory_difference_um2": 1.6400000000000432
+    },
+    "214": {
+      "prior_jacobi_s": 143.44510645908304,
+      "banded_s": 12.819293916923925,
+      "prior_jacobi_peak_iterations": 5651,
+      "banded_peak_iterations": 1,
+      "rmse_change_um2": 0.007825754802979645,
+      "final_area_change_um2": 0.07999999999998408,
+      "max_trajectory_difference_um2": 0.5199999999999818
+    }
+  },
+  "cpu_first_step_controls": {
+    "previous_jacobi_runtime_range_s": [
+      0.3317524578887969,
+      1.607608166988939
+    ],
+    "banded_runtime_range_s": [
+      0.00024008308537304401,
+      0.00032195798121392727
+    ],
+    "prior_max_iterations": 5189,
+    "banded_max_iterations": 1,
+    "max_abs_difference_pole_growth_per_h": 3.225851200180929e-05
+  },
+  "metal_first_step_controls": {
+    "previous_jacobi_runtime_range_s": [
+      6.798162416089326,
+      22.215109874960035
+    ],
+    "banded_runtime_range_s": [
+      0.05559000000357628,
+      0.0852791250217706
+    ],
+    "prior_max_iterations": 5174,
+    "banded_max_iterations": 1,
+    "max_abs_difference_pole_growth_per_h": 3.225851200180929e-05
+  }
+}
