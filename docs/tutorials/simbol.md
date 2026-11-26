@@ -152,7 +152,7 @@ AHL's diffusivity sets whether the trap oscillates as one. A patch of colony sta
 
 AiiA's removal of AHL is a loss proportional to the AHL already present, which is a property of the field rather than of the cell, so the model rasterizes AiiA into an affine grid reaction each step and hands it to transport with `set_signal_reaction`. Transport takes a loss into its implicit diagonal and stays positive while the loss times the step is under two; the same removal scattered from the cells is explicit and needs half that step. What a synchronized pulse reaches in a packed trap is what sets `--dt` here.
 
-A run at seed 42 measures the result: the trap is quiet through the colony's growth, first pulses once it holds about four thousand cells, and then pulses every 1.03 time units - 1.5 doubling times, the fast end of the 1.5 to 3 the paper reports - for as long as the run continues. The front and back halves of the trap rise and fall together, correlated 0.87 at zero lag. That is the quorum the circuit is named for: not a clock that each cell keeps, but one the population only starts once it is dense enough to talk to itself.
+To compare a run with the paper, record the population at the first pulse and the intervals between subsequent pulses. Divide each interval by the free doubling time, `ln(2) / BASE_GROWTH_RATE`, to express it in generations. Compare the front and back halves of the trap separately to determine whether the pulses are synchronized across the colony.
 
 ### Device flow and washout
 

@@ -141,8 +141,8 @@ void run_solve_matches_reference(microsimulator::Simulation& backend, std::size_
                     expected_response.velocities[body][component], 2.0e-3F, scenario, body,
                     "velocity");
     }
-    require_close(actual_response.length_rates[body], expected_response.length_rates[body],
-                  2.0e-3F, scenario, body, "length rate");
+    require_close(actual_response.length_rates[body], expected_response.length_rates[body], 2.0e-3F,
+                  scenario, body, "length rate");
     require_close(actual_response.loads[body], expected_response.loads[body],
                   2.0e-2F * (1.0F + expected_response.loads[body]), scenario, body, "load");
   }
@@ -178,8 +178,8 @@ void run_empty_and_limited_solves(microsimulator::Simulation& backend) {
 float footprint(const microsimulator::Simulation& simulation) {
   auto area = 0.0F;
   for (const auto& cell : simulation.cells()) {
-    area += std::numbers::pi_v<float> * cell.radius * cell.radius +
-            2.0F * cell.radius * cell.length;
+    area +=
+        std::numbers::pi_v<float> * cell.radius * cell.radius + 2.0F * cell.radius * cell.length;
   }
   return area;
 }
@@ -250,6 +250,7 @@ void run_free_colony(BackendKind backend, std::uint32_t device_index) {
   microsimulator::Simulation reference(BackendKind::cpu, 256);
   microsimulator::CellInit founder;
   founder.length = 2.0F;
+  founder.growth_rate = std::log(2.0F);  // One biomass doubling per time unit.
   simulation.add_cell(founder);
   reference.add_cell(founder);
 

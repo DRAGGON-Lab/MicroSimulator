@@ -32,9 +32,6 @@ NB_MODULE(_core, module) {
       },
       "count"_a, "Sets the native CPU thread count. Zero restores the default.");
 
-  nb::enum_<microsimulator::GrowthLaw>(module, "GrowthLaw")
-      .value("CENTERLINE", microsimulator::GrowthLaw::centerline)
-      .value("BIOMASS", microsimulator::GrowthLaw::biomass);
   nb::class_<microsimulator::NutrientReport>(module, "NutrientReport")
       .def_ro("transport_nutrient_levels",
               &microsimulator::NutrientReport::transport_nutrient_levels)
@@ -572,7 +569,6 @@ NB_MODULE(_core, module) {
 
   nb::class_<microsimulator::SimulationCheckpoint>(module, "_SimulationCheckpoint")
       .def(nb::init<>())
-      .def_rw("growth_law", &microsimulator::SimulationCheckpoint::growth_law)
       .def_rw("nutrient_growth", &microsimulator::SimulationCheckpoint::nutrient_growth)
       .def_rw("schema_version", &microsimulator::SimulationCheckpoint::schema_version)
       .def_rw("time", &microsimulator::SimulationCheckpoint::time)
@@ -677,9 +673,6 @@ NB_MODULE(_core, module) {
            "feature"_a)
       .def_prop_ro("last_nutrient_report", microsimulator::python::exclusive(
                                                &microsimulator::Simulation::last_nutrient_report))
-      .def_prop_rw("growth_law",
-                   microsimulator::python::exclusive(&microsimulator::Simulation::growth_law),
-                   microsimulator::python::exclusive(&microsimulator::Simulation::set_growth_law))
       .def_prop_rw(
           "nutrient_growth",
           microsimulator::python::exclusive(&microsimulator::Simulation::nutrient_growth),

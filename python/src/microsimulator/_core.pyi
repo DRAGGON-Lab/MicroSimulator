@@ -649,7 +649,6 @@ class _ConstraintSetCheckpoint:
     def validate(self) -> None: ...
 
 class _SimulationCheckpoint:
-    growth_law: GrowthLaw
     nutrient_growth: NutrientGrowth | None
     schema_version: int
     time: float
@@ -704,10 +703,6 @@ class FlowDriftParameters:
     max_rotation_radians: float
 
     def __init__(self) -> None: ...
-
-class GrowthLaw(Enum):
-    CENTERLINE: GrowthLaw
-    BIOMASS: GrowthLaw
 
 class NutrientGrowth:
     def __init__(self, signal: int, half_saturation: float, yield_volume: float) -> None: ...
@@ -787,7 +782,6 @@ class ContactDynamicsResult:
 class Simulation:
     @property
     def last_nutrient_report(self) -> NutrientReport | None: ...
-    growth_law: GrowthLaw
     nutrient_growth: NutrientGrowth | None
     @overload
     def __init__(

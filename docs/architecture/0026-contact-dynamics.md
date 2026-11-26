@@ -24,7 +24,7 @@ gap(g) = phi + h J^T M^-1 J g - h L^T (r * f(L g)) + c g
 - `J g` is the force and torque the rows put on each cell, and `J^T` maps cell velocities to gap rates.
 - `M` is the drag of each cell on its surroundings. For a capsule of full length `L = l + 2r` it is `m = drag * L` in translation, `m r^2 / 2` about the axis, and `m (L^2 + 3 r^2) / 12` across it; the finite radius keeps rotation about the axis from being free. A fixed cell has no mobility.
 - `L g` is the axial load on each cell. A row contributes its multiplier times the cell's length lever, the fraction of the cell's elongation that closes that contact: the cylinder stretches uniformly about its center and the caps ride on its ends, so the lever is one half for a contact on a cap along the axis and zero for a contact on the side.
-- `r` is the nominal elongation rate `growth_rate * length`, taken from the lengths at the start of the step, and `f` is the growth load response. `L^T` maps elongation to the gap it closes.
+- `r` is the available centerline increment over the step divided by its duration. For nutrient-independent growth, the increment is `(length + 2*radius) * expm1(growth_rate*dt)`, and `f` is the growth load response. `L^T` maps elongation to the gap it closes.
 - `c` is the compliance of the row: `1 / contact_stiffness` between cells and `1 / wall_stiffness` against a constraint.
 
 The solution satisfies `g >= 0`, `gap >= 0`, and `g * gap = 0` row by row. Those are the optimality conditions of a convex energy whose gradient is `gap`, because `f` is non-increasing. In a full space the multipliers rise until the loads stop growth.

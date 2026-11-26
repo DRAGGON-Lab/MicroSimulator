@@ -107,8 +107,8 @@ def run(h: float, dt: float, refresh: float, duration: float, backend: BackendKi
             next_refresh += refresh
         old = np.asarray(sim.signal_levels, dtype=np.float64)
         mean = weights @ old
-        cylinder = np.array([math.pi * c.radius**2 * c.length for c in cells])
-        coefficient = MU * cylinder / (YIELD * (MONOD_K + mean))
+        biomass = np.array([biomass_volume(c.length, c.radius) for c in cells])
+        coefficient = (math.expm1(MU * dt) / dt) * biomass / (YIELD * (MONOD_K + mean))
         reaction = SignalGridAffineReaction()
         reaction.source_rates = [0] * spec.site_count
         reaction.loss_rates = (coefficient @ kernels).tolist()

@@ -15,7 +15,6 @@ from microsimulator import (
     CellInit,
     ControllerStep,
     DivisionEvent,
-    GrowthLaw,
     Simulation,
     UniformLengthDivision,
 )
@@ -156,7 +155,6 @@ def lineage(parameters, mode, backend, device_index):
     sigma = math.sqrt(math.log1p(parameters["rate_cv"] ** 2))
     records = []
     sim = Simulation(backend, device_index=device_index)
-    sim.growth_law = GrowthLaw.BIOMASS
     for _ in range(N_LINEAGES):
         founder = CellInit()
         founder.radius, founder.length = RADIUS, birth - 2 * RADIUS

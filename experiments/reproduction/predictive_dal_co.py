@@ -179,7 +179,6 @@ def native_chamber(
     spec.solver.relative_tolerance = 1e-6
     spec.solver.max_iterations = 40000
     sim.configure_signal_grid(spec, [float(feed)] * spec.site_count)
-    sim.growth_law = ms.GrowthLaw.BIOMASS
     sim.nutrient_growth = ms.NutrientGrowth(
         signal=0, half_saturation=affinity, yield_volume=volume_yield
     )

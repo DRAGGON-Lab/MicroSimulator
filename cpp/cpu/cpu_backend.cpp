@@ -52,8 +52,8 @@ class CpuBackend final : public ComputeBackend {
                             static_cast<unsigned>(rhs.size()), diffusion);
     return rhs;
   }
-  void advance_growth(WorldState& state, float dt, GrowthLaw law) override {
-    state.advance_growth(dt, law);
+  void advance_growth(WorldState& state, float dt) override {
+    state.advance_growth(dt);
   }
 
   void advance_species(WorldState& state, const SpeciesRatePlan& plan,

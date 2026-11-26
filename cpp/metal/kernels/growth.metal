@@ -2,19 +2,14 @@ kernel void advance_growth(device float* lengths [[buffer(0)]],
                            device const float* growth_rates [[buffer(1)]],
                            constant float& dt [[buffer(2)]], constant uint& count [[buffer(3)]],
                            device const float* radii [[buffer(4)]],
-                           constant uint& biomass [[buffer(5)]],
                            uint index [[thread_position_in_grid]]) {
   if (index >= count) {
     return;
   }
-  if (biomass) {
-    const float x = growth_rates[index] * dt;
-    const float gain =
-        abs(x) < 0.03f ? x * (1.0f + x * (0.5f + x * (1.0f / 6.0f + x / 24.0f))) : exp(x) - 1.0f;
-    lengths[index] += gain * (lengths[index] + 2.0f * radii[index]);
-  } else {
-    lengths[index] += growth_rates[index] * lengths[index] * dt;
-  }
+  const float x = growth_rates[index] * dt;
+  const float gain =
+      abs(x) < 0.03f ? x * (1.0f + x * (0.5f + x * (1.0f / 6.0f + x / 24.0f))) : exp(x) - 1.0f;
+  lengths[index] += gain * (lengths[index] + 2.0f * radii[index]);
 }
 
 kernel void nutrient_line(device float* diagonal [[buffer(0)]], device float* rhs [[buffer(1)]],

@@ -8,8 +8,6 @@
 
 namespace microsimulator {
 
-enum class GrowthLaw : std::uint8_t { centerline, biomass };
-
 // Concentration is in the grid's units. Yield is biochemical cell volume
 // per unit of substrate amount (one concentration unit times one grid volume).
 struct NutrientGrowth {

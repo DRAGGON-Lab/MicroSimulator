@@ -24,7 +24,7 @@ void test_growth_uses_stable_ids() {
 
   assert(id == 1);
   assert(simulation.cell_count() == 1);
-  assert(close(simulation.cell(id).length, 4.5F));
+  assert(close(simulation.cell(id).length, 5.0F * std::exp(0.125F) - 1.0F));
   assert(std::abs(simulation.time() - 0.5) <= 1.0e-12);
   simulation.validate();
 }
@@ -117,10 +117,9 @@ void test_asymmetric_division_preserves_capsule_extent() {
   assert(second_cell.species == initial.species);
   assert(close(first_cell.position.x - (first_cell.length * 0.5F), -1.0F));
   assert(close(second_cell.position.x + (second_cell.length * 0.5F), 5.0F));
-  assert(close(
-      (second_cell.position.x - (second_cell.length * 0.5F)) -
-          (first_cell.position.x + (first_cell.length * 0.5F)),
-      1.0F));
+  assert(close((second_cell.position.x - (second_cell.length * 0.5F)) -
+                   (first_cell.position.x + (first_cell.length * 0.5F)),
+               1.0F));
   assert(simulation.lineage_parent(first) == parent);
   assert(simulation.lineage_parent(second) == parent);
   simulation.validate();
@@ -132,8 +131,7 @@ void test_invalid_division_fraction_is_atomic() {
   initial.length = 6.0F;
   const auto parent = simulation.add_cell(initial);
 
-  for (const auto fraction : {0.0F, 1.0F, -0.25F, 1.25F,
-                              std::numeric_limits<float>::quiet_NaN()}) {
+  for (const auto fraction : {0.0F, 1.0F, -0.25F, 1.25F, std::numeric_limits<float>::quiet_NaN()}) {
     bool rejected = false;
     try {
       static_cast<void>(simulation.divide(parent, fraction));
@@ -221,7 +219,7 @@ void test_fixed_state_is_mutable_persistent_and_inherited() {
   assert(!simulation.cell(parent).fixed);
   simulation.set_cell_fixed(parent, true);
   simulation.step(0.5F);
-  assert(close(simulation.cell(parent).length, 4.5F));
+  assert(close(simulation.cell(parent).length, 5.0F * std::exp(0.125F) - 1.0F));
 
   const auto [first, second] = simulation.divide_equal(parent);
   assert(simulation.cell(first).fixed);

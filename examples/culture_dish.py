@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 
 from microsimulator import (
+    BirthConditionedDivision,
     CellInit,
     ConstraintRegion,
     ControllerStep,
@@ -21,14 +22,16 @@ from microsimulator import (
     NativeController,
     Simulation,
     StepPlan,
-    UniformLengthDivision,
     Vec3,
 )
 from microsimulator.checkpoint import CheckpointBundle, JSONValue
 
 MODEL_ID = "examples.culture-dish"
-MODEL_VERSION = 2
-DIVISION = UniformLengthDivision(3.2, 3.8, jitter_z=False)
+MODEL_VERSION = 3
+# Illustrative newborn pole length and mean length added per cycle, in micrometers.
+DIVISION = BirthConditionedDivision(
+    mean_added=2.25, reference_birth=2.25, residual_cv=0.08, jitter_z=False
+)
 
 DISH_RADIUS = 30.0
 DISH_HALF_HEIGHT = 1.0

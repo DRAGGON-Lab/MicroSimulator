@@ -24,7 +24,6 @@ GLUCOSE_PG = 1.80156e-7  # 1 µM · 1 µm³
 
 def generation_time(backend, length, stall, dt_minutes=1.0):
     sim = ms.Simulation(backend)
-    sim.growth_law = ms.GrowthLaw.BIOMASS
     wall = ms.PlaneConstraintInit()
     wall.inward_normal = ms.Vec3(1.0, 0, 0)
     wall.point = ms.Vec3(0, 0, 0)

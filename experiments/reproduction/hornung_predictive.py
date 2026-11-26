@@ -90,7 +90,6 @@ def initial_state(obs, founders, fit, backend, device_index, h, diffusivity):
     feed = obs["feed_uM"]
     spec = chamber_grid(h, feed, diffusivity)
     sim.configure_signal_grid(spec, [feed] * spec.level_count)
-    sim.growth_law = ms.GrowthLaw.BIOMASS
     model_yield = inferred_yield(fit, diffusivity)
     sim.nutrient_growth = ms.NutrientGrowth(0, fit["affinity_uM"], model_yield)
     chamber_device().add_constraints(sim)

@@ -42,20 +42,3 @@ def test_chamber_boundaries_and_yield_preserve_channel_scaling():
     assert np.allclose(rx.source_rates, loss.ravel() * 19.5)
     fit = {"rate_per_h": 0.2, "affinity_uM": 10.0, "scale_um": 3.0}
     assert inferred_yield(fit, 2e6) == pytest.approx(inferred_yield(fit, 1e6) / 2)
-
-
-def test_historical_chamber_controls_replay():
-    import json
-
-    from hornung_chamber import simulate
-    from hornung_predictive import EVIDENCE
-
-    fit = json.loads((EVIDENCE / "hornung-channel.json").read_text())
-    originals = json.loads((EVIDENCE / "hornung-chamber.json").read_text())
-    for series in ("009", "165"):
-        obs = originals[series]
-        prefix = {**obs, "observed_um2": obs["observed_um2"][:5]}
-        areas = simulate(
-            prefix, obs["feed_uM"], fit["rate_per_h"], fit["scale_um"], fit["affinity_uM"]
-        )
-        assert np.allclose(areas, obs["predicted_um2"][:5], atol=1e-8, rtol=0)

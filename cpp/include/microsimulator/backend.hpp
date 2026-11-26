@@ -25,7 +25,7 @@ class ComputeBackend {
 
   [[nodiscard]] virtual BackendInfo info() const = 0;
   [[nodiscard]] virtual bool supports(BackendFeature feature) const noexcept = 0;
-  virtual void advance_growth(WorldState& state, float dt, GrowthLaw law) = 0;
+  virtual void advance_growth(WorldState& state, float dt) = 0;
   virtual std::vector<float> footprint_sum(const FootprintMatrix& matrix,
                                            const std::vector<float>& values) = 0;
   virtual std::vector<float> solve_nutrient_diffusion(std::vector<float> diagonal,

@@ -172,7 +172,7 @@ class CudaBackend final : public ComputeBackend {
     check_cuda(cudaStreamSynchronize(stream_), "CUDA nutrient line solve failed");
     return rhs;
   }
-  void advance_growth(WorldState& state, float dt, GrowthLaw law) override {
+  void advance_growth(WorldState& state, float dt) override {
     activate_device();
     if (!std::isfinite(dt) || dt < 0.0F) {
       throw std::invalid_argument("time step must be finite and non-negative");
@@ -195,14 +195,11 @@ class CudaBackend final : public ComputeBackend {
                                cudaMemcpyHostToDevice, stream_),
                "failed to upload CUDA growth rates");
 
-    if (law == GrowthLaw::biomass) {
-      growth_radii_.reserve(view.lengths.size(), "growth radii");
-      check_cuda(cudaMemcpyAsync(growth_radii_.data(), state.geometry_state().radii.data(),
-                                 byte_count, cudaMemcpyHostToDevice, stream_),
-                 "upload growth radii");
-    }
-    cuda::launch_growth(lengths_.data(), growth_rates_.data(), growth_radii_.data(),
-                        law == GrowthLaw::biomass, dt,
+    growth_radii_.reserve(view.lengths.size(), "growth radii");
+    check_cuda(cudaMemcpyAsync(growth_radii_.data(), state.geometry_state().radii.data(),
+                               byte_count, cudaMemcpyHostToDevice, stream_),
+               "upload growth radii");
+    cuda::launch_growth(lengths_.data(), growth_rates_.data(), growth_radii_.data(), dt,
                         static_cast<std::uint32_t>(view.lengths.size()), stream_);
     check_cuda(cudaGetLastError(), "failed to launch the CUDA growth kernel");
     check_cuda(cudaMemcpyAsync(view.lengths.data(), lengths_.data(), byte_count,

@@ -219,7 +219,7 @@ def test_cell_between_walls_stalls_and_stops_consuming(backend: BackendKind) -> 
     spec.origin = Vec3(-4.0, -4.0, -4.0)
     spec.spacing = Vec3(8.0, 8.0, 8.0)
     spec.signal_count, spec.diffusion, spec.advection = 1, [0], [Vec3()]
-    simulation.configure_signal_grid(spec, [10.0])
+    simulation.configure_signal_grid(spec, [1.0])
     rates = RatePlanBuilder()
     simulation.set_coupled_rate_plan(
         rates.coupled_plan(1, 1, (rates.constant(0),), (-rates.cell_volume_change_rate() / 0.4,))
@@ -235,7 +235,7 @@ def test_cell_between_walls_stalls_and_stops_consuming(backend: BackendKind) -> 
     for _ in range(200):
         result = simulation.step(0.05, parameters)
         current = simulation.cell(cid)
-        consumed = (10.0 - simulation.signal_levels[0]) * spec.voxel_volume
+        consumed = (1.0 - simulation.signal_levels[0]) * spec.voxel_volume
         grown = biomass_volume(current.length, current.radius) - initial
         # Uptake is charged for the elongation that happened, not the nominal rate.
         assert math.isclose(0.4 * consumed, grown, abs_tol=2e-4)
@@ -279,6 +279,7 @@ def test_closed_chamber_fills_and_holds(backend: BackendKind) -> None:
 def test_unconfined_colony_grows_in_full_without_overlap(backend: BackendKind) -> None:
     simulation = _simulation(backend, reserved_capacity=512)
     founder = CellInit()
+    founder.growth_rate = math.log(2)  # One biomass doubling per time unit.
     founder.length = 2.0
     simulation.add_cell(founder)
     controller = NativeController(
@@ -364,6 +365,8 @@ def test_free_colony_matches_the_continuum_pressure_profile(backend: BackendKind
 
     simulation = _simulation(backend, reserved_capacity=2048)
     founder = CellInit()
+    # Ten biomass doublings keep this finite-stiffness colony in the dense monolayer regime.
+    founder.growth_rate = math.log(2)
     founder.length = 2.0
     simulation.add_cell(founder)
     rng = random.Random(1)

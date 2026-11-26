@@ -23,21 +23,19 @@ from __future__ import annotations
 from dataclasses import replace
 
 from microsimulator import (
+    BirthConditionedDivision,
     CellInit,
-    CellUpdate,
     ControllerStep,
-    CoupledRatePlan,
     DivisionEvent,
     GridShape,
     MechanicsConfig,
     ModelContext,
     NativeController,
-    RatePlanBuilder,
+    NutrientGrowth,
     SignalGridSpec,
     SignalIntegrationKind,
     Simulation,
     StepPlan,
-    UniformLengthDivision,
     Vec3,
 )
 from microsimulator.checkpoint import CheckpointBundle, JSONValue
@@ -45,8 +43,11 @@ from microsimulator.flow import colony_mobility, gap_mobility, solve_flow_field
 from microsimulator.microfluidics import TrapChannelDevice
 
 MODEL_ID = "examples.microfluidic-trap"
-MODEL_VERSION = 6
-DIVISION = UniformLengthDivision(3.2, 3.8, jitter_z=False)
+MODEL_VERSION = 7
+# Illustrative newborn pole length and mean length added per cycle, in micrometers.
+DIVISION = BirthConditionedDivision(
+    mean_added=2.25, reference_birth=2.25, residual_cv=0.08, jitter_z=False
+)
 
 FLOW_SPEED = 20.0
 CELL_RADIUS = 0.5
@@ -112,23 +113,12 @@ GRID = _grid()
 GAP_MOBILITY = gap_mobility(GRID)
 
 
-def _rate_plan() -> CoupledRatePlan:
-    rates = RatePlanBuilder()
-    uptake = -rates.cell_volume_change_rate() / NUTRIENT_YIELD
-    return rates.coupled_plan(0, 1, (), (uptake,))
-
-
 def _primed_levels(grid: SignalGridSpec) -> list[float]:
     # The device is loaded flooded with fresh media before flow starts.
     return [
         NUTRIENT_INLET if solid == 0 else 0.0
         for solid in grid.obstacles
     ]
-
-
-def _nutrient_growth(simulation: Simulation, position: Vec3) -> float:
-    nutrient = max(0.0, simulation.sample_signals(position)[0])
-    return BASE_GROWTH_RATE * nutrient / (NUTRIENT_K + nutrient)
 
 
 def _regulate(step: ControllerStep) -> StepPlan:
@@ -149,15 +139,7 @@ def _regulate(step: ControllerStep) -> StepPlan:
     if washed:
         DIVISION.forget(step, washed)
         divisions = tuple(request for request in divisions if request.parent_id not in washed)
-    return StepPlan(
-        updates=tuple(
-            CellUpdate(cell.id, growth_rate=_nutrient_growth(step.simulation, cell.position))
-            for cell in step.cells
-            if cell.id not in washed
-        ),
-        divisions=divisions,
-        removals=washed,
-    )
+    return StepPlan(divisions=divisions, removals=washed)
 
 
 def _divided(step: ControllerStep, event: DivisionEvent) -> None:
@@ -168,14 +150,14 @@ def build(context: ModelContext) -> NativeController:
     simulation = context.simulation(reserved_capacity=2_000)
     grid = _grid(simulation)
     simulation.configure_signal_grid(grid, _primed_levels(grid))
-    simulation.set_coupled_rate_plan(_rate_plan())
+    simulation.nutrient_growth = NutrientGrowth(0, NUTRIENT_K, NUTRIENT_YIELD)
     DEVICE.add_constraints(simulation)
 
     founder = CellInit()
     founder.position = Vec3(DEVICE.trap_back_x - 5.0, 0.0, 0.0)
-    founder.length = 3.5
+    founder.length = DIVISION.reference_birth - 2 * CELL_RADIUS
     founder.radius = CELL_RADIUS
-    founder.growth_rate = 1.0
+    founder.growth_rate = BASE_GROWTH_RATE
     state: dict[str, JSONValue] = {"scope": "microfluidic-trap"}
     DIVISION.initialize_founders(simulation, state, context.rng, (founder,))
     return NativeController(

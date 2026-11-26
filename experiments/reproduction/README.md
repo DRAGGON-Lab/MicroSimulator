@@ -2,7 +2,7 @@
 
 ## Native models and independent predictions
 
-New physiological models can grow biochemical volume exponentially, allocate nutrient across each rod’s footprint, pay for realized growth under load, and draw a birth-conditioned division target. All fitted coefficients and their domain of application are specified in the study reports. The frozen comparisons at commit `07c5e79` remain available below. [Native model API and equations](../../docs/architecture/nutrient-growth.md)
+Cells grow biochemical volume exponentially. The native nutrient step allocates substrate across each rod’s footprint and charges the realized growth under load. The trap and dish examples use birth-conditioned division. All fitted coefficients and their domain of application are specified in the study reports. The frozen comparisons at commit `07c5e79` remain available below. [Native model API and equations](../../docs/architecture/nutrient-growth.md)
 
 | Study | What transfers across experiments |
 | --- | --- |
@@ -12,9 +12,9 @@ New physiological models can grow biochemical volume exponentially, allocate nut
 
 The CPU and Metal suites and the CUDA compile check are recorded with their source revision. [Backend verification](evidence/predictive/backend-checks.json)
 
-The evidence supports offering these models explicitly. No single strain-independent set of division, load and uptake coefficients passed the joint prediction checks. The existing trap example and low-level default continue to reproduce the historical model.
+Growth rate has the same biomass-specific meaning in every simulation. Strain, medium, feed and mechanical environment determine the inputs to each comparison. No single strain-independent set of division, load and uptake coefficients passed the joint prediction checks.
 
-## Frozen baseline
+## Earlier measurements and simulation results
 
 These CPU studies compare MicroSimulator with three experimental datasets. The strongest agreement is in the division-size relation of laboratory *E. coli* and the thickness of the growing layer at low glucose. Matching the glucose layer at one feed gives limited information about elongation elsewhere in the chamber. The channel-to-chamber study measures how much a fitted physiology transfers to another device in the same organism. Each study reports measurements, model outputs, units and the data used for fitting.
 
@@ -100,7 +100,8 @@ export OPENBLAS_NUM_THREADS=1
 export MPLBACKEND=Agg
 study=experiments/reproduction
 data=build/reproduction
-results=$study/evidence
+results=build/reproduction/results
+mkdir -p "$results"
 .venv/bin/python "$study/inputs.py" "$data" jun dal-co hornung
 .venv/bin/python "$study/mother_machine.py" "$data" "$results/mother-machine.json"
 .venv/bin/python "$study/dal_co.py" "$data" "$results/dal-co.json"

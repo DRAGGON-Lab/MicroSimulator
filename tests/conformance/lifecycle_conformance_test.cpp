@@ -48,10 +48,12 @@ void run_lifecycle_scenario(microsimulator::BackendKind backend, std::uint32_t d
   auto second_cell = simulation.cell(second);
   assert(first_cell.slot == 0);
   assert(second_cell.slot == 1);
-  assert(close(first_cell.length, 1.75F));
-  assert(close(second_cell.length, 1.75F));
-  assert(close(first_cell.position.x, 0.625F));
-  assert(close(second_cell.position.x, 3.375F));
+  const auto parent_pole = (initial.length + 2.0F * initial.radius) * std::exp(0.25F * 0.5F);
+  const auto daughter_length = parent_pole / 2.0F - 2.0F * initial.radius;
+  assert(close(first_cell.length, daughter_length));
+  assert(close(second_cell.length, daughter_length));
+  assert(close(first_cell.position.x, initial.position.x - parent_pole / 4.0F));
+  assert(close(second_cell.position.x, initial.position.x + parent_pole / 4.0F));
   assert(simulation.lineage_parent(first) == parent);
   assert(simulation.lineage_parent(second) == parent);
 
@@ -73,11 +75,13 @@ void run_lifecycle_scenario(microsimulator::BackendKind backend, std::uint32_t d
   assert(cells[0].slot == 0);
   assert(cells[1].slot == 1);
   assert(cells[2].slot == 2);
-  assert(close(cells[0].length, 1.8834375F));
-  assert(close(cells[1].length, 0.42921875F));
-  assert(close(cells[2].length, 0.42921875F));
-  assert(close(cells[1].position.x, 2.665625F));
-  assert(close(cells[2].position.x, 4.084375F));
+  const auto final_pole = parent_pole * std::exp(0.25F * 0.3F);
+  assert(close(cells[0].length, final_pole / 2.0F - 2.0F * initial.radius));
+  assert(close(cells[1].length, final_pole / 4.0F - 2.0F * initial.radius));
+  assert(close(cells[2].length, final_pole / 4.0F - 2.0F * initial.radius));
+  const auto grandchild_offset = parent_pole * std::exp(0.25F * 0.2F) / 8.0F;
+  assert(close(cells[1].position.x, second_cell.position.x - grandchild_offset));
+  assert(close(cells[2].position.x, second_cell.position.x + grandchild_offset));
   for (const auto& cell : cells) {
     assert(cell.cell_type == 7);
     assert(cell.growth_rate == 0.25F);

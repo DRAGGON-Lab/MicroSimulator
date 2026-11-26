@@ -49,16 +49,13 @@ def founder(sim, birth):
 
 def cycle(sim, cid, target, rate):
     birth = sim.cell(cid).length + 2 * RADIUS
-    # L(t) = L_birth * 2**(rate*t) using the authors' fitted doublings/min.
-    # Convert pole-length growth to the native cylinder-length growth coefficient.
-    change = np.expm1(rate * DT * np.log(2)) / DT
+    sim.set_cell_attributes(cid, rate * np.log(2), 0)
     steps = 0
     while True:
         length = sim.cell(cid).length
         pole = length + 2 * RADIUS
         if pole >= max(target, 4 * RADIUS):
             break
-        sim.set_cell_attributes(cid, change * pole / length, 0)
         sim.step(DT)
         steps += 1
         if steps > 100000:

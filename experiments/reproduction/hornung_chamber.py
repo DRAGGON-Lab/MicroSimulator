@@ -263,8 +263,6 @@ def simulate(
     # local uptake proportional to projected bacterial coverage.
     a, source, nx, ny = monod_grid(h)
     sim = Simulation(backend, device_index=device_index)
-    if hasattr(sim, "growth_law"):
-        sim.growth_law = ms.GrowthLaw.CENTERLINE
     device = chamber_device()
     device.add_constraints(sim)
     rng = np.random.default_rng(42)
@@ -306,10 +304,7 @@ def simulate(
         local = c[indices]
         activity = np.sum(weights * local / (1 + local), axis=1) / weights.sum(axis=1)
         for rod, active in zip(cells, activity, strict=True):
-            # Equal native division conserves sum of pole lengths.
-            sim.set_cell_attributes(
-                rod.id, rate * active * (rod.length + 2 * radius) / rod.length, 0
-            )
+            sim.set_cell_attributes(rod.id, rate * active, 0)
         sim.step(dt, params)
         if step % steps_per_frame == 0:
             areas.append(outline(sim, observation))

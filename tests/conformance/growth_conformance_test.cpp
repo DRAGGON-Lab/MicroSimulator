@@ -25,10 +25,10 @@ bool close(float actual, float expected) {
 void run_growth_scenario(microsimulator::BackendKind backend, std::uint32_t device_index) {
   microsimulator::Simulation simulation(backend, cell_count, 0, device_index);
   std::vector<microsimulator::CellId> ids;
-  std::vector<float> expected_lengths;
+  std::vector<double> initial_poles;
   std::vector<float> growth_rates;
   ids.reserve(cell_count);
-  expected_lengths.reserve(cell_count);
+  initial_poles.reserve(cell_count);
   growth_rates.reserve(cell_count);
 
   simulation.step(0.0F);
@@ -47,7 +47,7 @@ void run_growth_scenario(microsimulator::BackendKind backend, std::uint32_t devi
     const auto id = simulation.add_cell(cell);
     assert(id == static_cast<microsimulator::CellId>(index + 1));
     ids.push_back(id);
-    expected_lengths.push_back(cell.length);
+    initial_poles.push_back(cell.length + 2.0 * cell.radius);
     growth_rates.push_back(cell.growth_rate);
   }
 
@@ -55,9 +55,6 @@ void run_growth_scenario(microsimulator::BackendKind backend, std::uint32_t devi
   for (const auto dt : time_steps) {
     simulation.step(dt);
     expected_time += static_cast<double>(dt);
-    for (std::size_t index = 0; index < cell_count; ++index) {
-      expected_lengths[index] += growth_rates[index] * expected_lengths[index] * dt;
-    }
   }
 
   assert(simulation.cell_count() == cell_count);
@@ -66,7 +63,8 @@ void run_growth_scenario(microsimulator::BackendKind backend, std::uint32_t devi
     const auto cell = simulation.cell(ids[index]);
     assert(cell.id == ids[index]);
     assert(cell.slot == static_cast<microsimulator::Slot>(index));
-    assert(close(cell.length, expected_lengths[index]));
+    const auto expected_pole = initial_poles[index] * std::exp(growth_rates[index] * expected_time);
+    assert(close(cell.length, static_cast<float>(expected_pole - 2.0 * cell.radius)));
     assert(cell.growth_rate == growth_rates[index]);
     assert(cell.cell_type == static_cast<std::int32_t>(index % 4));
   }

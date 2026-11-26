@@ -12,7 +12,6 @@ from microsimulator import (
     BackendKind,
     CellInit,
     ContactDynamicsParameters,
-    GrowthLaw,
     GrowthLoadLaw,
     Simulation,
     Vec3,
@@ -82,7 +81,7 @@ def advance(sim, params, field, cells, bins):
     lengths = np.array([c.length for c in cells])
     area = np.array([np.pi * c.radius**2 for c in cells])
     pole = lengths + 2 * np.array([c.radius for c in cells])
-    capacities = field.dt * MAX_RATE * area * pole / YIELD
+    capacities = np.expm1(field.dt * MAX_RATE) * area * pole / YIELD
     c_star, reserved = field.reserve(bins, capacities)
     allowance = reserved * YIELD / area
     # Leave rounding room before handing a limited elongation to native float32.
@@ -92,7 +91,7 @@ def advance(sim, params, field, cells, bins):
     for _ in range(4):
         trial = Simulation(BackendKind.CPU, snapshot)
         safe = np.maximum(0.0, allowance - ulps * np.spacing(lengths.astype(np.float32)))
-        for cell, g in zip(cells, safe / (lengths * field.dt), strict=True):
+        for cell, g in zip(cells, np.log1p(safe / pole) / field.dt, strict=True):
             trial.set_cell_attributes(cell.id, g, cell.cell_type)
         report = trial.step(field.dt, params)
         after = trial.cells()
@@ -109,8 +108,6 @@ def advance(sim, params, field, cells, bins):
 def chamber(feed, diffusion, stall, seed, *, dt_minutes=2.0, n=30, warm_minutes=120):
     field = DepthField(DEPTH, WIDTH * HEIGHT, n, diffusion, feed, dt_minutes / 60)
     sim = Simulation()
-    # Checkpoints and the frozen benchmark use cylinder-length growth rates.
-    sim.growth_law = GrowthLaw.CENTERLINE
 
     def take_step(sim, params, cells):
         bins = np.array([min(n - 1, int((c.position.x - MOUTH) / field.h)) for c in cells])

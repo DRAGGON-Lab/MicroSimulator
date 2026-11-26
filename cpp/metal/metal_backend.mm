@@ -329,7 +329,7 @@ class MetalBackend final : public ComputeBackend {
     }
     return rhs;
   }
-  void advance_growth(WorldState& state, float dt, GrowthLaw law) override {
+  void advance_growth(WorldState& state, float dt) override {
     if (!std::isfinite(dt) || dt < 0.0F) {
       throw std::invalid_argument("time step must be finite and non-negative");
     }
@@ -353,11 +353,8 @@ class MetalBackend final : public ComputeBackend {
         throw std::runtime_error("failed to create a Metal growth command");
       }
 
-      const std::uint32_t biomass = law == GrowthLaw::biomass;
-      if (biomass)
-        std::memcpy(growth_radii_.contents, state.geometry_state().radii.data(), byte_count);
+      std::memcpy(growth_radii_.contents, state.geometry_state().radii.data(), byte_count);
       [encoder setBuffer:growth_radii_ offset:0 atIndex:4];
-      [encoder setBytes:&biomass length:sizeof(biomass) atIndex:5];
       const auto count = static_cast<std::uint32_t>(view.lengths.size());
       [encoder setComputePipelineState:growth_pipeline_];
       [encoder setBuffer:lengths_ offset:0 atIndex:0];

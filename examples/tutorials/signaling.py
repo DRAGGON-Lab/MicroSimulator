@@ -50,9 +50,9 @@ def _grid(scenario: str) -> SignalGridSpec:
         grid.diffusion = [10.0, 10.0]
         grid.advection = [Vec3(), Vec3()]
     else:
-        shape.x, shape.y, shape.z = 64, 8, 12
+        shape.x, shape.y, shape.z = 64, 9, 12
         grid.signal_count = 1
-        grid.origin = Vec3(-128.0, -14.0, -8.0)
+        grid.origin = Vec3(-128.0, -16.0, -8.0)  # Cover both channel walls at y = ±16.
         grid.diffusion = [10.0]
         grid.advection = [Vec3()]
     grid.shape = shape

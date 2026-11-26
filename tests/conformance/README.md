@@ -7,7 +7,7 @@ The shared numerical scenarios run against every enumerated device in a test-ena
 The scenario checks the declared explicit Euler recurrence independently:
 
 ```text
-length[n + 1] = length[n] + growth_rate * length[n] * dt
+length(t) + 2*radius = (length(0) + 2*radius) * exp(growth_rate * t)
 ```
 
 Lengths use an absolute tolerance of `1e-6` and a relative tolerance of `1e-6`. Stable identifiers, compact slots, growth rates, cell types, backend identity, and structural validation are exact checks.

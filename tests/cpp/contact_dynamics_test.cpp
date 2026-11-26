@@ -1,3 +1,5 @@
+#include "microsimulator/contact_dynamics.hpp"
+
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -7,7 +9,6 @@
 #include <tuple>
 #include <vector>
 
-#include "microsimulator/contact_dynamics.hpp"
 #include "microsimulator/simulation.hpp"
 
 namespace {
@@ -73,8 +74,8 @@ float deepest_overlap(Simulation& simulation) {
 float footprint(const Simulation& simulation) {
   auto area = 0.0F;
   for (const auto& cell : simulation.cells()) {
-    area += std::numbers::pi_v<float> * cell.radius * cell.radius +
-            2.0F * cell.radius * cell.length;
+    area +=
+        std::numbers::pi_v<float> * cell.radius * cell.radius + 2.0F * cell.radius * cell.length;
   }
   return area;
 }
@@ -118,8 +119,8 @@ void test_separated_cells_grow_without_moving() {
   assert(result.report.max_rows == 0);
   assert(close(simulation.cell(first).position.y, 0.0F));
   assert(close(simulation.cell(second).position.y, 5.0F));
-  assert(close(simulation.cell(first).length, 2.2F));
-  assert(close(result.length_increments[0], 0.2F));
+  assert(close(simulation.cell(first).length, 3.0F * std::exp(0.1F) - 1.0F));
+  assert(close(result.length_increments[0], 3.0F * std::expm1(0.1F)));
   assert(close(result.axial_loads[0], 0.0F));
   assert(close(static_cast<float>(simulation.time()), 0.1F));
 }
@@ -139,8 +140,8 @@ void test_end_to_end_cells_push_apart_and_keep_growing() {
   const auto right = simulation.cell(second);
   // Without a load response both cells elongate in full, and the drag is the
   // same on each, so they move apart symmetrically.
-  assert(close(left.length, 2.2F));
-  assert(close(right.length, 2.2F));
+  assert(close(left.length, 3.0F * std::exp(0.1F) - 1.0F));
+  assert(close(right.length, 3.0F * std::exp(0.1F) - 1.0F));
   assert(close(left.position.x, -right.position.x, 1.0e-4F));
   const auto gap = (right.position.x - left.position.x) - 0.5F * (left.length + right.length) -
                    (left.radius + right.radius);
@@ -153,14 +154,13 @@ void test_end_to_end_cells_push_apart_and_keep_growing() {
 
 void test_solution_satisfies_complementarity() {
   // Two crossed rods pressed together and a third clear of both.
-  const std::vector<microsimulator::ContactBody> bodies(
-      3, microsimulator::ContactBody{
-             .axis = {1.0F, 0.0F, 0.0F},
-             .translational_mobility = 0.5F,
-             .transverse_mobility = 1.0F,
-             .axial_mobility = 8.0F,
-             .length_rate = 0.5F,
-         });
+  const std::vector<microsimulator::ContactBody> bodies(3, microsimulator::ContactBody{
+                                                               .axis = {1.0F, 0.0F, 0.0F},
+                                                               .translational_mobility = 0.5F,
+                                                               .transverse_mobility = 1.0F,
+                                                               .axial_mobility = 8.0F,
+                                                               .length_rate = 0.5F,
+                                                           });
   std::vector<microsimulator::ContactRow> rows(2);
   rows[0].first_slot = 0;
   rows[0].second_slot = 1;
@@ -262,10 +262,11 @@ void test_fixed_cell_holds_its_place() {
   const auto held = simulation.cell(anchor);
   const auto pushed = simulation.cell(free);
   assert(close(held.position.x, -1.5F));
-  assert(close(held.length, 2.2F));
+  assert(close(held.length, 3.0F * std::exp(0.1F) - 1.0F));
   // Each cell's facing end advances by half its elongation, and the free cell
   // takes all of the separation.
-  assert(close(pushed.position.x, 1.5F + 0.2F, 2.0F * parameters.overlap_tolerance));
+  assert(close(pushed.position.x, 1.5F + 3.0F * std::expm1(0.1F),
+               2.0F * parameters.overlap_tolerance));
 }
 
 void test_container_corner_reports_every_wall() {
@@ -352,6 +353,7 @@ void test_unconfined_colony_grows_in_full_without_overlap() {
   Simulation simulation(BackendKind::cpu, 512);
   CellInit founder;
   founder.length = 2.0F;
+  founder.growth_rate = std::log(2.0F);  // One biomass doubling per time unit.
   simulation.add_cell(founder);
   // The same cells with no mechanics: growth and division alone.
   Simulation reference(BackendKind::cpu, 512);

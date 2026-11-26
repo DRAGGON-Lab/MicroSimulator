@@ -254,7 +254,10 @@ def _founder_targets(model: SimulationController) -> dict[str, float]:
     state = cast(dict[str, JSONValue], controller["state"])
     if "division_targets" in state:
         return cast(dict[str, float], state["division_targets"])
-    policy = cast(dict[str, JSONValue], state["length_division"])
+    key = (
+        "birth_conditioned_division" if "birth_conditioned_division" in state else "length_division"
+    )
+    policy = cast(dict[str, JSONValue], state[key])
     return cast(dict[str, float], policy["targets"])
 
 

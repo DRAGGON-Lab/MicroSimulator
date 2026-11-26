@@ -6,7 +6,7 @@ These models use XY-only division jitter and finite-height 3D confinement. A thi
 
 For backend selection, PowerShell syntax, quoted JSON parameters, and paths with spaces, see [tutorial commands by backend and shell](commands.md#choose-a-shell). Multiline commands on this page use POSIX shell backslashes; the guide provides the PowerShell equivalents and [explicit CPU, Metal, and CUDA trap launches](commands.md#run-the-same-trap-on-cpu-metal-or-cuda).
 
-The microfluidic-trap, Danino, biopixel, and pillar tutorial founders request centerline length 3.5, capped at their single sampled target in [3.2, 3.8]. Attachment, position, radius, and concentrations are preserved. This affects new construction only; saved geometry is restored unchanged. See [founder initialization and volume conventions](biophysics-and-growth.md#length-and-volume).
+The microfluidic trap starts with a 2.25 µm pole-to-pole newborn. Each cell adds 2.25 µm on average before dividing, with an 8% coefficient of variation. The Danino, biopixel, and pillar tutorials use absolute division targets in [3.2, 3.8] and cap the requested founder centerline length of 3.5 at its sampled target. See [founder initialization and volume conventions](biophysics-and-growth.md#length-and-volume).
 
 | Model | Device | Demonstrates |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Run any of them live:
 uv run microsimulator view --model examples/microfluidic_trap.py --seed 42 --dt 0.02 --backend cpu --open
 ```
 
-The trap example is sized to one population: a 40 by 20 micrometer trap, 1.5 micrometers deep, beside a 20 micrometer channel. A few hundred cells fill it as a monolayer. It solves growth and contact together with [contact dynamics](../architecture/0026-contact-dynamics.md): cells push each other toward the mouth with contact forces, and a cell's elongation falls linearly with the axial load on it, stopping at a stall load. The cells at the back carry the load of everything between them and the mouth, so they slow and stall, while cells at the mouth keep growing, spill into the channel, and wash out. The trap holds about 260 cells with continuous turnover. The stall load is a model choice, not a measured mechanical response.
+The 40 by 20 micrometer trap is 1.5 micrometers deep and opens into a 20 micrometer channel. A few hundred cells fill it as a monolayer. Cells push one another toward the mouth. In this example elongation falls linearly with axial load and stops at a chosen stall load. The simulation settles into continuous turnover, with greater mean axial load at the back wall than at the mouth, where cells leave through the channel. See [contact dynamics](../architecture/0026-contact-dynamics.md).
 
 ## Walls that cells and chemistry both respect
 
@@ -264,7 +264,7 @@ uv run microsimulator view --model examples/tutorials/biopixel_trap.py --seed 5 
 
 Model lengths are expressed in micrometers. Only the 100 x 85 x 1.65 trapping region is taken from the published methods; the table above identifies the remaining geometry and transport inputs as model choices.
 
-Time is a model growth scale. `growth_rate` is the exponential rate of cell length, so `BASE_GROWTH_RATE = 1.0` doubles cylindrical length in `ln 2 ≈ 0.69` model time units. Biochemical biomass includes an end contribution and therefore does not obey that exact exponential law. Mapping that doubling to a biological duration, such as 30 minutes, is illustrative and would make one model time unit about 43 minutes; it is not a calibration performed by this example. Nutrient and AHL levels are dimensionless concentration scales set by their inlet values and coupling parameters.
+At fixed radius, `growth_rate` is the exponential rate of both biochemical biomass and pole-to-pole length. With unrestricted nutrient and no mechanical inhibition, `BASE_GROWTH_RATE = 1.0` gives a doubling time of `ln 2 ≈ 0.69` model time units. Assigning a 30-minute free doubling time would make one model time unit about 43 minutes. The example uses illustrative time and concentration scales.
 
 For the biopixel example's configured channel values, `U = 20`, `L = 100`, and `D = 40` give a nominal channel-scale Péclet number `U L / D = 50`. That number characterizes this model only. Velocity is nonuniform, flow inside the dead-end cavity is much weaker, and no experimental flow or diffusivity measurements are fitted here, so the example makes no claim of experimental Péclet-number fidelity.
 
@@ -292,8 +292,8 @@ The model also does not reproduce an experimentally established separation betwe
 
 ## Uptake and time integration
 
-The tutorials consume the actual biochemical biomass increment `Delta B / yield`, where `B = pi*r²*(length + 2*r)`. Division conserves this amount, which is distinct from geometric capsule volume. `growth_rate * B` is not the realized biomass rate under the length-growth law.
+The growing cells consume substrate in proportion to the realized biochemical biomass increment, `Delta B / yield`, where `B = pi*r²*(length + 2*r)`. Division conserves this effective volume. The microfluidic trap uses native nutrient uptake over each rod's footprint. Nutrient availability and mechanical load can both reduce the increment, and the cell pays only for the growth it achieves.
 
-Backward Euler is the baseline for their stiff transport and affine losses. Cellular sinks remain explicit; native biological failure restores growth, species, signals, time, and the prior solver report. Controller regulation, division callbacks, and mechanics are separate operations. No rejected step may be counted as successful growth. The Danino circuit is a qualitative example: its AHL secretion uses intracellular concentration times B, and its AiiA loss uses a conservatively smoothed enzyme amount. Its parameters and oscillations are not experimentally calibrated.
+The trap integrates nutrient transport and uptake with backward Euler. Tutorials that express cellular sinks through a coupled rate plan still apply those sinks explicitly. A failed native step restores growth, species, signals, time, and the prior solver report. The Danino circuit uses intracellular concentration times B for AHL secretion and a conservatively smoothed enzyme amount for AiiA loss. Its parameters are illustrative.
 
 The biopixel model explicitly uses signal absolute residual tolerance `1e-5` because binary32 noise at concentration 10 and its fine depth spacing prevents reliable convergence at `1e-6`. This is a model-scale numerical choice, not a biological accuracy claim.

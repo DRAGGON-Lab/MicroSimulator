@@ -30,10 +30,6 @@ class Simulation {
   [[nodiscard]] std::optional<SignalSolveReport> last_signal_solve_report() const noexcept;
   [[nodiscard]] bool has_coupled_rate_plan() const noexcept;
 
-  [[nodiscard]] GrowthLaw growth_law() const noexcept {
-    return growth_law_;
-  }
-  void set_growth_law(GrowthLaw law);
   [[nodiscard]] std::optional<NutrientGrowth> nutrient_growth() const noexcept {
     return nutrient_growth_;
   }
@@ -127,7 +123,6 @@ class Simulation {
   std::optional<SignalGrid> signal_grid_;
   std::optional<SignalSolveReport> last_signal_solve_report_;
   std::optional<CoupledRatePlan> coupled_rate_plan_;
-  GrowthLaw growth_law_{GrowthLaw::centerline};
   std::optional<NutrientGrowth> nutrient_growth_;
   std::optional<NutrientReport> last_nutrient_report_;
   double time_{0.0};

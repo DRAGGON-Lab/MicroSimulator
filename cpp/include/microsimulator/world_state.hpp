@@ -8,7 +8,6 @@
 #include <utility>
 #include <vector>
 
-#include "microsimulator/nutrient_growth.hpp"
 #include "microsimulator/types.hpp"
 
 namespace microsimulator {
@@ -18,6 +17,7 @@ struct CellInit {
   Vec3 direction{1.0F, 0.0F, 0.0F};
   float length{3.5F};
   float radius{0.5F};
+  // Unloaded natural-log specific biomass growth per unit time.
   float growth_rate{1.0F};
   std::int32_t cell_type{0};
   bool fixed{false};
@@ -104,7 +104,7 @@ class WorldState {
   void remove_cell(CellId id);
   std::pair<CellId, CellId> divide(CellId parent_id, float first_fraction);
   std::pair<CellId, CellId> divide_equal(CellId parent_id);
-  void advance_growth(float dt, GrowthLaw law = GrowthLaw::centerline);
+  void advance_growth(float dt);
   void set_cell_geometry(Slot slot, Vec3 position, Vec3 direction, float length);
   void set_cell_geometry(CellId id, Vec3 position, Vec3 direction, float length);
   void set_cell_attributes(CellId id, float growth_rate, std::int32_t cell_type);

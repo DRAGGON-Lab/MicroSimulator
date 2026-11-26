@@ -81,7 +81,6 @@ Simulation::Simulation(BackendKind backend, const SimulationCheckpoint& checkpoi
                        ? std::optional<SignalGrid>(SignalGrid(*checkpoint.signal_grid))
                        : std::nullopt),
       coupled_rate_plan_(checkpoint.coupled_rate_plan),
-      growth_law_(checkpoint.growth_law),
       nutrient_growth_(checkpoint.nutrient_growth),
       time_(checkpoint.time) {
   validate();
@@ -307,14 +306,6 @@ void Simulation::set_species_rate_plan(const SpeciesRatePlan& plan) {
   species_rate_plan_ = plan;
 }
 
-void Simulation::set_growth_law(GrowthLaw law) {
-  if (law != GrowthLaw::centerline && law != GrowthLaw::biomass)
-    throw std::invalid_argument("unknown growth law");
-  if (nutrient_growth_ && law != GrowthLaw::biomass)
-    throw std::invalid_argument("nutrient growth requires the biomass growth law");
-  growth_law_ = law;
-}
-
 void Simulation::set_nutrient_growth(std::optional<NutrientGrowth> model) {
   if (model) {
     model->validate();
@@ -325,7 +316,6 @@ void Simulation::set_nutrient_growth(std::optional<NutrientGrowth> model) {
          signal_grid_->spec().advection_scheme != SignalAdvectionKind::upwind))
       throw std::invalid_argument(
           "nutrient growth requires a valid signal in a backward Euler upwind grid");
-    growth_law_ = GrowthLaw::biomass;
   }
   nutrient_growth_ = model;
 }
@@ -470,8 +460,7 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
     std::optional<SignalGrid> candidate;
     std::optional<detail::NutrientReservation> reservation;
     std::vector<float> length_rates;
-    const bool need_target = dynamics == nullptr || growth_law_ == GrowthLaw::biomass;
-    if (need_target) backend_->advance_growth(state_, dt, growth_law_);
+    backend_->advance_growth(state_, dt);
     auto lengths = state_.growth_state().lengths;
     if (nutrient_growth_ && dt > 0 && !previous_lengths.empty()) {
       candidate.emplace(*signal_grid_);
@@ -480,10 +469,8 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
     }
     if (dynamics != nullptr) {
       length_rates.resize(lengths.size());
-      const auto rates = state_.cell_attributes().growth_rates;
       for (std::size_t i = 0; i < lengths.size(); ++i)
-        length_rates[i] = need_target ? (dt > 0 ? (lengths[i] - previous_lengths[i]) / dt : 0.0F)
-                                      : rates[i] * previous_lengths[i];
+        length_rates[i] = dt > 0 ? (lengths[i] - previous_lengths[i]) / dt : 0.0F;
       std::ranges::copy(previous_lengths, lengths.begin());
       detail::ContactDrift drift;
       if (dynamics->dynamics.flow_drift) {
@@ -633,7 +620,6 @@ SimulationCheckpoint Simulation::checkpoint() const {
                          ? std::optional<SignalGridCheckpoint>(signal_grid_->checkpoint())
                          : std::nullopt,
       .coupled_rate_plan = coupled_rate_plan_,
-      .growth_law = growth_law_,
       .nutrient_growth = nutrient_growth_,
   };
   result.validate();

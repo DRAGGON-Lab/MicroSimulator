@@ -43,8 +43,8 @@ void test_dilution_precedes_simultaneous_euler_update() {
   simulation.step(0.25F);
 
   const auto result = simulation.cell(id);
-  const auto dilution = 3.0F / 3.25F;
-  assert(close(result.length, 2.25F));
+  const auto dilution = std::exp(-0.125F);
+  assert(close(result.length, 3.0F * std::exp(0.125F) - 1.0F));
   assert(close(result.species[0], 4.0F * dilution + 0.5F));
   assert(close(result.species[1], 2.0F * dilution - 0.5F * (4.0F * dilution) * 0.25F));
   assert(simulation.supports(microsimulator::BackendFeature::species));
