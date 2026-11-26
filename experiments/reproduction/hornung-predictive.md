@@ -29,6 +29,24 @@ For movies 009 and 165, the first four hours were simulated on both devices with
 
 The full CPU simulations cover all 795 recorded frames. Each movie contributes one RMSE. Movies from the same recording series can share chip or batch effects. At 16 h all three low-feed movies spread to about three times the native footprint. The experiments reach 500 µm² at 28.0–42.5 h. Every simulation remained below that area at the last image (~49.5 h). At 195 µM the direction of error varies by recording. An independent implementation of conservative native coupling and image-constrained founders therefore leaves a substantial transfer error for sparse, low-feed colonies. Neither the 390 µM training channel nor these movies separately determine diffusivity, biochemical volume yield, the single-cell uptake distribution or growth inhibition. The ten banded CPU runs took 1.06–118.65 s per movie and 178 s in aggregate under concurrent workloads. The earlier Jacobi runs took 1,458 s in aggregate. Changing the numerical solver changed each movie RMSE by at most 2.38 µm². [Per-movie native trajectories](evidence/predictive/hornung-chamber-cpu.json) · [Movie-level comparison](evidence/predictive/hornung-transfer.json)
 
+## When does the low-feed chamber error appear?
+
+We compared the first nine exposures (about four hours) in all ten chamber movies. At the original contrast threshold, the measured areas reproduce the scored archive in every frame. A second pass at contrasts 0.20 and 0.30 checks sensitivity. The simulated rods were rasterized at the measured binned-image spacing and cropped to the same visible chamber region. Each entry below is the area at four hours divided by its own first-frame area, so initial differences in absolute footprint do not set the comparison.
+
+| Movie at 19.5 µM | Observed fold increase, three thresholds | Native fold increase |
+| --- | ---: | ---: |
+| 165 | 1.91–1.94 | 1.82 |
+| 184 | 1.98–2.00 | 1.63 |
+| 214 | 2.14–2.17 | 1.58 |
+
+The low-feed area deficit is already visible by four hours in all three movies. The colony-outline segmentation merges touching cells. Across the nine frames and three thresholds, no observed rod-shaped component survived the three-frame tracking criterion. The archived counts of these components and their slopes show which measurements that method can support. We therefore inspected original camera pixels for an individual-cell check. [CPU frame data](evidence/predictive/hornung-early-cpu.json) · [Metal frame data](evidence/predictive/hornung-early-metal.json)
+
+In movie 165 we visually counted two founders, three cells at 1 h and four at 3 h. The figure marks the lower founder through its last intact exposure at 2.5 h. At each frame a manually located centerline guide brackets both poles. We interpolate the two crossings of its raw intensity profile at 35%, 50% and 65% between the 10th and 90th percentile intensities on that guide. Fitting log pole length against time gives 0.093–0.101 h⁻¹ across thresholds, with 0.097 h⁻¹ at half contrast. The two native seed-42 founders elongated at 0.131 h⁻¹ over the same interval. Across seeds 42–54 the native third cell first appeared at 1.5–4 h, and four of thirteen runs reached four cells by 4 h. CPU and Metal agreed on each recorded count. One visually traced rod gives a check on the direction of error in that cell. It cannot establish the population elongation rate. The model’s initial rod sizes and remaining length to first division are plausible sources of the delay. A global growth-rate increase would worsen the measured elongation error for this founder.
+
+![First nine exposures of Hornung movie 165 with visible counts and pole measurements for the lower founder before division.](evidence/predictive/hornung-165-poles.png)
+
+Image crops and annotations derived from Hornung et al.’s phase-contrast TIFF, licensed under CC BY 4.0. The scale bar is 1 µm. The evidence records the measured pole coordinates and native founder lengths for inspection. [Original movies and license](https://zenodo.org/records/998797)
+
 ## Reproduce
 
 Install the experiment dependencies from the reproduction README and run the following from the worktree root. DATA contains the original checksummed Hornung archives. The output directories in these commands already exist in the repository.
@@ -49,3 +67,9 @@ python $study/lindemann.py "$DATA/lindemann-fig5.jpg" $evidence/hornung-channel.
 Use `--backend metal` or `--backend cuda` and `--device-index N` for a specific native device. The channel runner reuses the archived profiles from the original 1,348 PIV pairs. Running `hornung_channel.py` rebuilds them from the original images and fields. For sensitivity, run the chamber with `--series 009 165 --max-frames 9` and one of `--steps-per-frame 8`, `--spacing 1.6666666666666667`, or `--diffusivity 280`. The additional `--spacing 1` CPU run checks the general iterative grid. The output file records counts, predicted areas, elapsed time and comparison against the same frames of the historical control.
 
 To repeat the optical sensitivity, run the founder ablation at both `--contrast 0.20` and `--contrast 0.30` against the same measured trajectories. Only the initial condition changes.
+
+The early comparison accepts the checksummed original chamber archive and runs all ten movies. The optional figure shows the nine annotated microscope exposures.
+
+```sh
+python experiments/reproduction/hornung_early.py build/reproduction build/hornung-early-cpu.json --backend cpu --founder-figure build/hornung-165-poles.png
+```

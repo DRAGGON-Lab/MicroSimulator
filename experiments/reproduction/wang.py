@@ -23,40 +23,66 @@ def digest(path):
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
-def cycles(rows, burn_in):
-    # The flag appears on the first image containing the daughter. Parent
-    # length is its last intact observation, one frame before the next flag.
+def measure_cycle(frames, next_time):
+    """Score intact camera frames in archive units, ending at the next daughter flag."""
+    times, lengths = frames[:, 0], frames[:, 2]
+    if (
+        not np.isfinite(frames).all()
+        or not np.allclose(np.diff(times), 1.0)
+        or not np.isclose(next_time - times[-1], 1.0)
+    ):
+        return None, "gap_or_nonfinite"
+    if (lengths <= 0).any() or lengths[-1] <= lengths[0]:
+        return None, "nonpositive"
+    centered = times - times.mean()
+    rate = np.dot(centered, np.log(lengths)) / np.dot(centered, centered)
+    if rate <= 0:
+        return None, "nonpositive_growth_rate"
+    return (lengths[0] * PIXEL_UM, lengths[-1] * PIXEL_UM, next_time - times[0], rate), None
+
+
+def measured_cycles(rows, burn_in):
+    # The first image containing the daughter carries the division flag.
     events = np.flatnonzero(rows[:, 1] == 1)
+    for k in range(burn_in, len(events) - 1):
+        i, j = events[k : k + 2]
+        measurement, reason = measure_cycle(rows[i:j], rows[j, 0])
+        yield k + 1, i, measurement, reason
+
+
+def cycles(rows, burn_in):
     records, counts = [], Counter()
-    for i, j in zip(events[burn_in:], events[burn_in + 1 :], strict=False):
-        segment = rows[i : j + 1]
-        birth, division = rows[i, 2] * PIXEL_UM, rows[j - 1, 2] * PIXEL_UM
-        duration = rows[j, 0] - rows[i, 0]
-        if not np.isfinite(segment[:-1]).all() or not np.allclose(np.diff(segment[:, 0]), 1.0):
-            counts["gap_or_nonfinite"] += 1
-            continue
-        if birth <= 0 or division <= birth or duration <= 0 or np.any(segment[:-1, 2] <= 0):
-            counts["nonpositive"] += 1
-            continue
-        # OLS specific elongation from all intact frames within the cycle.
-        # The sign of its numerator is the sign of the fitted log-length slope.
-        times = segment[:-1, 0]
-        if np.dot(times - times.mean(), np.log(segment[:-1, 2])) <= 0:
-            counts["nonpositive_growth_rate"] += 1
-            continue
-        records.append([birth, division, duration])
+    for _, _, measurement, reason in measured_cycles(rows, burn_in):
+        if reason is None:
+            records.append(list(measurement[:3]))
+        else:
+            counts[reason] += 1
     counts["included"] += len(records)
     return records, counts
 
 
-def observed(path):
+def read_track(raw, name):
+    header, *body = raw.splitlines()
+    if header.split()[:3] not in (
+        [b"time", b"division", b"length"],
+        [b"index", b"division", b"length"],
+    ):
+        raise ValueError(f"unexpected header in {name}")
+    if not body:
+        return np.empty((0, 3))
+    traj = np.loadtxt(body, usecols=(0, 1, 2), ndmin=2)
+    if not np.isin(traj[:, 1], (0, 1)).all():
+        raise ValueError(f"unexpected division flag in {name}")
+    return traj
+
+
+def tracks(path, counts, *, paired=False):
     if digest(path) != ARCHIVE_SHA:
         raise ValueError("Wang source archive checksum mismatch")
-    seen, groups, records = {}, [], []
-    sources = Counter()
-    counts = Counter()
+    seen = {}
     with zipfile.ZipFile(path) as archive:
-        for name in sorted(archive.namelist()):
+        names = set(archive.namelist())
+        for name in sorted(names):
             member = Path(name)
             if (
                 len(member.parts) < 5
@@ -75,28 +101,31 @@ def observed(path):
                 counts["duplicate_trajectories"] += 1
                 continue
             seen[identity] = checksum
-            header, *body = raw.splitlines()
-            if header.split()[:3] not in (
-                [b"time", b"division", b"length"],
-                [b"index", b"division", b"length"],
-            ):
-                raise ValueError(f"unexpected header in {name}")
-            traj = np.loadtxt(body, usecols=(0, 1, 2), ndmin=2)
-            if not np.isin(traj[:, 1], (0, 1)).all():
-                raise ValueError(f"unexpected division flag in {name}")
-            cycles_in_mother, reasons = cycles(traj, BURN)
-            counts.update(reasons)
-            # Hierarchical sampling. Resample independent acquisition dates.
-            date = identity[0]
-            records.extend(cycles_in_mother)
-            groups.extend([date] * len(cycles_in_mother))
-            sources[date] += len(cycles_in_mother)
+            sister = name.removesuffix("_cell0.dat") + "_cell1.dat"
+            daughter = None
+            if paired and sister in names:
+                daughter = read_track(archive.read(sister), sister)
+            yield identity, read_track(raw, name), daughter
+
+
+def observed(path):
+    groups, records = [], []
+    sources, counts = Counter(), Counter()
+    total = 0
+    for identity, traj, _ in tracks(path, counts):
+        total += 1
+        cycles_in_mother, reasons = cycles(traj, BURN)
+        counts.update(reasons)
+        date = identity[0]
+        records.extend(cycles_in_mother)
+        groups.extend([date] * len(cycles_in_mother))
+        sources[date] += len(cycles_in_mother)
     if not records:
         raise ValueError("empty old-pole cycle set")
     records, groups = np.array(records), np.array(groups)
     return {
         "archive_sha256": ARCHIVE_SHA,
-        "trajectories": len(seen),
+        "trajectories": total,
         "cycle_counts": dict(counts),
         "included_by_date": dict(sources),
         "date_metrics": {date: metrics(records[groups == date]) for date in sorted(sources)},

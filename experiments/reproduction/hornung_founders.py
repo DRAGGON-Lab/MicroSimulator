@@ -152,7 +152,7 @@ def reconstruct(data):
                         series,
                         contrast,
                         lambda _, __, m, masks=masks: masks.append(m),
-                        first_frame_only=True,
+                        max_frames=1,
                     )
                 result[series][f"{contrast:.2f}"] = fit_capsules(
                     masks[0], 2 * obs["pixel_um"], obs["crop_origin_um"]

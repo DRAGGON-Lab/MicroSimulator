@@ -8,6 +8,7 @@ import pytest
 pytest.importorskip("PIL")
 pytest.importorskip("scipy")
 
+from hornung_early import intensity_length, track_masks
 from hornung_founders import RADIUS, fit_capsules, segment_distance
 from hornung_predictive import chamber_grid, inferred_yield
 
@@ -42,3 +43,24 @@ def test_chamber_boundaries_and_yield_preserve_channel_scaling():
     assert np.allclose(rx.source_rates, loss.ravel() * 19.5)
     fit = {"rate_per_h": 0.2, "affinity_uM": 10.0, "scale_um": 3.0}
     assert inferred_yield(fit, 2e6) == pytest.approx(inferred_yield(fit, 1e6) / 2)
+
+
+def test_guided_pole_estimate_interpolates_raw_pixels():
+    y, x = np.mgrid[:30, :50]
+    # A dark rod against a bright surround with an edge transition at each pole.
+    profile = np.clip(np.maximum(12.5 - x, x - 35.5) + 0.5, 0, 1)
+    frame = np.where(np.abs(y - 15) < 3, profile, 1)
+    length, poles = intensity_length(frame, (2, 15, 46, 15), 0.1, 0.5)
+    assert length == pytest.approx(2.3)
+    assert np.allclose(poles, [(12.5, 15), (35.5, 15)])
+
+
+def test_silhouette_tracking_rejects_a_merge_as_elongation():
+    y, x = np.mgrid[:45, :70]
+    mask = (np.abs(y - 18) <= 4) & (((x >= 10) & (x <= 23)) | ((x >= 27) & (x <= 40)))
+    joined = mask | ((np.abs(y - 18) <= 4) & (x >= 24) & (x <= 26))
+    tracks = track_masks([mask, mask, joined], 0.1, 0.5)
+    assert tracks["components"] == [2, 2, 1]
+    assert tracks["track_slopes_per_h"] == []
+    stable = track_masks([mask, mask, mask], 0.1, 0.5)
+    assert stable["track_slopes_per_h"] == pytest.approx([0, 0], abs=1e-12)

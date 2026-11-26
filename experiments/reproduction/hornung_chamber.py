@@ -50,7 +50,7 @@ def disk(radius):
     return x * x + y * y <= radius**2
 
 
-def footprint(movie, series, contrast=0.25, inspect=None, *, first_frame_only=False):
+def footprint(movie, series, contrast=0.25, inspect=None, *, max_frames=None):
     pixel, interval = calibration(movie)
     # Average 2x2 camera pixels before filtering. ImageJ stores 16-bit phase data.
     h, w = movie.height // 2, movie.width // 2
@@ -72,8 +72,13 @@ def footprint(movie, series, contrast=0.25, inspect=None, *, first_frame_only=Fa
     previous = seed_mask
     area = []
     initial = []
-    for t in range(1 if first_frame_only else movie.n_frames):
-        movie.seek(t)
+    if max_frames is not None and max_frames < 1:
+        raise ValueError("max_frames must be positive")
+    for t in range(movie.n_frames if max_frames is None else max_frames):
+        try:
+            movie.seek(t)
+        except EOFError:
+            break
         image = (
             np.asarray(movie, dtype=float)[: 2 * h, : 2 * w].reshape(h, 2, w, 2).mean(axis=(1, 3))
         )
@@ -108,7 +113,7 @@ def footprint(movie, series, contrast=0.25, inspect=None, *, first_frame_only=Fa
                 )
         previous = mask
         area.append(mask.sum() * spacing**2)
-        if inspect is not None and (t == 0 or t in (movie.n_frames // 2, movie.n_frames - 1)):
+        if inspect is not None:
             inspect(t, image, mask)
     return {
         "interval_h": interval,
@@ -193,8 +198,7 @@ def chamber_device():
     )
 
 
-def outline(sim, observation):
-    dx = 0.20
+def visible_outline(sim, observation, dx):
     mask = np.zeros((round(LENGTH / dx), round(WIDTH / dx)), dtype=bool)
     for c in sim.cells():
         px, py = c.position.x, c.position.y - PORT_LENGTH
@@ -221,7 +225,12 @@ def outline(sim, observation):
     x, y = (xx + 0.5) * dx, (yy + 0.5) * dx
     visible = (x >= max(-ox, WALL_MARGIN)) & (x < min(width - ox, WIDTH - WALL_MARGIN))
     visible = visible & (y >= max(-oy, WALL_MARGIN)) & (y < min(height - oy, LENGTH - WALL_MARGIN))
-    return float((outline_mask & visible).sum() * dx**2)
+    return outline_mask & visible
+
+
+def outline(sim, observation):
+    dx = 0.20
+    return float(visible_outline(sim, observation, dx).sum() * dx**2)
 
 
 def _legacy_founders(observation, radius, rng):

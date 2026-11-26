@@ -6,6 +6,7 @@ import math
 import random
 import zipfile
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 from inputs import INPUTS, save, verified
@@ -136,7 +137,18 @@ def fit(tables, rate):
     }
 
 
-def lineage(parameters, mode, backend, device_index):
+class LineageCycle(NamedTuple):
+    track: int
+    generation: int  # One-based cycle index within the track.
+    start: float
+    duration: float
+    birth: float
+    division: float
+
+
+def lineage_cycles(
+    parameters, mode, backend, device_index, generations=BURN + KEEP, partition=None, *, seed=SEED
+):
     birth, added = parameters["reference_birth"], parameters["mean_added"]
     if mode == "absolute":
         spread = (birth + added) * math.sqrt(3) * parameters["division_cv"]
@@ -151,16 +163,16 @@ def lineage(parameters, mode, backend, device_index):
             parameters["slope"] if mode == "birth_conditioned" else 0.0,
             parameters["residual_cv"],
         )
-    rng, rates = random.Random(SEED), random.Random(SEED + 1)
+    rng, rates = random.Random(seed), random.Random(seed + 1)
     sigma = math.sqrt(math.log1p(parameters["rate_cv"] ** 2))
-    records = []
     sim = Simulation(backend, device_index=device_index)
-    for _ in range(N_LINEAGES):
+    for track in range(N_LINEAGES):
         founder = CellInit()
         founder.radius, founder.length = RADIUS, birth - 2 * RADIUS
         state = {}
         (cid,) = policy.initialize_founders(sim, state, rng, (founder,))
-        for gen in range(BURN + KEEP):
+        start = 0.0
+        for gen in range(generations):
             cell = sim.cell(cid)
             pole = cell.length + 2 * cell.radius
             target = state[policy.state_key]["targets"][str(cid)] + 2 * cell.radius
@@ -177,15 +189,25 @@ def lineage(parameters, mode, backend, device_index):
                 ctx = ControllerStep(sim, gen, sim.time, rng, state)
             (request,) = policy.requests(ctx)
             parent = sim.cell(request.parent_id)
-            first, second = sim.divide(request.parent_id, request.first_fraction)
+            division = parent.length + 2 * parent.radius
+            fraction = request.first_fraction if partition is None else partition(gen + 1, parent)
+            first, second = sim.divide(request.parent_id, fraction)
             event = DivisionEvent(parent, sim.cell(first), sim.cell(second))
             policy.on_division(ctx, event)
             policy.forget(ctx, (second,))
             sim.remove_cell(second)
             cid = first
-            if gen >= BURN:
-                records.append((pole, parent.length + 2 * parent.radius, elapsed))
+            yield LineageCycle(track, gen + 1, start, elapsed, pole, division)
+            start += elapsed
         sim.remove_cell(cid)
+
+
+def lineage(parameters, mode, backend, device_index):
+    records = [
+        (c.birth, c.division, c.duration)
+        for c in lineage_cycles(parameters, mode, backend, device_index)
+        if c.generation > BURN
+    ]
     return summarize(np.array(records), np.repeat(np.arange(N_LINEAGES), KEEP))
 
 

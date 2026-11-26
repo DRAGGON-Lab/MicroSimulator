@@ -24,6 +24,34 @@ The Wang archive yields **92,100 complete eligible cycles** from 957 distinct mo
 | Median division length (µm) | 8.00 | 6.41 |
 | Median generation time (min) | 17.5 | 20.0 |
 
+## Sampling native lineages on Wang’s camera clock
+
+We compared each native lineage with two measurements of the same divisions. The first uses native event lengths. The second takes one exposure per minute on a continuous clock with a seeded, uniformly distributed phase per lineage. Between division events the driver interpolates log pole length between the native endpoints. This follows the model’s constant within-cycle specific growth rate exactly up to native rounding. An exposure coincident with division sees the daughter. The experimental and simulated frames pass through the same routine for the first daughter length, last intact parent length, flag-to-flag duration, gaps and positive log-length slope. The Wang files contain subpixel lengths, so the scorer preserves fractional pixels. The camera comparison isolates sampling time. It does not model optical segmentation.
+
+The table uses recorded cycles 9–40 within each mother’s track, counted before eligibility filtering. There are 26,965 eligible experimental cycles and 1,024 simulated cycles at seed 42. For the rate-matched diagnostic the mean within-cycle log-length slope from those experimental frames is 0.031108/min. The size-versus-rate relationship still comes from Taheri-Araghi’s seven media. Supplying this Wang rate is a retrospective conditional comparison.
+
+| Cycles 9–40 | Wang frames | TSB proxy, camera | Wang rate, native events | Wang rate, camera |
+| --- | ---: | ---: | ---: | ---: |
+| Median birth (µm) | 3.232 | 4.086 | 3.233 | 3.285 |
+| Median added (µm) | 2.777 | 3.721 | 3.197 | 3.053 |
+| Median duration (min) | 21.0 | 18.0 | 22.25 | 22.0 |
+| Upper birth decile (µm) | 4.717 | 4.768 | 3.768 | 3.832 |
+
+Sampling reduced the added-length error from 0.420 to 0.276 µm. It moved the added-versus-birth slope from −0.039 to −0.088, against −0.041 measured. Event timing partly explains size errors and can also make an apparently accurate slope less accurate. [CPU measurements and predictions](evidence/predictive/wang-camera-cpu.json) · [Metal measurements and predictions](evidence/predictive/wang-camera-metal.json)
+
+### Can measured division asymmetry explain the upper tail?
+
+We paired the old-pole mother and young-pole daughter on the same flagged exposure in the same channel. We required exactly one flagged sister at that time, a preceding parent frame one minute earlier, positive lengths and a combined daughter length between 0.8 and 1.25 times the preceding parent length. This last screen removes gross tracking inconsistencies and can also exclude genuine extremes. We obtained 95,698 pairs across all ages. The share is old-pole length divided by the sum of the two newborn lengths. Each native daughter receives a diameter plus its share of the available cylindrical length, so the simulation converts a measured pole-length share to the appropriate native division fraction. [Authors’ description of the tracks and optical offsets](https://jun.ucsd.edu/files/mothermachine/note%20for%20the%20data.pdf)
+
+For each of six acquisition dates, we used only the other five dates to estimate the mean early-cycle growth rate and partition shares. We compared equal partition, the age-group mean share and independent draws from the measured shares. The training pools cover recorded births 1–50 and 51–82. The test windows 9–40 and 51–82 each span 32 cycles. The held-out date supplies the comparison observations only. The dates were previously viewed in pooled analyses. These are retrospective tests of transfer within Wang’s experiment.
+
+| Mean absolute error in upper birth decile across test dates (µm), seed 42 | Equal division | Mean share only | Measured shares |
+| --- | ---: | ---: | ---: |
+| Cycles 9–40 | 0.81 | 0.75 | 0.65 |
+| Cycles 51–82 | 1.61 | 1.45 | 1.21 |
+
+Measured shares improved the late upper decile on six of six dates, and the early upper decile on five. The early median birth error rose from 0.13 to 0.18 µm. The ordering of all three models by upper-decile error held for seeds 42, 142 and 242. The maximum CPU–Metal difference in held-out size quantiles at seed 42 was 0.000012 µm or less. Acquisition dates, shared optics and survival to later generations limit generalization. The mean old-pole training share was only 0.506–0.508 early and 0.511–0.513 late. A systematic pole offset of one or two camera pixels can affect estimates this close to one half. The result supports measuring partition variability and testing it in other experiments before adopting a species-wide default.
+
 ## Reproduce
 
 Install the simulation and the reproduction requirements, then run from the repository root. The Wang scorer verifies the original archive SHA-256. It records the hash of the prediction file and has no fitting step. Change `--backend` to select a native backend. A requested backend must be available.
@@ -33,4 +61,9 @@ python experiments/reproduction/inputs.py build/reproduction jun
 curl -fsSL 'https://jun.ucsd.edu/files/mothermachine/complete%20data%20Curr%20Biol%2020,%201099-1103%20(2010).zip' -o build/reproduction/wang.zip
 python experiments/reproduction/mother_machine_transfer.py build/reproduction build/lineage-cpu.json --backend cpu
 python experiments/reproduction/wang.py build/reproduction/wang.zip build/lineage-cpu.json build/wang-cpu.json
+```
+The matched camera and leave-one-date-out comparisons share one entry point. Run once per backend with the same source archives.
+
+```sh
+python experiments/reproduction/wang_camera.py build/reproduction build/wang-camera-cpu.json --backend cpu
 ```

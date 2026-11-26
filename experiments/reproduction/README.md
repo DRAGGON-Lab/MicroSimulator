@@ -6,9 +6,9 @@ Cells grow biochemical volume exponentially. The native nutrient step allocates 
 
 | Study | What transfers across experiments |
 | --- | --- |
-| Taheri-Araghi and Wang | Birth-conditioned division improves the added-length slope across seven held-out media. Wang’s independent mother tracks support the predicted slope while their measured size and generation-time distributions differ. [Lineage results](mother_machine_transfer.md) |
+| Taheri-Araghi and Wang | Birth-conditioned division improves the added-length slope across seven held-out media. Sampling on Wang’s camera clock reduces the median added-length error. Measured partition variability improves the upper birth decile on held-out dates. [Lineage results](mother_machine_transfer.md) |
 | Dal Co, Yang and Smaluch | The recalibrated load model passes the mesh and time-step checks at 800 µM. All three independent Dal Co acquisitions favor nutrient-only growth. Yang’s separate channel-length assay supports load sensitivity in confinement. Batch glucose yield changes across the concentration range. [Glucose and confinement results](predictive_dal_co.md) |
-| Hornung and Lindemann | A channel-fitted PCA physiology predicts growth too slowly in low-feed chamber movies and misses the independent dose response. Founder reconstruction and direct field solves quantify how much of the discrepancy remains. [PCA results](hornung-predictive.md) |
+| Hornung and Lindemann | A channel-fitted PCA physiology predicts growth too slowly in low-feed chamber movies and misses the independent dose response. The area deficit appears within four hours. The first divisions are late in a low-feed movie despite faster simulated elongation for the traced founder. [PCA results](hornung-predictive.md) |
 
 The CPU and Metal suites and the CUDA compile check are recorded with their source revision. [Backend verification](evidence/predictive/backend-checks.json)
 

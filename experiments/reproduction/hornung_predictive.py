@@ -85,7 +85,7 @@ def inferred_yield(fit, diffusivity):
     return fit["rate_per_h"] * biomass_fraction / qmax
 
 
-def initial_state(obs, founders, fit, backend, device_index, h, diffusivity):
+def initial_state(obs, founders, fit, backend, device_index, h, diffusivity, seed=42):
     sim = ms.Simulation(backend, device_index=device_index)
     feed = obs["feed_uM"]
     spec = chamber_grid(h, feed, diffusivity)
@@ -93,7 +93,7 @@ def initial_state(obs, founders, fit, backend, device_index, h, diffusivity):
     model_yield = inferred_yield(fit, diffusivity)
     sim.nutrient_growth = ms.NutrientGrowth(0, fit["affinity_uM"], model_yield)
     chamber_device().add_constraints(sim)
-    rng = np.random.default_rng(42)
+    rng = np.random.default_rng(seed)
     targets = seed_rods(sim, founders["xy_theta_length"], RADIUS, fit["rate_per_h"], rng)
     return sim, targets, rng, model_yield
 
@@ -120,15 +120,30 @@ def numerical_probe(obs, founders, fit, backend, device_index, h, diffusivity):
     return available
 
 
-def chamber_run(obs, founders, fit, backend, device_index, h, steps_per_frame, limit, diffusivity):
+def chamber_run(
+    obs,
+    founders,
+    fit,
+    backend,
+    device_index,
+    h,
+    steps_per_frame,
+    limit,
+    diffusivity,
+    *,
+    inspect=None,
+    seed=42,
+):
     sim, targets, rng, model_yield = initial_state(
-        obs, founders, fit, backend, device_index, h, diffusivity
+        obs, founders, fit, backend, device_index, h, diffusivity, seed
     )
     dynamics = ms.ContactDynamicsParameters()
     count = min(limit, len(obs["observed_um2"])) if limit is not None else len(obs["observed_um2"])
     if count < 1 or steps_per_frame < 1:
         raise ValueError("positive frame and step counts required")
     areas = [outline(sim, obs)]
+    if inspect is not None:
+        inspect(sim)
     started = time.monotonic()
     peak_iterations = 0
     transport_solvers = set()
@@ -146,6 +161,8 @@ def chamber_run(obs, founders, fit, backend, device_index, h, steps_per_frame, l
             transport_solvers.add(sim.last_nutrient_report.transport_solver)
             peak_iterations = max(peak_iterations, sim.last_signal_solve_report.iterations)
         areas.append(outline(sim, obs))
+        if inspect is not None:
+            inspect(sim)
     errors = np.asarray(areas) - obs["observed_um2"][:count]
     frozen = np.asarray(obs["predicted_um2"][:count]) - obs["observed_um2"][:count]
     return {

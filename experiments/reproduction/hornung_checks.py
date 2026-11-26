@@ -40,6 +40,8 @@ def run(data, evidence):
                 frames = (0, im.n_frames // 2, im.n_frames - 1)
 
                 def inspect(t, image, mask, frames=frames, row=row):
+                    if t not in frames:
+                        return
                     lo, hi = np.percentile(image, [1, 99])
                     gray = np.uint8(255 * np.clip((image - lo) / max(1.0, hi - lo), 0, 1))
                     rgb = np.repeat(gray[:, :, None], 3, axis=2)
