@@ -1,0 +1,35 @@
+{
+  "source_revision": "91cc9e7c091de17a60f8f1b5c3be3a4a5f65147b",
+  "frozen_reference": "07c5e794f0ca918bdea5b2b78abb5062069e14da",
+  "cpu_and_metal": {
+    "hardware": "Apple M4 Max",
+    "native": {
+      "configure_preset": "metal-debug",
+      "ctest_passed": 30,
+      "skipped": 0
+    },
+    "python_and_experimental_regressions": {
+      "passed": 658,
+      "skipped_cuda": 54,
+      "failed": 0
+    },
+    "external_measurement_coverage": {
+      "jun": "7 held-out media on each backend",
+      "wang": "92,100 observed cycles, 957 unique mothers",
+      "dal_co": "eight paired primary runs and 2D budget checks",
+      "hornung_chamber": "10 entire CPU movies and two entire Metal movies (009, 165)",
+      "hornung_channel": "12 recording profiles on each backend",
+      "lindemann": "16 feed concentrations on each backend",
+      "yang_and_smaluch": "CPU and Metal"
+    }
+  },
+  "cuda": {
+    "validation": "compile and link; hardware execution deferred",
+    "script": "scripts/run_cuda_compile_check.sh",
+    "nvcc": "12.8.93",
+    "architecture": "75",
+    "image": "nvidia/cuda:12.8.1-devel-ubuntu24.04",
+    "image_id": "sha256:520292dbb4f755fd360766059e62956e9379485d9e073bbd2f6e3c20c270ed66",
+    "ctest_entries_listed": 30
+  }
+}

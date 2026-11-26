@@ -10,6 +10,8 @@ New physiological models can grow biochemical volume exponentially, allocate nut
 | Dal Co, Yang and Smaluch | The recalibrated load model passes the mesh and time-step checks at 800 µM. All three independent Dal Co acquisitions favor nutrient-only growth. Yang’s separate channel-length assay supports load sensitivity in confinement. Batch glucose yield changes across the concentration range. [Glucose and confinement results](predictive_dal_co.md) |
 | Hornung and Lindemann | A channel-fitted PCA physiology predicts growth too slowly in low-feed chamber movies and misses the independent dose response. Founder reconstruction and direct field solves quantify how much of the discrepancy remains. [PCA results](hornung-predictive.md) |
 
+The CPU and Metal suites and the CUDA compile check are recorded with their source revision. [Backend verification](evidence/predictive/backend-checks.json)
+
 The evidence supports offering these models explicitly. No single strain-independent set of division, load and uptake coefficients passed the joint prediction checks. The existing trap example and low-level default continue to reproduce the historical model.
 
 ## Frozen baseline
