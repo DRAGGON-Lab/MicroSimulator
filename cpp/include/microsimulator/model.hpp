@@ -87,6 +87,9 @@ struct RunOptions {
   // Stops once the model holds this many cells.
   std::optional<std::uint64_t> until_cells{};
   bool overwrite{false};
+  // Writes a line of progress to the standard error stream every this many
+  // steps and at the last one. Zero writes none.
+  std::uint64_t report_every{0};
   // Recorded in every checkpoint the run writes.
   JsonValue provenance{JsonValue::object({})};
 };

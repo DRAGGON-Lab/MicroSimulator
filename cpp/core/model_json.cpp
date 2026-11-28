@@ -161,6 +161,7 @@ constexpr std::array<std::string_view, 3> jitter_names{"none", "xy", "xyz"};
                                     return text(property.name);
                                   });
                                 })},
+      {"anchors", JsonValue::boolean(rules.anchors)},
       {"death", optional_expr(rules.death)},
       {"transitions", array_json(rules.transitions,
                                  [](const std::pair<std::string, Trigger>& transition) {
@@ -178,10 +179,11 @@ constexpr std::array<std::string_view, 3> jitter_names{"none", "xy", "xyz"};
 }
 
 [[nodiscard]] StrainRules decode_strain(const JsonValue& value, const JsonPath& path) {
-  expect_object(value, path,
-                {"name", "radius", "growth", "expression", "exchange", "degradation", "assignment",
-                 "division_length", "adds_length", "division_condition", "jitter", "inheritance",
-                 "partitions", "death", "transitions", "initial_species", "initial_properties"});
+  expect_object(
+      value, path,
+      {"name", "radius", "growth", "expression", "exchange", "degradation", "assignment",
+       "division_length", "adds_length", "division_condition", "jitter", "inheritance",
+       "partitions", "anchors", "death", "transitions", "initial_species", "initial_properties"});
   const auto member = [&](std::string_view key) -> const JsonValue& { return *value.find(key); };
   StrainRules rules;
   rules.name = expect_string(member("name"), path["name"]);
@@ -222,6 +224,7 @@ constexpr std::array<std::string_view, 3> jitter_names{"none", "xy", "xyz"};
                                     }
                                     return properties;
                                   });
+  rules.anchors = expect_boolean(member("anchors"), path["anchors"]);
   rules.death = decode_optional_expr(member("death"), path["death"]);
   rules.transitions = decode_array(
       member("transitions"), path["transitions"],
@@ -597,6 +600,7 @@ struct DeviceEncoder {
       {"spacing",
        environment.spacing().has_value() ? vec3_to_json(*environment.spacing()) : JsonValue{}},
       {"integration", name_json(signal_integration_kind_name(environment.integration()))},
+      {"advection", name_json(signal_advection_kind_name(environment.advection()))},
       {"solver", JsonValue::object({
                      {"max_iterations", unsigned_json(solver.max_iterations)},
                      {"absolute_tolerance", number(solver.absolute_tolerance)},
@@ -607,7 +611,8 @@ struct DeviceEncoder {
 
 [[nodiscard]] Environment decode_environment(const JsonValue& value, const JsonPath& path) {
   expect_object(value, path,
-                {"device", "flow_speed", "media", "removal", "spacing", "integration", "solver"});
+                {"device", "flow_speed", "media", "removal", "spacing", "integration", "advection",
+                 "solver"});
   Environment environment = std::visit([](auto device) { return Environment(std::move(device)); },
                                        decode_device(*value.find("device"), path["device"]));
   try {
@@ -647,6 +652,12 @@ struct DeviceEncoder {
       fail(path["integration"], "unknown signal integration kind '" + integration + "'");
     }
     environment.integrating(*kind);
+    const auto& advection = expect_string(*value.find("advection"), path["advection"]);
+    const auto scheme = parse_signal_advection_kind(advection);
+    if (!scheme.has_value()) {
+      fail(path["advection"], "unknown signal advection kind '" + advection + "'");
+    }
+    environment.advecting(*scheme);
     const auto& solver = *value.find("solver");
     const auto solver_path = path["solver"];
     expect_object(solver, solver_path,

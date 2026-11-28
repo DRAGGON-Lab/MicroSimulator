@@ -27,6 +27,15 @@ namespace {
 
 using detail::ExprNode;
 
+[[nodiscard]] std::shared_ptr<const ExprNode> make_node(RateOp operation, float value = 0.0F,
+                                                        std::string symbol = {},
+                                                        std::vector<Expr> operands = {}) {
+  return std::make_shared<ExprNode>(ExprNode{.operation = operation,
+                                             .value = value,
+                                             .symbol = std::move(symbol),
+                                             .operands = std::move(operands)});
+}
+
 constexpr auto cell_terminals = std::to_array<std::pair<RateOp, std::string_view>>({
     {RateOp::position_x, "x"},
     {RateOp::position_y, "y"},
@@ -171,7 +180,7 @@ void write(std::ostringstream& out, const Expr& expression) {
   }
   if (const auto* name = value.find("cell"); name != nullptr) {
     detail::expect_object(value, path, {"cell"});
-    const auto& text = detail::expect_string(*name, path["cell"]);
+    const std::string text = detail::expect_string(*name, path["cell"]);
     for (const auto& [operation, terminal] : cell_terminals) {
       if (terminal == text) {
         return Expr(CellTerminal{operation});
@@ -180,7 +189,7 @@ void write(std::ostringstream& out, const Expr& expression) {
     detail::fail(path["cell"], "unknown cell terminal '" + text + "'");
   }
   detail::expect_object(value, path, {"op", "args"});
-  const auto& name = detail::expect_string(*value.find("op"), path["op"]);
+  const std::string name = detail::expect_string(*value.find("op"), path["op"]);
   const auto operation = parse_rate_op(name);
   if (!operation.has_value() || operand_count(*operation) == 0) {
     detail::fail(path["op"], "unknown operation '" + name + "'");
@@ -220,23 +229,16 @@ void write(std::ostringstream& out, const Expr& expression) {
 Expr::Expr(std::shared_ptr<const detail::ExprNode> node) : node_(std::move(node)) {
 }
 
-Expr::Expr(const Signal& signal)
-    : node_(std::make_shared<ExprNode>(
-          ExprNode{.operation = RateOp::signal, .symbol = signal.name})) {
+Expr::Expr(const Signal& signal) : node_(make_node(RateOp::signal, 0.0F, signal.name)) {
 }
 
-Expr::Expr(const Species& species)
-    : node_(std::make_shared<ExprNode>(
-          ExprNode{.operation = RateOp::species, .symbol = species.name})) {
+Expr::Expr(const Species& species) : node_(make_node(RateOp::species, 0.0F, species.name)) {
 }
 
-Expr::Expr(const Property& property)
-    : node_(std::make_shared<ExprNode>(
-          ExprNode{.operation = RateOp::property, .symbol = property.name})) {
+Expr::Expr(const Property& property) : node_(make_node(RateOp::property, 0.0F, property.name)) {
 }
 
-Expr::Expr(CellTerminal terminal)
-    : node_(std::make_shared<ExprNode>(ExprNode{.operation = terminal.operation})) {
+Expr::Expr(CellTerminal terminal) : node_(make_node(terminal.operation)) {
   if (cell_terminal_name(terminal.operation).empty()) {
     throw ModelError("a cell terminal must name something a cell knows about itself");
   }
@@ -247,35 +249,26 @@ Expr Expr::constant(double value) {
       std::abs(value) > static_cast<double>(std::numeric_limits<float>::max())) {
     throw ModelError("an expression constant must be finite and within single precision");
   }
-  return Expr(std::make_shared<ExprNode>(
-      ExprNode{.operation = RateOp::constant, .value = static_cast<float>(value)}));
+  return Expr(make_node(RateOp::constant, static_cast<float>(value)));
 }
 
 Expr Expr::unary(RateOp operation, Expr operand) {
   if (operand_count(operation) != 1) {
     throw ModelError("operation does not take one operand");
   }
-  ExprNode node{.operation = operation};
-  node.operands.push_back(std::move(operand));
-  return Expr(std::make_shared<ExprNode>(std::move(node)));
+  return Expr(make_node(operation, 0.0F, {}, {std::move(operand)}));
 }
 
 Expr Expr::binary(RateOp operation, Expr first, Expr second) {
   if (operand_count(operation) != 2) {
     throw ModelError("operation does not take two operands");
   }
-  ExprNode node{.operation = operation};
-  node.operands.push_back(std::move(first));
-  node.operands.push_back(std::move(second));
-  return Expr(std::make_shared<ExprNode>(std::move(node)));
+  return Expr(make_node(operation, 0.0F, {}, {std::move(first), std::move(second)}));
 }
 
 Expr Expr::select(Expr condition, Expr when_true, Expr when_false) {
-  ExprNode node{.operation = RateOp::select};
-  node.operands.push_back(std::move(condition));
-  node.operands.push_back(std::move(when_true));
-  node.operands.push_back(std::move(when_false));
-  return Expr(std::make_shared<ExprNode>(std::move(node)));
+  return Expr(make_node(RateOp::select, 0.0F, {},
+                        {std::move(condition), std::move(when_true), std::move(when_false)}));
 }
 
 RateOp Expr::operation() const noexcept {

@@ -14,6 +14,7 @@ namespace nb = nanobind;
 using namespace nb::literals;
 void bind_occupancy(nb::module_& module);
 void bind_serialization(nb::module_& module);
+void bind_model(nb::module_& module);
 
 NB_MODULE(_core, module) {
   module.doc() = "MicroSimulator native simulation core";
@@ -922,4 +923,5 @@ NB_MODULE(_core, module) {
       .def("validate", microsimulator::python::exclusive(&microsimulator::Simulation::validate));
 
   bind_serialization(module);
+  bind_model(module);
 }

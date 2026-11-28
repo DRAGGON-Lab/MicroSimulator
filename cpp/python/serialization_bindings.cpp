@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "json_convert.hpp"
 #include "microsimulator/channels.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 #include "microsimulator/json.hpp"
@@ -713,6 +714,18 @@ void bind_scenes(nb::module_& module) {
 }
 
 }  // namespace
+
+namespace microsimulator::python {
+
+JsonValue to_json(nb::handle value) {
+  return json_from_python(value);
+}
+
+nb::object from_json(const JsonValue& value) {
+  return json_to_python(value);
+}
+
+}  // namespace microsimulator::python
 
 void bind_serialization(nb::module_& module) {
   nb::exception<ChannelMetadataError>(module, "ChannelMetadataError", PyExc_ValueError);

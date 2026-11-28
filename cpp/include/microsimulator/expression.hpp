@@ -149,6 +149,14 @@ MICROSIMULATOR_EXPR_BINARY(max, maximum)
 
 #undef MICROSIMULATOR_EXPR_BINARY
 
+// One where the operands differ, and zero where they are equal.
+template <typename First, typename Second>
+  requires detail::ExprPair<First, Second>
+[[nodiscard]] Expr operator!=(const First& first, const Second& second) {
+  return Expr::select(Expr::binary(RateOp::equal, Expr(first), Expr(second)), Expr(0.0F),
+                      Expr(1.0F));
+}
+
 template <detail::ExprSymbol Operand>
 [[nodiscard]] Expr operator-(const Operand& operand) {
   return Expr::unary(RateOp::negate, Expr(operand));

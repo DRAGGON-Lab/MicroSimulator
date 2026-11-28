@@ -22,6 +22,8 @@ using detail::DrawPurpose;
 
 // The property that holds the length each cell divides at.
 constexpr std::string_view division_length_name = "division length";
+// The properties that hold where a fixed cell's lineage was first fixed.
+constexpr std::array<std::string_view, 3> anchor_names{"anchor x", "anchor y", "anchor z"};
 
 constexpr std::array<GridFace, 6> faces{GridFace::x_lower, GridFace::x_upper, GridFace::y_lower,
                                         GridFace::y_upper, GridFace::z_lower, GridFace::z_upper};
@@ -196,6 +198,8 @@ struct Model::Impl {
   std::vector<std::size_t> assigned_species;
   bool contact_transitions{false};
   std::optional<std::size_t> division_property;
+  // The first of the three anchor properties.
+  std::optional<std::size_t> anchor_property;
 
   DeviceFlow flow{DeviceFlow::none};
   FlowAxis flow_axis{FlowAxis::y};
@@ -247,9 +251,6 @@ void Model::Impl::validate_definition() const {
   if (definition.name.empty()) {
     throw ModelError("a model needs a name");
   }
-  if (definition.strains.empty()) {
-    throw ModelError("model '" + definition.name + "' needs at least one strain");
-  }
   if (definition.strains.size() >
       static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
     throw ModelError("a model holds too many strains");
@@ -299,6 +300,13 @@ void Model::Impl::declare_symbols() {
   if (draws_division_length) {
     division_property = symbols.properties.size();
     symbols.properties.emplace_back(division_length_name);
+  }
+  if (std::ranges::any_of(definition.strains,
+                          [](const Strain& entry) { return entry.rules().anchors; })) {
+    anchor_property = symbols.properties.size();
+    for (const auto name : anchor_names) {
+      symbols.properties.emplace_back(name);
+    }
   }
   for (std::size_t index = 0; index < definition.strains.size(); ++index) {
     const auto& rules = strain(index);
@@ -622,6 +630,7 @@ void Model::Impl::assemble_simulation() {
     auto& spec = projection.grid;
     const auto& media = environment.media();
     spec.integration = environment.integration();
+    spec.advection_scheme = environment.advection();
     spec.solver = environment.solver();
     for (std::size_t signal = 0; signal < media.size(); ++signal) {
       spec.diffusion[signal] = media[signal].second.diffusion;
@@ -749,6 +758,11 @@ void Model::Impl::add_founders() {
       }
       for (const auto& [symbol, value] : founder.properties) {
         properties[index_of(symbols.properties, symbol.name)] = value;
+      }
+      if (rules.anchors && founder.fixed) {
+        properties[*anchor_property] = founder.position.x;
+        properties[*anchor_property + 1] = founder.position.y;
+        properties[*anchor_property + 2] = founder.position.z;
       }
       if (rules.division_length.has_value()) {
         const auto target = division_target(rules, id, founder.length);
@@ -933,6 +947,12 @@ void Model::Impl::divide(CellId parent_id) {
   const auto [first, second] = simulation->divide_equal(parent_id);
   settle_daughter(first, parent);
   settle_daughter(second, parent);
+  if (rules.anchors && parent.fixed) {
+    const Vec3 anchor{parent.properties[*anchor_property], parent.properties[*anchor_property + 1],
+                      parent.properties[*anchor_property + 2]};
+    const auto away = [&](CellId id) { return norm(simulation->cell(id).position - anchor); };
+    simulation->set_cell_fixed(away(first) <= away(second) ? second : first, false);
+  }
 
   // Each count is doubled and the copies dealt one at a time: the first
   // daughter draws as many as the parent held, without replacement, and the
@@ -1182,6 +1202,15 @@ Model::Model(ModelDefinition definition, Backend backend)
   impl_->assemble_simulation();
   impl_->compile();
   impl_->add_founders();
+  if (const auto* grid = impl_->simulation->signal_grid(); grid != nullptr) {
+    try {
+      validate_cell_rule_samples(impl_->simulation->world(), *grid);
+    } catch (const std::exception& error) {
+      throw ModelError(
+          std::string("a founder lies where the device's signals cannot be sampled: ") +
+          error.what());
+    }
+  }
   impl_->apply_assignments();
   impl_->simulation->validate();
 }
@@ -1323,6 +1352,12 @@ RunReport Model::run(const RunOptions& options) {
     impl_->step(options.dt);
     report.completed_steps = step;
     stopped = reached();
+    if (options.report_every != 0 &&
+        (step % options.report_every == 0 || step == options.steps || stopped)) {
+      std::fprintf(stderr, "step %llu/%llu time=%.9g cells=%zu\n",
+                   static_cast<unsigned long long>(step),
+                   static_cast<unsigned long long>(options.steps), time(), cell_count());
+    }
     if (options.checkpoint_every != 0 && step % options.checkpoint_every == 0) {
       const auto finished = stopped || step == options.steps;
       const auto path = periodic_path(options.output, step);

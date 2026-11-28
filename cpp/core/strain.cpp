@@ -191,6 +191,11 @@ Strain& Strain::partitioning(std::initializer_list<Property> counts) {
   return *this;
 }
 
+Strain& Strain::anchoring() {
+  rules_.anchors = true;
+  return *this;
+}
+
 Strain& Strain::dies_when(Expr condition) {
   rules_.death = std::move(condition);
   return *this;

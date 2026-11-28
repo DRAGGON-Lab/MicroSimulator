@@ -1,24 +1,37 @@
-"""Compile a bounded SBML Core subset into native species-rate plans."""
+"""Compile a bounded SBML Core subset into species rates a strain can express."""
 
 # ruff: noqa: N802 -- protocol members mirror libSBML's public API.
 
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
 from typing import Protocol, cast
 
 from ._core import (  # pyright: ignore[reportMissingModuleSource]
+    Expr,
     RateInstruction,
     RateOp,
+    Species,
     SpeciesRatePlan,
+    Strain,
+    exp,
+    log,
 )
 from .channels import ChannelMetadata
 
 _FLOAT32_MAX = 3.4028234663852886e38
 _UINT32_MAX = (1 << 32) - 1
+_BINARY: dict[RateOp, Callable[[Expr, Expr], Expr]] = {
+    RateOp.ADD: lambda first, second: first + second,
+    RateOp.SUBTRACT: lambda first, second: first - second,
+    RateOp.MULTIPLY: lambda first, second: first * second,
+    RateOp.DIVIDE: lambda first, second: first / second,
+    RateOp.POWER: lambda first, second: first**second,
+}
 
 
 class SBMLImportError(ValueError):
@@ -38,19 +51,66 @@ class SBMLRateModel:
     warnings: tuple[str, ...]
 
     @property
+    def _labels(self) -> tuple[str, ...]:
+        return tuple(
+            name if name.strip() else identifier
+            for name, identifier in zip(self.species_names, self.species_ids, strict=True)
+        )
+
+    @property
     def channel_metadata(self) -> ChannelMetadata:
         """Use nonempty SBML names, falling back to stable SBML identifiers."""
 
-        return ChannelMetadata(
-            species=tuple(
-                name if name.strip() else identifier
-                for name, identifier in zip(self.species_names, self.species_ids, strict=True)
-            )
-        )
+        return ChannelMetadata(species=self._labels)
 
     @property
     def species_count(self) -> int:
         return len(self.species_ids)
+
+    @property
+    def species(self) -> tuple[Species, ...]:
+        """The model's species, in SBML order.
+
+        Each takes its channel label for a name, or its SBML identifier where
+        two species share a label.
+        """
+
+        labels = self._labels
+        names = labels if len(set(labels)) == len(labels) else self.species_ids
+        return tuple(Species(name) for name in names)
+
+    def rates(self) -> dict[Species, Expr]:
+        """The rate of change of each species, as an expression over `species`."""
+
+        species = self.species
+        values: list[Expr] = []
+        for instruction in self.rate_plan.instructions:
+            operation = instruction.operation
+            if operation == RateOp.CONSTANT:
+                values.append(Expr(instruction.value))
+            elif operation == RateOp.SPECIES:
+                values.append(Expr(species[instruction.first]))
+            elif operation == RateOp.NEGATE:
+                values.append(-values[instruction.first])
+            elif operation == RateOp.EXPONENTIAL:
+                values.append(exp(values[instruction.first]))
+            elif operation == RateOp.LOGARITHM:
+                values.append(log(values[instruction.first]))
+            else:
+                values.append(
+                    _BINARY[operation](values[instruction.first], values[instruction.second])
+                )
+        return {
+            symbol: values[output]
+            for symbol, output in zip(species, self.rate_plan.outputs, strict=True)
+        }
+
+    def apply(self, strain: Strain) -> Strain:
+        """Has a strain express every species at its rate, from its initial level."""
+
+        for (symbol, rate), level in zip(self.rates().items(), self.initial_levels, strict=True):
+            strain.starting_with(symbol, level).expresses(symbol, rate)
+        return strain
 
 
 class _SBMLError(Protocol):

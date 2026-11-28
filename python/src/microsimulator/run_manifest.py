@@ -15,16 +15,12 @@ from types import MappingProxyType
 from typing import NoReturn, cast
 
 from ._artifact_paths import periodic_checkpoint_parts
-from ._core import BackendKind  # pyright: ignore[reportMissingModuleSource]
-from .checkpoint import JSONValue
-from .runner import (
-    BatchError,
-    ModelContext,
-    ProgressCallback,
-    RunSummary,
-    build_model,
-    run_simulation,
+from ._core import (  # pyright: ignore[reportMissingModuleSource]
+    BackendKind,
+    RunReport,
 )
+from .checkpoint import JSONValue
+from .runner import BatchError, ModelContext, build_model
 
 RUN_MANIFEST_FORMAT = "microsimulator-run-manifest"
 RUN_MANIFEST_VERSION = 1
@@ -341,9 +337,9 @@ def execute_run_job(
     job_id: str,
     *,
     overwrite: bool = False,
-    progress: ProgressCallback | None = None,
-) -> RunSummary:
-    """Execute exactly one named manifest job through the ordinary batch runner."""
+    report_every: int = 0,
+) -> RunReport:
+    """Build and run exactly one named manifest job."""
 
     job = manifest.job(job_id)
     context = ModelContext(
@@ -352,7 +348,7 @@ def execute_run_job(
         seed=job.seed,
         parameters=job.parameters,
     )
-    simulation, model_provenance = build_model(
+    model, model_provenance = build_model(
         job.model,
         context,
         expected_sha256=job.model_sha256,
@@ -365,14 +361,13 @@ def execute_run_job(
         },
         "job_id": job.id,
     }
-    return run_simulation(
-        simulation,
+    return model.run(
         steps=job.maximum_steps,
         dt=job.dt,
         output=job.output,
         checkpoint_every=job.checkpoint_every,
-        stop_cell_count=job.stop_cell_count,
+        until_cells=job.stop_cell_count,
         overwrite=overwrite,
+        report_every=report_every,
         provenance=provenance,
-        progress=progress,
     )

@@ -114,6 +114,10 @@ struct StrainRules {
   // keeping as many in all as the parent had.
   std::vector<std::vector<Property>> partitions;
 
+  // When a fixed cell divides, the daughter nearer the place its lineage was
+  // first fixed stays fixed and the other is released.
+  bool anchors{false};
+
   std::optional<Expr> death;
   std::vector<std::pair<std::string, Trigger>> transitions;
   // The level of a species in a founder that states none.
@@ -163,6 +167,11 @@ class Strain {
   // it divides: each is doubled and the copies are dealt at random, so that
   // each daughter holds as many in all as its parent did.
   Strain& partitioning(std::initializer_list<Property> counts);
+
+  // A fixed cell stays where it was first fixed through its divisions: the
+  // daughter nearer that place stays fixed and the other is released into
+  // the medium. Without this both daughters of a fixed cell are fixed.
+  Strain& anchoring();
 
   // A cell for which the condition is not zero leaves the model.
   Strain& dies_when(Expr condition);

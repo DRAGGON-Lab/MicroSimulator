@@ -232,6 +232,7 @@ if(MICROSIMULATOR_BUILD_PYTHON)
   nanobind_add_module(
     _core
     cpp/python/bindings.cpp
+    cpp/python/model_bindings.cpp
     cpp/python/occupancy_bindings.cpp
     cpp/python/serialization_bindings.cpp
   )

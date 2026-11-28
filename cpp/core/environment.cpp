@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <utility>
 
 namespace microsimulator {
@@ -28,6 +29,9 @@ void InletSchedule::validate() const {
 }
 
 float InletSchedule::at(double time) const {
+  if (!std::isfinite(time)) {
+    throw std::invalid_argument("inlet schedule time must be finite");
+  }
   const auto passed = static_cast<std::size_t>(
       std::ranges::upper_bound(
           times, time,
@@ -120,6 +124,11 @@ Environment& Environment::resolved_at(Vec3 spacing) {
 
 Environment& Environment::integrating(SignalIntegrationKind kind) {
   integration_ = kind;
+  return *this;
+}
+
+Environment& Environment::advecting(SignalAdvectionKind scheme) {
+  advection_ = scheme;
   return *this;
 }
 

@@ -212,6 +212,8 @@ class Environment {
   // that puts two sites through its shallowest fluid.
   Environment& resolved_at(Vec3 spacing);
   Environment& integrating(SignalIntegrationKind kind);
+  // How a face's advective flux takes its concentration.
+  Environment& advecting(SignalAdvectionKind scheme);
   Environment& solving(SignalSolveParameters parameters);
 
   [[nodiscard]] const Device& device() const noexcept {
@@ -232,6 +234,9 @@ class Environment {
   [[nodiscard]] SignalIntegrationKind integration() const noexcept {
     return integration_;
   }
+  [[nodiscard]] SignalAdvectionKind advection() const noexcept {
+    return advection_;
+  }
   [[nodiscard]] const SignalSolveParameters& solver() const noexcept {
     return solver_;
   }
@@ -243,6 +248,7 @@ class Environment {
   std::optional<Expr> removal_;
   std::optional<Vec3> spacing_;
   SignalIntegrationKind integration_{SignalIntegrationKind::backward_euler};
+  SignalAdvectionKind advection_{SignalAdvectionKind::upwind};
   SignalSolveParameters solver_{};
 };
 

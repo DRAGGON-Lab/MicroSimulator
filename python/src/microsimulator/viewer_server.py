@@ -22,11 +22,11 @@ import numpy as np
 from aiohttp import WSMsgType, web
 
 from ._core import (  # pyright: ignore[reportMissingModuleSource]
+    Model,  # pyright: ignore[reportMissingModuleSource]
     _capture_scene_with_velocity,  # pyright: ignore[reportPrivateUsage]
 )
 from .channels import ChannelMetadata
-from .checkpoint import JSONValue, save_checkpoint
-from .runner import RunnableModel, controller_state, model_channel_metadata, native_simulation
+from .checkpoint import JSONValue
 from .scene import SceneGridBoundary, capture_scene, dumps_scene
 
 MAX_COMMAND_BYTES = 4096
@@ -35,7 +35,7 @@ MAX_QUEUED_COMMANDS = 32
 SOCKET_SEND_TIMEOUT = 1.0
 SOCKET_CLOSE_TIMEOUT = 1.0
 
-type ModelFactory = Callable[[], tuple[RunnableModel, Mapping[str, JSONValue]]]
+type ModelFactory = Callable[[], tuple[Model, Mapping[str, JSONValue]]]
 type CommandName = Literal["frame", "step", "play", "pause", "reset", "checkpoint", "stop"]
 
 
@@ -112,9 +112,7 @@ class LiveSession:
                     f"checkpoint output already exists: {self._checkpoint_output}"
                 )
             if not self._checkpoint_output.is_file():
-                raise LiveViewerError(
-                    f"checkpoint output is not a file: {self._checkpoint_output}"
-                )
+                raise LiveViewerError(f"checkpoint output is not a file: {self._checkpoint_output}")
         self._model, self._provenance = self._build()
         self._completed_steps = 0
         self._revision = 0
@@ -132,10 +130,8 @@ class LiveSession:
     def checkpoint_enabled(self) -> bool:
         return self._checkpoint_output is not None
 
-    def _build(self) -> tuple[RunnableModel, dict[str, JSONValue]]:
+    def _build(self) -> tuple[Model, dict[str, JSONValue]]:
         model, provenance = self._factory()
-        native_simulation(model).validate()
-        model_channel_metadata(model)
         return model, dict(provenance)
 
     def step(self, steps: int = 1) -> None:
@@ -170,13 +166,7 @@ class LiveSession:
             "dt": self._dt,
         }
         destination.parent.mkdir(parents=True, exist_ok=True)
-        save_checkpoint(
-            native_simulation(self._model),
-            destination,
-            provenance=provenance,
-            controller=controller_state(self._model),
-            channel_metadata=model_channel_metadata(self._model),
-        )
+        self._model.save(destination, provenance)
         return destination
 
     def frame_message(
@@ -191,8 +181,8 @@ class LiveSession:
         grid's staggered x, y, z face velocities, with their own digest.
         """
 
-        native = native_simulation(self._model)
-        metadata = model_channel_metadata(self._model)
+        native = self._model.simulation
+        metadata = self._model.channel_metadata
         velocity = None
         if include_velocity:
             frame, velocity = _capture_scene_with_velocity(native, metadata)
@@ -323,7 +313,8 @@ class LiveController:
             assert isinstance(levels, dict) and isinstance(levels["byte_length"], int)
             assert payload is not None
             messages[False] = (
-                json.dumps(header, separators=(",", ":")), payload[: levels["byte_length"]]
+                json.dumps(header, separators=(",", ":")),
+                payload[: levels["byte_length"]],
             )
         return messages
 

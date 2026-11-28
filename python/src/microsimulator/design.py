@@ -4,8 +4,8 @@ The `microfluidics` design tool describes a chip as rectangles drawn on layers
 of stated height, solves the flow through it, and writes the result as one JSON
 document, its scene. This module reads that document as plain data and cuts a
 window out of it: the fluid boxes of one part of the chip, in coordinates local
-to the window. `microsimulator.microfluidics.LayoutDevice` projects those boxes
-into the engine's inputs.
+to the window. A `Layout` device takes those boxes and projects them into the
+engine's inputs.
 
 A scene is authoring input, like a photomask. The reader is closed: it parses
 JSON within a size bound, reads the fields named here, passes over every other,
@@ -240,9 +240,7 @@ class DesignScene:
             x0, y0 = max(corner[0], low[0]), max(corner[1], low[1])
             x1, y1 = min(far[0], high[0]), min(far[1], high[1])
             if x1 > x0 and y1 > y0:
-                boxes.append(
-                    ((x0 - low[0], y0 - low[1], 0.0), (x1 - low[0], y1 - low[1], height))
-                )
+                boxes.append(((x0 - low[0], y0 - low[1], 0.0), (x1 - low[0], y1 - low[1], height)))
 
         for rectangle in self.rectangles:
             clip(rectangle.path, rectangle.layer, rectangle.low, rectangle.high)
@@ -414,6 +412,7 @@ def parse_design_scene(text: str) -> DesignScene:
         raise DesignSceneError("design scene is not valid JSON") from error
     held = _mapping(document, "the scene")
     version = _checked_version(held.get("version"))
+
     def each(name: str) -> list[object]:
         return _sequence(_field(held, name), name)
 
@@ -446,9 +445,7 @@ def _checked_version(version: object) -> str:
     major, minor = DESIGN_SCENE_VERSION
     read = f"{major}.{minor}.{DESIGN_SCENE_MINIMUM_PATCH} and later patches of {major}.{minor}"
     if not isinstance(version, str):
-        raise DesignSceneError(
-            f"design scene states no semantic version; this reader takes {read}"
-        )
+        raise DesignSceneError(f"design scene states no semantic version; this reader takes {read}")
     matched = _VERSION.fullmatch(version)
     if matched is None:
         raise DesignSceneError(
