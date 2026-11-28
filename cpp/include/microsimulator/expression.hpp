@@ -127,11 +127,11 @@ concept ExprPair =
 
 }  // namespace detail
 
-#define MICROSIMULATOR_EXPR_BINARY(name, operation)                         \
-  template <typename First, typename Second>                                \
-    requires detail::ExprPair<First, Second>                                \
-  [[nodiscard]] Expr name(const First& first, const Second& second) {       \
-    return Expr::binary(RateOp::operation, Expr(first), Expr(second));      \
+#define MICROSIMULATOR_EXPR_BINARY(name, operation)                    \
+  template <typename First, typename Second>                           \
+    requires detail::ExprPair<First, Second>                           \
+  [[nodiscard]] Expr name(const First& first, const Second& second) {  \
+    return Expr::binary(RateOp::operation, Expr(first), Expr(second)); \
   }
 
 MICROSIMULATOR_EXPR_BINARY(operator+, add)
@@ -171,8 +171,7 @@ template <detail::ExprSymbol Operand>
 }
 
 // `when_true` where the condition is not zero, and `when_false` elsewhere.
-template <detail::ExprSymbol Condition, detail::ExprOperand WhenTrue,
-          detail::ExprOperand WhenFalse>
+template <detail::ExprSymbol Condition, detail::ExprOperand WhenTrue, detail::ExprOperand WhenFalse>
 [[nodiscard]] Expr select(const Condition& condition, const WhenTrue& when_true,
                           const WhenFalse& when_false) {
   return Expr::select(Expr(condition), Expr(when_true), Expr(when_false));
@@ -188,16 +187,14 @@ template <detail::ExprSymbol Operand>
 template <typename First, typename Second>
   requires detail::ExprPair<First, Second>
 [[nodiscard]] Expr operator&&(const First& first, const Second& second) {
-  return Expr::select(Expr(first), Expr::select(Expr(second), Expr(1.0F), Expr(0.0F)),
-                      Expr(0.0F));
+  return Expr::select(Expr(first), Expr::select(Expr(second), Expr(1.0F), Expr(0.0F)), Expr(0.0F));
 }
 
 // One where either operand is not zero. Both are always evaluated.
 template <typename First, typename Second>
   requires detail::ExprPair<First, Second>
 [[nodiscard]] Expr operator||(const First& first, const Second& second) {
-  return Expr::select(Expr(first), Expr(1.0F),
-                      Expr::select(Expr(second), Expr(1.0F), Expr(0.0F)));
+  return Expr::select(Expr(first), Expr(1.0F), Expr::select(Expr(second), Expr(1.0F), Expr(0.0F)));
 }
 
 // The expression as it would be written, such as

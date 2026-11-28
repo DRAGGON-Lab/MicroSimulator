@@ -31,11 +31,15 @@ add_library(microsimulator_core STATIC
   cpp/core/constraints.cpp
   cpp/core/coupled_rates.cpp
   cpp/core/deposition.cpp
+  cpp/core/environment.cpp
+  cpp/core/device_projection.cpp
   cpp/core/expression.cpp
   cpp/core/external_contact_plan.cpp
   cpp/core/flow_drift_plan.cpp
   cpp/core/json.cpp
   cpp/core/mechanics_integration.cpp
+  cpp/core/model.cpp
+  cpp/core/model_json.cpp
   cpp/core/names.cpp
   cpp/core/occupancy.cpp
   cpp/core/parallel.cpp
@@ -43,6 +47,7 @@ add_library(microsimulator_core STATIC
   cpp/core/sha256.cpp
   cpp/core/signals.cpp
   cpp/core/species.cpp
+  cpp/core/strain.cpp
   cpp/core/world_state.cpp
   cpp/core/simulation.cpp
   cpp/cpu/cpu_backend.cpp
@@ -265,6 +270,14 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_executable(microsimulator_expression_test tests/cpp/expression_test.cpp)
   target_link_libraries(microsimulator_expression_test PRIVATE microsimulator::core)
   add_test(NAME expression COMMAND microsimulator_expression_test)
+
+  add_executable(microsimulator_device_projection_test tests/cpp/device_projection_test.cpp)
+  target_link_libraries(microsimulator_device_projection_test PRIVATE microsimulator::core)
+  add_test(NAME device_projection COMMAND microsimulator_device_projection_test)
+
+  add_executable(microsimulator_model_test tests/cpp/model_test.cpp)
+  target_link_libraries(microsimulator_model_test PRIVATE microsimulator::core)
+  add_test(NAME model COMMAND microsimulator_model_test)
 
   add_executable(microsimulator_signal_grid_test tests/cpp/signal_grid_test.cpp)
   target_link_libraries(microsimulator_signal_grid_test PRIVATE microsimulator::core)

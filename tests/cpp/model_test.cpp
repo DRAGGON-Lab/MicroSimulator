@@ -1,0 +1,381 @@
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "microsimulator/microsimulator.hpp"
+
+namespace {
+
+namespace ms = microsimulator;
+
+template <typename Function>
+std::string model_error(Function&& function) {
+  try {
+    function();
+  } catch (const ms::ModelError& error) {
+    return error.what();
+  }
+  return {};
+}
+
+std::filesystem::path scratch(const std::string& name) {
+  const auto directory = std::filesystem::temp_directory_path() / "microsimulator_model_test";
+  std::filesystem::create_directories(directory);
+  return directory / name;
+}
+
+ms::Model make_trap(ms::Backend backend = {}) {
+  const ms::Signal nutrient{"nutrient"};
+  auto ecoli = ms::Strain{"E. coli"}
+                   .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
+                   .consumes(nutrient, ms::growth_yield(0.5F))
+                   .divides_at(ms::uniform(3.2F, 3.8F), ms::Jitter::xy);
+  auto chip = ms::TrapChannel{.trap = {40, 20, 1.5F}, .channel_width = 20}
+                  .flowing(20.0F)
+                  .carrying(nutrient, {.diffusion = 40, .inlet = 10, .initial = 10})
+                  .washing_out_beyond(50.0F);
+  return ms::Model::builder("trap")
+      .on(backend)
+      .seed(42)
+      .inside(chip)
+      .inoculate(ecoli, {{.position = {35, 0, 0}, .length = 3.5F}})
+      .mechanics({.flow_drift = true, .load = ms::linear_load(200.0F)})
+      .resolving_flow_every(5, {.drag = 2.0F, .max_volume_fraction = 0.5F, .moving_biomass = true})
+      .build();
+}
+
+void test_trap_grows_divides_and_feeds_back() {
+  auto model = make_trap();
+  assert(model.name() == "trap");
+  assert(model.cell_count() == 1);
+  assert(model.symbols().signals == std::vector<std::string>{"nutrient"});
+  assert(model.symbols().properties == std::vector<std::string>{"division length"});
+  const ms::Signal nutrient{"nutrient"};
+  const auto field = model[nutrient];
+  assert(field.shape().x > 10 && field.shape().z == 6);
+
+  // The founder is no longer than the length drawn for it.
+  const ms::Property target{"division length"};
+  const auto founder = model.cells()[0];
+  assert(founder[target] >= 3.2F && founder[target] <= 3.8F);
+  assert(founder.length() <= founder[target]);
+  assert(founder.strain() == "E. coli");
+
+  std::size_t divisions = 0;
+  bool resolved = false;
+  for (int step = 0; step < 150; ++step) {
+    model.step(0.02F);
+    divisions += model.last_step().divisions;
+    resolved = resolved || model.last_step().flow_resolved;
+    assert(model.last_step().contacts.has_value());
+  }
+  assert(model.completed_steps() == 150);
+  assert(std::abs(model.time() - 3.0) < 1.0e-4);
+  assert(divisions >= 2);
+  assert(model.cell_count() == 1 + divisions);
+  assert(resolved);
+  for (const auto cell : model.cells()) {
+    assert(cell.growth_rate() > 0.0F && cell.growth_rate() < 1.0F);
+    assert(cell[target] >= 3.2F && cell[target] <= 3.8F);
+    assert(cell.direction().z == 0.0F);
+  }
+  // The cells have taken nutrient up.
+  float least = 10.0F;
+  for (const auto level : model[nutrient].data()) {
+    least = std::min(least, level);
+  }
+  assert(least < 10.0F);
+}
+
+void test_runs_repeat_and_resume_exactly() {
+  const auto whole = scratch("whole.json");
+  const auto half = scratch("half.json");
+  const auto resumed = scratch("resumed.json");
+  auto reference = make_trap();
+  const auto report = reference.run({.steps = 120, .dt = 0.02F, .output = whole, .overwrite = true});
+  assert(report.completed_steps == 120);
+  assert(report.stop_reason == ms::StopReason::step_limit);
+  assert(report.cell_count == reference.cell_count());
+
+  auto first = make_trap();
+  first.run({.steps = 60, .dt = 0.02F, .output = half, .overwrite = true});
+  auto second = ms::Model::load(half);
+  assert(second.completed_steps() == 60);
+  assert(second.name() == "trap");
+  second.run({.steps = 60, .dt = 0.02F, .output = resumed, .overwrite = true});
+
+  // A model resumed from its checkpoint reaches the state of one that never
+  // stopped, and its definition survives the round trip.
+  const auto expected = reference.simulation().checkpoint();
+  const auto actual = second.simulation().checkpoint();
+  assert(expected.world.cells.size() == actual.world.cells.size());
+  for (std::size_t index = 0; index < expected.world.cells.size(); ++index) {
+    const auto& left = expected.world.cells[index];
+    const auto& right = actual.world.cells[index];
+    assert(left.id == right.id);
+    assert(left.position.x == right.position.x && left.position.y == right.position.y);
+    assert(left.length == right.length);
+    assert(left.properties == right.properties);
+  }
+  assert(expected.signal_grid->levels == actual.signal_grid->levels);
+  assert(ms::model_definition_to_json(second.definition()) ==
+         ms::model_definition_to_json(reference.definition()));
+
+  // The file refuses to be overwritten unless asked.
+  bool refused = false;
+  try {
+    reference.run({.steps = 1, .dt = 0.02F, .output = whole});
+  } catch (const std::runtime_error&) {
+    refused = true;
+  }
+  assert(refused);
+}
+
+void test_periodic_checkpoints_and_cell_count_stop() {
+  const auto output = scratch("periodic.json");
+  auto model = make_trap();
+  const auto report = model.run({.steps = 400,
+                                 .dt = 0.02F,
+                                 .output = output,
+                                 .checkpoint_every = 25,
+                                 .until_cells = 4,
+                                 .overwrite = true});
+  assert(report.stop_reason == ms::StopReason::cell_count);
+  assert(report.cell_count >= 4);
+  assert(report.completed_steps < 400);
+  assert(report.periodic_checkpoints.size() == report.completed_steps / 25);
+  assert(report.periodic_checkpoints.front().filename() == "periodic.step-00000025.json");
+  const auto document = ms::load_checkpoint(output);
+  const auto* run = document.provenance.find("run");
+  assert(run != nullptr && run->find("stop_reason")->as_string() == "cell_count");
+  assert(document.channel_metadata.signals->at(0) == "nutrient");
+}
+
+void test_dish_colony_without_signals() {
+  auto colony = ms::Strain{"colony"}.grows(1.0F).divides_at(ms::uniform(3.2F, 3.8F));
+  auto model = ms::Model::builder("dish")
+                   .inside(ms::Dish{.radius = 30.0F, .height = 2.0F})
+                   .inoculate(colony, {{.position = {0, 0, 0}}, {.position = {5, 0, 0}}})
+                   .build();
+  model.run({.steps = 100, .dt = 0.02F});
+  assert(model.cell_count() >= 6);
+  for (const auto cell : model.cells()) {
+    assert(std::hypot(cell.position().x, cell.position().y) < 30.0F);
+    assert(cell.growth_rate() == 1.0F);
+  }
+}
+
+void test_species_inheritance_reports_and_degradation() {
+  const ms::Signal ahl{"AHL"};
+  const ms::Species luxi{"LuxI"};
+  const ms::Species shown{"shown"};
+  ms::Chamber bath;
+  bath.lattice = ms::Lattice{.origin = {-8, -8, -2}, .shape = {.x = 9, .y = 9, .z = 3},
+                             .spacing = {2, 2, 2}};
+  auto clock = ms::Strain{"clock"}
+                   .grows(0.5F)
+                   .expresses(luxi, 2.0F - luxi)
+                   .secretes(ahl, 4.0F * luxi * ms::cell::volume)
+                   .degrades(ahl, 3.0F * luxi)
+                   .reports(shown, luxi * 2.0F)
+                   .divides_at(ms::uniform(3.0F, 3.4F))
+                   .inheriting({luxi}, ms::noisy(0.5F, 0.5F))
+                   .starting_with(luxi, 1.0F);
+  auto model = ms::Model::builder("clock")
+                   .inside(bath.carrying(ahl, {.diffusion = 1.0F}))
+                   .inoculate(clock, {{.position = {0, 0, 0}, .length = 2.0F}})
+                   .without_mechanics()
+                   .build();
+  assert((model.symbols().species == std::vector<std::string>{"LuxI", "shown"}));
+  assert(model.cells()[0][luxi] == 1.0F);
+  assert(model.cells()[0][shown] == 2.0F);
+  model.step(0.01F);
+  const auto after = model.cells()[0];
+  assert(after[luxi] > 1.0F);
+  assert(std::abs(after[shown] - 2.0F * after[luxi]) < 1.0e-5F);
+  // The cells secrete AHL, and their biomass gives the grid a loss rate.
+  float total = 0.0F;
+  for (const auto level : model[ahl].data()) {
+    total += level;
+  }
+  assert(total > 0.0F);
+  const auto& reaction = model.simulation().signal_grid()->spec().reaction;
+  assert(reaction.has_value());
+  float loss = 0.0F;
+  for (const auto rate : reaction->loss_rates) {
+    assert(rate >= 0.0F);
+    loss += rate;
+  }
+  assert(loss > 0.0F);
+
+  // Each daughter starts with half of what the parent held.
+  while (model.cell_count() == 1) {
+    model.step(0.02F);
+  }
+  assert(model.last_step().divisions == 1);
+  const auto parent_level = model.cells()[0][luxi];
+  assert(std::abs(model.cells()[0][luxi] - model.cells()[1][luxi]) < 1.0e-6F);
+  assert(parent_level > 0.0F);
+}
+
+void test_strains_change_on_contact_and_partition_counts() {
+  const ms::Property copies_a{"copies a"};
+  const ms::Property copies_b{"copies b"};
+  const ms::Strain donor = ms::Strain{"donor"}.grows(1.0F).divides_at(ms::uniform(3.4F, 3.6F));
+  const ms::Strain transconjugant =
+      ms::Strain{"transconjugant"}.grows(1.0F).divides_at(ms::uniform(3.4F, 3.6F));
+  const ms::Strain recipient = ms::Strain{"recipient"}
+                                   .grows(1.0F)
+                                   .divides_at(ms::uniform(3.4F, 3.6F))
+                                   .partitioning({copies_a, copies_b})
+                                   .starting_with(copies_a, 6.0F)
+                                   .starting_with(copies_b, 2.0F)
+                                   .becomes(transconjugant,
+                                            ms::on_contact_with({donor, transconjugant}, 1.0F));
+  auto model = ms::Model::builder("conjugation")
+                   .inoculate(recipient, {{.position = {-1.9F, 0, 0}, .length = 3.0F}})
+                   .inoculate(donor, {{.position = {1.9F, 0, 0}, .length = 3.0F}})
+                   .inoculate(transconjugant)
+                   .build();
+  assert(model.cell_count(recipient) == 1);
+  model.step(0.02F);
+  // The two founders touch end to end, so the recipient changes at once.
+  assert(model.last_step().transitions == 1);
+  assert(model.cell_count(recipient) == 0);
+  assert(model.cell_count(transconjugant) == 1);
+  assert(model.cell_count(donor) == 1);
+
+  ms::Model alone = ms::Model::builder("plasmids")
+                        .seed(7)
+                        .inoculate(ms::Strain{"host"}
+                                       .grows(1.0F)
+                                       .divides_at(ms::uniform(3.4F, 3.6F))
+                                       .partitioning({copies_a, copies_b})
+                                       .starting_with(copies_a, 6.0F)
+                                       .starting_with(copies_b, 2.0F),
+                                   {{.position = {0, 0, 0}, .length = 3.0F}})
+                        .build();
+  while (alone.cell_count() < 16) {
+    alone.step(0.02F);
+  }
+  float total_a = 0.0F;
+  float total_b = 0.0F;
+  bool uneven = false;
+  for (const auto cell : alone.cells()) {
+    // Every cell keeps eight copies in all, whatever their kinds.
+    assert(cell[copies_a] + cell[copies_b] == 8.0F);
+    assert(cell[copies_a] == std::round(cell[copies_a]));
+    uneven = uneven || cell[copies_a] != 6.0F;
+    total_a += cell[copies_a];
+    total_b += cell[copies_b];
+  }
+  assert(uneven);
+  assert(total_a + total_b == 8.0F * static_cast<float>(alone.cell_count()));
+}
+
+void test_condition_transition_death_and_inlet_schedule() {
+  const ms::Signal inducer{"inducer"};
+  const ms::Strain induced = ms::Strain{"induced"}.dies_when(ms::cell::length > 100.0F);
+  const ms::Strain naive = ms::Strain{"naive"}.becomes(induced, ms::when(inducer > 2.0F));
+  ms::Chamber channel;
+  channel.lattice = ms::Lattice{.origin = {-4, -4, -1}, .shape = {.x = 5, .y = 5, .z = 2},
+                                .spacing = {2, 2, 2}};
+  channel.y_flow_faces = true;
+  auto model = ms::Model::builder("induction")
+                   .inside(channel.carrying(
+                       inducer, {.diffusion = 50.0F, .inlet = ms::pulse(0.0F, 20.0F, 0.1F, 10.0F)}))
+                   .inoculate(naive, {{.position = {0, 0, 0}}})
+                   .inoculate(induced)
+                   .without_mechanics()
+                   .build();
+  model.run({.steps = 5, .dt = 0.02F});
+  assert(model.cell_count(naive) == 1);
+  model.run({.steps = 200, .dt = 0.02F});
+  assert(model.cell_count(induced) == 1);
+  const auto& boundary = model.simulation().signal_grid()->spec().y_lower;
+  assert(boundary.values == std::vector<float>{20.0F});
+
+  auto dying = ms::Model::builder("death")
+                   .inoculate(ms::Strain{"mortal"}.grows(1.0F).dies_when(ms::cell::length > 4.0F),
+                              {{.position = {0, 0, 0}}, {.position = {0, 9, 0}, .length = 1.0F}})
+                   .build();
+  dying.run({.steps = 20, .dt = 0.02F});
+  assert(dying.cell_count() == 1);
+}
+
+void test_declaration_errors_name_what_was_written() {
+  const ms::Signal nutrient{"nutrient"};
+  const ms::Species gfp{"gfp"};
+  const ms::Property target{"target"};
+  const auto build = [](const ms::Strain& strain, ms::Environment environment = {}) {
+    return model_error([&] {
+      static_cast<void>(
+          ms::Model::builder("broken").inside(std::move(environment)).inoculate(strain).build());
+    });
+  };
+  assert(build(ms::Strain{"E. coli"}.grows(ms::monod(nutrient))) ==
+         "strain 'E. coli' grows: it reads signal 'nutrient', which no device carries");
+  assert(build(ms::Strain{"E. coli"}.consumes(nutrient, 1.0F)) ==
+         "strain 'E. coli' exchanges signal 'nutrient', which no device carries");
+  assert(build(ms::Strain{"E. coli"}.expresses(gfp, target * 2.0F)) ==
+         "strain 'E. coli' expresses 'gfp': it reads property 'target', and a rate cannot read "
+         "a cell property");
+  assert(build(ms::Strain{"E. coli"}.grows(ms::cell::volume_change_rate)) ==
+         "strain 'E. coli' grows: it reads the volume change rate, which exists only inside a "
+         "step's rates");
+  assert(build(ms::Strain{"E. coli"}.becomes(ms::Strain{"ghost"}, ms::when(ms::cell::x > 0))) ==
+         "strain 'E. coli' becomes 'ghost', which the model does not inoculate");
+  assert(build(ms::Strain{"E. coli"}.expresses(gfp, 1.0F).reports(gfp, 2.0F)) ==
+         "strain 'E. coli' both expresses and reports 'gfp'");
+  assert(model_error([] { static_cast<void>(ms::Model::builder("empty").build()); }) ==
+         "model 'empty' needs at least one strain");
+  assert(model_error([] {
+           const ms::Strain twice{"twice"};
+           static_cast<void>(
+               ms::Model::builder("double").inoculate(twice).inoculate(twice).build());
+         }) == "strain 'twice' is inoculated twice");
+  assert(!model_error([] { static_cast<void>(ms::Strain{""}); }).empty());
+  assert(!model_error([] { static_cast<void>(ms::uniform(2.0F, 1.0F)); }).empty());
+  assert(!model_error([] { static_cast<void>(ms::growth_yield(0.0F)); }).empty());
+}
+
+void test_definition_json_round_trip() {
+  const auto model = make_trap();
+  const auto encoded = ms::model_definition_to_json(model.definition());
+  const auto text = ms::canonical_json(encoded);
+  const auto decoded = ms::model_definition_from_json(ms::parse_json(text));
+  assert(ms::model_definition_to_json(decoded) == encoded);
+
+  bool rejected = false;
+  try {
+    static_cast<void>(ms::model_definition_from_json(ms::parse_json("{\"name\": \"x\"}")));
+  } catch (const ms::JsonError&) {
+    rejected = true;
+  }
+  assert(rejected);
+  rejected = false;
+  try {
+    static_cast<void>(ms::Model::load(scratch("missing.json")));
+  } catch (const std::exception&) {
+    rejected = true;
+  }
+  assert(rejected);
+}
+
+}  // namespace
+
+int main() {
+  test_trap_grows_divides_and_feeds_back();
+  test_runs_repeat_and_resume_exactly();
+  test_periodic_checkpoints_and_cell_count_stop();
+  test_dish_colony_without_signals();
+  test_species_inheritance_reports_and_degradation();
+  test_strains_change_on_contact_and_partition_counts();
+  test_condition_transition_death_and_inlet_schedule();
+  test_declaration_errors_name_what_was_written();
+  test_definition_json_round_trip();
+  return 0;
+}

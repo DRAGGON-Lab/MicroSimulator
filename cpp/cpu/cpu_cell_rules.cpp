@@ -75,21 +75,21 @@ std::vector<float> evaluate_cell_rules_cpu(const WorldState& state, const Signal
       const detail::RateInputs inputs{
           .species = species.levels.subspan(cell * species.species_count, species.species_count),
           .signals = sampled,
-          .properties =
-              properties.values.subspan(cell * properties.property_count, properties.property_count),
+          .properties = properties.values.subspan(cell * properties.property_count,
+                                                  properties.property_count),
           .geometry = geometry,
           .attributes = attributes,
           .cell = cell,
           .volume_change_rate = 0.0F,
       };
       for (std::size_t index = 0; index < instructions.size(); ++index) {
-        workspace[index] = detail::evaluate_rate_instruction(instructions[index], workspace, inputs);
+        workspace[index] =
+            detail::evaluate_rate_instruction(instructions[index], workspace, inputs);
       }
       for (std::size_t output = 0; output < output_count; ++output) {
         const auto value = workspace[outputs[output]];
         if (!std::isfinite(value)) {
-          throw std::domain_error("cell rule output " + std::to_string(output) +
-                                  " is not finite");
+          throw std::domain_error("cell rule output " + std::to_string(output) + " is not finite");
         }
         result[(cell * output_count) + output] = value;
       }

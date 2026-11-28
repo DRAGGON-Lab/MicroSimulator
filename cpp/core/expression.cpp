@@ -399,8 +399,9 @@ bool reads(const Expr& expression, RateOp operation) {
   if (expression.operation() == operation) {
     return true;
   }
-  return std::ranges::any_of(expression.operands(),
-                             [operation](const Expr& operand) { return reads(operand, operation); });
+  return std::ranges::any_of(expression.operands(), [operation](const Expr& operand) {
+    return reads(operand, operation);
+  });
 }
 
 }  // namespace microsimulator
