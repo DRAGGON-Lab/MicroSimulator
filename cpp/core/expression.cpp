@@ -8,7 +8,9 @@
 #include <sstream>
 #include <string_view>
 
+#include "core/expression_json.hpp"
 #include "core/json_reader.hpp"
+#include "core/wire_names.hpp"
 #include "microsimulator/names.hpp"
 
 namespace microsimulator {
@@ -36,23 +38,40 @@ using detail::ExprNode;
                                              .operands = std::move(operands)});
 }
 
-constexpr auto cell_terminals = std::to_array<std::pair<RateOp, std::string_view>>({
-    {RateOp::position_x, "x"},
-    {RateOp::position_y, "y"},
-    {RateOp::position_z, "z"},
-    {RateOp::cell_length, "length"},
-    {RateOp::cell_radius, "radius"},
-    {RateOp::growth_rate, "growth_rate"},
-    {RateOp::cell_type, "type"},
-    {RateOp::cell_volume, "volume"},
-    {RateOp::cell_surface_area, "surface_area"},
-    {RateOp::cell_volume_change_rate, "volume_change_rate"},
+// What a cell knows about itself, with the name `to_string` prints after
+// "cell." and the name a document holds.
+struct CellTerminalName {
+  RateOp operation;
+  std::string_view name;
+  std::string_view document_name;
+};
+
+constexpr auto cell_terminals = std::to_array<CellTerminalName>({
+    {RateOp::position_x, "x", "X"},
+    {RateOp::position_y, "y", "Y"},
+    {RateOp::position_z, "z", "Z"},
+    {RateOp::cell_length, "length", "Length"},
+    {RateOp::cell_radius, "radius", "Radius"},
+    {RateOp::growth_rate, "growth_rate", "GrowthRate"},
+    {RateOp::cell_type, "type", "Type"},
+    {RateOp::cell_volume, "volume", "Volume"},
+    {RateOp::cell_surface_area, "surface_area", "SurfaceArea"},
+    {RateOp::cell_volume_change_rate, "volume_change_rate", "VolumeChangeRate"},
 });
 
 [[nodiscard]] std::string_view cell_terminal_name(RateOp operation) {
-  for (const auto& [candidate, name] : cell_terminals) {
-    if (candidate == operation) {
-      return name;
+  for (const auto& terminal : cell_terminals) {
+    if (terminal.operation == operation) {
+      return terminal.name;
+    }
+  }
+  return {};
+}
+
+[[nodiscard]] std::string_view cell_terminal_document_name(RateOp operation) {
+  for (const auto& terminal : cell_terminals) {
+    if (terminal.operation == operation) {
+      return terminal.document_name;
     }
   }
   return {};
@@ -159,61 +178,6 @@ void write(std::ostringstream& out, const Expr& expression) {
   }
 }
 
-[[nodiscard]] Expr decode(const JsonValue& value, const detail::JsonPath& path) {
-  if (value.is_number() || value.is_integer()) {
-    return Expr::constant(static_cast<double>(detail::expect_float(value, path)));
-  }
-  if (!value.is_object() || value.as_object().empty()) {
-    detail::fail(path, "expected a number or an expression object");
-  }
-  if (const auto* name = value.find("signal"); name != nullptr) {
-    detail::expect_object(value, path, {"signal"});
-    return Expr(Signal{detail::expect_string(*name, path["signal"])});
-  }
-  if (const auto* name = value.find("species"); name != nullptr) {
-    detail::expect_object(value, path, {"species"});
-    return Expr(Species{detail::expect_string(*name, path["species"])});
-  }
-  if (const auto* name = value.find("property"); name != nullptr) {
-    detail::expect_object(value, path, {"property"});
-    return Expr(Property{detail::expect_string(*name, path["property"])});
-  }
-  if (const auto* name = value.find("cell"); name != nullptr) {
-    detail::expect_object(value, path, {"cell"});
-    const std::string text = detail::expect_string(*name, path["cell"]);
-    for (const auto& [operation, terminal] : cell_terminals) {
-      if (terminal == text) {
-        return Expr(CellTerminal{operation});
-      }
-    }
-    detail::fail(path["cell"], "unknown cell terminal '" + text + "'");
-  }
-  detail::expect_object(value, path, {"op", "args"});
-  const std::string name = detail::expect_string(*value.find("op"), path["op"]);
-  const auto operation = parse_rate_op(name);
-  if (!operation.has_value() || operand_count(*operation) == 0) {
-    detail::fail(path["op"], "unknown operation '" + name + "'");
-  }
-  const auto arguments_path = path["args"];
-  const auto& arguments = detail::expect_array(*value.find("args"), arguments_path);
-  if (arguments.size() != operand_count(*operation)) {
-    detail::fail(arguments_path,
-                 "expected exactly " + std::to_string(operand_count(*operation)) + " values");
-  }
-  std::vector<Expr> operands;
-  operands.reserve(arguments.size());
-  for (std::size_t index = 0; index < arguments.size(); ++index) {
-    operands.push_back(decode(arguments[index], arguments_path[index]));
-  }
-  if (operands.size() == 1) {
-    return Expr::unary(*operation, operands[0]);
-  }
-  if (operands.size() == 2) {
-    return Expr::binary(*operation, operands[0], operands[1]);
-  }
-  return Expr::select(operands[0], operands[1], operands[2]);
-}
-
 [[nodiscard]] std::uint32_t symbol_index(const std::vector<std::string>& names,
                                          const std::string& name, std::string_view kind) {
   const auto found = std::ranges::find(names, name);
@@ -225,6 +189,65 @@ void write(std::ostringstream& out, const Expr& expression) {
 }
 
 }  // namespace
+
+namespace detail {
+
+Expr decode_expression(const JsonValue& value, const JsonPath& path) {
+  if (value.is_number() || value.is_integer()) {
+    return Expr::constant(static_cast<double>(expect_float(value, path)));
+  }
+  if (!value.is_object() || value.as_object().empty()) {
+    fail(path, "expected a number or an expression object");
+  }
+  if (const auto* name = value.find("signal"); name != nullptr) {
+    expect_object(value, path, {"signal"});
+    return Expr(Signal{expect_string(*name, path["signal"])});
+  }
+  if (const auto* name = value.find("species"); name != nullptr) {
+    expect_object(value, path, {"species"});
+    return Expr(Species{expect_string(*name, path["species"])});
+  }
+  if (const auto* name = value.find("property"); name != nullptr) {
+    expect_object(value, path, {"property"});
+    return Expr(Property{expect_string(*name, path["property"])});
+  }
+  if (const auto* name = value.find("cell"); name != nullptr) {
+    expect_object(value, path, {"cell"});
+    const std::string text = expect_string(*name, path["cell"]);
+    for (const auto& terminal : cell_terminals) {
+      if (terminal.document_name == text) {
+        return Expr(CellTerminal{terminal.operation});
+      }
+    }
+    fail(path["cell"], "unknown cell terminal '" + text + "'");
+  }
+  expect_object(value, path, {"op", "args"});
+  const std::string name = expect_string(*value.find("op"), path["op"]);
+  const auto operation = parse_pascal(name, parse_rate_op);
+  if (!operation.has_value() || operand_count(*operation) == 0) {
+    fail(path["op"], "unknown operation '" + name + "'");
+  }
+  const auto arguments_path = path["args"];
+  const auto& arguments = expect_array(*value.find("args"), arguments_path);
+  if (arguments.size() != operand_count(*operation)) {
+    fail(arguments_path,
+         "expected exactly " + std::to_string(operand_count(*operation)) + " values");
+  }
+  std::vector<Expr> operands;
+  operands.reserve(arguments.size());
+  for (std::size_t index = 0; index < arguments.size(); ++index) {
+    operands.push_back(decode_expression(arguments[index], arguments_path[index]));
+  }
+  if (operands.size() == 1) {
+    return Expr::unary(*operation, operands[0]);
+  }
+  if (operands.size() == 2) {
+    return Expr::binary(*operation, operands[0], operands[1]);
+  }
+  return Expr::select(operands[0], operands[1], operands[2]);
+}
+
+}  // namespace detail
 
 Expr::Expr(std::shared_ptr<const detail::ExprNode> node) : node_(std::move(node)) {
 }
@@ -311,17 +334,17 @@ JsonValue expression_to_json(const Expr& expression) {
   if (operation == RateOp::property) {
     return JsonValue::object({{"property", JsonValue::string(expression.symbol())}});
   }
-  if (const auto terminal = cell_terminal_name(operation); !terminal.empty()) {
+  if (const auto terminal = cell_terminal_document_name(operation); !terminal.empty()) {
     return JsonValue::object({{"cell", detail::name_json(terminal)}});
   }
   return JsonValue::object({
-      {"op", detail::name_json(rate_op_name(operation))},
+      {"op", JsonValue::string(detail::pascal_case(rate_op_name(operation)))},
       {"args", detail::array_json(expression.operands(), expression_to_json)},
   });
 }
 
 Expr expression_from_json(const JsonValue& value) {
-  return decode(value, detail::JsonPath{});
+  return detail::decode_expression(value, detail::JsonPath{});
 }
 
 ExprCompiler::ExprCompiler(const SymbolTable& symbols) : symbols_(&symbols) {

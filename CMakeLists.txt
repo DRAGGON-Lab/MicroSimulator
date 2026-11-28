@@ -351,6 +351,11 @@ if(MICROSIMULATOR_BUILD_TESTS)
   target_link_libraries(microsimulator_json_test PRIVATE microsimulator::core)
   add_test(NAME json COMMAND microsimulator_json_test)
 
+  add_executable(microsimulator_json_reader_test tests/cpp/json_reader_test.cpp)
+  target_link_libraries(microsimulator_json_reader_test PRIVATE microsimulator::core)
+  target_include_directories(microsimulator_json_reader_test PRIVATE cpp)
+  add_test(NAME json_reader COMMAND microsimulator_json_reader_test)
+
   add_executable(microsimulator_sha256_test tests/cpp/sha256_test.cpp)
   target_link_libraries(microsimulator_sha256_test PRIVATE microsimulator::core)
   add_test(NAME sha256 COMMAND microsimulator_sha256_test)

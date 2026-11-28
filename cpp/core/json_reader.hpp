@@ -81,8 +81,28 @@ template <typename Items, typename Encode>
   return JsonValue::array(std::move(values));
 }
 
+// A JsonError that keeps the JSONPath of the offending value apart from the
+// reason, for a caller that reports the two separately.
+class LocatedJsonError : public JsonError {
+ public:
+  LocatedJsonError(std::string path, std::string reason)
+      : JsonError(path + ": " + reason), path_(std::move(path)), reason_(std::move(reason)) {
+  }
+
+  [[nodiscard]] const std::string& path() const noexcept {
+    return path_;
+  }
+  [[nodiscard]] const std::string& reason() const noexcept {
+    return reason_;
+  }
+
+ private:
+  std::string path_;
+  std::string reason_;
+};
+
 [[noreturn]] inline void fail(const JsonPath& path, std::string_view message) {
-  throw JsonError(path.str() + ": " + std::string(message));
+  throw LocatedJsonError(path.str(), std::string(message));
 }
 
 [[nodiscard]] inline const JsonValue::Array& expect_array(const JsonValue& value,
@@ -227,6 +247,92 @@ inline const JsonValue& expect_object(const JsonValue& value, const JsonPath& pa
   }
   return static_cast<float>(result);
 }
+
+// The largest integer every JSON reader holds exactly, 2^53 - 1.
+inline constexpr std::uint64_t max_safe_integer = (std::uint64_t{1} << 53U) - 1U;
+
+// Accepts a count spelled as an integer or as a number with no fractional
+// part, such as 3 or 3.0, within the given bounds.
+[[nodiscard]] inline std::uint64_t expect_count(const JsonValue& value, const JsonPath& path,
+                                                std::uint64_t minimum, std::uint64_t maximum) {
+  if (value.is_integer()) {
+    return expect_unsigned(value, path, minimum, maximum);
+  }
+  if (!value.is_number()) {
+    fail(path, "expected an integer");
+  }
+  const double number = value.as_number();
+  if (number != std::floor(number)) {
+    fail(path, "expected an integer");
+  }
+  if (number < static_cast<double>(minimum) || number > static_cast<double>(maximum) ||
+      number > static_cast<double>(max_safe_integer)) {
+    fail(path,
+         "integer is outside [" + std::to_string(minimum) + ", " + std::to_string(maximum) + "]");
+  }
+  return static_cast<std::uint64_t>(number);
+}
+
+// Reads an object whose members may be absent. Each member is asked for by
+// key, and `finish` fails for any member that was never asked for, so an
+// object's key set is written once, where its members are read.
+class ObjectReader {
+ public:
+  ObjectReader(const JsonValue& value, const JsonPath& path) : value_(&value), path_(&path) {
+    if (!value.is_object()) {
+      fail(path, "expected an object");
+    }
+    asked_.reserve(value.as_object().size());
+  }
+
+  [[nodiscard]] JsonPath at(std::string_view key) const noexcept {
+    return (*path_)[key];
+  }
+
+  // The member with this key, or nullptr when it is absent.
+  [[nodiscard]] const JsonValue* find(std::string_view key) {
+    asked_.push_back(key);
+    return value_->find(key);
+  }
+
+  [[nodiscard]] const JsonValue& require(std::string_view key) {
+    const auto* member = find(key);
+    if (member == nullptr) {
+      fail(*path_, "missing keys " + quoted_keys({key}));
+    }
+    return *member;
+  }
+
+  // Decodes a present member into the target with `decode(value, path)`, and
+  // leaves the target as it is when the member is absent.
+  template <typename Target, typename Decode>
+  void read(std::string_view key, Target& target, Decode&& decode) {
+    if (const auto* member = find(key); member != nullptr) {
+      target = decode(*member, at(key));
+    }
+  }
+
+  void finish() const {
+    std::vector<std::string_view> unknown;
+    for (const auto& member : value_->as_object()) {
+      bool known = false;
+      for (const auto key : asked_) {
+        known = known || key == member.key;
+      }
+      if (!known) {
+        unknown.push_back(member.key);
+      }
+    }
+    if (!unknown.empty()) {
+      fail(*path_, "unknown keys " + quoted_keys(unknown));
+    }
+  }
+
+ private:
+  const JsonValue* value_;
+  const JsonPath* path_;
+  std::vector<std::string_view> asked_;
+};
 
 [[nodiscard]] inline std::vector<float> expect_floats(const JsonValue& value,
                                                       const JsonPath& path) {

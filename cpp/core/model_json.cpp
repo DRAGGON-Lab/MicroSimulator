@@ -10,6 +10,7 @@
 #include <variant>
 #include <vector>
 
+#include "core/expression_json.hpp"
 #include "core/json_reader.hpp"
 #include "microsimulator/model.hpp"
 #include "microsimulator/names.hpp"
@@ -52,10 +53,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
 
 [[nodiscard]] Expr decode_expr(const JsonValue& value, const JsonPath& path) {
   try {
-    return expression_from_json(value);
-  } catch (const JsonError& error) {
-    // The expression reports paths from its own root.
-    fail(path, std::string(error.what()).substr(1));
+    return detail::decode_expression(value, path);
   } catch (const ModelError& error) {
     fail(path, error.what());
   }

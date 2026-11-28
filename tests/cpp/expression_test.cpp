@@ -99,8 +99,9 @@ void test_text_and_json_round_trip() {
 
   for (const char* invalid :
        {"\"nutrient\"", "{}", "{\"signal\": 3}", "{\"signal\": \"a\", \"extra\": 1}",
-        "{\"cell\": \"mass\"}", "{\"op\": \"add\", \"args\": [1]}", "{\"op\": \"signal\", \"args\": []}",
-        "{\"op\": \"frobnicate\", \"args\": [1, 2]}", "1e60"}) {
+        "{\"cell\": \"mass\"}", "{\"cell\": \"length\"}", "{\"op\": \"Add\", \"args\": [1]}",
+        "{\"op\": \"add\", \"args\": [1, 2]}", "{\"op\": \"Signal\", \"args\": []}",
+        "{\"op\": \"Frobnicate\", \"args\": [1, 2]}", "1e60"}) {
     bool rejected = false;
     try {
       static_cast<void>(ms::expression_from_json(ms::parse_json(invalid)));
