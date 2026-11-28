@@ -20,7 +20,7 @@ constexpr std::array required_features{
 };
 
 void require_complete_backend(microsimulator::BackendKind backend, std::uint32_t device_index) {
-  microsimulator::Simulation simulation(backend, 0, 0, device_index);
+  microsimulator::Simulation simulation({.backend = {.kind = backend, .device_index = device_index}});
   for (const auto feature : required_features) {
     assert(simulation.supports(feature));
   }

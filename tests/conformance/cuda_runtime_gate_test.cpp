@@ -32,7 +32,7 @@ int main() {
         return fail("an enumerated CUDA device is not available through the backend");
       }
 
-      microsimulator::Simulation simulation(microsimulator::BackendKind::cuda, 0, device_index);
+      microsimulator::Simulation simulation({.backend = microsimulator::Backend::cuda(device_index)});
       const auto info = simulation.backend_info();
       if (info.kind != microsimulator::BackendKind::cuda || !info.native ||
           info.device_index != device_index || info.name != "cuda" || info.device.empty()) {

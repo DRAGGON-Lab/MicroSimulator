@@ -33,7 +33,7 @@ int main() {
         return fail("an enumerated Metal device is not available through the backend");
       }
 
-      microsimulator::Simulation simulation(microsimulator::BackendKind::metal, 0, device_index);
+      microsimulator::Simulation simulation({.backend = microsimulator::Backend::metal(device_index)});
       const auto info = simulation.backend_info();
       if (info.kind != microsimulator::BackendKind::metal || !info.native ||
           info.device_index != device_index || info.name != "metal" || info.device.empty()) {

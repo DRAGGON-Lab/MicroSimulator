@@ -13,18 +13,25 @@
 
 namespace microsimulator {
 
+struct SimulationOptions {
+  Backend backend{};
+  // Cells the simulation holds before its storage grows.
+  std::size_t reserved_capacity{0};
+  std::size_t species_count{0};
+  std::size_t property_count{0};
+};
+
 class Simulation {
  public:
-  explicit Simulation(BackendKind backend = BackendKind::cpu, std::size_t reserved_capacity = 0,
-                      std::size_t species_count = 0, std::uint32_t device_index = 0);
-  Simulation(BackendKind backend, const SimulationCheckpoint& checkpoint,
-             std::uint32_t device_index = 0);
+  explicit Simulation(const SimulationOptions& options = {});
+  explicit Simulation(const SimulationCheckpoint& checkpoint, Backend backend = {});
 
   [[nodiscard]] BackendInfo backend_info() const;
   [[nodiscard]] bool supports(BackendFeature feature) const noexcept;
   [[nodiscard]] double time() const noexcept;
   [[nodiscard]] std::size_t cell_count() const noexcept;
   [[nodiscard]] std::size_t species_count() const noexcept;
+  [[nodiscard]] std::size_t property_count() const noexcept;
   [[nodiscard]] std::size_t signal_count() const noexcept;
   [[nodiscard]] bool has_signal_grid() const noexcept;
   [[nodiscard]] std::optional<SignalSolveReport> last_signal_solve_report() const noexcept;
@@ -41,6 +48,11 @@ class Simulation {
   void set_cell_attributes(CellId id, float growth_rate, std::int32_t cell_type);
   void set_cell_fixed(CellId id, bool fixed);
   void set_species(CellId id, std::span<const float> levels);
+  void set_properties(CellId id, std::span<const float> values);
+  void set_property(CellId id, std::size_t property, float value);
+  void set_cell_type(CellId id, std::int32_t cell_type);
+  // Replaces every cell's growth rate, by slot.
+  void set_growth_rates(std::span<const float> growth_rates);
   void set_species_rate_plan(const SpeciesRatePlan& plan);
   void set_coupled_rate_plan(const CoupledRatePlan& plan);
   void clear_coupled_rate_plan() noexcept;
@@ -103,6 +115,12 @@ class Simulation {
       const SignalGridSpec& spec, const BiomassDeposit& deposit,
       const BiomassDragParameters& parameters = BiomassDragParameters{});
 
+  // The cells' state, column by column and by slot. The spans are valid
+  // until the simulation next changes.
+  [[nodiscard]] const WorldState& world() const noexcept;
+  [[nodiscard]] const ConstraintSet& constraints() const noexcept;
+  // The signal grid, or nullptr when the simulation has none.
+  [[nodiscard]] const SignalGrid* signal_grid() const noexcept;
   [[nodiscard]] CellSnapshot cell(CellId id) const;
   [[nodiscard]] std::vector<CellSnapshot> cells() const;
   [[nodiscard]] std::optional<CellId> lineage_parent(CellId id) const noexcept;

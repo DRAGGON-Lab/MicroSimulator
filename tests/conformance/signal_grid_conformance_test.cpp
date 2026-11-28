@@ -170,7 +170,7 @@ void run_case(microsimulator::SignalIntegrationKind integration, float dt,
 
   microsimulator::test::for_each_backend_device(
       [&](microsimulator::BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation candidate(backend, 0, 0, device_index);
+        microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
         candidate.configure_signal_grid(spec, levels);
         if (!candidate.supports(microsimulator::BackendFeature::signals)) {
           return;
@@ -200,7 +200,7 @@ void run_changing_grid_case(microsimulator::SignalIntegrationKind integration, f
                             microsimulator::SignalAdvectionKind scheme) {
   microsimulator::test::for_each_backend_device(
       [&](microsimulator::BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation candidate(backend, 0, 0, device_index);
+        microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
         if (!candidate.supports(microsimulator::BackendFeature::signals)) {
           return;
         }
@@ -242,7 +242,7 @@ void run_changing_grid_case(microsimulator::SignalIntegrationKind integration, f
         assert_step_matches_fresh(candidate, spec, dt);
 
         // A grid with obstacles, whose reaction field and levels change.
-        microsimulator::Simulation masked(backend, 0, 0, device_index);
+        microsimulator::Simulation masked({.backend = {.kind = backend, .device_index = device_index}});
         auto masked_spec = make_masked_spec();
         masked_spec.integration = integration;
         masked_spec.advection_scheme = scheme;

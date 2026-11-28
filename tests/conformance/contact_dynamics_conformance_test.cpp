@@ -220,7 +220,7 @@ void divide_long_cells(microsimulator::Simulation& simulation, float division_le
 }
 
 void run_closed_chamber(BackendKind backend, std::uint32_t device_index) {
-  microsimulator::Simulation simulation(backend, 0, 0, device_index);
+  microsimulator::Simulation simulation({.backend = {.kind = backend, .device_index = device_index}});
   microsimulator::BoxConstraintInit chamber;
   chamber.half_extents = {2.0F, 2.0F, 0.6F};
   chamber.allowed_region = microsimulator::ConstraintRegion::inside;
@@ -259,8 +259,8 @@ void run_closed_chamber(BackendKind backend, std::uint32_t device_index) {
 }
 
 void run_free_colony(BackendKind backend, std::uint32_t device_index) {
-  microsimulator::Simulation simulation(backend, 256, 0, device_index);
-  microsimulator::Simulation reference(BackendKind::cpu, 256);
+  microsimulator::Simulation simulation({.backend = {.kind = backend, .device_index = device_index}, .reserved_capacity = 256});
+  microsimulator::Simulation reference({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 256});
   microsimulator::CellInit founder;
   founder.length = 2.0F;
   simulation.add_cell(founder);
@@ -305,7 +305,7 @@ void run_free_colony(BackendKind backend, std::uint32_t device_index) {
 // fills the chamber to about the same population and stays inside it.
 void run_chamber_repeats_and_fills(BackendKind backend, std::uint32_t device_index) {
   const auto run = [](BackendKind kind, std::uint32_t index) {
-    microsimulator::Simulation simulation(kind, 0, 0, index);
+    microsimulator::Simulation simulation({.backend = {.kind = kind, .device_index = index}});
     microsimulator::BoxConstraintInit chamber;
     chamber.half_extents = {5.0F, 5.0F, 0.6F};
     chamber.allowed_region = microsimulator::ConstraintRegion::inside;
@@ -352,7 +352,7 @@ void run_chamber_repeats_and_fills(BackendKind backend, std::uint32_t device_ind
 int main() {
   microsimulator::test::for_each_backend_device(
       [](BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation solver_host(backend, 0, 0, device_index);
+        microsimulator::Simulation solver_host({.backend = {.kind = backend, .device_index = device_index}});
         if (!solver_host.supports(microsimulator::BackendFeature::contact_dynamics)) {
           return;
         }

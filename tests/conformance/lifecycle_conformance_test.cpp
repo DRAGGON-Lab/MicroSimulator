@@ -27,7 +27,7 @@ void assert_missing(const microsimulator::Simulation& simulation, microsimulator
 }
 
 void run_lifecycle_scenario(microsimulator::BackendKind backend, std::uint32_t device_index) {
-  microsimulator::Simulation simulation(backend, 0, 0, device_index);
+  microsimulator::Simulation simulation({.backend = {.kind = backend, .device_index = device_index}});
   microsimulator::CellInit initial;
   initial.position = {2.0F, 3.0F, 1.0F};
   initial.direction = {2.0F, 0.0F, 0.0F};
@@ -92,7 +92,7 @@ void run_lifecycle_scenario(microsimulator::BackendKind backend, std::uint32_t d
   assert(simulation.backend_info().kind == backend);
   simulation.validate();
 
-  microsimulator::Simulation asymmetric(backend, 0, 0, device_index);
+  microsimulator::Simulation asymmetric({.backend = {.kind = backend, .device_index = device_index}});
   initial.length = 6.0F;
   initial.radius = 0.5F;
   const auto asymmetric_parent = asymmetric.add_cell(initial);

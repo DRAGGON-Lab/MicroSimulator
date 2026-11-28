@@ -413,7 +413,8 @@ NB_MODULE(_core, module) {
       .def_rw("growth_rate", &microsimulator::CellInit::growth_rate)
       .def_rw("cell_type", &microsimulator::CellInit::cell_type)
       .def_rw("fixed", &microsimulator::CellInit::fixed)
-      .def_rw("species", &microsimulator::CellInit::species);
+      .def_rw("species", &microsimulator::CellInit::species)
+      .def_rw("properties", &microsimulator::CellInit::properties);
 
   nb::class_<microsimulator::CellSnapshot>(module, "CellSnapshot")
       .def(nb::init<>())
@@ -426,7 +427,8 @@ NB_MODULE(_core, module) {
       .def_rw("growth_rate", &microsimulator::CellSnapshot::growth_rate)
       .def_rw("cell_type", &microsimulator::CellSnapshot::cell_type)
       .def_rw("fixed", &microsimulator::CellSnapshot::fixed)
-      .def_rw("species", &microsimulator::CellSnapshot::species);
+      .def_rw("species", &microsimulator::CellSnapshot::species)
+      .def_rw("properties", &microsimulator::CellSnapshot::properties);
 
   nb::class_<microsimulator::LineageEntry>(module, "_LineageEntry")
       .def(nb::init<>())
@@ -436,6 +438,7 @@ NB_MODULE(_core, module) {
   nb::class_<microsimulator::WorldStateCheckpoint>(module, "_WorldStateCheckpoint")
       .def(nb::init<>())
       .def_rw("species_count", &microsimulator::WorldStateCheckpoint::species_count)
+      .def_rw("property_count", &microsimulator::WorldStateCheckpoint::property_count)
       .def_rw("next_id", &microsimulator::WorldStateCheckpoint::next_id)
       .def_rw("cells", &microsimulator::WorldStateCheckpoint::cells)
       .def_rw("lineage", &microsimulator::WorldStateCheckpoint::lineage)
@@ -696,12 +699,28 @@ NB_MODULE(_core, module) {
       .def_ro("length_increments", &microsimulator::ContactDynamicsResult::length_increments);
 
   nb::class_<microsimulator::Simulation>(module, "Simulation")
-      .def(nb::init<microsimulator::BackendKind, std::size_t, std::size_t, std::uint32_t>(),
-           "backend"_a = microsimulator::BackendKind::cpu, "reserved_capacity"_a = 0,
-           "species_count"_a = 0, "device_index"_a = 0)
-      .def(nb::init<microsimulator::BackendKind, const microsimulator::SimulationCheckpoint&,
-                    std::uint32_t>(),
-           "backend"_a, "checkpoint"_a, "device_index"_a = 0)
+      .def(
+          "__init__",
+          [](microsimulator::Simulation* simulation, microsimulator::BackendKind backend,
+             std::size_t reserved_capacity, std::size_t species_count, std::uint32_t device_index,
+             std::size_t property_count) {
+            new (simulation) microsimulator::Simulation({
+                .backend = {.kind = backend, .device_index = device_index},
+                .reserved_capacity = reserved_capacity,
+                .species_count = species_count,
+                .property_count = property_count,
+            });
+          },
+          "backend"_a = microsimulator::BackendKind::cpu, "reserved_capacity"_a = 0,
+          "species_count"_a = 0, "device_index"_a = 0, "property_count"_a = 0)
+      .def(
+          "__init__",
+          [](microsimulator::Simulation* simulation, microsimulator::BackendKind backend,
+             const microsimulator::SimulationCheckpoint& checkpoint, std::uint32_t device_index) {
+            new (simulation) microsimulator::Simulation(
+                checkpoint, {.kind = backend, .device_index = device_index});
+          },
+          "backend"_a, "checkpoint"_a, "device_index"_a = 0)
       .def_prop_ro("backend_info",
                    microsimulator::python::exclusive(&microsimulator::Simulation::backend_info))
       .def("supports", microsimulator::python::exclusive(&microsimulator::Simulation::supports),

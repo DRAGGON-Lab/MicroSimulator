@@ -53,6 +53,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
       {"cell_type", JsonValue::integer(std::int64_t{cell.cell_type})},
       {"fixed", JsonValue::boolean(cell.fixed)},
       {"species", floats_to_json(cell.species)},
+      {"properties", floats_to_json(cell.properties)},
   });
 }
 
@@ -153,6 +154,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
       {"time", JsonValue::number(checkpoint.time)},
       {"world", JsonValue::object({
                     {"species_count", unsigned_json(checkpoint.world.species_count)},
+                    {"property_count", unsigned_json(checkpoint.world.property_count)},
                     {"next_id", unsigned_json(checkpoint.world.next_id)},
                     {"cells", array_json(checkpoint.world.cells, cell_json)},
                     {"lineage", array_json(checkpoint.world.lineage,
@@ -240,7 +242,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
 [[nodiscard]] CellSnapshot decode_cell(const JsonValue& value, const JsonPath& path) {
   expect_object(value, path,
                 {"id", "slot", "position", "direction", "length", "radius", "growth_rate",
-                 "cell_type", "fixed", "species"});
+                 "cell_type", "fixed", "species", "properties"});
   CellSnapshot cell;
   cell.id = decode_id(*value.find("id"), path["id"]);
   cell.slot = decode_uint32(*value.find("slot"), path["slot"]);
@@ -252,6 +254,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   cell.cell_type = expect_int32(*value.find("cell_type"), path["cell_type"]);
   cell.fixed = expect_boolean(*value.find("fixed"), path["fixed"]);
   cell.species = expect_floats(*value.find("species"), path["species"]);
+  cell.properties = expect_floats(*value.find("properties"), path["properties"]);
   return cell;
 }
 
@@ -409,9 +412,13 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
 
   const auto& world = *value.find("world");
   const auto world_path = path["world"];
-  expect_object(world, world_path, {"species_count", "next_id", "cells", "lineage"});
+  expect_object(world, world_path,
+                {"species_count", "property_count", "next_id", "cells", "lineage"});
   checkpoint.world.species_count = static_cast<std::size_t>(
       expect_unsigned(*world.find("species_count"), world_path["species_count"], 0,
+                      std::numeric_limits<std::size_t>::max()));
+  checkpoint.world.property_count = static_cast<std::size_t>(
+      expect_unsigned(*world.find("property_count"), world_path["property_count"], 0,
                       std::numeric_limits<std::size_t>::max()));
   checkpoint.world.next_id = decode_id(*world.find("next_id"), world_path["next_id"]);
   checkpoint.world.cells = decode_array(*world.find("cells"), world_path["cells"], decode_cell);

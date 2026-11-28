@@ -108,8 +108,8 @@ void compare(const microsimulator::Simulation& actual, const microsimulator::Sim
 }
 
 void run_scenario(microsimulator::BackendKind backend, std::uint32_t device_index) {
-  microsimulator::Simulation reference(microsimulator::BackendKind::cpu, cell_count, species_count);
-  microsimulator::Simulation candidate(backend, cell_count, species_count, device_index);
+  microsimulator::Simulation reference({.backend = microsimulator::Backend::cpu(), .reserved_capacity = cell_count, .species_count = species_count});
+  microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}, .reserved_capacity = cell_count, .species_count = species_count});
   populate(reference);
   populate(candidate);
   for (const auto dt : time_steps) {
@@ -121,7 +121,7 @@ void run_scenario(microsimulator::BackendKind backend, std::uint32_t device_inde
 }
 
 void run_non_finite_rejection(microsimulator::BackendKind backend, std::uint32_t device_index) {
-  microsimulator::Simulation simulation(backend, 1, 1, device_index);
+  microsimulator::Simulation simulation({.backend = {.kind = backend, .device_index = device_index}, .reserved_capacity = 1, .species_count = 1});
   microsimulator::CellInit cell;
   cell.growth_rate = 0.0F;
   cell.species = {1.0F};
@@ -150,7 +150,7 @@ void run_non_finite_rejection(microsimulator::BackendKind backend, std::uint32_t
 int main() {
   microsimulator::test::for_each_backend_device(
       [](microsimulator::BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation probe(backend, 0, 0, device_index);
+        microsimulator::Simulation probe({.backend = {.kind = backend, .device_index = device_index}});
         if (probe.supports(microsimulator::BackendFeature::species)) {
           run_scenario(backend, device_index);
           run_non_finite_rejection(backend, device_index);

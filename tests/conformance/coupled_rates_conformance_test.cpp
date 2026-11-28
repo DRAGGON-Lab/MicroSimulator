@@ -18,7 +18,7 @@ microsimulator::RateInstruction operation(microsimulator::RateOp op, std::uint32
 microsimulator::Simulation make_reference(
     microsimulator::SignalIntegrationKind integration, bool masked = false,
     microsimulator::SignalAdvectionKind scheme = microsimulator::SignalAdvectionKind::upwind) {
-  microsimulator::Simulation simulation(microsimulator::BackendKind::cpu, 513, 3);
+  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 513, .species_count = 3});
   microsimulator::SignalGridSpec grid;
   grid.signal_count = 2;
   grid.shape = {.x = 9, .y = 7, .z = 5};
@@ -119,7 +119,7 @@ microsimulator::Simulation make_reference(
 // a single site.
 microsimulator::Simulation make_crowded_reference() {
   constexpr std::size_t cell_count = 400;
-  microsimulator::Simulation simulation(microsimulator::BackendKind::cpu, cell_count, 1);
+  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = cell_count, .species_count = 1});
   microsimulator::SignalGridSpec grid;
   grid.signal_count = 2;
   grid.shape = {.x = 6, .y = 1, .z = 4};
@@ -200,12 +200,12 @@ void assert_close(const microsimulator::Simulation& actual,
 
 void run_case(const microsimulator::Simulation& source, float dt) {
   const auto checkpoint = source.checkpoint();
-  microsimulator::Simulation expected(microsimulator::BackendKind::cpu, checkpoint);
+  microsimulator::Simulation expected(checkpoint, microsimulator::Backend::cpu());
   expected.step(dt);
 
   microsimulator::test::for_each_backend_device([&](microsimulator::BackendKind backend,
                                                     std::uint32_t device_index) {
-    microsimulator::Simulation candidate(backend, checkpoint, device_index);
+    microsimulator::Simulation candidate(checkpoint, {.kind = backend, .device_index = device_index});
     if (!candidate.supports(microsimulator::BackendFeature::coupled_rates)) {
       std::cout << "backend " << static_cast<int>(backend)
                 << " does not advertise coupled rates; skipping\n";

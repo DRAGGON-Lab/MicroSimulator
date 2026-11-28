@@ -495,6 +495,7 @@ class CellInit:
     cell_type: int
     fixed: bool
     species: list[float]
+    properties: list[float]
 
     def __init__(self) -> None: ...
 
@@ -509,6 +510,7 @@ class CellSnapshot:
     cell_type: int
     fixed: bool
     species: list[float]
+    properties: list[float]
 
     def __init__(self) -> None: ...
 
@@ -807,6 +809,7 @@ class Simulation:
         reserved_capacity: int = 0,
         species_count: int = 0,
         device_index: int = 0,
+        property_count: int = 0,
     ) -> None: ...
     @overload
     def __init__(

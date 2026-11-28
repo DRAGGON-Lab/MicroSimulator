@@ -21,6 +21,8 @@ struct CellInit {
   std::int32_t cell_type{0};
   bool fixed{false};
   std::vector<float> species;
+  // One value per cell property of the world, or empty for all zeros.
+  std::vector<float> properties;
 };
 
 struct CellSnapshot {
@@ -34,6 +36,7 @@ struct CellSnapshot {
   std::int32_t cell_type{0};
   bool fixed{false};
   std::vector<float> species;
+  std::vector<float> properties;
 };
 
 struct LineageEntry {
@@ -43,6 +46,7 @@ struct LineageEntry {
 
 struct WorldStateCheckpoint {
   std::size_t species_count{0};
+  std::size_t property_count{0};
   CellId next_id{1};
   std::vector<CellSnapshot> cells;
   std::vector<LineageEntry> lineage;
@@ -89,15 +93,32 @@ struct ConstSpeciesStateView {
   std::size_t species_count{0};
 };
 
+// Cell properties: per-cell values a model keeps beside the species. A
+// daughter inherits its parent's, and neither growth nor a rate plan changes
+// them. Values are stored cell by cell.
+struct PropertyStateView {
+  std::span<float> values;
+  std::size_t cell_count{0};
+  std::size_t property_count{0};
+};
+
+struct ConstPropertyStateView {
+  std::span<const float> values;
+  std::size_t cell_count{0};
+  std::size_t property_count{0};
+};
+
 class WorldState {
  public:
-  explicit WorldState(std::size_t reserved_capacity = 0, std::size_t species_count = 0);
+  explicit WorldState(std::size_t reserved_capacity = 0, std::size_t species_count = 0,
+                      std::size_t property_count = 0);
   explicit WorldState(const WorldStateCheckpoint& checkpoint);
 
   [[nodiscard]] std::size_t size() const noexcept;
   [[nodiscard]] bool empty() const noexcept;
   [[nodiscard]] bool contains(CellId id) const noexcept;
   [[nodiscard]] std::size_t species_count() const noexcept;
+  [[nodiscard]] std::size_t property_count() const noexcept;
 
   CellId add_cell(const CellInit& cell);
   void remove_cell(CellId id);
@@ -109,11 +130,17 @@ class WorldState {
   void set_cell_attributes(CellId id, float growth_rate, std::int32_t cell_type);
   void set_cell_fixed(CellId id, bool fixed);
   void set_species(CellId id, std::span<const float> levels);
+  void set_properties(CellId id, std::span<const float> values);
+  void set_property(CellId id, std::size_t property, float value);
+  void set_growth_rates(std::span<const float> growth_rates);
+  void set_cell_type(CellId id, std::int32_t cell_type);
   [[nodiscard]] GrowthStateView growth_state() noexcept;
   [[nodiscard]] CellGeometryView geometry_state() const noexcept;
   [[nodiscard]] CellAttributeView cell_attributes() const noexcept;
   [[nodiscard]] SpeciesStateView species_state() noexcept;
   [[nodiscard]] ConstSpeciesStateView species_state() const noexcept;
+  [[nodiscard]] PropertyStateView property_state() noexcept;
+  [[nodiscard]] ConstPropertyStateView property_state() const noexcept;
 
   [[nodiscard]] CellSnapshot cell(CellId id) const;
   [[nodiscard]] std::vector<CellSnapshot> cells() const;
@@ -130,6 +157,7 @@ class WorldState {
 
   CellId next_id_{1};
   std::size_t species_count_{0};
+  std::size_t property_count_{0};
   std::vector<CellId> ids_;
   std::vector<float> position_x_;
   std::vector<float> position_y_;
@@ -143,6 +171,7 @@ class WorldState {
   std::vector<std::int32_t> cell_type_;
   std::vector<std::uint8_t> fixed_;
   std::vector<float> species_;
+  std::vector<float> properties_;
   std::unordered_map<CellId, Slot> id_to_slot_;
   std::unordered_map<CellId, CellId> lineage_;
 };

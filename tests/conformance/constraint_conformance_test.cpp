@@ -189,20 +189,20 @@ void compare_graphs(const microsimulator::ExternalContactGraph& actual,
 
 void run_fixture(microsimulator::BackendKind backend, std::uint32_t device_index,
                  void (*populate)(microsimulator::Simulation&)) {
-  microsimulator::Simulation reference(microsimulator::BackendKind::cpu);
-  microsimulator::Simulation candidate(backend, 0, 0, device_index);
+  microsimulator::Simulation reference({.backend = microsimulator::Backend::cpu()});
+  microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
   populate(reference);
   populate(candidate);
   compare_graphs(candidate.find_external_contacts(), reference.find_external_contacts());
 }
 
 void run_empty_inputs(microsimulator::BackendKind backend, std::uint32_t device_index) {
-  microsimulator::Simulation empty(backend, 0, 0, device_index);
+  microsimulator::Simulation empty({.backend = {.kind = backend, .device_index = device_index}});
   const auto no_cells = empty.find_external_contacts();
   assert(no_cells.empty());
   assert(no_cells.cell_count() == 0);
 
-  microsimulator::Simulation no_constraints(backend, 0, 0, device_index);
+  microsimulator::Simulation no_constraints({.backend = {.kind = backend, .device_index = device_index}});
   add_cell(no_constraints, {}, {1.0F, 0.0F, 0.0F}, 1.0F);
   const auto graph = no_constraints.find_external_contacts();
   assert(graph.empty());
@@ -214,7 +214,7 @@ void run_empty_inputs(microsimulator::BackendKind backend, std::uint32_t device_
 int main() {
   microsimulator::test::for_each_backend_device(
       [](microsimulator::BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation capability_probe(backend, 0, 0, device_index);
+        microsimulator::Simulation capability_probe({.backend = {.kind = backend, .device_index = device_index}});
         if (!capability_probe.supports(microsimulator::BackendFeature::external_constraints)) {
           return;
         }

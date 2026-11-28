@@ -43,7 +43,7 @@ void assert_throws(Function&& function) {
 }
 
 void test_sample_and_scatter_share_trilinear_weights() {
-  microsimulator::Simulation simulation(microsimulator::BackendKind::cpu, 1, 1);
+  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 1, .species_count = 1});
   simulation.configure_signal_grid(grid_spec({2, 2, 2}, {2.0F, 1.0F, 1.0F}),
                                    std::vector<float>(8, 4.0F));
   microsimulator::CellInit cell;
@@ -67,7 +67,7 @@ void test_sample_and_scatter_share_trilinear_weights() {
 }
 
 void test_old_grid_sampling_follows_post_growth_dilution() {
-  microsimulator::Simulation simulation(microsimulator::BackendKind::cpu, 1, 1);
+  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 1, .species_count = 1});
   simulation.configure_signal_grid(grid_spec({3, 1, 1}, {1.0F, 1.0F, 1.0F}, 1.0F),
                                    {0.0F, 2.0F, 0.0F});
   microsimulator::CellInit cell;
@@ -91,7 +91,7 @@ void test_old_grid_sampling_follows_post_growth_dilution() {
 }
 
 void test_crank_nicolson_includes_coupled_sources() {
-  microsimulator::Simulation simulation(microsimulator::BackendKind::cpu, 1, 0);
+  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 1});
   auto spec = grid_spec({1, 1, 1});
   spec.integration = microsimulator::SignalIntegrationKind::crank_nicolson;
   simulation.configure_signal_grid(spec, {1.0F});
@@ -109,7 +109,7 @@ void test_crank_nicolson_includes_coupled_sources() {
 }
 
 void test_invalid_position_is_rejected_before_growth() {
-  microsimulator::Simulation simulation(microsimulator::BackendKind::cpu, 1, 1);
+  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 1, .species_count = 1});
   simulation.configure_signal_grid(grid_spec({2, 1, 1}), {1.0F, 1.0F});
   microsimulator::CellInit cell;
   cell.position = {2.0F, 0.0F, 0.0F};
@@ -128,7 +128,7 @@ void test_invalid_position_is_rejected_before_growth() {
 }
 
 void test_coupled_plan_is_exact_checkpoint_state() {
-  microsimulator::Simulation simulation(microsimulator::BackendKind::cpu, 1, 1);
+  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 1, .species_count = 1});
   simulation.configure_signal_grid(grid_spec({1, 1, 1}), {2.0F});
   microsimulator::CellInit cell;
   cell.growth_rate = 0.0F;
@@ -139,7 +139,7 @@ void test_coupled_plan_is_exact_checkpoint_state() {
 
   const auto checkpoint = simulation.checkpoint();
   assert(checkpoint.coupled_rate_plan.has_value());
-  microsimulator::Simulation restored(microsimulator::BackendKind::cpu, checkpoint);
+  microsimulator::Simulation restored(checkpoint, microsimulator::Backend::cpu());
   assert(restored.has_coupled_rate_plan());
   restored.step(0.5F);
   assert(close(restored.cells()[0].species[0], 2.0F));
