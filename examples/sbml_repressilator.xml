@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
+  <model id="repressilator" name="Protein-only repressilator">
+    <listOfCompartments>
+      <compartment id="cell" size="1" constant="true"/>
+    </listOfCompartments>
+    <listOfSpecies>
+      <species id="LacI" name="LacI" compartment="cell" initialConcentration="4"
+               hasOnlySubstanceUnits="false" boundaryCondition="false" constant="false"/>
+      <species id="TetR" name="TetR" compartment="cell" initialConcentration="1"
+               hasOnlySubstanceUnits="false" boundaryCondition="false" constant="false"/>
+      <species id="cI" name="cI" compartment="cell" initialConcentration="0.2"
+               hasOnlySubstanceUnits="false" boundaryCondition="false" constant="false"/>
+    </listOfSpecies>
+    <listOfParameters>
+      <parameter id="alpha" name="maximal production rate" value="20" constant="true"/>
+      <parameter id="K" name="repression threshold" value="1" constant="true"/>
+      <parameter id="n" name="Hill coefficient" value="3" constant="true"/>
+      <parameter id="delta" name="degradation rate" value="0.4" constant="true"/>
+    </listOfParameters>
+    <listOfReactions>
+      <reaction id="LacI_production" reversible="false">
+        <listOfProducts>
+          <speciesReference species="LacI" stoichiometry="1" constant="true"/>
+        </listOfProducts>
+        <listOfModifiers>
+          <modifierSpeciesReference species="cI"/>
+        </listOfModifiers>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <apply><divide/><ci>alpha</ci>
+              <apply><plus/><cn>1</cn>
+                <apply><power/><apply><divide/><ci>cI</ci><ci>K</ci></apply><ci>n</ci></apply>
+              </apply>
+            </apply>
+          </math>
+        </kineticLaw>
+      </reaction>
+      <reaction id="TetR_production" reversible="false">
+        <listOfProducts>
+          <speciesReference species="TetR" stoichiometry="1" constant="true"/>
+        </listOfProducts>
+        <listOfModifiers>
+          <modifierSpeciesReference species="LacI"/>
+        </listOfModifiers>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <apply><divide/><ci>alpha</ci>
+              <apply><plus/><cn>1</cn>
+                <apply><power/><apply><divide/><ci>LacI</ci><ci>K</ci></apply><ci>n</ci></apply>
+              </apply>
+            </apply>
+          </math>
+        </kineticLaw>
+      </reaction>
+      <reaction id="cI_production" reversible="false">
+        <listOfProducts>
+          <speciesReference species="cI" stoichiometry="1" constant="true"/>
+        </listOfProducts>
+        <listOfModifiers>
+          <modifierSpeciesReference species="TetR"/>
+        </listOfModifiers>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <apply><divide/><ci>alpha</ci>
+              <apply><plus/><cn>1</cn>
+                <apply><power/><apply><divide/><ci>TetR</ci><ci>K</ci></apply><ci>n</ci></apply>
+              </apply>
+            </apply>
+          </math>
+        </kineticLaw>
+      </reaction>
+      <reaction id="LacI_degradation" reversible="false">
+        <listOfReactants>
+          <speciesReference species="LacI" stoichiometry="1" constant="true"/>
+        </listOfReactants>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <apply><times/><ci>delta</ci><ci>LacI</ci></apply>
+          </math>
+        </kineticLaw>
+      </reaction>
+      <reaction id="TetR_degradation" reversible="false">
+        <listOfReactants>
+          <speciesReference species="TetR" stoichiometry="1" constant="true"/>
+        </listOfReactants>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <apply><times/><ci>delta</ci><ci>TetR</ci></apply>
+          </math>
+        </kineticLaw>
+      </reaction>
+      <reaction id="cI_degradation" reversible="false">
+        <listOfReactants>
+          <speciesReference species="cI" stoichiometry="1" constant="true"/>
+        </listOfReactants>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <apply><times/><ci>delta</ci><ci>cI</ci></apply>
+          </math>
+        </kineticLaw>
+      </reaction>
+    </listOfReactions>
+  </model>
+</sbml>

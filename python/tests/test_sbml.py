@@ -8,12 +8,20 @@ from microsimulator import (
     BackendFeature,
     BackendKind,
     CellInit,
+    ChannelMetadata,
+    ModelContext,
+    NativeController,
     SBMLImportError,
     Simulation,
     backend_available,
+    load_checkpoint_bundle,
     load_sbml,
     parse_sbml,
+    run_simulation,
 )
+from microsimulator.runner import build_model
+
+_EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "sbml_repressilator.py"
 
 
 def _model_xml(
@@ -194,3 +202,42 @@ def test_sbml_channel_metadata_uses_names_and_identifier_fallback() -> None:
     model = parse_sbml(source)
     assert model.channel_metadata.species == ("A", "product")
     assert model.channel_metadata.signals is None
+
+
+def test_sbml_example_oscillates_and_resumes(tmp_path: Path) -> None:
+    context = ModelContext(BackendKind.CPU, 0, seed=7)
+    model, provenance = build_model(_EXAMPLE, context)
+    assert isinstance(model, NativeController)
+    labels = ChannelMetadata(species=("LacI", "TetR", "cI"), signals=())
+    assert model.channel_metadata == labels
+    simulation = model.simulation
+    declared = load_sbml(_EXAMPLE.with_suffix(".xml")).initial_levels
+    assert all(
+        math.isclose(level, expected, rel_tol=1e-6)
+        for level, expected in zip(simulation.cells()[0].species, declared, strict=True)
+    )
+
+    # Each protein of the founder's lineage rises and falls by more than a
+    # factor of ten, and the colony grows while it does.
+    traces: list[tuple[float, ...]] = []
+    for _ in range(1000):
+        model.step(0.01)
+        traces.append(tuple(simulation.cells()[0].species))
+    assert simulation.cell_count >= 32
+    for levels in zip(*traces, strict=True):
+        assert max(levels) > 10.0 * min(levels) > 0.0
+    # Daughters share their parent's levels unevenly, so the cells differ.
+    assert len({cell.species[0] for cell in simulation.cells()}) > 1
+
+    archive = tmp_path / "repressilator.json"
+    run_simulation(model, steps=1, dt=0.01, output=archive, provenance=provenance)
+    bundle = load_checkpoint_bundle(archive)
+    assert bundle.channel_metadata == labels
+    resumed, _ = build_model(_EXAMPLE, context, checkpoint=bundle)
+    assert isinstance(resumed, NativeController)
+    for _ in range(20):
+        model.step(0.01)
+        resumed.step(0.01)
+    assert [cell.species for cell in resumed.simulation.cells()] == [
+        cell.species for cell in simulation.cells()
+    ]

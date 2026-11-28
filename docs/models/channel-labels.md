@@ -79,4 +79,6 @@ return NativeController(
 )
 ```
 
+The [SBML repressilator model](../../examples/sbml_repressilator.py) is a complete example: it reads its reactions, parameters, and initial levels from [`sbml_repressilator.xml`](../../examples/sbml_repressilator.xml) and grows a colony whose cells each run the circuit.
+
 SBML species identifiers remain authoritative for compilation. If the simulation also has extracellular signals, declare those explicitly with `ChannelMetadata(species=rates.channel_metadata.species, signals=(...))`. The SBML importer does not infer extracellular signal identities.
