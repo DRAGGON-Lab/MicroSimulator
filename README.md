@@ -50,6 +50,47 @@ uv run microsimulator run \
 
 Follow [getting started](docs/tutorials/getting-started.md) to checkpoint and resume runs, or continue with [microfluidic devices](docs/tutorials/microfluidics.md) to explore walls, transport, growth, and washout. [Models in C++](docs/tutorials/cpp.md) declares the same trap from a C++ program that links the library.
 
+## The model API
+
+The trap from the quick start, in full ([`examples/microfluidic_trap.py`](examples/microfluidic_trap.py) is the same model with its constants named and explained):
+
+```python
+import microsimulator as ms
+
+nutrient = ms.Signal("nutrient")
+
+ecoli = (
+    ms.Strain("E. coli")
+    .grows(ms.monod(nutrient, rate=1.0, half=5.0))
+    .consumes(nutrient, ms.growth_yield(0.5))
+    .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+)
+
+chip = (
+    ms.TrapChannel(trap=(40, 20, 1.5), channel_width=20)
+    .flowing(20.0)
+    .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, initial=10))
+    .washing_out_beyond(50.0)
+)
+
+model = (
+    ms.Model.builder("trap")
+    .seed(42)
+    .inside(chip)
+    .inoculate(ecoli, [ms.Founder(position=(35, 0, 0), length=3.5)])
+    .mechanics(ms.Mechanics(flow_drift=True, load=ms.linear_load(200.0)))
+    .resolving_flow_every(5, ms.FlowFeedback(drag=2.0, moving_biomass=True))
+    .build()
+)
+
+model.run(steps=1000, dt=0.02, output="trap.json")
+model.positions(), model.growth_rates(), model.field(nutrient)  # NumPy arrays
+```
+
+A strain says what a kind of cell does, a device says where the cells live and what its medium carries, and the builder puts them together. Rates are ordinary expressions (`nutrient / (5 + nutrient)`), and the library evaluates them for every cell natively, so no Python runs per step. The checkpoint holds the whole model: `ms.Model.load("trap.json")` continues it with no other code.
+
+[Write a model](docs/tutorials/writing-models.md) covers the whole API in a few pages: every strain verb, the devices, expressions, gene circuits, interacting strains, and running from a script or the command line. The same model in C++ is in [Models in C++](docs/tutorials/cpp.md).
+
 ## Examples
 
 | Explore | Start with |
@@ -78,9 +119,10 @@ Both flow solvers have native CPU, Metal, and CUDA implementations. CPU and Meta
 | Topic | Entry point |
 | --- | --- |
 | Microfluidics | [Devices, flow, transport, and biology](docs/microfluidics.md) |
+| Writing a model | [Write a model](docs/tutorials/writing-models.md) |
 | Tutorials | [Modeling tutorials](docs/tutorials/README.md) |
 | The C++ library | [Models in C++](docs/tutorials/cpp.md) |
-| The model API | [Models declared as data and run natively](docs/architecture/0032-native-model.md) |
+| How a model is stepped | [Models declared as data and run natively](docs/architecture/0032-native-model.md) |
 | Architecture and numerics | [Design documents](docs/README.md#architecture-and-numerics) |
 | HPC environments | [CPU, Metal, and CUDA setup](docs/README.md#execution-environments) |
 | Analysis and visualization | [Research output workflows](docs/README.md#analysis-and-visualization) |

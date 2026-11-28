@@ -91,7 +91,7 @@ Do not add `--overwrite` casually. Runs fail before mutation when a final or pla
 
 ## Read a model file
 
-A model file defines `build(context)` and returns a `Model`. [`examples/microfluidic_trap.py`](../../examples/microfluidic_trap.py) has the four parts most models have:
+A model file defines `build(context)` and returns a `Model`. [Write a model](writing-models.md) covers the API in full. [`examples/microfluidic_trap.py`](../../examples/microfluidic_trap.py) has the four parts most models have:
 
 1. symbols that name what the model computes with, such as `ms.Signal("nutrient")`;
 2. strains, each a kind of cell with verbs for what it does;

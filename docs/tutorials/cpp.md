@@ -2,7 +2,7 @@
 
 MicroSimulator is a C++23 library. A model is declared from strains and a device, assembled by a builder, and run by the library on a CPU, Metal, or CUDA backend. The Python package binds the same types and verbs under the same names, so everything on this page reads the same in a Python model file with keyword arguments in place of designated initializers.
 
-The complete programs quoted here are in [`examples/cpp`](../../examples/cpp). They are built with the library and run by `ctest`.
+[Write a model](writing-models.md) is the same tour in Python. The complete programs quoted here are in [`examples/cpp`](../../examples/cpp). They are built with the library and run by `ctest`.
 
 The `microsimulator` command runs the same models from Python model files; see [tutorial commands by backend and shell](commands.md#choose-a-shell).
 

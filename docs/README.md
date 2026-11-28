@@ -7,6 +7,7 @@ MicroSimulator models microbial populations in microfluidic environments, connec
 | If you want to… | Read… |
 | --- | --- |
 | Understand how devices, flow, and cells fit together | [Microfluidics modeling guide](microfluidics.md) |
+| Learn the model API and write a model | [Write a model](tutorials/writing-models.md) |
 | Run a first simulation | [Getting started](tutorials/getting-started.md) |
 | Select a backend or use PowerShell | [Copyable tutorial commands](tutorials/commands.md) |
 | Build a trap or channel with growth and washout | [Microfluidic devices](tutorials/microfluidics.md) |
