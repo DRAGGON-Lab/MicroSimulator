@@ -20,6 +20,8 @@ option(MICROSIMULATOR_ENABLE_METAL "Build the native Apple Metal backend" ${MICR
 add_library(microsimulator_core STATIC
   cpp/core/atomic_file.cpp
   cpp/core/cell_contact_plan.cpp
+  cpp/core/cell_rule_launch.cpp
+  cpp/core/cell_rules.cpp
   cpp/core/channels.cpp
   cpp/core/checkpoint.cpp
   cpp/core/checkpoint_file.cpp
@@ -29,6 +31,7 @@ add_library(microsimulator_core STATIC
   cpp/core/constraints.cpp
   cpp/core/coupled_rates.cpp
   cpp/core/deposition.cpp
+  cpp/core/expression.cpp
   cpp/core/external_contact_plan.cpp
   cpp/core/flow_drift_plan.cpp
   cpp/core/json.cpp
@@ -43,6 +46,7 @@ add_library(microsimulator_core STATIC
   cpp/core/world_state.cpp
   cpp/core/simulation.cpp
   cpp/cpu/cpu_backend.cpp
+  cpp/cpu/cpu_cell_rules.cpp
   cpp/cpu/cpu_contacts.cpp
   cpp/cpu/cpu_constraints.cpp
   cpp/cpu/cpu_contact_dynamics.cpp
@@ -258,6 +262,10 @@ if(MICROSIMULATOR_BUILD_TESTS)
   target_link_libraries(microsimulator_species_test PRIVATE microsimulator::core)
   add_test(NAME species COMMAND microsimulator_species_test)
 
+  add_executable(microsimulator_expression_test tests/cpp/expression_test.cpp)
+  target_link_libraries(microsimulator_expression_test PRIVATE microsimulator::core)
+  add_test(NAME expression COMMAND microsimulator_expression_test)
+
   add_executable(microsimulator_signal_grid_test tests/cpp/signal_grid_test.cpp)
   target_link_libraries(microsimulator_signal_grid_test PRIVATE microsimulator::core)
   add_test(NAME signal_grid COMMAND microsimulator_signal_grid_test)
@@ -333,6 +341,13 @@ if(MICROSIMULATOR_BUILD_TESTS)
   target_link_libraries(microsimulator_coupled_rates_conformance_test PRIVATE microsimulator::core)
   add_test(NAME coupled_rates_conformance COMMAND microsimulator_coupled_rates_conformance_test)
   set_tests_properties(coupled_rates_conformance PROPERTIES LABELS conformance)
+
+  add_executable(microsimulator_cell_rules_conformance_test
+    tests/conformance/cell_rules_conformance_test.cpp
+  )
+  target_link_libraries(microsimulator_cell_rules_conformance_test PRIVATE microsimulator::core)
+  add_test(NAME cell_rules_conformance COMMAND microsimulator_cell_rules_conformance_test)
+  set_tests_properties(cell_rules_conformance PROPERTIES LABELS conformance)
 
   add_executable(microsimulator_cell_kernels_conformance_test
     tests/conformance/cell_kernels_conformance_test.cpp

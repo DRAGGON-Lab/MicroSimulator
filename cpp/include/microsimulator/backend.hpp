@@ -5,6 +5,7 @@
 #include <memory>
 #include <span>
 
+#include "microsimulator/cell_rules.hpp"
 #include "microsimulator/constraints.hpp"
 #include "microsimulator/contact_dynamics.hpp"
 #include "microsimulator/contact_graph.hpp"
@@ -84,6 +85,18 @@ class TransportProvider {
                                                           float dt) = 0;
 };
 
+// What a model decides for each cell before a step.
+class RulesProvider {
+ public:
+  virtual ~RulesProvider() = default;
+
+  // Every output of the plan for every cell, cell by cell, from the state as
+  // it stands. `grid` is null when the simulation has no signal grid.
+  [[nodiscard]] virtual std::vector<float> evaluate_cell_rules(const WorldState& state,
+                                                               const SignalGrid* grid,
+                                                               const CellRulePlan& plan) = 0;
+};
+
 // Steady device flow.
 class FlowProvider {
  public:
@@ -124,6 +137,7 @@ class CouplingProvider {
 
 class ComputeBackend : public MechanicsProvider,
                        public TransportProvider,
+                       public RulesProvider,
                        public FlowProvider,
                        public CouplingProvider {
  public:

@@ -41,6 +41,12 @@ class CpuBackend final : public ComputeBackend {
     return advance_coupled_cpu(state, grid, plan, previous_lengths, dt);
   }
 
+  [[nodiscard]] std::vector<float> evaluate_cell_rules(const WorldState& state,
+                                                       const SignalGrid* grid,
+                                                       const CellRulePlan& plan) override {
+    return evaluate_cell_rules_cpu(state, grid, plan);
+  }
+
   [[nodiscard]] detail::ContactStepDevice& contact_step_device() override {
     if (!step_device_) {
       step_device_ = make_cpu_contact_step_device();

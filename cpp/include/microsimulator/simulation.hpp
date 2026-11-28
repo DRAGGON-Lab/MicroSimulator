@@ -75,6 +75,9 @@ class Simulation {
       float dt, const ContactDynamicsParameters& dynamics_parameters,
       const ContactParameters& contact_parameters = ContactParameters{},
       const ConstraintContactParameters& constraint_parameters = ConstraintContactParameters{});
+  // Every output of a cell rule plan for every cell, cell by cell, from the
+  // state as it stands, on the selected backend.
+  [[nodiscard]] std::vector<float> evaluate_cell_rules(const CellRulePlan& plan);
   [[nodiscard]] ContactGraph find_cell_contacts(
       const ContactParameters& parameters = ContactParameters{});
   [[nodiscard]] ExternalContactGraph find_external_contacts(

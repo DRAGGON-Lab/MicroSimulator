@@ -432,6 +432,50 @@ __global__ void advance_coupled_cells(
   }
 }
 
+// Evaluates a cell rule plan for one cell from the state as it stands: its
+// species undiluted, its properties, and the signals at its center.
+__global__ void evaluate_cell_rules(const float4* centers, const float4* geometry,
+                                    const float* growth_rates, const std::int32_t* cell_types,
+                                    const float* species, const float* properties,
+                                    const float* grid_levels, const std::uint8_t* obstacles,
+                                    const RateInstructionGpu* instructions,
+                                    const std::uint32_t* outputs, float* samples, float* workspace,
+                                    float* results, std::uint32_t* error,
+                                    device::CellRuleData data) {
+  const auto cell = (blockIdx.x * blockDim.x) + threadIdx.x;
+  if (cell >= data.cell_count) {
+    return;
+  }
+
+  const SignalGridShapeGpu shape{data.shape.x, data.shape.y, data.shape.z, data.shape.sites};
+  auto* cell_samples = samples + cell * data.signal_count;
+  for (std::uint32_t signal = 0; signal < data.signal_count; ++signal) {
+    cell_samples[signal] = sample_signal(grid_levels, shape, data.origin, data.spacing, obstacles,
+                                         centers[cell], signal);
+  }
+
+  auto* cell_workspace = workspace + cell * data.instruction_count;
+  const auto* cell_species = species + cell * data.species_count;
+  const auto* cell_properties = properties + cell * data.property_count;
+  for (std::uint32_t index = 0; index < data.instruction_count; ++index) {
+    const auto& instruction = instructions[index];
+    cell_workspace[index] = static_cast<RateOp>(instruction.operation) == RateOp::property
+                                ? cell_properties[instruction.first]
+                                : evaluate_instruction(instruction, cell_workspace, cell_species,
+                                                       cell_samples, centers[cell], geometry[cell],
+                                                       growth_rates[cell], cell_types[cell], 0.0F);
+  }
+
+  auto* cell_results = results + cell * data.output_count;
+  for (std::uint32_t output = 0; output < data.output_count; ++output) {
+    const auto value = cell_workspace[outputs[output]];
+    cell_results[output] = value;
+    if (!isfinite(value)) {
+      atomicOr(error, 1U);
+    }
+  }
+}
+
 __global__ void advance_coupled_grid(
     const float* levels, float* output, const float* diffusion, const float4* advection,
     const float* fixed_values, const float* reaction_source, const float* reaction_loss,
@@ -648,6 +692,24 @@ cudaError_t launch_advance_coupled(
       centers, cell_signal_rates, obstacles, x_faces, y_faces, z_faces, has_velocity_field, error,
       boundaries, shape, origin, spacing, dt, signal_count, cell_count, level_count, crank_nicolson,
       scatter_ends, scatter_cells);
+  return cudaGetLastError();
+}
+
+cudaError_t launch_evaluate_cell_rules(const float4* centers, const float4* geometry,
+                                       const float* growth_rates, const std::int32_t* cell_types,
+                                       const float* species, const float* properties,
+                                       const float* grid_levels, const std::uint8_t* obstacles,
+                                       const RateInstructionGpu* instructions,
+                                       const std::uint32_t* outputs, float* samples,
+                                       float* workspace, float* results, std::uint32_t* error,
+                                       device::CellRuleData data, cudaStream_t stream) {
+  if (data.cell_count == 0) {
+    return cudaSuccess;
+  }
+  const auto cell_blocks = ((data.cell_count - 1) / threads_per_block) + 1;
+  evaluate_cell_rules<<<cell_blocks, threads_per_block, 0, stream>>>(
+      centers, geometry, growth_rates, cell_types, species, properties, grid_levels, obstacles,
+      instructions, outputs, samples, workspace, results, error, data);
   return cudaGetLastError();
 }
 

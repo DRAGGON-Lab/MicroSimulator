@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "core/boundary_values.hpp"
+#include "core/cell_rule_launch.hpp"
 #include "core/contact_response.hpp"
 #include "core/contact_solve_plan.hpp"
 #include "core/contact_solver.hpp"
@@ -541,6 +542,73 @@ class CudaBackend final : public ComputeBackend {
     return report;
   }
 
+  [[nodiscard]] std::vector<float> evaluate_cell_rules(const WorldState& state,
+                                                       const SignalGrid* grid,
+                                                       const CellRulePlan& plan) override {
+    activate_device();
+    const auto launch = detail::plan_cell_rules(state, grid, plan);
+    std::vector<float> results(launch.result_count());
+    if (results.empty()) {
+      return results;
+    }
+
+    // An input the plan leaves empty still has storage the kernel never reads.
+    const auto held = [](std::size_t count) { return std::max<std::size_t>(count, 1); };
+    cell_rule_centers_.reserve(launch.centers.size(), "cell rule cell centers");
+    cell_rule_geometry_.reserve(launch.geometry.size(), "cell rule cell geometry");
+    cell_rule_growth_rates_.reserve(launch.growth_rates.size(), "cell rule growth rates");
+    cell_rule_cell_types_.reserve(launch.cell_types.size(), "cell rule cell types");
+    cell_rule_species_.reserve(held(launch.species.size()), "cell rule species levels");
+    cell_rule_properties_.reserve(held(launch.properties.size()), "cell rule properties");
+    cell_rule_grid_levels_.reserve(held(launch.levels.size()), "cell rule grid levels");
+    cell_rule_obstacles_.reserve(held(launch.solid.size()), "cell rule obstacles");
+    cell_rule_instructions_.reserve(launch.instructions.size(), "cell rule instructions");
+    cell_rule_outputs_.reserve(launch.outputs.size(), "cell rule outputs");
+    cell_rule_samples_.reserve(held(launch.sample_count()), "cell rule signal samples");
+    cell_rule_workspace_.reserve(launch.workspace_count(), "cell rule workspace");
+    cell_rule_results_.reserve(results.size(), "cell rule results");
+    cell_rule_error_.reserve(1, "cell rule error flag");
+
+    upload_bytes(cell_rule_centers_, launch.centers, "failed to upload CUDA cell rule centers");
+    upload_bytes(cell_rule_geometry_, launch.geometry, "failed to upload CUDA cell rule geometry");
+    upload_span(cell_rule_growth_rates_, launch.growth_rates,
+                "failed to upload CUDA cell rule growth rates");
+    upload_span(cell_rule_cell_types_, launch.cell_types,
+                "failed to upload CUDA cell rule cell types");
+    upload_span(cell_rule_species_, launch.species, "failed to upload CUDA cell rule species");
+    upload_span(cell_rule_properties_, launch.properties,
+                "failed to upload CUDA cell rule properties");
+    upload_span(cell_rule_grid_levels_, launch.levels,
+                "failed to upload CUDA cell rule grid levels");
+    upload_span(cell_rule_obstacles_, std::span<const std::uint8_t>(launch.solid),
+                "failed to upload CUDA cell rule obstacles");
+    upload_bytes(cell_rule_instructions_, launch.instructions,
+                 "failed to upload CUDA cell rule instructions");
+    upload_span(cell_rule_outputs_, launch.outputs, "failed to upload CUDA cell rule outputs");
+    check_cuda(cudaMemsetAsync(cell_rule_error_.data(), 0, sizeof(std::uint32_t), stream_),
+               "failed to clear the CUDA cell rule error flag");
+
+    check_cuda(
+        cuda::launch_evaluate_cell_rules(
+            cell_rule_centers_.data(), cell_rule_geometry_.data(), cell_rule_growth_rates_.data(),
+            cell_rule_cell_types_.data(), cell_rule_species_.data(), cell_rule_properties_.data(),
+            cell_rule_grid_levels_.data(), cell_rule_obstacles_.data(),
+            cell_rule_instructions_.data(), cell_rule_outputs_.data(), cell_rule_samples_.data(),
+            cell_rule_workspace_.data(), cell_rule_results_.data(), cell_rule_error_.data(),
+            as_cuda<cuda::device::CellRuleData>(launch.data), stream_),
+        "failed to launch the CUDA cell rule kernel");
+
+    std::uint32_t error = 0;
+    check_cuda(cudaMemcpyAsync(&error, cell_rule_error_.data(), sizeof(error),
+                               cudaMemcpyDeviceToHost, stream_),
+               "failed to download the CUDA cell rule error flag");
+    check_cuda(cudaStreamSynchronize(stream_), "CUDA cell rule execution failed");
+    detail::check_cell_rule_status(error);
+    copy_to_host(results, cell_rule_results_, "failed to download CUDA cell rule results");
+    check_cuda(cudaStreamSynchronize(stream_), "CUDA cell rule download failed");
+    return results;
+  }
+
   [[nodiscard]] detail::ContactStepDevice& contact_step_device() override {
     activate_device();
     if (!step_device_) {
@@ -1035,6 +1103,17 @@ class CudaBackend final : public ComputeBackend {
                operation);
   }
 
+  // Uploads nothing from an empty span.
+  template <typename T>
+  void upload_span(CudaBuffer<T>& destination, std::span<const T> source, const char* operation) {
+    if (source.empty()) {
+      return;
+    }
+    check_cuda(cudaMemcpyAsync(destination.data(), source.data(), source.size_bytes(),
+                               cudaMemcpyHostToDevice, stream_),
+               operation);
+  }
+
   void upload_contact_plan(const detail::ContactSolvePlan& plan) {
     upload_bytes(contact_rows_, plan.rows, "failed to upload CUDA contact rows");
     upload_bytes(contact_bodies_, plan.bodies, "failed to upload CUDA contact bodies");
@@ -1160,6 +1239,21 @@ class CudaBackend final : public ComputeBackend {
   CudaBuffer<float> coupled_grid_levels_;
   CudaBuffer<float> coupled_grid_output_;
   CudaBuffer<std::uint32_t> coupled_error_;
+
+  CudaBuffer<float4> cell_rule_centers_;
+  CudaBuffer<float4> cell_rule_geometry_;
+  CudaBuffer<float> cell_rule_growth_rates_;
+  CudaBuffer<std::int32_t> cell_rule_cell_types_;
+  CudaBuffer<float> cell_rule_species_;
+  CudaBuffer<float> cell_rule_properties_;
+  CudaBuffer<float> cell_rule_grid_levels_;
+  CudaBuffer<std::uint8_t> cell_rule_obstacles_;
+  CudaBuffer<cuda::RateInstructionGpu> cell_rule_instructions_;
+  CudaBuffer<std::uint32_t> cell_rule_outputs_;
+  CudaBuffer<float> cell_rule_samples_;
+  CudaBuffer<float> cell_rule_workspace_;
+  CudaBuffer<float> cell_rule_results_;
+  CudaBuffer<std::uint32_t> cell_rule_error_;
 
   CudaBuffer<cuda::device::ContactRowData> contact_rows_;
   CudaBuffer<cuda::device::ContactBodyData> contact_bodies_;

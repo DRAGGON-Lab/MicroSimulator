@@ -370,6 +370,10 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
   return result;
 }
 
+std::vector<float> Simulation::evaluate_cell_rules(const CellRulePlan& plan) {
+  return backend_->evaluate_cell_rules(state_, signal_grid(), plan);
+}
+
 ContactGraph Simulation::find_cell_contacts(const ContactParameters& parameters) {
   return backend_->find_cell_contacts(state_, parameters);
 }

@@ -92,6 +92,8 @@ void CoupledRatePlan::validate() const {
           throw std::invalid_argument("coupled rate instruction uses an unknown signal");
         }
         break;
+      case RateOp::property:
+        throw std::invalid_argument("coupled rate plans cannot read cell properties");
       case RateOp::position_x:
       case RateOp::position_y:
       case RateOp::position_z:

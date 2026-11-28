@@ -4,6 +4,7 @@
 
 #include <cstdint>
 
+#include "cuda/device_types.cuh"
 #include "signals.cuh"
 #include "species.cuh"
 
@@ -41,5 +42,18 @@ cudaError_t launch_advance_coupled(
     std::uint32_t instruction_count, std::uint32_t cell_count, std::uint32_t level_count,
     std::uint32_t crank_nicolson, const std::uint32_t* scatter_ends,
     const std::uint32_t* scatter_cells, cudaStream_t stream);
+
+// Writes output k of cell c to `results[c * data.output_count + k]` and sets
+// bit 0 of `*error` when an output is not finite. `samples` holds
+// `data.signal_count` values per cell and `workspace` `data.instruction_count`;
+// `grid_levels` and `obstacles` are not read when `data.signal_count` is zero.
+cudaError_t launch_evaluate_cell_rules(const float4* centers, const float4* geometry,
+                                       const float* growth_rates, const std::int32_t* cell_types,
+                                       const float* species, const float* properties,
+                                       const float* grid_levels, const std::uint8_t* obstacles,
+                                       const RateInstructionGpu* instructions,
+                                       const std::uint32_t* outputs, float* samples,
+                                       float* workspace, float* results, std::uint32_t* error,
+                                       device::CellRuleData data, cudaStream_t stream);
 
 }  // namespace microsimulator::cuda

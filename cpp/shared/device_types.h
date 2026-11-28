@@ -83,6 +83,22 @@ struct GridShape {
   uint sites;
 };
 
+// What a cell rule evaluation reads beside its buffers. The grid fields
+// describe the lattice the signals are sampled on.
+struct CellRuleData {
+  GridShape shape;
+  float4 origin;
+  float4 spacing;
+  uint cell_count;
+  uint species_count;
+  uint signal_count;
+  uint property_count;
+  uint instruction_count;
+  uint output_count;
+  uint padding0;
+  uint padding1;
+};
+
 struct FlowGridParameters {
   uint4 dimensions;
   float4 spacing;
