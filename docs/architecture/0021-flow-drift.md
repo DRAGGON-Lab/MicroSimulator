@@ -12,10 +12,10 @@ The field is sampled with the face-connected trilinear stencil, after converting
 
 A normalized explicit midpoint step advances position and direction. Internal substeps limit translation to one quarter of the minimum grid spacing and angular displacement to `max_rotation_radians`. The latter bounds each substep, not the total rotation, so tightening it improves integration instead of changing the motion law. Zero retains the explicit option to freeze orientation. Excessive substep counts or invalid geometry reject the operation before any cell is changed. Length and radius remain unchanged, preserving biochemical biomass.
 
-The controller composes drift with contact relaxation and growth by first-order splitting. Drift integration is second order in a smooth fixed velocity field, but this does not make the complete coupled simulation second order. Outer timestep and mechanics convergence still need checking. Fixed cells are the explicit attached population; free-cell washout is kinematic, not a prediction of attachment or detachment thresholds.
+A model built with `Mechanics{.flow_drift = true}` composes drift with contact relaxation and growth by first-order splitting. Drift integration is second order in a smooth fixed velocity field, but this does not make the complete coupled simulation second order. Outer timestep and mechanics convergence still need checking. Fixed cells are the explicit attached population; free-cell washout is kinematic, not a prediction of attachment or detachment thresholds.
 
-Every backend runs the drift natively over committed state ([ADR 0030](0030-provider-interfaces.md)). It interpolates the field in binary32. `flow_drift` remains part of the controller checkpoint configuration.
+Every backend runs the drift natively over committed state ([ADR 0030](0030-provider-interfaces.md)). It interpolates the field in binary32. `flow_drift` is part of the mechanics that a model's checkpoint records in its definition.
 
 ## Validation
 
-Tests cover uniform translation, finite-aspect Jeffery shear including the spherical limit, rigid-rotation convergence, fixed cells, zero orientation limit, clamped and fully solid sampling, length conservation, and controller checkpoint continuation.
+Tests cover uniform translation, finite-aspect Jeffery shear including the spherical limit, rigid-rotation convergence, fixed cells, zero orientation limit, clamped and fully solid sampling, length conservation, and model checkpoint continuation.

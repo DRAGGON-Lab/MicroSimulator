@@ -78,7 +78,7 @@ void run_depth_case(microsimulator::BackendKind backend, std::uint32_t device_in
   parameters.mean_inlet_speed = 3.5F;
   parameters.relative_tolerance = 1.0e-6F;
   microsimulator::Simulation reference;
-  microsimulator::Simulation candidate(backend, 0, 0, device_index);
+  microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
   const auto expected = reference.solve_depth_averaged_flow(spec, mobility, parameters);
   const auto actual = candidate.solve_depth_averaged_flow(spec, mobility, parameters);
   assert(actual.report.relative_residual <= 1.1e-6F);
@@ -116,7 +116,7 @@ void run_ill_conditioned_depth_case(microsimulator::BackendKind backend,
   parameters.mean_inlet_speed = 1.0F;
   parameters.relative_tolerance = 1.0e-6F;
   microsimulator::Simulation reference;
-  microsimulator::Simulation candidate(backend, 0, 0, device_index);
+  microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
   const auto expected = reference.solve_depth_averaged_flow(spec, mobility, parameters);
   const auto actual = candidate.solve_depth_averaged_flow(spec, mobility, parameters);
   assert(actual.report.relative_residual <= 1.1e-6F);
@@ -156,7 +156,7 @@ void run_resolved_case(microsimulator::BackendKind backend, std::uint32_t device
   parameters.relative_tolerance = 1.0e-6F;
   parameters.inner_relative_tolerance = 1.0e-6F;
   microsimulator::Simulation reference;
-  microsimulator::Simulation candidate(backend, 0, 0, device_index);
+  microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
   const auto expected = reference.solve_resolved_flow(spec, drag, parameters);
   const auto actual = candidate.solve_resolved_flow(spec, drag, parameters);
   assert(actual.report.divergence_rms < 5.0e-5F);
@@ -202,7 +202,7 @@ void run_depth_port_case(microsimulator::BackendKind backend, std::uint32_t devi
        .value = 0.0F},
   };
   microsimulator::Simulation reference;
-  microsimulator::Simulation candidate(backend, 0, 0, device_index);
+  microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
   const auto expected = reference.solve_depth_averaged_port_flow(spec, ports, mobility);
   const auto actual = candidate.solve_depth_averaged_port_flow(spec, ports, mobility);
   assert(actual.report.solves == 3 && expected.report.solves == 3);
@@ -253,7 +253,7 @@ void run_winding_channel_case(microsimulator::BackendKind backend, std::uint32_t
        .value = 0.0F},
   };
   microsimulator::Simulation reference;
-  microsimulator::Simulation candidate(backend, 0, 0, device_index);
+  microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
   const auto expected = reference.solve_depth_averaged_port_flow(spec, ports, {});
   const auto actual = candidate.solve_depth_averaged_port_flow(spec, ports, {});
   assert(expected.report.iterations > 200);
@@ -304,7 +304,7 @@ void run_resolved_port_case(microsimulator::BackendKind backend, std::uint32_t d
        .value = 0.0F},
   };
   microsimulator::Simulation reference;
-  microsimulator::Simulation candidate(backend, 0, 0, device_index);
+  microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
   const auto expected = reference.solve_resolved_port_flow(spec, ports, drag);
   const auto actual = candidate.solve_resolved_port_flow(spec, ports, drag);
   assert(actual.report.solves == 2 && expected.report.solves == 2);
@@ -327,7 +327,7 @@ int main(int argc, char** argv) {
   const bool resolved_only = argc == 2 && std::string_view(argv[1]) == "resolved";
   microsimulator::test::for_each_backend_device(
       [&](microsimulator::BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation probe(backend, 0, 0, device_index);
+        microsimulator::Simulation probe({.backend = {.kind = backend, .device_index = device_index}});
         assert(probe.supports(microsimulator::BackendFeature::depth_averaged_flow));
         assert(probe.supports(microsimulator::BackendFeature::resolved_flow));
         if (!resolved_only) {

@@ -20,20 +20,32 @@ uv run microsimulator view \
   --open
 ```
 
-`build(context)` obtains the backend chosen by the runner, creates one founder, and returns a restartable controller. The important founder fields are:
+`build(context)` receives the backend and seed chosen by the runner, declares one strain and one founder, and returns a `Model`:
 
 ```python
-founder.position = Vec3(0.0, 0.0, 0.0)
-founder.direction = Vec3(1.0, 0.0, 0.0)
-founder.length = 3.5
-founder.radius = 0.5
-founder.growth_rate = 1.0
-founder.cell_type = 0
+def _strain(
+    name: str, growth_rate: float, division: tuple[float, float], jitter: ms.Jitter
+) -> ms.Strain:
+    return (
+        ms.Strain(name)
+        .with_radius(CELL_RADIUS)
+        .grows(growth_rate)
+        .divides_at(ms.uniform(*division), jitter)
+    )
 ```
 
-`position` is the capsule center. `direction` is normalized by the engine. `length` is the cylindrical centerline length; the full end-to-end capsule length is `length + 2 * radius`. `cell_type` is an inheritable signed integer used for categorical biology and viewer coloring.
+```python
+strain = _strain("cell", 1.0, (3.5, 4.0), ms.Jitter.XY)
+builder.inoculate(strain, [ms.Founder(length=3.5)])
+```
 
-The controller stores one stochastic division target per stable cell ID. On each step, its regulation callback returns `CellUpdate` records and a `DivisionRequest` for every cell above its target. Division replaces the parent with two new stable IDs, records lineage, copies concentration state, and invokes the division callback to sample two new targets.
+A `Strain` is a kind of cell, and each verb states one thing it does. `with_radius(0.5)` sets the capsule radius of its founders. `grows(1.0)` gives the elongation rate per unit time as a fraction of length. `divides_at(ms.uniform(3.5, 4.0), ms.Jitter.XY)` draws a division length for every cell and turns each daughter's axis slightly in the XY plane.
+
+A `Founder` is a cell the model starts with. Its `position` is the capsule center, and defaults to the origin. Its `direction` defaults to the x axis and is normalized by the engine. Its `length` is the cylindrical centerline length; the full end-to-end capsule length is `length + 2 * radius`. A founder that states no radius takes its strain's.
+
+Every cell has a cell type: the index of its strain in the order the model inoculates them. Daughters inherit it, and the viewer colors by it.
+
+The model holds one division length per cell, as a cell property named `division length`. On each step it evaluates every strain's rules for every cell and divides each cell that is longer than its length. Division replaces the parent with two new stable IDs, records lineage, copies concentration state, and draws a new division length for each daughter.
 
 ### Length and volume
 
@@ -43,11 +55,11 @@ The tutorial uses centerline length as its division threshold. MicroSimulator us
 B = pi r^2 (length + 2r)
 ```
 
-for concentration dilution and cell-grid exchange. This differs from geometric capsule volume, `V_geom = pi r^2 length + (4/3) pi r^3`. A length threshold is neither of these volumes. If an experiment requires a volume-based division rule, compute that threshold explicitly in the regulation callback.
+for concentration dilution and cell-grid exchange. This differs from geometric capsule volume, `V_geom = pi r^2 length + (4/3) pi r^3`. A length threshold is neither of these volumes. If an experiment requires a volume-based division rule, state it as a condition, for example `divides_when(ms.cell.volume > threshold)`; `ms.cell.volume` is the biomass volume `B`.
 
-During new tutorial construction, each founder target is sampled exactly once from the model random stream. The requested founder centerline length is preserved when valid and otherwise capped at that target. Native single-precision lengths are rounded downward when needed to stay at or below the sampled value; the target itself is unchanged. No threshold rejection sampling is used. Regulation retains the strict `length > target` comparison: a zero-time step does not divide a newly initialized founder, while later growth can.
+Each cell's division length is drawn exactly once from its strain's distribution: a founder's when the model is built, and a daughter's at its birth. A draw is a function of the model's seed and the cell's stable ID, so it does not depend on the order cells are visited in. A founder longer than the length drawn for it starts at that length, so that it does not divide before it has grown; a founder at or below its drawn length keeps the length it states. No rejection sampling is used. The rule is the strict comparison `length > division length`: a zero-time step does not divide a founder that starts at its division length, while later growth can.
 
-`UniformLengthDivision.initialize_founders(simulation, state, rng, founders)` applies this opt-in policy before adding cells. Custom policies use `capped_founder_length(requested, target)` after sampling. The culture-dish founders use the same policy, preserving each requested `3.0 + 0.2 * index` length when valid. No ordinary tutorial intentionally starts above its target. The lower-level `growth_and_division.py` demonstrates explicit division without a stochastic threshold, and `native_controller.py` permits explicit `initial_length` parameters for model experiments; its ordinary default 3.0 is below its 4.0 threshold. Existing `initialize(state, rng, cell_ids)` and raw `Simulation.add_cell()` remain available for intentionally oversized cells. Resume restores saved geometry and targets without calling a founder initializer. The existing source-digest guard still requires the exact model file recorded in a checkpoint; retain that file when continuing a run made with an older tutorial version. Conjugation uses its original Gaussian target distribution; an invalid negative target raises an error instead of being resampled or silently changed.
+The culture-dish founders follow the same rule with their stated `3.0 + 0.2 * index` lengths and a division length drawn from `[3.2, 3.8]`. `divides_after_adding(distribution)` draws the length a cell grows by after its birth instead, and the founder keeps its stated length; the conjugation model uses `ms.normal(1.9, 0.45).at_least(0.1)`, where a draw below the bound takes the bound. `divides_when(condition)` divides on any condition and draws nothing: `minimal_model.py` divides when `ms.cell.length >= division_length`, with `division_length` and `initial_length` as model parameters whose defaults, 4.0 and 3.0, start the founder below the threshold. A founder that already satisfies such a condition divides on the first step. The lower-level `growth_and_division.py` drives the engine's `Simulation` directly and calls `divide_equal` itself. A checkpoint stores every cell's geometry and division length, and resuming restores them without drawing again.
 
 ## 2. Two founder types
 
@@ -61,7 +73,7 @@ uv run microsimulator view \
   --open
 ```
 
-The model places type 0 at `x = -10` and type 1 at `x = 10`. Both use the same growth and division policy. In the viewer, select `Cell type` coloring. This exercise isolates initial condition and lineage effects from rate differences.
+The model inoculates two strains, `type 0` at `x = -10` and `type 1` at `x = 10`. They differ only in name: both grow at rate 2.0 and divide at a length drawn from `[2.5, 3.0]`. In the viewer, select `Cell type` coloring. This exercise isolates initial condition and lineage effects from rate differences.
 
 ## 3. Short, nearly round rods
 
@@ -75,9 +87,9 @@ uv run microsimulator view \
   --open
 ```
 
-This scenario lowers the post-founder division length to produce short spherocylinders. It does not simulate a distinct spherical cell morphology. Sphere *constraints* are available for bounding rod cells, but they do not change cell shape.
+This scenario draws every division length, the founder's included, from `[1.0, 1.5]` to produce short spherocylinders. The founder states a length of 3.5 and therefore starts at its drawn length. It does not simulate a distinct spherical cell morphology. Sphere *constraints* are available for bounding rod cells, but they do not change cell shape.
 
-## 4. Type-dependent competition in a growth zone
+## 4. Type-dependent competition
 
 ```console
 uv run microsimulator view \
@@ -89,17 +101,17 @@ uv run microsimulator view \
   --open
 ```
 
-The three founder types use the following parameters:
+The three founders belong to three strains with the following parameters:
 
-| Cell type | Division target range | Active growth rate |
-| --------: | --------------------: | -----------------: |
-|         0 |               1.0–1.5 |                2.0 |
-|         1 |               2.0–2.5 |                1.1 |
-|         2 |               3.5–4.0 |                0.8 |
+| Cell type | Division length range | Growth rate |
+| --------: | --------------------: | ----------: |
+|         0 |               1.0–1.5 |         2.0 |
+|         1 |               2.0–2.5 |         1.1 |
+|         2 |               3.5–4.0 |         0.8 |
 
-At every regulation step, the model finds the largest cell-center `y` coordinate. A cell grows only when it lies less than five length units behind that leading edge. The computation is based on the immutable snapshots in `ControllerStep`, so all cells see the same pre-update colony state.
+The founders sit at `x = 0`, `6`, and `-6` with a stated length of 2.0. Every cell grows at its strain's rate wherever it lies in the colony: short cells grow fast and long cells slowly.
 
-Use `Growth rate` coloring to see the active zone and `Cell type` coloring to see competition. A type's abundance is not determined by growth rate alone: shape, orientation, contact topology, stochastic target lengths, and spatial position affect which lineages remain near the frontier.
+Use `Cell type` coloring to see competition, and `Growth rate` coloring to see which lineage holds which region. A type's abundance is not determined by growth rate alone: shape, orientation, contact topology, the division lengths drawn, and spatial position affect which lineages reach the colony's edge.
 
 ## 5. A three-dimensional open box
 
@@ -113,15 +125,15 @@ uv run microsimulator view \
   --open
 ```
 
-Five `PlaneConstraintInit` values define a floor and four walls. Each plane has a point and an inward unit normal. The permitted half-space lies in the inward direction. The founder begins at `z = 0.5`, so its radius-0.5 capsule initially touches rather than penetrates the floor.
+Five `PlaneConstraintInit` values in a `Chamber` define a floor and four walls, and `builder.inside(_open_box())` puts the cells in it. Each plane has a point and an inward unit normal. The permitted half-space lies in the inward direction. The founder begins at `z = 0.5`, so its radius-0.5 capsule initially touches rather than penetrates the floor.
 
-The tutorial uses the default `MechanicsConfig()`. Each step solves growth and contact together: cells and walls push with non-negative contact forces while the cells elongate, as the [contact dynamics design](../architecture/0026-contact-dynamics.md) describes. The box is open at the top, so growth that ignores load always has somewhere to go; a closed space needs a growth load response such as `growth_law="linear"` with a stall load.
+The tutorial uses the builder's default `Mechanics`. Each step solves growth and contact together: cells and walls push with non-negative contact forces while the cells elongate, as the [contact dynamics design](../architecture/0026-contact-dynamics.md) describes. The box is open at the top, so growth that ignores load always has somewhere to go; a closed space needs a growth load response such as `builder.mechanics(ms.Mechanics(load=ms.linear_load(stall_load)))`.
 
 Pair and constraint contacts are re-derived dynamically; there is no `max_planes`, `max_contacts`, or fixed contact-table capacity to tune.
 
 ## Experiments
 
-- Change the three growth rates while keeping target ranges fixed. Compare lineage abundance at a fixed cell count, not at an arbitrary wall-clock time.
-- Change the growth-zone width in `_callbacks` and compare radial or vertical growth-rate profiles with the analysis recipes.
+- Change the three growth rates in `_COMPETITORS` while keeping the division length ranges fixed. Compare lineage abundance at a fixed cell count, not at an arbitrary wall-clock time.
+- Make a strain's growth depend on position, for example `grows(ms.select(ms.cell.y > 0.0, 2.0, 0.5))`, and compare radial or vertical growth-rate profiles with the analysis recipes.
 - Add a ceiling plane to make a closed box, or replace the four side planes with an inside-sphere constraint.
 - Run the same seed on CPU and Metal and compare checkpoint state. Backend identity will differ; scientific state should satisfy the project’s conformance tolerances.

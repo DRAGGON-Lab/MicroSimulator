@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+import microsimulator as ms
 import numpy as np
 import pytest
 from microsimulator import (
@@ -23,8 +24,7 @@ from microsimulator import (
     Vec3,
     backend_available,
 )
-from microsimulator.flow import (
-    FlowError,
+from native_flow import (
     colony_flow_coupling,
     colony_mobility,
     colony_species_density,
@@ -32,7 +32,6 @@ from microsimulator.flow import (
     solve_flow_field,
     solve_port_flow_field,
 )
-from microsimulator.microfluidics import TrapChannelDevice
 from numpy.typing import NDArray
 
 
@@ -146,13 +145,11 @@ def test_brinkman_drag_diverts_flux_from_a_porous_region() -> None:
 
 def test_ill_posed_problems_are_rejected() -> None:
     spec = _duct()
-    with pytest.raises(FlowError, match="one of x, y, z"):
-        solve_flow_field(spec, mean_inlet_speed=1.0, axis="w")
-    with pytest.raises(FlowError, match="finite and nonzero"):
+    with pytest.raises(ValueError, match="finite and nonzero"):
         solve_flow_field(spec, mean_inlet_speed=0.0)
-    with pytest.raises(FlowError, match="must be FIXED"):
+    with pytest.raises(ValueError, match="must be fixed"):
         solve_flow_field(spec, mean_inlet_speed=1.0, axis="x")
-    with pytest.raises(FlowError, match="one value per grid site"):
+    with pytest.raises(ValueError, match="one value per grid site"):
         solve_flow_field(spec, mean_inlet_speed=1.0, mobility=[1.0])
 
     periodic = _duct()
@@ -162,7 +159,7 @@ def test_ill_posed_problems_are_rejected() -> None:
     boundary = periodic.x_upper
     boundary.kind = GridBoundaryKind.PERIODIC
     periodic.x_upper = boundary
-    with pytest.raises(FlowError, match="periodic"):
+    with pytest.raises(ValueError, match="periodic"):
         solve_flow_field(periodic, mean_inlet_speed=1.0)
 
     blocked_inlet = _duct(nx=3, ny=4, nz=1)
@@ -170,7 +167,7 @@ def test_ill_posed_problems_are_rejected() -> None:
     for x in range(3):
         obstacles[_site(blocked_inlet, x, 0, 0)] = 1
     blocked_inlet.obstacles = obstacles
-    with pytest.raises(FlowError, match="entirely blocked"):
+    with pytest.raises(ValueError, match="entirely blocked"):
         solve_flow_field(blocked_inlet, mean_inlet_speed=1.0)
 
     dead_end = _duct(nx=3, ny=4, nz=1)
@@ -178,7 +175,7 @@ def test_ill_posed_problems_are_rejected() -> None:
     for x in range(3):
         obstacles[_site(dead_end, x, 2, 0)] = 1
     dead_end.obstacles = obstacles
-    with pytest.raises(FlowError, match="no through-flow"):
+    with pytest.raises(RuntimeError, match="no through-flow"):
         solve_flow_field(dead_end, mean_inlet_speed=1.0)
 
 
@@ -200,8 +197,12 @@ def test_relative_drag_in_a_uniform_duct(backend: BackendKind) -> None:
         vx: float, vy: float, inlet: float
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         mobility, force = colony_flow_coupling(
-            spec, [(rod, Vec3(vx, vy, 0))], base=1.0,
-            drag_coefficient=2.0, max_volume_fraction=0.5, averaging_radius=1.8,
+            spec,
+            [(rod, Vec3(vx, vy, 0))],
+            base=1.0,
+            drag_coefficient=2.0,
+            max_volume_fraction=0.5,
+            averaging_radius=1.8,
         )
         field, _ = solve_flow_field(
             spec, mobility=mobility, body_force=force, mean_inlet_speed=inlet, backend=backend
@@ -234,9 +235,9 @@ def test_relative_drag_in_a_uniform_duct(backend: BackendKind) -> None:
 
 def test_shallow_body_force_requires_a_finite_vector_per_column() -> None:
     spec = _duct(nx=2, ny=3, nz=2)
-    with pytest.raises(FlowError, match="per column"):
+    with pytest.raises(ValueError, match="per column"):
         solve_flow_field(spec, mean_inlet_speed=1, body_force=[(0, 0)] * 12)
-    with pytest.raises(FlowError, match="must be finite"):
+    with pytest.raises(ValueError, match="must be finite"):
         solve_flow_field(spec, mean_inlet_speed=1, body_force=[(math.nan, 0)] * 6)
 
 
@@ -266,11 +267,11 @@ def test_colony_mobility_adds_drag_where_cells_pack() -> None:
     assert layered[_site(spec, 1, 1, 0)] == 0.5
     assert layered[_site(spec, 2, 2, 0)] == 0.0
 
-    with pytest.raises(FlowError, match="finite and positive"):
+    with pytest.raises(ValueError, match="finite and positive"):
         colony_mobility(spec, [], base=0.0)
-    with pytest.raises(FlowError, match="one value per grid site"):
-        colony_mobility(spec, [], base=[1.0])
-    with pytest.raises(FlowError, match="strictly between"):
+    with pytest.raises(ValueError, match="one value per grid site"):
+        colony_mobility(spec, [], base=[1.0, 1.0])
+    with pytest.raises(ValueError, match="strictly between"):
         colony_mobility(spec, [], max_volume_fraction=1.0)
 
 
@@ -285,11 +286,6 @@ def test_gap_mobility_scales_with_the_squared_gap_height() -> None:
     assert mobility[_site(spec, 0, 0, 0)] == 1.0
     assert math.isclose(mobility[_site(spec, 1, 0, 0)], 0.0625)
     assert mobility[_site(spec, 1, 0, 2)] == 0.0
-
-    blocked = _duct(nx=1, ny=1, nz=1)
-    blocked.obstacles = [1]
-    with pytest.raises(FlowError, match="no fluid sites"):
-        gap_mobility(blocked)
 
 
 def test_simulation_swaps_the_solved_field_at_runtime() -> None:
@@ -332,17 +328,13 @@ def test_a_solved_field_advects_signals_through_the_engine() -> None:
 
 
 def test_trap_channel_device_supports_a_numerical_field() -> None:
-    device = TrapChannelDevice(mean_flow_speed=20.0)
-    shape = GridShape()
-    shape.x, shape.y, shape.z = 64, 72, 4
-    spec = SignalGridSpec()
-    spec.signal_count = 1
-    spec.shape = shape
-    spec.origin = Vec3(-140.0, -144.0, -8.0)
-    spec.spacing = Vec3(4.0, 4.0, 4.0)
-    spec.diffusion = [40.0]
-    spec.advection = [Vec3()]
-    device.apply_to_grid(spec, inlet_values=[10.0], outlet_values=[0.0])
+    device = ms.TrapChannel()
+    medium = ms.Medium(diffusion=40.0, inlet=10.0)
+    model = ms.Model.builder("trap").inside(device.carrying(ms.Signal("media"), medium)).build()
+    grid = model.simulation._checkpoint().signal_grid
+    assert grid is not None
+    spec = grid.spec
+    shape = spec.shape
 
     field, report = solve_flow_field(spec, mean_inlet_speed=20.0)
     spec.velocity_field = field
@@ -352,12 +344,12 @@ def test_trap_channel_device_supports_a_numerical_field() -> None:
     # dead-end trap sees only the weak recirculation at its mouth.
     mid_face = shape.y // 2
     channel_speed = max(
-        field.y_faces[_y_face(spec, x, mid_face, z)]
-        for x in range(shape.x)
-        for z in range(shape.z)
+        field.y_faces[_y_face(spec, x, mid_face, z)] for x in range(shape.x) for z in range(shape.z)
     )
-    trap_column = int((0.0 - spec.origin.x) / spec.spacing.x)
-    trap_speed = abs(field.y_faces[_y_face(spec, trap_column, mid_face, 1)])
+    trap_column = int((20.0 - spec.origin.x) / spec.spacing.x)
+    trap_speed = max(
+        abs(field.y_faces[_y_face(spec, trap_column, mid_face, z)]) for z in range(shape.z)
+    )
     assert channel_speed > 15.0
     assert trap_speed < channel_speed * 0.05
     assert report.max_speed >= channel_speed
@@ -470,8 +462,6 @@ def test_colony_species_density_rasterizes_one_channel() -> None:
     assert math.isclose(sum(density) * voxel, amount, rel_tol=1e-7)
     assert density[_site(spec, 0, 0, 0)] > 0
     assert density[_site(spec, 1, 1, 0)] > 0
-    with pytest.raises(FlowError, match="outside the cell"):
-        colony_species_density(spec, cells, species=5)
 
 
 def test_a_running_simulation_swaps_its_signal_reaction() -> None:
@@ -629,28 +619,28 @@ def test_ill_posed_port_problems_are_rejected() -> None:
     outlet = _port(GridFace.Y_UPPER, 0, 4, 2, FlowPortKind.PRESSURE, 0.0)
     solve_port_flow_field(spec, [inlet, outlet])
 
-    with pytest.raises(FlowError, match="at least one port"):
+    with pytest.raises(ValueError, match="at least one port"):
         solve_port_flow_field(spec, [])
-    with pytest.raises(FlowError, match="at least one pressure port"):
+    with pytest.raises(ValueError, match="at least one pressure port"):
         solve_port_flow_field(spec, [inlet])
-    with pytest.raises(FlowError, match="nothing flows"):
+    with pytest.raises(ValueError, match="nothing flows"):
         solve_port_flow_field(spec, [outlet])
-    with pytest.raises(FlowError, match="must not overlap"):
+    with pytest.raises(ValueError, match="must not overlap"):
         overlapping = _port(GridFace.Y_LOWER, 1, 3, 2, FlowPortKind.SPEED, 1.0)
         solve_port_flow_field(spec, [inlet, overlapping, outlet])
-    with pytest.raises(FlowError, match="at least one site of its face"):
+    with pytest.raises(ValueError, match="at least one site of its face"):
         solve_port_flow_field(
             spec, [_port(GridFace.Y_LOWER, 0, 5, 2, FlowPortKind.SPEED, 1.0), outlet]
         )
-    with pytest.raises(FlowError, match="full depth of its columns"):
+    with pytest.raises(ValueError, match="full depth of its columns"):
         solve_port_flow_field(
             spec, [_port(GridFace.Y_LOWER, 0, 2, 1, FlowPortKind.SPEED, 1.0), outlet]
         )
-    with pytest.raises(FlowError, match="must open a fixed boundary"):
+    with pytest.raises(ValueError, match="must open a fixed boundary"):
         solve_port_flow_field(
             _duct(4, 6, 2), [_port(GridFace.X_LOWER, 0, 2, 2, FlowPortKind.SPEED, 1.0), outlet]
         )
-    with pytest.raises(FlowError, match="finite"):
+    with pytest.raises(ValueError, match="finite"):
         solve_port_flow_field(
             spec, [_port(GridFace.Y_LOWER, 0, 2, 2, FlowPortKind.SPEED, math.inf), outlet]
         )
@@ -660,5 +650,5 @@ def test_ill_posed_port_problems_are_rejected() -> None:
         for z in range(2):
             obstacles[_site(walled, x, 3, z)] = 1
     walled.obstacles = obstacles
-    with pytest.raises(FlowError, match="no pressure port is reachable"):
+    with pytest.raises(RuntimeError, match="no pressure port is reachable"):
         solve_port_flow_field(walled, [inlet, outlet])

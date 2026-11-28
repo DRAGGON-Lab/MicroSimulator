@@ -1,6 +1,6 @@
 """Multi-step runs of every model that integrates signals implicitly.
 
-A Crank-Nicolson step can fail long after a model starts: the solver's
+An implicit signal step can fail long after a model starts: the solver's
 convergence threshold is compared against a residual whose floor rises with
 the magnitude of the field, so a model that converges from a near-empty grid
 can stop converging once its signals have grown. One step proves nothing about
@@ -13,18 +13,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from microsimulator import (
-    BackendKind,
-    ModelContext,
-    SimulationController,
-    build_model,
-)
+from microsimulator import BackendKind, ModelContext, build_model
 from microsimulator.checkpoint import JSONValue
 
 _ROOT = Path(__file__).resolve().parents[2]
 
-# One case per model that selects Crank-Nicolson, with the time step its
-# documentation recommends.
+# One case per model that solves its signals implicitly, with the time step
+# its documentation recommends.
 _IMPLICIT_MODELS: tuple[tuple[str, dict[str, JSONValue], float], ...] = (
     ("examples/tutorials/signaling.py", {"scenario": "communication"}, 0.02),
     ("examples/tutorials/simbol_circuits.py", {"circuit": "bba_0003"}, 0.02),
@@ -45,15 +40,14 @@ def test_implicit_models_converge_over_a_long_run(
         _ROOT / filename,
         ModelContext(BackendKind.CPU, 0, seed=17, parameters=parameters),
     )
-    assert isinstance(model, SimulationController)
-    assert model.simulation.has_signal_grid
+    assert model.signal_names
 
     for step in range(_STEPS):
         model.step(dt)
-        report = model.simulation.last_signal_solve_report
+        report = model.last_step.signals
         assert report is not None, f"step {step} reported no signal solve"
         assert report.converged, f"step {step} committed an unconverged field"
 
     # The engine rejects a non-finite or negative field, so reaching here means
     # every step committed a valid one.
-    assert model.simulation.cell_count > 0
+    assert model.cell_count > 0

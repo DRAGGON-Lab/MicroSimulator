@@ -11,13 +11,16 @@ import rfc8785
 from microsimulator import (
     CHECKPOINT_FORMAT,
     CHECKPOINT_VERSION,
+    MODEL_CONTROLLER_KIND,
     BackendKind,
     BoxConstraintInit,
     CellInit,
     CheckpointError,
     ConstraintRegion,
     CoupledRatePlan,
+    Founder,
     GridShape,
+    Model,
     PlaneConstraintInit,
     RateInstruction,
     RateOp,
@@ -28,6 +31,7 @@ from microsimulator import (
     SpeciesRatePlan,
     SphereConstraintInit,
     SphereRegion,
+    Strain,
     Vec3,
     load_checkpoint,
     load_checkpoint_bundle,
@@ -343,6 +347,59 @@ def test_controller_state_is_authenticated_and_cannot_be_silently_discarded(
     path.write_text(json.dumps(document), encoding="utf-8")
     with pytest.raises(CheckpointError, match="controller digest"):
         load_checkpoint_bundle(path)
+
+
+def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_path: Path) -> None:
+    cell = Strain("cell").grows(0.5)
+    model = Model.builder("held").seed(9).inoculate(cell, [Founder(length=2.0)]).build()
+    model.run(steps=3, dt=0.1)
+    path = tmp_path / "model.json"
+    model.save(path, {"note": "kept"})
+
+    document = _document(path)
+    assert CHECKPOINT_VERSION == 12
+    assert document["version"] == CHECKPOINT_VERSION
+    assert document["controller"] == {
+        "kind": MODEL_CONTROLLER_KIND,
+        "version": 1,
+        "completed_steps": 3,
+        "definition": model.definition,
+    }
+    assert document["provenance"] == {"note": "kept"}
+    bundle = load_checkpoint_bundle(path)
+    assert bundle.controller == document["controller"]
+    _assert_cells_exact(bundle.simulation, model.simulation)
+    with pytest.raises(CheckpointError, match="controller state"):
+        load_checkpoint(path)
+
+    restored = Model.load(path)
+    assert (restored.name, restored.completed_steps, restored.time) == ("held", 3, model.time)
+    assert restored.definition == model.definition
+
+    # The definition is authenticated with the rest of the controller member.
+    document["controller"]["definition"]["seed"] = 10
+    tampered = tmp_path / "tampered.json"
+    tampered.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(CheckpointError, match="controller digest"):
+        Model.load(tampered)
+
+    # A checkpoint of a bare simulation, or of another controller, holds no model.
+    simulation, _, _ = _make_simulation()
+    for name, controller in (("bare", None), ("other", {"kind": "test-controller"})):
+        other = tmp_path / f"{name}.json"
+        save_checkpoint(simulation, other, controller=cast(JSONValue, controller))
+        with pytest.raises(CheckpointError, match="does not hold a model"):
+            Model.load(other)
+    unsupported = tmp_path / "unsupported.json"
+    save_checkpoint(
+        simulation,
+        unsupported,
+        controller={**document["controller"], "version": 2},
+    )
+    with pytest.raises(CheckpointError, match="model of an unsupported form"):
+        Model.load(unsupported)
+    with pytest.raises(CheckpointError, match="could not read checkpoint"):
+        Model.load(tmp_path / "absent.json")
 
 
 def test_coupled_plan_round_trip_is_exact(tmp_path: Path) -> None:

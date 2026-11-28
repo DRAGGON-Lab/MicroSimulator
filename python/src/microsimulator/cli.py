@@ -12,26 +12,18 @@ from pathlib import Path
 from typing import NoReturn, cast
 
 from ._core import (  # pyright: ignore[reportMissingModuleSource]
+    Backend,
     BackendKind,
+    Model,
+    RunReport,
     Simulation,
     backend_available,
     backend_device_count,
 )
-from .checkpoint import (
-    CheckpointError,
-    JSONValue,
-    load_checkpoint,
-    load_checkpoint_bundle,
-)
-from .runner import (
-    BatchError,
-    ModelContext,
-    RunnableModel,
-    RunProgress,
-    build_model,
-    run_simulation,
-)
+from .checkpoint import CheckpointError, JSONValue
+from .runner import BatchError, ModelContext, build_model
 
+_UINT64_MAX = (1 << 64) - 1
 _BACKENDS = {
     "cpu": BackendKind.CPU,
     "metal": BackendKind.METAL,
@@ -118,12 +110,11 @@ def _add_source_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--model",
         type=Path,
-        help=(
-            "Python file defining build(context) and, for controller resume, "
-            "resume(context, checkpoint)"
-        ),
+        help="Python file defining build(context), which returns a Model",
     )
-    parser.add_argument("--resume", type=Path, help="MicroSimulator checkpoint to resume")
+    parser.add_argument(
+        "--resume", type=Path, help="checkpoint of a model to continue; it needs no --model"
+    )
     parser.add_argument("--backend", choices=tuple(_BACKENDS), default="cpu")
     parser.add_argument("--device-index", type=int, default=0)
     parser.add_argument("--seed", type=int, default=0, help="model-construction seed")
@@ -216,31 +207,20 @@ def _resume_provenance(path: Path) -> dict[str, JSONValue]:
     return {"resume": {"path": str(source), "sha256": digest}}
 
 
-def _progress_printer(interval: int, quiet: bool):
+def _report_interval(interval: int, quiet: bool) -> int:
     if quiet:
-        return None
+        return 0
     if interval <= 0:
         raise BatchError("progress interval must be positive unless --quiet is used")
-
-    def report(progress: RunProgress) -> None:
-        if progress.completed_steps % interval == 0 or (
-            progress.completed_steps == progress.requested_steps
-        ):
-            print(
-                f"step {progress.completed_steps}/{progress.requested_steps} "
-                f"time={progress.time:.9g} cells={progress.cell_count}",
-                file=sys.stderr,
-            )
-
-    return report
+    return interval
 
 
 def _model_factory(
     arguments: argparse.Namespace,
-) -> Callable[[], tuple[RunnableModel, dict[str, JSONValue]]]:
+) -> Callable[[], tuple[Model, dict[str, JSONValue]]]:
     backend = _BACKENDS[cast(str, arguments.backend)]
     device_index = cast(int, arguments.device_index)
-    if not backend_available(backend, device_index):
+    if device_index < 0 or not backend_available(backend, device_index):
         count = backend_device_count(backend)
         raise BatchError(
             f"backend {arguments.backend} device {device_index} is unavailable "
@@ -249,90 +229,61 @@ def _model_factory(
     parameters = _parameters(cast(list[str], arguments.parameter))
     model_path = cast(Path | None, arguments.model)
     resume_path = cast(Path | None, arguments.resume)
+    if model_path is not None and resume_path is not None:
+        raise BatchError("a checkpoint holds its whole model; pass --resume without --model")
     if model_path is not None:
-        if resume_path is None:
-            seed = cast(int, arguments.seed)
+        seed = cast(int, arguments.seed)
 
-            def build_native_model() -> tuple[RunnableModel, dict[str, JSONValue]]:
-                context = ModelContext(backend, device_index, seed, parameters)
-                return build_model(model_path, context)
+        def build() -> tuple[Model, dict[str, JSONValue]]:
+            context = ModelContext(backend, device_index, seed, parameters)
+            return build_model(model_path, context)
 
-            return build_native_model
-        if parameters:
-            raise BatchError(
-                "native resume uses the checkpoint parameters; do not pass --parameter"
-            )
+        return build
+    if resume_path is None:
+        raise BatchError("a model or checkpoint is required")
+    if parameters:
+        raise BatchError("--parameter is only valid with --model")
 
-        def resume_native_model() -> tuple[RunnableModel, dict[str, JSONValue]]:
-            bundle = load_checkpoint_bundle(
-                resume_path,
-                backend=backend,
-                device_index=device_index,
-            )
-            model_value = bundle.provenance.get("model")
-            if not isinstance(model_value, dict):
-                raise BatchError("native checkpoint is missing model provenance")
-            seed_value = model_value.get("seed")
-            saved_parameters = model_value.get("parameters")
-            if (
-                not isinstance(seed_value, int)
-                or isinstance(seed_value, bool)
-                or not isinstance(saved_parameters, dict)
-            ):
-                raise BatchError("native checkpoint model provenance is invalid")
-            context = ModelContext(
-                backend=backend,
-                device_index=device_index,
-                seed=seed_value,
-                parameters=cast(dict[str, JSONValue], saved_parameters),
-            )
-            model, model_provenance = build_model(
-                model_path,
-                context,
-                checkpoint=bundle,
-            )
-            provenance = dict(model_provenance)
-            provenance.update(_resume_provenance(resume_path))
-            return model, provenance
+    def resume() -> tuple[Model, dict[str, JSONValue]]:
+        return Model.load(resume_path, Backend(backend, device_index)), _resume_provenance(
+            resume_path
+        )
 
-        return resume_native_model
-    else:
-        if resume_path is None:
-            raise BatchError("a model or checkpoint is required")
-        if parameters:
-            raise BatchError("--parameter is only valid with --model")
+    return resume
 
-        def resume_native() -> tuple[RunnableModel, dict[str, JSONValue]]:
-            simulation = load_checkpoint(
-                resume_path,
-                backend=backend,
-                device_index=device_index,
-            )
-            return simulation, _resume_provenance(resume_path)
 
-        return resume_native
+def _print_report(report: RunReport) -> None:
+    print(
+        f"wrote {report.output} steps={report.completed_steps} "
+        f"time={report.time:.9g} cells={report.cell_count} "
+        f"stop={report.stop_reason.name.lower()}"
+    )
+
+
+def _count(value: int | None, name: str, *, least: int = 0) -> int | None:
+    if value is not None and not least <= value <= _UINT64_MAX:
+        raise BatchError(f"{name} must be an integer in [{least}, {_UINT64_MAX}]")
+    return value
 
 
 def _run(arguments: argparse.Namespace) -> int:
-    simulation, provenance = _model_factory(arguments)()
-
-    summary = run_simulation(
-        simulation,
+    _count(cast(int, arguments.steps), "--steps")
+    _count(cast(int, arguments.checkpoint_every), "--checkpoint-every")
+    _count(cast(int | None, arguments.stop_cell_count), "--stop-cell-count", least=1)
+    model, provenance = _model_factory(arguments)()
+    report = model.run(
         steps=cast(int, arguments.steps),
         dt=cast(float, arguments.dt),
         output=cast(Path, arguments.output),
         checkpoint_every=cast(int, arguments.checkpoint_every),
-        stop_cell_count=cast(int | None, arguments.stop_cell_count),
+        until_cells=cast(int | None, arguments.stop_cell_count),
         overwrite=cast(bool, arguments.overwrite),
-        provenance=provenance,
-        progress=_progress_printer(
+        report_every=_report_interval(
             cast(int, arguments.progress_every), cast(bool, arguments.quiet)
         ),
+        provenance=provenance,
     )
-    print(
-        f"wrote {summary.output} steps={summary.completed_steps} "
-        f"time={summary.time:.9g} cells={summary.cell_count} stop={summary.stop_reason}"
-    )
+    _print_report(report)
     return 0
 
 
@@ -391,7 +342,7 @@ def _export_analysis(arguments: argparse.Namespace) -> int:
     backend_name = cast(str, arguments.backend)
     backend = _BACKENDS[backend_name]
     device_index = cast(int, arguments.device_index)
-    if not backend_available(backend, device_index):
+    if device_index < 0 or not backend_available(backend, device_index):
         count = backend_device_count(backend)
         raise BatchError(
             f"backend {backend_name} device {device_index} is unavailable ({count} device(s) found)"
@@ -417,18 +368,15 @@ def _run_manifest(arguments: argparse.Namespace) -> int:
     from .run_manifest import execute_run_job, load_run_manifest
 
     manifest = load_run_manifest(cast(Path, arguments.manifest))
-    summary = execute_run_job(
+    report = execute_run_job(
         manifest,
         cast(str, arguments.job),
         overwrite=cast(bool, arguments.overwrite),
-        progress=_progress_printer(
+        report_every=_report_interval(
             cast(int, arguments.progress_every), cast(bool, arguments.quiet)
         ),
     )
-    print(
-        f"wrote {summary.output} steps={summary.completed_steps} "
-        f"time={summary.time:.9g} cells={summary.cell_count} stop={summary.stop_reason}"
-    )
+    _print_report(report)
     return 0
 
 

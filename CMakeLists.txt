@@ -9,6 +9,7 @@ project(
 
 option(MICROSIMULATOR_BUILD_PYTHON "Build the nanobind Python extension" ON)
 option(MICROSIMULATOR_BUILD_TESTS "Build C++ tests" ON)
+option(MICROSIMULATOR_BUILD_EXAMPLES "Build the C++ examples" ON)
 option(MICROSIMULATOR_ENABLE_CUDA "Build the native NVIDIA CUDA backend" OFF)
 
 set(MICROSIMULATOR_METAL_DEFAULT OFF)
@@ -17,9 +18,14 @@ if(APPLE)
 endif()
 option(MICROSIMULATOR_ENABLE_METAL "Build the native Apple Metal backend" ${MICROSIMULATOR_METAL_DEFAULT})
 
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
 add_library(microsimulator_core STATIC
   cpp/core/atomic_file.cpp
   cpp/core/cell_contact_plan.cpp
+  cpp/core/cell_rule_launch.cpp
+  cpp/core/cell_rules.cpp
   cpp/core/channels.cpp
   cpp/core/checkpoint.cpp
   cpp/core/checkpoint_file.cpp
@@ -29,10 +35,15 @@ add_library(microsimulator_core STATIC
   cpp/core/constraints.cpp
   cpp/core/coupled_rates.cpp
   cpp/core/deposition.cpp
+  cpp/core/environment.cpp
+  cpp/core/device_projection.cpp
+  cpp/core/expression.cpp
   cpp/core/external_contact_plan.cpp
   cpp/core/flow_drift_plan.cpp
   cpp/core/json.cpp
   cpp/core/mechanics_integration.cpp
+  cpp/core/model.cpp
+  cpp/core/model_json.cpp
   cpp/core/names.cpp
   cpp/core/occupancy.cpp
   cpp/core/parallel.cpp
@@ -40,9 +51,11 @@ add_library(microsimulator_core STATIC
   cpp/core/sha256.cpp
   cpp/core/signals.cpp
   cpp/core/species.cpp
+  cpp/core/strain.cpp
   cpp/core/world_state.cpp
   cpp/core/simulation.cpp
   cpp/cpu/cpu_backend.cpp
+  cpp/cpu/cpu_cell_rules.cpp
   cpp/cpu/cpu_contacts.cpp
   cpp/cpu/cpu_constraints.cpp
   cpp/cpu/cpu_contact_dynamics.cpp
@@ -56,7 +69,13 @@ add_library(microsimulator_core STATIC
 add_library(microsimulator::core ALIAS microsimulator_core)
 
 target_compile_features(microsimulator_core PUBLIC cxx_std_23)
-target_include_directories(microsimulator_core PUBLIC cpp/include PRIVATE cpp)
+target_include_directories(microsimulator_core
+  PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/cpp/include>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+  PRIVATE cpp
+)
+set_target_properties(microsimulator_core PROPERTIES EXPORT_NAME core)
 find_package(Threads REQUIRED)
 target_link_libraries(microsimulator_core PUBLIC Threads::Threads)
 # Vendored single-header libraries, used only inside core sources.
@@ -213,11 +232,48 @@ if(MICROSIMULATOR_BUILD_PYTHON)
   nanobind_add_module(
     _core
     cpp/python/bindings.cpp
+    cpp/python/model_bindings.cpp
     cpp/python/occupancy_bindings.cpp
     cpp/python/serialization_bindings.cpp
   )
   target_link_libraries(_core PRIVATE microsimulator::core)
   install(TARGETS _core LIBRARY DESTINATION microsimulator)
+endif()
+
+# A Python package build installs the extension alone. Any other build
+# installs the library, its headers, and a package that find_package reads.
+if(NOT DEFINED SKBUILD_PROJECT_VERSION)
+  install(TARGETS microsimulator_core EXPORT microsimulatorTargets
+    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+  )
+  install(DIRECTORY cpp/include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+  install(EXPORT microsimulatorTargets
+    NAMESPACE microsimulator::
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/microsimulator"
+  )
+  configure_package_config_file(
+    cmake/microsimulatorConfig.cmake.in
+    "${CMAKE_CURRENT_BINARY_DIR}/microsimulatorConfig.cmake"
+    INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/microsimulator"
+  )
+  write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/microsimulatorConfigVersion.cmake"
+    VERSION "${PROJECT_VERSION}"
+    COMPATIBILITY SameMinorVersion
+  )
+  install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/microsimulatorConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/microsimulatorConfigVersion.cmake"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/microsimulator"
+  )
+endif()
+
+if(MICROSIMULATOR_BUILD_EXAMPLES)
+  foreach(example colony trap quorum_clock)
+    add_executable(microsimulator_example_${example} examples/cpp/${example}.cpp)
+    target_link_libraries(microsimulator_example_${example} PRIVATE microsimulator::core)
+    set_target_properties(microsimulator_example_${example} PROPERTIES OUTPUT_NAME ${example})
+  endforeach()
 endif()
 
 if(MICROSIMULATOR_BUILD_TESTS)
@@ -257,6 +313,26 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_executable(microsimulator_species_test tests/cpp/species_test.cpp)
   target_link_libraries(microsimulator_species_test PRIVATE microsimulator::core)
   add_test(NAME species COMMAND microsimulator_species_test)
+
+  add_executable(microsimulator_expression_test tests/cpp/expression_test.cpp)
+  target_link_libraries(microsimulator_expression_test PRIVATE microsimulator::core)
+  add_test(NAME expression COMMAND microsimulator_expression_test)
+
+  add_executable(microsimulator_device_projection_test tests/cpp/device_projection_test.cpp)
+  target_link_libraries(microsimulator_device_projection_test PRIVATE microsimulator::core)
+  add_test(NAME device_projection COMMAND microsimulator_device_projection_test)
+
+  # The documented examples run for a few steps, so that they keep compiling
+  # and running as the library changes.
+  if(MICROSIMULATOR_BUILD_EXAMPLES)
+    add_test(NAME example_colony COMMAND microsimulator_example_colony 60)
+    add_test(NAME example_trap COMMAND microsimulator_example_trap 60)
+    add_test(NAME example_quorum_clock COMMAND microsimulator_example_quorum_clock 40)
+  endif()
+
+  add_executable(microsimulator_model_test tests/cpp/model_test.cpp)
+  target_link_libraries(microsimulator_model_test PRIVATE microsimulator::core)
+  add_test(NAME model COMMAND microsimulator_model_test)
 
   add_executable(microsimulator_signal_grid_test tests/cpp/signal_grid_test.cpp)
   target_link_libraries(microsimulator_signal_grid_test PRIVATE microsimulator::core)
@@ -333,6 +409,13 @@ if(MICROSIMULATOR_BUILD_TESTS)
   target_link_libraries(microsimulator_coupled_rates_conformance_test PRIVATE microsimulator::core)
   add_test(NAME coupled_rates_conformance COMMAND microsimulator_coupled_rates_conformance_test)
   set_tests_properties(coupled_rates_conformance PROPERTIES LABELS conformance)
+
+  add_executable(microsimulator_cell_rules_conformance_test
+    tests/conformance/cell_rules_conformance_test.cpp
+  )
+  target_link_libraries(microsimulator_cell_rules_conformance_test PRIVATE microsimulator::core)
+  add_test(NAME cell_rules_conformance COMMAND microsimulator_cell_rules_conformance_test)
+  set_tests_properties(cell_rules_conformance PROPERTIES LABELS conformance)
 
   add_executable(microsimulator_cell_kernels_conformance_test
     tests/conformance/cell_kernels_conformance_test.cpp

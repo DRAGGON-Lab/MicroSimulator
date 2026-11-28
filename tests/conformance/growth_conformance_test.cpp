@@ -23,7 +23,7 @@ bool close(float actual, float expected) {
 }
 
 void run_growth_scenario(microsimulator::BackendKind backend, std::uint32_t device_index) {
-  microsimulator::Simulation simulation(backend, cell_count, 0, device_index);
+  microsimulator::Simulation simulation({.backend = {.kind = backend, .device_index = device_index}, .reserved_capacity = cell_count});
   std::vector<microsimulator::CellId> ids;
   std::vector<float> expected_lengths;
   std::vector<float> growth_rates;
@@ -82,7 +82,7 @@ void run_growth_scenario(microsimulator::BackendKind backend, std::uint32_t devi
 
 void run_invalid_growth_scenario(microsimulator::BackendKind backend, std::uint32_t device_index) {
   for (const auto [growth_rate, dt] : {std::pair{-2.0F, 1.0F}, std::pair{1.0e30F, 1.0e30F}}) {
-    microsimulator::Simulation simulation(backend, cell_count, 0, device_index);
+    microsimulator::Simulation simulation({.backend = {.kind = backend, .device_index = device_index}, .reserved_capacity = cell_count});
     std::vector<microsimulator::CellId> ids;
     ids.reserve(cell_count);
     for (std::size_t index = 0; index < cell_count; ++index) {

@@ -570,3 +570,47 @@ kernel void inclusive_scan_step(device const uint* input [[buffer(0)]],
   }
   output[index] = value;
 }
+
+// Evaluates a cell rule plan for one cell from the state as it stands: its
+// species undiluted, its properties, and the signals at its center.
+kernel void evaluate_cell_rules(
+    device const float4* centers [[buffer(0)]], device const float4* geometry [[buffer(1)]],
+    device const float* growth_rates [[buffer(2)]], device const int* cell_types [[buffer(3)]],
+    device const float* species [[buffer(4)]], device const float* properties [[buffer(5)]],
+    device const float* grid_levels [[buffer(6)]], device const uchar* obstacles [[buffer(7)]],
+    device const RateInstruction* instructions [[buffer(8)]],
+    device const uint* outputs [[buffer(9)]], device float* samples [[buffer(10)]],
+    device float* workspace [[buffer(11)]], device float* results [[buffer(12)]],
+    device atomic_uint* error [[buffer(13)]], constant CellRuleData& data [[buffer(14)]],
+    uint cell [[thread_position_in_grid]]) {
+  if (cell >= data.cell_count) {
+    return;
+  }
+
+  device float* cell_samples = samples + cell * data.signal_count;
+  for (uint signal = 0; signal < data.signal_count; ++signal) {
+    cell_samples[signal] = sample_signal(grid_levels, data.shape, data.origin, data.spacing,
+                                         obstacles, centers[cell], signal);
+  }
+
+  device float* cell_workspace = workspace + cell * data.instruction_count;
+  device const float* cell_species = species + cell * data.species_count;
+  device const float* cell_properties = properties + cell * data.property_count;
+  for (uint index = 0; index < data.instruction_count; ++index) {
+    RateInstruction instruction = instructions[index];
+    cell_workspace[index] = instruction.operation == rate_op_property
+                                ? cell_properties[instruction.first]
+                                : evaluate_instruction(instruction, cell_workspace, cell_species,
+                                                       cell_samples, centers[cell], geometry[cell],
+                                                       growth_rates[cell], cell_types[cell], 0.0f);
+  }
+
+  device float* cell_results = results + cell * data.output_count;
+  for (uint output = 0; output < data.output_count; ++output) {
+    float value = cell_workspace[outputs[output]];
+    cell_results[output] = value;
+    if (!isfinite(value)) {
+      atomic_fetch_or_explicit(error, 1u, memory_order_relaxed);
+    }
+  }
+}

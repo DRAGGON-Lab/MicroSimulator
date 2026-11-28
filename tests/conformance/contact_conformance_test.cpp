@@ -70,20 +70,20 @@ void populate_mixed_geometry(microsimulator::Simulation& simulation) {
 }
 
 void run_mixed_geometry(microsimulator::BackendKind backend, std::uint32_t device_index) {
-  microsimulator::Simulation reference(microsimulator::BackendKind::cpu);
-  microsimulator::Simulation candidate(backend, 0, 0, device_index);
+  microsimulator::Simulation reference({.backend = microsimulator::Backend::cpu()});
+  microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
   populate_mixed_geometry(reference);
   populate_mixed_geometry(candidate);
   compare_graphs(candidate.find_cell_contacts(), reference.find_cell_contacts());
 }
 
 void run_empty_and_single_cell(microsimulator::BackendKind backend, std::uint32_t device_index) {
-  microsimulator::Simulation empty(backend, 0, 0, device_index);
+  microsimulator::Simulation empty({.backend = {.kind = backend, .device_index = device_index}});
   const auto empty_graph = empty.find_cell_contacts();
   assert(empty_graph.cell_count() == 0);
   assert(empty_graph.empty());
 
-  microsimulator::Simulation single(backend, 0, 0, device_index);
+  microsimulator::Simulation single({.backend = {.kind = backend, .device_index = device_index}});
   add_capsule(single, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F});
   const auto single_graph = single.find_cell_contacts();
   assert(single_graph.cell_count() == 1);
@@ -91,8 +91,8 @@ void run_empty_and_single_cell(microsimulator::BackendKind backend, std::uint32_
 }
 
 void run_dense_geometry(microsimulator::BackendKind backend, std::uint32_t device_index) {
-  microsimulator::Simulation reference(microsimulator::BackendKind::cpu, 31);
-  microsimulator::Simulation candidate(backend, 31, 0, device_index);
+  microsimulator::Simulation reference({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 31});
+  microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}, .reserved_capacity = 31});
   for (std::size_t index = 0; index < 31; ++index) {
     add_capsule(reference, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F});
     add_capsule(candidate, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F});
@@ -106,8 +106,8 @@ void run_dense_geometry(microsimulator::BackendKind backend, std::uint32_t devic
 
 void run_parameters_and_buffer_reuse(microsimulator::BackendKind backend,
                                      std::uint32_t device_index) {
-  microsimulator::Simulation reference(microsimulator::BackendKind::cpu);
-  microsimulator::Simulation candidate(backend, 0, 0, device_index);
+  microsimulator::Simulation reference({.backend = microsimulator::Backend::cpu()});
+  microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
   for (auto* simulation : {&reference, &candidate}) {
     add_capsule(*simulation, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, 0.0F);
     add_capsule(*simulation, {1.005F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, 0.0F);
@@ -126,8 +126,8 @@ void run_parameters_and_buffer_reuse(microsimulator::BackendKind backend,
 
 void run_compacted_identity_geometry(microsimulator::BackendKind backend,
                                      std::uint32_t device_index) {
-  microsimulator::Simulation reference(microsimulator::BackendKind::cpu);
-  microsimulator::Simulation candidate(backend, 0, 0, device_index);
+  microsimulator::Simulation reference({.backend = microsimulator::Backend::cpu()});
+  microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
   for (auto* simulation : {&reference, &candidate}) {
     microsimulator::CellInit first;
     first.length = 4.0F;
@@ -145,7 +145,7 @@ void run_compacted_identity_geometry(microsimulator::BackendKind backend,
 int main() {
   microsimulator::test::for_each_backend_device(
       [](microsimulator::BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation capability_probe(backend, 0, 0, device_index);
+        microsimulator::Simulation capability_probe({.backend = {.kind = backend, .device_index = device_index}});
         if (!capability_probe.supports(microsimulator::BackendFeature::cell_contacts)) {
           return;
         }

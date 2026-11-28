@@ -6,9 +6,11 @@ import pytest
 from microsimulator import (
     BackendKind,
     CellInit,
+    CoupledRatePlan,
     GridBoundaryKind,
     GridShape,
-    RatePlanBuilder,
+    RateInstruction,
+    RateOp,
     SignalGridSpec,
     Simulation,
     Vec3,
@@ -32,8 +34,9 @@ def test_sampling_and_scatter_do_not_bridge_disconnected_corners(backend: Backen
     position = Vec3(0.4, 0.4, 0)
     assert simulation.sample_signals(position) == [2]
     assert simulation.sample_signals(Vec3(0.6, 0.6, 0)) == [50]
-    rates = RatePlanBuilder()
-    simulation.set_coupled_rate_plan(rates.coupled_plan(0, 1, (), (rates.constant(1),)))
+    secretion = RateInstruction()
+    secretion.operation, secretion.value = RateOp.CONSTANT, 1
+    simulation.set_coupled_rate_plan(CoupledRatePlan(0, 1, [secretion], [], [0]))
     cell = CellInit()
     cell.position, cell.growth_rate = position, 0
     simulation.add_cell(cell)

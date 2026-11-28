@@ -59,18 +59,16 @@ bool backend_available(BackendKind kind, std::uint32_t device_index) noexcept {
   return static_cast<std::size_t>(device_index) < backend_device_count(kind);
 }
 
-Simulation::Simulation(BackendKind backend, std::size_t reserved_capacity,
-                       std::size_t species_count, std::uint32_t device_index)
-    : state_(reserved_capacity, species_count),
-      backend_(make_compute_backend(backend, device_index)),
-      species_rate_plan_(SpeciesRatePlan::zero(species_count)) {
+Simulation::Simulation(const SimulationOptions& options)
+    : state_(options.reserved_capacity, options.species_count, options.property_count),
+      backend_(make_compute_backend(options.backend.kind, options.backend.device_index)),
+      species_rate_plan_(SpeciesRatePlan::zero(options.species_count)) {
 }
 
-Simulation::Simulation(BackendKind backend, const SimulationCheckpoint& checkpoint,
-                       std::uint32_t device_index)
+Simulation::Simulation(const SimulationCheckpoint& checkpoint, Backend backend)
     : state_(validated_checkpoint(checkpoint).world),
       constraints_(checkpoint.constraints),
-      backend_(make_compute_backend(backend, device_index)),
+      backend_(make_compute_backend(backend.kind, backend.device_index)),
       species_rate_plan_(checkpoint.species_rate_plan),
       signal_grid_(checkpoint.signal_grid.has_value()
                        ? std::optional<SignalGrid>(SignalGrid(*checkpoint.signal_grid))
@@ -98,6 +96,10 @@ std::size_t Simulation::cell_count() const noexcept {
 
 std::size_t Simulation::species_count() const noexcept {
   return state_.species_count();
+}
+
+std::size_t Simulation::property_count() const noexcept {
+  return state_.property_count();
 }
 
 std::size_t Simulation::signal_count() const noexcept {
@@ -172,6 +174,22 @@ void Simulation::set_cell_fixed(CellId id, bool fixed) {
 
 void Simulation::set_species(CellId id, std::span<const float> levels) {
   state_.set_species(id, levels);
+}
+
+void Simulation::set_properties(CellId id, std::span<const float> values) {
+  state_.set_properties(id, values);
+}
+
+void Simulation::set_property(CellId id, std::size_t property, float value) {
+  state_.set_property(id, property, value);
+}
+
+void Simulation::set_cell_type(CellId id, std::int32_t cell_type) {
+  state_.set_cell_type(id, cell_type);
+}
+
+void Simulation::set_growth_rates(std::span<const float> growth_rates) {
+  state_.set_growth_rates(growth_rates);
 }
 
 void Simulation::set_species_rate_plan(const SpeciesRatePlan& plan) {
@@ -352,6 +370,10 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
   return result;
 }
 
+std::vector<float> Simulation::evaluate_cell_rules(const CellRulePlan& plan) {
+  return backend_->evaluate_cell_rules(state_, signal_grid(), plan);
+}
+
 ContactGraph Simulation::find_cell_contacts(const ContactParameters& parameters) {
   return backend_->find_cell_contacts(state_, parameters);
 }
@@ -407,6 +429,18 @@ std::vector<float> Simulation::brinkman_drag(const SignalGridSpec& spec,
                                              const BiomassDeposit& deposit,
                                              const BiomassDragParameters& parameters) {
   return backend_->brinkman_drag(spec, deposit, parameters);
+}
+
+const WorldState& Simulation::world() const noexcept {
+  return state_;
+}
+
+const ConstraintSet& Simulation::constraints() const noexcept {
+  return constraints_;
+}
+
+const SignalGrid* Simulation::signal_grid() const noexcept {
+  return signal_grid_.has_value() ? &*signal_grid_ : nullptr;
 }
 
 CellSnapshot Simulation::cell(CellId id) const {

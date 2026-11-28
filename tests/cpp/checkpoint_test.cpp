@@ -136,7 +136,7 @@ void assert_invalid(Function&& function) {
 }  // namespace
 
 int main() {
-  microsimulator::Simulation original(microsimulator::BackendKind::cpu, 8, 2);
+  microsimulator::Simulation original({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 8, .species_count = 2});
   original.set_species_rate_plan(make_rate_plan());
 
   microsimulator::CellInit first;
@@ -181,16 +181,16 @@ int main() {
   assert(saved.constraints.next_id == 3);
   assert(saved.world.lineage.size() == 2);
 
-  microsimulator::Simulation restored(microsimulator::BackendKind::cpu, saved);
+  microsimulator::Simulation restored(saved, microsimulator::Backend::cpu());
   assert_checkpoints_equal(restored.checkpoint(), saved);
   assert(restored.lineage_parent(daughter_a) == first_id);
   assert(restored.lineage_parent(daughter_b) == first_id);
 
   microsimulator::test::for_each_backend_device(
       [&](microsimulator::BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation candidate(backend, saved, device_index);
+        microsimulator::Simulation candidate(saved, {.kind = backend, .device_index = device_index});
         assert_checkpoints_equal(candidate.checkpoint(), saved);
-        microsimulator::Simulation reference(microsimulator::BackendKind::cpu, saved);
+        microsimulator::Simulation reference(saved, microsimulator::Backend::cpu());
         candidate.step(0.02F);
         reference.step(0.02F);
         assert_resumed_step_close(candidate, reference);
@@ -207,22 +207,22 @@ int main() {
   auto invalid_version = saved;
   invalid_version.schema_version += 1;
   assert_invalid([&] {
-    microsimulator::Simulation rejected(microsimulator::BackendKind::cpu, invalid_version);
+    microsimulator::Simulation rejected(invalid_version, microsimulator::Backend::cpu());
   });
 
   auto invalid_slot = saved;
   invalid_slot.world.cells.front().slot = 1;
   assert_invalid(
-      [&] { microsimulator::Simulation rejected(microsimulator::BackendKind::cpu, invalid_slot); });
+      [&] { microsimulator::Simulation rejected(invalid_slot, microsimulator::Backend::cpu()); });
 
   auto invalid_next_id = saved;
   invalid_next_id.world.next_id = daughter_b;
   assert_invalid([&] {
-    microsimulator::Simulation rejected(microsimulator::BackendKind::cpu, invalid_next_id);
+    microsimulator::Simulation rejected(invalid_next_id, microsimulator::Backend::cpu());
   });
 
   auto invalid_plan = saved;
   invalid_plan.species_rate_plan = microsimulator::SpeciesRatePlan::zero(1);
   assert_invalid(
-      [&] { microsimulator::Simulation rejected(microsimulator::BackendKind::cpu, invalid_plan); });
+      [&] { microsimulator::Simulation rejected(invalid_plan, microsimulator::Backend::cpu()); });
 }

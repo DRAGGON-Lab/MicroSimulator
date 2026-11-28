@@ -83,6 +83,8 @@ void SpeciesRatePlan::validate() const {
         break;
       case RateOp::signal:
         throw std::invalid_argument("standalone species rate plans cannot sample signals");
+      case RateOp::property:
+        throw std::invalid_argument("species rate plans cannot read cell properties");
       case RateOp::position_x:
       case RateOp::position_y:
       case RateOp::position_z:

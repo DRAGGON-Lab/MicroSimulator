@@ -129,7 +129,7 @@ void test_conservation_and_truncation() {
   cells.positions[1] = {spec.origin.x - 10.0F, 0.0F, 0.0F};
   std::vector<bool> inside(cells.size(), true);
   inside[1] = false;
-  Simulation simulation(BackendKind::cpu);
+  Simulation simulation({.backend = microsimulator::Backend::cpu()});
   const auto deposit = simulation.deposit_biomass(spec, cells);
   require(deposit.density.size() == spec.site_count(), "density covers every site");
   require(deposit.channel_count == 2, "deposit keeps its channels");
@@ -148,7 +148,7 @@ void test_wall_separates_support() {
   cells.positions = {{-0.7F, 0.0F, 0.0F}};
   cells.lengths = {2.0F};
   cells.radii = {0.5F};
-  Simulation simulation(BackendKind::cpu);
+  Simulation simulation({.backend = microsimulator::Backend::cpu()});
   const auto deposit = simulation.deposit_biomass(spec, cells);
   for (std::uint32_t x = 10; x < spec.shape.x; ++x) {
     for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
@@ -167,7 +167,7 @@ void test_solid_support_is_rejected() {
   cells.positions = {{0.0F, 0.0F, 0.0F}};
   cells.lengths = {1.0F};
   cells.radii = {0.5F};
-  Simulation simulation(BackendKind::cpu);
+  Simulation simulation({.backend = microsimulator::Backend::cpu()});
   bool rejected = false;
   try {
     static_cast<void>(simulation.deposit_biomass(spec, cells));
@@ -181,7 +181,7 @@ void test_solid_support_is_rejected() {
 void test_closure_formula() {
   const auto spec = box(16, 16, 2);
   const auto cells = colony(spec, 120);
-  Simulation simulation(BackendKind::cpu);
+  Simulation simulation({.backend = microsimulator::Backend::cpu()});
   const auto deposit = simulation.deposit_biomass(spec, cells);
   const microsimulator::BiomassDragParameters parameters{.drag_coefficient = 2.0F,
                                                                   .max_volume_fraction = 0.5F};
@@ -238,7 +238,7 @@ Reference run(BackendKind backend, std::uint32_t device_index) {
       position.x = -3.0F;
     }
   }
-  Simulation simulation(backend, 0, 0, device_index);
+  Simulation simulation({.backend = {.kind = backend, .device_index = device_index}});
   Reference result;
   result.deposit = simulation.deposit_biomass(spec, cells);
   std::vector<float> base(spec.site_count());

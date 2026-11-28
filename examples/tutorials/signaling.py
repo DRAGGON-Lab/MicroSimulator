@@ -8,29 +8,16 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from microsimulator import (
-    CellInit,
-    CellUpdate,
-    ControllerStep,
-    CoupledRatePlan,
-    GridShape,
-    MechanicsConfig,
-    ModelContext,
-    NativeController,
-    PlaneConstraintInit,
-    RatePlanBuilder,
-    SignalGridSpec,
-    SignalIntegrationKind,
-    Simulation,
-    StepPlan,
-    UniformLengthDivision,
-    Vec3,
-)
-from microsimulator.checkpoint import CheckpointBundle, JSONValue
+import microsimulator as ms
+from microsimulator.checkpoint import JSONValue
 
-MODEL_ID = "tutorials.signaling"
-MODEL_VERSION = 1
 _SCENARIOS = frozenset({"single_gene", "communication", "mutualism"})
+# A cell exchanges a chemical with the lattice site it sits in. The amount
+# that crosses its membrane changes the cell's concentration as it would
+# change the concentration of one site, whose volume this is.
+SITE_VOLUME = 64.0
+SPACING = (4.0, 4.0, 4.0)
+DIFFUSION = 10.0
 
 
 def _scenario(parameters: Mapping[str, JSONValue]) -> str:
@@ -40,172 +27,128 @@ def _scenario(parameters: Mapping[str, JSONValue]) -> str:
     return value
 
 
-def _grid(scenario: str) -> SignalGridSpec:
-    shape = GridShape()
-    grid = SignalGridSpec()
-    if scenario == "mutualism":
-        shape.x, shape.y, shape.z = 80, 80, 8
-        grid.signal_count = 2
-        grid.origin = Vec3(-160.0, -160.0, -16.0)
-        grid.diffusion = [10.0, 10.0]
-        grid.advection = [Vec3(), Vec3()]
-    else:
-        shape.x, shape.y, shape.z = 64, 8, 12
-        grid.signal_count = 1
-        grid.origin = Vec3(-128.0, -14.0, -8.0)
-        grid.diffusion = [10.0]
-        grid.advection = [Vec3()]
-    grid.shape = shape
-    grid.spacing = Vec3(4.0, 4.0, 4.0)
-    grid.integration = SignalIntegrationKind.CRANK_NICOLSON
-    grid.solver.absolute_tolerance = 1.0e-12
-    return grid
+def _strain(name: str, division: tuple[float, float]) -> ms.Strain:
+    return ms.Strain(name).with_radius(0.5).divides_at(ms.uniform(*division), ms.Jitter.XY)
 
 
-def _rate_plan(scenario: str) -> CoupledRatePlan:
-    rates = RatePlanBuilder()
-    voxel_volume = 64.0
-    area = rates.cell_surface_area()
-    if scenario == "single_gene":
-        intracellular = rates.species(0)
-        extracellular = rates.signal(0)
-        exchange_amount = 0.1 * (extracellular - intracellular) * area
-        return rates.coupled_plan(
-            1,
-            1,
-            (1.0 + exchange_amount / voxel_volume,),
-            (-exchange_amount,),
-        )
-    if scenario == "communication":
-        x0 = rates.species(0)
-        extracellular = rates.signal(0)
-        exchange_amount = 0.1 * (extracellular - x0) * area
-        exchange_concentration = exchange_amount / voxel_volume
-        type_zero = rates.equal(rates.cell_type(), 0)
-        x0_squared = x0 * x0
-        return rates.coupled_plan(
-            3,
-            1,
-            (
-                rates.select(type_zero, 1.0 + exchange_concentration, exchange_concentration),
-                rates.select(type_zero, 1.0, 0.0),
-                rates.select(type_zero, 0.0, x0_squared / (5.0e-5 + x0_squared)),
-            ),
-            (-exchange_amount,),
-        )
-
-    alpha_in = rates.species(0)
-    beta_in = rates.species(1)
-    alpha = rates.signal(0)
-    beta = rates.signal(1)
-    alpha_exchange = (alpha - alpha_in) * area
-    beta_exchange = (beta - beta_in) * area
-    type_zero = rates.equal(rates.cell_type(), 0)
-    return rates.coupled_plan(
-        2,
-        2,
-        (
-            rates.select(
-                type_zero,
-                1.0 + alpha_exchange / voxel_volume,
-                alpha_exchange / voxel_volume,
-            ),
-            rates.select(
-                type_zero,
-                beta_exchange / voxel_volume,
-                1.0 + beta_exchange / voxel_volume,
-            ),
-        ),
-        (-alpha_exchange, -beta_exchange),
-    )
+def _transport(environment: ms.Environment) -> ms.Environment:
+    solver = ms.SignalSolveParameters()
+    solver.absolute_tolerance = 1.0e-12
+    return environment.integrating(ms.SignalIntegrationKind.CRANK_NICOLSON).solving(solver)
 
 
-def _division(scenario: str) -> UniformLengthDivision:
-    return (
-        UniformLengthDivision(3.5, 4.0, jitter_z=False)
-        if scenario == "mutualism"
-        else UniformLengthDivision(2.5, 3.0, jitter_z=False)
-    )
+def _channel(lattice: ms.Lattice) -> ms.Chamber:
+    """Two walls along x, thirty-two apart, that keep a colony in a strip."""
 
-
-def _callbacks(scenario: str):
-    division = _division(scenario)
-
-    def regulate(step: ControllerStep) -> StepPlan:
-        updates: list[CellUpdate] = []
-        for cell in step.cells:
-            if scenario == "mutualism":
-                partner = cell.species[1] if cell.cell_type == 0 else cell.species[0]
-                growth_rate = 0.1 + 0.9 * partner / (0.1 + partner)
-            else:
-                growth_rate = 2.0
-            updates.append(CellUpdate(cell.id, growth_rate=growth_rate))
-        return StepPlan(updates=tuple(updates), divisions=division.requests(step))
-
-    return division, regulate
-
-
-def _add_channel(simulation: Simulation) -> None:
+    planes: list[ms.PlaneConstraintInit] = []
     for y, normal_y in ((-16.0, 1.0), (16.0, -1.0)):
-        plane = PlaneConstraintInit()
-        plane.point = Vec3(0.0, y, 0.0)
-        plane.inward_normal = Vec3(0.0, normal_y, 0.0)
+        plane = ms.PlaneConstraintInit()
+        plane.point = ms.Vec3(0.0, y, 0.0)
+        plane.inward_normal = ms.Vec3(0.0, normal_y, 0.0)
         plane.coefficient = 1.0
-        simulation.add_plane_constraint(plane)
+        planes.append(plane)
+    return ms.Chamber(planes=planes, lattice=lattice)
 
 
-def build(context: ModelContext) -> NativeController:
+def _strip(builder: ms.ModelBuilder, scenario: str) -> None:
+    """One signal that crosses the membrane of every cell in a walled strip."""
+
+    signal = ms.Signal("signal")
+    inside = ms.Species("signal inside")
+    # The amount entering a cell per unit time, across its whole surface. It
+    # is negative for a cell that holds more of the signal than the medium.
+    uptake = 0.1 * (signal - inside) * ms.cell.surface_area
+    # Site centers reach one site past each wall at y = -16 and y = 16, so
+    # that a cell pressed against a wall still lies between two rows of sites.
+    lattice = ms.Lattice(origin=(-128.0, -18.0, -8.0), shape=(64, 10, 12), spacing=SPACING)
+    builder.inside(_transport(_channel(lattice).carrying(signal, ms.Medium(diffusion=DIFFUSION))))
+
+    if scenario == "single_gene":
+        # Every cell makes the signal and loses it to the medium.
+        cell = (
+            _strain("cell", (2.5, 3.0))
+            .grows(2.0)
+            .expresses(inside, 1.0 + uptake / SITE_VOLUME)
+            .consumes(signal, uptake)
+        )
+        builder.inoculate(cell, [ms.Founder(length=3.5)])
+        return
+
+    # Senders make the signal; receivers take it up from the medium and answer
+    # it with a reporter, half on where the signal inside them is 0.007.
+    marker = ms.Species("sender marker")
+    reporter = ms.Species("reporter")
+    sender = (
+        _strain("sender", (2.5, 3.0))
+        .grows(2.0)
+        .expresses(inside, 1.0 + uptake / SITE_VOLUME)
+        .expresses(marker, 1.0)
+        .consumes(signal, uptake)
+    )
+    receiver = (
+        _strain("receiver", (2.5, 3.0))
+        .grows(2.0)
+        .expresses(inside, uptake / SITE_VOLUME)
+        .expresses(reporter, inside * inside / (5.0e-5 + inside * inside))
+        .consumes(signal, uptake)
+    )
+    builder.inoculate(sender, [ms.Founder(position=(-10.0, 0.0, 0.0), length=3.5)])
+    builder.inoculate(receiver, [ms.Founder(position=(10.0, 0.0, 0.0), length=3.5)])
+
+
+def _mutualism(builder: ms.ModelBuilder) -> None:
+    """Two strains, each of which grows on what the other makes."""
+
+    alpha = ms.Signal("alpha")
+    beta = ms.Signal("beta")
+    alpha_inside = ms.Species("alpha inside")
+    beta_inside = ms.Species("beta inside")
+    alpha_uptake = (alpha - alpha_inside) * ms.cell.surface_area
+    beta_uptake = (beta - beta_inside) * ms.cell.surface_area
+    lattice = ms.Lattice(origin=(-160.0, -160.0, -16.0), shape=(80, 80, 8), spacing=SPACING)
+    builder.inside(
+        _transport(
+            ms.Chamber(lattice=lattice)
+            .carrying(alpha, ms.Medium(diffusion=DIFFUSION))
+            .carrying(beta, ms.Medium(diffusion=DIFFUSION))
+        )
+    )
+
+    def growth(partner: ms.Species) -> ms.Expr:
+        # A tenth of the full rate without the partner's product, and half of
+        # the rest where its concentration in the cell is 0.1.
+        return 0.1 + 0.9 * partner / (0.1 + partner)
+
+    alpha_maker = (
+        _strain("alpha maker", (3.5, 4.0))
+        .grows(growth(beta_inside))
+        .expresses(alpha_inside, 1.0 + alpha_uptake / SITE_VOLUME)
+        .expresses(beta_inside, beta_uptake / SITE_VOLUME)
+        .consumes(alpha, alpha_uptake)
+        .consumes(beta, beta_uptake)
+    )
+    beta_maker = (
+        _strain("beta maker", (3.5, 4.0))
+        .grows(growth(alpha_inside))
+        .expresses(alpha_inside, alpha_uptake / SITE_VOLUME)
+        .expresses(beta_inside, 1.0 + beta_uptake / SITE_VOLUME)
+        .consumes(alpha, alpha_uptake)
+        .consumes(beta, beta_uptake)
+    )
+    builder.inoculate(alpha_maker, [ms.Founder(position=(-3.0, 0.0, 0.0), length=3.5)])
+    builder.inoculate(beta_maker, [ms.Founder(position=(3.0, 0.0, 0.0), length=3.5)])
+
+
+def build(context: ms.ModelContext) -> ms.Model:
     scenario = _scenario(context.parameters)
-    species_count = 3 if scenario == "communication" else 2 if scenario == "mutualism" else 1
-    simulation = context.simulation(reserved_capacity=10_000, species_count=species_count)
-    simulation.configure_signal_grid(_grid(scenario))
-    simulation.set_coupled_rate_plan(_rate_plan(scenario))
-    if scenario != "mutualism":
-        _add_channel(simulation)
-
-    founder_specs = (
-        ((0, -3.0), (1, 3.0))
-        if scenario == "mutualism"
-        else ((0, -10.0), (1, 10.0))
-        if scenario == "communication"
-        else ((0, 0.0),)
+    builder = (
+        ms.Model.builder(f"signaling {scenario}")
+        .on(context.on)
+        .seed(context.seed)
+        .reserving(10_000)
     )
-    founders: list[CellInit] = []
-    for cell_type, x in founder_specs:
-        founder = CellInit()
-        founder.position = Vec3(x, 0.0, 0.0)
-        founder.length = 3.5
-        founder.radius = 0.5
-        founder.growth_rate = 1.0 if scenario == "mutualism" else 2.0
-        founder.cell_type = cell_type
-        founder.species = [0.0] * species_count
-        founders.append(founder)
-
-    division, regulate = _callbacks(scenario)
-    state: dict[str, JSONValue] = {"scenario": scenario}
-    division.initialize_founders(simulation, state, context.rng, tuple(founders))
-    return NativeController(
-        simulation,
-        model_id=MODEL_ID,
-        model_version=MODEL_VERSION,
-        rng=context.rng,
-        regulate=regulate,
-        on_division=division.on_division,
-        mechanics=MechanicsConfig(),
-        state=state,
-    )
-
-
-def resume(context: ModelContext, checkpoint: CheckpointBundle) -> NativeController:
-    scenario = _scenario(context.parameters)
-    division, regulate = _callbacks(scenario)
-    controller = NativeController.from_checkpoint(
-        checkpoint,
-        model_id=MODEL_ID,
-        model_version=MODEL_VERSION,
-        regulate=regulate,
-        on_division=division.on_division,
-    )
-    if controller.state.get("scenario") != scenario:
-        raise ValueError("checkpoint scenario does not match model parameters")
-    return controller
+    if scenario == "mutualism":
+        _mutualism(builder)
+    else:
+        _strip(builder, scenario)
+    return builder.build()

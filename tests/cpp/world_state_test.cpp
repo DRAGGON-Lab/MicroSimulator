@@ -96,7 +96,7 @@ void test_division_reuses_slot_but_not_identity() {
 }
 
 void test_asymmetric_division_preserves_capsule_extent() {
-  microsimulator::Simulation simulation(microsimulator::BackendKind::cpu, 0, 2);
+  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .species_count = 2});
   microsimulator::CellInit initial;
   initial.position = {2.0F, 3.0F, 0.0F};
   initial.direction = {2.0F, 0.0F, 0.0F};
@@ -227,7 +227,7 @@ void test_fixed_state_is_mutable_persistent_and_inherited() {
   assert(simulation.cell(first).fixed);
   assert(simulation.cell(second).fixed);
   const auto checkpoint = simulation.checkpoint();
-  microsimulator::Simulation restored(microsimulator::BackendKind::cpu, checkpoint);
+  microsimulator::Simulation restored(checkpoint, microsimulator::Backend::cpu());
   assert(restored.cell(first).fixed);
   assert(restored.cell(second).fixed);
   restored.validate();
@@ -274,13 +274,65 @@ void test_removal_backfills_slots_and_keeps_lineage() {
   state.validate();
 }
 
+void test_properties_are_inherited_moved_and_restored() {
+  microsimulator::Simulation simulation(
+      {.backend = microsimulator::Backend::cpu(), .species_count = 1, .property_count = 2});
+  assert(simulation.property_count() == 2);
+  microsimulator::CellInit initial;
+  initial.length = 6.0F;
+  initial.species = {4.0F};
+  initial.properties = {3.5F, -1.0F};
+  const auto parent = simulation.add_cell(initial);
+  const auto unset = simulation.add_cell({.position = {0.0F, 5.0F, 0.0F}});
+  assert((simulation.cell(unset).properties == std::vector<float>{0.0F, 0.0F}));
+
+  // Growth dilutes species and leaves properties as they are.
+  simulation.step(0.1F);
+  assert(simulation.cell(parent).species[0] < 4.0F);
+  assert((simulation.cell(parent).properties == std::vector<float>{3.5F, -1.0F}));
+
+  const auto [first, second] = simulation.divide_equal(parent);
+  assert((simulation.cell(first).properties == std::vector<float>{3.5F, -1.0F}));
+  assert((simulation.cell(second).properties == std::vector<float>{3.5F, -1.0F}));
+  simulation.set_property(second, 0, 9.0F);
+  simulation.set_properties(unset, std::vector<float>{1.0F, 2.0F});
+  assert((simulation.cell(second).properties == std::vector<float>{9.0F, -1.0F}));
+  assert((simulation.cell(first).properties == std::vector<float>{3.5F, -1.0F}));
+
+  // Removal moves the last cell's row into the freed slot.
+  simulation.remove_cell(first);
+  assert((simulation.cell(second).properties == std::vector<float>{9.0F, -1.0F}));
+  assert((simulation.cell(unset).properties == std::vector<float>{1.0F, 2.0F}));
+
+  const microsimulator::Simulation restored(simulation.checkpoint(),
+                                            microsimulator::Backend::cpu());
+  assert(restored.property_count() == 2);
+  assert((restored.cell(second).properties == std::vector<float>{9.0F, -1.0F}));
+
+  bool rejected = false;
+  try {
+    simulation.set_property(second, 2, 0.0F);
+  } catch (const std::out_of_range&) {
+    rejected = true;
+  }
+  assert(rejected);
+  rejected = false;
+  try {
+    simulation.add_cell({.properties = {1.0F}});
+  } catch (const std::invalid_argument&) {
+    rejected = true;
+  }
+  assert(rejected);
+  simulation.validate();
+}
+
 void test_unavailable_backends_do_not_fall_back() {
   assert(microsimulator::backend_device_count(microsimulator::BackendKind::cpu) == 1);
   assert(microsimulator::backend_available(microsimulator::BackendKind::cpu, 0));
   assert(!microsimulator::backend_available(microsimulator::BackendKind::cpu, 1));
   bool invalid_cpu_device_rejected = false;
   try {
-    microsimulator::Simulation simulation(microsimulator::BackendKind::cpu, 0, 0, 1);
+    microsimulator::Simulation simulation({.backend = {.kind = microsimulator::BackendKind::cpu, .device_index = 1}});
   } catch (const std::out_of_range&) {
     invalid_cpu_device_rejected = true;
   }
@@ -289,7 +341,7 @@ void test_unavailable_backends_do_not_fall_back() {
   for (const auto backend :
        {microsimulator::BackendKind::metal, microsimulator::BackendKind::cuda}) {
     if (microsimulator::backend_available(backend)) {
-      microsimulator::Simulation simulation(backend);
+      microsimulator::Simulation simulation({.backend = {.kind = backend}});
       assert(simulation.backend_info().kind == backend);
       assert(simulation.backend_info().device_index == 0);
       assert(microsimulator::backend_device_count(backend) >= 1);
@@ -297,7 +349,7 @@ void test_unavailable_backends_do_not_fall_back() {
     }
     bool rejected = false;
     try {
-      microsimulator::Simulation simulation(backend);
+      microsimulator::Simulation simulation({.backend = {.kind = backend}});
     } catch (const std::runtime_error&) {
       rejected = true;
     }
@@ -318,6 +370,7 @@ int main() {
   test_geometry_can_be_updated_by_stable_id();
   test_fixed_state_is_mutable_persistent_and_inherited();
   test_removal_backfills_slots_and_keeps_lineage();
+  test_properties_are_inherited_moved_and_restored();
   test_unavailable_backends_do_not_fall_back();
   return 0;
 }

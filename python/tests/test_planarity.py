@@ -8,14 +8,7 @@ from itertools import pairwise
 from pathlib import Path
 
 import pytest
-from microsimulator import (
-    BackendKind,
-    ModelContext,
-    NativeController,
-    Simulation,
-    backend_available,
-    build_model,
-)
+from microsimulator import BackendKind, ModelContext, backend_available, build_model
 from microsimulator.scene import capture_scene, dumps_scene
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,17 +38,24 @@ def test_three_dimensional_diagnostic_fixtures(backend: BackendKind) -> None:
         negative, positive = sorted(cell["center"][2] for cell in result["final_geometry"])
         assert math.isclose(negative, -0.5, abs_tol=2e-3)
         assert math.isclose(positive, 0.5, abs_tol=2e-3)
+    for name in ("planar_division", "inherited_tilt"):
+        stages = results[name]["stages"]
+        assert [stage["stage"] for stage in stages] == ["initialization", "model_step"]
+        assert (stages[1]["divisions"], stages[1]["removals"], stages[1]["transitions"]) == (
+            1,
+            0,
+            0,
+        )
+        assert stages[1]["flow_resolved"] is False
+        assert stages[1]["cells"] == 2
     inherited = results["inherited_tilt"]
     assert inherited["first_out_of_plane"]["stage"] == "initialization"
-    assert any(
-        stage["max_center_displacement_from_plane"] > 0.2
-        for stage in inherited["stages"]
-        if stage["stage"] == "division"
-    )
-    jitter = [stage for stage in inherited["stages"] if stage["stage"] == "geometry_edit"]
-    assert len(jitter) == 2
-    assert all(stage["requested_direction_delta_z"] == 0 for stage in jitter)
-    assert any(stage["max_stage_direction_change_z"] > 1e-6 for stage in jitter)
+    division = inherited["stages"][1]
+    # Each daughter sits along the tilted axis of its parent, and the XY jitter
+    # turns that axis without lifting it further out of the plane.
+    assert division["max_center_displacement_from_plane"] > 0.2
+    assert division["max_stage_center_change_z"] > 0.2
+    assert 1e-6 < division["max_stage_direction_change_z"] < 1e-3
     confined = results["finite_height_constraints"]
     penetrations = confined["wall_penetration_by_step"]
     assert math.isclose(penetrations[0], 0.3, abs_tol=1e-6)
@@ -70,42 +70,27 @@ def test_three_dimensional_diagnostic_fixtures(backend: BackendKind) -> None:
     assert math.isclose(flow["final_geometry"][0]["center"][2], 1.004, abs_tol=1e-6)
 
 
-def test_diagnostics_preserve_rng_and_restore_native_methods_on_failure() -> None:
+def test_tracing_a_model_does_not_change_its_run() -> None:
     model_path = ROOT / "examples/tutorials/biophysics.py"
-    traced, _ = build_model(
-        model_path, ModelContext(BackendKind.CPU, 0, seed=17, parameters={"scenario": "two_types"})
-    )
-    normal, _ = build_model(
-        model_path, ModelContext(BackendKind.CPU, 0, seed=17, parameters={"scenario": "two_types"})
-    )
-    assert isinstance(traced, NativeController)
-    assert isinstance(normal, NativeController)
+    context = ModelContext(BackendKind.CPU, 0, seed=17, parameters={"scenario": "two_types"})
+    traced, _ = build_model(model_path, context)
+    normal, _ = build_model(model_path, context)
     trace = DIAGNOSTIC["Trace"](traced.simulation)
-    originals = {
-        name: getattr(Simulation, name)
-        for name in (
-            "divide",
-            "divide_equal",
-            "remove_cell",
-            "step",
-            "apply_flow_drift",
-            "set_cell_geometry",
-        )
-    }
-    with trace.instrument():
-        for _ in range(5):
-            traced.step(0.02)
-    for _ in range(5):
-        normal.step(0.02)
+    for _ in range(30):
+        trace.step_model(traced, 0.02)
+    normal.run(steps=30, dt=0.02)
     assert dumps_scene(capture_scene(traced.simulation)) == dumps_scene(
         capture_scene(normal.simulation)
     )
-    assert traced.controller_state() == normal.controller_state()
-    assert traced.simulation.cell_count > len(trace.initial["cells"])
-    assert any(stage["stage"] == "geometry_edit" for stage in trace.events)
-    assert all(getattr(Simulation, name) is method for name, method in originals.items())
-    with pytest.raises(RuntimeError, match="probe"), trace.instrument():
-        raise RuntimeError("probe")
-    assert all(getattr(Simulation, name) is method for name, method in originals.items())
-    assert trace.initial["cells"]
-    assert "constraints" in trace.report()
+    assert traced.cell_count > len(trace.initial["cells"])
+
+    steps = [stage for stage in trace.events if stage["stage"] == "model_step"]
+    assert len(steps) == 30
+    assert sum(stage["divisions"] for stage in steps) == traced.cell_count - len(
+        trace.initial["cells"]
+    )
+    assert steps[-1]["cells"] == traced.cell_count
+    report = trace.report()
+    assert report["first_out_of_plane"] is None
+    assert len(report["final_geometry"]) == traced.cell_count
+    assert "constraints" in report

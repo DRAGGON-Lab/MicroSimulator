@@ -7,11 +7,33 @@ import json
 import math
 import time
 from pathlib import Path
+from typing import Any
+
+import numpy as np
+from microsimulator import (
+    BackendKind,
+    DepthAveragedFlowParameters,
+    Model,
+    ModelContext,
+    SignalGridSpec,
+    build_model,
+)
 
 MARKS = {0, 1, 50, 100, 500, 1000}
 
 
-def snapshot(model: object, step: int) -> dict:
+def gap_mobility(spec: SignalGridSpec) -> list[float]:
+    """The relative shallow-flow mobility of each site: (column gap / tallest gap)^2 in fluid."""
+
+    dims = (spec.shape.x, spec.shape.y, spec.shape.z)
+    fluid = np.ones(dims)
+    if spec.obstacles:
+        fluid = (np.asarray(spec.obstacles, dtype=np.uint8).reshape(dims) == 0).astype(np.float64)
+    gaps = fluid.sum(axis=2, keepdims=True)
+    return (fluid * (gaps / gaps.max()) ** 2).ravel().tolist()
+
+
+def snapshot(model: Model, step: int) -> dict[str, Any]:
     simulation = model.simulation
     checkpoint = simulation._checkpoint()
     grid = checkpoint.signal_grid
@@ -46,10 +68,6 @@ def snapshot(model: object, step: int) -> dict:
 
 
 def run(backend: str, output: Path, steps: int) -> None:
-    from microsimulator import BackendKind, ModelContext
-    from microsimulator.flow import gap_mobility, solve_flow_field
-    from microsimulator.runner import build_model
-
     kind = BackendKind.CPU if backend == "cpu" else BackendKind.CUDA
     start = time.perf_counter()
     model, provenance = build_model(
@@ -63,12 +81,12 @@ def run(backend: str, output: Path, steps: int) -> None:
     grid = simulation._checkpoint().signal_grid
     if grid is None or grid.spec.velocity_field is None:
         raise RuntimeError("trap construction did not configure a velocity field")
-    _, flow_report = solve_flow_field(
-        grid.spec,
-        mean_inlet_speed=20.0,
-        mobility=gap_mobility(grid.spec),
-        simulation=simulation,
-    )
+    # The device flow the model starts from, solved again for its report.
+    parameters = DepthAveragedFlowParameters()
+    parameters.mean_inlet_speed = model.definition["environment"]["flow_speed"]
+    flow_report = simulation.solve_depth_averaged_flow(
+        grid.spec, gap_mobility(grid.spec), parameters
+    ).report
     snapshots = {"0": snapshot(model, 0)}
     for step in range(1, steps + 1):
         model.step(0.001)

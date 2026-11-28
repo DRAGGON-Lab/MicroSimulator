@@ -12,16 +12,16 @@ MicroSimulator needs reproducible restart files that can cross CPU, Metal, and C
 
 ## Decision
 
-The public checkpoint is UTF-8 JSON with the format identifier `microsimulator-checkpoint` and format version 11. It records:
+The public checkpoint is UTF-8 JSON with the format identifier `microsimulator-checkpoint` and format version 12. It records:
 
 - simulation time;
-- every active cell in compact slot order, including its stable identifier, geometry, attributes, whether it is fixed in mechanics, and fixed-schema species levels;
+- every active cell in compact slot order, including its stable identifier, geometry, attributes, whether it is fixed in mechanics, fixed-schema species levels, and fixed-schema cell properties, which daughters inherit and neither growth nor a rate plan changes;
 - the exact next cell identifier and complete parent map, including inactive ancestors;
 - typed plane, sphere, box, and cylinder constraints and the exact next constraint identifier;
 - the complete typed species-rate instruction plan and outputs;
 - an optional signal grid: its specification, integration kind and iterative-solver parameters, optional spatial affine source/loss field, obstacle mask, optional face velocity field, and complete signal-major concentration field;
 - an optional typed coupled cell/grid rate plan;
-- an optional data-only controller payload, JSON `null` for a bare native simulation;
+- an optional data-only controller payload: for a model, the record `{"kind": "microsimulator-model", "version": 1, "completed_steps": N, "definition": {...}}`, which holds the model's whole definition ([ADR 0032](0032-native-model.md)); JSON `null` for a bare native simulation;
 - `channel_metadata` with ordered `species` and `signals` arrays whose entries are strings or null and whose lengths match the native channel counts; and
 - producer, source-backend, and caller-supplied provenance.
 
@@ -31,7 +31,7 @@ The C++ core implements the format in `microsimulator/checkpoint_file.hpp`: enco
 
 Native channel counts are not capped by the scene format's 4096-channel presentation budget; checkpoint metadata always holds explicit count-matched arrays.
 
-Files are written to a temporary sibling, flushed, and atomically replaced. Loading rejects text that is not strict JSON, duplicate keys, non-finite numbers, unknown or missing fields, any format version other than 11, files over 1 GiB, digest mismatches, and any state that fails native domain validation. No module is imported and no source text, callback, pickle opcode, or other executable representation is accepted.
+Files are written to a temporary sibling, flushed, and atomically replaced. Loading rejects text that is not strict JSON, duplicate keys, non-finite numbers, unknown or missing fields, any format version other than 12, files over 1 GiB, digest mismatches, and any state that fails native domain validation. No module is imported and no source text, callback, pickle opcode, or other executable representation is accepted.
 
 Device buffers, command queues, streams, compiled pipelines, contact graphs, and mechanics workspaces are deliberately excluded. They are derived caches and are reconstructed lazily by the selected backend. A checkpoint written by one backend may therefore be restored on another backend and device. The source backend name and device index remain provenance rather than restore instructions; callers choose the target explicitly.
 
@@ -45,6 +45,6 @@ The digest detects accidental corruption but is not an authenticity signature. U
 
 - Checkpoints are portable, inspectable, and safe to parse as data.
 - Allocation counters are first-class state rather than inferred metadata.
-- Exact restart includes lineage, model equations, and authenticated controller data, not only visible cells.
+- Exact restart includes lineage, model equations, and the authenticated model definition, not only visible cells.
 - A schema change requires a new format version, and files of any other version are rejected.
 - C++ programs save and restore checkpoints without Python.

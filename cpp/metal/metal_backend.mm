@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "core/boundary_values.hpp"
+#include "core/cell_rule_launch.hpp"
 #include "core/contact_response.hpp"
 #include "core/contact_solve_plan.hpp"
 #include "core/contact_solver.hpp"
@@ -216,6 +217,8 @@ class MetalBackend final : public ComputeBackend {
       coupled_scatter_sort_pipeline_ =
           compile_pipeline(device_, coupled_library, @"coupled_scatter_sort",
                            "failed to create the Metal coupled scatter-sort pipeline");
+      cell_rules_pipeline_ = compile_pipeline(device_, coupled_library, @"evaluate_cell_rules",
+                                              "failed to create the Metal cell-rule pipeline");
       inclusive_scan_pipeline_ =
           compile_pipeline(device_, coupled_library, @"inclusive_scan_step",
                            "failed to create the Metal inclusive-scan pipeline");
@@ -406,6 +409,63 @@ class MetalBackend final : public ComputeBackend {
     }
     std::memcpy(species_state.levels.data(), species_levels_.contents,
                 species_state.levels.size_bytes());
+  }
+
+  [[nodiscard]] std::vector<float> evaluate_cell_rules(const WorldState& state,
+                                                       const SignalGrid* grid,
+                                                       const CellRulePlan& plan) override {
+    const auto launch = detail::plan_cell_rules(state, grid, plan);
+    std::vector<float> results(launch.result_count());
+    if (results.empty()) {
+      return results;
+    }
+    // Writes `bytes` of `values` to the buffer in a slot, which grows to hold
+    // them. An empty input still binds a buffer the kernel never reads.
+    const auto hold = [this](std::size_t slot, std::size_t bytes, const void* values) {
+      auto& buffer = cell_rule_buffers_[slot];
+      const auto capacity = std::bit_ceil(std::max<std::size_t>(bytes, sizeof(float)));
+      if (buffer == nil || buffer.length < capacity) {
+        buffer = allocate_shared_buffer(device_, capacity, "cell rule storage");
+      }
+      if (values != nullptr && bytes != 0) {
+        std::memcpy(buffer.contents, values, bytes);
+      }
+    };
+    hold(0, launch.centers.size() * sizeof(MetalFloat4), launch.centers.data());
+    hold(1, launch.geometry.size() * sizeof(MetalFloat4), launch.geometry.data());
+    hold(2, launch.growth_rates.size_bytes(), launch.growth_rates.data());
+    hold(3, launch.cell_types.size_bytes(), launch.cell_types.data());
+    hold(4, launch.species.size_bytes(), launch.species.data());
+    hold(5, launch.properties.size_bytes(), launch.properties.data());
+    hold(6, launch.levels.size_bytes(), launch.levels.data());
+    hold(7, launch.solid.size(), launch.solid.data());
+    hold(8, launch.instructions.size() * sizeof(MetalRateInstruction), launch.instructions.data());
+    hold(9, launch.outputs.size_bytes(), launch.outputs.data());
+    hold(10, launch.sample_count() * sizeof(float), nullptr);
+    hold(11, launch.workspace_count() * sizeof(float), nullptr);
+    hold(12, results.size() * sizeof(float), nullptr);
+    const std::uint32_t clear = 0;
+    hold(13, sizeof(clear), &clear);
+
+    @autoreleasepool {
+      id<MTLCommandBuffer> command_buffer = [queue_ commandBuffer];
+      id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+      if (command_buffer == nil || encoder == nil) {
+        throw std::runtime_error("failed to create a Metal cell-rule command");
+      }
+      [encoder setComputePipelineState:cell_rules_pipeline_];
+      for (std::size_t slot = 0; slot < cell_rule_buffers_.size(); ++slot) {
+        [encoder setBuffer:cell_rule_buffers_[slot] offset:0 atIndex:slot];
+      }
+      [encoder setBytes:&launch.data length:sizeof(launch.data) atIndex:cell_rule_buffers_.size()];
+      dispatch_1d(encoder, cell_rules_pipeline_, launch.data.cell_count);
+      [encoder endEncoding];
+      wait_for_command(command_buffer, "Metal cell-rule command failed");
+    }
+    detail::check_cell_rule_status(
+        *static_cast<const std::uint32_t*>(cell_rule_buffers_[13].contents));
+    std::memcpy(results.data(), cell_rule_buffers_[12].contents, results.size() * sizeof(float));
+    return results;
   }
 
   SignalSolveReport advance_signal_grid(SignalGrid& grid, float dt) override {
@@ -1671,6 +1731,9 @@ class MetalBackend final : public ComputeBackend {
   id<MTLComputePipelineState> coupled_scatter_fill_pipeline_{nil};
   id<MTLComputePipelineState> coupled_scatter_sort_pipeline_{nil};
   id<MTLComputePipelineState> inclusive_scan_pipeline_{nil};
+  id<MTLComputePipelineState> cell_rules_pipeline_{nil};
+  // The buffers of a cell rule evaluation, in the order its kernel binds them.
+  std::array<id<MTLBuffer>, 14> cell_rule_buffers_{};
   id<MTLComputePipelineState> contact_respond_pipeline_{nil};
   id<MTLComputePipelineState> contact_step_tree_pipeline_{nil};
   id<MTLComputePipelineState> contact_tree_pipeline_{nil};

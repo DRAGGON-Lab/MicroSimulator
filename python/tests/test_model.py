@@ -1,0 +1,253 @@
+"""The model API as Python sees it: the bindings add names, not behaviour."""
+
+from __future__ import annotations
+
+import math
+import threading
+from pathlib import Path
+from typing import cast
+
+import microsimulator as ms
+import numpy as np
+import pytest
+
+
+def _trap(seed: int = 42) -> ms.Model:
+    nutrient = ms.Signal("nutrient")
+    ecoli = (
+        ms.Strain("E. coli")
+        .grows(ms.monod(nutrient, rate=1.0, half=5.0))
+        .consumes(nutrient, ms.growth_yield(0.5))
+        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+    )
+    chip = (
+        ms.TrapChannel(trap=(40, 20, 1.5), channel_width=20)
+        .flowing(20.0)
+        .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, initial=10))
+        .washing_out_beyond(50.0)
+    )
+    return (
+        ms.Model.builder("trap")
+        .seed(seed)
+        .inside(chip)
+        .inoculate(ecoli, [ms.Founder(position=(35, 0, 0), length=3.5)])
+        .mechanics(ms.Mechanics(flow_drift=True, load=ms.linear_load(200.0)))
+        .resolving_flow_every(
+            5, ms.FlowFeedback(drag=2.0, max_volume_fraction=0.5, moving_biomass=True)
+        )
+        .build()
+    )
+
+
+def test_expressions_compose_and_print() -> None:
+    nutrient = ms.Signal("nutrient")
+    gfp = ms.Species("gfp")
+    target = ms.Property("target")
+
+    assert repr(nutrient / (5 + nutrient)) == "(nutrient / (5 + nutrient))"
+    assert repr(2 * gfp - 1) == "((2 * gfp) - 1)"
+    assert repr(ms.cell.length > target) == "(cell.length > target)"
+    assert repr(ms.max(nutrient, 0.0) ** 3) == "pow(max(nutrient, 0), 3)"
+    assert repr(-gfp) == "-gfp"
+    assert repr(ms.select(gfp > 1, ms.exp(gfp), ms.log(gfp))) == (
+        "select((gfp > 1), exp(gfp), log(gfp))"
+    )
+    assert repr(ms.monod(nutrient, rate=2.0, half=5.0)) == (
+        "((2 * max(nutrient, 0)) / (5 + max(nutrient, 0)))"
+    )
+
+    combined = (gfp > 1) & (ms.cell.y < 2) | ~(target == 0)
+    assert ms.Expr.from_json(combined.to_json()).to_json() == combined.to_json()
+    with pytest.raises(TypeError, match="no truth value"):
+        bool(gfp > 1)
+    with pytest.raises(ms.ModelError):
+        ms.Expr(float("inf"))
+
+
+def test_trap_runs_and_exposes_its_state_as_arrays(tmp_path: Path) -> None:
+    model = _trap()
+    assert model.name == "trap"
+    assert model.strain_names == ["E. coli"]
+    assert model.signal_names == ["nutrient"]
+    assert model.property_names == ["division length"]
+    assert model.backend.kind == ms.BackendKind.CPU
+
+    output = tmp_path / "trap.json"
+    report = model.run(steps=150, dt=0.02, output=output, checkpoint_every=50)
+    assert report.completed_steps == 150
+    assert report.stop_reason == ms.StopReason.STEP_LIMIT
+    assert report.cell_count == model.cell_count > 1
+    assert [path.name for path in report.periodic_checkpoints] == [
+        "trap.step-00000050.json",
+        "trap.step-00000100.json",
+        "trap.step-00000150.json",
+    ]
+    assert model.completed_steps == 150
+    assert math.isclose(model.time, 3.0, abs_tol=1e-4)
+    assert model.last_step.contacts is not None
+
+    count = model.cell_count
+    assert model.ids().dtype == np.uint64 and model.ids().shape == (count,)
+    assert model.positions().shape == (count, 3)
+    assert model.directions().shape == (count, 3)
+    assert model.lengths().shape == model.radii().shape == (count,)
+    assert np.all(model.directions()[:, 2] == 0.0)
+    assert np.all((model.growth_rates() > 0.0) & (model.growth_rates() < 1.0))
+    assert np.all(model.strains() == 0)
+    targets = model.levels(ms.Property("division length"))
+    assert np.all((targets >= 3.2) & (targets <= 3.8))
+    field = model.field(ms.Signal("nutrient"))
+    assert field.ndim == 3 and field.min() < 10.0
+    assert model.count(ms.Strain("E. coli")) == count
+    with pytest.raises(ms.ModelError, match="no species 'absent'"):
+        model.levels(ms.Species("absent"))
+
+    # An array is a copy: the model does not change under it.
+    lengths = model.lengths()
+    model.step(0.02)
+    assert not np.array_equal(lengths[: model.cell_count], model.lengths()[: lengths.size])
+
+    resumed = ms.Model.load(output)
+    assert resumed.completed_steps == 150
+    assert resumed.definition == _trap().definition
+    resumed.step(0.02)
+    assert np.array_equal(resumed.positions(), model.positions())
+    with pytest.raises(RuntimeError, match="output already exists"):
+        model.run(steps=1, dt=0.02, output=output)
+
+
+def test_the_same_seed_repeats_and_another_differs() -> None:
+    first, second, other = _trap(1), _trap(1), _trap(2)
+    for model in (first, second, other):
+        model.run(steps=80, dt=0.02)
+    assert np.array_equal(first.positions(), second.positions())
+    assert not np.array_equal(
+        first.levels(ms.Property("division length")), other.levels(ms.Property("division length"))
+    )
+
+
+def test_strains_species_and_devices_take_keywords() -> None:
+    ahl = ms.Signal("AHL")
+    luxi = ms.Species("LuxI")
+    copies = ms.Property("copies")
+    donor = ms.Strain("donor").grows(1.0).divides_after_adding(ms.normal(1.9, 0.45).at_least(0.1))
+    cell = (
+        ms.Strain("cell")
+        .with_radius(0.4)
+        .grows(0.5)
+        .expresses(luxi, 2.0 - luxi)
+        .secretes(ahl, luxi * ms.cell.volume)
+        .degrades(ahl, 0.5 * luxi)
+        .divides_when(ms.cell.length > 3.0)
+        .inheriting([luxi], ms.noisy(0.9, 1.1))
+        .partitioning([copies])
+        .starting_with(luxi, 1.0)
+        .starting_with(copies, 4.0)
+        .becomes(donor, ms.on_contact_with([donor], 0.5))
+        .dies_when(ms.cell.x > 1.0e3)
+    )
+    bath = ms.Chamber(
+        lattice=ms.Lattice(origin=(-8, -8, -2), shape=(9, 9, 3), spacing=(2, 2, 2))
+    ).carrying(ahl, ms.Medium(diffusion=1.0, inlet=ms.pulse(0.0, 1.0, 0.5, 1.0)))
+    model = (
+        ms.Model.builder("keywords")
+        .inside(bath)
+        .inoculate(cell, [ms.Founder(position=(0, 0, 0), length=2.0, species={luxi: 3.0})])
+        .inoculate(donor)
+        .without_mechanics()
+        .refreshing_degradation_every(2)
+        .reserving(64)
+        .build()
+    )
+    assert model.species_names == ["LuxI"]
+    assert model.levels(luxi).tolist() == [3.0]
+    assert model.levels(copies).tolist() == [4.0]
+    assert model.radii().tolist() == [float(np.float32(0.4))]
+    model.run(steps=40, dt=0.02)
+    assert model.field(ahl).sum() > 0.0
+    strains = cast(list[dict[str, dict[str, object]]], model.definition["strains"])
+    assert [strain["rules"]["name"] for strain in strains] == ["cell", "donor"]
+
+
+def test_a_step_reports_its_divisions_and_removals_together() -> None:
+    def colony(dies_when: ms.Expr) -> ms.Model:
+        cell = ms.Strain("cell").divides_when(ms.cell.length >= 3.0).dies_when(dies_when)
+        founders = [ms.Founder(length=3.5), ms.Founder(position=(0, 9, 0), length=1.0)]
+        return ms.Model.builder("step").inoculate(cell, founders).build()
+
+    # One cell divides while another is removed, and neither disturbs the other.
+    model = colony(ms.cell.y > 5.0)
+    model.step(0.0)
+    assert (model.last_step.divisions, model.last_step.removals) == (1, 1)
+    assert model.ids().tolist() == [3, 4]
+    assert model.lengths().tolist() == [1.25, 1.25]
+    assert [model.simulation.lineage_parent(cell) for cell in (3, 4)] == [1, 1]
+    assert model.completed_steps == 1 and model.time == 0.0
+
+    # A cell that would both divide and die only dies.
+    model = colony(ms.cell.length >= 3.0)
+    model.step(0.0)
+    assert (model.last_step.divisions, model.last_step.removals) == (0, 1)
+    assert model.ids().tolist() == [2]
+
+
+def test_division_lengths_are_drawn_within_their_bounds() -> None:
+    target = ms.Property("division length")
+    founders = [ms.Founder(position=(4.0 * index, 0, 0), length=1.9) for index in range(200)]
+
+    def targets(strain: ms.Strain) -> np.ndarray[tuple[int], np.dtype[np.float32]]:
+        model = ms.Model.builder("draws").seed(3).inoculate(strain, founders).build()
+        assert np.all(model.lengths() <= model.levels(target))
+        return model.levels(target)
+
+    # A cell that divides after adding a length keeps the bound on what it adds.
+    added = targets(
+        ms.Strain("adder").divides_after_adding(ms.normal(0.2, 0.45).at_least(0.1).at_most(0.9))
+    ) - np.float32(1.9)
+    assert math.isclose(float(added.min()), 0.1, rel_tol=1e-5)
+    assert math.isclose(float(added.max()), 0.9, rel_tol=1e-5)
+    assert np.unique(added).size > 50
+
+    # A founder longer than the length drawn for it starts at that length.
+    sized = ms.Model.builder("sized").inoculate(
+        ms.Strain("sizer").divides_at(ms.uniform(1.0, 1.5)), founders
+    )
+    model = sized.build()
+    assert np.array_equal(model.lengths(), model.levels(target))
+    assert float(model.lengths().min()) >= 1.0 and float(model.lengths().max()) <= 1.5
+    model.step(0.0)
+    assert model.last_step.divisions == 0
+
+
+def test_errors_name_what_the_model_file_wrote() -> None:
+    nutrient = ms.Signal("nutrient")
+    with pytest.raises(ms.ModelError, match=r"strain 'E\. coli' grows: it reads signal 'nutrient'"):
+        ms.Model.builder("broken").inoculate(ms.Strain("E. coli").grows(ms.monod(nutrient))).build()
+    with pytest.raises(ms.ModelError, match="upper bound"):
+        ms.uniform(2.0, 1.0)
+    with pytest.raises(ms.ModelError, match="needs a name"):
+        ms.Strain("")
+
+
+def test_a_running_model_refuses_other_threads() -> None:
+    model = _trap()
+    model.run(steps=250, dt=0.02)
+    errors: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            model.run(steps=40, dt=0.02)
+        except BaseException as error:
+            errors.append(error)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    refused = False
+    while worker.is_alive():
+        try:
+            _ = model.cell_count
+        except RuntimeError as error:
+            refused = refused or "in use by another thread" in str(error)
+    worker.join()
+    assert not errors
+    assert refused

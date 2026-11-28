@@ -8,12 +8,15 @@ from typing import Any, cast
 import pytest
 import rfc8785
 from microsimulator import (
+    BackendKind,
     CellInit,
     ChannelMetadata,
     GridShape,
+    ModelContext,
     SignalGridSpec,
     Simulation,
     Vec3,
+    build_model,
     load_scene,
     save_checkpoint,
 )
@@ -193,3 +196,23 @@ def test_export_bounds_and_parent_io_failures_are_actionable(
     monkeypatch.setattr(replay, "MAX_CHECKPOINT_BYTES", 10)
     with pytest.raises(ReplayExportError, match=r"frame 0.*checkpoint exceeds"):
         export_replay(paths, tmp_path / "input-limit")
+
+
+def test_a_model_run_exports_the_events_its_checkpoints_record(tmp_path: Path) -> None:
+    example = Path(__file__).resolve().parents[2] / "examples" / "replay_demo.py"
+    model, provenance = build_model(example, ModelContext(BackendKind.CPU, 0, seed=0))
+    report = model.run(
+        steps=5, dt=0.2, output=tmp_path / "run.json", checkpoint_every=1, provenance=provenance
+    )
+    summary = export_replay(report.periodic_checkpoints, tmp_path / "bundle")
+    assert summary.frame_count == 5
+    manifest = json.loads((summary.output / "manifest.json").read_text())
+    frames = [
+        load_scene(summary.output / entry["file"]) for entry in manifest["recording"]["frames"]
+    ]
+    # The cell grows, divides on the second step, and loses a daughter on the third.
+    assert [[cell.id for cell in frame.cells] for frame in frames] == [[1], [2, 3], [3], [3], [3]]
+    assert frames[1].cells[0].parent_id == 1
+    assert frames[4].cells[0].length > frames[2].cells[0].length
+    assert all(frame.channel_metadata.species == ("Reporter",) for frame in frames)
+    assert [frame.time for frame in frames] == sorted(frame.time for frame in frames)

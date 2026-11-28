@@ -22,9 +22,8 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from microsimulator import GridBoundaryKind, GridShape, SignalGridSpec, Vec3
 from numpy.typing import NDArray
-
-from ._core import GridBoundaryKind, GridShape, SignalGridSpec, Vec3
 
 _Profile = NDArray[np.float64]
 
@@ -32,9 +31,7 @@ SQUARE_DUCT_PEAK_TO_MEAN = 2.0962
 """Peak-to-mean axial velocity of fully developed flow in a square duct."""
 
 
-def duct_grid(
-    nx: int, ny: int, nz: int, spacing: tuple[float, float, float]
-) -> SignalGridSpec:
+def duct_grid(nx: int, ny: int, nz: int, spacing: tuple[float, float, float]) -> SignalGridSpec:
     """A duct grid flowing along y between fixed inlet and outlet boundaries."""
 
     shape = GridShape()

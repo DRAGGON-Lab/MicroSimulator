@@ -9,22 +9,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from microsimulator import (
-    CellInit,
-    CellUpdate,
-    ControllerStep,
-    MechanicsConfig,
-    ModelContext,
-    NativeController,
-    RatePlanBuilder,
-    SpeciesRatePlan,
-    StepPlan,
-    UniformLengthDivision,
-)
-from microsimulator.checkpoint import CheckpointBundle, JSONValue
+import microsimulator as ms
+from microsimulator.checkpoint import JSONValue
 
-MODEL_ID = "tutorials.gene-expression"
-MODEL_VERSION = 1
 _SCENARIOS = frozenset(
     {"constitutive", "unit_rate_constitutive", "dilution", "derepression", "oscillator"}
 )
@@ -37,107 +24,59 @@ def _scenario(parameters: Mapping[str, JSONValue]) -> str:
     return value
 
 
-def _division(scenario: str) -> UniformLengthDivision:
-    if scenario in {"constitutive", "oscillator"}:
-        return UniformLengthDivision(3.0, 3.5, jitter_z=False)
-    return UniformLengthDivision(2.5, 3.0, jitter_z=False)
-
-
 def _growth_rate(scenario: str) -> float:
     return 0.6 if scenario == "oscillator" else 1.0 if scenario == "constitutive" else 2.0
 
 
-def _initial_species(scenario: str) -> list[float]:
-    if scenario == "dilution":
-        return [10.0]
-    if scenario == "derepression":
-        return [10.0, 0.0]
-    if scenario == "oscillator":
-        return [0.0, 0.0]
-    return [0.0]
+def _division(scenario: str) -> ms.Distribution:
+    if scenario in {"constitutive", "oscillator"}:
+        return ms.uniform(3.0, 3.5)
+    return ms.uniform(2.5, 3.0)
 
 
-def _rate_plan(scenario: str) -> SpeciesRatePlan:
-    rates = RatePlanBuilder()
+def _circuit(strain: ms.Strain, scenario: str) -> ms.Strain:
+    """Adds the scenario's species to a strain. Growth dilutes each of them."""
+
     if scenario == "constitutive":
-        return rates.species_plan(1, (rates.constant(2.0),))
+        return strain.expresses(ms.Species("protein"), 2.0)
     if scenario == "unit_rate_constitutive":
-        return rates.species_plan(1, (rates.constant(1.0),))
+        return strain.expresses(ms.Species("protein"), 1.0)
     if scenario == "dilution":
-        return rates.species_plan(1, (rates.constant(0.0),))
+        # Nothing makes the protein, so growth alone thins what the founder holds.
+        return strain.starting_with(ms.Species("protein"), 10.0)
     if scenario == "derepression":
-        x0 = rates.species(0)
-        return rates.species_plan(
-            2,
-            (rates.constant(0.0), 4.0 / (4.0 + x0 * x0)),
+        # The repressor is not made either, and the reporter switches on as
+        # growth dilutes it away.
+        repressor = ms.Species("repressor")
+        reporter = ms.Species("reporter")
+        return strain.starting_with(repressor, 10.0).expresses(
+            reporter, 4.0 / (4.0 + repressor * repressor)
         )
 
-    activator = rates.species(0)
-    inhibitor = rates.species(1)
+    activator = ms.Species("activator")
+    inhibitor = ms.Species("inhibitor")
     activator_squared = activator * activator
     activator_rate = (
-        2.0 * (1.0 + activator_squared)
-        / (1.0 + activator_squared + inhibitor * inhibitor)
+        2.0 * (1.0 + activator_squared) / (1.0 + activator_squared + inhibitor * inhibitor)
         - activator
     )
     inhibitor_rate = 2.0 * (1.0 + activator_squared) / (1.0 + activator_squared) - inhibitor
-    return rates.species_plan(2, (activator_rate, inhibitor_rate))
+    return strain.expresses(activator, activator_rate).expresses(inhibitor, inhibitor_rate)
 
 
-def _callbacks(scenario: str):
-    division = _division(scenario)
-
-    def regulate(step: ControllerStep) -> StepPlan:
-        return StepPlan(
-            updates=tuple(
-                CellUpdate(cell.id, growth_rate=_growth_rate(scenario)) for cell in step.cells
-            ),
-            divisions=division.requests(step),
-        )
-
-    return division, regulate
-
-
-def build(context: ModelContext) -> NativeController:
+def build(context: ms.ModelContext) -> ms.Model:
     scenario = _scenario(context.parameters)
-    initial_species = _initial_species(scenario)
-    simulation = context.simulation(
-        reserved_capacity=100_000,
-        species_count=len(initial_species),
+    strain = (
+        ms.Strain("cell")
+        .with_radius(0.5)
+        .grows(_growth_rate(scenario))
+        .divides_at(_division(scenario), ms.Jitter.XY)
     )
-    simulation.set_species_rate_plan(_rate_plan(scenario))
-
-    founder = CellInit()
-    founder.length = 3.5
-    founder.radius = 0.5
-    founder.growth_rate = _growth_rate(scenario)
-    founder.species = initial_species
-
-    division, regulate = _callbacks(scenario)
-    state: dict[str, JSONValue] = {"scenario": scenario}
-    division.initialize_founders(simulation, state, context.rng, (founder,))
-    return NativeController(
-        simulation,
-        model_id=MODEL_ID,
-        model_version=MODEL_VERSION,
-        rng=context.rng,
-        regulate=regulate,
-        on_division=division.on_division,
-        mechanics=MechanicsConfig(),
-        state=state,
+    return (
+        ms.Model.builder(f"gene expression {scenario}")
+        .on(context.on)
+        .seed(context.seed)
+        .inoculate(_circuit(strain, scenario), [ms.Founder(length=3.5)])
+        .reserving(100_000)
+        .build()
     )
-
-
-def resume(context: ModelContext, checkpoint: CheckpointBundle) -> NativeController:
-    scenario = _scenario(context.parameters)
-    division, regulate = _callbacks(scenario)
-    controller = NativeController.from_checkpoint(
-        checkpoint,
-        model_id=MODEL_ID,
-        model_version=MODEL_VERSION,
-        regulate=regulate,
-        on_division=division.on_division,
-    )
-    if controller.state.get("scenario") != scenario:
-        raise ValueError("checkpoint scenario does not match model parameters")
-    return controller

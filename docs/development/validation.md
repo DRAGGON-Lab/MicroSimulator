@@ -49,7 +49,7 @@ Together, these gates cover:
 - cell contacts, plane, sphere, box, and cylinder constraints, full-capsule finite-obstacle contact, fixed cells, and contact dynamics;
 - species, signal transport, Forward Euler, Crank-Nicolson, backward Euler, and coupled rates;
 - depth-averaged Hele-Shaw/Darcy flow and resolved MAC Stokes-Brinkman flow;
-- checkpoint round trips, exact controller resume, and deterministic runtime random state;
+- checkpoint round trips, exact model resume from a checkpoint alone, and random draws that repeat from the model's seed;
 - batch execution, stopping rules, output collision handling, and run manifests;
 - scene capture, live-viewer reset and checkpoint behavior, and protocol validation;
 - Parquet/Zarr analysis export, native contact derivation, and verified Polars recipes.
@@ -70,7 +70,7 @@ The compile check mounts the source read-only in an ephemeral CUDA 12.8.1 develo
 
 The native conformance runner requires an NVIDIA GPU. `cuda_runtime_gate` prevents a CUDA-enabled build from succeeding through CPU-only execution, and the runner records the GPU inventory, compute capability, driver, toolkit, clean-build logs, JUnit output, result, and checksums.
 
-The application runner builds the Python extension with CUDA enabled, requires a runtime device, and runs the full Python suite, whose backend-parametrized tests execute on CPU and every enumerated CUDA device. It covers exact controller resume, live scene semantics, and analysis export with native cell and constraint contact derivation.
+The application runner builds the Python extension with CUDA enabled, requires a runtime device, and runs the full Python suite, whose backend-parametrized tests execute on CPU and every enumerated CUDA device. It covers exact model resume, live scene semantics, and analysis export with native cell and constraint contact derivation.
 
 The hosted `CUDA compile check` workflow runs for pull requests and `master`. Hardware and application checks are manually dispatched to a self-hosted Linux x64 runner carrying the `gpu` label so untrusted pull-request code is not executed automatically on a persistent GPU host. CUDA support across an NVIDIA architecture requires all three checks on the release commit.
 

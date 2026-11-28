@@ -6,7 +6,7 @@
 
 ## Decision
 
-`microsimulator.stokes` solves `mu lap(v) - mu d v - grad(p) = 0`, `div(v) = 0` on a staggered Cartesian grid, with velocity on faces and pressure at voxel centers. The inverse permeability d has units of inverse length squared. Stationary biomass can contribute empirical Brinkman drag using the conserved, smoothed density defined in ADR 0022. The closure needs calibration and does not describe freely moving cells or resolved cell-scale hydrodynamic forces.
+`Simulation::solve_resolved_flow` solves `mu lap(v) - mu d v - grad(p) = 0`, `div(v) = 0` on a staggered Cartesian grid, with velocity on faces and pressure at voxel centers. The inverse permeability d has units of inverse length squared. Stationary biomass can contribute empirical Brinkman drag using the conserved, smoothed density defined in ADR 0022. The closure needs calibration and does not describe freely moving cells or resolved cell-scale hydrodynamic forces.
 
 No-slip walls follow obstacle voxel boundaries. Normal wall velocities are zero and tangential components use reflected ghosts. Collapsed axes are invariant directions, not resolved one-cell gaps. Flow-axis boundaries prescribe ghost pressures with zero-gradient normal velocity; developing inlet flow requires upstream padding. Linear solutions are scaled to the requested mean inlet speed, removing the pressure amplitude and viscosity from the velocity comparison.
 

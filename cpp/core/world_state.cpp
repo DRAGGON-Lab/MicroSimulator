@@ -11,7 +11,7 @@
 namespace microsimulator {
 namespace {
 
-void validate_cell(const CellInit& cell, std::size_t species_count) {
+void validate_cell(const CellInit& cell, std::size_t species_count, std::size_t property_count) {
   const std::array values{
       cell.position.x,  cell.position.y, cell.position.z, cell.direction.x, cell.direction.y,
       cell.direction.z, cell.length,     cell.radius,     cell.growth_rate,
@@ -32,15 +32,44 @@ void validate_cell(const CellInit& cell, std::size_t species_count) {
   if (!std::ranges::all_of(cell.species, [](float value) { return std::isfinite(value); })) {
     throw std::invalid_argument("cell species levels must be finite");
   }
+  if (!cell.properties.empty() && cell.properties.size() != property_count) {
+    throw std::invalid_argument("cell property count does not match the world state");
+  }
+  if (!std::ranges::all_of(cell.properties, [](float value) { return std::isfinite(value); })) {
+    throw std::invalid_argument("cell properties must be finite");
+  }
+}
+
+// Writes one cell's values over its row of a cell-major table, zeros when
+// the cell states none.
+void write_row(std::vector<float>& table, std::size_t index, std::size_t width,
+               const std::vector<float>& values) {
+  const auto begin = table.begin() + static_cast<std::ptrdiff_t>(index * width);
+  if (values.empty()) {
+    std::fill_n(begin, width, 0.0F);
+  } else {
+    std::copy(values.begin(), values.end(), begin);
+  }
+}
+
+[[nodiscard]] std::vector<float> read_row(const std::vector<float>& table, std::size_t index,
+                                          std::size_t width) {
+  const auto begin = table.begin() + static_cast<std::ptrdiff_t>(index * width);
+  return {begin, begin + static_cast<std::ptrdiff_t>(width)};
 }
 
 }  // namespace
 
-WorldState::WorldState(std::size_t reserved_capacity, std::size_t species_count)
-    : species_count_(species_count) {
+WorldState::WorldState(std::size_t reserved_capacity, std::size_t species_count,
+                       std::size_t property_count)
+    : species_count_(species_count), property_count_(property_count) {
   if (species_count != 0 &&
       reserved_capacity > std::numeric_limits<std::size_t>::max() / species_count) {
     throw std::overflow_error("reserved species storage size overflow");
+  }
+  if (property_count != 0 &&
+      reserved_capacity > std::numeric_limits<std::size_t>::max() / property_count) {
+    throw std::overflow_error("reserved property storage size overflow");
   }
   ids_.reserve(reserved_capacity);
   position_x_.reserve(reserved_capacity);
@@ -55,6 +84,7 @@ WorldState::WorldState(std::size_t reserved_capacity, std::size_t species_count)
   cell_type_.reserve(reserved_capacity);
   fixed_.reserve(reserved_capacity);
   species_.reserve(reserved_capacity * species_count);
+  properties_.reserve(reserved_capacity * property_count);
   id_to_slot_.reserve(reserved_capacity);
   lineage_.reserve(reserved_capacity);
 }
@@ -69,6 +99,10 @@ void WorldStateCheckpoint::validate() const {
   if (species_count != 0 &&
       cells.size() > std::numeric_limits<std::size_t>::max() / species_count) {
     throw std::overflow_error("checkpoint species storage size overflow");
+  }
+  if (property_count != 0 &&
+      cells.size() > std::numeric_limits<std::size_t>::max() / property_count) {
+    throw std::overflow_error("checkpoint property storage size overflow");
   }
 
   std::unordered_set<CellId> active_ids;
@@ -87,6 +121,9 @@ void WorldStateCheckpoint::validate() const {
     if (cell.species.size() != species_count) {
       throw std::invalid_argument("checkpoint cell species count does not match the world");
     }
+    if (cell.properties.size() != property_count) {
+      throw std::invalid_argument("checkpoint cell property count does not match the world");
+    }
     validate_cell(
         {
             .position = cell.position,
@@ -97,8 +134,9 @@ void WorldStateCheckpoint::validate() const {
             .cell_type = cell.cell_type,
             .fixed = cell.fixed,
             .species = cell.species,
+            .properties = cell.properties,
         },
-        species_count);
+        species_count, property_count);
     if (std::abs(norm(cell.direction) - 1.0F) > 1.0e-5F) {
       throw std::invalid_argument("checkpoint cell direction is not normalized");
     }
@@ -118,7 +156,7 @@ void WorldStateCheckpoint::validate() const {
 }
 
 WorldState::WorldState(const WorldStateCheckpoint& checkpoint)
-    : WorldState(checkpoint.cells.size(), checkpoint.species_count) {
+    : WorldState(checkpoint.cells.size(), checkpoint.species_count, checkpoint.property_count) {
   checkpoint.validate();
   next_id_ = checkpoint.next_id;
   for (const auto& cell : checkpoint.cells) {
@@ -135,6 +173,7 @@ WorldState::WorldState(const WorldStateCheckpoint& checkpoint)
     cell_type_.push_back(cell.cell_type);
     fixed_.push_back(static_cast<std::uint8_t>(cell.fixed));
     species_.insert(species_.end(), cell.species.begin(), cell.species.end());
+    properties_.insert(properties_.end(), cell.properties.begin(), cell.properties.end());
     id_to_slot_.emplace(cell.id, cell.slot);
   }
   for (const auto& entry : checkpoint.lineage) {
@@ -159,6 +198,10 @@ std::size_t WorldState::species_count() const noexcept {
   return species_count_;
 }
 
+std::size_t WorldState::property_count() const noexcept {
+  return property_count_;
+}
+
 CellId WorldState::allocate_id() {
   if (next_id_ == invalid_cell_id || next_id_ == std::numeric_limits<CellId>::max()) {
     throw std::overflow_error("cell identifier space exhausted");
@@ -175,7 +218,7 @@ Slot WorldState::slot_for(CellId id) const {
 }
 
 void WorldState::append(CellId id, const CellInit& cell) {
-  validate_cell(cell, species_count_);
+  validate_cell(cell, species_count_, property_count_);
   if (ids_.size() >= static_cast<std::size_t>(invalid_slot)) {
     throw std::overflow_error("cell slot space exhausted");
   }
@@ -193,16 +236,15 @@ void WorldState::append(CellId id, const CellInit& cell) {
   growth_rate_.push_back(cell.growth_rate);
   cell_type_.push_back(cell.cell_type);
   fixed_.push_back(static_cast<std::uint8_t>(cell.fixed));
-  if (cell.species.empty()) {
-    species_.insert(species_.end(), species_count_, 0.0F);
-  } else {
-    species_.insert(species_.end(), cell.species.begin(), cell.species.end());
-  }
+  species_.resize(ids_.size() * species_count_);
+  write_row(species_, slot, species_count_, cell.species);
+  properties_.resize(ids_.size() * property_count_);
+  write_row(properties_, slot, property_count_, cell.properties);
   id_to_slot_.emplace(id, slot);
 }
 
 void WorldState::replace(Slot slot, CellId id, const CellInit& cell) {
-  validate_cell(cell, species_count_);
+  validate_cell(cell, species_count_, property_count_);
   const auto index = static_cast<std::size_t>(slot);
   if (index >= size()) {
     throw std::out_of_range("cell slot is out of range");
@@ -220,12 +262,8 @@ void WorldState::replace(Slot slot, CellId id, const CellInit& cell) {
   growth_rate_[index] = cell.growth_rate;
   cell_type_[index] = cell.cell_type;
   fixed_[index] = static_cast<std::uint8_t>(cell.fixed);
-  const auto species_begin = species_.begin() + static_cast<std::ptrdiff_t>(index * species_count_);
-  if (cell.species.empty()) {
-    std::fill_n(species_begin, species_count_, 0.0F);
-  } else {
-    std::copy(cell.species.begin(), cell.species.end(), species_begin);
-  }
+  write_row(species_, index, species_count_, cell.species);
+  write_row(properties_, index, property_count_, cell.properties);
   id_to_slot_[id] = slot;
 }
 
@@ -258,6 +296,7 @@ std::pair<CellId, CellId> WorldState::divide(CellId parent_id, float first_fract
       .cell_type = parent.cell_type,
       .fixed = parent.fixed,
       .species = parent.species,
+      .properties = parent.properties,
   };
 
   const auto first_id = allocate_id();
@@ -298,6 +337,9 @@ void WorldState::remove_cell(CellId id) {
     for (std::size_t index = 0; index < species_count_; ++index) {
       species_[(slot * species_count_) + index] = species_[(last * species_count_) + index];
     }
+    for (std::size_t index = 0; index < property_count_; ++index) {
+      properties_[(slot * property_count_) + index] = properties_[(last * property_count_) + index];
+    }
     id_to_slot_[ids_[slot]] = static_cast<Slot>(slot);
   }
   ids_.pop_back();
@@ -313,6 +355,7 @@ void WorldState::remove_cell(CellId id) {
   cell_type_.pop_back();
   fixed_.pop_back();
   species_.resize(ids_.size() * species_count_);
+  properties_.resize(ids_.size() * property_count_);
   id_to_slot_.erase(id);
 }
 
@@ -348,8 +391,9 @@ void WorldState::set_cell_geometry(Slot slot, Vec3 position, Vec3 direction, flo
       .cell_type = cell_type_[index],
       .fixed = fixed_[index] != 0,
       .species = {},
+      .properties = {},
   };
-  validate_cell(candidate, species_count_);
+  validate_cell(candidate, species_count_, property_count_);
   const auto unit_direction = normalized(direction);
   position_x_[index] = position.x;
   position_y_[index] = position.y;
@@ -386,6 +430,42 @@ void WorldState::set_species(CellId id, std::span<const float> levels) {
   }
   const auto offset = static_cast<std::size_t>(slot_for(id)) * species_count_;
   std::copy(levels.begin(), levels.end(), species_.begin() + static_cast<std::ptrdiff_t>(offset));
+}
+
+void WorldState::set_properties(CellId id, std::span<const float> values) {
+  if (values.size() != property_count_) {
+    throw std::invalid_argument("cell property count does not match the world state");
+  }
+  if (!std::ranges::all_of(values, [](float value) { return std::isfinite(value); })) {
+    throw std::invalid_argument("cell properties must be finite");
+  }
+  const auto offset = static_cast<std::size_t>(slot_for(id)) * property_count_;
+  std::copy(values.begin(), values.end(),
+            properties_.begin() + static_cast<std::ptrdiff_t>(offset));
+}
+
+void WorldState::set_property(CellId id, std::size_t property, float value) {
+  if (property >= property_count_) {
+    throw std::out_of_range("cell property index is out of range");
+  }
+  if (!std::isfinite(value)) {
+    throw std::invalid_argument("cell properties must be finite");
+  }
+  properties_[(static_cast<std::size_t>(slot_for(id)) * property_count_) + property] = value;
+}
+
+void WorldState::set_growth_rates(std::span<const float> growth_rates) {
+  if (growth_rates.size() != size()) {
+    throw std::invalid_argument("growth rates must hold one value per cell");
+  }
+  if (!std::ranges::all_of(growth_rates, [](float value) { return std::isfinite(value); })) {
+    throw std::invalid_argument("cell growth rate must be finite");
+  }
+  std::ranges::copy(growth_rates, growth_rate_.begin());
+}
+
+void WorldState::set_cell_type(CellId id, std::int32_t cell_type) {
+  cell_type_[static_cast<std::size_t>(slot_for(id))] = cell_type;
 }
 
 GrowthStateView WorldState::growth_state() noexcept {
@@ -433,10 +513,25 @@ ConstSpeciesStateView WorldState::species_state() const noexcept {
   };
 }
 
+PropertyStateView WorldState::property_state() noexcept {
+  return {
+      .values = properties_,
+      .cell_count = size(),
+      .property_count = property_count_,
+  };
+}
+
+ConstPropertyStateView WorldState::property_state() const noexcept {
+  return {
+      .values = properties_,
+      .cell_count = size(),
+      .property_count = property_count_,
+  };
+}
+
 CellSnapshot WorldState::cell(CellId id) const {
   const auto slot = slot_for(id);
   const auto index = static_cast<std::size_t>(slot);
-  const auto species_offset = index * species_count_;
   return {
       .id = ids_[index],
       .slot = slot,
@@ -447,9 +542,8 @@ CellSnapshot WorldState::cell(CellId id) const {
       .growth_rate = growth_rate_[index],
       .cell_type = cell_type_[index],
       .fixed = fixed_[index] != 0,
-      .species = std::vector<float>(
-          species_.begin() + static_cast<std::ptrdiff_t>(species_offset),
-          species_.begin() + static_cast<std::ptrdiff_t>(species_offset + species_count_)),
+      .species = read_row(species_, index, species_count_),
+      .properties = read_row(properties_, index, property_count_),
   };
 }
 
@@ -474,6 +568,7 @@ WorldStateCheckpoint WorldState::checkpoint() const {
   validate();
   WorldStateCheckpoint result{
       .species_count = species_count_,
+      .property_count = property_count_,
       .next_id = next_id_,
       .cells = cells(),
       .lineage = {},
@@ -509,6 +604,16 @@ void WorldState::validate() const {
   if (!std::ranges::all_of(species_, [](float value) { return std::isfinite(value); })) {
     throw std::logic_error("world species levels must be finite");
   }
+  if (property_count_ != 0 &&
+      expected > std::numeric_limits<std::size_t>::max() / property_count_) {
+    throw std::logic_error("world property storage size overflow");
+  }
+  if (properties_.size() != expected * property_count_) {
+    throw std::logic_error("world property storage has the wrong size");
+  }
+  if (!std::ranges::all_of(properties_, [](float value) { return std::isfinite(value); })) {
+    throw std::logic_error("world properties must be finite");
+  }
   if (next_id_ == invalid_cell_id) {
     throw std::logic_error("world next cell identifier is invalid");
   }
@@ -533,8 +638,9 @@ void WorldState::validate() const {
         .cell_type = cell_type_[index],
         .fixed = fixed_[index] != 0,
         .species = {},
+        .properties = {},
     };
-    validate_cell(value, species_count_);
+    validate_cell(value, species_count_, property_count_);
     if (std::abs(norm(value.direction) - 1.0F) > 1.0e-5F) {
       throw std::logic_error("cell direction is not normalized");
     }

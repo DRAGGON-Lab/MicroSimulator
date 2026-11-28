@@ -4,6 +4,14 @@ import math
 
 import numpy as np
 import pytest
+from flow_reference import (
+    SQUARE_DUCT_PEAK_TO_MEAN,
+    centerline_value,
+    duct_grid,
+    plane_poiseuille,
+    site_index,
+    two_layer_brinkman,
+)
 from microsimulator import (
     BackendFeature,
     BackendKind,
@@ -16,16 +24,13 @@ from microsimulator import (
     Vec3,
     backend_available,
 )
-from microsimulator.flow import FlowError, gap_mobility, solve_flow_field
-from microsimulator.flow_reference import (
-    SQUARE_DUCT_PEAK_TO_MEAN,
-    centerline_value,
-    duct_grid,
-    plane_poiseuille,
-    site_index,
-    two_layer_brinkman,
+from native_flow import (
+    colony_drag,
+    gap_mobility,
+    solve_flow_field,
+    solve_port_stokes_field,
+    solve_stokes_field,
 )
-from microsimulator.stokes import colony_drag, solve_port_stokes_field, solve_stokes_field
 
 
 def _plane_poiseuille_error(nx: int) -> float:
@@ -139,9 +144,7 @@ def test_thin_gap_stokes_depth_averages_to_the_hele_shaw_solution() -> None:
     spec.obstacles = obstacles
 
     stokes_field, _ = solve_stokes_field(spec, mean_inlet_speed=1.0, tolerance=1.0e-6)
-    hele_shaw_field, _ = solve_flow_field(
-        spec, mean_inlet_speed=1.0, mobility=gap_mobility(spec)
-    )
+    hele_shaw_field, _ = solve_flow_field(spec, mean_inlet_speed=1.0, mobility=gap_mobility(spec))
 
     def column_flux(field_values: list[float], x: int, fy: int) -> float:
         return sum(field_values[(x * (ny + 1) + fy) * nz + z] for z in range(nz))
@@ -161,13 +164,11 @@ def test_thin_gap_stokes_depth_averages_to_the_hele_shaw_solution() -> None:
 
 def test_ill_posed_stokes_problems_are_rejected() -> None:
     spec = duct_grid(4, 6, 1, (1.0, 1.0, 1.0))
-    with pytest.raises(FlowError, match="one of x, y, z"):
-        solve_stokes_field(spec, mean_inlet_speed=1.0, axis="w")
-    with pytest.raises(FlowError, match="finite and nonzero"):
+    with pytest.raises(ValueError, match="finite and nonzero"):
         solve_stokes_field(spec, mean_inlet_speed=0.0)
-    with pytest.raises(FlowError, match="must be FIXED"):
+    with pytest.raises(ValueError, match="must be fixed"):
         solve_stokes_field(spec, mean_inlet_speed=1.0, axis="x")
-    with pytest.raises(FlowError, match="one value per grid site"):
+    with pytest.raises(ValueError, match="one value per grid site"):
         solve_stokes_field(spec, mean_inlet_speed=1.0, drag=[1.0])
 
     blocked = duct_grid(3, 4, 1, (1.0, 1.0, 1.0))
@@ -175,7 +176,7 @@ def test_ill_posed_stokes_problems_are_rejected() -> None:
     for x in range(3):
         obstacles[site_index(blocked, x, 2, 0)] = 1
     blocked.obstacles = obstacles
-    with pytest.raises(FlowError, match="no through-flow"):
+    with pytest.raises(RuntimeError, match="no through-flow"):
         solve_stokes_field(blocked, mean_inlet_speed=1.0)
 
 
@@ -200,7 +201,7 @@ def test_colony_drag_rasterizes_the_colony() -> None:
     assert 0.0 < empty < packed
     assert solid == 0.0
     assert math.isclose(packed, 50.0 * 0.9**2 / (1.0 - 0.9) ** 3, rel_tol=2.0e-6)
-    with pytest.raises(FlowError, match="finite and non-negative"):
+    with pytest.raises(ValueError, match="finite and non-negative"):
         colony_drag(spec, [], drag_coefficient=-1.0)
 
 
@@ -346,5 +347,5 @@ def test_stokes_ports_recover_the_single_axis_profile() -> None:
         math.isclose(observed, reference, abs_tol=2.0e-4)
         for observed, reference in zip(through.field.y_faces, stated.y_faces, strict=True)
     )
-    with pytest.raises(FlowError, match="at least one pressure port"):
+    with pytest.raises(ValueError, match="at least one pressure port"):
         solve_port_stokes_field(spec, ports[:1])

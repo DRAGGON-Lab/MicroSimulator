@@ -1,102 +1,54 @@
 """Colony growth confined to a round culture dish.
 
-The dish is a single inside-region cylinder constraint: its barrel is the circular
-dish wall and its caps hold the colony in a shallow layer. The caps leave a cell
-diameter of play, so the colony stays essentially planar but is free to relieve
-crowding in z rather than being pinned to one plane.
+The dish is a cylinder that holds the cells inside it: its barrel is the
+circular dish wall and its caps hold the colony in a shallow layer. The caps
+leave a cell diameter of play, so the colony stays essentially planar but is
+free to relieve crowding in z rather than being pinned to one plane.
 """
 
 from __future__ import annotations
 
 import math
+import random
 
-from microsimulator import (
-    CellInit,
-    ConstraintRegion,
-    ControllerStep,
-    CylinderConstraintInit,
-    DivisionEvent,
-    MechanicsConfig,
-    ModelContext,
-    NativeController,
-    Simulation,
-    StepPlan,
-    UniformLengthDivision,
-    Vec3,
-)
-from microsimulator.checkpoint import CheckpointBundle, JSONValue
-
-MODEL_ID = "examples.culture-dish"
-MODEL_VERSION = 2
-DIVISION = UniformLengthDivision(3.2, 3.8, jitter_z=False)
+import microsimulator as ms
 
 DISH_RADIUS = 30.0
-DISH_HALF_HEIGHT = 1.0
+DISH_HEIGHT = 2.0
 CELL_RADIUS = 0.5
 FOUNDER_COUNT = 5
 
 
-def _add_dish(simulation: Simulation) -> None:
-    dish = CylinderConstraintInit()
-    dish.center = Vec3(0.0, 0.0, 0.0)
-    dish.radius = DISH_RADIUS
-    dish.half_height = DISH_HALF_HEIGHT
-    dish.coefficient = 1.0
-    dish.allowed_region = ConstraintRegion.INSIDE
-    simulation.add_cylinder_constraint(dish)
-
-
-def _regulate(step: ControllerStep) -> StepPlan:
-    return StepPlan(divisions=DIVISION.requests(step))
-
-
-def _divided(step: ControllerStep, event: DivisionEvent) -> None:
-    DIVISION.on_division(step, event)
-
-
-def build(context: ModelContext) -> NativeController:
-    simulation = context.simulation(reserved_capacity=20_000)
-    _add_dish(simulation)
-
-    founders: list[CellInit] = []
+def build(context: ms.ModelContext) -> ms.Model:
+    # The founders are scattered once, from the run's seed.
+    rng = random.Random(context.seed)
+    founders: list[ms.Founder] = []
     for index in range(FOUNDER_COUNT):
-        placement = context.rng.uniform(0.0, 2.0 * math.pi)
+        placement = rng.uniform(0.0, 2.0 * math.pi)
         # The square root spreads founders uniformly over the seeded area
         # rather than crowding them toward the middle.
-        distance = DISH_RADIUS * 0.5 * math.sqrt(context.rng.uniform(0.0, 1.0))
-        angle = context.rng.uniform(0.0, 2.0 * math.pi)
-        founder = CellInit()
-        founder.position = Vec3(
-            distance * math.cos(placement),
-            distance * math.sin(placement),
-            0.0,
+        distance = DISH_RADIUS * 0.5 * math.sqrt(rng.uniform(0.0, 1.0))
+        angle = rng.uniform(0.0, 2.0 * math.pi)
+        founders.append(
+            ms.Founder(
+                position=(distance * math.cos(placement), distance * math.sin(placement), 0.0),
+                direction=(math.cos(angle), math.sin(angle), 0.0),
+                length=3.0 + 0.2 * index,
+            )
         )
-        founder.direction = Vec3(math.cos(angle), math.sin(angle), 0.0)
-        founder.length = 3.0 + 0.2 * index
-        founder.radius = CELL_RADIUS
-        founder.growth_rate = 1.0
-        founders.append(founder)
 
-    state: dict[str, JSONValue] = {"scope": "culture-dish"}
-    DIVISION.initialize_founders(simulation, state, context.rng, tuple(founders))
-    return NativeController(
-        simulation,
-        model_id=MODEL_ID,
-        model_version=MODEL_VERSION,
-        rng=context.rng,
-        regulate=_regulate,
-        on_division=_divided,
-        mechanics=MechanicsConfig(),
-        state=state,
+    ecoli = (
+        ms.Strain("E. coli")
+        .with_radius(CELL_RADIUS)
+        .grows(1.0)
+        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
     )
-
-
-def resume(context: ModelContext, checkpoint: CheckpointBundle) -> NativeController:
-    del context
-    return NativeController.from_checkpoint(
-        checkpoint,
-        model_id=MODEL_ID,
-        model_version=MODEL_VERSION,
-        regulate=_regulate,
-        on_division=_divided,
+    return (
+        ms.Model.builder("culture dish")
+        .on(context.on)
+        .seed(context.seed)
+        .inside(ms.Dish(radius=DISH_RADIUS, height=DISH_HEIGHT))
+        .inoculate(ecoli, founders)
+        .reserving(20_000)
+        .build()
     )

@@ -62,6 +62,24 @@ enum class BackendKind : std::uint8_t {
   cuda,
 };
 
+// A compute backend and the device it runs on.
+struct Backend {
+  BackendKind kind{BackendKind::cpu};
+  std::uint32_t device_index{0};
+
+  [[nodiscard]] static constexpr Backend cpu() noexcept {
+    return {.kind = BackendKind::cpu, .device_index = 0};
+  }
+  [[nodiscard]] static constexpr Backend metal(std::uint32_t device_index = 0) noexcept {
+    return {.kind = BackendKind::metal, .device_index = device_index};
+  }
+  [[nodiscard]] static constexpr Backend cuda(std::uint32_t device_index = 0) noexcept {
+    return {.kind = BackendKind::cuda, .device_index = device_index};
+  }
+
+  [[nodiscard]] bool operator==(const Backend&) const = default;
+};
+
 enum class BackendFeature : std::uint8_t {
   growth,
   species,

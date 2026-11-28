@@ -6,452 +6,358 @@ import math
 from pathlib import Path
 from typing import Any, cast
 
+import microsimulator as ms
+import numpy as np
 import pytest
-from microsimulator import (
-    BackendKind,
-    BatchError,
-    ModelContext,
-    Simulation,
-    SimulationController,
-    build_model,
-    load_checkpoint,
-    load_checkpoint_bundle,
-    run_simulation,
-)
 from microsimulator.cli import main
 
+# One cell whose place comes from the seed and whose length and strain name
+# come from the model parameters.
+_MODEL = """import random
 
-def _write_model(path: Path) -> None:
-    path.write_text(
-        """from microsimulator import CellInit, Vec3
+import microsimulator as ms
+
 
 def build(context):
-    simulation = context.simulation()
-    cell = CellInit()
-    cell.position = Vec3(context.rng.random(), 0.0, 0.0)
-    cell.length = float(context.parameters.get("length", 2.0))
-    cell.growth_rate = 0.25
-    cell.cell_type = int(context.parameters.get("cell_type", 0))
-    simulation.add_cell(cell)
-    return simulation
-""",
-        encoding="utf-8",
+    x = random.Random(context.seed).random()
+    cell = ms.Strain(str(context.parameters.get("strain", "cell"))).grows(0.25)
+    length = float(context.parameters.get("length", 2.0))
+    return (
+        ms.Model.builder("runner")
+        .on(context.on)
+        .seed(context.seed)
+        .inoculate(cell, [ms.Founder(position=(x, 0.0, 0.0), length=length)])
+        .build()
     )
+"""
 
 
-def _write_controller_model(path: Path) -> None:
-    path.write_text(
-        """from microsimulator import (
-    CellInit,
-    capture_random_state,
-    restore_random_state,
-)
+# A time step of 0.1 as a checkpoint records it: the single-precision value.
+_SINGLE_PRECISION_TENTH = float(np.float32(0.1))
 
-class Controller:
-    def __init__(self, simulation, rng, completed_steps=0):
-        self.simulation = simulation
-        self.rng = rng
-        self.completed_steps = completed_steps
 
-    def step(self, dt):
-        cell = self.simulation.cell(1)
-        growth_rate = 0.1 + self.rng.random() * 0.2
-        self.simulation.set_cell_attributes(cell.id, growth_rate, cell.cell_type)
-        self.simulation.step(dt)
-        self.completed_steps += 1
+def _write_model(path: Path, source: str = _MODEL) -> Path:
+    path.write_text(source, encoding="utf-8")
+    return path
 
-    def controller_state(self):
-        return {
-            "kind": "runner-test-controller",
-            "version": 1,
-            "completed_steps": self.completed_steps,
-            "random": capture_random_state(self.rng),
-        }
 
-def build(context):
-    simulation = context.simulation()
-    cell = CellInit()
-    cell.length = 2.0 + context.rng.random()
-    simulation.add_cell(cell)
-    return Controller(simulation, context.rng)
-
-def resume(context, checkpoint):
-    state = checkpoint.controller
-    if not isinstance(state, dict) or state.get("kind") != "runner-test-controller":
-        raise ValueError("unsupported controller state")
-    return Controller(
-        checkpoint.simulation,
-        restore_random_state(state["random"]),
-        int(state["completed_steps"]),
-    )
-""",
-        encoding="utf-8",
-    )
+def _context(seed: int = 0, **parameters: ms.checkpoint.JSONValue) -> ms.ModelContext:
+    return ms.ModelContext(ms.BackendKind.CPU, 0, seed=seed, parameters=parameters)
 
 
 def _document(path: Path) -> dict[str, Any]:
     return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
 
 
-def test_batch_library_is_deterministic_and_preflights_outputs(tmp_path: Path) -> None:
-    model = tmp_path / "model.py"
-    _write_model(model)
-    context = ModelContext(
-        backend=BackendKind.CPU,
-        device_index=0,
-        seed=1234,
-        parameters={"length": 4.0, "cell_type": 7},
-    )
-    simulation, provenance = build_model(model, context)
-    assert isinstance(simulation, Simulation)
-    output = tmp_path / "run.json"
-    progress_steps: list[int] = []
-    summary = run_simulation(
-        simulation,
-        steps=3,
-        dt=0.1,
-        output=output,
-        checkpoint_every=2,
-        provenance=provenance,
-        progress=lambda progress: progress_steps.append(progress.completed_steps),
-    )
+def test_built_models_are_deterministic_and_runs_preflight_outputs(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    source = _write_model(tmp_path / "model.py")
+    model, provenance = ms.build_model(source, _context(1234, length=4.0, strain="rod"))
+    assert model.strain_names == ["rod"]
+    assert model.lengths().tolist() == [4.0]
+    assert provenance == {
+        "model": {
+            "path": str(source.resolve()),
+            "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+            "seed": 1234,
+            "parameters": {"length": 4.0, "strain": "rod"},
+        }
+    }
 
-    assert summary.output == output
-    assert summary.stop_reason == "step_limit"
-    assert summary.cell_count_threshold is None
-    assert summary.periodic_checkpoints == (tmp_path / "run.step-00000002.json",)
-    assert summary.periodic_checkpoints[0].exists()
-    assert progress_steps == [1, 2, 3]
-    restored = load_checkpoint(output)
-    assert math.isclose(restored.time, simulation.time)
-    assert restored.cell(1).cell_type == 7
-    assert restored.cell(1).position.x == simulation.cell(1).position.x
-    assert restored.cell(1).length == simulation.cell(1).length
+    output = tmp_path / "nested" / "run.json"
+    capfd.readouterr()
+    report = model.run(
+        steps=3, dt=0.1, output=output, checkpoint_every=2, report_every=2, provenance=provenance
+    )
+    assert capfd.readouterr().err.splitlines() == [
+        "step 2/3 time=0.200000003 cells=1",
+        "step 3/3 time=0.300000004 cells=1",
+    ]
+    assert report.output == output
+    assert report.stop_reason == ms.StopReason.STEP_LIMIT
+    assert report.periodic_checkpoints == [output.with_name("run.step-00000002.json")]
+    assert report.periodic_checkpoints[0].exists()
 
     document = _document(output)
-    assert document["provenance"]["model"]["seed"] == 1234
-    assert document["provenance"]["model"]["sha256"] == hashlib.sha256(
-        model.read_bytes()
-    ).hexdigest()
+    assert document["provenance"]["model"] == provenance["model"]
     assert document["provenance"]["run"] == {
         "completed_steps": 3,
-        "dt": 0.1,
+        "dt": _SINGLE_PRECISION_TENTH,
         "requested_steps": 3,
         "status": "complete",
         "stop_reason": "step_limit",
         "stopping": {"cell_count": None, "maximum_steps": 3},
     }
+    periodic = _document(report.periodic_checkpoints[0])["provenance"]["run"]
+    assert (periodic["status"], periodic["completed_steps"], periodic["stop_reason"]) == (
+        "running",
+        2,
+        None,
+    )
+    restored = ms.Model.load(output)
+    assert restored.time == model.time
+    assert restored.positions().tolist() == model.positions().tolist()
+    assert restored.lengths().tolist() == model.lengths().tolist()
 
     original_bytes = output.read_bytes()
-    with pytest.raises(BatchError, match="already exists"):
-        run_simulation(simulation, steps=0, dt=0.1, output=output)
+    with pytest.raises(RuntimeError, match="output already exists"):
+        model.run(steps=0, dt=0.1, output=output)
+    with pytest.raises(RuntimeError, match=r"output already exists: .*run\.step-00000002\.json"):
+        model.run(steps=2, dt=0.1, output=tmp_path / "nested" / "run", checkpoint_every=2)
     assert output.read_bytes() == original_bytes
+    with pytest.raises(ValueError, match="periodic checkpoints need an output path"):
+        model.run(steps=2, dt=0.1, checkpoint_every=1)
 
-    second, second_provenance = build_model(
-        model,
-        ModelContext(BackendKind.CPU, 0, 1234, {"length": 4.0, "cell_type": 7}),
-    )
-    assert isinstance(second, Simulation)
+    second, second_provenance = ms.build_model(source, _context(1234, length=4.0, strain="rod"))
     second_output = tmp_path / "second.json"
-    run_simulation(
-        second,
-        steps=3,
-        dt=0.1,
-        output=second_output,
-        provenance=second_provenance,
-    )
+    second.run(steps=3, dt=0.1, output=second_output, provenance=second_provenance)
     assert _document(second_output)["simulation"] == document["simulation"]
+    assert _document(second_output)["controller"] == document["controller"]
+
+    other, _ = ms.build_model(source, _context(1235, length=4.0, strain="rod"))
+    assert other.positions().tolist() != model.positions().tolist()
 
 
-def test_periodic_checkpoint_inserts_the_step_before_the_suffix(tmp_path: Path) -> None:
-    model = tmp_path / "model.py"
-    _write_model(model)
-    simulation, provenance = build_model(model, ModelContext(BackendKind.CPU, 0, seed=7))
-    assert isinstance(simulation, Simulation)
-
-    summary = run_simulation(
-        simulation,
-        steps=1,
-        dt=0.1,
-        output=tmp_path / "colony.json",
-        checkpoint_every=1,
-        provenance=provenance,
-    )
-
-    assert summary.periodic_checkpoints == (tmp_path / "colony.step-00000001.json",)
-
-
-def test_native_controller_resumes_exact_runtime_state(tmp_path: Path) -> None:
-    model = tmp_path / "controller_model.py"
-    _write_controller_model(model)
-    context = ModelContext(BackendKind.CPU, 0, seed=8128)
-    controller, provenance = build_model(model, context)
-    assert isinstance(controller, SimulationController)
-
-    uninterrupted = tmp_path / "uninterrupted.json"
-    run_simulation(
-        controller,
-        steps=6,
-        dt=0.125,
-        output=uninterrupted,
-        provenance=provenance,
-    )
-
-    first = tmp_path / "first.json"
-    controller, provenance = build_model(
-        model,
-        ModelContext(BackendKind.CPU, 0, seed=8128),
-    )
-    run_simulation(controller, steps=3, dt=0.125, output=first, provenance=provenance)
-    resumed = tmp_path / "resumed.json"
-    assert (
-        main(
-            [
-                "run",
-                "--model",
-                str(model),
-                "--resume",
-                str(first),
-                "--steps",
-                "3",
-                "--dt",
-                "0.125",
-                "--output",
-                str(resumed),
-                "--quiet",
-            ]
+def test_build_model_names_what_is_wrong_with_a_model_file(tmp_path: Path) -> None:
+    context = _context()
+    with pytest.raises(ms.BatchError, match="could not read model"):
+        ms.build_model(tmp_path / "absent.py", context)
+    with pytest.raises(ms.BatchError, match=r"must define build\(context\)"):
+        ms.build_model(_write_model(tmp_path / "empty.py", "value = 1\n"), context)
+    with pytest.raises(ms.BatchError, match="did not return a Model"):
+        ms.build_model(
+            _write_model(tmp_path / "none.py", "def build(context):\n    return None\n"), context
         )
-        == 0
+    with pytest.raises(ms.BatchError, match="failed: strain 'cell' is inoculated twice"):
+        ms.build_model(
+            _write_model(
+                tmp_path / "twice.py",
+                "import microsimulator as ms\n"
+                "def build(context):\n"
+                "    cell = ms.Strain('cell')\n"
+                "    return ms.Model.builder('twice').inoculate(cell).inoculate(cell).build()\n",
+            ),
+            context,
+        )
+
+    source = _write_model(tmp_path / "model.py")
+    with pytest.raises(ms.BatchError, match="model digest does not match manifest"):
+        ms.build_model(source, context, expected_sha256="0" * 64)
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    model, _ = ms.build_model(source, context, expected_sha256=digest)
+    assert model.cell_count == 1
+
+    # A model file may import the modules that sit beside it.
+    (tmp_path / "shared_strain.py").write_text("NAME = 'shared'\n", encoding="utf-8")
+    beside = _write_model(
+        tmp_path / "importing.py",
+        "import microsimulator as ms\n"
+        "from shared_strain import NAME\n"
+        "def build(context):\n"
+        "    return ms.Model.builder('m').on(context.on).inoculate(ms.Strain(NAME)).build()\n",
     )
-
-    expected = load_checkpoint_bundle(uninterrupted)
-    actual = load_checkpoint_bundle(resumed)
-    assert _document(resumed)["simulation"] == _document(uninterrupted)["simulation"]
-    assert actual.controller == expected.controller
-    assert actual.simulation.time == expected.simulation.time
+    assert ms.build_model(beside, context)[0].strain_names == ["shared"]
 
 
-def test_native_controller_resume_checks_source_before_execution(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("device_index", "seed", "message"),
+    [
+        (-1, 0, "device index must be non-negative"),
+        (0, -1, "unsigned 64-bit"),
+        (0, 1 << 64, "unsigned 64-bit"),
+        (7, 0, "backend cpu device 7 is unavailable"),
+    ],
+)
+def test_model_context_rejects_invalid_selections(
+    device_index: int, seed: int, message: str
 ) -> None:
-    model = tmp_path / "controller_model.py"
-    _write_controller_model(model)
-    controller, provenance = build_model(model, ModelContext(BackendKind.CPU, 0, seed=3))
-    checkpoint = tmp_path / "controller.json"
-    run_simulation(controller, steps=1, dt=0.1, output=checkpoint, provenance=provenance)
-
-    marker = tmp_path / "executed.txt"
-    model.write_text(
-        f"from pathlib import Path\nPath({str(marker)!r}).write_text('executed')\n",
-        encoding="utf-8",
-    )
-    output = tmp_path / "must-not-exist.json"
-    assert (
-        main(
-            [
-                "run",
-                "--model",
-                str(model),
-                "--resume",
-                str(checkpoint),
-                "--steps",
-                "1",
-                "--dt",
-                "0.1",
-                "--output",
-                str(output),
-                "--quiet",
-            ]
-        )
-        == 2
-    )
-    assert "digest does not match checkpoint" in capsys.readouterr().err
-    assert not marker.exists()
-    assert not output.exists()
+    with pytest.raises(ms.BatchError, match=message):
+        ms.ModelContext(ms.BackendKind.CPU, device_index, seed)
 
 
-def test_controller_cannot_silently_checkpoint_null_state(tmp_path: Path) -> None:
-    class InvalidController:
-        def __init__(self) -> None:
-            self.simulation = Simulation(BackendKind.CPU)
-
-        def step(self, dt: float) -> None:
-            self.simulation.step(dt)
-
-        def controller_state(self) -> None:
-            return None
-
-    with pytest.raises(BatchError, match="non-null"):
-        run_simulation(
-            InvalidController(),
-            steps=0,
-            dt=0.1,
-            output=tmp_path / "invalid.json",
-        )
+def test_model_context_parameters_are_read_only() -> None:
+    parameters: dict[str, ms.checkpoint.JSONValue] = {"length": 2.0}
+    context = ms.ModelContext(ms.BackendKind.CPU, 0, 3, parameters)
+    parameters["length"] = 9.0
+    assert dict(context.parameters) == {"length": 2.0}
+    with pytest.raises(TypeError):
+        cast(dict[str, object], context.parameters)["length"] = 9.0
+    assert context.on == ms.cpu()
 
 
 def test_cell_count_threshold_can_finish_before_the_first_step(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    model = tmp_path / "model.py"
-    _write_model(model)
-    simulation, provenance = build_model(
-        model,
-        ModelContext(BackendKind.CPU, 0, seed=5),
-    )
+    source = _write_model(tmp_path / "model.py")
+    model, provenance = ms.build_model(source, _context(5))
     output = tmp_path / "already-large-enough.json"
-    progress: list[int] = []
 
-    summary = run_simulation(
-        simulation,
+    capfd.readouterr()
+    report = model.run(
         steps=100,
         dt=0.1,
         output=output,
         checkpoint_every=10,
-        stop_cell_count=1,
+        until_cells=1,
+        report_every=1,
         provenance=provenance,
-        progress=lambda value: progress.append(value.completed_steps),
     )
-
-    assert summary.completed_steps == 0
-    assert summary.stop_reason == "cell_count"
-    assert summary.cell_count_threshold == 1
-    assert summary.periodic_checkpoints == ()
-    assert progress == []
-    assert load_checkpoint(output).time == 0.0
+    assert capfd.readouterr().err == ""
+    assert report.completed_steps == 0
+    assert report.stop_reason == ms.StopReason.CELL_COUNT
+    assert report.periodic_checkpoints == []
+    assert ms.Model.load(output).time == 0.0
     assert _document(output)["provenance"]["run"] == {
         "completed_steps": 0,
-        "dt": 0.1,
+        "dt": _SINGLE_PRECISION_TENTH,
         "requested_steps": 100,
         "status": "complete",
         "stop_reason": "cell_count",
         "stopping": {"cell_count": 1, "maximum_steps": 100},
     }
+    with pytest.raises(ValueError, match="cell-count threshold must be positive"):
+        model.run(steps=1, dt=0.1, until_cells=0)
 
     cli_output = tmp_path / "cli-threshold.json"
-    assert (
-        main(
-            [
-                "run",
-                "--model",
-                str(model),
-                "--steps",
-                "100",
-                "--dt",
-                "0.1",
-                "--stop-cell-count",
-                "1",
-                "--output",
-                str(cli_output),
-                "--quiet",
-            ]
-        )
-        == 0
-    )
-    assert "steps=0" in capsys.readouterr().out
+    arguments = ["run", "--model", str(source), "--steps", "100", "--dt", "0.1", "--quiet"]
+    assert main([*arguments, "--stop-cell-count", "1", "--output", str(cli_output)]) == 0
+    assert capfd.readouterr().out == f"wrote {cli_output} steps=0 time=0 cells=1 stop=cell_count\n"
 
-
-@pytest.mark.parametrize("threshold", [0, -1, True, 1 << 64])
-def test_cell_count_threshold_must_be_positive_uint64(tmp_path: Path, threshold: int) -> None:
-    simulation = ModelContext(BackendKind.CPU, 0, seed=0).simulation()
-    with pytest.raises(BatchError, match="positive uint64"):
-        run_simulation(
-            simulation,
-            steps=1,
-            dt=0.1,
-            output=tmp_path / "invalid.json",
-            stop_cell_count=threshold,
-        )
+    rejected = tmp_path / "rejected.json"
+    assert main([*arguments, "--stop-cell-count", "0", "--output", str(rejected)]) == 2
+    assert "--stop-cell-count must be an integer in [1," in capfd.readouterr().err
+    for flag, value in (
+        ("--steps", "-1"),
+        ("--checkpoint-every", "-1"),
+        ("--stop-cell-count", str(1 << 64)),
+        ("--device-index", "-1"),
+    ):
+        assert main([*arguments, flag, value, "--output", str(rejected)]) == 2
+        assert capfd.readouterr().err.startswith("microsimulator: ")
+    assert not rejected.exists()
 
 
 def test_cli_runs_models_resumes_and_lists_devices(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    model = tmp_path / "model.py"
-    _write_model(model)
+    source = _write_model(tmp_path / "model.py")
     first = tmp_path / "first.json"
-    status = main(
-        [
-            "run",
-            "--model",
-            str(model),
-            "--backend",
-            "cpu",
-            "--device-index",
-            "0",
-            "--seed",
-            "99",
-            "--parameter",
-            "length=3.5",
-            "--steps",
-            "2",
-            "--dt",
-            "0.25",
-            "--output",
-            str(first),
-            "--quiet",
-        ]
-    )
-    assert status == 0
+    run = ["run", "--model", str(source), "--backend", "cpu", "--device-index", "0"]
+    run += ["--seed", "99", "--parameter", "length=3.5", "--parameter", 'strain="rod"']
+    assert main([*run, "--steps", "2", "--dt", "0.25", "--output", str(first), "--quiet"]) == 0
     assert first.exists()
-    assert "wrote" in capsys.readouterr().out
+    captured = capfd.readouterr()
+    assert captured.err == ""
+    assert captured.out == f"wrote {first} steps=2 time=0.5 cells=1 stop=step_limit\n"
+    document = _document(first)
+    assert document["provenance"]["model"]["seed"] == 99
+    assert document["provenance"]["model"]["parameters"] == {"length": 3.5, "strain": "rod"}
 
+    # A second run to the same output is refused unless it is told to replace it.
+    assert main([*run, "--steps", "2", "--dt", "0.25", "--output", str(first), "--quiet"]) == 2
+    assert "output already exists" in capfd.readouterr().err
+    assert _document(first) == document
+
+    # A checkpoint resumes alone, and reports its progress on standard error.
     resumed = tmp_path / "resumed.json"
-    status = main(
-        [
-            "run",
-            "--resume",
-            str(first),
-            "--steps",
-            "2",
-            "--dt",
-            "0.25",
-            "--output",
-            str(resumed),
-            "--quiet",
-        ]
-    )
-    assert status == 0
-    assert math.isclose(load_checkpoint(resumed).time, 1.0)
+    resume = ["run", "--resume", str(first), "--steps", "2", "--dt", "0.25"]
+    assert main([*resume, "--output", str(resumed), "--progress-every", "1"]) == 0
+    assert capfd.readouterr().err.splitlines() == [
+        "step 1/2 time=0.75 cells=1",
+        "step 2/2 time=1 cells=1",
+    ]
+    restored = ms.Model.load(resumed)
+    assert math.isclose(restored.time, 1.0)
+    assert restored.completed_steps == 4
+    assert restored.strain_names == ["rod"]
     resume_document = _document(resumed)
-    assert resume_document["provenance"]["resume"]["sha256"] == hashlib.sha256(
-        first.read_bytes()
-    ).hexdigest()
-    capsys.readouterr()
+    assert resume_document["provenance"]["resume"] == {
+        "path": str(first.resolve()),
+        "sha256": hashlib.sha256(first.read_bytes()).hexdigest(),
+    }
+    assert resume_document["controller"]["completed_steps"] == 4
 
-    status = main(["devices", "--json"])
-    assert status == 0
-    devices = cast(list[dict[str, Any]], json.loads(capsys.readouterr().out))
+    uninterrupted = tmp_path / "uninterrupted.json"
+    assert (
+        main([*run, "--steps", "4", "--dt", "0.25", "--output", str(uninterrupted), "--quiet"]) == 0
+    )
+    assert _document(uninterrupted)["simulation"] == resume_document["simulation"]
+    assert _document(uninterrupted)["controller"] == resume_document["controller"]
+    capfd.readouterr()
+
+    assert main(["devices", "--json"]) == 0
+    devices = cast(list[dict[str, Any]], json.loads(capfd.readouterr().out))
     cpu = next(record for record in devices if record["backend"] == "cpu")
     assert cpu == {
         "available": True,
         "backend": "cpu",
         "devices": [{"index": 0, "name": "host"}],
     }
+    assert main(["devices"]) == 0
+    assert "cpu:0 host" in capfd.readouterr().out.splitlines()
 
 
-def test_cli_rejects_bad_parameters_without_creating_output(
+def test_cli_resume_never_executes_a_model_file(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    model = tmp_path / "model.py"
-    _write_model(model)
-    output = tmp_path / "run.json"
-    status = main(
-        [
-            "run",
-            "--model",
-            str(model),
-            "--parameter",
-            "length=NaN",
-            "--steps",
-            "1",
-            "--dt",
-            "0.1",
-            "--output",
-            str(output),
-            "--quiet",
-        ]
+    source = _write_model(tmp_path / "model.py")
+    checkpoint = tmp_path / "checkpoint.json"
+    base = ["--steps", "1", "--dt", "0.1", "--quiet"]
+    assert main(["run", "--model", str(source), *base, "--output", str(checkpoint)]) == 0
+    capsys.readouterr()
+
+    marker = tmp_path / "executed.txt"
+    source.write_text(
+        f"from pathlib import Path\nPath({str(marker)!r}).write_text('executed')\n",
+        encoding="utf-8",
     )
-    assert status == 2
-    assert "contains NaN" in capsys.readouterr().err
+    output = tmp_path / "must-not-exist.json"
+    resume = ["run", "--resume", str(checkpoint), *base, "--output", str(output)]
+    assert main([*resume, "--model", str(source)]) == 2
+    assert "pass --resume without --model" in capsys.readouterr().err
+    assert main([*resume, "--parameter", "length=3"]) == 2
+    assert "--parameter is only valid with --model" in capsys.readouterr().err
+    assert main(["run", *base, "--output", str(output)]) == 2
+    assert "a model or checkpoint is required" in capsys.readouterr().err
+    assert (
+        main(["run", "--resume", str(tmp_path / "absent.json"), *base, "--output", str(output)])
+        == 2
+    )
+    assert "could not read checkpoint" in capsys.readouterr().err
+    assert not marker.exists()
+    assert not output.exists()
+
+    # The checkpoint still resumes after the file that built it has changed.
+    assert main(resume) == 0
+    assert ms.Model.load(output).completed_steps == 2
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        (["--parameter", "length=NaN"], "contains NaN"),
+        (["--parameter", "length"], "expected NAME=JSON"),
+        (["--parameter", "length=1", "--parameter", "length=2"], "duplicate parameter 'length'"),
+        (["--parameter", "length=["], "is not valid JSON"),
+        (["--parameter", 'length="long"'], "failed: could not convert string to float"),
+        (["--device-index", "5"], "backend cpu device 5 is unavailable (1 device(s) found)"),
+        (["--seed", "-1"], "seed must be an unsigned 64-bit integer"),
+        (["--dt", "-0.1"], "time step must be finite and non-negative"),
+        (["--progress-every", "0"], "progress interval must be positive unless --quiet"),
+    ],
+)
+def test_cli_rejects_bad_arguments_without_creating_output(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], arguments: list[str], message: str
+) -> None:
+    source = _write_model(tmp_path / "model.py")
+    output = tmp_path / "run.json"
+    command = ["run", "--model", str(source), "--steps", "1", "--output", str(output)]
+    if "--dt" not in arguments:
+        command += ["--dt", "0.1"]
+    if "--progress-every" not in arguments:
+        command += ["--quiet"]
+    assert main([*command, *arguments]) == 2
+    assert message in capsys.readouterr().err
     assert not output.exists()

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Validate the flow solvers against literature and exact solutions.
 
-Runs the benchmark suite for both flow solvers - the Hele-Shaw closure
-(`microsimulator.flow`) and the staggered MAC Stokes-Brinkman solver
-(`microsimulator.stokes`) - and prints a table of computed values against their
-references. Exits nonzero if any benchmark exceeds its tolerance, so the
-script doubles as a CI gate.
+Runs the benchmark suite for both native flow solvers - the depth-averaged
+Hele-Shaw closure (`Simulation.solve_depth_averaged_flow`) and the staggered
+MAC Stokes-Brinkman solver (`Simulation.solve_resolved_flow`) - and prints a
+table of computed values against their references. Exits nonzero if any
+benchmark exceeds its tolerance, so the script doubles as a CI gate.
 
 The reference solutions and their citations live in
-`microsimulator.flow_reference`, so this script and the test suite measure the
-same physics.
+`python/tests/flow_reference.py`, so this script and the test suite measure
+the same physics.
 
 Usage: uv run python scripts/run_flow_benchmarks.py
        [--backend cpu|metal|cuda] [--device-index N] [--fine]
@@ -22,12 +22,24 @@ import argparse
 import math
 import sys
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
-from microsimulator import BackendKind, Simulation, backend_available
-from microsimulator.flow import gap_mobility, solve_flow_field
-from microsimulator.flow_reference import (
+from microsimulator import (
+    BackendKind,
+    DepthAveragedFlowParameters,
+    ResolvedFlowParameters,
+    SignalGridSpec,
+    SignalGridVelocityField,
+    Simulation,
+    backend_available,
+)
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python" / "tests"))
+
+from flow_reference import (
     SQUARE_DUCT_PEAK_TO_MEAN,
     centerline_value,
     duct_grid,
@@ -35,7 +47,6 @@ from microsimulator.flow_reference import (
     site_index,
     two_layer_brinkman,
 )
-from microsimulator.stokes import solve_stokes_field
 
 
 @dataclass(frozen=True)
@@ -61,15 +72,54 @@ class Result:
         return self.error <= self.tolerance
 
 
+def solve_stokes_field(
+    simulation: Simulation,
+    spec: SignalGridSpec,
+    *,
+    mean_inlet_speed: float,
+    drag: Sequence[float] = (),
+    tolerance: float,
+) -> SignalGridVelocityField:
+    """The resolved Stokes-Brinkman flow along y at a mean inlet speed."""
+
+    parameters = ResolvedFlowParameters()
+    parameters.mean_inlet_speed = mean_inlet_speed
+    parameters.relative_tolerance = tolerance
+    return simulation.solve_resolved_flow(spec, list(drag), parameters).field
+
+
+def solve_flow_field(
+    simulation: Simulation,
+    spec: SignalGridSpec,
+    *,
+    mean_inlet_speed: float,
+    mobility: Sequence[float] = (),
+) -> SignalGridVelocityField:
+    """The depth-averaged flow along y at a mean inlet speed."""
+
+    parameters = DepthAveragedFlowParameters()
+    parameters.mean_inlet_speed = mean_inlet_speed
+    return simulation.solve_depth_averaged_flow(spec, list(mobility), parameters).field
+
+
+def gap_mobility(spec: SignalGridSpec) -> list[float]:
+    """The relative shallow-flow mobility of each site: (column gap / tallest gap)^2 in fluid."""
+
+    dims = (spec.shape.x, spec.shape.y, spec.shape.z)
+    fluid = np.ones(dims)
+    if spec.obstacles:
+        fluid = (np.asarray(spec.obstacles, dtype=np.uint8).reshape(dims) == 0).astype(np.float64)
+    gaps = fluid.sum(axis=2, keepdims=True)
+    return (fluid * (gaps / gaps.max()) ** 2).ravel().tolist()
+
+
 def bench_plane_poiseuille_order(coarse: int, simulation: Simulation) -> list[Result]:
     results: list[Result] = []
     errors: list[float] = []
     for n in (coarse, coarse * 2):
         start = time.perf_counter()
         spec = duct_grid(n, 6, 1, (1.0 / n, 0.25, 1.0))
-        field, _ = solve_stokes_field(
-            spec, mean_inlet_speed=1.0, tolerance=1.0e-6, simulation=simulation
-        )
+        field = solve_stokes_field(simulation, spec, mean_inlet_speed=1.0, tolerance=1.0e-6)
         profile = np.asarray(field.y_faces).reshape(n, 7, 1)[:, 3, 0]
         positions = (np.arange(n) + 0.5) / n
         exact = plane_poiseuille(positions)
@@ -104,9 +154,7 @@ def bench_plane_poiseuille_order(coarse: int, simulation: Simulation) -> list[Re
 def bench_square_duct(n: int, simulation: Simulation) -> Result:
     start = time.perf_counter()
     spec = duct_grid(n, 6, n, (1.0 / n, 0.25, 1.0 / n))
-    field, _ = solve_stokes_field(
-        spec, mean_inlet_speed=1.0, tolerance=1.0e-6, simulation=simulation
-    )
+    field = solve_stokes_field(simulation, spec, mean_inlet_speed=1.0, tolerance=1.0e-6)
     cross = np.asarray(field.y_faces).reshape(n, 7, n)[:, 3, :]
     # Cell centers straddle the duct axis, so the peak is interpolated rather
     # than taken from the largest sample, which would understate it.
@@ -129,19 +177,15 @@ def bench_two_layer_brinkman(coarse: int, simulation: Simulation) -> list[Result
     for nz in (coarse, coarse * 2):
         start = time.perf_counter()
         spec = duct_grid(1, 6, nz, (1.0, 0.25, 1.0 / nz))
-        drag = [
-            0.0 if (z + 0.5) / nz < 0.5 else drag_value
-            for _ in range(6)
-            for z in range(nz)
-        ]
-        field, _ = solve_stokes_field(
+        drag = [0.0 if (z + 0.5) / nz < 0.5 else drag_value for _ in range(6) for z in range(nz)]
+        field = solve_stokes_field(
+            simulation,
             spec,
             mean_inlet_speed=1.0,
             drag=drag,
             # At fine spacing, binary32 second differences have a residual
             # floor above 1e-6. Keep this explicit and well below profile error.
             tolerance=1.0e-5,
-            simulation=simulation,
         )
         profile = np.asarray(field.y_faces).reshape(1, 7, nz)[0, 3, :]
         positions = (np.arange(nz) + 0.5) / nz
@@ -179,7 +223,7 @@ def bench_two_layer_brinkman(coarse: int, simulation: Simulation) -> list[Result
 def bench_hele_shaw_duct(scale: int, simulation: Simulation) -> Result:
     start = time.perf_counter()
     spec = duct_grid(4 * scale, 8 * scale, 3 * scale, (1.0, 1.0, 1.0))
-    field, _ = solve_flow_field(spec, mean_inlet_speed=5.0, simulation=simulation)
+    field = solve_flow_field(simulation, spec, mean_inlet_speed=5.0)
     error = float(max(abs(v - 5.0) for v in field.y_faces))
     return Result(
         "hele-shaw",
@@ -196,12 +240,8 @@ def bench_hele_shaw_mobility_split(scale: int, simulation: Simulation) -> Result
     start = time.perf_counter()
     columns, rows = 2 * scale, 6 * scale
     spec = duct_grid(columns, rows, 1, (1.0, 1.0, 1.0))
-    mobility = [
-        1.0 if x < columns // 2 else 3.0 for x in range(columns) for _ in range(rows)
-    ]
-    field, _ = solve_flow_field(
-        spec, mean_inlet_speed=4.0, mobility=mobility, simulation=simulation
-    )
+    mobility = [1.0 if x < columns // 2 else 3.0 for x in range(columns) for _ in range(rows)]
+    field = solve_flow_field(simulation, spec, mean_inlet_speed=4.0, mobility=mobility)
     middle = rows // 2
     slow = field.y_faces[0 * (rows + 1) + middle]
     fast = field.y_faces[(columns - 1) * (rows + 1) + middle]
@@ -226,11 +266,9 @@ def bench_cross_solver_consistency(scale: int, simulation: Simulation) -> Result
             for z in range(nz):
                 obstacles[site_index(spec, x, y, z)] = 1
     spec.obstacles = obstacles
-    stokes_field, _ = solve_stokes_field(
-        spec, mean_inlet_speed=1.0, tolerance=1.0e-6, simulation=simulation
-    )
-    hele_shaw_field, _ = solve_flow_field(
-        spec, mean_inlet_speed=1.0, mobility=gap_mobility(spec), simulation=simulation
+    stokes_field = solve_stokes_field(simulation, spec, mean_inlet_speed=1.0, tolerance=1.0e-6)
+    hele_shaw_field = solve_flow_field(
+        simulation, spec, mean_inlet_speed=1.0, mobility=gap_mobility(spec)
     )
 
     def column_flux(values: list[float], x: int, fy: int) -> float:
@@ -238,9 +276,7 @@ def bench_cross_solver_consistency(scale: int, simulation: Simulation) -> Result
 
     mid = ny // 2
     stokes_split = np.array([column_flux(stokes_field.y_faces, x, mid) for x in range(nx)])
-    hele_shaw_split = np.array(
-        [column_flux(hele_shaw_field.y_faces, x, mid) for x in range(nx)]
-    )
+    hele_shaw_split = np.array([column_flux(hele_shaw_field.y_faces, x, mid) for x in range(nx)])
     deviation = float(
         np.max(np.abs(stokes_split / stokes_split.sum() - hele_shaw_split / hele_shaw_split.sum()))
     )
@@ -257,9 +293,7 @@ def bench_cross_solver_consistency(scale: int, simulation: Simulation) -> Result
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--fine", action="store_true", help="double the benchmark resolutions"
-    )
+    parser.add_argument("--fine", action="store_true", help="double the benchmark resolutions")
     parser.add_argument(
         "--backend",
         choices=("cpu", "metal", "cuda"),
@@ -292,8 +326,10 @@ def main() -> int:
     width = max(len(r.benchmark) for r in results)
     info = simulation.backend_info
     print(f"backend: {info.name} ({info.device}), device index {info.device_index}")
-    print(f"{'solver':<11} {'benchmark':<{width}}  {'computed':>10} {'reference':>10} "
-          f"{'error':>9} {'tol':>7} {'time':>7}  status")
+    print(
+        f"{'solver':<11} {'benchmark':<{width}}  {'computed':>10} {'reference':>10} "
+        f"{'error':>9} {'tol':>7} {'time':>7}  status"
+    )
     failures = 0
     for r in results:
         status = "pass" if r.passed else "FAIL"

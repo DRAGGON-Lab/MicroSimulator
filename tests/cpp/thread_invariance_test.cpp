@@ -126,7 +126,7 @@ std::vector<float> coupled_rates(microsimulator::SignalIntegrationKind integrati
   auto spec = grid(40, 40, 4);
   spec.obstacles.clear();
   spec.integration = integration;
-  Simulation simulation(BackendKind::cpu, 0, 2);
+  Simulation simulation({.backend = microsimulator::Backend::cpu(), .species_count = 2});
   simulation.configure_signal_grid(spec, initial_levels(spec));
   add_packed_cells(simulation, 12, 36, {1.5F, 1.5F, 1.5F}, {1.0F, 3.0F});
   simulation.set_coupled_rate_plan(microsimulator::CoupledRatePlan(
@@ -151,7 +151,7 @@ std::vector<float> coupled_rates(microsimulator::SignalIntegrationKind integrati
 }
 
 std::vector<float> species_rates() {
-  Simulation simulation(BackendKind::cpu, 0, 2);
+  Simulation simulation({.backend = microsimulator::Backend::cpu(), .species_count = 2});
   add_packed_cells(simulation, 12, 36, {0.0F, 0.0F, 0.0F}, {1.0F, 3.0F});
   simulation.set_species_rate_plan(microsimulator::SpeciesRatePlan(
       2,

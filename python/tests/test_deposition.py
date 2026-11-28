@@ -6,15 +6,15 @@ from dataclasses import dataclass, field
 import deposition_reference as reference
 import numpy as np
 import pytest
+from flow_reference import duct_grid
 from microsimulator import BackendKind, SignalGridSpec, Vec3, backend_available
-from microsimulator.flow import (
+from native_flow import (
+    colony_drag,
     colony_flow_coupling,
     colony_mobility,
     colony_species_density,
     colony_volume_fraction,
 )
-from microsimulator.flow_reference import duct_grid
-from microsimulator.stokes import colony_drag
 from numpy.typing import NDArray
 
 
@@ -60,13 +60,17 @@ def test_native_deposition_matches_the_float64_reference() -> None:
     spec, solid = _device()
     pairs = _colony(solid, 400, seed=7)
     rods = [rod for rod, _ in pairs]
-    assert _relative(
-        colony_volume_fraction(spec, rods), reference.colony_volume_fraction(spec, rods)
-    ) < 1e-5
-    assert _relative(
-        colony_species_density(spec, rods, species=0),
-        reference.colony_species_density(spec, rods, species=0),
-    ) < 1e-5
+    assert (
+        _relative(colony_volume_fraction(spec, rods), reference.colony_volume_fraction(spec, rods))
+        < 1e-5
+    )
+    assert (
+        _relative(
+            colony_species_density(spec, rods, species=0),
+            reference.colony_species_density(spec, rods, species=0),
+        )
+        < 1e-5
+    )
     base = (1.0 - solid.astype(np.float64)).ravel().tolist()
     mobility, force = colony_flow_coupling(
         spec, pairs, base=base, drag_coefficient=2.0, max_volume_fraction=0.5
@@ -76,10 +80,13 @@ def test_native_deposition_matches_the_float64_reference() -> None:
     )
     assert _relative(mobility, expected_mobility) < 1e-5
     assert _relative(force, expected_force) < 1e-5
-    assert _relative(
-        colony_mobility(spec, rods, base=0.5, drag_coefficient=2.0),
-        reference.colony_mobility(spec, rods, base=0.5, drag_coefficient=2.0),
-    ) < 1e-5
+    assert (
+        _relative(
+            colony_mobility(spec, rods, base=0.5, drag_coefficient=2.0),
+            reference.colony_mobility(spec, rods, base=0.5, drag_coefficient=2.0),
+        )
+        < 1e-5
+    )
 
 
 def test_native_brinkman_drag_matches_its_formula() -> None:
@@ -103,7 +110,11 @@ def test_device_deposition_matches_the_cpu(backend: BackendKind) -> None:
 
     def run(selected: BackendKind) -> tuple[object, ...]:
         mobility, force = colony_flow_coupling(
-            spec, pairs, base=base, drag_coefficient=2.0, max_volume_fraction=0.5,
+            spec,
+            pairs,
+            base=base,
+            drag_coefficient=2.0,
+            max_volume_fraction=0.5,
             backend=selected,
         )
         return (

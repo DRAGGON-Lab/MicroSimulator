@@ -14,8 +14,7 @@ from typing import Protocol
 
 import numpy as np
 from microsimulator import SignalGridSpec, Vec3
-from microsimulator.biomass import biomass_volume
-from microsimulator.flow import FlowError
+from native_flow import biomass_volume
 from numpy.typing import NDArray
 
 _FloatGrid = NDArray[np.float64]
@@ -35,7 +34,7 @@ def _kozeny_carman_drag(fraction: _FloatGrid, drag_coefficient: float) -> _Float
     """Kozeny-Carman style drag of a packed volume fraction."""
 
     if not math.isfinite(drag_coefficient) or drag_coefficient < 0.0:
-        raise FlowError("drag coefficient must be finite and non-negative")
+        raise ValueError("drag coefficient must be finite and non-negative")
     return drag_coefficient * fraction * fraction / (1.0 - fraction) ** 3
 
 
@@ -55,7 +54,7 @@ def _deposition_weights(
     spacing = (spec.spacing.x, spec.spacing.y, spec.spacing.z)
     centers = (position.x, position.y, position.z)
     if any(not math.isfinite(v) for v in centers):
-        raise FlowError("deposited positions must be finite")
+        raise ValueError("deposited positions must be finite")
     if any(
         p < o - h / 2 or p >= o + (n - 0.5) * h
         for p, o, h, n in zip(centers, origin, spacing, dims, strict=True)
@@ -100,7 +99,7 @@ def _deposition_weights(
         kernel[~connected] = 0
     total = float(kernel.sum())
     if total <= 0:
-        raise FlowError("biomass deposition has no connected fluid support")
+        raise ValueError("biomass deposition has no connected fluid support")
     return region, kernel / total
 
 
@@ -118,7 +117,7 @@ def colony_volume_fraction(
     connected fluid region. Cells outside the grid's physical extent are omitted.
     """
     if not math.isfinite(averaging_radius) or averaging_radius <= 0:
-        raise FlowError("averaging radius must be finite and positive")
+        raise ValueError("averaging radius must be finite and positive")
     dims = (spec.shape.x, spec.shape.y, spec.shape.z)
     volume = np.zeros(dims, dtype=np.float64)
     solid = _solid_mask(spec)
@@ -146,17 +145,17 @@ def colony_species_density(
 ) -> list[float]:
     """Conservatively deposit intracellular amount concentration * biomass volume."""
     if species < 0:
-        raise FlowError("species index must be non-negative")
+        raise ValueError("species index must be non-negative")
     if not math.isfinite(averaging_radius) or averaging_radius <= 0:
-        raise FlowError("averaging radius must be finite and positive")
+        raise ValueError("averaging radius must be finite and positive")
     totals = np.zeros((spec.shape.x, spec.shape.y, spec.shape.z), dtype=np.float64)
     solid = _solid_mask(spec)
     for cell in cells:
         if species >= len(cell.species):
-            raise FlowError("species index is outside the cell's species")
+            raise ValueError("species index is outside the cell's species")
         amount = cell.species[species] * biomass_volume(cell.length, cell.radius)
         if not math.isfinite(amount) or amount < 0:
-            raise FlowError("deposited amounts must be finite and nonnegative")
+            raise ValueError("deposited amounts must be finite and nonnegative")
         stencil = _deposition_weights(spec, cell.position, averaging_radius, solid)
         if stencil is not None:
             region, weights = stencil
@@ -184,22 +183,25 @@ def colony_mobility(
 
 
 def _darcy_coefficients(
-    spec: SignalGridSpec, density: _FloatGrid, base: float | Sequence[float],
-    drag_coefficient: float, max_volume_fraction: float,
+    spec: SignalGridSpec,
+    density: _FloatGrid,
+    base: float | Sequence[float],
+    drag_coefficient: float,
+    max_volume_fraction: float,
 ) -> tuple[_FloatGrid, _FloatGrid]:
     if not 0 < max_volume_fraction < 1:
-        raise FlowError("maximum volume fraction must lie strictly between zero and one")
+        raise ValueError("maximum volume fraction must lie strictly between zero and one")
     dims = (spec.shape.x, spec.shape.y, spec.shape.z)
     if isinstance(base, (int, float)):
         if not math.isfinite(base) or base <= 0.0:
-            raise FlowError("base mobility must be finite and positive")
+            raise ValueError("base mobility must be finite and positive")
         base_grid = np.full(dims, float(base), dtype=np.float64)
     else:
         if len(base) != dims[0] * dims[1] * dims[2]:
-            raise FlowError("base mobility must hold one value per grid site")
+            raise ValueError("base mobility must hold one value per grid site")
         base_grid = np.asarray(base, dtype=np.float64).reshape(dims)
         if not bool(np.all(np.isfinite(base_grid))) or bool(np.any(base_grid < 0.0)):
-            raise FlowError("base mobility values must be finite and non-negative")
+            raise ValueError("base mobility values must be finite and non-negative")
     solid = _solid_mask(spec)
     fluid = np.ones(dims, dtype=bool) if solid is None else ~solid
     depth_count = np.maximum(fluid.sum(axis=2), 1)
@@ -226,14 +228,14 @@ def colony_flow_coupling(
     values to ``solve_flow_field`` to enforce continuity and the inlet flux.
     """
     if not math.isfinite(averaging_radius) or averaging_radius <= 0:
-        raise FlowError("averaging radius must be finite and positive")
+        raise ValueError("averaging radius must be finite and positive")
     dims = (spec.shape.x, spec.shape.y, spec.shape.z)
     volume = np.zeros(dims, dtype=np.float64)
     momentum = np.zeros((*dims[:2], 2), dtype=np.float64)
     solid = _solid_mask(spec)
     for cell, velocity in moving_cells:
         if not math.isfinite(velocity.x) or not math.isfinite(velocity.y):
-            raise FlowError("in-plane cell velocity must be finite")
+            raise ValueError("in-plane cell velocity must be finite")
         stencil = _deposition_weights(spec, cell.position, averaging_radius, solid)
         if stencil is None:
             continue

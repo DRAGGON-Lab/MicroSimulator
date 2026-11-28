@@ -1,16 +1,16 @@
 # Intracellular species and gene circuits
 
-This tutorial introduces intracellular concentrations, growth dilution, typed rate equations, gene-circuit feedback, and quantitative time-course analysis. The runnable scenarios are collected in `examples/tutorials/gene_expression.py`.
+This tutorial introduces intracellular concentrations, growth dilution, rate expressions, gene-circuit feedback, and quantitative time-course analysis. The runnable scenarios are collected in `examples/tutorials/gene_expression.py`.
 
 All five scenarios use XY-only division jitter and start with centers at Z=0, but add no mechanical walls. Their cells retain three-dimensional translations and rotations. See [division jitter and out-of-plane motion](planarity.md) before treating a planar-looking trajectory as a strict 2D model.
 
 For backend selection, PowerShell syntax, quoted JSON parameters, and paths with spaces, see [tutorial commands by backend and shell](commands.md#choose-a-shell). Multiline commands on this page use POSIX shell backslashes; the guide provides the PowerShell equivalents and [explicit CPU, Metal, and CUDA trap launches](commands.md#run-the-same-trap-on-cpu-metal-or-cuda).
 
-All five gene-expression scenarios request a founder centerline length of 3.5 and cap it at the one sampled division target. Initial concentrations are unchanged; the smaller biomass can change total initial amount. See [founder initialization and volume conventions](biophysics-and-growth.md#length-and-volume).
+All five gene-expression scenarios state a founder centerline length of 3.5. A founder longer than the division length drawn for it starts at that length. Initial concentrations are unchanged; the smaller biomass can change total initial amount. See [founder initialization and volume conventions](biophysics-and-growth.md#length-and-volume).
 
 ## The native species contract
 
-A simulation declares one immutable species count. Each cell contains exactly that many finite single-precision concentrations. A typed rate plan returns one concentration-per-time derivative for each channel.
+A model's species are the `Species` its strains name, in the order they are first named; the set is fixed when the model is built. Each cell contains one finite single-precision concentration per species. `expresses(species, rate)` gives a species its concentration-per-time derivative, and a species no rule expresses has a rate of zero.
 
 For a biological step, MicroSimulator:
 
@@ -21,7 +21,7 @@ For a biological step, MicroSimulator:
 
 Equal division copies concentrations to both daughters. Since their effective volumes sum to the parent volume, this preserves total amount. Negative finite concentrations are not silently clamped; choose a stable `dt` and equations whose numerical behavior matches the intended model.
 
-`RatePlanBuilder` is Python authoring syntax for a validated equation graph. The graph—not Python or injected C—is checkpointed and interpreted by each native backend.
+A rate is an `Expr`: ordinary arithmetic over species, numbers, and the terminals of `ms.cell`. The builder lowers the strains' rates to a validated equation graph. The graph is checkpointed and interpreted by each native backend; no Python runs in a step.
 
 ## 1. Constitutive production
 
@@ -41,18 +41,24 @@ The model has one channel, `x`, with
 dx/dt = 2.
 ```
 
-The rate plan is:
+The strain grows, divides, and expresses the species at that rate:
 
 ```python
-rates = RatePlanBuilder()
-simulation.set_species_rate_plan(
-    rates.species_plan(1, (rates.constant(2.0),))
+strain = (
+    ms.Strain("cell")
+    .with_radius(0.5)
+    .grows(_growth_rate(scenario))
+    .divides_at(_division(scenario), ms.Jitter.XY)
 )
+```
+
+```python
+return strain.expresses(ms.Species("protein"), 2.0)
 ```
 
 Choose `Species` coloring and channel 0 in the viewer. Production competes with growth dilution. Cells whose effective volume grows more slowly dilute less, which can create colony-scale concentration structure without a position term in the equation.
 
-The `unit_rate_constitutive` scenario provides an alternative parameterization with production rate one, growth rate two, and a shorter 2.5–3.0 division-target range.
+The `unit_rate_constitutive` scenario provides an alternative parameterization with production rate one, growth rate two, and a shorter 2.5–3.0 division length range.
 
 ## 2. Dilution without production
 
@@ -66,7 +72,7 @@ uv run microsimulator view \
   --open
 ```
 
-The founder starts at `x = 10` and the explicit chemical rate is zero. Any decline is therefore caused by cell growth dilution. Division itself copies concentration; it does not halve it. This distinction is essential when interpreting a concentration rather than a discrete molecule count.
+The strain declares `starting_with(ms.Species("protein"), 10.0)` and no `expresses` rule, so the founder starts at `x = 10` and the explicit chemical rate is zero. Any decline is therefore caused by cell growth dilution. Division itself copies concentration; it does not halve it. This distinction is essential when interpreting a concentration rather than a discrete molecule count.
 
 ## 3. Derepression through dilution
 
@@ -87,6 +93,14 @@ dx0/dt = 0
 dx1/dt = 4 / (4 + x0^2).
 ```
 
+```python
+repressor = ms.Species("repressor")
+reporter = ms.Species("reporter")
+return strain.starting_with(repressor, 10.0).expresses(
+    reporter, 4.0 / (4.0 + repressor * repressor)
+)
+```
+
 As growth dilutes `x0`, reporter production approaches one. Inspect both channels rather than treating a color change as quantitative evidence.
 
 ## 4. Activator-inhibitor oscillator
@@ -101,11 +115,25 @@ uv run microsimulator view \
   --open
 ```
 
-With `x = species[0]` and `y = species[1]`, the model uses:
+With `x` the activator (channel 0) and `y` the inhibitor (channel 1), the model uses:
 
 ```text
 dx/dt = 2(1 + x^2) / (1 + x^2 + y^2) - x
 dy/dt = 2(1 + x^2) / (1 + x^2) - y.
+```
+
+The two rates are written as they read:
+
+```python
+activator = ms.Species("activator")
+inhibitor = ms.Species("inhibitor")
+activator_squared = activator * activator
+activator_rate = (
+    2.0 * (1.0 + activator_squared) / (1.0 + activator_squared + inhibitor * inhibitor)
+    - activator
+)
+inhibitor_rate = 2.0 * (1.0 + activator_squared) / (1.0 + activator_squared) - inhibitor
+return strain.expresses(activator, activator_rate).expresses(inhibitor, inhibitor_rate)
 ```
 
 The circuit is adapted from Guantes and Poyatos, PLoS Computational Biology 2(3), 2006, DOI `10.1371/journal.pcbi.0020030`, as cited by the original tutorial. The teaching model is not a parameter fit to one organism.
@@ -136,7 +164,7 @@ The `species.parquet` table contains `frame_index`, stable `cell_id`, channel, a
 
 ## Experiments
 
-- Multiply constitutive production by `rates.growth_rate()` and test whether spatial concentration differences decrease.
+- Multiply constitutive production by `ms.cell.growth_rate` and test whether spatial concentration differences decrease.
 - Add first-order degradation to the constitutive model and derive the expected steady concentration under a fixed growth rate.
 - Sweep oscillator `dt` before interpreting phase drift. Numerical instability and biological desynchronization are different claims.
-- Couple one species to growth in the regulation callback. Record that this makes mechanics, dilution, and the gene circuit a feedback system.
+- Couple one species to growth by passing an expression of it to `grows`. Record that this makes mechanics, dilution, and the gene circuit a feedback system.

@@ -11,16 +11,14 @@ import pytest
 from aiohttp import WSServerHandshakeError
 from aiohttp.test_utils import TestClient, TestServer
 from microsimulator import (
-    BackendKind,
-    CellInit,
-    ChannelMetadata,
-    GridBoundaryKind,
-    GridShape,
-    SignalGridSpec,
-    SignalGridVelocityField,
-    Simulation,
-    Vec3,
-    load_checkpoint,
+    MODEL_CONTROLLER_KIND,
+    Chamber,
+    Founder,
+    Lattice,
+    Medium,
+    Model,
+    Signal,
+    Strain,
     load_checkpoint_bundle,
     parse_scene,
     viewer_server,
@@ -35,37 +33,10 @@ from microsimulator.viewer_server import (
 )
 
 
-def _factory() -> tuple[Simulation, dict[str, JSONValue]]:
-    simulation = Simulation(BackendKind.CPU)
-    cell = CellInit()
-    cell.length = 2.0
-    cell.growth_rate = 0.5
-    simulation.add_cell(cell)
-    return simulation, {"model": {"name": "viewer-test"}}
-
-
-class _TestController:
-    channel_metadata = ChannelMetadata()
-
-    def __init__(self, simulation: Simulation) -> None:
-        self.simulation = simulation
-        self.completed_steps = 0
-
-    def step(self, dt: float) -> None:
-        self.simulation.step(dt)
-        self.completed_steps += 1
-
-    def controller_state(self) -> JSONValue:
-        return {
-            "kind": "viewer-test-controller",
-            "version": 1,
-            "completed_steps": self.completed_steps,
-        }
-
-
-def _controller_factory() -> tuple[_TestController, dict[str, JSONValue]]:
-    simulation, provenance = _factory()
-    return _TestController(simulation), provenance
+def _factory() -> tuple[Model, dict[str, JSONValue]]:
+    cell = Strain("cell").grows(0.5)
+    model = Model.builder("viewer-test").inoculate(cell, [Founder(length=2.0)]).build()
+    return model, {"model": {"name": "viewer-test"}}
 
 
 def _dist(path: Path) -> Path:
@@ -91,7 +62,7 @@ def test_live_session_steps_resets_and_writes_only_configured_checkpoint(
     assert stepped["completed_steps"] == 2
     assert cast(dict[str, Any], stepped["scene"])["frame"]["time"] == 0.5
     assert session.checkpoint() == output.resolve()
-    assert load_checkpoint(output).time == 0.5
+    assert Model.load(output).time == 0.5
 
     session.reset()
     reset, _ = session.frame_message(playing=False)
@@ -118,7 +89,7 @@ def test_live_session_refuses_an_existing_checkpoint_output(tmp_path: Path) -> N
     session = LiveSession(_factory, dt=0.25, checkpoint_output=output, overwrite=True)
     session.step()
     session.checkpoint()
-    assert load_checkpoint(output).time == 0.25
+    assert Model.load(output).time == 0.25
 
 
 def test_live_session_replaces_its_own_checkpoint(tmp_path: Path) -> None:
@@ -128,7 +99,7 @@ def test_live_session_replaces_its_own_checkpoint(tmp_path: Path) -> None:
     session.checkpoint()
     session.step()
     session.checkpoint()
-    assert load_checkpoint(output).time == 0.5
+    assert Model.load(output).time == 0.5
 
 
 def test_view_refuses_to_checkpoint_over_the_resumed_file(
@@ -155,18 +126,33 @@ def test_view_refuses_to_checkpoint_over_the_resumed_file(
     assert checkpoint.read_text(encoding="utf-8") == "starting state"
 
 
-def test_live_session_preserves_native_controller_state(tmp_path: Path) -> None:
-    output = tmp_path / "controller.json"
-    session = LiveSession(_controller_factory, dt=0.2, checkpoint_output=output)
+def test_live_checkpoint_holds_the_model_and_resumes_it(tmp_path: Path) -> None:
+    output = tmp_path / "model.json"
+    session = LiveSession(_factory, dt=0.2, checkpoint_output=output)
     session.step(3)
     session.checkpoint()
 
     bundle = load_checkpoint_bundle(output)
-    assert bundle.controller == {
-        "kind": "viewer-test-controller",
-        "version": 1,
-        "completed_steps": 3,
+    controller = cast(dict[str, Any], bundle.controller)
+    assert controller["kind"] == MODEL_CONTROLLER_KIND
+    assert controller["completed_steps"] == 3
+    assert controller["definition"]["name"] == "viewer-test"
+    assert bundle.provenance == {
+        "model": {"name": "viewer-test"},
+        "live_session": {"completed_steps": 3, "dt": 0.2},
     }
+
+    # A session resumed from the checkpoint starts at its state and resets to it.
+    resumed = LiveSession(lambda: (Model.load(output), {}), dt=0.2)
+    started = cast(dict[str, Any], resumed.frame_message(playing=False)[0]["scene"])["frame"]
+    assert (
+        started == cast(dict[str, Any], session.frame_message(playing=False)[0]["scene"])["frame"]
+    )
+    resumed.step()
+    resumed.reset()
+    assert (
+        cast(dict[str, Any], resumed.frame_message(playing=False)[0]["scene"])["frame"] == started
+    )
 
 
 @pytest.mark.parametrize(
@@ -244,64 +230,62 @@ def test_live_websocket_requires_same_origin_token_and_controls_session(tmp_path
     asyncio.run(exercise())
 
 
-def _grid_factory() -> tuple[_TestController, dict[str, JSONValue]]:
-    """A model with a signal grid: two signals on a 3 by 2 by 2 lattice, one of them named."""
+def _grid_factory(flow_speed: float = 0.0) -> tuple[Model, dict[str, JSONValue]]:
+    """A model with two signals on a 3 by 2 by 2 lattice that media enters along y."""
 
-    simulation = Simulation(BackendKind.CPU)
-    provenance: dict[str, JSONValue] = {"model": {"name": "viewer-grid-test"}}
-    shape = GridShape()
-    shape.x, shape.y, shape.z = 3, 2, 2
-    grid = SignalGridSpec()
-    grid.signal_count = 2
-    grid.shape = shape
-    grid.origin = Vec3(-1.0, 0.5, 0.0)
-    grid.spacing = Vec3(1.0, 2.0, 0.5)
-    grid.diffusion = [0.05, 0.0]
-    grid.advection = [Vec3(), Vec3()]
-    lower = grid.x_lower
-    lower.kind = GridBoundaryKind.FIXED
-    lower.values = [1.5, 0.25]
-    simulation.configure_signal_grid(grid, [0.125 * index for index in range(24)])
-    controller = _TestController(simulation)
-    controller.channel_metadata = ChannelMetadata(signals=("Nutrient", None))
-    return controller, provenance
+    nutrient = Signal("Nutrient")
+    cue = Signal("Cue")
+    lattice = Lattice(origin=(-1.0, 0.5, 0.0), shape=(3, 2, 2), spacing=(1.0, 2.0, 0.5))
+    bath = (
+        Chamber(lattice=lattice, y_flow_faces=True)
+        .carrying(nutrient, Medium(diffusion=0.05, inlet=1.5, initial=0.5))
+        .carrying(cue, Medium(inlet=0.25, outlet=0.125))
+    )
+    if flow_speed != 0.0:
+        bath = bath.flowing(flow_speed)
+    model = (
+        Model.builder("viewer-grid-test")
+        .inside(bath)
+        .inoculate(Strain("cell"), [Founder(position=(0.5, 2.5, 0.5), length=1.0)])
+        .without_mechanics()
+        .build()
+    )
+    return model, {"model": {"name": "viewer-grid-test"}}
 
 
 def test_velocity_viewer_and_levels_only_client_share_the_same_step(tmp_path: Path) -> None:
-    def moving() -> tuple[_TestController, dict[str, JSONValue]]:
-        model, provenance = _grid_factory()
-        field = SignalGridVelocityField()
-        field.x_faces = [1.0] * 12 + [0.0] * 4
-        field.y_faces = [0.0] * 18
-        field.z_faces = [0.0] * 18
-        model.simulation.set_velocity_field(field)
-        return model, provenance
-
     async def exercise() -> None:
-        app, token = create_live_app(LiveSession(moving, dt=0.1), _dist(tmp_path))
+        app, token = create_live_app(
+            LiveSession(lambda: _grid_factory(1.0), dt=0.1), _dist(tmp_path)
+        )
         async with TestClient(TestServer(app)) as client:
             path = f"/api/v2/session?token={token}"
             headers = {"Origin": str(client.make_url("/")).rstrip("/")}
             async with (
-                client.ws_connect(path, headers=headers) as old,
-                client.ws_connect(path + "&velocity=1", headers=headers) as new,
+                client.ws_connect(path, headers=headers) as plain,
+                client.ws_connect(path + "&velocity=1", headers=headers) as flowing,
             ):
                 # Drain initial frames before testing the shared broadcast.
-                for socket in (old, new):
+                for socket in (plain, flowing):
                     await socket.receive_json()
                     await socket.receive_bytes()
-                await new.send_json({"type": "step", "steps": 1})
-                legacy = await old.receive_json()
-                levels = await old.receive_bytes()
-                with_flow = await new.receive_json()
-                payload = await new.receive_bytes()
+                await flowing.send_json({"type": "step", "steps": 1})
+                levels_only = await plain.receive_json()
+                levels = await plain.receive_bytes()
+                with_flow = await flowing.receive_json()
+                payload = await flowing.receive_bytes()
                 block = with_flow["signal_grid"].pop("velocity_faces")
-                assert legacy == with_flow
-                assert payload[:len(levels)] == levels
-                faces = payload[len(levels):]
+                assert levels_only == with_flow
+                assert payload[: len(levels)] == levels
+                faces = payload[len(levels) :]
                 assert len(faces) == block["byte_length"] == 52 * 4
                 assert hashlib.sha256(faces).hexdigest() == block["sha256"]
-                assert struct.unpack("<52f", faces) == (1.0,) * 12 + (0.0,) * 40
+                # The media moves along y alone: 16 x faces, 18 y faces, 18 z faces.
+                # The field is a solved flow, so the cross faces are zero to
+                # rounding and not exactly.
+                expected = (0.0,) * 16 + (1.0,) * 18 + (0.0,) * 18
+                actual = struct.unpack("<52f", faces)
+                assert all(abs(a - b) < 1.0e-5 for a, b in zip(actual, expected, strict=True))
 
     asyncio.run(exercise())
 
@@ -317,16 +301,17 @@ def test_live_frames_carry_signal_levels_as_binary(tmp_path: Path) -> None:
     described = cast(dict[str, Any], header["signal_grid"])
     assert (described["signal_count"], described["shape"]) == (2, [3, 2, 2])
     assert (described["origin"], described["spacing"]) == ([-1.0, 0.5, 0.0], [1.0, 2.0, 0.5])
-    assert described["boundaries"]["x_lower"] == {"kind": "fixed", "values": [1.5, 0.25]}
+    assert described["boundaries"]["y_lower"] == {"kind": "fixed", "values": [1.5, 0.25]}
+    assert described["boundaries"]["y_upper"] == {"kind": "fixed", "values": [0.0, 0.125]}
     assert described["boundaries"]["z_upper"] == {"kind": "no_flux", "values": []}
-    assert described["labels"] == ["Nutrient", None]
+    assert described["labels"] == ["Nutrient", "Cue"]
     assert described["levels"] == {
         "encoding": "float32-le",
         "byte_length": 24 * 4,
         "sha256": hashlib.sha256(levels).hexdigest(),
     }
     # The bytes are the engine's own float32 levels, in the scene's order.
-    assert list(struct.unpack("<24f", levels)) == [0.125 * index for index in range(24)]
+    assert list(struct.unpack("<24f", levels)) == [0.5] * 12 + [0.0] * 12
 
     # A model without a grid describes none and sends no levels.
     plain, nothing = LiveSession(_factory, dt=0.1).frame_message(playing=False)
@@ -340,7 +325,7 @@ def test_live_frames_carry_signal_levels_as_binary(tmp_path: Path) -> None:
         await client.start_server()
         origin = str(client.make_url("/")).rstrip("/")
         try:
-            # The protocol's earlier path is gone.
+            # Only the protocol's own version of the path accepts a session.
             with pytest.raises(WSServerHandshakeError):
                 await client.ws_connect(
                     f"/api/v1/session?token={token}", headers={"Origin": origin}
@@ -373,14 +358,17 @@ def test_cli_constructs_a_resettable_live_model(
 ) -> None:
     model = tmp_path / "model.py"
     model.write_text(
-        """from microsimulator import CellInit
+        """import microsimulator as ms
 
 def build(context):
-    simulation = context.simulation()
-    cell = CellInit()
-    cell.length = float(context.parameters["length"])
-    simulation.add_cell(cell)
-    return simulation
+    founder = ms.Founder(length=float(context.parameters["length"]))
+    return (
+        ms.Model.builder("live")
+        .on(context.on)
+        .seed(context.seed)
+        .inoculate(ms.Strain("cell").grows(0.5), [founder])
+        .build()
+    )
 """,
         encoding="utf-8",
     )
@@ -394,6 +382,8 @@ def build(context):
     ) -> None:
         session.step()
         captured["stepped"] = session.frame_message(playing=False)[0]
+        if session.checkpoint_enabled:
+            session.checkpoint()
         session.reset()
         captured["reset"] = session.frame_message(playing=False)[0]
         captured["dist"] = Path(viewer_dist)
@@ -419,6 +409,8 @@ def build(context):
             "3",
             "--fps",
             "24",
+            "--checkpoint-output",
+            str(tmp_path / "live.json"),
         ]
     )
 
@@ -431,3 +423,12 @@ def build(context):
     assert stepped["scene"]["frame"]["time"] > 0.0
     assert reset["scene"]["frame"]["time"] == 0.0
     assert reset["scene"]["frame"]["cells"][0]["length"] == 4.25
+
+    # A checkpoint opens live alone, and resetting returns to the checkpoint.
+    resume = ["view", "--resume", str(tmp_path / "live.json"), "--dt", "0.2"]
+    assert main([*resume, "--viewer-dist", str(dist)]) == 0
+    resumed = cast(dict[str, Any], captured["reset"])
+    assert resumed["completed_steps"] == 0
+    assert resumed["scene"]["frame"] == stepped["scene"]["frame"]
+    assert cast(dict[str, Any], captured["stepped"])["scene"]["frame"]["time"] > 0.3
+    assert main([*resume, "--viewer-dist", str(dist), "--model", str(model)]) == 2

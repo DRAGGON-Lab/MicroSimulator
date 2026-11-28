@@ -64,7 +64,10 @@ void assert_parse_rejected(std::string_view text, std::string_view fragment) {
 
 [[nodiscard]] microsimulator::Simulation make_simulation() {
   using enum microsimulator::RateOp;
-  microsimulator::Simulation simulation(microsimulator::BackendKind::cpu, 8, 2);
+  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(),
+                                         .reserved_capacity = 8,
+                                         .species_count = 2,
+                                         .property_count = 1});
   simulation.set_species_rate_plan(
       microsimulator::SpeciesRatePlan(2,
                                       {
@@ -104,6 +107,7 @@ void assert_parse_rejected(std::string_view text, std::string_view fragment) {
   first.growth_rate = 0.2F;
   first.cell_type = 7;
   first.species = {3.0F, 1.5F};
+  first.properties = {3.625F};
   const auto first_id = simulation.add_cell(first);
   microsimulator::CellInit second;
   second.position = {0.5F, 0.25F, 0.75F};
@@ -185,7 +189,7 @@ int main() {
   assert((saved_patches[0].values == std::vector<float>{0.25F, 2.0F}));
 
   // A restored simulation continues exactly as the original does.
-  microsimulator::Simulation restored(microsimulator::BackendKind::cpu, decoded.simulation);
+  microsimulator::Simulation restored(decoded.simulation, microsimulator::Backend::cpu());
   original.step(0.0625F);
   restored.step(0.0625F);
   assert_states_equal(restored.checkpoint(), original.checkpoint());
@@ -216,10 +220,10 @@ int main() {
   assert_parse_rejected("{", "not valid JSON");
   assert_parse_rejected("[]", "$: expected an object");
   assert_parse_rejected("{}", "$: missing keys ['version']");
-  assert_parse_rejected(replaced(text, "\"version\": 11", "\"version\": 10"),
-                        "$.version: unsupported checkpoint version 10");
-  assert_parse_rejected(replaced(text, "\"version\": 11", "\"version\": 12"),
-                        "$.version: unsupported checkpoint version 12");
+  assert_parse_rejected(replaced(text, "\"version\": 12", "\"version\": 11"),
+                        "$.version: unsupported checkpoint version 11");
+  assert_parse_rejected(replaced(text, "\"version\": 12", "\"version\": 13"),
+                        "$.version: unsupported checkpoint version 13");
   assert_parse_rejected(replaced(text, "{\n", "{\n  \"extra\": 1,\n"), "$: unknown keys ['extra']");
   assert_parse_rejected(replaced(text, "microsimulator-checkpoint", "other-format"),
                         "$.format: not a MicroSimulator checkpoint");

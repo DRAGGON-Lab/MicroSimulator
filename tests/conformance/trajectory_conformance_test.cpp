@@ -22,7 +22,7 @@ microsimulator::RateInstruction operation(microsimulator::RateOp op, std::uint32
 
 microsimulator::Simulation make_simulation(microsimulator::BackendKind backend,
                                            std::uint32_t device_index) {
-  microsimulator::Simulation simulation(backend, 8, 2, device_index);
+  microsimulator::Simulation simulation({.backend = {.kind = backend, .device_index = device_index}, .reserved_capacity = 8, .species_count = 2});
 
   microsimulator::SignalGridSpec grid;
   grid.signal_count = 1;

@@ -1,43 +1,32 @@
-"""Two intracellular reporters and two extracellular signals with explicit labels."""
+"""Two intracellular reporters and two extracellular signals, each with a name.
 
-from microsimulator import (
-    CellInit,
-    ChannelMetadata,
-    CheckpointBundle,
-    GridShape,
-    ModelContext,
-    NativeController,
-    SignalGridSpec,
-    Vec3,
-)
+A species and a signal are declared by name, and a checkpoint of the model
+records those names as the labels of its channels.
+"""
+
+from __future__ import annotations
+
+import microsimulator as ms
 
 
-def build(context: ModelContext) -> NativeController:
-    simulation = context.simulation(species_count=2)
-    grid = SignalGridSpec()
-    grid.signal_count = 2
-    shape = GridShape()
-    shape.x, shape.y, shape.z = 4, 4, 1
-    grid.shape = shape
-    grid.spacing = Vec3(1.0, 1.0, 1.0)
-    grid.diffusion = [0.1, 0.2]
-    grid.advection = [Vec3(), Vec3()]
-    simulation.configure_signal_grid(grid, [0.25] * 16 + [0.75] * 16)
-    cell = CellInit()
-    cell.length = 2.0
-    cell.species = [0.25, 0.75]
-    simulation.add_cell(cell)
-    return NativeController(
-        simulation,
-        model_id="named-channels",
-        model_version=1,
-        rng=context.rng,
-        channel_metadata=ChannelMetadata(
-            species=("Green reporter", "Red reporter"),
-            signals=("Nutrient", "Extracellular cue"),
-        ),
+def build(context: ms.ModelContext) -> ms.Model:
+    green = ms.Species("Green reporter")
+    red = ms.Species("Red reporter")
+    nutrient = ms.Signal("Nutrient")
+    cue = ms.Signal("Extracellular cue")
+
+    cell = ms.Strain("cell").starting_with(green, 0.25).starting_with(red, 0.75)
+    medium = (
+        ms.Chamber(lattice=ms.Lattice(origin=(0.0, 0.0, 0.0), shape=(4, 4, 1)))
+        .carrying(nutrient, ms.Medium(diffusion=0.1, initial=0.25))
+        .carrying(cue, ms.Medium(diffusion=0.2, initial=0.75))
     )
-
-
-def resume(context: ModelContext, checkpoint: CheckpointBundle) -> NativeController:
-    return NativeController.from_checkpoint(checkpoint, model_id="named-channels", model_version=1)
+    return (
+        ms.Model.builder("named channels")
+        .on(context.on)
+        .seed(context.seed)
+        .inside(medium)
+        .inoculate(cell, [ms.Founder(length=2.0)])
+        .without_mechanics()
+        .build()
+    )

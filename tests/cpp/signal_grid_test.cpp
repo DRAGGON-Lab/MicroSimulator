@@ -205,7 +205,7 @@ int main() {
     assert(checkpoint.signal_grid.has_value());
     assert(checkpoint.signal_grid->levels == simulation.signal_levels());
 
-    microsimulator::Simulation restored(microsimulator::BackendKind::cpu, checkpoint);
+    microsimulator::Simulation restored(checkpoint, microsimulator::Backend::cpu());
     assert(restored.signal_levels() == simulation.signal_levels());
     assert_close(restored.sample_signals({1.0F, 0.0F, 0.0F})[0], 0.5F);
 
@@ -638,7 +638,7 @@ int main() {
         [&] { grid.set_boundary_values(microsimulator::GridFace::x_lower, extra); });
     assert_close(grid.spec().x_lower.values[0], 6.0F);
 
-    microsimulator::Simulation without_grid(microsimulator::BackendKind::cpu, 0, 0, 0);
+    microsimulator::Simulation without_grid({.backend = microsimulator::Backend::cpu()});
     assert_throws<std::logic_error>([&] {
       without_grid.set_signal_boundary_values(microsimulator::GridFace::x_lower, richer);
     });

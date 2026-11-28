@@ -349,12 +349,12 @@ void test_closed_chamber_fills_and_holds() {
 }
 
 void test_unconfined_colony_grows_in_full_without_overlap() {
-  Simulation simulation(BackendKind::cpu, 512);
+  Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 512});
   CellInit founder;
   founder.length = 2.0F;
   simulation.add_cell(founder);
   // The same cells with no mechanics: growth and division alone.
-  Simulation reference(BackendKind::cpu, 512);
+  Simulation reference({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 512});
   reference.add_cell(founder);
 
   ContactDynamicsParameters parameters;

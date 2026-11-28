@@ -11,7 +11,7 @@ Growing rod-shaped cells are simulated without those failures by solving contact
 
 ## Decision
 
-`Simulation.step(dt, ContactDynamicsParameters)` advances growth and contact together. A controller configured with `MechanicsConfig` takes every step this way; `Simulation.step(dt)` alone grows cells without contact.
+`Simulation.step(dt, ContactDynamicsParameters)` advances growth and contact together. A `Model` takes every step this way with the `Mechanics` its builder states; a model built `without_mechanics()` calls `Simulation.step(dt)` alone, which grows cells without contact.
 
 ### The problem of one substep
 

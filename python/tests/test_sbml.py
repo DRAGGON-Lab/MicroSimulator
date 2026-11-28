@@ -3,23 +3,21 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+import microsimulator as ms
+import numpy as np
 import pytest
 from microsimulator import (
     BackendFeature,
     BackendKind,
     CellInit,
-    ChannelMetadata,
     ModelContext,
-    NativeController,
     SBMLImportError,
     Simulation,
     backend_available,
-    load_checkpoint_bundle,
+    build_model,
     load_sbml,
     parse_sbml,
-    run_simulation,
 )
-from microsimulator.runner import build_model
 
 _EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "sbml_repressilator.py"
 
@@ -190,8 +188,10 @@ def test_malformed_or_empty_sbml_fails_explicitly() -> None:
     with pytest.raises(SBMLImportError, match="invalid"):
         parse_sbml("<sbml>")
 
-    level_two = _model_xml().replace('level="3" version="2"', 'level="2" version="5"').replace(
-        "/level3/version2/core", "/level2/version5"
+    level_two = (
+        _model_xml()
+        .replace('level="3" version="2"', 'level="2" version="5"')
+        .replace("/level3/version2/core", "/level2/version5")
     )
     with pytest.raises(SBMLImportError, match="Level 3 Version 2"):
         parse_sbml(level_two)
@@ -207,37 +207,32 @@ def test_sbml_channel_metadata_uses_names_and_identifier_fallback() -> None:
 def test_sbml_example_oscillates_and_resumes(tmp_path: Path) -> None:
     context = ModelContext(BackendKind.CPU, 0, seed=7)
     model, provenance = build_model(_EXAMPLE, context)
-    assert isinstance(model, NativeController)
-    labels = ChannelMetadata(species=("LacI", "TetR", "cI"), signals=())
-    assert model.channel_metadata == labels
-    simulation = model.simulation
+    assert model.species_names == ["LacI", "TetR", "cI"]
+    species = [ms.Species(name) for name in model.species_names]
     declared = load_sbml(_EXAMPLE.with_suffix(".xml")).initial_levels
     assert all(
-        math.isclose(level, expected, rel_tol=1e-6)
-        for level, expected in zip(simulation.cells()[0].species, declared, strict=True)
+        math.isclose(float(model.levels(symbol)[0]), expected, rel_tol=1e-6)
+        for symbol, expected in zip(species, declared, strict=True)
     )
 
-    # Each protein of the founder's lineage rises and falls by more than a
-    # factor of ten, and the colony grows while it does.
+    # Each protein of the cell in the first slot rises and falls by more than
+    # a factor of ten, and the colony grows while it does.
     traces: list[tuple[float, ...]] = []
     for _ in range(1000):
         model.step(0.01)
-        traces.append(tuple(simulation.cells()[0].species))
-    assert simulation.cell_count >= 32
+        traces.append(tuple(float(model.levels(symbol)[0]) for symbol in species))
+    assert model.cell_count >= 32
     for levels in zip(*traces, strict=True):
         assert max(levels) > 10.0 * min(levels) > 0.0
     # Daughters share their parent's levels unevenly, so the cells differ.
-    assert len({cell.species[0] for cell in simulation.cells()}) > 1
+    assert np.unique(model.levels(species[0])).size > 1
 
     archive = tmp_path / "repressilator.json"
-    run_simulation(model, steps=1, dt=0.01, output=archive, provenance=provenance)
-    bundle = load_checkpoint_bundle(archive)
-    assert bundle.channel_metadata == labels
-    resumed, _ = build_model(_EXAMPLE, context, checkpoint=bundle)
-    assert isinstance(resumed, NativeController)
+    model.run(steps=1, dt=0.01, output=archive, provenance=provenance)
+    resumed = ms.Model.load(archive)
+    assert resumed.species_names == model.species_names
     for _ in range(20):
         model.step(0.01)
         resumed.step(0.01)
-    assert [cell.species for cell in resumed.simulation.cells()] == [
-        cell.species for cell in simulation.cells()
-    ]
+    for symbol in species:
+        assert np.array_equal(resumed.levels(symbol), model.levels(symbol))

@@ -1,6 +1,6 @@
 # Architecture
 
-MicroSimulator connects device geometry, fluid flow, solute transport, and individual-cell biology through explicit simulation interfaces. Python authors the device and model rules; the engine owns numerical state and backend execution; checkpoints, analysis datasets, and the viewer expose that state for reproducible experiments. The [modeling guide](../microfluidics.md) introduces the scientific workflow.
+MicroSimulator connects device geometry, fluid flow, solute transport, and individual-cell biology through explicit simulation interfaces. A model declares its device and cell rules as data, in C++ or through the Python package that binds the same API; the engine owns numerical state and backend execution; checkpoints, analysis datasets, and the viewer expose that state for reproducible experiments. The [modeling guide](../microfluidics.md) introduces the scientific workflow.
 
 The CPU backend serves as the readable numerical reference. Metal and CUDA implement the same observable contracts with their native programming models; their current support status is documented in [testing and validation](../development/validation.md).
 
@@ -38,9 +38,10 @@ The [numerical contract](numerical-contract.md) is the best starting point for w
 - [Independent native Metal and CUDA backends](0001-native-backends.md)
 - [Provider interfaces](0030-provider-interfaces.md)
 - [Contact dynamics steps held on the device](0031-resident-contact-steps.md)
+- [Models declared as data and run natively](0032-native-model.md)
 - [Threaded CPU execution](0027-cpu-threading.md)
 - [Deterministic batch execution](0005-batch-execution.md)
-- [Restartable native model controllers](0014-native-controllers.md)
+- [Restartable native model controllers](0014-native-controllers.md) (superseded)
 - [Versioned data-only checkpoints](0004-checkpoints.md)
 - [Headless scene protocol and independent viewer](0012-viewer-boundary.md)
 - [Versioned columnar analysis datasets](0013-analysis-datasets.md)
