@@ -38,7 +38,7 @@ uv run microsimulator run \
   --output results/tutorial-trap.json
 ```
 
-The seed belongs to the model. Every random draw is computed from it: the length each cell divides at, daughter-axis jitter, inherited species levels, plasmid partitioning, and conjugation events where applicable. A run with the same seed repeats exactly on a backend, whatever the number of threads. The checkpoint records the model's whole definition with its seed, the count of completed steps, the simulation state, and run provenance: the model file's path and digest, the seed, and the parameters.
+The seed belongs to the model. Every random draw is computed from it: the length each cell divides at, daughter-axis jitter, inherited species levels, plasmid partitioning, and conjugation events where applicable. A run with the same seed repeats exactly on a backend, whatever the number of threads. The checkpoint records the model's whole definition with its seed, as a [Run document](../formats/model-v1alpha1.md), the count of completed steps, the simulation state, and run provenance: the model file's path and digest, the seed, and the parameters.
 
 Other tutorials expose JSON-valued model parameters. A string needs JSON quotes inside the shell argument. For example, the biophysics tutorial uses a `scenario` parameter; add `--stop-cell-count` to bound the colony size:
 

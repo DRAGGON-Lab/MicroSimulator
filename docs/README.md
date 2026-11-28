@@ -16,6 +16,7 @@ MicroSimulator models microbial populations in microfluidic environments, connec
 | Learn the modeling interface | [Tutorials](tutorials/README.md) |
 | Write a model in C++ and link the library | [Models in C++](tutorials/cpp.md) |
 | Understand how a model is declared and stepped | [Models declared as data](architecture/0032-native-model.md) |
+| Write, read, or validate a model as a document | [Model and Run documents](formats/model-v1alpha1.md) and their [specification](../spec/README.md) |
 | Understand numerical conventions | [Numerical contract](architecture/numerical-contract.md) |
 | Analyze simulation output | [Analysis recipes](analysis/recipes.md) |
 | Configure an accelerator | [Execution environments](#execution-environments) |
@@ -69,6 +70,7 @@ The [testing and validation guide](development/validation.md) distinguishes comp
 
 ## Formats and protocols
 
+- [Model and Run documents](formats/model-v1alpha1.md) describe a model and a run of one as data, as specified in [`spec/`](../spec/README.md).
 - [Run manifest v1](formats/run-manifest-v1.md) defines reproducible batch jobs and parameter sweeps.
 - [Scene format v3](formats/scene-v3.md) defines data-only visualization frames.
 - [Live viewer protocol v2](protocols/live-viewer-v2.md) defines interactive viewer messages and authority boundaries.

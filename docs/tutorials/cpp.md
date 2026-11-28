@@ -152,7 +152,7 @@ ms::FieldView field = model[nutrient];   // field(x, y, z), field.shape(), field
 ms::StepReport last = model.last_step(); // divisions, removals, transitions, solver reports
 ```
 
-`run` advances the stated number of steps and can be called again, so progress, frames, and analysis happen between runs. A checkpoint holds the model's whole definition; `Model::load` continues it on any backend without the program that built it. `model.simulation()` is the engine underneath, for contact graphs, scenes, and direct solver calls.
+`run` advances the stated number of steps and can be called again, so progress, frames, and analysis happen between runs. A checkpoint holds the model's whole definition; `Model::load` continues it on any backend without the program that built it. `model_definition_to_json(model.definition())` is the model as a [document](../formats/model-v1alpha1.md), and `Model(resolve_document(document))` builds a model from one. `model.simulation()` is the engine underneath, for contact graphs, scenes, and direct solver calls.
 
 Every random draw comes from the builder's `seed`. A model with the same seed repeats exactly on a backend, whatever the number of threads.
 

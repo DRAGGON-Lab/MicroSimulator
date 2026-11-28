@@ -21,7 +21,7 @@ The public checkpoint is UTF-8 JSON with the format identifier `microsimulator-c
 - the complete typed species-rate instruction plan and outputs;
 - an optional signal grid: its specification, integration kind and iterative-solver parameters, optional spatial affine source/loss field, obstacle mask, optional face velocity field, and complete signal-major concentration field;
 - an optional typed coupled cell/grid rate plan;
-- an optional data-only controller payload: for a model, the record `{"kind": "microsimulator-model", "version": 1, "completed_steps": N, "definition": {...}}`, which holds the model's whole definition ([ADR 0032](0032-native-model.md)); JSON `null` for a bare native simulation;
+- an optional data-only controller payload: for a model, the record `{"kind": "microsimulator-model", "version": 2, "completed_steps": N, "definition": {...}}`, whose `definition` is the model's [Run document](../../spec/v1alpha1/run.md) with the model inline ([ADR 0032](0032-native-model.md)); JSON `null` for a bare native simulation;
 - `channel_metadata` with ordered `species` and `signals` arrays whose entries are strings or null and whose lengths match the native channel counts; and
 - producer, source-backend, and caller-supplied provenance.
 

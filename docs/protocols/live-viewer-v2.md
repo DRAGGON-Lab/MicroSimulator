@@ -79,7 +79,7 @@ The vocabulary is closed. Unknown fields are rejected.
 
 `steps` defaults to one and is bounded to 1 through 10,000. Playback advances the configured number of steps per published frame. A step or reset first pauses playback. Disconnecting the final client pauses the simulation.
 
-Reset calls the original server-side model factory again with its original backend, device, seed, parameters, and resume source. Checkpoint writes only to the destination configured when the server starts and atomically replaces that file. The checkpoint holds the model's whole definition and the count of completed steps, so `--resume` continues it without a model file.
+Reset calls the original server-side model factory again with its original backend, device, seed, parameters, and resume source. A session started from a definition rebuilds the document it read when the server started. Checkpoint writes only to the destination configured when the server starts and atomically replaces that file. The checkpoint holds the model's whole definition and the count of completed steps, so `--resume` continues it without a model file.
 
 ## Stop and restart
 

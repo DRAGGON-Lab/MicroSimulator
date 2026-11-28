@@ -1,6 +1,6 @@
 # Tutorial commands by backend and shell
 
-Run these commands from the repository root. They use the same model files on every backend. `--backend` selects `cpu`, `metal`, or `cuda`; `--device-index` selects the zero-based device within that backend. Model paths, JSON parameters, seeds, and timesteps do not acquire backend-specific syntax. `--model FILE` builds a model from a Python file that defines `build(context)`; `--resume FILE` continues a checkpoint, which holds its whole model and takes no `--model`.
+Run these commands from the repository root. They use the same model files on every backend. `--backend` selects `cpu`, `metal`, or `cuda`; `--device-index` selects the zero-based device within that backend. Model paths, JSON parameters, seeds, and timesteps do not acquire backend-specific syntax. `--model FILE` builds a model from a Python file that defines `build(context)`; `--resume FILE` continues a checkpoint, which holds its whole model and takes no `--model`; `--definition FILE` builds a model from a [Model or Run document](../formats/model-v1alpha1.md).
 
 ## Prepare and discover devices
 
@@ -119,7 +119,7 @@ Continue the preceding scenario for ten additional steps. The checkpoint is the 
 uv run --no-sync microsimulator run --resume "results/tutorial runs/basics.json" --backend cpu --device-index 0 --steps 10 --dt 0.02 --output "results/tutorial runs/basics-resumed.json"
 ```
 
-A checkpoint records the model's definition as data: its strains, device, options, seed, and the count of completed steps, beside the state of every cell and signal. `--resume` rebuilds the model from that record and executes no model file, so the scenario chosen with `--parameter` when the model was built is already part of it. Do not pass `--model` with `--resume`: the CLI rejects the pair with `a checkpoint holds its whole model; pass --resume without --model`. Do not pass `--parameter` either: it is rejected with `--parameter is only valid with --model`. `--seed` applies when a model is built and does not change a checkpoint's seed; omit it here. The resumed checkpoint's provenance records the path and SHA-256 of the checkpoint it continued. `--steps` is an additional step count, and `--dt` remains an explicit choice; retain the original timestep when continuing the same experiment, and the result equals that of one uninterrupted run. An available backend/device can be selected explicitly for resume; that does not guarantee bitwise equality across backends.
+A checkpoint records the model as data: the Run document of its strains, device, options, and seed, and the count of completed steps, beside the state of every cell and signal. `--resume` rebuilds the model from that record and executes no model file, so the scenario chosen with `--parameter` when the model was built is already part of it. Do not pass `--model` with `--resume`: the CLI rejects the pair with `a checkpoint holds its whole model; pass --resume without --model`. Do not pass `--parameter` either: it is rejected with `--parameter is only valid with --model`. `--seed` applies when a model is built and does not change a checkpoint's seed; omit it here. The resumed checkpoint's provenance records the path and SHA-256 of the checkpoint it continued. `--steps` is an additional step count, and `--dt` remains an explicit choice; retain the original timestep when continuing the same experiment, and the result equals that of one uninterrupted run. An available backend/device can be selected explicitly for resume; that does not guarantee bitwise equality across backends.
 
 To continue the CPU trap from above:
 
@@ -129,6 +129,18 @@ uv run --no-sync microsimulator run --resume "results/tutorial runs/trap-cpu.jso
 ```
 
 For a Metal or CUDA trap checkpoint, change both `--resume` and `--output` to that run's filenames and select the intended available backend. The model file is not needed and may have changed or moved since the run.
+
+## Run a model from a document
+
+A model is also a document. Write the trap's, check it, and run it:
+
+```console
+uv run --no-sync microsimulator export-definition --model examples/microfluidic_trap.py --seed 42 --kind run --output "results/tutorial runs/trap.run.json"
+uv run --no-sync microsimulator validate "results/tutorial runs/trap.run.json"
+uv run --no-sync microsimulator run --definition "results/tutorial runs/trap.run.json" --steps 100 --dt 0.02 --output "results/tutorial runs/trap-from-document.json"
+```
+
+`export-definition --kind model` writes the Model document alone, and `--kind run` writes a Run that holds the model inline with its seed. `--definition` executes no model file, so `--model`, `--resume`, and `--parameter` are rejected with it. A Run can state the seed, backend, time step, stopping rule, checkpoint cadence, and output path; the flags override what it states, and `--steps`, `--dt`, and `--output` are needed only when it states none. A relative output path in a document is relative to the document. `validate` prints each problem with the path of the member at fault and exits with status 2.
 
 ## Live view, Stop, and restart
 

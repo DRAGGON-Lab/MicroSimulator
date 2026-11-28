@@ -35,14 +35,16 @@ Rates and conditions are `Expr` values (`expression.hpp`): arithmetic over named
 
 **A random draw is a function, not a stream.** Each draw is computed from the model's seed, the cell it concerns, the step, its purpose, and its position among the draws of that purpose (`cpp/core/random.hpp`). A draw therefore does not depend on the order cells are visited in, the number of threads, or the backend, and the generator has no state to save.
 
-**A checkpoint records the model.** The definition serializes to closed JSON in the checkpoint's controller member, with the count of completed steps. `Model::load` rebuilds the model from that and continues it on any backend. Loading executes nothing.
+**A model is a document.** A definition serializes to a Model document, and a run of it to a Run document, as [`spec/v1alpha1`](../../spec/v1alpha1) specifies. A document leaves out what it does not state, and the engine fills in the defaults its own types hold. `Model(RunDefinition)` builds a model from a document, on any backend, and executes nothing.
+
+**A checkpoint records the model.** The checkpoint's controller member holds the model's Run document, with the model inline, and the count of completed steps. `Model::load` rebuilds the model from that and continues it on any backend. Loading executes nothing.
 
 **Python binds the same API.** `cpp/python/model_bindings.cpp` exposes each type and verb under the same name, with keyword arguments in place of designated initializers. A model file defines `build(context)` and returns a `Model`. The command line, run manifests, and the live viewer hold a `Model` and call `run`, `step`, and `save`.
 
 ## Consequences
 
 - A step's cost in Python is one call, whatever the population.
-- A saved model resumes with `--resume` alone. A model file is needed only to build a model the first time.
+- A saved model resumes with `--resume` alone. A model file is needed only to build a model the first time, and a document builds one with no model file at all.
 - Results are reproducible from a seed across thread counts on one backend. A model's trajectory differs from one produced by a host random stream.
 - Rates may read the volume change rate of a step and may not read properties; rules read properties and may not read the volume change rate, which exists only inside a step.
 - The response of elongation to load is one setting for the whole model, because the contact solve takes one response for all cells.
