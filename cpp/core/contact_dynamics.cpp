@@ -512,7 +512,7 @@ class ResidentStep {
     reserve<float>(StepBuffer::gaps, rows);
     reserve<float>(StepBuffer::gaps_next, rows);
     reserve<device::float4>(StepBuffer::terms, rows);
-    reserve<std::uint32_t>(StepBuffer::keyed_rows, rows);
+    reserve<std::uint32_t>(StepBuffer::keyed_rows, rows, preserve);
     reserve<std::uint32_t>(StepBuffer::incidence_entries, 2 * rows);
     reserve<device::uint4>(StepBuffer::remembered_keys, rows, true);
     reserve<float>(StepBuffer::remembered_multipliers, rows, true);

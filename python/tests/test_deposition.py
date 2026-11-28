@@ -131,5 +131,5 @@ def test_deposition_of_no_cells_is_empty() -> None:
     assert float(density.sum()) == 0.0
     mobility, force = colony_flow_coupling(spec, [], base=1.0)
     assert all(value in (0.0, 1.0) for value in mobility)
-    assert all(fx == 0.0 and fy == 0.0 for fx, fy in force)
+    assert all(entry == (0.0, 0.0) for entry in force)
     assert math.isclose(sum(mobility), float(24 * 32 * 3 - 4 * 4 * 3 - 20 * 3))
