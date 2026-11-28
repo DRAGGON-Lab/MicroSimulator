@@ -336,10 +336,33 @@ if(MICROSIMULATOR_BUILD_TESTS)
 
   add_executable(microsimulator_model_spec_test tests/cpp/model_spec_test.cpp)
   target_link_libraries(microsimulator_model_spec_test PRIVATE microsimulator::core)
-  add_test(
-    NAME model_spec
-    COMMAND microsimulator_model_spec_test ${CMAKE_CURRENT_SOURCE_DIR}/spec/v1alpha1
-  )
+  # The C++ examples each save the model they declare, without stepping it,
+  # and the specification test compares what they saved with the fixture of
+  # the same model.
+  if(MICROSIMULATOR_BUILD_EXAMPLES)
+    set(MICROSIMULATOR_SPEC_CHECKPOINTS "${CMAKE_CURRENT_BINARY_DIR}/spec-cpp")
+    file(MAKE_DIRECTORY "${MICROSIMULATOR_SPEC_CHECKPOINTS}")
+    foreach(example colony trap quorum_clock)
+      string(REPLACE "_" "-" fixture "${example}")
+      add_test(
+        NAME example_${example}_model
+        COMMAND microsimulator_example_${example} 0
+                "${MICROSIMULATOR_SPEC_CHECKPOINTS}/cpp-${fixture}.json"
+      )
+      set_tests_properties(example_${example}_model PROPERTIES FIXTURES_SETUP example_models)
+    endforeach()
+    add_test(
+      NAME model_spec
+      COMMAND microsimulator_model_spec_test ${CMAKE_CURRENT_SOURCE_DIR}/spec/v1alpha1
+              "${MICROSIMULATOR_SPEC_CHECKPOINTS}"
+    )
+    set_tests_properties(model_spec PROPERTIES FIXTURES_REQUIRED example_models)
+  else()
+    add_test(
+      NAME model_spec
+      COMMAND microsimulator_model_spec_test ${CMAKE_CURRENT_SOURCE_DIR}/spec/v1alpha1
+    )
+  endif()
   set_tests_properties(model_spec PROPERTIES LABELS conformance)
 
   add_executable(microsimulator_signal_grid_test tests/cpp/signal_grid_test.cpp)

@@ -111,6 +111,16 @@ def test_a_list_and_its_inline_twin_run_the_same_model() -> None:
     assert listed.lengths().tolist() == inline.lengths().tolist()
 
 
+def test_the_example_models_are_the_fixtures_generated_from_them() -> None:
+    check = subprocess.run(
+        [sys.executable, str(_ROOT / "scripts" / "generate_model_fixtures.py"), "--check"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert check.returncode == 0, check.stderr
+
+
 _INDEX = cast(list[dict[str, Any]], _read(_INVALID / "index.json"))
 
 

@@ -1,0 +1,92 @@
+[
+  {
+    "fixture": "example-batch-model",
+    "model": "examples/batch_model.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
+    "fixture": "example-culture-dish",
+    "model": "examples/culture_dish.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
+    "fixture": "example-microfluidic-trap",
+    "model": "examples/microfluidic_trap.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
+    "fixture": "example-minimal-model",
+    "model": "examples/minimal_model.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
+    "fixture": "example-named-channels",
+    "model": "examples/named_channels.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
+    "fixture": "example-replay-demo",
+    "model": "examples/replay_demo.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
+    "fixture": "tutorial-biophysics",
+    "model": "examples/tutorials/biophysics.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
+    "fixture": "tutorial-biopixel-trap",
+    "model": "examples/tutorials/biopixel_trap.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
+    "fixture": "tutorial-conjugation",
+    "model": "examples/tutorials/conjugation.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
+    "fixture": "tutorial-danino-clock",
+    "model": "examples/tutorials/danino_clock.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
+    "fixture": "tutorial-gene-expression",
+    "model": "examples/tutorials/gene_expression.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
+    "fixture": "tutorial-pillar-channel",
+    "model": "examples/tutorials/pillar_channel.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
+    "fixture": "tutorial-plasmid-segregation",
+    "model": "examples/tutorials/plasmid_segregation.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
+    "fixture": "tutorial-signaling",
+    "model": "examples/tutorials/signaling.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
+    "fixture": "tutorial-simbol-circuits",
+    "model": "examples/tutorials/simbol_circuits.py",
+    "seed": 42,
+    "parameters": {}
+  }
+]

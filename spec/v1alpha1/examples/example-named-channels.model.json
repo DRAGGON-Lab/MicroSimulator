@@ -1,0 +1,175 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "named-channels"
+  },
+  "spec": {
+    "degradation": {
+      "averagingRadius": 4.0
+    },
+    "environment": {
+      "device": {
+        "boxes": [],
+        "cylinders": [],
+        "lattice": {
+          "origin": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "shape": [
+            4,
+            4,
+            1
+          ],
+          "spacing": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "planes": [],
+        "spheres": [],
+        "type": "Chamber",
+        "wallsBlockSignals": false,
+        "yFlowFaces": false
+      },
+      "flowSpeed": 0.0,
+      "media": [
+        {
+          "diffusion": 0.10000000149011612,
+          "initial": 0.25,
+          "inlet": {
+            "initial": 0.0,
+            "ramp": false,
+            "times": [],
+            "values": []
+          },
+          "outlet": 0.0,
+          "signal": "Nutrient"
+        },
+        {
+          "diffusion": 0.20000000298023224,
+          "initial": 0.75,
+          "inlet": {
+            "initial": 0.0,
+            "ramp": false,
+            "times": [],
+            "values": []
+          },
+          "outlet": 0.0,
+          "signal": "Extracellular cue"
+        }
+      ]
+    },
+    "flowFeedback": {
+      "averagingRadius": 4.0,
+      "drag": 100.0,
+      "fixedCellsOnly": false,
+      "maxVolumeFraction": 0.8999999761581421,
+      "movingBiomass": false
+    },
+    "mechanics": {
+      "contactStiffness": 10000.0,
+      "drag": 1.0,
+      "enabled": false,
+      "flowDrift": false,
+      "load": {
+        "freeLoad": 0.0,
+        "sensitivity": 0.0,
+        "stallLoad": 1.0,
+        "type": "None"
+      },
+      "wallStiffness": 1000000.0
+    },
+    "numerics": {
+      "contact": {
+        "candidateMargin": 0.10000000149011612,
+        "constraintDegeneracyEpsilon": 9.999999974752427e-07,
+        "contactDegeneracyEpsilon": 9.999999974752427e-07,
+        "maxGrowthFraction": 0.25,
+        "maxIterations": 20000,
+        "maxOverlapRecovery": 0.05000000074505806,
+        "maxRefinements": 10,
+        "maxStepHalvings": 12,
+        "overlapTolerance": 0.0010000000474974513,
+        "parallelSineThreshold": 0.10000000149011612
+      },
+      "degradation": {
+        "interval": 1
+      },
+      "flow": {
+        "maxIterations": 50000,
+        "portTolerance": 9.999999974752427e-07,
+        "resolveInterval": 0,
+        "tolerance": 9.999999974752427e-07
+      },
+      "lattice": {},
+      "signals": {
+        "advection": "Upwind",
+        "integration": "BackwardEuler",
+        "solver": {
+          "absoluteTolerance": 1.0000000116860974e-07,
+          "maxIterations": 10000,
+          "relativeTolerance": 9.999999747378752e-06
+        }
+      }
+    },
+    "strains": [
+      {
+        "addsLength": false,
+        "anchors": false,
+        "assignment": [],
+        "degradation": [],
+        "exchange": [],
+        "expression": [],
+        "founders": [
+          {
+            "direction": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "fixed": false,
+            "length": 2.0,
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "properties": [],
+            "species": []
+          }
+        ],
+        "inheritance": [],
+        "initialProperties": [],
+        "initialSpecies": [
+          {
+            "name": "Green reporter",
+            "value": {
+              "type": "Constant",
+              "value": 0.25
+            }
+          },
+          {
+            "name": "Red reporter",
+            "value": {
+              "type": "Constant",
+              "value": 0.75
+            }
+          }
+        ],
+        "jitter": "None",
+        "name": "cell",
+        "partitions": [],
+        "radius": 0.5,
+        "transitions": []
+      }
+    ],
+    "title": "named channels",
+    "units": {
+      "length": "um"
+    }
+  }
+}

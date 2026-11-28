@@ -1,0 +1,572 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "danino-clock"
+  },
+  "spec": {
+    "degradation": {
+      "averagingRadius": 4.0
+    },
+    "environment": {
+      "device": {
+        "channelLength": 240.0,
+        "channelWidth": 40.0,
+        "trap": [
+          120.0,
+          30.0,
+          6.0
+        ],
+        "type": "TrapChannel",
+        "wallThickness": 2.0
+      },
+      "flowSpeed": 20.0,
+      "media": [
+        {
+          "diffusion": 10000.0,
+          "initial": 0.0,
+          "inlet": {
+            "initial": 0.0,
+            "ramp": false,
+            "times": [],
+            "values": []
+          },
+          "outlet": 0.0,
+          "signal": "AHL"
+        },
+        {
+          "diffusion": 20.0,
+          "initial": 10.0,
+          "inlet": {
+            "initial": 10.0,
+            "ramp": false,
+            "times": [],
+            "values": []
+          },
+          "outlet": 0.0,
+          "signal": "nutrient"
+        }
+      ],
+      "removal": {
+        "args": [
+          {
+            "args": [
+              {
+                "cell": "Y"
+              },
+              {
+                "args": [
+                  {
+                    "cell": "Y"
+                  }
+                ],
+                "op": "Negate"
+              }
+            ],
+            "op": "Maximum"
+          },
+          40.0
+        ],
+        "op": "Greater"
+      }
+    },
+    "flowFeedback": {
+      "averagingRadius": 4.0,
+      "drag": 100.0,
+      "fixedCellsOnly": true,
+      "maxVolumeFraction": 0.8999999761581421,
+      "movingBiomass": false
+    },
+    "mechanics": {
+      "contactStiffness": 10000.0,
+      "drag": 1.0,
+      "enabled": true,
+      "flowDrift": true,
+      "load": {
+        "freeLoad": 0.0,
+        "sensitivity": 0.0,
+        "stallLoad": 1.0,
+        "type": "None"
+      },
+      "wallStiffness": 1000000.0
+    },
+    "numerics": {
+      "contact": {
+        "candidateMargin": 0.10000000149011612,
+        "constraintDegeneracyEpsilon": 9.999999974752427e-07,
+        "contactDegeneracyEpsilon": 9.999999974752427e-07,
+        "maxGrowthFraction": 0.25,
+        "maxIterations": 20000,
+        "maxOverlapRecovery": 0.05000000074505806,
+        "maxRefinements": 10,
+        "maxStepHalvings": 12,
+        "overlapTolerance": 0.0010000000474974513,
+        "parallelSineThreshold": 0.10000000149011612
+      },
+      "degradation": {
+        "interval": 10
+      },
+      "flow": {
+        "maxIterations": 50000,
+        "portTolerance": 9.999999974752427e-07,
+        "resolveInterval": 400,
+        "tolerance": 9.999999974752427e-07
+      },
+      "lattice": {
+        "spacing": [
+          4.0,
+          4.0,
+          3.0
+        ]
+      },
+      "signals": {
+        "advection": "Upwind",
+        "integration": "BackwardEuler",
+        "solver": {
+          "absoluteTolerance": 1.0000000116860974e-07,
+          "maxIterations": 10000,
+          "relativeTolerance": 9.999999747378752e-06
+        }
+      }
+    },
+    "strains": [
+      {
+        "addsLength": false,
+        "anchors": false,
+        "assignment": [],
+        "degradation": [
+          {
+            "name": "AHL",
+            "value": {
+              "args": [
+                25.0,
+                {
+                  "args": [
+                    {
+                      "species": "AiiA"
+                    },
+                    0.0
+                  ],
+                  "op": "Maximum"
+                }
+              ],
+              "op": "Multiply"
+            }
+          }
+        ],
+        "divisionLength": {
+          "lower": 3.200000047683716,
+          "type": "Uniform",
+          "upper": 3.799999952316284
+        },
+        "exchange": [
+          {
+            "name": "nutrient",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "cell": "VolumeChangeRate"
+                    },
+                    0.5
+                  ],
+                  "op": "Divide"
+                }
+              ],
+              "op": "Negate"
+            }
+          },
+          {
+            "name": "AHL",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    200.0,
+                    {
+                      "args": [
+                        {
+                          "species": "LuxI"
+                        },
+                        0.0
+                      ],
+                      "op": "Maximum"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "cell": "Volume"
+                }
+              ],
+              "op": "Multiply"
+            }
+          }
+        ],
+        "expression": [
+          {
+            "name": "LuxI",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    25.0,
+                    {
+                      "args": [
+                        0.019999999552965164,
+                        {
+                          "args": [
+                            8.0,
+                            {
+                              "args": [
+                                {
+                                  "args": [
+                                    {
+                                      "args": [
+                                        {
+                                          "signal": "AHL"
+                                        },
+                                        0.0
+                                      ],
+                                      "op": "Maximum"
+                                    },
+                                    3.0
+                                  ],
+                                  "op": "Power"
+                                },
+                                {
+                                  "args": [
+                                    64.0,
+                                    {
+                                      "args": [
+                                        {
+                                          "args": [
+                                            {
+                                              "signal": "AHL"
+                                            },
+                                            0.0
+                                          ],
+                                          "op": "Maximum"
+                                        },
+                                        3.0
+                                      ],
+                                      "op": "Power"
+                                    }
+                                  ],
+                                  "op": "Add"
+                                }
+                              ],
+                              "op": "Divide"
+                            }
+                          ],
+                          "op": "Multiply"
+                        }
+                      ],
+                      "op": "Add"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "args": [
+                    30.0,
+                    {
+                      "args": [
+                        {
+                          "species": "LuxI"
+                        },
+                        0.0
+                      ],
+                      "op": "Maximum"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Subtract"
+            }
+          },
+          {
+            "name": "AiiA",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    25.0,
+                    {
+                      "args": [
+                        0.019999999552965164,
+                        {
+                          "args": [
+                            8.0,
+                            {
+                              "args": [
+                                {
+                                  "args": [
+                                    {
+                                      "args": [
+                                        {
+                                          "signal": "AHL"
+                                        },
+                                        0.0
+                                      ],
+                                      "op": "Maximum"
+                                    },
+                                    3.0
+                                  ],
+                                  "op": "Power"
+                                },
+                                {
+                                  "args": [
+                                    64.0,
+                                    {
+                                      "args": [
+                                        {
+                                          "args": [
+                                            {
+                                              "signal": "AHL"
+                                            },
+                                            0.0
+                                          ],
+                                          "op": "Maximum"
+                                        },
+                                        3.0
+                                      ],
+                                      "op": "Power"
+                                    }
+                                  ],
+                                  "op": "Add"
+                                }
+                              ],
+                              "op": "Divide"
+                            }
+                          ],
+                          "op": "Multiply"
+                        }
+                      ],
+                      "op": "Add"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "args": [
+                    7.5,
+                    {
+                      "args": [
+                        {
+                          "species": "AiiA"
+                        },
+                        0.0
+                      ],
+                      "op": "Maximum"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Subtract"
+            }
+          },
+          {
+            "name": "GFP",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    25.0,
+                    {
+                      "args": [
+                        0.019999999552965164,
+                        {
+                          "args": [
+                            8.0,
+                            {
+                              "args": [
+                                {
+                                  "args": [
+                                    {
+                                      "args": [
+                                        {
+                                          "signal": "AHL"
+                                        },
+                                        0.0
+                                      ],
+                                      "op": "Maximum"
+                                    },
+                                    3.0
+                                  ],
+                                  "op": "Power"
+                                },
+                                {
+                                  "args": [
+                                    64.0,
+                                    {
+                                      "args": [
+                                        {
+                                          "args": [
+                                            {
+                                              "signal": "AHL"
+                                            },
+                                            0.0
+                                          ],
+                                          "op": "Maximum"
+                                        },
+                                        3.0
+                                      ],
+                                      "op": "Power"
+                                    }
+                                  ],
+                                  "op": "Add"
+                                }
+                              ],
+                              "op": "Divide"
+                            }
+                          ],
+                          "op": "Multiply"
+                        }
+                      ],
+                      "op": "Add"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "args": [
+                    12.5,
+                    {
+                      "args": [
+                        {
+                          "species": "GFP"
+                        },
+                        0.0
+                      ],
+                      "op": "Maximum"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Subtract"
+            }
+          }
+        ],
+        "founders": [
+          {
+            "direction": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "fixed": false,
+            "length": 3.5,
+            "position": [
+              115.0,
+              0.0,
+              0.0
+            ],
+            "properties": [],
+            "species": []
+          }
+        ],
+        "growth": {
+          "args": [
+            {
+              "args": [
+                1.0,
+                {
+                  "args": [
+                    {
+                      "signal": "nutrient"
+                    },
+                    0.0
+                  ],
+                  "op": "Maximum"
+                }
+              ],
+              "op": "Multiply"
+            },
+            {
+              "args": [
+                5.0,
+                {
+                  "args": [
+                    {
+                      "signal": "nutrient"
+                    },
+                    0.0
+                  ],
+                  "op": "Maximum"
+                }
+              ],
+              "op": "Add"
+            }
+          ],
+          "op": "Divide"
+        },
+        "inheritance": [
+          {
+            "name": "LuxI",
+            "value": {
+              "lower": 0.8999999761581421,
+              "type": "Uniform",
+              "upper": 1.100000023841858
+            }
+          },
+          {
+            "name": "AiiA",
+            "value": {
+              "lower": 0.8999999761581421,
+              "type": "Uniform",
+              "upper": 1.100000023841858
+            }
+          },
+          {
+            "name": "GFP",
+            "value": {
+              "lower": 0.8999999761581421,
+              "type": "Uniform",
+              "upper": 1.100000023841858
+            }
+          }
+        ],
+        "initialProperties": [],
+        "initialSpecies": [
+          {
+            "name": "LuxI",
+            "value": {
+              "lower": 0.0,
+              "type": "Uniform",
+              "upper": 0.20000000298023224
+            }
+          },
+          {
+            "name": "AiiA",
+            "value": {
+              "lower": 0.0,
+              "type": "Uniform",
+              "upper": 0.20000000298023224
+            }
+          },
+          {
+            "name": "GFP",
+            "value": {
+              "type": "Constant",
+              "value": 0.0
+            }
+          }
+        ],
+        "jitter": "XY",
+        "name": "clock",
+        "partitions": [],
+        "radius": 0.5,
+        "transitions": []
+      }
+    ],
+    "title": "danino clock",
+    "units": {
+      "length": "um"
+    }
+  }
+}

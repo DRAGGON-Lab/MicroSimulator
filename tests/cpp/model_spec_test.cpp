@@ -1,7 +1,8 @@
 // Conformance of the engine to the model and run specification: every valid
 // document under spec/<version>/examples normalizes to its expected form and
 // builds, and every document under spec/<version>/invalid is rejected where
-// its index says.
+// its index says. Given a directory of checkpoints the C++ examples wrote, the
+// model each holds is the fixture of that example.
 
 #include <algorithm>
 #include <cassert>
@@ -118,13 +119,36 @@ std::size_t test_invalid_documents(const fs::path& invalid) {
   return indexed.size();
 }
 
+// A C++ example's checkpoint, cpp-<example>.json, holds the model the example
+// declares, and that model's document is the fixture of the same name.
+std::size_t test_example_models(const fs::path& checkpoints, const fs::path& examples) {
+  std::size_t checked = 0;
+  for (const auto& file : files_of(checkpoints)) {
+    const auto name = file.filename().string();
+    if (!name.starts_with("cpp-") || !name.ends_with(".json")) {
+      continue;
+    }
+    const auto run = ms::Model::load(file).run_definition();
+    const auto fixture = examples / (file.stem().string() + ".model.json");
+    check(fs::exists(fixture), fixture, "the example's model has no fixture");
+    check(ms::canonical_json(ms::model_definition_to_json(*run.model)) ==
+              ms::canonical_json(ms::read_document(fixture)),
+          fixture, "the example declares a different model");
+    ++checked;
+  }
+  return checked;
+}
+
 }  // namespace
 
 int main(int argument_count, char** arguments) {
-  assert(argument_count == 2);
+  assert(argument_count == 2 || argument_count == 3);
   const fs::path spec = arguments[1];
   const auto valid = test_valid_documents(spec / "examples");
   const auto invalid = test_invalid_documents(spec / "invalid");
   assert(valid > 0 && invalid > 0);
+  if (argument_count == 3) {
+    assert(test_example_models(arguments[2], spec / "examples") > 0);
+  }
   return 0;
 }

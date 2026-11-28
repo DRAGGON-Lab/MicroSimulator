@@ -1,0 +1,304 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "plasmid-segregation"
+  },
+  "spec": {
+    "degradation": {
+      "averagingRadius": 4.0
+    },
+    "environment": {
+      "device": {
+        "boxes": [],
+        "cylinders": [],
+        "planes": [],
+        "spheres": [],
+        "type": "Chamber",
+        "wallsBlockSignals": false,
+        "yFlowFaces": false
+      },
+      "flowSpeed": 0.0,
+      "media": []
+    },
+    "flowFeedback": {
+      "averagingRadius": 4.0,
+      "drag": 100.0,
+      "fixedCellsOnly": false,
+      "maxVolumeFraction": 0.8999999761581421,
+      "movingBiomass": false
+    },
+    "mechanics": {
+      "contactStiffness": 10000.0,
+      "drag": 1.0,
+      "enabled": true,
+      "flowDrift": false,
+      "load": {
+        "freeLoad": 0.0,
+        "sensitivity": 0.0,
+        "stallLoad": 1.0,
+        "type": "None"
+      },
+      "wallStiffness": 1000000.0
+    },
+    "numerics": {
+      "contact": {
+        "candidateMargin": 0.10000000149011612,
+        "constraintDegeneracyEpsilon": 9.999999974752427e-07,
+        "contactDegeneracyEpsilon": 9.999999974752427e-07,
+        "maxGrowthFraction": 0.25,
+        "maxIterations": 20000,
+        "maxOverlapRecovery": 0.05000000074505806,
+        "maxRefinements": 10,
+        "maxStepHalvings": 12,
+        "overlapTolerance": 0.0010000000474974513,
+        "parallelSineThreshold": 0.10000000149011612
+      },
+      "degradation": {
+        "interval": 1
+      },
+      "flow": {
+        "maxIterations": 50000,
+        "portTolerance": 9.999999974752427e-07,
+        "resolveInterval": 0,
+        "tolerance": 9.999999974752427e-07
+      },
+      "lattice": {},
+      "signals": {
+        "advection": "Upwind",
+        "integration": "BackwardEuler",
+        "solver": {
+          "absoluteTolerance": 1.0000000116860974e-07,
+          "maxIterations": 10000,
+          "relativeTolerance": 9.999999747378752e-06
+        }
+      }
+    },
+    "strains": [
+      {
+        "addsLength": false,
+        "anchors": false,
+        "assignment": [
+          {
+            "name": "A fraction",
+            "value": {
+              "args": [
+                {
+                  "property": "A copies"
+                },
+                10.0
+              ],
+              "op": "Divide"
+            }
+          },
+          {
+            "name": "B fraction",
+            "value": {
+              "args": [
+                {
+                  "property": "B copies"
+                },
+                10.0
+              ],
+              "op": "Divide"
+            }
+          }
+        ],
+        "degradation": [],
+        "divisionLength": {
+          "lower": 3.5,
+          "type": "Uniform",
+          "upper": 4.0
+        },
+        "exchange": [],
+        "expression": [],
+        "founders": [
+          {
+            "direction": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "fixed": false,
+            "length": 3.5,
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "properties": [],
+            "species": []
+          }
+        ],
+        "growth": 1.0,
+        "inheritance": [],
+        "initialProperties": [
+          {
+            "name": "A copies",
+            "value": {
+              "type": "Constant",
+              "value": 5.0
+            }
+          },
+          {
+            "name": "B copies",
+            "value": {
+              "type": "Constant",
+              "value": 5.0
+            }
+          }
+        ],
+        "initialSpecies": [],
+        "jitter": "None",
+        "name": "both plasmids",
+        "partitions": [
+          [
+            "A copies",
+            "B copies"
+          ]
+        ],
+        "radius": 0.5,
+        "transitions": [
+          {
+            "condition": {
+              "args": [
+                {
+                  "property": "B copies"
+                },
+                0.0
+              ],
+              "op": "Equal"
+            },
+            "neighbors": [],
+            "probability": 0.0,
+            "target": "A only"
+          },
+          {
+            "condition": {
+              "args": [
+                {
+                  "property": "A copies"
+                },
+                0.0
+              ],
+              "op": "Equal"
+            },
+            "neighbors": [],
+            "probability": 0.0,
+            "target": "B only"
+          }
+        ]
+      },
+      {
+        "addsLength": false,
+        "anchors": false,
+        "assignment": [
+          {
+            "name": "A fraction",
+            "value": {
+              "args": [
+                {
+                  "property": "A copies"
+                },
+                10.0
+              ],
+              "op": "Divide"
+            }
+          },
+          {
+            "name": "B fraction",
+            "value": {
+              "args": [
+                {
+                  "property": "B copies"
+                },
+                10.0
+              ],
+              "op": "Divide"
+            }
+          }
+        ],
+        "degradation": [],
+        "divisionLength": {
+          "lower": 3.5,
+          "type": "Uniform",
+          "upper": 4.0
+        },
+        "exchange": [],
+        "expression": [],
+        "founders": [],
+        "growth": 1.0,
+        "inheritance": [],
+        "initialProperties": [],
+        "initialSpecies": [],
+        "jitter": "None",
+        "name": "A only",
+        "partitions": [
+          [
+            "A copies",
+            "B copies"
+          ]
+        ],
+        "radius": 0.5,
+        "transitions": []
+      },
+      {
+        "addsLength": false,
+        "anchors": false,
+        "assignment": [
+          {
+            "name": "A fraction",
+            "value": {
+              "args": [
+                {
+                  "property": "A copies"
+                },
+                10.0
+              ],
+              "op": "Divide"
+            }
+          },
+          {
+            "name": "B fraction",
+            "value": {
+              "args": [
+                {
+                  "property": "B copies"
+                },
+                10.0
+              ],
+              "op": "Divide"
+            }
+          }
+        ],
+        "degradation": [],
+        "divisionLength": {
+          "lower": 3.5,
+          "type": "Uniform",
+          "upper": 4.0
+        },
+        "exchange": [],
+        "expression": [],
+        "founders": [],
+        "growth": 1.0,
+        "inheritance": [],
+        "initialProperties": [],
+        "initialSpecies": [],
+        "jitter": "None",
+        "name": "B only",
+        "partitions": [
+          [
+            "A copies",
+            "B copies"
+          ]
+        ],
+        "radius": 0.5,
+        "transitions": []
+      }
+    ],
+    "title": "plasmid segregation",
+    "units": {
+      "length": "um"
+    }
+  }
+}

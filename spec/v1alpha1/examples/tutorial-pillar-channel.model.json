@@ -1,0 +1,331 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "pillar-channel"
+  },
+  "spec": {
+    "degradation": {
+      "averagingRadius": 4.0
+    },
+    "environment": {
+      "device": {
+        "boxes": [
+          {
+            "allowedRegion": "Inside",
+            "center": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "coefficient": 1.0,
+            "halfExtents": [
+              40.0,
+              120.0,
+              3.0
+            ]
+          }
+        ],
+        "cylinders": [
+          {
+            "allowedRegion": "Outside",
+            "center": [
+              -20.0,
+              -60.0,
+              0.0
+            ],
+            "coefficient": 1.0,
+            "halfHeight": 4.0,
+            "radius": 10.0
+          },
+          {
+            "allowedRegion": "Outside",
+            "center": [
+              20.0,
+              -60.0,
+              0.0
+            ],
+            "coefficient": 1.0,
+            "halfHeight": 4.0,
+            "radius": 10.0
+          },
+          {
+            "allowedRegion": "Outside",
+            "center": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "coefficient": 1.0,
+            "halfHeight": 4.0,
+            "radius": 10.0
+          },
+          {
+            "allowedRegion": "Outside",
+            "center": [
+              -20.0,
+              60.0,
+              0.0
+            ],
+            "coefficient": 1.0,
+            "halfHeight": 4.0,
+            "radius": 10.0
+          },
+          {
+            "allowedRegion": "Outside",
+            "center": [
+              20.0,
+              60.0,
+              0.0
+            ],
+            "coefficient": 1.0,
+            "halfHeight": 4.0,
+            "radius": 10.0
+          }
+        ],
+        "lattice": {
+          "origin": [
+            -42.0,
+            -118.0,
+            -4.5
+          ],
+          "shape": [
+            22,
+            60,
+            4
+          ],
+          "spacing": [
+            4.0,
+            4.0,
+            3.0
+          ]
+        },
+        "planes": [],
+        "spheres": [],
+        "type": "Chamber",
+        "wallsBlockSignals": true,
+        "yFlowFaces": true
+      },
+      "flowSpeed": 20.0,
+      "media": [
+        {
+          "diffusion": 40.0,
+          "initial": 10.0,
+          "inlet": {
+            "initial": 10.0,
+            "ramp": false,
+            "times": [],
+            "values": []
+          },
+          "outlet": 0.0,
+          "signal": "nutrient"
+        }
+      ],
+      "removal": {
+        "args": [
+          {
+            "args": [
+              {
+                "cell": "Y"
+              },
+              {
+                "args": [
+                  {
+                    "cell": "Y"
+                  }
+                ],
+                "op": "Negate"
+              }
+            ],
+            "op": "Maximum"
+          },
+          110.0
+        ],
+        "op": "Greater"
+      }
+    },
+    "flowFeedback": {
+      "averagingRadius": 4.0,
+      "drag": 100.0,
+      "fixedCellsOnly": true,
+      "maxVolumeFraction": 0.8999999761581421,
+      "movingBiomass": false
+    },
+    "mechanics": {
+      "contactStiffness": 10000.0,
+      "drag": 1.0,
+      "enabled": true,
+      "flowDrift": true,
+      "load": {
+        "freeLoad": 0.0,
+        "sensitivity": 0.0,
+        "stallLoad": 1.0,
+        "type": "None"
+      },
+      "wallStiffness": 1000000.0
+    },
+    "numerics": {
+      "contact": {
+        "candidateMargin": 0.10000000149011612,
+        "constraintDegeneracyEpsilon": 9.999999974752427e-07,
+        "contactDegeneracyEpsilon": 9.999999974752427e-07,
+        "maxGrowthFraction": 0.25,
+        "maxIterations": 20000,
+        "maxOverlapRecovery": 0.05000000074505806,
+        "maxRefinements": 10,
+        "maxStepHalvings": 12,
+        "overlapTolerance": 0.0010000000474974513,
+        "parallelSineThreshold": 0.10000000149011612
+      },
+      "degradation": {
+        "interval": 1
+      },
+      "flow": {
+        "maxIterations": 50000,
+        "portTolerance": 9.999999974752427e-07,
+        "resolveInterval": 100,
+        "tolerance": 9.999999974752427e-07
+      },
+      "lattice": {},
+      "signals": {
+        "advection": "Upwind",
+        "integration": "BackwardEuler",
+        "solver": {
+          "absoluteTolerance": 1.0000000116860974e-07,
+          "maxIterations": 10000,
+          "relativeTolerance": 9.999999747378752e-06
+        }
+      }
+    },
+    "strains": [
+      {
+        "addsLength": false,
+        "anchors": true,
+        "assignment": [],
+        "degradation": [],
+        "divisionLength": {
+          "lower": 3.200000047683716,
+          "type": "Uniform",
+          "upper": 3.799999952316284
+        },
+        "exchange": [
+          {
+            "name": "nutrient",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "cell": "VolumeChangeRate"
+                    },
+                    0.5
+                  ],
+                  "op": "Divide"
+                }
+              ],
+              "op": "Negate"
+            }
+          }
+        ],
+        "expression": [],
+        "founders": [
+          {
+            "direction": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "fixed": true,
+            "length": 3.5,
+            "position": [
+              -20.0,
+              -46.0,
+              0.0
+            ],
+            "properties": [],
+            "species": []
+          },
+          {
+            "direction": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "fixed": true,
+            "length": 3.5,
+            "position": [
+              20.0,
+              -46.0,
+              0.0
+            ],
+            "properties": [],
+            "species": []
+          },
+          {
+            "direction": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "fixed": true,
+            "length": 3.5,
+            "position": [
+              0.0,
+              14.0,
+              0.0
+            ],
+            "properties": [],
+            "species": []
+          }
+        ],
+        "growth": {
+          "args": [
+            {
+              "args": [
+                1.0,
+                {
+                  "args": [
+                    {
+                      "signal": "nutrient"
+                    },
+                    0.0
+                  ],
+                  "op": "Maximum"
+                }
+              ],
+              "op": "Multiply"
+            },
+            {
+              "args": [
+                5.0,
+                {
+                  "args": [
+                    {
+                      "signal": "nutrient"
+                    },
+                    0.0
+                  ],
+                  "op": "Maximum"
+                }
+              ],
+              "op": "Add"
+            }
+          ],
+          "op": "Divide"
+        },
+        "inheritance": [],
+        "initialProperties": [],
+        "initialSpecies": [],
+        "jitter": "XY",
+        "name": "biofilm",
+        "partitions": [],
+        "radius": 0.5,
+        "transitions": []
+      }
+    ],
+    "title": "pillar channel",
+    "units": {
+      "length": "um"
+    }
+  }
+}

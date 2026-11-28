@@ -29,6 +29,8 @@ A file under `examples/` named `<name>.model.json`, `<name>.run.json`, or `<name
 - `<name>.<kind>.normalized.json`, when present, is its normalized form. A document with no such sibling is already normalized.
 - `<name>.list.resolved.json` is the run a list resolves to.
 
+The documents named `example-*`, `tutorial-*`, and `cpp-*` are the models of the programs under `examples/`, written by `scripts/generate_model_fixtures.py`. A test fails when one differs from what its program declares. The others are written by hand, and several leave members out to exercise the defaults.
+
 Each entry of `invalid/index.json` describes one file of `invalid/`:
 
 | Member | Meaning |
