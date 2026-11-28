@@ -90,8 +90,7 @@ void check(const Expr& expression, const SymbolTable& symbols, Allowed allowed,
         break;
       case RateOp::property:
         if (!allowed.properties) {
-          fail("it reads property '" + node.symbol() +
-               "', and a rate cannot read a cell property");
+          fail("it reads property '" + node.symbol() + "', and a rate cannot read a cell property");
         }
         break;
       case RateOp::cell_volume_change_rate:
@@ -212,7 +211,8 @@ struct Model::Impl {
   std::uint64_t completed_steps{0};
   StepReport last;
 
-  Impl(ModelDefinition declared, Backend chosen) : definition(std::move(declared)), backend(chosen) {
+  Impl(ModelDefinition declared, Backend chosen)
+      : definition(std::move(declared)), backend(chosen) {
   }
 
   [[nodiscard]] const StrainRules& strain(std::size_t index) const {
@@ -250,7 +250,8 @@ void Model::Impl::validate_definition() const {
   if (definition.strains.empty()) {
     throw ModelError("model '" + definition.name + "' needs at least one strain");
   }
-  if (definition.strains.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+  if (definition.strains.size() >
+      static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
     throw ModelError("a model holds too many strains");
   }
   if (definition.founders.size() != definition.strains.size()) {
@@ -401,10 +402,9 @@ void Model::Impl::compile() {
     signal_outputs.push_back(rate_compiler.add(by_strain(per_strain, Expr(0.0F))));
   }
   if (!symbols.signals.empty()) {
-    simulation->set_coupled_rate_plan(
-        CoupledRatePlan(symbols.species.size(), symbols.signals.size(),
-                        rate_compiler.take_instructions(), std::move(species_outputs),
-                        std::move(signal_outputs)));
+    simulation->set_coupled_rate_plan(CoupledRatePlan(
+        symbols.species.size(), symbols.signals.size(), rate_compiler.take_instructions(),
+        std::move(species_outputs), std::move(signal_outputs)));
   } else if (!symbols.species.empty()) {
     simulation->set_species_rate_plan(SpeciesRatePlan(
         symbols.species.size(), rate_compiler.take_instructions(), std::move(species_outputs)));
@@ -540,15 +540,17 @@ void Model::Impl::compile() {
       const auto ported = std::holds_alternative<Layout>(definition.environment.device()) &&
                           !std::get<Layout>(definition.environment.device()).ports.empty();
       if (symbols.signals.empty() || !ported) {
-        throw ModelError("mechanics carries cells with the flow, but the device has no flow; "
-                         "give it a speed with flowing() and a signal with carrying()");
+        throw ModelError(
+            "mechanics carries cells with the flow, but the device has no flow; "
+            "give it a speed with flowing() and a signal with carrying()");
       }
     }
   }
   if (definition.flow_resolve_interval != 0) {
     if (flow != DeviceFlow::axis || definition.environment.flow_speed() == 0.0F) {
-      throw ModelError("the flow can be re-solved only in a device that media flows through "
-                       "from one face to the opposite one");
+      throw ModelError(
+          "the flow can be re-solved only in a device that media flows through "
+          "from one face to the opposite one");
     }
     if (definition.flow_feedback.moving_biomass && !dynamics.has_value()) {
       throw ModelError("flow feedback from moving biomass needs mechanics");
@@ -601,10 +603,10 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
 void Model::Impl::assemble_simulation() {
   const auto& environment = definition.environment;
   const auto with_grid = !symbols.signals.empty();
-  const auto spacing = environment.spacing().value_or(detail::default_spacing(environment.device()));
-  auto projection =
-      detail::project_device(environment.device(), with_grid, spacing,
-                             static_cast<std::uint32_t>(symbols.signals.size()));
+  const auto spacing =
+      environment.spacing().value_or(detail::default_spacing(environment.device()));
+  auto projection = detail::project_device(environment.device(), with_grid, spacing,
+                                           static_cast<std::uint32_t>(symbols.signals.size()));
   flow = projection.flow;
   flow_axis = projection.axis;
   inlet = projection.inlet;
@@ -627,11 +629,11 @@ void Model::Impl::assemble_simulation() {
     set_boundaries(spec, 0.0);
     base_mobility = gap_mobility(spec);
     if (flow == DeviceFlow::axis && environment.flow_speed() != 0.0F) {
-      spec.velocity_field = simulation
-                                ->solve_depth_averaged_flow(
-                                    spec, base_mobility,
-                                    {.mean_inlet_speed = signed_flow_speed(), .axis = flow_axis})
-                                .field;
+      spec.velocity_field =
+          simulation
+              ->solve_depth_averaged_flow(
+                  spec, base_mobility, {.mean_inlet_speed = signed_flow_speed(), .axis = flow_axis})
+              .field;
     } else if (flow == DeviceFlow::ports) {
       const auto& layout = std::get<Layout>(environment.device());
       const auto driven = std::ranges::any_of(layout.ports, [](const LayoutPort& port) {
@@ -685,7 +687,8 @@ void Model::Impl::adopt(const SimulationCheckpoint& checkpoint) {
     throw CheckpointError("checkpoint state does not match the model it records");
   }
   const auto& environment = definition.environment;
-  const auto spacing = environment.spacing().value_or(detail::default_spacing(environment.device()));
+  const auto spacing =
+      environment.spacing().value_or(detail::default_spacing(environment.device()));
   const auto projection = detail::project_device(environment.device(), false, spacing, 0);
   // A device's flow and ports follow from its geometry, which a projection
   // without a grid does not lay out; the grid the checkpoint holds stands in.
@@ -906,11 +909,10 @@ void Model::Impl::settle_daughter(CellId id, const CellSnapshot& parent) {
       jitter_key.index = static_cast<std::uint32_t>(axis);
       turn[axis] = static_cast<float>((detail::draw_unit(jitter_key) * 2.0e-3) - 1.0e-3);
     }
-    simulation->set_cell_geometry(
-        id, daughter.position,
-        {daughter.direction.x + turn[0], daughter.direction.y + turn[1],
-         daughter.direction.z + turn[2]},
-        daughter.length);
+    simulation->set_cell_geometry(id, daughter.position,
+                                  {daughter.direction.x + turn[0], daughter.direction.y + turn[1],
+                                   daughter.direction.z + turn[2]},
+                                  daughter.length);
   }
   if (!rules.inheritance.empty()) {
     auto levels = parent.species;
@@ -1298,21 +1300,19 @@ RunReport Model::run(const RunOptions& options) {
     auto members = options.provenance.as_object();
     std::erase_if(members, [](const JsonMember& member) { return member.key == "run"; });
     members.push_back(
-        {"run",
-         JsonValue::object({
-             {"status", JsonValue::string(status)},
-             {"completed_steps", JsonValue::integer(completed)},
-             {"requested_steps", JsonValue::integer(options.steps)},
-             {"dt", JsonValue::number(static_cast<double>(options.dt))},
-             {"stop_reason", reason == nullptr ? JsonValue{} : JsonValue::string(reason)},
-             {"stopping",
-              JsonValue::object({
-                  {"maximum_steps", JsonValue::integer(options.steps)},
-                  {"cell_count", options.until_cells.has_value()
-                                     ? JsonValue::integer(*options.until_cells)
-                                     : JsonValue{}},
-              })},
-         })});
+        {"run", JsonValue::object({
+                    {"status", JsonValue::string(status)},
+                    {"completed_steps", JsonValue::integer(completed)},
+                    {"requested_steps", JsonValue::integer(options.steps)},
+                    {"dt", JsonValue::number(static_cast<double>(options.dt))},
+                    {"stop_reason", reason == nullptr ? JsonValue{} : JsonValue::string(reason)},
+                    {"stopping", JsonValue::object({
+                                     {"maximum_steps", JsonValue::integer(options.steps)},
+                                     {"cell_count", options.until_cells.has_value()
+                                                        ? JsonValue::integer(*options.until_cells)
+                                                        : JsonValue{}},
+                                 })},
+                })});
     return JsonValue::object(std::move(members));
   };
 
@@ -1327,7 +1327,9 @@ RunReport Model::run(const RunOptions& options) {
       const auto finished = stopped || step == options.steps;
       const auto path = periodic_path(options.output, step);
       save(path, record(step, finished ? "complete" : "running",
-                        stopped ? "cell_count" : step == options.steps ? "step_limit" : nullptr));
+                        stopped                 ? "cell_count"
+                        : step == options.steps ? "step_limit"
+                                                : nullptr));
       report.periodic_checkpoints.push_back(path);
     }
   }

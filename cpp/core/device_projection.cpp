@@ -9,8 +9,8 @@
 #include <variant>
 #include <vector>
 
-#include "microsimulator/environment.hpp"
 #include "microsimulator/constraints.hpp"
+#include "microsimulator/environment.hpp"
 #include "microsimulator/expression.hpp"
 #include "microsimulator/signals.hpp"
 #include "microsimulator/types.hpp"

@@ -149,9 +149,8 @@ constexpr std::array<std::string_view, 3> jitter_names{"none", "xy", "xyz"};
       {"exchange", named_json(rules.exchange, expression_to_json)},
       {"degradation", named_json(rules.degradation, expression_to_json)},
       {"assignment", named_json(rules.assignment, expression_to_json)},
-      {"division_length", rules.division_length.has_value()
-                              ? distribution_json(*rules.division_length)
-                              : JsonValue{}},
+      {"division_length",
+       rules.division_length.has_value() ? distribution_json(*rules.division_length) : JsonValue{}},
       {"adds_length", JsonValue::boolean(rules.adds_length)},
       {"division_condition", optional_expr(rules.division_condition)},
       {"jitter", name_json(jitter_names[static_cast<std::size_t>(rules.jitter)])},
@@ -163,17 +162,16 @@ constexpr std::array<std::string_view, 3> jitter_names{"none", "xy", "xyz"};
                                   });
                                 })},
       {"death", optional_expr(rules.death)},
-      {"transitions",
-       array_json(rules.transitions,
-                  [](const std::pair<std::string, Trigger>& transition) {
-                    const auto& trigger = transition.second;
-                    return JsonValue::object({
-                        {"target", text(transition.first)},
-                        {"neighbors", array_json(trigger.neighbors, text)},
-                        {"probability", number(trigger.probability)},
-                        {"condition", optional_expr(trigger.condition)},
-                    });
-                  })},
+      {"transitions", array_json(rules.transitions,
+                                 [](const std::pair<std::string, Trigger>& transition) {
+                                   const auto& trigger = transition.second;
+                                   return JsonValue::object({
+                                       {"target", text(transition.first)},
+                                       {"neighbors", array_json(trigger.neighbors, text)},
+                                       {"probability", number(trigger.probability)},
+                                       {"condition", optional_expr(trigger.condition)},
+                                   });
+                                 })},
       {"initial_species", named_json(rules.initial_species, distribution_json)},
       {"initial_properties", named_json(rules.initial_properties, distribution_json)},
   });
@@ -181,10 +179,9 @@ constexpr std::array<std::string_view, 3> jitter_names{"none", "xy", "xyz"};
 
 [[nodiscard]] StrainRules decode_strain(const JsonValue& value, const JsonPath& path) {
   expect_object(value, path,
-                {"name", "radius", "growth", "expression", "exchange", "degradation",
-                 "assignment", "division_length", "adds_length", "division_condition", "jitter",
-                 "inheritance", "partitions", "death", "transitions", "initial_species",
-                 "initial_properties"});
+                {"name", "radius", "growth", "expression", "exchange", "degradation", "assignment",
+                 "division_length", "adds_length", "division_condition", "jitter", "inheritance",
+                 "partitions", "death", "transitions", "initial_species", "initial_properties"});
   const auto member = [&](std::string_view key) -> const JsonValue& { return *value.find(key); };
   StrainRules rules;
   rules.name = expect_string(member("name"), path["name"]);
@@ -198,8 +195,7 @@ constexpr std::array<std::string_view, 3> jitter_names{"none", "xy", "xyz"};
   rules.growth = decode_optional_expr(member("growth"), path["growth"]);
   rules.expression = decode_named<Species>(member("expression"), path["expression"], decode_expr);
   rules.exchange = decode_named<Signal>(member("exchange"), path["exchange"], decode_expr);
-  rules.degradation =
-      decode_named<Signal>(member("degradation"), path["degradation"], decode_expr);
+  rules.degradation = decode_named<Signal>(member("degradation"), path["degradation"], decode_expr);
   rules.assignment = decode_named<Species>(member("assignment"), path["assignment"], decode_expr);
   if (const auto& length = member("division_length"); !length.is_null()) {
     rules.division_length = decode_distribution(length, path["division_length"]);
@@ -237,16 +233,15 @@ constexpr std::array<std::string_view, 3> jitter_names{"none", "xy", "xyz"};
         if (trigger.probability < 0.0F || trigger.probability > 1.0F) {
           fail(item_path["probability"], "a probability must lie between zero and one");
         }
-        trigger.condition =
-            decode_optional_expr(*item.find("condition"), item_path["condition"]);
+        trigger.condition = decode_optional_expr(*item.find("condition"), item_path["condition"]);
         if (trigger.condition.has_value() != trigger.neighbors.empty()) {
           fail(item_path, "a transition fires on contact or on a condition");
         }
         return std::pair{expect_string(*item.find("target"), item_path["target"]),
                          std::move(trigger)};
       });
-  rules.initial_species = decode_named<Species>(member("initial_species"),
-                                                path["initial_species"], decode_distribution);
+  rules.initial_species = decode_named<Species>(member("initial_species"), path["initial_species"],
+                                                decode_distribution);
   rules.initial_properties = decode_named<Property>(
       member("initial_properties"), path["initial_properties"], decode_distribution);
   return rules;
@@ -344,18 +339,18 @@ struct DeviceEncoder {
         {"size", JsonValue::array({number(device.size[0]), number(device.size[1])})},
         {"inlet", face_json(device.inlet)},
         {"wall_thickness", number(device.wall_thickness)},
-        {"ports",
-         array_json(device.ports,
-                    [](const LayoutPort& port) {
-                      return JsonValue::object({
-                          {"side", face_json(port.side)},
-                          {"low", number(port.low)},
-                          {"high", number(port.high)},
-                          {"speed", port.speed.has_value() ? number(*port.speed) : JsonValue{}},
-                          {"pressure", number(port.pressure)},
-                          {"media", named_json(port.media, number)},
-                      });
-                    })},
+        {"ports", array_json(device.ports,
+                             [](const LayoutPort& port) {
+                               return JsonValue::object({
+                                   {"side", face_json(port.side)},
+                                   {"low", number(port.low)},
+                                   {"high", number(port.high)},
+                                   {"speed",
+                                    port.speed.has_value() ? number(*port.speed) : JsonValue{}},
+                                   {"pressure", number(port.pressure)},
+                                   {"media", named_json(port.media, number)},
+                               });
+                             })},
         {"resolved_flow", JsonValue::boolean(device.resolved_flow)},
         {"flow_tolerance", number(device.flow_tolerance)},
     });
@@ -496,8 +491,7 @@ struct DeviceEncoder {
             port.speed = expect_float(speed, item_path["speed"]);
           }
           port.pressure = expect_float(*item.find("pressure"), item_path["pressure"]);
-          port.media =
-              decode_named<Signal>(*item.find("media"), item_path["media"], expect_float);
+          port.media = decode_named<Signal>(*item.find("media"), item_path["media"], expect_float);
           return port;
         });
     layout.resolved_flow = expect_boolean(member("resolved_flow"), path["resolved_flow"]);
@@ -516,8 +510,7 @@ struct DeviceEncoder {
         expect_object(item, item_path, {"point", "inward_normal", "coefficient"});
         return PlaneConstraintInit{
             .point = expect_vec3(*item.find("point"), item_path["point"]),
-            .inward_normal =
-                expect_vec3(*item.find("inward_normal"), item_path["inward_normal"]),
+            .inward_normal = expect_vec3(*item.find("inward_normal"), item_path["inward_normal"]),
             .coefficient = expect_float(*item.find("coefficient"), item_path["coefficient"]),
         };
       });
@@ -534,8 +527,7 @@ struct DeviceEncoder {
       });
   chamber.boxes = decode_array(
       member("boxes"), path["boxes"], [](const JsonValue& item, const JsonPath& item_path) {
-        expect_object(item, item_path,
-                      {"center", "half_extents", "coefficient", "allowed_region"});
+        expect_object(item, item_path, {"center", "half_extents", "coefficient", "allowed_region"});
         return BoxConstraintInit{
             .center = expect_vec3(*item.find("center"), item_path["center"]),
             .half_extents = expect_vec3(*item.find("half_extents"), item_path["half_extents"]),
@@ -545,8 +537,7 @@ struct DeviceEncoder {
         };
       });
   chamber.cylinders = decode_array(
-      member("cylinders"), path["cylinders"],
-      [](const JsonValue& item, const JsonPath& item_path) {
+      member("cylinders"), path["cylinders"], [](const JsonValue& item, const JsonPath& item_path) {
         expect_object(item, item_path,
                       {"center", "radius", "half_height", "coefficient", "allowed_region"});
         return CylinderConstraintInit{
@@ -585,26 +576,26 @@ struct DeviceEncoder {
   return JsonValue::object({
       {"device", std::visit(DeviceEncoder{}, environment.device())},
       {"flow_speed", number(environment.flow_speed())},
-      {"media",
-       array_json(environment.media(),
-                  [](const std::pair<Signal, Medium>& entry) {
-                    const auto& medium = entry.second;
-                    return JsonValue::object({
-                        {"signal", text(entry.first.name)},
-                        {"diffusion", number(medium.diffusion)},
-                        {"inlet", JsonValue::object({
+      {"media", array_json(environment.media(),
+                           [](const std::pair<Signal, Medium>& entry) {
+                             const auto& medium = entry.second;
+                             return JsonValue::object({
+                                 {"signal", text(entry.first.name)},
+                                 {"diffusion", number(medium.diffusion)},
+                                 {"inlet",
+                                  JsonValue::object({
                                       {"initial", number(medium.inlet.initial)},
                                       {"times", detail::floats_to_json(medium.inlet.times)},
                                       {"values", detail::floats_to_json(medium.inlet.values)},
                                       {"ramp", JsonValue::boolean(medium.inlet.ramp)},
                                   })},
-                        {"outlet", number(medium.outlet)},
-                        {"initial", number(medium.initial)},
-                    });
-                  })},
+                                 {"outlet", number(medium.outlet)},
+                                 {"initial", number(medium.initial)},
+                             });
+                           })},
       {"removal", optional_expr(environment.removal())},
-      {"spacing", environment.spacing().has_value() ? vec3_to_json(*environment.spacing())
-                                                    : JsonValue{}},
+      {"spacing",
+       environment.spacing().has_value() ? vec3_to_json(*environment.spacing()) : JsonValue{}},
       {"integration", name_json(signal_integration_kind_name(environment.integration()))},
       {"solver", JsonValue::object({
                      {"max_iterations", unsigned_json(solver.max_iterations)},
@@ -617,9 +608,8 @@ struct DeviceEncoder {
 [[nodiscard]] Environment decode_environment(const JsonValue& value, const JsonPath& path) {
   expect_object(value, path,
                 {"device", "flow_speed", "media", "removal", "spacing", "integration", "solver"});
-  Environment environment = std::visit(
-      [](auto device) { return Environment(std::move(device)); },
-      decode_device(*value.find("device"), path["device"]));
+  Environment environment = std::visit([](auto device) { return Environment(std::move(device)); },
+                                       decode_device(*value.find("device"), path["device"]));
   try {
     environment.flowing(expect_float(*value.find("flow_speed"), path["flow_speed"]));
     const auto media_path = path["media"];
@@ -635,11 +625,11 @@ struct DeviceEncoder {
           Signal{expect_string(*item.find("signal"), item_path["signal"])},
           Medium{
               .diffusion = expect_float(*item.find("diffusion"), item_path["diffusion"]),
-              .inlet = InletSchedule(
-                  expect_float(*inlet.find("initial"), inlet_path["initial"]),
-                  detail::expect_floats(*inlet.find("times"), inlet_path["times"]),
-                  detail::expect_floats(*inlet.find("values"), inlet_path["values"]),
-                  expect_boolean(*inlet.find("ramp"), inlet_path["ramp"])),
+              .inlet =
+                  InletSchedule(expect_float(*inlet.find("initial"), inlet_path["initial"]),
+                                detail::expect_floats(*inlet.find("times"), inlet_path["times"]),
+                                detail::expect_floats(*inlet.find("values"), inlet_path["values"]),
+                                expect_boolean(*inlet.find("ramp"), inlet_path["ramp"])),
               .outlet = expect_float(*item.find("outlet"), item_path["outlet"]),
               .initial = expect_float(*item.find("initial"), item_path["initial"]),
           });
@@ -662,8 +652,8 @@ struct DeviceEncoder {
     expect_object(solver, solver_path,
                   {"max_iterations", "absolute_tolerance", "relative_tolerance"});
     environment.solving({
-        .max_iterations = decode_count(*solver.find("max_iterations"),
-                                       solver_path["max_iterations"]),
+        .max_iterations =
+            decode_count(*solver.find("max_iterations"), solver_path["max_iterations"]),
         .absolute_tolerance =
             expect_float(*solver.find("absolute_tolerance"), solver_path["absolute_tolerance"]),
         .relative_tolerance =
@@ -708,15 +698,13 @@ constexpr std::array<std::string_view, 3> load_laws{"none", "exponential", "line
 }
 
 [[nodiscard]] Mechanics decode_mechanics(const JsonValue& value, const JsonPath& path) {
-  expect_object(value, path,
-                {"drag", "contact_stiffness", "wall_stiffness", "overlap_tolerance",
-                 "candidate_margin", "max_overlap_recovery", "max_growth_fraction",
-                 "max_iterations", "max_refinements", "max_step_halvings", "flow_drift", "load",
-                 "contact_parallel_sine_threshold", "contact_degeneracy_epsilon",
-                 "constraint_degeneracy_epsilon"});
-  const auto real = [&](std::string_view key) {
-    return expect_float(*value.find(key), path[key]);
-  };
+  expect_object(
+      value, path,
+      {"drag", "contact_stiffness", "wall_stiffness", "overlap_tolerance", "candidate_margin",
+       "max_overlap_recovery", "max_growth_fraction", "max_iterations", "max_refinements",
+       "max_step_halvings", "flow_drift", "load", "contact_parallel_sine_threshold",
+       "contact_degeneracy_epsilon", "constraint_degeneracy_epsilon"});
+  const auto real = [&](std::string_view key) { return expect_float(*value.find(key), path[key]); };
   const auto count = [&](std::string_view key) {
     return static_cast<std::uint32_t>(
         expect_unsigned(*value.find(key), path[key], 0, detail::uint32_max));
@@ -767,8 +755,8 @@ JsonValue model_definition_to_json(const ModelDefinition& definition) {
       {"seed", unsigned_json(definition.seed)},
       {"environment", environment_json(definition.environment)},
       {"strains", JsonValue::array(std::move(strains))},
-      {"mechanics", definition.mechanics.has_value() ? mechanics_json(*definition.mechanics)
-                                                     : JsonValue{}},
+      {"mechanics",
+       definition.mechanics.has_value() ? mechanics_json(*definition.mechanics) : JsonValue{}},
       {"flow_feedback", JsonValue::object({
                             {"interval", unsigned_json(definition.flow_resolve_interval)},
                             {"drag", number(feedback.drag)},
@@ -803,8 +791,8 @@ ModelDefinition model_definition_from_json(const JsonValue& value) {
     expect_object(strains[index], item_path, {"rules", "founders"});
     definition.strains.push_back(
         Strain::from_rules(decode_strain(*strains[index].find("rules"), item_path["rules"])));
-    definition.founders.push_back(decode_array(*strains[index].find("founders"),
-                                               item_path["founders"], decode_founder));
+    definition.founders.push_back(
+        decode_array(*strains[index].find("founders"), item_path["founders"], decode_founder));
   }
   definition.mechanics.reset();
   if (const auto& mechanics = *value.find("mechanics"); !mechanics.is_null()) {
@@ -819,8 +807,8 @@ ModelDefinition model_definition_from_json(const JsonValue& value) {
       expect_unsigned(*feedback.find("interval"), feedback_path["interval"], 0, uint64_max);
   definition.flow_feedback = {
       .drag = expect_float(*feedback.find("drag"), feedback_path["drag"]),
-      .max_volume_fraction = expect_float(*feedback.find("max_volume_fraction"),
-                                          feedback_path["max_volume_fraction"]),
+      .max_volume_fraction =
+          expect_float(*feedback.find("max_volume_fraction"), feedback_path["max_volume_fraction"]),
       .averaging_radius =
           expect_float(*feedback.find("averaging_radius"), feedback_path["averaging_radius"]),
       .moving_biomass =
@@ -828,16 +816,16 @@ ModelDefinition model_definition_from_json(const JsonValue& value) {
       .fixed_cells_only =
           expect_boolean(*feedback.find("fixed_cells_only"), feedback_path["fixed_cells_only"]),
       .tolerance = expect_float(*feedback.find("tolerance"), feedback_path["tolerance"]),
-      .max_iterations = decode_count(*feedback.find("max_iterations"),
-                                     feedback_path["max_iterations"]),
+      .max_iterations =
+          decode_count(*feedback.find("max_iterations"), feedback_path["max_iterations"]),
   };
   const auto& degradation = *value.find("degradation");
   const auto degradation_path = path["degradation"];
   expect_object(degradation, degradation_path, {"interval", "averaging_radius"});
   definition.degradation_interval =
       expect_unsigned(*degradation.find("interval"), degradation_path["interval"], 1, uint64_max);
-  definition.degradation_radius = expect_float(*degradation.find("averaging_radius"),
-                                               degradation_path["averaging_radius"]);
+  definition.degradation_radius =
+      expect_float(*degradation.find("averaging_radius"), degradation_path["averaging_radius"]);
   definition.reserved_capacity = static_cast<std::size_t>(
       expect_unsigned(*value.find("reserved_capacity"), path["reserved_capacity"], 0,
                       std::numeric_limits<std::size_t>::max()));

@@ -29,10 +29,9 @@ void InletSchedule::validate() const {
 
 float InletSchedule::at(double time) const {
   const auto passed = static_cast<std::size_t>(
-      std::ranges::upper_bound(times, time,
-                               [](double moment, float change) {
-                                 return moment < static_cast<double>(change);
-                               }) -
+      std::ranges::upper_bound(
+          times, time,
+          [](double moment, float change) { return moment < static_cast<double>(change); }) -
       times.begin());
   if (passed == 0) {
     return initial;
@@ -130,18 +129,18 @@ Environment& Environment::solving(SignalSolveParameters parameters) {
   return *this;
 }
 
-#define MICROSIMULATOR_ENVIRONMENT_VERBS(Device)                                   \
-  Environment Device::flowing(float mean_speed) const {                           \
-    return Environment(*this).flowing(mean_speed);                                \
-  }                                                                               \
-  Environment Device::carrying(const Signal& signal, Medium medium) const {       \
-    return Environment(*this).carrying(signal, std::move(medium));                \
-  }                                                                               \
-  Environment Device::removing_cells_where(Expr condition) const {                \
-    return Environment(*this).removing_cells_where(std::move(condition));         \
-  }                                                                               \
-  Environment Device::resolved_at(Vec3 spacing) const {                           \
-    return Environment(*this).resolved_at(spacing);                               \
+#define MICROSIMULATOR_ENVIRONMENT_VERBS(Device)                            \
+  Environment Device::flowing(float mean_speed) const {                     \
+    return Environment(*this).flowing(mean_speed);                          \
+  }                                                                         \
+  Environment Device::carrying(const Signal& signal, Medium medium) const { \
+    return Environment(*this).carrying(signal, std::move(medium));          \
+  }                                                                         \
+  Environment Device::removing_cells_where(Expr condition) const {          \
+    return Environment(*this).removing_cells_where(std::move(condition));   \
+  }                                                                         \
+  Environment Device::resolved_at(Vec3 spacing) const {                     \
+    return Environment(*this).resolved_at(spacing);                         \
   }
 
 MICROSIMULATOR_ENVIRONMENT_VERBS(TrapChannel)
