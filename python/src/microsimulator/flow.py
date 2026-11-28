@@ -402,4 +402,4 @@ def colony_flow_coupling(
         averaging_radius,
         _native(simulation, backend, device_index),
     )
-    return coupling.mobility.tolist(), coupling.body_force
+    return coupling.mobility.tolist(), [(x, y) for x, y in coupling.body_force]
