@@ -10,6 +10,7 @@ if os.name == "nt" and (cuda_path := os.environ.get("CUDA_PATH")):
         _cuda_dll_handle = os.add_dll_directory(str(_cuda_dll_directory))
 
 from ._core import (  # pyright: ignore[reportMissingModuleSource]
+    API_VERSION,
     MODEL_CONTROLLER_KIND,
     Backend,
     BackendFeature,
@@ -42,6 +43,7 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     DepthAveragedPortFlowResult,
     Dish,
     Distribution,
+    DocumentIssue,
     Environment,
     Expr,
     ExternalConstraintKind,
@@ -123,13 +125,18 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     monod,
     noisy,
     normal,
+    normalize_document,
     on_contact_with,
     pow,
     pulse,
+    read_document,
+    resolve_document,
     select,
     set_cpu_thread_count,
     uniform,
+    validate_document,
     when,
+    write_document,
 )
 from .channels import (
     ChannelMetadata,
@@ -190,6 +197,7 @@ from .scene import (
 )
 
 __all__ = [
+    "API_VERSION",
     "CHECKPOINT_FORMAT",
     "CHECKPOINT_VERSION",
     "MAX_RUN_MANIFEST_BYTES",
@@ -237,6 +245,7 @@ __all__ = [
     "DepthAveragedPortFlowResult",
     "Dish",
     "Distribution",
+    "DocumentIssue",
     "Environment",
     "Expr",
     "ExternalConstraintKind",
@@ -344,17 +353,22 @@ __all__ = [
     "monod",
     "noisy",
     "normal",
+    "normalize_document",
     "on_contact_with",
     "parse_sbml",
     "parse_scene",
     "pow",
     "pulse",
+    "read_document",
+    "resolve_document",
     "save_checkpoint",
     "save_scene",
     "select",
     "set_cpu_thread_count",
     "uniform",
+    "validate_document",
     "when",
+    "write_document",
 ]
 
 __version__ = "0.1.0"

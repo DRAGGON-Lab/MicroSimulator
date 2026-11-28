@@ -329,6 +329,24 @@ class ModelBuilder {
   ModelBuilder& refreshing_degradation_every(std::uint64_t steps, float averaging_radius = 4.0F);
   // Cells the model holds before its storage grows.
   ModelBuilder& reserving(std::size_t cells);
+  // The time step the model is meant to be advanced by.
+  ModelBuilder& stepping_by(float dt);
+
+  // What a model document says about the model besides what it computes.
+  // The name a model document gives the model as a resource: lower-case
+  // letters, digits, hyphens, and dots. Without one, the name is made from
+  // the title.
+  ModelBuilder& resource_name(std::string name);
+  ModelBuilder& describing(std::string description);
+  // The physical duration of one unit of model time.
+  ModelBuilder& time_unit(TimeUnit unit);
+  // Authors, license, citations, and dates, as the `about` member of a model
+  // document.
+  ModelBuilder& about(const JsonValue& about);
+  // Links a strain, signal, species, or property, or with an empty name the
+  // model itself, to an outside resource through a BioModels qualifier.
+  ModelBuilder& reference(ReferenceSubject subject, std::string name, std::string qualifier,
+                          std::string resource);
 
   // Throws ModelError, naming the strain and the rule, when the declaration
   // cannot run.

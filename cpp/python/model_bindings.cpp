@@ -753,6 +753,60 @@ void bind_model(nb::module_& module) {
             return self.reserving(cells);
           },
           "cells"_a, build_verb)
+      .def(
+          "stepping_by",
+          [](ms::ModelBuilder& self, float dt) -> ms::ModelBuilder& {
+            return self.stepping_by(dt);
+          },
+          "dt"_a, build_verb)
+      .def(
+          "resource_name",
+          [](ms::ModelBuilder& self, std::string name) -> ms::ModelBuilder& {
+            return self.resource_name(std::move(name));
+          },
+          "name"_a, build_verb)
+      .def(
+          "describing",
+          [](ms::ModelBuilder& self, std::string description) -> ms::ModelBuilder& {
+            return self.describing(std::move(description));
+          },
+          "description"_a, build_verb)
+      .def(
+          "time_unit",
+          [](ms::ModelBuilder& self, const std::string& unit) -> ms::ModelBuilder& {
+            if (unit == "s") {
+              return self.time_unit(ms::TimeUnit::second);
+            }
+            if (unit == "min") {
+              return self.time_unit(ms::TimeUnit::minute);
+            }
+            if (unit == "h") {
+              return self.time_unit(ms::TimeUnit::hour);
+            }
+            throw ms::ModelError("a time unit is 's', 'min', or 'h'");
+          },
+          "unit"_a, build_verb)
+      .def(
+          "about",
+          [](ms::ModelBuilder& self, nb::handle about) -> ms::ModelBuilder& {
+            return self.about(ms::python::to_json(about));
+          },
+          "about"_a, build_verb)
+      .def(
+          "reference",
+          [](ms::ModelBuilder& self, const std::string& subject, std::string name,
+             std::string qualifier, std::string resource) -> ms::ModelBuilder& {
+            constexpr std::array<std::string_view, 5> subjects{"Model", "Strain", "Signal",
+                                                               "Species", "Property"};
+            const auto found = std::ranges::find(subjects, std::string_view(subject));
+            if (found == subjects.end()) {
+              throw ms::ModelError(
+                  "a reference is about a Model, Strain, Signal, Species, or Property");
+            }
+            return self.reference(static_cast<ms::ReferenceSubject>(found - subjects.begin()),
+                                  std::move(name), std::move(qualifier), std::move(resource));
+          },
+          "subject"_a, "name"_a, "qualifier"_a, "resource"_a, build_verb)
       .def("build", [](const ms::ModelBuilder& self) {
         const nb::gil_scoped_release release;
         return self.build();
@@ -773,6 +827,14 @@ void bind_model(nb::module_& module) {
             return ms::Model::load(path, backend);
           },
           "path"_a, "backend"_a = ms::Backend{})
+      .def_static(
+          "from_definition",
+          [](nb::handle document, const std::optional<ms::Backend>& backend) {
+            const auto run = ms::resolve_document(ms::python::to_json(document));
+            const nb::gil_scoped_release release;
+            return backend.has_value() ? ms::Model(run, *backend) : ms::Model(run);
+          },
+          "document"_a, "backend"_a = nb::none())
       .def(
           "step",
           [](ms::Model& model, float dt) {
@@ -975,4 +1037,45 @@ void bind_model(nb::module_& module) {
           "signal"_a);
 
   module.attr("MODEL_CONTROLLER_KIND") = std::string(ms::model_controller_kind);
+  module.attr("API_VERSION") = std::string(ms::document_api_version);
+
+  nb::class_<ms::DocumentIssue>(module, "DocumentIssue")
+      .def_ro("path", &ms::DocumentIssue::path)
+      .def_ro("message", &ms::DocumentIssue::message)
+      .def("__repr__", [](const ms::DocumentIssue& issue) {
+        return "DocumentIssue(path='" + issue.path + "', message='" + issue.message + "')";
+      });
+  module.def(
+      "normalize_document",
+      [](nb::handle document) {
+        return ms::python::from_json(ms::normalize_document(ms::python::to_json(document)));
+      },
+      "document"_a);
+  module.def(
+      "resolve_document",
+      [](nb::handle document) {
+        return ms::python::from_json(
+            ms::run_definition_to_json(ms::resolve_document(ms::python::to_json(document))));
+      },
+      "document"_a);
+  module.def(
+      "validate_document",
+      [](nb::handle document) {
+        const auto held = ms::python::to_json(document);
+        const nb::gil_scoped_release release;
+        return ms::validate_document(held);
+      },
+      "document"_a);
+  module.def(
+      "read_document",
+      [](const std::filesystem::path& path) {
+        return ms::python::from_json(ms::read_document(path));
+      },
+      "path"_a);
+  module.def(
+      "write_document",
+      [](const std::filesystem::path& path, nb::handle document) {
+        ms::write_document(path, ms::python::to_json(document));
+      },
+      "path"_a, "document"_a);
 }

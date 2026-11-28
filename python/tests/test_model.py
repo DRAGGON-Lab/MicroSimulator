@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import threading
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import microsimulator as ms
 import numpy as np
@@ -251,3 +251,80 @@ def test_a_running_model_refuses_other_threads() -> None:
     worker.join()
     assert not errors
     assert refused
+
+
+def test_a_model_document_says_what_the_builder_stated_and_builds_the_same_model(
+    tmp_path: Path,
+) -> None:
+    cell = ms.Strain("cell").grows(0.4).divides_when(ms.cell.length >= 3.0)
+    model = (
+        ms.Model.builder("Quorum clock")
+        .seed(11)
+        .resource_name("quorum")
+        .describing("a strain that grows and divides")
+        .time_unit("min")
+        .stepping_by(0.05)
+        .about(
+            {
+                "license": "CC-BY-4.0",
+                "authors": [
+                    {"familyName": "Doe", "orcid": "https://orcid.org/0000-0002-1825-0097"}
+                ],
+                "citations": [],
+            }
+        )
+        .reference("Strain", "cell", "bqbiol:hasTaxon", "https://identifiers.org/taxonomy:562")
+        .inoculate(cell, [ms.Founder(length=2.0)])
+        .build()
+    )
+    document = cast(dict[str, Any], model.definition)
+    assert document["apiVersion"] == ms.API_VERSION == "microsimulator.org/v1alpha1"
+    assert (document["kind"], document["metadata"]) == ("Model", {"name": "quorum"})
+    spec = document["spec"]
+    assert spec["title"] == "Quorum clock"
+    assert spec["units"] == {"length": "um", "time": "min"}
+    # An empty member of `about` is left out.
+    assert sorted(spec["about"]) == ["authors", "license"]
+    assert spec["references"][0]["subject"] == {"type": "Strain", "name": "cell"}
+    assert spec["numerics"]["timeStep"] == float(np.float32(0.05))
+    # The seed belongs to a run of the model, not to the model.
+    run = cast(dict[str, Any], model.run_definition)
+    assert "seed" not in spec and run["spec"]["seed"] == "11"
+
+    # The documents are already normalized, survive a file, and validate.
+    assert ms.normalize_document(document) == document
+    path = tmp_path / "quorum.model.json"
+    ms.write_document(path, document)
+    assert ms.read_document(path) == document
+    assert ms.validate_document(document) == []
+    resolved = cast(dict[str, Any], ms.resolve_document(document))
+    assert resolved["spec"]["model"]["spec"] == spec
+
+    # A model built from its run document is the same model.
+    again = ms.Model.from_definition(run)
+    assert again.definition == model.definition
+    model.run(steps=40, dt=0.05)
+    again.run(steps=40, dt=0.05)
+    assert again.cell_count == model.cell_count > 1
+    assert again.lengths().tolist() == model.lengths().tolist()
+    # A model document alone runs with seed zero.
+    alone = cast(dict[str, Any], ms.Model.from_definition(document).run_definition)
+    assert alone["spec"]["seed"] == "0"
+
+    issues = ms.validate_document({**document, "spec": {**spec, "strains": [{"name": "cell"}] * 2}})
+    assert [(issue.path, issue.message) for issue in issues] == [
+        ("$.spec.strains[1].name", "strain 'cell' is inoculated twice")
+    ]
+    with pytest.raises(ValueError, match=r"\$\.spec\.units\.time: unknown time unit 'day'"):
+        ms.normalize_document({**document, "spec": {**spec, "units": {"time": "day"}}})
+    builder = ms.Model.builder("checks")
+    for rejected in (
+        lambda: builder.resource_name("Not A Name"),
+        lambda: builder.time_unit("day"),
+        lambda: builder.stepping_by(0.0),
+        lambda: builder.about({"licence": "MIT"}),
+        lambda: builder.reference("Strain", "cell", "is", "https://example.org/x"),
+        lambda: builder.reference("Model", "", "bqmodel:is", "not a uri"),
+    ):
+        with pytest.raises(ms.ModelError):
+            rejected()

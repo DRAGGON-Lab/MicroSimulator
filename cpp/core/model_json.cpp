@@ -1385,6 +1385,10 @@ void check_reference(const ModelReference& reference, const JsonPath& path) {
   }
 }
 
+bool is_resource_name(std::string_view name) noexcept {
+  return is_dns_subdomain(name);
+}
+
 std::string_view time_unit_code(TimeUnit unit) noexcept {
   return time_units[static_cast<std::size_t>(unit)];
 }

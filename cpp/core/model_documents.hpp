@@ -19,6 +19,9 @@ namespace microsimulator::detail {
 // its qualifier is a BioModels qualifier, and its resource is an absolute URI.
 void check_reference(const ModelReference& reference, const JsonPath& path);
 
+// Whether a name is a Kubernetes resource name: a DNS subdomain.
+[[nodiscard]] bool is_resource_name(std::string_view name) noexcept;
+
 // The UCUM code of a time unit: "s", "min", or "h".
 [[nodiscard]] std::string_view time_unit_code(TimeUnit unit) noexcept;
 

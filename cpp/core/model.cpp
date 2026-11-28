@@ -10,6 +10,7 @@
 #include <tuple>
 #include <unordered_set>
 
+#include "core/model_documents.hpp"
 #include "core/random.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 
@@ -1305,6 +1306,58 @@ ModelBuilder& ModelBuilder::refreshing_degradation_every(std::uint64_t steps,
 
 ModelBuilder& ModelBuilder::reserving(std::size_t cells) {
   definition_.reserved_capacity = cells;
+  return *this;
+}
+
+ModelBuilder& ModelBuilder::stepping_by(float dt) {
+  if (!(std::isfinite(dt) && dt > 0.0F)) {
+    throw ModelError("a model's time step must be positive and finite");
+  }
+  definition_.time_step = dt;
+  return *this;
+}
+
+ModelBuilder& ModelBuilder::resource_name(std::string name) {
+  if (!detail::is_resource_name(name)) {
+    throw ModelError(
+        "a resource name is lower-case letters, digits, hyphens, and dots, at most "
+        "253 characters");
+  }
+  definition_.metadata.name = std::move(name);
+  return *this;
+}
+
+ModelBuilder& ModelBuilder::describing(std::string description) {
+  definition_.description = std::move(description);
+  return *this;
+}
+
+ModelBuilder& ModelBuilder::time_unit(TimeUnit unit) {
+  definition_.time_unit = unit;
+  return *this;
+}
+
+ModelBuilder& ModelBuilder::about(const JsonValue& about) {
+  try {
+    definition_.about = detail::decode_about(about, detail::JsonPath{});
+  } catch (const detail::LocatedJsonError& error) {
+    throw ModelError("about" + error.path().substr(1) + ": " + error.reason());
+  }
+  return *this;
+}
+
+ModelBuilder& ModelBuilder::reference(ReferenceSubject subject, std::string name,
+                                      std::string qualifier, std::string resource) {
+  ModelReference reference{.subject = subject,
+                           .name = std::move(name),
+                           .qualifier = std::move(qualifier),
+                           .resource = std::move(resource)};
+  try {
+    detail::check_reference(reference, detail::JsonPath{});
+  } catch (const detail::LocatedJsonError& error) {
+    throw ModelError(error.reason());
+  }
+  definition_.references.push_back(std::move(reference));
   return *this;
 }
 
