@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import random
 from pathlib import Path
+from typing import Any, cast
 
 import microsimulator as ms
 import numpy as np
@@ -167,29 +168,39 @@ def test_model_mechanics_are_recorded_and_validated() -> None:
     def build(mechanics: Mechanics) -> Model:
         return Model.builder("mechanics").inoculate(Strain("cell")).mechanics(mechanics).build()
 
-    recorded = build(
-        Mechanics(
-            contact_stiffness=2000.0,
-            wall_stiffness=5.0e4,
-            load=linear_load(8.0, 1.0),
-            contact_parallel_sine_threshold=0.2,
+    def spec(model: Model) -> dict[str, Any]:
+        return cast(dict[str, Any], model.definition["spec"])
+
+    built = spec(
+        build(
+            Mechanics(
+                contact_stiffness=2000.0,
+                wall_stiffness=5.0e4,
+                load=linear_load(8.0, 1.0),
+                contact_parallel_sine_threshold=0.2,
+            )
         )
-    ).definition["mechanics"]
-    assert isinstance(recorded, dict)
-    assert recorded["contact_stiffness"] == 2000.0
-    assert recorded["wall_stiffness"] == 5.0e4
-    assert recorded["flow_drift"] is False
-    threshold = recorded["contact_parallel_sine_threshold"]
+    )
+    # The physical constants are the model's mechanics, and the contact
+    # solve's settings are among its numerics.
+    recorded = built["mechanics"]
+    assert recorded["enabled"] is True
+    assert recorded["contactStiffness"] == 2000.0
+    assert recorded["wallStiffness"] == 5.0e4
+    assert recorded["flowDrift"] is False
+    assert "parallelSineThreshold" not in recorded
+    threshold = built["numerics"]["contact"]["parallelSineThreshold"]
     assert isinstance(threshold, float) and math.isclose(threshold, 0.2, rel_tol=1e-6)
     assert recorded["load"] == {
-        "law": "linear",
+        "type": "Linear",
         "sensitivity": 0.0,
-        "free_load": 1.0,
-        "stall_load": 8.0,
+        "freeLoad": 1.0,
+        "stallLoad": 8.0,
     }
-    exponential = build(Mechanics(load=exponential_load(0.5))).definition["mechanics"]
-    assert isinstance(exponential, dict) and isinstance(exponential["load"], dict)
-    assert (exponential["load"]["law"], exponential["load"]["sensitivity"]) == ("exponential", 0.5)
+    exponential = spec(build(Mechanics(load=exponential_load(0.5))))["mechanics"]["load"]
+    assert (exponential["type"], exponential["sensitivity"]) == ("Exponential", 0.5)
+    without = Model.builder("free").inoculate(Strain("cell")).without_mechanics().build()
+    assert spec(without)["mechanics"]["enabled"] is False
 
     with pytest.raises(ValueError, match="stall load"):
         linear_load(2.0, 2.0)

@@ -165,8 +165,8 @@ def test_strains_species_and_devices_take_keywords() -> None:
     assert model.radii().tolist() == [float(np.float32(0.4))]
     model.run(steps=40, dt=0.02)
     assert model.field(ahl).sum() > 0.0
-    strains = cast(list[dict[str, dict[str, object]]], model.definition["strains"])
-    assert [strain["rules"]["name"] for strain in strains] == ["cell", "donor"]
+    spec = cast(dict[str, list[dict[str, object]]], model.definition["spec"])
+    assert [strain["name"] for strain in spec["strains"]] == ["cell", "donor"]
 
 
 def test_a_step_reports_its_divisions_and_removals_together() -> None:

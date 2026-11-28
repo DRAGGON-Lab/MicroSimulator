@@ -376,14 +376,81 @@ void test_definition_json_round_trip() {
   const auto text = ms::canonical_json(encoded);
   const auto decoded = ms::model_definition_from_json(ms::parse_json(text));
   assert(ms::model_definition_to_json(decoded) == encoded);
+  assert(ms::normalize_document(encoded) == encoded);
+  assert(encoded.find("kind")->as_string() == "Model");
+  assert(encoded.find("apiVersion")->as_string() == ms::document_api_version);
+
+  // A run holds the model inline, and resolves to itself.
+  const auto run = ms::run_definition_to_json(model.run_definition());
+  assert(run.find("kind")->as_string() == "Run");
+  assert(ms::normalize_document(run) == run);
+  assert(ms::run_definition_to_json(ms::resolve_document(run)) == run);
+  assert(*run.find("spec")->find("model")->find("spec") == *encoded.find("spec"));
+
+  // A document that states only a name normalizes to every default, and a
+  // model built from nothing but defaults writes the same document.
+  const auto sparse = ms::parse_json(
+      R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+          "metadata": {"name": "empty"}})");
+  const auto defaults = ms::normalize_document(sparse);
+  assert(ms::normalize_document(defaults) == defaults);
+  ms::ModelDefinition empty;
+  empty.name = "empty";
+  assert(ms::model_definition_to_json(empty) == defaults);
+
+  // A model document resolves to a run of it, and a list supplies the model a
+  // run names.
+  const auto listed = ms::parse_json(
+      R"({"apiVersion": "v1", "kind": "List", "items": [
+            {"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+             "metadata": {"name": "colony"},
+             "spec": {"strains": [{"name": "cell", "founders": [{}]}],
+                      "numerics": {"timeStep": 0.05}}},
+            {"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
+             "metadata": {"name": "colony-seed-7"},
+             "spec": {"modelRef": {"name": "colony"}, "seed": "7", "timeStep": 0.1,
+                      "stop": {"steps": 3.0}}}]})");
+  const auto resolved = ms::resolve_document(listed);
+  assert(resolved.model.has_value() && resolved.model_ref.empty());
+  assert(resolved.seed == 7 && resolved.stop.steps == 3U);
+  assert(resolved.model->time_step == 0.05F);
+  ms::Model built(resolved);
+  assert(built.definition().seed == 7 && built.definition().time_step == 0.1F);
+  assert(built.cell_count() == 1);
+  assert(built.run_definition().metadata.name == "colony-seed-7");
+  const auto items = ms::normalize_document(listed).find("items")->as_array();
+  assert(items[1].find("spec")->find("modelRef") != nullptr);
+
+  const auto rejects = [](std::string_view text, std::string_view path) {
+    try {
+      static_cast<void>(ms::resolve_document(ms::parse_json(text)));
+    } catch (const ms::JsonError& error) {
+      return std::string_view(error.what()).starts_with(std::string(path) + ": ");
+    }
+    return false;
+  };
+  assert(rejects(R"({"name": "x"})", "$"));
+  assert(rejects(R"({"apiVersion": "microsimulator.org/v1", "kind": "Model",
+                     "metadata": {"name": "x"}})",
+                 "$.apiVersion"));
+  assert(rejects(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+                     "metadata": {"name": "Not A Name"}})",
+                 "$.metadata.name"));
+  assert(rejects(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+                     "metadata": {"name": "x"}, "spec": {"strains": [{"name": "a", "growht": 1}]}})",
+                 "$.spec.strains[0]"));
+  assert(rejects(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+                     "metadata": {"name": "x"},
+                     "spec": {"numerics": {"signals": {"solver": {"maxIterations": 0}}}}})",
+                 "$.spec.numerics.signals.solver.maxIterations"));
+  assert(rejects(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
+                     "metadata": {"name": "x"}, "spec": {"modelRef": {"name": "gone"}}})",
+                 "$.spec.modelRef"));
+  assert(rejects(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
+                     "metadata": {"name": "x"}, "spec": {"model": {}, "seed": 7}})",
+                 "$.spec.seed"));
 
   bool rejected = false;
-  try {
-    static_cast<void>(ms::model_definition_from_json(ms::parse_json("{\"name\": \"x\"}")));
-  } catch (const ms::JsonError&) {
-    rejected = true;
-  }
-  assert(rejected);
   rejected = false;
   try {
     static_cast<void>(ms::Model::load(scratch("missing.json")));

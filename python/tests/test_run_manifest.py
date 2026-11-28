@@ -206,7 +206,7 @@ def test_manifest_job_runs_to_its_step_limit_and_reports_progress(
     controller = cast(dict[str, Any], bundle.controller)
     assert controller["kind"] == MODEL_CONTROLLER_KIND
     assert controller["completed_steps"] == 4
-    assert controller["definition"]["seed"] == 42
+    assert controller["definition"]["spec"]["seed"] == "42"
     assert bundle.provenance["model"] == {
         "path": str((tmp_path / "model.py").resolve()),
         "sha256": digest,

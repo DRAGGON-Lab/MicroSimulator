@@ -136,7 +136,7 @@ def test_live_checkpoint_holds_the_model_and_resumes_it(tmp_path: Path) -> None:
     controller = cast(dict[str, Any], bundle.controller)
     assert controller["kind"] == MODEL_CONTROLLER_KIND
     assert controller["completed_steps"] == 3
-    assert controller["definition"]["name"] == "viewer-test"
+    assert controller["definition"]["spec"]["model"]["spec"]["title"] == "viewer-test"
     assert bundle.provenance == {
         "model": {"name": "viewer-test"},
         "live_session": {"completed_steps": 3, "dt": 0.2},

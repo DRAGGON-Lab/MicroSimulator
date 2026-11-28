@@ -83,7 +83,7 @@ def run(backend: str, output: Path, steps: int) -> None:
         raise RuntimeError("trap construction did not configure a velocity field")
     # The device flow the model starts from, solved again for its report.
     parameters = DepthAveragedFlowParameters()
-    parameters.mean_inlet_speed = model.definition["environment"]["flow_speed"]
+    parameters.mean_inlet_speed = model.definition["spec"]["environment"]["flowSpeed"]
     flow_report = simulation.solve_depth_averaged_flow(
         grid.spec, gap_mobility(grid.spec), parameters
     ).report

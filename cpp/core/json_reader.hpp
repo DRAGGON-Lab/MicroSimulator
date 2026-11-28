@@ -278,15 +278,18 @@ inline constexpr std::uint64_t max_safe_integer = (std::uint64_t{1} << 53U) - 1U
 // object's key set is written once, where its members are read.
 class ObjectReader {
  public:
-  ObjectReader(const JsonValue& value, const JsonPath& path) : value_(&value), path_(&path) {
+  ObjectReader(const JsonValue& value, const JsonPath& path) : value_(&value), path_(path) {
     if (!value.is_object()) {
       fail(path, "expected an object");
     }
     asked_.reserve(value.as_object().size());
   }
 
+  [[nodiscard]] const JsonPath& path() const noexcept {
+    return path_;
+  }
   [[nodiscard]] JsonPath at(std::string_view key) const noexcept {
-    return (*path_)[key];
+    return path_[key];
   }
 
   // The member with this key, or nullptr when it is absent.
@@ -298,7 +301,7 @@ class ObjectReader {
   [[nodiscard]] const JsonValue& require(std::string_view key) {
     const auto* member = find(key);
     if (member == nullptr) {
-      fail(*path_, "missing keys " + quoted_keys({key}));
+      fail(path_, "missing keys " + quoted_keys({key}));
     }
     return *member;
   }
@@ -324,13 +327,15 @@ class ObjectReader {
       }
     }
     if (!unknown.empty()) {
-      fail(*path_, "unknown keys " + quoted_keys(unknown));
+      fail(path_, "unknown keys " + quoted_keys(unknown));
     }
   }
 
  private:
   const JsonValue* value_;
-  const JsonPath* path_;
+  // A copy, so a reader may be made from a path that does not outlive the
+  // statement. The path's own parent must still outlive the reader.
+  JsonPath path_;
   std::vector<std::string_view> asked_;
 };
 

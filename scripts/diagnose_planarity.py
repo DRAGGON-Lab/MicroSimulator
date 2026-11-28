@@ -246,7 +246,7 @@ def fixtures(backend, seed, dt):
             model_step_dt=0.0,
             division_target=3.0,
             jitter_z=False,
-            mechanics=model.definition["mechanics"],
+            mechanics=model.definition["spec"]["mechanics"],
             **trace.report(),
         )
     simulation = Simulation(backend)
@@ -347,7 +347,7 @@ def main():
             parameters=parameters,
             model_definition=definition,
             controller_kind=MODEL_CONTROLLER_KIND,
-            mechanics=definition.get("mechanics"),
+            mechanics=definition["spec"]["mechanics"],
             completed_steps=completed,
             stop_reason="max_cells" if model.cell_count >= args.max_cells else "steps",
             provenance=provenance,

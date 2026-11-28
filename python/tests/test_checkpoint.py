@@ -361,10 +361,14 @@ def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_pat
     assert document["version"] == CHECKPOINT_VERSION
     assert document["controller"] == {
         "kind": MODEL_CONTROLLER_KIND,
-        "version": 1,
+        "version": 2,
         "completed_steps": 3,
-        "definition": model.definition,
+        "definition": model.run_definition,
     }
+    run = cast(dict[str, Any], model.run_definition)
+    assert run["kind"] == "Run"
+    assert run["spec"]["seed"] == "9"
+    assert run["spec"]["model"]["spec"] == model.definition["spec"]
     assert document["provenance"] == {"note": "kept"}
     bundle = load_checkpoint_bundle(path)
     assert bundle.controller == document["controller"]
@@ -377,7 +381,7 @@ def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_pat
     assert restored.definition == model.definition
 
     # The definition is authenticated with the rest of the controller member.
-    document["controller"]["definition"]["seed"] = 10
+    document["controller"]["definition"]["spec"]["seed"] = "10"
     tampered = tmp_path / "tampered.json"
     tampered.write_text(json.dumps(document), encoding="utf-8")
     with pytest.raises(CheckpointError, match="controller digest"):
@@ -394,7 +398,7 @@ def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_pat
     save_checkpoint(
         simulation,
         unsupported,
-        controller={**document["controller"], "version": 2},
+        controller={**document["controller"], "version": 3},
     )
     with pytest.raises(CheckpointError, match="model of an unsupported form"):
         Model.load(unsupported)

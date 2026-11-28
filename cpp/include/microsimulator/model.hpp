@@ -206,9 +206,42 @@ class FieldView {
   std::span<const float> data_;
 };
 
+// The identity a document gives a resource, as Kubernetes object metadata.
+struct ResourceMetadata {
+  // A DNS subdomain name. Empty takes a name made from the model's title.
+  std::string name;
+  std::string name_space;
+  // Objects of string members.
+  JsonValue labels{JsonValue::object({})};
+  JsonValue annotations{JsonValue::object({})};
+
+  [[nodiscard]] bool operator==(const ResourceMetadata&) const = default;
+};
+
+// The physical duration of one unit of model time.
+enum class TimeUnit : std::uint8_t { second, minute, hour };
+
+// What a reference says something about.
+enum class ReferenceSubject : std::uint8_t { model, strain, signal, species, property };
+
+// A link from part of a model to an outside resource, such as an ontology
+// term or a genetic design. It never changes what the model computes.
+struct ModelReference {
+  ReferenceSubject subject{ReferenceSubject::model};
+  // The name of the strain, signal, species, or property. Empty for the model.
+  std::string name;
+  // A BioModels qualifier, such as "bqbiol:isVersionOf".
+  std::string qualifier;
+  // An absolute URI.
+  std::string resource;
+
+  [[nodiscard]] bool operator==(const ModelReference&) const = default;
+};
+
 // Everything a model is declared from. A checkpoint records it, so a saved
 // model resumes with no other source.
 struct ModelDefinition {
+  // The model's title.
   std::string name;
   std::uint64_t seed{0};
   Environment environment;
@@ -222,6 +255,50 @@ struct ModelDefinition {
   // Refreshes what the cells degrade every this many steps.
   std::uint64_t degradation_interval{1};
   float degradation_radius{4.0F};
+  std::size_t reserved_capacity{0};
+  // The time step the model is meant to be advanced by.
+  std::optional<float> time_step;
+
+  // What a model document says about the model besides what it computes.
+  ResourceMetadata metadata;
+  std::string description;
+  // Absent when a unit of model time has no stated physical duration.
+  std::optional<TimeUnit> time_unit;
+  // Authors, license, citations, and dates, as the `about` member of a model
+  // document.
+  JsonValue about{JsonValue::object({})};
+  std::vector<ModelReference> references;
+  // Extension data, keyed by extension name and kept as written.
+  JsonValue extensions{JsonValue::object({})};
+  // Extensions a reader must implement to run the model. This engine
+  // implements none, so it builds no model that names one.
+  std::vector<std::string> extensions_required;
+};
+
+// When a run ends: at the first of these it reaches.
+struct StopRule {
+  std::optional<std::uint64_t> steps;
+  std::optional<std::uint64_t> cell_count;
+
+  [[nodiscard]] bool operator==(const StopRule&) const = default;
+};
+
+// One execution of a model, as a run document states it.
+struct RunDefinition {
+  ResourceMetadata metadata;
+  // The model, either held inline or named. Exactly one is set.
+  std::optional<ModelDefinition> model;
+  std::string model_ref;
+  std::uint64_t seed{0};
+  // Overrides the model's time step.
+  std::optional<float> time_step;
+  StopRule stop;
+  Backend backend{};
+  // Writes a checkpoint every this many steps. Zero writes only the last.
+  std::uint64_t checkpoint_every{0};
+  // Where checkpoints go, as written. Empty states none.
+  std::string output;
+  // Cells the model holds before its storage grows.
   std::size_t reserved_capacity{0};
 };
 
@@ -267,8 +344,14 @@ class Model {
   [[nodiscard]] static ModelBuilder builder(std::string name);
   // Builds a model from a definition, as `ModelBuilder::build` does.
   Model(ModelDefinition definition, Backend backend);
+  // Builds the model a run holds, with the run's seed, reserved capacity,
+  // and time step, on the run's backend.
+  explicit Model(const RunDefinition& run);
+  // The same, on another backend.
+  Model(const RunDefinition& run, Backend backend);
   // Reads a model a run or `save` wrote, and continues it on the given
-  // backend. Throws CheckpointError for a checkpoint that holds no model.
+  // backend, whichever backend the checkpoint's run names. Throws CheckpointError for a checkpoint
+  // that holds no model.
   [[nodiscard]] static Model load(const std::filesystem::path& path, Backend backend = {});
 
   Model(Model&&) noexcept;
@@ -295,6 +378,9 @@ class Model {
   [[nodiscard]] FieldView operator[](const Signal& signal) const;
   [[nodiscard]] const StepReport& last_step() const noexcept;
   [[nodiscard]] const ModelDefinition& definition() const noexcept;
+  // The run this model is one of: the run it was built from, or a run of its
+  // definition with no other settings, on the backend it uses.
+  [[nodiscard]] RunDefinition run_definition() const;
   // The names of the model's channels, each in the order of its index.
   [[nodiscard]] const SymbolTable& symbols() const noexcept;
   // The engine underneath, for solver calls and inspection the model does
@@ -312,12 +398,43 @@ class Model {
   std::unique_ptr<Impl> impl_;
 };
 
-// The closed JSON form of a model definition.
+inline constexpr std::string_view document_api_version = "microsimulator.org/v1alpha1";
+
+// The model document of a definition: kind Model, with every member that has
+// a default written out. The seed and reserved capacity belong to a run and
+// are not part of it.
 [[nodiscard]] JsonValue model_definition_to_json(const ModelDefinition& definition);
-// Throws JsonError for anything but that form.
+// Reads a model document. Throws JsonError, naming the path of the member at
+// fault, for anything else.
 [[nodiscard]] ModelDefinition model_definition_from_json(const JsonValue& value);
 
+// The run document of a run, in the same complete form.
+[[nodiscard]] JsonValue run_definition_to_json(const RunDefinition& run);
+// Reads a run document. Throws JsonError for anything else.
+[[nodiscard]] RunDefinition run_definition_from_json(const JsonValue& value);
+
+// A model document, a run document, or a list of them, with every default
+// written out and nothing else changed. A reference to a model stays one.
+[[nodiscard]] JsonValue normalize_document(const JsonValue& document);
+// The run a document describes, holding its model inline. A model document
+// gives a run of that model with default settings. A list gives its one run,
+// taking a model the run names from the list. Throws JsonError for a run
+// whose model cannot be found.
+[[nodiscard]] RunDefinition resolve_document(const JsonValue& document);
+
+// The definition a run builds its model from: the run's model with the run's
+// seed, reserved capacity, and time step. Throws ModelError for a run that
+// holds no model.
+[[nodiscard]] ModelDefinition run_model_definition(const RunDefinition& run);
+// The run of a definition on a backend, with the model inline and no other
+// settings.
+[[nodiscard]] RunDefinition run_of(const ModelDefinition& definition, Backend backend);
+
+// The resource name made from a title: its letters and digits in lower case,
+// joined by hyphens.
+[[nodiscard]] std::string resource_name_from(std::string_view title);
+
 inline constexpr std::string_view model_controller_kind = "microsimulator-model";
-inline constexpr std::uint32_t model_controller_version = 1;
+inline constexpr std::uint32_t model_controller_version = 2;
 
 }  // namespace microsimulator

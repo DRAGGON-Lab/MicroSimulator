@@ -870,6 +870,11 @@ void bind_model(nb::module_& module) {
                      return ms::python::from_json(ms::model_definition_to_json(model.definition()));
                    })
       .def_prop_ro(
+          "run_definition",
+          [](const ms::Model& model) {
+            return ms::python::from_json(ms::run_definition_to_json(model.run_definition()));
+          })
+      .def_prop_ro(
           "simulation",
           [](ms::Model& model) -> ms::Simulation& {
             BusyObjects::require_idle(&model);

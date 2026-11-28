@@ -213,6 +213,8 @@ struct Model::Impl {
   ConstraintContactParameters constraint_parameters;
 
   std::uint64_t completed_steps{0};
+  // The run the model was built from, when it was built from one.
+  std::optional<RunDefinition> run;
   StepReport last;
 
   Impl(ModelDefinition declared, Backend chosen)
@@ -232,6 +234,8 @@ struct Model::Impl {
 
   void validate_definition() const;
   void declare_symbols();
+  void check_references() const;
+  void build();
   void compile();
   void assemble_simulation();
   void adopt(const SimulationCheckpoint& checkpoint);
@@ -281,6 +285,47 @@ void Model::Impl::validate_definition() const {
   }
   if (definition.degradation_interval == 0) {
     throw ModelError("degradation must be refreshed at least every step");
+  }
+  // A document holds these counts as integers every JSON reader keeps exact.
+  constexpr std::uint64_t largest_count = (std::uint64_t{1} << 53U) - 1U;
+  if (definition.flow_resolve_interval > largest_count ||
+      definition.degradation_interval > largest_count ||
+      definition.reserved_capacity > largest_count) {
+    throw ModelError("a step interval or reserved capacity must be at most 2^53 - 1");
+  }
+  if (definition.time_step.has_value() &&
+      !(std::isfinite(*definition.time_step) && *definition.time_step > 0.0F)) {
+    throw ModelError("a model's time step must be positive and finite");
+  }
+  if (!definition.extensions_required.empty()) {
+    throw ModelError("the model requires extension '" + definition.extensions_required.front() +
+                     "', which this engine does not implement");
+  }
+  const auto reserved = [](const std::string& name) {
+    return name == division_length_name ||
+           std::ranges::find(anchor_names, std::string_view(name)) != anchor_names.end();
+  };
+  const auto reject_reserved = [&](const std::string& strain, const std::string& name) {
+    if (reserved(name)) {
+      throw ModelError("strain '" + strain + "' sets property '" + name +
+                       "', which the engine keeps for itself");
+    }
+  };
+  for (std::size_t index = 0; index < definition.strains.size(); ++index) {
+    const auto& rules = definition.strains[index].rules();
+    for (const auto& [property, value] : rules.initial_properties) {
+      reject_reserved(rules.name, property.name);
+    }
+    for (const auto& group : rules.partitions) {
+      for (const auto& property : group) {
+        reject_reserved(rules.name, property.name);
+      }
+    }
+    for (const auto& founder : definition.founders[index]) {
+      for (const auto& [property, value] : founder.properties) {
+        reject_reserved(rules.name, property.name);
+      }
+    }
   }
   if (!std::isfinite(definition.degradation_radius) || definition.degradation_radius <= 0.0F) {
     throw ModelError("the degradation averaging radius must be positive and finite");
@@ -361,6 +406,52 @@ void Model::Impl::declare_symbols() {
   if (definition.environment.removal().has_value()) {
     collect(*definition.environment.removal(), symbols);
   }
+}
+
+void Model::Impl::check_references() const {
+  for (const auto& reference : definition.references) {
+    const std::vector<std::string>* names = nullptr;
+    switch (reference.subject) {
+      case ReferenceSubject::model:
+        continue;
+      case ReferenceSubject::strain:
+        names = &strain_names;
+        break;
+      case ReferenceSubject::signal:
+        names = &symbols.signals;
+        break;
+      case ReferenceSubject::species:
+        names = &symbols.species;
+        break;
+      case ReferenceSubject::property:
+        names = &symbols.properties;
+        break;
+    }
+    if (std::ranges::find(*names, reference.name) == names->end()) {
+      throw ModelError("a reference names '" + reference.name +
+                       "', which the model does not declare");
+    }
+  }
+}
+
+void Model::Impl::build() {
+  validate_definition();
+  declare_symbols();
+  check_references();
+  assemble_simulation();
+  compile();
+  add_founders();
+  if (const auto* grid = simulation->signal_grid(); grid != nullptr) {
+    try {
+      validate_cell_rule_samples(simulation->world(), *grid);
+    } catch (const std::exception& error) {
+      throw ModelError(
+          std::string("a founder lies where the device's signals cannot be sampled: ") +
+          error.what());
+    }
+  }
+  apply_assignments();
+  simulation->validate();
 }
 
 void Model::Impl::compile() {
@@ -1197,22 +1288,16 @@ Model::Model(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {
 
 Model::Model(ModelDefinition definition, Backend backend)
     : impl_(std::make_unique<Impl>(std::move(definition), backend)) {
-  impl_->validate_definition();
-  impl_->declare_symbols();
-  impl_->assemble_simulation();
-  impl_->compile();
-  impl_->add_founders();
-  if (const auto* grid = impl_->simulation->signal_grid(); grid != nullptr) {
-    try {
-      validate_cell_rule_samples(impl_->simulation->world(), *grid);
-    } catch (const std::exception& error) {
-      throw ModelError(
-          std::string("a founder lies where the device's signals cannot be sampled: ") +
-          error.what());
-    }
-  }
-  impl_->apply_assignments();
-  impl_->simulation->validate();
+  impl_->build();
+}
+
+Model::Model(const RunDefinition& run) : Model(run, run.backend) {
+}
+
+Model::Model(const RunDefinition& run, Backend backend)
+    : impl_(std::make_unique<Impl>(run_model_definition(run), backend)) {
+  impl_->run = run;
+  impl_->build();
 }
 
 Model Model::load(const std::filesystem::path& path, Backend backend) {
@@ -1231,9 +1316,12 @@ Model Model::load(const std::filesystem::path& path, Backend backend) {
       version->as_integer_token() != std::to_string(model_controller_version)) {
     throw CheckpointError("checkpoint holds a model of an unsupported form");
   }
-  auto impl = std::make_unique<Impl>(model_definition_from_json(*definition), backend);
+  const auto run = resolve_document(*definition);
+  auto impl = std::make_unique<Impl>(run_model_definition(run), backend);
+  impl->run = run;
   impl->validate_definition();
   impl->declare_symbols();
+  impl->check_references();
   impl->adopt(document.simulation);
   impl->compile();
   try {
@@ -1268,13 +1356,19 @@ CheckpointDocument Model::checkpoint_document(const JsonValue& provenance) const
           {"kind", JsonValue::string(std::string(model_controller_kind))},
           {"version", JsonValue::integer(std::uint64_t{model_controller_version})},
           {"completed_steps", JsonValue::integer(impl_->completed_steps)},
-          {"definition", model_definition_to_json(impl_->definition)},
+          {"definition", run_definition_to_json(run_definition())},
       }),
       .provenance = provenance,
       .source_backend = impl_->simulation->backend_info(),
       .channel_metadata = {.species = labels(impl_->symbols.species),
                            .signals = labels(impl_->symbols.signals)},
   };
+}
+
+RunDefinition Model::run_definition() const {
+  auto run = impl_->run.has_value() ? *impl_->run : run_of(impl_->definition, impl_->backend);
+  run.backend = impl_->backend;
+  return run;
 }
 
 void Model::save(const std::filesystem::path& path, const JsonValue& provenance) const {
