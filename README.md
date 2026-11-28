@@ -48,7 +48,7 @@ uv run microsimulator run \
   --output results/trap.json
 ```
 
-Follow [getting started](docs/tutorials/getting-started.md) to checkpoint and resume runs, or continue with [microfluidic devices](docs/tutorials/microfluidics.md) to explore walls, transport, growth, and washout. [Models in C++](docs/tutorials/cpp.md) declares the same trap from a C++ program that links the library.
+Follow [getting started](docs/tutorials/getting-started.md) to checkpoint and resume runs, or continue with [microfluidic devices](docs/tutorials/microfluidics.md) to explore walls, transport, growth, and washout.
 
 ## The model API
 
@@ -89,7 +89,9 @@ model.positions(), model.growth_rates(), model.field(nutrient)  # NumPy arrays
 
 A strain says what a kind of cell does, a device says where the cells live and what its medium carries, and the builder puts them together. Rates are ordinary expressions (`nutrient / (5 + nutrient)`), and the library evaluates them for every cell natively, so no Python runs per step. The checkpoint holds the whole model: `ms.Model.load("trap.json")` continues it with no other code.
 
-[Write a model](docs/tutorials/writing-models.md) covers the whole API in a few pages: every strain verb, the devices, expressions, gene circuits, interacting strains, and running from a script or the command line. The same model in C++ is in [Models in C++](docs/tutorials/cpp.md).
+[Write a model](docs/tutorials/writing-models.md) covers the whole API in a few pages: every strain verb, the devices, expressions, gene circuits, interacting strains, and running from a script or the command line.
+
+The library is C++23 and the Python package binds it one to one, so the same model compiles as a C++ program that links the library with `find_package(microsimulator)`. [Models in C++](docs/tutorials/cpp.md) shows that side.
 
 ## Examples
 
