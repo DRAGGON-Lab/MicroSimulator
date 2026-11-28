@@ -281,7 +281,11 @@ def test_velocity_viewer_and_levels_only_client_share_the_same_step(tmp_path: Pa
                 assert len(faces) == block["byte_length"] == 52 * 4
                 assert hashlib.sha256(faces).hexdigest() == block["sha256"]
                 # The media moves along y alone: 16 x faces, 18 y faces, 18 z faces.
-                assert struct.unpack("<52f", faces) == (0.0,) * 16 + (1.0,) * 18 + (0.0,) * 18
+                # The field is a solved flow, so the cross faces are zero to
+                # rounding and not exactly.
+                expected = (0.0,) * 16 + (1.0,) * 18 + (0.0,) * 18
+                actual = struct.unpack("<52f", faces)
+                assert all(abs(a - b) < 1.0e-5 for a, b in zip(actual, expected, strict=True))
 
     asyncio.run(exercise())
 
