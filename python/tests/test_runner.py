@@ -319,7 +319,7 @@ def test_cli_resume_never_executes_a_model_file(
     assert main([*resume, "--parameter", "length=3"]) == 2
     assert "--parameter is only valid with --model" in capsys.readouterr().err
     assert main(["run", *base, "--output", str(output)]) == 2
-    assert "a model or checkpoint is required" in capsys.readouterr().err
+    assert "a model, a definition, or a checkpoint is required" in capsys.readouterr().err
     assert (
         main(["run", "--resume", str(tmp_path / "absent.json"), *base, "--output", str(output)])
         == 2
@@ -361,3 +361,91 @@ def test_cli_rejects_bad_arguments_without_creating_output(
     assert main([*command, *arguments]) == 2
     assert message in capsys.readouterr().err
     assert not output.exists()
+
+
+def test_cli_exports_validates_and_runs_definitions(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    source = _write_model(tmp_path / "model.py")
+    model = ["--model", str(source), "--seed", "99", "--parameter", "length=3.5"]
+
+    # A model file exports as a Model document, or as a Run holding it inline.
+    model_document = tmp_path / "runner.model.json"
+    run_document = tmp_path / "runner.run.json"
+    assert main(["export-definition", *model, "--output", str(model_document)]) == 0
+    assert capfd.readouterr().out == f"wrote {model_document} kind=Model name=runner\n"
+    export_run = ["export-definition", *model, "--kind", "run", "--output", str(run_document)]
+    assert main(export_run) == 0
+    assert main(export_run) == 2
+    assert "output already exists" in capfd.readouterr().err
+    run = _document(run_document)
+    assert (run["kind"], run["spec"]["seed"]) == ("Run", "99")
+    assert run["spec"]["model"]["spec"] == _document(model_document)["spec"]
+    assert main(["validate", str(run_document)]) == 0
+    assert capfd.readouterr().out == f"valid {run_document}\n"
+
+    # A run from the document is the run from the model file.
+    arguments = ["--steps", "8", "--dt", "0.25", "--quiet"]
+    from_file = tmp_path / "from-file.json"
+    from_document = tmp_path / "from-document.json"
+    assert main(["run", *model, *arguments, "--output", str(from_file)]) == 0
+    assert (
+        main(["run", "--definition", str(run_document), *arguments, "--output", str(from_document)])
+        == 0
+    )
+    capfd.readouterr()
+    resumed = [ms.Model.load(path) for path in (from_file, from_document)]
+    assert resumed[0].positions().tolist() == resumed[1].positions().tolist()
+    assert resumed[0].lengths().tolist() == resumed[1].lengths().tolist()
+    provenance = _document(from_document)["provenance"]["definition"]
+    assert provenance == {
+        "path": str(run_document.resolve()),
+        "sha256": hashlib.sha256(run_document.read_bytes()).hexdigest(),
+        "seed": 99,
+    }
+
+    # A run document can state everything the command line otherwise does, and
+    # its output path is relative to the document.
+    run["spec"].update(
+        {"timeStep": 0.25, "stop": {"steps": 8}, "output": {"path": "stated/result.json"}}
+    )
+    stated = tmp_path / "stated.run.json"
+    stated.write_text(json.dumps(run), encoding="utf-8")
+    assert main(["run", "--definition", str(stated), "--quiet"]) == 0
+    result = tmp_path / "stated" / "result.json"
+    assert capfd.readouterr().out == f"wrote {result} steps=8 time=2 cells=1 stop=step_limit\n"
+    assert ms.Model.load(result).lengths().tolist() == resumed[0].lengths().tolist()
+    # The command line overrides what the document states.
+    seeded = tmp_path / "seeded.json"
+    command = ["run", "--definition", str(stated), "--seed", "5", "--steps", "1", "--quiet"]
+    assert main([*command, "--output", str(seeded)]) == 0
+    capfd.readouterr()
+    held = _document(seeded)["controller"]
+    assert (held["completed_steps"], held["definition"]["spec"]["seed"]) == (1, "5")
+
+    # A Model document runs with seed zero, and needs what it does not state.
+    assert main(["run", "--definition", str(model_document), "--steps", "1", "--quiet"]) == 2
+    assert "--output is required unless a run document states an output path" in (
+        capfd.readouterr().err
+    )
+    alone = tmp_path / "alone.json"
+    command = ["run", "--definition", str(model_document), "--output", str(alone), "--quiet"]
+    assert main([*command, "--steps", "1"]) == 2
+    assert "--dt is required unless the model or run states a time step" in capfd.readouterr().err
+    assert main([*command, "--dt", "0.25"]) == 2
+    assert "--steps is required unless a run document states stop.steps" in capfd.readouterr().err
+    assert main([*command, "--dt", "0.25", "--steps", "1"]) == 0
+    capfd.readouterr()
+    assert _document(alone)["controller"]["definition"]["spec"]["seed"] == "0"
+
+    # A definition is a whole model, and a document that cannot build says where.
+    for extra in (["--model", str(source)], ["--resume", str(alone)], ["--parameter", "x=1"]):
+        assert main([*command, "--dt", "0.25", "--steps", "1", "--overwrite", *extra]) == 2
+        capfd.readouterr()
+    run["spec"]["model"]["spec"]["strains"][0]["growth"] = {"signal": "nutrient"}
+    broken = tmp_path / "broken.run.json"
+    broken.write_text(json.dumps(run), encoding="utf-8")
+    assert main(["validate", str(broken)]) == 2
+    assert capfd.readouterr().out.startswith("$.spec.model.spec.strains[0].growth: strain 'cell'")
+    assert main(["validate", str(tmp_path / "absent.json")]) == 2
+    assert "could not read" in capfd.readouterr().err

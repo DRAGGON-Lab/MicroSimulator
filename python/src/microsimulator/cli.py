@@ -8,8 +8,9 @@ import json
 import math
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import NoReturn, cast
+from typing import Any, NoReturn, cast
 
 from ._core import (  # pyright: ignore[reportMissingModuleSource]
     Backend,
@@ -19,6 +20,10 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     Simulation,
     backend_available,
     backend_device_count,
+    read_document,
+    resolve_document,
+    validate_document,
+    write_document,
 )
 from .checkpoint import CheckpointError, JSONValue
 from .runner import BatchError, ModelContext, build_model
@@ -29,6 +34,8 @@ _BACKENDS = {
     "metal": BackendKind.METAL,
     "cuda": BackendKind.CUDA,
 }
+# The command-line name of each backend a run document can state.
+_DOCUMENT_BACKENDS = {"CPU": "cpu", "Metal": "metal", "CUDA": "cuda"}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -42,10 +49,14 @@ def _parser() -> argparse.ArgumentParser:
 
     run = commands.add_parser("run", help="run a model or resume a checkpoint")
     _add_source_arguments(run)
-    run.add_argument("--steps", type=int, required=True)
-    run.add_argument("--dt", type=float, required=True)
-    run.add_argument("--output", type=Path, required=True)
-    run.add_argument("--checkpoint-every", type=int, default=0)
+    run.add_argument("--steps", type=int, help="required unless a run document states stop.steps")
+    run.add_argument(
+        "--dt", type=float, help="required unless the model or run states a time step"
+    )
+    run.add_argument(
+        "--output", type=Path, help="required unless a run document states an output path"
+    )
+    run.add_argument("--checkpoint-every", type=int)
     run.add_argument(
         "--stop-cell-count",
         type=int,
@@ -57,7 +68,7 @@ def _parser() -> argparse.ArgumentParser:
 
     view = commands.add_parser("view", help="control a model in the local scene viewer")
     _add_source_arguments(view)
-    view.add_argument("--dt", type=float, required=True)
+    view.add_argument("--dt", type=float, help="required unless a definition states a time step")
     view.add_argument("--host", choices=("127.0.0.1", "::1", "localhost"), default="127.0.0.1")
     view.add_argument("--port", type=int, default=8765)
     view.add_argument("--frame-steps", type=int, default=1)
@@ -95,6 +106,24 @@ def _parser() -> argparse.ArgumentParser:
     replay.add_argument("checkpoints", nargs="+", type=Path)
     replay.add_argument("--output", type=Path, required=True, help="new replay bundle directory")
 
+    export = commands.add_parser(
+        "export-definition", help="write the Model or Run document of a model"
+    )
+    _add_source_arguments(export)
+    export.add_argument(
+        "--kind",
+        choices=("model", "run"),
+        default="model",
+        help="a Model document, or a Run document holding the model inline",
+    )
+    export.add_argument("--output", type=Path, required=True)
+    export.add_argument("--overwrite", action="store_true")
+
+    validate = commands.add_parser(
+        "validate", help="check a Model, Run, or List document and say where it goes wrong"
+    )
+    validate.add_argument("document", type=Path)
+
     manifest = commands.add_parser(
         "run-manifest", help="execute one named job from a data-only run manifest"
     )
@@ -115,9 +144,20 @@ def _add_source_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--resume", type=Path, help="checkpoint of a model to continue; it needs no --model"
     )
-    parser.add_argument("--backend", choices=tuple(_BACKENDS), default="cpu")
-    parser.add_argument("--device-index", type=int, default=0)
-    parser.add_argument("--seed", type=int, default=0, help="model-construction seed")
+    parser.add_argument(
+        "--definition",
+        type=Path,
+        help="Model, Run, or List document to build the model from; no code is executed",
+    )
+    parser.add_argument(
+        "--backend",
+        choices=tuple(_BACKENDS),
+        help="default: the backend a run document states, otherwise cpu",
+    )
+    parser.add_argument("--device-index", type=int)
+    parser.add_argument(
+        "--seed", type=int, help="default: the seed a run document states, otherwise 0"
+    )
     parser.add_argument(
         "--parameter",
         action="append",
@@ -215,41 +255,90 @@ def _report_interval(interval: int, quiet: bool) -> int:
     return interval
 
 
-def _model_factory(
-    arguments: argparse.Namespace,
-) -> Callable[[], tuple[Model, dict[str, JSONValue]]]:
-    backend = _BACKENDS[cast(str, arguments.backend)]
-    device_index = cast(int, arguments.device_index)
+@dataclass(frozen=True)
+class _Source:
+    """Where a command's model comes from."""
+
+    build: Callable[[], tuple[Model, dict[str, JSONValue]]]
+    # The spec of the run document the model comes from, with the directory
+    # its relative paths start at. None for a model file or a checkpoint.
+    run: dict[str, Any] | None = None
+    directory: Path | None = None
+
+
+def _backend(arguments: argparse.Namespace, stated: dict[str, Any] | None) -> Backend:
+    """The backend the command line names, else the one a run document states."""
+    name = cast(str | None, arguments.backend)
+    if name is None:
+        name = _DOCUMENT_BACKENDS[stated["type"]] if stated is not None else "cpu"
+    device_index = cast(int | None, arguments.device_index)
+    if device_index is None:
+        device_index = cast(int, stated["deviceIndex"]) if stated is not None else 0
+    backend = _BACKENDS[name]
     if device_index < 0 or not backend_available(backend, device_index):
         count = backend_device_count(backend)
         raise BatchError(
-            f"backend {arguments.backend} device {device_index} is unavailable "
-            f"({count} device(s) found)"
+            f"backend {name} device {device_index} is unavailable ({count} device(s) found)"
         )
+    return Backend(backend, device_index)
+
+
+def _definition_source(arguments: argparse.Namespace, path: Path) -> _Source:
+    source = path.resolve()
+    try:
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    except OSError as error:
+        raise BatchError(f"could not read definition {source}") from error
+    document = resolve_document(read_document(source))
+    spec = cast(dict[str, Any], document["spec"])
+    seed = _count(cast(int | None, arguments.seed), "--seed")
+    if seed is not None:
+        spec["seed"] = str(seed)
+    backend = _backend(arguments, cast(dict[str, Any], spec["backend"]))
+    provenance: dict[str, JSONValue] = {
+        "definition": {"path": str(source), "sha256": digest, "seed": int(spec["seed"])}
+    }
+
+    def build() -> tuple[Model, dict[str, JSONValue]]:
+        return Model.from_definition(document, backend), provenance
+
+    return _Source(build, spec, source.parent)
+
+
+def _model_source(arguments: argparse.Namespace) -> _Source:
     parameters = _parameters(cast(list[str], arguments.parameter))
     model_path = cast(Path | None, arguments.model)
     resume_path = cast(Path | None, arguments.resume)
+    definition_path = cast(Path | None, arguments.definition)
     if model_path is not None and resume_path is not None:
         raise BatchError("a checkpoint holds its whole model; pass --resume without --model")
+    if definition_path is not None:
+        if model_path is not None or resume_path is not None:
+            raise BatchError(
+                "a definition is a whole model; pass --definition without --model or --resume"
+            )
+        if parameters:
+            raise BatchError("--parameter is only valid with --model")
+        return _definition_source(arguments, definition_path)
+
+    backend = _backend(arguments, None)
     if model_path is not None:
-        seed = cast(int, arguments.seed)
+        seed = cast(int | None, arguments.seed) or 0
 
         def build() -> tuple[Model, dict[str, JSONValue]]:
-            context = ModelContext(backend, device_index, seed, parameters)
+            context = ModelContext(backend.kind, backend.device_index, seed, parameters)
             return build_model(model_path, context)
 
-        return build
+        return _Source(build)
     if resume_path is None:
-        raise BatchError("a model or checkpoint is required")
+        raise BatchError("a model, a definition, or a checkpoint is required")
     if parameters:
         raise BatchError("--parameter is only valid with --model")
 
     def resume() -> tuple[Model, dict[str, JSONValue]]:
-        return Model.load(resume_path, Backend(backend, device_index)), _resume_provenance(
-            resume_path
-        )
+        return Model.load(resume_path, backend), _resume_provenance(resume_path)
 
-    return resume
+    return _Source(resume)
 
 
 def _print_report(report: RunReport) -> None:
@@ -266,17 +355,49 @@ def _count(value: int | None, name: str, *, least: int = 0) -> int | None:
     return value
 
 
+def _time_step(spec: dict[str, Any]) -> float | None:
+    """The time step a resolved run document states: its own, else its model's."""
+    step = spec.get("timeStep")
+    if step is None:
+        step = spec["model"]["spec"]["numerics"].get("timeStep")
+    return cast(float | None, step)
+
+
 def _run(arguments: argparse.Namespace) -> int:
-    _count(cast(int, arguments.steps), "--steps")
-    _count(cast(int, arguments.checkpoint_every), "--checkpoint-every")
-    _count(cast(int | None, arguments.stop_cell_count), "--stop-cell-count", least=1)
-    model, provenance = _model_factory(arguments)()
+    source = _model_source(arguments)
+    stated = source.run if source.run is not None else {}
+    stop = cast(dict[str, Any], stated.get("stop", {}))
+    steps = _count(cast(int | None, arguments.steps), "--steps")
+    if steps is None:
+        steps = cast(int | None, stop.get("steps"))
+    if steps is None:
+        raise BatchError("--steps is required unless a run document states stop.steps")
+    checkpoint_every = _count(cast(int | None, arguments.checkpoint_every), "--checkpoint-every")
+    if checkpoint_every is None:
+        checkpoint_every = cast(int, stated.get("checkpoint", {}).get("every", 0))
+    until_cells = _count(cast(int | None, arguments.stop_cell_count), "--stop-cell-count", least=1)
+    if until_cells is None:
+        until_cells = cast(int | None, stop.get("cellCount"))
+    output = cast(Path | None, arguments.output)
+    if output is None and "output" in stated and source.directory is not None:
+        output = source.directory / cast(str, stated["output"]["path"])
+    if output is None:
+        raise BatchError("--output is required unless a run document states an output path")
+
+    model, provenance = source.build()
+    dt = cast(float | None, arguments.dt)
+    if dt is None:
+        # The model holds its run's time step when the run states one.
+        numerics = cast(dict[str, Any], model.definition["spec"])["numerics"]
+        dt = cast(float | None, numerics.get("timeStep"))
+    if dt is None:
+        raise BatchError("--dt is required unless the model or run states a time step")
     report = model.run(
-        steps=cast(int, arguments.steps),
-        dt=cast(float, arguments.dt),
-        output=cast(Path, arguments.output),
-        checkpoint_every=cast(int, arguments.checkpoint_every),
-        until_cells=cast(int | None, arguments.stop_cell_count),
+        steps=steps,
+        dt=dt,
+        output=output,
+        checkpoint_every=checkpoint_every,
+        until_cells=until_cells,
         overwrite=cast(bool, arguments.overwrite),
         report_every=_report_interval(
             cast(int, arguments.progress_every), cast(bool, arguments.quiet)
@@ -284,6 +405,36 @@ def _run(arguments: argparse.Namespace) -> int:
         provenance=provenance,
     )
     _print_report(report)
+    return 0
+
+
+def _export_definition(arguments: argparse.Namespace) -> int:
+    output = cast(Path, arguments.output)
+    if output.exists() and not cast(bool, arguments.overwrite):
+        raise BatchError(f"output already exists: {output}")
+    model, _ = _model_source(arguments).build()
+    kind = cast(str, arguments.kind)
+    document = model.definition if kind == "model" else model.run_definition
+    if output.parent != Path():
+        output.parent.mkdir(parents=True, exist_ok=True)
+    write_document(output, document)
+    name = cast(dict[str, Any], document["metadata"])["name"]
+    print(f"wrote {output} kind={document['kind']} name={name}")
+    return 0
+
+
+def _validate(arguments: argparse.Namespace) -> int:
+    path = cast(Path, arguments.document)
+    try:
+        document = read_document(path)
+    except RuntimeError as error:
+        raise BatchError(f"could not read document {path}") from error
+    issues = validate_document(document)
+    for issue in issues:
+        print(f"{issue.path}: {issue.message}")
+    if issues:
+        return 2
+    print(f"valid {path}")
     return 0
 
 
@@ -313,9 +464,15 @@ def _view(arguments: argparse.Namespace) -> int:
     ):
         raise BatchError("--checkpoint-output must not be the --resume checkpoint")
     viewer_dist = _viewer_distribution(cast(Path | None, arguments.viewer_dist))
+    source = _model_source(arguments)
+    dt = cast(float | None, arguments.dt)
+    if dt is None and source.run is not None:
+        dt = _time_step(source.run)
+    if dt is None:
+        raise BatchError("--dt is required unless a definition states a time step")
     session = LiveSession(
-        _model_factory(arguments),
-        dt=cast(float, arguments.dt),
+        source.build,
+        dt=dt,
         checkpoint_output=checkpoint_output,
         overwrite=cast(bool, arguments.overwrite),
     )
@@ -401,6 +558,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if arguments.command == "run-manifest":
             return _run_manifest(arguments)
+        if arguments.command == "export-definition":
+            return _export_definition(arguments)
+        if arguments.command == "validate":
+            return _validate(arguments)
         return _run(arguments)
     except (
         BatchError,
