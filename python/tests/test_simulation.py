@@ -409,8 +409,7 @@ def test_box_constraints_participate_in_the_contact_solve(backend: BackendKind) 
     assert all(contact.constraint_id == constraint_id for contact in graph.contacts)
     assert all(contact.constraint_kind == ExternalConstraintKind.BOX for contact in graph.contacts)
     assert all(
-        math.isclose(contact.signed_separation, -0.1, abs_tol=1.0e-6)
-        for contact in graph.contacts
+        math.isclose(contact.signed_separation, -0.1, abs_tol=1.0e-6) for contact in graph.contacts
     )
 
     simulation.step(0.05, ContactDynamicsParameters())
@@ -472,9 +471,7 @@ def test_native_growth_matches_cpu(backend: BackendKind) -> None:
         assert math.isclose(cpu_cell.length, native_cell.length, abs_tol=1.0e-6)
 
 
-def uniform_flow_grid(
-    *, origin: float, spacing: float, sites: int, speed: float
-) -> SignalGridSpec:
+def uniform_flow_grid(*, origin: float, spacing: float, sites: int, speed: float) -> SignalGridSpec:
     """A collapsed y/z lattice carrying a uniform x flow between fixed ends."""
 
     shape = GridShape()
@@ -498,15 +495,13 @@ def uniform_flow_grid(
     return grid
 
 
-@pytest.mark.parametrize(
-    ("origin", "spacing"), [(0.0, 1.0), (0.1, 0.3), (-97.5, 1.65), (0.7, 5.0)]
-)
+@pytest.mark.parametrize(("origin", "spacing"), [(0.0, 1.0), (0.1, 0.3), (-97.5, 1.65), (0.7, 5.0)])
 def test_flow_drift_clamps_endpoints_on_any_lattice(origin: float, spacing: float) -> None:
     sites = 33
     simulation = Simulation()
-    simulation.configure_signal_grid(uniform_flow_grid(
-        origin=origin, spacing=spacing, sites=sites, speed=2.0
-    ))
+    simulation.configure_signal_grid(
+        uniform_flow_grid(origin=origin, spacing=spacing, sites=sites, speed=2.0)
+    )
     cell = CellInit()
     cell.position = Vec3(origin + spacing * (sites - 1), 0.0, 0.0)
     cell.direction = Vec3(1.0, 0.0, 0.0)

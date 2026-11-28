@@ -3,7 +3,6 @@ from __future__ import annotations
 # ruff: noqa: RUF001 -- explicit Unicode-label coverage.
 import hashlib
 import json
-from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -15,8 +14,8 @@ from microsimulator import (
     ChannelMetadata,
     ChannelMetadataError,
     CheckpointError,
+    Model,
     ModelContext,
-    NativeController,
     SceneError,
     Simulation,
     build_model,
@@ -26,11 +25,9 @@ from microsimulator import (
     load_checkpoint_bundle,
     load_scene,
     parse_scene,
-    run_simulation,
     save_checkpoint,
     save_scene,
 )
-from microsimulator.runner import BatchError, model_channel_metadata
 from microsimulator.viewer_server import LiveSession
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,27 +37,22 @@ LABELS = ChannelMetadata(
 )
 
 
-def _build() -> tuple[NativeController, dict[str, Any]]:
-    model, provenance = build_model(EXAMPLE, ModelContext(BackendKind.CPU, 0, 17))
-    assert isinstance(model, NativeController)
-    return model, provenance
+def _build() -> tuple[Model, dict[str, Any]]:
+    return build_model(EXAMPLE, ModelContext(BackendKind.CPU, 0, 17))
 
 
 def test_named_model_periodic_checkpoint_resume_and_standalone_export(tmp_path: Path) -> None:
     model, provenance = _build()
+    assert model.channel_metadata == LABELS
     output = tmp_path / "named.json"
-    summary = run_simulation(
-        model, steps=2, dt=0.01, output=output, checkpoint_every=1, provenance=provenance
-    )
-    for path in (*summary.periodic_checkpoints, output):
+    report = model.run(steps=2, dt=0.01, output=output, checkpoint_every=1, provenance=provenance)
+    for path in (*report.periodic_checkpoints, output):
         assert load_checkpoint_bundle(path).channel_metadata == LABELS
     bundle = load_checkpoint_bundle(output)
-    resumed, provenance = build_model(
-        EXAMPLE, ModelContext(BackendKind.CPU, 0, 17), checkpoint=bundle
-    )
-    assert model_channel_metadata(resumed) == LABELS
+    resumed = Model.load(output)
+    assert resumed.channel_metadata == LABELS
     resumed_output = tmp_path / "continued.json"
-    run_simulation(resumed, steps=1, dt=0.01, output=resumed_output, provenance=provenance)
+    resumed.run(steps=1, dt=0.01, output=resumed_output)
     continued = load_checkpoint_bundle(resumed_output)
     assert continued.channel_metadata == LABELS
     model.step(0.01)
@@ -90,19 +82,14 @@ def test_live_labels_survive_step_reset_and_checkpoint(tmp_path: Path) -> None:
     assert load_checkpoint_bundle(session.checkpoint()).channel_metadata == LABELS
 
 
-def test_metadata_counts_fail_before_stepping_or_writing(tmp_path: Path) -> None:
+def test_metadata_counts_fail_before_writing(tmp_path: Path) -> None:
     model, _ = _build()
-    model.channel_metadata = ChannelMetadata(species=("only one",))
-    with pytest.raises(BatchError, match=r"species: expected 2 labels, got 1"):
-        run_simulation(model, steps=1, dt=0.1, output=tmp_path / "bad.json")
-    assert model.simulation.time == 0
-    assert not (tmp_path / "bad.json").exists()
+    short = ChannelMetadata(species=("only one",))
     with pytest.raises(ChannelMetadataError, match=r"species: expected 2 labels"):
-        capture_scene(model.simulation, channel_metadata=model.channel_metadata)
+        capture_scene(model.simulation, channel_metadata=short)
     with pytest.raises(CheckpointError, match=r"species: expected 2 labels"):
-        save_checkpoint(
-            model.simulation, tmp_path / "bad.json", channel_metadata=model.channel_metadata
-        )
+        save_checkpoint(model.simulation, tmp_path / "bad.json", channel_metadata=short)
+    assert not (tmp_path / "bad.json").exists()
     with pytest.raises(ChannelMetadataError, match=r"signals: expected 2 labels"):
         ChannelMetadata(signals=()).resolved(2, 2)
 
@@ -172,27 +159,13 @@ def test_scene_rejects_tampered_payload_and_invalid_labels() -> None:
         parse_scene(json.dumps(document))
 
 
-def test_unnamed_native_model_and_closed_channel_schema() -> None:
+def test_unnamed_native_state_and_closed_channel_schema() -> None:
     simulation = Simulation(species_count=2)
-    assert model_channel_metadata(simulation) == ChannelMetadata(species=(None, None), signals=())
+    assert capture_scene(simulation).channel_metadata == ChannelMetadata(
+        species=(None, None), signals=()
+    )
     with pytest.raises(ChannelMetadataError, match="exactly species and signals"):
         ChannelMetadata.from_json({"species": [], "signals": [], "extra": []}, 0, 0)
-
-
-def test_resumed_model_cannot_silently_replace_persisted_labels(tmp_path: Path) -> None:
-    model, provenance = _build()
-    path = tmp_path / "labels.json"
-    run_simulation(model, steps=0, dt=0.1, output=path, provenance=provenance)
-    bundle = load_checkpoint_bundle(path)
-    changed = replace(
-        bundle,
-        channel_metadata=ChannelMetadata(
-            species=("Changed", "Red reporter"), signals=LABELS.signals
-        ),
-    )
-    # Standard native restore treats the checkpoint's labels as authoritative.
-    resumed, _ = build_model(EXAMPLE, ModelContext(BackendKind.CPU, 0, 17), checkpoint=changed)
-    assert model_channel_metadata(resumed) == changed.channel_metadata
 
 
 def test_shared_python_typescript_v3_fixture() -> None:

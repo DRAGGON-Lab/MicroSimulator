@@ -5,11 +5,14 @@ from dataclasses import dataclass
 
 import numpy as np
 import pytest
+from flow_reference import duct_grid
 from microsimulator import BackendKind, Simulation, Vec3, backend_available
-from microsimulator.biomass import biomass_volume
-from microsimulator.flow import FlowError, colony_volume_fraction, solve_flow_field
-from microsimulator.flow_reference import duct_grid
-from microsimulator.stokes import solve_stokes_field
+from native_flow import (
+    biomass_volume,
+    colony_volume_fraction,
+    solve_flow_field,
+    solve_stokes_field,
+)
 from numpy.typing import NDArray
 
 
@@ -57,18 +60,18 @@ def test_variable_depth_lift_conserves_uniform_tracer(backend: BackendKind) -> N
 
 def test_shallow_model_rejects_vertical_variation_and_overhangs() -> None:
     spec = duct_grid(2, 6, 3, (1, 1, 1))
-    with pytest.raises(FlowError, match="constant through"):
+    with pytest.raises(ValueError, match="constant through"):
         solve_flow_field(spec, mean_inlet_speed=1, mobility=[1, 2, 3] * 12)
     solid = [0] * 36
     solid[1] = 1
     spec.obstacles = solid
-    with pytest.raises(FlowError, match="contiguous"):
+    with pytest.raises(ValueError, match="contiguous"):
         solve_flow_field(spec, mean_inlet_speed=1)
 
 
 def test_zero_mobility_barrier_is_rejected() -> None:
     spec = duct_grid(2, 6, 1, (1, 1, 1))
-    with pytest.raises(FlowError, match="unreachable"):
+    with pytest.raises(RuntimeError, match="unreachable"):
         solve_flow_field(spec, mean_inlet_speed=1, mobility=[1, 1, 0, 1, 1, 1] * 2)
 
 

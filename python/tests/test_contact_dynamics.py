@@ -2,39 +2,42 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Callable
 from pathlib import Path
 
+import microsimulator as ms
+import numpy as np
 import pytest
 from microsimulator import (
+    Backend,
     BackendFeature,
     BackendKind,
     BoxConstraintInit,
     CellInit,
+    Chamber,
     ConstraintRegion,
     ContactDynamicsParameters,
-    ControllerStateError,
-    ControllerStep,
-    DivisionEvent,
-    DivisionRequest,
+    CoupledRatePlan,
+    Founder,
     GridBoundaryKind,
     GridShape,
     GrowthLoadLaw,
     GrowthLoadResponse,
-    MechanicsConfig,
-    NativeController,
+    Jitter,
+    Mechanics,
+    Model,
+    ModelBuilder,
     PlaneConstraintInit,
-    RatePlanBuilder,
+    RateInstruction,
+    RateOp,
     SignalGridSpec,
     SignalGridVelocityField,
     Simulation,
-    StepPlan,
+    Strain,
     Vec3,
     backend_available,
-    load_checkpoint_bundle,
-    save_checkpoint,
+    exponential_load,
+    linear_load,
 )
-from microsimulator.biomass import biomass_volume
 
 BACKENDS = [pytest.param(backend, id=backend.name.lower()) for backend in BackendKind]
 
@@ -68,55 +71,67 @@ def _stalling(stall_load: float) -> ContactDynamicsParameters:
     return parameters
 
 
-def _divide_at(length: float) -> Callable[[ControllerStep], StepPlan]:
-    """Return a regulation callback that divides cells reaching ``length``."""
+def _biomass_volume(length: float, radius: float) -> float:
+    """The volume a cell's species are diluted in, which division conserves."""
 
-    def regulate(step: ControllerStep) -> StepPlan:
-        return StepPlan(
-            divisions=tuple(
-                DivisionRequest(cell.id, 0.5) for cell in step.cells if cell.length >= length
-            )
+    return math.pi * radius * radius * (length + 2.0 * radius)
+
+
+def _uptake_plan(growth_yield: float) -> CoupledRatePlan:
+    """One inert species, and one signal taken up as the cell's volume grows."""
+
+    def instruction(
+        operation: RateOp, first: int = 0, second: int = 0, value: float = 0.0
+    ) -> RateInstruction:
+        result = RateInstruction()
+        result.operation, result.first, result.second, result.value = (
+            operation,
+            first,
+            second,
+            value,
         )
+        return result
 
-    return regulate
-
-
-def _tilt_daughters(step: ControllerStep, event: DivisionEvent) -> None:
-    """Turn each daughter by a small angle in the plane so a line of cells can buckle."""
-
-    for daughter in (event.first, event.second):
-        angle = step.rng.gauss(0.0, 0.01)
-        x, y = daughter.direction.x, daughter.direction.y
-        step.simulation.set_cell_geometry(
-            daughter.id,
-            daughter.position,
-            Vec3(
-                x * math.cos(angle) - y * math.sin(angle),
-                x * math.sin(angle) + y * math.cos(angle),
-                daughter.direction.z,
-            ),
-            daughter.length,
-        )
+    return CoupledRatePlan(
+        1,
+        1,
+        [
+            instruction(RateOp.CONSTANT),
+            instruction(RateOp.CELL_VOLUME_CHANGE_RATE),
+            instruction(RateOp.CONSTANT, value=-growth_yield),
+            instruction(RateOp.DIVIDE, 1, 2),
+        ],
+        [0],
+        [3],
+    )
 
 
-def _chamber(backend: BackendKind, config: MechanicsConfig) -> NativeController:
-    simulation = _simulation(backend)
+def _colony_strain(division_length: float, radius: float) -> Strain:
+    """Cells that divide at one length, each daughter turned a little in the plane."""
+
+    return (
+        Strain("cell")
+        .with_radius(radius)
+        .grows(1.0)
+        .divides_when(ms.cell.length >= division_length, Jitter.XY)
+    )
+
+
+def _chamber(backend: BackendKind) -> Model:
+    """One founder in a closed 4 by 4 chamber, whose growth stalls under load."""
+
+    _simulation(backend)
     chamber = BoxConstraintInit()
     chamber.half_extents = Vec3(2.0, 2.0, 0.6)
     chamber.allowed_region = ConstraintRegion.INSIDE
-    simulation.add_box_constraint(chamber)
-    founder = CellInit()
-    founder.length = 1.0
-    founder.radius = 0.4
-    simulation.add_cell(founder)
-    return NativeController(
-        simulation,
-        model_id="contact-dynamics-chamber-test",
-        model_version=1,
-        rng=random.Random(3),
-        regulate=_divide_at(2.0),
-        on_division=_tilt_daughters,
-        mechanics=config,
+    return (
+        Model.builder("contact-dynamics-chamber-test")
+        .on(Backend(backend))
+        .seed(3)
+        .inside(Chamber(boxes=[chamber]))
+        .inoculate(_colony_strain(2.0, 0.4), [Founder(length=1.0)])
+        .mechanics(Mechanics(load=linear_load(2.0)))
+        .build()
     )
 
 
@@ -148,46 +163,42 @@ def test_growth_load_response_factor() -> None:
         response.factor(1.0)
 
 
-def test_mechanics_config_round_trips_and_validates() -> None:
-    config = MechanicsConfig(
-        growth_law="linear",
-        growth_free_load=1.0,
-        growth_stall_load=8.0,
-        contact_stiffness=2000.0,
-        wall_stiffness=5.0e4,
-        flow_drift=True,
-    )
-    assert MechanicsConfig.from_json(config.to_json()) == config
+def test_model_mechanics_are_recorded_and_validated() -> None:
+    def build(mechanics: Mechanics) -> Model:
+        return Model.builder("mechanics").inoculate(Strain("cell")).mechanics(mechanics).build()
 
-    dynamics, contacts, constraints = config.native_parameters()
-    assert dynamics.growth.law == GrowthLoadLaw.LINEAR
-    assert dynamics.growth.stall_load == 8.0
-    assert dynamics.contact_stiffness == 2000.0
-    assert dynamics.wall_stiffness == 5.0e4
-    assert dynamics.flow_drift
-    assert math.isclose(
-        contacts.parallel_sine_threshold, config.contact_parallel_sine_threshold, rel_tol=1e-6
-    )
-    assert math.isclose(
-        constraints.degeneracy_epsilon, config.constraint_degeneracy_epsilon, rel_tol=1e-6
-    )
+    recorded = build(
+        Mechanics(
+            contact_stiffness=2000.0,
+            wall_stiffness=5.0e4,
+            load=linear_load(8.0, 1.0),
+            contact_parallel_sine_threshold=0.2,
+        )
+    ).definition["mechanics"]
+    assert isinstance(recorded, dict)
+    assert recorded["contact_stiffness"] == 2000.0
+    assert recorded["wall_stiffness"] == 5.0e4
+    assert recorded["flow_drift"] is False
+    threshold = recorded["contact_parallel_sine_threshold"]
+    assert isinstance(threshold, float) and math.isclose(threshold, 0.2, rel_tol=1e-6)
+    assert recorded["load"] == {
+        "law": "linear",
+        "sensitivity": 0.0,
+        "free_load": 1.0,
+        "stall_load": 8.0,
+    }
+    exponential = build(Mechanics(load=exponential_load(0.5))).definition["mechanics"]
+    assert isinstance(exponential, dict) and isinstance(exponential["load"], dict)
+    assert (exponential["load"]["law"], exponential["load"]["sensitivity"]) == ("exponential", 0.5)
 
-    with pytest.raises(ControllerStateError, match="growth_law"):
-        MechanicsConfig(growth_law="quadratic")
-    with pytest.raises(ControllerStateError, match="stall load"):
-        MechanicsConfig(growth_law="linear", growth_free_load=2.0, growth_stall_load=2.0)
-    with pytest.raises(ControllerStateError, match="contact_stiffness"):
-        MechanicsConfig(contact_stiffness=0.0)
-    with pytest.raises(ControllerStateError, match="flow_drift must be Boolean"):
-        MechanicsConfig(flow_drift=1)  # type: ignore[arg-type]
-    incomplete = config.to_json()
-    del incomplete["wall_stiffness"]
-    with pytest.raises(ControllerStateError, match="mechanics configuration is invalid"):
-        MechanicsConfig.from_json(incomplete)
-    unknown = config.to_json()
-    unknown["gamma"] = 10.0
-    with pytest.raises(ControllerStateError, match="mechanics configuration is invalid"):
-        MechanicsConfig.from_json(unknown)
+    with pytest.raises(ValueError, match="stall load"):
+        linear_load(2.0, 2.0)
+    with pytest.raises(ValueError, match="stiffness must be finite and positive"):
+        build(Mechanics(contact_stiffness=0.0))
+    with pytest.raises(ValueError, match="drag must be finite and positive"):
+        build(Mechanics(drag=-1.0))
+    with pytest.raises(ValueError, match="carries cells with the flow, but the device has no flow"):
+        build(Mechanics(flow_drift=True))
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -220,15 +231,12 @@ def test_cell_between_walls_stalls_and_stops_consuming(backend: BackendKind) -> 
     spec.spacing = Vec3(8.0, 8.0, 8.0)
     spec.signal_count, spec.diffusion, spec.advection = 1, [0], [Vec3()]
     simulation.configure_signal_grid(spec, [10.0])
-    rates = RatePlanBuilder()
-    simulation.set_coupled_rate_plan(
-        rates.coupled_plan(1, 1, (rates.constant(0),), (-rates.cell_volume_change_rate() / 0.4,))
-    )
+    simulation.set_coupled_rate_plan(_uptake_plan(0.4))
     _between_walls(simulation, 2.0)
     cell = CellInit()
     cell.length, cell.radius, cell.species = 2.0, 0.5, [1.0]
     cid = simulation.add_cell(cell)
-    initial = biomass_volume(cell.length, cell.radius)
+    initial = _biomass_volume(cell.length, cell.radius)
 
     parameters = _stalling(4.0)
     result = simulation.step(0.0, parameters)
@@ -236,7 +244,7 @@ def test_cell_between_walls_stalls_and_stops_consuming(backend: BackendKind) -> 
         result = simulation.step(0.05, parameters)
         current = simulation.cell(cid)
         consumed = (10.0 - simulation.signal_levels[0]) * spec.voxel_volume
-        grown = biomass_volume(current.length, current.radius) - initial
+        grown = _biomass_volume(current.length, current.radius) - initial
         # Uptake is charged for the elongation that happened, not the nominal rate.
         assert math.isclose(0.4 * consumed, grown, abs_tol=2e-4)
 
@@ -254,101 +262,80 @@ def test_cell_between_walls_stalls_and_stops_consuming(backend: BackendKind) -> 
 
 @pytest.mark.parametrize("backend", BACKENDS)
 def test_closed_chamber_fills_and_holds(backend: BackendKind) -> None:
-    config = MechanicsConfig(growth_law="linear", growth_stall_load=2.0)
-    controller = _chamber(backend, config)
-    for _ in range(300):
-        controller.step(0.05)
-    simulation = controller.simulation
-    count, footprint = simulation.cell_count, _footprint(simulation)
-    for _ in range(300):
-        controller.step(0.05)
+    model = _chamber(backend)
+    model.run(steps=300, dt=0.05)
+    simulation = model.simulation
+    count, footprint = model.cell_count, _footprint(simulation)
+    model.run(steps=299, dt=0.05)
+    lengths = model.lengths()
+    model.step(0.05)
 
-    assert simulation.cell_count == count
+    assert model.cell_count == count
     assert math.isclose(_footprint(simulation), footprint, abs_tol=0.02)
     assert 0.6 < _footprint(simulation) / 16.0 < 1.0
     assert _deepest_overlap(simulation) < 0.01
-    result = controller.last_contact_dynamics
-    assert result is not None
-    assert max(result.length_increments) < 1e-5
-    for cell in simulation.cells():
-        assert abs(cell.position.x) <= 2.0 and abs(cell.position.y) <= 2.0
-        assert abs(cell.position.z) < 1e-3
+    assert model.last_step.contacts is not None
+    assert float(np.max(model.lengths() - lengths)) < 1e-5
+    for held in simulation.cells():
+        assert abs(held.position.x) <= 2.0 and abs(held.position.y) <= 2.0
+        assert abs(held.position.z) < 1e-3
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
 def test_unconfined_colony_grows_in_full_without_overlap(backend: BackendKind) -> None:
-    simulation = _simulation(backend, reserved_capacity=512)
-    founder = CellInit()
-    founder.length = 2.0
-    simulation.add_cell(founder)
-    controller = NativeController(
-        simulation,
-        model_id="contact-dynamics-colony-test",
-        model_version=1,
-        rng=random.Random(5),
-        regulate=_divide_at(4.0),
-        on_division=_tilt_daughters,
-        mechanics=MechanicsConfig(),
-    )
+    _simulation(backend)
+
+    def colony(target: BackendKind) -> ModelBuilder:
+        return (
+            Model.builder("contact-dynamics-colony-test")
+            .on(Backend(target))
+            .seed(5)
+            .inoculate(_colony_strain(4.0, 0.5), [Founder(length=2.0)])
+            .reserving(512)
+        )
+
+    model = colony(backend).build()
     # The same lineage with growth and division alone.
-    reference = Simulation(BackendKind.CPU, reserved_capacity=512)
-    reference.add_cell(founder)
+    reference = colony(BackendKind.CPU).without_mechanics().build()
     worst = 0.0
     for _ in range(130):
-        for cell in reference.cells():
-            if cell.length >= 4.0:
-                reference.divide(cell.id, 0.5)
         reference.step(0.05)
-        controller.step(0.05)
-        result = controller.last_contact_dynamics
-        assert result is not None
-        worst = max(worst, result.report.max_overlap)
+        model.step(0.05)
+        report = model.last_step.contacts
+        assert report is not None
+        worst = max(worst, report.max_overlap)
 
-    assert simulation.cell_count == reference.cell_count >= 64
-    length = sum(cell.length for cell in simulation.cells())
-    assert math.isclose(length, sum(cell.length for cell in reference.cells()), rel_tol=1e-4)
+    assert model.cell_count == reference.cell_count >= 64
+    length = float(model.lengths().sum())
+    assert math.isclose(length, float(reference.lengths().sum()), rel_tol=1e-4)
     assert worst < 0.01
-    assert all(abs(cell.position.z) < 1e-3 for cell in simulation.cells())
+    positions = model.positions()
+    assert np.all(np.abs(positions[:, 2]) < 1e-3)
     # A colony that buckled is far wider than its cells are long, and no
     # longer a single line.
-    xs = [cell.position.x for cell in simulation.cells()]
-    ys = [cell.position.y for cell in simulation.cells()]
-    assert max(ys) - min(ys) > 4.0
-    assert max(xs) - min(xs) < 0.5 * length
+    assert np.ptp(positions[:, 1]) > 4.0
+    assert np.ptp(positions[:, 0]) < 0.5 * length
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
 def test_resume_reproduces_the_uninterrupted_trajectory(
     backend: BackendKind, tmp_path: Path
 ) -> None:
-    config = MechanicsConfig(growth_law="linear", growth_stall_load=2.0)
-    uninterrupted = _chamber(backend, config)
-    for _ in range(120):
-        uninterrupted.step(0.05)
+    uninterrupted = _chamber(backend)
+    uninterrupted.run(steps=120, dt=0.05)
 
-    split = _chamber(backend, config)
-    for _ in range(70):
-        split.step(0.05)
+    split = _chamber(backend)
     midpoint = tmp_path / "midpoint.json"
-    save_checkpoint(split.simulation, midpoint, controller=split.controller_state())
-    resumed = NativeController.from_checkpoint(
-        load_checkpoint_bundle(midpoint, backend=backend),
-        model_id="contact-dynamics-chamber-test",
-        model_version=1,
-        regulate=_divide_at(2.0),
-        on_division=_tilt_daughters,
-    )
-    for _ in range(50):
-        resumed.step(0.05)
+    split.run(steps=70, dt=0.05, output=midpoint)
+    resumed = Model.load(midpoint, Backend(backend))
+    resumed.run(steps=50, dt=0.05)
 
-    assert resumed.controller_state() == uninterrupted.controller_state()
-    assert resumed.simulation.cell_count == uninterrupted.simulation.cell_count > 4
-    for actual, expected in zip(
-        resumed.simulation.cells(), uninterrupted.simulation.cells(), strict=True
-    ):
-        assert actual.id == expected.id
-        assert actual.length == expected.length
-        assert (actual.position.x, actual.position.y) == (expected.position.x, expected.position.y)
+    assert resumed.completed_steps == uninterrupted.completed_steps == 120
+    assert resumed.cell_count == uninterrupted.cell_count > 4
+    assert np.array_equal(resumed.ids(), uninterrupted.ids())
+    assert np.array_equal(resumed.lengths(), uninterrupted.lengths())
+    assert np.array_equal(resumed.positions(), uninterrupted.positions())
+    assert np.array_equal(resumed.directions(), uninterrupted.directions())
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -524,9 +511,7 @@ def test_load_sensitive_colony_matches_the_continuum_solution(backend: BackendKi
         assert mean < 0.6 * unloaded_prediction
 
     speed = (edges[-1] - edges[-21]) / (20 * step_length)
-    predicted_speed = (
-        rate * 4.0 * c * colony_radius / (1.0 / (8.0 * c) - c * k * colony_radius**2)
-    )
+    predicted_speed = rate * 4.0 * c * colony_radius / (1.0 / (8.0 * c) - c * k * colony_radius**2)
     assert math.isclose(speed, predicted_speed, rel_tol=0.25)
     assert speed < 0.6 * rate * colony_radius / 2.0
 

@@ -182,8 +182,10 @@ def test_malformed_or_empty_sbml_fails_explicitly() -> None:
     with pytest.raises(SBMLImportError, match="invalid"):
         parse_sbml("<sbml>")
 
-    level_two = _model_xml().replace('level="3" version="2"', 'level="2" version="5"').replace(
-        "/level3/version2/core", "/level2/version5"
+    level_two = (
+        _model_xml()
+        .replace('level="3" version="2"', 'level="2" version="5"')
+        .replace("/level3/version2/core", "/level2/version5")
     )
     with pytest.raises(SBMLImportError, match="Level 3 Version 2"):
         parse_sbml(level_two)

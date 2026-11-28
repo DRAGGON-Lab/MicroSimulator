@@ -19,7 +19,6 @@ from microsimulator import (
     GridShape,
     RateInstruction,
     RateOp,
-    RatePlanBuilder,
     SignalAdvectionKind,
     SignalGridSpec,
     SignalIntegrationKind,
@@ -28,7 +27,7 @@ from microsimulator import (
     backend_available,
 )
 from microsimulator.checkpoint import load_checkpoint, save_checkpoint
-from microsimulator.flow import solve_port_flow_field
+from native_flow import solve_port_flow_field
 
 
 def _line_spec(length: int = 3) -> SignalGridSpec:
@@ -50,10 +49,13 @@ def _assert_levels(actual: list[float], expected: list[float]) -> None:
         assert math.isclose(left, right, rel_tol=1.0e-6, abs_tol=1.0e-6)
 
 
-def _instruction(operation: RateOp, *, first: int = 0, value: float = 0.0) -> RateInstruction:
+def _instruction(
+    operation: RateOp, *, first: int = 0, second: int = 0, value: float = 0.0
+) -> RateInstruction:
     instruction = RateInstruction()
     instruction.operation = operation
     instruction.first = first
+    instruction.second = second
     instruction.value = value
     return instruction
 
@@ -104,9 +106,19 @@ def test_cpu_crank_nicolson_accepts_a_step_beyond_the_euler_bound() -> None:
 def _uptake_removed(background: float, integration: SignalIntegrationKind) -> float:
     """Total signal a single growing cell removes from a uniform field in one step."""
 
-    rates = RatePlanBuilder()
-    uptake = -(rates.growth_rate() * rates.cell_volume())
-    plan = rates.coupled_plan(0, 1, (), (uptake,))
+    # The signal rate is minus the growth rate times the cell volume.
+    plan = CoupledRatePlan(
+        0,
+        1,
+        [
+            _instruction(RateOp.GROWTH_RATE),
+            _instruction(RateOp.CELL_VOLUME),
+            _instruction(RateOp.MULTIPLY, first=0, second=1),
+            _instruction(RateOp.NEGATE, first=2),
+        ],
+        [],
+        [3],
+    )
 
     shape = GridShape()
     shape.x, shape.y, shape.z = 4, 4, 4
@@ -670,8 +682,7 @@ def test_streams_in_a_straight_channel_mix_at_the_rate_diffusion_sets(
 
     def amplitude(along: int) -> float:
         return sum(
-            levels[x * length + along] * math.cos(math.pi * (x + 0.5) / width)
-            for x in range(width)
+            levels[x * length + along] * math.cos(math.pi * (x + 0.5) / width) for x in range(width)
         )
 
     measured = math.log(amplitude(10) / amplitude(60)) / 50.0

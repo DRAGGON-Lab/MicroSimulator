@@ -8,9 +8,12 @@ from typing import Any, cast
 
 import pytest
 from microsimulator import (
+    MODEL_CONTROLLER_KIND,
     RUN_MANIFEST_FORMAT,
     RUN_MANIFEST_VERSION,
     RunManifestError,
+    StopReason,
+    execute_run_job,
     load_checkpoint_bundle,
     load_run_manifest,
 )
@@ -21,44 +24,17 @@ def _write_model(path: Path, *, side_effect: Path | None = None) -> str:
     effect = f"Path({str(side_effect)!r}).write_text('executed')\n" if side_effect else ""
     path.write_text(
         "from pathlib import Path\n"
-        "from microsimulator import CellInit\n"
+        "import microsimulator as ms\n"
         f"{effect}"
         "def build(context):\n"
-        "    simulation = context.simulation()\n"
-        "    cell = CellInit()\n"
-        "    cell.length = float(context.parameters.get('length', 1.0))\n"
-        "    simulation.add_cell(cell)\n"
-        "    return simulation\n",
-        encoding="utf-8",
-    )
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _write_controller_model(path: Path) -> str:
-    path.write_text(
-        """from microsimulator import CellInit
-
-class Controller:
-    def __init__(self, simulation):
-        self.simulation = simulation
-        self.completed_steps = 0
-
-    def step(self, dt):
-        self.simulation.step(dt)
-        self.completed_steps += 1
-
-    def controller_state(self):
-        return {
-            "kind": "manifest-test-controller",
-            "version": 1,
-            "completed_steps": self.completed_steps,
-        }
-
-def build(context):
-    simulation = context.simulation()
-    simulation.add_cell(CellInit())
-    return Controller(simulation)
-""",
+        "    length = float(context.parameters.get('length', 1.0))\n"
+        "    return (\n"
+        "        ms.Model.builder('manifest')\n"
+        "        .on(context.on)\n"
+        "        .seed(context.seed)\n"
+        "        .inoculate(ms.Strain('cell').grows(0.5), [ms.Founder(length=length)])\n"
+        "        .build()\n"
+        "    )\n",
         encoding="utf-8",
     )
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -201,34 +177,51 @@ def test_model_digest_is_checked_before_execution(
     assert not (tmp_path / "output.json").exists()
 
 
-def test_manifest_job_accepts_a_native_controller(tmp_path: Path) -> None:
-    model = tmp_path / "controller.py"
-    digest = _write_controller_model(model)
-    job = _job(job_id="controller", model_sha256=digest, output="controller.json")
-    cast(dict[str, Any], job["model"])["path"] = "controller.py"
-    cast(dict[str, Any], job["stopping"])["maximum_steps"] = 2
+def test_manifest_job_runs_to_its_step_limit_and_reports_progress(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    digest = _write_model(tmp_path / "model.py")
+    job = _job(job_id="limited", model_sha256=digest, output="limited.json", checkpoint_every=2)
+    cast(dict[str, Any], job["stopping"])["maximum_steps"] = 4
     cast(dict[str, Any], job["stopping"])["cell_count"] = None
-    manifest_path = tmp_path / "controller-runs.json"
+    manifest_path = tmp_path / "limited-runs.json"
     _write_manifest(manifest_path, [job])
+    manifest = load_run_manifest(manifest_path)
 
-    assert (
-        main(
-            [
-                "run-manifest",
-                str(manifest_path),
-                "--job",
-                "controller",
-                "--quiet",
-            ]
-        )
-        == 0
-    )
-    bundle = load_checkpoint_bundle(tmp_path / "controller.json")
-    assert bundle.controller == {
-        "kind": "manifest-test-controller",
-        "version": 1,
-        "completed_steps": 2,
+    capfd.readouterr()
+    report = execute_run_job(manifest, "limited", report_every=3)
+    assert capfd.readouterr().err.splitlines() == [
+        "step 3/4 time=0.75 cells=1",
+        "step 4/4 time=1 cells=1",
+    ]
+    output = tmp_path / "limited.json"
+    assert report.output == output.resolve()
+    assert report.completed_steps == 4
+    assert report.stop_reason == StopReason.STEP_LIMIT
+    assert [path.name for path in report.periodic_checkpoints] == [
+        "limited.step-00000002.json",
+        "limited.step-00000004.json",
+    ]
+    bundle = load_checkpoint_bundle(output)
+    controller = cast(dict[str, Any], bundle.controller)
+    assert controller["kind"] == MODEL_CONTROLLER_KIND
+    assert controller["completed_steps"] == 4
+    assert controller["definition"]["seed"] == 42
+    assert bundle.provenance["model"] == {
+        "path": str((tmp_path / "model.py").resolve()),
+        "sha256": digest,
+        "seed": 42,
+        "parameters": {"length": 3.5},
     }
+    assert bundle.simulation.cell(1).length > 3.5
+
+    with pytest.raises(RuntimeError, match="output already exists"):
+        execute_run_job(manifest, "limited")
+    assert execute_run_job(manifest, "limited", overwrite=True).completed_steps == 4
+    with pytest.raises(RunManifestError, match="no job 'absent'"):
+        execute_run_job(manifest, "absent")
+    assert main(["run-manifest", str(manifest_path), "--job", "limited", "--quiet"]) == 2
+    assert "output already exists" in capfd.readouterr().err
 
 
 def test_manifest_rejects_duplicate_ids_and_output_collisions(tmp_path: Path) -> None:

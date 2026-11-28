@@ -7,10 +7,12 @@ import pytest
 from microsimulator import (
     BackendKind,
     CellInit,
+    CoupledRatePlan,
     FlowDriftParameters,
     GridBoundaryKind,
     GridShape,
-    RatePlanBuilder,
+    RateInstruction,
+    RateOp,
     SignalGridAffineReaction,
     SignalGridSpec,
     SignalGridVelocityField,
@@ -127,10 +129,14 @@ def test_rejected_uptake_rolls_back_growth_species_and_time(
     cell = CellInit()
     cell.growth_rate, cell.species = 1, [2]
     cid = sim.add_cell(cell)
-    rates = RatePlanBuilder()
-    sim.set_coupled_rate_plan(
-        rates.coupled_plan(1, 1, (rates.constant(1),), (-rates.cell_volume_change_rate(),))
-    )
+    # The species rate is one; the signal rate is minus the volume change rate.
+    one = RateInstruction()
+    one.operation, one.value = RateOp.CONSTANT, 1
+    volume_change = RateInstruction()
+    volume_change.operation = RateOp.CELL_VOLUME_CHANGE_RATE
+    uptake = RateInstruction()
+    uptake.operation, uptake.first = RateOp.NEGATE, 1
+    sim.set_coupled_rate_plan(CoupledRatePlan(1, 1, [one, volume_change, uptake], [0], [2]))
     with pytest.raises((ValueError, RuntimeError)):
         sim.step(1)
     assert sim.time == 0

@@ -11,21 +11,13 @@ from contextlib import suppress
 from pathlib import Path
 from threading import Event
 from threading import enumerate as threads
-from typing import Any, cast
+from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
 import pytest
 from aiohttp import ClientSession, ClientWebSocketResponse, WSMsgType, web
 from aiohttp.test_utils import TestClient, TestServer
-from microsimulator import (
-    BackendKind,
-    CellInit,
-    Simulation,
-    Vec3,
-    load_checkpoint,
-    save_checkpoint,
-    viewer_server,
-)
+from microsimulator import ChannelMetadata, Founder, Model, Simulation, Strain
 from microsimulator.checkpoint import JSONValue
 from microsimulator.viewer_server import (
     _CONTROLLER_KEY,  # pyright: ignore[reportPrivateUsage]
@@ -38,10 +30,8 @@ from microsimulator.viewer_server import (
 )
 
 
-def _factory() -> tuple[Simulation, dict[str, JSONValue]]:
-    simulation = Simulation(BackendKind.CPU)
-    simulation.add_cell(CellInit())
-    return simulation, {}
+def _factory() -> tuple[Model, dict[str, JSONValue]]:
+    return Model.builder("shutdown-test").inoculate(Strain("cell"), [Founder()]).build(), {}
 
 
 def _dist(path: Path) -> Path:
@@ -52,18 +42,39 @@ def _dist(path: Path) -> Path:
 
 
 class _BlockedModel:
-    def __init__(self) -> None:
-        self.simulation, _ = _factory()
+    """A model whose steps, or whose saves, wait until the test releases them."""
+
+    def __init__(self, blocks: Literal["step", "save"] = "step") -> None:
+        self._model, _ = _factory()
+        self._blocks = blocks
         self.entered = Event()
         self.release = Event()
 
-    def controller_state(self) -> JSONValue:
-        return None
+    def factory(self) -> tuple[Model, dict[str, JSONValue]]:
+        """This one model, as a live session's factory returns it."""
+
+        return cast(Model, self), {}
+
+    @property
+    def simulation(self) -> Simulation:
+        return self._model.simulation
+
+    @property
+    def channel_metadata(self) -> ChannelMetadata:
+        return self._model.channel_metadata
+
+    def _wait(self, operation: str) -> None:
+        if operation == self._blocks:
+            self.entered.set()
+            assert self.release.wait(10), f"test did not release blocked {operation}"
 
     def step(self, dt: float) -> None:
-        self.entered.set()
-        assert self.release.wait(10), "test did not release blocked step"
-        self.simulation.step(dt)
+        self._wait("step")
+        self._model.step(dt)
+
+    def save(self, path: Path, provenance: dict[str, JSONValue] | None = None) -> None:
+        self._wait("save")
+        self._model.save(path, provenance)
 
 
 async def _entered(event: Event) -> None:
@@ -77,7 +88,7 @@ def test_stop_preempts_same_socket_batch_and_rejects_new_commands(
 ) -> None:
     async def exercise() -> None:
         model = _BlockedModel()
-        session = LiveSession(lambda: (model, {}), dt=0.1)
+        session = LiveSession(model.factory, dt=0.1)
         app, token = create_live_app(session, _dist(tmp_path), frame_steps=10_000)
         client = TestClient(TestServer(app))
         try:
@@ -119,22 +130,19 @@ def test_stop_preempts_same_socket_batch_and_rejects_new_commands(
 
 def test_stop_waits_for_checkpoint_save(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def exercise() -> None:
         output = tmp_path / "run.json"
-        session = LiveSession(_factory, dt=0.1, checkpoint_output=output)
+        model = _BlockedModel("save")
+        entered, release = model.entered, model.release
+        session = LiveSession(model.factory, dt=0.1, checkpoint_output=output)
+        # The first save passes straight through; the next one waits.
+        release.set()
         session.checkpoint()
         original = output.read_bytes()
         session.step()
-        entered, release = Event(), Event()
-
-        def blocked_save(*arguments: Any, **options: Any) -> None:
-            entered.set()
-            assert release.wait(10), "test did not release checkpoint save"
-            save_checkpoint(*arguments, **options)
-
-        monkeypatch.setattr(viewer_server, "save_checkpoint", blocked_save)
+        entered.clear()
+        release.clear()
         controller = LiveController(session)
         save = asyncio.create_task(controller.command(LiveCommand("checkpoint")))
         try:
@@ -148,7 +156,7 @@ def test_stop_waits_for_checkpoint_save(
             release.set()
             assert await save == str(output.resolve())
             await asyncio.wait_for(controller.close(), 5)
-            assert abs(load_checkpoint(output).time - 0.1) < 1e-7
+            assert abs(Model.load(output).time - 0.1) < 1e-7
             assert list(tmp_path.iterdir()) == [output]
         finally:
             release.set()
@@ -160,7 +168,7 @@ def test_stop_waits_for_checkpoint_save(
 def test_cancelled_waiter_does_not_release_worker_early() -> None:
     async def exercise() -> None:
         model = _BlockedModel()
-        session = LiveSession(lambda: (model, {}), dt=0.1)
+        session = LiveSession(model.factory, dt=0.1)
         controller = LiveController(session)
         operation = asyncio.create_task(controller.command(LiveCommand("step", 10_000)))
         try:
@@ -337,13 +345,14 @@ def test_stop_is_not_blocked_by_a_stalled_frame_send(
 def test_real_tcp_backpressure_releases_connections_and_reuses_port(
     tmp_path: Path, termination: str
 ) -> None:
-    def large_factory() -> tuple[Simulation, dict[str, JSONValue]]:
-        simulation = Simulation(BackendKind.CPU)
-        cell = CellInit()
-        for index in range(40_000):
-            cell.position = Vec3(index * 3.0, 0.0, 0.0)
-            simulation.add_cell(cell)
-        return simulation, {}
+    def large_factory() -> tuple[Model, dict[str, JSONValue]]:
+        founders = [
+            Founder(position=(index * 3.0, 0.0, 0.0), length=1.0) for index in range(40_000)
+        ]
+        model = (
+            Model.builder("large").inoculate(Strain("cell"), founders).without_mechanics().build()
+        )
+        return model, {}
 
     async def exercise() -> None:
         dist = _dist(tmp_path)
@@ -552,13 +561,11 @@ def test_cli_process_exits_and_reuses_port_for_another_model(
         for index in range(3):
             model = tmp_path / f"model {index}.py"
             model.write_text(
-                "from microsimulator import CellInit\n"
+                "import microsimulator as ms\n"
                 "def build(context):\n"
-                "    simulation = context.simulation()\n"
-                "    cell = CellInit()\n"
-                f"    cell.length = {2 + index}\n"
-                "    simulation.add_cell(cell)\n"
-                "    return simulation\n"
+                f"    founder = ms.Founder(length={2 + index})\n"
+                "    builder = ms.Model.builder('shutdown').on(context.on)\n"
+                "    return builder.inoculate(ms.Strain('cell'), [founder]).build()\n"
             )
             process = await asyncio.create_subprocess_exec(
                 sys.executable,

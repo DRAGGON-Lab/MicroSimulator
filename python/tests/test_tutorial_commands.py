@@ -220,23 +220,28 @@ def test_documented_headless_commands(shell: CommandShell) -> None:
     shell.run("resume-basics")
     initial = _document(shell.cwd / "results/tutorial runs/basics.json")
     resumed = _document(shell.cwd / "results/tutorial runs/basics-resumed.json")
-    for document in (initial, resumed):
-        provenance = document["provenance"]["model"]
-        assert provenance["seed"] == 42
-        assert provenance["parameters"] == {"scenario": "basics"}
-        assert (
-            provenance["sha256"]
-            == hashlib.sha256(
-                (shell.cwd / "results/tutorial models/biophysics.py").read_bytes()
-            ).hexdigest()
-        )
+    provenance = initial["provenance"]["model"]
+    assert provenance["seed"] == 42
+    assert provenance["parameters"] == {"scenario": "basics"}
+    assert (
+        provenance["sha256"]
+        == hashlib.sha256(
+            (shell.cwd / "results/tutorial models/biophysics.py").read_bytes()
+        ).hexdigest()
+    )
     assert _same_time(initial["simulation"]["time"], 0.2)
     assert _same_time(resumed["simulation"]["time"], 0.4)
+    # The resumed run records the checkpoint it continued, which holds the model.
     assert (
         resumed["provenance"]["resume"]["sha256"]
         == hashlib.sha256(
             (shell.cwd / "results/tutorial runs/basics.json").read_bytes()
         ).hexdigest()
+    )
+    assert resumed["controller"]["definition"] == initial["controller"]["definition"]
+    assert (initial["controller"]["completed_steps"], resumed["controller"]["completed_steps"]) == (
+        10,
+        20,
     )
 
     # Independently establish the claimed continuation semantics, using the same
@@ -269,25 +274,41 @@ def test_documented_headless_commands(shell: CommandShell) -> None:
     assert resumed["simulation"] == uninterrupted["simulation"]
     assert resumed["controller"] == uninterrupted["controller"]
 
-    # The documented guard rejects overrides and edited source before executing
-    # it; neither failed resume should create an output or run injected code.
-    arguments, environment = shell.prepare(BLOCKS["resume-basics"] + " --parameter 'scenario=1'")
-    rejected = subprocess.run(
-        arguments,
-        env=environment,
-        cwd=shell.cwd,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-    assert rejected.returncode != 0
-    assert "do not pass --parameter" in rejected.stderr
+    # The documented guard rejects a parameter or a model file beside a
+    # checkpoint, and neither failed resume creates an output.
+    for extra, message in (
+        (" --parameter 'scenario=1'", "--parameter is only valid with --model"),
+        (
+            ' --model "results/tutorial models/biophysics.py"',
+            "a checkpoint holds its whole model; pass --resume without --model",
+        ),
+    ):
+        command = BLOCKS["resume-basics"].replace("basics-resumed.json", "rejected.json") + extra
+        arguments, environment = shell.prepare(command)
+        rejected = subprocess.run(
+            arguments,
+            env=environment,
+            cwd=shell.cwd,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        assert rejected.returncode != 0
+        assert message in rejected.stderr
+        assert not (shell.cwd / "results/tutorial runs/rejected.json").exists()
+
+    # Resuming executes no model file: the checkpoint continues after the file
+    # that built it has changed.
     model = shell.cwd / "results/tutorial models/biophysics.py"
-    model.write_text("raise RuntimeError('model executed before digest check')\n", encoding="utf-8")
-    rejected = shell.run("resume-basics", success=False)
-    assert "model digest does not match checkpoint" in rejected.stderr
-    assert "model executed before digest check" not in rejected.stderr
+    model.write_text("raise RuntimeError('model executed on resume')\n", encoding="utf-8")
+    (shell.cwd / "results/tutorial runs/basics-resumed.json").unlink()
+    again = shell.run("resume-basics")
+    assert "model executed on resume" not in again.stderr
+    assert (
+        _document(shell.cwd / "results/tutorial runs/basics-resumed.json")["simulation"]
+        == uninterrupted["simulation"]
+    )
 
 
 def test_documented_live_commands(shell: CommandShell) -> None:
@@ -387,8 +408,7 @@ def test_tutorial_flags_paths_and_links() -> None:
                 )
                 anchors = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
                 assert anchor in anchors, (path, target)
-        if path.parent == ROOT / "docs/tutorials" and path != GUIDE:
-            assert "commands.md#" in text, path
+        before = checked
         for language, block in re.findall(r"```(console|sh)\n(.*?)\n```", text, re.DOTALL):
             del language
             for line in block.replace("\\\n", " ").splitlines():
@@ -403,12 +423,16 @@ def test_tutorial_flags_paths_and_links() -> None:
                     model = cast(Path, model)
                     if model != Path("results/tutorial models/biophysics.py"):
                         assert (ROOT / model).is_file(), (path, model)
+                    assert getattr(arguments, "resume", None) is None, (path, line)
                 checked += 1
+        # A tutorial that shows commands points to the guide on running them.
+        if checked > before and path.parent == ROOT / "docs/tutorials" and path != GUIDE:
+            assert "commands.md#" in text, path
     assert checked >= 35
 
 
 def test_failed_command_cleanup_drains_descendant_pipes() -> None:
-    # Regression for a failed live assertion hanging after only its shell died.
+    # Killing a command's whole process tree releases the pipes its descendants hold.
     code = (
         "import subprocess, sys, time; "
         "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
