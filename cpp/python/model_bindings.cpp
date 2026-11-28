@@ -49,8 +49,7 @@ template <typename Value, std::size_t Dimensions>
   auto* data = new Value[std::max<std::size_t>(values.size(), 1)];
   std::memcpy(data, values.data(), values.size_bytes());
   const nb::capsule owner(data, [](void* held) noexcept { delete[] static_cast<Value*>(held); });
-  return nb::cast(
-      nb::ndarray<nb::numpy, Value>(data, Dimensions, shape.data(), owner));
+  return nb::cast(nb::ndarray<nb::numpy, Value>(data, Dimensions, shape.data(), owner));
 }
 
 [[nodiscard]] std::vector<ms::Species> species_list(const std::vector<ms::Species>& values) {
@@ -108,15 +107,17 @@ void def_arithmetic(nb::class_<Class>& bound) {
   bound.def("__bool__", [](const Class&) -> bool {
     throw nb::type_error("an expression has no truth value; combine conditions with & and |");
   });
-  bound.def("__hash__", [](nb::handle self) { return static_cast<Py_hash_t>(
-                                                 reinterpret_cast<std::uintptr_t>(self.ptr()) >> 4U); });
+  bound.def("__hash__", [](nb::handle self) {
+    return static_cast<Py_hash_t>(reinterpret_cast<std::uintptr_t>(self.ptr()) >> 4U);
+  });
 }
 
 // Binds the verbs every device shares.
 template <typename Device>
 void def_environment_verbs(nb::class_<Device>& bound) {
-  bound.def("flowing", [](const Device& self, float speed) { return self.flowing(speed); },
-            "mean_speed"_a);
+  bound.def(
+      "flowing", [](const Device& self, float speed) { return self.flowing(speed); },
+      "mean_speed"_a);
   bound.def(
       "carrying",
       [](const Device& self, const ms::Signal& signal, const ms::Medium& medium) {
@@ -145,8 +146,8 @@ template <typename Symbol>
     throw nb::type_error("levels are given as a dict from symbol to number");
   }
   for (const auto [key, value] : nb::borrow<nb::dict>(values)) {
-    if (!nb::isinstance<Symbol>(key) || !(nb::isinstance<nb::float_>(value) ||
-                                         nb::isinstance<nb::int_>(value))) {
+    if (!nb::isinstance<Symbol>(key) ||
+        !(nb::isinstance<nb::float_>(value) || nb::isinstance<nb::int_>(value))) {
       throw nb::type_error("levels are given as a dict from symbol to number");
     }
     result.emplace_back(nb::cast<Symbol>(key), nb::cast<float>(value));
@@ -192,7 +193,8 @@ void bind_model(nb::module_& module) {
   auto signal = nb::class_<ms::Signal>(module, "Signal");
   signal
       .def(
-          "__init__", [](ms::Signal* self, std::string name) { new (self) ms::Signal{std::move(name)}; },
+          "__init__",
+          [](ms::Signal* self, std::string name) { new (self) ms::Signal{std::move(name)}; },
           "name"_a)
       .def_ro("name", &ms::Signal::name)
       .def("__repr__", [](const ms::Signal& self) { return "Signal('" + self.name + "')"; });
@@ -221,9 +223,7 @@ void bind_model(nb::module_& module) {
       .def(nb::init_implicit<ms::Property>())
       .def("__repr__", [](const ms::Expr& self) { return ms::to_string(self); })
       .def("to_json",
-           [](const ms::Expr& self) {
-             return ms::python::from_json(ms::expression_to_json(self));
-           })
+           [](const ms::Expr& self) { return ms::python::from_json(ms::expression_to_json(self)); })
       .def_static(
           "from_json",
           [](nb::handle value) { return ms::expression_from_json(ms::python::to_json(value)); },
@@ -298,7 +298,8 @@ void bind_model(nb::module_& module) {
       .def_prop_ro("name", &ms::Strain::name)
       .def("__repr__", [](const ms::Strain& self) { return "Strain('" + self.name() + "')"; })
       .def(
-          "grows", [](ms::Strain& self, const ms::Expr& rate) -> ms::Strain& { return self.grows(rate); },
+          "grows",
+          [](ms::Strain& self, const ms::Expr& rate) -> ms::Strain& { return self.grows(rate); },
           "rate"_a, verb)
       .def(
           "expresses",
@@ -380,8 +381,9 @@ void bind_model(nb::module_& module) {
           "condition"_a, verb)
       .def(
           "becomes",
-          [](ms::Strain& self, const ms::Strain& other, const ms::Trigger& trigger)
-              -> ms::Strain& { return self.becomes(other, trigger); },
+          [](ms::Strain& self, const ms::Strain& other, const ms::Trigger& trigger) -> ms::Strain& {
+            return self.becomes(other, trigger);
+          },
           "other"_a, "trigger"_a, verb)
       .def(
           "with_radius",
@@ -407,8 +409,8 @@ void bind_model(nb::module_& module) {
              std::vector<float> values, bool ramp) {
             new (self) ms::InletSchedule(initial, std::move(times), std::move(values), ramp);
           },
-          "initial"_a = 0.0F, "times"_a = std::vector<float>{},
-          "values"_a = std::vector<float>{}, "ramp"_a = false)
+          "initial"_a = 0.0F, "times"_a = std::vector<float>{}, "values"_a = std::vector<float>{},
+          "ramp"_a = false)
       .def("at", &ms::InletSchedule::at, "time"_a);
   module.def("pulse", &ms::pulse, "baseline"_a, "pulse"_a, "start"_a, "end"_a);
 
@@ -444,12 +446,14 @@ void bind_model(nb::module_& module) {
       .def(nb::init_implicit<ms::Chamber>())
       .def(
           "flowing",
-          [](ms::Environment& self, float speed) -> ms::Environment& { return self.flowing(speed); },
+          [](ms::Environment& self, float speed) -> ms::Environment& {
+            return self.flowing(speed);
+          },
           "mean_speed"_a, env_verb)
       .def(
           "carrying",
-          [](ms::Environment& self, const ms::Signal& what, const ms::Medium& medium)
-              -> ms::Environment& { return self.carrying(what, medium); },
+          [](ms::Environment& self, const ms::Signal& what,
+             const ms::Medium& medium) -> ms::Environment& { return self.carrying(what, medium); },
           "signal"_a, "medium"_a = ms::Medium{}, env_verb)
       .def(
           "removing_cells_where",
@@ -628,10 +632,10 @@ void bind_model(nb::module_& module) {
           "__init__",
           [](ms::Mechanics* self, float drag, float contact_stiffness, float wall_stiffness,
              float overlap_tolerance, float candidate_margin, float max_overlap_recovery,
-             float max_growth_fraction, std::uint32_t max_iterations,
-             std::uint32_t max_refinements, std::uint32_t max_step_halvings, bool flow_drift,
-             const ms::GrowthLoadResponse& load, float contact_parallel_sine_threshold,
-             float contact_degeneracy_epsilon, float constraint_degeneracy_epsilon) {
+             float max_growth_fraction, std::uint32_t max_iterations, std::uint32_t max_refinements,
+             std::uint32_t max_step_halvings, bool flow_drift, const ms::GrowthLoadResponse& load,
+             float contact_parallel_sine_threshold, float contact_degeneracy_epsilon,
+             float constraint_degeneracy_epsilon) {
             new (self) ms::Mechanics{
                 .drag = drag,
                 .contact_stiffness = contact_stiffness,
@@ -651,18 +655,18 @@ void bind_model(nb::module_& module) {
             };
           },
           nb::kw_only(), "drag"_a = 1.0F, "contact_stiffness"_a = 1.0e4F,
-          "wall_stiffness"_a = 1.0e6F, "overlap_tolerance"_a = 1.0e-3F,
-          "candidate_margin"_a = 0.1F, "max_overlap_recovery"_a = 0.05F,
-          "max_growth_fraction"_a = 0.25F, "max_iterations"_a = 20000, "max_refinements"_a = 10,
-          "max_step_halvings"_a = 12, "flow_drift"_a = false,
-          "load"_a = ms::GrowthLoadResponse{}, "contact_parallel_sine_threshold"_a = 0.1F,
-          "contact_degeneracy_epsilon"_a = 1.0e-6F, "constraint_degeneracy_epsilon"_a = 1.0e-6F);
+          "wall_stiffness"_a = 1.0e6F, "overlap_tolerance"_a = 1.0e-3F, "candidate_margin"_a = 0.1F,
+          "max_overlap_recovery"_a = 0.05F, "max_growth_fraction"_a = 0.25F,
+          "max_iterations"_a = 20000, "max_refinements"_a = 10, "max_step_halvings"_a = 12,
+          "flow_drift"_a = false, "load"_a = ms::GrowthLoadResponse{},
+          "contact_parallel_sine_threshold"_a = 0.1F, "contact_degeneracy_epsilon"_a = 1.0e-6F,
+          "constraint_degeneracy_epsilon"_a = 1.0e-6F);
 
   nb::class_<ms::FlowFeedback>(module, "FlowFeedback")
       .def(
           "__init__",
-          [](ms::FlowFeedback* self, float drag, float max_volume_fraction,
-             float averaging_radius, bool moving_biomass, bool fixed_cells_only, float tolerance,
+          [](ms::FlowFeedback* self, float drag, float max_volume_fraction, float averaging_radius,
+             bool moving_biomass, bool fixed_cells_only, float tolerance,
              std::uint32_t max_iterations) {
             new (self) ms::FlowFeedback{.drag = drag,
                                         .max_volume_fraction = max_volume_fraction,
@@ -719,10 +723,8 @@ void bind_model(nb::module_& module) {
           "environment"_a, build_verb)
       .def(
           "inoculate",
-          [](ms::ModelBuilder& self, const ms::Strain& what,
-             std::vector<ms::Founder> founders) -> ms::ModelBuilder& {
-            return self.inoculate(what, std::move(founders));
-          },
+          [](ms::ModelBuilder& self, const ms::Strain& what, std::vector<ms::Founder> founders)
+              -> ms::ModelBuilder& { return self.inoculate(what, std::move(founders)); },
           "strain"_a, "founders"_a = std::vector<ms::Founder>{}, build_verb)
       .def(
           "mechanics",
@@ -736,10 +738,8 @@ void bind_model(nb::module_& module) {
           build_verb)
       .def(
           "resolving_flow_every",
-          [](ms::ModelBuilder& self, std::uint64_t steps,
-             const ms::FlowFeedback& feedback) -> ms::ModelBuilder& {
-            return self.resolving_flow_every(steps, feedback);
-          },
+          [](ms::ModelBuilder& self, std::uint64_t steps, const ms::FlowFeedback& feedback)
+              -> ms::ModelBuilder& { return self.resolving_flow_every(steps, feedback); },
           "steps"_a, "feedback"_a = ms::FlowFeedback{}, build_verb)
       .def(
           "refreshing_degradation_every",
@@ -783,8 +783,9 @@ void bind_model(nb::module_& module) {
       .def(
           "run",
           [](ms::Model& model, std::uint64_t steps, float dt,
-             const std::optional<std::filesystem::path>& output, std::uint64_t checkpoint_every, std::optional<std::uint64_t> until_cells,
-             bool overwrite, std::uint64_t report_every, nb::handle provenance) {
+             const std::optional<std::filesystem::path>& output, std::uint64_t checkpoint_every,
+             std::optional<std::uint64_t> until_cells, bool overwrite, std::uint64_t report_every,
+             nb::handle provenance) {
             ms::RunOptions options{.steps = steps,
                                    .dt = dt,
                                    .output = output.value_or(std::filesystem::path{}),
@@ -799,14 +800,13 @@ void bind_model(nb::module_& module) {
             return model.run(options);
           },
           "steps"_a, "dt"_a, "output"_a = std::optional<std::filesystem::path>{},
-          "checkpoint_every"_a = 0,
-          "until_cells"_a = std::optional<std::uint64_t>{}, "overwrite"_a = false,
-          "report_every"_a = 0, "provenance"_a = nb::none())
+          "checkpoint_every"_a = 0, "until_cells"_a = std::optional<std::uint64_t>{},
+          "overwrite"_a = false, "report_every"_a = 0, "provenance"_a = nb::none())
       .def(
           "save",
           [](ms::Model& model, const std::filesystem::path& path, nb::handle provenance) {
-            const auto recorded = provenance.is_none() ? ms::JsonValue::object({})
-                                                       : ms::python::to_json(provenance);
+            const auto recorded =
+                provenance.is_none() ? ms::JsonValue::object({}) : ms::python::to_json(provenance);
             const ReleasedCall call(&model);
             model.save(path, recorded);
           },
@@ -867,8 +867,7 @@ void bind_model(nb::module_& module) {
                    })
       .def_prop_ro("definition",
                    [](const ms::Model& model) {
-                     return ms::python::from_json(
-                         ms::model_definition_to_json(model.definition()));
+                     return ms::python::from_json(ms::model_definition_to_json(model.definition()));
                    })
       .def_prop_ro(
           "simulation",

@@ -77,4 +77,6 @@ def build(context: ms.ModelContext) -> ms.Model:
     )
 ```
 
+The [SBML repressilator model](../../examples/sbml_repressilator.py) is a complete example: it reads its reactions, parameters, and initial levels from [`sbml_repressilator.xml`](../../examples/sbml_repressilator.xml) and grows a colony whose cells each run the circuit.
+
 SBML species identifiers remain authoritative for compilation, and where two species share a label the symbols take the identifiers as their names. If the model also has extracellular signals, declare each as a `Signal` with its own name. The SBML importer does not infer extracellular signal identities.

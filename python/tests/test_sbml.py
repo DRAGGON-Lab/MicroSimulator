@@ -3,17 +3,23 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+import microsimulator as ms
+import numpy as np
 import pytest
 from microsimulator import (
     BackendFeature,
     BackendKind,
     CellInit,
+    ModelContext,
     SBMLImportError,
     Simulation,
     backend_available,
+    build_model,
     load_sbml,
     parse_sbml,
 )
+
+_EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "sbml_repressilator.py"
 
 
 def _model_xml(
@@ -196,3 +202,37 @@ def test_sbml_channel_metadata_uses_names_and_identifier_fallback() -> None:
     model = parse_sbml(source)
     assert model.channel_metadata.species == ("A", "product")
     assert model.channel_metadata.signals is None
+
+
+def test_sbml_example_oscillates_and_resumes(tmp_path: Path) -> None:
+    context = ModelContext(BackendKind.CPU, 0, seed=7)
+    model, provenance = build_model(_EXAMPLE, context)
+    assert model.species_names == ["LacI", "TetR", "cI"]
+    species = [ms.Species(name) for name in model.species_names]
+    declared = load_sbml(_EXAMPLE.with_suffix(".xml")).initial_levels
+    assert all(
+        math.isclose(float(model.levels(symbol)[0]), expected, rel_tol=1e-6)
+        for symbol, expected in zip(species, declared, strict=True)
+    )
+
+    # Each protein of the cell in the first slot rises and falls by more than
+    # a factor of ten, and the colony grows while it does.
+    traces: list[tuple[float, ...]] = []
+    for _ in range(1000):
+        model.step(0.01)
+        traces.append(tuple(float(model.levels(symbol)[0]) for symbol in species))
+    assert model.cell_count >= 32
+    for levels in zip(*traces, strict=True):
+        assert max(levels) > 10.0 * min(levels) > 0.0
+    # Daughters share their parent's levels unevenly, so the cells differ.
+    assert np.unique(model.levels(species[0])).size > 1
+
+    archive = tmp_path / "repressilator.json"
+    model.run(steps=1, dt=0.01, output=archive, provenance=provenance)
+    resumed = ms.Model.load(archive)
+    assert resumed.species_names == model.species_names
+    for _ in range(20):
+        model.step(0.01)
+        resumed.step(0.01)
+    for symbol in species:
+        assert np.array_equal(resumed.levels(symbol), model.levels(symbol))
