@@ -450,8 +450,48 @@ void test_definition_json_round_trip() {
                      "metadata": {"name": "x"}, "spec": {"model": {}, "seed": 7}})",
                  "$.spec.seed"));
 
+  // A document is read from and written to a file as it is.
+  const auto file = scratch("trap.model.json");
+  ms::write_document(file, encoded);
+  assert(ms::read_document(file) == encoded);
+
+  // Validation reports where a document goes wrong: a member the reader
+  // rejects, and a rule the model cannot run.
+  assert(ms::validate_document(encoded).empty());
+  assert(ms::validate_document(run).empty());
+  assert(ms::validate_document(listed).empty());
+  const auto issues = [](std::string_view text) {
+    return ms::validate_document(ms::parse_json(text));
+  };
+  const auto misspelled =
+      issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+                 "metadata": {"name": "x"}, "spec": {"strains": [{"name": "a", "growht": 1}]}})");
+  assert(misspelled.size() == 1 && misspelled[0].path == "$.spec.strains[0]" &&
+         misspelled[0].message == "unknown keys ['growht']");
+  const auto unfed =
+      issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+                 "metadata": {"name": "x"},
+                 "spec": {"strains": [{"name": "a"},
+                                      {"name": "b", "growth": {"signal": "nutrient"}}]}})");
+  assert(unfed.size() == 1 && unfed[0].path == "$.spec.strains[1].growth");
+  assert(unfed[0].message.find("which no device carries") != std::string::npos);
+  const auto inline_run =
+      issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
+                 "metadata": {"name": "x"},
+                 "spec": {"model": {"spec": {"strains": [{"name": "a"}, {"name": "a"}]}}}})");
+  assert(inline_run.size() == 1 && inline_run[0].path == "$.spec.model.spec.strains[1].name");
+  const auto in_list = issues(
+      R"({"apiVersion": "v1", "kind": "List", "items": [
+            {"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
+             "metadata": {"name": "r"}, "spec": {"modelRef": {"name": "absent"}}},
+            {"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+             "metadata": {"name": "m"},
+             "spec": {"mechanics": {"drag": -1}, "strains": [{"name": "a"}]}}]})");
+  assert(in_list.size() == 2);
+  assert(in_list[0].path == "$.items[1].spec.mechanics");
+  assert(in_list[1].path == "$.items[0].spec.modelRef.name");
+
   bool rejected = false;
-  rejected = false;
   try {
     static_cast<void>(ms::Model::load(scratch("missing.json")));
   } catch (const std::exception&) {

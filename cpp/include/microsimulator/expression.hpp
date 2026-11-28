@@ -20,6 +20,18 @@ namespace microsimulator {
 class ModelError : public std::invalid_argument {
  public:
   using std::invalid_argument::invalid_argument;
+  ModelError(const std::string& message, std::string path)
+      : std::invalid_argument(message), path_(std::move(path)) {
+  }
+
+  // The member of a model document's spec the error is about, as a path from
+  // the spec such as ".strains[0].growth". Empty when the error names none.
+  [[nodiscard]] const std::string& path() const noexcept {
+    return path_;
+  }
+
+ private:
+  std::string path_;
 };
 
 // A dissolved chemical carried by the medium around the cells.

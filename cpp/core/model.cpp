@@ -78,11 +78,21 @@ struct Allowed {
   bool volume_change{false};
 };
 
-// Checks one declared expression, and says where it was declared when it
-// cannot run.
+// The path of a strain's member within a model document's spec.
+[[nodiscard]] std::string strain_path(std::size_t index, std::string_view member = {}) {
+  auto path = ".strains[" + std::to_string(index) + "]";
+  if (!member.empty()) {
+    path += '.';
+    path += member;
+  }
+  return path;
+}
+
+// Checks one declared expression, and says where it was declared, in words
+// and as a document path, when it cannot run.
 void check(const Expr& expression, const SymbolTable& symbols, Allowed allowed,
-           const std::string& where) {
-  const auto fail = [&](const std::string& why) { throw ModelError(where + ": " + why); };
+           const std::string& where, const std::string& path) {
+  const auto fail = [&](const std::string& why) { throw ModelError(where + ": " + why, path); };
   const auto visit = [&](const auto& self, const Expr& node) -> void {
     switch (node.operation()) {
       case RateOp::signal:
@@ -263,28 +273,35 @@ void Model::Impl::validate_definition() const {
     throw ModelError("a model needs one list of founders per strain");
   }
   std::unordered_set<std::string> names;
-  for (const auto& entry : definition.strains) {
+  for (std::size_t index = 0; index < definition.strains.size(); ++index) {
+    const auto& entry = definition.strains[index];
     if (!names.insert(entry.name()).second) {
-      throw ModelError("strain '" + entry.name() + "' is inoculated twice");
+      throw ModelError("strain '" + entry.name() + "' is inoculated twice",
+                       strain_path(index, "name"));
     }
   }
-  for (const auto& entry : definition.strains) {
-    const auto& rules = entry.rules();
-    for (const auto& [target, trigger] : rules.transitions) {
+  for (std::size_t index = 0; index < definition.strains.size(); ++index) {
+    const auto& rules = definition.strains[index].rules();
+    for (std::size_t item = 0; item < rules.transitions.size(); ++item) {
+      const auto& [target, trigger] = rules.transitions[item];
+      const auto path = strain_path(index, "transitions") + "[" + std::to_string(item) + "]";
       if (!names.contains(target)) {
         throw ModelError("strain '" + rules.name + "' becomes '" + target +
-                         "', which the model does not inoculate");
+                             "', which the model does not inoculate",
+                         path + ".target");
       }
       for (const auto& neighbor : trigger.neighbors) {
         if (!names.contains(neighbor)) {
           throw ModelError("strain '" + rules.name + "' responds to contact with '" + neighbor +
-                           "', which the model does not inoculate");
+                               "', which the model does not inoculate",
+                           path + ".neighbors");
         }
       }
     }
   }
   if (definition.degradation_interval == 0) {
-    throw ModelError("degradation must be refreshed at least every step");
+    throw ModelError("degradation must be refreshed at least every step",
+                     ".numerics.degradation.interval");
   }
   // A document holds these counts as integers every JSON reader keeps exact.
   constexpr std::uint64_t largest_count = (std::uint64_t{1} << 53U) - 1U;
@@ -295,40 +312,43 @@ void Model::Impl::validate_definition() const {
   }
   if (definition.time_step.has_value() &&
       !(std::isfinite(*definition.time_step) && *definition.time_step > 0.0F)) {
-    throw ModelError("a model's time step must be positive and finite");
+    throw ModelError("a model's time step must be positive and finite", ".numerics.timeStep");
   }
   if (!definition.extensions_required.empty()) {
     throw ModelError("the model requires extension '" + definition.extensions_required.front() +
-                     "', which this engine does not implement");
+                         "', which this engine does not implement",
+                     ".extensionsRequired[0]");
   }
   const auto reserved = [](const std::string& name) {
     return name == division_length_name ||
            std::ranges::find(anchor_names, std::string_view(name)) != anchor_names.end();
   };
-  const auto reject_reserved = [&](const std::string& strain, const std::string& name) {
-    if (reserved(name)) {
-      throw ModelError("strain '" + strain + "' sets property '" + name +
-                       "', which the engine keeps for itself");
-    }
-  };
   for (std::size_t index = 0; index < definition.strains.size(); ++index) {
     const auto& rules = definition.strains[index].rules();
+    const auto reject_reserved = [&](const std::string& name, std::string_view member) {
+      if (reserved(name)) {
+        throw ModelError("strain '" + rules.name + "' sets property '" + name +
+                             "', which the engine keeps for itself",
+                         strain_path(index, member));
+      }
+    };
     for (const auto& [property, value] : rules.initial_properties) {
-      reject_reserved(rules.name, property.name);
+      reject_reserved(property.name, "initialProperties");
     }
     for (const auto& group : rules.partitions) {
       for (const auto& property : group) {
-        reject_reserved(rules.name, property.name);
+        reject_reserved(property.name, "partitions");
       }
     }
     for (const auto& founder : definition.founders[index]) {
       for (const auto& [property, value] : founder.properties) {
-        reject_reserved(rules.name, property.name);
+        reject_reserved(property.name, "founders");
       }
     }
   }
   if (!std::isfinite(definition.degradation_radius) || definition.degradation_radius <= 0.0F) {
-    throw ModelError("the degradation averaging radius must be positive and finite");
+    throw ModelError("the degradation averaging radius must be positive and finite",
+                     ".degradation.averagingRadius");
   }
 }
 
@@ -409,7 +429,8 @@ void Model::Impl::declare_symbols() {
 }
 
 void Model::Impl::check_references() const {
-  for (const auto& reference : definition.references) {
+  for (std::size_t index = 0; index < definition.references.size(); ++index) {
+    const auto& reference = definition.references[index];
     const std::vector<std::string>* names = nullptr;
     switch (reference.subject) {
       case ReferenceSubject::model:
@@ -428,8 +449,9 @@ void Model::Impl::check_references() const {
         break;
     }
     if (std::ranges::find(*names, reference.name) == names->end()) {
-      throw ModelError("a reference names '" + reference.name +
-                       "', which the model does not declare");
+      throw ModelError(
+          "a reference names '" + reference.name + "', which the model does not declare",
+          ".references[" + std::to_string(index) + "].subject.name");
     }
   }
 }
@@ -461,8 +483,8 @@ void Model::Impl::compile() {
   };
   const auto carried = [&](const Signal& signal, std::size_t index, const std::string& verb) {
     if (std::ranges::find(symbols.signals, signal.name) == symbols.signals.end()) {
-      throw ModelError(said(index, verb) + " signal '" + signal.name +
-                       "', which no device carries");
+      throw ModelError(said(index, verb) + " signal '" + signal.name + "', which no device carries",
+                       strain_path(index, verb == "exchanges" ? "exchange" : "degradation"));
     }
   };
 
@@ -475,7 +497,8 @@ void Model::Impl::compile() {
     std::vector<std::optional<Expr>> per_strain(strain_count);
     for (std::size_t index = 0; index < strain_count; ++index) {
       if (const auto* rule = find_rule(strain(index).expression, species)) {
-        check(*rule, symbols, rate, said(index, "expresses '" + species + "'"));
+        check(*rule, symbols, rate, said(index, "expresses '" + species + "'"),
+              strain_path(index, "expression"));
         per_strain[index] = *rule;
       }
     }
@@ -494,7 +517,8 @@ void Model::Impl::compile() {
     std::vector<std::optional<Expr>> per_strain(strain_count);
     for (std::size_t index = 0; index < strain_count; ++index) {
       if (const auto* rule = find_rule(strain(index).exchange, signal)) {
-        check(*rule, symbols, rate, said(index, "exchanges '" + signal + "'"));
+        check(*rule, symbols, rate, said(index, "exchanges '" + signal + "'"),
+              strain_path(index, "exchange"));
         per_strain[index] = *rule;
       }
     }
@@ -527,12 +551,12 @@ void Model::Impl::compile() {
   for (std::size_t index = 0; index < strain_count; ++index) {
     const auto& rules = strain(index);
     if (rules.growth.has_value()) {
-      check(*rules.growth, symbols, rule, said(index, "grows"));
+      check(*rules.growth, symbols, rule, said(index, "grows"), strain_path(index, "growth"));
       growth[index] = rules.growth;
       grows = true;
     }
     if (rules.death.has_value()) {
-      check(*rules.death, symbols, rule, said(index, "dies"));
+      check(*rules.death, symbols, rule, said(index, "dies"), strain_path(index, "death"));
       death[index] = rules.death;
       dies = true;
     }
@@ -540,7 +564,8 @@ void Model::Impl::compile() {
       division[index] = cell::length > Property{std::string(division_length_name)};
       divides = true;
     } else if (rules.division_condition.has_value()) {
-      check(*rules.division_condition, symbols, rule, said(index, "divides"));
+      check(*rules.division_condition, symbols, rule, said(index, "divides"),
+            strain_path(index, "divisionCondition"));
       division[index] = rules.division_condition;
       divides = true;
     }
@@ -551,7 +576,7 @@ void Model::Impl::compile() {
   if (dies) {
     Expr removal = by_strain(death, Expr(0.0F));
     if (const auto& everywhere = definition.environment.removal(); everywhere.has_value()) {
-      check(*everywhere, symbols, rule, "the device removes cells");
+      check(*everywhere, symbols, rule, "the device removes cells", ".environment.removal");
       removal = *everywhere || removal;
     }
     removal_output = emit(removal);
@@ -564,7 +589,8 @@ void Model::Impl::compile() {
     for (std::size_t transition = 0; transition < transitions.size(); ++transition) {
       const auto& [target, trigger] = transitions[transition];
       if (trigger.condition.has_value()) {
-        check(*trigger.condition, symbols, rule, said(index, "becomes '" + target + "'"));
+        check(*trigger.condition, symbols, rule, said(index, "becomes '" + target + "'"),
+              strain_path(index, "transitions"));
         condition_transitions.push_back({index, transition, emit(*trigger.condition)});
       } else {
         contact_transitions = true;
@@ -576,7 +602,8 @@ void Model::Impl::compile() {
     bool any = false;
     for (std::size_t index = 0; index < strain_count; ++index) {
       if (const auto* found = find_rule(strain(index).degradation, symbols.signals[signal])) {
-        check(*found, symbols, rule, said(index, "degrades '" + symbols.signals[signal] + "'"));
+        check(*found, symbols, rule, said(index, "degrades '" + symbols.signals[signal] + "'"),
+              strain_path(index, "degradation"));
         per_strain[index] = *found;
         any = true;
       }
@@ -596,9 +623,11 @@ void Model::Impl::compile() {
     bool any = false;
     for (std::size_t index = 0; index < strain_count; ++index) {
       if (const auto* found = find_rule(strain(index).assignment, name)) {
-        check(*found, symbols, rule, said(index, "reports '" + name + "'"));
+        check(*found, symbols, rule, said(index, "reports '" + name + "'"),
+              strain_path(index, "assignment"));
         if (find_rule(strain(index).expression, name) != nullptr) {
-          throw ModelError(said(index, "both expresses and reports '" + name + "'"));
+          throw ModelError(said(index, "both expresses and reports '" + name + "'"),
+                           strain_path(index, "assignment"));
         }
         per_strain[index] = *found;
         any = true;
@@ -630,7 +659,11 @@ void Model::Impl::compile() {
         .flow_drift = mechanics.flow_drift,
         .growth = mechanics.load,
     };
-    validate_contact_dynamics_parameters(*dynamics);
+    try {
+      validate_contact_dynamics_parameters(*dynamics);
+    } catch (const std::invalid_argument& error) {
+      throw ModelError(error.what(), ".mechanics");
+    }
     contact_parameters.parallel_sine_threshold = mechanics.contact_parallel_sine_threshold;
     contact_parameters.degeneracy_epsilon = mechanics.contact_degeneracy_epsilon;
     constraint_parameters.degeneracy_epsilon = mechanics.constraint_degeneracy_epsilon;

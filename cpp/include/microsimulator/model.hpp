@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "microsimulator/atomic_file.hpp"
 #include "microsimulator/environment.hpp"
 #include "microsimulator/json.hpp"
 #include "microsimulator/simulation.hpp"
@@ -429,6 +430,30 @@ inline constexpr std::string_view document_api_version = "microsimulator.org/v1a
 // The run of a definition on a backend, with the model inline and no other
 // settings.
 [[nodiscard]] RunDefinition run_of(const ModelDefinition& definition, Backend backend);
+
+// A model or run document is at most this large.
+inline constexpr std::size_t max_document_bytes = std::size_t{64} * 1024 * 1024;
+
+// Reads a JSON document from a file. Throws FileError for a file that cannot
+// be read or is larger than `max_document_bytes`, and JsonError for text that
+// is not strict JSON.
+[[nodiscard]] JsonValue read_document(const std::filesystem::path& path);
+// Writes a document as indented text, replacing the destination in one step.
+void write_document(const std::filesystem::path& path, const JsonValue& document);
+
+// Something that keeps a document from being run.
+struct DocumentIssue {
+  // The JSONPath of the member at fault, or "$" when none is known.
+  std::string path;
+  std::string message;
+
+  [[nodiscard]] bool operator==(const DocumentIssue&) const = default;
+};
+
+// Checks a model document, a run document, or a list of them by reading it
+// and building each model it holds on the CPU backend. Returns nothing for a
+// document that builds, and otherwise the first issue of each resource.
+[[nodiscard]] std::vector<DocumentIssue> validate_document(const JsonValue& document);
 
 // The resource name made from a title: its letters and digits in lower case,
 // joined by hyphens.

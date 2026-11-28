@@ -1930,6 +1930,124 @@ RunDefinition resolve_document(const JsonValue& document) {
   return std::move(*run);
 }
 
+JsonValue read_document(const std::filesystem::path& path) {
+  const auto encoded = read_file_prefix(path, max_document_bytes + 1);
+  if (encoded.size() > max_document_bytes) {
+    throw FileError("document exceeds " + std::to_string(max_document_bytes) +
+                    " bytes: " + path_text(path));
+  }
+  return parse_json(encoded);
+}
+
+void write_document(const std::filesystem::path& path, const JsonValue& document) {
+  write_file_atomically(path, pretty_json(document));
+}
+
+namespace {
+
+// Builds the model a run holds and reports what stops it, at a path under the
+// place the model's spec sits in the document.
+void check_build(const RunDefinition& run, const std::string& spec_path,
+                 std::vector<DocumentIssue>& issues) {
+  try {
+    auto checked = run;
+    checked.backend = Backend::cpu();
+    static_cast<void>(Model(checked));
+  } catch (const ModelError& error) {
+    issues.push_back({.path = spec_path + error.path(), .message = error.what()});
+  } catch (const std::exception& error) {
+    issues.push_back({.path = spec_path, .message = error.what()});
+  }
+}
+
+[[nodiscard]] DocumentIssue issue_of(const detail::LocatedJsonError& error) {
+  return {.path = error.path(), .message = error.reason()};
+}
+
+}  // namespace
+
+std::vector<DocumentIssue> validate_document(const JsonValue& document) {
+  std::vector<DocumentIssue> issues;
+  const JsonPath root;
+  try {
+    const auto& kind = kind_of(document, root);
+    if (kind == model_kind) {
+      check_build(run_of(decode_model(document, root), Backend::cpu()), "$.spec", issues);
+      return issues;
+    }
+    if (kind == run_kind) {
+      const auto run = decode_run(document, root);
+      if (!run.model.has_value()) {
+        issues.push_back({.path = "$.spec.modelRef",
+                          .message = "model '" + run.model_ref +
+                                     "' is not in this document; put the run and the model in "
+                                     "one List"});
+      } else {
+        check_build(run, "$.spec.model.spec", issues);
+      }
+      return issues;
+    }
+    if (kind != list_kind) {
+      fail(root["kind"], "unknown kind '" + kind + "'");
+    }
+  } catch (const detail::LocatedJsonError& error) {
+    issues.push_back(issue_of(error));
+    return issues;
+  }
+
+  // A list: each model is checked alone, and each run with the model it
+  // holds or names.
+  struct ListedModel {
+    std::size_t index;
+    ModelDefinition definition;
+  };
+  std::vector<ListedModel> models;
+  std::vector<std::pair<std::size_t, RunDefinition>> runs;
+  try {
+    const auto& items = list_items(document, root);
+    const auto items_path = root["items"];
+    for (std::size_t index = 0; index < items.size(); ++index) {
+      const auto item_path = items_path[index];
+      try {
+        const auto& kind = kind_of(items[index], item_path);
+        if (kind == model_kind) {
+          models.push_back({index, decode_model(items[index], item_path)});
+        } else if (kind == run_kind) {
+          runs.emplace_back(index, decode_run(items[index], item_path));
+        } else {
+          fail(item_path["kind"], "unknown kind '" + kind + "'");
+        }
+      } catch (const detail::LocatedJsonError& error) {
+        issues.push_back(issue_of(error));
+      }
+    }
+  } catch (const detail::LocatedJsonError& error) {
+    issues.push_back(issue_of(error));
+    return issues;
+  }
+  const auto item_at = [](std::size_t index) { return "$.items[" + std::to_string(index) + "]"; };
+  for (const auto& model : models) {
+    check_build(run_of(model.definition, Backend::cpu()), item_at(model.index) + ".spec", issues);
+  }
+  for (auto& [index, run] : runs) {
+    if (run.model.has_value()) {
+      check_build(run, item_at(index) + ".spec.model.spec", issues);
+      continue;
+    }
+    const auto found = std::ranges::find_if(models, [&](const ListedModel& model) {
+      return model.definition.metadata.name == run.model_ref;
+    });
+    if (found == models.end()) {
+      issues.push_back({.path = item_at(index) + ".spec.modelRef.name",
+                        .message = "the list holds no model named '" + run.model_ref + "'"});
+      continue;
+    }
+    run.model = found->definition;
+    check_build(run, item_at(found->index) + ".spec", issues);
+  }
+  return issues;
+}
+
 ModelDefinition run_model_definition(const RunDefinition& run) {
   if (!run.model.has_value()) {
     throw ModelError("the run names model '" + run.model_ref + "' and holds none");
