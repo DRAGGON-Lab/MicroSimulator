@@ -683,10 +683,12 @@ void Model::Impl::compile() {
     if (flow != DeviceFlow::axis || definition.environment.flow_speed() == 0.0F) {
       throw ModelError(
           "the flow can be re-solved only in a device that media flows through "
-          "from one face to the opposite one");
+          "from one face to the opposite one",
+          ".numerics.flow.resolveInterval");
     }
     if (definition.flow_feedback.moving_biomass && !dynamics.has_value()) {
-      throw ModelError("flow feedback from moving biomass needs mechanics");
+      throw ModelError("flow feedback from moving biomass needs mechanics",
+                       ".flowFeedback.movingBiomass");
     }
   }
   for (const auto& [signal, medium] : definition.environment.media()) {

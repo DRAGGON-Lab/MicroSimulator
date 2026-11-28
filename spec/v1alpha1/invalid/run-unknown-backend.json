@@ -1,0 +1,24 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Run",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "model": {
+      "spec": {
+        "strains": [
+          {
+            "name": "cell",
+            "founders": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    "backend": {
+      "type": "OpenCL"
+    }
+  }
+}

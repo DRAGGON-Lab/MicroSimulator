@@ -1,0 +1,52 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "colony",
+    "labels": {
+      "device": "dish",
+      "microsimulator.org/tier": "tutorial"
+    }
+  },
+  "spec": {
+    "title": "A colony in a dish",
+    "units": {
+      "time": "h"
+    },
+    "strains": [
+      {
+        "name": "cell",
+        "radius": 1,
+        "growth": 0.5,
+        "divisionLength": {
+          "type": "Uniform",
+          "lower": 3.2,
+          "upper": 3.8
+        },
+        "jitter": "XY",
+        "founders": [
+          {},
+          {
+            "position": [4, 0, 0],
+            "direction": [0, 1, 0],
+            "length": 2.5,
+            "radius": 0.75,
+            "fixed": true
+          }
+        ]
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Dish",
+        "radius": 60
+      }
+    },
+    "numerics": {
+      "timeStep": 0.05,
+      "contact": {
+        "maxIterations": 5000.0
+      }
+    }
+  }
+}

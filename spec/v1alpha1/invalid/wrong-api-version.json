@@ -1,0 +1,7 @@
+{
+  "apiVersion": "microsimulator.org/v1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  }
+}

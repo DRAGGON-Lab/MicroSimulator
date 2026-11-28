@@ -1,0 +1,10 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Run",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "seed": "1"
+  }
+}

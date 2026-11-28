@@ -1,0 +1,8 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Run",
+  "metadata": { "name": "defaults" },
+  "spec": {
+    "model": {}
+  }
+}

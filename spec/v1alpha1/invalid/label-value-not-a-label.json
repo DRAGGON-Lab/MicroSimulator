@@ -1,0 +1,10 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid",
+    "labels": {
+      "tier": "not a label!"
+    }
+  }
+}

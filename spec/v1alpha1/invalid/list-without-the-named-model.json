@@ -1,0 +1,18 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "microsimulator.org/v1alpha1",
+      "kind": "Run",
+      "metadata": {
+        "name": "invalid"
+      },
+      "spec": {
+        "modelRef": {
+          "name": "colony"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "references": [
+      {
+        "subject": {
+          "type": "Model",
+          "name": "x"
+        },
+        "qualifier": "bqmodel:is",
+        "resource": "https://example.org/x"
+      }
+    ]
+  }
+}

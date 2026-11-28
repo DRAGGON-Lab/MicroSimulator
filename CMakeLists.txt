@@ -334,6 +334,14 @@ if(MICROSIMULATOR_BUILD_TESTS)
   target_link_libraries(microsimulator_model_test PRIVATE microsimulator::core)
   add_test(NAME model COMMAND microsimulator_model_test)
 
+  add_executable(microsimulator_model_spec_test tests/cpp/model_spec_test.cpp)
+  target_link_libraries(microsimulator_model_spec_test PRIVATE microsimulator::core)
+  add_test(
+    NAME model_spec
+    COMMAND microsimulator_model_spec_test ${CMAKE_CURRENT_SOURCE_DIR}/spec/v1alpha1
+  )
+  set_tests_properties(model_spec PROPERTIES LABELS conformance)
+
   add_executable(microsimulator_signal_grid_test tests/cpp/signal_grid_test.cpp)
   target_link_libraries(microsimulator_signal_grid_test PRIVATE microsimulator::core)
   add_test(NAME signal_grid COMMAND microsimulator_signal_grid_test)

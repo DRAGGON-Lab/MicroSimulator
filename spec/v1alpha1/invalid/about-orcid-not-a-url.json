@@ -1,0 +1,17 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "about": {
+      "authors": [
+        {
+          "familyName": "Example",
+          "orcid": "0000-0002-1825-0097"
+        }
+      ]
+    }
+  }
+}

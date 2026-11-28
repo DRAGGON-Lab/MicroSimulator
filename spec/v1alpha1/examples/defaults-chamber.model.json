@@ -1,0 +1,17 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": { "name": "defaults-chamber" },
+  "spec": {
+    "environment": {
+      "device": {
+        "type": "Chamber",
+        "planes": [{}],
+        "spheres": [{}],
+        "boxes": [{}],
+        "cylinders": [{}],
+        "lattice": { "shape": [4, 4, 1] }
+      }
+    }
+  }
+}

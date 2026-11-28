@@ -1,0 +1,25 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "environment": {
+      "media": [
+        {
+          "signal": "AHL",
+          "inlet": {
+            "times": [
+              1,
+              2
+            ],
+            "values": [
+              1
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

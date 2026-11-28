@@ -1,0 +1,35 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Run",
+  "metadata": {
+    "name": "colony-seed-42",
+    "labels": { "study": "seed-sweep" }
+  },
+  "spec": {
+    "model": {
+      "metadata": { "name": "colony" },
+      "spec": {
+        "strains": [
+          {
+            "name": "cell",
+            "growth": 0.5,
+            "divisionLength": { "type": "Uniform", "lower": 3.2, "upper": 3.8 },
+            "founders": [{}]
+          }
+        ],
+        "numerics": { "timeStep": 0.05 }
+      }
+    },
+    "seed": "18446744073709551615",
+    "timeStep": 0.025,
+    "stop": { "steps": 400, "cellCount": 64 },
+    "backend": { "type": "Metal" },
+    "checkpoint": { "every": 100 },
+    "output": { "path": "results/colony-seed-42.json" },
+    "reservedCapacity": 128
+  },
+  "status": {
+    "completedSteps": 400,
+    "time": 10
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "walled-chamber",
+    "uid": "0b4e7e2c-7c1b-4d7e-9f0a-2f6f6c1d9a11",
+    "resourceVersion": "48213",
+    "generation": 2,
+    "creationTimestamp": "2026-11-28T09:30:00Z"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "growth": 0.4,
+        "divisionCondition": { "op": "Greater", "args": [{ "cell": "Volume" }, 3] },
+        "founders": [{ "position": [0, 0, 0.5] }]
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Chamber",
+        "planes": [
+          { "point": [0, 0, 0], "inwardNormal": [0, 0, 1] },
+          { "point": [0, 0, 1.2], "inwardNormal": [0, 0, -1], "coefficient": 0.5 }
+        ],
+        "spheres": [{ "center": [0, 0, 0.5], "radius": 25, "allowedRegion": "Inside" }],
+        "boxes": [{ "center": [8, 0, 0.5], "halfExtents": [1, 4, 1] }],
+        "cylinders": [{ "center": [-8, 0, 0.5], "radius": 2, "halfHeight": 1 }],
+        "lattice": { "origin": [-16, -16, 0], "shape": [16, 16, 1], "spacing": [2, 2, 1.2] },
+        "wallsBlockSignals": true
+      },
+      "media": [{ "signal": "waste", "diffusion": 50 }]
+    },
+    "mechanics": { "enabled": false }
+  },
+  "status": {
+    "observedGeneration": 2
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://microsimulator.org/spec/v1alpha1/run.schema.json",
+  "title": "Run",
+  "description": "One execution of a model.",
+  "type": "object",
+  "properties": {
+    "apiVersion": {
+      "const": "microsimulator.org/v1alpha1"
+    },
+    "kind": {
+      "const": "Run"
+    },
+    "metadata": {
+      "$ref": "model.schema.json#/$defs/metadata",
+      "required": [
+        "name"
+      ]
+    },
+    "spec": {
+      "type": "object",
+      "properties": {
+        "modelRef": {
+          "type": "object",
+          "description": "The resource name of the model to run.",
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "model": {
+          "type": "object",
+          "description": "The model to run, held inline. Its name, when absent, is the run's.",
+          "properties": {
+            "metadata": {
+              "$ref": "model.schema.json#/$defs/metadata"
+            },
+            "spec": {
+              "$ref": "model.schema.json#/$defs/modelSpec",
+              "default": {}
+            }
+          },
+          "additionalProperties": false
+        },
+        "seed": {
+          "description": "The seed of every random draw, an unsigned 64-bit integer in decimal.",
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$",
+          "default": "0"
+        },
+        "timeStep": {
+          "description": "Overrides the model's time step.",
+          "$ref": "model.schema.json#/$defs/real",
+          "exclusiveMinimum": 0
+        },
+        "stop": {
+          "type": "object",
+          "description": "The run ends at the first of these it reaches.",
+          "properties": {
+            "steps": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "cellCount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "additionalProperties": false
+        },
+        "backend": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "CPU",
+                "Metal",
+                "CUDA"
+              ],
+              "default": "CPU"
+            },
+            "deviceIndex": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "default": 0
+            }
+          },
+          "additionalProperties": false,
+          "default": {}
+        },
+        "checkpoint": {
+          "type": "object",
+          "properties": {
+            "every": {
+              "description": "Writes a checkpoint every this many steps. Zero writes only the last.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "default": 0
+            }
+          },
+          "additionalProperties": false,
+          "default": {}
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "description": "Where checkpoints go. A relative path is relative to the document.",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        "reservedCapacity": {
+          "description": "Cells the model holds before its storage grows.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "default": 0
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "modelRef"
+          ]
+        },
+        {
+          "required": [
+            "model"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    },
+    "status": {
+      "description": "What an engine has computed. A reader ignores it.",
+      "type": "object"
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,345 @@
+[
+  {
+    "file": "about-citation-not-a-uri.json",
+    "reason": "A citation is an absolute URI.",
+    "path": "$.spec.about.citations[0]",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "about-orcid-not-a-url.json",
+    "reason": "An ORCID is written as its URL.",
+    "path": "$.spec.about.authors[0].orcid",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "distribution-as-a-number.json",
+    "reason": "A distribution is always an object with a type.",
+    "path": "$.spec.strains[0].divisionLength",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "distribution-missing-member.json",
+    "reason": "A uniform distribution states lower and upper.",
+    "path": "$.spec.strains[0].divisionLength",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "duplicate-key.json",
+    "reason": "An object holds each key once.",
+    "path": null,
+    "schema": null,
+    "schemaRejects": false
+  },
+  {
+    "file": "duplicate-named-entry.json",
+    "reason": "Names are unique within a list of named entries.",
+    "path": "$.spec.strains[0].expression[1].name",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "duplicate-signal.json",
+    "reason": "A medium carries each signal once.",
+    "path": "$.spec.environment.media[1].signal",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "enumeration-in-lower-case.json",
+    "reason": "Enumerated values are spelled as the specification spells them.",
+    "path": "$.spec.strains[0].jitter",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "expression-arity.json",
+    "reason": "Add takes two operands.",
+    "path": "$.spec.strains[0].growth.args",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "expression-snake-case-operation.json",
+    "reason": "Operations are spelled in PascalCase.",
+    "path": "$.spec.strains[0].growth.op",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "expression-unknown-cell-terminal.json",
+    "reason": "A cell terminal names something a cell knows about itself.",
+    "path": "$.spec.strains[0].growth.cell",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "flow-resolved-without-flow.json",
+    "reason": "The flow is re-solved only in a device that media flows through.",
+    "path": "$.spec.numerics.flow.resolveInterval",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "founder-radius-zero.json",
+    "reason": "A founder that takes its strain's radius leaves radius out.",
+    "path": "$.spec.strains[0].founders[0].radius",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "fractional-count.json",
+    "reason": "A count is an integer, or a number with no fractional part.",
+    "path": "$.spec.numerics.contact.maxIterations",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "inlet-values-without-times.json",
+    "reason": "An inlet schedule has one concentration per time.",
+    "path": "$.spec.environment.media[0].inlet",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "label-value-not-a-label.json",
+    "reason": "Label values follow Kubernetes label syntax.",
+    "path": "$.metadata.labels.tier",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "list-without-the-named-model.json",
+    "reason": "A run's modelRef resolves against the models in the same list.",
+    "path": "$.items[0].spec.modelRef.name",
+    "schema": null,
+    "schemaRejects": false
+  },
+  {
+    "file": "mechanics-negative-drag.json",
+    "reason": "Drag is positive.",
+    "path": "$.spec.mechanics",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "missing-name.json",
+    "reason": "A resource needs a name.",
+    "path": "$.metadata",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "misspelled-strain-member.json",
+    "reason": "Objects are closed: a misspelled member is an error.",
+    "path": "$.spec.strains[0]",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "name-not-a-resource-name.json",
+    "reason": "A resource name is a DNS subdomain; a title goes in spec.title.",
+    "path": "$.metadata.name",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "not-a-number.json",
+    "reason": "NaN and Infinity are not JSON.",
+    "path": null,
+    "schema": null,
+    "schemaRejects": false
+  },
+  {
+    "file": "null-member.json",
+    "reason": "No member is null. A member with no value is left out.",
+    "path": "$.spec.strains[0].growth",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "number-beyond-binary32.json",
+    "reason": "A real fits the finite binary32 range.",
+    "path": "$.spec.strains[0].radius",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "rate-reads-a-property.json",
+    "reason": "A rate of change cannot read a cell property.",
+    "path": "$.spec.strains[0].expression",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "reference-model-with-a-name.json",
+    "reason": "A reference to the model names nothing else.",
+    "path": "$.spec.references[0].subject",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "reference-to-undeclared-species.json",
+    "reason": "A reference's subject is something the model declares.",
+    "path": "$.spec.references[0].subject.name",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "reference-unknown-qualifier.json",
+    "reason": "A qualifier is one of the BioModels qualifiers.",
+    "path": "$.spec.references[0].qualifier",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "required-extension-not-implemented.json",
+    "reason": "A reader rejects a model that requires an extension it does not implement.",
+    "path": "$.spec.extensionsRequired[0]",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "reserved-property.json",
+    "reason": "The properties 'division length' and 'anchor x', 'anchor y', 'anchor z' are reserved.",
+    "path": "$.spec.strains[0].initialProperties",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "rule-reads-uncarried-signal.json",
+    "reason": "A rule reads only signals the environment's media carry.",
+    "path": "$.spec.strains[0].growth",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "run-names-and-holds-a-model.json",
+    "reason": "A run names its model with exactly one of modelRef and model.",
+    "path": "$.spec",
+    "schema": "run",
+    "schemaRejects": true
+  },
+  {
+    "file": "run-output-without-a-path.json",
+    "reason": "An output states a path.",
+    "path": "$.spec.output",
+    "schema": "run",
+    "schemaRejects": true
+  },
+  {
+    "file": "run-seed-as-a-number.json",
+    "reason": "A seed is a decimal string, so every 64-bit value survives a JSON reader.",
+    "path": "$.spec.seed",
+    "schema": "run",
+    "schemaRejects": true
+  },
+  {
+    "file": "run-seed-beyond-64-bits.json",
+    "reason": "A seed is an unsigned 64-bit integer.",
+    "path": "$.spec.seed",
+    "schema": "run",
+    "schemaRejects": false
+  },
+  {
+    "file": "run-unknown-backend.json",
+    "reason": "The backends are CPU, Metal, and CUDA.",
+    "path": "$.spec.backend.type",
+    "schema": "run",
+    "schemaRejects": true
+  },
+  {
+    "file": "run-without-a-model.json",
+    "reason": "A run names its model with exactly one of modelRef and model.",
+    "path": "$.spec",
+    "schema": "run",
+    "schemaRejects": true
+  },
+  {
+    "file": "status-not-an-object.json",
+    "reason": "A status is an object.",
+    "path": "$.status",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "strain-inoculated-twice.json",
+    "reason": "Strain names are unique.",
+    "path": "$.spec.strains[1].name",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "transition-on-contact-and-condition.json",
+    "reason": "A transition fires on contact or on a condition, not both.",
+    "path": "$.spec.strains[0].transitions[0]",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "transition-to-unknown-strain.json",
+    "reason": "A transition's target is a strain of the model.",
+    "path": "$.spec.strains[0].transitions[0].target",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "units-length-not-micrometers.json",
+    "reason": "Lengths are in micrometers in this version.",
+    "path": "$.spec.units.length",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "units-unknown-time.json",
+    "reason": "The time units are s, min, and h.",
+    "path": "$.spec.units.time",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "unknown-device.json",
+    "reason": "The devices are Chamber, TrapChannel, BiopixelTrap, Layout, and Dish.",
+    "path": "$.spec.environment.device.type",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "unknown-kind.json",
+    "reason": "The kinds are Model and Run.",
+    "path": "$.kind",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "unknown-spec-member.json",
+    "reason": "Objects are closed: a misspelled member is an error.",
+    "path": "$.spec",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "unknown-top-level-member.json",
+    "reason": "A resource holds apiVersion, kind, metadata, spec, and status.",
+    "path": "$",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "wrong-api-version.json",
+    "reason": "A reader accepts only the API versions it implements.",
+    "path": "$.apiVersion",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "zero-time-step.json",
+    "reason": "A time step is positive.",
+    "path": "$.spec.numerics.timeStep",
+    "schema": "model",
+    "schemaRejects": true
+  }
+]

@@ -1,0 +1,185 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "two-port-layout"
+  },
+  "spec": {
+    "degradation": {
+      "averagingRadius": 4.0
+    },
+    "environment": {
+      "device": {
+        "boxes": [
+          {
+            "high": [
+              100.0,
+              60.0,
+              4.0
+            ],
+            "low": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "high": [
+              60.0,
+              40.0,
+              1.600000023841858
+            ],
+            "low": [
+              40.0,
+              20.0,
+              0.0
+            ]
+          }
+        ],
+        "inlet": "YLower",
+        "ports": [
+          {
+            "high": 50.0,
+            "low": 10.0,
+            "media": [
+              {
+                "name": "dye",
+                "value": 1.0
+              }
+            ],
+            "pressure": 0.0,
+            "side": "XLower",
+            "speed": 30.0
+          },
+          {
+            "high": 50.0,
+            "low": 10.0,
+            "media": [],
+            "pressure": 0.0,
+            "side": "XUpper"
+          }
+        ],
+        "resolvedFlow": true,
+        "size": [
+          100.0,
+          60.0
+        ],
+        "type": "Layout",
+        "wallThickness": 5.0
+      },
+      "flowSpeed": 0.0,
+      "media": [
+        {
+          "diffusion": 400.0,
+          "initial": 0.0,
+          "inlet": {
+            "initial": 0.0,
+            "ramp": false,
+            "times": [],
+            "values": []
+          },
+          "outlet": 0.0,
+          "signal": "dye"
+        }
+      ]
+    },
+    "flowFeedback": {
+      "averagingRadius": 4.0,
+      "drag": 100.0,
+      "fixedCellsOnly": false,
+      "maxVolumeFraction": 0.8999999761581421,
+      "movingBiomass": false
+    },
+    "mechanics": {
+      "contactStiffness": 10000.0,
+      "drag": 1.0,
+      "enabled": true,
+      "flowDrift": true,
+      "load": {
+        "freeLoad": 0.0,
+        "sensitivity": 0.0,
+        "stallLoad": 1.0,
+        "type": "None"
+      },
+      "wallStiffness": 1000000.0
+    },
+    "numerics": {
+      "contact": {
+        "candidateMargin": 0.10000000149011612,
+        "constraintDegeneracyEpsilon": 9.999999974752427e-07,
+        "contactDegeneracyEpsilon": 9.999999974752427e-07,
+        "maxGrowthFraction": 0.25,
+        "maxIterations": 20000,
+        "maxOverlapRecovery": 0.05000000074505806,
+        "maxRefinements": 10,
+        "maxStepHalvings": 12,
+        "overlapTolerance": 0.0010000000474974513,
+        "parallelSineThreshold": 0.10000000149011612
+      },
+      "degradation": {
+        "interval": 1
+      },
+      "flow": {
+        "maxIterations": 50000,
+        "portTolerance": 9.999999747378752e-06,
+        "resolveInterval": 0,
+        "tolerance": 9.999999974752427e-07
+      },
+      "lattice": {},
+      "signals": {
+        "advection": "Upwind",
+        "integration": "BackwardEuler",
+        "solver": {
+          "absoluteTolerance": 1.0000000116860974e-07,
+          "maxIterations": 10000,
+          "relativeTolerance": 9.999999747378752e-06
+        }
+      }
+    },
+    "strains": [
+      {
+        "addsLength": false,
+        "anchors": false,
+        "assignment": [],
+        "degradation": [],
+        "divisionLength": {
+          "type": "Constant",
+          "value": 4.0
+        },
+        "exchange": [],
+        "expression": [],
+        "founders": [
+          {
+            "direction": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "fixed": true,
+            "length": 3.5,
+            "position": [
+              50.0,
+              30.0,
+              0.800000011920929
+            ],
+            "properties": [],
+            "species": []
+          }
+        ],
+        "growth": 0.20000000298023224,
+        "inheritance": [],
+        "initialProperties": [],
+        "initialSpecies": [],
+        "jitter": "None",
+        "name": "cell",
+        "partitions": [],
+        "radius": 0.5,
+        "transitions": []
+      }
+    ],
+    "title": "two-port-layout",
+    "units": {
+      "length": "um"
+    }
+  }
+}

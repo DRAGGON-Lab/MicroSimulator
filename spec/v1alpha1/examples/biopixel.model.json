@@ -1,0 +1,63 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "biopixel-donors"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "recipient",
+        "radius": 0.45,
+        "growth": 0.3,
+        "divisionLength": { "type": "Constant", "value": 3.5 },
+        "addsLength": true,
+        "inheritance": [{ "name": "LuxI", "value": { "type": "Uniform", "lower": 0.9, "upper": 1.1 } }],
+        "transitions": [
+          { "target": "donor", "neighbors": ["donor"], "probability": 0.02 }
+        ],
+        "founders": [{ "position": [20, 0, 0.8] }, { "position": [30, 5, 0.8], "fixed": true }]
+      },
+      {
+        "name": "donor",
+        "radius": 0.45,
+        "growth": 0.25,
+        "expression": [{ "name": "LuxI", "value": 1.5 }],
+        "exchange": [{ "name": "AHL", "value": { "op": "Multiply", "args": [0.1, { "species": "LuxI" }] } }],
+        "degradation": [{ "name": "AHL", "value": 0.05 }],
+        "assignment": [{ "name": "GFP", "value": { "op": "Minimum", "args": [{ "signal": "AHL" }, 1] } }],
+        "divisionCondition": { "op": "GreaterEqual", "args": [{ "cell": "Length" }, { "property": "target" }] },
+        "jitter": "XYZ",
+        "partitions": [["plasmids"]],
+        "anchors": true,
+        "death": { "op": "Less", "args": [{ "property": "plasmids" }, 1] },
+        "transitions": [
+          {
+            "target": "recipient",
+            "condition": { "op": "Equal", "args": [{ "property": "plasmids" }, 0] }
+          }
+        ],
+        "initialSpecies": [{ "name": "LuxI", "value": { "type": "Constant", "value": 0 } }],
+        "initialProperties": [
+          { "name": "plasmids", "value": { "type": "Constant", "value": 8 } },
+          { "name": "target", "value": { "type": "Uniform", "lower": 3.2, "upper": 3.8 } }
+        ],
+        "founders": [{ "position": [40, -5, 0.8], "properties": [{ "name": "plasmids", "value": 4 }] }]
+      }
+    ],
+    "environment": {
+      "device": { "type": "BiopixelTrap" },
+      "flowSpeed": 20,
+      "media": [{ "signal": "AHL", "diffusion": 100 }]
+    },
+    "mechanics": {
+      "drag": 2,
+      "contactStiffness": 5000,
+      "load": { "type": "Linear", "freeLoad": 1, "stallLoad": 8 }
+    },
+    "degradation": { "averagingRadius": 3 },
+    "numerics": {
+      "degradation": { "interval": 5 }
+    }
+  }
+}

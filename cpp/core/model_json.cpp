@@ -602,8 +602,8 @@ struct DecodedStrain {
   ObjectReader reader(value, path);
   LayoutPort port;
   reader.read("side", port.side, decode_face);
-  read_real(reader, "low", port.low);
-  read_real(reader, "high", port.high);
+  port.low = expect_float(reader.require("low"), reader.at("low"));
+  port.high = expect_float(reader.require("high"), reader.at("high"));
   if (const auto* speed = reader.find("speed"); speed != nullptr) {
     port.speed = expect_float(*speed, reader.at("speed"));
   }
@@ -814,15 +814,14 @@ void read_items(ObjectReader& reader, std::string_view key, std::vector<Item>& t
 
 [[nodiscard]] Layout decode_layout(ObjectReader& reader, float port_tolerance) {
   Layout layout;
-  read_items(reader, "boxes", layout.boxes, decode_fluid_box);
-  if (const auto* size = reader.find("size"); size != nullptr) {
-    const auto size_path = reader.at("size");
-    const auto& values = expect_array(*size, size_path);
-    if (values.size() != 2) {
-      fail(size_path, "expected exactly two values");
-    }
-    layout.size = {expect_float(values[0], size_path[0]), expect_float(values[1], size_path[1])};
+  // A layout has no fluid and no window to default to.
+  layout.boxes = decode_array(reader.require("boxes"), reader.at("boxes"), decode_fluid_box);
+  const auto size_path = reader.at("size");
+  const auto& size = expect_array(reader.require("size"), size_path);
+  if (size.size() != 2) {
+    fail(size_path, "expected exactly two values");
   }
+  layout.size = {expect_float(size[0], size_path[0]), expect_float(size[1], size_path[1])};
   reader.read("inlet", layout.inlet, decode_face);
   read_real(reader, "wallThickness", layout.wall_thickness);
   read_items(reader, "ports", layout.ports, decode_port);

@@ -1,0 +1,18 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": { "name": "defaults-trap-channel" },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "transitions": [{ "target": "cell", "condition": 0 }],
+        "founders": [{ "position": [10, 0, 0.75] }]
+      }
+    ],
+    "environment": {
+      "device": { "type": "TrapChannel" },
+      "media": [{ "signal": "nutrient" }]
+    }
+  }
+}

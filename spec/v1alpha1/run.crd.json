@@ -1,0 +1,1320 @@
+{
+  "apiVersion": "apiextensions.k8s.io/v1",
+  "kind": "CustomResourceDefinition",
+  "metadata": {
+    "name": "runs.microsimulator.org"
+  },
+  "spec": {
+    "group": "microsimulator.org",
+    "scope": "Namespaced",
+    "names": {
+      "kind": "Run",
+      "listKind": "RunList",
+      "plural": "runs",
+      "singular": "run"
+    },
+    "versions": [
+      {
+        "name": "v1alpha1",
+        "served": true,
+        "storage": true,
+        "schema": {
+          "openAPIV3Schema": {
+            "description": "One execution of a model.",
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "metadata": {
+                "type": "object"
+              },
+              "spec": {
+                "type": "object",
+                "properties": {
+                  "modelRef": {
+                    "type": "object",
+                    "description": "The resource name of the model to run.",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 253,
+                        "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  },
+                  "model": {
+                    "type": "object",
+                    "description": "The model to run, held inline. Its name, when absent, is the run's.",
+                    "properties": {
+                      "metadata": {
+                        "description": "Kubernetes object metadata. A reader keeps name, namespace, labels, and annotations, and accepts and drops the members a cluster fills in.",
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 253,
+                            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+                          },
+                          "namespace": {
+                            "type": "string",
+                            "maxLength": 63,
+                            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+                          },
+                          "labels": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string",
+                              "maxLength": 63,
+                              "pattern": "^([A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?)?$"
+                            },
+                            "x-kubernetes-preserve-unknown-fields": true
+                          },
+                          "annotations": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "x-kubernetes-preserve-unknown-fields": true
+                          }
+                        }
+                      },
+                      "spec": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "description": "The model's name for people. Absent, it is the resource name.",
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "units": {
+                            "description": "UCUM codes of the units the model's quantities are in.",
+                            "type": "object",
+                            "properties": {
+                              "length": {
+                                "type": "string",
+                                "enum": [
+                                  "um"
+                                ],
+                                "default": "um"
+                              },
+                              "time": {
+                                "description": "The physical duration of one unit of model time. Absent, model time has no stated physical duration.",
+                                "type": "string",
+                                "enum": [
+                                  "s",
+                                  "min",
+                                  "h"
+                                ]
+                              }
+                            },
+                            "default": {}
+                          },
+                          "about": {
+                            "type": "object",
+                            "description": "Who made the model and under what terms.",
+                            "properties": {
+                              "authors": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "givenName": {
+                                      "type": "string"
+                                    },
+                                    "familyName": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "orcid": {
+                                      "type": "string",
+                                      "pattern": "^https://orcid\\.org/\\d{4}-\\d{4}-\\d{4}-\\d{3}[\\dX]$"
+                                    },
+                                    "affiliation": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "familyName"
+                                  ]
+                                }
+                              },
+                              "license": {
+                                "description": "An SPDX license identifier or expression.",
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9.+() -]*$"
+                              },
+                              "citations": {
+                                "description": "Publications that describe the model.",
+                                "type": "array",
+                                "items": {
+                                  "description": "An absolute URI.",
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$"
+                                }
+                              },
+                              "derivedFrom": {
+                                "description": "Models this one was made from.",
+                                "type": "array",
+                                "items": {
+                                  "description": "An absolute URI.",
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$"
+                                }
+                              },
+                              "created": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "modified": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "generator": {
+                                "description": "The tool that wrote the document.",
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "references": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "description": "A link from the model, or from something it names, to an outside resource.",
+                              "properties": {
+                                "subject": {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "Model",
+                                        "Strain",
+                                        "Signal",
+                                        "Species",
+                                        "Property"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "type"
+                                  ],
+                                  "x-kubernetes-preserve-unknown-fields": true
+                                },
+                                "qualifier": {
+                                  "description": "A BioModels qualifier.",
+                                  "type": "string",
+                                  "enum": [
+                                    "bqbiol:encodes",
+                                    "bqbiol:hasPart",
+                                    "bqbiol:hasProperty",
+                                    "bqbiol:hasTaxon",
+                                    "bqbiol:hasVersion",
+                                    "bqbiol:is",
+                                    "bqbiol:isDescribedBy",
+                                    "bqbiol:isEncodedBy",
+                                    "bqbiol:isHomologTo",
+                                    "bqbiol:isPartOf",
+                                    "bqbiol:isPropertyOf",
+                                    "bqbiol:isVersionOf",
+                                    "bqbiol:occursIn",
+                                    "bqmodel:hasInstance",
+                                    "bqmodel:is",
+                                    "bqmodel:isDerivedFrom",
+                                    "bqmodel:isDescribedBy",
+                                    "bqmodel:isInstanceOf"
+                                  ]
+                                },
+                                "resource": {
+                                  "description": "An absolute URI.",
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$"
+                                }
+                              },
+                              "required": [
+                                "subject",
+                                "qualifier",
+                                "resource"
+                              ]
+                            }
+                          },
+                          "extensions": {
+                            "description": "Extension data, keyed by extension name.",
+                            "type": "object",
+                            "x-kubernetes-preserve-unknown-fields": true
+                          },
+                          "extensionsRequired": {
+                            "description": "Extensions a reader must implement to run the model.",
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "x-kubernetes-list-type": "set"
+                          },
+                          "strains": {
+                            "description": "Strain names are unique, and the order of strains is kept.",
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "description": "A kind of cell and what it does.",
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "radius": {
+                                  "description": "The radius of a founder that states none.",
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 3.4028234663852886e+38,
+                                  "exclusiveMinimum": true,
+                                  "default": 0.5
+                                },
+                                "growth": {
+                                  "x-kubernetes-preserve-unknown-fields": true,
+                                  "description": "The elongation rate of a cell, per unit time, as a fraction of its length."
+                                },
+                                "expression": {
+                                  "description": "The rate of change of each intracellular species. Growth dilutes it besides. Names are unique within the list, and their order is kept.",
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "value": {
+                                        "x-kubernetes-preserve-unknown-fields": true,
+                                        "description": "Arithmetic over signals, species, properties, and what a cell knows about itself. A comparison is 1 where it holds and 0 elsewhere."
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "value"
+                                    ]
+                                  },
+                                  "default": [],
+                                  "x-kubernetes-list-type": "map",
+                                  "x-kubernetes-list-map-keys": [
+                                    "name"
+                                  ]
+                                },
+                                "exchange": {
+                                  "description": "The amount per unit time each cell adds to a signal. Uptake is negative. Names are unique within the list, and their order is kept.",
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "value": {
+                                        "x-kubernetes-preserve-unknown-fields": true,
+                                        "description": "Arithmetic over signals, species, properties, and what a cell knows about itself. A comparison is 1 where it holds and 0 elsewhere."
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "value"
+                                    ]
+                                  },
+                                  "default": [],
+                                  "x-kubernetes-list-type": "map",
+                                  "x-kubernetes-list-map-keys": [
+                                    "name"
+                                  ]
+                                },
+                                "degradation": {
+                                  "description": "The rate, per unit time and per unit of the signal, at which a cell's biomass removes a signal from the medium it sits in. Names are unique within the list, and their order is kept.",
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "value": {
+                                        "x-kubernetes-preserve-unknown-fields": true,
+                                        "description": "Arithmetic over signals, species, properties, and what a cell knows about itself. A comparison is 1 where it holds and 0 elsewhere."
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "value"
+                                    ]
+                                  },
+                                  "default": [],
+                                  "x-kubernetes-list-type": "map",
+                                  "x-kubernetes-list-map-keys": [
+                                    "name"
+                                  ]
+                                },
+                                "assignment": {
+                                  "description": "Species held at a value after every step, in place of a rate. Names are unique within the list, and their order is kept.",
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "value": {
+                                        "x-kubernetes-preserve-unknown-fields": true,
+                                        "description": "Arithmetic over signals, species, properties, and what a cell knows about itself. A comparison is 1 where it holds and 0 elsewhere."
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "value"
+                                    ]
+                                  },
+                                  "default": [],
+                                  "x-kubernetes-list-type": "map",
+                                  "x-kubernetes-list-map-keys": [
+                                    "name"
+                                  ]
+                                },
+                                "divisionLength": {
+                                  "description": "A cell divides on reaching a length drawn afresh for every cell.",
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "Constant",
+                                        "Uniform",
+                                        "Normal"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "type"
+                                  ],
+                                  "x-kubernetes-preserve-unknown-fields": true
+                                },
+                                "addsLength": {
+                                  "description": "The drawn division length is what the cell grows by after its birth.",
+                                  "type": "boolean",
+                                  "default": false
+                                },
+                                "divisionCondition": {
+                                  "x-kubernetes-preserve-unknown-fields": true,
+                                  "description": "A cell divides when this is not zero."
+                                },
+                                "jitter": {
+                                  "description": "The small random turn a daughter's axis takes at division.",
+                                  "type": "string",
+                                  "enum": [
+                                    "None",
+                                    "XY",
+                                    "XYZ"
+                                  ],
+                                  "default": "None"
+                                },
+                                "inheritance": {
+                                  "description": "Each daughter takes the parent's level of a species times a draw. Names are unique within the list, and their order is kept.",
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "value": {
+                                        "description": "A random quantity. A draw outside minimum and maximum takes the bound.",
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "Constant",
+                                              "Uniform",
+                                              "Normal"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type"
+                                        ],
+                                        "x-kubernetes-preserve-unknown-fields": true
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "value"
+                                    ]
+                                  },
+                                  "default": [],
+                                  "x-kubernetes-list-type": "map",
+                                  "x-kubernetes-list-map-keys": [
+                                    "name"
+                                  ]
+                                },
+                                "partitions": {
+                                  "description": "Groups of properties that are whole counts: each is doubled and the copies dealt at random between the daughters.",
+                                  "type": "array",
+                                  "items": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "minItems": 1
+                                  },
+                                  "default": []
+                                },
+                                "anchors": {
+                                  "description": "When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released.",
+                                  "type": "boolean",
+                                  "default": false
+                                },
+                                "death": {
+                                  "x-kubernetes-preserve-unknown-fields": true,
+                                  "description": "A cell leaves the model when this is not zero."
+                                },
+                                "transitions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "description": "What makes a cell of this strain become a cell of another: contact with the listed neighbors, or a condition. Exactly one of the two is stated.",
+                                    "properties": {
+                                      "target": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "The strain the cell becomes."
+                                      },
+                                      "neighbors": {
+                                        "description": "The strains whose touch can change the cell.",
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "default": []
+                                      },
+                                      "probability": {
+                                        "description": "The chance, per step and per touching neighbor, that the cell changes.",
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1,
+                                        "default": 0
+                                      },
+                                      "condition": {
+                                        "x-kubernetes-preserve-unknown-fields": true,
+                                        "description": "The cell changes when this is not zero."
+                                      }
+                                    },
+                                    "required": [
+                                      "target"
+                                    ]
+                                  },
+                                  "default": []
+                                },
+                                "initialSpecies": {
+                                  "description": "The level of a species in a founder that states none. Names are unique within the list, and their order is kept.",
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "value": {
+                                        "description": "A random quantity. A draw outside minimum and maximum takes the bound.",
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "Constant",
+                                              "Uniform",
+                                              "Normal"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type"
+                                        ],
+                                        "x-kubernetes-preserve-unknown-fields": true
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "value"
+                                    ]
+                                  },
+                                  "default": [],
+                                  "x-kubernetes-list-type": "map",
+                                  "x-kubernetes-list-map-keys": [
+                                    "name"
+                                  ]
+                                },
+                                "initialProperties": {
+                                  "description": "The value of a property in a founder that states none. Names are unique within the list, and their order is kept.",
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "value": {
+                                        "description": "A random quantity. A draw outside minimum and maximum takes the bound.",
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "Constant",
+                                              "Uniform",
+                                              "Normal"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type"
+                                        ],
+                                        "x-kubernetes-preserve-unknown-fields": true
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "value"
+                                    ]
+                                  },
+                                  "default": [],
+                                  "x-kubernetes-list-type": "map",
+                                  "x-kubernetes-list-map-keys": [
+                                    "name"
+                                  ]
+                                },
+                                "founders": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "description": "A cell the model starts with.",
+                                    "properties": {
+                                      "position": {
+                                        "description": "The cell's center.",
+                                        "type": "array",
+                                        "items": {
+                                          "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                          "type": "number",
+                                          "minimum": -3.4028234663852886e+38,
+                                          "maximum": 3.4028234663852886e+38
+                                        },
+                                        "minItems": 3,
+                                        "maxItems": 3,
+                                        "default": [
+                                          0,
+                                          0,
+                                          0
+                                        ]
+                                      },
+                                      "direction": {
+                                        "description": "The cell's axis.",
+                                        "type": "array",
+                                        "items": {
+                                          "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                          "type": "number",
+                                          "minimum": -3.4028234663852886e+38,
+                                          "maximum": 3.4028234663852886e+38
+                                        },
+                                        "minItems": 3,
+                                        "maxItems": 3,
+                                        "default": [
+                                          1,
+                                          0,
+                                          0
+                                        ]
+                                      },
+                                      "length": {
+                                        "description": "The length of the cell's cylinder, between its end caps.",
+                                        "type": "number",
+                                        "minimum": -3.4028234663852886e+38,
+                                        "maximum": 3.4028234663852886e+38,
+                                        "default": 3.5
+                                      },
+                                      "radius": {
+                                        "description": "The cell's radius. Absent, the cell takes its strain's.",
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 3.4028234663852886e+38,
+                                        "exclusiveMinimum": true
+                                      },
+                                      "fixed": {
+                                        "description": "A fixed cell grows and exchanges, and mechanics do not move it.",
+                                        "type": "boolean",
+                                        "default": false
+                                      },
+                                      "species": {
+                                        "description": "Levels this founder starts with, in place of its strain's. Names are unique within the list, and their order is kept.",
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "name": {
+                                              "type": "string",
+                                              "minLength": 1
+                                            },
+                                            "value": {
+                                              "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                              "type": "number",
+                                              "minimum": -3.4028234663852886e+38,
+                                              "maximum": 3.4028234663852886e+38
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "value"
+                                          ]
+                                        },
+                                        "default": [],
+                                        "x-kubernetes-list-type": "map",
+                                        "x-kubernetes-list-map-keys": [
+                                          "name"
+                                        ]
+                                      },
+                                      "properties": {
+                                        "description": "Property values this founder starts with. Names are unique within the list, and their order is kept.",
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "name": {
+                                              "type": "string",
+                                              "minLength": 1
+                                            },
+                                            "value": {
+                                              "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                              "type": "number",
+                                              "minimum": -3.4028234663852886e+38,
+                                              "maximum": 3.4028234663852886e+38
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "value"
+                                          ]
+                                        },
+                                        "default": [],
+                                        "x-kubernetes-list-type": "map",
+                                        "x-kubernetes-list-map-keys": [
+                                          "name"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "default": []
+                                }
+                              },
+                              "required": [
+                                "name"
+                              ]
+                            },
+                            "default": [],
+                            "x-kubernetes-list-type": "map",
+                            "x-kubernetes-list-map-keys": [
+                              "name"
+                            ]
+                          },
+                          "environment": {
+                            "type": "object",
+                            "properties": {
+                              "device": {
+                                "description": "Where the cells live.",
+                                "default": {
+                                  "type": "Chamber"
+                                },
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "Chamber",
+                                      "TrapChannel",
+                                      "BiopixelTrap",
+                                      "Layout",
+                                      "Dish"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "type"
+                                ],
+                                "x-kubernetes-preserve-unknown-fields": true
+                              },
+                              "flowSpeed": {
+                                "description": "The mean speed of the media through the device.",
+                                "type": "number",
+                                "minimum": -3.4028234663852886e+38,
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 0
+                              },
+                              "media": {
+                                "description": "The signals the medium carries. Signals are unique within the list, and their order is kept.",
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "description": "How the medium carries one signal.",
+                                  "properties": {
+                                    "signal": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "diffusion": {
+                                      "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 3.4028234663852886e+38,
+                                      "default": 0
+                                    },
+                                    "inlet": {
+                                      "description": "The concentration entering with the media, as a function of model time.",
+                                      "type": "object",
+                                      "properties": {
+                                        "initial": {
+                                          "description": "The concentration until the first listed time.",
+                                          "type": "number",
+                                          "minimum": -3.4028234663852886e+38,
+                                          "maximum": 3.4028234663852886e+38,
+                                          "default": 0
+                                        },
+                                        "times": {
+                                          "description": "Strictly increasing.",
+                                          "type": "array",
+                                          "items": {
+                                            "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                            "type": "number",
+                                            "minimum": -3.4028234663852886e+38,
+                                            "maximum": 3.4028234663852886e+38
+                                          },
+                                          "default": []
+                                        },
+                                        "values": {
+                                          "description": "One concentration per time.",
+                                          "type": "array",
+                                          "items": {
+                                            "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                            "type": "number",
+                                            "minimum": -3.4028234663852886e+38,
+                                            "maximum": 3.4028234663852886e+38
+                                          },
+                                          "default": []
+                                        },
+                                        "ramp": {
+                                          "description": "The concentration varies linearly from each listed value to the next.",
+                                          "type": "boolean",
+                                          "default": false
+                                        }
+                                      },
+                                      "default": {}
+                                    },
+                                    "outlet": {
+                                      "description": "The concentration held just outside the device's outlet.",
+                                      "type": "number",
+                                      "minimum": -3.4028234663852886e+38,
+                                      "maximum": 3.4028234663852886e+38,
+                                      "default": 0
+                                    },
+                                    "initial": {
+                                      "description": "The concentration the fluid starts at.",
+                                      "type": "number",
+                                      "minimum": -3.4028234663852886e+38,
+                                      "maximum": 3.4028234663852886e+38,
+                                      "default": 0
+                                    }
+                                  },
+                                  "required": [
+                                    "signal"
+                                  ]
+                                },
+                                "default": [],
+                                "x-kubernetes-list-type": "map",
+                                "x-kubernetes-list-map-keys": [
+                                  "signal"
+                                ]
+                              },
+                              "removal": {
+                                "x-kubernetes-preserve-unknown-fields": true,
+                                "description": "Cells for which this is not zero leave the model."
+                              }
+                            },
+                            "default": {}
+                          },
+                          "mechanics": {
+                            "type": "object",
+                            "description": "Loads are forces in units of drag times length squared per time.",
+                            "properties": {
+                              "enabled": {
+                                "description": "Whether cells push on each other and on the walls while they grow.",
+                                "type": "boolean",
+                                "default": true
+                              },
+                              "drag": {
+                                "description": "Drag per unit of cell length.",
+                                "type": "number",
+                                "minimum": -3.4028234663852886e+38,
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 1
+                              },
+                              "contactStiffness": {
+                                "description": "Contact force per unit of overlap.",
+                                "type": "number",
+                                "minimum": -3.4028234663852886e+38,
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 10000.0
+                              },
+                              "wallStiffness": {
+                                "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                "type": "number",
+                                "minimum": -3.4028234663852886e+38,
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 1000000.0
+                              },
+                              "flowDrift": {
+                                "description": "Carries the cells with the device's flow.",
+                                "type": "boolean",
+                                "default": false
+                              },
+                              "load": {
+                                "description": "How a cell's elongation responds to the axial load its contacts put on it.",
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "None",
+                                      "Exponential",
+                                      "Linear"
+                                    ],
+                                    "default": "None"
+                                  },
+                                  "sensitivity": {
+                                    "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                    "type": "number",
+                                    "minimum": -3.4028234663852886e+38,
+                                    "maximum": 3.4028234663852886e+38,
+                                    "default": 0
+                                  },
+                                  "freeLoad": {
+                                    "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                    "type": "number",
+                                    "minimum": -3.4028234663852886e+38,
+                                    "maximum": 3.4028234663852886e+38,
+                                    "default": 0
+                                  },
+                                  "stallLoad": {
+                                    "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                    "type": "number",
+                                    "minimum": -3.4028234663852886e+38,
+                                    "maximum": 3.4028234663852886e+38,
+                                    "default": 1
+                                  }
+                                },
+                                "default": {}
+                              }
+                            },
+                            "default": {}
+                          },
+                          "flowFeedback": {
+                            "description": "How the colony feeds back on the device's flow each time it is re-solved.",
+                            "type": "object",
+                            "properties": {
+                              "drag": {
+                                "description": "The empirical drag of packed biomass.",
+                                "type": "number",
+                                "minimum": -3.4028234663852886e+38,
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 100
+                              },
+                              "maxVolumeFraction": {
+                                "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                "type": "number",
+                                "minimum": -3.4028234663852886e+38,
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 0.9
+                              },
+                              "averagingRadius": {
+                                "description": "The radius each cell's biomass is spread over.",
+                                "type": "number",
+                                "minimum": -3.4028234663852886e+38,
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 4
+                              },
+                              "movingBiomass": {
+                                "description": "Biomass drags the fluid toward its own velocity.",
+                                "type": "boolean",
+                                "default": false
+                              },
+                              "fixedCellsOnly": {
+                                "description": "Only fixed cells resist the flow.",
+                                "type": "boolean",
+                                "default": false
+                              }
+                            },
+                            "default": {}
+                          },
+                          "degradation": {
+                            "type": "object",
+                            "properties": {
+                              "averagingRadius": {
+                                "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 3.4028234663852886e+38,
+                                "exclusiveMinimum": true,
+                                "default": 4
+                              }
+                            },
+                            "default": {}
+                          },
+                          "numerics": {
+                            "type": "object",
+                            "description": "The discretization the model is computed with.",
+                            "properties": {
+                              "timeStep": {
+                                "description": "The time step the model is meant to be advanced by.",
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 3.4028234663852886e+38,
+                                "exclusiveMinimum": true
+                              },
+                              "lattice": {
+                                "type": "object",
+                                "properties": {
+                                  "spacing": {
+                                    "description": "The spacing of the signal lattice. Absent, the device sets it.",
+                                    "type": "array",
+                                    "items": {
+                                      "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                      "type": "number",
+                                      "minimum": -3.4028234663852886e+38,
+                                      "maximum": 3.4028234663852886e+38
+                                    },
+                                    "minItems": 3,
+                                    "maxItems": 3
+                                  }
+                                },
+                                "default": {}
+                              },
+                              "signals": {
+                                "type": "object",
+                                "properties": {
+                                  "integration": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ForwardEuler",
+                                      "CrankNicolson",
+                                      "BackwardEuler"
+                                    ],
+                                    "default": "BackwardEuler"
+                                  },
+                                  "advection": {
+                                    "type": "string",
+                                    "enum": [
+                                      "Upwind",
+                                      "VanLeer"
+                                    ],
+                                    "default": "Upwind"
+                                  },
+                                  "solver": {
+                                    "type": "object",
+                                    "properties": {
+                                      "maxIterations": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 4294967295,
+                                        "default": 10000,
+                                        "format": "int64"
+                                      },
+                                      "absoluteTolerance": {
+                                        "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                        "type": "number",
+                                        "minimum": -3.4028234663852886e+38,
+                                        "maximum": 3.4028234663852886e+38,
+                                        "default": 1e-07
+                                      },
+                                      "relativeTolerance": {
+                                        "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                        "type": "number",
+                                        "minimum": -3.4028234663852886e+38,
+                                        "maximum": 3.4028234663852886e+38,
+                                        "default": 1e-05
+                                      }
+                                    },
+                                    "default": {}
+                                  }
+                                },
+                                "default": {}
+                              },
+                              "contact": {
+                                "description": "The contact solve. It has no effect in a model whose mechanics are disabled.",
+                                "type": "object",
+                                "properties": {
+                                  "overlapTolerance": {
+                                    "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                    "type": "number",
+                                    "minimum": -3.4028234663852886e+38,
+                                    "maximum": 3.4028234663852886e+38,
+                                    "default": 0.001
+                                  },
+                                  "candidateMargin": {
+                                    "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                    "type": "number",
+                                    "minimum": -3.4028234663852886e+38,
+                                    "maximum": 3.4028234663852886e+38,
+                                    "default": 0.1
+                                  },
+                                  "maxOverlapRecovery": {
+                                    "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                    "type": "number",
+                                    "minimum": -3.4028234663852886e+38,
+                                    "maximum": 3.4028234663852886e+38,
+                                    "default": 0.05
+                                  },
+                                  "maxGrowthFraction": {
+                                    "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                    "type": "number",
+                                    "minimum": -3.4028234663852886e+38,
+                                    "maximum": 3.4028234663852886e+38,
+                                    "default": 0.25
+                                  },
+                                  "maxIterations": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 4294967295,
+                                    "default": 20000,
+                                    "format": "int64"
+                                  },
+                                  "maxRefinements": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 4294967295,
+                                    "default": 10,
+                                    "format": "int64"
+                                  },
+                                  "maxStepHalvings": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 4294967295,
+                                    "default": 12,
+                                    "format": "int64"
+                                  },
+                                  "parallelSineThreshold": {
+                                    "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                    "type": "number",
+                                    "minimum": -3.4028234663852886e+38,
+                                    "maximum": 3.4028234663852886e+38,
+                                    "default": 0.1
+                                  },
+                                  "contactDegeneracyEpsilon": {
+                                    "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                    "type": "number",
+                                    "minimum": -3.4028234663852886e+38,
+                                    "maximum": 3.4028234663852886e+38,
+                                    "default": 1e-06
+                                  },
+                                  "constraintDegeneracyEpsilon": {
+                                    "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                    "type": "number",
+                                    "minimum": -3.4028234663852886e+38,
+                                    "maximum": 3.4028234663852886e+38,
+                                    "default": 1e-06
+                                  }
+                                },
+                                "default": {}
+                              },
+                              "flow": {
+                                "type": "object",
+                                "properties": {
+                                  "resolveInterval": {
+                                    "description": "Re-solves the flow around the colony every this many steps. Zero leaves the flow as it was first solved.",
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "default": 0,
+                                    "format": "int64"
+                                  },
+                                  "tolerance": {
+                                    "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                    "type": "number",
+                                    "minimum": -3.4028234663852886e+38,
+                                    "maximum": 3.4028234663852886e+38,
+                                    "default": 1e-06
+                                  },
+                                  "maxIterations": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 4294967295,
+                                    "default": 50000,
+                                    "format": "int64"
+                                  },
+                                  "portTolerance": {
+                                    "description": "The tolerance of the flow through a layout's ports.",
+                                    "type": "number",
+                                    "minimum": -3.4028234663852886e+38,
+                                    "maximum": 3.4028234663852886e+38,
+                                    "default": 1e-06
+                                  }
+                                },
+                                "default": {}
+                              },
+                              "degradation": {
+                                "type": "object",
+                                "properties": {
+                                  "interval": {
+                                    "description": "Refreshes what the cells degrade every this many steps.",
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991,
+                                    "default": 1,
+                                    "format": "int64"
+                                  }
+                                },
+                                "default": {}
+                              }
+                            },
+                            "default": {}
+                          }
+                        },
+                        "default": {}
+                      }
+                    }
+                  },
+                  "seed": {
+                    "description": "The seed of every random draw, an unsigned 64-bit integer in decimal.",
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,19})$",
+                    "default": "0"
+                  },
+                  "timeStep": {
+                    "description": "Overrides the model's time step.",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 3.4028234663852886e+38,
+                    "exclusiveMinimum": true
+                  },
+                  "stop": {
+                    "type": "object",
+                    "description": "The run ends at the first of these it reaches.",
+                    "properties": {
+                      "steps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991,
+                        "format": "int64"
+                      },
+                      "cellCount": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991,
+                        "format": "int64"
+                      }
+                    }
+                  },
+                  "backend": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "CPU",
+                          "Metal",
+                          "CUDA"
+                        ],
+                        "default": "CPU"
+                      },
+                      "deviceIndex": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 4294967295,
+                        "default": 0,
+                        "format": "int64"
+                      }
+                    },
+                    "default": {}
+                  },
+                  "checkpoint": {
+                    "type": "object",
+                    "properties": {
+                      "every": {
+                        "description": "Writes a checkpoint every this many steps. Zero writes only the last.",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991,
+                        "default": 0,
+                        "format": "int64"
+                      }
+                    },
+                    "default": {}
+                  },
+                  "output": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "description": "Where checkpoints go. A relative path is relative to the document.",
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ]
+                  },
+                  "reservedCapacity": {
+                    "description": "Cells the model holds before its storage grows.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "default": 0,
+                    "format": "int64"
+                  }
+                },
+                "oneOf": [
+                  {
+                    "required": [
+                      "modelRef"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "model"
+                    ]
+                  }
+                ]
+              },
+              "status": {
+                "type": "object",
+                "x-kubernetes-preserve-unknown-fields": true
+              }
+            },
+            "required": [
+              "spec"
+            ]
+          }
+        },
+        "subresources": {
+          "status": {}
+        }
+      }
+    ]
+  }
+}

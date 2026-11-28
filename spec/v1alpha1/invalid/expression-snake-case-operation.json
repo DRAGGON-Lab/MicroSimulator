@@ -1,0 +1,21 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "growth": {
+          "op": "less_equal",
+          "args": [
+            1,
+            2
+          ]
+        }
+      }
+    ]
+  }
+}

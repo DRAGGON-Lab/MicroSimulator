@@ -1,0 +1,128 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "nutrient-trap",
+    "namespace": "tutorials",
+    "annotations": {
+      "example.org/reviewed-by": "the tutorial authors"
+    }
+  },
+  "spec": {
+    "title": "Nutrient-limited growth in a trap",
+    "description": "One strain grows on a nutrient that the channel supplies and that the colony depletes.",
+    "units": {
+      "length": "um",
+      "time": "min"
+    },
+    "about": {
+      "authors": [
+        {
+          "givenName": "Ada",
+          "familyName": "Example",
+          "orcid": "https://orcid.org/0000-0002-1825-0097",
+          "affiliation": "An Example Laboratory"
+        }
+      ],
+      "license": "CC-BY-4.0",
+      "citations": ["https://doi.org/10.1038/nature10722"],
+      "derivedFrom": ["https://example.org/models/trap/1"],
+      "created": "2026-11-28T09:30:00Z",
+      "modified": "2026-11-28T10:15:30.5+01:00",
+      "generator": "written by hand"
+    },
+    "references": [
+      {
+        "subject": { "type": "Model" },
+        "qualifier": "bqmodel:isDescribedBy",
+        "resource": "https://doi.org/10.1038/nature10722"
+      },
+      {
+        "subject": { "type": "Strain", "name": "E. coli" },
+        "qualifier": "bqbiol:hasTaxon",
+        "resource": "https://identifiers.org/taxonomy:562"
+      },
+      {
+        "subject": { "type": "Signal", "name": "nutrient" },
+        "qualifier": "bqbiol:isVersionOf",
+        "resource": "https://identifiers.org/CHEBI:17234"
+      },
+      {
+        "subject": { "type": "Species", "name": "reporter" },
+        "qualifier": "bqbiol:isVersionOf",
+        "resource": "https://identifiers.org/uniprot/P42212"
+      }
+    ],
+    "extensions": {
+      "EXAMPLE_display": {
+        "color": "#22aa66"
+      }
+    },
+    "strains": [
+      {
+        "name": "E. coli",
+        "growth": {
+          "op": "Divide",
+          "args": [
+            { "op": "Maximum", "args": [{ "signal": "nutrient" }, 0] },
+            { "op": "Add", "args": [5, { "op": "Maximum", "args": [{ "signal": "nutrient" }, 0] }] }
+          ]
+        },
+        "expression": [
+          {
+            "name": "reporter",
+            "value": { "op": "Subtract", "args": [1, { "species": "reporter" }] }
+          }
+        ],
+        "exchange": [
+          {
+            "name": "nutrient",
+            "value": {
+              "op": "Negate",
+              "args": [{ "op": "Divide", "args": [{ "cell": "VolumeChangeRate" }, 0.5] }]
+            }
+          }
+        ],
+        "divisionLength": { "type": "Normal", "mean": 3.5, "deviation": 0.2, "minimum": 3, "maximum": 4 },
+        "jitter": "XY",
+        "initialSpecies": [{ "name": "reporter", "value": { "type": "Constant", "value": 0.25 } }],
+        "founders": [
+          { "position": [10, 0, 0.75] },
+          { "position": [20, 3, 0.75], "species": [{ "name": "reporter", "value": 1 }] }
+        ]
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "TrapChannel",
+        "trap": [40, 20, 1.5],
+        "channelWidth": 20,
+        "channelLength": 120
+      },
+      "flowSpeed": 20,
+      "media": [
+        {
+          "signal": "nutrient",
+          "diffusion": 40,
+          "inlet": { "initial": 10, "times": [30, 60], "values": [2, 10], "ramp": true },
+          "initial": 10
+        }
+      ],
+      "removal": {
+        "op": "Greater",
+        "args": [{ "cell": "Y" }, 50]
+      }
+    },
+    "flowFeedback": { "drag": 250, "maxVolumeFraction": 0.8, "averagingRadius": 3, "fixedCellsOnly": true },
+    "numerics": {
+      "timeStep": 0.02,
+      "flow": { "resolveInterval": 20, "tolerance": 1e-5, "maxIterations": 20000 },
+      "lattice": { "spacing": [2, 2, 0.75] },
+      "signals": {
+        "integration": "CrankNicolson",
+        "advection": "VanLeer",
+        "solver": { "maxIterations": 20000, "relativeTolerance": 1e-6 }
+      }
+    }
+  }
+}

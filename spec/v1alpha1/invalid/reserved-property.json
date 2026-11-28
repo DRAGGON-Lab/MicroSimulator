@@ -1,0 +1,23 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "initialProperties": [
+          {
+            "name": "division length",
+            "value": {
+              "type": "Constant",
+              "value": 3
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

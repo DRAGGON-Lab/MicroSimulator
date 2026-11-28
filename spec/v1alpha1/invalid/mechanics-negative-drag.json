@@ -1,0 +1,12 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "mechanics": {
+      "drag": -1
+    }
+  }
+}
