@@ -14,21 +14,29 @@ import argparse
 import json
 import math
 import subprocess
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import numpy as np
 from microsimulator import (
     BackendKind,
+    BiomassDeposit,
+    BiomassDepositParameters,
+    BiomassDragParameters,
     CellInit,
+    CellSnapshot,
+    DepositCells,
+    DepthAveragedFlowParameters,
+    GridBoundaryKind,
+    GridShape,
     SignalGridAffineReaction,
+    SignalGridSpec,
+    SignalGridVelocityField,
     SignalIntegrationKind,
     Simulation,
     Vec3,
 )
-from microsimulator.biomass import biomass_volume
-from microsimulator.flow import colony_mobility, colony_volume_fraction, solve_flow_field
-from microsimulator.flow_reference import duct_grid
 
 WIDTH, LENGTH, HEIGHT = 20.0, 40.0, 4.0
 DIFFUSION, SPEED = 4.0, 0.3
@@ -55,16 +63,64 @@ class Result:
     growth_rate: list[float]
 
 
-def run(h: float, dt: float, refresh: float, duration: float, backend: BackendKind) -> Result:
-    nx, ny = round(WIDTH / h), round(LENGTH / h)
-    spec = duct_grid(nx, ny, 1, (h, h, HEIGHT))
+def channel_grid(nx: int, ny: int, h: float) -> SignalGridSpec:
+    """One layer of sites over the channel, fed at unit nutrient through its lower y face."""
+
+    shape = GridShape()
+    shape.x, shape.y, shape.z = nx, ny, 1
+    spec = SignalGridSpec()
+    spec.signal_count = 1
+    spec.shape = shape
+    spec.spacing = Vec3(h, h, HEIGHT)
     spec.origin = Vec3(h / 2, h / 2, HEIGHT / 2)
-    spec.diffusion, spec.integration = [DIFFUSION], SignalIntegrationKind.BACKWARD_EULER
-    spec.y_lower.values, spec.y_upper.values = [1], [0]
+    spec.diffusion = [DIFFUSION]
+    spec.advection = [Vec3()]
+    spec.integration = SignalIntegrationKind.BACKWARD_EULER
+    for name, level in (("y_lower", 1.0), ("y_upper", 0.0)):
+        boundary = getattr(spec, name)
+        boundary.kind = GridBoundaryKind.FIXED
+        boundary.values = [level]
+        setattr(spec, name, boundary)
     spec.solver.absolute_tolerance = 1e-7
     spec.solver.relative_tolerance = 1e-6
+    return spec
+
+
+def biomass_volume(length: float, radius: float) -> float:
+    """The effective biochemical volume of a rod: its cylinder lengthened by two radii."""
+
+    return math.pi * radius**2 * (length + 2 * radius)
+
+
+def deposit_biomass(
+    sim: Simulation, spec: SignalGridSpec, cells: Sequence[CellSnapshot]
+) -> BiomassDeposit:
+    """The cells' biomass spread over the grid with the physical averaging kernel."""
+
+    rods = DepositCells()
+    rods.positions = [c.position for c in cells]
+    rods.lengths = [c.length for c in cells]
+    rods.radii = [c.radius for c in cells]
+    parameters = BiomassDepositParameters()
+    parameters.averaging_radius = AVERAGING_RADIUS
+    return sim.deposit_biomass(spec, rods, parameters)
+
+
+def solve_flow(
+    sim: Simulation, spec: SignalGridSpec, mobility: Sequence[float] = ()
+) -> SignalGridVelocityField:
+    """The depth-averaged channel flow at the mean inlet speed."""
+
+    parameters = DepthAveragedFlowParameters()
+    parameters.mean_inlet_speed = SPEED
+    return sim.solve_depth_averaged_flow(spec, list(mobility), parameters).field
+
+
+def run(h: float, dt: float, refresh: float, duration: float, backend: BackendKind) -> Result:
+    nx, ny = round(WIDTH / h), round(LENGTH / h)
+    spec = channel_grid(nx, ny, h)
     sim = Simulation(backend)
-    field, _ = solve_flow_field(spec, mean_inlet_speed=SPEED, simulation=sim)
+    field = solve_flow(sim, spec)
     spec.velocity_field = field
     sim.configure_signal_grid(spec, [0] * spec.site_count)
     ids: list[int] = []
@@ -80,7 +136,7 @@ def run(h: float, dt: float, refresh: float, duration: float, backend: BackendKi
     # independent of rod growth and spacing; only its attached amount changes.
     kernels = np.stack(
         [
-            colony_volume_fraction(spec, [c], averaging_radius=AVERAGING_RADIUS).ravel() / amount
+            np.asarray(deposit_biomass(sim, spec, [c]).density, dtype=np.float64).ravel() / amount
             for c, amount in zip(cells, initial, strict=True)
         ]
     )
@@ -90,6 +146,8 @@ def run(h: float, dt: float, refresh: float, duration: float, backend: BackendKi
     initial_y = [float(c.position.y) for c in cells]
     boundary_supply = 0.0
     next_refresh = 0.0
+    drag = BiomassDragParameters()
+    drag.drag_coefficient = DRAG
     steps = round(duration / dt)
     if not math.isclose(steps * dt, duration, abs_tol=1e-7):
         raise ValueError("duration must be an integer number of steps")
@@ -97,12 +155,10 @@ def run(h: float, dt: float, refresh: float, duration: float, backend: BackendKi
         time = step * dt
         cells = sim.cells()
         if time + 1e-9 >= next_refresh:
-            mobility = colony_mobility(
-                spec, cells, drag_coefficient=DRAG, averaging_radius=AVERAGING_RADIUS
+            coupling = sim.shallow_flow_coupling(
+                spec, [1.0], deposit_biomass(sim, spec, cells), drag
             )
-            field, _ = solve_flow_field(
-                spec, mean_inlet_speed=SPEED, mobility=mobility, simulation=sim
-            )
+            field = solve_flow(sim, spec, coupling.mobility.tolist())
             sim.set_velocity_field(field)
             next_refresh += refresh
         old = np.asarray(sim.signal_levels, dtype=np.float64)

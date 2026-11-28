@@ -14,29 +14,9 @@ condition; it does not model hydraulic variation or coupling across the array.
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 
-from microsimulator import (
-    CellInit,
-    CellUpdate,
-    ControllerStep,
-    CoupledRatePlan,
-    DivisionEvent,
-    GridShape,
-    MechanicsConfig,
-    ModelContext,
-    NativeController,
-    RatePlanBuilder,
-    SignalGridSpec,
-    SignalIntegrationKind,
-    Simulation,
-    StepPlan,
-    UniformLengthDivision,
-    Vec3,
-)
-from microsimulator.checkpoint import CheckpointBundle, JSONValue
-from microsimulator.flow import colony_mobility, gap_mobility, solve_flow_field
+import microsimulator as ms
 from microsimulator.masks import (
     MaskError,
     MaskRectangle,
@@ -44,11 +24,6 @@ from microsimulator.masks import (
     load_mask_polylines,
     match_rectangles,
 )
-from microsimulator.microfluidics import BiopixelTrapDevice
-
-MODEL_ID = "tutorials.biopixel-trap"
-MODEL_VERSION = 7
-DIVISION = UniformLengthDivision(3.2, 3.8, jitter_z=False)
 
 _MASK = Path(__file__).resolve().parents[2] / "docs" / "tutorials" / "devices" / "prindle.dxf"
 _MASK_UNIT_SCALE = 1000.0
@@ -70,137 +45,82 @@ def _load_prindle_layout() -> tuple[MaskRectangle, ...]:
 
 
 TRAP_OUTLINES = _load_prindle_layout()
-DEVICE = BiopixelTrapDevice(mean_flow_speed=FLOW_SPEED)
+TRAP_DEPTH = 85.0
+TRAP_WIDTH = 100.0
+TRAP_HEIGHT = 1.65
+CHANNEL_WIDTH = 100.0
+CHANNEL_HEIGHT = 10.0
+CHANNEL_LENGTH = 300.0
+WALL_THICKNESS = 10.0
+# Two lattice layers span the cavity's height exactly; the resulting
+# gap-height mobility ratio belongs to this model geometry.
+SPACING = (5.0, 5.0, 0.825)
 CELL_RADIUS = 0.5
-WASHOUT_Y = DEVICE.channel_half_length - 10.0
+# Cells carried this far along the channel from the trap leave the model, ten
+# micrometers short of the channel's ends.
+WASHOUT_Y = CHANNEL_LENGTH * 0.5 - 10.0
 
+NUTRIENT_DIFFUSION = 40.0
 NUTRIENT_INLET = 10.0
 BASE_GROWTH_RATE = 1.0
 NUTRIENT_K = 5.0
-# Nutrient uses arbitrary concentration units. Each accepted step consumes
-# the actual increase of B = pi*r^2*(length + 2*r), divided by this yield.
+# Nutrient uses arbitrary concentration units. Each step consumes the actual
+# increase of B = pi*r^2*(length + 2*r), divided by this yield.
 # The value is illustrative; penetration and growth require refinement checks.
 NUTRIENT_YIELD = 0.5
 
 # Resistance feedback uses only fixed (attached) cells, with a physical
-# smoothing radius independent of the grid. Free cells do not form a matrix.
+# smoothing radius independent of the lattice. Free cells do not form a matrix.
 RESOLVE_INTERVAL = 100
 DRAG_COEFFICIENT = 100.0
 
 
-def _grid(simulation: Simulation | None = None) -> SignalGridSpec:
-    shape = GridShape()
-    shape.x, shape.y, shape.z = 42, 60, 14
-    grid = SignalGridSpec()
-    grid.signal_count = 1
-    grid.shape = shape
-    # The lattice of site centers covers every position a cell can reach, with
-    # a margin of one voxel past the floor and the far channel wall, because
-    # sampling outside the lattice is an error. Two z layers span the cavity exactly;
-    # the resulting gap-height mobility ratio belongs to this model geometry.
-    grid.origin = Vec3(-100.0, -147.5, -0.4125)
-    grid.spacing = Vec3(5.0, 5.0, 0.825)
-    grid.diffusion = [40.0]
-    grid.advection = [Vec3()]
-    grid.integration = SignalIntegrationKind.BACKWARD_EULER
-    # Fine depth spacing at concentration 10 gives binary32 residual noise
-    # above 1e-6. State the absolute tolerance explicitly for this model scale.
-    grid.solver.absolute_tolerance = 1.0e-5
-    device = DEVICE if simulation is not None else replace(DEVICE, mean_flow_speed=0.0)
-    device.apply_to_grid(
-        grid,
-        inlet_values=[NUTRIENT_INLET],
-        outlet_values=[0.0],
-        simulation=simulation,
+def build(context: ms.ModelContext) -> ms.Model:
+    nutrient = ms.Signal("nutrient")
+    ecoli = (
+        ms.Strain("E. coli")
+        .with_radius(CELL_RADIUS)
+        .grows(ms.monod(nutrient, rate=BASE_GROWTH_RATE, half=NUTRIENT_K))
+        .consumes(nutrient, ms.growth_yield(NUTRIENT_YIELD))
+        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
     )
-    return grid
 
-
-GRID = _grid()
-GAP_MOBILITY = gap_mobility(GRID)
-
-
-def _rate_plan() -> CoupledRatePlan:
-    rates = RatePlanBuilder()
-    uptake = -rates.cell_volume_change_rate() / NUTRIENT_YIELD
-    return rates.coupled_plan(0, 1, (), (uptake,))
-
-
-def _primed_levels(grid: SignalGridSpec) -> list[float]:
+    # Fine depth spacing at concentration 10 gives single-precision residual
+    # noise above 1e-6, so the absolute tolerance is stated for this scale.
+    solver = ms.SignalSolveParameters()
+    solver.absolute_tolerance = 1.0e-5
     # The device is loaded flooded with fresh media before flow starts.
-    return [NUTRIENT_INLET if solid == 0 else 0.0 for solid in grid.obstacles]
-
-
-def _nutrient_growth(simulation: Simulation, position: Vec3) -> float:
-    nutrient = max(0.0, simulation.sample_signals(position)[0])
-    return BASE_GROWTH_RATE * nutrient / (NUTRIENT_K + nutrient)
-
-
-def _regulate(step: ControllerStep) -> StepPlan:
-    if step.completed_steps and step.completed_steps % RESOLVE_INTERVAL == 0:
-        mobility = colony_mobility(
-            GRID, (cell for cell in step.cells if cell.fixed),
-            base=GAP_MOBILITY, drag_coefficient=DRAG_COEFFICIENT
+    chip = (
+        ms.BiopixelTrap(
+            trap_depth=TRAP_DEPTH,
+            trap_width=TRAP_WIDTH,
+            trap_height=TRAP_HEIGHT,
+            channel_width=CHANNEL_WIDTH,
+            channel_height=CHANNEL_HEIGHT,
+            channel_length=CHANNEL_LENGTH,
+            wall_thickness=WALL_THICKNESS,
         )
-        field, _ = solve_flow_field(
-            GRID,
-            mean_inlet_speed=FLOW_SPEED,
-            mobility=mobility,
-            simulation=step.simulation,
+        .flowing(FLOW_SPEED)
+        .carrying(
+            nutrient,
+            ms.Medium(diffusion=NUTRIENT_DIFFUSION, inlet=NUTRIENT_INLET, initial=NUTRIENT_INLET),
         )
-        step.simulation.set_velocity_field(field)
-    divisions = DIVISION.requests(step)
-    washed = tuple(cell.id for cell in step.cells if abs(cell.position.y) > WASHOUT_Y)
-    if washed:
-        DIVISION.forget(step, washed)
-        divisions = tuple(request for request in divisions if request.parent_id not in washed)
-    return StepPlan(
-        updates=tuple(
-            CellUpdate(cell.id, growth_rate=_nutrient_growth(step.simulation, cell.position))
-            for cell in step.cells
-            if cell.id not in washed
-        ),
-        divisions=divisions,
-        removals=washed,
+        .washing_out_beyond(WASHOUT_Y)
+        .resolved_at(SPACING)
+        .solving(solver)
     )
-
-
-def _divided(step: ControllerStep, event: DivisionEvent) -> None:
-    DIVISION.on_division(step, event)
-
-
-def build(context: ModelContext) -> NativeController:
-    simulation = context.simulation(reserved_capacity=20_000)
-    grid = _grid(simulation)
-    simulation.configure_signal_grid(grid, _primed_levels(grid))
-    simulation.set_coupled_rate_plan(_rate_plan())
-    DEVICE.add_constraints(simulation)
-
-    founder = CellInit()
-    founder.position = Vec3(DEVICE.trap_depth * 0.5, 0.0, DEVICE.trap_height * 0.5)
-    founder.length = 3.5
-    founder.radius = CELL_RADIUS
-    founder.growth_rate = 1.0
-    state: dict[str, JSONValue] = {"scope": "biopixel-trap"}
-    DIVISION.initialize_founders(simulation, state, context.rng, (founder,))
-    return NativeController(
-        simulation,
-        model_id=MODEL_ID,
-        model_version=MODEL_VERSION,
-        rng=context.rng,
-        regulate=_regulate,
-        on_division=_divided,
-        mechanics=MechanicsConfig(flow_drift=True),
-        state=state,
-    )
-
-
-def resume(context: ModelContext, checkpoint: CheckpointBundle) -> NativeController:
-    del context
-    return NativeController.from_checkpoint(
-        checkpoint,
-        model_id=MODEL_ID,
-        model_version=MODEL_VERSION,
-        regulate=_regulate,
-        on_division=_divided,
+    # The founder sits at the middle of the cavity, halfway up it.
+    founder = ms.Founder(position=(TRAP_DEPTH * 0.5, 0.0, TRAP_HEIGHT * 0.5), length=3.5)
+    return (
+        ms.Model.builder("biopixel trap")
+        .on(context.on)
+        .seed(context.seed)
+        .inside(chip)
+        .inoculate(ecoli, [founder])
+        .mechanics(ms.Mechanics(flow_drift=True))
+        .resolving_flow_every(
+            RESOLVE_INTERVAL, ms.FlowFeedback(drag=DRAG_COEFFICIENT, fixed_cells_only=True)
+        )
+        .reserving(20_000)
+        .build()
     )

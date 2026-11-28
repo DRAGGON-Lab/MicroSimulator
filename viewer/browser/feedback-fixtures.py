@@ -17,7 +17,6 @@ from microsimulator import (
     Simulation,
     Vec3,
     build_model,
-    run_simulation,
     save_checkpoint,
 )
 from microsimulator.replay import export_replay
@@ -27,15 +26,14 @@ parser.add_argument("output", type=Path)
 root = parser.parse_args().output
 root.mkdir(parents=True, exist_ok=True)
 model, provenance = build_model("examples/replay_demo.py", ModelContext(BackendKind.CPU, 0, 17))
-summary = run_simulation(
-    model,
+report = model.run(
     steps=5,
     dt=0.2,
     output=root / "lifecycle.json",
     checkpoint_every=1,
     provenance=provenance,
 )
-export_replay(summary.periodic_checkpoints, root / "lifecycle")
+export_replay(report.periodic_checkpoints, root / "lifecycle")
 paths = []
 # Data-only compatible scene states exercise unavailable grids and clamping.
 # Distinct CPU simulations produce these grid fixtures; no biology claim is made.

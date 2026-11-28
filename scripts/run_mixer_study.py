@@ -2,8 +2,9 @@
 """Measure how far the liquids of a mixer chip have mixed, by scheme and by grid.
 
 The chip is the design tool's example mixer as `examples/mixer_device.py` builds
-it from a design scene. The study carries one liquid, the one the design meters
-to half of the joined stream, to a steady state, and reports how unmixed it is
+it from a design scene. The study builds that model at each spacing under each
+advection scheme, carries its liquids to a steady state, and reports how
+unmixed one of them is, the one the design meters to half of the joined stream,
 at three sections along the mixing channel: where it has just joined, after the
 serpentine's first bend, and at the serpentine's end.
 
@@ -33,17 +34,13 @@ import math
 import runpy
 import sys
 import time
-from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 from microsimulator import (
     BackendKind,
+    ModelContext,
     SignalAdvectionKind,
-    SignalGridSpec,
-    SignalIntegrationKind,
-    Simulation,
-    Vec3,
     backend_available,
 )
 from microsimulator.design import load_design_scene
@@ -86,59 +83,45 @@ def main() -> int:
     example = runpy.run_path(str(_EXAMPLE))
     scene = load_design_scene(arguments.scene)
     window = example["window_of"](scene)
-    chip = example["device"](scene)
     diffusivity = float(example["DIFFUSIVITY"])
-    # One signal: the liquid entering the inlet nearest the collector's outlet.
-    liquid = len(chip.ports) - 2
-    chip = replace(
-        chip,
-        ports=tuple(
-            port
-            if port.values is None
-            else replace(port, values=(1.0 if index == liquid else 0.0,))
-            for index, port in enumerate(chip.ports)
-        ),
-    )
+    # The liquid the design meters to half of the joined stream.
+    liquid = example["LIQUIDS"][-1]
 
     print("spacing  scheme    section          voxels  share   segregation  expected")
     for spacing in arguments.spacing:
         for scheme in (SignalAdvectionKind.UPWIND, SignalAdvectionKind.VAN_LEER):
-            steps = (spacing, spacing, float(example["DEPTH_SPACING"]))
-            origin, shape = chip.lattice(steps)
-            grid = SignalGridSpec()
-            grid.signal_count = 1
-            grid.shape, grid.origin, grid.spacing = shape, origin, Vec3(*steps)
-            grid.diffusion = [diffusivity]
-            grid.integration = SignalIntegrationKind.BACKWARD_EULER
-            grid.advection_scheme = scheme
-            grid.solver.absolute_tolerance = 1.0e-5
-            simulation = Simulation(backend)
             started = time.perf_counter()
-            chip.apply_to_grid(
-                grid,
-                [0.0],
-                [0.0],
-                simulation=simulation,
-                tolerance=float(example["FLOW_TOLERANCE"]),
+            model = example["build"](
+                ModelContext(
+                    backend,
+                    0,
+                    seed=0,
+                    parameters={
+                        "scene": str(arguments.scene),
+                        "spacing": spacing,
+                        "scheme": scheme.name.lower(),
+                    },
+                )
             )
-            assert grid.velocity_field is not None
+            grid = model.simulation._checkpoint().signal_grid.spec
+            if grid.velocity_field is None:
+                raise ValueError("the mixer model solved no flow")
+            origin, shape = grid.origin, grid.shape
             fastest = max(
                 float(np.abs(np.asarray(grid.velocity_field.x_faces)).max()),
                 float(np.abs(np.asarray(grid.velocity_field.y_faces)).max()),
             )
-            simulation.configure_signal_grid(grid, [0.0] * (shape.x * shape.y * shape.z))
             dt = COURANT * spacing / fastest
-            for _ in range(math.ceil(arguments.seconds / dt)):
-                simulation.step(dt)
+            model.run(steps=math.ceil(arguments.seconds / dt), dt=dt)
             elapsed = time.perf_counter() - started
 
             layer = shape.z // 2
             dimensions = (shape.x, shape.y, shape.z)
-            levels = np.asarray(simulation.signal_levels, dtype=np.float64).reshape(dimensions)
+            levels = np.asarray(model.field(liquid), dtype=np.float64)
             solid = np.asarray(grid.obstacles).reshape(dimensions)[:, :, layer] != 0
-            faces = np.asarray(grid.velocity_field.x_faces).reshape(
-                shape.x + 1, shape.y, shape.z
-            )[:, :, layer]
+            faces = np.asarray(grid.velocity_field.x_faces).reshape(shape.x + 1, shape.y, shape.z)[
+                :, :, layer
+            ]
             for name, (point, length) in SECTIONS.items():
                 local = window.local(*point)
                 column = round((local[0] - origin.x) / spacing)

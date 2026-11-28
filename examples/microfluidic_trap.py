@@ -20,34 +20,7 @@ settles at a steady turnover.
 
 from __future__ import annotations
 
-from dataclasses import replace
-
-from microsimulator import (
-    CellInit,
-    CellSnapshot,
-    CellUpdate,
-    ControllerStep,
-    CoupledRatePlan,
-    DivisionEvent,
-    GridShape,
-    MechanicsConfig,
-    ModelContext,
-    NativeController,
-    RatePlanBuilder,
-    SignalGridSpec,
-    SignalIntegrationKind,
-    Simulation,
-    StepPlan,
-    UniformLengthDivision,
-    Vec3,
-)
-from microsimulator.checkpoint import CheckpointBundle, JSONValue
-from microsimulator.flow import colony_flow_coupling, gap_mobility, solve_flow_field
-from microsimulator.microfluidics import TrapChannelDevice
-
-MODEL_ID = "examples.microfluidic-trap"
-MODEL_VERSION = 8
-DIVISION = UniformLengthDivision(3.2, 3.8, jitter_z=False)
+import microsimulator as ms
 
 FLOW_SPEED = 20.0
 CELL_RADIUS = 0.5
@@ -55,20 +28,19 @@ CELL_RADIUS = 0.5
 # diameter, so the colony is a monolayer, and the trap is 40 long by 20 wide,
 # which a few hundred cells fill. From then on growth pushes cells out of the
 # trap mouth into the 20-wide channel, where the flow carries them away.
-DEVICE = TrapChannelDevice(
-    trap_open_x=-20.0,
-    trap_back_x=20.0,
-    trap_half_y=10.0,
-    trap_half_z=0.75,
-    channel_far_x=-40.0,
-    channel_half_length=60.0,
-    mean_flow_speed=FLOW_SPEED,
-)
+TRAP = (40.0, 20.0, 1.5)
+CHANNEL_WIDTH = 20.0
+CHANNEL_LENGTH = 120.0
+# Every wall lies midway between two planes of lattice sites, so the fluid
+# sites span exactly the device: ten across the channel, twenty along the
+# trap, and two through the depth.
+SPACING = (2.0, 2.0, 0.75)
+NUTRIENT_DIFFUSION = 40.0
 NUTRIENT_INLET = 10.0
 BASE_GROWTH_RATE = 1.0
 NUTRIENT_K = 5.0
-# Nutrient uses arbitrary concentration units. Each accepted step consumes
-# the actual increase of B = pi*r^2*(length + 2*r), divided by this yield.
+# Nutrient uses arbitrary concentration units. Each step consumes the actual
+# increase of B = pi*r^2*(length + 2*r), divided by this yield.
 # The value is illustrative; penetration and growth require refinement checks.
 NUTRIENT_YIELD = 0.5
 # Growth slows under load: elongation falls linearly with the axial load on a
@@ -76,157 +48,55 @@ NUTRIENT_YIELD = 0.5
 # squared per time, and the load on a cell at the back of the full trap is a
 # few hundred. The value is a model choice, not a measured mechanical response.
 GROWTH_STALL_LOAD = 200.0
-WASHOUT_Y = DEVICE.channel_half_length - 10.0
+# Cells carried this far along the channel from the trap leave the model, ten
+# micrometers short of the channel's ends.
+WASHOUT_Y = CHANNEL_LENGTH * 0.5 - 10.0
 
-# At the default dt, medium at the mean channel speed travels one grid spacing
-# between solves. The empirical drag and density cap set the strength of coupling.
+# At a time step of 0.02, medium at the mean channel speed travels one lattice
+# spacing between solves. The empirical drag and density cap set the strength
+# of the coupling, and the biomass drags the fluid toward its own velocity.
 RESOLVE_INTERVAL = 5
 DRAG_COEFFICIENT = 2.0
 MAX_VOLUME_FRACTION = 0.5
 
 
-def _grid(simulation: Simulation | None = None) -> SignalGridSpec:
-    shape = GridShape()
-    shape.x, shape.y, shape.z = 39, 66, 6
-    grid = SignalGridSpec()
-    grid.signal_count = 1
-    grid.shape = shape
-    # Every wall lies midway between two planes of site centers, so the fluid
-    # sites span exactly the device: ten across the channel, twenty along the
-    # trap, and two through the depth. The lattice still reaches past the
-    # walls, because sampling outside the lattice is an error.
-    grid.origin = Vec3(-47.0, -65.0, -1.875)
-    grid.spacing = Vec3(2.0, 2.0, 0.75)
-    grid.diffusion = [40.0]
-    grid.advection = [Vec3()]
-    grid.integration = SignalIntegrationKind.BACKWARD_EULER
-    device = DEVICE if simulation is not None else replace(DEVICE, mean_flow_speed=0.0)
-    device.apply_to_grid(
-        grid,
-        inlet_values=[NUTRIENT_INLET],
-        outlet_values=[0.0],
-        simulation=simulation,
+def build(context: ms.ModelContext) -> ms.Model:
+    nutrient = ms.Signal("nutrient")
+    ecoli = (
+        ms.Strain("E. coli")
+        .with_radius(CELL_RADIUS)
+        .grows(ms.monod(nutrient, rate=BASE_GROWTH_RATE, half=NUTRIENT_K))
+        .consumes(nutrient, ms.growth_yield(NUTRIENT_YIELD))
+        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
     )
-    return grid
-
-
-GRID = _grid()
-GAP_MOBILITY = gap_mobility(GRID)
-
-
-def _rate_plan() -> CoupledRatePlan:
-    rates = RatePlanBuilder()
-    uptake = -rates.cell_volume_change_rate() / NUTRIENT_YIELD
-    return rates.coupled_plan(0, 1, (), (uptake,))
-
-
-def _primed_levels(grid: SignalGridSpec) -> list[float]:
     # The device is loaded flooded with fresh media before flow starts.
-    return [
-        NUTRIENT_INLET if solid == 0 else 0.0
-        for solid in grid.obstacles
-    ]
-
-
-def _nutrient_growth(simulation: Simulation, position: Vec3) -> float:
-    nutrient = max(0.0, simulation.sample_signals(position)[0])
-    return BASE_GROWTH_RATE * nutrient / (NUTRIENT_K + nutrient)
-
-
-class TrapController(NativeController):
-    def step(self, dt: float) -> None:
-        super().step(dt)
-        if dt > 0.0 and self.completed_steps % RESOLVE_INTERVAL == 0:
-            # Save only the velocities needed for the next flow solve. Division
-            # and washout have already happened, so IDs refer to the accepted cells.
-            result = self.last_contact_dynamics
-            assert result is not None
-            velocities = result.center_velocities
-            self.state["cell_velocities"] = {
-                str(cell.id): [velocities[cell.slot].x, velocities[cell.slot].y]
-                for cell in self.simulation.cells()
-            }
-
-
-def _regulate(step: ControllerStep) -> StepPlan:
-    velocities = step.state.get("cell_velocities")
-    if velocities is not None:
-        if not isinstance(velocities, dict) or len(velocities) != len(step.cells):
-            raise ValueError("trap flow needs one saved velocity per cell")
-        moving_cells: list[tuple[CellSnapshot, Vec3]] = []
-        for cell in step.cells:
-            xy = velocities.get(str(cell.id))
-            if not isinstance(xy, list) or len(xy) != 2:
-                raise ValueError(f"invalid saved flow velocity for cell {cell.id}")
-            x, y = xy
-            if (not isinstance(x, int | float) or isinstance(x, bool)
-                    or not isinstance(y, int | float) or isinstance(y, bool)):
-                raise ValueError(f"invalid saved flow velocity for cell {cell.id}")
-            moving_cells.append((cell, Vec3(x, y, 0.0)))
-        mobility, force = colony_flow_coupling(
-            GRID, moving_cells, base=GAP_MOBILITY, drag_coefficient=DRAG_COEFFICIENT,
-            max_volume_fraction=MAX_VOLUME_FRACTION, simulation=step.simulation,
+    chip = (
+        ms.TrapChannel(trap=TRAP, channel_width=CHANNEL_WIDTH, channel_length=CHANNEL_LENGTH)
+        .flowing(FLOW_SPEED)
+        .carrying(
+            nutrient,
+            ms.Medium(diffusion=NUTRIENT_DIFFUSION, inlet=NUTRIENT_INLET, initial=NUTRIENT_INLET),
         )
-        field, _ = solve_flow_field(
-            GRID, mean_inlet_speed=FLOW_SPEED, mobility=mobility, body_force=force,
-            simulation=step.simulation,
+        .washing_out_beyond(WASHOUT_Y)
+        .resolved_at(SPACING)
+    )
+    # The founder sits five micrometers in front of the trap's back wall.
+    founder = ms.Founder(position=(TRAP[0] - 5.0, 0.0, 0.0), length=3.5)
+    return (
+        ms.Model.builder("microfluidic trap")
+        .on(context.on)
+        .seed(context.seed)
+        .inside(chip)
+        .inoculate(ecoli, [founder])
+        .mechanics(ms.Mechanics(flow_drift=True, load=ms.linear_load(GROWTH_STALL_LOAD)))
+        .resolving_flow_every(
+            RESOLVE_INTERVAL,
+            ms.FlowFeedback(
+                drag=DRAG_COEFFICIENT,
+                max_volume_fraction=MAX_VOLUME_FRACTION,
+                moving_biomass=True,
+            ),
         )
-        step.simulation.set_velocity_field(field)
-        del step.state["cell_velocities"]
-    divisions = DIVISION.requests(step)
-    washed = tuple(cell.id for cell in step.cells if abs(cell.position.y) > WASHOUT_Y)
-    if washed:
-        DIVISION.forget(step, washed)
-        divisions = tuple(request for request in divisions if request.parent_id not in washed)
-    return StepPlan(
-        updates=tuple(
-            CellUpdate(cell.id, growth_rate=_nutrient_growth(step.simulation, cell.position))
-            for cell in step.cells
-            if cell.id not in washed
-        ),
-        divisions=divisions,
-        removals=washed,
-    )
-
-
-def _divided(step: ControllerStep, event: DivisionEvent) -> None:
-    DIVISION.on_division(step, event)
-
-
-def build(context: ModelContext) -> NativeController:
-    simulation = context.simulation(reserved_capacity=2_000)
-    grid = _grid(simulation)
-    simulation.configure_signal_grid(grid, _primed_levels(grid))
-    simulation.set_coupled_rate_plan(_rate_plan())
-    DEVICE.add_constraints(simulation)
-
-    founder = CellInit()
-    founder.position = Vec3(DEVICE.trap_back_x - 5.0, 0.0, 0.0)
-    founder.length = 3.5
-    founder.radius = CELL_RADIUS
-    founder.growth_rate = 1.0
-    state: dict[str, JSONValue] = {"scope": "microfluidic-trap"}
-    DIVISION.initialize_founders(simulation, state, context.rng, (founder,))
-    return TrapController(
-        simulation,
-        model_id=MODEL_ID,
-        model_version=MODEL_VERSION,
-        rng=context.rng,
-        regulate=_regulate,
-        on_division=_divided,
-        mechanics=MechanicsConfig(
-            flow_drift=True, growth_law="linear", growth_stall_load=GROWTH_STALL_LOAD
-        ),
-        state=state,
-    )
-
-
-def resume(context: ModelContext, checkpoint: CheckpointBundle) -> NativeController:
-    del context
-    return TrapController.from_checkpoint(
-        checkpoint,
-        model_id=MODEL_ID,
-        model_version=MODEL_VERSION,
-        regulate=_regulate,
-        on_division=_divided,
+        .reserving(2_000)
+        .build()
     )
