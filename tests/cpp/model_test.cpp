@@ -306,6 +306,36 @@ void test_condition_transition_death_and_inlet_schedule() {
   assert(dying.cell_count() == 1);
 }
 
+void test_anchored_lineage_stays_and_releases_its_daughters() {
+  auto biofilm = ms::Strain{"biofilm"}.grows(1.0F).divides_at(ms::uniform(3.2F, 3.6F)).anchoring();
+  auto model = ms::Model::builder("anchor")
+                   .inoculate(biofilm, {{.position = {2, 1, 0}, .length = 3.0F, .fixed = true}})
+                   .build();
+  while (model.cell_count() < 8) {
+    model.step(0.02F);
+  }
+  std::size_t fixed = 0;
+  for (const auto cell : model.cells()) {
+    if (cell.fixed()) {
+      ++fixed;
+      // The one fixed cell has stayed within a cell length of its anchor.
+      assert(std::hypot(cell.position().x - 2.0F, cell.position().y - 1.0F) < 4.0F);
+    }
+  }
+  assert(fixed == 1);
+
+  // A model with no strain carries its medium alone.
+  const ms::Signal dye{"dye"};
+  ms::Chamber bath;
+  bath.lattice = ms::Lattice{.origin = {0, 0, 0}, .shape = {.x = 4, .y = 4, .z = 1}};
+  auto empty = ms::Model::builder("bath")
+                   .inside(bath.carrying(dye, {.diffusion = 1.0F, .initial = 2.0F}))
+                   .build();
+  empty.run({.steps = 3, .dt = 0.01F});
+  assert(empty.cell_count() == 0);
+  assert(empty[dye](1, 1, 0) == 2.0F);
+}
+
 void test_declaration_errors_name_what_was_written() {
   const ms::Signal nutrient{"nutrient"};
   const ms::Species gfp{"gfp"};
@@ -330,8 +360,6 @@ void test_declaration_errors_name_what_was_written() {
          "strain 'E. coli' becomes 'ghost', which the model does not inoculate");
   assert(build(ms::Strain{"E. coli"}.expresses(gfp, 1.0F).reports(gfp, 2.0F)) ==
          "strain 'E. coli' both expresses and reports 'gfp'");
-  assert(model_error([] { static_cast<void>(ms::Model::builder("empty").build()); }) ==
-         "model 'empty' needs at least one strain");
   assert(model_error([] {
            const ms::Strain twice{"twice"};
            static_cast<void>(
@@ -375,6 +403,7 @@ int main() {
   test_species_inheritance_reports_and_degradation();
   test_strains_change_on_contact_and_partition_counts();
   test_condition_transition_death_and_inlet_schedule();
+  test_anchored_lineage_stays_and_releases_its_daughters();
   test_declaration_errors_name_what_was_written();
   test_definition_json_round_trip();
   return 0;

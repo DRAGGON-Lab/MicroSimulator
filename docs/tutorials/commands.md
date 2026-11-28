@@ -1,6 +1,6 @@
 # Tutorial commands by backend and shell
 
-Run these commands from the repository root. They use the same Python models on every backend. `--backend` selects `cpu`, `metal`, or `cuda`; `--device-index` selects the zero-based device within that backend. Model paths, JSON parameters, seeds, and timesteps do not acquire backend-specific syntax.
+Run these commands from the repository root. They use the same model files on every backend. `--backend` selects `cpu`, `metal`, or `cuda`; `--device-index` selects the zero-based device within that backend. Model paths, JSON parameters, seeds, and timesteps do not acquire backend-specific syntax. `--model FILE` builds a model from a Python file that defines `build(context)`; `--resume FILE` continues a checkpoint, which holds its whole model and takes no `--model`.
 
 ## Prepare and discover devices
 
@@ -112,23 +112,23 @@ To run this scenario on a GPU, replace `--backend cpu` with an enumerated `metal
 
 ## Resume saved parameters and state
 
-Resume the preceding scenario for ten additional steps:
+Continue the preceding scenario for ten additional steps. The checkpoint is the only input:
 
 <!-- tutorial-command: resume-basics -->
 ```console
-uv run --no-sync microsimulator run --model "results/tutorial models/biophysics.py" --resume "results/tutorial runs/basics.json" --backend cpu --device-index 0 --steps 10 --dt 0.02 --output "results/tutorial runs/basics-resumed.json"
+uv run --no-sync microsimulator run --resume "results/tutorial runs/basics.json" --backend cpu --device-index 0 --steps 10 --dt 0.02 --output "results/tutorial runs/basics-resumed.json"
 ```
 
-For native `--model ... --resume ...`, the CLI obtains the seed and parameters from the checkpoint, restores controller/random/native state, and checks the model file's SHA-256 before executing it. Do not pass `--parameter` on resume: the CLI rejects it. `--seed` is a construction option and does not override the saved resume seed; omit it here. The model file may move, but its bytes must match the saved digest. Keep the original model source when updating a checkout. `--steps` is an additional step count, and `--dt` remains an explicit choice; retain the original timestep when continuing the same experiment. An available backend/device can be selected explicitly for resume; that does not guarantee bitwise equality across backends.
+A checkpoint records the model's definition as data: its strains, device, options, seed, and the count of completed steps, beside the state of every cell and signal. `--resume` rebuilds the model from that record and executes no model file, so the scenario chosen with `--parameter` when the model was built is already part of it. Do not pass `--model` with `--resume`: the CLI rejects the pair with `a checkpoint holds its whole model; pass --resume without --model`. Do not pass `--parameter` either: it is rejected with `--parameter is only valid with --model`. `--seed` applies when a model is built and does not change a checkpoint's seed; omit it here. The resumed checkpoint's provenance records the path and SHA-256 of the checkpoint it continued. `--steps` is an additional step count, and `--dt` remains an explicit choice; retain the original timestep when continuing the same experiment, and the result equals that of one uninterrupted run. An available backend/device can be selected explicitly for resume; that does not guarantee bitwise equality across backends.
 
 To continue the CPU trap from above:
 
 <!-- tutorial-command: resume-trap -->
 ```console
-uv run --no-sync microsimulator run --model examples/microfluidic_trap.py --resume "results/tutorial runs/trap-cpu.json" --backend cpu --device-index 0 --steps 100 --dt 0.02 --output "results/tutorial runs/trap-cpu-resumed.json"
+uv run --no-sync microsimulator run --resume "results/tutorial runs/trap-cpu.json" --backend cpu --device-index 0 --steps 100 --dt 0.02 --output "results/tutorial runs/trap-cpu-resumed.json"
 ```
 
-For a Metal or CUDA trap checkpoint, change both `--resume` and `--output` to that run's filenames and select the intended available backend. Controller-backed checkpoints need their original `--model`; a checkpoint is data, not a substitute for model behavior.
+For a Metal or CUDA trap checkpoint, change both `--resume` and `--output` to that run's filenames and select the intended available backend. The model file is not needed and may have changed or moved since the run.
 
 ## Live view, Stop, and restart
 
@@ -158,7 +158,7 @@ To use a GPU, the only simulation selection changes are `--backend metal` or `--
 | Checkpoint | Saves to `--checkpoint-output`, replacing this session's previous save; use this before Stop when restartable state is needed. |
 | Stop session or one terminal Ctrl+C | Finishes the current individual step or checkpoint write, drains the worker, releases the port, and returns to the prompt. No automatic checkpoint is written. |
 
-Wait for **Stopped** and the terminal prompt before starting another command. A long `--frame-steps` batch is interrupted between individual steps; Stop does not forcibly interrupt a single model callback or solver. After stopping the trap, launch another model on the same default port:
+Wait for **Stopped** and the terminal prompt before starting another command. A long `--frame-steps` batch is interrupted between individual steps; Stop does not forcibly interrupt a single step or solver. After stopping the trap, launch another model on the same default port:
 
 <!-- tutorial-command: live-basics -->
 ```console
@@ -169,13 +169,13 @@ After stopping that session, the saved headless scenario can also be opened live
 
 <!-- tutorial-command: live-resume -->
 ```console
-uv run --no-sync microsimulator view --model "results/tutorial models/biophysics.py" --resume "results/tutorial runs/basics.json" --backend cpu --device-index 0 --dt 0.02 --viewer-dist viewer/dist
+uv run --no-sync microsimulator view --resume "results/tutorial runs/basics.json" --backend cpu --device-index 0 --dt 0.02 --viewer-dist viewer/dist
 ```
 
 The [viewer guide](../../viewer/README.md#stop-one-model-and-start-another) describes shutdown checks, including the distinction between a generated Windows console Ctrl+C event and a human keyboard press in a particular terminal application.
 
 ## Executed-command coverage
 
-[`test_tutorial_commands.py`](../../python/tests/test_tutorial_commands.py) executes the marked command blocks above through the actual shell, in a temporary repository path containing spaces. It checks device discovery, each available backend's trap checkpoint, unavailable-backend errors, JSON string parameters, quoted model/output/resume paths, saved provenance, continuation syntax, resume equivalence, and real live-session Stop/restart on the same port. Live CLI tests use minimal static assets; browser control behavior is covered separately by the [viewer shutdown tests](../../python/tests/test_viewer_shutdown.py).
+[`test_tutorial_commands.py`](../../python/tests/test_tutorial_commands.py) executes the marked command blocks above through the actual shell, in a temporary repository path containing spaces. It checks device discovery, each available backend's trap checkpoint, unavailable-backend errors, JSON string parameters, quoted model/output/resume paths, saved provenance, continuation syntax, resume from a checkpoint alone, resume equivalence, and real live-session Stop/restart on the same port. Live CLI tests use minimal static assets; browser control behavior is covered separately by the [viewer shutdown tests](../../python/tests/test_viewer_shutdown.py).
 
 The [Windows CLI and live-session workflow](../../.github/workflows/live-shutdown-windows.yml) runs PowerShell commands against a freshly built native CPU extension and uploads shell/platform/backend/command evidence. The [command verification record](../development/tutorial-command-validation.md) states which platforms, shells, and hardware were actually exercised. Missing GPU hardware is recorded as unavailable, never counted as a passing GPU execution. These smoke checks establish command behavior, not complete backend conformance.

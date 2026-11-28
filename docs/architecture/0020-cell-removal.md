@@ -20,12 +20,13 @@ about removed cells still resolve and checkpoints of their descendants stay trac
 `Simulation.remove_cell` exposes the operation, and contact graphs computed before a removal
 follow the existing rule that graphs are recomputed after any topology change.
 
-The controller's `StepPlan` gains a `removals` tuple of cell identifiers, applied after
-updates and divisions and before the native step. Plan validation rejects unknown
-identifiers, duplicates, and identifiers that also appear as division parents. Snapshots seen
-by `regulate` predate the removals, so a model computes removals from the same view it uses
-for everything else. `UniformLengthDivision.forget` drops division-target state for removed
-cells; a model calls it before returning the plan.
+A `Model` states removals as rules: `Strain::dies_when(condition)` for a kind of cell, and
+`Environment::removing_cells_where(condition)` or `washing_out_beyond(distance)` for a device.
+The backend evaluates the conditions for every cell with the step's other rules, from the
+state before any cell changes, so a model computes removals from the same view it uses for
+everything else. The model applies them in ascending identifier after strain changes and
+divisions and before the engine step. A cell flagged to leave does not divide in that step.
+Per-cell model state is held in cell properties, which leave with the cell.
 
 Checkpoints need no schema change: cells are recorded by identifier with compact slots, and
 lineage validation already admits entries whose cells are no longer active.
@@ -35,7 +36,7 @@ lineage validation already admits entries whose cells are no longer active.
 1. World-state unit tests for slot backfill, identifier stability of the moved cell, species
    block movement, lineage retention, and unknown-identifier rejection.
 2. Checkpoint round trip after removals.
-3. Controller plan validation and application ordering.
+3. Model step ordering of divisions and removals.
 
 ## Consequences
 

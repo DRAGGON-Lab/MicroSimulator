@@ -8,7 +8,7 @@ For backend selection, PowerShell syntax, quoted JSON parameters, and paths with
 
 Follow [getting started](getting-started.md) to run a nutrient-fed trap, configure the viewer, and resume a checkpoint. Then choose a path below.
 
-The examples use `uv`, the `microsimulator` command, data-only checkpoints, and the standalone viewer. Each model selects its backend explicitly and can be run headlessly for batch experiments.
+The examples use `uv`, the `microsimulator` command, data-only checkpoints, and the standalone viewer. Each model file declares its strains and device and returns a `Model` from `build(context)`. Every command selects its backend explicitly, and every model can be run headlessly for batch experiments.
 
 ## Devices, flow, and transport
 
@@ -26,6 +26,10 @@ These lessons develop the biological rules used within devices and in standalone
 4. [Plasmid segregation, contacts, and conjugation](discrete-state-and-contacts.md)
 5. [SimBOL circuit examples](simbol.md)
 
+## The library underneath
+
+[Models in C++](cpp.md) declares the same strains and devices from a C++ program that links the library, with no Python in the process.
+
 ## Analyze an experiment
 
 The [analysis tutorial](analysis.md) covers checkpoints, contact graphs, and quantitative output. Continue with [analysis recipes](../analysis/recipes.md) for reproducible Parquet/Zarr datasets and Polars queries.
@@ -34,6 +38,6 @@ The [dimensionality audit and planarity diagnostic](planarity.md) explain XY-onl
 
 ## Working with the examples
 
-Teaching models are under [`examples/tutorials`](../../examples/tutorials). Scenario parameters are JSON values passed with `--parameter`; every command in the tutorials can be run from the repository root.
+Teaching models are under [`examples/tutorials`](../../examples/tutorials). Scenario parameters are JSON values passed with `--parameter` when a model is built; a checkpoint is continued with `--resume` alone. Every command in the tutorials can be run from the repository root.
 
 The tutorials state numerical assumptions where they affect interpretation, including the meaning of cell length and volume, concentration dilution, time-step-dependent probabilities, signal units, and boundary conditions. For quantitative studies, follow the convergence and comparison guidance in each lesson rather than relying on viewer appearance alone.

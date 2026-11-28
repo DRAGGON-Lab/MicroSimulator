@@ -19,13 +19,13 @@ The simulation engine remains headless. It exposes an immutable, versioned scene
 - optional signal-grid geometry, boundaries, and channel-major levels; and
 - stable lineage parents for selection context.
 
-The JSON interchange uses finite numbers, closed object schemas, and decimal strings for 64-bit identifiers. A frame is a projection, not a checkpoint: it contains no rate plans, solver configuration, executable source, controller state, or authority to resume a simulation.
+The JSON interchange uses finite numbers, closed object schemas, and decimal strings for 64-bit identifiers. A frame is a projection, not a checkpoint: it contains no rate plans, solver configuration, executable source, model definition, or authority to resume a simulation.
 
 The viewer is a separate TypeScript web application using an instanced graphics renderer. It loads scene files without server authority. Its live controller publishes the same frames and accepts only typed play, pause, step, reset, checkpoint, and frame-request commands through an authenticated loopback protocol. The controller—not the browser—constructs simulations and selects an explicit backend and device.
 
 CUDA and Metal remain native scientific-compute APIs. Viewer graphics are not a compute backend and do not participate in numerical conformance. The CPU, Metal, and CUDA acceptance gate is equality of scene semantics for the same engine state. Renderer tests cover framing, picking, color mapping, and command state separately.
 
-Presentation mappings are declarative viewer state. The initial mapping modes are cell type, species channel, growth rate, and fixed state. Model callbacks do not mutate RGB fields in the engine. New observable fields require a scene schema change or a typed extension, not arbitrary object traversal.
+Presentation mappings are declarative viewer state. The initial mapping modes are cell type, species channel, growth rate, and fixed state. Models do not write RGB fields in the engine. New observable fields require a scene schema change or a typed extension, not arbitrary object traversal.
 
 ## Implementation layers
 

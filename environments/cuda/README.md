@@ -51,7 +51,7 @@ Run the Python and application gate:
 scripts/run_cuda_application_conformance.sh
 ```
 
-This gate builds the Python extension with CUDA enabled, runs the full Python suite on CPU and every CUDA device, and exercises controller resume, viewer scene semantics, and analysis export with native derived contacts.
+This gate builds the Python extension with CUDA enabled, runs the full Python suite on CPU and every CUDA device, and exercises resuming a model from its checkpoint, viewer scene semantics, and analysis export with native derived contacts.
 
 The manually dispatched `CUDA conformance` workflow runs both hardware gates on a self-hosted runner with the `self-hosted`, `linux`, `x64`, and `gpu` labels. It always uploads evidence, including failed results, and is intentionally not triggered by pull requests. Keep the runner compatible with the workflow's pinned action versions.
 

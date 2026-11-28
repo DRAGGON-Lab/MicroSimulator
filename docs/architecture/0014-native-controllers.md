@@ -1,6 +1,6 @@
 # ADR 0014: restartable native model controllers
 
-- Status: accepted
+- Status: superseded by [ADR 0032](0032-native-model.md)
 - Date: 2026-08-15
 
 ## Context

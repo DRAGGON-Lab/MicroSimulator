@@ -21,7 +21,7 @@ The public checkpoint is UTF-8 JSON with the format identifier `microsimulator-c
 - the complete typed species-rate instruction plan and outputs;
 - an optional signal grid: its specification, integration kind and iterative-solver parameters, optional spatial affine source/loss field, obstacle mask, optional face velocity field, and complete signal-major concentration field;
 - an optional typed coupled cell/grid rate plan;
-- an optional data-only controller payload, JSON `null` for a bare native simulation;
+- an optional data-only controller payload: for a model, the record `{"kind": "microsimulator-model", "version": 1, "completed_steps": N, "definition": {...}}`, which holds the model's whole definition ([ADR 0032](0032-native-model.md)); JSON `null` for a bare native simulation;
 - `channel_metadata` with ordered `species` and `signals` arrays whose entries are strings or null and whose lengths match the native channel counts; and
 - producer, source-backend, and caller-supplied provenance.
 
@@ -45,6 +45,6 @@ The digest detects accidental corruption but is not an authenticity signature. U
 
 - Checkpoints are portable, inspectable, and safe to parse as data.
 - Allocation counters are first-class state rather than inferred metadata.
-- Exact restart includes lineage, model equations, and authenticated controller data, not only visible cells.
+- Exact restart includes lineage, model equations, and the authenticated model definition, not only visible cells.
 - A schema change requires a new format version, and files of any other version are rejected.
 - C++ programs save and restore checkpoints without Python.

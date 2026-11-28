@@ -1,6 +1,6 @@
 # MicroSimulator scene format v2
 
-The scene format is an immutable presentation snapshot. It is safe data for a viewer, not a simulation checkpoint: it has no equations, solver settings, controller state, Python source, or resume authority.
+The scene format is an immutable presentation snapshot. It is safe data for a viewer, not a simulation checkpoint: it has no equations, solver settings, model definition, or resume authority.
 
 ## Envelope
 

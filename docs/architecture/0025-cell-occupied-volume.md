@@ -8,9 +8,9 @@
 
 Select **coarse geometric porosity** as an opt-in transport model. Estimate the union of cell capsules inside each non-wall voxel, store solute amount per voxel, and use a declared porosity closure for face conductance. This approximates cell exclusion without claiming to resolve sub-voxel fluid passages, membrane boundary layers, displacement flow, or hydrodynamic forces. It is preferable here to treating smoothed biochemical biomass density as an exact solid fraction.
 
-Current production transport continues to use full non-wall voxel volume: `SignalGridSpec.voxel_volume()` is `hx*hy*hz`, and `cpu_coupled.cpp` divides scattered cell amount rates by that volume. `colony_volume_fraction()` deposits conserved biochemical biomass for empirical resistance; it may exceed one and is not this occupancy representation. No production defaults or checkpoint formats change in this contribution.
+Current production transport continues to use full non-wall voxel volume: `SignalGridSpec.voxel_volume()` is `hx*hy*hz`, and `cpu_coupled.cpp` divides scattered cell amount rates by that volume. `Simulation::deposit_biomass` deposits conserved biochemical biomass for empirical resistance; it may exceed one and is not this occupancy representation. No production defaults or checkpoint formats change in this contribution.
 
-The reference is `python/src/microsimulator/occupancy_reference.py`. It uses float64 midpoint quadrature and a dense backward-Euler solve, intentionally unsuitable for large simulations. Its interfaces carry explicit amounts, volumes, faces, and ledgers. `python/src/microsimulator/occupancy.py` provides the corresponding standalone float32 Metal/CUDA API, compared against that independent reference. Neither module changes `Simulation` transport or controller staging.
+The reference is `python/src/microsimulator/occupancy_reference.py`. It uses float64 midpoint quadrature and a dense backward-Euler solve, intentionally unsuitable for large simulations. Its interfaces carry explicit amounts, volumes, faces, and ledgers. `python/src/microsimulator/occupancy.py` provides the corresponding standalone float32 Metal/CUDA API, compared against that independent reference. Neither module changes `Simulation` transport or the order of a model step.
 
 ## Standalone native API
 
@@ -85,14 +85,14 @@ For voxels changing to zero storage, redistribute their entire amount over newly
 
 This remap is intentionally nonlocal within its transition component and can instantaneously mix expelled solute. It does not reconstruct a membrane trajectory or predict a swept-volume velocity. Its domain, cutoff, and redistribution rule must therefore be stated in scientific use. A donor is emptied once even when several cells overlap it. Reject invalid input before changing simulation state.
 
-The proposed opt-in controller/native stage order is:
+The proposed opt-in stage order of a model step is:
 
-1. Snapshot complete state and authoritative N at the last committed geometry. Apply validated regulation, divisions, removals, and their geometry callbacks. Recompute occupancy and conservatively remap if geometry changed.
+1. Snapshot complete state and authoritative N at the last committed geometry. Apply the evaluated rules: strain changes, divisions, and removals. Recompute occupancy and conservatively remap if geometry changed.
 2. Advance biological growth and intracellular dilution using B. Recompute occupancy for post-growth geometry and remap N again. Construct one set of accessible exchange weights, sample this remapped pre-transport concentration, evaluate biology, then solve transport/reactions and scatter cell amount rates using the same weights. This explicitly changes the sampling point from the legacy stage; it needs a separately named opt-in contract and native split-stage work.
-3. Apply configured flow drift and mechanical relaxation, then recompute/remap once at final geometry. Any direct geometry edit or removal outside the controller must invoke the same barrier before the next transport/export/checkpoint operation. No geometry change may leave old W paired with new cells.
-4. Commit geometry, biomass/species, N, W, time, and all ledgers together only after every stage validates. A failure restores the complete transaction, including controller/RNG state. Zero-time topology edits still require remapping. Unchanged geometry reuses occupancy without resampling.
+3. Apply configured flow drift and mechanical relaxation, then recompute/remap once at final geometry. Any direct geometry edit or removal outside a model step must invoke the same barrier before the next transport/export/checkpoint operation. No geometry change may leave old W paired with new cells.
+4. Commit geometry, biomass/species, N, W, time, and all ledgers together only after every stage validates. A failure restores the complete transaction, including the model's count of completed steps. Zero-time topology edits still require remapping. Unchanged geometry reuses occupancy without resampling.
 
-This ordering follows the existing regulation/topology → biology → drift/mechanics outline while making its new geometry barriers explicit. It is not implemented by the reference module. Production work must add atomic staging; installing only a new denominator inside `cpu_coupled.cpp` would be incorrect.
+This ordering keeps rules and topology changes ahead of biology, drift, and mechanics while making its new geometry barriers explicit. It is not implemented by the reference module. Production work must add atomic staging; installing only a new denominator inside `cpu_coupled.cpp` would be incorrect.
 
 ## Cell sampling and scattering
 

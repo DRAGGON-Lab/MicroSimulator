@@ -38,7 +38,7 @@ uv run microsimulator run \
   --output results/tutorial-trap.json
 ```
 
-The seed belongs to the model's dedicated random stream. It controls founder variation, daughter-axis jitter, stochastic plasmid partitioning, and conjugation events where applicable. The checkpoint records the model digest, seed, parameters, controller state, random state, native state, and run provenance.
+The seed belongs to the model. Every random draw is computed from it: the length each cell divides at, daughter-axis jitter, inherited species levels, plasmid partitioning, and conjugation events where applicable. A run with the same seed repeats exactly on a backend, whatever the number of threads. The checkpoint records the model's whole definition with its seed, the count of completed steps, the simulation state, and run provenance: the model file's path and digest, the seed, and the parameters.
 
 Other tutorials expose JSON-valued model parameters. A string needs JSON quotes inside the shell argument. For example, the biophysics tutorial uses a `scenario` parameter; add `--stop-cell-count` to bound the colony size:
 
@@ -70,15 +70,14 @@ uv run microsimulator view \
 
 The viewer can play, pause, step, reset, request a checkpoint, and stop the session. Pause retains the current process/state; Reset rebuilds this session's starting model; closing the browser pauses for reconnection. Stop session or terminal Ctrl+C releases the server after current work completes, without automatically saving. See [Stop and restart](commands.md#live-view-stop-and-restart) before launching another model. For the trap, enable a nutrient signal slice and choose `Growth rate` coloring to inspect the population alongside its environment. Other models can use `Species` coloring for intracellular channels or `Cell type` for strain or discrete-state categories. Selecting a cell shows its stable ID, lineage parent, geometry, type, growth rate, and ordered species values.
 
-The browser owns only presentation state. Python owns the clock, model, backend, checkpoint path, and random state.
+The browser owns only presentation state. The server process owns the clock, model, backend, and checkpoint path.
 
 ## Resume exactly
 
-Controller-backed checkpoints require the same model source bytes. The CLI restores the saved seed and parameters automatically and verifies the source digest before running the file. Do not pass new `--parameter` values; they are rejected. Omit `--seed` because it does not override the saved seed during resume. The step count below is additional, and the timestep is retained explicitly:
+A checkpoint holds its whole model: the strains, the device, the seed, and the state of every cell and signal. `--resume` continues it without the model file, and executes no Python model code. Do not pass `--model` or `--parameter` with `--resume`; both are rejected. Omit `--seed`, which applies only when a model is built. The step count below is additional, and the timestep is stated again:
 
 ```console
 uv run microsimulator run \
-  --model examples/microfluidic_trap.py \
   --resume results/tutorial-trap.json \
   --backend cpu \
   --steps 100 \
@@ -86,15 +85,62 @@ uv run microsimulator run \
   --output results/trap-resumed.json
 ```
 
+The resumed run reaches the same state as one uninterrupted 200-step run. Any available backend can continue a checkpoint; results across backends agree within the project's numerical tolerances, not bit for bit.
+
 Do not add `--overwrite` casually. Runs fail before mutation when a final or planned periodic output already exists.
 
 ## Read a model file
 
-A native teaching model generally has four layers:
+A model file defines `build(context)` and returns a `Model`. [`examples/microfluidic_trap.py`](../../examples/microfluidic_trap.py) has the four parts most models have:
 
-1. validated parameters and constants;
-2. a `build(context)` function that constructs native state;
-3. regulation and division callbacks that return typed changes; and
-4. `resume(context, checkpoint)` that restores the same behavior around the checkpoint's exact native state.
+1. symbols that name what the model computes with, such as `ms.Signal("nutrient")`;
+2. strains, each a kind of cell with verbs for what it does;
+3. a device, which lays out walls, lattice, boundaries, and flow, and states what its medium carries; and
+4. a builder that puts the strains in the device with their founders and options.
 
-Species and coupled rate plans are immutable equation data stored in the checkpoint. Python callbacks never inject C, MSL, or CUDA source. Each backend interprets the same validated equation graph through its own implementation.
+```python
+def build(context: ms.ModelContext) -> ms.Model:
+    nutrient = ms.Signal("nutrient")
+    ecoli = (
+        ms.Strain("E. coli")
+        .with_radius(CELL_RADIUS)
+        .grows(ms.monod(nutrient, rate=BASE_GROWTH_RATE, half=NUTRIENT_K))
+        .consumes(nutrient, ms.growth_yield(NUTRIENT_YIELD))
+        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+    )
+    chip = (
+        ms.TrapChannel(trap=TRAP, channel_width=CHANNEL_WIDTH, channel_length=CHANNEL_LENGTH)
+        .flowing(FLOW_SPEED)
+        .carrying(
+            nutrient,
+            ms.Medium(diffusion=NUTRIENT_DIFFUSION, inlet=NUTRIENT_INLET, initial=NUTRIENT_INLET),
+        )
+        .washing_out_beyond(WASHOUT_Y)
+        .resolved_at(SPACING)
+    )
+    founder = ms.Founder(position=(TRAP[0] - 5.0, 0.0, 0.0), length=3.5)
+    return (
+        ms.Model.builder("microfluidic trap")
+        .on(context.on)
+        .seed(context.seed)
+        .inside(chip)
+        .inoculate(ecoli, [founder])
+        .mechanics(ms.Mechanics(flow_drift=True, load=ms.linear_load(GROWTH_STALL_LOAD)))
+        .resolving_flow_every(
+            RESOLVE_INTERVAL,
+            ms.FlowFeedback(
+                drag=DRAG_COEFFICIENT,
+                max_volume_fraction=MAX_VOLUME_FRACTION,
+                moving_biomass=True,
+            ),
+        )
+        .reserving(2_000)
+        .build()
+    )
+```
+
+`context.on` is the backend and device the command line selected, `context.seed` is `--seed`, and `context.parameters` holds the `--parameter` values. `build` checks the whole declaration once and names what is wrong, for example a strain that reads a signal no device carries.
+
+Rates and conditions are expressions over the model's symbols and the terminals of `ms.cell`, such as `ms.cell.length >= 4.0`. They are data stored in the checkpoint, and each backend evaluates them for every cell through its own implementation. No Python runs during a step, and a model file never supplies C, MSL, or CUDA source.
+
+The same model is a script when that is more convenient: build a `ModelContext`, call `build`, and drive the model with `model.run(steps=..., dt=...)`, reading `model.cell_count`, `model.lengths()`, or `model.field(nutrient)` between runs. [Models in C++](cpp.md) lists every strain verb and device, which Python binds under the same names.
