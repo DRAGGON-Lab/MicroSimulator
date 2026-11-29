@@ -1,0 +1,20 @@
+{
+  "name": "@microsimulator/model",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "format:check": "prettier --check .",
+    "generate": "node --disable-warning=ExperimentalWarning scripts/generate.ts",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "prettier": "3.9.6",
+    "typescript": "7.0.2",
+    "vitest": "4.1.10"
+  },
+  "packageManager": "pnpm@10.12.1"
+}
