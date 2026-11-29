@@ -314,7 +314,8 @@ impl Session {
         check(status, &error)
     }
 
-    /// Builds the session's run again, at step zero.
+    /// Returns the model to where the session started: step zero of its run,
+    /// or the checkpoint it was loaded from.
     pub fn reset(&mut self) -> Result<()> {
         let mut error = Bytes::new();
         // SAFETY: the session is live and exclusively borrowed.

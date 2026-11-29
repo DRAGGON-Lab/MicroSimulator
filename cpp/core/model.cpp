@@ -1389,7 +1389,10 @@ Model::Model(const RunDefinition& run, Backend backend)
 }
 
 Model Model::load(const std::filesystem::path& path, Backend backend) {
-  const auto document = load_checkpoint(path);
+  return restore(load_checkpoint(path), backend);
+}
+
+Model Model::restore(const CheckpointDocument& document, Backend backend) {
   const auto& controller = document.controller;
   if (!controller.is_object() || controller.find("kind") == nullptr ||
       !controller.find("kind")->is_string() ||

@@ -4,6 +4,8 @@
 
 A session is one model being run. It is made from a `Model` or `Run` [document](model-v1alpha1.md), advanced by steps, read as frames, and saved as a checkpoint. The interface has no call that states a model: the document is the model.
 
+The interface is a wrapper over the C++ class `microsimulator::Session` in [`microsimulator/session.hpp`](../../cpp/include/microsimulator/session.hpp), which C++ programs use directly and which Python binds as `microsimulator.Session`. The class also takes provenance when it saves, and has `interrupt`, which ends a batch of steps from another thread.
+
 The functions are part of the `microsimulator_core` library.
 
 ## Conventions
@@ -35,7 +37,7 @@ The functions are part of the `microsimulator_core` library.
 | `ms_session_load` | Makes a session that continues the model a checkpoint file holds. |
 | `ms_session_destroy` | Ends a session. |
 | `ms_session_step` | Advances the model by a number of steps. When a step fails, the steps before it stay taken. |
-| `ms_session_reset` | Builds the session's run again, at step zero. |
+| `ms_session_reset` | Returns the model to where the session started: step zero of its run, or the checkpoint it was loaded from. |
 | `ms_session_get_state` | Completed steps, revision, cell count, model time, time step, and whether the run's stop rule holds. |
 | `ms_session_frame` | The model's present state as a frame. |
 | `ms_session_save` | Writes a checkpoint, refusing an existing file unless told to replace it. |
@@ -95,4 +97,4 @@ int run(const char* document) {
 
 ## Tests
 
-`tests/c/session_test.c` is compiled as C and uses every function. `tests/cpp/session_frame_test.cpp` checks frames against the models they show, and keeps current a frame under `viewer/tests/fixtures` that the viewer's tests read with its live parser.
+`tests/c/session_test.c` is compiled as C and uses every function. `tests/cpp/session_test.cpp` covers the C++ class beneath it. `tests/cpp/session_frame_test.cpp` checks frames against the models they show, and keeps current a frame under `viewer/tests/fixtures` that the viewer's tests read with its live parser.

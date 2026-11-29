@@ -32,7 +32,7 @@ Every new connection receives a frame. The server also broadcasts a frame after 
 }
 ```
 
-`scene` is a complete scene document at the current scene format version, including its RFC 8785 SHA-256 integrity value, whose own `signal_grid` is null and whose signal labels are empty. `revision` changes once per step batch or reset. The browser must verify and validate the document as it would a scene file.
+`scene` is a complete scene document at the current scene format version, including its RFC 8785 SHA-256 integrity value, whose own `signal_grid` is null and whose signal labels are empty. `revision` changes once per step batch or reset. `completed_steps` is the model's count of steps, including those a resumed checkpoint holds. The browser must verify and validate the document as it would a scene file.
 
 The header's `signal_grid` describes the model's signal grid, or is null when the model has none. Its `signal_count`, `shape`, `origin`, `spacing` and `boundaries` are as a scene states them, and `labels` holds one string or null per signal. The grid's levels are not in the header. They are the binary message that follows it: `byte_length` bytes of little-endian IEEE 754 binary32, one value per signal and site in the scene's order, channel-major with `z` varying fastest, then `y`, then `x`. These are the engine's own values, so a level reads the same as in a scene file. `sha256` is the lowercase hexadecimal SHA-256 of those bytes; the browser must check the length against the grid and the digest against the bytes, and reject non-finite values, before showing the frame. A frame whose `signal_grid` is null has no binary message.
 

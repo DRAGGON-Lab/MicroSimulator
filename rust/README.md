@@ -27,7 +27,7 @@ session.save("trap.json", false)?;
 | `Session::create(document, &options)` | Makes a session of the one run a `Model`, a `Run`, or a `List` describes, at step zero. |
 | `Session::load(path, &options)` | Continues the model a checkpoint file holds. |
 | `session.step(steps)` | Advances the model. When a step fails, the steps before it stay taken. |
-| `session.reset()` | Builds the run again, at step zero. |
+| `session.reset()` | Returns the model to where the session started: step zero of its run, or the checkpoint it was loaded from. |
 | `session.state()` | Completed steps, model time, cell count, time step, and whether the run's stop rule holds. |
 | `session.frame(options)` | The model's present state, as a viewer reads it. |
 | `session.save(path, overwrite)` | Writes a checkpoint. |

@@ -48,6 +48,7 @@ add_library(microsimulator_core STATIC
   cpp/core/occupancy.cpp
   cpp/core/parallel.cpp
   cpp/core/scene.cpp
+  cpp/core/session.cpp
   cpp/core/session_c.cpp
   cpp/core/sha256.cpp
   cpp/core/signals.cpp
@@ -236,6 +237,7 @@ if(MICROSIMULATOR_BUILD_PYTHON)
     cpp/python/model_bindings.cpp
     cpp/python/occupancy_bindings.cpp
     cpp/python/serialization_bindings.cpp
+    cpp/python/session_bindings.cpp
   )
   target_link_libraries(_core PRIVATE microsimulator::core)
   install(TARGETS _core LIBRARY DESTINATION microsimulator)
@@ -334,6 +336,10 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_executable(microsimulator_model_test tests/cpp/model_test.cpp)
   target_link_libraries(microsimulator_model_test PRIVATE microsimulator::core)
   add_test(NAME model COMMAND microsimulator_model_test)
+
+  add_executable(microsimulator_session_class_test tests/cpp/session_test.cpp)
+  target_link_libraries(microsimulator_session_class_test PRIVATE microsimulator::core)
+  add_test(NAME session_class COMMAND microsimulator_session_class_test)
 
   # The session interface is C, so its test is compiled as C: the header is
   # then held to the language its callers use.

@@ -17,6 +17,7 @@ from microsimulator import (
     Model,
     ModelContext,
     SceneError,
+    Session,
     Simulation,
     build_model,
     capture_scene,
@@ -28,7 +29,6 @@ from microsimulator import (
     save_checkpoint,
     save_scene,
 )
-from microsimulator.viewer_server import LiveSession
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "examples/named_channels.py"
@@ -67,10 +67,11 @@ def test_named_model_periodic_checkpoint_resume_and_standalone_export(tmp_path: 
 
 
 def test_live_labels_survive_step_reset_and_checkpoint(tmp_path: Path) -> None:
-    session = LiveSession(_build, dt=0.01, checkpoint_output=tmp_path / "live.json")
+    session = Session(_build()[0].run_definition, time_step=0.01)
     for operation in (lambda: None, session.step, session.reset):
         operation()
-        message, levels = session.frame_message(playing=False)
+        header, levels = session.frame()
+        message = cast(dict[str, Any], json.loads(header))
         # A live frame's scene holds the cells and their labels; the signal
         # grid and its labels travel beside it.
         frame = parse_scene(json.dumps(message["scene"]))
@@ -79,7 +80,8 @@ def test_live_labels_survive_step_reset_and_checkpoint(tmp_path: Path) -> None:
         grid = cast(dict[str, Any], message["signal_grid"])
         assert tuple(grid["labels"]) == LABELS.signals
         assert levels is not None and len(levels) == grid["levels"]["byte_length"]
-    assert load_checkpoint_bundle(session.checkpoint()).channel_metadata == LABELS
+    session.save(tmp_path / "live.json")
+    assert load_checkpoint_bundle(tmp_path / "live.json").channel_metadata == LABELS
 
 
 def test_metadata_counts_fail_before_writing(tmp_path: Path) -> None:

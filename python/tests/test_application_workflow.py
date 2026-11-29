@@ -13,13 +13,13 @@ from microsimulator import (
     BackendKind,
     Model,
     ModelContext,
+    Session,
     backend_device_count,
     build_model,
     load_checkpoint_bundle,
 )
 from microsimulator.analysis import export_dataset, open_dataset
 from microsimulator.checkpoint import JSONValue
-from microsimulator.viewer_server import LiveSession
 
 # A cell about to divide, resting against a wall that its daughters stay on.
 _MODEL = """import microsimulator as ms
@@ -105,16 +105,13 @@ def test_application_workflow(
     assert actual.source_backend.device_index == device_index
 
     live_checkpoint = tmp_path / "live.json"
-    session = LiveSession(build, dt=0.25, checkpoint_output=live_checkpoint)
-    initial, _ = session.frame_message(playing=False)
+    session = Session(build()[0].run_definition, time_step=0.25)
+    initial_scene = cast(dict[str, Any], json.loads(session.frame()[0])["scene"])
     session.step(2)
-    stepped, _ = session.frame_message(playing=False)
-    session.checkpoint()
+    stepped_scene = cast(dict[str, Any], json.loads(session.frame()[0])["scene"])
+    session.save(live_checkpoint)
     session.reset()
-    reset, _ = session.frame_message(playing=False)
-    initial_scene = cast(dict[str, Any], initial["scene"])
-    stepped_scene = cast(dict[str, Any], stepped["scene"])
-    reset_scene = cast(dict[str, Any], reset["scene"])
+    reset_scene = cast(dict[str, Any], json.loads(session.frame()[0])["scene"])
     assert initial_scene["frame"]["backend"]["kind"] == backend.name.lower()
     assert stepped_scene["frame"]["time"] == 0.5
     assert stepped_scene["frame"]["cells"] != initial_scene["frame"]["cells"]

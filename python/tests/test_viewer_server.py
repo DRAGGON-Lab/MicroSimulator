@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import struct
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
@@ -17,6 +18,8 @@ from microsimulator import (
     Lattice,
     Medium,
     Model,
+    Session,
+    SessionError,
     Signal,
     Strain,
     load_checkpoint_bundle,
@@ -26,7 +29,7 @@ from microsimulator import (
 from microsimulator.checkpoint import JSONValue
 from microsimulator.cli import main
 from microsimulator.viewer_server import (
-    LiveSession,
+    LiveController,
     LiveViewerError,
     create_live_app,
     parse_command,
@@ -48,57 +51,76 @@ def _dist(path: Path) -> Path:
     return dist
 
 
+def _session(
+    dt: float, factory: Callable[[], tuple[Model, dict[str, JSONValue]]] = _factory
+) -> Session:
+    """A session of the model a factory builds."""
+    return Session(factory()[0].run_definition, time_step=dt)
+
+
+def _header(session: Session, *, velocity: bool = False) -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(session.frame(velocity=velocity)[0]))
+
+
 def test_live_session_steps_resets_and_writes_only_configured_checkpoint(
     tmp_path: Path,
 ) -> None:
     output = tmp_path / "live.json"
-    session = LiveSession(_factory, dt=0.25, checkpoint_output=output)
-    initial, _ = session.frame_message(playing=False)
+    session = _session(0.25)
+    controller = LiveController(session, checkpoint_output=output)
+    initial = _header(session)
     assert initial["revision"] == 0
-    assert cast(dict[str, Any], initial["scene"])["frame"]["time"] == 0.0
+    assert initial["scene"]["frame"]["time"] == 0.0
+    assert controller.frames({False})[False][0] == session.frame(checkpoint_enabled=True)[0]
 
-    session.step(2)
-    stepped, _ = session.frame_message(playing=False)
+    assert session.step(2) == 2
+    stepped = _header(session)
     assert stepped["completed_steps"] == 2
-    assert cast(dict[str, Any], stepped["scene"])["frame"]["time"] == 0.5
-    assert session.checkpoint() == output.resolve()
+    assert stepped["scene"]["frame"]["time"] == 0.5
+    assert controller.checkpoint() == output.resolve()
     assert Model.load(output).time == 0.5
 
     session.reset()
-    reset, _ = session.frame_message(playing=False)
+    reset = _header(session)
     assert reset["revision"] == 2
     assert reset["completed_steps"] == 0
-    assert cast(dict[str, Any], reset["scene"])["frame"]["time"] == 0.0
+    assert reset["scene"]["frame"]["time"] == 0.0
 
-    disabled = LiveSession(_factory, dt=0.25)
     with pytest.raises(LiveViewerError, match="not configured"):
-        disabled.checkpoint()
+        LiveController(_session(0.25)).checkpoint()
+    with pytest.raises(SessionError, match="time step must be finite"):
+        _session(float("inf"))
 
 
 def test_live_session_refuses_an_existing_checkpoint_output(tmp_path: Path) -> None:
     output = tmp_path / "live.json"
     output.write_text("earlier results", encoding="utf-8")
+    session = _session(0.25)
 
     with pytest.raises(LiveViewerError, match="already exists"):
-        LiveSession(_factory, dt=0.25, checkpoint_output=output)
+        LiveController(session, checkpoint_output=output)
+    assert output.read_text(encoding="utf-8") == "earlier results"
+    with pytest.raises(SessionError, match="already exists"):
+        session.save(output)
     assert output.read_text(encoding="utf-8") == "earlier results"
 
     with pytest.raises(LiveViewerError, match="not a file"):
-        LiveSession(_factory, dt=0.25, checkpoint_output=tmp_path, overwrite=True)
+        LiveController(session, checkpoint_output=tmp_path, overwrite=True)
 
-    session = LiveSession(_factory, dt=0.25, checkpoint_output=output, overwrite=True)
+    controller = LiveController(session, checkpoint_output=output, overwrite=True)
     session.step()
-    session.checkpoint()
+    controller.checkpoint()
     assert Model.load(output).time == 0.25
 
 
 def test_live_session_replaces_its_own_checkpoint(tmp_path: Path) -> None:
-    output = tmp_path / "live.json"
-    session = LiveSession(_factory, dt=0.25, checkpoint_output=output)
+    output = tmp_path / "nested" / "live.json"
+    session = _session(0.25)
+    controller = LiveController(session, checkpoint_output=output)
     session.step()
-    session.checkpoint()
+    controller.checkpoint()
     session.step()
-    session.checkpoint()
+    controller.checkpoint()
     assert Model.load(output).time == 0.5
 
 
@@ -128,31 +150,35 @@ def test_view_refuses_to_checkpoint_over_the_resumed_file(
 
 def test_live_checkpoint_holds_the_model_and_resumes_it(tmp_path: Path) -> None:
     output = tmp_path / "model.json"
-    session = LiveSession(_factory, dt=0.2, checkpoint_output=output)
+    session = _session(0.25)
+    controller = LiveController(
+        session, checkpoint_output=output, provenance={"model": {"name": "viewer-test"}}
+    )
     session.step(3)
-    session.checkpoint()
+    controller.checkpoint()
 
     bundle = load_checkpoint_bundle(output)
-    controller = cast(dict[str, Any], bundle.controller)
-    assert controller["kind"] == MODEL_CONTROLLER_KIND
-    assert controller["completed_steps"] == 3
-    assert controller["definition"]["spec"]["model"]["spec"]["title"] == "viewer-test"
+    held = cast(dict[str, Any], bundle.controller)
+    assert held["kind"] == MODEL_CONTROLLER_KIND
+    assert held["completed_steps"] == 3
+    assert held["definition"]["spec"]["timeStep"] == 0.25
+    assert held["definition"]["spec"]["model"]["spec"]["title"] == "viewer-test"
     assert bundle.provenance == {
         "model": {"name": "viewer-test"},
-        "live_session": {"completed_steps": 3, "dt": 0.2},
+        "live_session": {"completed_steps": 3, "dt": 0.25},
     }
 
-    # A session resumed from the checkpoint starts at its state and resets to it.
-    resumed = LiveSession(lambda: (Model.load(output), {}), dt=0.2)
-    started = cast(dict[str, Any], resumed.frame_message(playing=False)[0]["scene"])["frame"]
-    assert (
-        started == cast(dict[str, Any], session.frame_message(playing=False)[0]["scene"])["frame"]
-    )
+    # A session resumed from the checkpoint starts at its state, keeps its
+    # count of steps and its time step, and resets to it.
+    resumed = Session.load(output)
+    assert (resumed.completed_steps, resumed.time_step) == (3, 0.25)
+    started = _header(resumed)["scene"]["frame"]
+    assert started == _header(session)["scene"]["frame"]
     resumed.step()
+    assert resumed.completed_steps == 4
     resumed.reset()
-    assert (
-        cast(dict[str, Any], resumed.frame_message(playing=False)[0]["scene"])["frame"] == started
-    )
+    assert resumed.completed_steps == 3
+    assert _header(resumed)["scene"]["frame"] == started
 
 
 @pytest.mark.parametrize(
@@ -174,10 +200,11 @@ def test_live_websocket_requires_same_origin_token_and_controls_session(tmp_path
     async def exercise() -> None:
         checkpoint = tmp_path / "socket.json"
         application, token = create_live_app(
-            LiveSession(_factory, dt=0.1, checkpoint_output=checkpoint),
+            _session(0.1),
             _dist(tmp_path),
             token="a" * 32,
             fps=60.0,
+            checkpoint_output=checkpoint,
         )
         client = TestClient(TestServer(application))
         await client.start_server()
@@ -255,9 +282,7 @@ def _grid_factory(flow_speed: float = 0.0) -> tuple[Model, dict[str, JSONValue]]
 
 def test_velocity_viewer_and_levels_only_client_share_the_same_step(tmp_path: Path) -> None:
     async def exercise() -> None:
-        app, token = create_live_app(
-            LiveSession(lambda: _grid_factory(1.0), dt=0.1), _dist(tmp_path)
-        )
+        app, token = create_live_app(_session(0.1, lambda: _grid_factory(1.0)), _dist(tmp_path))
         async with TestClient(TestServer(app)) as client:
             path = f"/api/v2/session?token={token}"
             headers = {"Origin": str(client.make_url("/")).rstrip("/")}
@@ -291,8 +316,9 @@ def test_velocity_viewer_and_levels_only_client_share_the_same_step(tmp_path: Pa
 
 
 def test_live_frames_carry_signal_levels_as_binary(tmp_path: Path) -> None:
-    session = LiveSession(_grid_factory, dt=0.1)
-    header, levels = session.frame_message(playing=False)
+    session = _session(0.1, _grid_factory)
+    encoded, levels = session.frame()
+    header = cast(dict[str, Any], json.loads(encoded))
     assert levels is not None
     scene = cast(dict[str, Any], header["scene"])
     assert scene["frame"]["signal_grid"] is None
@@ -314,12 +340,12 @@ def test_live_frames_carry_signal_levels_as_binary(tmp_path: Path) -> None:
     assert list(struct.unpack("<24f", levels)) == [0.5] * 12 + [0.0] * 12
 
     # A model without a grid describes none and sends no levels.
-    plain, nothing = LiveSession(_factory, dt=0.1).frame_message(playing=False)
-    assert plain["signal_grid"] is None and nothing is None
+    plain, nothing = _session(0.1).frame()
+    assert json.loads(plain)["signal_grid"] is None and nothing is None
 
     async def exercise() -> None:
         application, token = create_live_app(
-            LiveSession(_grid_factory, dt=0.1), _dist(tmp_path), token="b" * 32, fps=60.0
+            _session(0.1, _grid_factory), _dist(tmp_path), token="b" * 32, fps=60.0
         )
         client = TestClient(TestServer(application))
         await client.start_server()
@@ -376,16 +402,16 @@ def build(context):
     captured: dict[str, Any] = {}
 
     def fake_serve(
-        session: LiveSession,
+        session: Session,
         viewer_dist: str | Path,
-        **options: object,
+        **options: Any,
     ) -> None:
         session.step()
-        captured["stepped"] = session.frame_message(playing=False)[0]
-        if session.checkpoint_enabled:
-            session.checkpoint()
+        captured["stepped"] = _header(session)
+        if options["checkpoint_output"] is not None:
+            session.save(options["checkpoint_output"], provenance=options["provenance"])
         session.reset()
-        captured["reset"] = session.frame_message(playing=False)[0]
+        captured["reset"] = _header(session)
         captured["dist"] = Path(viewer_dist)
         captured["options"] = options
 
@@ -428,7 +454,7 @@ def build(context):
     resume = ["view", "--resume", str(tmp_path / "live.json"), "--dt", "0.2"]
     assert main([*resume, "--viewer-dist", str(dist)]) == 0
     resumed = cast(dict[str, Any], captured["reset"])
-    assert resumed["completed_steps"] == 0
+    assert resumed["completed_steps"] == 1
     assert resumed["scene"]["frame"] == stepped["scene"]["frame"]
     assert cast(dict[str, Any], captured["stepped"])["scene"]["frame"]["time"] > 0.3
     assert main([*resume, "--viewer-dist", str(dist), "--model", str(model)]) == 2

@@ -141,11 +141,11 @@ fn a_saved_session_continues_to_where_an_unbroken_one_arrives() {
     assert!(unbroken.state().cell_count > 1);
     assert_eq!(scene(&unbroken), scene(&continued));
 
-    // A reset of a loaded session returns to the start of its run.
+    // A reset of a loaded session returns to the checkpoint it was loaded from.
     continued.reset().unwrap();
-    assert_eq!(continued.state().completed_steps, 0);
-    let fresh = Session::create(&document, &on_cpu()).unwrap();
-    assert_eq!(scene(&continued), scene(&fresh));
+    assert_eq!(continued.state().completed_steps, 40);
+    let reloaded = Session::load(&path, &on_cpu()).unwrap();
+    assert_eq!(scene(&continued), scene(&reloaded));
 }
 
 #[test]

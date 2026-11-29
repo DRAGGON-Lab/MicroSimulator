@@ -122,7 +122,8 @@ void ms_session_destroy(ms_session* session);
  * fails, the steps before it stay taken. */
 ms_status ms_session_step(ms_session* session, uint64_t steps, ms_bytes* error);
 
-/* Builds the session's run again, at step zero. */
+/* Returns the model to where the session started: step zero of its run, or
+ * the checkpoint it was loaded from. */
 ms_status ms_session_reset(ms_session* session, ms_bytes* error);
 
 ms_status ms_session_get_state(const ms_session* session, ms_session_state* state);
@@ -138,7 +139,8 @@ ms_status ms_session_frame(const ms_session* session, const ms_frame_options* op
                            ms_bytes* header_json, ms_bytes* levels, ms_bytes* error);
 
 /* Writes the model to a checkpoint file, from which ms_session_load continues
- * it. An existing file is MS_IO_ERROR unless `overwrite` is true. */
+ * it, creating the folders above it. An existing file is MS_IO_ERROR unless
+ * `overwrite` is true. */
 ms_status ms_session_save(const ms_session* session, const char* path, bool overwrite,
                           ms_bytes* error);
 

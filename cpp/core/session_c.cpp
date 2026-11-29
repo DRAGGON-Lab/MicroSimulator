@@ -1,5 +1,3 @@
-#include <bit>
-#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
@@ -14,35 +12,24 @@
 #include <utility>
 #include <vector>
 
-#include "json_reader.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/backend.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 #include "microsimulator/json.hpp"
 #include "microsimulator/model.hpp"
 #include "microsimulator/names.hpp"
-#include "microsimulator/scene.hpp"
 #include "microsimulator/session.h"
-#include "microsimulator/sha256.hpp"
+#include "microsimulator/session.hpp"
 
-// One model being run, and the run it is built from.
+// One model being run.
 struct ms_session {
-  microsimulator::RunDefinition run;
-  microsimulator::Backend backend;
-  float time_step{0.0F};
-  std::unique_ptr<microsimulator::Model> model;
-  std::uint64_t revision{0};
+  microsimulator::Session session;
 };
 
 namespace {
 
 namespace ms = microsimulator;
 using ms::JsonValue;
-using ms::detail::floats_to_json;
-using ms::detail::name_json;
-
-// The bytes a frame carries are the engine's own binary32 values.
-static_assert(std::endian::native == std::endian::little);
 
 // A failure with the status the caller receives for it.
 struct Failure {
@@ -79,6 +66,20 @@ void require(bool held, const char* what) {
   }
 }
 
+[[nodiscard]] ms_status status_of(ms::SessionError::Kind kind) noexcept {
+  switch (kind) {
+    case ms::SessionError::Kind::invalid_argument:
+      return MS_INVALID_ARGUMENT;
+    case ms::SessionError::Kind::missing_time_step:
+      return MS_INVALID_DOCUMENT;
+    case ms::SessionError::Kind::backend_unavailable:
+      return MS_BACKEND_UNAVAILABLE;
+    case ms::SessionError::Kind::output_exists:
+      return MS_IO_ERROR;
+  }
+  return MS_INTERNAL_ERROR;
+}
+
 // Runs the body and turns whatever it throws into a status and a message.
 template <typename Body>
 ms_status guarded(ms_bytes* error, Body&& body) noexcept {
@@ -91,6 +92,9 @@ ms_status guarded(ms_bytes* error, Body&& body) noexcept {
   } catch (const Failure& failure) {
     status = failure.status;
     message = failure.message;
+  } catch (const ms::SessionError& failure) {
+    status = status_of(failure.kind());
+    message = failure.what();
   } catch (const ms::JsonError& failure) {
     status = MS_INVALID_DOCUMENT;
     message = failure.what();
@@ -139,65 +143,18 @@ ms_status guarded(ms_bytes* error, Body&& body) noexcept {
   return std::nullopt;
 }
 
-// The backend a session of a run uses: the one the options name, or the
-// run's. Never another one in its place.
-[[nodiscard]] ms::Backend backend_for(const ms::RunDefinition& run,
-                                      const ms_session_options& options) {
-  ms::Backend backend = run.backend;
-  if (options.backend != MS_BACKEND_FROM_RUN) {
-    const auto kind = kind_of(options.backend);
+// What the options ask of a session.
+[[nodiscard]] ms::SessionOptions session_options(const ms_session_options* options) {
+  if (options == nullptr) {
+    return {};
+  }
+  ms::SessionOptions chosen{.backend = std::nullopt, .time_step = options->time_step};
+  if (options->backend != MS_BACKEND_FROM_RUN) {
+    const auto kind = kind_of(options->backend);
     require(kind.has_value(), "unknown backend");
-    backend = {.kind = *kind, .device_index = options.device_index};
+    chosen.backend = ms::Backend{.kind = *kind, .device_index = options->device_index};
   }
-  if (!ms::backend_available(backend.kind, backend.device_index)) {
-    throw Failure{.status = MS_BACKEND_UNAVAILABLE,
-                  .message = "backend '" + std::string(ms::backend_kind_name(backend.kind)) +
-                             "' device " + std::to_string(backend.device_index) +
-                             " is not available on this machine"};
-  }
-  return backend;
-}
-
-// The time step a session of a run steps by, which the run then states.
-[[nodiscard]] float time_step_for(ms::RunDefinition& run, const ms_session_options& options) {
-  require(std::isfinite(options.time_step) && options.time_step >= 0.0F,
-          "a time step must be finite and not negative");
-  if (options.time_step > 0.0F) {
-    run.time_step = options.time_step;
-  }
-  const auto step = run.time_step.has_value() ? run.time_step : run.model->time_step;
-  if (!step.has_value()) {
-    throw Failure{.status = MS_INVALID_DOCUMENT,
-                  .message = "neither the run nor its model states a time step; give one"};
-  }
-  return *step;
-}
-
-[[nodiscard]] ms::ChannelMetadata channel_metadata(const ms::Model& model) {
-  const auto labels = [](const std::vector<std::string>& names) {
-    return ms::ChannelMetadata::Labels(names.begin(), names.end());
-  };
-  return {.species = labels(model.symbols().species), .signals = labels(model.symbols().signals)};
-}
-
-[[nodiscard]] std::string_view bytes_of(const std::vector<float>& values) noexcept {
-  return {reinterpret_cast<const char*>(values.data()), values.size() * sizeof(float)};
-}
-
-// What a frame header says of bytes that follow it.
-[[nodiscard]] JsonValue announced(std::string_view bytes) {
-  return JsonValue::object({
-      {"encoding", name_json("float32-le")},
-      {"byte_length", JsonValue::integer(std::uint64_t{bytes.size()})},
-      {"sha256", JsonValue::string(ms::sha256_hex(bytes))},
-  });
-}
-
-[[nodiscard]] JsonValue boundary_json(const ms::SceneGridBoundary& boundary) {
-  return JsonValue::object({
-      {"kind", name_json(ms::grid_boundary_kind_name(boundary.kind))},
-      {"values", floats_to_json(boundary.values)},
-  });
+  return chosen;
 }
 
 template <typename Values, typename Encode>
@@ -209,83 +166,8 @@ template <typename Values, typename Encode>
   return JsonValue::array(std::move(items));
 }
 
-// The header of a frame and the bytes that follow it, as live viewer
-// protocol v2 gives them.
-void write_frame(const ms_session& session, const ms_frame_options& options, ms_bytes* header,
-                 ms_bytes* levels) {
-  const auto& model = *session.model;
-  std::optional<ms::SignalGridVelocityField> velocity;
-  auto frame = ms::capture_scene(model.simulation(), channel_metadata(model),
-                                 options.velocity ? &velocity : nullptr);
-
-  JsonValue described;
-  std::string payload;
-  if (frame.signal_grid.has_value()) {
-    const auto& grid = *frame.signal_grid;
-    const auto real = [](float value) { return JsonValue::number(static_cast<double>(value)); };
-    const auto level_bytes = bytes_of(grid.levels);
-    payload.assign(level_bytes);
-    JsonValue::Object members{
-        {"signal_count", JsonValue::integer(std::uint64_t{grid.signal_count})},
-        {"shape",
-         array_json(grid.shape,
-                    [](std::uint32_t sites) { return JsonValue::integer(std::uint64_t{sites}); })},
-        {"origin", array_json(grid.origin, real)},
-        {"spacing", array_json(grid.spacing, real)},
-        {"boundaries", JsonValue::object({
-                           {"x_lower", boundary_json(grid.x_lower)},
-                           {"x_upper", boundary_json(grid.x_upper)},
-                           {"y_lower", boundary_json(grid.y_lower)},
-                           {"y_upper", boundary_json(grid.y_upper)},
-                           {"z_lower", boundary_json(grid.z_lower)},
-                           {"z_upper", boundary_json(grid.z_upper)},
-                       })},
-        {"labels",
-         array_json(frame.channel_metadata.signals.value_or(ms::ChannelMetadata::Labels{}),
-                    [](const std::optional<std::string>& label) {
-                      return label.has_value() ? JsonValue::string(*label) : JsonValue();
-                    })},
-        {"levels", announced(level_bytes)},
-    };
-    if (velocity.has_value()) {
-      std::string faces;
-      for (const auto* values : {&velocity->x_faces, &velocity->y_faces, &velocity->z_faces}) {
-        faces.append(bytes_of(*values));
-      }
-      members.push_back({"velocity_faces", announced(faces)});
-      payload.append(faces);
-    }
-    described = JsonValue::object(std::move(members));
-    // The scene of a frame holds no grid: its levels follow as bytes.
-    frame.signal_grid.reset();
-    frame.channel_metadata.signals.reset();
-  }
-
-  std::string text = R"({"type":"frame","revision":)" + std::to_string(session.revision) +
-                     R"(,"completed_steps":)" + std::to_string(model.completed_steps()) +
-                     R"(,"playing":)" + (options.playing ? "true" : "false") +
-                     R"(,"checkpoint_enabled":)" + (options.checkpoint_enabled ? "true" : "false") +
-                     R"(,"scene":)" + ms::canonical_json(ms::scene_document(frame)) +
-                     R"(,"signal_grid":)" + ms::canonical_json(described) + "}";
-  give(header, text);
-  if (!payload.empty()) {
-    try {
-      give(levels, payload);
-    } catch (...) {
-      ms_bytes_free(header);
-      throw;
-    }
-  }
-}
-
-// Builds the model of a session's run at step zero.
-void build(ms_session& session) {
-  session.model = std::make_unique<ms::Model>(session.run, session.backend);
-}
-
-[[nodiscard]] const ms_session_options& options_or_default(const ms_session_options* options) {
-  static const ms_session_options none{};
-  return options == nullptr ? none : *options;
+[[nodiscard]] std::filesystem::path path_of(const char* text) {
+  return {std::u8string(reinterpret_cast<const char8_t*>(text))};
 }
 
 }  // namespace
@@ -335,13 +217,9 @@ ms_status ms_session_create(const char* json, size_t size, const ms_session_opti
   }
   return guarded(error, [&] {
     require(json != nullptr && session != nullptr, "a null argument");
-    const auto& chosen = options_or_default(options);
-    auto made = std::make_unique<ms_session>();
-    made->run = ms::resolve_document(ms::parse_json(std::string_view(json, size)));
-    made->backend = backend_for(made->run, chosen);
-    made->time_step = time_step_for(made->run, chosen);
-    build(*made);
-    *session = made.release();
+    const auto chosen = session_options(options);
+    *session = new ms_session{
+        ms::Session(ms::resolve_document(ms::parse_json(std::string_view(json, size))), chosen)};
   });
 }
 
@@ -352,25 +230,8 @@ ms_status ms_session_load(const char* checkpoint_path, const ms_session_options*
   }
   return guarded(error, [&] {
     require(checkpoint_path != nullptr && session != nullptr, "a null argument");
-    const auto& chosen = options_or_default(options);
-    const std::filesystem::path path(
-        std::u8string(reinterpret_cast<const char8_t*>(checkpoint_path)));
-    auto made = std::make_unique<ms_session>();
-    {
-      // The run a checkpoint holds names the backend, which decides how the
-      // model is read.
-      const auto document = ms::load_checkpoint(path);
-      const auto* definition =
-          document.controller.is_object() ? document.controller.find("definition") : nullptr;
-      if (definition == nullptr) {
-        throw ms::CheckpointError("checkpoint does not hold a model");
-      }
-      made->run = ms::resolve_document(*definition);
-    }
-    made->backend = backend_for(made->run, chosen);
-    made->time_step = time_step_for(made->run, chosen);
-    made->model = std::make_unique<ms::Model>(ms::Model::load(path, made->backend));
-    *session = made.release();
+    const auto chosen = session_options(options);
+    *session = new ms_session{ms::Session::load(path_of(checkpoint_path), chosen)};
   });
 }
 
@@ -381,24 +242,14 @@ void ms_session_destroy(ms_session* session) {
 ms_status ms_session_step(ms_session* session, uint64_t steps, ms_bytes* error) {
   return guarded(error, [&] {
     require(session != nullptr, "a null session");
-    std::uint64_t taken = 0;
-    try {
-      for (; taken < steps; ++taken) {
-        session->model->step(session->time_step);
-      }
-    } catch (...) {
-      session->revision += taken > 0 ? 1 : 0;
-      throw;
-    }
-    session->revision += taken > 0 ? 1 : 0;
+    session->session.step(steps);
   });
 }
 
 ms_status ms_session_reset(ms_session* session, ms_bytes* error) {
   return guarded(error, [&] {
     require(session != nullptr, "a null session");
-    build(*session);
-    ++session->revision;
+    session->session.reset();
   });
 }
 
@@ -406,16 +257,14 @@ ms_status ms_session_get_state(const ms_session* session, ms_session_state* stat
   if (session == nullptr || state == nullptr) {
     return MS_INVALID_ARGUMENT;
   }
-  const auto& model = *session->model;
-  const auto& stop = session->run.stop;
+  const auto held = session->session.state();
   *state = {
-      .completed_steps = model.completed_steps(),
-      .revision = session->revision,
-      .cell_count = model.cell_count(),
-      .time = model.time(),
-      .time_step = session->time_step,
-      .stop_reached = (stop.steps.has_value() && model.completed_steps() >= *stop.steps) ||
-                      (stop.cell_count.has_value() && model.cell_count() >= *stop.cell_count),
+      .completed_steps = held.completed_steps,
+      .revision = held.revision,
+      .cell_count = held.cell_count,
+      .time = held.time,
+      .time_step = held.time_step,
+      .stop_reached = held.stop_reached,
   };
   return MS_OK;
 }
@@ -426,8 +275,20 @@ ms_status ms_session_frame(const ms_session* session, const ms_frame_options* op
   clear(levels);
   return guarded(error, [&] {
     require(session != nullptr && header_json != nullptr && levels != nullptr, "a null argument");
-    static const ms_frame_options none{};
-    write_frame(*session, options == nullptr ? none : *options, header_json, levels);
+    const auto frame = session->session.frame(
+        options == nullptr ? ms::FrameOptions{}
+                           : ms::FrameOptions{.playing = options->playing,
+                                              .checkpoint_enabled = options->checkpoint_enabled,
+                                              .velocity = options->velocity});
+    give(header_json, frame.header);
+    if (!frame.levels.empty()) {
+      try {
+        give(levels, frame.levels);
+      } catch (...) {
+        ms_bytes_free(header_json);
+        throw;
+      }
+    }
   });
 }
 
@@ -435,12 +296,7 @@ ms_status ms_session_save(const ms_session* session, const char* path, bool over
                           ms_bytes* error) {
   return guarded(error, [&] {
     require(session != nullptr && path != nullptr, "a null argument");
-    const std::filesystem::path destination(std::u8string(reinterpret_cast<const char8_t*>(path)));
-    if (!overwrite && std::filesystem::exists(destination)) {
-      throw Failure{.status = MS_IO_ERROR,
-                    .message = "checkpoint output already exists: " + destination.string()};
-    }
-    session->model->save(destination);
+    session->session.save(path_of(path), overwrite);
   });
 }
 
@@ -448,9 +304,7 @@ ms_status ms_session_run_document(const ms_session* session, ms_bytes* json, ms_
   clear(json);
   return guarded(error, [&] {
     require(session != nullptr && json != nullptr, "a null argument");
-    auto run = session->model->run_definition();
-    run.time_step = session->time_step;
-    give(json, ms::pretty_json(ms::run_definition_to_json(run)));
+    give(json, ms::pretty_json(ms::run_definition_to_json(session->session.run_definition())));
   });
 }
 

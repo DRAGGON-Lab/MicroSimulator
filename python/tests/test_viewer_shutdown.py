@@ -7,6 +7,7 @@ import signal
 import socket
 import subprocess
 import sys
+from collections.abc import Set as AbstractSet
 from contextlib import suppress
 from pathlib import Path
 from threading import Event
@@ -17,13 +18,12 @@ from urllib.parse import urlsplit
 import pytest
 from aiohttp import ClientSession, ClientWebSocketResponse, WSMsgType, web
 from aiohttp.test_utils import TestClient, TestServer
-from microsimulator import ChannelMetadata, Founder, Model, Simulation, Strain
+from microsimulator import Founder, Model, Session, Strain
 from microsimulator.checkpoint import JSONValue
 from microsimulator.viewer_server import (
     _CONTROLLER_KEY,  # pyright: ignore[reportPrivateUsage]
     LiveCommand,
     LiveController,
-    LiveSession,
     LiveViewerError,
     create_live_app,
     parse_command,
@@ -41,40 +41,69 @@ def _dist(path: Path) -> Path:
     return dist
 
 
-class _BlockedModel:
-    """A model whose steps, or whose saves, wait until the test releases them."""
+def _session() -> Session:
+    return Session(_factory()[0].run_definition, time_step=0.1)
+
+
+class _BlockedSession:
+    """A session whose step batches, or whose saves, wait until the test releases them.
+
+    A blocked batch has taken its first step and waits before the rest, as a
+    batch does that is stopped while a step is running.
+    """
 
     def __init__(self, blocks: Literal["step", "save"] = "step") -> None:
-        self._model, _ = _factory()
+        self._session = _session()
         self._blocks = blocks
         self.entered = Event()
         self.release = Event()
 
-    def factory(self) -> tuple[Model, dict[str, JSONValue]]:
-        """This one model, as a live session's factory returns it."""
+    @property
+    def live(self) -> Session:
+        """This session, as a live controller takes it."""
 
-        return cast(Model, self), {}
+        return cast(Session, self)
 
     @property
-    def simulation(self) -> Simulation:
-        return self._model.simulation
+    def completed_steps(self) -> int:
+        return self._session.completed_steps
 
     @property
-    def channel_metadata(self) -> ChannelMetadata:
-        return self._model.channel_metadata
+    def time_step(self) -> float:
+        return self._session.time_step
 
     def _wait(self, operation: str) -> None:
         if operation == self._blocks:
             self.entered.set()
             assert self.release.wait(10), f"test did not release blocked {operation}"
 
-    def step(self, dt: float) -> None:
+    def step(self, steps: int = 1) -> int:
+        taken = self._session.step(1)
         self._wait("step")
-        self._model.step(dt)
+        return taken + self._session.step(steps - 1)
 
-    def save(self, path: Path, provenance: dict[str, JSONValue] | None = None) -> None:
+    def interrupt(self) -> None:
+        self._session.interrupt()
+
+    def reset(self) -> None:
+        self._session.reset()
+
+    def frame(
+        self, *, playing: bool = False, checkpoint_enabled: bool = False, velocity: bool = False
+    ) -> tuple[str, bytes | None]:
+        return self._session.frame(
+            playing=playing, checkpoint_enabled=checkpoint_enabled, velocity=velocity
+        )
+
+    def save(
+        self,
+        path: Path,
+        *,
+        overwrite: bool = False,
+        provenance: dict[str, JSONValue] | None = None,
+    ) -> None:
         self._wait("save")
-        self._model.save(path, provenance)
+        self._session.save(path, overwrite=overwrite, provenance=provenance)
 
 
 async def _entered(event: Event) -> None:
@@ -87,8 +116,8 @@ def test_stop_preempts_same_socket_batch_and_rejects_new_commands(
     playing: bool,
 ) -> None:
     async def exercise() -> None:
-        model = _BlockedModel()
-        session = LiveSession(model.factory, dt=0.1)
+        model = _BlockedSession()
+        session = model.live
         app, token = create_live_app(session, _dist(tmp_path), frame_steps=10_000)
         client = TestClient(TestServer(app))
         try:
@@ -111,7 +140,6 @@ def test_stop_preempts_same_socket_batch_and_rejects_new_commands(
                 rejected = await ws.receive_json(timeout=5)
                 assert rejected["type"] == "error"
                 assert "stopping" in rejected["message"]
-            assert session.completed_steps == 0
             model.release.set()
             while True:
                 message = await ws.receive_json(timeout=5)
@@ -133,17 +161,17 @@ def test_stop_waits_for_checkpoint_save(
 ) -> None:
     async def exercise() -> None:
         output = tmp_path / "run.json"
-        model = _BlockedModel("save")
+        model = _BlockedSession("save")
         entered, release = model.entered, model.release
-        session = LiveSession(model.factory, dt=0.1, checkpoint_output=output)
+        session = model.live
+        controller = LiveController(session, checkpoint_output=output)
         # The first save passes straight through; the next one waits.
         release.set()
-        session.checkpoint()
+        controller.checkpoint()
         original = output.read_bytes()
         session.step()
         entered.clear()
         release.clear()
-        controller = LiveController(session)
         save = asyncio.create_task(controller.command(LiveCommand("checkpoint")))
         try:
             await _entered(entered)
@@ -167,8 +195,8 @@ def test_stop_waits_for_checkpoint_save(
 
 def test_cancelled_waiter_does_not_release_worker_early() -> None:
     async def exercise() -> None:
-        model = _BlockedModel()
-        session = LiveSession(model.factory, dt=0.1)
+        model = _BlockedSession()
+        session = model.live
         controller = LiveController(session)
         operation = asyncio.create_task(controller.command(LiveCommand("step", 10_000)))
         try:
@@ -196,8 +224,7 @@ def test_disconnect_pauses_without_stopping_and_close_is_idempotent(
     _attempt: int,
 ) -> None:
     async def exercise() -> None:
-        session = LiveSession(_factory, dt=0.1)
-        app, token = create_live_app(session, _dist(tmp_path))
+        app, token = create_live_app(_session(), _dist(tmp_path))
         client = TestClient(TestServer(app))
         await client.start_server()
         origin = str(client.make_url("/")).rstrip("/")
@@ -237,19 +264,19 @@ def test_reconnect_observes_pause_before_disconnected_command_drains(
     async def exercise() -> None:
         entered, release = Event(), Event()
         reconnect_started = asyncio.Event()
-        frame_message = LiveSession.frame_message
+        frames_of = LiveController.frames
         connect = LiveController.connect
         frames, connections = 0, 0
 
         def blocked_frame(
-            session: LiveSession, *, playing: bool
-        ) -> tuple[dict[str, JSONValue], bytes | None]:
+            controller: LiveController, formats: AbstractSet[bool]
+        ) -> dict[bool, tuple[str, bytes | None]]:
             nonlocal frames
             frames += 1
             if frames == 2:
                 entered.set()
                 assert release.wait(10), "test did not release frame capture"
-            return frame_message(session, playing=playing)
+            return frames_of(controller, formats)
 
         async def observe_connect(
             controller: LiveController,
@@ -262,9 +289,9 @@ def test_reconnect_observes_pause_before_disconnected_command_drains(
                 reconnect_started.set()
             await connect(controller, ws, transport)
 
-        monkeypatch.setattr(LiveSession, "frame_message", blocked_frame)
+        monkeypatch.setattr(LiveController, "frames", blocked_frame)
         monkeypatch.setattr(LiveController, "connect", observe_connect)
-        app, token = create_live_app(LiveSession(_factory, dt=0.1), _dist(tmp_path))
+        app, token = create_live_app(_session(), _dist(tmp_path))
         client = TestClient(TestServer(app))
         try:
             await client.start_server()
@@ -319,7 +346,7 @@ def test_stop_is_not_blocked_by_a_stalled_frame_send(
             await send(ws, data, compress=compress)
 
         monkeypatch.setattr(web.WebSocketResponse, "send_str", stalled_send)
-        app, token = create_live_app(LiveSession(_factory, dt=0.1), _dist(tmp_path))
+        app, token = create_live_app(_session(), _dist(tmp_path))
         client = TestClient(TestServer(app))
         try:
             await client.start_server()
@@ -356,7 +383,8 @@ def test_real_tcp_backpressure_releases_connections_and_reuses_port(
 
     async def exercise() -> None:
         dist = _dist(tmp_path)
-        app, token = create_live_app(LiveSession(large_factory, dt=0.1), dist)
+        large = Session(large_factory()[0].run_definition, time_step=0.1)
+        app, token = create_live_app(large, dist)
         controller = app[_CONTROLLER_KEY]
         probe_transport: asyncio.Transport | None = None
         probe_prepared = asyncio.Event()
@@ -519,7 +547,7 @@ def test_real_tcp_backpressure_releases_connections_and_reuses_port(
                 assert blocked.is_closing()
                 assert blocked.get_write_buffer_size() == 0
                 assert not any(t.name.startswith("microsimulator-live") for t in threads())
-                replacement, next_token = create_live_app(LiveSession(_factory, dt=0.1), dist)
+                replacement, next_token = create_live_app(_session(), dist)
                 next_server = TestServer(replacement, host="127.0.0.1", port=port)
                 await next_server.start_server()
                 try:

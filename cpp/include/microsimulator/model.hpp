@@ -372,6 +372,9 @@ class Model {
   // backend, whichever backend the checkpoint's run names. Throws CheckpointError for a checkpoint
   // that holds no model.
   [[nodiscard]] static Model load(const std::filesystem::path& path, Backend backend = {});
+  // The same, from a checkpoint document already read.
+  [[nodiscard]] static Model restore(const struct CheckpointDocument& document,
+                                     Backend backend = {});
 
   Model(Model&&) noexcept;
   Model& operator=(Model&&) noexcept;

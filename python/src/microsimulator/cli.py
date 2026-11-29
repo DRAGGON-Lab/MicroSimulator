@@ -17,6 +17,7 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     BackendKind,
     Model,
     RunReport,
+    Session,
     Simulation,
     backend_available,
     backend_device_count,
@@ -50,9 +51,7 @@ def _parser() -> argparse.ArgumentParser:
     run = commands.add_parser("run", help="run a model or resume a checkpoint")
     _add_source_arguments(run)
     run.add_argument("--steps", type=int, help="required unless a run document states stop.steps")
-    run.add_argument(
-        "--dt", type=float, help="required unless the model or run states a time step"
-    )
+    run.add_argument("--dt", type=float, help="required unless the model or run states a time step")
     run.add_argument(
         "--output", type=Path, help="required unless a run document states an output path"
     )
@@ -252,6 +251,9 @@ class _Source:
     """Where a command's model comes from."""
 
     build: Callable[[], tuple[Model, dict[str, JSONValue]]]
+    # A session of the same model stepping by the given time step, with the
+    # provenance its checkpoints record.
+    open: Callable[[float], tuple[Session, dict[str, JSONValue]]]
     # The spec of the run document the model comes from, with the directory
     # its relative paths start at. None for a model file or a checkpoint.
     run: dict[str, Any] | None = None
@@ -294,7 +296,10 @@ def _definition_source(arguments: argparse.Namespace, path: Path) -> _Source:
     def build() -> tuple[Model, dict[str, JSONValue]]:
         return Model.from_definition(document, backend), provenance
 
-    return _Source(build, spec, source.parent)
+    def open_session(dt: float) -> tuple[Session, dict[str, JSONValue]]:
+        return Session(document, backend=backend, time_step=dt), provenance
+
+    return _Source(build, open_session, spec, source.parent)
 
 
 def _model_source(arguments: argparse.Namespace) -> _Source:
@@ -321,7 +326,11 @@ def _model_source(arguments: argparse.Namespace) -> _Source:
             context = ModelContext(backend.kind, backend.device_index, seed, parameters)
             return build_model(model_path, context)
 
-        return _Source(build)
+        def open_built(dt: float) -> tuple[Session, dict[str, JSONValue]]:
+            model, provenance = build()
+            return Session(model.run_definition, time_step=dt), provenance
+
+        return _Source(build, open_built)
     if resume_path is None:
         raise BatchError("a model, a definition, or a checkpoint is required")
     if parameters:
@@ -330,7 +339,11 @@ def _model_source(arguments: argparse.Namespace) -> _Source:
     def resume() -> tuple[Model, dict[str, JSONValue]]:
         return Model.load(resume_path, backend), _resume_provenance(resume_path)
 
-    return _Source(resume)
+    def open_resumed(dt: float) -> tuple[Session, dict[str, JSONValue]]:
+        session = Session.load(resume_path, backend=backend, time_step=dt)
+        return session, _resume_provenance(resume_path)
+
+    return _Source(resume, open_resumed)
 
 
 def _print_report(report: RunReport) -> None:
@@ -441,7 +454,7 @@ def _viewer_distribution(value: Path | None) -> Path:
 
 def _view(arguments: argparse.Namespace) -> int:
     try:
-        from .viewer_server import LiveSession, serve_live
+        from .viewer_server import serve_live
     except ModuleNotFoundError as error:
         if error.name == "aiohttp":
             raise BatchError("live viewer requires `microsimulator[viewer]`") from error
@@ -462,12 +475,7 @@ def _view(arguments: argparse.Namespace) -> int:
         dt = _time_step(source.run)
     if dt is None:
         raise BatchError("--dt is required unless a definition states a time step")
-    session = LiveSession(
-        source.build,
-        dt=dt,
-        checkpoint_output=checkpoint_output,
-        overwrite=cast(bool, arguments.overwrite),
-    )
+    session, provenance = source.open(dt)
     serve_live(
         session,
         viewer_dist,
@@ -476,6 +484,9 @@ def _view(arguments: argparse.Namespace) -> int:
         frame_steps=cast(int, arguments.frame_steps),
         fps=cast(float, arguments.fps),
         open_browser=cast(bool, arguments.open),
+        checkpoint_output=checkpoint_output,
+        overwrite=cast(bool, arguments.overwrite),
+        provenance=provenance,
     )
     return 0
 
