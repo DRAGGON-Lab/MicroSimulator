@@ -55,7 +55,7 @@ export function Field({
         className={cx(
           "grid gap-x-3 gap-y-1",
           layout === "beside"
-            ? "grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center"
+            ? "grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start"
             : "grid-cols-1",
         )}
       >
@@ -63,7 +63,8 @@ export function Field({
           htmlFor={id}
           className={cx(
             "truncate text-muted",
-            layout === "above" && "text-[12.5px] font-medium",
+            // Beside a control, a label sits on the line of its first row.
+            layout === "beside" ? "leading-7" : "text-[12.5px] font-medium",
           )}
         >
           {label}
@@ -301,11 +302,15 @@ export function TextArea({
   rows = 3,
   mono = false,
   invalid,
+  enterCommits = false,
   ...rest
 }: InputProps & {
   value: string;
   onCommit: (value: string) => void;
   rows?: number;
+  // Enter reports the value, as in a field of one line, and does not begin a
+  // new line.
+  enterCommits?: boolean;
 }) {
   const field = useField();
   const [draft, setDraft] = useState(value);
@@ -335,6 +340,9 @@ export function TextArea({
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             setDraft(value);
+          } else if (event.key === "Enter" && enterCommits) {
+            event.preventDefault();
+            event.currentTarget.blur();
           }
         }}
       />

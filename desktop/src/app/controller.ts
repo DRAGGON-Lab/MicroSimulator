@@ -1,19 +1,22 @@
 // What the app holds and does: one open document, the run of it, and the
 // frame on the stage.
 
-import {
-  normalizeDocument,
-  parseDocument,
-  resolveDocument,
-  validateDocument,
-  type DocumentIssue,
-  type Model,
-  type Run,
-} from "@microsimulator/model";
+import type { JsonValue, Model, Run } from "@microsimulator/model";
 import type { ColorMode } from "@microsimulator/viewer/color";
 import type { SliceAxis } from "@microsimulator/viewer/grid";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import {
+  describe,
+  documentText,
+  modelOf,
+  newModel,
+  readDocument,
+  setAt,
+  type ModelResource,
+  type OpenDocument,
+  type Path,
+} from "../document/document.ts";
 import {
   EngineError,
   type BackendKind,
@@ -22,17 +25,6 @@ import {
   type Platform,
   type SessionState,
 } from "../engine/index.ts";
-
-// The document a person has open, as text and as what it holds.
-export interface OpenDocument {
-  // The file it was read from, or null for one that has no file yet.
-  path: string | null;
-  // The Model or Run as written, before any default is filled in.
-  document: Model | Run;
-  // The one run the document describes, with every default written out.
-  run: Run;
-  issues: DocumentIssue[];
-}
 
 // What a person sets for a run before it starts. A number that is left out
 // is not stated.
@@ -133,24 +125,8 @@ export function runWith(run: Run, settings: RunSettings): Run | string {
   } as Run;
 }
 
-function describe(thrown: unknown): string {
+function messageOf(thrown: unknown): string {
   return thrown instanceof Error ? thrown.message : String(thrown);
-}
-
-// Reads the text of a Model or Run document.
-export function readDocument(text: string, path: string | null): OpenDocument {
-  const document = parseDocument(text) as unknown as Model | Run;
-  const kind = (document as { kind?: unknown }).kind;
-  if (kind !== "Model" && kind !== "Run") {
-    throw new Error("The file holds no Model and no Run");
-  }
-  normalizeDocument(document);
-  return {
-    path,
-    document,
-    run: resolveDocument(document),
-    issues: validateDocument(document),
-  };
 }
 
 export interface Controller {
@@ -166,7 +142,24 @@ export interface Controller {
   // What was last done that a person should hear of.
   notice: string | null;
 
+  // Whether the stage shows a run of the document as it was before an edit.
+  stale: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+
   openText(text: string, path: string | null): void;
+  // Opens a model that has no file, with a time step for a run of it when
+  // the model states none.
+  openModel(document: Model, timeStep?: number): void;
+  newDocument(): void;
+  save(): Promise<void>;
+  saveAs(): Promise<void>;
+  // Sets a member of the model, or removes it when the value is undefined.
+  set(path: Path, value: JsonValue | undefined): void;
+  // Changes the model in place: its metadata and its spec.
+  update(change: (model: ModelResource) => void): void;
+  undo(): void;
+  redo(): void;
   openFile(): Promise<void>;
   openCheckpoint(): Promise<void>;
   closeDocument(): Promise<void>;
@@ -191,12 +184,17 @@ export function useController({ engine, files }: Platform): Controller {
   const [display, setDisplay] = useState(defaultDisplay);
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
+  const [history, setHistory] = useState<{
+    past: Array<Model | Run>;
+    future: Array<Model | Run>;
+  }>({ past: [], future: [] });
   const sessions = useRef(0);
   const playingRef = useRef(false);
   const stepsPerFrame = useRef(1);
 
   useEffect(() => {
-    engine.info().then(setInfo, (thrown) => setProblem(describe(thrown)));
+    engine.info().then(setInfo, (thrown) => setProblem(messageOf(thrown)));
   }, [engine]);
 
   // Runs one thing at a time against the engine, and reports what it throws.
@@ -208,7 +206,7 @@ export function useController({ engine, files }: Platform): Controller {
     } catch (thrown) {
       playingRef.current = false;
       setPlaying(false);
-      setProblem(describe(thrown));
+      setProblem(messageOf(thrown));
     } finally {
       setBusy(false);
     }
@@ -234,6 +232,7 @@ export function useController({ engine, files }: Platform): Controller {
       const frame = await engine.frame({ playing: false });
       sessions.current += 1;
       setSession({ id: sessions.current, state, frame });
+      setStale(false);
       setDisplay(defaultDisplay);
     },
     [engine],
@@ -245,14 +244,104 @@ export function useController({ engine, files }: Platform): Controller {
       await engine.close();
       setSession(null);
       setOpen(next);
-      setSettings(settingsOf(next.run));
+      setSettings(next.run === null ? null : settingsOf(next.run));
+      setHistory({ past: [], future: [] });
+      setStale(false);
     },
     [engine, stop],
+  );
+
+  const replace = useCallback((document: Model | Run) => {
+    setOpen((current) =>
+      current === null ? current : describe(document, current.path, current),
+    );
+    setStale(true);
+  }, []);
+
+  const update = useCallback(
+    (change: (model: ModelResource) => void) => {
+      if (open === null) {
+        return;
+      }
+      const next = structuredClone(open.document);
+      change(modelOf(next));
+      if (JSON.stringify(next) === JSON.stringify(open.document)) {
+        return;
+      }
+      setHistory(({ past }) => ({
+        past: [...past.slice(-199), open.document],
+        future: [],
+      }));
+      replace(next);
+    },
+    [open, replace],
+  );
+
+  const set = useCallback(
+    (path: Path, value: JsonValue | undefined) =>
+      update((model) => setAt(model, path, value)),
+    [update],
+  );
+
+  const undo = useCallback(() => {
+    const previous = history.past.at(-1);
+    if (open === null || previous === undefined) {
+      return;
+    }
+    setHistory({
+      past: history.past.slice(0, -1),
+      future: [open.document, ...history.future],
+    });
+    replace(previous);
+  }, [history, open, replace]);
+
+  const redo = useCallback(() => {
+    const [next, ...future] = history.future;
+    if (open === null || next === undefined) {
+      return;
+    }
+    setHistory({ past: [...history.past, open.document], future });
+    replace(next);
+  }, [history, open, replace]);
+
+  const saveTo = useCallback(
+    async (path: string | null) => {
+      if (open === null) {
+        return;
+      }
+      const name = modelOf(open.document).metadata?.name ?? "untitled";
+      const kind = open.document.kind === "Model" ? "model" : "run";
+      const chosen =
+        path ?? (await files.chooseToSave("document", `${name}.${kind}.json`));
+      if (chosen === null) {
+        return;
+      }
+      await files.writeText(chosen, documentText(open.document));
+      setOpen((current) =>
+        current === null ? current : { ...current, path: chosen, dirty: false },
+      );
+      setNotice(`Saved ${chosen}`);
+    },
+    [files, open],
   );
 
   const openText = useCallback(
     (text: string, path: string | null) => {
       void attempt(async () => show(readDocument(text, path)));
+    },
+    [attempt, show],
+  );
+
+  const openModel = useCallback(
+    (document: Model, timeStep?: number) => {
+      void attempt(async () => {
+        await show(describe(structuredClone(document), null));
+        setSettings((current) =>
+          current === null || current.timeStep !== undefined
+            ? current
+            : { ...current, timeStep },
+        );
+      });
     },
     [attempt, show],
   );
@@ -279,7 +368,8 @@ export function useController({ engine, files }: Platform): Controller {
         const opened = await engine.load(path, {});
         const next = readDocument(opened.runDocument, null);
         setOpen(next);
-        setSettings(settingsOf(next.run));
+        setSettings(next.run === null ? null : settingsOf(next.run));
+        setHistory({ past: [], future: [] });
         await begin(opened.state);
       }),
     [attempt, begin, engine, files, stop],
@@ -302,6 +392,11 @@ export function useController({ engine, files }: Platform): Controller {
       attempt(async () => {
         if (open === null || settings === null) {
           return;
+        }
+        if (open.run === null) {
+          throw new Error(
+            "The model has issues that stop it from running. The Model view lists them.",
+          );
         }
         stop();
         const run = runWith(open.run, settings);
@@ -350,7 +445,7 @@ export function useController({ engine, files }: Platform): Controller {
         stop();
         // A run that was closed while a turn was under way is no problem.
         if (!(thrown instanceof EngineError && thrown.kind === "noSession")) {
-          setProblem(describe(thrown));
+          setProblem(messageOf(thrown));
         }
       }
     };
@@ -360,7 +455,7 @@ export function useController({ engine, files }: Platform): Controller {
   const saveCheckpoint = useCallback(
     () =>
       attempt(async () => {
-        const name = open?.run.metadata.name ?? "run";
+        const name = open?.run?.metadata.name ?? "run";
         const path = await files.chooseToSave("checkpoint", `${name}.json`);
         if (path !== null) {
           // The dialog has already asked before replacing a file.
@@ -398,7 +493,19 @@ export function useController({ engine, files }: Platform): Controller {
     display,
     problem,
     notice,
+    stale: stale && session !== null,
+    canUndo: history.past.length > 0,
+    canRedo: history.future.length > 0,
     openText,
+    openModel,
+    newDocument: () =>
+      void attempt(async () => show(describe(newModel(), null))),
+    save: () => attempt(() => saveTo(open?.path ?? null)),
+    saveAs: () => attempt(() => saveTo(null)),
+    set,
+    update,
+    undo,
+    redo,
     openFile,
     openCheckpoint,
     closeDocument,

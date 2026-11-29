@@ -4,8 +4,39 @@ The app opens a `Model` or `Run` document, runs it on the engine linked into the
 
 It has two places, named for the two kinds of document in [`spec/`](../spec/README.md):
 
-- **Model** shows what the open model states.
-- **Run** plays a run of it on the stage. A panel beside the stage holds the run's settings (time step, stop rule, seed, backend), what the stage shows, and the values of the cell a person clicks. Space plays and pauses.
+- **Model** is the composer. An outline on the left lists the model's parts: what it says about itself, each strain, the environment, the mechanics, and the numerics. The part that is open is a form beside it.
+- **Run** plays a run of the model on the stage. A panel beside the stage holds the run's settings (time step, stop rule, seed, backend), what the stage shows, and the values of the cell a person clicks. Space plays and pauses.
+
+The welcome screen holds a library of models to begin from. Each is stated by one of the programs under [`typescript/examples`](../typescript/examples), in each of the scenarios the program has.
+
+## Composing a model
+
+A field shows what the document states. Where the document states nothing, the field is empty and its placeholder is the value the specification gives the member, so a document stays as short as its author made it. Clearing a field states nothing again.
+
+Every edit can be undone, and what stops a model from running is shown at the field at fault, or at the top of the page when no one field is at fault. A run on the stage keeps showing the model as it was when the run began, and says so, until it is started again.
+
+### Formulas
+
+A rule, such as a strain's growth, is written as a formula and kept in the document as an expression tree.
+
+```text
+nutrient / (5 + nutrient)
+25 * (0.02 + 8 * max(AHL, 0) ^ 3) - 30 * LuxI
+cell.length >= 4 and not species("Green reporter") > 2
+```
+
+| Written                                                                                                                                                | Meaning                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `2`, `0.5`, `1e-3`                                                                                                                                     | A number.                                                                                                                                               |
+| `nutrient`, `"Green reporter"`                                                                                                                         | The signal, species, or property of that name. A name with a space, or one that is also a word of the formula language, is written in quotes.           |
+| `signal(x)`, `species(x)`, `property(x)`                                                                                                               | The same, saying which. This is how a species or property the model does not yet hold is first written, and how a name two of them share is told apart. |
+| `cell.x`, `cell.y`, `cell.z`, `cell.length`, `cell.radius`, `cell.growthRate`, `cell.type`, `cell.volume`, `cell.surfaceArea`, `cell.volumeChangeRate` | What a cell knows about itself.                                                                                                                         |
+| `+`, `-`, `*`, `/`, `^`                                                                                                                                | Arithmetic. `^` binds tightest and groups from the right; a leading `-` binds next.                                                                     |
+| `<`, `<=`, `>`, `>=`, `==`, `!=`                                                                                                                       | A comparison, which is 1 where it holds and 0 elsewhere.                                                                                                |
+| `and`, `or`, `not`                                                                                                                                     | Logic over values that hold where they are not zero.                                                                                                    |
+| `max(a, b)`, `min(a, b)`, `pow(a, b)`, `exp(a)`, `log(a)`, `abs(a)`, `select(c, a, b)`                                                                 | Functions. `select` is `a` where `c` is not zero and `b` elsewhere.                                                                                     |
+
+A formula is read into exactly the tree the Python and C++ builders make for the same expression, and every tree is written back as a formula that reads as the same tree. The grammar is in [`src/formula/formula.ts`](src/formula/formula.ts). It belongs to the app: the specification states expressions as trees only.
 
 ## Run it
 

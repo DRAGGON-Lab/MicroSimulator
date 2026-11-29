@@ -1,37 +1,194 @@
-// The models that come with the app: those of the specification's fixtures
-// that the example and tutorial programs declare.
+// The models that come with the app. Each is stated by one of the programs
+// under typescript/examples with the builders of the model API, in each of
+// the scenarios the program has.
 
-import type { Model } from "@microsimulator/model";
+import type { Model, ModelBuilder } from "@microsimulator/model";
 
-import { titleCase, type DeviceType } from "../app/format.ts";
+import { build as batchModel } from "../../../typescript/examples/batch-model.ts";
+import { build as cultureDish } from "../../../typescript/examples/culture-dish.ts";
+import { build as microfluidicTrap } from "../../../typescript/examples/microfluidic-trap.ts";
+import { build as minimalModel } from "../../../typescript/examples/minimal-model.ts";
+import { build as namedChannels } from "../../../typescript/examples/named-channels.ts";
+import { build as replayDemo } from "../../../typescript/examples/replay-demo.ts";
+import { build as biophysics } from "../../../typescript/examples/tutorials/biophysics.ts";
+import { build as conjugation } from "../../../typescript/examples/tutorials/conjugation.ts";
+import { build as daninoClock } from "../../../typescript/examples/tutorials/danino-clock.ts";
+import { build as geneExpression } from "../../../typescript/examples/tutorials/gene-expression.ts";
+import { build as pillarChannel } from "../../../typescript/examples/tutorials/pillar-channel.ts";
+import { build as plasmidSegregation } from "../../../typescript/examples/tutorials/plasmid-segregation.ts";
+import { build as signaling } from "../../../typescript/examples/tutorials/signaling.ts";
+import { build as simbolCircuits } from "../../../typescript/examples/tutorials/simbol-circuits.ts";
+import biopixelTrap from "../../../spec/v1alpha1/examples/tutorial-biopixel-trap.model.json?raw";
+import type { DeviceType } from "../app/format.ts";
 
-const sources = import.meta.glob<string>(
-  "../../../spec/v1alpha1/examples/{example,tutorial}-*.model.json",
-  { query: "?raw", import: "default", eager: true },
-);
+export type Group =
+  | "Start here"
+  | "Devices and flow"
+  | "Growth and mechanics"
+  | "Gene circuits"
+  | "Signals between cells"
+  | "Plasmids and contact";
+
+export const groups: readonly Group[] = [
+  "Start here",
+  "Devices and flow",
+  "Growth and mechanics",
+  "Gene circuits",
+  "Signals between cells",
+  "Plasmids and contact",
+];
 
 export interface Example {
-  name: string;
   title: string;
-  group: "Examples" | "Tutorials";
+  group: Group;
+  // A time step that suits the model, for one that states none.
+  timeStep: number;
+  document: Model;
   device: DeviceType;
   strains: number;
   signals: string[];
-  text: string;
 }
 
-export const examples: Example[] = Object.entries(sources)
-  .map(([path, text]): Example => {
-    const name = path.replace(/^.*\/|\.model\.json$/g, "");
-    const spec = (JSON.parse(text) as Model).spec ?? {};
-    return {
-      name,
-      title: titleCase(spec.title ?? name),
-      group: name.startsWith("tutorial-") ? "Tutorials" : "Examples",
-      device: spec.environment?.device?.type ?? "Chamber",
-      strains: spec.strains?.length ?? 0,
-      signals: (spec.environment?.media ?? []).map((medium) => medium.signal),
-      text,
-    };
-  })
-  .sort((first, second) => first.title.localeCompare(second.title));
+function entry(
+  title: string,
+  group: Group,
+  timeStep: number,
+  source: ModelBuilder | string,
+): Example {
+  const document =
+    typeof source === "string"
+      ? (JSON.parse(source) as Model)
+      : source.document();
+  const spec = document.spec ?? {};
+  return {
+    title,
+    group,
+    timeStep,
+    document,
+    device: spec.environment?.device?.type ?? "Chamber",
+    strains: spec.strains?.length ?? 0,
+    signals: (spec.environment?.media ?? []).map((medium) => medium.signal),
+  };
+}
+
+export const examples: Example[] = [
+  entry("Minimal model", "Start here", 0.05, minimalModel()),
+  entry("Microfluidic trap", "Start here", 0.02, microfluidicTrap()),
+  entry("Culture dish", "Start here", 0.02, cultureDish()),
+
+  entry("Biopixel trap", "Devices and flow", 0.02, biopixelTrap),
+  entry("Pillar channel", "Devices and flow", 0.01, pillarChannel()),
+  entry("Named channels", "Devices and flow", 0.01, namedChannels()),
+
+  entry(
+    "One strain growing",
+    "Growth and mechanics",
+    0.02,
+    biophysics("basics"),
+  ),
+  entry(
+    "Two types side by side",
+    "Growth and mechanics",
+    0.02,
+    biophysics("two_types"),
+  ),
+  entry(
+    "Short, round cells",
+    "Growth and mechanics",
+    0.02,
+    biophysics("short_cells"),
+  ),
+  entry(
+    "Three types competing",
+    "Growth and mechanics",
+    0.02,
+    biophysics("competition"),
+  ),
+  entry(
+    "A colony in an open box",
+    "Growth and mechanics",
+    0.02,
+    biophysics("box"),
+  ),
+  entry("One cell, no mechanics", "Growth and mechanics", 0.05, batchModel()),
+  entry("Growth, division, removal", "Growth and mechanics", 0.2, replayDemo()),
+
+  entry(
+    "Constitutive expression",
+    "Gene circuits",
+    0.02,
+    geneExpression("constitutive"),
+  ),
+  entry(
+    "Dilution by growth",
+    "Gene circuits",
+    0.02,
+    geneExpression("dilution"),
+  ),
+  entry("Derepression", "Gene circuits", 0.02, geneExpression("derepression")),
+  entry("An oscillator", "Gene circuits", 0.02, geneExpression("oscillator")),
+  entry(
+    "BioBrick 0001: a reporter",
+    "Gene circuits",
+    0.02,
+    simbolCircuits("bba_0001"),
+  ),
+  entry(
+    "BioBrick 0002: a repressed reporter",
+    "Gene circuits",
+    0.02,
+    simbolCircuits("bba_0002"),
+  ),
+  entry(
+    "BioBrick 0004: an inverter",
+    "Gene circuits",
+    0.02,
+    simbolCircuits("bba_0004"),
+  ),
+  entry(
+    "BioBrick 0005: two repressors",
+    "Gene circuits",
+    0.02,
+    simbolCircuits("bba_0005"),
+  ),
+  entry(
+    "BioBrick I5200: a ring of three",
+    "Gene circuits",
+    0.02,
+    simbolCircuits("bba_i5200"),
+  ),
+
+  entry(
+    "A signal every cell makes",
+    "Signals between cells",
+    0.02,
+    signaling("single_gene"),
+  ),
+  entry(
+    "Senders and receivers",
+    "Signals between cells",
+    0.02,
+    signaling("communication"),
+  ),
+  entry(
+    "Two strains that feed each other",
+    "Signals between cells",
+    0.02,
+    signaling("mutualism"),
+  ),
+  entry(
+    "BioBrick 0003: quorum sensing",
+    "Signals between cells",
+    0.02,
+    simbolCircuits("bba_0003"),
+  ),
+  entry("Quorum clock in a trap", "Signals between cells", 0.01, daninoClock()),
+
+  entry("Conjugation on contact", "Plasmids and contact", 0.02, conjugation()),
+  entry(
+    "Plasmid segregation",
+    "Plasmids and contact",
+    0.02,
+    plasmidSegregation(),
+  ),
+];

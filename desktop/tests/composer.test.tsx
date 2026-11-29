@@ -1,0 +1,199 @@
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { App } from "../src/app/App.tsx";
+import { standInEngine, standInFiles } from "../src/engine/standin.ts";
+import { KitProvider } from "../src/ui/index.ts";
+
+vi.mock("../src/run/Stage.tsx", () => ({
+  shownSlice: () => 0,
+  Stage: () => <div data-testid="stage" />,
+}));
+
+const path = "/models/colony.model.json";
+const colony = {
+  apiVersion: "microsimulator.org/v1alpha1",
+  kind: "Model",
+  metadata: { name: "colony" },
+  spec: {
+    title: "Colony",
+    strains: [{ name: "cell", growth: 0.5, founders: [{}] }],
+    environment: {
+      device: { type: "Dish" },
+      media: [{ signal: "nutrient", diffusion: 1 }],
+    },
+    numerics: { timeStep: 0.05 },
+  },
+};
+
+async function compose() {
+  const files = standInFiles({ [path]: JSON.stringify(colony) });
+  files.next = path;
+  render(
+    <KitProvider theme="dark">
+      <App platform={{ engine: standInEngine(), files, native: false }} />
+    </KitProvider>,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: /Open a document/ }));
+  await screen.findByText("colony.model.json");
+  await user.click(screen.getByRole("tab", { name: "Model" }));
+  const outline = within(
+    screen.getByRole("navigation", { name: "The parts of the model" }),
+  );
+  return {
+    user,
+    files,
+    outline,
+    saved: () => JSON.parse(files.held.get(path)!),
+  };
+}
+
+// Types into a field in place of what it holds, and leaves it.
+async function retype(
+  user: ReturnType<typeof userEvent.setup>,
+  field: HTMLElement,
+  text: string,
+) {
+  await user.clear(field);
+  if (text !== "") {
+    await user.type(field, text.replace(/[{[]/g, "$&$&"));
+  }
+  await user.tab();
+}
+
+async function save(user: ReturnType<typeof userEvent.setup>) {
+  await user.keyboard("{Meta>}s{/Meta}");
+}
+
+afterEach(cleanup);
+
+describe("the composer", () => {
+  it("shows what a model states, and its defaults where it states nothing", async () => {
+    const { user, outline } = await compose();
+    expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe(
+      "Colony",
+    );
+    expect(outline.getByText("Dish, 1 signal")).toBeTruthy();
+
+    await user.click(outline.getByRole("button", { name: /Mechanics/ }));
+    const drag = screen.getByLabelText<HTMLInputElement>("Drag");
+    expect(drag.value).toBe("");
+    expect(drag.placeholder).toBe("1");
+  });
+
+  it("writes an edit into the document, and nothing else", async () => {
+    const { user, outline, saved } = await compose();
+    await user.click(outline.getByRole("button", { name: /Mechanics/ }));
+    await retype(user, screen.getByLabelText("Drag"), "2.5");
+    expect(screen.getByText("Edited")).toBeTruthy();
+    await save(user);
+    await waitFor(() => expect(saved().spec.mechanics).toEqual({ drag: 2.5 }));
+    expect(saved().spec.strains).toEqual(colony.spec.strains);
+    expect(screen.queryByText("Edited")).toBeNull();
+
+    // Clearing the field states nothing again.
+    await retype(user, screen.getByLabelText("Drag"), "");
+    await save(user);
+    await waitFor(() => expect(saved().spec).not.toHaveProperty("mechanics"));
+  });
+
+  it("undoes and redoes an edit", async () => {
+    const { user, outline } = await compose();
+    await user.click(outline.getByRole("button", { name: /cell/ }));
+    await retype(user, screen.getByLabelText("Name"), "E. coli");
+    expect(outline.getByText("E. coli")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(outline.getByText("cell")).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("cell");
+    await user.click(screen.getByRole("button", { name: "Redo" }));
+    expect(outline.getByText("E. coli")).toBeTruthy();
+  });
+
+  it("reads a rule as a formula and writes one back", async () => {
+    const { user, outline, saved } = await compose();
+    await user.click(outline.getByRole("button", { name: /cell/ }));
+    const growth = screen.getByLabelText<HTMLTextAreaElement>("Growth");
+    expect(growth.value).toBe("0.5");
+
+    await retype(user, growth, "nutrient / (5 + nutrient)");
+    expect(screen.getByText("Reads signal nutrient.")).toBeTruthy();
+    await save(user);
+    await waitFor(() =>
+      expect(saved().spec.strains[0].growth).toEqual({
+        op: "Divide",
+        args: [
+          { signal: "nutrient" },
+          { op: "Add", args: [5, { signal: "nutrient" }] },
+        ],
+      }),
+    );
+  });
+
+  it("says what is wrong with a formula, and keeps the rule it had", async () => {
+    const { user, outline, saved } = await compose();
+    await user.click(outline.getByRole("button", { name: /cell/ }));
+    const growth = screen.getByLabelText<HTMLTextAreaElement>("Growth");
+    await retype(user, growth, "toxin * 2");
+    expect(
+      screen.getByText(/'toxin' is no signal, species, or property/),
+    ).toBeTruthy();
+    expect(growth.getAttribute("aria-invalid")).toBe("true");
+    // What was typed stays, to be put right.
+    expect(growth.value).toBe("toxin * 2");
+    await save(user);
+    await waitFor(() => expect(saved().spec.strains[0].growth).toBe(0.5));
+  });
+
+  it("adds a strain, and reports one that cannot run where it is", async () => {
+    const { user, outline } = await compose();
+    await user.click(outline.getByRole("button", { name: "Add a strain" }));
+    expect(screen.getByRole("heading", { name: "strain" })).toBeTruthy();
+
+    await retype(user, screen.getByLabelText("Name"), "cell");
+    expect(screen.getByText("strain 'cell' is named twice")).toBeTruthy();
+    expect(screen.getAllByText("1 issue").length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: /Remove strain/ }));
+    expect(screen.queryByText("strain 'cell' is named twice")).toBeNull();
+    expect(outline.getAllByText("cell")).toHaveLength(1);
+  });
+
+  it("changes the device, with what the new one needs", async () => {
+    const { user, outline, saved } = await compose();
+    await user.click(outline.getByRole("button", { name: /Environment/ }));
+    expect(screen.getByLabelText<HTMLInputElement>("Radius").placeholder).toBe(
+      "30",
+    );
+    await user.click(screen.getByLabelText("Kind"));
+    await user.click(await screen.findByRole("option", { name: "Layout" }));
+    expect(outline.getByText("Layout, 1 signal")).toBeTruthy();
+    await save(user);
+    await waitFor(() =>
+      expect(saved().spec.environment.device).toEqual({
+        type: "Layout",
+        boxes: [{ low: [0, 0, 0], high: [100, 40, 2] }],
+        size: [100, 40],
+      }),
+    );
+  });
+
+  it("starts a new model that can run", async () => {
+    const { user } = await compose();
+    await user.keyboard("{Meta>}n{/Meta}");
+    expect(await screen.findByText("Not saved to a file")).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "Model" }));
+    expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe(
+      "Untitled model",
+    );
+    expect(screen.queryByText(/issue/)).toBeNull();
+  });
+});

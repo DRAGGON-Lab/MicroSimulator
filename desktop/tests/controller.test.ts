@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  readDocument,
   runWith,
   settingsProblems,
   type RunSettings,
 } from "../src/app/controller.ts";
+import { readDocument } from "../src/document/document.ts";
 import { formatReal } from "../src/app/format.ts";
 import { decodeFrame } from "../src/engine/tauri.ts";
 import frameFixture from "../../viewer/tests/fixtures/session-frame.txt?raw";
@@ -34,9 +34,10 @@ describe("reading a document", () => {
     const open = readDocument(colony, "/models/colony.model.json");
     expect(open.path).toBe("/models/colony.model.json");
     expect(open.document.kind).toBe("Model");
-    expect(open.run.kind).toBe("Run");
-    expect(open.run.spec.seed).toBe("0");
-    expect(open.run.spec.model?.spec?.title).toBe("colony");
+    expect(open.run?.kind).toBe("Run");
+    expect(open.run?.spec.seed).toBe("0");
+    expect(open.effective.spec?.title).toBe("colony");
+    expect(open.dirty).toBe(false);
     expect(open.issues).toEqual([]);
   });
 
@@ -54,12 +55,17 @@ describe("reading a document", () => {
     expect(() =>
       readDocument('{"apiVersion":"v1","kind":"List","items":[]}', null),
     ).toThrowError("no Model and no Run");
-    expect(() => readDocument('{"kind":"Model"}', null)).toThrowError();
+    expect(() =>
+      readDocument(
+        '{"apiVersion":"microsimulator.org/v1alpha1","kind":"Run","metadata":{"name":"r"},"spec":{"modelRef":{"name":"m"}}}',
+        null,
+      ),
+    ).toThrowError("in another file");
   });
 });
 
 describe("the run a person's settings make", () => {
-  const run = readDocument(colony, null).run;
+  const run = readDocument(colony, null).run!;
 
   it("states the seed, time step, backend, and stop rule they set", () => {
     const made = runWith(run, { ...settings, stopSteps: 200, stopCells: 64 });

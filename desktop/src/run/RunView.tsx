@@ -58,7 +58,7 @@ function RunPanel({ app }: { app: Controller }) {
     return null;
   }
   const problems = settingsProblems(settings);
-  const unit = app.open?.run.spec.model?.spec?.units?.time;
+  const unit = app.open?.effective.spec?.units?.time;
   const backends = (app.info?.backends ?? []).map((backend) => ({
     value: backend.kind,
     label: backend.kind,
@@ -466,22 +466,33 @@ export function RunView({ app }: { app: Controller }) {
     <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_20rem]">
       <div className="relative min-h-0 min-w-0 bg-stage">
         {session === null ? (
-          <EmptyState
-            onStage
-            art={<LogoMark size={44} />}
-            title="The stage is empty"
-            actions={
-              <Button
-                variant="primary"
-                loading={app.busy}
-                onClick={() => void app.start()}
-              >
-                <Play /> Start run
-              </Button>
-            }
-          >
-            Start the run to see the model's founders at step zero.
-          </EmptyState>
+          app.open?.run === null ? (
+            <EmptyState
+              onStage
+              art={<LogoMark size={44} />}
+              title="The model cannot run yet"
+            >
+              Something in it stops it from running. The Model view says what
+              and where.
+            </EmptyState>
+          ) : (
+            <EmptyState
+              onStage
+              art={<LogoMark size={44} />}
+              title="The stage is empty"
+              actions={
+                <Button
+                  variant="primary"
+                  loading={app.busy}
+                  onClick={() => void app.start()}
+                >
+                  <Play /> Start run
+                </Button>
+              }
+            >
+              Start the run to see the model's founders at step zero.
+            </EmptyState>
+          )
         ) : (
           <>
             <Stage
@@ -514,7 +525,11 @@ export function RunView({ app }: { app: Controller }) {
                 data-theme="dark"
                 className="rounded-pill bg-stage-raised backdrop-blur-xl empty:hidden"
               >
-                {session.state.stopReached ? (
+                {app.stale ? (
+                  <Chip tone="warning">
+                    The model has changed since this run began
+                  </Chip>
+                ) : session.state.stopReached ? (
                   <Chip tone="accent">The run's stop rule holds</Chip>
                 ) : app.playing ? (
                   <Chip tone="live" dot>

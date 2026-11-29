@@ -1,143 +1,335 @@
-// The Model view: what the open document's model states.
+// The Model view: the composer. An outline of the model's parts on the left,
+// and the part that is open beside it.
 
-import type { ModelSpec, Run } from "@microsimulator/model";
-import type { ReactNode } from "react";
-
-import type { OpenDocument } from "../app/controller.ts";
-import { DeviceGlyph } from "../app/DeviceGlyph.tsx";
 import {
-  deviceNames,
-  formatCount,
-  formatReal,
-  titleCase,
-} from "../app/format.ts";
-import { Banner, Chip, PropertyList } from "../ui/index.ts";
+  ArrowDown,
+  ArrowUp,
+  Box,
+  CircleAlert,
+  FlaskConical,
+  Info,
+  Plus,
+  SlidersHorizontal,
+  Waves,
+} from "lucide-react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 
-function specOf(run: Run): ModelSpec {
-  return run.spec.model?.spec ?? {};
+import type { Controller } from "../app/controller.ts";
+import { deviceNames, formatCount } from "../app/format.ts";
+import {
+  issuesAt,
+  modelOf,
+  type OpenDocument,
+  type Path,
+} from "../document/document.ts";
+import { Banner, cx, IconButton } from "../ui/index.ts";
+import { EditorProvider, freshName, type Editor } from "./editor.tsx";
+import { AboutPage } from "./sections/About.tsx";
+import { EnvironmentPage } from "./sections/Environment.tsx";
+import { MechanicsPage, NumericsPage } from "./sections/Physics.tsx";
+import { StrainPage } from "./sections/Strain.tsx";
+
+type Part =
+  | { kind: "about" | "environment" | "mechanics" | "numerics" }
+  | { kind: "strain"; index: number };
+
+// The members of the model that each part of the outline holds.
+function pathsOf(part: Part): Path[] {
+  switch (part.kind) {
+    case "about":
+      return [
+        ["metadata"],
+        ["spec", "title"],
+        ["spec", "description"],
+        ["spec", "units"],
+        ["spec", "about"],
+        ["spec", "references"],
+        ["spec", "extensionsRequired"],
+      ];
+    case "environment":
+      return [["spec", "environment"]];
+    case "mechanics":
+      return [
+        ["spec", "mechanics"],
+        ["spec", "flowFeedback"],
+        ["spec", "numerics", "flow", "resolveInterval"],
+      ];
+    case "numerics":
+      return [
+        ["spec", "numerics"],
+        ["spec", "degradation"],
+      ];
+    case "strain":
+      return [["spec", "strains", part.index]];
+  }
 }
 
-function Block({ title, children }: { title: string; children: ReactNode }) {
+function issuesOf(open: OpenDocument, part: Part) {
+  return pathsOf(part).flatMap((path) => issuesAt(open, path));
+}
+
+function OutlineItem({
+  icon,
+  label,
+  detail,
+  issues,
+  selected,
+  onSelect,
+  trailing,
+}: {
+  icon: ReactNode;
+  label: string;
+  detail?: string | undefined;
+  issues: number;
+  selected: boolean;
+  onSelect: () => void;
+  trailing?: ReactNode;
+}) {
   return (
-    <section className="rounded-panel border border-line bg-surface p-5">
-      <h2 className="mb-3.5 font-display text-[15px] font-semibold">{title}</h2>
-      {children}
-    </section>
+    <div
+      className={cx(
+        "group flex items-center rounded-control pr-1 transition-colors duration-150",
+        selected ? "bg-accent-soft" : "hover:bg-hover",
+      )}
+    >
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-current={selected ? "page" : undefined}
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <span
+          className={cx(
+            "shrink-0 [&>svg]:size-4",
+            selected ? "text-accent" : "text-quiet",
+          )}
+        >
+          {icon}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={cx("block truncate", selected && "font-medium")}>
+            {label}
+          </span>
+          {detail === undefined ? null : (
+            <span className="block truncate text-[11.5px] text-quiet">
+              {detail}
+            </span>
+          )}
+        </span>
+        {issues === 0 ? null : (
+          <span
+            className="flex items-center gap-1 text-[11.5px] text-danger"
+            aria-label={formatCount(issues, "issue", "issues")}
+          >
+            <CircleAlert className="size-3.5" />
+            {issues}
+          </span>
+        )}
+      </button>
+      {trailing}
+    </div>
   );
 }
 
-export function ModelView({ open }: { open: OpenDocument }) {
-  // The run holds its model with every default written out.
-  const spec = specOf(open.run);
-  const strains = spec.strains ?? [];
-  const media = spec.environment?.media ?? [];
-  const device = spec.environment?.device?.type ?? "Chamber";
-  const unit = spec.units?.time;
+export function ModelView({ app }: { app: Controller }) {
+  const open = app.open as OpenDocument;
+  const [part, setPart] = useState<Part>({ kind: "about" });
+  // The issues that a field on the page shows beside itself.
+  const [claimed, setClaimed] = useState<ReadonlySet<string>>(new Set());
+  const claim = useCallback((at: string) => {
+    setClaimed((held) => new Set(held).add(at));
+    return () =>
+      setClaimed((held) => {
+        const next = new Set(held);
+        next.delete(at);
+        return next;
+      });
+  }, []);
+  const editor = useMemo<Editor>(
+    () => ({ open, set: app.set, update: app.update, claim }),
+    [open, app.set, app.update, claim],
+  );
+  const strains = modelOf(open.document).spec?.strains ?? [];
+  const spec = open.effective.spec ?? {};
+  const shown: Part =
+    part.kind === "strain" && part.index >= strains.length
+      ? { kind: "about" }
+      : part;
+  const is = (other: Part) =>
+    other.kind === shown.kind &&
+    (other.kind !== "strain" ||
+      (shown.kind === "strain" && other.index === shown.index));
+
+  const addStrain = () => {
+    const name = freshName(
+      "strain",
+      strains.map((strain) => strain.name),
+    );
+    app.update((model) => {
+      model.spec ??= {};
+      (model.spec.strains ??= []).push({ name, growth: 0.5, founders: [] });
+    });
+    setPart({ kind: "strain", index: strains.length });
+  };
+  const moveStrain = (index: number, by: -1 | 1) => {
+    app.update((model) => {
+      const held = model.spec?.strains;
+      const to = index + by;
+      if (held === undefined || to < 0 || to >= held.length) {
+        return;
+      }
+      [held[index], held[to]] = [held[to]!, held[index]!];
+    });
+    setPart({ kind: "strain", index: index + by });
+  };
+  const removeStrain = (index: number) => {
+    app.update((model) => {
+      model.spec?.strains?.splice(index, 1);
+    });
+    setPart({ kind: "about" });
+  };
+
+  // What is wrong with the model as a whole is said on every page, and what
+  // is wrong on this page is said at its top unless a field says it.
+  const everywhere = open.issues.filter((issue) =>
+    /^\$(\.spec\.model)?(\.spec)?$/.test(issue.path),
+  );
+  const unclaimed = [
+    ...new Set([...everywhere, ...issuesOf(open, shown)]),
+  ].filter((issue) => !claimed.has(issue.path));
+
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-[56rem] px-10 py-10">
-        <div className="flex items-start gap-4">
-          <DeviceGlyph device={device} />
-          <div className="min-w-0">
-            <h1 className="font-display text-[28px] leading-tight font-semibold tracking-[-0.02em]">
-              {titleCase(spec.title ?? "Untitled")}
-            </h1>
-            <p
-              className="mt-0.5 font-mono text-[12px] text-quiet"
-              data-selectable
-            >
-              {open.run.spec.model?.metadata?.name}
-            </p>
+    <EditorProvider value={editor}>
+      <div className="grid h-full min-h-0 grid-cols-[15.5rem_minmax(0,1fr)]">
+        <nav
+          aria-label="The parts of the model"
+          className="flex min-h-0 flex-col gap-5 overflow-y-auto border-r border-line bg-surface px-2.5 py-4"
+        >
+          <div className="flex flex-col gap-0.5">
+            <OutlineItem
+              icon={<Info />}
+              label="About"
+              issues={issuesOf(open, { kind: "about" }).length}
+              selected={is({ kind: "about" })}
+              onSelect={() => setPart({ kind: "about" })}
+            />
           </div>
-        </div>
-        {spec.description === undefined ? null : (
-          <p
-            className="mt-4 max-w-[68ch] text-[14px] text-muted"
-            data-selectable
-          >
-            {spec.description}
-          </p>
-        )}
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          <Chip tone="accent">{deviceNames[device]}</Chip>
-          <Chip>{formatCount(strains.length, "strain", "strains")}</Chip>
-          <Chip>{formatCount(media.length, "signal", "signals")}</Chip>
-          {spec.mechanics?.enabled === false ? <Chip>No mechanics</Chip> : null}
-        </div>
-
-        {open.issues.length === 0 ? null : (
-          <div className="mt-6 flex flex-col gap-2">
-            {open.issues.map((issue) => (
-              <Banner
-                key={`${issue.path} ${issue.message}`}
-                tone="danger"
-                title={issue.message}
-              >
-                <span className="font-mono text-[12px]">{issue.path}</span>
-              </Banner>
-            ))}
-          </div>
-        )}
-
-        <div className="mt-7 grid grid-cols-2 gap-4">
-          <Block title="Strains">
-            {strains.length === 0 ? (
-              <p className="text-muted">This model has no strains yet.</p>
-            ) : (
-              <PropertyList
-                rows={strains.map((strain) => [
-                  strain.name,
-                  formatCount(
+          <div>
+            <div className="mb-1 flex items-center justify-between pr-1 pl-2.5">
+              <h2 className="text-[12px] font-medium text-quiet">Strains</h2>
+              <IconButton label="Add a strain" size="sm" onClick={addStrain}>
+                <Plus />
+              </IconButton>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              {strains.length === 0 ? (
+                <p className="px-2.5 py-1 text-quiet">None yet.</p>
+              ) : null}
+              {strains.map((strain, index) => (
+                <OutlineItem
+                  key={index}
+                  icon={<FlaskConical />}
+                  label={strain.name === "" ? "No name" : strain.name}
+                  detail={formatCount(
                     strain.founders?.length ?? 0,
                     "founder",
                     "founders",
+                  )}
+                  issues={issuesOf(open, { kind: "strain", index }).length}
+                  selected={is({ kind: "strain", index })}
+                  onSelect={() => setPart({ kind: "strain", index })}
+                  trailing={
+                    strains.length < 2 ? null : (
+                      <span className="flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                        <IconButton
+                          label={`Move ${strain.name} up`}
+                          size="sm"
+                          disabled={index === 0}
+                          onClick={() => moveStrain(index, -1)}
+                        >
+                          <ArrowUp />
+                        </IconButton>
+                        <IconButton
+                          label={`Move ${strain.name} down`}
+                          size="sm"
+                          disabled={index === strains.length - 1}
+                          onClick={() => moveStrain(index, 1)}
+                        >
+                          <ArrowDown />
+                        </IconButton>
+                      </span>
+                    )
+                  }
+                />
+              ))}
+            </div>
+          </div>
+          <div>
+            <h2 className="mb-1 px-2.5 text-[12px] font-medium text-quiet">
+              World
+            </h2>
+            <div className="flex flex-col gap-0.5">
+              <OutlineItem
+                icon={<Box />}
+                label="Environment"
+                detail={[
+                  deviceNames[spec.environment?.device?.type ?? "Chamber"],
+                  formatCount(
+                    spec.environment?.media?.length ?? 0,
+                    "signal",
+                    "signals",
                   ),
-                ])}
+                ].join(", ")}
+                issues={issuesOf(open, { kind: "environment" }).length}
+                selected={is({ kind: "environment" })}
+                onSelect={() => setPart({ kind: "environment" })}
               />
-            )}
-          </Block>
-          <Block title="Environment">
-            <PropertyList
-              rows={[
-                ["Device", deviceNames[device]],
-                [
-                  "Signals",
-                  media.length === 0
-                    ? "None"
-                    : media.map((medium) => medium.signal).join(", "),
-                ],
-                ["Flow speed", formatReal(spec.environment?.flowSpeed ?? 0)],
-              ]}
+              <OutlineItem
+                icon={<Waves />}
+                label="Mechanics"
+                detail={spec.mechanics?.enabled === false ? "Off" : "On"}
+                issues={issuesOf(open, { kind: "mechanics" }).length}
+                selected={is({ kind: "mechanics" })}
+                onSelect={() => setPart({ kind: "mechanics" })}
+              />
+              <OutlineItem
+                icon={<SlidersHorizontal />}
+                label="Numerics"
+                issues={issuesOf(open, { kind: "numerics" }).length}
+                selected={is({ kind: "numerics" })}
+                onSelect={() => setPart({ kind: "numerics" })}
+              />
+            </div>
+          </div>
+        </nav>
+
+        <div className="min-h-0 overflow-y-auto">
+          {unclaimed.length === 0 ? null : (
+            <div className="mx-auto flex max-w-[46rem] flex-col gap-2 px-10 pt-6">
+              {unclaimed.map((issue) => (
+                <Banner
+                  key={`${issue.path} ${issue.message}`}
+                  tone="danger"
+                  title={issue.message}
+                >
+                  <span className="font-mono text-[12px]">{issue.path}</span>
+                </Banner>
+              ))}
+            </div>
+          )}
+          {shown.kind === "about" ? <AboutPage /> : null}
+          {shown.kind === "strain" ? (
+            <StrainPage
+              key={shown.index}
+              index={shown.index}
+              onRemove={() => removeStrain(shown.index)}
             />
-          </Block>
-          <Block title="Mechanics">
-            <PropertyList
-              rows={
-                spec.mechanics?.enabled === false
-                  ? [["Contact", "Off: cells grow without pushing"]]
-                  : [
-                      ["Contact", "On"],
-                      ["Drag", formatReal(spec.mechanics?.drag ?? 1)],
-                      ["Load response", spec.mechanics?.load?.type ?? "None"],
-                    ]
-              }
-            />
-          </Block>
-          <Block title="Time">
-            <PropertyList
-              rows={[
-                [
-                  "Time step",
-                  spec.numerics?.timeStep === undefined
-                    ? "None stated; the run gives one"
-                    : formatReal(spec.numerics.timeStep),
-                ],
-                ["Unit", unit ?? "No physical duration stated"],
-              ]}
-            />
-          </Block>
+          ) : null}
+          {shown.kind === "environment" ? <EnvironmentPage /> : null}
+          {shown.kind === "mechanics" ? <MechanicsPage /> : null}
+          {shown.kind === "numerics" ? <NumericsPage /> : null}
         </div>
       </div>
-    </div>
+    </EditorProvider>
   );
 }

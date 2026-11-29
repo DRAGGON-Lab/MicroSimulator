@@ -1,11 +1,23 @@
 // The shell: the title bar, with the open document and the switch between
 // its Model and its Run, over whichever of the two is open.
 
-import { Ellipsis, FolderOpen, History, Moon, Sun, X } from "lucide-react";
+import {
+  Ellipsis,
+  FilePlus2,
+  FolderOpen,
+  History,
+  Moon,
+  Redo2,
+  Save,
+  SaveAll,
+  Sun,
+  Undo2,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { platform as hostPlatform, type Platform } from "../engine/index.ts";
-import { examples, type Example } from "../library/examples.ts";
+import { examples, groups, type Example } from "../library/examples.ts";
 import { ModelView } from "../model/ModelView.tsx";
 import { RunView } from "../run/RunView.tsx";
 import {
@@ -59,6 +71,9 @@ function Welcome({ app }: { app: Controller }) {
             <Button variant="primary" onClick={() => void app.openFile()}>
               <FolderOpen /> Open a document
             </Button>
+            <Button onClick={app.newDocument}>
+              <FilePlus2 /> New model
+            </Button>
             <Button onClick={() => void app.openCheckpoint()}>
               <History /> Continue a checkpoint
             </Button>
@@ -70,7 +85,7 @@ function Welcome({ app }: { app: Controller }) {
         </div>
 
         <div className="flex flex-col gap-7">
-          {(["Examples", "Tutorials"] as const).map((group) => (
+          {groups.map((group) => (
             <section key={group}>
               <h2 className="px-3 font-display text-[15px] font-semibold">
                 {group}
@@ -80,11 +95,13 @@ function Welcome({ app }: { app: Controller }) {
                   .filter((example) => example.group === group)
                   .map((example) => (
                     <ListRow
-                      key={example.name}
+                      key={example.title}
                       title={example.title}
                       description={describe(example)}
                       leading={<DeviceGlyph device={example.device} />}
-                      onClick={() => app.openText(example.text, null)}
+                      onClick={() =>
+                        app.openModel(example.document, example.timeStep)
+                      }
                     />
                   ))}
               </div>
@@ -109,7 +126,7 @@ function TitleBar({
 }) {
   const theme = useTheme();
   const open = app.open;
-  const title = open?.run.spec.model?.spec?.title;
+  const title = open?.effective.spec?.title;
   return (
     <header
       data-tauri-drag-region
@@ -137,6 +154,9 @@ function TitleBar({
               {fileName(open.path)}
             </span>
           )}
+          {open.dirty && open.path !== null ? (
+            <Chip tone="warning">Edited</Chip>
+          ) : null}
           {open.issues.length === 0 ? null : (
             <Chip tone="danger">
               {formatCount(open.issues.length, "issue", "issues")}
@@ -164,6 +184,16 @@ function TitleBar({
         {app.info !== null && !app.info.simulates ? (
           <Chip tone="warning">Stand-in engine: not a simulation</Chip>
         ) : null}
+        {open === null ? null : (
+          <>
+            <IconButton label="Undo" disabled={!app.canUndo} onClick={app.undo}>
+              <Undo2 />
+            </IconButton>
+            <IconButton label="Redo" disabled={!app.canRedo} onClick={app.redo}>
+              <Redo2 />
+            </IconButton>
+          </>
+        )}
         <IconButton
           label={
             theme.theme === "dark"
@@ -185,6 +215,12 @@ function TitleBar({
           }
           items={[
             {
+              label: "New model",
+              icon: <FilePlus2 />,
+              shortcut: "⌘N",
+              onSelect: app.newDocument,
+            },
+            {
               label: "Open a document",
               icon: <FolderOpen />,
               shortcut: "⌘O",
@@ -194,6 +230,21 @@ function TitleBar({
               label: "Continue a checkpoint",
               icon: <History />,
               onSelect: () => void app.openCheckpoint(),
+            },
+            {
+              label: "Save",
+              icon: <Save />,
+              shortcut: "⌘S",
+              onSelect: () => void app.save(),
+              disabled: open === null,
+              separated: true,
+            },
+            {
+              label: "Save as",
+              icon: <SaveAll />,
+              shortcut: "⇧⌘S",
+              onSelect: () => void app.saveAs(),
+              disabled: open === null,
             },
             {
               label: "Close the document",
@@ -213,7 +264,7 @@ export function App({ platform }: { platform?: Platform }) {
   const host = useMemo(() => platform ?? hostPlatform(), [platform]);
   const app = useController(host);
   const [place, setPlace] = useState<Place>("Run");
-  const { notice, openFile } = app;
+  const { notice, openFile, save, saveAs, undo, redo, newDocument } = app;
 
   useEffect(() => {
     if (notice !== null) {
@@ -223,14 +274,27 @@ export function App({ platform }: { platform?: Platform }) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "o") {
+      if (!(event.metaKey || event.ctrlKey)) {
+        return;
+      }
+      // A field being typed in keeps its own undo.
+      const typing =
+        (event.target as HTMLElement).closest("input, textarea") !== null;
+      const commands: Record<string, () => void> = {
+        o: () => void openFile(),
+        n: newDocument,
+        s: () => void (event.shiftKey ? saveAs() : save()),
+        ...(typing ? {} : { z: event.shiftKey ? redo : undo }),
+      };
+      const command = commands[event.key.toLowerCase()];
+      if (command !== undefined) {
         event.preventDefault();
-        void openFile();
+        command();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openFile]);
+  }, [openFile, save, saveAs, undo, redo, newDocument]);
 
   return (
     <div className="flex h-full flex-col bg-canvas">
@@ -244,7 +308,7 @@ export function App({ platform }: { platform?: Platform }) {
         {app.open === null ? (
           <Welcome app={app} />
         ) : place === "Model" ? (
-          <ModelView open={app.open} />
+          <ModelView app={app} />
         ) : (
           <RunView app={app} />
         )}

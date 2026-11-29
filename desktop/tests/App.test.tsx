@@ -119,15 +119,6 @@ describe("the app", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("shows what the model states", async () => {
-    const user = start();
-    await openColony(user);
-    await user.click(screen.getByRole("tab", { name: "Model" }));
-    expect(screen.getByRole("heading", { name: "Colony" })).toBeTruthy();
-    expect(screen.getByText("1 founder")).toBeTruthy();
-    expect(screen.getAllByText("Chamber").length).toBeGreaterThan(0);
-  });
-
   it("shows the panel a person asks for", async () => {
     const user = start();
     await openColony(user);
