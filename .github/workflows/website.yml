@@ -74,10 +74,11 @@ jobs:
           include-hidden-files: true
 
   # Publishes the site that the build job made to Cloudflare, for
-  # microsimulator.org.
+  # microsimulator.org. It runs only when the workflow is started by hand on
+  # master, because the repository does not hold the Cloudflare secrets.
   deploy:
     needs: build
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 

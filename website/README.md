@@ -70,4 +70,4 @@ The tests render every published document and fail on a link to a page or a head
 
 ## Deploy
 
-The `Website` workflow builds the site on every pull request that touches it, and deploys it on a push to `master` with `wrangler deploy`. It needs two repository secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The address microsimulator.org is attached to the `microsimulator-website` Worker as a custom domain in Cloudflare.
+The `Website` workflow builds the site on every pull request that touches it and on every push to `master`. It deploys with `wrangler deploy` only when it is started by hand on `master`, from the Actions tab or with `gh workflow run website.yml`. A deploy needs two repository secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The address microsimulator.org is attached to the `microsimulator-website` Worker as a custom domain in Cloudflare.
