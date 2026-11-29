@@ -17,6 +17,8 @@ The welcome screen holds a library of models to begin from. Each is stated by on
 
 A field shows what the document states. Where the document states nothing, the field is empty and its placeholder is the value the specification gives the member, so a document stays as short as its author made it. Clearing a field states nothing again.
 
+A strain, signal, species, or property is renamed everywhere at once: where it is declared, in every formula that reads it, and in every reference to it. A strain is renamed on its own page, and the rest under Names.
+
 Every edit can be undone, and what stops a model from running is shown at the field at fault, or at the top of the page when no one field is at fault. A run on the stage keeps showing the model as it was when the run began, and says so, until it is started again.
 
 ### Formulas

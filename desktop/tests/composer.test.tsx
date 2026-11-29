@@ -186,6 +186,58 @@ describe("the composer", () => {
     );
   });
 
+  it("renames a signal everywhere the model names it", async () => {
+    const { user, outline, saved } = await compose();
+    await user.click(outline.getByRole("button", { name: /cell/ }));
+    await retype(user, screen.getByLabelText("Growth"), "nutrient / 2");
+    await user.click(outline.getByRole("button", { name: /Names/ }));
+    await retype(
+      user,
+      screen.getByLabelText("The name of signal nutrient"),
+      "glucose",
+    );
+    await save(user);
+    await waitFor(() =>
+      expect(saved().spec.environment.media[0].signal).toBe("glucose"),
+    );
+    expect(saved().spec.strains[0].growth).toEqual({
+      op: "Divide",
+      args: [{ signal: "glucose" }, 2],
+    });
+    expect(screen.queryByText(/issue/)).toBeNull();
+  });
+
+  it("renames a strain where others become it", async () => {
+    const { user, outline, saved } = await compose();
+    await user.click(outline.getByRole("button", { name: "Add a strain" }));
+    await user.click(screen.getByRole("button", { name: /Add a change/ }));
+    await user.click(outline.getByRole("button", { name: /^cell/ }));
+    await retype(user, screen.getByLabelText("Name"), "E. coli");
+    await save(user);
+    await waitFor(() => expect(saved().spec.strains[0].name).toBe("E. coli"));
+    expect(saved().spec.strains[1].transitions[0].target).toBe("E. coli");
+  });
+
+  it("gives a founder levels of its own", async () => {
+    const { user, outline, saved } = await compose();
+    await user.click(outline.getByRole("button", { name: /cell/ }));
+    await retype(user, screen.getByLabelText("Growth"), "species(GFP) + 1");
+    await user.click(
+      screen.getAllByRole("button", { name: /Add a species$/ }).at(-1)!,
+    );
+    await retype(
+      user,
+      screen.getByLabelText("Starts with: the value for GFP"),
+      "2.5",
+    );
+    await save(user);
+    await waitFor(() =>
+      expect(saved().spec.strains[0].founders[0].species).toEqual([
+        { name: "GFP", value: 2.5 },
+      ]),
+    );
+  });
+
   it("starts a new model that can run", async () => {
     const { user } = await compose();
     await user.keyboard("{Meta>}n{/Meta}");

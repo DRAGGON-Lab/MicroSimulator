@@ -10,6 +10,7 @@ import {
   Info,
   Plus,
   SlidersHorizontal,
+  Tags,
   Waves,
 } from "lucide-react";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
@@ -25,12 +26,13 @@ import {
 import { Banner, cx, IconButton } from "../ui/index.ts";
 import { EditorProvider, freshName, type Editor } from "./editor.tsx";
 import { AboutPage } from "./sections/About.tsx";
+import { ChannelsPage } from "./sections/Channels.tsx";
 import { EnvironmentPage } from "./sections/Environment.tsx";
 import { MechanicsPage, NumericsPage } from "./sections/Physics.tsx";
 import { StrainPage } from "./sections/Strain.tsx";
 
 type Part =
-  | { kind: "about" | "environment" | "mechanics" | "numerics" }
+  | { kind: "about" | "channels" | "environment" | "mechanics" | "numerics" }
   | { kind: "strain"; index: number };
 
 // The members of the model that each part of the outline holds.
@@ -46,6 +48,8 @@ function pathsOf(part: Part): Path[] {
         ["spec", "references"],
         ["spec", "extensionsRequired"],
       ];
+    case "channels":
+      return [];
     case "environment":
       return [["spec", "environment"]];
     case "mechanics":
@@ -285,6 +289,14 @@ export function ModelView({ app }: { app: Controller }) {
                 onSelect={() => setPart({ kind: "environment" })}
               />
               <OutlineItem
+                icon={<Tags />}
+                label="Names"
+                detail={`${formatCount(open.symbols.signals.length, "signal", "signals")}, ${open.symbols.species.length} species`}
+                issues={0}
+                selected={is({ kind: "channels" })}
+                onSelect={() => setPart({ kind: "channels" })}
+              />
+              <OutlineItem
                 icon={<Waves />}
                 label="Mechanics"
                 detail={spec.mechanics?.enabled === false ? "Off" : "On"}
@@ -325,6 +337,7 @@ export function ModelView({ app }: { app: Controller }) {
               onRemove={() => removeStrain(shown.index)}
             />
           ) : null}
+          {shown.kind === "channels" ? <ChannelsPage /> : null}
           {shown.kind === "environment" ? <EnvironmentPage /> : null}
           {shown.kind === "mechanics" ? <MechanicsPage /> : null}
           {shown.kind === "numerics" ? <NumericsPage /> : null}

@@ -514,6 +514,78 @@ export function DistributionAt({
   );
 }
 
+/**
+ * Names, each with a number: the levels a founder starts with, or the
+ * concentrations outside a port.
+ */
+export function NamedNumbersAt({
+  path,
+  label,
+  hint,
+  noun,
+  names,
+}: Labelled & {
+  // What a name is the name of, as in "species".
+  noun: string;
+  // The names the model already holds, to choose from.
+  names: readonly string[];
+}) {
+  const list = useList<{ name: string; value: number }>(path);
+  const taken = list.items.map((item) => item.name);
+  const free = names.filter((name) => !taken.includes(name));
+  return (
+    <Field label={label} hint={hint}>
+      <div className="flex flex-col gap-1.5">
+        {list.items.map((item, index) => (
+          <div key={index} className="flex items-center gap-1.5">
+            <div className="min-w-0 flex-1">
+              <Select
+                aria-label={`${label}: the ${noun} of entry ${index + 1}`}
+                value={item.name}
+                options={[...new Set([item.name, ...names])].map((name) => ({
+                  value: name,
+                  label: name,
+                  disabled: name !== item.name && taken.includes(name),
+                }))}
+                onChange={(name) => list.replace(index, { ...item, name })}
+              />
+            </div>
+            <div className="w-24 shrink-0">
+              <NumberField
+                aria-label={`${label}: the value for ${item.name}`}
+                value={item.value}
+                onCommit={(value) =>
+                  value !== undefined && list.replace(index, { ...item, value })
+                }
+              />
+            </div>
+            <IconButton
+              label={`Remove ${item.name}`}
+              size="sm"
+              onClick={() => list.remove(index)}
+            >
+              <Trash2 />
+            </IconButton>
+          </div>
+        ))}
+        <div>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={free.length === 0}
+            onClick={() => list.add({ name: free[0] as string, value: 0 })}
+          >
+            <Plus />
+            {names.length === 0
+              ? `The model has no ${noun} yet`
+              : `Add a ${noun}`}
+          </Button>
+        </div>
+      </div>
+    </Field>
+  );
+}
+
 // A page of the composer: its title, what it is about, and its groups.
 export function Page({
   title,

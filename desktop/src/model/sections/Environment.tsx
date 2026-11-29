@@ -5,6 +5,7 @@ import type { documents } from "@microsimulator/model";
 
 import { deviceNames, type DeviceType } from "../../app/format.ts";
 import type { Path } from "../../document/document.ts";
+import { rename } from "../../document/rename.ts";
 import { Field, Select, TextField } from "../../ui/index.ts";
 import {
   AddButton,
@@ -12,6 +13,7 @@ import {
   FormulaAt,
   freshName,
   Group,
+  NamedNumbersAt,
   NumberAt,
   NumbersAt,
   Page,
@@ -204,6 +206,7 @@ function Chamber() {
 }
 
 function Layout() {
+  const { open } = useEditor();
   const boxes = useList<{ low: number[]; high: number[] }>([
     ...device,
     "boxes",
@@ -284,6 +287,13 @@ function Layout() {
                 hint="The mean speed through the port, positive into the device."
               />
               <NumberAt path={[...path, "pressure"]} label="Pressure" />
+              <NamedNumbersAt
+                path={[...path, "media"]}
+                label="Carries"
+                hint="The concentration of a signal just outside the port. One not listed takes its medium's inlet or outlet."
+                noun="signal"
+                names={open.symbols.signals}
+              />
             </Entry>
           );
         })}
@@ -360,6 +370,7 @@ function Shape({ type }: { type: DeviceType }) {
 
 function Media() {
   const path: Path = ["spec", "environment", "media"];
+  const { update } = useEditor();
   const list = useList<documents.Medium>(path);
   return (
     <Group
@@ -393,7 +404,11 @@ function Media() {
           <Field label="Signal">
             <TextField
               value={medium.signal}
-              onCommit={(signal) => list.replace(index, { ...medium, signal })}
+              onCommit={(signal) =>
+                update((model) =>
+                  rename(model, "signal", medium.signal, signal),
+                )
+              }
             />
           </Field>
           <NumberAt

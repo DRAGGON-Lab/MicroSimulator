@@ -5,6 +5,8 @@ import type { Expression, documents } from "@microsimulator/model";
 import { Trash2 } from "lucide-react";
 
 import type { Path } from "../../document/document.ts";
+import { rename } from "../../document/rename.ts";
+import { isReserved } from "../../document/reserved.ts";
 import {
   Button,
   Checkbox,
@@ -22,11 +24,11 @@ import {
   FormulaField,
   freshName,
   Group,
+  NamedNumbersAt,
   NumberAt,
   Page,
   SelectAt,
   SwitchAt,
-  TextAt,
   useEditor,
   useList,
   useMember,
@@ -409,6 +411,7 @@ function Transitions({ path, strains }: { path: Path; strains: string[] }) {
 }
 
 function Founders({ path }: { path: Path }) {
+  const { open } = useEditor();
   const list = useList<documents.Founder>(path);
   return (
     <Group
@@ -445,38 +448,72 @@ function Founders({ path }: { path: Path }) {
             path={[...path, index, "fixed"]}
             label="Fixed in place: it grows, and mechanics do not move it"
           />
+          <NamedNumbersAt
+            path={[...path, index, "species"]}
+            label="Starts with"
+            hint="Levels of species, in place of the strain's."
+            noun="species"
+            names={open.symbols.species}
+          />
+          <NamedNumbersAt
+            path={[...path, index, "properties"]}
+            label="Carries"
+            hint="Values of properties, in place of the strain's."
+            noun="property"
+            names={open.symbols.properties.filter((name) => !isReserved(name))}
+          />
         </Entry>
       ))}
     </Group>
   );
 }
 
+// Groups of properties that count things a cell copies before it divides.
 function Partitions({ path }: { path: Path }) {
-  const member = useMember(path);
-  const groups = (member.stated ?? []) as string[][];
+  const list = useList<string[]>(path);
   return (
-    <Field
-      label="Copied and dealt"
-      hint="Properties that count things a cell copies before it divides. Write each group's names with commas, and groups with semicolons."
-      error={member.error}
+    <Group
+      title="Properties shared out at division"
+      about="A group holds whole counts of things a cell copies before dividing. Each count is doubled and the copies are dealt at random, so each daughter holds as many in all as its parent did."
+      action={
+        <AddButton onClick={() => list.add(["copies"])}>Add a group</AddButton>
+      }
     >
-      <TextField
-        value={groups.map((group) => group.join(", ")).join("; ")}
-        placeholder="None"
-        onCommit={(text) => {
-          const next = text
-            .split(";")
-            .map((group) =>
-              group
-                .split(",")
-                .map((name) => name.trim())
-                .filter(Boolean),
-            )
-            .filter((group) => group.length > 0);
-          member.set(next.length === 0 ? undefined : next);
-        }}
-      />
-    </Field>
+      {list.items.length === 0 ? <p className="text-quiet">None.</p> : null}
+      {list.items.map((group, index) => (
+        <div key={index} className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <Field
+              label={`Group ${index + 1}`}
+              hint="The names of its properties, with commas between them."
+            >
+              <TextField
+                value={group.join(", ")}
+                onCommit={(text) => {
+                  const names = text
+                    .split(",")
+                    .map((name) => name.trim())
+                    .filter(Boolean);
+                  if (names.length === 0) {
+                    list.remove(index);
+                  } else {
+                    list.replace(index, names);
+                  }
+                }}
+              />
+            </Field>
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`Remove group ${index + 1}`}
+            onClick={() => list.remove(index)}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      ))}
+    </Group>
   );
 }
 
@@ -487,8 +524,9 @@ export function StrainPage({
   index: number;
   onRemove: () => void;
 }) {
-  const { open } = useEditor();
+  const { open, update } = useEditor();
   const path: Path = ["spec", "strains", index];
+  const name = useMember([...path, "name"]);
   const strains =
     open.document.kind === "Model"
       ? (open.document.spec?.strains ?? [])
@@ -508,7 +546,14 @@ export function StrainPage({
       }
     >
       <Group title="Cell">
-        <TextAt path={[...path, "name"]} label="Name" required />
+        <Field label="Name" error={name.error}>
+          <TextField
+            value={strain.name}
+            onCommit={(name) =>
+              update((model) => rename(model, "strain", strain.name, name))
+            }
+          />
+        </Field>
         <NumberAt
           path={[...path, "radius"]}
           label="Radius"
@@ -576,9 +621,7 @@ export function StrainPage({
         add="Add a species"
         initial={{ type: "Uniform", lower: 0.9, upper: 1.1 }}
       />
-      <Group title="Properties shared out at division">
-        <Partitions path={[...path, "partitions"]} />
-      </Group>
+      <Partitions path={[...path, "partitions"]} />
       <Group title="Death">
         <FormulaAt
           path={[...path, "death"]}
