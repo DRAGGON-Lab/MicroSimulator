@@ -10,7 +10,7 @@ The plasmid founder states a length of 3.5 and keeps it, because its division le
 
 ## 1. Incompatible plasmid segregation
 
-In the [desktop app](../../desktop/README.md), open **Plasmid segregation** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.02, then press **Start run** and **Play**. Once sectors have formed, pause and save a checkpoint from the transport bar as `results/plasmids.json`.
+In the [desktop app](../../desktop/README.md), open **Plasmid segregation** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.02, then press **Play**. Once sectors have formed, pause and save a checkpoint from the transport bar as `results/plasmids.json`.
 
 The founder contains five copies each of plasmids A and B. Before division, every copy is duplicated. The resulting `2N` discrete copies are dealt at random, with draws that follow from the model's seed, and exactly `N` are assigned to each daughter. The deal guarantees these invariants at every division:
 
@@ -108,7 +108,7 @@ Contact graphs are derived on demand and have no fixed scientific contact cap; a
 
 ## 3. Contact-dependent conjugation
 
-In the [desktop app](../../desktop/README.md), open **Conjugation on contact** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.02, then press **Start run** and **Play**.
+In the [desktop app](../../desktop/README.md), open **Conjugation on contact** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.02, then press **Play**.
 
 The model has three strains with the same growth and division rule: `recipient` (type 0), `donor` (type 1), and `transconjugant` (type 2). The founders are one recipient at `x = -5` and one donor at `x = 5`. One rule moves a cell between strains:
 

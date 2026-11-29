@@ -10,7 +10,7 @@ For backend selection, PowerShell syntax, quoted JSON parameters, and paths with
 
 Run the basic model:
 
-In the [desktop app](../../desktop/README.md), open **One strain growing** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.05, then press **Start run** and **Play**.
+In the [desktop app](../../desktop/README.md), open **One strain growing** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.05, then press **Play**.
 
 `build(context)` receives the backend and seed chosen by the runner, declares one strain and one founder, and returns a `Model`:
 
@@ -55,19 +55,19 @@ The culture-dish founders follow the same rule with their stated `3.0 + 0.2 * in
 
 ## 2. Two founder types
 
-In the [desktop app](../../desktop/README.md), open **Two types side by side** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.02, then press **Start run** and **Play**.
+In the [desktop app](../../desktop/README.md), open **Two types side by side** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.02, then press **Play**.
 
 The model inoculates two strains, `type 0` at `x = -10` and `type 1` at `x = 10`. They differ only in name: both grow at rate 2.0 and divide at a length drawn from `[2.5, 3.0]`. Under **Display**, color the cells by **Strain**. This exercise isolates initial condition and lineage effects from rate differences.
 
 ## 3. Short, nearly round rods
 
-In the [desktop app](../../desktop/README.md), open **Short, round cells** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Start run** and **Play**.
+In the [desktop app](../../desktop/README.md), open **Short, round cells** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Play**.
 
 This scenario draws every division length, the founder's included, from `[1.0, 1.5]` to produce short spherocylinders. The founder states a length of 3.5 and therefore starts at its drawn length. It does not simulate a distinct spherical cell morphology. Sphere *constraints* are available for bounding rod cells, but they do not change cell shape.
 
 ## 4. Type-dependent competition
 
-In the [desktop app](../../desktop/README.md), open **Three types competing** from the library. Under **Settings**, set the seed to 7 and leave the time step at 0.01, then press **Start run** and **Play**.
+In the [desktop app](../../desktop/README.md), open **Three types competing** from the library. Under **Settings**, set the seed to 7 and leave the time step at 0.01, then press **Play**.
 
 The three founders belong to three strains with the following parameters:
 
@@ -83,7 +83,7 @@ Color the cells by **Strain** to see competition, and by **Growth rate** to see 
 
 ## 5. A three-dimensional open box
 
-In the [desktop app](../../desktop/README.md), open **A colony in an open box** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Start run** and **Play**.
+In the [desktop app](../../desktop/README.md), open **A colony in an open box** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Play**.
 
 Five `PlaneConstraintInit` values in a `Chamber` define a floor and four walls, and `builder.inside(_open_box())` puts the cells in it. Each plane has a point and an inward unit normal. The permitted half-space lies in the inward direction. The founder begins at `z = 0.5`, so its radius-0.5 capsule initially touches rather than penetrates the floor.
 

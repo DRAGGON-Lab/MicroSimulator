@@ -49,7 +49,8 @@ async function openColony(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByText("colony.model.json");
 }
 
-const startRun = () => screen.getAllByRole("button", { name: /Start run/ })[0]!;
+const restart = () =>
+  screen.getByRole("button", { name: "Restart with these settings" });
 
 afterEach(cleanup);
 
@@ -67,13 +68,11 @@ describe("the app", () => {
   it("opens a document and runs it", async () => {
     const user = start();
     await openColony(user);
-    expect(screen.getByText("The stage is empty")).toBeTruthy();
     // The run's settings start as the document states them.
     expect(screen.getByLabelText<HTMLInputElement>("Time step").value).toBe(
       "0.05",
     );
-
-    await user.click(startRun());
+    // Its founders stand on the stage without being asked for.
     expect((await screen.findByTestId("stage")).textContent).toBe("1 drawn");
     expect(stat("Step")).toBe("0");
 
@@ -95,8 +94,10 @@ describe("the app", () => {
   it("stops at the run's stop rule", async () => {
     const user = start();
     await openColony(user);
+    await screen.findByTestId("stage");
+    // A setting changed before a step is taken is the run's from the start.
     await user.type(screen.getByLabelText("Stop after steps"), "3");
-    await user.click(startRun());
+    await user.tab();
     await user.click(await screen.findByRole("button", { name: /Play/ }));
     expect(await screen.findByText("The run's stop rule holds")).toBeTruthy();
     expect(stat("Step")).toBe("3");
@@ -114,7 +115,7 @@ describe("the app", () => {
       screen.getByText("This model states none. Give the run one."),
     ).toBeTruthy();
 
-    await user.click(startRun());
+    await user.click(restart());
     expect((await screen.findByRole("alert")).textContent).toContain(
       "This model states none",
     );
@@ -125,12 +126,6 @@ describe("the app", () => {
   it("shows the panel a person asks for", async () => {
     const user = start();
     await openColony(user);
-    await user.click(screen.getByRole("tab", { name: "Display" }));
-    expect(
-      screen.getByText("Start the run to choose what the stage shows."),
-    ).toBeTruthy();
-    await user.click(screen.getByRole("tab", { name: "Settings" }));
-    await user.click(startRun());
     await screen.findByTestId("stage");
     await user.click(screen.getByRole("tab", { name: "Display" }));
     expect(screen.getByText("Color by")).toBeTruthy();
@@ -145,6 +140,30 @@ describe("the app", () => {
     await user.click(screen.getByRole("tab", { name: "Cell" }));
     expect(
       screen.getByText("Click a cell on the stage to read its values here."),
+    ).toBeTruthy();
+  });
+
+  it("goes back to the library, and asks first when a run is under way", async () => {
+    const user = start();
+    await openColony(user);
+    await screen.findByTestId("stage");
+    await user.click(screen.getByRole("button", { name: /Library/ }));
+    expect(
+      await screen.findByRole("button", { name: /Microfluidic trap/ }),
+    ).toBeTruthy();
+
+    await openColony(user);
+    await screen.findByTestId("stage");
+    await user.click(screen.getByRole("button", { name: "Take one step" }));
+    await waitFor(() => expect(stat("Step")).toBe("1"));
+    await user.click(screen.getByRole("button", { name: "Go to the library" }));
+    expect(await screen.findByText("Leave Colony?")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Stay" }));
+    expect(stat("Step")).toBe("1");
+    await user.click(screen.getByRole("button", { name: /Library/ }));
+    await user.click(await screen.findByRole("button", { name: "Leave" }));
+    expect(
+      await screen.findByRole("button", { name: /Microfluidic trap/ }),
     ).toBeTruthy();
   });
 

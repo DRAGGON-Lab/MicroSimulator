@@ -28,7 +28,7 @@ pnpm install
 pnpm tauri dev
 ```
 
-This starts the app. Open **Microfluidic trap** from its library, a cell trap supplied with nutrient through a flowing channel, and press **Start run** and then **Play** to watch the colony fill the trap and spill into the channel, where the flow carries cells to the outlet. Choose `Growth rate` coloring to see the packed interior stop growing while the cells at the trap mouth keep dividing, and click a cell to inspect it. **Stop session** or Ctrl+C in the terminal ends the run.
+This starts the app. Open **Microfluidic trap** from its library, a cell trap supplied with nutrient through a flowing channel, and press **Play** to watch the colony fill the trap and spill into the channel, where the flow carries cells to the outlet. Choose `Growth rate` coloring to see the packed interior stop growing while the cells at the trap mouth keep dividing, and click a cell to inspect it.
 
 The same model runs headlessly with `microsimulator run`, which saves a checkpoint that holds the whole model and can be continued without the model file:
 

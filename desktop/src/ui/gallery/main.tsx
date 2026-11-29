@@ -7,6 +7,7 @@ import {
   Maximize2,
   Moon,
   Pause,
+  PencilRuler,
   Play,
   Plus,
   RotateCcw,
@@ -39,6 +40,7 @@ import {
   PanelSection,
   Popover,
   PropertyList,
+  PlaceTabs,
   Segmented,
   Select,
   Separator,
@@ -208,13 +210,13 @@ function Gallery() {
         <Sample label="Primary: one to a screen">
           <div className="flex items-center gap-2">
             <Button variant="primary">
-              <Play /> Start run
+              <Play /> Run
             </Button>
             <Button variant="primary" size="sm">
               <Play /> Play
             </Button>
             <Button variant="primary" disabled>
-              Start run
+              Run
             </Button>
             <Button variant="primary" loading>
               Starting
@@ -374,6 +376,17 @@ function Gallery() {
             minimum={0}
             maximum={11}
             disabled
+          />
+        </Sample>
+        <Sample label="Place tabs">
+          <PlaceTabs
+            aria-label="A document's two parts"
+            value={place}
+            onChange={setPlace}
+            options={[
+              { value: "Model", label: "Model", icon: <PencilRuler /> },
+              { value: "Run", label: "Run", icon: <Play /> },
+            ]}
           />
         </Sample>
         <Sample label="Segmented">
@@ -602,7 +615,7 @@ function Gallery() {
               title="The stage is empty"
               actions={
                 <Button variant="primary">
-                  <Play /> Start run
+                  <Play /> Run
                 </Button>
               }
             >

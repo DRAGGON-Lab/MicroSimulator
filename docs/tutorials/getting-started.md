@@ -58,7 +58,7 @@ The maximum step count is still required so a non-growing model always terminate
 
 ## Watch a run
 
-In the app, open **Microfluidic trap** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.02, then press **Start run** and **Play**.
+In the app, open **Microfluidic trap** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.02, then press **Play**.
 
 The bar under the stage plays, pauses, takes one step, returns to step zero, and saves a checkpoint. Pausing keeps the run where it is, and returning to step zero rebuilds the model as the run began. For the trap, open **Display**, show a slice of the nutrient signal, and color the cells by **Growth rate** to see the population alongside its environment. Other models can color by **Species level** for what is inside a cell, or by **Strain**. Clicking a cell shows its stable ID, lineage parent, geometry, strain, growth rate, and species levels under **Cell**.
 

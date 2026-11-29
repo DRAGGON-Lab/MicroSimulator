@@ -74,11 +74,14 @@ export function IconButton({
   label,
   variant = "ghost",
   size = "md",
+  tooltipSide = "top",
   className,
   children,
   ...rest
 }: Omit<ButtonProps, "loading" | "aria-label"> & {
   label: string;
+  // The side of the button its tooltip opens on, where the top has no room.
+  tooltipSide?: "top" | "bottom" | "left" | "right";
   children: ReactNode;
 }) {
   return (
@@ -102,7 +105,11 @@ export function IconButton({
         {children}
       </BaseTooltip.Trigger>
       <BaseTooltip.Portal>
-        <BaseTooltip.Positioner sideOffset={8}>
+        <BaseTooltip.Positioner
+          side={tooltipSide}
+          sideOffset={8}
+          collisionPadding={8}
+        >
           <BaseTooltip.Popup className={tooltipPopup}>
             {label}
           </BaseTooltip.Popup>

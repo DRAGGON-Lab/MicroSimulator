@@ -16,7 +16,7 @@ const opening =
   "data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0";
 
 export const tooltipPopup = cx(
-  "rounded-control bg-ink px-2 py-1 text-[12px] font-medium text-canvas shadow-popover",
+  "rounded-control bg-raised px-2 py-1 text-[12px] leading-tight font-medium text-ink shadow-popover",
   opening,
 );
 
@@ -39,7 +39,7 @@ export function Tooltip({
     <BaseTooltip.Root>
       <BaseTooltip.Trigger render={children} />
       <BaseTooltip.Portal>
-        <BaseTooltip.Positioner side={side} sideOffset={8}>
+        <BaseTooltip.Positioner side={side} sideOffset={8} collisionPadding={8}>
           <BaseTooltip.Popup className={tooltipPopup}>
             {label}
           </BaseTooltip.Popup>

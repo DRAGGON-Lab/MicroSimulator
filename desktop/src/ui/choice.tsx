@@ -302,3 +302,48 @@ export function Tabs<Value extends string>({
     </BaseTabs.Root>
   );
 }
+
+/**
+ * A column of places, of which one is where a person is: each an icon over
+ * its name, with a quiet tile behind the one chosen.
+ */
+export function PlaceTabs<Value extends string>({
+  value,
+  options,
+  onChange,
+  "aria-label": ariaLabel,
+}: {
+  value: Value;
+  options: ReadonlyArray<{ value: Value; label: string; icon: ReactNode }>;
+  onChange: (value: Value) => void;
+  "aria-label": string;
+}) {
+  return (
+    <BaseTabs.Root
+      orientation="vertical"
+      value={value}
+      onValueChange={(next) => onChange(next as Value)}
+    >
+      <BaseTabs.List
+        aria-label={ariaLabel}
+        className="relative z-0 flex flex-col gap-1"
+      >
+        {options.map((option) => (
+          <BaseTabs.Tab
+            key={option.value}
+            value={option.value}
+            className={cx(
+              "flex w-12 flex-col items-center gap-1 rounded-control pt-2 pb-1.5 text-[11px] leading-none font-medium text-muted outline-none",
+              "transition-colors duration-150 hover:text-ink data-[active]:text-ink",
+              "focus-visible:outline-2 focus-visible:outline-accent [&>svg]:size-[17px] data-[active]:[&>svg]:text-accent",
+            )}
+          >
+            {option.icon}
+            {option.label}
+          </BaseTabs.Tab>
+        ))}
+        <BaseTabs.Indicator className="absolute top-0 left-0 -z-10 h-[var(--active-tab-height)] w-full translate-y-[var(--active-tab-top)] rounded-control bg-hover transition-[translate,height] duration-200 ease-out-strong" />
+      </BaseTabs.List>
+    </BaseTabs.Root>
+  );
+}

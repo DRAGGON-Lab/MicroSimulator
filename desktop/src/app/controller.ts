@@ -236,7 +236,13 @@ export interface Controller {
   closeDocument(): Promise<void>;
   changeSettings(change: Partial<RunSettings>): void;
   changeDisplay(change: Partial<Display>): void;
+  // Begins a run of the document at step zero, with the run's settings.
   start(): Promise<void>;
+  // Puts the document's founders on the stage when nothing stands in the
+  // way, and again when the model or the settings change before a step is
+  // taken.
+  prepare(): void;
+  // Plays the run, beginning one first when there is none.
   play(): void;
   pause(): void;
   step(): Promise<void>;
@@ -263,6 +269,9 @@ export function useController({ engine, files }: Platform): Controller {
     future: Array<Model | Run>;
   }>({ past: [], future: [] });
   const sessions = useRef(0);
+  // The run and the settings a run was last begun with, so that the same
+  // are not begun twice.
+  const begun = useRef<{ run: Run | null; settings: RunSettings } | null>(null);
   const playingRef = useRef(false);
   const stepsPerFrame = useRef(1);
   // Whether frames carry the flow, which a display that draws none does not
@@ -275,19 +284,26 @@ export function useController({ engine, files }: Platform): Controller {
   }, [engine]);
 
   // Runs one thing at a time against the engine, and reports what it throws.
-  const attempt = useCallback(async (work: () => Promise<void>) => {
+  // Whether the work was done.
+  const carryOut = useCallback(async (work: () => Promise<void>) => {
     setBusy(true);
     try {
       await work();
       setProblem(null);
+      return true;
     } catch (thrown) {
       playingRef.current = false;
       setPlaying(false);
       setProblem(messageOf(thrown));
+      return false;
     } finally {
       setBusy(false);
     }
   }, []);
+  const attempt = useCallback(
+    async (work: () => Promise<void>) => void (await carryOut(work)),
+    [carryOut],
+  );
 
   const stop = useCallback(() => {
     playingRef.current = false;
@@ -336,6 +352,7 @@ export function useController({ engine, files }: Platform): Controller {
       closeViewing();
       stop();
       await engine.close();
+      begun.current = null;
       setSession(null);
       setOpen(next);
       setSettings(next.run === null ? null : settingsOf(next.run));
@@ -540,8 +557,11 @@ export function useController({ engine, files }: Platform): Controller {
         stop();
         const opened = await engine.load(path, {});
         const next = readDocument(opened.runDocument, null);
+        const restored = next.run === null ? null : settingsOf(next.run);
         setOpen(next);
-        setSettings(next.run === null ? null : settingsOf(next.run));
+        setSettings(restored);
+        begun.current =
+          restored === null ? null : { run: next.run, settings: restored };
         setHistory({ past: [], future: [] });
         await begin(opened.state);
       }),
@@ -562,10 +582,11 @@ export function useController({ engine, files }: Platform): Controller {
 
   const start = useCallback(
     () =>
-      attempt(async () => {
+      carryOut(async () => {
         if (open === null || settings === null) {
           return;
         }
+        begun.current = { run: open.run, settings };
         if (open.run === null) {
           throw new Error(
             "The model has issues that stop it from running. The Model view lists them.",
@@ -579,7 +600,7 @@ export function useController({ engine, files }: Platform): Controller {
         const opened = await engine.open(JSON.stringify(run), {});
         await begin(opened.state);
       }),
-    [attempt, begin, engine, open, settings, stop],
+    [begin, carryOut, engine, open, settings, stop],
   );
 
   const step = useCallback(
@@ -598,8 +619,8 @@ export function useController({ engine, files }: Platform): Controller {
 
   // While playing, each turn asks for a batch of steps and then a frame, so
   // that a slow model slows the frames and never queues work.
-  const play = useCallback(() => {
-    if (playingRef.current || session === null) {
+  const loop = useCallback(() => {
+    if (playingRef.current) {
       return;
     }
     playingRef.current = true;
@@ -623,7 +644,36 @@ export function useController({ engine, files }: Platform): Controller {
       }
     };
     void turn();
-  }, [adopt, engine, session, stop]);
+  }, [adopt, engine, stop]);
+
+  const play = useCallback(() => {
+    if (session !== null) {
+      loop();
+    } else {
+      void start().then((started) => {
+        if (started) {
+          loop();
+        }
+      });
+    }
+  }, [loop, session, start]);
+
+  const prepare = useCallback(() => {
+    if (busy || playingRef.current || open === null || settings === null) {
+      return;
+    }
+    if (open.run === null || typeof runWith(open.run, settings) === "string") {
+      return;
+    }
+    if (session !== null && session.state.completedSteps > 0) {
+      return;
+    }
+    const last = begun.current;
+    if (last?.run === open.run && last.settings === settings) {
+      return;
+    }
+    void start();
+  }, [busy, open, session, settings, start]);
 
   const saveCheckpoint = useCallback(
     () =>
@@ -703,7 +753,8 @@ export function useController({ engine, files }: Platform): Controller {
     closeDocument,
     changeSettings,
     changeDisplay,
-    start,
+    start: async () => void (await start()),
+    prepare,
     play,
     pause: stop,
     step,

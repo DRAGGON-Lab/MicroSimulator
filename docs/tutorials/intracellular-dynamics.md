@@ -25,7 +25,7 @@ A rate is an `Expr`: ordinary arithmetic over species, numbers, and the terminal
 
 ## 1. Constitutive production
 
-In the [desktop app](../../desktop/README.md), open **Constitutive expression** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Start run** and **Play**.
+In the [desktop app](../../desktop/README.md), open **Constitutive expression** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Play**.
 
 The model has one channel, `x`, with
 
@@ -54,13 +54,13 @@ The `unit_rate_constitutive` scenario provides an alternative parameterization w
 
 ## 2. Dilution without production
 
-In the [desktop app](../../desktop/README.md), open **Dilution by growth** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Start run** and **Play**.
+In the [desktop app](../../desktop/README.md), open **Dilution by growth** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Play**.
 
 The strain declares `starting_with(ms.Species("protein"), 10.0)` and no `expresses` rule, so the founder starts at `x = 10` and the explicit chemical rate is zero. Any decline is therefore caused by cell growth dilution. Division itself copies concentration; it does not halve it. This distinction is essential when interpreting a concentration rather than a discrete molecule count.
 
 ## 3. Derepression through dilution
 
-In the [desktop app](../../desktop/README.md), open **Derepression** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Start run** and **Play**.
+In the [desktop app](../../desktop/README.md), open **Derepression** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Play**.
 
 The channels are `x0 = repressor` and `x1 = reporter`, initially `(10, 0)`:
 
@@ -81,7 +81,7 @@ As growth dilutes `x0`, reporter production approaches one. Inspect both channel
 
 ## 4. Activator-inhibitor oscillator
 
-In the [desktop app](../../desktop/README.md), open **An oscillator** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.005, then press **Start run** and **Play**.
+In the [desktop app](../../desktop/README.md), open **An oscillator** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.005, then press **Play**.
 
 With `x` the activator (channel 0) and `y` the inhibitor (channel 1), the model uses:
 

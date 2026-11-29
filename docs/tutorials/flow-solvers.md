@@ -6,7 +6,7 @@ Cells retain three-dimensional mechanics inside the channel walls at Z=±3. XY-o
 
 For backend selection, PowerShell syntax, quoted JSON parameters, and paths with spaces, see [tutorial commands by backend and shell](commands.md#choose-a-shell). Multiline commands on this page use POSIX shell backslashes; the guide provides the PowerShell equivalents and [explicit CPU, Metal, and CUDA trap launches](commands.md#run-the-same-trap-on-cpu-metal-or-cuda).
 
-In the [desktop app](../../desktop/README.md), open **Pillar channel** from the library. Under **Settings**, set the seed to 7 and leave the time step at 0.01, then press **Start run** and **Play**.
+In the [desktop app](../../desktop/README.md), open **Pillar channel** from the library. Under **Settings**, set the seed to 7 and leave the time step at 0.01, then press **Play**.
 
 ## Geometry and flow
 

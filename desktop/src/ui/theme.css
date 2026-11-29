@@ -167,6 +167,19 @@ body,
   height: 100%;
 }
 
+/* The app's window holds still: only the panes inside it scroll, and a
+   scroll that reaches a pane's end goes no further. */
+html.window,
+html.window body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html.window body {
+  position: fixed;
+  inset: 0;
+}
+
 body {
   margin: 0;
   background: var(--ms-canvas);

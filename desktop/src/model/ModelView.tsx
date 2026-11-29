@@ -9,21 +9,24 @@ import {
   FlaskConical,
   Info,
   Plus,
+  Redo2,
   SlidersHorizontal,
   Tags,
+  Undo2,
   Waves,
 } from "lucide-react";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import type { Controller } from "../app/controller.ts";
-import { deviceNames, formatCount } from "../app/format.ts";
+import { DocumentHeading } from "../app/shell/DocumentHeading.tsx";
+import { deviceNames, formatCount, titleCase } from "../app/format.ts";
 import {
   issuesAt,
   modelOf,
   type OpenDocument,
   type Path,
 } from "../document/document.ts";
-import { Banner, cx, IconButton } from "../ui/index.ts";
+import { Banner, Button, cx, IconButton } from "../ui/index.ts";
 import { EditorProvider, freshName, type Editor } from "./editor.tsx";
 import { AboutPage } from "./sections/About.tsx";
 import { ChannelsPage } from "./sections/Channels.tsx";
@@ -209,14 +212,23 @@ export function ModelView({ app }: { app: Controller }) {
           aria-label="The parts of the model"
           className="flex min-h-0 flex-col gap-5 overflow-y-auto border-r border-line bg-surface px-2.5 py-4"
         >
-          <div className="flex flex-col gap-0.5">
-            <OutlineItem
-              icon={<Info />}
-              label="About"
-              issues={issuesOf(open, { kind: "about" }).length}
-              selected={is({ kind: "about" })}
-              onSelect={() => setPart({ kind: "about" })}
-            />
+          <div className="-mx-2.5 -mt-4">
+            <DocumentHeading app={app} />
+          </div>
+          <div>
+            <h2 className="mb-1 px-2.5 text-[12px] font-medium text-quiet">
+              Model
+            </h2>
+            <div className="flex flex-col gap-0.5">
+              <OutlineItem
+                icon={<Info />}
+                label="About"
+                detail={titleCase(spec.title ?? "Untitled")}
+                issues={issuesOf(open, { kind: "about" }).length}
+                selected={is({ kind: "about" })}
+                onSelect={() => setPart({ kind: "about" })}
+              />
+            </div>
           </div>
           <div>
             <div className="mb-1 flex items-center justify-between pr-1 pl-2.5">
@@ -307,11 +319,36 @@ export function ModelView({ app }: { app: Controller }) {
               <OutlineItem
                 icon={<SlidersHorizontal />}
                 label="Numerics"
+                detail={
+                  spec.numerics?.timeStep === undefined
+                    ? "No time step"
+                    : `Time step ${spec.numerics.timeStep}`
+                }
                 issues={issuesOf(open, { kind: "numerics" }).length}
                 selected={is({ kind: "numerics" })}
                 onSelect={() => setPart({ kind: "numerics" })}
               />
             </div>
+          </div>
+          <div className="sticky bottom-0 -mx-2.5 mt-auto -mb-4 flex gap-1 border-t border-line bg-surface px-2.5 py-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="flex-1"
+              disabled={!app.canUndo}
+              onClick={app.undo}
+            >
+              <Undo2 /> Undo
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="flex-1"
+              disabled={!app.canRedo}
+              onClick={app.redo}
+            >
+              <Redo2 /> Redo
+            </Button>
           </div>
         </nav>
 

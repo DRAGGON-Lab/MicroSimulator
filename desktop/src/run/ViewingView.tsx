@@ -19,7 +19,9 @@ import {
   Stat,
   Tabs,
 } from "../ui/index.ts";
-import { CellPanel, DisplayPanel } from "./RunView.tsx";
+import { DocumentHeading } from "../app/shell/DocumentHeading.tsx";
+import { CellPanel } from "./CellPanel.tsx";
+import { DisplayPanel } from "./DisplayPanel.tsx";
 import { Stage, type Legends, type StageHandle } from "./Stage.tsx";
 
 function ReplayBar({
@@ -179,6 +181,7 @@ export function ViewingView({
       </div>
 
       <aside className="flex min-h-0 flex-col border-l border-line bg-surface">
+        <DocumentHeading app={app} />
         <Tabs
           aria-label="What the panel shows"
           value={tab}
