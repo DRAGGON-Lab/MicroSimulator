@@ -1,0 +1,53 @@
+name: TypeScript model API
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/typescript-model.yml
+      - spec/**
+      - typescript/**
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: typescript-model-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          clean: true
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # The package names the pnpm it is built with, and Corepack provides it.
+      - name: Install pnpm
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm --dir typescript install --frozen-lockfile
+
+      - name: Check formatting
+        run: pnpm --dir typescript format:check
+
+      - name: Check types
+        run: pnpm --dir typescript check
+
+      # The tests hold the package to the fixtures under spec/ and fail when
+      # the generated sources differ from what the schemas give.
+      - name: Test
+        run: pnpm --dir typescript test

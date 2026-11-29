@@ -124,6 +124,7 @@ Both flow solvers have native CPU, Metal, and CUDA implementations. CPU and Meta
 | Writing a model | [Write a model](docs/tutorials/writing-models.md) |
 | Tutorials | [Modeling tutorials](docs/tutorials/README.md) |
 | The C++ library | [Models in C++](docs/tutorials/cpp.md) |
+| Models in TypeScript | [TypeScript model API](typescript/README.md) |
 | How a model is stepped | [Models declared as data and run natively](docs/architecture/0032-native-model.md) |
 | Architecture and numerics | [Design documents](docs/README.md#architecture-and-numerics) |
 | HPC environments | [CPU, Metal, and CUDA setup](docs/README.md#execution-environments) |

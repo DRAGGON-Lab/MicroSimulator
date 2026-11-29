@@ -17,6 +17,7 @@ MicroSimulator models microbial populations in microfluidic environments, connec
 | Write a model in C++ and link the library | [Models in C++](tutorials/cpp.md) |
 | Understand how a model is declared and stepped | [Models declared as data](architecture/0032-native-model.md) |
 | Write, read, or validate a model as a document | [Model and Run documents](formats/model-v1alpha1.md) and their [specification](../spec/README.md) |
+| State a model in TypeScript, or check a document without the engine | [TypeScript model API](../typescript/README.md) |
 | Understand numerical conventions | [Numerical contract](architecture/numerical-contract.md) |
 | Analyze simulation output | [Analysis recipes](analysis/recipes.md) |
 | Configure an accelerator | [Execution environments](#execution-environments) |

@@ -52,6 +52,8 @@ An implementation conforms to a version when, for that version's fixtures:
 
 The engine's conformance tests are `tests/cpp/model_spec_test.cpp` and `python/tests/test_model_spec.py`. The second also checks the schemas against the fixtures, and checks that filling a document in from the schemas' defaults alone gives the engine's normalized form.
 
+The [TypeScript model API](../typescript/README.md) is a second implementation. It reads, normalizes, resolves, and validates documents without the engine, and its tests under `typescript/tests` hold it to the same fixtures.
+
 ## Kubernetes
 
 A document is a valid custom resource: its `metadata` is Kubernetes object metadata, no member is `null`, and only an expression, which is a number or an object, takes more than one JSON type.
