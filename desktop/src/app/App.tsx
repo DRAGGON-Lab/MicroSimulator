@@ -31,8 +31,8 @@ import {
   IconButton,
   Kbd,
   ListRow,
-  Logo,
   LogoMark,
+  Wordmark,
   Menu,
   Segmented,
   toast,
@@ -103,7 +103,7 @@ function Welcome({ app }: { app: Controller }) {
       <div className="relative mx-auto grid h-full max-w-[76rem] grid-cols-[22rem_minmax(0,1fr)] gap-14 px-10">
         {/* What the app is and how to begin. It stays where it is. */}
         <div className="flex min-h-0 flex-col overflow-y-auto py-14">
-          <Logo size={34} />
+          <Wordmark size={34} />
           <h1 className="mt-9 font-display text-[30px] leading-[1.12] font-semibold tracking-[-0.02em]">
             Compose a model of cells in a device. Run it. Watch it grow.
           </h1>

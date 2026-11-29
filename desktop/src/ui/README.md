@@ -7,8 +7,9 @@ Everything the app draws comes from here. A screen imports its controls from `sr
 The palette is the logo's ([`docs/assets/microsimulator-logo.png`](../../../docs/assets/microsimulator-logo.png)): "μSimulator" in deep navy, with the μ in a gradient from electric blue to cyan.
 
 - **Surfaces are navy**, in both themes' terms: the window is the wordmark's own color, and never a neutral black.
-- **The gradient is kept for three things**: the mark, the one primary action on a screen, and the progress of a run. A screen has at most one primary button.
+- **The gradient is kept for three things**: the brand (the mark, and the "Micro" of the name), the one primary action on a screen, and the progress of a run. A screen has at most one primary button.
 - **The stage is dark in both themes**, so that cell colors read as they do under a fluorescence microscope. What floats over it uses the `stage-*` tokens.
+- **The name written out** is `Wordmark`: "MicroSimulator" with "Micro" in the gradient. Use it wherever the product's name is meant to be read, such as the welcome screen. `Logo` (μSimulator) and `LogoMark` are for where the brand is a sign, such as the title bar and the app icon.
 - **Type**: Outfit for the wordmark, headings and large numerals; Inter for interface text, with tabular figures; JetBrains Mono for formulas and document paths only. All three are bundled.
 - **Motion** answers an action, in 120 to 200 ms on a strong ease-out. The one motion that runs by itself is the progress line of a run that is playing.
 
@@ -24,7 +25,7 @@ The palette is the logo's ([`docs/assets/microsimulator-logo.png`](../../../docs
 | `overlays.tsx` | `Tooltip`, `Popover`, `Menu`, `Dialog`, `toast`                                                                   |
 | `layout.tsx`   | `PanelSection`, `PropertyList`, `Stat`, `ColorRamp`, `ListRow`, `Separator`                                       |
 | `feedback.tsx` | `Banner`, `Chip`, `EmptyState`, `Kbd`, `Spinner`                                                                  |
-| `logo.tsx`     | `Logo` and `LogoMark`                                                                                             |
+| `logo.tsx`     | `Logo`, `LogoMark`, `Wordmark`                                                                                    |
 
 A text or number field reports its value when a person leaves it or presses Enter, and Escape takes back what they typed, so a half-typed number is never taken for a value. A control inside a `Field` takes its id, its description, and its error state from the field.
 

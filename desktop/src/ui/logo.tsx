@@ -1,4 +1,5 @@
-// The brand: the μ of the logo, and the wordmark it begins.
+// The brand: the μ of the logo, the wordmark it begins, and the name written
+// out.
 
 import { useId } from "react";
 
@@ -93,6 +94,38 @@ export function Logo({
       >
         Simulator
       </span>
+    </span>
+  );
+}
+
+/**
+ * The name written out, for where it is meant to be read: "Micro" in the
+ * brand's gradient, as the μ it stands for is drawn, and "Simulator" in ink.
+ */
+export function Wordmark({
+  size = 20,
+  className,
+}: {
+  size?: number;
+  className?: string;
+}) {
+  return (
+    <span
+      role="img"
+      aria-label="MicroSimulator"
+      className={cx(
+        "inline-block font-display font-bold tracking-[-0.02em] whitespace-nowrap text-ink",
+        className,
+      )}
+      style={{ fontSize: size, lineHeight: 1.15 }}
+    >
+      <span
+        aria-hidden
+        className="bg-[image:var(--ms-gradient)] bg-clip-text text-transparent"
+      >
+        Micro
+      </span>
+      <span aria-hidden>Simulator</span>
     </span>
   );
 }

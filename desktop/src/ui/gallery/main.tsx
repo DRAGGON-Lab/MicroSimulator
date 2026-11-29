@@ -32,6 +32,7 @@ import {
   KitProvider,
   ListRow,
   Logo,
+  Wordmark,
   LogoMark,
   Menu,
   NumberField,
@@ -129,6 +130,12 @@ function Gallery() {
       <Group title="Brand">
         <Sample label="Wordmark">
           <Logo size={44} />
+        </Sample>
+        <Sample label="Name written out, to be read">
+          <div className="flex flex-col items-start gap-3">
+            <Wordmark size={44} />
+            <Wordmark size={22} />
+          </div>
         </Sample>
         <Sample label="Mark">
           <div className="flex items-end gap-4">
