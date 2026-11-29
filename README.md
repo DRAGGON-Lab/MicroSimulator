@@ -126,7 +126,7 @@ Both flow solvers have native CPU, Metal, and CUDA implementations. CPU and Meta
 | Analysis and visualization | [Research output workflows](docs/README.md#analysis-and-visualization) |
 | Development | [Testing and validation](docs/development/validation.md) |
 
-The complete documentation index is available at [`docs/README.md`](docs/README.md).
+The complete documentation index is available at [`docs/README.md`](docs/README.md). The same documents are published at [microsimulator.org](https://microsimulator.org/docs), by the site in [`website/`](website/README.md).
 
 ## License
 

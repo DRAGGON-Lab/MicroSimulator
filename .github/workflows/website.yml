@@ -1,0 +1,102 @@
+name: Website
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/website.yml
+      - docs/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - ui/**
+      - website/**
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/website.yml
+      - docs/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - ui/**
+      - website/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          clean: true
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # The workspace names the pnpm it is built with, and Corepack provides it.
+      - name: Install pnpm
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting
+        run: pnpm --filter @microsimulator/website format:check
+
+      - name: Check types
+        run: pnpm --filter @microsimulator/website check
+
+      # The tests read every published document and follow its links.
+      - name: Test
+        run: pnpm --filter @microsimulator/website test
+
+      - name: Build
+        run: pnpm --filter @microsimulator/website build
+
+      - name: Keep the built site
+        uses: actions/upload-artifact@v4
+        with:
+          name: website
+          path: website/build/client
+          include-hidden-files: true
+
+  # Publishes the site that the build job made to Cloudflare, for
+  # microsimulator.org.
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Fetch the built site
+        uses: actions/download-artifact@v4
+        with:
+          name: website
+          path: website/build/client
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: website
+          wranglerVersion: "4.169.1"

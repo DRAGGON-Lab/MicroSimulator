@@ -1,0 +1,12 @@
+// The site on Cloudflare: the built pages, served as files. No code runs
+// behind them.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "microsimulator-website",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./build/client",
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "404-page",
+  },
+}
