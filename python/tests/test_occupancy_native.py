@@ -6,9 +6,9 @@ import math
 from collections.abc import Callable
 
 import numpy as np
+import occupancy_reference as reference
 import pytest
 from microsimulator import BackendKind, backend_device_count
-from microsimulator import occupancy_reference as reference
 from microsimulator.occupancy import Capsule, Face, OccupancySolver, ReservoirFace
 from numpy.typing import NDArray
 

@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 import pytest
-from microsimulator.occupancy_reference import (
+from occupancy_reference import (
     Capsule,
     Face,
     ReservoirFace,

@@ -10,7 +10,7 @@ Select **coarse geometric porosity** as an opt-in transport model. Estimate the 
 
 Current production transport continues to use full non-wall voxel volume: `SignalGridSpec.voxel_volume()` is `hx*hy*hz`, and `cpu_coupled.cpp` divides scattered cell amount rates by that volume. `Simulation::deposit_biomass` deposits conserved biochemical biomass for empirical resistance; it may exceed one and is not this occupancy representation. No production defaults or checkpoint formats change in this contribution.
 
-The reference is `python/src/microsimulator/occupancy_reference.py`. It uses float64 midpoint quadrature and a dense backward-Euler solve, intentionally unsuitable for large simulations. Its interfaces carry explicit amounts, volumes, faces, and ledgers. `python/src/microsimulator/occupancy.py` provides the corresponding standalone float32 Metal/CUDA API, compared against that independent reference. Neither module changes `Simulation` transport or the order of a model step.
+The reference is `python/tests/occupancy_reference.py`. It uses float64 midpoint quadrature and a dense backward-Euler solve, intentionally unsuitable for large simulations. Its interfaces carry explicit amounts, volumes, faces, and ledgers. `python/src/microsimulator/occupancy.py` provides the corresponding standalone float32 Metal/CUDA API, compared against that independent reference. Neither module changes `Simulation` transport or the order of a model step.
 
 ## Standalone native API
 

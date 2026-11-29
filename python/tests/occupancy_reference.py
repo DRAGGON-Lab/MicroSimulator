@@ -8,31 +8,14 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
 from typing import cast
 
 import numpy as np
+from microsimulator.occupancy import Balance, Capsule, Face, ReservoirFace
 from numpy.typing import NDArray
 
 Array = NDArray[np.float64]
 EPSILON_CUTOFF = 1.0e-8
-
-
-@dataclass(frozen=True)
-class Capsule:
-    center: tuple[float, float, float]
-    direction: tuple[float, float, float]
-    length: float
-    radius: float
-
-    def __post_init__(self) -> None:
-        values = (*self.center, *self.direction, self.length, self.radius)
-        if not all(math.isfinite(value) for value in values):
-            raise ValueError("capsule geometry must be finite")
-        if len(self.center) != 3 or len(self.direction) != 3:
-            raise ValueError("capsule vectors must have three coordinates")
-        if self.length < 0 or self.radius <= 0 or math.hypot(*self.direction) == 0:
-            raise ValueError("capsule requires nonnegative length, positive radius and direction")
 
 
 def geometric_porosity(
@@ -169,16 +152,6 @@ def remap_amounts(
     return result
 
 
-@dataclass(frozen=True)
-class Face:
-    """Internal oriented face: diffusive conductance L^3/T, fluid flux L^3/T."""
-
-    first: int
-    second: int
-    conductance: float
-    volume_flux: float = 0.0
-
-
 def porosity_face(
     first: int,
     second: int,
@@ -206,29 +179,6 @@ def porosity_face(
     return Face(
         first, second, diffusion * aperture * area / distance, aperture * area * intrinsic_velocity
     )
-
-
-@dataclass(frozen=True)
-class ReservoirFace:
-    """Exterior reservoir: positive flux leaves domain; concentration is amount/L^3."""
-
-    site: int
-    concentration: float
-    conductance: float = 0.0
-    volume_flux: float = 0.0
-
-
-@dataclass(frozen=True)
-class Balance:
-    before: float
-    after: float
-    source: float
-    reaction: float
-    boundary: float
-
-    @property
-    def residual(self) -> float:
-        return self.after - self.before - self.source - self.reaction - self.boundary
 
 
 def backward_euler(
