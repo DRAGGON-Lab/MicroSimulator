@@ -22,6 +22,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 
+    # Corepack takes the pnpm version from the package.json of the directory
+    # a command runs in.
+    defaults:
+      run:
+        working-directory: typescript
+
     steps:
       - name: Check out source
         uses: actions/checkout@v6
@@ -39,15 +45,15 @@ jobs:
         run: corepack enable
 
       - name: Install dependencies
-        run: pnpm --dir typescript install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Check formatting
-        run: pnpm --dir typescript format:check
+        run: pnpm format:check
 
       - name: Check types
-        run: pnpm --dir typescript check
+        run: pnpm check
 
       # The tests hold the package to the fixtures under spec/ and fail when
       # the generated sources differ from what the schemas give.
       - name: Test
-        run: pnpm --dir typescript test
+        run: pnpm test
