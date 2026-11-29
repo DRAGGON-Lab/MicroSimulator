@@ -7,9 +7,8 @@ import json
 import os
 import tempfile
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
 import rfc8785
 
@@ -119,7 +118,13 @@ def export_replay(
                             "bytes": len(encoded),
                             "sha256": hashlib.sha256(encoded).hexdigest(),
                             "checkpoint_sha256": digest.hexdigest(),
-                            "source_backend": cast(JSONValue, asdict(source_backend)),
+                            "source_backend": {
+                                "kind": source_backend.kind,
+                                "name": source_backend.name,
+                                "device": source_backend.device,
+                                "device_index": source_backend.device_index,
+                                "native": source_backend.native,
+                            },
                         }
                     )
                 except (OSError, ValueError, RuntimeError) as error:

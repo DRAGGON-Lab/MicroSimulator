@@ -962,26 +962,34 @@ MAX_CHECKPOINT_BYTES: int
 
 type _JSON = str | int | float | bool | list[_JSON] | dict[str, _JSON] | None
 
-class _CheckpointDocument:
+class CheckpointBundle:
     @property
-    def simulation(self) -> _SimulationCheckpoint: ...
+    def simulation(self) -> Simulation: ...
     @property
     def controller(self) -> _JSON: ...
     @property
     def provenance(self) -> dict[str, _JSON]: ...
     @property
-    def source_backend(self) -> BackendInfo: ...
+    def schema_version(self) -> int: ...
+    @property
+    def source_backend(self) -> SceneBackend: ...
     @property
     def channel_metadata(self) -> ChannelMetadata: ...
 
-def _save_checkpoint(
+def save_checkpoint(
     simulation: Simulation,
     path: str | PathLike[str],
-    provenance: Mapping[str, _JSON],
-    controller: _JSON,
-    channel_metadata: ChannelMetadata,
+    *,
+    provenance: Mapping[str, _JSON] | None = None,
+    controller: _JSON = None,
+    channel_metadata: ChannelMetadata = ...,
 ) -> None: ...
-def _load_checkpoint(path: str | PathLike[str]) -> _CheckpointDocument: ...
+def load_checkpoint_bundle(
+    path: str | PathLike[str], *, backend: BackendKind = ..., device_index: int = 0
+) -> CheckpointBundle: ...
+def load_checkpoint(
+    path: str | PathLike[str], *, backend: BackendKind = ..., device_index: int = 0
+) -> Simulation: ...
 
 SCENE_FORMAT: str
 SCENE_VERSION: int

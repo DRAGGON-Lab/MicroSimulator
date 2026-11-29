@@ -211,6 +211,27 @@ int main() {
   assert_rejected(
       [&] { microsimulator::save_checkpoint(directory / "missing" / "run.json", document); },
       "could not write checkpoint");
+
+  // A simulation is saved with what is held beside it, and restored with it.
+  const auto held = directory / "held.json";
+  microsimulator::save_simulation(original, held, document.provenance, document.controller,
+                                  document.channel_metadata);
+  auto bundle = microsimulator::restore_checkpoint(held);
+  assert_states_equal(bundle.simulation.checkpoint(), original.checkpoint());
+  assert(bundle.controller == document.controller);
+  assert(bundle.provenance == document.provenance);
+  assert(bundle.source_backend.name == original.backend_info().name);
+  assert(bundle.channel_metadata == document.channel_metadata.resolved(2, 2));
+  // A bare simulation is loaded alone, and one that holds more is refused.
+  assert_rejected([&] { static_cast<void>(microsimulator::load_simulation(held)); },
+                  "contains controller state");
+  microsimulator::save_simulation(original, held, JsonValue::object({}), JsonValue(),
+                                  document.channel_metadata);
+  assert_rejected([&] { static_cast<void>(microsimulator::load_simulation(held)); },
+                  "contains channel metadata");
+  microsimulator::save_simulation(original, held);
+  assert_states_equal(microsimulator::load_simulation(held).checkpoint(), original.checkpoint());
+
   microsimulator::write_file_atomically(path, "");
   assert_rejected([&] { static_cast<void>(microsimulator::load_checkpoint(path)); }, "is empty");
   std::filesystem::remove_all(directory);

@@ -30,10 +30,10 @@ namespace {
 
 using microsimulator::ChannelMetadata;
 using microsimulator::ChannelMetadataError;
-using microsimulator::CheckpointDocument;
 using microsimulator::CheckpointError;
 using microsimulator::JsonError;
 using microsimulator::JsonValue;
+using microsimulator::RestoredCheckpoint;
 using microsimulator::SceneBackend;
 using microsimulator::SceneBoxConstraint;
 using microsimulator::SceneCell;
@@ -331,49 +331,66 @@ void bind_checkpoint_files(nb::module_& module) {
   module.attr("CHECKPOINT_VERSION") = microsimulator::checkpoint_format_version;
   module.attr("MAX_CHECKPOINT_BYTES") = microsimulator::max_checkpoint_bytes;
 
-  nb::class_<CheckpointDocument>(module, "_CheckpointDocument")
+  nb::class_<RestoredCheckpoint>(module, "CheckpointBundle")
       .def_prop_ro(
-          "simulation",
-          [](const CheckpointDocument& self) -> const microsimulator::SimulationCheckpoint& {
-            return self.simulation;
-          },
+          "simulation", [](RestoredCheckpoint& self) -> Simulation& { return self.simulation; },
           nb::rv_policy::reference_internal)
       .def_prop_ro("controller",
-                   [](const CheckpointDocument& self) { return json_to_python(self.controller); })
+                   [](const RestoredCheckpoint& self) { return json_to_python(self.controller); })
       .def_prop_ro("provenance",
-                   [](const CheckpointDocument& self) { return json_to_python(self.provenance); })
+                   [](const RestoredCheckpoint& self) { return json_to_python(self.provenance); })
       .def_prop_ro(
-          "source_backend",
-          [](const CheckpointDocument& self) -> const microsimulator::BackendInfo& {
-            return self.source_backend;
-          },
-          nb::rv_policy::reference_internal)
-      .def_prop_ro("channel_metadata", [](const CheckpointDocument& self) -> ChannelMetadata {
+          "schema_version",
+          [](const RestoredCheckpoint&) { return microsimulator::checkpoint_format_version; })
+      .def_prop_ro("source_backend",
+                   [](const RestoredCheckpoint& self) {
+                     const auto& source = self.source_backend;
+                     return SceneBackend{.kind = source.kind,
+                                         .name = source.name,
+                                         .device = source.device,
+                                         .device_index = source.device_index,
+                                         .native = source.native};
+                   })
+      .def_prop_ro("channel_metadata", [](const RestoredCheckpoint& self) -> ChannelMetadata {
         return self.channel_metadata;
       });
 
   module.def(
-      "_save_checkpoint",
-      [](Simulation& simulation, const std::filesystem::path& path, nb::handle provenance,
+      "save_checkpoint",
+      [](const Simulation& simulation, const std::filesystem::path& path, nb::handle provenance,
          nb::handle controller, const ChannelMetadata& channel_metadata) {
         microsimulator::python::BusyObjects::require_idle(&simulation);
-        CheckpointDocument document;
-        document.simulation = simulation.checkpoint();
-        document.source_backend = simulation.backend_info();
-        document.provenance = checkpoint_json(provenance, "provenance");
-        document.controller = checkpoint_json(controller, "controller");
-        document.channel_metadata = channel_metadata;
+        const auto recorded =
+            provenance.is_none()
+                ? microsimulator::JsonValue::object({})
+                : checkpoint_json(nb::module_::import_("builtins").attr("dict")(provenance),
+                                  "provenance");
+        const auto held = checkpoint_json(controller, "controller");
         const nb::gil_scoped_release release;
-        microsimulator::save_checkpoint(path, document);
+        microsimulator::save_simulation(simulation, path, recorded, held, channel_metadata);
       },
-      "simulation"_a, "path"_a, "provenance"_a, "controller"_a.none(), "channel_metadata"_a);
+      "simulation"_a, "path"_a, nb::kw_only(), "provenance"_a = nb::none(),
+      "controller"_a = nb::none(), "channel_metadata"_a = ChannelMetadata{});
   module.def(
-      "_load_checkpoint",
-      [](const std::filesystem::path& path) {
+      "load_checkpoint_bundle",
+      [](const std::filesystem::path& path, microsimulator::BackendKind backend,
+         std::uint32_t device_index) {
         const nb::gil_scoped_release release;
-        return microsimulator::load_checkpoint(path);
+        return microsimulator::restore_checkpoint(path,
+                                                  {.kind = backend, .device_index = device_index});
       },
-      "path"_a);
+      "path"_a, nb::kw_only(), "backend"_a = microsimulator::BackendKind::cpu,
+      "device_index"_a = 0);
+  module.def(
+      "load_checkpoint",
+      [](const std::filesystem::path& path, microsimulator::BackendKind backend,
+         std::uint32_t device_index) {
+        const nb::gil_scoped_release release;
+        return microsimulator::load_simulation(path,
+                                               {.kind = backend, .device_index = device_index});
+      },
+      "path"_a, nb::kw_only(), "backend"_a = microsimulator::BackendKind::cpu,
+      "device_index"_a = 0);
 }
 
 void bind_scenes(nb::module_& module) {

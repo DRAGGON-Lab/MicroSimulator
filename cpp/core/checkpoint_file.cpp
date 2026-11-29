@@ -1,5 +1,6 @@
 #include "microsimulator/checkpoint_file.hpp"
 
+#include <algorithm>
 #include <array>
 #include <limits>
 #include <optional>
@@ -723,6 +724,42 @@ CheckpointDocument load_checkpoint(const std::filesystem::path& path) {
     throw CheckpointError("could not read checkpoint " + path_text(path) + ": " + error.what());
   }
   return parse_checkpoint(encoded);
+}
+
+RestoredCheckpoint restore_checkpoint(const std::filesystem::path& path, Backend backend) {
+  auto document = load_checkpoint(path);
+  return {.simulation = Simulation(document.simulation, backend),
+          .controller = std::move(document.controller),
+          .provenance = std::move(document.provenance),
+          .source_backend = std::move(document.source_backend),
+          .channel_metadata = std::move(document.channel_metadata)};
+}
+
+Simulation load_simulation(const std::filesystem::path& path, Backend backend) {
+  auto restored = restore_checkpoint(path, backend);
+  if (!restored.controller.is_null()) {
+    throw CheckpointError(
+        "checkpoint contains controller state; load it with load_checkpoint_bundle");
+  }
+  const auto labelled = [](const std::optional<ChannelMetadata::Labels>& labels) {
+    return labels.has_value() &&
+           std::ranges::any_of(*labels, [](const auto& label) { return label.has_value(); });
+  };
+  if (labelled(restored.channel_metadata.species) || labelled(restored.channel_metadata.signals)) {
+    throw CheckpointError(
+        "checkpoint contains channel metadata; load it with load_checkpoint_bundle");
+  }
+  return std::move(restored.simulation);
+}
+
+void save_simulation(const Simulation& simulation, const std::filesystem::path& path,
+                     const JsonValue& provenance, const JsonValue& controller,
+                     const ChannelMetadata& channel_metadata) {
+  save_checkpoint(path, {.simulation = simulation.checkpoint(),
+                         .controller = controller,
+                         .provenance = provenance,
+                         .source_backend = simulation.backend_info(),
+                         .channel_metadata = channel_metadata});
 }
 
 }  // namespace microsimulator

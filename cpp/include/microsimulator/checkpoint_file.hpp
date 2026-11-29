@@ -10,6 +10,7 @@
 #include "microsimulator/channels.hpp"
 #include "microsimulator/checkpoint.hpp"
 #include "microsimulator/json.hpp"
+#include "microsimulator/simulation.hpp"
 #include "microsimulator/types.hpp"
 
 namespace microsimulator {
@@ -54,5 +55,32 @@ void save_checkpoint(const std::filesystem::path& path, const CheckpointDocument
 
 // Reads and decodes a checkpoint of at most max_checkpoint_bytes.
 [[nodiscard]] CheckpointDocument load_checkpoint(const std::filesystem::path& path);
+
+// A checkpoint's simulation, continued on a backend, with what the file holds
+// beside it.
+struct RestoredCheckpoint {
+  Simulation simulation;
+  JsonValue controller;
+  JsonValue provenance;
+  // The backend that wrote the checkpoint.
+  BackendInfo source_backend;
+  ChannelMetadata channel_metadata;
+};
+
+// Reads a checkpoint and continues its simulation on the given backend.
+[[nodiscard]] RestoredCheckpoint restore_checkpoint(const std::filesystem::path& path,
+                                                    Backend backend = {});
+
+// Reads the checkpoint of a bare simulation and continues it on the given
+// backend. Throws CheckpointError for a checkpoint that holds a controller or
+// channel labels, which a simulation alone would lose.
+[[nodiscard]] Simulation load_simulation(const std::filesystem::path& path, Backend backend = {});
+
+// Atomically writes a simulation's checkpoint, with a controller, provenance,
+// and channel labels to hold beside it.
+void save_simulation(const Simulation& simulation, const std::filesystem::path& path,
+                     const JsonValue& provenance = JsonValue::object({}),
+                     const JsonValue& controller = JsonValue(),
+                     const ChannelMetadata& channel_metadata = {});
 
 }  // namespace microsimulator
