@@ -4,7 +4,7 @@ project(
   MicroSimulator
   VERSION 0.1.0
   DESCRIPTION "Microfluidic simulation of microbial populations, flow, and solute transport"
-  LANGUAGES CXX
+  LANGUAGES C CXX
 )
 
 option(MICROSIMULATOR_BUILD_PYTHON "Build the nanobind Python extension" ON)
@@ -48,6 +48,7 @@ add_library(microsimulator_core STATIC
   cpp/core/occupancy.cpp
   cpp/core/parallel.cpp
   cpp/core/scene.cpp
+  cpp/core/session_c.cpp
   cpp/core/sha256.cpp
   cpp/core/signals.cpp
   cpp/core/species.cpp
@@ -333,6 +334,25 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_executable(microsimulator_model_test tests/cpp/model_test.cpp)
   target_link_libraries(microsimulator_model_test PRIVATE microsimulator::core)
   add_test(NAME model COMMAND microsimulator_model_test)
+
+  # The session interface is C, so its test is compiled as C: the header is
+  # then held to the language its callers use.
+  add_executable(microsimulator_session_test tests/c/session_test.c)
+  set_target_properties(microsimulator_session_test PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+  target_link_libraries(microsimulator_session_test PRIVATE microsimulator::core)
+  add_test(NAME session
+    COMMAND microsimulator_session_test
+      "${CMAKE_CURRENT_SOURCE_DIR}/spec/v1alpha1"
+      "${CMAKE_CURRENT_BINARY_DIR}")
+
+  # A session's frames against the models they show, and against the fixture
+  # of one that the viewer's tests read.
+  add_executable(microsimulator_session_frame_test tests/cpp/session_frame_test.cpp)
+  target_link_libraries(microsimulator_session_frame_test PRIVATE microsimulator::core)
+  add_test(NAME session_frame
+    COMMAND microsimulator_session_frame_test
+      "${CMAKE_CURRENT_SOURCE_DIR}/spec/v1alpha1"
+      "${CMAKE_CURRENT_SOURCE_DIR}/viewer/tests/fixtures/session-frame.txt")
 
   add_executable(microsimulator_model_spec_test tests/cpp/model_spec_test.cpp)
   target_link_libraries(microsimulator_model_spec_test PRIVATE microsimulator::core)

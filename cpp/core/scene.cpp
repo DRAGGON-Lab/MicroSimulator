@@ -740,11 +740,11 @@ SceneFrame capture_scene(const Simulation& simulation, const ChannelMetadata& ch
   return frame;
 }
 
-std::string encode_scene(const SceneFrame& frame) {
+JsonValue scene_document(const SceneFrame& frame) {
   frame.validate();
   auto payload = frame_json(frame);
   auto digest = sha256_hex(canonical_json(payload));
-  return pretty_json(JsonValue::object({
+  return JsonValue::object({
       {"format", name_json(scene_format)},
       {"version", JsonValue::integer(std::uint64_t{scene_format_version})},
       {"producer", detail::producer_json()},
@@ -753,7 +753,11 @@ std::string encode_scene(const SceneFrame& frame) {
                         {"frame", JsonValue::string(std::move(digest))},
                     })},
       {"frame", std::move(payload)},
-  }));
+  });
+}
+
+std::string encode_scene(const SceneFrame& frame) {
+  return pretty_json(scene_document(frame));
 }
 
 SceneFrame parse_scene(std::string_view text) {
