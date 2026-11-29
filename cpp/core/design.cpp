@@ -273,7 +273,7 @@ struct Drawn {
     }
     // A placement overlaps when its far edge is past the window's low edge
     // and its near edge is short of the window's high edge.
-    const auto bounds = std::minmax((low[axis] - end) / step, (high[axis] - start) / step);
+    const auto bounds = std::minmax({(low[axis] - end) / step, (high[axis] - start) / step});
     first = std::max(first, std::floor(bounds.first) - 1.0);
     last = std::min(last, std::ceil(bounds.second) + 1.0);
   }
