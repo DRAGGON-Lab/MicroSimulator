@@ -16,7 +16,9 @@ import {
   TextureLoader,
   Vector2,
   Vector3,
+  type Texture,
 } from "three";
+import type { Ground } from "./color.ts";
 import {
   streamlines,
   streamlineSpacing,
@@ -25,7 +27,27 @@ import {
   type VectorDisplay,
 } from "./flow-field.ts";
 import referenceTipUrl from "./flow-reference-tip.svg?url";
+import lightReferenceTipUrl from "./flow-reference-tip-light.svg?url";
 import arrowUrl from "./flow-arrow.svg?url";
+import lightArrowUrl from "./flow-arrow-light.svg?url";
+
+// What a streamline is drawn in on each ground: its dye at rest and under
+// the highlight that travels along it, and the edge that sets it off.
+const strokeInks: Record<
+  Ground,
+  { dye: Vector3; glint: Vector3; edge: Vector3 }
+> = {
+  dark: {
+    dye: new Vector3(0.12, 0.79, 0.86),
+    glint: new Vector3(0.86, 1.0, 0.96),
+    edge: new Vector3(0.035, 0.17, 0.24),
+  },
+  light: {
+    dye: new Vector3(0.11, 0.53, 0.67),
+    glint: new Vector3(0.02, 0.2, 0.42),
+    edge: new Vector3(0.9, 0.96, 0.98),
+  },
+};
 
 // The line is stationary in the instantaneous field. Its highlight travels
 // forward using the simulated flight time along this particular streamline.
@@ -35,6 +57,9 @@ const strokeMaterial = () =>
       viewport: { value: new Vector2(1, 1) },
       simTime: { value: 0 },
       comparison: { value: 0 },
+      dye: { value: strokeInks.dark.dye },
+      glint: { value: strokeInks.dark.glint },
+      rim: { value: strokeInks.dark.edge },
     },
     vertexShader: `
     attribute vec4 stroke;
@@ -57,17 +82,19 @@ const strokeMaterial = () =>
     fragmentShader: `
     uniform float simTime;
     uniform float comparison;
+    uniform vec3 dye;
+    uniform vec3 glint;
+    uniform vec3 rim;
     varying vec4 trace;
     varying float edge;
     void main() {
       float phase = fract(trace.y - simTime + trace.z);
-      float glint = smoothstep(0.4, 0.86, phase) * (1.0 - smoothstep(0.86, 1.0, phase));
+      float pulse = smoothstep(0.4, 0.86, phase) * (1.0 - smoothstep(0.86, 1.0, phase));
       float resolved = 1.0 - smoothstep(0.12, 0.5, fwidth(trace.y));
-      float light = mix(0.3, glint, resolved * smoothstep(0.1, 0.45, trace.w));
+      float light = mix(0.3, pulse, resolved * smoothstep(0.1, 0.45, trace.w));
       float across = abs(edge);
       float core = 1.0 - smoothstep(0.32, 0.7, across);
-      vec3 dye = mix(vec3(0.12, 0.79, 0.86), vec3(0.86, 1.0, 0.96), light);
-      vec3 ink = mix(vec3(0.035, 0.17, 0.24), dye, core);
+      vec3 ink = mix(rim, mix(dye, glint, light), core);
       float opacity = (1.0 - smoothstep(0.76, 1.0, across)) * smoothstep(0.0, 0.8, trace.x);
       gl_FragColor = vec4(ink, opacity * (0.73 + 0.26 * trace.w) * mix(1.0, 0.53, comparison));
     }`,
@@ -198,14 +225,30 @@ function vectorGeometry(field: FlowSlice, display: VectorDisplay) {
   return { arrows: geometry, markers };
 }
 
-// Stops in display sRGB, including opacity so zero change is fully clear.
-const changeRamp = [
-  [112, 40, 115, 0],
-  [206, 63, 111, 152],
-  [255, 116, 74, 202],
-  [255, 171, 92, 209],
-  [255, 219, 152, 220],
-] as const;
+type ChangeRamp = readonly (readonly [number, number, number, number])[];
+
+/**
+ * The colors a flow's change is drawn in on each ground, none to most: stops
+ * in display sRGB, with opacity so that no change is fully clear. More of it
+ * stands further from the ground, brighter on the dark one and darker on the
+ * light one.
+ */
+export const changeRamps: Record<Ground, ChangeRamp> = {
+  dark: [
+    [112, 40, 115, 0],
+    [206, 63, 111, 152],
+    [255, 116, 74, 202],
+    [255, 171, 92, 209],
+    [255, 219, 152, 220],
+  ],
+  light: [
+    [255, 179, 138, 0],
+    [255, 179, 138, 152],
+    [255, 116, 74, 202],
+    [206, 63, 111, 216],
+    [112, 40, 115, 230],
+  ],
+};
 
 export class FlowLayer extends Group {
   private readonly wash = new Mesh(
@@ -219,11 +262,14 @@ export class FlowLayer extends Group {
       forceSinglePass: true,
     }),
   );
-  private readonly arrowTexture = new TextureLoader().load(arrowUrl);
+  private readonly arrowTextures: Record<Ground, Texture> = {
+    dark: new TextureLoader().load(arrowUrl),
+    light: new TextureLoader().load(lightArrowUrl),
+  };
   private readonly vectors = new Mesh(
     new BufferGeometry(),
     new MeshBasicMaterial({
-      map: this.arrowTexture,
+      map: this.arrowTextures.dark,
       transparent: true,
       side: DoubleSide,
       forceSinglePass: true,
@@ -232,11 +278,14 @@ export class FlowLayer extends Group {
       toneMapped: false,
     }),
   );
-  private readonly tipTexture = new TextureLoader().load(referenceTipUrl);
+  private readonly tipTextures: Record<Ground, Texture> = {
+    dark: new TextureLoader().load(referenceTipUrl),
+    light: new TextureLoader().load(lightReferenceTipUrl),
+  };
   private readonly referenceTips = new Points(
     new BufferGeometry(),
     new PointsMaterial({
-      map: this.tipTexture,
+      map: this.tipTextures.dark,
       vertexColors: true,
       size: 5,
       sizeAttenuation: false,
@@ -251,6 +300,9 @@ export class FlowLayer extends Group {
   private texture: DataTexture | null = null;
   private pulsePeriod = 0;
   private previous: FlowSlice | null = null;
+  private ground: Ground = "dark";
+  // The wash is drawn again when its colors are no longer the ground's.
+  private washStale = false;
   private readonly reducedMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
   );
@@ -263,9 +315,30 @@ export class FlowLayer extends Group {
     this.strokes.renderOrder = 4;
     this.referenceTips.renderOrder = 4;
     this.vectors.renderOrder = 5;
-    this.tipTexture.colorSpace = SRGBColorSpace;
-    this.arrowTexture.colorSpace = SRGBColorSpace;
+    for (const texture of [
+      ...Object.values(this.tipTextures),
+      ...Object.values(this.arrowTextures),
+    ]) {
+      texture.colorSpace = SRGBColorSpace;
+    }
     this.add(this.wash, this.strokes, this.referenceTips, this.vectors);
+  }
+
+  /** Draws the flow in the inks of a ground, from the next update on. */
+  public setGround(ground: Ground): void {
+    if (ground === this.ground) {
+      return;
+    }
+    this.ground = ground;
+    const { uniforms } = this.strokes.material;
+    uniforms.dye!.value = strokeInks[ground].dye;
+    uniforms.glint!.value = strokeInks[ground].glint;
+    uniforms.rim!.value = strokeInks[ground].edge;
+    this.vectors.material.map = this.arrowTextures[ground];
+    this.vectors.material.needsUpdate = true;
+    this.referenceTips.material.map = this.tipTextures[ground];
+    this.referenceTips.material.needsUpdate = true;
+    this.washStale = true;
   }
 
   public setViewport(width: number, height: number): void {
@@ -339,12 +412,15 @@ export class FlowLayer extends Group {
     this.wash.visible = !!change && field.peakChange > 0;
     if (!change || !this.wash.visible) return;
     if (
+      !this.washStale &&
       samePlane &&
       old.change &&
       old.changeScale === field.changeScale &&
       change.every((v, i) => v === old.change![i])
     )
       return;
+    this.washStale = false;
+    const changeRamp = changeRamps[this.ground];
     if (
       !this.texture ||
       this.texture.image.width !== field.width ||
@@ -381,10 +457,14 @@ export class FlowLayer extends Group {
     this.strokes.material.dispose();
     this.vectors.geometry.dispose();
     this.vectors.material.dispose();
-    this.arrowTexture.dispose();
+    for (const texture of Object.values(this.arrowTextures)) {
+      texture.dispose();
+    }
     this.referenceTips.geometry.dispose();
     this.referenceTips.material.dispose();
-    this.tipTexture.dispose();
+    for (const texture of Object.values(this.tipTextures)) {
+      texture.dispose();
+    }
     this.wash.geometry.dispose();
     this.wash.material.dispose();
   }

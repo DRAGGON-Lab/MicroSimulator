@@ -1,6 +1,7 @@
 // The stage: the colony in three dimensions, drawn by the renderer the
 // viewer package holds.
 
+import { type Theme, useTheme } from "../ui/index.ts";
 import { mapCellColors, type ColorMapping } from "../viewer/color.ts";
 import { ColonyViewer, type StagePalette } from "../viewer/colony-viewer.ts";
 import {
@@ -36,20 +37,52 @@ import {
   type Display,
 } from "../app/controller.ts";
 
-// The stage in the navy of the brand, lit from the side in its blue.
-const palette: StagePalette = {
-  background: 0x040812,
-  gridCenter: 0x2b3b62,
-  gridLines: 0x131d38,
-  fillLight: 0x4aa8ff,
-  viewCube: {
-    background: 0x0b1326,
-    face: 0x16213f,
-    corner: 0x2b3b62,
-    hover: 0x1f5fd6,
-    edge: 0x3ea2ff,
-    label: 0xeaf0fb,
-    axisLabel: 0x3ea2ff,
+// The stage in each theme: in the navy of the brand and lit from the side in
+// its blue, or on the paper of the light theme with the device in slate.
+const palettes: Record<Theme, StagePalette> = {
+  dark: {
+    ground: "dark",
+    background: 0x040812,
+    gridCenter: 0x2b3b62,
+    gridLines: 0x131d38,
+    fillLight: 0x4aa8ff,
+    wall: 0xd7e8e3,
+    chamber: 0xcfdcea,
+    wallEdge: 0x9adbc8,
+    deviceOpacity: 1,
+    signalOpacity: 0.74,
+    highlight: 0xffffff,
+    viewCube: {
+      background: 0x0b1326,
+      face: 0x16213f,
+      corner: 0x2b3b62,
+      hover: 0x1f5fd6,
+      edge: 0x3ea2ff,
+      label: 0xeaf0fb,
+      axisLabel: 0x3ea2ff,
+    },
+  },
+  light: {
+    ground: "light",
+    background: 0xf7f9fd,
+    gridCenter: 0xc3cddf,
+    gridLines: 0xe2e8f3,
+    fillLight: 0x9cc4ff,
+    wall: 0x9fb0d4,
+    chamber: 0xb4c3e2,
+    wallEdge: 0x8496bd,
+    deviceOpacity: 0.7,
+    signalOpacity: 0.5,
+    highlight: 0x071735,
+    viewCube: {
+      background: 0xffffff,
+      face: 0xedf1f8,
+      corner: 0xc3cddf,
+      hover: 0x9dbcff,
+      edge: 0x0b45ff,
+      label: 0x071735,
+      axisLabel: 0x0b45ff,
+    },
   },
 };
 
@@ -134,6 +167,9 @@ export function Stage({
   const reference = useRef<FlowReference | null>(null);
   const select = useRef(onSelect);
   select.current = onSelect;
+  const { theme } = useTheme();
+  const worn = useRef(theme);
+  worn.current = theme;
 
   useEffect(() => {
     if (host.current === null || cube.current === null) {
@@ -143,7 +179,7 @@ export function Stage({
       host.current,
       cube.current,
       (cell) => select.current(cell),
-      palette,
+      palettes[worn.current],
     );
     viewer.current = made;
     handle.current = {
@@ -158,6 +194,12 @@ export function Stage({
       reference.current = null;
     };
   }, [handle]);
+
+  // A change of theme recolors the stage where it stands. What is drawn on
+  // the ground is set again by the effect below, which also follows the theme.
+  useEffect(() => {
+    viewer.current?.setPalette(palettes[theme]);
+  }, [theme]);
 
   useEffect(() => {
     const drawn = viewer.current;
@@ -210,6 +252,7 @@ export function Stage({
         outline.values.length,
         (channel) => sliceOf(channel).values,
         compositeOf(display, "signals", grid.signalCount),
+        theme,
       );
       drawn.setSignalComposite(
         display.signalVisible ? outline : null,
@@ -298,7 +341,7 @@ export function Stage({
       };
     }
     onLegends({ cells, signal, signals, flow });
-  }, [sessionId, scene, display, onLegends]);
+  }, [sessionId, scene, display, onLegends, theme]);
 
   return (
     <div className="stage relative size-full bg-stage">

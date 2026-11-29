@@ -47,10 +47,7 @@ export function Transport({
       <div className="px-2 pt-1 pb-1.5">
         <Progress app={app} />
       </div>
-      <div
-        className="flex items-center justify-between text-stage-ink [&_button[aria-label]]:text-stage-ink"
-        data-theme="dark"
-      >
+      <div className="flex items-center justify-between text-stage-ink [&_button[aria-label]]:text-stage-ink">
         <div className="flex gap-0.5">
           <IconButton
             label="Return to step zero"

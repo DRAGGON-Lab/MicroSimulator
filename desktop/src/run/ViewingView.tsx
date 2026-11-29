@@ -34,10 +34,7 @@ function ReplayBar({
   const { state, frameCount } = recording;
   const shown = state.index ?? state.requestedIndex;
   return (
-    <div
-      data-theme="dark"
-      className="pointer-events-auto w-[30rem] rounded-[14px] bg-stage-raised p-1.5 text-stage-ink shadow-float backdrop-blur-xl [&_button[aria-label]]:text-stage-ink"
-    >
+    <div className="pointer-events-auto w-[30rem] rounded-[14px] bg-stage-raised p-1.5 text-stage-ink shadow-float backdrop-blur-xl [&_button[aria-label]]:text-stage-ink">
       <div className="flex items-center gap-3 px-2 pt-0.5">
         <Slider
           aria-label="Frame"
@@ -159,10 +156,7 @@ export function ViewingView({
           )}
           {recording === undefined ? (
             scene === null ? null : (
-              <div
-                data-theme="dark"
-                className="pointer-events-auto rounded-[14px] bg-stage-raised p-1.5 shadow-float backdrop-blur-xl [&_button]:text-stage-ink"
-              >
+              <div className="pointer-events-auto rounded-[14px] bg-stage-raised p-1.5 shadow-float backdrop-blur-xl [&_button]:text-stage-ink">
                 <IconButton
                   label="Frame the colony"
                   onClick={() => stage.current?.fit()}

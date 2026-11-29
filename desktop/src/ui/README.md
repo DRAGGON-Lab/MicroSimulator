@@ -8,7 +8,7 @@ The palette is the logo's ([`docs/assets/microsimulator-logo.png`](../../../docs
 
 - **Surfaces are navy**, in both themes' terms: the window is the wordmark's own color, and never a neutral black.
 - **The gradient is kept for three things**: the brand (the mark, and the "Micro" of the name), the one primary action on a screen, and the progress of a run. A screen has at most one primary button.
-- **The stage is dark in both themes**, so that cell colors read as they do under a fluorescence microscope. What floats over it uses the `stage-*` tokens.
+- **The stage takes the theme**, and a cell's color is the same in both: only the ground, the walls and the inks of the flow change. What floats over it uses the `stage-*` tokens.
 - **The name written out** is `Wordmark`: "MicroSimulator" with "Micro" in the gradient. Use it wherever the product's name is meant to be read, such as the title bar and the welcome screen. `Logo` (μSimulator) and `LogoMark` are for where the brand is a sign, such as the app icon and an empty stage.
 - **Type**: Outfit for the wordmark, headings and large numerals; Inter for interface text, with tabular figures; JetBrains Mono for formulas and document paths only. All three are bundled.
 - **Motion** answers an action, in 120 to 200 ms on a strong ease-out. The one motion that runs by itself is the progress line of a run that is playing.

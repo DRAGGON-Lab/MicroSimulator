@@ -135,7 +135,7 @@ export function EmptyState({
   title: string;
   children?: ReactNode;
   actions?: ReactNode;
-  // Drawn over the stage, which is dark in both themes.
+  // Drawn over the stage, in the stage's own ink.
   onStage?: boolean;
 }) {
   return (

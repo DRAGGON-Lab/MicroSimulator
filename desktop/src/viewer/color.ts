@@ -13,6 +13,8 @@ import {
 } from "./scalar-range.ts";
 
 export type RGB = readonly [number, number, number];
+/** The ground the stage is drawn on, which the window's theme decides. */
+export type Ground = "dark" | "light";
 export type ColorMode =
   "cell-type" | "species" | "composite" | "growth-rate" | "fixed";
 

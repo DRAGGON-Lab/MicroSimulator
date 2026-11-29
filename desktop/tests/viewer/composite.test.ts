@@ -275,6 +275,25 @@ describe("signal composite", () => {
     ]);
   });
 
+  it("takes the channels from white on a light ground", () => {
+    const mapping = mapCompositeSignals(sliced, 4, valuesOf, tints, "light");
+    // One channel at its most is its tint, as on a dark ground.
+    expectColor(mapping.colors[0], [1, 0, 0]);
+    expectColor(mapping.colors[1], [0, 0, 1]);
+    expectColor(mapping.colors[2], [0, 1, 0]);
+    // Channels that overlap darken, where on a dark ground they brighten.
+    expectColor(mapping.colors[3], [0, 0, 0]);
+    const blue = tints.map((channel) => ({
+      ...channel,
+      enabled: channel.index === 2,
+    }));
+    // Where no channel has anything, the ground shows.
+    expectColor(
+      mapCompositeSignals(sliced, 4, valuesOf, blue, "light").colors[0],
+      [1, 1, 1],
+    );
+  });
+
   it("resolves automatic ranges over the slice and honors disabled channels", () => {
     const automatic = tints.map((channel) => ({
       ...channel,

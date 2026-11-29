@@ -36,7 +36,7 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
-import { mapScalarColors, rgbBytes, type RGB } from "./color.ts";
+import { mapScalarColors, rgbBytes, type Ground, type RGB } from "./color.ts";
 import {
   AUTOMATIC_SCALAR_RANGE,
   type ScalarRangeConfig,
@@ -67,20 +67,42 @@ type SelectionCallback = (cell: SceneCell | null) => void;
 
 /** The colors of what surrounds the cells, each as a hexadecimal RGB number. */
 export interface StagePalette {
+  /** Whether the background is dark or light, which the flow's inks follow. */
+  readonly ground: Ground;
   readonly background: number;
   /** The center lines of the reference grid, and the lines beside them. */
   readonly gridCenter: number;
   readonly gridLines: number;
   /** The light that falls on the side of a cell away from the key light. */
   readonly fillLight: number;
+  /** The device: what holds cells out, what holds them in, and its edges. */
+  readonly wall: number;
+  readonly chamber: number;
+  readonly wallEdge: number;
+  /**
+   * How much of the device's own opacity it is drawn at, and how opaque a
+   * slice of a signal is. A pale ground shows through less of either before
+   * they weigh on the picture.
+   */
+  readonly deviceOpacity: number;
+  readonly signalOpacity: number;
+  /** The frame drawn around the selected cell. */
+  readonly highlight: number;
   readonly viewCube: ViewCubePalette;
 }
 
 export const DEFAULT_STAGE_PALETTE: StagePalette = {
+  ground: "dark",
   background: 0x0b0f0e,
   gridCenter: 0x34413c,
   gridLines: 0x222b27,
   fillLight: 0x8be0bd,
+  wall: 0xd7e8e3,
+  chamber: 0xcfdcea,
+  wallEdge: 0x9adbc8,
+  deviceOpacity: 1,
+  signalOpacity: 0.74,
+  highlight: 0xffffff,
   viewCube: DEFAULT_VIEW_CUBE_PALETTE,
 };
 
@@ -130,7 +152,10 @@ export class ColonyViewer {
   private readonly signal = new Group();
   private readonly flow = new FlowLayer();
   private readonly highlight = new Group();
-  private readonly grid: GridHelper;
+  private readonly fill: DirectionalLight;
+  private grid: GridHelper;
+  private palette: StagePalette;
+  private constraints: SceneConstraints | null = null;
   private readonly referenceGrid = new DatasetReferenceGrid();
   private readonly raycaster = new Raycaster();
   private readonly pointer = new Vector2();
@@ -151,6 +176,7 @@ export class ColonyViewer {
     palette: StagePalette = DEFAULT_STAGE_PALETTE,
   ) {
     this.onSelection = onSelection;
+    this.palette = palette;
     this.grid = new GridHelper(
       20,
       REFERENCE_GRID_DIVISIONS,
@@ -186,13 +212,14 @@ export class ColonyViewer {
 
     const ambient = new AmbientLight(0xffffff, 1.4);
     const key = new DirectionalLight(0xffffff, 3.4);
-    const fill = new DirectionalLight(palette.fillLight, 1.1);
+    this.fill = new DirectionalLight(palette.fillLight, 1.1);
     key.position.set(7, -9, 12);
-    fill.position.set(-10, 5, 4);
+    this.fill.position.set(-10, 5, 4);
+    this.flow.setGround(palette.ground);
     this.scene.add(
       ambient,
       key,
-      fill,
+      this.fill,
       this.grid,
       this.signal,
       this.flow,
@@ -244,6 +271,42 @@ export class ColonyViewer {
     this.selectCell(null);
   }
 
+  /**
+   * Recolors what surrounds the cells. The camera, the frame on show and the
+   * selection stay as they are; a flow or a composite on show takes the new
+   * ground when it is next set.
+   */
+  public setPalette(palette: StagePalette): void {
+    this.palette = palette;
+    this.scene.background = new Color(palette.background);
+    this.fill.color.setHex(palette.fillLight);
+    this.viewCube.setPalette(palette.viewCube);
+    this.flow.setGround(palette.ground);
+
+    const grid = new GridHelper(
+      20,
+      REFERENCE_GRID_DIVISIONS,
+      palette.gridCenter,
+      palette.gridLines,
+    );
+    grid.name = this.grid.name;
+    grid.quaternion.copy(this.grid.quaternion);
+    grid.position.copy(this.grid.position);
+    grid.scale.copy(this.grid.scale);
+    this.scene.remove(this.grid);
+    this.disposeGrid();
+    this.grid = grid;
+    this.scene.add(grid);
+
+    if (this.constraints !== null) {
+      this.buildDevice(this.constraints, new Box3());
+    }
+    const selected = this.cells.find((cell) => cell.id === this.selectedCellId);
+    if (selected !== undefined) {
+      this.buildHighlight(selected);
+    }
+  }
+
   /** Presentation only: the group retains visibility when its children rebuild. */
   public setDeviceVisible(visible: boolean): void {
     this.device.visible = visible;
@@ -256,6 +319,7 @@ export class ColonyViewer {
     disposeGroup(this.colony);
     this.cellMeshes = [];
     this.cells = frame.cells;
+    this.constraints = frame.constraints;
     disposeGroup(this.highlight);
     this.highlight.visible = false;
 
@@ -426,7 +490,7 @@ export class ColonyViewer {
     const material = new MeshBasicMaterial({
       map: texture,
       transparent: true,
-      opacity: 0.74,
+      opacity: this.palette.signalOpacity,
       side: DoubleSide,
       depthWrite: false,
     });
@@ -502,13 +566,7 @@ export class ColonyViewer {
     this.signalTexture = null;
     disposeGroup(this.signal);
     disposeGroup(this.highlight);
-    this.grid.geometry.dispose();
-    const materials = Array.isArray(this.grid.material)
-      ? this.grid.material
-      : [this.grid.material];
-    for (const material of materials) {
-      material.dispose();
-    }
+    this.disposeGrid();
     this.controls.dispose();
     this.viewCube.dispose();
     this.renderer.dispose();
@@ -665,21 +723,32 @@ export class ColonyViewer {
     this.selectCell(intersection?.instanceId ?? null);
   };
 
+  private disposeGrid(): void {
+    this.grid.geometry.dispose();
+    const materials = Array.isArray(this.grid.material)
+      ? this.grid.material
+      : [this.grid.material];
+    for (const material of materials) {
+      material.dispose();
+    }
+  }
+
   private buildDevice(constraints: SceneConstraints, bounds: Box3): void {
     disposeGroup(this.device);
-    const wallColor = 0xd7e8e3;
-    const chamberColor = 0xcfdcea;
+    const wallColor = this.palette.wall;
+    const chamberColor = this.palette.chamber;
     const edgeMaterial = new LineBasicMaterial({
-      color: 0x9adbc8,
+      color: this.palette.wallEdge,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.5 * this.palette.deviceOpacity,
     });
+    const { deviceOpacity } = this.palette;
 
     const translucent = (color: number, opacity: number) =>
       new MeshStandardMaterial({
         color,
         transparent: true,
-        opacity,
+        opacity: opacity * deviceOpacity,
         roughness: 0.3,
         metalness: 0,
         depthWrite: false,
@@ -801,7 +870,7 @@ export class ColonyViewer {
   private buildHighlight(cell: SceneCell): void {
     disposeGroup(this.highlight);
     const material = new MeshBasicMaterial({
-      color: 0xffffff,
+      color: this.palette.highlight,
       wireframe: true,
       transparent: true,
       opacity: 0.92,

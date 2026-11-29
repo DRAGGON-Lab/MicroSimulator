@@ -1,5 +1,5 @@
 import { Color, SRGBColorSpace } from "three";
-import type { RGB } from "./color.ts";
+import type { Ground, RGB } from "./color.ts";
 import { channelLabel, type SceneFrame } from "./scene.ts";
 import {
   normalizeScalar,
@@ -35,6 +35,11 @@ type ChannelGroup = "species" | "signals";
 /**
  * Blend the enabled channels of one group into one sRGB display color per
  * item. `valuesOf(index)` gives a channel's value for every item.
+ *
+ * On a dark ground the channels add as light does: nothing is black, and a
+ * channel at its most is its tint. On a light ground they take from white
+ * as inks do: nothing is white, a channel at its most is its tint, and
+ * channels that overlap darken.
  */
 function mapComposite(
   frame: SceneFrame,
@@ -43,6 +48,7 @@ function mapComposite(
   itemCount: number,
   valuesOf: (index: number) => readonly number[],
   configuration: readonly CompositeChannelConfig[],
+  ground: Ground = "dark",
 ): { colors: readonly RGB[]; channels: readonly CompositeChannelLegend[] } {
   const name = group === "species" ? "species" : "signal";
   const seen = new Set<number>();
@@ -73,12 +79,18 @@ function mapComposite(
     });
   const colors: RGB[] = Array.from({ length: itemCount }, (_, item) => {
     if (resolved.length === 0) return COMPOSITE_NEUTRAL;
-    const linear = new Color(0, 0, 0);
+    const linear = ground === "dark" ? new Color(0, 0, 0) : new Color(1, 1, 1);
     for (const { values, tint, range } of resolved) {
       const intensity = normalizeScalar(values[item] ?? 0, range);
-      linear.r += intensity * tint.r;
-      linear.g += intensity * tint.g;
-      linear.b += intensity * tint.b;
+      if (ground === "dark") {
+        linear.r += intensity * tint.r;
+        linear.g += intensity * tint.g;
+        linear.b += intensity * tint.b;
+      } else {
+        linear.r *= 1 - intensity * (1 - tint.r);
+        linear.g *= 1 - intensity * (1 - tint.g);
+        linear.b *= 1 - intensity * (1 - tint.b);
+      }
     }
     linear.r = Math.min(1, linear.r);
     linear.g = Math.min(1, linear.g);
@@ -120,12 +132,14 @@ export function mapCompositeSpecies(
  * ColonyViewer.setSignalComposite(). `valuesOf(index)` gives a signal
  * channel's values over the slice, each of `pixelCount` values; each
  * channel's range resolves over those values, as a single channel's does.
+ * The slice lies on the stage's ground, so the blend is the ground's.
  */
 export function mapCompositeSignals(
   frame: SceneFrame,
   pixelCount: number,
   valuesOf: (index: number) => readonly number[],
   configuration: readonly CompositeChannelConfig[],
+  ground: Ground = "dark",
 ): { colors: readonly RGB[]; channels: readonly CompositeChannelLegend[] } {
   return mapComposite(
     frame,
@@ -134,5 +148,6 @@ export function mapCompositeSignals(
     pixelCount,
     valuesOf,
     configuration,
+    ground,
   );
 }

@@ -4,8 +4,8 @@
    The palette is the logo's. Surfaces are the navy of its wordmark, so the
    window is the brand's own color and never a neutral black. The gradient of
    its μ is kept for three things: the mark, the one primary action on a
-   screen, and the progress of a run. The stage is dark in both themes, so
-   that cell colors read as they do under a fluorescence microscope. */
+   screen, and the progress of a run. The stage takes the theme as every
+   surface does, and a cell's color is the same in both. */
 
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
@@ -40,11 +40,11 @@
   --color-warning-soft: var(--ms-warning-soft);
   --color-live: var(--ms-live);
   --color-live-soft: var(--ms-live-soft);
-  --color-stage: #040812;
-  --color-stage-raised: rgb(14 23 46 / 0.82);
-  --color-stage-line: rgb(120 150 220 / 0.18);
-  --color-stage-ink: #eaf0fb;
-  --color-stage-muted: #93a0bc;
+  --color-stage: var(--ms-stage);
+  --color-stage-raised: var(--ms-stage-raised);
+  --color-stage-line: var(--ms-stage-line);
+  --color-stage-ink: var(--ms-stage-ink);
+  --color-stage-muted: var(--ms-stage-muted);
 
   --radius-control: 6px;
   --radius-panel: 10px;
@@ -96,15 +96,6 @@
     #5ec962,
     #fde725
   );
-  /* The colors a flow's change is drawn in, none to most. */
-  --ms-ramp-change: linear-gradient(
-    90deg,
-    transparent,
-    #ce3f6f98,
-    #ff744aca,
-    #ffab5cd1,
-    #ffdb98dc
-  );
 }
 
 [data-theme="dark"] {
@@ -132,6 +123,21 @@
   --ms-shadow-popover: 0 0 0 1px #2b3b62, 0 16px 40px -8px rgb(0 0 0 / 0.6);
   --ms-shadow-float:
     0 0 0 1px rgb(120 150 220 / 0.2), 0 18px 44px -12px rgb(0 0 0 / 0.7);
+  --ms-stage: #040812;
+  --ms-stage-raised: rgb(14 23 46 / 0.82);
+  --ms-stage-line: rgb(120 150 220 / 0.18);
+  --ms-stage-ink: #eaf0fb;
+  --ms-stage-muted: #93a0bc;
+  /* The colors a flow's change is drawn in, none to most: the stage is
+     dark, so more is brighter. */
+  --ms-ramp-change: linear-gradient(
+    90deg,
+    transparent,
+    #ce3f6f98,
+    #ff744aca,
+    #ffab5cd1,
+    #ffdb98dc
+  );
 }
 
 [data-theme="light"] {
@@ -158,7 +164,21 @@
   --ms-live-soft: rgb(0 134 111 / 0.1);
   --ms-shadow-popover: 0 0 0 1px #dfe5f0, 0 16px 40px -10px rgb(7 23 53 / 0.22);
   --ms-shadow-float:
-    0 0 0 1px rgb(120 150 220 / 0.2), 0 18px 44px -12px rgb(0 0 0 / 0.7);
+    0 0 0 1px rgb(40 70 140 / 0.14), 0 18px 44px -14px rgb(7 23 53 / 0.3);
+  --ms-stage: #f7f9fd;
+  --ms-stage-raised: rgb(255 255 255 / 0.82);
+  --ms-stage-line: rgb(40 70 140 / 0.16);
+  --ms-stage-ink: #071735;
+  --ms-stage-muted: #55627f;
+  /* The stage is light, so more is darker. */
+  --ms-ramp-change: linear-gradient(
+    90deg,
+    transparent,
+    #ffb38a98,
+    #ff744aca,
+    #ce3f6fd8,
+    #702873e6
+  );
 }
 
 html,

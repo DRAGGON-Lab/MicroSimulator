@@ -382,7 +382,7 @@ export class ViewCube {
       alignLabel: boolean,
     ) => void,
     private readonly onDrag: (deltaX: number, deltaY: number) => void,
-    private readonly palette: ViewCubePalette = DEFAULT_VIEW_CUBE_PALETTE,
+    private palette: ViewCubePalette = DEFAULT_VIEW_CUBE_PALETTE,
   ) {
     this.scene.background = new Color(palette.background);
     this.camera.position.set(0, 0, 5);
@@ -390,15 +390,32 @@ export class ViewCube {
     this.scene.add(this.cube);
 
     for (const target of FACE_TARGETS) {
-      const material = new MeshBasicMaterial({
-        color: palette.face,
-        map: labelTexture(target, palette),
-        side: DoubleSide,
-        toneMapped: false,
-      });
-      const mesh = new Mesh(faceGeometry(), material);
+      const mesh = new Mesh(
+        faceGeometry(),
+        new MeshBasicMaterial({
+          color: palette.face,
+          side: DoubleSide,
+          toneMapped: false,
+        }),
+      );
       orientFace(mesh, target.direction);
       this.addTarget(mesh, target);
+      // The face's name lies on the face as its own surface, so the face
+      // keeps its color under it.
+      const label = new Mesh(
+        mesh.geometry,
+        new MeshBasicMaterial({
+          map: labelTexture(target, palette),
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+          toneMapped: false,
+        }),
+      );
+      label.name = "label";
+      mesh.add(label);
     }
     for (const target of CORNER_TARGETS) {
       const mesh = new Mesh(
@@ -416,6 +433,43 @@ export class ViewCube {
     this.element.addEventListener("pointerdown", this.handlePointerDown);
     this.element.addEventListener("pointerup", this.handlePointerUp);
     this.element.addEventListener("pointercancel", this.handlePointerCancel);
+  }
+
+  /** Recolors the cube, which stays as it is turned. */
+  public setPalette(palette: ViewCubePalette): void {
+    this.palette = palette;
+    this.scene.background = new Color(palette.background);
+    for (const mesh of this.targets) {
+      const target = this.targetByMesh.get(mesh);
+      if (
+        target === undefined ||
+        !(mesh.material instanceof MeshBasicMaterial)
+      ) {
+        continue;
+      }
+      mesh.material.color.setHex(
+        mesh === this.hovered
+          ? palette.hover
+          : target.kind === "corner"
+            ? palette.corner
+            : palette.face,
+      );
+      for (const child of mesh.children) {
+        if (
+          child instanceof LineSegments &&
+          child.material instanceof LineBasicMaterial
+        ) {
+          child.material.color.setHex(palette.edge);
+        } else if (
+          child instanceof Mesh &&
+          child.material instanceof MeshBasicMaterial
+        ) {
+          child.material.map?.dispose();
+          child.material.map = labelTexture(target, palette);
+          child.material.needsUpdate = true;
+        }
+      }
+    }
   }
 
   public setVisible(visible: boolean): void {

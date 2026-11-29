@@ -90,10 +90,7 @@ export function StagePane({
             timeStep={app.settings?.timeStep}
           />
           <div className="pointer-events-none absolute inset-x-0 bottom-5 flex flex-col items-center gap-2.5">
-            <div
-              data-theme="dark"
-              className="rounded-pill bg-stage-raised backdrop-blur-xl empty:hidden"
-            >
+            <div className="rounded-pill bg-stage-raised backdrop-blur-xl empty:hidden">
               {app.stale ? (
                 <span className="pointer-events-auto flex items-center gap-1 pr-1">
                   <Chip tone="warning">
