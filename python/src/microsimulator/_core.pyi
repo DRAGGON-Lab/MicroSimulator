@@ -2146,3 +2146,25 @@ def match_rectangles(
     tolerance: float = 1.0,
     allow_rotated: bool = True,
 ) -> tuple[MaskRectangle, ...]: ...
+
+REPLAY_FORMAT: str
+REPLAY_VERSION: int
+MAX_REPLAY_FRAMES: int
+MAX_REPLAY_MANIFEST_BYTES: int
+
+class ReplayExportError(ValueError): ...
+
+class ReplayExportSummary:
+    @property
+    def output(self) -> Path: ...
+    @property
+    def frame_count(self) -> int: ...
+
+def export_replay(
+    checkpoints: Sequence[str | PathLike[str]],
+    output: str | PathLike[str],
+    *,
+    max_frames: int = ...,
+    max_manifest_bytes: int = ...,
+    max_checkpoint_bytes: int = ...,
+) -> ReplayExportSummary: ...

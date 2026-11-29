@@ -177,25 +177,21 @@ def test_signal_grid_changes_are_independent_frames(tmp_path: Path) -> None:
     assert frames[2].signal_grid is not None and frames[2].signal_grid.shape == (3, 3, 3)
 
 
-def test_export_bounds_and_parent_io_failures_are_actionable(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import microsimulator.replay as replay
-
+def test_export_bounds_and_parent_io_failures_are_actionable(tmp_path: Path) -> None:
     paths = lifecycle_checkpoints(tmp_path)
     parent = tmp_path / "file-parent"
     parent.write_text("preserve")
     with pytest.raises(ReplayExportError, match="could not prepare replay destination"):
         export_replay(paths, parent / "bundle")
     assert parent.read_text() == "preserve"
-    monkeypatch.setattr(replay, "MAX_REPLAY_MANIFEST_BYTES", 10)
     with pytest.raises(ReplayExportError, match="manifest exceeds"):
-        export_replay(paths, tmp_path / "bounded")
+        export_replay(paths, tmp_path / "bounded", max_manifest_bytes=10)
     assert not (tmp_path / "bounded").exists()
     assert not list(tmp_path.glob(".bounded.*"))
-    monkeypatch.setattr(replay, "MAX_CHECKPOINT_BYTES", 10)
     with pytest.raises(ReplayExportError, match=r"frame 0.*checkpoint exceeds"):
-        export_replay(paths, tmp_path / "input-limit")
+        export_replay(paths, tmp_path / "input-limit", max_checkpoint_bytes=10)
+    with pytest.raises(ReplayExportError, match="expected 1 to 2 ordered checkpoints"):
+        export_replay(paths, tmp_path / "too-many", max_frames=2)
 
 
 def test_a_model_run_exports_the_events_its_checkpoints_record(tmp_path: Path) -> None:

@@ -22,7 +22,6 @@ classifiers = [
 ]
 dependencies = [
     "numpy>=2.1,<3",
-    "rfc8785>=0.1.4,<0.2",
 ]
 
 [project.urls]
@@ -53,6 +52,7 @@ dev = [
   "pytest>=8.3,<9",
   "pyright>=1.1.390,<2",
   "python-libsbml>=5.21.1,<6",
+  "rfc8785>=0.1.4,<0.2",
   "ruff>=0.9,<1",
   "zarr>=3.2.1,<4",
   "jsonschema>=4.23,<5",

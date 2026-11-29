@@ -179,7 +179,6 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "numpy" },
-    { name = "rfc8785" },
 ]
 
 [package.optional-dependencies]
@@ -204,6 +203,7 @@ dev = [
     { name = "pyright" },
     { name = "pytest" },
     { name = "python-libsbml" },
+    { name = "rfc8785" },
     { name = "ruff" },
     { name = "types-jsonschema" },
     { name = "zarr" },
@@ -216,7 +216,6 @@ requires-dist = [
     { name = "polars", marker = "extra == 'analysis'", specifier = ">=1.43,<2" },
     { name = "pyarrow", marker = "extra == 'analysis'", specifier = ">=25,<26" },
     { name = "python-libsbml", marker = "extra == 'sbml'", specifier = ">=5.21.1,<6" },
-    { name = "rfc8785", specifier = ">=0.1.4,<0.2" },
     { name = "zarr", marker = "extra == 'analysis'", specifier = ">=3.2.1,<4" },
 ]
 provides-extras = ["analysis", "sbml", "viewer"]
@@ -230,6 +229,7 @@ dev = [
     { name = "pyright", specifier = ">=1.1.390,<2" },
     { name = "pytest", specifier = ">=8.3,<9" },
     { name = "python-libsbml", specifier = ">=5.21.1,<6" },
+    { name = "rfc8785", specifier = ">=0.1.4,<0.2" },
     { name = "ruff", specifier = ">=0.9,<1" },
     { name = "types-jsonschema", specifier = ">=4.23,<5" },
     { name = "zarr", specifier = ">=3.2.1,<4" },

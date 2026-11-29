@@ -49,6 +49,7 @@ add_library(microsimulator_core STATIC
   cpp/core/names.cpp
   cpp/core/occupancy.cpp
   cpp/core/parallel.cpp
+  cpp/core/replay.cpp
   cpp/core/scene.cpp
   cpp/core/session.cpp
   cpp/core/session_c.cpp
@@ -240,6 +241,7 @@ if(MICROSIMULATOR_BUILD_PYTHON)
     cpp/python/masks_bindings.cpp
     cpp/python/model_bindings.cpp
     cpp/python/occupancy_bindings.cpp
+    cpp/python/replay_bindings.cpp
     cpp/python/serialization_bindings.cpp
     cpp/python/session_bindings.cpp
   )
@@ -352,6 +354,10 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_test(NAME masks
     COMMAND microsimulator_masks_test
       "${CMAKE_CURRENT_SOURCE_DIR}/docs/tutorials/devices/prindle.dxf")
+
+  add_executable(microsimulator_replay_test tests/cpp/replay_test.cpp)
+  target_link_libraries(microsimulator_replay_test PRIVATE microsimulator::core)
+  add_test(NAME replay COMMAND microsimulator_replay_test)
 
   add_executable(microsimulator_session_class_test tests/cpp/session_test.cpp)
   target_link_libraries(microsimulator_session_class_test PRIVATE microsimulator::core)
