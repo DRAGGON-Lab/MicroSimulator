@@ -1,0 +1,23 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "transitions": [
+          {
+            "target": "cell",
+            "neighbors": [
+              "ghost"
+            ],
+            "probability": 0.5
+          }
+        ]
+      }
+    ]
+  }
+}

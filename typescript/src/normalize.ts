@@ -1,8 +1,9 @@
 // The normalized form of a document, and the one run a document describes.
 
-import type { Model, Run } from "./generated/documents.ts";
+import type { Model, ModelSpec, Run } from "./generated/documents.ts";
 import { modelSchema, runSchema } from "./generated/schemas.ts";
 import { isObject, type JsonObject, type JsonValue } from "./json.ts";
+import { checkStated } from "./rules.ts";
 import { fail, itemPath, memberPath, SchemaReader } from "./schema.ts";
 
 export const apiVersion = "microsimulator.org/v1alpha1";
@@ -18,6 +19,7 @@ export interface List {
 
 export type Document = Model | Run | List;
 
+const maxSeed = 2n ** 64n - 1n;
 const modelFile = "model.schema.json";
 const runFile = "run.schema.json";
 
@@ -112,6 +114,7 @@ function normalizeModel(document: JsonValue, path: string): JsonObject {
   const read = schemas.read(modelFile, "", document, path) as JsonObject;
   const metadata = keptMetadata(read["metadata"] as JsonObject);
   const spec = read["spec"] as JsonObject;
+  checkStated(spec as ModelSpec, `${path}.spec`);
   finishModelSpec(spec, metadata["name"] as string);
   return { apiVersion, kind: "Model", metadata, spec };
 }
@@ -120,6 +123,9 @@ function normalizeRun(document: JsonValue, path: string): JsonObject {
   const read = schemas.read(runFile, "", document, path) as JsonObject;
   const metadata = keptMetadata(read["metadata"] as JsonObject);
   const spec = read["spec"] as JsonObject;
+  if (BigInt(spec["seed"] as string) > maxSeed) {
+    fail(`${path}.spec.seed`, "a seed is an unsigned 64-bit integer");
+  }
   if (isEmpty(spec["stop"])) {
     delete spec["stop"];
   }
@@ -130,6 +136,7 @@ function normalizeRun(document: JsonValue, path: string): JsonObject {
       ...(model["metadata"] as JsonObject | undefined),
     });
     const modelSpec = model["spec"] as JsonObject;
+    checkStated(modelSpec as ModelSpec, `${path}.spec.model.spec`);
     finishModelSpec(modelSpec, held["name"] as string);
     spec["model"] = { metadata: held, spec: modelSpec };
   }

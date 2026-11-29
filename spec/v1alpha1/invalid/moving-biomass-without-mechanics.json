@@ -1,0 +1,32 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "mechanics": {
+      "enabled": false
+    },
+    "flowFeedback": {
+      "movingBiomass": true
+    },
+    "numerics": {
+      "flow": {
+        "resolveInterval": 5
+      }
+    },
+    "environment": {
+      "device": {
+        "type": "TrapChannel"
+      },
+      "flowSpeed": 5,
+      "media": [
+        {
+          "signal": "AHL",
+          "diffusion": 1
+        }
+      ]
+    }
+  }
+}

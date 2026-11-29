@@ -21,6 +21,13 @@
     "schemaRejects": true
   },
   {
+    "file": "distribution-bounds-reversed.json",
+    "reason": "A uniform distribution's upper bound is not below its lower bound.",
+    "path": "$.spec.strains[0].divisionLength",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "distribution-missing-member.json",
     "reason": "A uniform distribution states lower and upper.",
     "path": "$.spec.strains[0].divisionLength",
@@ -54,6 +61,13 @@
     "path": "$.spec.strains[0].jitter",
     "schema": "model",
     "schemaRejects": true
+  },
+  {
+    "file": "exchange-of-uncarried-signal.json",
+    "reason": "A strain exchanges only signals the environment's media carry.",
+    "path": "$.spec.strains[0].exchange",
+    "schema": "model",
+    "schemaRejects": false
   },
   {
     "file": "expression-arity.json",
@@ -98,6 +112,13 @@
     "schemaRejects": true
   },
   {
+    "file": "inlet-times-not-increasing.json",
+    "reason": "The times of an inlet schedule are strictly increasing.",
+    "path": "$.spec.environment.media[0].inlet",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "inlet-values-without-times.json",
     "reason": "An inlet schedule has one concentration per time.",
     "path": "$.spec.environment.media[0].inlet",
@@ -110,6 +131,13 @@
     "path": "$.metadata.labels.tier",
     "schema": "model",
     "schemaRejects": true
+  },
+  {
+    "file": "list-item-of-unknown-kind.json",
+    "reason": "A list's items are Models and Runs.",
+    "path": "$.items[0].kind",
+    "schema": null,
+    "schemaRejects": false
   },
   {
     "file": "list-without-the-named-model.json",
@@ -138,6 +166,13 @@
     "path": "$.spec.strains[0]",
     "schema": "model",
     "schemaRejects": true
+  },
+  {
+    "file": "moving-biomass-without-mechanics.json",
+    "reason": "Flow feedback from moving biomass needs mechanics.",
+    "path": "$.spec.flowFeedback.movingBiomass",
+    "schema": "model",
+    "schemaRejects": false
   },
   {
     "file": "name-not-a-resource-name.json",
@@ -217,6 +252,13 @@
     "schemaRejects": false
   },
   {
+    "file": "rule-reads-volume-change-rate.json",
+    "reason": "A rule cannot read the volume change rate, which exists only inside a step.",
+    "path": "$.spec.strains[0].growth",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "run-names-and-holds-a-model.json",
     "reason": "A run names its model with exactly one of modelRef and model.",
     "path": "$.spec",
@@ -259,6 +301,20 @@
     "schemaRejects": true
   },
   {
+    "file": "solver-tolerances-both-zero.json",
+    "reason": "A signal solver needs a tolerance it can meet.",
+    "path": "$.spec.numerics.signals.solver",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "species-expressed-and-assigned.json",
+    "reason": "No strain both expresses and assigns one species.",
+    "path": "$.spec.strains[0].assignment",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "status-not-an-object.json",
     "reason": "A status is an object.",
     "path": "$.status",
@@ -269,6 +325,13 @@
     "file": "strain-inoculated-twice.json",
     "reason": "Strain names are unique.",
     "path": "$.spec.strains[1].name",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "transition-neighbor-unknown-strain.json",
+    "reason": "A transition's neighbors are strains of the model.",
+    "path": "$.spec.strains[0].transitions[0].neighbors",
     "schema": "model",
     "schemaRejects": false
   },

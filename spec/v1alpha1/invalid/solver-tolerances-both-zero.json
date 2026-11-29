@@ -1,0 +1,17 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "numerics": {
+      "signals": {
+        "solver": {
+          "absoluteTolerance": 0,
+          "relativeTolerance": 0
+        }
+      }
+    }
+  }
+}

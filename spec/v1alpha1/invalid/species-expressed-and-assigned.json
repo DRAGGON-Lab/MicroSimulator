@@ -1,0 +1,26 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "expression": [
+          {
+            "name": "LuxI",
+            "value": 1
+          }
+        ],
+        "assignment": [
+          {
+            "name": "LuxI",
+            "value": 1
+          }
+        ]
+      }
+    ]
+  }
+}
