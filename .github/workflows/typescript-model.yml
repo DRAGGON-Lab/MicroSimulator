@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/typescript-model.yml
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
       - spec/**
       - typescript/**
   push:
@@ -22,12 +25,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 
-    # Corepack takes the pnpm version from the package.json of the directory
-    # a command runs in.
-    defaults:
-      run:
-        working-directory: typescript
-
     steps:
       - name: Check out source
         uses: actions/checkout@v6
@@ -40,20 +37,20 @@ jobs:
         with:
           node-version: 24
 
-      # The package names the pnpm it is built with, and Corepack provides it.
+      # The workspace names the pnpm it is built with, and Corepack provides it.
       - name: Install pnpm
         run: corepack enable
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --filter @microsimulator/model...
 
       - name: Check formatting
-        run: pnpm format:check
+        run: pnpm --filter @microsimulator/model format:check
 
       - name: Check types
-        run: pnpm check
+        run: pnpm --filter @microsimulator/model check
 
       # The tests hold the package to the fixtures under spec/ and fail when
       # the generated sources differ from what the schemas give.
       - name: Test
-        run: pnpm test
+        run: pnpm --filter @microsimulator/model test

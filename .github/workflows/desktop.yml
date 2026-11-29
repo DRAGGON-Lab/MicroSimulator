@@ -1,0 +1,91 @@
+name: Desktop app
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/desktop.yml
+      - Cargo.lock
+      - Cargo.toml
+      - desktop/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - rust/**
+      - rust-toolchain.toml
+      - typescript/**
+      - viewer/**
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The window's side of the app, and the viewer package it draws with.
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          clean: true
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # The workspace names the pnpm it is built with, and Corepack provides it.
+      - name: Install pnpm
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting
+        run: pnpm --filter @microsimulator/desktop --filter @microsimulator/viewer format:check
+
+      - name: Check types
+        run: pnpm --filter @microsimulator/desktop --filter @microsimulator/viewer check
+
+      - name: Test
+        run: pnpm --filter @microsimulator/desktop --filter @microsimulator/viewer test
+
+  # The app's Rust side, over the engine's CPU backend.
+  shell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          clean: true
+          persist-credentials: false
+
+      - name: Install the libraries a Tauri window needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev
+
+      # The shell embeds the built window, so its directory has to exist. The
+      # checks here do not read what is in it.
+      - name: Stand in for the built window
+        run: mkdir -p desktop/dist
+
+      - name: Check formatting
+        run: cargo fmt --check --package microsimulator-desktop
+
+      - name: Lint
+        run: cargo clippy --package microsimulator-desktop --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --package microsimulator-desktop

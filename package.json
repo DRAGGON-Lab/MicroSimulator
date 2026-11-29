@@ -1,0 +1,13 @@
+{
+  "name": "microsimulator",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.12.1",
+  "scripts": {
+    "check": "pnpm -r check",
+    "desktop:dev": "pnpm --filter @microsimulator/desktop tauri dev",
+    "desktop:build": "pnpm --filter @microsimulator/desktop tauri build",
+    "format:check": "pnpm -r format:check",
+    "test": "pnpm -r test"
+  }
+}
