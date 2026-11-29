@@ -17,6 +17,7 @@ void bind_serialization(nb::module_& module);
 void bind_model(nb::module_& module);
 void bind_session(nb::module_& module);
 void bind_design(nb::module_& module);
+void bind_masks(nb::module_& module);
 
 NB_MODULE(_core, module) {
   module.doc() = "MicroSimulator native simulation core";
@@ -928,4 +929,5 @@ NB_MODULE(_core, module) {
   bind_model(module);
   bind_session(module);
   bind_design(module);
+  bind_masks(module);
 }

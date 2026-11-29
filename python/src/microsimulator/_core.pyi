@@ -2093,3 +2093,56 @@ def parse_design_scene(text: str) -> DesignScene: ...
 def load_design_scene(
     path: str | PathLike[str], *, max_bytes: int = ...
 ) -> DesignScene: ...
+
+MAX_MASK_BYTES: int
+
+class MaskError(ValueError): ...
+
+class MaskPolyline:
+    def __init__(
+        self,
+        layer: str,
+        closed: bool,
+        vertices: Sequence[tuple[float, float]],
+        block: str | None = None,
+    ) -> None: ...
+    @property
+    def layer(self) -> str: ...
+    @property
+    def closed(self) -> bool: ...
+    @property
+    def vertices(self) -> tuple[tuple[float, float], ...]: ...
+    @property
+    def block(self) -> str | None: ...
+
+class MaskRectangle:
+    def __init__(
+        self, layer: str, center: tuple[float, float], width: float, height: float
+    ) -> None: ...
+    @property
+    def layer(self) -> str: ...
+    @property
+    def center(self) -> tuple[float, float]: ...
+    @property
+    def width(self) -> float: ...
+    @property
+    def height(self) -> float: ...
+
+def load_mask_polylines(
+    path: str | PathLike[str], *, max_bytes: int = ..., include_blocks: bool = False
+) -> tuple[MaskPolyline, ...]: ...
+def extract_rectangles(
+    polylines: Sequence[MaskPolyline],
+    *,
+    layer: str | None = None,
+    unit_scale: float = 1.0,
+    alignment_tolerance: float = 1.0e-9,
+) -> tuple[MaskRectangle, ...]: ...
+def match_rectangles(
+    rectangles: Sequence[MaskRectangle],
+    width: float,
+    height: float,
+    *,
+    tolerance: float = 1.0,
+    allow_rotated: bool = True,
+) -> tuple[MaskRectangle, ...]: ...

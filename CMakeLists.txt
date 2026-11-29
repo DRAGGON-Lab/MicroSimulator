@@ -42,6 +42,7 @@ add_library(microsimulator_core STATIC
   cpp/core/external_contact_plan.cpp
   cpp/core/flow_drift_plan.cpp
   cpp/core/json.cpp
+  cpp/core/masks.cpp
   cpp/core/mechanics_integration.cpp
   cpp/core/model.cpp
   cpp/core/model_json.cpp
@@ -236,6 +237,7 @@ if(MICROSIMULATOR_BUILD_PYTHON)
     _core
     cpp/python/bindings.cpp
     cpp/python/design_bindings.cpp
+    cpp/python/masks_bindings.cpp
     cpp/python/model_bindings.cpp
     cpp/python/occupancy_bindings.cpp
     cpp/python/serialization_bindings.cpp
@@ -344,6 +346,12 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_test(NAME design
     COMMAND microsimulator_design_test
       "${CMAKE_CURRENT_SOURCE_DIR}/python/tests/fixtures/design/trap_chamber.scene.json")
+
+  add_executable(microsimulator_masks_test tests/cpp/masks_test.cpp)
+  target_link_libraries(microsimulator_masks_test PRIVATE microsimulator::core)
+  add_test(NAME masks
+    COMMAND microsimulator_masks_test
+      "${CMAKE_CURRENT_SOURCE_DIR}/docs/tutorials/devices/prindle.dxf")
 
   add_executable(microsimulator_session_class_test tests/cpp/session_test.cpp)
   target_link_libraries(microsimulator_session_class_test PRIVATE microsimulator::core)

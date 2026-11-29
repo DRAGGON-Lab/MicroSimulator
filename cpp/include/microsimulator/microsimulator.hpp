@@ -23,6 +23,7 @@
 #include "microsimulator/design.hpp"           // IWYU pragma: export
 #include "microsimulator/environment.hpp"      // IWYU pragma: export
 #include "microsimulator/expression.hpp"       // IWYU pragma: export
+#include "microsimulator/masks.hpp"            // IWYU pragma: export
 #include "microsimulator/model.hpp"            // IWYU pragma: export
 #include "microsimulator/scene.hpp"            // IWYU pragma: export
 #include "microsimulator/session.hpp"          // IWYU pragma: export
