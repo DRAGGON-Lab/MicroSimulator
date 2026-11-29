@@ -26,7 +26,7 @@
   --dv-icon-hover-background-color: var(--ms-hover);
   --dv-floating-box-shadow: var(--ms-shadow-popover);
   --dv-floating-border: 1px solid var(--ms-line-strong);
-  --dv-overlay-z-index: 999;
+  --dv-overlay-z-index: 20;
   --dv-tab-font-size: inherit;
   --dv-border-radius: 0px;
   --dv-tab-margin: 0;

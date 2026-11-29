@@ -349,7 +349,9 @@ export function Workspace({ app }: { app: Controller }) {
             sidebarFolded ? "opacity-0" : "cursor-col-resize hover:bg-accent",
           )}
         />
-        <div className="min-h-0 min-w-0">
+        {/* The dock stacks its panels among themselves, and under whatever
+            the window lays over it: a dialog, a menu, a tooltip. */}
+        <div className="isolate min-h-0 min-w-0">
           <DockviewReact
             className="size-full"
             theme={theme}
