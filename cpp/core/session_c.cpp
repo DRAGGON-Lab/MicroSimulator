@@ -420,7 +420,7 @@ ms_status ms_session_get_state(const ms_session* session, ms_session_state* stat
   return MS_OK;
 }
 
-ms_status ms_session_frame(ms_session* session, const ms_frame_options* options,
+ms_status ms_session_frame(const ms_session* session, const ms_frame_options* options,
                            ms_bytes* header_json, ms_bytes* levels, ms_bytes* error) {
   clear(header_json);
   clear(levels);
@@ -431,7 +431,8 @@ ms_status ms_session_frame(ms_session* session, const ms_frame_options* options,
   });
 }
 
-ms_status ms_session_save(ms_session* session, const char* path, bool overwrite, ms_bytes* error) {
+ms_status ms_session_save(const ms_session* session, const char* path, bool overwrite,
+                          ms_bytes* error) {
   return guarded(error, [&] {
     require(session != nullptr && path != nullptr, "a null argument");
     const std::filesystem::path destination(std::u8string(reinterpret_cast<const char8_t*>(path)));

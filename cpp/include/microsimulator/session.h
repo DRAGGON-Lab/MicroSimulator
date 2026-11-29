@@ -134,12 +134,13 @@ ms_status ms_session_get_state(const ms_session* session, ms_session_state* stat
  * announces: the grid's levels as little-endian binary32, followed by the
  * velocity faces when they were asked for and exist. It holds nothing when
  * the model has no grid. `options` may be null. */
-ms_status ms_session_frame(ms_session* session, const ms_frame_options* options,
+ms_status ms_session_frame(const ms_session* session, const ms_frame_options* options,
                            ms_bytes* header_json, ms_bytes* levels, ms_bytes* error);
 
 /* Writes the model to a checkpoint file, from which ms_session_load continues
  * it. An existing file is MS_IO_ERROR unless `overwrite` is true. */
-ms_status ms_session_save(ms_session* session, const char* path, bool overwrite, ms_bytes* error);
+ms_status ms_session_save(const ms_session* session, const char* path, bool overwrite,
+                          ms_bytes* error);
 
 /* The session's run as a Run document with its model inline, the backend the
  * session uses, and its time step. */

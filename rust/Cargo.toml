@@ -1,0 +1,19 @@
+[package]
+name = "microsimulator"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+description = "Runs MicroSimulator models: a document becomes a session that steps, gives frames, and saves checkpoints."
+license-file = "../LICENSE"
+publish = false
+links = "microsimulator_core"
+
+[features]
+# Builds the engine's NVIDIA CUDA backend, which needs the CUDA Toolkit.
+cuda = []
+
+[build-dependencies]
+cmake = "0.1"
+
+[dev-dependencies]
+serde_json = "1"
