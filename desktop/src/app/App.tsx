@@ -1,92 +1,211 @@
-// The shell: the open document's name, the switch between its Model and its
-// Run, and the file commands.
+// The shell: the title bar, with the open document and the switch between
+// its Model and its Run, over whichever of the two is open.
 
-import { FolderOpen, History, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Ellipsis, FolderOpen, History, Moon, Sun, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
 import { platform as hostPlatform, type Platform } from "../engine/index.ts";
-import { examples } from "../library/examples.ts";
+import { examples, type Example } from "../library/examples.ts";
 import { ModelView } from "../model/ModelView.tsx";
 import { RunView } from "../run/RunView.tsx";
-import { Button } from "../ui/controls.tsx";
+import {
+  Banner,
+  Button,
+  Chip,
+  cx,
+  IconButton,
+  Kbd,
+  ListRow,
+  Logo,
+  LogoMark,
+  Menu,
+  Segmented,
+  toast,
+  useTheme,
+} from "../ui/index.ts";
 import { useController, type Controller } from "./controller.ts";
+import { DeviceGlyph } from "./DeviceGlyph.tsx";
+import { deviceNames, fileName, formatCount, titleCase } from "./format.ts";
 
 type Place = "Model" | "Run";
 
-function PlaceSwitch({
-  place,
-  onChange,
-}: {
-  place: Place;
-  onChange: (place: Place) => void;
-}) {
+function describe(example: Example): string {
+  return [
+    deviceNames[example.device],
+    formatCount(example.strains, "strain", "strains"),
+    ...(example.signals.length === 0 ? [] : [example.signals.join(" and ")]),
+  ].join(", ");
+}
+
+function Welcome({ app }: { app: Controller }) {
   return (
-    <div
-      role="tablist"
-      aria-label="The document's two parts"
-      className="flex rounded border border-line bg-white p-0.5"
-    >
-      {(["Model", "Run"] as const).map((name) => (
-        <button
-          key={name}
-          type="button"
-          role="tab"
-          aria-selected={place === name}
-          onClick={() => onChange(name)}
-          className={`h-6 rounded-sm px-4 font-medium ${
-            place === name ? "bg-violet text-white" : "text-mute hover:text-ink"
-          }`}
-        >
-          {name}
-        </button>
-      ))}
+    <div className="relative h-full overflow-y-auto">
+      {/* The brand's blue, as light from the corner the page is read from. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -top-48 -left-40 size-[38rem] rounded-full bg-[radial-gradient(closest-side,rgb(10_80_255/0.16),transparent)]"
+      />
+      <div className="relative mx-auto grid max-w-[76rem] grid-cols-[minmax(0,4fr)_minmax(0,7fr)] gap-12 px-10 py-14">
+        <div className="pt-2">
+          <Logo size={34} />
+          <h1 className="mt-9 font-display text-[30px] leading-[1.12] font-semibold tracking-[-0.02em]">
+            Compose a model of cells in a device. Run it. Watch it grow.
+          </h1>
+          <p className="mt-4 max-w-[34ch] text-[14px] text-muted">
+            A model says what cells do and where they live. A run is one
+            execution of it. Open one of the models here, or bring your own.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-2">
+            <Button variant="primary" onClick={() => void app.openFile()}>
+              <FolderOpen /> Open a document
+            </Button>
+            <Button onClick={() => void app.openCheckpoint()}>
+              <History /> Continue a checkpoint
+            </Button>
+          </div>
+          <p className="mt-6 flex items-center gap-1.5 text-[12px] text-quiet">
+            <Kbd>⌘</Kbd>
+            <Kbd>O</Kbd> opens a document
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-7">
+          {(["Examples", "Tutorials"] as const).map((group) => (
+            <section key={group}>
+              <h2 className="px-3 font-display text-[15px] font-semibold">
+                {group}
+              </h2>
+              <div className="mt-2 grid grid-cols-2 gap-x-2">
+                {examples
+                  .filter((example) => example.group === group)
+                  .map((example) => (
+                    <ListRow
+                      key={example.name}
+                      title={example.title}
+                      description={describe(example)}
+                      leading={<DeviceGlyph device={example.device} />}
+                      onClick={() => app.openText(example.text, null)}
+                    />
+                  ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
 
-function Welcome({ app }: { app: Controller }) {
-  const groups = ["Examples", "Tutorials"] as const;
+function TitleBar({
+  app,
+  place,
+  onPlace,
+  native,
+}: {
+  app: Controller;
+  place: Place;
+  onPlace: (place: Place) => void;
+  native: boolean;
+}) {
+  const theme = useTheme();
+  const open = app.open;
+  const title = open?.run.spec.model?.spec?.title;
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl px-8 py-10">
-        <h1 className="text-[22px] leading-tight font-semibold">
-          Open a model to run it
-        </h1>
-        <p className="mt-2 max-w-[60ch] text-mute">
-          A model says what cells do and where they live. A run is one execution
-          of it. Start from one of the models below, or open a document or a
-          checkpoint of your own.
-        </p>
-        <div className="mt-4 flex gap-2">
-          <Button kind="primary" onClick={() => void app.openFile()}>
-            <FolderOpen className="size-3.5" /> Open a document
-          </Button>
-          <Button onClick={() => void app.openCheckpoint()}>
-            <History className="size-3.5" /> Continue a checkpoint
-          </Button>
+    <header
+      data-tauri-drag-region
+      className={cx(
+        "relative flex h-12 shrink-0 items-center gap-3 border-b border-line bg-surface pr-3",
+        // The app's own window draws its close, minimize and zoom buttons
+        // over the bar's start.
+        native ? "pl-[5.25rem]" : "pl-4",
+      )}
+    >
+      <LogoMark size={22} />
+      {open === null ? (
+        <span className="font-display text-[14px] font-semibold tracking-[-0.01em]">
+          MicroSimulator
+        </span>
+      ) : (
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="truncate font-display text-[14px] font-semibold tracking-[-0.01em]">
+            {titleCase(title ?? "Untitled")}
+          </span>
+          {open.path === null ? (
+            <Chip>Not saved to a file</Chip>
+          ) : (
+            <span className="truncate font-mono text-[12px] text-quiet">
+              {fileName(open.path)}
+            </span>
+          )}
+          {open.issues.length === 0 ? null : (
+            <Chip tone="danger">
+              {formatCount(open.issues.length, "issue", "issues")}
+            </Chip>
+          )}
         </div>
-        {groups.map((group) => (
-          <section key={group} className="mt-8">
-            <h2 className="text-[13px] font-semibold">{group}</h2>
-            <ul className="mt-2 grid grid-cols-2 gap-x-6 border-t border-line">
-              {examples
-                .filter((example) => example.group === group)
-                .map((example) => (
-                  <li key={example.name} className="border-b border-line">
-                    <button
-                      type="button"
-                      className="w-full py-2 text-left hover:text-violet"
-                      onClick={() => app.openText(example.text, null)}
-                    >
-                      {example.title}
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          </section>
-        ))}
+      )}
+
+      {open === null ? null : (
+        <div className="absolute left-1/2 -translate-x-1/2">
+          <Segmented
+            aria-label="The document's two parts"
+            size="sm"
+            value={place}
+            onChange={onPlace}
+            options={[
+              { value: "Model", label: "Model" },
+              { value: "Run", label: "Run" },
+            ]}
+          />
+        </div>
+      )}
+
+      <div className="ml-auto flex items-center gap-1">
+        {app.info !== null && !app.info.simulates ? (
+          <Chip tone="warning">Stand-in engine: not a simulation</Chip>
+        ) : null}
+        <IconButton
+          label={
+            theme.theme === "dark"
+              ? "Use the light theme"
+              : "Use the dark theme"
+          }
+          onClick={() =>
+            theme.choose(theme.theme === "dark" ? "light" : "dark")
+          }
+        >
+          {theme.theme === "dark" ? <Sun /> : <Moon />}
+        </IconButton>
+        <Menu
+          align="end"
+          trigger={
+            <IconButton label="File">
+              <Ellipsis />
+            </IconButton>
+          }
+          items={[
+            {
+              label: "Open a document",
+              icon: <FolderOpen />,
+              shortcut: "⌘O",
+              onSelect: () => void app.openFile(),
+            },
+            {
+              label: "Continue a checkpoint",
+              icon: <History />,
+              onSelect: () => void app.openCheckpoint(),
+            },
+            {
+              label: "Close the document",
+              icon: <X />,
+              onSelect: () => void app.closeDocument(),
+              disabled: open === null,
+              separated: true,
+            },
+          ]}
+        />
       </div>
-    </div>
+    </header>
   );
 }
 
@@ -94,59 +213,53 @@ export function App({ platform }: { platform?: Platform }) {
   const host = useMemo(() => platform ?? hostPlatform(), [platform]);
   const app = useController(host);
   const [place, setPlace] = useState<Place>("Run");
-  const title = app.open?.run.spec.model?.spec?.title;
+  const { notice, openFile } = app;
+
+  useEffect(() => {
+    if (notice !== null) {
+      toast({ title: notice });
+    }
+  }, [notice]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "o") {
+        event.preventDefault();
+        void openFile();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openFile]);
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-pane px-3">
-        <span className="font-semibold">{title ?? "MicroSimulator"}</span>
-        {app.open === null ? null : (
-          <>
-            <PlaceSwitch place={place} onChange={setPlace} />
-            <span className="truncate text-mute">
-              {app.open.path ?? "Not saved to a file"}
-            </span>
-          </>
-        )}
-        <div className="ml-auto flex items-center gap-2">
-          {app.info !== null && !app.info.simulates ? (
-            <span className="rounded bg-safranin-soft px-2 py-0.5 text-safranin">
-              No engine here: the stage shows a stand-in, not a simulation
-            </span>
-          ) : null}
-          {app.open === null ? null : (
-            <>
-              <Button onClick={() => void app.openFile()}>Open</Button>
-              <Button
-                onClick={() => void app.closeDocument()}
-                title="Close the document"
-              >
-                <X className="size-3.5" /> Close
-              </Button>
-            </>
-          )}
-        </div>
-      </header>
-
-      {app.problem === null ? null : (
-        <div
-          role="alert"
-          className="flex items-start gap-3 border-b border-safranin/40 bg-safranin-soft px-3 py-2"
-        >
-          <p className="flex-1" data-selectable>
-            {app.problem}
-          </p>
-          <Button onClick={app.dismissProblem}>Dismiss</Button>
-        </div>
-      )}
-
-      <main className="min-h-0 flex-1">
+    <div className="flex h-full flex-col bg-canvas">
+      <TitleBar
+        app={app}
+        place={place}
+        onPlace={setPlace}
+        native={host.native}
+      />
+      <main className="relative min-h-0 flex-1">
         {app.open === null ? (
           <Welcome app={app} />
         ) : place === "Model" ? (
           <ModelView open={app.open} />
         ) : (
           <RunView app={app} />
+        )}
+        {app.problem === null ? null : (
+          <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-4">
+            <div className="pointer-events-auto w-full max-w-xl rounded-panel bg-raised shadow-popover">
+              <Banner
+                tone="danger"
+                title="That did not work"
+                onDismiss={app.dismissProblem}
+              >
+                {app.problem}
+              </Banner>
+            </div>
+          </div>
         )}
       </main>
     </div>

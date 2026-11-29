@@ -54,11 +54,32 @@ import {
   interpolateViewOrientation,
   shortestViewQuaternion,
   targetDirection,
+  DEFAULT_VIEW_CUBE_PALETTE,
   ViewCube,
+  type ViewCubePalette,
   type ViewCubeTarget,
 } from "./view-cube";
 
 type SelectionCallback = (cell: SceneCell | null) => void;
+
+/** The colors of what surrounds the cells, each as a hexadecimal RGB number. */
+export interface StagePalette {
+  readonly background: number;
+  /** The center lines of the reference grid, and the lines beside them. */
+  readonly gridCenter: number;
+  readonly gridLines: number;
+  /** The light that falls on the side of a cell away from the key light. */
+  readonly fillLight: number;
+  readonly viewCube: ViewCubePalette;
+}
+
+export const DEFAULT_STAGE_PALETTE: StagePalette = {
+  background: 0x0b0f0e,
+  gridCenter: 0x34413c,
+  gridLines: 0x222b27,
+  fillLight: 0x8be0bd,
+  viewCube: DEFAULT_VIEW_CUBE_PALETTE,
+};
 
 interface CameraTransition {
   readonly startedAt: number;
@@ -106,12 +127,7 @@ export class ColonyViewer {
   private readonly signal = new Group();
   private readonly flow = new FlowLayer();
   private readonly highlight = new Group();
-  private readonly grid = new GridHelper(
-    20,
-    REFERENCE_GRID_DIVISIONS,
-    0x34413c,
-    0x222b27,
-  );
+  private readonly grid: GridHelper;
   private readonly referenceGrid = new DatasetReferenceGrid();
   private readonly raycaster = new Raycaster();
   private readonly pointer = new Vector2();
@@ -129,9 +145,16 @@ export class ColonyViewer {
     host: HTMLElement,
     viewCubeElement: HTMLElement,
     onSelection: SelectionCallback,
+    palette: StagePalette = DEFAULT_STAGE_PALETTE,
   ) {
     this.onSelection = onSelection;
-    this.scene.background = new Color(0x0b0f0e);
+    this.grid = new GridHelper(
+      20,
+      REFERENCE_GRID_DIVISIONS,
+      palette.gridCenter,
+      palette.gridLines,
+    );
+    this.scene.background = new Color(palette.background);
     this.renderer = new WebGLRenderer({
       antialias: true,
       alpha: false,
@@ -154,12 +177,13 @@ export class ColonyViewer {
       viewCubeElement,
       this.snapToView,
       this.dragViewCube,
+      palette.viewCube,
     );
     this.viewCube.setVisible(false);
 
     const ambient = new AmbientLight(0xffffff, 1.4);
     const key = new DirectionalLight(0xffffff, 3.4);
-    const fill = new DirectionalLight(0x8be0bd, 1.1);
+    const fill = new DirectionalLight(palette.fillLight, 1.1);
     key.position.set(7, -9, 12);
     fill.position.set(-10, 5, 4);
     this.scene.add(

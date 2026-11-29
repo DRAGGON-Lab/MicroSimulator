@@ -3,10 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   readDocument,
   runWith,
+  settingsProblems,
   type RunSettings,
 } from "../src/app/controller.ts";
+import { formatReal } from "../src/app/format.ts";
 import { decodeFrame } from "../src/engine/tauri.ts";
-import { formatReal } from "../src/run/format.ts";
 import frameFixture from "../../viewer/tests/fixtures/session-frame.txt?raw";
 
 const colony = JSON.stringify({
@@ -21,11 +22,11 @@ const colony = JSON.stringify({
 
 const settings: RunSettings = {
   seed: "7",
-  timeStep: "0.02",
-  stopSteps: "",
-  stopCells: "",
+  timeStep: 0.02,
+  stopSteps: undefined,
+  stopCells: undefined,
   backend: "CPU",
-  stepsPerFrame: "1",
+  stepsPerFrame: 1,
 };
 
 describe("reading a document", () => {
@@ -61,11 +62,7 @@ describe("the run a person's settings make", () => {
   const run = readDocument(colony, null).run;
 
   it("states the seed, time step, backend, and stop rule they set", () => {
-    const made = runWith(run, {
-      ...settings,
-      stopSteps: "200",
-      stopCells: "64",
-    });
+    const made = runWith(run, { ...settings, stopSteps: 200, stopCells: 64 });
     expect(made).toMatchObject({
       kind: "Run",
       spec: {
@@ -85,16 +82,20 @@ describe("the run a person's settings make", () => {
     expect(made).not.toHaveProperty("spec.stop");
   });
 
-  it.each<[Partial<RunSettings>, string]>([
-    [{ seed: "-1" }, "seed"],
-    [{ seed: "1.5" }, "seed"],
-    [{ timeStep: "" }, "this model states none"],
-    [{ timeStep: "0" }, "above zero"],
-    [{ timeStep: "fast" }, "above zero"],
-    [{ stopSteps: "2.5" }, "Stop after steps"],
-    [{ stopCells: "0" }, "Stop at cells"],
-  ])("says what is wrong with %j", (change, message) => {
-    expect(runWith(run, { ...settings, ...change })).toContain(message);
+  it.each<[Partial<RunSettings>, keyof RunSettings, string]>([
+    [{ seed: "-1" }, "seed", "whole number"],
+    [{ seed: "1.5" }, "seed", "whole number"],
+    [{ seed: "18446744073709551616" }, "seed", "below 2 to the 64th"],
+    [{ timeStep: undefined }, "timeStep", "This model states none"],
+    [{ timeStep: 0 }, "timeStep", "above zero"],
+  ])("says what is wrong with %j", (change, setting, message) => {
+    const changed = { ...settings, ...change };
+    expect(settingsProblems(changed)[setting]).toContain(message);
+    expect(runWith(run, changed)).toContain(message);
+  });
+
+  it("finds nothing wrong with settings that can run", () => {
+    expect(settingsProblems(settings)).toEqual({});
   });
 });
 

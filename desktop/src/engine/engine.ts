@@ -100,4 +100,6 @@ export type FileKind = "document" | "checkpoint";
 export interface Platform {
   engine: Engine;
   files: Files;
+  // Whether the window is the app's own, whose title bar it draws into.
+  native: boolean;
 }

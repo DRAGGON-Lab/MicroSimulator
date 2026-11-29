@@ -213,7 +213,37 @@ export function dragOrbitOffset(
     .applyQuaternion(toOrbitSpace.invert());
 }
 
-function labelTexture(target: ViewCubeTarget): CanvasTexture {
+/** The colors of the cube, each as a hexadecimal RGB number. */
+export interface ViewCubePalette {
+  readonly background: number;
+  readonly face: number;
+  readonly corner: number;
+  /** A face or corner under the pointer. */
+  readonly hover: number;
+  readonly edge: number;
+  /** A face's name, and the axis written beneath it. */
+  readonly label: number;
+  readonly axisLabel: number;
+}
+
+export const DEFAULT_VIEW_CUBE_PALETTE: ViewCubePalette = {
+  background: 0x141918,
+  face: 0x35423d,
+  corner: 0x60736b,
+  hover: 0x5ea98c,
+  edge: 0x9adbc8,
+  label: 0xf2f5f3,
+  axisLabel: 0x8be0bd,
+};
+
+function cssColor(color: number): string {
+  return `#${color.toString(16).padStart(6, "0")}`;
+}
+
+function labelTexture(
+  target: ViewCubeTarget,
+  palette: ViewCubePalette,
+): CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
   canvas.height = 256;
@@ -222,12 +252,12 @@ function labelTexture(target: ViewCubeTarget): CanvasTexture {
     throw new Error("2D canvas is unavailable for view cube labels");
   }
   context.clearRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = "#f2f5f3";
+  context.fillStyle = cssColor(palette.label);
   context.textAlign = "center";
   context.textBaseline = "middle";
   context.font = "600 42px Inter, system-ui, sans-serif";
   context.fillText(target.label, 128, 108);
-  context.fillStyle = "#8be0bd";
+  context.fillStyle = cssColor(palette.axisLabel);
   context.font = "600 31px ui-monospace, monospace";
   context.fillText(target.axisLabel, 128, 157);
   const texture = new CanvasTexture(canvas);
@@ -352,16 +382,17 @@ export class ViewCube {
       alignLabel: boolean,
     ) => void,
     private readonly onDrag: (deltaX: number, deltaY: number) => void,
+    private readonly palette: ViewCubePalette = DEFAULT_VIEW_CUBE_PALETTE,
   ) {
-    this.scene.background = new Color(0x141918);
+    this.scene.background = new Color(palette.background);
     this.camera.position.set(0, 0, 5);
     this.camera.lookAt(0, 0, 0);
     this.scene.add(this.cube);
 
     for (const target of FACE_TARGETS) {
       const material = new MeshBasicMaterial({
-        color: 0x35423d,
-        map: labelTexture(target),
+        color: palette.face,
+        map: labelTexture(target, palette),
         side: DoubleSide,
         toneMapped: false,
       });
@@ -373,7 +404,7 @@ export class ViewCube {
       const mesh = new Mesh(
         cornerGeometry(target.direction),
         new MeshBasicMaterial({
-          color: 0x60736b,
+          color: palette.corner,
           side: DoubleSide,
           toneMapped: false,
         }),
@@ -430,7 +461,7 @@ export class ViewCube {
     const edges = new LineSegments(
       new EdgesGeometry(mesh.geometry),
       new LineBasicMaterial({
-        color: 0x9adbc8,
+        color: this.palette.edge,
         transparent: true,
         opacity: 0.58,
       }),
@@ -468,13 +499,13 @@ export class ViewCube {
     ) {
       const previous = this.targetByMesh.get(this.hovered);
       this.hovered.material.color.setHex(
-        previous?.kind === "corner" ? 0x60736b : 0x35423d,
+        previous?.kind === "corner" ? this.palette.corner : this.palette.face,
       );
     }
     this.hovered = mesh;
     const target = mesh === null ? undefined : this.targetByMesh.get(mesh);
     if (mesh !== null && mesh.material instanceof MeshBasicMaterial) {
-      mesh.material.color.setHex(0x5ea98c);
+      mesh.material.color.setHex(this.palette.hover);
     }
     this.element.dataset.hover = target === undefined ? "false" : "true";
     this.element.title =

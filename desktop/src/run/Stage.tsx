@@ -2,7 +2,10 @@
 // viewer package holds.
 
 import { mapCellColors, type ColorMapping } from "@microsimulator/viewer/color";
-import { ColonyViewer } from "@microsimulator/viewer/colony-viewer";
+import {
+  ColonyViewer,
+  type StagePalette,
+} from "@microsimulator/viewer/colony-viewer";
 import { signalSlice, sliceDimension } from "@microsimulator/viewer/grid";
 import {
   resolveScalarRange,
@@ -12,6 +15,23 @@ import type { SceneCell, SceneFrame } from "@microsimulator/viewer/scene";
 import { useEffect, useRef } from "react";
 
 import type { Display } from "../app/controller.ts";
+
+// The stage in the navy of the brand, lit from the side in its blue.
+const palette: StagePalette = {
+  background: 0x040812,
+  gridCenter: 0x2b3b62,
+  gridLines: 0x131d38,
+  fillLight: 0x4aa8ff,
+  viewCube: {
+    background: 0x0b1326,
+    face: 0x16213f,
+    corner: 0x2b3b62,
+    hover: 0x1f5fd6,
+    edge: 0x3ea2ff,
+    label: 0xeaf0fb,
+    axisLabel: 0x3ea2ff,
+  },
+};
 
 // The colors and ranges a display gives a frame, for the legends beside it.
 export interface Legends {
@@ -61,8 +81,11 @@ export function Stage({
     if (host.current === null || cube.current === null) {
       return;
     }
-    const made = new ColonyViewer(host.current, cube.current, (cell) =>
-      select.current(cell),
+    const made = new ColonyViewer(
+      host.current,
+      cube.current,
+      (cell) => select.current(cell),
+      palette,
     );
     viewer.current = made;
     handle.current = {

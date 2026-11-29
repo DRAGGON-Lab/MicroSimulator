@@ -14,7 +14,6 @@ import type { ColorMode } from "@microsimulator/viewer/color";
 import type { SliceAxis } from "@microsimulator/viewer/grid";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { formatReal } from "../run/format.ts";
 import {
   EngineError,
   type BackendKind,
@@ -35,14 +34,15 @@ export interface OpenDocument {
   issues: DocumentIssue[];
 }
 
-// What a person sets for a run before it starts.
+// What a person sets for a run before it starts. A number that is left out
+// is not stated.
 export interface RunSettings {
   seed: string;
-  timeStep: string;
-  stopSteps: string;
-  stopCells: string;
+  timeStep: number | undefined;
+  stopSteps: number | undefined;
+  stopCells: number | undefined;
   backend: BackendKind;
-  stepsPerFrame: string;
+  stepsPerFrame: number;
 }
 
 // How the stage shows a frame.
@@ -77,66 +77,60 @@ export interface Session {
 
 function settingsOf(run: Run): RunSettings {
   const spec = run.spec;
-  const step = spec.timeStep ?? spec.model?.spec?.numerics?.timeStep;
   return {
     seed: spec.seed ?? "0",
-    timeStep: step === undefined ? "" : formatReal(step),
-    stopSteps: spec.stop?.steps === undefined ? "" : String(spec.stop.steps),
-    stopCells:
-      spec.stop?.cellCount === undefined ? "" : String(spec.stop.cellCount),
+    timeStep: spec.timeStep ?? spec.model?.spec?.numerics?.timeStep,
+    stopSteps: spec.stop?.steps,
+    stopCells: spec.stop?.cellCount,
     backend: spec.backend?.type ?? "CPU",
-    stepsPerFrame: "1",
+    stepsPerFrame: 1,
   };
+}
+
+// What is wrong with a run's settings, by the setting it is wrong with.
+export function settingsProblems(
+  settings: RunSettings,
+): Partial<Record<keyof RunSettings, string>> {
+  const problems: Partial<Record<keyof RunSettings, string>> = {};
+  if (!/^(0|[1-9][0-9]{0,19})$/.test(settings.seed.trim())) {
+    problems.seed = "A seed is a whole number that is not negative";
+  } else if (BigInt(settings.seed.trim()) >= 2n ** 64n) {
+    problems.seed = "A seed is below 2 to the 64th";
+  }
+  if (settings.timeStep === undefined) {
+    problems.timeStep = "This model states none. Give the run one.";
+  } else if (!(settings.timeStep > 0)) {
+    problems.timeStep = "A time step is above zero";
+  }
+  return problems;
 }
 
 // The run a person's settings make of a document's run, or what is wrong
 // with the settings.
 export function runWith(run: Run, settings: RunSettings): Run | string {
-  const count = (text: string, name: string, least: number) => {
-    if (text.trim() === "") {
-      return undefined;
-    }
-    const value = Number(text);
-    if (!Number.isSafeInteger(value) || value < least) {
-      throw new Error(`${name} is a whole number of at least ${least}`);
-    }
-    return value;
-  };
-  try {
-    if (!/^(0|[1-9][0-9]{0,19})$/.test(settings.seed.trim())) {
-      throw new Error("A seed is a whole number that is not negative");
-    }
-    const timeStep = Number(settings.timeStep);
-    if (settings.timeStep.trim() === "" || !(timeStep > 0)) {
-      throw new Error(
-        settings.timeStep.trim() === ""
-          ? "Give the run a time step: this model states none"
-          : "A time step is a number above zero",
-      );
-    }
-    const steps = count(settings.stopSteps, "Stop after steps", 0);
-    const cellCount = count(settings.stopCells, "Stop at cells", 1);
-    const { stop: _, ...spec } = run.spec;
-    return {
-      ...run,
-      spec: {
-        ...spec,
-        seed: settings.seed.trim(),
-        timeStep,
-        backend: { ...run.spec.backend, type: settings.backend },
-        ...(steps === undefined && cellCount === undefined
-          ? {}
-          : {
-              stop: {
-                ...(steps === undefined ? {} : { steps }),
-                ...(cellCount === undefined ? {} : { cellCount }),
-              },
-            }),
-      },
-    } as Run;
-  } catch (thrown) {
-    return (thrown as Error).message;
+  const problem = Object.values(settingsProblems(settings))[0];
+  if (problem !== undefined) {
+    return problem;
   }
+  const { stop: _, ...spec } = run.spec;
+  const { stopSteps: steps, stopCells: cellCount } = settings;
+  return {
+    ...run,
+    spec: {
+      ...spec,
+      seed: settings.seed.trim(),
+      timeStep: settings.timeStep,
+      backend: { ...run.spec.backend, type: settings.backend },
+      ...(steps === undefined && cellCount === undefined
+        ? {}
+        : {
+            stop: {
+              ...(steps === undefined ? {} : { steps }),
+              ...(cellCount === undefined ? {} : { cellCount }),
+            },
+          }),
+    },
+  } as Run;
 }
 
 function describe(thrown: unknown): string {
@@ -169,6 +163,8 @@ export interface Controller {
   display: Display;
   // What last went wrong, until it is dismissed.
   problem: string | null;
+  // What was last done that a person should hear of.
+  notice: string | null;
 
   openText(text: string, path: string | null): void;
   openFile(): Promise<void>;
@@ -194,6 +190,7 @@ export function useController({ engine, files }: Platform): Controller {
   const [busy, setBusy] = useState(false);
   const [display, setDisplay] = useState(defaultDisplay);
   const [problem, setProblem] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const sessions = useRef(0);
   const playingRef = useRef(false);
   const stepsPerFrame = useRef(1);
@@ -368,6 +365,7 @@ export function useController({ engine, files }: Platform): Controller {
         if (path !== null) {
           // The dialog has already asked before replacing a file.
           await engine.save(path, true);
+          setNotice(`Saved the checkpoint to ${path}`);
         }
       }),
     [attempt, engine, files, open],
@@ -376,9 +374,10 @@ export function useController({ engine, files }: Platform): Controller {
   const changeSettings = useCallback((change: Partial<RunSettings>) => {
     setSettings((current) => {
       const next = current === null ? current : { ...current, ...change };
-      const batch = Number(next?.stepsPerFrame);
-      stepsPerFrame.current =
-        Number.isSafeInteger(batch) && batch >= 1 ? Math.min(batch, 1000) : 1;
+      stepsPerFrame.current = Math.min(
+        Math.max(next?.stepsPerFrame ?? 1, 1),
+        1000,
+      );
       return next;
     });
   }, []);
@@ -398,6 +397,7 @@ export function useController({ engine, files }: Platform): Controller {
     busy,
     display,
     problem,
+    notice,
     openText,
     openFile,
     openCheckpoint,

@@ -5,7 +5,7 @@ The app opens a `Model` or `Run` document, runs it on the engine linked into the
 It has two places, named for the two kinds of document in [`spec/`](../spec/README.md):
 
 - **Model** shows what the open model states.
-- **Run** sets a run of it (seed, time step, stop rule, backend), plays it on the stage, and reads the cell a person clicks.
+- **Run** plays a run of it on the stage. A panel beside the stage holds the run's settings (time step, stop rule, seed, backend), what the stage shows, and the values of the cell a person clicks. Space plays and pauses.
 
 ## Run it
 
@@ -29,6 +29,7 @@ pnpm desktop:build
 | Part             | Where               | What it does                                                                                                       |
 | ---------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Window           | `src/`              | React and Tailwind. Holds the open document and draws the two places.                                              |
+| Design kit       | `src/ui/`           | Every control, token and theme the window is drawn with. See its [README](src/ui/README.md).                       |
 | Stage            | `src/run/Stage.tsx` | Mounts the renderer of [`viewer/`](../viewer), which draws the cells, the device's walls, and a slice of a signal. |
 | Engine interface | `src/engine/`       | What the window asks of an engine: validate, open, load, step, frame, reset, save.                                 |
 | Shell            | `src-tauri/`        | Tauri. Holds one session of the [`microsimulator` crate](../rust/README.md) and answers the window's commands.     |

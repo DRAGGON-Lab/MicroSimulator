@@ -1,105 +1,142 @@
 // The Model view: what the open document's model states.
 
-import type { Model, ModelSpec, Run } from "@microsimulator/model";
+import type { ModelSpec, Run } from "@microsimulator/model";
+import type { ReactNode } from "react";
 
 import type { OpenDocument } from "../app/controller.ts";
-import { formatCount, formatReal } from "../run/format.ts";
+import { DeviceGlyph } from "../app/DeviceGlyph.tsx";
+import {
+  deviceNames,
+  formatCount,
+  formatReal,
+  titleCase,
+} from "../app/format.ts";
+import { Banner, Chip, PropertyList } from "../ui/index.ts";
 
-function specOf(document: Model | Run): ModelSpec | null {
-  if (document.kind === "Model") {
-    return document.spec ?? {};
-  }
-  return document.spec.model?.spec ?? null;
+function specOf(run: Run): ModelSpec {
+  return run.spec.model?.spec ?? {};
 }
 
-function Row({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
+function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[9rem_1fr] gap-x-4 border-b border-line py-2">
-      <dt className="text-mute">{label}</dt>
-      <dd data-selectable>{children}</dd>
-    </div>
+    <section className="rounded-panel border border-line bg-surface p-5">
+      <h2 className="mb-3.5 font-display text-[15px] font-semibold">{title}</h2>
+      {children}
+    </section>
   );
 }
 
 export function ModelView({ open }: { open: OpenDocument }) {
   // The run holds its model with every default written out.
-  const spec = specOf(open.run) ?? {};
+  const spec = specOf(open.run);
   const strains = spec.strains ?? [];
   const media = spec.environment?.media ?? [];
+  const device = spec.environment?.device?.type ?? "Chamber";
+  const unit = spec.units?.time;
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl px-8 py-7">
-        <h1 className="text-[22px] leading-tight font-semibold">
-          {spec.title}
-        </h1>
+      <div className="mx-auto max-w-[56rem] px-10 py-10">
+        <div className="flex items-start gap-4">
+          <DeviceGlyph device={device} />
+          <div className="min-w-0">
+            <h1 className="font-display text-[28px] leading-tight font-semibold tracking-[-0.02em]">
+              {titleCase(spec.title ?? "Untitled")}
+            </h1>
+            <p
+              className="mt-0.5 font-mono text-[12px] text-quiet"
+              data-selectable
+            >
+              {open.run.spec.model?.metadata?.name}
+            </p>
+          </div>
+        </div>
         {spec.description === undefined ? null : (
-          <p className="mt-2 max-w-[68ch] text-mute" data-selectable>
+          <p
+            className="mt-4 max-w-[68ch] text-[14px] text-muted"
+            data-selectable
+          >
             {spec.description}
           </p>
         )}
+        <div className="mt-4 flex flex-wrap gap-1.5">
+          <Chip tone="accent">{deviceNames[device]}</Chip>
+          <Chip>{formatCount(strains.length, "strain", "strains")}</Chip>
+          <Chip>{formatCount(media.length, "signal", "signals")}</Chip>
+          {spec.mechanics?.enabled === false ? <Chip>No mechanics</Chip> : null}
+        </div>
 
         {open.issues.length === 0 ? null : (
-          <ul
-            className="mt-5 rounded border border-safranin/40 bg-safranin-soft px-3 py-2"
-            aria-label="What stops this model from running"
-          >
+          <div className="mt-6 flex flex-col gap-2">
             {open.issues.map((issue) => (
-              <li key={`${issue.path} ${issue.message}`} data-selectable>
-                <span className="font-mono text-[12px] text-safranin">
-                  {issue.path}
-                </span>{" "}
-                {issue.message}
-              </li>
+              <Banner
+                key={`${issue.path} ${issue.message}`}
+                tone="danger"
+                title={issue.message}
+              >
+                <span className="font-mono text-[12px]">{issue.path}</span>
+              </Banner>
             ))}
-          </ul>
+          </div>
         )}
 
-        <dl className="mt-6">
-          <Row label="Resource name">{open.run.spec.model?.metadata?.name}</Row>
-          <Row label="Strains">
+        <div className="mt-7 grid grid-cols-2 gap-4">
+          <Block title="Strains">
             {strains.length === 0 ? (
-              "None"
+              <p className="text-muted">This model has no strains yet.</p>
             ) : (
-              <ul>
-                {strains.map((strain) => (
-                  <li key={strain.name}>
-                    {strain.name},{" "}
-                    {formatCount(
-                      strain.founders?.length ?? 0,
-                      "founder",
-                      "founders",
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <PropertyList
+                rows={strains.map((strain) => [
+                  strain.name,
+                  formatCount(
+                    strain.founders?.length ?? 0,
+                    "founder",
+                    "founders",
+                  ),
+                ])}
+              />
             )}
-          </Row>
-          <Row label="Device">{spec.environment?.device?.type}</Row>
-          <Row label="Signals">
-            {media.length === 0
-              ? "None"
-              : media.map((medium) => medium.signal).join(", ")}
-          </Row>
-          <Row label="Mechanics">
-            {spec.mechanics?.enabled === false
-              ? "Off: cells grow without pushing on anything"
-              : "On"}
-          </Row>
-          <Row label="Time step">
-            {spec.numerics?.timeStep === undefined
-              ? "None stated; the run gives one"
-              : formatReal(spec.numerics.timeStep)}
-          </Row>
-          <Row label="Time unit">
-            {spec.units?.time ?? "No physical duration stated"}
-          </Row>
-        </dl>
+          </Block>
+          <Block title="Environment">
+            <PropertyList
+              rows={[
+                ["Device", deviceNames[device]],
+                [
+                  "Signals",
+                  media.length === 0
+                    ? "None"
+                    : media.map((medium) => medium.signal).join(", "),
+                ],
+                ["Flow speed", formatReal(spec.environment?.flowSpeed ?? 0)],
+              ]}
+            />
+          </Block>
+          <Block title="Mechanics">
+            <PropertyList
+              rows={
+                spec.mechanics?.enabled === false
+                  ? [["Contact", "Off: cells grow without pushing"]]
+                  : [
+                      ["Contact", "On"],
+                      ["Drag", formatReal(spec.mechanics?.drag ?? 1)],
+                      ["Load response", spec.mechanics?.load?.type ?? "None"],
+                    ]
+              }
+            />
+          </Block>
+          <Block title="Time">
+            <PropertyList
+              rows={[
+                [
+                  "Time step",
+                  spec.numerics?.timeStep === undefined
+                    ? "None stated; the run gives one"
+                    : formatReal(spec.numerics.timeStep),
+                ],
+                ["Unit", unit ?? "No physical duration stated"],
+              ]}
+            />
+          </Block>
+        </div>
       </div>
     </div>
   );
