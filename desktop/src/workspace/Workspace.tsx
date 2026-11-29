@@ -313,10 +313,12 @@ export function Workspace({ app }: { app: Controller }) {
   return (
     <WorkspaceContext.Provider value={shared}>
       {/* The sidebar folds away by its column closing, so that the dock
-          takes the room as it goes. */}
+          takes the room as it goes. The workspace stacks its parts among
+          themselves, so the separator lies over the dock and under whatever
+          the window lays over the workspace. */}
       <div
         className={cx(
-          "grid size-full min-h-0",
+          "isolate grid size-full min-h-0",
           sizing
             ? ""
             : "transition-[grid-template-columns] duration-200 ease-out-strong motion-reduce:transition-none",
