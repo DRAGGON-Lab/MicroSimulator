@@ -31,7 +31,6 @@ import {
   IconButton,
   Kbd,
   ListRow,
-  LogoMark,
   Wordmark,
   Menu,
   Segmented,
@@ -222,7 +221,10 @@ function TitleBar({
         native ? "pl-[5.25rem]" : "pl-4",
       )}
     >
-      <LogoMark size={22} />
+      <Wordmark size={15} className="shrink-0" />
+      {app.viewing === null && open === null ? null : (
+        <span aria-hidden className="h-4 w-px shrink-0 bg-line-strong" />
+      )}
       {app.viewing !== null ? (
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="truncate font-display text-[14px] font-semibold tracking-[-0.01em]">
@@ -232,11 +234,7 @@ function TitleBar({
             {app.viewing.recording === undefined ? "Scene" : "Recording"}
           </Chip>
         </div>
-      ) : open === null ? (
-        <span className="font-display text-[14px] font-semibold tracking-[-0.01em]">
-          MicroSimulator
-        </span>
-      ) : (
+      ) : open === null ? null : (
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="truncate font-display text-[14px] font-semibold tracking-[-0.01em]">
             {titleCase(title ?? "Untitled")}

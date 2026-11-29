@@ -56,7 +56,10 @@ afterEach(cleanup);
 describe("the app", () => {
   it("offers the models that come with it", () => {
     start();
-    expect(screen.getByRole("img", { name: "MicroSimulator" })).toBeTruthy();
+    // The name stands in the title bar and at the head of the page.
+    expect(screen.getAllByRole("img", { name: "MicroSimulator" })).toHaveLength(
+      2,
+    );
     const trap = screen.getByRole("button", { name: /Microfluidic trap/ });
     expect(trap.textContent).toContain("Trap and channel, 1 strain, nutrient");
   });
