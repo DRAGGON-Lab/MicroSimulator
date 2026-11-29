@@ -2,6 +2,8 @@
 
 The app opens a `Model` or `Run` document, runs it on the engine linked into the app, and shows the colony as it grows. It needs no Python and no server.
 
+![The app's welcome screen: how to begin on the left, and the library of models on the right](../docs/assets/desktop-app.png)
+
 It has two places, named for the two kinds of document in [`spec/`](../spec/README.md):
 
 - **Model** is the composer. An outline on the left lists the model's parts: what it says about itself, each strain, the environment, the mechanics, and the numerics. The part that is open is a form beside it.
