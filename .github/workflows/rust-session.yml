@@ -1,0 +1,50 @@
+name: Rust sessions
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/rust-session.yml
+      - CMakeLists.txt
+      - cmake/**
+      - cpp/**
+      - rust/**
+      - spec/**
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-session-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        working-directory: rust
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          clean: true
+          persist-credentials: false
+
+      # rust/rust-toolchain.toml names the toolchain, and rustup installs it
+      # on the first cargo command.
+      - name: Check formatting
+        run: cargo fmt --check
+
+      # The build script builds the engine's CPU backend with CMake, and the
+      # tests make sessions from the fixtures under spec/.
+      - name: Lint
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test
