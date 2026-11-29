@@ -7,6 +7,38 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- A window that cannot start says why, on the page and to the shell,
+         and does not stay dark. -->
+    <script>
+      (function () {
+        function report(message) {
+          var root = document.getElementById("root");
+          if (root && root.childElementCount === 0) {
+            var note = document.createElement("pre");
+            note.style.cssText =
+              "margin:0;padding:56px 24px 24px;white-space:pre-wrap;" +
+              "font:13px/1.5 ui-monospace,monospace;color:#ff6b81;background:#060b18;min-height:100vh;box-sizing:border-box";
+            note.textContent = "MicroSimulator could not start.\n\n" + message;
+            root.appendChild(note);
+          }
+          var shell = window.__TAURI_INTERNALS__;
+          if (shell) {
+            shell
+              .invoke("report_problem", { message: message })
+              .catch(function () {});
+          }
+        }
+        window.addEventListener("error", function (event) {
+          var where = event.filename
+            ? " (" + event.filename + ":" + event.lineno + ")"
+            : "";
+          report((event.error && event.error.stack) || event.message + where);
+        });
+        window.addEventListener("unhandledrejection", function (event) {
+          report(String((event.reason && event.reason.stack) || event.reason));
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -66,6 +66,13 @@ pub fn save_session(engine: State<'_, Engine>, path: String, overwrite: bool) ->
     engine.save(&path, overwrite)
 }
 
+/// Writes what stopped the window from starting, or what it could not
+/// handle, to the standard error stream.
+#[tauri::command]
+pub fn report_problem(message: String) {
+    eprintln!("window: {message}");
+}
+
 /// Reads a file the person chose in a dialog.
 #[tauri::command(async)]
 pub fn read_text_file(path: String) -> Result<String> {
