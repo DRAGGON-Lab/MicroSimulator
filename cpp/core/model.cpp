@@ -1456,6 +1456,38 @@ CheckpointDocument Model::checkpoint_document(const JsonValue& provenance) const
   };
 }
 
+RunOptions run_options(const RunDefinition& run, const std::filesystem::path& directory,
+                       const RunOverrides& overrides) {
+  RunOptions options{.checkpoint_every = overrides.checkpoint_every.value_or(run.checkpoint_every),
+                     .until_cells = overrides.until_cells.has_value() ? overrides.until_cells
+                                                                      : run.stop.cell_count,
+                     .overwrite = overrides.overwrite,
+                     .report_every = overrides.report_every,
+                     .provenance = overrides.provenance};
+  const auto steps = overrides.steps.has_value() ? overrides.steps : run.stop.steps;
+  if (!steps.has_value()) {
+    throw ModelError("a step count is required unless the run states stop.steps");
+  }
+  options.steps = *steps;
+  if (!overrides.output.empty()) {
+    options.output = overrides.output;
+  } else if (!run.output.empty()) {
+    options.output =
+        directory / std::filesystem::path(std::u8string(run.output.begin(), run.output.end()));
+  } else {
+    throw ModelError("an output path is required unless the run states one");
+  }
+  auto dt = overrides.dt.has_value() ? overrides.dt : run.time_step;
+  if (!dt.has_value() && run.model.has_value()) {
+    dt = run.model->time_step;
+  }
+  if (!dt.has_value()) {
+    throw ModelError("a time step is required unless the model or run states one");
+  }
+  options.dt = *dt;
+  return options;
+}
+
 RunDefinition Model::run_definition() const {
   auto run = impl_->run.has_value() ? *impl_->run : run_of(impl_->definition, impl_->backend);
   run.backend = impl_->backend;

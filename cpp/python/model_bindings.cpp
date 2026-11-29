@@ -865,6 +865,41 @@ void bind_model(nb::module_& module) {
           "checkpoint_every"_a = 0, "until_cells"_a = std::optional<std::uint64_t>{},
           "overwrite"_a = false, "report_every"_a = 0, "provenance"_a = nb::none())
       .def(
+          "run_document",
+          [](ms::Model& model, nb::handle document,
+             const std::optional<std::filesystem::path>& directory,
+             std::optional<std::uint64_t> steps, std::optional<float> dt,
+             const std::optional<std::filesystem::path>& output,
+             std::optional<std::uint64_t> checkpoint_every,
+             std::optional<std::uint64_t> until_cells, bool overwrite, std::uint64_t report_every,
+             nb::handle provenance) {
+            ms::RunOverrides overrides{.steps = steps,
+                                       .dt = dt,
+                                       .output = output.value_or(std::filesystem::path{}),
+                                       .checkpoint_every = checkpoint_every,
+                                       .until_cells = until_cells,
+                                       .overwrite = overwrite,
+                                       .report_every = report_every};
+            if (!provenance.is_none()) {
+              overrides.provenance = ms::python::to_json(provenance);
+            }
+            BusyObjects::require_idle(&model);
+            // With no document, nothing is stated but the model and its time step.
+            const auto run = document.is_none()
+                                 ? ms::run_of(model.definition(), model.run_definition().backend)
+                                 : ms::resolve_document(ms::python::to_json(document));
+            const auto options =
+                ms::run_options(run, directory.value_or(std::filesystem::path{}), overrides);
+            const ReleasedCall call(&model);
+            return model.run(options);
+          },
+          "document"_a = nb::none(), "directory"_a = std::optional<std::filesystem::path>{},
+          nb::kw_only(), "steps"_a = std::optional<std::uint64_t>{},
+          "dt"_a = std::optional<float>{}, "output"_a = std::optional<std::filesystem::path>{},
+          "checkpoint_every"_a = std::optional<std::uint64_t>{},
+          "until_cells"_a = std::optional<std::uint64_t>{}, "overwrite"_a = false,
+          "report_every"_a = 0, "provenance"_a = nb::none())
+      .def(
           "save",
           [](ms::Model& model, const std::filesystem::path& path, nb::handle provenance) {
             const auto recorded =

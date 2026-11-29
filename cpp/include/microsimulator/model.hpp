@@ -95,6 +95,20 @@ struct RunOptions {
   JsonValue provenance{JsonValue::object({})};
 };
 
+// What whoever starts a run gives in place of what its document states, and
+// beside it.
+struct RunOverrides {
+  std::optional<std::uint64_t> steps;
+  std::optional<float> dt;
+  // Where the final checkpoint goes. Empty takes the run's output.
+  std::filesystem::path output{};
+  std::optional<std::uint64_t> checkpoint_every;
+  std::optional<std::uint64_t> until_cells;
+  bool overwrite{false};
+  std::uint64_t report_every{0};
+  JsonValue provenance{JsonValue::object({})};
+};
+
 enum class StopReason : std::uint8_t { step_limit, cell_count };
 
 struct RunReport {
@@ -443,6 +457,15 @@ inline constexpr std::string_view document_api_version = "microsimulator.org/v1a
 // taking a model the run names from the list. Throws JsonError for a run
 // whose model cannot be found.
 [[nodiscard]] RunDefinition resolve_document(const JsonValue& document);
+
+// The options that run a model as its run states: the run's stop rule,
+// checkpoint cadence, and time step, and its output under `directory`, the
+// folder of the run's document. An override replaces what the run states.
+// Throws ModelError when neither states a step count, an output, or a time
+// step.
+[[nodiscard]] RunOptions run_options(const RunDefinition& run,
+                                     const std::filesystem::path& directory,
+                                     const RunOverrides& overrides = {});
 
 // The definition a run builds its model from: the run's model with the run's
 // seed, reserved capacity, and time step. Throws ModelError for a run that

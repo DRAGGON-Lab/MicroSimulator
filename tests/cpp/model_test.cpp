@@ -502,6 +502,40 @@ void test_definition_json_round_trip() {
 
 }  // namespace
 
+// A run's own stop rule, cadence, output, and time step run it, and whoever
+// starts the run may give each in its place.
+void test_run_options_follow_the_run_and_its_overrides() {
+  auto run = make_trap().run_definition();
+  const auto refused = [&run](const ms::RunOverrides& overrides) {
+    return model_error([&] { (void)ms::run_options(run, "documents", overrides); });
+  };
+  assert(refused({}) == "a step count is required unless the run states stop.steps");
+  assert(refused({.steps = 4}) == "an output path is required unless the run states one");
+  assert(refused({.steps = 4, .output = "out.json"}) ==
+         "a time step is required unless the model or run states one");
+
+  run.stop = {.steps = 200, .cell_count = 64};
+  run.checkpoint_every = 50;
+  run.output = "results/trap.json";
+  run.time_step = 0.05F;
+  const auto stated = ms::run_options(run, "documents");
+  assert(stated.steps == 200 && stated.until_cells == 64 && stated.checkpoint_every == 50);
+  assert(stated.dt == 0.05F && !stated.overwrite && stated.report_every == 0);
+  assert(stated.output == std::filesystem::path("documents") / "results" / "trap.json");
+
+  const auto given = ms::run_options(run, "documents",
+                                     {.steps = 8,
+                                      .dt = 0.1F,
+                                      .output = "elsewhere.json",
+                                      .checkpoint_every = 0,
+                                      .until_cells = 2,
+                                      .overwrite = true,
+                                      .report_every = 4});
+  assert(given.steps == 8 && given.until_cells == 2 && given.checkpoint_every == 0);
+  assert(given.dt == 0.1F && given.overwrite && given.report_every == 4);
+  assert(given.output == "elsewhere.json");
+}
+
 int main() {
   test_trap_grows_divides_and_feeds_back();
   test_runs_repeat_and_resume_exactly();
@@ -513,5 +547,6 @@ int main() {
   test_anchored_lineage_stays_and_releases_its_daughters();
   test_declaration_errors_name_what_was_written();
   test_definition_json_round_trip();
+  test_run_options_follow_the_run_and_its_overrides();
   return 0;
 }

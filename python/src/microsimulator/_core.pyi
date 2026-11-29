@@ -1797,6 +1797,20 @@ class Model:
         report_every: int = 0,
         provenance: Mapping[str, _JSON] | None = None,
     ) -> RunReport: ...
+    def run_document(
+        self,
+        document: Mapping[str, object] | None = None,
+        directory: str | PathLike[str] | None = None,
+        *,
+        steps: int | None = None,
+        dt: float | None = None,
+        output: str | PathLike[str] | None = None,
+        checkpoint_every: int | None = None,
+        until_cells: int | None = None,
+        overwrite: bool = False,
+        report_every: int = 0,
+        provenance: Mapping[str, object] | None = None,
+    ) -> RunReport: ...
     def save(
         self, path: str | PathLike[str], provenance: Mapping[str, _JSON] | None = None
     ) -> None: ...

@@ -254,9 +254,9 @@ class _Source:
     # A session of the same model stepping by the given time step, with the
     # provenance its checkpoints record.
     open: Callable[[float], tuple[Session, dict[str, JSONValue]]]
-    # The spec of the run document the model comes from, with the directory
-    # its relative paths start at. None for a model file or a checkpoint.
-    run: dict[str, Any] | None = None
+    # The run document the model comes from, with the directory its relative
+    # paths start at. None for a model file or a checkpoint.
+    document: dict[str, Any] | None = None
     directory: Path | None = None
 
 
@@ -299,7 +299,7 @@ def _definition_source(arguments: argparse.Namespace, path: Path) -> _Source:
     def open_session(dt: float) -> tuple[Session, dict[str, JSONValue]]:
         return Session(document, backend=backend, time_step=dt), provenance
 
-    return _Source(build, open_session, spec, source.parent)
+    return _Source(build, open_session, document, source.parent)
 
 
 def _model_source(arguments: argparse.Namespace) -> _Source:
@@ -360,49 +360,21 @@ def _count(value: int | None, name: str, *, least: int = 0) -> int | None:
     return value
 
 
-def _time_step(spec: dict[str, Any]) -> float | None:
-    """The time step a resolved run document states: its own, else its model's."""
-    step = spec.get("timeStep")
-    if step is None:
-        step = spec["model"]["spec"]["numerics"].get("timeStep")
-    return cast(float | None, step)
-
-
 def _run(arguments: argparse.Namespace) -> int:
     source = _model_source(arguments)
-    stated = source.run if source.run is not None else {}
-    stop = cast(dict[str, Any], stated.get("stop", {}))
-    steps = _count(cast(int | None, arguments.steps), "--steps")
-    if steps is None:
-        steps = cast(int | None, stop.get("steps"))
-    if steps is None:
-        raise BatchError("--steps is required unless a run document states stop.steps")
-    checkpoint_every = _count(cast(int | None, arguments.checkpoint_every), "--checkpoint-every")
-    if checkpoint_every is None:
-        checkpoint_every = cast(int, stated.get("checkpoint", {}).get("every", 0))
-    until_cells = _count(cast(int | None, arguments.stop_cell_count), "--stop-cell-count", least=1)
-    if until_cells is None:
-        until_cells = cast(int | None, stop.get("cellCount"))
-    output = cast(Path | None, arguments.output)
-    if output is None and "output" in stated and source.directory is not None:
-        output = source.directory / cast(str, stated["output"]["path"])
-    if output is None:
-        raise BatchError("--output is required unless a run document states an output path")
-
     model, provenance = source.build()
-    dt = cast(float | None, arguments.dt)
-    if dt is None:
-        # The model holds its run's time step when the run states one.
-        numerics = cast(dict[str, Any], model.definition["spec"])["numerics"]
-        dt = cast(float | None, numerics.get("timeStep"))
-    if dt is None:
-        raise BatchError("--dt is required unless the model or run states a time step")
-    report = model.run(
-        steps=steps,
-        dt=dt,
-        output=output,
-        checkpoint_every=checkpoint_every,
-        until_cells=until_cells,
+    report = model.run_document(
+        source.document,
+        source.directory,
+        steps=_count(cast(int | None, arguments.steps), "--steps"),
+        dt=cast(float | None, arguments.dt),
+        output=cast(Path | None, arguments.output),
+        checkpoint_every=_count(
+            cast(int | None, arguments.checkpoint_every), "--checkpoint-every"
+        ),
+        until_cells=_count(
+            cast(int | None, arguments.stop_cell_count), "--stop-cell-count", least=1
+        ),
         overwrite=cast(bool, arguments.overwrite),
         report_every=_report_interval(
             cast(int, arguments.progress_every), cast(bool, arguments.quiet)
@@ -470,12 +442,8 @@ def _view(arguments: argparse.Namespace) -> int:
         raise BatchError("--checkpoint-output must not be the --resume checkpoint")
     viewer_dist = _viewer_distribution(cast(Path | None, arguments.viewer_dist))
     source = _model_source(arguments)
-    dt = cast(float | None, arguments.dt)
-    if dt is None and source.run is not None:
-        dt = _time_step(source.run)
-    if dt is None:
-        raise BatchError("--dt is required unless a definition states a time step")
-    session, provenance = source.open(dt)
+    # Without --dt, a session steps by what its run or model states.
+    session, provenance = source.open(cast(float | None, arguments.dt) or 0.0)
     serve_live(
         session,
         viewer_dist,

@@ -425,15 +425,15 @@ def test_cli_exports_validates_and_runs_definitions(
 
     # A Model document runs with seed zero, and needs what it does not state.
     assert main(["run", "--definition", str(model_document), "--steps", "1", "--quiet"]) == 2
-    assert "--output is required unless a run document states an output path" in (
+    assert "an output path is required unless the run states one" in (
         capfd.readouterr().err
     )
     alone = tmp_path / "alone.json"
     command = ["run", "--definition", str(model_document), "--output", str(alone), "--quiet"]
     assert main([*command, "--steps", "1"]) == 2
-    assert "--dt is required unless the model or run states a time step" in capfd.readouterr().err
+    assert "a time step is required unless the model or run states one" in capfd.readouterr().err
     assert main([*command, "--dt", "0.25"]) == 2
-    assert "--steps is required unless a run document states stop.steps" in capfd.readouterr().err
+    assert "a step count is required unless the run states stop.steps" in capfd.readouterr().err
     assert main([*command, "--dt", "0.25", "--steps", "1"]) == 0
     capfd.readouterr()
     assert _document(alone)["controller"]["definition"]["spec"]["seed"] == "0"
