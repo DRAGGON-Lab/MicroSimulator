@@ -62,8 +62,8 @@ export interface Display {
   signalAxis: SliceAxis;
   // The slice along the axis, or null for the middle one.
   signalSlice: number | null;
-  // How the flow over the slice is drawn: its speed, its direction as
-  // arrows, how it has changed since the run began, or not at all.
+  // How the flow over the slice is drawn: how it has changed since the run
+  // began, its path as streamlines, an arrow at each site, or not at all.
   flowMode: "off" | "velocity" | "vector" | "change";
   vectorGain: number;
   // The range of values a channel's colors span, by "species:0" and the
@@ -84,7 +84,7 @@ export const defaultDisplay: Display = {
   signalChannel: 0,
   signalAxis: "z",
   signalSlice: null,
-  flowMode: "off",
+  flowMode: "change",
   vectorGain: 1,
   ranges: {},
   composite: { species: {}, signals: {} },
@@ -129,6 +129,8 @@ export interface Session {
   id: number;
   state: SessionState;
   frame: Frame;
+  // Whether the model has a flow, which a frame carries only when asked.
+  flows: boolean;
 }
 
 function settingsOf(run: Run): RunSettings {
@@ -307,12 +309,16 @@ export function useController({ engine, files }: Platform): Controller {
 
   const begin = useCallback(
     async (state: SessionState) => {
-      const frame = await engine.frame({
-        playing: false,
-        velocity: wantsFlow.current,
-      });
+      // A run's first frame carries its flow, which later flow is compared
+      // with.
+      const frame = await engine.frame({ playing: false, velocity: true });
       sessions.current += 1;
-      setSession({ id: sessions.current, state, frame });
+      setSession({
+        id: sessions.current,
+        state,
+        frame,
+        flows: frame.scene.signalGrid?.velocityFaces !== undefined,
+      });
       setStale(false);
       setDisplay(defaultDisplay);
     },

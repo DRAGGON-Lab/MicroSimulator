@@ -190,7 +190,12 @@ export function ViewingView({
         />
         <div className="min-h-0 flex-1 overflow-y-auto">
           {tab === "display" && scene !== null ? (
-            <DisplayPanel app={app} scene={scene} legends={legends} />
+            <DisplayPanel
+              app={app}
+              scene={scene}
+              legends={legends}
+              flows={scene.signalGrid?.velocityFaces !== undefined}
+            />
           ) : null}
           {tab === "cell" ? (
             <CellPanel

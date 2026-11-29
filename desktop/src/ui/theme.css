@@ -96,6 +96,15 @@
     #5ec962,
     #fde725
   );
+  /* The colors a flow's change is drawn in, none to most. */
+  --ms-ramp-change: linear-gradient(
+    90deg,
+    transparent,
+    #ce3f6f98,
+    #ff744aca,
+    #ffab5cd1,
+    #ffdb98dc
+  );
 }
 
 [data-theme="dark"] {

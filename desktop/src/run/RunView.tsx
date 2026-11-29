@@ -56,7 +56,15 @@ import {
   Tabs,
   TextField,
 } from "../ui/index.ts";
-import { shownSlice, Stage, type Legends, type StageHandle } from "./Stage.tsx";
+import arrowUrl from "../viewer/flow-arrow.svg?url";
+import referenceTipUrl from "../viewer/flow-reference-tip.svg?url";
+import {
+  shownSlice,
+  Stage,
+  type FlowLegend,
+  type Legends,
+  type StageHandle,
+} from "./Stage.tsx";
 
 type PanelTab = "run" | "display" | "cell";
 
@@ -332,14 +340,95 @@ function ChannelList({
   );
 }
 
+// A speed, to the three figures a legend has room for.
+function speed(value: number): string {
+  return `${Number(value.toPrecision(3))} length/time`;
+}
+
+// A measure of the flow, whose name moves above its value where the panel is
+// too narrow for both.
+function FlowReadout({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
+      <span className="text-muted">{label}</span>
+      <span className="tabular-nums text-text">{value}</span>
+    </div>
+  );
+}
+
+// What the flow drawn over the slice stands for.
+function FlowLegendView({
+  app,
+  display,
+  flow,
+}: {
+  app: Controller;
+  display: Display;
+  flow: FlowLegend;
+}) {
+  const since = `t = ${formatNumber(flow.since)}`;
+  if (display.flowMode === "change") {
+    return (
+      <>
+        <ColorRamp
+          ramp="change"
+          label="Flow disturbance"
+          minimum="0"
+          maximum={speed(flow.changeScale)}
+        />
+        <FlowReadout
+          label={`Peak change since ${since}`}
+          value={speed(flow.peakChange)}
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      {display.flowMode === "vector" ? (
+        <>
+          <Field label="Arrow gain">
+            <Segmented
+              aria-label="Arrow gain"
+              size="sm"
+              value={String(display.vectorGain)}
+              options={["1", "2", "4", "8"].map((gain) => ({
+                value: gain,
+                label: `${gain}×`,
+              }))}
+              onChange={(gain) =>
+                app.changeDisplay({ vectorGain: Number(gain) })
+              }
+            />
+          </Field>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">
+            <span className="flex items-center gap-1.5">
+              <img src={arrowUrl} width={24} alt="" />
+              Current
+            </span>
+            <span className="flex items-center gap-1.5">
+              <img src={referenceTipUrl} width={8} alt="" />
+              Tip at {since}
+            </span>
+          </div>
+        </>
+      ) : null}
+      <FlowReadout label="Peak in-plane speed" value={speed(flow.peakSpeed)} />
+    </>
+  );
+}
+
 export function DisplayPanel({
   app,
   scene,
   legends,
+  flows,
 }: {
   app: Controller;
   scene: SceneFrame;
   legends: Legends | null;
+  // Whether what is on the stage has a flow to draw.
+  flows: boolean;
 }) {
   const { display, changeDisplay } = app;
   const grid = scene.signalGrid;
@@ -503,63 +592,36 @@ export function DisplayPanel({
           </Field>
         </PanelSection>
       )}
-      {grid === null ? null : (
-        <PanelSection title="Flow">
+      {grid === null || !flows ? null : (
+        <PanelSection title="Fluid flow">
           <Field label="Draw">
             <Select<Display["flowMode"]>
               value={display.flowMode}
               options={[
-                { value: "off", label: "Nothing" },
+                {
+                  value: "change",
+                  label: "Flow disturbance",
+                  description:
+                    "How far the flow has changed since the run began",
+                },
                 {
                   value: "velocity",
                   label: "Streamlines",
-                  description: "The flow over the slice",
+                  description: "The paths the flow takes now",
                 },
                 {
                   value: "vector",
-                  label: "Arrows",
-                  description: "Tails at the flow the run began with",
+                  label: "Vector field",
+                  description:
+                    "An arrow at each site, longer where it is faster",
                 },
-                {
-                  value: "change",
-                  label: "Change",
-                  description: "How the flow differs from when the run began",
-                },
+                { value: "off", label: "Off" },
               ]}
               onChange={(flowMode) => changeDisplay({ flowMode })}
             />
           </Field>
-          {display.flowMode === "vector" ? (
-            <Field label="Arrow length">
-              <Segmented
-                aria-label="Arrow length"
-                size="sm"
-                value={String(display.vectorGain)}
-                options={["1", "2", "4", "8"].map((gain) => ({
-                  value: gain,
-                  label: `${gain}×`,
-                }))}
-                onChange={(gain) => changeDisplay({ vectorGain: Number(gain) })}
-              />
-            </Field>
-          ) : null}
-          {display.flowMode === "off" ? null : legends?.flow ? (
-            <PropertyList
-              rows={
-                display.flowMode === "change"
-                  ? [
-                      [
-                        `Peak change since ${formatNumber(legends.flow.since)}`,
-                        formatNumber(legends.flow.peakChange),
-                      ],
-                    ]
-                  : [["Peak speed", formatNumber(legends.flow.peakSpeed)]]
-              }
-            />
-          ) : (
-            <p className="text-quiet">
-              This model's frames carry no flow to draw.
-            </p>
+          {display.flowMode === "off" || !legends?.flow ? null : (
+            <FlowLegendView display={display} flow={legends.flow} app={app} />
           )}
         </PanelSection>
       )}
@@ -839,7 +901,12 @@ export function RunView({ app }: { app: Controller }) {
                 Start the run to choose what the stage shows.
               </p>
             ) : (
-              <DisplayPanel app={app} scene={scene} legends={legends} />
+              <DisplayPanel
+                app={app}
+                scene={scene}
+                legends={legends}
+                flows={session?.flows ?? false}
+              />
             )
           ) : null}
           {tab === "cell" ? (

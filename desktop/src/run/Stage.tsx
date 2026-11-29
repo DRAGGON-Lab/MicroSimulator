@@ -60,6 +60,8 @@ export interface FlowLegend {
   // The greatest change since the run began, and when that was.
   peakChange: number;
   since: number;
+  // The change the warmest color of the disturbance stands for.
+  changeScale: number;
 }
 
 // The colors and ranges a display gives a frame, for the legends beside it.
@@ -225,11 +227,13 @@ export function Stage({
     // The flow is compared with the flow of the frame a run began with, on
     // the same lattice.
     let flow: FlowLegend | null = null;
+    if (fresh) {
+      reference.current = null;
+    }
     const held = reference.current;
     if (!grid?.velocityFaces) {
-      reference.current = null;
+      // A frame without the flow leaves what the run began with in place.
     } else if (
-      fresh ||
       held === null ||
       scene.time < held.time ||
       grid.shape.some(
@@ -282,10 +286,16 @@ export function Stage({
         peakSpeed: field.peakSpeed,
         peakChange: field.peakChange,
         since: began.time,
+        changeScale: field.changeScale,
       };
     }
     if (grid?.velocityFaces && flow === null) {
-      flow = { peakSpeed: 0, peakChange: 0, since: began?.time ?? 0 };
+      flow = {
+        peakSpeed: 0,
+        peakChange: 0,
+        since: began?.time ?? 0,
+        changeScale: 0,
+      };
     }
     onLegends({ cells, signal, signals, flow });
   }, [sessionId, scene, display, onLegends]);

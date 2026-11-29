@@ -427,6 +427,12 @@ function Gallery() {
                 />
               </Field>
               <ColorRamp label="GFP" minimum="0" maximum="7.42" />
+              <ColorRamp
+                ramp="change"
+                label="Flow disturbance"
+                minimum="0"
+                maximum="1.1 length/time"
+              />
             </PanelSection>
             <PanelSection
               title="Strains"

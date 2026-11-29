@@ -124,17 +124,24 @@ export function ColorRamp({
   label,
   minimum,
   maximum,
+  ramp = "level",
 }: {
   label: string;
   minimum: string;
   maximum: string;
+  // The colors of a scalar's level, or of how far a flow has changed.
+  ramp?: "level" | "change";
 }) {
   return (
     <div>
       <div
         role="img"
         aria-label={`${label}: ${minimum} to ${maximum}`}
-        className="h-1.5 rounded-pill bg-[image:var(--ms-ramp)]"
+        className={
+          ramp === "change"
+            ? "h-1.5 rounded-pill bg-[image:var(--ms-ramp-change)]"
+            : "h-1.5 rounded-pill bg-[image:var(--ms-ramp)]"
+        }
       />
       <div className="mt-1 flex justify-between text-[11.5px] text-quiet">
         <span>{minimum}</span>

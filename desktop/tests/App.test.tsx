@@ -139,7 +139,9 @@ describe("the app", () => {
     expect(screen.getByLabelText("Color range").textContent).toContain(
       "The values on show",
     );
-    expect(screen.getByLabelText("Draw").textContent).toContain("Nothing");
+    expect(screen.getByLabelText("Draw").textContent).toContain(
+      "Flow disturbance",
+    );
     await user.click(screen.getByRole("tab", { name: "Cell" }));
     expect(
       screen.getByText("Click a cell on the stage to read its values here."),

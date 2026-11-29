@@ -74,7 +74,7 @@ function advance(colony: Colony): void {
   colony.completedSteps += 1;
 }
 
-function sceneOf(colony: Colony): SceneFrame {
+function sceneOf(colony: Colony, velocity: boolean): SceneFrame {
   const [width, height] = grid.shape;
   const levels = new Float32Array(width * height);
   for (let x = 0; x < width; x += 1) {
@@ -118,6 +118,18 @@ function sceneOf(colony: Colony): SceneFrame {
         zUpper: open,
       },
       levels,
+      // A flow along x that quickens as the colony grows.
+      ...(velocity
+        ? {
+            velocityFaces: [
+              new Float32Array((width + 1) * height).fill(
+                1 + colony.cells.length / 10,
+              ),
+              new Float32Array(width * (height + 1)),
+              new Float32Array(width * height * 2),
+            ] as const,
+          }
+        : {}),
     },
   };
 }
@@ -204,12 +216,12 @@ export function standInEngine(): Engine {
       current.revision += 1;
       return stateOf(current);
     },
-    frame: async (): Promise<Frame> => {
+    frame: async ({ velocity }): Promise<Frame> => {
       const current = held();
       return {
         revision: current.revision,
         completedSteps: current.completedSteps,
-        scene: sceneOf(current),
+        scene: sceneOf(current, velocity),
       };
     },
     save: async () => {
