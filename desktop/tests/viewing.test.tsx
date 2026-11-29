@@ -42,7 +42,7 @@ describe("looking at what a run saved", () => {
       { "/runs/channels.scene.json": sceneText },
       "/runs/channels.scene.json",
     );
-    await user.click(screen.getByRole("button", { name: "a scene" }));
+    await user.click(screen.getByRole("button", { name: /^Open a scene/ }));
     expect((await screen.findByTestId("stage")).textContent).toBe(
       "1 drawn at 0",
     );
@@ -60,7 +60,7 @@ describe("looking at what a run saved", () => {
       ]),
     );
     const user = start(held, "/runs/colony");
-    await user.click(screen.getByRole("button", { name: "a recording" }));
+    await user.click(screen.getByRole("button", { name: /^Open a recording/ }));
     const stage = await screen.findByTestId("stage");
     const first = stage.textContent;
     expect(screen.getByText("Recording")).toBeTruthy();
@@ -79,7 +79,7 @@ describe("looking at what a run saved", () => {
 
   it("says why a folder is no recording", async () => {
     const user = start({ "/runs/empty/notes.txt": "nothing" }, "/runs/empty");
-    await user.click(screen.getByRole("button", { name: "a recording" }));
+    await user.click(screen.getByRole("button", { name: /^Open a recording/ }));
     expect((await screen.findByRole("alert")).textContent).toContain(
       "exactly one manifest.json",
     );

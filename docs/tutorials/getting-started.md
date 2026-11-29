@@ -20,7 +20,7 @@ The [desktop app](../../desktop/README.md) shows a run as it happens. It also ne
 
 ```console
 pnpm install
-pnpm desktop:dev
+pnpm tauri dev
 ```
 
 ## Run a deterministic model

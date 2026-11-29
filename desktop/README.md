@@ -50,7 +50,7 @@ The app needs Node.js 24, [pnpm](https://pnpm.io/), Rust, CMake 3.25 or newer, a
 
 ```console
 pnpm install
-pnpm desktop:dev
+pnpm tauri dev
 ```
 
 The first start builds the engine and the app's Rust side, which takes a few minutes.

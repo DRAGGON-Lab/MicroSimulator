@@ -8,6 +8,7 @@
     "desktop:dev": "pnpm --filter @microsimulator/desktop tauri dev",
     "desktop:build": "pnpm --filter @microsimulator/desktop tauri build",
     "format:check": "pnpm -r format:check",
+    "tauri": "pnpm --filter @microsimulator/desktop tauri",
     "test": "pnpm -r test"
   }
 }
