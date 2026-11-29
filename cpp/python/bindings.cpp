@@ -20,6 +20,7 @@ void bind_design(nb::module_& module);
 void bind_masks(nb::module_& module);
 void bind_replay(nb::module_& module);
 void bind_analysis(nb::module_& module);
+void bind_sbml(nb::module_& module);
 
 NB_MODULE(_core, module) {
   module.doc() = "MicroSimulator native simulation core";
@@ -934,4 +935,5 @@ NB_MODULE(_core, module) {
   bind_masks(module);
   bind_replay(module);
   bind_analysis(module);
+  bind_sbml(module);
 }

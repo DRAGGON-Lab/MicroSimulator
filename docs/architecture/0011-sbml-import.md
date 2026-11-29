@@ -11,7 +11,7 @@ MicroSimulator already has a data-only `SpeciesRatePlan` instruction graph that 
 
 ## Decision
 
-SBML import is an optional Python feature backed by libSBML. Parsing a file or in-memory string returns immutable metadata, initial concentration levels, and a validated `SpeciesRatePlan`. It never emits or evaluates Python, C++, MSL, CUDA, or OpenCL source.
+The engine imports SBML itself: `microsimulator::parse_sbml` and `load_sbml` in [`microsimulator/sbml.hpp`](../../cpp/include/microsimulator/sbml.hpp), which Python binds under the same names. The importer reads the document with a vendored XML parser and links no SBML library. Parsing a file or in-memory string returns immutable metadata, initial concentration levels, and a validated `SpeciesRatePlan`. It never emits or evaluates Python, C++, MSL, CUDA, or OpenCL source.
 
 The first supported contract is intentionally narrow:
 
@@ -30,7 +30,9 @@ d c_i / dt = sum_r nu[i, r] * v_r.
 
 The unit compartment avoids an implicit amount-to-concentration conversion. MicroSimulator then applies its documented post-growth concentration dilution before evaluating this rate plan.
 
-The importer rejects malformed documents, error-severity libSBML diagnostics, multiple or non-unit compartments, non-constant parameters or compartments, conversion factors, rules, events, constraints, initial assignments, function definitions, dynamic stoichiometry, missing kinetic laws, unsupported MathML, and unresolved identifiers. It does not guess defaults that affect dynamics.
+The importer rejects text that is not well-formed XML, any other level or version, a package the document requires, multiple or non-unit compartments, non-constant parameters or compartments, conversion factors, rules, events, constraints, initial assignments, function definitions, dynamic stoichiometry, missing kinetic laws, unsupported MathML, and unresolved identifiers. It does not guess defaults that affect dynamics: an attribute SBML Level 3 requires, such as a species' `constant`, must be stated.
+
+The importer checks what it reads and no more. It does not validate a document against the rest of the SBML specification, such as unit consistency or identifier syntax, and it reports no warnings. A document that needs that assurance is checked with an SBML validator before it is imported.
 
 ## Consequences
 

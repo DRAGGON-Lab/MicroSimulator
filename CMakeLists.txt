@@ -52,6 +52,7 @@ add_library(microsimulator_core STATIC
   cpp/core/parallel.cpp
   cpp/core/parquet_writer.cpp
   cpp/core/replay.cpp
+  cpp/core/sbml.cpp
   cpp/core/scene.cpp
   cpp/core/session.cpp
   cpp/core/session_c.cpp
@@ -248,6 +249,7 @@ if(MICROSIMULATOR_BUILD_PYTHON)
     cpp/python/model_bindings.cpp
     cpp/python/occupancy_bindings.cpp
     cpp/python/replay_bindings.cpp
+    cpp/python/sbml_bindings.cpp
     cpp/python/serialization_bindings.cpp
     cpp/python/session_bindings.cpp
   )
@@ -368,6 +370,12 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_executable(microsimulator_replay_test tests/cpp/replay_test.cpp)
   target_link_libraries(microsimulator_replay_test PRIVATE microsimulator::core)
   add_test(NAME replay COMMAND microsimulator_replay_test)
+
+  add_executable(microsimulator_sbml_test tests/cpp/sbml_test.cpp)
+  target_link_libraries(microsimulator_sbml_test PRIVATE microsimulator::core)
+  add_test(NAME sbml
+    COMMAND microsimulator_sbml_test
+      "${CMAKE_CURRENT_SOURCE_DIR}/examples/sbml_repressilator.xml")
 
   add_executable(microsimulator_session_class_test tests/cpp/session_test.cpp)
   target_link_libraries(microsimulator_session_class_test PRIVATE microsimulator::core)

@@ -7,8 +7,6 @@ the levels cycle. Growth dilutes them, and each daughter inherits its
 parent's levels scaled by a small random factor, which lets lineages drift
 out of phase. Set the spread of that factor with the ``partition_noise``
 model parameter.
-
-Requires the optional SBML dependency: ``microsimulator[sbml]``.
 """
 
 from __future__ import annotations
