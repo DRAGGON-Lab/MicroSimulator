@@ -39,7 +39,7 @@ Rates and conditions are `Expr` values (`expression.hpp`): arithmetic over named
 
 **A checkpoint records the model.** The checkpoint's controller member holds the model's Run document, with the model inline, and the count of completed steps. `Model::load` rebuilds the model from that and continues it on any backend. Loading executes nothing.
 
-**Python binds the same API.** `cpp/python/model_bindings.cpp` exposes each type and verb under the same name, with keyword arguments in place of designated initializers. A model file defines `build(context)` and returns a `Model`. The command line, run manifests, and the live viewer hold a `Model` and call `run`, `step`, and `save`.
+**Python binds the same API.** `cpp/python/model_bindings.cpp` exposes each type and verb under the same name, with keyword arguments in place of designated initializers. A model file defines `build(context)` and returns a `Model`. The command line and the live viewer hold a `Model` and call `run`, `step`, and `save`.
 
 ## Consequences
 

@@ -17,7 +17,7 @@ Checkpoint files must remain non-executable data. Restoring Python behavior ther
 - `step(dt)` advances exactly one biological step; and
 - `controller_state()` returns complete finite, non-null JSON data for exact restart.
 
-The batch runner, data-only run manifests, and live viewer all operate on that same structural contract. They checkpoint the controller payload alongside the native state without serializing code or live Python objects. Any object that satisfies the protocol conforms; no inheritance is required.
+The batch runner and live viewer both operate on that same structural contract. They checkpoint the controller payload alongside the native state without serializing code or live Python objects. Any object that satisfies the protocol conforms; no inheritance is required.
 
 A controller-backed model resumes through `resume(context, checkpoint)`. The operator must explicitly provide both `--model` and `--resume`; MicroSimulator does not execute a path found in checkpoint provenance. Before compiling the model, the runner verifies its SHA-256 against the checkpoint, reconstructs the original seed and immutable parameters, and rejects a mismatched resume context. The returned controller must own the exact `checkpoint.simulation` instance so native state cannot be silently rebuilt or discarded. A bare native checkpoint with a null controller remains resumable with `--resume` alone.
 

@@ -278,7 +278,7 @@ The implicit solve accepts a step on its residual, and this model's cell exchang
 ## Exercises
 
 - Vary `FLOW_SPEED` in a copy of the model and measure how the trap's AHL retention, and therefore the clock's synchronization, responds.
-- Run an inducer sweep with a data-only run manifest and compare reporter concentration at a fixed physical time and cell count.
+- Run an inducer sweep with one Run document per inducer level and compare reporter concentration at a fixed physical time and cell count.
 - Compare BBa_0004 with a self-repressed LacI equation derived directly from the summarized SBOL topology. Treat it as a different model, not a bug-free rerun of the generated script.
 - Restore the larger BBa_0003 grid and perform a grid-extent convergence check.
 - Add explicit parameter names and units to a copied circuit before fitting data. The SimBOL defaults are dimensionless tutorial values.

@@ -61,9 +61,9 @@ Recipes state weighting, bin edges, null handling, and units. They return data b
 
 Checkpoint state exports are backend-neutral because loading reconstructs the same authenticated state. Contact exports are derived computations: their manifest records backend, device, `ContactParameters`, and conformance status. CPU is the default geometry oracle, and Metal provides the feature-complete Apple GPU path. CUDA selection executes the native CUDA geometry implementation and participates in the shared C++ fixture and application-level derived-contact export used by the CUDA development gate. No exporter silently falls back to CPU.
 
-## Experiment manifests
+## Experiment runs
 
-Replicate and parameter-sweep planning uses data-only run manifests containing one explicit run ID, seed, parameter map, source model digest, backend/device, stopping rule, and output path per job. Execution remains ordinary `microsimulator run` invocations under a caller-chosen local, CI, or cluster scheduler. The engine does not embed a second job scheduler.
+Replicate and parameter-sweep planning uses [Run documents](../formats/model-v1alpha1.md), one per run, each stating its model, seed, backend and device, stopping rule, and output path. `microsimulator export-definition --kind run` writes the Run document of a model file at one seed and parameter set. Execution remains ordinary `microsimulator run` invocations under a caller-chosen local, CI, or cluster scheduler. The engine does not embed a second job scheduler.
 
 Cell-count stopping is a first-class run condition rather than an implicit relationship to preallocated capacity. A maximum step count is still required so a non-growing model terminates deterministically.
 

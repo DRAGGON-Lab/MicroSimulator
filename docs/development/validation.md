@@ -50,7 +50,7 @@ Together, these gates cover:
 - species, signal transport, Forward Euler, Crank-Nicolson, backward Euler, and coupled rates;
 - depth-averaged Hele-Shaw/Darcy flow and resolved MAC Stokes-Brinkman flow;
 - checkpoint round trips, exact model resume from a checkpoint alone, and random draws that repeat from the model's seed;
-- batch execution, stopping rules, output collision handling, and run manifests;
+- batch execution, stopping rules, output collision handling, and runs from Model and Run documents;
 - scene capture, live-viewer reset and checkpoint behavior, and protocol validation;
 - Parquet/Zarr analysis export, native contact derivation, and verified Polars recipes.
 
@@ -84,7 +84,7 @@ The Python and C++ suites exercise more than numerical parity:
 - Coupled fixtures cover old-field sampling, post-growth intracellular rates, amount-to-voxel conversion, repeated scatter destinations, empty colonies, and failure atomicity.
 - Contact and contact dynamics fixtures cover sparse and dense candidate staging, coincident cells, stable ordering after slot reuse, complementarity of the solved contact forces, agreement with the CPU solution, iteration limits, buffer growth, fixed cells, and the chamber and colony trajectories.
 - Checkpoint fixtures compare every persisted field before continuing execution and reject corrupt, malformed, non-finite, duplicate, unknown, or unsupported data.
-- Batch and manifest fixtures cover seed reproducibility, model digests, periodic output names, stopping rules, path resolution, collision preflight, and import-before-authentication hazards.
+- Batch fixtures cover seed reproducibility, model and document digests, periodic output names, stopping rules, document-relative output paths, and collision preflight.
 - Scene and viewer fixtures cover strict cross-language decoding, RFC 8785 digests, browser-safe identities, coloring, signal slicing, token and origin checks, WebSocket messages, reset, and checkpointing.
 - Analysis fixtures read generated Parquet and Zarr artifacts back, verify schemas and provenance, and test geometry, species, contact, lineage, and signal recipes at boundary cases.
 

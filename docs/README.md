@@ -73,7 +73,6 @@ The [testing and validation guide](development/validation.md) distinguishes comp
 ## Formats and protocols
 
 - [Model and Run documents](formats/model-v1alpha1.md) describe a model and a run of one as data, as specified in [`spec/`](../spec/README.md).
-- [Run manifest v1](formats/run-manifest-v1.md) defines reproducible batch jobs and parameter sweeps.
 - [Scene format v3](formats/scene-v3.md) defines data-only visualization frames.
 - [Live viewer protocol v2](protocols/live-viewer-v2.md) defines interactive viewer messages and authority boundaries.
 - [Checkpoint design](architecture/0004-checkpoints.md) defines restart state and the checkpoint file format.

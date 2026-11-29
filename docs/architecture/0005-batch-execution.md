@@ -14,8 +14,7 @@ Checkpoint loading must also remain distinct from Python model execution. A chec
 The batch-facing `microsimulator` operations are:
 
 - `microsimulator devices` enumerates native CPU, Metal, and CUDA devices; and
-- `microsimulator run` either executes a Python file supplied with `--model` or restores a data-only checkpoint supplied with `--resume`; and
-- `microsimulator run-manifest` executes exactly one named job from a strict data-only experiment manifest.
+- `microsimulator run` executes a Python file supplied with `--model`, builds a model from a Model or Run document supplied with `--definition`, or restores a data-only checkpoint supplied with `--resume`.
 
 A model file exports `build(context)` and returns a `Model` ([ADR 0032](0032-native-model.md)). The context holds the selected backend and device, an unsigned 64-bit seed, and immutable JSON parameters; `context.on` hands the backend to `ModelBuilder.on`, and the runner rejects a model built on another backend or device. A model's strains, device, and options are data, and each of its checkpoints records that definition with the count of completed steps. `--resume` therefore loads a checkpoint with `Model.load` and executes no model file: `--model` together with `--resume` is an error, as is `--parameter` without `--model`. `--definition` builds a model from a [Model or Run document](../formats/model-v1alpha1.md) the same way, and takes neither of the other two. A model file remains ordinary Python and may define typed helper functions around its declaration.
 
@@ -25,9 +24,9 @@ Before simulation begins, the runner checks the final and every potentially writ
 
 Run provenance records the model or resume input's absolute path and SHA-256 digest. Model provenance also records the seed and JSON parameters. Each checkpoint records the maximum and completed steps, time step, complete stopping rule, and current or final stop reason. Randomness during model construction is reproducible when the model file derives it from `context.seed`. Every draw during a run is a function of the model's seed, the cell, the step, and the draw's purpose, so a run has no generator state to persist.
 
-A run manifest contains an explicit ID, model path and SHA-256, backend, device, seed, JSON parameter map, maximum steps, time step, optional cell-count threshold, checkpoint interval, and output path for every job. Relative paths resolve from the manifest directory. IDs and all potential final/periodic outputs are disjoint. Parsing is closed-schema JSON and does not load model code. When a selected job executes, its exact model bytes are checked against the declared digest before compilation. The manifest path, file digest, and job ID enter checkpoint provenance.
+A [Run document](../../spec/v1alpha1/run.md) states one execution as data: the model, inline or by reference, the seed, the backend and device, the stopping rule, the checkpoint interval, and the output path. A relative output path resolves from the document's directory. Reading a document executes no model code. The document's path, file digest, and seed enter checkpoint provenance, and the corresponding command-line flags override what the document states.
 
-One invocation executes one job. Parallelism, retries, resource requests, and job placement remain responsibilities of a caller-chosen scheduler rather than a second scheduler embedded in MicroSimulator.
+One invocation executes one run. Parallelism, retries, resource requests, and job placement remain responsibilities of a caller-chosen scheduler rather than a second scheduler embedded in MicroSimulator.
 
 ## Consequences
 

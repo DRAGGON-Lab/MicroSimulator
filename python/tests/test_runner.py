@@ -449,3 +449,55 @@ def test_cli_exports_validates_and_runs_definitions(
     assert capfd.readouterr().out.startswith("$.spec.model.spec.strains[0].growth: strain 'cell'")
     assert main(["validate", str(tmp_path / "absent.json")]) == 2
     assert "could not read" in capfd.readouterr().err
+
+
+def test_cli_run_document_states_cadence_and_stopping(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    source = _write_model(tmp_path / "model.py")
+    document = tmp_path / "limited.run.json"
+    model = ["--model", str(source), "--seed", "42", "--parameter", "length=3.5"]
+    assert main(["export-definition", *model, "--kind", "run", "--output", str(document)]) == 0
+    run = _document(document)
+    run["spec"].update(
+        {
+            "timeStep": 0.25,
+            "stop": {"steps": 4},
+            "checkpoint": {"every": 2},
+            "output": {"path": "limited.json"},
+        }
+    )
+    document.write_text(json.dumps(run), encoding="utf-8")
+    capfd.readouterr()
+
+    # The run reports progress, and writes the periodic checkpoints and the last.
+    command = ["run", "--definition", str(document)]
+    assert main([*command, "--progress-every", "3"]) == 0
+    output = tmp_path / "limited.json"
+    captured = capfd.readouterr()
+    assert captured.err.splitlines() == ["step 3/4 time=0.75 cells=1", "step 4/4 time=1 cells=1"]
+    assert captured.out == f"wrote {output} steps=4 time=1 cells=1 stop=step_limit\n"
+    assert sorted(path.name for path in tmp_path.glob("limited.step-*.json")) == [
+        "limited.step-00000002.json",
+        "limited.step-00000004.json",
+    ]
+    held = _document(output)["controller"]
+    assert (held["completed_steps"], held["definition"]["spec"]["seed"]) == (4, "42")
+    assert ms.Model.load(output).lengths().tolist()[0] > 3.5
+
+    # An existing output is kept unless the command line allows replacing it.
+    before = output.read_bytes()
+    assert main([*command, "--quiet"]) == 2
+    assert "output already exists" in capfd.readouterr().err
+    assert output.read_bytes() == before
+    assert main([*command, "--quiet", "--overwrite"]) == 0
+    capfd.readouterr()
+
+    # A cell count the model already holds ends the run before its first step.
+    run["spec"].update({"stop": {"steps": 4, "cellCount": 1}, "output": {"path": "counted.json"}})
+    counted = tmp_path / "counted.run.json"
+    counted.write_text(json.dumps(run), encoding="utf-8")
+    assert main(["run", "--definition", str(counted), "--quiet"]) == 0
+    assert capfd.readouterr().out == (
+        f"wrote {tmp_path / 'counted.json'} steps=0 time=0 cells=1 stop=cell_count\n"
+    )

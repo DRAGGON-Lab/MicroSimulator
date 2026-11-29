@@ -124,14 +124,6 @@ def _parser() -> argparse.ArgumentParser:
     )
     validate.add_argument("document", type=Path)
 
-    manifest = commands.add_parser(
-        "run-manifest", help="execute one named job from a data-only run manifest"
-    )
-    manifest.add_argument("manifest", type=Path)
-    manifest.add_argument("--job", required=True, help="stable job ID to execute")
-    manifest.add_argument("--progress-every", type=int, default=100)
-    manifest.add_argument("--overwrite", action="store_true")
-    manifest.add_argument("--quiet", action="store_true")
     return parser
 
 
@@ -521,22 +513,6 @@ def _export_analysis(arguments: argparse.Namespace) -> int:
     return 0
 
 
-def _run_manifest(arguments: argparse.Namespace) -> int:
-    from .run_manifest import execute_run_job, load_run_manifest
-
-    manifest = load_run_manifest(cast(Path, arguments.manifest))
-    report = execute_run_job(
-        manifest,
-        cast(str, arguments.job),
-        overwrite=cast(bool, arguments.overwrite),
-        report_every=_report_interval(
-            cast(int, arguments.progress_every), cast(bool, arguments.quiet)
-        ),
-    )
-    _print_report(report)
-    return 0
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``microsimulator`` command and return its process status."""
 
@@ -556,8 +532,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             print(f"wrote {summary.output} frames={summary.frame_count}")
             return 0
-        if arguments.command == "run-manifest":
-            return _run_manifest(arguments)
         if arguments.command == "export-definition":
             return _export_definition(arguments)
         if arguments.command == "validate":
