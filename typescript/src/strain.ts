@@ -1,0 +1,305 @@
+// Strains: what a kind of cell does, stated with one verb for each rule.
+
+import {
+  Expr,
+  ModelError,
+  type ExprLike,
+  type Property,
+  type Signal,
+  type Species,
+} from "./expr.ts";
+import type * as documents from "./generated/documents.ts";
+
+export type Jitter = NonNullable<documents.Strain["jitter"]>;
+
+// A random quantity drawn afresh wherever it is used.
+export class Distribution {
+  readonly #held: documents.Distribution;
+
+  private constructor(held: documents.Distribution) {
+    this.#held = held;
+  }
+
+  // The distribution a number or a distribution stands for: a number is
+  // drawn as itself.
+  static of(value: Distribution | number): Distribution {
+    return value instanceof Distribution ? value : constant(value);
+  }
+
+  static from(held: documents.Distribution): Distribution {
+    const { minimum, maximum } = held;
+    for (const value of Object.values(held)) {
+      if (typeof value === "number" && !Number.isFinite(value)) {
+        throw new ModelError("a distribution's parameters must be finite");
+      }
+    }
+    if (held.type === "Uniform" && held.upper < held.lower) {
+      throw new ModelError(
+        "a uniform distribution's upper bound must not be below its lower bound",
+      );
+    }
+    if (held.type === "Normal" && held.deviation < 0) {
+      throw new ModelError(
+        "a normal distribution's deviation must not be negative",
+      );
+    }
+    if (minimum !== undefined && maximum !== undefined && maximum < minimum) {
+      throw new ModelError("a distribution's bounds must be ordered");
+    }
+    return new Distribution(held);
+  }
+
+  // A draw below the bound takes the bound.
+  atLeast(bound: number): Distribution {
+    return Distribution.from({ ...this.#held, minimum: bound });
+  }
+
+  // A draw above the bound takes the bound.
+  atMost(bound: number): Distribution {
+    return Distribution.from({ ...this.#held, maximum: bound });
+  }
+
+  toJSON(): documents.Distribution {
+    return this.#held;
+  }
+}
+
+export function constant(value: number): Distribution {
+  return Distribution.from({ type: "Constant", value });
+}
+
+// Evenly between the bounds.
+export function uniform(lower: number, upper: number): Distribution {
+  return Distribution.from({ type: "Uniform", lower, upper });
+}
+
+// Normally about the mean, with a standard deviation.
+export function normal(mean: number, deviation: number): Distribution {
+  return Distribution.from({ type: "Normal", mean, deviation });
+}
+
+// The factor each daughter takes of what its parent held: evenly between the
+// bounds.
+export function noisy(lower: number, upper: number): Distribution {
+  return uniform(lower, upper);
+}
+
+// What makes a cell of one strain become a cell of another.
+export interface Trigger {
+  readonly neighbors: readonly string[];
+  readonly probability: number;
+  readonly condition?: Expr;
+}
+
+// With `probability`, per step, for each neighbor the cell touches whose
+// strain is listed.
+export function onContactWith(
+  neighbors: ReadonlyArray<Strain | string>,
+  probability: number,
+): Trigger {
+  if (!(probability >= 0 && probability <= 1)) {
+    throw new ModelError("a contact probability must lie between zero and one");
+  }
+  if (neighbors.length === 0) {
+    throw new ModelError(
+      "a contact trigger needs at least one neighboring strain",
+    );
+  }
+  return {
+    neighbors: neighbors.map((neighbor) =>
+      typeof neighbor === "string" ? neighbor : neighbor.name,
+    ),
+    probability,
+  };
+}
+
+// When the condition is not zero.
+export function when(condition: ExprLike): Trigger {
+  return { neighbors: [], probability: 0, condition: Expr.of(condition) };
+}
+
+type Named<Value> = Array<{ name: string; value: Value }>;
+
+// Sets the value an entry of a named list has, in place when the name is
+// already there and at the end when it is new.
+function put<Value>(entries: Named<Value>, name: string, value: Value): void {
+  const found = entries.find((entry) => entry.name === name);
+  if (found === undefined) {
+    entries.push({ name, value });
+  } else {
+    found.value = value;
+  }
+}
+
+/**
+ * A kind of cell and what it does. Each verb states one rule and returns the
+ * strain, so that rules chain.
+ */
+export class Strain {
+  readonly name: string;
+  readonly #rules: documents.Strain;
+
+  constructor(name: string) {
+    if (name === "") {
+      throw new ModelError("a strain needs a name");
+    }
+    this.name = name;
+    this.#rules = { name };
+  }
+
+  // Elongates at this rate, per unit time, as a fraction of its length.
+  grows(rate: ExprLike): this {
+    this.#rules.growth = Expr.of(rate).toJSON();
+    return this;
+  }
+
+  // Makes a species at this rate. Growth dilutes it besides.
+  expresses(species: Species, rate: ExprLike): this {
+    put((this.#rules.expression ??= []), species.name, Expr.of(rate).toJSON());
+    return this;
+  }
+
+  // Adds this amount of a signal to the medium, per cell and unit time.
+  secretes(signal: Signal, rate: ExprLike): this {
+    put((this.#rules.exchange ??= []), signal.name, Expr.of(rate).toJSON());
+    return this;
+  }
+
+  // Takes this amount of a signal from the medium, per cell and unit time.
+  consumes(signal: Signal, rate: ExprLike): this {
+    return this.secretes(signal, Expr.of(rate).negated());
+  }
+
+  // Removes a signal from the medium the cell's biomass sits in, at this
+  // rate per unit time and per unit of the signal.
+  degrades(signal: Signal, rate: ExprLike): this {
+    put((this.#rules.degradation ??= []), signal.name, Expr.of(rate).toJSON());
+    return this;
+  }
+
+  // Holds a species at this value after every step, in place of a rate.
+  reports(species: Species, value: ExprLike): this {
+    put((this.#rules.assignment ??= []), species.name, Expr.of(value).toJSON());
+    return this;
+  }
+
+  #divides(
+    length: Distribution | number | undefined,
+    addsLength: boolean,
+    condition: ExprLike | undefined,
+    jitter: Jitter,
+  ): this {
+    const rules = this.#rules;
+    delete rules.divisionLength;
+    delete rules.divisionCondition;
+    if (length !== undefined) {
+      rules.divisionLength = Distribution.of(length).toJSON();
+    }
+    if (condition !== undefined) {
+      rules.divisionCondition = Expr.of(condition).toJSON();
+    }
+    rules.addsLength = addsLength;
+    rules.jitter = jitter;
+    return this;
+  }
+
+  // Divides in two equal daughters on reaching a length drawn afresh for
+  // every cell. `jitter` is the small random turn a daughter's axis takes.
+  dividesAt(length: Distribution | number, jitter: Jitter = "None"): this {
+    return this.#divides(length, false, undefined, jitter);
+  }
+
+  // Divides after growing by a length drawn afresh for every cell.
+  dividesAfterAdding(
+    length: Distribution | number,
+    jitter: Jitter = "None",
+  ): this {
+    return this.#divides(length, true, undefined, jitter);
+  }
+
+  // Divides when the condition is not zero.
+  dividesWhen(condition: ExprLike, jitter: Jitter = "None"): this {
+    return this.#divides(undefined, false, condition, jitter);
+  }
+
+  // Each daughter takes the parent's level of these species times a draw.
+  inheriting(species: readonly Species[], factor: Distribution | number): this {
+    for (const entry of species) {
+      put(
+        (this.#rules.inheritance ??= []),
+        entry.name,
+        Distribution.of(factor).toJSON(),
+      );
+    }
+    return this;
+  }
+
+  // These properties are whole counts of things a cell copies before it
+  // divides: each is doubled and the copies are dealt at random.
+  partitioning(counts: readonly Property[]): this {
+    if (counts.length === 0) {
+      throw new ModelError("a partition needs at least one property");
+    }
+    (this.#rules.partitions ??= []).push(counts.map((count) => count.name));
+    return this;
+  }
+
+  // When a fixed cell divides, the daughter nearer the place its lineage was
+  // first fixed stays fixed and the other is released.
+  anchoring(): this {
+    this.#rules.anchors = true;
+    return this;
+  }
+
+  // Leaves the model when the condition is not zero.
+  diesWhen(condition: ExprLike): this {
+    this.#rules.death = Expr.of(condition).toJSON();
+    return this;
+  }
+
+  // Becomes a cell of another strain on a trigger.
+  becomes(other: Strain | string, trigger: Trigger): this {
+    const transition: documents.Transition = {
+      target: typeof other === "string" ? other : other.name,
+    };
+    if (trigger.condition === undefined) {
+      transition.neighbors = [...trigger.neighbors];
+      transition.probability = trigger.probability;
+    } else {
+      transition.condition = trigger.condition.toJSON();
+    }
+    (this.#rules.transitions ??= []).push(transition);
+    return this;
+  }
+
+  // The radius of a founder that states none.
+  withRadius(radius: number): this {
+    if (!(Number.isFinite(radius) && radius > 0)) {
+      throw new ModelError("a strain's radius must be positive and finite");
+    }
+    this.#rules.radius = radius;
+    return this;
+  }
+
+  // The level of a species, or the value of a property, in a founder that
+  // states none.
+  startingWith(symbol: Species | Property, value: Distribution | number): this {
+    const member =
+      symbol.kind === "Species" ? "initialSpecies" : "initialProperties";
+    put(
+      (this.#rules[member] ??= []),
+      symbol.name,
+      Distribution.of(value).toJSON(),
+    );
+    return this;
+  }
+
+  // The strain as a document holds it, with the rules stated so far.
+  toJSON(): documents.Strain {
+    return structuredClone(this.#rules);
+  }
+}
+
+export function strain(name: string): Strain {
+  return new Strain(name);
+}
