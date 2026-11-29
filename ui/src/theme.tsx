@@ -24,14 +24,30 @@ interface ThemeState {
 const ThemeContext = createContext<ThemeState | null>(null);
 const storageKey = "microsimulator.theme";
 
+/**
+ * A script for a page's head, for a page that is drawn before its code
+ * runs: it sets the theme a person chose, or the system's, before the first
+ * paint, as `ThemeProvider` does once it mounts.
+ */
+export const themeScript =
+  `(function(){var t;try{t=localStorage.getItem(${JSON.stringify(storageKey)})}catch(e){}` +
+  `if(t!=="light"&&t!=="dark"){t=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}` +
+  `document.documentElement.dataset.theme=t})()`;
+
+// Where a page is drawn ahead of time there is no window, and the theme is
+// the dark one until the page's script sets it.
 function systemTheme(): Theme {
-  return typeof window.matchMedia === "function" &&
+  return typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-color-scheme: light)").matches
     ? "light"
     : "dark";
 }
 
 function stored(): ThemeChoice {
+  if (typeof window === "undefined") {
+    return "system";
+  }
   try {
     const value = window.localStorage.getItem(storageKey);
     return value === "light" || value === "dark" ? value : "system";

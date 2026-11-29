@@ -65,13 +65,13 @@ pnpm desktop:build
 
 ## How it is built
 
-| Part             | Where               | What it does                                                                                                   |
-| ---------------- | ------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Window           | `src/`              | React and Tailwind. Holds the open document and draws the two places.                                          |
-| Design kit       | `src/ui/`           | Every control, token and theme the window is drawn with. See its [README](src/ui/README.md).                   |
-| Stage            | `src/run/Stage.tsx` | Mounts the renderer in `src/viewer/`, which draws the cells, the device's walls, and a slice of a signal.      |
-| Engine interface | `src/engine/`       | What the window asks of an engine: validate, open, load, step, frame, reset, save.                             |
-| Shell            | `src-tauri/`        | Tauri. Holds one session of the [`microsimulator` crate](../rust/README.md) and answers the window's commands. |
+| Part             | Where               | What it does                                                                                                         |
+| ---------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Window           | `src/`              | React and Tailwind. Holds the open document and draws the two places.                                                |
+| Design kit       | [`../ui/`](../ui)   | Every control, token and theme the window is drawn with, shared with the website. See its [README](../ui/README.md). |
+| Stage            | `src/run/Stage.tsx` | Mounts the renderer in `src/viewer/`, which draws the cells, the device's walls, and a slice of a signal.            |
+| Engine interface | `src/engine/`       | What the window asks of an engine: validate, open, load, step, frame, reset, save.                                   |
+| Shell            | `src-tauri/`        | Tauri. Holds one session of the [`microsimulator` crate](../rust/README.md) and answers the window's commands.       |
 
 Documents are read, normalized, and checked in the window by the [TypeScript model API](../typescript/README.md).
 

@@ -9,7 +9,8 @@ import { Spinner } from "./feedback.tsx";
 import { tooltipPopup } from "./overlays.tsx";
 
 export type ButtonVariant = "primary" | "solid" | "subtle" | "ghost" | "danger";
-export type ButtonSize = "sm" | "md";
+// The large size is for a page, where an action is a call to it.
+export type ButtonSize = "sm" | "md" | "lg";
 
 const base =
   "relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-control " +
@@ -21,6 +22,7 @@ const base =
 const sizes: Record<ButtonSize, string> = {
   sm: "h-7 px-2.5 text-[12.5px]",
   md: "h-8 px-3 text-[13px]",
+  lg: "h-11 gap-2 rounded-[8px] px-5 text-[15px] [&>svg]:size-4",
 };
 
 const variants: Record<ButtonVariant, string> = {
@@ -33,6 +35,20 @@ const variants: Record<ButtonVariant, string> = {
   danger:
     "border border-danger/40 bg-danger-soft text-danger hover:border-danger/70",
 };
+
+/**
+ * The look of a button, for what acts as one and is not a `button`: a link
+ * that is a call to action.
+ */
+export function buttonClass({
+  variant = "subtle",
+  size = "md",
+}: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+} = {}): string {
+  return cx(base, sizes[size], variants[variant]);
+}
 
 export interface ButtonProps extends Omit<ComponentProps<"button">, "type"> {
   variant?: ButtonVariant;
@@ -64,7 +80,11 @@ export function Button({
   );
 }
 
-const squares: Record<ButtonSize, string> = { sm: "size-7", md: "size-8" };
+const squares: Record<ButtonSize, string> = {
+  sm: "size-7",
+  md: "size-8",
+  lg: "size-11",
+};
 
 /**
  * A button that is an icon alone. Its label is its accessible name and the

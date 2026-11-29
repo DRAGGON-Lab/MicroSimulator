@@ -10,7 +10,7 @@ import {
   IconButton,
   useTheme,
   Wordmark,
-} from "../../ui/index.ts";
+} from "@microsimulator/ui";
 import type { Controller } from "../controller.ts";
 import { FileMenu } from "./FileMenu.tsx";
 

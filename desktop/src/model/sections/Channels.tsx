@@ -3,7 +3,7 @@
 
 import { rename, type Kind } from "../../document/rename.ts";
 import { isReserved } from "../../document/reserved.ts";
-import { Field, TextField } from "../../ui/index.ts";
+import { Field, TextField } from "@microsimulator/ui";
 import { Group, Page, useEditor } from "../editor.tsx";
 
 function Names({

@@ -6,7 +6,7 @@ import { CircleAlert, PanelLeftClose, Play, Redo2, Undo2 } from "lucide-react";
 import type { Controller } from "../app/controller.ts";
 import { fileName, formatCount, titleCase } from "../app/format.ts";
 import { ModelOutline } from "../model/ModelOutline.tsx";
-import { cx, IconButton } from "../ui/index.ts";
+import { cx, IconButton } from "@microsimulator/ui";
 import { useWorkspace } from "./context.ts";
 
 // A backend as a person reads it, by the kind a frame names it with.

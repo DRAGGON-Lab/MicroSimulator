@@ -12,7 +12,7 @@ import { CellPanel } from "../run/CellPanel.tsx";
 import { DisplayPanel } from "../run/DisplayPanel.tsx";
 import { EnginePanel } from "../run/EnginePanel.tsx";
 import { StagePane } from "../run/StagePane.tsx";
-import { Button, EmptyState, LogoMark } from "../ui/index.ts";
+import { Button, EmptyState, LogoMark } from "@microsimulator/ui";
 import { useWorkspace } from "./context.ts";
 import type { PanelId } from "./dock.ts";
 

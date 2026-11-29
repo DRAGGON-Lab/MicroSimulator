@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 
-import { IconButton, Menu } from "../../ui/index.ts";
+import { IconButton, Menu } from "@microsimulator/ui";
 import type { Controller } from "../controller.ts";
 
 export function FileMenu({

@@ -1,0 +1,64 @@
+/* What belongs to the app's window alone, over the design kit's foundations:
+   a window is not a page. It holds still, its text is the interface's and is
+   not selected, and it is set at the size of a desktop control. */
+
+@import "@microsimulator/ui/theme.css";
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+/* Only the panes inside the window scroll, and a scroll that reaches a
+   pane's end goes no further. */
+html.window,
+html.window body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html.window body {
+  position: fixed;
+  inset: 0;
+}
+
+body {
+  font-size: 13px;
+  user-select: none;
+  cursor: default;
+}
+
+input,
+textarea,
+[data-selectable] {
+  user-select: text;
+}
+
+/* The camera's orientation cube, which the renderer draws into. */
+.view-cube {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 96px;
+  height: 96px;
+  /* The renderer draws the cube into the stage's own canvas, under this
+     element, so the element is a frame and holds no surface of its own. */
+  border-radius: 4px;
+  box-shadow: var(--ms-shadow-float);
+  touch-action: none;
+}
+
+.view-cube[data-hover="true"] {
+  cursor: pointer;
+}
+
+.view-cube[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

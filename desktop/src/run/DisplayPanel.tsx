@@ -31,7 +31,7 @@ import {
   Select,
   Slider,
   Switch,
-} from "../ui/index.ts";
+} from "@microsimulator/ui";
 import arrowUrl from "../viewer/flow-arrow.svg?url";
 import referenceTipUrl from "../viewer/flow-reference-tip.svg?url";
 import { shownSlice, type FlowLegend, type Legends } from "./Stage.tsx";

@@ -54,7 +54,9 @@ import {
   toast,
   Tooltip,
   useTheme,
-} from "../index.ts";
+} from "../src/index.ts";
+
+import "../src/theme.css";
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -110,7 +112,7 @@ function Gallery() {
   const [asking, setAsking] = useState(false);
 
   return (
-    <div className="mx-auto max-w-[1180px] px-10 pb-24">
+    <div className="mx-auto max-w-[1180px] px-10 pb-24 text-[13px]">
       <header className="flex items-center justify-between py-8">
         <div>
           <Logo size={30} />
@@ -220,6 +222,17 @@ function Gallery() {
             </Button>
             <Button variant="primary" loading>
               Starting
+            </Button>
+          </div>
+        </Sample>
+        <Sample label="Large, for a page's call to action">
+          <div className="flex items-center gap-2">
+            <Button variant="primary" size="lg">
+              <FolderOpen /> Download
+            </Button>
+            <Button size="lg">Read the docs</Button>
+            <Button variant="primary" size="lg" disabled>
+              Download
             </Button>
           </div>
         </Sample>

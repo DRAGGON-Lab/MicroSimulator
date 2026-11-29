@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { formatNumber } from "../app/format.ts";
 import type { SessionState } from "../engine/index.ts";
-import { Stat } from "../ui/index.ts";
+import { Stat } from "@microsimulator/ui";
 
 // A value that, while it is held, changes a few times a second at most, so
 // that a number can be read as it runs.

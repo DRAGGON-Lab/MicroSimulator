@@ -6,7 +6,7 @@ import { platform as hostPlatform, type Platform } from "../engine/index.ts";
 
 import { ViewingView } from "../run/ViewingView.tsx";
 import { Workspace } from "../workspace/Workspace.tsx";
-import { Banner, toast } from "../ui/index.ts";
+import { Banner, toast } from "@microsimulator/ui";
 import { useController } from "./controller.ts";
 
 import { Welcome } from "./Welcome.tsx";

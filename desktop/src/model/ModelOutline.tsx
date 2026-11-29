@@ -18,7 +18,7 @@ import type { ReactNode } from "react";
 import type { Controller } from "../app/controller.ts";
 import { formatCount } from "../app/format.ts";
 import { modelOf, type OpenDocument } from "../document/document.ts";
-import { cx, IconButton } from "../ui/index.ts";
+import { cx, IconButton } from "@microsimulator/ui";
 import { freshName } from "./editor.tsx";
 import { issuesOf, shownPart, type Part } from "./parts.ts";
 

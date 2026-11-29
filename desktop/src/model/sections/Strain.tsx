@@ -14,7 +14,7 @@ import {
   Segmented,
   Select,
   TextField,
-} from "../../ui/index.ts";
+} from "@microsimulator/ui";
 import {
   AddButton,
   DistributionAt,

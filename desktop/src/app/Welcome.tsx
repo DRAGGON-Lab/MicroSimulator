@@ -5,7 +5,7 @@ import { FilePlus2, Film, FolderOpen, Image, History } from "lucide-react";
 
 import { examples, groups, type Example } from "../library/examples.ts";
 
-import { Button, Kbd, ListRow, Wordmark } from "../ui/index.ts";
+import { Button, Kbd, ListRow, Wordmark } from "@microsimulator/ui";
 import { type Controller } from "./controller.ts";
 import { DeviceGlyph } from "./DeviceGlyph.tsx";
 import { deviceNames, formatCount } from "./format.ts";

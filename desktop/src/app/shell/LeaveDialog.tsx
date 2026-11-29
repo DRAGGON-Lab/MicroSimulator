@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 
-import { Button, Dialog } from "../../ui/index.ts";
+import { Button, Dialog } from "@microsimulator/ui";
 import type { Controller } from "../controller.ts";
 import { titleCase } from "../format.ts";
 

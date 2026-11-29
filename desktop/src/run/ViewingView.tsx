@@ -18,7 +18,7 @@ import {
   Spinner,
   Stat,
   Tabs,
-} from "../ui/index.ts";
+} from "@microsimulator/ui";
 import { DocumentHeading } from "../app/shell/DocumentHeading.tsx";
 import { CellPanel } from "./CellPanel.tsx";
 import { DisplayPanel } from "./DisplayPanel.tsx";

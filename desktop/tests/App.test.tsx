@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/app/App.tsx";
 import { standInEngine, standInFiles } from "../src/engine/standin.ts";
-import { KitProvider } from "../src/ui/index.ts";
+import { KitProvider } from "@microsimulator/ui";
 
 // The stage draws with WebGL, which a test has none of.
 vi.mock("../src/run/Stage.tsx", () => ({

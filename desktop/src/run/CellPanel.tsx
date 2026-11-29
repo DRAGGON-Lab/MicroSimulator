@@ -8,7 +8,7 @@ import {
 
 import { formatNumber } from "../app/format.ts";
 
-import { Button, PanelSection, PropertyList } from "../ui/index.ts";
+import { Button, PanelSection, PropertyList } from "@microsimulator/ui";
 
 export function CellPanel({
   cell,

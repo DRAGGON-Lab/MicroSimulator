@@ -5,7 +5,7 @@ import { Play, RotateCcw } from "lucide-react";
 import { useEffect, type RefObject } from "react";
 
 import type { Controller } from "../app/controller.ts";
-import { Button, Chip, EmptyState, LogoMark } from "../ui/index.ts";
+import { Button, Chip, EmptyState, LogoMark } from "@microsimulator/ui";
 import type { SceneCell } from "../viewer/scene.ts";
 import { Counters } from "./Counters.tsx";
 import { Stage, type Legends, type StageHandle } from "./Stage.tsx";

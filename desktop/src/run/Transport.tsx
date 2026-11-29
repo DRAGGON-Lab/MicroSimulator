@@ -11,7 +11,7 @@ import {
 
 import { type Controller } from "../app/controller.ts";
 
-import { Button, cx, IconButton } from "../ui/index.ts";
+import { Button, cx, IconButton } from "@microsimulator/ui";
 
 // The run's progress toward its stop rule, or a line that runs while it
 // plays with no rule to run toward.

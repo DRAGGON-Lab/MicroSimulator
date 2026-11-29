@@ -4,7 +4,7 @@
 import { modelSchema, type documents } from "@microsimulator/model";
 
 import type { Path } from "../../document/document.ts";
-import { Field, Select, TextField } from "../../ui/index.ts";
+import { Field, Select, TextField } from "@microsimulator/ui";
 import {
   AddButton,
   Entry,

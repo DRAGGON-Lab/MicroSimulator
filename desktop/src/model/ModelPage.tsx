@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import type { Controller } from "../app/controller.ts";
 import type { OpenDocument } from "../document/document.ts";
-import { Banner } from "../ui/index.ts";
+import { Banner } from "@microsimulator/ui";
 import { EditorProvider, type Editor } from "./editor.tsx";
 import { issuesOf, shownPart, type Part } from "./parts.ts";
 import { AboutPage } from "./sections/About.tsx";

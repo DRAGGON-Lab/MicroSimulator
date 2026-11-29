@@ -1,5 +1,5 @@
 /* The design kit's foundations: the tokens of both themes, and the base
-   styles every screen starts from.
+   styles that the app's window and the website's pages both start from.
 
    The palette is the logo's. Surfaces are the navy of its wordmark, so the
    window is the brand's own color and never a neutral black. The gradient of
@@ -11,6 +11,10 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/outfit";
 @import "@fontsource-variable/jetbrains-mono";
+
+/* The kit's own components are scanned for classes wherever this stylesheet
+   is imported from. */
+@source "./";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -181,31 +185,11 @@
   );
 }
 
-html,
-body,
-#root {
-  height: 100%;
-}
-
-/* The app's window holds still: only the panes inside it scroll, and a
-   scroll that reaches a pane's end goes no further. */
-html.window,
-html.window body {
-  overflow: hidden;
-  overscroll-behavior: none;
-}
-
-html.window body {
-  position: fixed;
-  inset: 0;
-}
-
 body {
   margin: 0;
   background: var(--ms-canvas);
   color: var(--ms-ink);
   font-family: var(--font-sans);
-  font-size: 13px;
   line-height: 1.5;
   font-feature-settings:
     "tnum" 1,
@@ -214,14 +198,6 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  user-select: none;
-  cursor: default;
-}
-
-input,
-textarea,
-[data-selectable] {
-  user-select: text;
 }
 
 ::selection {
@@ -238,34 +214,6 @@ textarea,
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--ms-line-strong) transparent;
-}
-
-/* The camera's orientation cube, which the renderer draws into. */
-.view-cube {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  width: 96px;
-  height: 96px;
-  /* The renderer draws the cube into the stage's own canvas, under this
-     element, so the element is a frame and holds no surface of its own. */
-  border-radius: 4px;
-  box-shadow: var(--ms-shadow-float);
-  touch-action: none;
-}
-
-.view-cube[data-hover="true"] {
-  cursor: pointer;
-}
-
-.view-cube[data-dragging="true"] {
-  cursor: grabbing;
-}
-
-.stage canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {

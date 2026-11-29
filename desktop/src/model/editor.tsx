@@ -41,7 +41,7 @@ import {
   TextArea,
   TextField,
   type Option,
-} from "../ui/index.ts";
+} from "@microsimulator/ui";
 
 export interface Editor {
   open: OpenDocument;

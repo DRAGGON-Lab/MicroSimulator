@@ -6,7 +6,7 @@ import type { documents } from "@microsimulator/model";
 import { deviceNames, type DeviceType } from "../../app/format.ts";
 import type { Path } from "../../document/document.ts";
 import { rename } from "../../document/rename.ts";
-import { Field, Select, TextField } from "../../ui/index.ts";
+import { Field, Select, TextField } from "@microsimulator/ui";
 import {
   AddButton,
   Entry,

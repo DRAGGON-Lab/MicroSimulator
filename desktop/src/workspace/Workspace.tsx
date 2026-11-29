@@ -31,7 +31,7 @@ import {
 import type { Controller } from "../app/controller.ts";
 import type { Part } from "../model/parts.ts";
 import type { Legends, StageHandle } from "../run/Stage.tsx";
-import { cx, IconButton, Menu } from "../ui/index.ts";
+import { cx, IconButton, Menu } from "@microsimulator/ui";
 import type { SceneCell } from "../viewer/scene.ts";
 import {
   useWorkspace,

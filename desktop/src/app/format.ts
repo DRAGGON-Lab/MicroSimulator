@@ -2,7 +2,7 @@
 
 import type { documents } from "@microsimulator/model";
 
-export { numberText as formatReal } from "../ui/index.ts";
+export { numberText as formatReal } from "@microsimulator/ui";
 
 export function formatNumber(value: number): string {
   if (value === 0) {

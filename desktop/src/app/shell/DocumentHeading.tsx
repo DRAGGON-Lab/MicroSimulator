@@ -1,7 +1,7 @@
 // What is open, at the head of the page that shows it: its title, the file
 // it is kept in, and whether that file has what the page shows.
 
-import { Chip } from "../../ui/index.ts";
+import { Chip } from "@microsimulator/ui";
 import type { Controller } from "../controller.ts";
 import { fileName, formatCount, titleCase } from "../format.ts";
 

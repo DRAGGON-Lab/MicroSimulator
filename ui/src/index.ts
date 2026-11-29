@@ -1,7 +1,6 @@
 // The design kit. Screens import what they draw with from here, and from
-// nowhere else.
-
-import "./theme.css";
+// nowhere else. Its tokens are a stylesheet of their own, `theme.css`, which
+// the stylesheet of each app imports.
 
 export * from "./button.tsx";
 export * from "./choice.tsx";

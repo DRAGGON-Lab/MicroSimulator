@@ -5,10 +5,13 @@
   "packageManager": "pnpm@10.12.1",
   "scripts": {
     "check": "pnpm -r check",
-    "desktop:dev": "pnpm --filter @microsimulator/desktop tauri dev",
     "desktop:build": "pnpm --filter @microsimulator/desktop tauri build",
+    "desktop:dev": "pnpm --filter @microsimulator/desktop tauri dev",
     "format:check": "pnpm -r format:check",
+    "kit:dev": "pnpm --filter @microsimulator/ui dev",
     "tauri": "pnpm --filter @microsimulator/desktop tauri",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "website:build": "pnpm --filter @microsimulator/website build",
+    "website:dev": "pnpm --filter @microsimulator/website dev"
   }
 }

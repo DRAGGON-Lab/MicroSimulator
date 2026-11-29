@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/app/App.tsx";
 import { standInEngine, standInFiles } from "../src/engine/standin.ts";
-import { KitProvider } from "../src/ui/index.ts";
+import { KitProvider } from "@microsimulator/ui";
 
 vi.mock("../src/run/Stage.tsx", () => ({
   shownSlice: () => 0,

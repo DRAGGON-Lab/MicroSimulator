@@ -13,7 +13,7 @@ import {
   PanelSection,
   Select,
   TextField,
-} from "../ui/index.ts";
+} from "@microsimulator/ui";
 
 export function EnginePanel({ app }: { app: Controller }) {
   const settings = app.settings;

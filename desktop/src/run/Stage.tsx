@@ -1,7 +1,7 @@
 // The stage: the colony in three dimensions, drawn by the renderer the
 // viewer package holds.
 
-import { type Theme, useTheme } from "../ui/index.ts";
+import { type Theme, useTheme } from "@microsimulator/ui";
 import { mapCellColors, type ColorMapping } from "../viewer/color.ts";
 import { ColonyViewer, type StagePalette } from "../viewer/colony-viewer.ts";
 import {

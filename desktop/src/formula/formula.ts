@@ -21,7 +21,7 @@
 
 import type { Expression, Symbols } from "@microsimulator/model";
 
-import { numberText } from "../ui/index.ts";
+import { numberText } from "@microsimulator/ui";
 
 // A formula that is not one, and where in its text.
 export class FormulaError extends Error {

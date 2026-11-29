@@ -13,6 +13,7 @@ on:
       - rust/**
       - rust-toolchain.toml
       - typescript/**
+      - ui/**
   push:
     branches: [master]
   workflow_dispatch:
@@ -50,10 +51,10 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Check formatting
-        run: pnpm --filter @microsimulator/desktop format:check
+        run: pnpm --filter @microsimulator/desktop --filter @microsimulator/ui format:check
 
       - name: Check types
-        run: pnpm --filter @microsimulator/desktop check
+        run: pnpm --filter @microsimulator/desktop --filter @microsimulator/ui check
 
       - name: Test
         run: pnpm --filter @microsimulator/desktop test
