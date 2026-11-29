@@ -126,7 +126,7 @@ exchanges with the channel chiefly by diffusion in this model.
 
 ## A device from a chip design
 
-A chip drawn in the [`microfluidics` design tool](https://github.com/marpaia/microfluidics) need not be stated again here. That tool writes each design as a scene, one JSON document holding the chip's rectangles by layer, each layer's height, and the flow it solved. `microsimulator.design` reads the scene as plain data, and a `Layout` makes a window of it a device like those above:
+A chip drawn in the [`microfluidics` design tool](https://github.com/marpaia/microfluidics) need not be stated again here. That tool writes each design as a scene, one JSON document holding the chip's rectangles by layer, each layer's height, and the flow it solved. `microsimulator.design` reads the scene as plain data, and a `Layout` makes a window of it a device like those above. The reader is part of the engine: C++ programs call it through [`microsimulator/design.hpp`](../../cpp/include/microsimulator/design.hpp).
 
 ```python
 import microsimulator as ms

@@ -125,7 +125,7 @@ def test_a_scene_of_another_format_is_refused(version: object) -> None:
         (_scene(shapes=[{"path": "a", "layer": "flow", "rect": [5, 0, 1, 1]}]), "low corner"),
         (_scene(layers=[{"name": "flow", "height_um": 0}]), "height_um must be positive"),
         (_scene(pressures_mbar={"a": True}), "must be a number"),
-        (_scene().replace('"viscosity_mpa_s": 0.7', '"viscosity_mpa_s": NaN'), "non-finite"),
+        (_scene().replace('"viscosity_mpa_s": 0.7', '"viscosity_mpa_s": NaN'), "not valid JSON"),
         (_scene().replace('"flows"', '"streams"'), "has no 'flows'"),
     ],
 )

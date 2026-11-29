@@ -35,6 +35,7 @@ add_library(microsimulator_core STATIC
   cpp/core/constraints.cpp
   cpp/core/coupled_rates.cpp
   cpp/core/deposition.cpp
+  cpp/core/design.cpp
   cpp/core/environment.cpp
   cpp/core/device_projection.cpp
   cpp/core/expression.cpp
@@ -234,6 +235,7 @@ if(MICROSIMULATOR_BUILD_PYTHON)
   nanobind_add_module(
     _core
     cpp/python/bindings.cpp
+    cpp/python/design_bindings.cpp
     cpp/python/model_bindings.cpp
     cpp/python/occupancy_bindings.cpp
     cpp/python/serialization_bindings.cpp
@@ -336,6 +338,12 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_executable(microsimulator_model_test tests/cpp/model_test.cpp)
   target_link_libraries(microsimulator_model_test PRIVATE microsimulator::core)
   add_test(NAME model COMMAND microsimulator_model_test)
+
+  add_executable(microsimulator_design_test tests/cpp/design_test.cpp)
+  target_link_libraries(microsimulator_design_test PRIVATE microsimulator::core)
+  add_test(NAME design
+    COMMAND microsimulator_design_test
+      "${CMAKE_CURRENT_SOURCE_DIR}/python/tests/fixtures/design/trap_chamber.scene.json")
 
   add_executable(microsimulator_session_class_test tests/cpp/session_test.cpp)
   target_link_libraries(microsimulator_session_class_test PRIVATE microsimulator::core)
