@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -15,6 +16,8 @@ struct OccupancyCapsule {
   std::array<float, 3> direction;
   float length;
   float radius;
+
+  [[nodiscard]] bool operator==(const OccupancyCapsule&) const = default;
 };
 
 struct OccupancyFace {
@@ -22,6 +25,8 @@ struct OccupancyFace {
   std::uint32_t second;
   float conductance;
   float volume_flux{0};
+
+  [[nodiscard]] bool operator==(const OccupancyFace&) const = default;
 };
 
 struct OccupancyReservoir {
@@ -29,14 +34,30 @@ struct OccupancyReservoir {
   float concentration;
   float conductance{0};
   float volume_flux{0};
+
+  [[nodiscard]] bool operator==(const OccupancyReservoir&) const = default;
 };
 
 struct OccupancyBalance {
   double before{0}, after{0}, source{0}, reaction{0}, boundary{0};
+
+  [[nodiscard]] bool operator==(const OccupancyBalance&) const = default;
   [[nodiscard]] double residual() const noexcept {
     return after - before - source - reaction - boundary;
   }
 };
+
+// How the last backward-Euler solve ended.
+struct OccupancyReport {
+  std::uint32_t iterations{0};
+  double relative_residual{0};
+
+  [[nodiscard]] bool operator==(const OccupancyReport&) const = default;
+};
+
+// Throws std::invalid_argument for a capsule whose geometry is not finite, or
+// that has a negative length, a radius that is not positive, or no direction.
+void validate(const OccupancyCapsule& capsule);
 
 struct OccupancyStep {
   std::vector<float> amount;
@@ -57,6 +78,21 @@ class OccupancySolver {
   explicit OccupancySolver(BackendKind backend, std::uint32_t device_index = 0,
                            float epsilon_cutoff = 1e-8F);
   ~OccupancySolver();
+
+  [[nodiscard]] BackendKind backend() const noexcept {
+    return backend_;
+  }
+  [[nodiscard]] std::uint32_t device_index() const noexcept {
+    return device_index_;
+  }
+  [[nodiscard]] float epsilon_cutoff() const noexcept {
+    return cutoff_;
+  }
+  // The report of the last backward-Euler solve that returned a candidate.
+  [[nodiscard]] const std::optional<OccupancyReport>& last_report() const noexcept {
+    return last_report_;
+  }
+
   OccupancySolver(const OccupancySolver&) = delete;
   OccupancySolver& operator=(const OccupancySolver&) = delete;
 
@@ -86,7 +122,10 @@ class OccupancySolver {
 
  private:
   std::unique_ptr<detail::OccupancyDevice> device_;
+  BackendKind backend_;
+  std::uint32_t device_index_;
   float cutoff_;
+  std::optional<OccupancyReport> last_report_;
 };
 
 }  // namespace microsimulator

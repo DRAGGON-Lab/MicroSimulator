@@ -244,7 +244,7 @@ def test_invalid_inputs_and_failed_candidates_are_atomic(solver: OccupancySolver
     with pytest.raises(RuntimeError, match="did not converge"):
         solver.backward_euler(amount, [1, 1], [Face(0, 1, 1)], 100, max_iterations=1)
     np.testing.assert_array_equal(amount, [1, 0])
-    assert solver.last_report is previous_report
+    assert previous_report is not None and solver.last_report == previous_report
     np.testing.assert_array_equal(solver.backward_euler(amount, [1, 1], [], 0)[0], amount)
 
 

@@ -70,8 +70,19 @@ struct Graph {
 };
 }  // namespace
 
+void validate(const OccupancyCapsule& cell) {
+  for (float value : cell.center) finite(value, "capsule geometry must be finite");
+  for (float value : cell.direction) finite(value, "capsule geometry must be finite");
+  finite(cell.length, "capsule geometry must be finite");
+  finite(cell.radius, "capsule geometry must be finite");
+  require(cell.length >= 0 && cell.radius > 0 &&
+              std::hypot(double(cell.direction[0]), double(cell.direction[1]),
+                         double(cell.direction[2])) > 0,
+          "capsule requires nonnegative length, positive radius and direction");
+}
+
 OccupancySolver::OccupancySolver(BackendKind backend, std::uint32_t device_index, float cutoff)
-    : cutoff_(cutoff) {
+    : backend_(backend), device_index_(device_index), cutoff_(cutoff) {
   require(std::isfinite(cutoff) && cutoff > 0 && cutoff <= 1,
           "epsilon cutoff must be finite and in (0, 1]");
   switch (backend) {
@@ -91,8 +102,7 @@ OccupancySolver::OccupancySolver(BackendKind backend, std::uint32_t device_index
 #endif
     default:
       static_cast<void>(device_index);
-      throw std::invalid_argument(
-          "native occupancy requires Metal or CUDA; use occupancy_reference for CPU");
+      throw std::invalid_argument("native occupancy requires Metal or CUDA; it has no CPU backend");
   }
 }
 OccupancySolver::~OccupancySolver() = default;
@@ -110,13 +120,7 @@ std::vector<float> OccupancySolver::geometric_porosity(
     for (float value : center) finite(value, "centers must be finite");
   std::vector<float> packed_cells;
   for (const auto& cell : cells) {
-    for (float value : cell.center) finite(value, "capsule geometry must be finite");
-    for (float value : cell.direction) finite(value, "capsule geometry must be finite");
-    require(std::isfinite(cell.length) && cell.length >= 0 && std::isfinite(cell.radius) &&
-                cell.radius > 0 &&
-                std::hypot(double(cell.direction[0]), double(cell.direction[1]),
-                           double(cell.direction[2])) > 0,
-            "capsule requires nonnegative length, positive radius and direction");
+    validate(cell);
     packed_cells.insert(packed_cells.end(), cell.center.begin(), cell.center.end());
     packed_cells.push_back(cell.length);
     packed_cells.insert(packed_cells.end(), cell.direction.begin(), cell.direction.end());
@@ -304,7 +308,10 @@ OccupancyStep OccupancySolver::backward_euler(
             "invalid reservoir coefficients");
     append(face.site, closed, face.conductance, face.volume_flux, face.concentration);
   }
-  if (!n || dt == 0) return {amount, {.before = sum(amount), .after = sum(amount)}};
+  if (!n || dt == 0) {
+    last_report_ = OccupancyReport{};
+    return {amount, {.before = sum(amount), .after = sum(amount)}};
+  }
   const Graph graph(rows);
   std::vector<float> coefficients;
   for (const auto& row : row_data) coefficients.insert(coefficients.end(), row.begin(), row.end());
@@ -366,6 +373,8 @@ OccupancyStep OccupancySolver::backward_euler(
                     .reaction = sum(device_->download<float>(reaction, n)),
                     .boundary = sum(device_->download<float>(boundary, n))};
   check_balance(result.balance);
+  last_report_ = OccupancyReport{.iterations = result.iterations,
+                                 .relative_residual = result.relative_residual};
   return result;
 }
 

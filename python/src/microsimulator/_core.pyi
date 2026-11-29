@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Self, overload
 
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 
 class OccupancyCapsule:
     def __init__(
@@ -15,75 +15,130 @@ class OccupancyCapsule:
         length: float,
         radius: float,
     ) -> None: ...
+    @property
+    def center(self) -> list[float]: ...
+    @property
+    def direction(self) -> list[float]: ...
+    @property
+    def length(self) -> float: ...
+    @property
+    def radius(self) -> float: ...
 
 class OccupancyFace:
-    first: int
-    second: int
-    conductance: float
-    volume_flux: float
-    def __init__(self, first: int, second: int, conductance: float, volume_flux: float) -> None: ...
+    def __init__(
+        self, first: int, second: int, conductance: float, volume_flux: float = 0.0
+    ) -> None: ...
+    @property
+    def first(self) -> int: ...
+    @property
+    def second(self) -> int: ...
+    @property
+    def conductance(self) -> float: ...
+    @property
+    def volume_flux(self) -> float: ...
 
 class OccupancyReservoir:
     def __init__(
-        self, site: int, concentration: float, conductance: float, volume_flux: float
+        self,
+        site: int,
+        concentration: float,
+        conductance: float = 0.0,
+        volume_flux: float = 0.0,
     ) -> None: ...
+    @property
+    def site(self) -> int: ...
+    @property
+    def concentration(self) -> float: ...
+    @property
+    def conductance(self) -> float: ...
+    @property
+    def volume_flux(self) -> float: ...
 
 class OccupancyBalance:
-    before: float
-    after: float
-    source: float
-    reaction: float
-    boundary: float
+    def __init__(
+        self, before: float, after: float, source: float, reaction: float, boundary: float
+    ) -> None: ...
+    @property
+    def before(self) -> float: ...
+    @property
+    def after(self) -> float: ...
+    @property
+    def source(self) -> float: ...
+    @property
+    def reaction(self) -> float: ...
+    @property
+    def boundary(self) -> float: ...
+    @property
+    def residual(self) -> float: ...
 
-class OccupancyStep:
-    amount: list[float]
-    balance: OccupancyBalance
-    iterations: int
-    relative_residual: float
+class OccupancyReport:
+    @property
+    def iterations(self) -> int: ...
+    @property
+    def relative_residual(self) -> float: ...
 
 class OccupancySolver:
-    def __init__(self, backend: BackendKind, device_index: int, epsilon_cutoff: float) -> None: ...
+    def __init__(
+        self,
+        backend: str | BackendKind,
+        *,
+        device_index: int = 0,
+        epsilon_cutoff: float = 1e-8,
+    ) -> None: ...
+    @property
+    def backend(self) -> BackendKind: ...
+    @property
+    def device_index(self) -> int: ...
+    @property
+    def epsilon_cutoff(self) -> float: ...
+    @property
+    def last_report(self) -> OccupancyReport | None: ...
     def geometric_porosity(
         self,
-        centers: list[tuple[float, float, float]],
+        centers: ArrayLike,
         spacing: tuple[float, float, float],
-        cells: list[OccupancyCapsule],
-        subdivisions: int,
-        walls: list[int],
-    ) -> list[float]: ...
-    def accessible_volumes(self, porosity: list[float], voxel_volume: float) -> list[float]: ...
-    def concentration(self, amount: list[float], volume: list[float]) -> list[float]: ...
+        cells: Sequence[OccupancyCapsule],
+        *,
+        subdivisions: int = 8,
+        walls: Sequence[bool] | NDArray[np.bool_] | None = None,
+    ) -> NDArray[np.float32]: ...
+    def accessible_volumes(
+        self, porosity: ArrayLike, voxel_volume: float
+    ) -> NDArray[np.float32]: ...
+    def concentration(self, amount: ArrayLike, volume: ArrayLike) -> NDArray[np.float32]: ...
     def porosity_face(
         self,
         first: int,
         second: int,
         epsilon_first: float,
         epsilon_second: float,
+        *,
         diffusion: float,
         area: float,
         distance: float,
-        intrinsic_velocity: float,
+        intrinsic_velocity: float = 0.0,
     ) -> OccupancyFace: ...
     def remap_amounts(
         self,
-        amount: list[float],
-        old_volume: list[float],
-        new_volume: list[float],
-        neighbors: list[tuple[int, int]],
-    ) -> list[float]: ...
-    def exchange_weights(self, kernel: list[float], volume: list[float]) -> list[float]: ...
+        amount: ArrayLike,
+        old_volume: ArrayLike,
+        new_volume: ArrayLike,
+        neighbors: Sequence[tuple[int, int]],
+    ) -> NDArray[np.float32]: ...
+    def exchange_weights(self, kernel: ArrayLike, volume: ArrayLike) -> NDArray[np.float32]: ...
     def backward_euler(
         self,
-        amount: list[float],
-        volume: list[float],
-        faces: list[OccupancyFace],
+        amount: ArrayLike,
+        volume: ArrayLike,
+        faces: Sequence[OccupancyFace],
         dt: float,
-        source: list[float],
-        loss: list[float],
-        reservoirs: list[OccupancyReservoir],
-        max_iterations: int,
-        relative_tolerance: float,
-    ) -> OccupancyStep: ...
+        *,
+        source: ArrayLike | None = None,
+        loss: ArrayLike | None = None,
+        reservoirs: Sequence[OccupancyReservoir] = ...,
+        max_iterations: int = 20000,
+        relative_tolerance: float = 1e-7,
+    ) -> tuple[NDArray[np.float32], OccupancyBalance]: ...
 
 class BackendKind(Enum):
     CPU: BackendKind
