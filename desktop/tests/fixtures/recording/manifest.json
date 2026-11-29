@@ -1,0 +1,49 @@
+{
+  "format": "microsimulator-replay",
+  "version": 1,
+  "integrity": {
+    "algorithm": "sha256",
+    "recording": "e159e96dcaa6f21333e7786e431477e9d326fab8cbd6b471cf14fcda84f11480"
+  },
+  "recording": {
+    "export_backend": {
+      "kind": "cpu",
+      "name": "cpu-reference",
+      "device": "host",
+      "device_index": 0,
+      "native": true
+    },
+    "frames": [
+      {
+        "ordinal": 0,
+        "time": 1.0000000149011612,
+        "file": "frames/00000000.scene.json",
+        "bytes": 2732,
+        "sha256": "083f84ef205bfd405562555e245da73a1eb2dfe2e173041770e24eb4bfc6942f",
+        "checkpoint_sha256": "c41c794642fa18ff695f2c80f83c26ae49b96a6c30a6a4d2426bf30124aaeef7",
+        "source_backend": {
+          "kind": "cpu",
+          "name": "cpu-reference",
+          "device": "host",
+          "device_index": 0,
+          "native": true
+        }
+      },
+      {
+        "ordinal": 1,
+        "time": 2.0000000298023224,
+        "file": "frames/00000001.scene.json",
+        "bytes": 2745,
+        "sha256": "1f62288620466238b5de6868748925206318bedf1fbfc73458d59ad8a8fccc5c",
+        "checkpoint_sha256": "090fc65db39b8f0b411d684b87e48f5527792e702c20f9ab3d353da2d3b8f024",
+        "source_backend": {
+          "kind": "cpu",
+          "name": "cpu-reference",
+          "device": "host",
+          "device_index": 0,
+          "native": true
+        }
+      }
+    ]
+  }
+}

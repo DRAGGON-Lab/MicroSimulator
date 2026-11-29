@@ -1,0 +1,133 @@
+{
+  "format": "microsimulator-scene",
+  "frame": {
+    "backend": {
+      "device": "host",
+      "device_index": 0,
+      "kind": "cpu",
+      "name": "cpu-reference",
+      "native": true
+    },
+    "cells": [
+      {
+        "cell_type": 0,
+        "direction": [
+          1.0,
+          0.00022368718055076897,
+          0.0
+        ],
+        "fixed": false,
+        "growth_rate": 0.5,
+        "id": "3",
+        "length": 2.2055130004882813,
+        "parent_id": "1",
+        "position": [
+          -3.0330307483673096,
+          0.0005854431074112654,
+          0.0
+        ],
+        "radius": 1.0,
+        "slot": 0,
+        "species": []
+      },
+      {
+        "cell_type": 0,
+        "direction": [
+          -4.41109950770624e-05,
+          1.0,
+          0.0
+        ],
+        "fixed": true,
+        "growth_rate": 0.5,
+        "id": "5",
+        "length": 1.8954803943634033,
+        "parent_id": "2",
+        "position": [
+          4.0,
+          -1.2365695238113403,
+          0.0
+        ],
+        "radius": 0.75,
+        "slot": 1,
+        "species": []
+      },
+      {
+        "cell_type": 0,
+        "direction": [
+          0.9999987483024597,
+          0.0016462842468172312,
+          0.0
+        ],
+        "fixed": false,
+        "growth_rate": 0.5,
+        "id": "4",
+        "length": 2.2055130004882813,
+        "parent_id": "1",
+        "position": [
+          1.1717809438705444,
+          -0.001360511058010161,
+          0.0
+        ],
+        "radius": 1.0,
+        "slot": 2,
+        "species": []
+      },
+      {
+        "cell_type": 0,
+        "direction": [
+          -0.0004621064872480929,
+          0.9999998807907104,
+          0.0
+        ],
+        "fixed": true,
+        "growth_rate": 0.5,
+        "id": "6",
+        "length": 1.8954803943634033,
+        "parent_id": "2",
+        "position": [
+          4.0,
+          1.2365695238113403,
+          0.0
+        ],
+        "radius": 0.75,
+        "slot": 3,
+        "species": []
+      }
+    ],
+    "channel_metadata": {
+      "signals": [],
+      "species": []
+    },
+    "constraints": {
+      "boxes": [],
+      "cylinders": [
+        {
+          "allowed_region": "inside",
+          "center": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "coefficient": 1.0,
+          "half_height": 1.0,
+          "id": "1",
+          "radius": 60.0
+        }
+      ],
+      "planes": [],
+      "spheres": []
+    },
+    "signal_grid": null,
+    "species_count": 0,
+    "time": 2.0000000298023224
+  },
+  "integrity": {
+    "algorithm": "sha256",
+    "frame": "d588ea73101209fe09bfbbdccf1562a107b26a861912fd0569e3657e080765e1"
+  },
+  "producer": {
+    "name": "microsimulator",
+    "version": "0.1.0"
+  },
+  "version": 3
+}

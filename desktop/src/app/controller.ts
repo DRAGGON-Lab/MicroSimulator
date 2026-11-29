@@ -7,6 +7,9 @@ import type { SliceAxis } from "@microsimulator/viewer/grid";
 import type { ScalarRangeConfig } from "@microsimulator/viewer/scalar-range";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { fileName } from "./format.ts";
+import { openRecording, readScene, type Viewing } from "./viewing.ts";
+
 import {
   describe,
   documentText,
@@ -203,6 +206,11 @@ export interface Controller {
   // What was last done that a person should hear of.
   notice: string | null;
 
+  // A saved scene or recording being looked at, with no document open.
+  viewing: Viewing | null;
+  openScene(): Promise<void>;
+  openRecording(): Promise<void>;
+  closeViewing(): void;
   // Whether the stage shows a run of the document as it was before an edit.
   stale: boolean;
   canUndo: boolean;
@@ -246,6 +254,8 @@ export function useController({ engine, files }: Platform): Controller {
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
+  const [viewing, setViewing] = useState<Viewing | null>(null);
+  const closeRecording = useRef<() => void>(() => undefined);
   const [history, setHistory] = useState<{
     past: Array<Model | Run>;
     future: Array<Model | Run>;
@@ -309,8 +319,15 @@ export function useController({ engine, files }: Platform): Controller {
     [engine],
   );
 
+  const closeViewing = useCallback(() => {
+    closeRecording.current();
+    closeRecording.current = () => undefined;
+    setViewing(null);
+  }, []);
+
   const show = useCallback(
     async (next: OpenDocument) => {
+      closeViewing();
       stop();
       await engine.close();
       setSession(null);
@@ -319,8 +336,87 @@ export function useController({ engine, files }: Platform): Controller {
       setHistory({ past: [], future: [] });
       setStale(false);
     },
+    [closeViewing, engine, stop],
+  );
+
+  // Puts a saved scene or recording on the stage, in place of any document.
+  const look = useCallback(
+    async (opening: () => Promise<Viewing>) => {
+      const next = await opening();
+      stop();
+      await engine.close();
+      setSession(null);
+      setOpen(null);
+      setSettings(null);
+      setDisplay(defaultDisplay);
+      setViewing(next);
+    },
     [engine, stop],
   );
+
+  const openScene = useCallback(
+    () =>
+      attempt(async () => {
+        const path = await files.chooseToOpen("scene");
+        if (path === null) {
+          return;
+        }
+        closeViewing();
+        await look(async () => {
+          sessions.current += 1;
+          return {
+            id: sessions.current,
+            name: fileName(path),
+            scene: await readScene(files, path),
+          };
+        });
+      }),
+    [attempt, closeViewing, files, look],
+  );
+
+  const openRecordingFolder = useCallback(
+    () =>
+      attempt(async () => {
+        const folder = await files.chooseFolder();
+        if (folder === null) {
+          return;
+        }
+        closeViewing();
+        await look(async () => {
+          const { recording, close } = await openRecording(
+            files,
+            folder,
+            ({ scene, state }) =>
+              setViewing((current) =>
+                current?.recording === undefined
+                  ? current
+                  : {
+                      ...current,
+                      scene: scene ?? current.scene,
+                      recording: { ...current.recording, state },
+                    },
+              ),
+          );
+          closeRecording.current = close;
+          sessions.current += 1;
+          return {
+            id: sessions.current,
+            name: fileName(folder),
+            scene: null,
+            recording,
+          };
+        });
+        // The first frame is asked for once the recording is on the stage
+        // to receive it.
+        setViewing((current) => {
+          current?.recording?.seek(0);
+          return current;
+        });
+      }),
+    [attempt, closeViewing, files, look],
+  );
+
+  useEffect(() => () => closeRecording.current(), []);
 
   const replace = useCallback((document: Model | Run) => {
     setOpen((current) =>
@@ -579,6 +675,10 @@ export function useController({ engine, files }: Platform): Controller {
     display,
     problem,
     notice,
+    viewing,
+    openScene,
+    openRecording: openRecordingFolder,
+    closeViewing,
     stale: stale && session !== null,
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,

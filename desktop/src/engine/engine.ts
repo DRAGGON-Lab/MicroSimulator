@@ -92,11 +92,17 @@ export interface Files {
   // The path a person picked, or null when they picked none.
   chooseToOpen(kind: FileKind): Promise<string | null>;
   chooseToSave(kind: FileKind, suggested: string): Promise<string | null>;
+  // The folder a person picked, or null when they picked none.
+  chooseFolder(): Promise<string | null>;
+  // The files of a folder and of the folders in it, each by where it is from
+  // the folder, with forward slashes.
+  list(folder: string): Promise<Array<{ relativePath: string; size: number }>>;
   readText(path: string): Promise<string>;
+  readBytes(path: string): Promise<ArrayBuffer>;
   writeText(path: string, text: string): Promise<void>;
 }
 
-export type FileKind = "document" | "checkpoint";
+export type FileKind = "document" | "checkpoint" | "scene";
 
 export interface Platform {
   engine: Engine;

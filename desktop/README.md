@@ -7,6 +7,10 @@ It has two places, named for the two kinds of document in [`spec/`](../spec/READ
 - **Model** is the composer. An outline on the left lists the model's parts: what it says about itself, each strain, the environment, the mechanics, and the numerics. The part that is open is a form beside it.
 - **Run** plays a run of the model on the stage. A panel beside the stage holds the run's settings (time step, stop rule, seed, backend), what the stage shows, and the values of the cell a person clicks. Space plays and pauses.
 
+The stage draws cells colored by strain, growth rate, the level of one species, or several species blended; a slice of one signal or of several; the flow over the slice as streamlines, arrows, or its change since the run began; and the device's walls. A color range follows the values on show or is fixed so that colors mean the same from frame to frame.
+
+The app also opens what a run saved, with no model open: a scene file, or the folder of a recording that `microsimulator export-replay` wrote, to move through frame by frame.
+
 The welcome screen holds a library of models to begin from. Each is stated by one of the programs under [`typescript/examples`](../typescript/examples), in each of the scenarios the program has.
 
 ## Composing a model

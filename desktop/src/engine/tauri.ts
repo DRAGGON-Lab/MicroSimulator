@@ -88,6 +88,7 @@ export const tauriEngine: Engine = {
 const filters: Record<FileKind, { name: string; extensions: string[] }[]> = {
   document: [{ name: "Model or Run document", extensions: ["json"] }],
   checkpoint: [{ name: "Checkpoint", extensions: ["json"] }],
+  scene: [{ name: "Scene", extensions: ["json"] }],
 };
 
 export const tauriFiles: Files = {
@@ -96,6 +97,12 @@ export const tauriFiles: Files = {
   },
   chooseToSave: (kind, suggested) =>
     save({ defaultPath: suggested, filters: filters[kind] }),
+  chooseFolder: () => open({ multiple: false, directory: true }),
+  list: (folder) =>
+    call<Array<{ relativePath: string; size: number }>>("list_directory", {
+      path: folder,
+    }),
   readText: (path) => call<string>("read_text_file", { path }),
+  readBytes: (path) => call<ArrayBuffer>("read_file", { path }),
   writeText: (path, text) => call<void>("write_text_file", { path, text }),
 };

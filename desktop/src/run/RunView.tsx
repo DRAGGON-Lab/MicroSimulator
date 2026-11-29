@@ -332,7 +332,7 @@ function ChannelList({
   );
 }
 
-function DisplayPanel({
+export function DisplayPanel({
   app,
   scene,
   legends,
@@ -575,7 +575,7 @@ function DisplayPanel({
   );
 }
 
-function CellPanel({
+export function CellPanel({
   cell,
   scene,
   onClear,

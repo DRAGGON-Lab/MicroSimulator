@@ -72,6 +72,63 @@ pub fn read_text_file(path: String) -> Result<String> {
     std::fs::read_to_string(&path).map_err(|error| EngineError::io(format!("{path}: {error}")))
 }
 
+/// A file of a folder the person chose: where it is from the folder, with
+/// forward slashes, and how many bytes it holds.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListedFile {
+    relative_path: String,
+    size: u64,
+}
+
+/// The files of a folder the person chose in a dialog, and of the folders
+/// in it, to a depth that a recording does not exceed.
+#[tauri::command(async)]
+pub fn list_directory(path: String) -> Result<Vec<ListedFile>> {
+    fn visit(
+        root: &std::path::Path,
+        directory: &std::path::Path,
+        depth: usize,
+        found: &mut Vec<ListedFile>,
+    ) -> std::io::Result<()> {
+        for entry in std::fs::read_dir(directory)? {
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            if kind.is_dir() && depth < 3 {
+                visit(root, &entry.path(), depth + 1, found)?;
+            } else if kind.is_file() {
+                let relative = entry
+                    .path()
+                    .strip_prefix(root)
+                    .unwrap_or(&entry.path())
+                    .to_owned();
+                found.push(ListedFile {
+                    relative_path: relative
+                        .components()
+                        .map(|part| part.as_os_str().to_string_lossy())
+                        .collect::<Vec<_>>()
+                        .join("/"),
+                    size: entry.metadata()?.len(),
+                });
+            }
+        }
+        Ok(())
+    }
+    let root = std::path::PathBuf::from(&path);
+    let mut found = Vec::new();
+    visit(&root, &root, 0, &mut found)
+        .map_err(|error| EngineError::io(format!("{path}: {error}")))?;
+    Ok(found)
+}
+
+/// Reads the bytes of a file the person chose in a dialog.
+#[tauri::command(async)]
+pub fn read_file(path: String) -> Result<Response> {
+    std::fs::read(&path)
+        .map(Response::new)
+        .map_err(|error| EngineError::io(format!("{path}: {error}")))
+}
+
 /// Writes a file the person chose in a dialog.
 #[tauri::command(async)]
 pub fn write_text_file(path: String, text: String) -> Result<()> {

@@ -229,6 +229,21 @@ export function standInFiles(initial: Record<string, string> = {}): Files & {
     next: null as string | null,
     chooseToOpen: async () => files.next,
     chooseToSave: async () => files.next,
+    chooseFolder: async () => files.next,
+    list: async (folder: string) =>
+      [...held.entries()]
+        .filter(([path]) => path.startsWith(`${folder}/`))
+        .map(([path, text]) => ({
+          relativePath: path.slice(folder.length + 1),
+          size: new TextEncoder().encode(text).length,
+        })),
+    readBytes: async (path: string) => {
+      const text = held.get(path);
+      if (text === undefined) {
+        throw new EngineError("io", `${path}: no such file`);
+      }
+      return new TextEncoder().encode(text).buffer as ArrayBuffer;
+    },
     readText: async (path: string) => {
       const text = held.get(path);
       if (text === undefined) {

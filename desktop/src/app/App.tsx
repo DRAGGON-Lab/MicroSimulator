@@ -4,7 +4,9 @@
 import {
   Ellipsis,
   FilePlus2,
+  Film,
   FolderOpen,
+  Image,
   History,
   Moon,
   Redo2,
@@ -20,6 +22,7 @@ import { platform as hostPlatform, type Platform } from "../engine/index.ts";
 import { examples, groups, type Example } from "../library/examples.ts";
 import { ModelView } from "../model/ModelView.tsx";
 import { RunView } from "../run/RunView.tsx";
+import { ViewingView } from "../run/ViewingView.tsx";
 import {
   Banner,
   Button,
@@ -78,7 +81,26 @@ function Welcome({ app }: { app: Controller }) {
               <History /> Continue a checkpoint
             </Button>
           </div>
-          <p className="mt-6 flex items-center gap-1.5 text-[12px] text-quiet">
+          <p className="mt-6 max-w-[34ch] text-[12.5px] text-muted">
+            To look at what a run saved, open{" "}
+            <button
+              type="button"
+              className="text-accent underline-offset-2 hover:underline"
+              onClick={() => void app.openScene()}
+            >
+              a scene
+            </button>{" "}
+            or{" "}
+            <button
+              type="button"
+              className="text-accent underline-offset-2 hover:underline"
+              onClick={() => void app.openRecording()}
+            >
+              a recording
+            </button>
+            .
+          </p>
+          <p className="mt-4 flex items-center gap-1.5 text-[12px] text-quiet">
             <Kbd>⌘</Kbd>
             <Kbd>O</Kbd> opens a document
           </p>
@@ -138,7 +160,16 @@ function TitleBar({
       )}
     >
       <LogoMark size={22} />
-      {open === null ? (
+      {app.viewing !== null ? (
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="truncate font-display text-[14px] font-semibold tracking-[-0.01em]">
+            {app.viewing.name}
+          </span>
+          <Chip>
+            {app.viewing.recording === undefined ? "Scene" : "Recording"}
+          </Chip>
+        </div>
+      ) : open === null ? (
         <span className="font-display text-[14px] font-semibold tracking-[-0.01em]">
           MicroSimulator
         </span>
@@ -232,6 +263,17 @@ function TitleBar({
               onSelect: () => void app.openCheckpoint(),
             },
             {
+              label: "Open a scene",
+              icon: <Image />,
+              onSelect: () => void app.openScene(),
+              separated: true,
+            },
+            {
+              label: "Open a recording",
+              icon: <Film />,
+              onSelect: () => void app.openRecording(),
+            },
+            {
               label: "Save",
               icon: <Save />,
               shortcut: "⌘S",
@@ -247,10 +289,16 @@ function TitleBar({
               disabled: open === null,
             },
             {
-              label: "Close the document",
+              label:
+                app.viewing === null
+                  ? "Close the document"
+                  : "Close what is open",
               icon: <X />,
-              onSelect: () => void app.closeDocument(),
-              disabled: open === null,
+              onSelect: () =>
+                app.viewing === null
+                  ? void app.closeDocument()
+                  : app.closeViewing(),
+              disabled: open === null && app.viewing === null,
               separated: true,
             },
           ]}
@@ -305,7 +353,9 @@ export function App({ platform }: { platform?: Platform }) {
         native={host.native}
       />
       <main className="relative min-h-0 flex-1">
-        {app.open === null ? (
+        {app.viewing !== null ? (
+          <ViewingView app={app} viewing={app.viewing} />
+        ) : app.open === null ? (
           <Welcome app={app} />
         ) : place === "Model" ? (
           <ModelView app={app} />

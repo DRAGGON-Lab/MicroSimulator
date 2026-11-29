@@ -20,6 +20,8 @@ pub fn run() {
             commands::session_frame,
             commands::save_session,
             commands::read_text_file,
+            commands::list_directory,
+            commands::read_file,
             commands::write_text_file,
         ])
         .run(tauri::generate_context!())
