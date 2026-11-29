@@ -2,6 +2,8 @@
 
 The site at [microsimulator.org](https://microsimulator.org): what MicroSimulator is, where to get the desktop app, and the documentation.
 
+![The home page: the product's name and what it does beside a recorded run of a trap, above the app's welcome screen](../docs/assets/website-home.png)
+
 It is drawn with the [design kit](../ui/README.md) that the desktop app is drawn with, so the two look alike because they share their tokens and controls.
 
 ## Pages
