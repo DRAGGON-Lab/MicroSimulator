@@ -21,6 +21,8 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     Simulation,
     backend_available,
     backend_device_count,
+    export_dataset,
+    export_replay,
     read_document,
     resolve_document,
     validate_document,
@@ -460,13 +462,6 @@ def _view(arguments: argparse.Namespace) -> int:
 
 
 def _export_analysis(arguments: argparse.Namespace) -> int:
-    try:
-        from .analysis import export_dataset
-    except ModuleNotFoundError as error:
-        if error.name in {"pyarrow", "zarr"}:
-            raise BatchError("analysis export requires `microsimulator[analysis]`") from error
-        raise
-
     backend_name = cast(str, arguments.backend)
     backend = _BACKENDS[backend_name]
     device_index = cast(int, arguments.device_index)
@@ -504,8 +499,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         if arguments.command == "export-analysis":
             return _export_analysis(arguments)
         if arguments.command == "export-replay":
-            from .replay import export_replay
-
             summary = export_replay(
                 cast(list[Path], arguments.checkpoints), cast(Path, arguments.output)
             )

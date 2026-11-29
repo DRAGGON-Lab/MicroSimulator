@@ -2168,3 +2168,41 @@ def export_replay(
     max_manifest_bytes: int = ...,
     max_checkpoint_bytes: int = ...,
 ) -> ReplayExportSummary: ...
+
+ANALYSIS_FORMAT: str
+ANALYSIS_VERSION: int
+
+class AnalysisError(ValueError): ...
+
+class AnalysisSummary:
+    @property
+    def output(self) -> Path: ...
+    @property
+    def dataset_id(self) -> str: ...
+    @property
+    def frame_count(self) -> int: ...
+    @property
+    def cell_rows(self) -> int: ...
+    @property
+    def species_rows(self) -> int: ...
+    @property
+    def contact_rows(self) -> int: ...
+    @property
+    def external_contact_rows(self) -> int: ...
+    @property
+    def signal_epochs(self) -> int: ...
+
+def export_dataset(
+    checkpoints: Sequence[str | PathLike[str]],
+    output: str | PathLike[str],
+    *,
+    backend: BackendKind = ...,
+    device_index: int = 0,
+    include_contacts: bool = False,
+    include_external_contacts: bool = False,
+    contact_parameters: ContactParameters | None = None,
+    constraint_parameters: ConstraintContactParameters | None = None,
+    path_provenance: bool = False,
+    replace: bool = False,
+) -> AnalysisSummary: ...
+def canonical_json(value: object) -> bytes: ...

@@ -28,7 +28,7 @@ Only tables present in the source and requested derivations are written. An expo
 
 `manifest.json` is strict, versioned JSON. It records ordered source paths and SHA-256 values, checkpoint schema versions, model provenance, export options, contact parameters, backend/device identity used for reconstruction, table schemas, row counts, signal epochs, and dataset file digests. It contains no wall-clock timestamp, executable content, or environment-dependent absolute path unless the caller explicitly requests path provenance.
 
-Parquet tables use an explicit Arrow schema and deterministic row ordering:
+Parquet tables use an explicit schema and deterministic row ordering:
 
 - `frames`: frame index, physical time, source digest, backend identity, cell, species, signal, and contact counts;
 - `cells`: frame index, stable and parent IDs, slot, position, unit direction, cylinder length, radius, derived full capsule length, growth rate, signed cell type, and fixed state;
@@ -39,11 +39,21 @@ External constraint contacts use a separate typed table because their centerline
 
 Analysis format v3 renames the external-contact `endpoint` column to `location`. The reader continues to authenticate v1 and v2 datasets; the versioned schema makes the incompatible column rename explicit rather than silently changing an existing field's meaning.
 
+Analysis format v4 is the format the engine writes. Its tables and arrays are those of v3, and three statements differ:
+
+- the dataset identity is the SHA-256 of the RFC 8785 canonical JSON of the manifest's other members, which every language computes alike; v1 to v3 state it over sorted, compact JSON as Python writes numbers;
+- each column chunk holds plain values with no dictionary page; and
+- a column's type in the manifest is one of `bool`, `int32`, `uint8`, `uint32`, `uint64`, `float`, `double`, and `string`.
+
+The reader authenticates v1 to v4.
+
 Stable cell and constraint IDs are Arrow `uint64`; slots and channel indices are `uint32`; cell types are `int32`; engine state values are `float32`; and physical time is `float64`. Nullable parent IDs stay typed `uint64` rather than sentinel values. Derived quantities are named as derivations and never replace their source columns.
 
 Signal grids use Zarr arrays with logical dimension order `(frame, channel, x, y, z)`. Coordinates, origin, spacing, boundary conditions, frame indices, and physical times are explicit metadata or coordinate arrays. A change in grid shape or geometry starts a new signal epoch rather than padding or silently resampling values. Chunking favors one frame and one channel per access unit; compression and physical chunk sizes are recorded in the manifest.
 
-Parquet and Zarr are optional Python analysis dependencies. The native engine, batch runner, checkpoint reader, scene writer, and live viewer do not import them. Dataframe recipes use Polars lazy scans; Arrow remains the schema and Parquet interchange boundary. Zarr is used directly for multidimensional signals rather than storing opaque arrays inside table cells.
+The engine writes datasets itself: `microsimulator::export_dataset` in [`microsimulator/analysis.hpp`](../../cpp/include/microsimulator/analysis.hpp), which the command line and `microsimulator.analysis.export_dataset` call. It encodes Parquet and Zarr format 3 directly and compresses with a vendored Zstandard, so exporting needs no Arrow or Zarr library. Each Parquet column chunk is one Zstandard-compressed page with its minimum, maximum, and null count; each Zarr chunk is a Zstandard frame that ends with a checksum.
+
+Reading is Python's: `open_dataset` and the dataframe recipes use Polars lazy scans and the Zarr library, which are optional dependencies. Zarr holds multidimensional signals directly rather than as opaque arrays inside table cells.
 
 ## Derived analyses
 
@@ -74,4 +84,4 @@ Cell-count stopping is a first-class run condition rather than an implicit relat
 - Stable identities, scientific meanings, and derivation provenance survive export.
 - A schema migration is required for incompatible column or dimension changes.
 - Presentation export can evolve independently of analysis storage.
-- Parquet and Zarr dependencies remain optional and do not enter native backend builds.
+- Exporting needs no Python analysis library; reading with Polars and Zarr remains optional.

@@ -22,6 +22,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 add_library(microsimulator_core STATIC
+  cpp/core/analysis.cpp
   cpp/core/atomic_file.cpp
   cpp/core/cell_contact_plan.cpp
   cpp/core/cell_rule_launch.cpp
@@ -49,6 +50,7 @@ add_library(microsimulator_core STATIC
   cpp/core/names.cpp
   cpp/core/occupancy.cpp
   cpp/core/parallel.cpp
+  cpp/core/parquet_writer.cpp
   cpp/core/replay.cpp
   cpp/core/scene.cpp
   cpp/core/session.cpp
@@ -58,6 +60,9 @@ add_library(microsimulator_core STATIC
   cpp/core/species.cpp
   cpp/core/strain.cpp
   cpp/core/world_state.cpp
+  cpp/core/zarr_writer.cpp
+  cpp/core/zstd_frame.cpp
+  cpp/third_party/zstd/zstd.c
   cpp/core/simulation.cpp
   cpp/cpu/cpu_backend.cpp
   cpp/cpu/cpu_cell_rules.cpp
@@ -83,7 +88,7 @@ target_include_directories(microsimulator_core
 set_target_properties(microsimulator_core PROPERTIES EXPORT_NAME core)
 find_package(Threads REQUIRED)
 target_link_libraries(microsimulator_core PUBLIC Threads::Threads)
-# Vendored single-header libraries, used only inside core sources.
+# Vendored libraries, used only inside core sources.
 target_include_directories(microsimulator_core SYSTEM PRIVATE cpp/third_party)
 set_target_properties(microsimulator_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # Documents record the version of the library that wrote them. A Python package
@@ -236,6 +241,7 @@ if(MICROSIMULATOR_BUILD_PYTHON)
 
   nanobind_add_module(
     _core
+    cpp/python/analysis_bindings.cpp
     cpp/python/bindings.cpp
     cpp/python/design_bindings.cpp
     cpp/python/masks_bindings.cpp
@@ -342,6 +348,10 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_executable(microsimulator_model_test tests/cpp/model_test.cpp)
   target_link_libraries(microsimulator_model_test PRIVATE microsimulator::core)
   add_test(NAME model COMMAND microsimulator_model_test)
+
+  add_executable(microsimulator_analysis_test tests/cpp/analysis_test.cpp)
+  target_link_libraries(microsimulator_analysis_test PRIVATE microsimulator::core)
+  add_test(NAME analysis COMMAND microsimulator_analysis_test)
 
   add_executable(microsimulator_design_test tests/cpp/design_test.cpp)
   target_link_libraries(microsimulator_design_test PRIVATE microsimulator::core)

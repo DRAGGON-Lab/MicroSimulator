@@ -12,6 +12,7 @@ from typing import Any, cast
 
 import pyarrow.parquet as pq
 import pytest
+import rfc8785
 import zarr
 from microsimulator import (
     BackendKind,
@@ -102,7 +103,7 @@ def _recipe_simulation() -> Simulation:
     return simulation
 
 
-@pytest.mark.parametrize("schema_version", [1, ANALYSIS_VERSION])
+@pytest.mark.parametrize("schema_version", [1, 3, ANALYSIS_VERSION])
 def test_each_dataset_version_preserves_identity_and_verification(
     tmp_path: Path, schema_version: int
 ) -> None:
@@ -110,18 +111,29 @@ def test_each_dataset_version_preserves_identity_and_verification(
     checkpoint = tmp_path / "frame.json"
     save_checkpoint(simulation, checkpoint)
     output = tmp_path / "dataset"
-    export_dataset([checkpoint], output)
+    # Contact parameters put numbers in the manifest that the two identity
+    # encodings write differently.
+    export_dataset([checkpoint], output, include_contacts=True)
     manifest = _manifest(output)
+    assert manifest["version"] == ANALYSIS_VERSION == 4
+    assert open_dataset(output).verified
     manifest["version"] = schema_version
     identity_keys = ["format", "version", "sources", "options"]
     if schema_version >= 2:
         identity_keys.extend(["tables", "signals"])
     identity = {key: manifest[key] for key in identity_keys}
-    manifest["dataset_id"] = hashlib.sha256(
-        json.dumps(
+    # Version 4 states its identity over RFC 8785 canonical JSON, and the
+    # versions before it over sorted, compact JSON as Python writes it.
+    encoded = (
+        rfc8785.dumps(identity)
+        if schema_version >= 4
+        else json.dumps(
             identity, allow_nan=False, ensure_ascii=False, separators=(",", ":"), sort_keys=True
         ).encode()
-    ).hexdigest()
+    )
+    if schema_version == ANALYSIS_VERSION:
+        assert manifest["dataset_id"] == hashlib.sha256(encoded).hexdigest()
+    manifest["dataset_id"] = hashlib.sha256(encoded).hexdigest()
     manifest_path = output / "manifest.json"
     manifest_path.write_text(json.dumps(manifest))
     assert open_dataset(output).verified

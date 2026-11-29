@@ -31,7 +31,6 @@ Issues = "https://github.com/DRAGGON-Lab/MicroSimulator/issues"
 [project.optional-dependencies]
 analysis = [
   "polars>=1.43,<2",
-  "pyarrow>=25,<26",
   "zarr>=3.2.1,<4",
 ]
 sbml = [

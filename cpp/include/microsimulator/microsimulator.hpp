@@ -19,6 +19,7 @@
 //       .build();
 //   model.run({.steps = 1000, .dt = 0.02F, .output = "trap.json"});
 
+#include "microsimulator/analysis.hpp"         // IWYU pragma: export
 #include "microsimulator/checkpoint_file.hpp"  // IWYU pragma: export
 #include "microsimulator/design.hpp"           // IWYU pragma: export
 #include "microsimulator/environment.hpp"      // IWYU pragma: export

@@ -11,10 +11,10 @@ repos:
       - id: check-toml
       - id: check-merge-conflict
       - id: check-added-large-files
-        # The device photomasks under docs/tutorials/devices are legitimately
-        # large and are tracked deliberately.
+        # The device photomasks under docs/tutorials/devices and the vendored
+        # Zstandard source are legitimately large and are tracked deliberately.
         args: [--maxkb=1024]
-        exclude: ^docs/tutorials/devices/
+        exclude: ^(docs/tutorials/devices|cpp/third_party/zstd)/
       # Vendored sources under cpp/third_party stay byte-identical to their
       # upstream releases, so no hook rewrites them.
       - id: end-of-file-fixer
