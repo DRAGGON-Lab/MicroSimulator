@@ -8,5 +8,9 @@ export default defineConfig({
   clearScreen: false,
   server: { host: "127.0.0.1", port: 1430, strictPort: true },
   build: { target: "es2023", chunkSizeWarningLimit: 1200 },
-  test: { environment: "jsdom", include: ["tests/**/*.test.{ts,tsx}"] },
+  test: {
+    environment: "jsdom",
+    include: ["tests/**/*.test.{ts,tsx}"],
+    setupFiles: ["tests/setup.ts"],
+  },
 });

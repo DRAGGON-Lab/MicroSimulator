@@ -12,7 +12,7 @@ These are explicit example models, not a general SBOL import path.
 
 Use one model and select a circuit:
 
-In the [desktop app](../../desktop/README.md), open **BioBrick 0001: a reporter** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Play**.
+In the [desktop app](../../desktop/README.md), open **BioBrick 0001: a reporter** from the library. Under **Engine**, set the seed to 42 and leave the time step at 0.01, then press **Play**.
 
 Allowed names are `bba_0001`, `bba_0002`, `bba_0003`, `bba_0004`, `bba_0005`, and `bba_i5200`. The library holds each of them. Color the cells by **Species level** and choose the reporter listed below. A model's species take the order its strain first names them in.
 
@@ -164,7 +164,7 @@ These choices change trajectories relative to the generated callback scripts. A 
 
 ## Danino quorum-sensing clock
 
-In the [desktop app](../../desktop/README.md), open **Quorum clock in a trap** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.005, then press **Play**.
+In the [desktop app](../../desktop/README.md), open **Quorum clock in a trap** from the library. Under **Engine**, set the seed to 42 and leave the time step at 0.005, then press **Play**.
 
 The example includes:
 

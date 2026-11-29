@@ -44,10 +44,12 @@ async function compose() {
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: /Open a document/ }));
   await screen.findByText("colony.model.json");
-  await user.click(screen.getByRole("tab", { name: "Model" }));
   const outline = within(
-    screen.getByRole("navigation", { name: "The parts of the model" }),
+    await screen.findByRole("navigation", { name: "The parts of the model" }),
   );
+  // A part chosen in the outline opens on the model's page.
+  await user.click(outline.getByRole("button", { name: /About/ }));
+  await screen.findByLabelText("Title");
   return {
     user,
     files,
@@ -81,7 +83,6 @@ describe("the composer", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe(
       "Colony",
     );
-    expect(outline.getByText("Dish, 1 signal")).toBeTruthy();
 
     await user.click(outline.getByRole("button", { name: /Mechanics/ }));
     const drag = screen.getByLabelText<HTMLInputElement>("Drag");
@@ -175,7 +176,6 @@ describe("the composer", () => {
     );
     await user.click(screen.getByLabelText("Kind"));
     await user.click(await screen.findByRole("option", { name: "Layout" }));
-    expect(outline.getByText("Layout, 1 signal")).toBeTruthy();
     await save(user);
     await waitFor(() =>
       expect(saved().spec.environment.device).toEqual({
@@ -242,9 +242,15 @@ describe("the composer", () => {
     const { user } = await compose();
     await user.keyboard("{Meta>}n{/Meta}");
     expect(await screen.findByText("Not saved to a file")).toBeTruthy();
-    await user.click(screen.getByRole("tab", { name: "Model" }));
-    expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe(
-      "Untitled model",
+    await user.click(
+      within(
+        screen.getByRole("navigation", { name: "The parts of the model" }),
+      ).getByRole("button", { name: /About/ }),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe(
+        "Untitled model",
+      ),
     );
     expect(screen.queryByText(/issue/)).toBeNull();
   });

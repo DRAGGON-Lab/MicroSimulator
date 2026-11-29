@@ -20,6 +20,7 @@
     "@tauri-apps/api": "2.12.5",
     "@tauri-apps/plugin-dialog": "2.8.4",
     "canonicalize": "4.0.0",
+    "dockview-react": "8.10.0",
     "lucide-react": "1.84.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

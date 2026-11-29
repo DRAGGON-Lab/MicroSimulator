@@ -21,6 +21,7 @@
         "minHeight": 620,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
+        "dragDropEnabled": false,
         "trafficLightPosition": { "x": 16, "y": 22 },
         "backgroundColor": "#060b18"
       }

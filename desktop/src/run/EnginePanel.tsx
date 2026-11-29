@@ -15,7 +15,7 @@ import {
   TextField,
 } from "../ui/index.ts";
 
-export function SettingsPanel({ app }: { app: Controller }) {
+export function EnginePanel({ app }: { app: Controller }) {
   const settings = app.settings;
   if (settings === null) {
     return null;
@@ -59,7 +59,7 @@ export function SettingsPanel({ app }: { app: Controller }) {
           />
         </Field>
       </PanelSection>
-      <PanelSection title="Engine">
+      <PanelSection title="Execution">
         <Field label="Seed" error={problems.seed}>
           <TextField
             value={settings.seed}

@@ -1,24 +1,21 @@
-// The app: the window's bar and rail around whichever page is open.
+// The app: the window's bar over whichever page is open.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 
 import { platform as hostPlatform, type Platform } from "../engine/index.ts";
 
-import { ModelView } from "../model/ModelView.tsx";
-import { RunView } from "../run/RunView.tsx";
 import { ViewingView } from "../run/ViewingView.tsx";
+import { Workspace } from "../workspace/Workspace.tsx";
 import { Banner, toast } from "../ui/index.ts";
 import { useController } from "./controller.ts";
 
 import { Welcome } from "./Welcome.tsx";
-import { Rail, type Place } from "./shell/Rail.tsx";
 import { useLeaving } from "./shell/LeaveDialog.tsx";
 import { TitleBar } from "./shell/TitleBar.tsx";
 
 export function App({ platform }: { platform?: Platform }) {
   const host = useMemo(() => platform ?? hostPlatform(), [platform]);
   const app = useController(host);
-  const [place, setPlace] = useState<Place>("Run");
   const { notice, openFile, save, saveAs, undo, redo, newDocument } = app;
   const { goHome, dialog } = useLeaving(app);
 
@@ -54,25 +51,16 @@ export function App({ platform }: { platform?: Platform }) {
 
   return (
     <div className="flex h-full flex-col bg-canvas">
-      <TitleBar app={app} onHome={goHome} />
+      <TitleBar app={app} onHome={goHome} native={host.native} />
       {dialog}
       <div className="flex min-h-0 flex-1">
-        {app.viewing === null && app.open === null ? null : (
-          <Rail
-            place={app.open === null ? null : place}
-            onPlace={setPlace}
-            onHome={goHome}
-          />
-        )}
         <main className="relative min-h-0 min-w-0 flex-1">
           {app.viewing !== null ? (
             <ViewingView app={app} viewing={app.viewing} />
           ) : app.open === null ? (
             <Welcome app={app} />
-          ) : place === "Model" ? (
-            <ModelView app={app} />
           ) : (
-            <RunView app={app} />
+            <Workspace app={app} />
           )}
           {app.problem === null ? null : (
             <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-4">

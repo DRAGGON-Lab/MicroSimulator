@@ -38,7 +38,9 @@ export function Switch({
         onCheckedChange={onChange}
         disabled={disabled}
         className={cx(
-          "relative h-[18px] w-8 shrink-0 rounded-pill bg-line-strong transition-colors duration-150",
+          // The thumb is centered in the track by the track itself, whatever
+          // element the track is drawn as.
+          "relative flex h-[18px] w-8 shrink-0 items-center rounded-pill bg-line-strong p-0 transition-colors duration-150",
           "data-[checked]:bg-accent",
         )}
       >

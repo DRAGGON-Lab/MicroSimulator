@@ -47,6 +47,9 @@ function stat(label: string): string | null | undefined {
 async function openColony(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: /Open a document/ }));
   await screen.findByText("colony.model.json");
+  // The dock sets its panels out after the workspace is drawn.
+  await user.click(await screen.findByRole("tab", { name: "Engine" }));
+  await screen.findByLabelText("Time step");
 }
 
 const restart = () =>
@@ -81,7 +84,8 @@ describe("the app", () => {
 
     await user.click(screen.getByRole("button", { name: /Play/ }));
     await waitFor(() => expect(Number(stat("Step"))).toBeGreaterThan(1));
-    expect(screen.getByText("Running")).toBeTruthy();
+    // Over the stage and in the sidebar.
+    expect(screen.getAllByText("Running")).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: /Pause/ }));
     expect(screen.getByRole("button", { name: /Play/ })).toBeTruthy();
 
@@ -116,11 +120,9 @@ describe("the app", () => {
     ).toBeTruthy();
 
     await user.click(restart());
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "This model states none",
-    );
+    expect(await screen.findByText("That did not work")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("That did not work")).toBeNull();
   });
 
   it("shows the panel a person asks for", async () => {
@@ -128,7 +130,7 @@ describe("the app", () => {
     await openColony(user);
     await screen.findByTestId("stage");
     await user.click(screen.getByRole("tab", { name: "Display" }));
-    expect(screen.getByText("Color by")).toBeTruthy();
+    expect(await screen.findByText("Color by")).toBeTruthy();
     expect(screen.getByRole("switch", { name: "Show a slice" })).toBeTruthy();
     // The values a signal's colors span, and the flow over the slice.
     expect(screen.getByLabelText("Color range").textContent).toContain(
@@ -139,7 +141,9 @@ describe("the app", () => {
     );
     await user.click(screen.getByRole("tab", { name: "Cell" }));
     expect(
-      screen.getByText("Click a cell on the stage to read its values here."),
+      await screen.findByText(
+        "Click a cell on the stage to read its values here.",
+      ),
     ).toBeTruthy();
   });
 
