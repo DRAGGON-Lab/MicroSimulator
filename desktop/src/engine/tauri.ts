@@ -75,9 +75,9 @@ export const tauriEngine: Engine = {
   close: () => call<void>("close_session"),
   step: (steps: number) => call<SessionState>("step_session", { steps }),
   reset: () => call<SessionState>("reset_session"),
-  async frame({ playing }) {
+  async frame({ playing, velocity }) {
     const message = await call<ArrayBuffer>("session_frame", {
-      request: { playing, velocity: false },
+      request: { playing, velocity },
     });
     return decodeFrame(message);
   },

@@ -132,6 +132,11 @@ describe("the app", () => {
     await user.click(screen.getByRole("tab", { name: "Display" }));
     expect(screen.getByText("Color by")).toBeTruthy();
     expect(screen.getByRole("switch", { name: "Show a slice" })).toBeTruthy();
+    // The values a signal's colors span, and the flow over the slice.
+    expect(screen.getByLabelText("Color range").textContent).toContain(
+      "The values on show",
+    );
+    expect(screen.getByLabelText("Draw").textContent).toContain("Nothing");
     await user.click(screen.getByRole("tab", { name: "Cell" }));
     expect(
       screen.getByText("Click a cell on the stage to read its values here."),

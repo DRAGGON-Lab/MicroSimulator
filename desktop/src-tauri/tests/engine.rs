@@ -80,6 +80,31 @@ fn a_frame_is_a_length_a_header_and_its_levels() {
     assert_eq!(header["signal_grid"]["levels"]["byte_length"], 128);
     assert_eq!(message.len(), 4 + length + 128);
 
+    // A trap with a solved flow: the velocity faces follow the levels when
+    // they are asked for.
+    engine
+        .open(
+            &fixture("example-microfluidic-trap.model.json"),
+            on_cpu(Some(0.02)),
+        )
+        .unwrap();
+    let plain = engine.frame(FrameRequest::default()).unwrap();
+    let flowing = engine
+        .frame(FrameRequest {
+            playing: false,
+            velocity: true,
+        })
+        .unwrap();
+    let length = u32::from_le_bytes(flowing[..4].try_into().unwrap()) as usize;
+    let header: Value = serde_json::from_slice(&flowing[4..4 + length]).unwrap();
+    assert!(
+        header["signal_grid"]["velocity_faces"]["byte_length"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+    assert!(flowing.len() > plain.len());
+
     engine
         .open(&fixture("colony.model.json"), on_cpu(None))
         .unwrap();

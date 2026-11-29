@@ -6,15 +6,38 @@ import {
   ColonyViewer,
   type StagePalette,
 } from "@microsimulator/viewer/colony-viewer";
-import { signalSlice, sliceDimension } from "@microsimulator/viewer/grid";
+import {
+  mapCompositeSignals,
+  type CompositeChannelConfig,
+  type CompositeChannelLegend,
+} from "@microsimulator/viewer/composite-color";
+import {
+  flowSlice,
+  type FlowSlice,
+  type VectorDisplay,
+} from "@microsimulator/viewer/flow-field";
+import {
+  signalSlice,
+  sliceDimension,
+  type SignalSlice,
+} from "@microsimulator/viewer/grid";
 import {
   resolveScalarRange,
   type ResolvedScalarRange,
 } from "@microsimulator/viewer/scalar-range";
-import type { SceneCell, SceneFrame } from "@microsimulator/viewer/scene";
+import type {
+  SceneCell,
+  SceneFrame,
+  SceneSignalGrid,
+} from "@microsimulator/viewer/scene";
 import { useEffect, useRef } from "react";
 
-import type { Display } from "../app/controller.ts";
+import {
+  channelDisplay,
+  rangeOf,
+  type ChannelGroup,
+  type Display,
+} from "../app/controller.ts";
 
 // The stage in the navy of the brand, lit from the side in its blue.
 const palette: StagePalette = {
@@ -33,10 +56,22 @@ const palette: StagePalette = {
   },
 };
 
+// What the flow over the slice comes to, for the legend beside it.
+export interface FlowLegend {
+  // The greatest speed in the slice's plane.
+  peakSpeed: number;
+  // The greatest change since the run began, and when that was.
+  peakChange: number;
+  since: number;
+}
+
 // The colors and ranges a display gives a frame, for the legends beside it.
 export interface Legends {
   cells: ColorMapping;
   signal: ResolvedScalarRange | null;
+  signals: readonly CompositeChannelLegend[];
+  // Null when the frame carries no flow.
+  flow: FlowLegend | null;
 }
 
 // The slice a display shows of a frame's signal grid: the one asked for, held
@@ -47,6 +82,29 @@ export function shownSlice(scene: SceneFrame, display: Display): number {
   }
   const last = sliceDimension(scene.signalGrid, display.signalAxis) - 1;
   return Math.min(display.signalSlice ?? Math.floor(last / 2), last);
+}
+
+// The channels a composite blends, as the renderer's color mapping takes them.
+function compositeOf(
+  display: Display,
+  group: ChannelGroup,
+  count: number,
+): CompositeChannelConfig[] {
+  return Array.from({ length: count }, (_, index) => ({
+    index,
+    ...channelDisplay(display, group, index),
+    range: rangeOf(display, group, index),
+  }));
+}
+
+// The flow as it was when a run took the stage, which a later flow is
+// compared with.
+interface FlowReference {
+  time: number;
+  grid: SceneSignalGrid;
+  vectorSlice: { key: string; field: FlowSlice } | null;
+  // A slice at rest at first takes its scale from the first flow it shows.
+  vectorScales: Map<string, number>;
 }
 
 export interface StageHandle {
@@ -74,6 +132,7 @@ export function Stage({
   const cube = useRef<HTMLDivElement>(null);
   const viewer = useRef<ColonyViewer | null>(null);
   const shown = useRef(0);
+  const reference = useRef<FlowReference | null>(null);
   const select = useRef(onSelect);
   select.current = onSelect;
 
@@ -97,6 +156,7 @@ export function Stage({
       viewer.current = null;
       handle.current = null;
       shown.current = 0;
+      reference.current = null;
     };
   }, [handle]);
 
@@ -113,32 +173,124 @@ export function Stage({
     drawn.setFrame(scene, fresh);
     drawn.setDeviceVisible(display.deviceVisible);
 
+    const speciesIndex = Math.min(
+      display.speciesChannel,
+      Math.max(scene.speciesCount - 1, 0),
+    );
     const cells = mapCellColors(scene, {
       mode:
-        display.colorMode === "species" && scene.speciesCount === 0
+        scene.speciesCount === 0 &&
+        (display.colorMode === "species" || display.colorMode === "composite")
           ? "cell-type"
           : display.colorMode,
-      speciesIndex: Math.min(
-        display.speciesChannel,
-        Math.max(scene.speciesCount - 1, 0),
-      ),
+      speciesIndex,
+      range: rangeOf(display, "species", speciesIndex),
+      compositeChannels: compositeOf(display, "species", scene.speciesCount),
     });
     drawn.setCellColors(cells.colors);
 
+    const grid = scene.signalGrid;
+    const index = shownSlice(scene, display);
     let signal: ResolvedScalarRange | null = null;
-    if (scene.signalGrid === null) {
+    let signals: readonly CompositeChannelLegend[] = [];
+    if (grid === null) {
       drawn.setSignalSlice(null);
-    } else {
-      const slice = signalSlice(
-        scene.signalGrid,
-        Math.min(display.signalChannel, scene.signalGrid.signalCount - 1),
-        display.signalAxis,
-        shownSlice(scene, display),
+    } else if (display.signalMode === "composite") {
+      const slices = new Map<number, SignalSlice>();
+      const sliceOf = (channel: number): SignalSlice => {
+        let held = slices.get(channel);
+        if (held === undefined) {
+          held = signalSlice(grid, channel, display.signalAxis, index);
+          slices.set(channel, held);
+        }
+        return held;
+      };
+      const outline = sliceOf(0);
+      const mapping = mapCompositeSignals(
+        scene,
+        outline.values.length,
+        (channel) => sliceOf(channel).values,
+        compositeOf(display, "signals", grid.signalCount),
       );
-      signal = resolveScalarRange(slice.values);
-      drawn.setSignalSlice(display.signalVisible ? slice : null);
+      drawn.setSignalComposite(
+        display.signalVisible ? outline : null,
+        mapping.colors,
+      );
+      signals = mapping.channels;
+    } else {
+      const channel = Math.min(display.signalChannel, grid.signalCount - 1);
+      const slice = signalSlice(grid, channel, display.signalAxis, index);
+      const range = rangeOf(display, "signals", channel);
+      signal = resolveScalarRange(slice.values, range);
+      drawn.setSignalSlice(display.signalVisible ? slice : null, range);
     }
-    onLegends({ cells, signal });
+
+    // The flow is compared with the flow of the frame a run began with, on
+    // the same lattice.
+    let flow: FlowLegend | null = null;
+    const held = reference.current;
+    if (!grid?.velocityFaces) {
+      reference.current = null;
+    } else if (
+      fresh ||
+      held === null ||
+      scene.time < held.time ||
+      grid.shape.some(
+        (size, axis) =>
+          size !== held.grid.shape[axis] ||
+          grid.origin[axis] !== held.grid.origin[axis] ||
+          grid.spacing[axis] !== held.grid.spacing[axis],
+      )
+    ) {
+      reference.current = {
+        time: scene.time,
+        grid,
+        vectorSlice: null,
+        vectorScales: new Map(),
+      };
+    }
+    const began = reference.current;
+    if (!grid?.velocityFaces || began === null || display.flowMode === "off") {
+      drawn.setFlowSlice(null, 0);
+    } else {
+      const field = flowSlice(
+        grid,
+        display.signalAxis,
+        index,
+        display.flowMode === "change" ? began.grid.velocityFaces : undefined,
+      );
+      let vectors: VectorDisplay | null = null;
+      if (display.flowMode === "vector") {
+        const key = `${display.signalAxis}:${index}`;
+        if (began.vectorSlice?.key !== key) {
+          began.vectorSlice = {
+            key,
+            field: flowSlice(began.grid, display.signalAxis, index),
+          };
+        }
+        const baseline = began.vectorSlice.field;
+        const scaleSpeed =
+          baseline.peakSpeed || began.vectorScales.get(key) || field.peakSpeed;
+        if (!baseline.peakSpeed && scaleSpeed) {
+          began.vectorScales.set(key, scaleSpeed);
+        }
+        vectors = {
+          reference: baseline,
+          scaleSpeed,
+          gain: display.vectorGain,
+        };
+      }
+      drawn.setFlowSlice(field, scene.time, vectors);
+      flow = {
+        peakSpeed: field.peakSpeed,
+        peakChange: field.peakChange,
+        since: began.time,
+      };
+    }
+    if (grid?.velocityFaces && flow === null) {
+      flow = { peakSpeed: 0, peakChange: 0, since: began?.time ?? 0 };
+    }
+    onLegends({ cells, signal, signals, flow });
   }, [sessionId, scene, display, onLegends]);
 
   return (

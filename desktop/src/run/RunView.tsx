@@ -18,11 +18,25 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { settingsProblems, type Controller } from "../app/controller.ts";
+import type {
+  ResolvedScalarRange,
+  ScalarRangeConfig,
+} from "@microsimulator/viewer/scalar-range";
+
+import {
+  channelDisplay,
+  rangeOf,
+  settingsProblems,
+  type ChannelDisplay,
+  type ChannelGroup,
+  type Controller,
+  type Display,
+} from "../app/controller.ts";
 import { formatNumber } from "../app/format.ts";
 import type { BackendKind } from "../engine/index.ts";
 import {
   Button,
+  Checkbox,
   Chip,
   ColorRamp,
   cx,
@@ -32,6 +46,7 @@ import {
   LogoMark,
   NumberField,
   PanelSection,
+  Popover,
   PropertyList,
   Segmented,
   Select,
@@ -49,6 +64,7 @@ const colorModes: ReadonlyArray<{ value: ColorMode; label: string }> = [
   { value: "cell-type", label: "Strain" },
   { value: "growth-rate", label: "Growth rate" },
   { value: "species", label: "Species level" },
+  { value: "composite", label: "Several species, blended" },
   { value: "fixed", label: "Fixed or free" },
 ];
 
@@ -149,6 +165,173 @@ function RunPanel({ app }: { app: Controller }) {
   );
 }
 
+const tints = [
+  "#ff0000",
+  "#00ff00",
+  "#0080ff",
+  "#ff00ff",
+  "#00ffff",
+  "#ff8000",
+];
+
+// The range of values a channel's colors span: the values on show, or a
+// range a person fixes so that colors mean the same from frame to frame.
+function RangeControl({
+  app,
+  group,
+  index,
+  resolved,
+}: {
+  app: Controller;
+  group: ChannelGroup;
+  index: number;
+  resolved: ResolvedScalarRange | null;
+}) {
+  const { display, changeDisplay } = app;
+  const range = rangeOf(display, group, index);
+  const set = (next: ScalarRangeConfig) =>
+    changeDisplay({
+      ranges: { ...display.ranges, [`${group}:${index}`]: next },
+    });
+  const low = resolved?.minimum ?? 0;
+  const high = resolved?.maximum ?? 1;
+  return (
+    <>
+      <Field label="Color range">
+        <Select<ScalarRangeConfig["mode"]>
+          value={range.mode}
+          options={[
+            {
+              value: "automatic",
+              label: "The values on show",
+              description: "Colors span each frame's own values",
+            },
+            {
+              value: "fixed",
+              label: "Fixed",
+              description: "Colors mean the same in every frame",
+            },
+          ]}
+          onChange={(mode) =>
+            set(
+              mode === "automatic"
+                ? { mode }
+                : {
+                    mode,
+                    minimum: low,
+                    maximum: high > low ? high : low + 1,
+                  },
+            )
+          }
+        />
+      </Field>
+      {range.mode === "fixed" ? (
+        <Field label="From and to">
+          <div className="flex gap-1.5">
+            <NumberField
+              aria-label="Lowest value colored"
+              value={range.minimum}
+              maximum={range.maximum}
+              onCommit={(minimum) =>
+                minimum !== undefined &&
+                minimum < range.maximum &&
+                set({ ...range, minimum })
+              }
+            />
+            <NumberField
+              aria-label="Highest value colored"
+              value={range.maximum}
+              minimum={range.minimum}
+              onCommit={(maximum) =>
+                maximum !== undefined &&
+                maximum > range.minimum &&
+                set({ ...range, maximum })
+              }
+            />
+          </div>
+        </Field>
+      ) : null}
+      {resolved === null ? null : (
+        <ColorRamp
+          label="Level"
+          minimum={
+            resolved.minimum === null ? "–" : formatNumber(resolved.minimum)
+          }
+          maximum={
+            resolved.maximum === null ? "–" : formatNumber(resolved.maximum)
+          }
+        />
+      )}
+    </>
+  );
+}
+
+// The channels a composite blends: which are on, and the tint of each.
+function ChannelList({
+  app,
+  group,
+  count,
+  labelOf,
+}: {
+  app: Controller;
+  group: ChannelGroup;
+  count: number;
+  labelOf: (index: number) => string;
+}) {
+  const { display, changeDisplay } = app;
+  const set = (index: number, change: Partial<ChannelDisplay>) =>
+    changeDisplay({
+      composite: {
+        ...display.composite,
+        [group]: {
+          ...display.composite[group],
+          [index]: { ...channelDisplay(display, group, index), ...change },
+        },
+      },
+    });
+  return (
+    <div className="flex flex-col gap-1.5">
+      {Array.from({ length: count }, (_, index) => {
+        const channel = channelDisplay(display, group, index);
+        return (
+          <div key={index} className="flex items-center justify-between gap-2">
+            <Checkbox
+              label={labelOf(index)}
+              checked={channel.enabled}
+              onChange={(enabled) => set(index, { enabled })}
+            />
+            <Popover
+              align="end"
+              trigger={
+                <button
+                  type="button"
+                  aria-label={`The tint of ${labelOf(index)}`}
+                  className="size-5 shrink-0 rounded-[5px] border border-line-strong outline-none focus-visible:outline-2 focus-visible:outline-accent"
+                  style={{ background: channel.tint }}
+                />
+              }
+            >
+              <div className="flex gap-1.5">
+                {tints.map((tint) => (
+                  <button
+                    key={tint}
+                    type="button"
+                    aria-label={`Tint ${tint}`}
+                    aria-pressed={tint === channel.tint}
+                    onClick={() => set(index, { tint })}
+                    className="size-6 rounded-control border border-line-strong outline-none focus-visible:outline-2 focus-visible:outline-accent aria-pressed:ring-2 aria-pressed:ring-accent"
+                    style={{ background: tint }}
+                  />
+                ))}
+              </div>
+            </Popover>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function DisplayPanel({
   app,
   scene,
@@ -163,22 +346,12 @@ function DisplayPanel({
   const hasDevice = Object.values(scene.constraints).some(
     (walls) => walls.length > 0,
   );
-  const ramp = (label: string) =>
-    legends?.cells.range ? (
-      <ColorRamp
-        label={label}
-        minimum={
-          legends.cells.minimum === null
-            ? "–"
-            : formatNumber(legends.cells.minimum)
-        }
-        maximum={
-          legends.cells.maximum === null
-            ? "–"
-            : formatNumber(legends.cells.maximum)
-        }
-      />
-    ) : null;
+  const species = Math.min(
+    display.speciesChannel,
+    Math.max(scene.speciesCount - 1, 0),
+  );
+  const signal =
+    grid === null ? 0 : Math.min(display.signalChannel, grid.signalCount - 1);
   return (
     <>
       <PanelSection title="Cells">
@@ -187,7 +360,9 @@ function DisplayPanel({
             value={display.colorMode}
             options={colorModes.map((mode) => ({
               ...mode,
-              disabled: mode.value === "species" && scene.speciesCount === 0,
+              disabled:
+                (mode.value === "species" || mode.value === "composite") &&
+                scene.speciesCount === 0,
             }))}
             onChange={(colorMode) => changeDisplay({ colorMode })}
           />
@@ -196,9 +371,7 @@ function DisplayPanel({
           <>
             <Field label="Species">
               <Select
-                value={String(
-                  Math.min(display.speciesChannel, scene.speciesCount - 1),
-                )}
+                value={String(species)}
                 options={Array.from(
                   { length: scene.speciesCount },
                   (_, index) => ({
@@ -211,10 +384,37 @@ function DisplayPanel({
                 }
               />
             </Field>
-            {ramp("Species level")}
+            <RangeControl
+              app={app}
+              group="species"
+              index={species}
+              resolved={legends?.cells.range ?? null}
+            />
           </>
         ) : null}
-        {display.colorMode === "growth-rate" ? ramp("Growth rate") : null}
+        {display.colorMode === "composite" && scene.speciesCount > 0 ? (
+          <ChannelList
+            app={app}
+            group="species"
+            count={scene.speciesCount}
+            labelOf={(index) => channelLabel(scene, "species", index)}
+          />
+        ) : null}
+        {display.colorMode === "growth-rate" && legends?.cells.range ? (
+          <ColorRamp
+            label="Growth rate"
+            minimum={
+              legends.cells.minimum === null
+                ? "–"
+                : formatNumber(legends.cells.minimum)
+            }
+            maximum={
+              legends.cells.maximum === null
+                ? "–"
+                : formatNumber(legends.cells.maximum)
+            }
+          />
+        ) : null}
       </PanelSection>
       {grid === null ? null : (
         <PanelSection title="Signal">
@@ -223,35 +423,52 @@ function DisplayPanel({
             checked={display.signalVisible}
             onChange={(signalVisible) => changeDisplay({ signalVisible })}
           />
-          <Field label="Signal">
-            <Select
-              value={String(
-                Math.min(display.signalChannel, grid.signalCount - 1),
-              )}
-              options={Array.from({ length: grid.signalCount }, (_, index) => ({
-                value: String(index),
-                label: channelLabel(scene, "signals", index),
-              }))}
-              onChange={(channel) =>
-                changeDisplay({ signalChannel: Number(channel) })
-              }
+          {grid.signalCount < 2 ? null : (
+            <Field label="Show">
+              <Segmented<Display["signalMode"]>
+                aria-label="How many signals the slice shows"
+                size="sm"
+                value={display.signalMode}
+                options={[
+                  { value: "single", label: "One" },
+                  { value: "composite", label: "Several" },
+                ]}
+                onChange={(signalMode) => changeDisplay({ signalMode })}
+              />
+            </Field>
+          )}
+          {display.signalMode === "composite" && grid.signalCount > 1 ? (
+            <ChannelList
+              app={app}
+              group="signals"
+              count={grid.signalCount}
+              labelOf={(index) => channelLabel(scene, "signals", index)}
             />
-          </Field>
-          {legends?.signal ? (
-            <ColorRamp
-              label="Signal level"
-              minimum={
-                legends.signal.minimum === null
-                  ? "–"
-                  : formatNumber(legends.signal.minimum)
-              }
-              maximum={
-                legends.signal.maximum === null
-                  ? "–"
-                  : formatNumber(legends.signal.maximum)
-              }
-            />
-          ) : null}
+          ) : (
+            <>
+              <Field label="Signal">
+                <Select
+                  value={String(signal)}
+                  options={Array.from(
+                    { length: grid.signalCount },
+                    (_, index) => ({
+                      value: String(index),
+                      label: channelLabel(scene, "signals", index),
+                    }),
+                  )}
+                  onChange={(channel) =>
+                    changeDisplay({ signalChannel: Number(channel) })
+                  }
+                />
+              </Field>
+              <RangeControl
+                app={app}
+                group="signals"
+                index={signal}
+                resolved={legends?.signal ?? null}
+              />
+            </>
+          )}
           <Field label="Slice across">
             <Segmented<SliceAxis>
               aria-label="Slice across"
@@ -284,6 +501,66 @@ function DisplayPanel({
               </output>
             </div>
           </Field>
+        </PanelSection>
+      )}
+      {grid === null ? null : (
+        <PanelSection title="Flow">
+          <Field label="Draw">
+            <Select<Display["flowMode"]>
+              value={display.flowMode}
+              options={[
+                { value: "off", label: "Nothing" },
+                {
+                  value: "velocity",
+                  label: "Streamlines",
+                  description: "The flow over the slice",
+                },
+                {
+                  value: "vector",
+                  label: "Arrows",
+                  description: "Tails at the flow the run began with",
+                },
+                {
+                  value: "change",
+                  label: "Change",
+                  description: "How the flow differs from when the run began",
+                },
+              ]}
+              onChange={(flowMode) => changeDisplay({ flowMode })}
+            />
+          </Field>
+          {display.flowMode === "vector" ? (
+            <Field label="Arrow length">
+              <Segmented
+                aria-label="Arrow length"
+                size="sm"
+                value={String(display.vectorGain)}
+                options={["1", "2", "4", "8"].map((gain) => ({
+                  value: gain,
+                  label: `${gain}×`,
+                }))}
+                onChange={(gain) => changeDisplay({ vectorGain: Number(gain) })}
+              />
+            </Field>
+          ) : null}
+          {display.flowMode === "off" ? null : legends?.flow ? (
+            <PropertyList
+              rows={
+                display.flowMode === "change"
+                  ? [
+                      [
+                        `Peak change since ${formatNumber(legends.flow.since)}`,
+                        formatNumber(legends.flow.peakChange),
+                      ],
+                    ]
+                  : [["Peak speed", formatNumber(legends.flow.peakSpeed)]]
+              }
+            />
+          ) : (
+            <p className="text-quiet">
+              This model's frames carry no flow to draw.
+            </p>
+          )}
         </PanelSection>
       )}
       <PanelSection title="Device">

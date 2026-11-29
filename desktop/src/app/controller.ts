@@ -4,6 +4,7 @@
 import type { JsonValue, Model, Run } from "@microsimulator/model";
 import type { ColorMode } from "@microsimulator/viewer/color";
 import type { SliceAxis } from "@microsimulator/viewer/grid";
+import type { ScalarRangeConfig } from "@microsimulator/viewer/scalar-range";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -37,16 +38,38 @@ export interface RunSettings {
   stepsPerFrame: number;
 }
 
+// How one channel of a composite is shown.
+export interface ChannelDisplay {
+  enabled: boolean;
+  // A six-digit hexadecimal color.
+  tint: string;
+}
+
+export type ChannelGroup = "species" | "signals";
+
 // How the stage shows a frame.
 export interface Display {
   colorMode: ColorMode;
   speciesChannel: number;
   deviceVisible: boolean;
   signalVisible: boolean;
+  // Whether the slice shows one signal or several blended.
+  signalMode: "single" | "composite";
   signalChannel: number;
   signalAxis: SliceAxis;
   // The slice along the axis, or null for the middle one.
   signalSlice: number | null;
+  // How the flow over the slice is drawn: its speed, its direction as
+  // arrows, how it has changed since the run began, or not at all.
+  flowMode: "off" | "velocity" | "vector" | "change";
+  vectorGain: number;
+  // The range of values a channel's colors span, by "species:0" and the
+  // like. A channel that is not here spans the values on show.
+  ranges: Readonly<Record<string, ScalarRangeConfig>>;
+  // The channels a composite blends, where a person has changed them.
+  composite: Readonly<
+    Record<ChannelGroup, Readonly<Record<number, ChannelDisplay>>>
+  >;
 }
 
 export const defaultDisplay: Display = {
@@ -54,10 +77,48 @@ export const defaultDisplay: Display = {
   speciesChannel: 0,
   deviceVisible: true,
   signalVisible: true,
+  signalMode: "single",
   signalChannel: 0,
   signalAxis: "z",
   signalSlice: null,
+  flowMode: "off",
+  vectorGain: 1,
+  ranges: {},
+  composite: { species: {}, signals: {} },
 };
+
+const tints = [
+  "#ff0000",
+  "#00ff00",
+  "#0080ff",
+  "#ff00ff",
+  "#00ffff",
+  "#ff8000",
+];
+
+// How a channel of a composite is shown: as a person set it, or the first
+// few on, each in a tint of its own.
+export function channelDisplay(
+  display: Display,
+  group: ChannelGroup,
+  index: number,
+): ChannelDisplay {
+  return (
+    display.composite[group][index] ?? {
+      enabled: index < (group === "species" ? 2 : 3),
+      tint: tints[index % tints.length] as string,
+    }
+  );
+}
+
+// The range a channel's colors span.
+export function rangeOf(
+  display: Display,
+  group: ChannelGroup,
+  index: number,
+): ScalarRangeConfig {
+  return display.ranges[`${group}:${index}`] ?? { mode: "automatic" };
+}
 
 export interface Session {
   // Counts the runs started, so that the stage knows a new one from a frame
@@ -192,6 +253,10 @@ export function useController({ engine, files }: Platform): Controller {
   const sessions = useRef(0);
   const playingRef = useRef(false);
   const stepsPerFrame = useRef(1);
+  // Whether frames carry the flow, which a display that draws none does not
+  // ask for.
+  const wantsFlow = useRef(false);
+  wantsFlow.current = display.flowMode !== "off";
 
   useEffect(() => {
     engine.info().then(setInfo, (thrown) => setProblem(messageOf(thrown)));
@@ -219,7 +284,10 @@ export function useController({ engine, files }: Platform): Controller {
 
   const adopt = useCallback(
     async (state: SessionState) => {
-      const frame = await engine.frame({ playing: playingRef.current });
+      const frame = await engine.frame({
+        playing: playingRef.current,
+        velocity: wantsFlow.current,
+      });
       setSession((current) =>
         current === null ? current : { ...current, state, frame },
       );
@@ -229,7 +297,10 @@ export function useController({ engine, files }: Platform): Controller {
 
   const begin = useCallback(
     async (state: SessionState) => {
-      const frame = await engine.frame({ playing: false });
+      const frame = await engine.frame({
+        playing: false,
+        velocity: wantsFlow.current,
+      });
       sessions.current += 1;
       setSession({ id: sessions.current, state, frame });
       setStale(false);
@@ -482,6 +553,21 @@ export function useController({ engine, files }: Platform): Controller {
   }, []);
 
   useEffect(() => stop, [stop]);
+
+  // A display that begins to draw the flow needs a frame that carries it.
+  const flowShown = display.flowMode !== "off";
+  const hasSession = session !== null;
+  useEffect(() => {
+    if (flowShown && hasSession && !playingRef.current) {
+      engine.frame({ playing: false, velocity: true }).then(
+        (frame) =>
+          setSession((current) =>
+            current === null ? current : { ...current, frame },
+          ),
+        (thrown) => setProblem(messageOf(thrown)),
+      );
+    }
+  }, [engine, flowShown, hasSession]);
 
   return {
     info,

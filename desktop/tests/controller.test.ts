@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  channelDisplay,
+  defaultDisplay,
+  rangeOf,
   runWith,
   settingsProblems,
   type RunSettings,
@@ -102,6 +105,35 @@ describe("the run a person's settings make", () => {
 
   it("finds nothing wrong with settings that can run", () => {
     expect(settingsProblems(settings)).toEqual({});
+  });
+});
+
+describe("what the stage shows", () => {
+  it("blends the first few channels, each in a tint of its own", () => {
+    expect(channelDisplay(defaultDisplay, "species", 0)).toEqual({
+      enabled: true,
+      tint: "#ff0000",
+    });
+    expect(channelDisplay(defaultDisplay, "species", 2).enabled).toBe(false);
+    expect(channelDisplay(defaultDisplay, "signals", 2).enabled).toBe(true);
+    const changed = {
+      ...defaultDisplay,
+      composite: {
+        species: { 2: { enabled: true, tint: "#00ffff" } },
+        signals: {},
+      },
+    };
+    expect(channelDisplay(changed, "species", 2).tint).toBe("#00ffff");
+  });
+
+  it("spans the values on show until a range is fixed", () => {
+    expect(rangeOf(defaultDisplay, "signals", 0)).toEqual({
+      mode: "automatic",
+    });
+    const fixed = { mode: "fixed", minimum: 0, maximum: 10 } as const;
+    const display = { ...defaultDisplay, ranges: { "signals:1": fixed } };
+    expect(rangeOf(display, "signals", 1)).toEqual(fixed);
+    expect(rangeOf(display, "species", 1)).toEqual({ mode: "automatic" });
   });
 });
 
