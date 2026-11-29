@@ -1,4 +1,4 @@
-"""Generate a deterministic colony scene for the standalone viewer."""
+"""Generate a deterministic colony scene to open in the desktop app."""
 
 from __future__ import annotations
 

@@ -142,52 +142,8 @@ uv run --no-sync microsimulator run --definition "results/tutorial runs/trap.run
 
 `export-definition --kind model` writes the Model document alone, and `--kind run` writes a Run that holds the model inline with its seed. `--definition` executes no model file, so `--model`, `--resume`, and `--parameter` are rejected with it. A Run can state the seed, backend, time step, stopping rule, checkpoint cadence, and output path; the flags override what it states, and `--steps`, `--dt`, and `--output` are needed only when it states none. A relative output path in a document is relative to the document. `validate` prints each problem with the path of the member at fault and exits with status 2.
 
-## Live view, Stop, and restart
-
-Build the browser assets once from the repository root:
-
-```console
-pnpm --dir viewer install
-pnpm --dir viewer build
-```
-
-Start a CPU trap session. Open the tokenized loopback URL printed in the terminal, or append `--open` to open it automatically. The explicit `--viewer-dist` resolves from the current directory.
-
-<!-- tutorial-command: live-trap -->
-```console
-uv run --no-sync microsimulator view --model examples/microfluidic_trap.py --backend cpu --device-index 0 --seed 42 --dt 0.02 --viewer-dist viewer/dist --checkpoint-output "results/tutorial runs/live-trap.json"
-```
-
-The session refuses to start when `--checkpoint-output` already exists; pass `--overwrite` to replace it. The `--resume` checkpoint is never accepted as the output.
-
-To use a GPU, the only simulation selection changes are `--backend metal` or `--backend cuda` and, if needed, `--device-index`. `--port` defaults to `8765`; choose another free port explicitly if it is occupied. Use the new tokenized URL after each launch.
-
-| Control or action | Effect |
-| --- | --- |
-| Pause | Stops continuous playback; keeps the model process and current state available. |
-| Reset | Rebuilds this session's original model. For a resumed session, reloads its starting checkpoint. Does not select a different model. |
-| Close the browser | Disconnects and pauses the session; the server remains available for reconnection. |
-| Checkpoint | Saves to `--checkpoint-output`, replacing this session's previous save; use this before Stop when restartable state is needed. |
-| Stop session or one terminal Ctrl+C | Finishes the current individual step or checkpoint write, drains the worker, releases the port, and returns to the prompt. No automatic checkpoint is written. |
-
-Wait for **Stopped** and the terminal prompt before starting another command. A long `--frame-steps` batch is interrupted between individual steps; Stop does not forcibly interrupt a single step or solver. After stopping the trap, launch another model on the same default port:
-
-<!-- tutorial-command: live-basics -->
-```console
-uv run --no-sync microsimulator view --model examples/tutorials/biophysics.py --parameter 'scenario="basics"' --backend cpu --device-index 0 --seed 42 --dt 0.02 --viewer-dist viewer/dist
-```
-
-After stopping that session, the saved headless scenario can also be opened live:
-
-<!-- tutorial-command: live-resume -->
-```console
-uv run --no-sync microsimulator view --resume "results/tutorial runs/basics.json" --backend cpu --device-index 0 --dt 0.02 --viewer-dist viewer/dist
-```
-
-The [viewer guide](../../viewer/README.md#stop-one-model-and-start-another) describes shutdown checks, including the distinction between a generated Windows console Ctrl+C event and a human keyboard press in a particular terminal application.
-
 ## Executed-command coverage
 
-[`test_tutorial_commands.py`](../../python/tests/test_tutorial_commands.py) executes the marked command blocks above through the actual shell, in a temporary repository path containing spaces. It checks device discovery, each available backend's trap checkpoint, unavailable-backend errors, JSON string parameters, quoted model/output/resume paths, saved provenance, continuation syntax, resume from a checkpoint alone, resume equivalence, and real live-session Stop/restart on the same port. Live CLI tests use minimal static assets; browser control behavior is covered separately by the [viewer shutdown tests](../../python/tests/test_viewer_shutdown.py).
+[`test_tutorial_commands.py`](../../python/tests/test_tutorial_commands.py) executes the marked command blocks above through the actual shell, in a temporary repository path containing spaces. It checks device discovery, each available backend's trap checkpoint, unavailable-backend errors, JSON string parameters, quoted model/output/resume paths, saved provenance, continuation syntax, resume from a checkpoint alone, and resume equivalence.
 
-The [Windows CLI and live-session workflow](../../.github/workflows/live-shutdown-windows.yml) runs PowerShell commands against a freshly built native CPU extension and uploads shell/platform/backend/command evidence. The [command verification record](../development/tutorial-command-validation.md) states which platforms, shells, and hardware were actually exercised. Missing GPU hardware is recorded as unavailable, never counted as a passing GPU execution. These smoke checks establish command behavior, not complete backend conformance.
+The [command verification record](../development/tutorial-command-validation.md) states which platforms, shells, and hardware were actually exercised. Missing GPU hardware is recorded as unavailable, never counted as a passing GPU execution. These smoke checks establish command behavior, not complete backend conformance.

@@ -67,22 +67,6 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--overwrite", action="store_true")
     run.add_argument("--quiet", action="store_true")
 
-    view = commands.add_parser("view", help="control a model in the local scene viewer")
-    _add_source_arguments(view)
-    view.add_argument("--dt", type=float, help="required unless a definition states a time step")
-    view.add_argument("--host", choices=("127.0.0.1", "::1", "localhost"), default="127.0.0.1")
-    view.add_argument("--port", type=int, default=8765)
-    view.add_argument("--frame-steps", type=int, default=1)
-    view.add_argument("--fps", type=float, default=30.0)
-    view.add_argument("--checkpoint-output", type=Path)
-    view.add_argument(
-        "--overwrite",
-        action="store_true",
-        help="allow --checkpoint-output to replace an existing file",
-    )
-    view.add_argument("--viewer-dist", type=Path)
-    view.add_argument("--open", action="store_true", help="open the live URL in a browser")
-
     analysis = commands.add_parser(
         "export-analysis", help="export ordered checkpoints to Parquet and Zarr"
     )
@@ -417,50 +401,6 @@ def _validate(arguments: argparse.Namespace) -> int:
     return 0
 
 
-def _viewer_distribution(value: Path | None) -> Path:
-    if value is not None:
-        return value.resolve()
-    source_distribution = Path(__file__).resolve().parents[3] / "viewer" / "dist"
-    if source_distribution.is_dir():
-        return source_distribution
-    raise BatchError("viewer build not found; run `pnpm --dir viewer build` or pass --viewer-dist")
-
-
-def _view(arguments: argparse.Namespace) -> int:
-    try:
-        from .viewer_server import serve_live
-    except ModuleNotFoundError as error:
-        if error.name == "aiohttp":
-            raise BatchError("live viewer requires `microsimulator[viewer]`") from error
-        raise
-
-    checkpoint_output = cast(Path | None, arguments.checkpoint_output)
-    resume = cast(Path | None, arguments.resume)
-    if (
-        checkpoint_output is not None
-        and resume is not None
-        and checkpoint_output.resolve() == resume.resolve()
-    ):
-        raise BatchError("--checkpoint-output must not be the --resume checkpoint")
-    viewer_dist = _viewer_distribution(cast(Path | None, arguments.viewer_dist))
-    source = _model_source(arguments)
-    # Without --dt, a session steps by what its run or model states.
-    session, provenance = source.open(cast(float | None, arguments.dt) or 0.0)
-    serve_live(
-        session,
-        viewer_dist,
-        host=cast(str, arguments.host),
-        port=cast(int, arguments.port),
-        frame_steps=cast(int, arguments.frame_steps),
-        fps=cast(float, arguments.fps),
-        open_browser=cast(bool, arguments.open),
-        checkpoint_output=checkpoint_output,
-        overwrite=cast(bool, arguments.overwrite),
-        provenance=provenance,
-    )
-    return 0
-
-
 def _export_analysis(arguments: argparse.Namespace) -> int:
     backend_name = cast(str, arguments.backend)
     backend = _BACKENDS[backend_name]
@@ -494,8 +434,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if arguments.command == "devices":
             return _devices(cast(bool, arguments.json))
-        if arguments.command == "view":
-            return _view(arguments)
         if arguments.command == "export-analysis":
             return _export_analysis(arguments)
         if arguments.command == "export-replay":

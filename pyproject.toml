@@ -33,16 +33,12 @@ analysis = [
   "polars>=1.43,<2",
   "zarr>=3.2.1,<4",
 ]
-viewer = [
-  "aiohttp>=3.14.3,<4",
-]
 
 [project.scripts]
 microsimulator = "microsimulator.cli:main"
 
 [dependency-groups]
 dev = [
-  "aiohttp>=3.14.3,<4",
   "polars>=1.43,<2",
   "pyarrow>=25,<26",
   "pytest>=8.3,<9",

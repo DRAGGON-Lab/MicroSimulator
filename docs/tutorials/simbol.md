@@ -12,17 +12,9 @@ These are explicit example models, not a general SBOL import path.
 
 Use one model and select a circuit:
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/simbol_circuits.py \
-  --backend cpu \
-  --parameter circuit='"bba_0001"' \
-  --seed 42 \
-  --dt 0.01 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **BioBrick 0001: a reporter** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Start run** and **Play**.
 
-Allowed names are `bba_0001`, `bba_0002`, `bba_0003`, `bba_0004`, `bba_0005`, and `bba_i5200`. Choose `Species` coloring and the reporter channel listed below. A model's species take the order its strain first names them in.
+Allowed names are `bba_0001`, `bba_0002`, `bba_0003`, `bba_0004`, `bba_0005`, and `bba_i5200`. The library holds each of them. Color the cells by **Species level** and choose the reporter listed below. A model's species take the order its strain first names them in.
 
 | Circuit | Ordered species channels | Reporter channel | Additional input |
 | --- | --- | --: | --- |
@@ -172,14 +164,7 @@ These choices change trajectories relative to the generated callback scripts. A 
 
 ## Danino quorum-sensing clock
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/danino_clock.py \
-  --backend cpu \
-  --seed 42 \
-  --dt 0.005 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **Quorum clock in a trap** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.005, then press **Start run** and **Play**.
 
 The example includes:
 

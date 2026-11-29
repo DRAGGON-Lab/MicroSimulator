@@ -7,7 +7,7 @@ import {
   validateDocument,
   type Run,
 } from "@microsimulator/model";
-import type { SceneCell, SceneFrame } from "@microsimulator/viewer/scene";
+import type { SceneCell, SceneFrame } from "../viewer/scene.ts";
 
 import {
   EngineError,

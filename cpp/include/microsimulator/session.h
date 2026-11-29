@@ -128,7 +128,7 @@ ms_status ms_session_reset(ms_session* session, ms_bytes* error);
 
 ms_status ms_session_get_state(const ms_session* session, ms_session_state* state);
 
-/* The model's present state as the two messages of live viewer protocol v2.
+/* The model's present state as a frame: a header and the bytes it announces.
  * `header_json` receives the frame header: a scene document without its
  * signal grid, and beside it a description of the grid, or null when the
  * model has none. `levels` receives what the header's `signal_grid`

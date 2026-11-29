@@ -17,7 +17,7 @@ Checkpoint files must remain non-executable data. Restoring Python behavior ther
 - `step(dt)` advances exactly one biological step; and
 - `controller_state()` returns complete finite, non-null JSON data for exact restart.
 
-The batch runner and live viewer both operate on that same structural contract. They checkpoint the controller payload alongside the native state without serializing code or live Python objects. Any object that satisfies the protocol conforms; no inheritance is required.
+The batch runner and the desktop app's sessions both operate on that same structural contract. They checkpoint the controller payload alongside the native state without serializing code or live Python objects. Any object that satisfies the protocol conforms; no inheritance is required.
 
 A controller-backed model resumes through `resume(context, checkpoint)`. The operator must explicitly provide both `--model` and `--resume`; MicroSimulator does not execute a path found in checkpoint provenance. Before compiling the model, the runner verifies its SHA-256 against the checkpoint, reconstructs the original seed and immutable parameters, and rejects a mismatched resume context. The returned controller must own the exact `checkpoint.simulation` instance so native state cannot be silently rebuilt or discarded. A bare native checkpoint with a null controller remains resumable with `--resume` alone.
 
@@ -40,7 +40,7 @@ The standard payload records a stable model ID and version, completed-step count
 ## Consequences
 
 - Native models can compose runtime policy without coupling the engine to one modeling DSL or callback base class.
-- Exact controller resume has one path through batch execution, manifests, and the live viewer.
+- Exact controller resume has one path through batch execution and the desktop app's sessions.
 - Checkpoints remain data-only and never grant authority to execute recorded source paths.
 - A model source change invalidates existing controller resumes unless an explicit migration is provided.
 - Additional typed orchestration helpers can be built on this protocol without changing the runner or checkpoint format.

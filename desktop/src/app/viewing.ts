@@ -1,15 +1,9 @@
 // Looking at what was saved: one scene, or a recording of many, with no
 // model open and no run under way.
 
-import {
-  ReplayController,
-  type ReplayState,
-} from "@microsimulator/viewer/replay";
-import {
-  parseReplayManifest,
-  ReplayBundle,
-} from "@microsimulator/viewer/replay-bundle";
-import { parseScene, type SceneFrame } from "@microsimulator/viewer/scene";
+import { ReplayController, type ReplayState } from "../viewer/replay.ts";
+import { parseReplayManifest, ReplayBundle } from "../viewer/replay-bundle.ts";
+import { parseScene, type SceneFrame } from "../viewer/scene.ts";
 
 import type { Files } from "../engine/index.ts";
 import { fileName } from "./format.ts";

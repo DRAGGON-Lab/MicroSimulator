@@ -25,15 +25,15 @@ importers:
       '@microsimulator/model':
         specifier: workspace:*
         version: link:../typescript
-      '@microsimulator/viewer':
-        specifier: workspace:*
-        version: link:../viewer
       '@tauri-apps/api':
         specifier: 2.12.5
         version: 2.12.5
       '@tauri-apps/plugin-dialog':
         specifier: 2.8.4
         version: 2.8.4
+      canonicalize:
+        specifier: 4.0.0
+        version: 4.0.0
       lucide-react:
         specifier: 1.84.0
         version: 1.84.0(@types/react@19.3.3)(react@19.3.1)
@@ -43,6 +43,9 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
+      three:
+        specifier: 0.185.1
+        version: 0.185.1
     devDependencies:
       '@tailwindcss/vite':
         specifier: 4.3.5
@@ -62,6 +65,9 @@ importers:
       '@types/react-dom':
         specifier: 19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      '@types/three':
+        specifier: 0.185.4
+        version: 0.185.4
       '@vitejs/plugin-react':
         specifier: 6.3.0
         version: 6.3.0(vite@8.2.1(@types/node@24.19.4)(jiti@2.7.0))
@@ -95,31 +101,6 @@ importers:
       typescript:
         specifier: 7.0.2
         version: 7.0.2
-      vitest:
-        specifier: 4.1.10
-        version: 4.1.10(@types/node@24.19.4)(jsdom@31.0.1)(vite@8.2.1(@types/node@24.19.4)(jiti@2.7.0))
-
-  viewer:
-    dependencies:
-      canonicalize:
-        specifier: 4.0.0
-        version: 4.0.0
-      three:
-        specifier: 0.185.1
-        version: 0.185.1
-    devDependencies:
-      '@types/three':
-        specifier: 0.185.4
-        version: 0.185.4
-      prettier:
-        specifier: 3.9.6
-        version: 3.9.6
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vite:
-        specifier: 8.2.1
-        version: 8.2.1(@types/node@24.19.4)(jiti@2.7.0)
       vitest:
         specifier: 4.1.10
         version: 4.1.10(@types/node@24.19.4)(jsdom@31.0.1)(vite@8.2.1(@types/node@24.19.4)(jiti@2.7.0))

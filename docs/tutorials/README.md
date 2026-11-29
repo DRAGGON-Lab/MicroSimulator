@@ -6,9 +6,9 @@ For backend selection, PowerShell syntax, quoted JSON parameters, and paths with
 
 ## Start here
 
-[Write a model](writing-models.md) shows the model API end to end: strains, devices, expressions, and how to run and inspect a model from a Python session. Follow [getting started](getting-started.md) to run a nutrient-fed trap from the command line, configure the viewer, and resume a checkpoint. Then choose a path below.
+[Write a model](writing-models.md) shows the model API end to end: strains, devices, expressions, and how to run and inspect a model from a Python session. Follow [getting started](getting-started.md) to run a nutrient-fed trap from the command line, watch it in the desktop app, and resume a checkpoint. Then choose a path below.
 
-The examples use `uv`, the `microsimulator` command, data-only checkpoints, and the standalone viewer. Each model file declares its strains and device and returns a `Model` from `build(context)`. Every command selects its backend explicitly, and every model can be run headlessly for batch experiments.
+The examples use `uv`, the `microsimulator` command, data-only checkpoints, and the desktop app. Each model file declares its strains and device and returns a `Model` from `build(context)`. Every command selects its backend explicitly, and every model can be run headlessly for batch experiments.
 
 ## Devices, flow, and transport
 

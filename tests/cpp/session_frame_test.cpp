@@ -1,8 +1,8 @@
-// A session's frames are the messages of live viewer protocol v2: the header's
-// scene is a scene document, and the bytes that follow are the model's own
-// signal levels, of the length and digest the header announces. The frame of
-// one fixed model is also the fixture the viewer's tests read; given `--write`
-// this program writes that fixture, and otherwise checks that it is current.
+// In a session's frame the header's scene is a scene document, and the bytes
+// that follow are the model's own signal levels, of the length and digest the
+// header announces. The frame of one fixed model is also the fixture the
+// desktop app's tests read; given `--write` this program writes that fixture,
+// and otherwise checks that it is current.
 
 #include <cassert>
 #include <cstdio>
@@ -158,7 +158,7 @@ void test_frames(const fs::path& examples) {
   }
 }
 
-// The fixture the viewer's tests read: the header of a frame on one line, and
+// The fixture the desktop app's tests read: the header of a frame on one line, and
 // its levels in hexadecimal on the next.
 [[nodiscard]] std::string fixture_text(const fs::path& examples) {
   auto* session = session_of(examples / "example-named-channels.model.json", 0.1F);

@@ -57,9 +57,9 @@ Start with these documents when extending the engine:
 
 - [Analysis recipes](analysis/recipes.md) covers lazy Polars workflows for colony geometry, species, lineage, contact graphs, and signal fields.
 - [Species and signal labels](models/channel-labels.md) describes model and SBML channel metadata.
-- [Viewer guide](../viewer/README.md) covers static scenes, interactive sessions, controls, development, and tests.
+- [Desktop app](../desktop/README.md) composes models, runs them, and shows runs, saved scenes, and recordings.
 - [Scene format v3](formats/scene-v3.md) defines the data exchanged with visualization clients.
-- [Live viewer protocol v2](protocols/live-viewer-v2.md) defines the authenticated loopback protocol for interactive sessions.
+- [Session frames](formats/session-frame.md) define what a running session gives a program to draw.
 
 ## Execution environments
 
@@ -74,7 +74,7 @@ The [testing and validation guide](development/validation.md) distinguishes comp
 
 - [Model and Run documents](formats/model-v1alpha1.md) describe a model and a run of one as data, as specified in [`spec/`](../spec/README.md).
 - [Scene format v3](formats/scene-v3.md) defines data-only visualization frames.
-- [Live viewer protocol v2](protocols/live-viewer-v2.md) defines interactive viewer messages and authority boundaries.
+- [Session frames](formats/session-frame.md) define a running model's state as a header and bytes.
 - [Checkpoint design](architecture/0004-checkpoints.md) defines restart state and the checkpoint file format.
 - [Analysis dataset design](architecture/0013-analysis-datasets.md) defines Parquet/Zarr schemas and provenance.
 

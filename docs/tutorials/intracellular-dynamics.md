@@ -25,15 +25,7 @@ A rate is an `Expr`: ordinary arithmetic over species, numbers, and the terminal
 
 ## 1. Constitutive production
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/gene_expression.py \
-  --backend cpu \
-  --parameter scenario='"constitutive"' \
-  --seed 42 \
-  --dt 0.01 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **Constitutive expression** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Start run** and **Play**.
 
 The model has one channel, `x`, with
 
@@ -56,35 +48,19 @@ strain = (
 return strain.expresses(ms.Species("protein"), 2.0)
 ```
 
-Choose `Species` coloring and channel 0 in the viewer. Production competes with growth dilution. Cells whose effective volume grows more slowly dilute less, which can create colony-scale concentration structure without a position term in the equation.
+Under **Display**, color the cells by **Species level** and choose the first species. Production competes with growth dilution. Cells whose effective volume grows more slowly dilute less, which can create colony-scale concentration structure without a position term in the equation.
 
 The `unit_rate_constitutive` scenario provides an alternative parameterization with production rate one, growth rate two, and a shorter 2.5–3.0 division length range.
 
 ## 2. Dilution without production
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/gene_expression.py \
-  --backend cpu \
-  --parameter scenario='"dilution"' \
-  --seed 42 \
-  --dt 0.01 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **Dilution by growth** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Start run** and **Play**.
 
 The strain declares `starting_with(ms.Species("protein"), 10.0)` and no `expresses` rule, so the founder starts at `x = 10` and the explicit chemical rate is zero. Any decline is therefore caused by cell growth dilution. Division itself copies concentration; it does not halve it. This distinction is essential when interpreting a concentration rather than a discrete molecule count.
 
 ## 3. Derepression through dilution
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/gene_expression.py \
-  --backend cpu \
-  --parameter scenario='"derepression"' \
-  --seed 42 \
-  --dt 0.01 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **Derepression** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Start run** and **Play**.
 
 The channels are `x0 = repressor` and `x1 = reporter`, initially `(10, 0)`:
 
@@ -105,15 +81,7 @@ As growth dilutes `x0`, reporter production approaches one. Inspect both channel
 
 ## 4. Activator-inhibitor oscillator
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/gene_expression.py \
-  --backend cpu \
-  --parameter scenario='"oscillator"' \
-  --seed 42 \
-  --dt 0.005 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **An oscillator** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.005, then press **Start run** and **Play**.
 
 With `x` the activator (channel 0) and `y` the inhibitor (channel 1), the model uses:
 

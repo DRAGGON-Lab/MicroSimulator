@@ -9,18 +9,18 @@ For backend selection, PowerShell syntax, quoted JSON parameters, and paths with
 MicroSimulator requires Python 3.12, CMake, Ninja, a C++23 compiler, and `uv`. From the repository root:
 
 ```console
-uv sync --group dev --extra analysis --extra viewer
+uv sync --group dev --extra analysis
 uv run microsimulator devices
 uv run pytest
 ```
 
 The CPU backend is the portable reference. On a supported Mac, `metal` is the feature-complete native GPU choice. CUDA tutorials should be treated as development validation until the project status table says otherwise. Every command selects its backend explicitly; no tutorial silently falls back.
 
-Build the browser viewer once:
+The [desktop app](../../desktop/README.md) shows a run as it happens. It also needs Node.js, [pnpm](https://pnpm.io/), and Rust. Start it from the repository root:
 
 ```console
-pnpm --dir viewer install
-pnpm --dir viewer build
+pnpm install
+pnpm desktop:dev
 ```
 
 ## Run a deterministic model
@@ -56,21 +56,23 @@ uv run microsimulator run \
 
 The maximum step count is still required so a non-growing model always terminates.
 
-## Inspect a live simulation
+## Watch a run
+
+In the app, open **Microfluidic trap** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.02, then press **Start run** and **Play**.
+
+The bar under the stage plays, pauses, takes one step, returns to step zero, and saves a checkpoint. Pausing keeps the run where it is, and returning to step zero rebuilds the model as the run began. For the trap, open **Display**, show a slice of the nutrient signal, and color the cells by **Growth rate** to see the population alongside its environment. Other models can color by **Species level** for what is inside a cell, or by **Strain**. Clicking a cell shows its stable ID, lineage parent, geometry, strain, growth rate, and species levels under **Cell**.
+
+The app opens documents, not Python files. To watch a model of your own, write it as a Run document and open that with **Open a document**:
 
 ```console
-uv run microsimulator view \
+uv run microsimulator export-definition \
   --model examples/microfluidic_trap.py \
-  --backend cpu \
   --seed 42 \
-  --dt 0.02 \
-  --checkpoint-output results/trap-live.json \
-  --open
+  --kind run \
+  --output results/trap.run.json
 ```
 
-The viewer can play, pause, step, reset, request a checkpoint, and stop the session. Pause retains the current process/state; Reset rebuilds this session's starting model; closing the browser pauses for reconnection. Stop session or terminal Ctrl+C releases the server after current work completes, without automatically saving. See [Stop and restart](commands.md#live-view-stop-and-restart) before launching another model. For the trap, enable a nutrient signal slice and choose `Growth rate` coloring to inspect the population alongside its environment. Other models can use `Species` coloring for intracellular channels or `Cell type` for strain or discrete-state categories. Selecting a cell shows its stable ID, lineage parent, geometry, type, growth rate, and ordered species values.
-
-The browser owns only presentation state. The server process owns the clock, model, backend, and checkpoint path.
+**Continue a checkpoint** opens a checkpoint that `microsimulator run` or the app saved, such as `results/tutorial-trap.json` from above, and carries on from its state.
 
 ## Resume exactly
 

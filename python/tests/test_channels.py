@@ -66,13 +66,13 @@ def test_named_model_periodic_checkpoint_resume_and_standalone_export(tmp_path: 
     assert load_scene(destination).channel_metadata == LABELS
 
 
-def test_live_labels_survive_step_reset_and_checkpoint(tmp_path: Path) -> None:
+def test_session_labels_survive_step_reset_and_checkpoint(tmp_path: Path) -> None:
     session = Session(_build()[0].run_definition, time_step=0.01)
     for operation in (lambda: None, session.step, session.reset):
         operation()
         header, levels = session.frame()
         message = cast(dict[str, Any], json.loads(header))
-        # A live frame's scene holds the cells and their labels; the signal
+        # A frame's scene holds the cells and their labels; the signal
         # grid and its labels travel beside it.
         frame = parse_scene(json.dumps(message["scene"]))
         assert frame.channel_metadata.species == LABELS.species
@@ -171,6 +171,6 @@ def test_unnamed_native_state_and_closed_channel_schema() -> None:
 
 
 def test_shared_python_typescript_v3_fixture() -> None:
-    frame = load_scene(ROOT / "viewer/tests/fixtures/channels-v3.scene.json")
+    frame = load_scene(ROOT / "desktop/tests/fixtures/channels-v3.scene.json")
     assert frame.channel_metadata.species == ("<b>α 🧪</b>", "<b>α 🧪</b>")
     assert frame.channel_metadata.signals == (None, " ")

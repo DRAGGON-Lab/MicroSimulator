@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/app/App.tsx";
 import { standInEngine, standInFiles } from "../src/engine/standin.ts";
 import { KitProvider } from "../src/ui/index.ts";
-import sceneText from "../../viewer/tests/fixtures/channels-v3.scene.json?raw";
+import sceneText from "./fixtures/channels-v3.scene.json?raw";
 
 vi.mock("../src/run/Stage.tsx", () => ({
   shownSlice: () => 0,

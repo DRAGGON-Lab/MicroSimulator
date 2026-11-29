@@ -1,6 +1,6 @@
 # Species and signal labels
 
-Numerical channel indices determine rate-plan inputs, storage order, and viewer preferences. Labels only describe those indices. They are never inferred from Python variable names.
+Numerical channel indices determine rate-plan inputs, storage order, and what the desktop app shows. Labels only describe those indices. They are never inferred from Python variable names.
 
 ## Models
 
@@ -20,7 +20,7 @@ medium = (
 )
 ```
 
-Species take the order the strains first name them in, and signals the order the device carries them in. `model.species_names` and `model.signal_names` list them, and `model.channel_metadata` is the same labels as a `ChannelMetadata`. Checkpoints, scenes, and the live viewer of a model carry these labels.
+Species take the order the strains first name them in, and signals the order the device carries them in. `model.species_names` and `model.signal_names` list them, and `model.channel_metadata` is the same labels as a `ChannelMetadata`. Checkpoints, scenes, and a session's frames of a model carry these labels.
 
 `ChannelMetadata(species=..., signals=...)` states labels for a bare `Simulation`. Each supplied tuple must contain exactly one entry per corresponding numerical channel. Use `None` for an unnamed entry, or omit a whole group to leave all its channels unnamed. Exporters validate the counts against the current state. Empty strings and whitespace-only strings display the same fallback as `None`, while retaining their exact supplied text in files. Labels must be Unicode scalar strings; unpaired surrogates are rejected. Presentation collapses and trims ASCII whitespace like an HTML option label before checking for duplicates; serialized metadata retains the original text. Duplicate names are valid and display their numerical indices for disambiguation. If a supplied name imitates one of those generated labels (for example, `GFP`, `GFP`, and `GFP [0]`), all labels in that species or signal group receive their indices so every displayed name remains distinct. Labels, including HTML-like strings, render as text.
 
@@ -28,7 +28,6 @@ The complete [named-channel model](../../examples/named_channels.py) declares tw
 
 ```sh
 uv run microsimulator run --model examples/named_channels.py --backend cpu --seed 17 --steps 2 --dt 0.01 --output named.json
-uv run microsimulator view --resume named.json --backend cpu --dt 0.01
 ```
 
 A checkpoint of a model holds its whole definition, so `--resume` restores the labels with everything else and needs no model file. `ms.Model.load("named.json", ms.cpu())` does the same from Python.

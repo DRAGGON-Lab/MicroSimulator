@@ -19,9 +19,7 @@ A device can also be read from a chip design; see [a device from a chip design](
 
 Run any of them live:
 
-```console
-uv run microsimulator view --model examples/microfluidic_trap.py --seed 42 --dt 0.02 --backend cpu --open
-```
+In the [desktop app](../../desktop/README.md), open **Microfluidic trap** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.02, then press **Start run** and **Play**.
 
 The trap example is sized to one population: a 40 by 20 micrometer trap, 1.5 micrometers deep, beside a 20 micrometer channel. Several hundred cells fill it as a monolayer. It solves growth and contact together with [contact dynamics](../architecture/0026-contact-dynamics.md): cells push each other toward the mouth with contact forces, and a cell's elongation falls linearly with the axial load on it, stopping at a stall load. The cells at the back carry the load of everything between them and the mouth, so they slow and stall, while cells at the mouth keep growing, spill into the channel, and wash out. At seed 42 and `--dt 0.02` the trap fills to about 510 cells by t = 20 and holds there with continuous turnover. The stall load is a model choice, not a measured mechanical response.
 
@@ -352,9 +350,7 @@ With `include_blocks=True`, the reader also exposes geometry in unplaced block d
 
 The executable example loads and checks this layout, then simulates one cavity using the independently published dimensions. That single-trap reduction assumes one selected local inlet condition; it does not assert uniform flow across the array, reproduce the array manifold, or include inter-trap coupling. Run it live:
 
-```console
-uv run microsimulator view --model examples/tutorials/biopixel_trap.py --seed 5 --dt 0.02 --backend cpu --open
-```
+In the [desktop app](../../desktop/README.md), open **Biopixel trap** from the library. Under **Settings**, set the seed to 5 and leave the time step at 0.02, then press **Start run** and **Play**.
 
 ## Units and timescales
 

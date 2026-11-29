@@ -13,7 +13,6 @@ on:
       - rust/**
       - rust-toolchain.toml
       - typescript/**
-      - viewer/**
   push:
     branches: [master]
   workflow_dispatch:
@@ -26,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The window's side of the app, and the viewer package it draws with.
+  # The window's side of the app.
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -51,13 +50,13 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Check formatting
-        run: pnpm --filter @microsimulator/desktop --filter @microsimulator/viewer format:check
+        run: pnpm --filter @microsimulator/desktop format:check
 
       - name: Check types
-        run: pnpm --filter @microsimulator/desktop --filter @microsimulator/viewer check
+        run: pnpm --filter @microsimulator/desktop check
 
       - name: Test
-        run: pnpm --filter @microsimulator/desktop --filter @microsimulator/viewer test
+        run: pnpm --filter @microsimulator/desktop test
 
   # The app's Rust side, over the engine's CPU backend.
   shell:

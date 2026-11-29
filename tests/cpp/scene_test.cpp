@@ -299,7 +299,7 @@ void test_frame_validation() {
 }
 
 void test_shared_fixture(const std::filesystem::path& path) {
-  // A document shared with the TypeScript viewer's tests: both implementations
+  // A document shared with the desktop app's tests: both implementations
   // must compute the same canonical digest for it.
   const auto frame = microsimulator::load_scene(path);
   assert(frame.species_count == 2);

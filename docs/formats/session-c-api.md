@@ -55,7 +55,7 @@ The time step is the options' when positive, otherwise the run's `timeStep`, oth
 
 ## Frames
 
-`ms_session_frame` gives the two messages of [live viewer protocol v2](../protocols/live-viewer-v2.md), which the browser viewer reads:
+`ms_session_frame` gives a [session frame](session-frame.md), which the desktop app reads:
 
 - `header_json` is the frame header: `type`, `revision`, `completed_steps`, `playing`, `checkpoint_enabled`, a `scene` document whose own signal grid is null, and `signal_grid`, which describes the grid or is null when the model has none.
 - `levels` is the bytes the header's `signal_grid` announces: the grid's levels as little-endian binary32, followed by the velocity faces when `ms_frame_options.velocity` asked for them and the model has a flow. It holds nothing when the model has no grid.
@@ -97,4 +97,4 @@ int run(const char* document) {
 
 ## Tests
 
-`tests/c/session_test.c` is compiled as C and uses every function. `tests/cpp/session_test.cpp` covers the C++ class beneath it. `tests/cpp/session_frame_test.cpp` checks frames against the models they show, and keeps current a frame under `viewer/tests/fixtures` that the viewer's tests read with its live parser.
+`tests/c/session_test.c` is compiled as C and uses every function. `tests/cpp/session_test.cpp` covers the C++ class beneath it. `tests/cpp/session_frame_test.cpp` checks frames against the models they show, and keeps current a frame under `desktop/tests/fixtures` that the desktop app's tests read with its parser.

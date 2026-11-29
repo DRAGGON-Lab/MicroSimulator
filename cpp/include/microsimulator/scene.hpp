@@ -163,7 +163,7 @@ struct SceneFrame {
 
 // Captures a validated frame from the current simulation state. Throws
 // ChannelMetadataError when the labels do not match the simulation's channels.
-// A live viewer may also request the staggered velocity field from the same instant.
+// The staggered velocity field of the same instant may be captured with it.
 [[nodiscard]] SceneFrame capture_scene(const Simulation& simulation,
                                        const ChannelMetadata& channel_metadata = {},
                                        std::optional<SignalGridVelocityField>* velocity = nullptr);

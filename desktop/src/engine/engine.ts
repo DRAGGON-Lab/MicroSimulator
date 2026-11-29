@@ -3,7 +3,7 @@
 // stand-in implements it where there is no engine.
 
 import type { DocumentIssue } from "@microsimulator/model";
-import type { SceneFrame } from "@microsimulator/viewer/scene";
+import type { SceneFrame } from "../viewer/scene.ts";
 
 export type BackendKind = "CPU" | "Metal" | "CUDA";
 

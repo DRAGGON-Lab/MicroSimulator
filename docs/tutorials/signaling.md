@@ -40,15 +40,7 @@ Both coefficient arrays must be finite and non-negative. A relaxation toward a n
 
 ## 1. A signaling gene in a chamber
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/signaling.py \
-  --backend cpu \
-  --parameter scenario='"single_gene"' \
-  --seed 42 \
-  --dt 0.01 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **A signal every cell makes** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Start run** and **Play**.
 
 There is one intracellular pool `x` and one extracellular signal `s`. With cell surface area `A` and voxel volume `Vg = 4^3 = 64`, define the amount flux
 
@@ -84,15 +76,7 @@ Two inward-facing planes at `y = -16` and `y = 16` confine cells. The planes and
 
 ## 2. Sender-receiver communication
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/signaling.py \
-  --backend cpu \
-  --parameter scenario='"communication"' \
-  --seed 42 \
-  --dt 0.01 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **Senders and receivers** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Start run** and **Play**.
 
 The founders are a `sender` (type 0) at `x = -10` and a `receiver` (type 1) at `x = 10`. The channels are:
 
@@ -119,19 +103,11 @@ receiver = (
 )
 ```
 
-Use cell-type coloring to identify sender and receiver lineages, species channel 1 or 2 for reporter concentrations, and a signal-grid slice for the shared field. Viewer color scales are frame-relative; export numerical data before comparing intensity across times or runs.
+Color the cells by **Strain** to identify sender and receiver lineages and by **Species level** for a reporter's concentration, and show a slice of the signal for the shared field. A color range follows the values on show unless it is set to **Fixed**; fix it, or export numerical data, before comparing intensity across times or runs.
 
 ## 3. Two-strain mutualism
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/signaling.py \
-  --backend cpu \
-  --parameter scenario='"mutualism"' \
-  --seed 42 \
-  --dt 0.01 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **Two strains that feed each other** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Start run** and **Play**.
 
 The `alpha maker` strain (type 0) produces alpha and requires beta; the `beta maker` strain (type 1) produces beta and requires alpha. Each chemical has an intracellular pool and an extracellular grid channel. Membrane coefficients and production rates are one in the tutorial.
 

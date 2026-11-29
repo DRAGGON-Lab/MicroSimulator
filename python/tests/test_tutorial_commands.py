@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
 import math
@@ -19,10 +18,8 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import urlsplit
 
 import pytest
-from aiohttp import ClientSession, WSMsgType
 from microsimulator import load_checkpoint_bundle
 from microsimulator.cli import _parser  # pyright: ignore[reportPrivateUsage]
 
@@ -45,7 +42,7 @@ def _same_time(actual: float, expected: float) -> bool:
 
 def _kill_tree(pid: int) -> None:
     # Only called for a subprocess created by this test. Killing just its shell
-    # leaves uv/the live server holding the inherited stdout pipe and port.
+    # leaves uv holding the inherited stdout pipe.
     if sys.platform == "win32":
         subprocess.run(
             ["taskkill", "/PID", str(pid), "/T", "/F"],
@@ -144,9 +141,6 @@ def shell(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[CommandShe
         'requires-python=">=3.12,<3.13"\n',
         encoding="utf-8",
     )
-    # CLI lifecycle checks deliberately do not claim to test the browser bundle.
-    (cwd / "viewer/dist/assets").mkdir(parents=True)
-    (cwd / "viewer/dist/index.html").write_text("<!doctype html><title>CLI test</title>")
     instance = CommandShell(name, executable, cwd)
     version_args = (
         ["-NoLogo", "-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"]
@@ -311,85 +305,12 @@ def test_documented_headless_commands(shell: CommandShell) -> None:
     )
 
 
-def test_documented_live_commands(shell: CommandShell) -> None:
-    suffix = "powershell" if shell.name == "pwsh" else "posix"
-    shell.run(f"copy-{suffix}")
-    shell.run(f"basics-{suffix}")
-
-    async def exercise() -> None:
-        for identifier in ("live-trap", "live-basics", "live-resume"):
-            arguments, environment = shell.prepare(BLOCKS[identifier])
-            process = await asyncio.create_subprocess_exec(
-                *arguments,
-                cwd=shell.cwd,
-                env=environment,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                start_new_session=sys.platform != "win32",
-            )
-            stopped = False
-            try:
-                assert process.stdout is not None
-                line = (await asyncio.wait_for(process.stdout.readline(), 60)).decode().strip()
-                assert line.startswith("MicroSimulator live viewer: "), line
-                url = urlsplit(line.split(": ", 1)[1])
-                assert url.port == 8765
-                async with (
-                    ClientSession() as client,
-                    client.ws_connect(
-                        f"http://{url.netloc}/api/v2/session?{url.query}",
-                        headers={"Origin": f"http://{url.netloc}"},
-                    ) as ws,
-                ):
-                    frame = await ws.receive_json(timeout=10)
-                    if frame["signal_grid"] is not None:
-                        # A frame's signal levels follow its header as bytes.
-                        levels = await ws.receive_bytes(timeout=10)
-                        assert len(levels) == frame["signal_grid"]["levels"]["byte_length"]
-                    assert frame["playing"] is False
-                    assert _same_time(
-                        frame["scene"]["frame"]["time"],
-                        0.2 if identifier == "live-resume" else 0.0,
-                    )
-                    if identifier == "live-trap":
-                        await ws.send_json({"type": "checkpoint"})
-                        saved = await ws.receive_json(timeout=10)
-                        assert saved["type"] == "checkpoint"
-                        _document(shell.cwd / "results/tutorial runs/live-trap.json")
-                    await ws.send_json({"type": "stop"})
-                    while True:
-                        message = await ws.receive(timeout=15)
-                        if message.type in {WSMsgType.CLOSE, WSMsgType.CLOSED, WSMsgType.ERROR}:
-                            break
-                        if message.type == WSMsgType.TEXT:
-                            stopped |= message.json() == {"type": "session", "state": "stopped"}
-                stdout, stderr = await asyncio.wait_for(process.communicate(), 15)
-                shell.records.append(
-                    {
-                        "id": identifier,
-                        "command": BLOCKS[identifier],
-                        "exit_code": process.returncode,
-                        "stopped": stopped,
-                        "stdout": stdout.decode(),
-                        "stderr": stderr.decode(),
-                    }
-                )
-                assert stopped
-                assert process.returncode == 0, stderr.decode()
-            finally:
-                if process.returncode is None:
-                    await asyncio.to_thread(_kill_tree, process.pid)
-                    await asyncio.wait_for(process.communicate(), 10)
-
-    asyncio.run(exercise())
-
-
 def test_tutorial_flags_paths_and_links() -> None:
     documents = [
         *sorted((ROOT / "docs/tutorials").glob("*.md")),
         ROOT / "environments/metal/README.md",
         ROOT / "environments/cuda/README.md",
-        ROOT / "viewer/README.md",
+        ROOT / "desktop/README.md",
         ROOT / "docs/development/tutorial-command-validation.md",
     ]
     parser = _parser()
@@ -428,7 +349,7 @@ def test_tutorial_flags_paths_and_links() -> None:
         # A tutorial that shows commands points to the guide on running them.
         if checked > before and path.parent == ROOT / "docs/tutorials" and path != GUIDE:
             assert "commands.md#" in text, path
-    assert checked >= 35
+    assert checked >= 20
 
 
 def test_failed_command_cleanup_drains_descendant_pipes() -> None:

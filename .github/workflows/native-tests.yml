@@ -9,7 +9,7 @@ on:
       - cmake/**
       - cpp/**
       - tests/**
-      - viewer/tests/fixtures/**
+      - desktop/tests/fixtures/**
   push:
     branches: [master]
   workflow_dispatch:

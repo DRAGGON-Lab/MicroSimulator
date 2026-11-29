@@ -105,7 +105,7 @@ pub struct FrameOptions {
     pub velocity: bool,
 }
 
-/// A model's state as the two messages of live viewer protocol v2.
+/// A model's state at one instant: a header and the bytes it announces.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
     /// The frame header, as JSON: a scene document without its signal grid,

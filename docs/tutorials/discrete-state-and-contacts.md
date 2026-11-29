@@ -10,16 +10,7 @@ The plasmid founder states a length of 3.5 and keeps it, because its division le
 
 ## 1. Incompatible plasmid segregation
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/plasmid_segregation.py \
-  --backend cpu \
-  --parameter copies_per_cell=10 \
-  --seed 42 \
-  --dt 0.02 \
-  --checkpoint-output results/plasmids.json \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **Plasmid segregation** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.02, then press **Start run** and **Play**. Once sectors have formed, pause and save a checkpoint from the transport bar as `results/plasmids.json`.
 
 The founder contains five copies each of plasmids A and B. Before division, every copy is duplicated. The resulting `2N` discrete copies are dealt at random, with draws that follow from the model's seed, and exactly `N` are assigned to each daughter. The deal guarantees these invariants at every division:
 
@@ -80,7 +71,7 @@ mixed = (
 |    1 | `A only`        | A fixed; B absent     |
 |    2 | `B only`        | B fixed; A absent     |
 
-A cell that has lost a kind never regains it, so the two single-plasmid strains need no rule that leaves them. Use cell-type coloring to see sectors. A rendered sector is a stochastic realization, not evidence for a particular fixation probability. Run multiple seeds and compare a declared endpoint such as the fraction of single-plasmid cells at a fixed total cell count.
+A cell that has lost a kind never regains it, so the two single-plasmid strains need no rule that leaves them. Color the cells by **Strain** to see sectors. A rendered sector is a stochastic realization, not evidence for a particular fixation probability. Run multiple seeds and compare a declared endpoint such as the fraction of single-plasmid cells at a fixed total cell count.
 
 The checkpoint is ordinary JSON, so exact counts can be inspected without executing the model. Each cell's `properties` array holds its division length followed by its A and B counts:
 
@@ -117,15 +108,7 @@ Contact graphs are derived on demand and have no fixed scientific contact cap; a
 
 ## 3. Contact-dependent conjugation
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/conjugation.py \
-  --backend cpu \
-  --parameter transfer_probability=0.1 \
-  --seed 42 \
-  --dt 0.02 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **Conjugation on contact** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.02, then press **Start run** and **Play**.
 
 The model has three strains with the same growth and division rule: `recipient` (type 0), `donor` (type 1), and `transconjugant` (type 2). The founders are one recipient at `x = -5` and one donor at `x = 5`. One rule moves a cell between strains:
 

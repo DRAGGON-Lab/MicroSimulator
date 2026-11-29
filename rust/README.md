@@ -50,7 +50,7 @@ A model that states no time step, in a run that states none, needs one from the 
 
 ### Frames
 
-A frame is the two messages of [live viewer protocol v2](../docs/protocols/live-viewer-v2.md): `frame.header` is the JSON header, holding a scene document, and `frame.levels` is the bytes that follow it, the signal grid's levels as little-endian binary32. The viewer in [`viewer/`](../viewer) reads them with `parseLiveMessage(header, levels)`, so a program passes a frame to it unchanged.
+A frame is a [session frame](../docs/formats/session-frame.md): `frame.header` is the JSON header, holding a scene document, and `frame.levels` is the bytes that follow it, the signal grid's levels as little-endian binary32. The [desktop app](../desktop/README.md) reads them with `parseFrame(header, levels)`, so a program passes a frame to it unchanged.
 
 `FrameOptions` sets the header's `playing` and `checkpoint_enabled`, which say what the program is doing and not what the model is, and asks for the velocity field.
 

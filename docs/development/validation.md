@@ -51,7 +51,7 @@ Together, these gates cover:
 - depth-averaged Hele-Shaw/Darcy flow and resolved MAC Stokes-Brinkman flow;
 - checkpoint round trips, exact model resume from a checkpoint alone, and random draws that repeat from the model's seed;
 - batch execution, stopping rules, output collision handling, and runs from Model and Run documents;
-- scene capture, live-viewer reset and checkpoint behavior, and protocol validation;
+- scene capture and validation;
 - Parquet/Zarr analysis export, native contact derivation, and verified Polars recipes.
 
 Each runner requires a clean source tree and writes a checksummed test record containing the exact commit, device and toolchain inventory, configure/build logs, JUnit results, and final status. The manual `Metal conformance` workflow runs the same commands on a self-hosted macOS runner carrying the `metal` label.
@@ -85,7 +85,7 @@ The Python and C++ suites exercise more than numerical parity:
 - Contact and contact dynamics fixtures cover sparse and dense candidate staging, coincident cells, stable ordering after slot reuse, complementarity of the solved contact forces, agreement with the CPU solution, iteration limits, buffer growth, fixed cells, and the chamber and colony trajectories.
 - Checkpoint fixtures compare every persisted field before continuing execution and reject corrupt, malformed, non-finite, duplicate, unknown, or unsupported data.
 - Batch fixtures cover seed reproducibility, model and document digests, periodic output names, stopping rules, document-relative output paths, and collision preflight.
-- Scene and viewer fixtures cover strict cross-language decoding, RFC 8785 digests, browser-safe identities, coloring, signal slicing, token and origin checks, WebSocket messages, reset, and checkpointing.
+- Scene and frame fixtures, shared with the desktop app's tests, cover strict cross-language decoding, RFC 8785 digests, browser-safe identities, coloring, and signal slicing.
 - Analysis fixtures read generated Parquet and Zarr artifacts back, verify schemas and provenance, and test geometry, species, contact, lineage, and signal recipes at boundary cases.
 
 ## Backend support policy

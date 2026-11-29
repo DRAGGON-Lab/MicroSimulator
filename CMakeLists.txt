@@ -392,13 +392,13 @@ if(MICROSIMULATOR_BUILD_TESTS)
       "${CMAKE_CURRENT_BINARY_DIR}")
 
   # A session's frames against the models they show, and against the fixture
-  # of one that the viewer's tests read.
+  # of one that the desktop app's tests read.
   add_executable(microsimulator_session_frame_test tests/cpp/session_frame_test.cpp)
   target_link_libraries(microsimulator_session_frame_test PRIVATE microsimulator::core)
   add_test(NAME session_frame
     COMMAND microsimulator_session_frame_test
       "${CMAKE_CURRENT_SOURCE_DIR}/spec/v1alpha1"
-      "${CMAKE_CURRENT_SOURCE_DIR}/viewer/tests/fixtures/session-frame.txt")
+      "${CMAKE_CURRENT_SOURCE_DIR}/desktop/tests/fixtures/session-frame.txt")
 
   add_executable(microsimulator_model_spec_test tests/cpp/model_spec_test.cpp)
   target_link_libraries(microsimulator_model_spec_test PRIVATE microsimulator::core)
@@ -470,7 +470,7 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_test(
     NAME scene
     COMMAND microsimulator_scene_test
-            ${CMAKE_CURRENT_SOURCE_DIR}/viewer/tests/fixtures/channels-v3.scene.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/desktop/tests/fixtures/channels-v3.scene.json
   )
 
   add_executable(microsimulator_checkpoint_test tests/cpp/checkpoint_test.cpp)

@@ -1,35 +1,32 @@
 // The stage: the colony in three dimensions, drawn by the renderer the
 // viewer package holds.
 
-import { mapCellColors, type ColorMapping } from "@microsimulator/viewer/color";
-import {
-  ColonyViewer,
-  type StagePalette,
-} from "@microsimulator/viewer/colony-viewer";
+import { mapCellColors, type ColorMapping } from "../viewer/color.ts";
+import { ColonyViewer, type StagePalette } from "../viewer/colony-viewer.ts";
 import {
   mapCompositeSignals,
   type CompositeChannelConfig,
   type CompositeChannelLegend,
-} from "@microsimulator/viewer/composite-color";
+} from "../viewer/composite-color.ts";
 import {
   flowSlice,
   type FlowSlice,
   type VectorDisplay,
-} from "@microsimulator/viewer/flow-field";
+} from "../viewer/flow-field.ts";
 import {
   signalSlice,
   sliceDimension,
   type SignalSlice,
-} from "@microsimulator/viewer/grid";
+} from "../viewer/grid.ts";
 import {
   resolveScalarRange,
   type ResolvedScalarRange,
-} from "@microsimulator/viewer/scalar-range";
+} from "../viewer/scalar-range.ts";
 import type {
   SceneCell,
   SceneFrame,
   SceneSignalGrid,
-} from "@microsimulator/viewer/scene";
+} from "../viewer/scene.ts";
 import { useEffect, useRef } from "react";
 
 import {

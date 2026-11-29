@@ -1,7 +1,7 @@
 // Looking at a saved scene or a recording: the stage, what it shows, and for
 // a recording the frames to move through.
 
-import type { SceneCell } from "@microsimulator/viewer/scene";
+import type { SceneCell } from "../viewer/scene.ts";
 import { Maximize2, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 

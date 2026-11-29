@@ -1,7 +1,7 @@
 // The engine linked into the app, reached through the window's commands.
 
 import type { DocumentIssue } from "@microsimulator/model";
-import { parseLiveMessage } from "@microsimulator/viewer/live";
+import { parseFrame } from "../viewer/frame.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
@@ -45,13 +45,10 @@ export async function decodeFrame(message: ArrayBuffer): Promise<Frame> {
   const length = new DataView(message).getUint32(0, true);
   const header = new TextDecoder().decode(new Uint8Array(message, 4, length));
   const levels = message.slice(4 + length);
-  const parsed = await parseLiveMessage(
+  const parsed = await parseFrame(
     header,
     levels.byteLength === 0 ? undefined : levels,
   );
-  if (parsed.type !== "frame") {
-    throw new EngineError("internal", "the engine sent no frame");
-  }
   return {
     revision: parsed.revision,
     completedSteps: parsed.completedSteps,

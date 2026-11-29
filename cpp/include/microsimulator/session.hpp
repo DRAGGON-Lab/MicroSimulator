@@ -72,7 +72,7 @@ struct FrameOptions {
   bool velocity{false};
 };
 
-// The model's state as the two messages of live viewer protocol v2.
+// The model's state as a frame: a header and the bytes it announces.
 struct SessionFrame {
   // The frame header as canonical JSON: `type`, `revision`,
   // `completed_steps`, `playing`, `checkpoint_enabled`, a `scene` document

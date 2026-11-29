@@ -1,13 +1,13 @@
 // The Run view: the stage a run plays on, the transport that drives it, and
 // a panel for the run's settings, what the stage shows, and a cell's values.
 
-import type { ColorMode } from "@microsimulator/viewer/color";
-import { sliceDimension, type SliceAxis } from "@microsimulator/viewer/grid";
+import type { ColorMode } from "../viewer/color.ts";
+import { sliceDimension, type SliceAxis } from "../viewer/grid.ts";
 import {
   channelLabel,
   type SceneCell,
   type SceneFrame,
-} from "@microsimulator/viewer/scene";
+} from "../viewer/scene.ts";
 import {
   Maximize2,
   Pause,
@@ -21,7 +21,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ResolvedScalarRange,
   ScalarRangeConfig,
-} from "@microsimulator/viewer/scalar-range";
+} from "../viewer/scalar-range.ts";
 
 import {
   channelDisplay,

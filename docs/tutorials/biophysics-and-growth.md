@@ -10,15 +10,7 @@ For backend selection, PowerShell syntax, quoted JSON parameters, and paths with
 
 Run the basic model:
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/biophysics.py \
-  --backend cpu \
-  --parameter scenario='"basics"' \
-  --seed 42 \
-  --dt 0.05 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **One strain growing** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.05, then press **Start run** and **Play**.
 
 `build(context)` receives the backend and seed chosen by the runner, declares one strain and one founder, and returns a `Model`:
 
@@ -43,7 +35,7 @@ A `Strain` is a kind of cell, and each verb states one thing it does. `with_radi
 
 A `Founder` is a cell the model starts with. Its `position` is the capsule center, and defaults to the origin. Its `direction` defaults to the x axis and is normalized by the engine. Its `length` is the cylindrical centerline length; the full end-to-end capsule length is `length + 2 * radius`. A founder that states no radius takes its strain's.
 
-Every cell has a cell type: the index of its strain in the order the model inoculates them. Daughters inherit it, and the viewer colors by it.
+Every cell has a cell type: the index of its strain in the order the model inoculates them. Daughters inherit it, and the app colors cells by it.
 
 The model holds one division length per cell, as a cell property named `division length`. On each step it evaluates every strain's rules for every cell and divides each cell that is longer than its length. Division replaces the parent with two new stable IDs, records lineage, copies concentration state, and draws a new division length for each daughter.
 
@@ -63,43 +55,19 @@ The culture-dish founders follow the same rule with their stated `3.0 + 0.2 * in
 
 ## 2. Two founder types
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/biophysics.py \
-  --backend cpu \
-  --parameter scenario='"two_types"' \
-  --seed 42 \
-  --dt 0.02 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **Two types side by side** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.02, then press **Start run** and **Play**.
 
-The model inoculates two strains, `type 0` at `x = -10` and `type 1` at `x = 10`. They differ only in name: both grow at rate 2.0 and divide at a length drawn from `[2.5, 3.0]`. In the viewer, select `Cell type` coloring. This exercise isolates initial condition and lineage effects from rate differences.
+The model inoculates two strains, `type 0` at `x = -10` and `type 1` at `x = 10`. They differ only in name: both grow at rate 2.0 and divide at a length drawn from `[2.5, 3.0]`. Under **Display**, color the cells by **Strain**. This exercise isolates initial condition and lineage effects from rate differences.
 
 ## 3. Short, nearly round rods
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/biophysics.py \
-  --backend cpu \
-  --parameter scenario='"short_cells"' \
-  --seed 42 \
-  --dt 0.01 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **Short, round cells** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Start run** and **Play**.
 
 This scenario draws every division length, the founder's included, from `[1.0, 1.5]` to produce short spherocylinders. The founder states a length of 3.5 and therefore starts at its drawn length. It does not simulate a distinct spherical cell morphology. Sphere *constraints* are available for bounding rod cells, but they do not change cell shape.
 
 ## 4. Type-dependent competition
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/biophysics.py \
-  --backend cpu \
-  --parameter scenario='"competition"' \
-  --seed 7 \
-  --dt 0.01 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **Three types competing** from the library. Under **Settings**, set the seed to 7 and leave the time step at 0.01, then press **Start run** and **Play**.
 
 The three founders belong to three strains with the following parameters:
 
@@ -111,19 +79,11 @@ The three founders belong to three strains with the following parameters:
 
 The founders sit at `x = 0`, `6`, and `-6` with a stated length of 2.0. Every cell grows at its strain's rate wherever it lies in the colony: short cells grow fast and long cells slowly.
 
-Use `Cell type` coloring to see competition, and `Growth rate` coloring to see which lineage holds which region. A type's abundance is not determined by growth rate alone: shape, orientation, contact topology, the division lengths drawn, and spatial position affect which lineages reach the colony's edge.
+Color the cells by **Strain** to see competition, and by **Growth rate** to see which lineage holds which region. A type's abundance is not determined by growth rate alone: shape, orientation, contact topology, the division lengths drawn, and spatial position affect which lineages reach the colony's edge.
 
 ## 5. A three-dimensional open box
 
-```console
-uv run microsimulator view \
-  --model examples/tutorials/biophysics.py \
-  --backend cpu \
-  --parameter scenario='"box"' \
-  --seed 42 \
-  --dt 0.01 \
-  --open
-```
+In the [desktop app](../../desktop/README.md), open **A colony in an open box** from the library. Under **Settings**, set the seed to 42 and leave the time step at 0.01, then press **Start run** and **Play**.
 
 Five `PlaneConstraintInit` values in a `Chamber` define a floor and four walls, and `builder.inside(_open_box())` puts the cells in it. Each plane has a point and an inward unit normal. The permitted half-space lies in the inward direction. The founder begins at `z = 0.5`, so its radius-0.5 capsule initially touches rather than penetrates the floor.
 

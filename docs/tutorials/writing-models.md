@@ -266,7 +266,7 @@ def build(context: ms.ModelContext) -> ms.Model:
 uv run microsimulator run --model examples/culture_dish.py --backend cpu --seed 1 --steps 400 --dt 0.02 --output results/dish.json
 ```
 
-`--parameter NAME=JSON` sets an entry of `context.parameters`. `microsimulator view` opens the same file in the live viewer, and `--resume results/dish.json` continues a checkpoint with no model file. [Getting started](getting-started.md) walks through running, viewing, and resuming, and [tutorial commands by backend and shell](commands.md#choose-a-shell) has each command for every shell.
+`--parameter NAME=JSON` sets an entry of `context.parameters`. `--resume results/dish.json` continues a checkpoint with no model file, and the [desktop app](../../desktop/README.md) opens that checkpoint, or a document that `microsimulator export-definition` writes from the file, to watch the run. [Getting started](getting-started.md) walks through running, viewing, and resuming, and [tutorial commands by backend and shell](commands.md#choose-a-shell) has each command for every shell.
 
 ## Where to go next
 

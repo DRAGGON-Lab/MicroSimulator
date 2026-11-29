@@ -4,7 +4,7 @@
 
 MicroSimulator simulates microbial populations in microfluidic devices. It is a C++23 library that brings device geometry, steady fluid flow, solute transport, and individual-cell biology into one model, connecting the conditions in a channel or trap to colony growth, signaling, and washout. A Python package binds the library one to one, so a model reads the same in either language.
 
-A model is declared as data: strains state what each kind of cell does, a device states where the cells live and what its medium carries, and the library runs the result on a native CPU, Apple Metal, or NVIDIA CUDA backend. Simulations can run headlessly or with an interactive browser viewer. Device geometry and flow are optional for standalone colony models.
+A model is declared as data: strains state what each kind of cell does, a device states where the cells live and what its medium carries, and the library runs the result on a native CPU, Apple Metal, or NVIDIA CUDA backend. Simulations can run headlessly or in the desktop app, which also composes models. Device geometry and flow are optional for standalone colony models.
 
 ## Modeling cells in devices
 
@@ -18,23 +18,17 @@ The [microfluidics modeling guide](docs/microfluidics.md) explains how these pie
 
 ## Quick start
 
-MicroSimulator requires Python 3.12, CMake 3.25 or newer, Ninja, a C++23 compiler, and [uv](https://docs.astral.sh/uv/). The browser viewer also requires Node.js and [pnpm](https://pnpm.io/).
+MicroSimulator requires Python 3.12, CMake 3.25 or newer, Ninja, a C++23 compiler, and [uv](https://docs.astral.sh/uv/). The [desktop app](desktop/README.md) also requires Node.js, [pnpm](https://pnpm.io/), and Rust.
 
 ```console
 git clone git@github.com:DRAGGON-Lab/MicroSimulator.git
 cd MicroSimulator
 uv sync --group dev
-pnpm --dir viewer install
-pnpm --dir viewer build
-uv run microsimulator view \
-  --model examples/microfluidic_trap.py \
-  --backend cpu \
-  --seed 42 \
-  --dt 0.02 \
-  --open
+pnpm install
+pnpm desktop:dev
 ```
 
-This opens a cell trap supplied with nutrient through a flowing channel in the live viewer. Press **Play** to watch the colony fill the trap and spill into the channel, where the flow carries cells to the outlet. Choose `Growth rate` coloring to see the packed interior stop growing while the cells at the trap mouth keep dividing, and click a cell to inspect it. **Stop session** or Ctrl+C in the terminal ends the run.
+This starts the app. Open **Microfluidic trap** from its library, a cell trap supplied with nutrient through a flowing channel, and press **Start run** and then **Play** to watch the colony fill the trap and spill into the channel, where the flow carries cells to the outlet. Choose `Growth rate` coloring to see the packed interior stop growing while the cells at the trap mouth keep dividing, and click a cell to inspect it. **Stop session** or Ctrl+C in the terminal ends the run.
 
 The same model runs headlessly with `microsimulator run`, which saves a checkpoint that holds the whole model and can be continued without the model file:
 

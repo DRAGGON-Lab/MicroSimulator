@@ -11,7 +11,7 @@ import {
 import { readDocument } from "../src/document/document.ts";
 import { formatReal } from "../src/app/format.ts";
 import { decodeFrame } from "../src/engine/tauri.ts";
-import frameFixture from "../../viewer/tests/fixtures/session-frame.txt?raw";
+import frameFixture from "./fixtures/session-frame.txt?raw";
 
 const colony = JSON.stringify({
   apiVersion: "microsimulator.org/v1alpha1",
