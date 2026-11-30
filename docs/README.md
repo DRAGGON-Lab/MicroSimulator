@@ -1,102 +1,62 @@
 # MicroSimulator documentation
 
-MicroSimulator models microbial populations in microfluidic environments, connecting device geometry and flow to solute transport, cell growth, and signaling. These guides take you from a device description and biological rules to runnable experiments, visualization, and quantitative analysis. A model is declared from strains and a device in C++ or in Python, which binds the same types and verbs under the same names. The modeling interface also supports colonies and multicellular systems without a device.
+MicroSimulator simulates bacteria growing in microfluidic devices. It follows every cell as it grows, divides, and pushes against its neighbors, and it solves the flow of medium through the device along with the nutrients and signals that the flow carries. You describe the cells and the device in a few lines of Python or C++, and MicroSimulator runs the experiment on a CPU or a GPU.
 
-## Start here
+## An example
 
-| If you want to… | Read… |
-| --- | --- |
-| Understand how devices, flow, and cells fit together | [Microfluidics modeling guide](microfluidics.md) |
-| Learn the model API and write a model | [Write a model](tutorials/writing-models.md) |
-| Run a first simulation | [Getting started](tutorials/getting-started.md) |
-| Select a backend or use PowerShell | [Copyable tutorial commands](tutorials/commands.md) |
-| Build a trap or channel with growth and washout | [Microfluidic devices](tutorials/microfluidics.md) |
-| Choose a flow solver and assess its numerical behavior | [Flow models](microfluidics.md#choosing-a-flow-model) and [flow benchmarks](tutorials/flow-solvers.md#numerical-evidence) |
-| Measure nutrient penetration and growth | [Controlled nutrient study](tutorials/nutrient-validation.md) |
-| Learn the modeling interface | [Tutorials](tutorials/README.md) |
-| Write a model in C++ and link the library | [Models in C++](tutorials/cpp.md) |
-| Understand how a model is declared and stepped | [Models declared as data](architecture/0032-native-model.md) |
-| Write, read, or validate a model as a document | [Model and Run documents](formats/model-v1alpha1.md) and their [specification](../spec/README.md) |
-| State a model in TypeScript, or check a document without the engine | [TypeScript model API](../typescript/README.md) |
-| Run a document from Rust, C, or another language | [Sessions for Rust](../rust/README.md) and the [session interface in C](formats/session-c-api.md) |
-| Understand numerical conventions | [Numerical contract](architecture/numerical-contract.md) |
-| Analyze simulation output | [Analysis recipes](analysis/recipes.md) |
-| Configure an accelerator | [Execution environments](#execution-environments) |
-| Test a contribution or backend | [Testing and validation](development/validation.md) |
+![A colony filling a trap beside a flowing channel, with streamlines of the flow and the nutrient concentration drawn over the device](assets/desktop-app-run.png)
 
-## Tutorials
+The picture shows the model these pages return to most often: a colony of *E. coli* in a trap, a shallow dead-end chamber that opens onto a channel. Fresh medium flows down the channel and carries nutrient past the mouth of the trap, and the nutrient diffuses in from there. Cells near the mouth are well fed and grow quickly, while cells at the back grow slowly on what is left.
 
-Start with [getting started](tutorials/getting-started.md) to install the tools, run a model, inspect it, and resume a checkpoint. Then follow the [tutorial index](tutorials/README.md) by topic. Each runnable model is self-contained.
+As the cells grow they push on each other and on the walls, and the colony expands toward the mouth. Cells that spill into the channel are swept downstream and lost. After a while the trap is full and in balance, with growth inside matched by washout at the mouth.
 
-| Topic | Guides |
-| --- | --- |
-| Devices, flow, and transport | [Walls, flow, and washout](tutorials/microfluidics.md); [pillar channels and flow solvers](tutorials/flow-solvers.md); [nutrient penetration and growth](tutorials/nutrient-validation.md) |
-| Cell biology | [Growth and mechanics](tutorials/biophysics-and-growth.md); [gene circuits](tutorials/intracellular-dynamics.md); [signaling](tutorials/signaling.md); [plasmids and contacts](tutorials/discrete-state-and-contacts.md) |
-| Circuits in populations | [SimBOL examples](tutorials/simbol.md); [Danino clock in a device](../examples/tutorials/danino_clock.py) |
-| Quantitative output | [Checkpoints, contact graphs, and analysis](tutorials/analysis.md) |
-| The library | [Models in C++](tutorials/cpp.md) |
+Nothing in that account can be left out. The shape of the trap decides where nutrient reaches, the nutrient decides where cells grow, and the growing colony in turn slows the medium passing through it. MicroSimulator exists for questions like these, where geometry, flow, and biology all affect the answer.
 
-Executable teaching models are under [`examples/tutorials`](../examples/tutorials). Smaller focused examples are available in [`examples`](../examples), and C++ programs in [`examples/cpp`](../examples/cpp).
+## What a model looks like
 
-## Architecture and numerics
+A model states what the cells do and where they live. This is the trap above:
 
-The [architecture guide](architecture/README.md) introduces the engine design and groups the architecture decision records by subject. The [numerical contract](architecture/numerical-contract.md) defines precision, tolerances, time integration, determinism, ordering, and failure behavior across backends.
+```python
+import microsimulator as ms
 
-Start with these documents when extending the engine:
+nutrient = ms.Signal("nutrient")
 
-- [Models declared as data and run natively](architecture/0032-native-model.md)
-- [Shallow device flow](architecture/0022-brinkman-flow.md) and [resolved Stokes-Brinkman flow](architecture/0023-mac-stokes.md)
-- [Flow-driven cell motion](architecture/0021-flow-drift.md)
-- [Biomass, growth, and uptake](architecture/0024-biomass-accounting.md)
-- [Independent native backends](architecture/0001-native-backends.md)
-- [Contact mechanics](architecture/0002-contact-mechanics.md)
-- [Grid signaling and cell coupling](architecture/0006-grid-signaling.md)
-- [Data-only checkpoints](architecture/0004-checkpoints.md)
+ecoli = (
+    ms.Strain("E. coli")
+    .grows(ms.monod(nutrient, rate=1.0, half=5.0))
+    .consumes(nutrient, ms.growth_yield(0.5))
+    .divides_at(ms.uniform(3.2, 3.8))
+)
 
-## Analysis and visualization
-
-- [Analysis recipes](analysis/recipes.md) covers lazy Polars workflows for colony geometry, species, lineage, contact graphs, and signal fields.
-- [Species and signal labels](models/channel-labels.md) describes model and SBML channel metadata.
-- [Desktop app](../desktop/README.md) composes models, runs them, and shows runs, saved scenes, and recordings.
-- [Scene format v3](formats/scene-v3.md) defines the data exchanged with visualization clients.
-- [Session frames](formats/session-frame.md) define what a running session gives a program to draw.
-
-## Execution environments
-
-The CPU backend uses the base C++23/Python toolchain described in the top-level [quick start](../README.md#quick-start). Accelerator-specific setup is documented separately:
-
-- [Apple Metal](../environments/metal/README.md)
-- [NVIDIA CUDA](../environments/cuda/README.md)
-
-The [testing and validation guide](development/validation.md) distinguishes compile checks, native numerical tests, and full application tests. Accelerator support requires execution on corresponding hardware with fallback disabled.
-
-## Formats and protocols
-
-- [Model and Run documents](formats/model-v1alpha1.md) describe a model and a run of one as data, as specified in [`spec/`](../spec/README.md).
-- [Scene format v3](formats/scene-v3.md) defines data-only visualization frames.
-- [Session frames](formats/session-frame.md) define a running model's state as a header and bytes.
-- [Checkpoint design](architecture/0004-checkpoints.md) defines restart state and the checkpoint file format.
-- [Analysis dataset design](architecture/0013-analysis-datasets.md) defines Parquet/Zarr schemas and provenance.
-
-## Development and validation
-
-The [testing and validation guide](development/validation.md) describes the test layers, backend requirements, hardware runners, and release checks. The [backend conformance reference](../tests/conformance/README.md) lists the shared numerical scenarios and tolerances.
-
-For a standard CPU development build:
-
-```console
-uv sync --group dev
-uv run pytest
-cmake --preset cpu-debug
-cmake --build --preset cpu-debug
-ctest --preset cpu-debug
+chip = (
+    ms.TrapChannel(trap=(40, 20, 1.5), channel_width=20)
+    .flowing(20.0)
+    .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, initial=10))
+)
 ```
 
-Formatting, linting, and the Python type check run as commit hooks:
+The first block describes the cells: they grow as fast as the nutrient around them allows, consume nutrient as they grow, and divide at a length of about 3.5 micrometers. The second describes the device: a trap beside a channel, with medium flowing through it and carrying the nutrient in. A few more lines place a first cell in the trap and run the model.
 
-```console
-uv run --with pre-commit pre-commit install
-uv run --with pre-commit pre-commit run --all-files
-```
+A model written this way is a description, and MicroSimulator does all of the computing. The same model therefore runs unchanged on a laptop CPU or a GPU, repeats exactly when run again with the same random seed, and can be saved partway and continued later.
 
-The hooks cover the fast local gates only. Tests, native builds, and backend conformance need a configured build and hardware, and run through CTest and the [conformance scripts](development/validation.md).
+## Where to start
+
+The [quickstart](quickstart.md) installs the tools, runs the trap, shows it in the [desktop app](desktop-app.md), and resumes it from a checkpoint. [Write a model](writing-models.md) then covers the modeling API from the smallest colony to gene circuits and interacting strains.
+
+The guides take one subject each, with models you can run:
+
+- [Devices and flow](guides/devices-and-flow.md): walls, solved flow, inlet media, washout, and devices read from a chip design.
+- [Growth and mechanics](guides/growth-and-mechanics.md): cell geometry, division rules, competing strains, and confinement.
+- [Gene circuits](guides/gene-circuits.md): intracellular species, dilution by growth, and feedback.
+- [Signaling](guides/signaling.md): diffusible signals, exchange across the membrane, and a quorum-sensing clock in a trap.
+- [Plasmids and contacts](guides/plasmids-and-contacts.md): whole-number state, contact graphs, and conjugation.
+- [Analysis](guides/analysis.md): from checkpoints to tables and fields you can measure.
+- [Models in C++](guides/cpp.md): the same models from a program that links the library.
+
+**How it works** explains the engine for readers who need to trust or extend it, beginning with [how the engine is built](engine/architecture.md) and continuing through [flow](engine/flow.md), [transport and signals](engine/transport.md), [cell mechanics](engine/mechanics.md), [growth and chemistry](engine/growth.md), and [numerical guarantees](engine/numerics.md). **Reference** specifies the [command line](reference/command-line.md) and the formats a model is stored and exchanged in.
+
+## What a result means
+
+Lengths are in micrometers. Time is in the model's own unit, which the growth rate sets: a strain that grows at rate 1 doubles its length in $\ln 2 \approx 0.69$ time units. Concentrations are in whatever units the inlet values use. The example models choose these parameters to make a clear and affordable run, and none of them is calibrated to a particular experiment.
+
+The numerical methods are checked against analytic solutions and conservation budgets, and the engine chapters say what each check establishes. Comparing a model with a real device is a further step that belongs to the modeler: supply measured geometry, boundary conditions, and rates, then confirm that the quantity of interest holds steady as the grid and the time step are refined. The current status of each backend is in the repository's [README](../README.md#backend-status), and contributors will find the testing policy in [testing and validation](development/validation.md).

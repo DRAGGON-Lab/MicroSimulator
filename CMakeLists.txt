@@ -365,7 +365,7 @@ if(MICROSIMULATOR_BUILD_TESTS)
   target_link_libraries(microsimulator_masks_test PRIVATE microsimulator::core)
   add_test(NAME masks
     COMMAND microsimulator_masks_test
-      "${CMAKE_CURRENT_SOURCE_DIR}/docs/tutorials/devices/prindle.dxf")
+      "${CMAKE_CURRENT_SOURCE_DIR}/docs/assets/devices/prindle.dxf")
 
   add_executable(microsimulator_replay_test tests/cpp/replay_test.cpp)
   target_link_libraries(microsimulator_replay_test PRIVATE microsimulator::core)

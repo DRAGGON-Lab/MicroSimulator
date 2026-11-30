@@ -11,17 +11,17 @@ repos:
       - id: check-toml
       - id: check-merge-conflict
       - id: check-added-large-files
-        # The device photomasks under docs/tutorials/devices, the vendored
+        # The device photomasks under docs/assets/devices, the vendored
         # Zstandard source, and the recorded run the website's home page plays
         # are legitimately large and are tracked deliberately.
         args: [--maxkb=1024]
-        exclude: ^(docs/tutorials/devices|cpp/third_party/zstd|website/public/recordings)/
+        exclude: ^(docs/assets/devices|cpp/third_party/zstd|website/public/recordings)/
       # Vendored sources under cpp/third_party stay byte-identical to their
       # upstream releases, so no hook rewrites them.
       - id: end-of-file-fixer
-        exclude: ^(docs/tutorials/devices|cpp/third_party)/
+        exclude: ^(docs/assets/devices|cpp/third_party)/
       - id: trailing-whitespace
-        exclude: ^(docs/tutorials/devices|cpp/third_party)/
+        exclude: ^(docs/assets/devices|cpp/third_party)/
 
   # Pinned to the version the project depends on, so a hook run and a local
   # `ruff check` enforce the same rule set. Formatting is deliberately absent:

@@ -14,7 +14,7 @@ A model is declared as data: strains state what each kind of cell does, a device
 - **Cells in flow:** model free-cell drift and rotation, flow feedback from moving or attached populations, and removal of cells at an outlet the model states.
 - **Reproducible experiments:** inspect live simulations, resume versioned checkpoints, run parameter sweeps, and export Parquet/Zarr datasets for quantitative analysis.
 
-The [microfluidics modeling guide](docs/microfluidics.md) explains how these pieces fit together. The trap couples cell translation from contact mechanics to the shallow flow through an empirical relative drag law. The [flow benchmarks](docs/tutorials/flow-solvers.md#numerical-evidence) and [nutrient study](docs/tutorials/nutrient-validation.md) document numerical checks and refinement studies. Experimental calibration remains specific to each model.
+The [documentation overview](docs/README.md) explains how these pieces fit together. The trap couples cell translation from contact mechanics to the shallow flow through an empirical relative drag law. The [flow benchmarks](docs/engine/flow.md#what-the-benchmarks-establish) and [nutrient study](docs/engine/growth.md#a-conservation-check) document numerical checks and refinement studies. Experimental calibration remains specific to each model.
 
 ## Quick start
 
@@ -42,7 +42,7 @@ uv run microsimulator run \
   --output results/trap.json
 ```
 
-Follow [getting started](docs/tutorials/getting-started.md) to checkpoint and resume runs, or continue with [microfluidic devices](docs/tutorials/microfluidics.md) to explore walls, transport, growth, and washout.
+Follow the [quickstart](docs/quickstart.md) to checkpoint and resume runs, or continue with [devices and flow](docs/guides/devices-and-flow.md) to explore walls, transport, growth, and washout.
 
 ## The model API
 
@@ -83,9 +83,9 @@ model.positions(), model.growth_rates(), model.field(nutrient)  # NumPy arrays
 
 A strain says what a kind of cell does, a device says where the cells live and what its medium carries, and the builder puts them together. Rates are ordinary expressions (`nutrient / (5 + nutrient)`), and the library evaluates them for every cell natively, so no Python runs per step. The checkpoint holds the whole model: `ms.Model.load("trap.json")` continues it with no other code. The model is also a document, `model.definition`, whose format is specified in [`spec/`](spec/README.md); `ms.Model.from_definition(document)` builds a model from one, and `microsimulator run --definition` runs one.
 
-[Write a model](docs/tutorials/writing-models.md) covers the whole API in a few pages: every strain verb, the devices, expressions, gene circuits, interacting strains, and running from a script or the command line.
+[Write a model](docs/writing-models.md) covers the whole API in a few pages: every strain verb, the devices, expressions, gene circuits, interacting strains, and running from a script or the command line.
 
-The library is C++23 and the Python package binds it one to one, so the same model compiles as a C++ program that links the library with `find_package(microsimulator)`. [Models in C++](docs/tutorials/cpp.md) shows that side.
+The library is C++23 and the Python package binds it one to one, so the same model compiles as a C++ program that links the library with `find_package(microsimulator)`. [Models in C++](docs/guides/cpp.md) shows that side.
 
 ## Examples
 
@@ -94,11 +94,11 @@ The library is C++23 and the Python package binds it one to one, so the same mod
 | Nutrient delivery, colony growth, and washout in a trap | [Microfluidic trap](examples/microfluidic_trap.py) |
 | Flow around pillars, attached founders, and released daughters | [Pillar channel](examples/tutorials/pillar_channel.py) |
 | A quorum-sensing clock in a flowing device | [Danino clock](examples/tutorials/danino_clock.py) |
-| A single biopixel trap with documented dimensions and CAD provenance | [Biopixel tutorial](docs/tutorials/microfluidics.md#a-source-backed-prindle-biopixel-example) |
-| Nutrient penetration, biomass gain, and conservation | [Controlled nutrient study](docs/tutorials/nutrient-validation.md) |
+| A single biopixel trap with documented dimensions and CAD provenance | [Biopixel trap](docs/guides/devices-and-flow.md#a-biopixel-trap-from-published-dimensions) |
+| Nutrient penetration, biomass gain, and conservation | [Controlled nutrient study](docs/engine/growth.md#a-conservation-check) |
 | The same models as C++ programs | [C++ examples](examples/cpp) |
 
-The [tutorial suite](docs/tutorials/README.md) also covers growth, gene circuits, signaling, plasmids, contacts, and analysis. Device examples state their geometry, units, and modeling assumptions alongside the runnable code.
+The [guides](docs/README.md#where-to-start) also cover growth, gene circuits, signaling, plasmids, contacts, and analysis. Device examples state their geometry, units, and modeling assumptions alongside the runnable code.
 
 ## Backend status
 
@@ -114,16 +114,17 @@ Both flow solvers have native CPU, Metal, and CUDA implementations. CPU and Meta
 
 | Topic | Entry point |
 | --- | --- |
-| Microfluidics | [Devices, flow, transport, and biology](docs/microfluidics.md) |
-| Writing a model | [Write a model](docs/tutorials/writing-models.md) |
-| Tutorials | [Modeling tutorials](docs/tutorials/README.md) |
-| The C++ library | [Models in C++](docs/tutorials/cpp.md) |
+| A first run | [Quickstart](docs/quickstart.md) |
+| Writing a model | [Write a model](docs/writing-models.md) |
+| Microfluidics | [Devices and flow](docs/guides/devices-and-flow.md) |
+| The C++ library | [Models in C++](docs/guides/cpp.md) |
 | Models in TypeScript | [TypeScript model API](typescript/README.md) |
 | Running documents from Rust or C | [Sessions for Rust](rust/README.md) |
-| How a model is stepped | [Models declared as data and run natively](docs/architecture/0032-native-model.md) |
-| Architecture and numerics | [Design documents](docs/README.md#architecture-and-numerics) |
-| HPC environments | [CPU, Metal, and CUDA setup](docs/README.md#execution-environments) |
-| Analysis and visualization | [Research output workflows](docs/README.md#analysis-and-visualization) |
+| How the engine works | [How the engine is built](docs/engine/architecture.md) |
+| Numerical guarantees | [What agrees exactly and what within tolerance](docs/engine/numerics.md) |
+| GPU environments | [Metal](environments/metal/README.md) and [CUDA](environments/cuda/README.md) setup |
+| Analysis | [From checkpoints to tables](docs/guides/analysis.md) |
+| Formats | [Model and Run documents](docs/reference/model-documents.md), [checkpoints](docs/reference/checkpoints.md), and [frames](docs/reference/frames.md) |
 | Development | [Testing and validation](docs/development/validation.md) |
 
 The complete documentation index is available at [`docs/README.md`](docs/README.md). The same documents are published at [microsimulator.org](https://microsimulator.org/docs), by the site in [`website/`](website/README.md).

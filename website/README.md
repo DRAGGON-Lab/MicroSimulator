@@ -14,7 +14,7 @@ It is drawn with the [design kit](../ui/README.md) that the desktop app is drawn
 | `/download` | The app for each platform. No version is released, so it shows how to build from source.      |
 | `/docs/...` | Every Markdown document under [`docs/`](../docs), but for the notes kept for contributors.    |
 
-The documentation is read from the repository's `docs/` when the site is built, and is not copied. `docs/tutorials/getting-started.md` is the page `/docs/tutorials/getting-started`, and a directory's `README.md` is the page of the directory. A link to another published document leads to its page; a link to anything else in the repository leads to it on GitHub. `app/docs/manifest.ts` states the order of the documents beside the page.
+The documentation is read from the repository's `docs/` when the site is built, and is not copied. `docs/guides/signaling.md` is the page `/docs/guides/signaling`, and a directory's `README.md` is the page of the directory. A link to another published document leads to its page; a link to anything else in the repository leads to it on GitHub. `app/docs/manifest.ts` states the order of the documents beside the page.
 
 ## The run on the home page
 

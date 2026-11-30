@@ -4,9 +4,11 @@
 import rehypeShiki from "@shikijs/rehype";
 import type { Element, Root } from "hast";
 import { toString } from "hast-util-to-string";
+import rehypeKatex from "rehype-katex";
 import rehypeSlug from "rehype-slug";
 import rehypeStringify from "rehype-stringify";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { createCssVariablesTheme, type BundledLanguage } from "shiki";
@@ -66,7 +68,9 @@ export async function renderPage(from: string, source: string): Promise<Page> {
   const file = await unified()
     .use(remarkParse)
     .use(remarkGfm)
+    .use(remarkMath)
     .use(remarkRehype)
+    .use(rehypeKatex)
     .use(rehypeSlug)
     .use(() => (tree: Root) => {
       visit(tree, "element", (node: Element, index, parent) => {

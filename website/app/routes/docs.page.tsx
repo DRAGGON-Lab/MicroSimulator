@@ -1,5 +1,6 @@
 // One document of the repository, as a page.
 
+import "katex/dist/katex.min.css";
 import { data } from "react-router";
 
 import { repository } from "../site/repository.ts";

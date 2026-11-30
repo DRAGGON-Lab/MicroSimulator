@@ -18,13 +18,23 @@ Passing compilation is necessary but not sufficient. GPU conformance always mean
 
 ## Microfluidic models
 
-The microfluidics validation combines analytic flow checks with coupled device experiments:
+Validation of the microfluidic models combines analytic checks of the flow with coupled experiments in a device:
 
-- [Flow benchmarks](../tutorials/flow-solvers.md#numerical-evidence) compare plane and square ducts, layered Brinkman flow, shallow flux routing, and shallow/resolved agreement in a common thin-gap regime.
-- The [controlled nutrient study](../tutorials/nutrient-validation.md) measures nutrient penetration, attached-population growth, boundary budgets, and sensitivity to grid spacing, timestep, and flow-refresh interval.
-- The [device tutorials](../tutorials/microfluidics.md) compose walls, transport, growth, division, cell drift, model-defined washout, and checkpoint continuation.
+- The [flow benchmarks](../engine/flow.md#what-the-benchmarks-establish) compare plane and square ducts, layered Brinkman flow, shallow flux routing, and agreement between the shallow and resolved solvers in a thin-gap regime that both describe.
+- The [conservation check](../engine/growth.md#a-conservation-check) measures nutrient penetration, growth of an attached population, boundary budgets, and sensitivity to grid spacing, time step, and the interval between flow solves.
+- The models in the [devices guide](../guides/devices-and-flow.md) compose walls, transport, growth, division, cell drift, washout, and continuation from a checkpoint.
 
-These checks address numerical behavior under explicit model assumptions. The controlled nutrient study excludes division, mechanics, and detachment; the interactive examples exercise the broader workflow. Experimental calibration requires additional evidence for the chosen geometry, boundary conditions, biological rates, and empirical resistance parameters.
+These checks address numerical behavior under explicit assumptions. The conservation check excludes division, mechanics, and detachment, and the device models exercise the broader workflow. Calibration against an experiment requires further evidence for the chosen geometry, boundary conditions, biological rates, and empirical resistance parameters.
+
+## Documented commands
+
+[`test_tutorial_commands.py`](../../python/tests/test_tutorial_commands.py) executes the marked command blocks of the [command line reference](../reference/command-line.md) through every installed shell, and checks that the commands and links in the published pages are valid:
+
+```console
+uv run --no-sync python -m pytest python/tests/test_tutorial_commands.py -v
+```
+
+POSIX examples run in `sh`, Bash, and Zsh where installed, and PowerShell examples run in `pwsh` 7.3 or newer with `$PSNativeCommandArgumentPassing = 'Standard'`. A missing shell or an unavailable GPU is reported as skipped and never counted as a pass. Setting `MICROSIMULATOR_COMMAND_REPORT` to a new directory keeps a JSON report per shell. A command that succeeds here shows that the command line behaves as documented, and backend support still requires the conformance gates below.
 
 ## Backend contract
 

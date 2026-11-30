@@ -1,0 +1,131 @@
+# Cell mechanics
+
+Cells in MicroSimulator are rigid rods that grow, push on each other and on the walls of a device, divide, and sometimes leave. This page explains how one step keeps growing rods apart, how a full space stops growth, and what division, attachment, and removal do to a cell. It matters to anyone who reads a packing density, a growth stall, or a monolayer out of a run, because each of those is a product of the choices described here.
+
+## A cell is a rod with an identity
+
+A cell is a capsule: a cylinder of centerline length $l$ and radius $r$, closed by a hemisphere at each end, with a center and a unit direction in three dimensions. Its full length is $L = l + 2r$. Growth lengthens the cylinder and leaves the radius alone.
+
+Each cell also has a stable identifier that never changes and is never given to another cell. Kernels work on dense arrays, so a cell's position in those arrays, its slot, moves when other cells divide or leave. The identifier is the only handle that persists, and lineage, contacts, and checkpoints all name cells by it.
+
+## Finding contacts
+
+Every backend finds contacts natively in two phases. The broad phase pads each capsule's bounding box, places the boxes in a hashed uniform grid, and has each cell collect candidate partners from the 27 grid boxes around its own. The narrow phase then computes, for each candidate pair, the closest points of the two centerlines, a unit normal, and a signed separation that is negative when the capsules overlap. Two nearly parallel rods lying side by side produce two contacts, one toward each end, so that the pair resists turning as well as approach.
+
+Storage grows to hold whatever a detection finds, so the engine places no cap on the number of contacts a cell can have. Contacts are ordered by the identifiers of their cells, which makes the list the same from run to run.
+
+When two centerlines touch or cross, the closest points coincide and give no normal. The engine then tries the cross product of the two axes, then the center separation perpendicular to the axis, then a fixed perpendicular direction, so every normal is deterministic and of unit length.
+
+## Contact with growth
+
+Growing rods in contact are a hard problem because two requirements pull against each other. Cells must stay apart, and a space that is full must be able to stop the growth that fills it. A scheme that commits growth first and relaxes overlaps afterwards meets neither: a colony in a closed chamber keeps elongating into itself. MicroSimulator therefore solves growth and contact as one problem, following the complementarity formulation of [Yan, Zhang, and Shelley](https://arxiv.org/abs/1811.04736) with growth that responds to load as in [Weady et al.](https://arxiv.org/abs/2405.10158).
+
+### The problem of one substep
+
+Each candidate contact is a row with a multiplier $g_i \ge 0$, the magnitude of its contact force along the normal. Collect the multipliers in a vector $g$. Let $\phi$ be the current signed gaps, $J$ the matrix that turns multipliers into forces and torques on cells, $M$ the drag of each cell, and $h$ the length of the substep. The gap predicted at the end of the substep is
+
+$$
+\mathrm{gap}(g) = \phi + h\,J^{\mathsf T} M^{-1} J\,g \;-\; h\,\Lambda^{\mathsf T}\bigl(\rho \circ f(\Lambda g)\bigr) + c \circ g .
+$$
+
+The second term is the separation the contact forces produce: cells move at their force divided by their drag. A capsule resists translation with $m = \text{drag} \cdot L$, rotation about its axis with $m r^2/2$, and rotation across its axis with $m (L^2 + 3r^2)/12$.
+
+The third term is the gap that growth closes. $\Lambda g$ is the axial load on each cell; a row contributes its multiplier times a lever, which is one half for a contact on a cap along the axis and zero for a contact on the side. $\rho$ is the nominal elongation rate of each cell, its growth rate times its length at the start of the step, and $f$ is the growth load response, a factor between zero and one. The last term is the compliance $c$ of each row, described below.
+
+The solution satisfies, for every row,
+
+$$
+g_i \ge 0, \qquad \mathrm{gap}_i \ge 0, \qquad g_i\,\mathrm{gap}_i = 0 .
+$$
+
+A force acts only where a gap is closed, and forces only push. Because $f$ never increases with load, these are the optimality conditions of a convex energy, so the problem has a well-defined minimum. In a full space the multipliers rise until the loads stop growth.
+
+The growth load response is chosen in `Mechanics` as `load`. With none, elongation ignores load. The exponential response is $f = e^{-s\,\text{load}}$ for a sensitivity $s$. The linear response is one up to a free load and falls linearly to zero at a stall load. Loads are forces in units of drag times length squared per time, so a stall load is chosen relative to the drag. Shrinkage is never scaled.
+
+### Compliance
+
+A contact is a one-sided linear spring solved implicitly. A resting contact under force $g$ overlaps by $g / k$, where $k$ is `contact_stiffness` (default $10^4$) between cells and `wall_stiffness` (default $10^6$) against a wall, and the row's compliance is $c = 1/k$. Walls are a hundred times stiffer than cells by default, so a cell rests on a wall within a small fraction of the overlap it has with a neighbor.
+
+Compliance keeps the problem solvable when a space holds more than it can: rigid constraints have no solution in an over-full region, whereas springs give finite forces. The price is that an overlap a jammed pair cannot recover persists as a force. The overlap accepted at the end of a substep is therefore `overlap_tolerance` (default $10^{-3}$) or, where growth responds to load, the smaller overlap that a tenth of the response's load scale presses into a contact.
+
+A contact that starts a substep deeper than `max_overlap_recovery` (default 0.05) asks for only that much separation and is stiffened in proportion. A pair that is free to move then separates at a bounded rate, while a pair that cannot move still feels the full spring force of its overlap.
+
+### Solve and substeps
+
+The energy is minimized by projected gradient descent with Barzilai–Borwein step lengths. The iteration stops when the largest violation of the complementarity conditions, which is a length, falls below a quarter of the accepted overlap. Sums over rows are taken in one fixed tree order, so a solve repeats exactly on its backend.
+
+A step is divided into substeps so that no cell end elongates by more than `max_growth_fraction` radii (default 0.25) in one of them. Each substep runs the following rounds.
+
+1. Find the cell pairs and walls within `candidate_margin` (default 0.1) and build their rows at the current geometry.
+2. Solve for the multipliers and move the cells: centers by velocity, directions by rotation, lengths by the loaded elongation.
+3. Find contacts that overlap at the moved geometry by more than the accepted overlap plus what their force accounts for.
+4. Append a row for each and solve again from the current multipliers, until no such contact remains.
+
+Rows are linearized at the start of a substep, so no cell may turn through more than half a radian within one. A substep that fails to converge, needs more than `max_refinements` rounds, or turns a cell too far is retried at a shorter length. Because a cell's turn is close to proportional to the substep length, the engine plans the retry from the measured turn and aims for 0.4 radians, which can shorten a substep several times at once. A substep that settles in few rounds doubles the next one. After `max_step_halvings` the step throws, and a step that throws leaves the simulation unchanged.
+
+The whole substep runs in the backend's own storage as native kernels on CPU, Metal, and CUDA, and the host reads one status record per round, as [the engine and its backends](architecture.md) describes. The stepping carries no state from one step to the next, so a resumed run repeats an uninterrupted one.
+
+### Order within a step
+
+A model step applies its rules and then advances the physics, in this order.
+
+1. Rules are evaluated for every cell from the state at the start of the step.
+2. Strain changes, divisions, and then removals are applied, in ascending identifier.
+3. Growth and contact are solved together.
+4. Species, coupled, and signal updates run, and see the elongation that happened.
+
+Uptake tied to volume change is therefore charged for the growth that contact allowed, which [growth and chemistry](growth.md) builds on. With `flow_drift` set, the velocity and rotation that the device's flow gives each cell enter the solve as a known velocity, so contacts resist a flow that presses cells together or into a wall; [flow](flow.md) defines that velocity. A model built `without_mechanics()` grows its cells without contact.
+
+## Walls and obstacles
+
+A device confines cells with constraints: planes, spheres, axis-aligned boxes, and cylinders whose axis is along $z$. A plane permits the half-space on its inward side. Each finite constraint states whether cells live inside or outside it, so a closed chamber is one inside box, a dish is one inside cylinder, and a wall or pillar is an outside box or cylinder. Oriented boxes and tilted cylinders are not provided.
+
+Constraints become rows in the same solve as cell contacts, with the wall stiffness. For a region cells live inside, both ends of the capsule are tested, and each face an end is near contributes its own row, which keeps an end in a corner from crossing the second wall. For an obstacle cells live outside, the engine minimizes the signed distance to the obstacle over the whole centerline, so a rod that straddles a thin wall or pillar at mid-span is caught even when both ends are clear. A rod lying against a flat face at a slight angle gets a row at each end, which stops the solve from turning its shallow end further in.
+
+## Division
+
+Division replaces a parent with two daughters end to end along its axis. The daughters' outer ends sit where the parent's were and their inner caps touch, so the centerline available to them is $l - 2r$. For a fraction $\alpha$ strictly between zero and one, the daughters receive
+
+$$
+l_1 = \alpha\,(l - 2r), \qquad l_2 = (1 - \alpha)\,(l - 2r).
+$$
+
+A parent shorter than $2r$ is rejected. Both daughters copy the parent's radius, direction, growth rate, strain, fixedness, and species concentrations, each receives a new identifier, and the lineage records the parent. The fraction is geometric; how species and plasmids are partitioned is a separate rule covered in [plasmids and contacts](../guides/plasmids-and-contacts.md).
+
+In a model, a strain's `divides_at(length, jitter)` rule draws a division length for each cell from the given distribution and divides the cell equally when it reaches that length. A founder longer than its drawn length starts at that length, so no founder divides on its first step. The draw comes from the model's seed and the cell's identifier, which makes it repeatable.
+
+The second argument is the orientation jitter. `Jitter.NONE`, the default, gives both daughters the parent's direction. `Jitter.XY` adds a perturbation of at most one thousandth to the $x$ and $y$ components of each daughter's direction, and `Jitter.XYZ` perturbs $z$ as well; the direction is then normalized. The purpose is to break symmetry, since a perfectly collinear line of cells is an equilibrium that never buckles.
+
+## Fixed cells
+
+Fixedness is a persistent attribute of a cell that models an attached population. A fixed cell has no mobility in the contact solve: forces do not move or turn it, and flow does not carry it. Movable cells react to it as they do to a wall. It remains a living rod in every other respect. It grows at its load-scaled rate, its elongation closes the gaps of its contacts, and its chemistry and division proceed as usual.
+
+Daughters inherit fixedness, which would make an attached colony grow without bound. A strain's `anchoring()` rule changes that: at each division the daughter nearer the founder's attachment point stays fixed and the other is released into the flow.
+
+## Removal and washout
+
+Cells leave a model by rule. A strain's `dies_when(condition)` removes a kind of cell, and a device's `washing_out_beyond(distance)` and `removing_cells_where(condition)` remove cells that reach an outlet or a region. The conditions are evaluated with the step's other rules, and a cell flagged to leave does not divide in that step.
+
+Removal moves the last cell's arrays into the vacated slot, so storage stays dense and no kernel needs to know that anything happened. The moved cell keeps its identifier. Identifiers are never reused and the lineage keeps every parent record, so the ancestry of a surviving cell still resolves through ancestors that washed out.
+
+## Mechanics is always three-dimensional
+
+No setting makes the mechanics planar. A colony that starts in a plane with `Jitter.XY` often stays there, but the jitter is a perturbation added to an inherited direction, and it constrains nothing. A parent with a small $z$ component passes it to its daughters, and the contact solve and flow drift act in all three dimensions regardless.
+
+Thin devices hold a monolayer through wall contact. A cavity little taller than a cell diameter leaves no room for a second layer, yet cells inside it can still sit at slightly different heights and tilt within the clearance. Walls bound the cells; they do not pin them to a plane.
+
+Some departures from a plane are the intended response. Two rods that cross at the same center, or coincide, have a contact normal along $z$ and separate vertically until they rest a diameter apart; a model meant to be planar should not start from such overlaps. A flow with a vertical component also carries cells vertically.
+
+Strict planar mechanics, with every center at one height and every axis in the plane, is not provided. [`scripts/diagnose_planarity.py`](../../scripts/diagnose_planarity.py) reports where and when a run first leaves a reference plane.
+
+## Limits
+
+Contacts are frictionless, and cells are rigid apart from the contact compliance. Adhesion, bending, and cell-scale hydrodynamic interactions are outside the model.
+
+Contact stiffness trades overlap against cost. In an unconfined colony of 2,000 cells without load response, ten times the stiffness leaves a fifth of the overlap and takes about eight times the iterations. Loads grow with the size of a colony whose growth ignores them, so the stiffness needed to keep overlaps small grows with the colony.
+
+The cost of a step is its number of solver iterations, which rises with the number of cells that push on one another through the colony. Dense colonies take on the order of a thousand iterations per step.
+
+Two cases resolve load only coarsely. A cell squeezed directly between two walls, with no softer contact to yield, has its load known only to the accepted overlap times the wall stiffness, and the forces of a rigid jam above the stall load depend on the history of small overlaps. The exponential response never reaches zero, so a closed space keeps filling slowly.
+
+The tests check that a cell between two walls stalls within 5% of its stall load, that a closed chamber fills to a steady single layer, and that the radial load in a free colony follows the continuum solution without fitted constants. [Testing and validation](../development/validation.md) describes how they run on each backend.

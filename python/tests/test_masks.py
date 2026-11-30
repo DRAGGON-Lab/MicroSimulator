@@ -13,7 +13,7 @@ from microsimulator.masks import (
     match_rectangles,
 )
 
-_PRINDLE = Path(__file__).resolve().parents[2] / "docs" / "tutorials" / "devices" / "prindle.dxf"
+_PRINDLE = Path(__file__).resolve().parents[2] / "docs" / "assets" / "devices" / "prindle.dxf"
 
 
 def test_rectangle_extraction_is_selective_and_explicitly_scaled() -> None:

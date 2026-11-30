@@ -5,7 +5,7 @@ A fixed population in a perfused 20 x 40 x 4 channel uses a physical averaging
 kernel for both nutrient uptake and resistance. Cells remain attached; this
 controlled experiment excludes division, mechanics, and detachment. All units
 are micrometers and model time, with nutrient in an arbitrary amount/volume
-scale. See docs/tutorials/nutrient-validation.md for equations and scope.
+scale. See docs/engine/growth.md for equations and scope.
 """
 
 from __future__ import annotations

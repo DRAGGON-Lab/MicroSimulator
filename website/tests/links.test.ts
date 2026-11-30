@@ -9,38 +9,36 @@ import {
 
 describe("a document's page", () => {
   test("is named for its path", () => {
-    expect(routeOf("docs/tutorials/getting-started.md")).toBe(
-      "/docs/tutorials/getting-started",
-    );
+    expect(routeOf("docs/guides/signaling.md")).toBe("/docs/guides/signaling");
   });
 
   test("is its directory's, for a README", () => {
     expect(routeOf("docs/README.md")).toBe("/docs");
-    expect(routeOf("docs/tutorials/README.md")).toBe("/docs/tutorials");
+    expect(routeOf("docs/guides/README.md")).toBe("/docs/guides");
   });
 
   test("is published for a document that is not a contributor's note", () => {
-    expect(isPublished("docs/microfluidics.md")).toBe(true);
+    expect(isPublished("docs/quickstart.md")).toBe(true);
     expect(isPublished("docs/development/validation.md")).toBe(false);
-    expect(isPublished("docs/tutorials/devices/prindle.dxf")).toBe(false);
+    expect(isPublished("docs/assets/devices/prindle.dxf")).toBe(false);
     expect(isPublished("README.md")).toBe(false);
   });
 });
 
 describe("a link in a document", () => {
-  const from = "docs/tutorials/getting-started.md";
+  const from = "docs/guides/signaling.md";
 
   test("to a published document leads to its page", () => {
-    expect(rewriteLink(from, "commands.md#choose-a-shell")).toEqual({
-      href: "/docs/tutorials/commands#choose-a-shell",
+    expect(rewriteLink(from, "analysis.md#signals")).toEqual({
+      href: "/docs/guides/analysis#signals",
       external: false,
     });
-    expect(rewriteLink(from, "../microfluidics.md")).toEqual({
-      href: "/docs/microfluidics",
+    expect(rewriteLink(from, "../quickstart.md")).toEqual({
+      href: "/docs/quickstart",
       external: false,
     });
-    expect(rewriteLink(from, "README.md")).toEqual({
-      href: "/docs/tutorials",
+    expect(rewriteLink(from, "../README.md")).toEqual({
+      href: "/docs",
       external: false,
     });
   });
@@ -68,9 +66,18 @@ describe("a link in a document", () => {
     });
   });
 
-  test("to an image leads to the file itself", () => {
+  test("to a picture under docs leads to the site's copy of it", () => {
     expect(rewriteImage("docs/README.md", "assets/desktop-app.png")).toBe(
-      "https://raw.githubusercontent.com/DRAGGON-Lab/MicroSimulator/master/docs/assets/desktop-app.png",
+      "/docs/assets/desktop-app.png",
+    );
+    expect(rewriteImage("docs/guides/signaling.md", "../assets/a.svg")).toBe(
+      "/docs/assets/a.svg",
+    );
+  });
+
+  test("to any other image leads to the file on GitHub", () => {
+    expect(rewriteImage("docs/README.md", "../ui/logo.png")).toBe(
+      "https://raw.githubusercontent.com/DRAGGON-Lab/MicroSimulator/master/ui/logo.png",
     );
   });
 });
