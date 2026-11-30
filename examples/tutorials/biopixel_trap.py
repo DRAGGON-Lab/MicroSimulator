@@ -25,7 +25,7 @@ from microsimulator.masks import (
     match_rectangles,
 )
 
-_MASK = Path(__file__).resolve().parents[2] / "docs" / "tutorials" / "devices" / "prindle.dxf"
+_MASK = Path(__file__).resolve().parents[2] / "docs" / "assets" / "devices" / "prindle.dxf"
 _MASK_UNIT_SCALE = 1000.0
 _MASK_OUTLINE = (110.0, 100.0)
 FLOW_SPEED = 20.0

@@ -75,7 +75,7 @@ pnpm desktop:build
 
 Documents are read, normalized, and checked in the window by the [TypeScript model API](../typescript/README.md).
 
-While a run plays, the window asks for a batch of steps and then a frame, again and again. A slow model therefore slows the frames and never queues work. A frame crosses from the shell as one binary message: the header's length, the header, and the signal levels it announces, which `parseFrame` in `src/viewer/frame.ts` reads. [Session frames](../docs/formats/session-frame.md) describes it.
+While a run plays, the window asks for a batch of steps and then a frame, again and again. A slow model therefore slows the frames and never queues work. A frame crosses from the shell as one binary message: the header's length, the header, and the signal levels it announces, which `parseFrame` in `src/viewer/frame.ts` reads. [Session frames](../docs/reference/frames.md#session-frames) describes it.
 
 ### Without an engine
 

@@ -13,8 +13,7 @@ export function isPublished(path: string): boolean {
   return (
     path.startsWith("docs/") &&
     path.endsWith(".md") &&
-    !path.startsWith("docs/development/") &&
-    path !== "docs/capsule-rendering-validation.md"
+    !path.startsWith("docs/development/")
   );
 }
 
@@ -60,11 +59,26 @@ export function rewriteLink(from: string, href: string): Link {
   };
 }
 
-// An image of the repository, as a file the site can show.
+// Whether a path in the repository is an image the site serves itself: a
+// picture kept under `docs/`.
+export function isServedImage(path: string): boolean {
+  return (
+    path.startsWith("docs/") &&
+    !path.includes("..") &&
+    /\.(png|jpe?g|gif|webp|svg)$/i.test(path)
+  );
+}
+
+// An image of the repository, as a file the site can show. The site serves
+// the pictures under `docs/` at their own paths, so a page shows the picture
+// that is in the working tree; any other image is read from GitHub.
 export function rewriteImage(from: string, src: string): string {
   if (isAbsolute(src)) {
     return src;
   }
   const path = posix.normalize(posix.join(posix.dirname(from), src));
+  if (isServedImage(path)) {
+    return `/${path}`;
+  }
   return `https://raw.githubusercontent.com/DRAGGON-Lab/MicroSimulator/${branch}/${path}`;
 }

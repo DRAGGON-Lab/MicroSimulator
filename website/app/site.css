@@ -178,6 +178,25 @@ pre.shiki {
   border-top: 1px solid var(--ms-line);
 }
 
+/* A displayed relation is centered in the column with even space around
+   it, a little more above, where the line before it ends short. It scrolls
+   inside itself where the page is narrower than it. */
+.prose .katex-display {
+  margin: 1.7em 0 1.5em;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25em 0;
+  text-align: center;
+}
+
+.prose .katex-display > .katex {
+  text-align: center;
+}
+
+.prose .katex {
+  font-size: 1.05em;
+}
+
 .prose .table-scroll {
   overflow-x: auto;
 }

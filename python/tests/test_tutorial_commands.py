@@ -24,7 +24,7 @@ from microsimulator import load_checkpoint_bundle
 from microsimulator.cli import _parser  # pyright: ignore[reportPrivateUsage]
 
 ROOT = Path(__file__).resolve().parents[2]
-GUIDE = ROOT / "docs/tutorials/commands.md"
+GUIDE = ROOT / "docs/reference/command-line.md"
 BLOCKS = dict(
     re.findall(
         r"<!-- tutorial-command: ([\w-]+) -->\s*```\w+\n(.*?)\n```",
@@ -307,11 +307,14 @@ def test_documented_headless_commands(shell: CommandShell) -> None:
 
 def test_tutorial_flags_paths_and_links() -> None:
     documents = [
-        *sorted((ROOT / "docs/tutorials").glob("*.md")),
+        *sorted((ROOT / "docs").glob("*.md")),
+        *sorted((ROOT / "docs/guides").glob("*.md")),
+        *sorted((ROOT / "docs/engine").glob("*.md")),
+        *sorted((ROOT / "docs/reference").glob("*.md")),
+        ROOT / "docs/development/validation.md",
         ROOT / "environments/metal/README.md",
         ROOT / "environments/cuda/README.md",
         ROOT / "desktop/README.md",
-        ROOT / "docs/development/tutorial-command-validation.md",
     ]
     parser = _parser()
     checked = 0
@@ -329,7 +332,6 @@ def test_tutorial_flags_paths_and_links() -> None:
                 )
                 anchors = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
                 assert anchor in anchors, (path, target)
-        before = checked
         for language, block in re.findall(r"```(console|sh)\n(.*?)\n```", text, re.DOTALL):
             del language
             for line in block.replace("\\\n", " ").splitlines():
@@ -346,9 +348,6 @@ def test_tutorial_flags_paths_and_links() -> None:
                         assert (ROOT / model).is_file(), (path, model)
                     assert getattr(arguments, "resume", None) is None, (path, line)
                 checked += 1
-        # A tutorial that shows commands points to the guide on running them.
-        if checked > before and path.parent == ROOT / "docs/tutorials" and path != GUIDE:
-            assert "commands.md#" in text, path
     assert checked >= 20
 
 

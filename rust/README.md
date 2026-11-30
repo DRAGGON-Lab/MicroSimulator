@@ -4,7 +4,7 @@ The `microsimulator` crate runs MicroSimulator models from Rust. A session is on
 
 The crate states no model. A document is the model, written by the [TypeScript model API](../typescript/README.md), by `microsimulator export-definition`, or by hand.
 
-It wraps the engine's [C session interface](../docs/formats/session-c-api.md) and links the engine into the program, so nothing else has to be installed or started.
+It wraps the engine's [C session interface](../docs/reference/session-c-api.md) and links the engine into the program, so nothing else has to be installed or started.
 
 ## Run a document
 
@@ -50,7 +50,7 @@ A model that states no time step, in a run that states none, needs one from the 
 
 ### Frames
 
-A frame is a [session frame](../docs/formats/session-frame.md): `frame.header` is the JSON header, holding a scene document, and `frame.levels` is the bytes that follow it, the signal grid's levels as little-endian binary32. The [desktop app](../desktop/README.md) reads them with `parseFrame(header, levels)`, so a program passes a frame to it unchanged.
+A frame is a [session frame](../docs/reference/frames.md#session-frames): `frame.header` is the JSON header, holding a scene document, and `frame.levels` is the bytes that follow it, the signal grid's levels as little-endian binary32. The [desktop app](../desktop/README.md) reads them with `parseFrame(header, levels)`, so a program passes a frame to it unchanged.
 
 `FrameOptions` sets the header's `playing` and `checkpoint_enabled`, which say what the program is doing and not what the model is, and asks for the velocity field.
 

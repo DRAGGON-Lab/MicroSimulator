@@ -1,0 +1,98 @@
+# Growth and mechanics
+
+Before a model has flow or chemistry, it has cells that grow, divide, and push on each other. This guide covers the geometry of a cell, the rules that decide when it divides, strains that compete for space, and the walls that confine a colony. Its scenarios are in [`examples/tutorials/biophysics.py`](../../examples/tutorials/biophysics.py), and each one is in the desktop app's library.
+
+| Scenario | In the app | Seed | Time step |
+| --- | --- | ---: | ---: |
+| `basics` | One strain growing | 42 | 0.05 |
+| `two_types` | Two types side by side | 42 | 0.02 |
+| `short_cells` | Short, round cells | 42 | 0.01 |
+| `competition` | Three types competing | 7 | 0.01 |
+| `box` | A colony in an open box | 42 | 0.01 |
+
+From the command line, pass the scenario as a parameter: `--parameter scenario='"basics"'`.
+
+## A cell
+
+A cell is a rod with rounded ends, a capsule. Its `length` is the length of its straight centerline, so the cell measures `length + 2 * radius` from end to end. A strain's `with_radius` sets the radius, and `grows(rate)` gives the rate of elongation per unit time as a fraction of length. Left alone, a cell's length grows exponentially.
+
+A `Founder` is a cell the model starts with. Its `position` is the capsule's center and defaults to the origin, its `direction` defaults to the x axis, and it takes its strain's radius unless it states one.
+
+```python
+strain = (
+    ms.Strain("cell")
+    .with_radius(0.5)
+    .grows(1.0)
+    .divides_at(ms.uniform(3.5, 4.0), ms.Jitter.XY)
+)
+builder.inoculate(strain, [ms.Founder(length=3.5)])
+```
+
+Every cell has a stable ID that it keeps for life. Division replaces the parent with two daughters that carry new IDs and record the parent's, which is the lineage that analysis later follows.
+
+## How much cell there is
+
+Three quantities could be called a cell's size, and the model keeps them apart. Length is what division rules usually test. The geometric volume of the capsule is $\pi r^2 \ell + \tfrac{4}{3}\pi r^3$ for centerline length $\ell$ and radius $r$. The quantity the engine conserves is the biomass
+
+$$
+B = \pi r^2 (\ell + 2r),
+$$
+
+which is the volume of a cylinder as long as the whole cell. Biomass is what dilutes a concentration as the cell grows, what division splits between the daughters, and what nutrient uptake pays for. In an expression, `ms.cell.volume` is this biomass. [Growth and chemistry](../engine/growth.md) explains why one convention serves all three purposes.
+
+## When a cell divides
+
+A strain has one division rule, chosen from three.
+
+`divides_at(length)` divides a cell when it grows past a length drawn for it. Each cell's division length is drawn exactly once from the strain's distribution, a founder's when the model is built and a daughter's when it is born. The draw is a function of the model's seed and the cell's ID, so it does not depend on the order in which cells are visited. The model stores it as a cell property named `division length`.
+
+`divides_after_adding(length)` draws the amount a cell grows by after its birth instead, which is the adder model of size control. The conjugation example uses `ms.normal(1.9, 0.45).at_least(0.1)`, where a draw below the bound takes the bound.
+
+`divides_when(condition)` divides on any condition and draws nothing. A size rule based on biomass is written this way, as `divides_when(ms.cell.volume > threshold)`.
+
+One detail of `divides_at` affects founders. A founder that states a length greater than the division length drawn for it starts at the drawn length, so that it does not divide before it has grown. The test is the strict comparison `length > division length`, and a founder at its drawn length therefore divides only after growing. A founder that already satisfies a `divides_when` condition divides on the first step.
+
+The second argument of each rule is the jitter, a small random turn applied to each daughter's axis so that a colony does not grow as a perfectly straight line. `ms.Jitter.XY` turns the axis within the plane, `ms.Jitter.XYZ` in all three directions, and `ms.Jitter.NONE`, the default, not at all.
+
+## Strains that compete
+
+A cell's type is its strain. `two_types` inoculates two strains that differ only in name, ten micrometers apart. Coloring the cells by **Strain** in the app shows the two lineages meeting and the boundary that forms between them, which isolates the effect of where a lineage started from any difference in rates.
+
+`competition` gives three strains different shapes and speeds:
+
+| Strain | Division length | Growth rate |
+| ---: | ---: | ---: |
+| 0 | 1.0–1.5 | 2.0 |
+| 1 | 2.0–2.5 | 1.1 |
+| 2 | 3.5–4.0 | 0.8 |
+
+Short cells grow fast and long cells slowly, and every cell grows at its strain's rate wherever it lies. Growth rate alone does not decide which strain wins. Shape, orientation, the pattern of contacts, and position all affect which lineages reach the edge of the colony, where there is room to expand. Compare abundances at a fixed cell count, since a wall-clock comparison would favor whichever run happened to advance further.
+
+`short_cells` draws division lengths between 1.0 and 1.5 to produce nearly round rods. They are still capsules. The engine has no separate spherical cell.
+
+## Walls and load
+
+Cells and walls push on each other through contact forces that can only repel. Each step solves growth and contact together: every cell tries to elongate, and the solver finds the forces that keep cells from overlapping each other and the walls while they do. No contact table has to be sized in advance, because contacts are found again from the geometry at each step.
+
+The `box` scenario confines a colony with five planes, a floor and four sides, in a `Chamber`. Each plane has a point and an inward normal, and cells are permitted on the inward side. The founder starts at $z = 0.5$, so its capsule of radius 0.5 rests on the floor.
+
+The box has no lid, so the colony always has somewhere to go, and growth can ignore load. A closed space is different. Cells that keep elongating at full rate with nowhere to go build up unbounded force, so a model with a closed space states how growth responds to load:
+
+```python
+builder.mechanics(ms.Mechanics(load=ms.linear_load(stall_load)))
+```
+
+`linear_load` reduces a cell's elongation linearly with the axial force on it, to zero at the stall load. The trap in [Devices and flow](devices-and-flow.md) depends on this. It is the reason the cells at the back of a full trap stop growing while those at the mouth continue.
+
+## Three dimensions, always
+
+Cell mechanics is three-dimensional in every model. A colony that starts flat with `Jitter.XY` often stays flat, because nothing pushes it out of its plane, but neither the starting positions nor the jitter is a constraint. A shallow flow solve or a signal lattice one site deep does not constrain the cells either.
+
+Thin devices hold a monolayer physically. The trap's floor and roof are one and a half cell diameters apart, which leaves no room for a second layer, but a cell between them can still sit slightly high or low and tilt a little. If a study requires every center on one plane and every axis within it, the engine does not provide that, and the [mechanics chapter](../engine/mechanics.md#mechanics-is-always-three-dimensional) lists the ways a flat colony can leave its plane.
+
+## Experiments
+
+- Change the three growth rates in the competition scenario while keeping the division lengths, and compare lineage abundance at a fixed cell count.
+- Make growth depend on position, for example `grows(ms.select(ms.cell.y > 0.0, 2.0, 0.5))`, and measure the radial growth profile with the [analysis recipes](analysis.md).
+- Add a ceiling plane to close the box, give the model a `linear_load`, and find the stall load at which the colony stops filling the box.
+- Run the same seed on CPU and Metal and compare the checkpoints. The cell counts and lineages should match, and positions should agree within the [numerical tolerances](../engine/numerics.md).

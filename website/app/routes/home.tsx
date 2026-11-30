@@ -162,7 +162,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               command line run.
             </p>
             <Link
-              to="/docs/tutorials/writing-models"
+              to="/docs/writing-models"
               className={`${buttonClass({ size: "lg" })} mt-7`}
             >
               Write a model

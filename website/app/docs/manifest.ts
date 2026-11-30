@@ -10,60 +10,46 @@ export interface NavSection {
 
 export const navigation: readonly NavSection[] = [
   {
-    title: "Start here",
+    title: "Start",
     pages: [
       "docs/README.md",
-      "docs/microfluidics.md",
-      "docs/tutorials/getting-started.md",
-      "docs/tutorials/writing-models.md",
-      "docs/tutorials/commands.md",
+      "docs/quickstart.md",
+      "docs/writing-models.md",
+      "docs/desktop-app.md",
     ],
   },
   {
-    title: "Devices, flow and transport",
+    title: "Guides",
     pages: [
-      "docs/tutorials/microfluidics.md",
-      "docs/tutorials/flow-solvers.md",
-      "docs/tutorials/nutrient-validation.md",
+      "docs/guides/devices-and-flow.md",
+      "docs/guides/growth-and-mechanics.md",
+      "docs/guides/gene-circuits.md",
+      "docs/guides/signaling.md",
+      "docs/guides/plasmids-and-contacts.md",
+      "docs/guides/analysis.md",
+      "docs/guides/cpp.md",
     ],
   },
   {
-    title: "Cell biology",
+    title: "How it works",
     pages: [
-      "docs/tutorials/biophysics-and-growth.md",
-      "docs/tutorials/intracellular-dynamics.md",
-      "docs/tutorials/signaling.md",
-      "docs/tutorials/discrete-state-and-contacts.md",
-      "docs/tutorials/planarity.md",
-      "docs/tutorials/simbol.md",
+      "docs/engine/architecture.md",
+      "docs/engine/flow.md",
+      "docs/engine/transport.md",
+      "docs/engine/mechanics.md",
+      "docs/engine/growth.md",
+      "docs/engine/numerics.md",
     ],
   },
   {
-    title: "Output and analysis",
+    title: "Reference",
     pages: [
-      "docs/tutorials/analysis.md",
-      "docs/analysis/recipes.md",
-      "docs/models/channel-labels.md",
-    ],
-  },
-  {
-    title: "The library",
-    pages: ["docs/tutorials/cpp.md", "docs/formats/session-c-api.md"],
-  },
-  {
-    title: "Formats",
-    pages: [
-      "docs/formats/model-v1alpha1.md",
-      "docs/formats/scene-v3.md",
-      "docs/formats/session-frame.md",
-      "docs/formats/replay-v1.md",
-    ],
-  },
-  {
-    title: "Architecture",
-    pages: [
-      "docs/architecture/README.md",
-      "docs/architecture/numerical-contract.md",
+      "docs/reference/command-line.md",
+      "docs/reference/model-documents.md",
+      "docs/reference/checkpoints.md",
+      "docs/reference/frames.md",
+      "docs/reference/session-c-api.md",
+      "docs/reference/datasets.md",
     ],
   },
 ];
