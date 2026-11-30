@@ -24,7 +24,7 @@ uv run --no-sync microsimulator devices --json
 
 An entry such as `metal:0` names the backend `metal` and device index 0. `--backend` selects `cpu`, `metal`, or `cuda`, and `--device-index` selects a device within it, starting from zero. Metal needs macOS and an Apple GPU, and CUDA needs a CUDA-enabled build with an NVIDIA GPU and driver. The [Metal](../../environments/metal/README.md) and [CUDA](../../environments/cuda/README.md) notes cover their setup.
 
-`devices` reports what this installation can construct. It says nothing about whether a backend has passed its conformance tests, which the repository's [backend status](../../README.md#backend-status) records. Requesting a backend or device that is not available fails with a message such as `backend cuda device 0 is unavailable (0 device(s) found)` and a nonzero exit status. A run never falls back to another backend.
+`devices` reports what this installation can construct. It says nothing about whether a backend has passed its conformance tests, which [testing and validation](../development/validation.md) records. Requesting a backend or device that is not available fails with a message such as `backend cuda device 0 is unavailable (0 device(s) found)` and a nonzero exit status. A run never falls back to another backend.
 
 ## Shells
 
