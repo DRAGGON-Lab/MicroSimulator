@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/microsimulator-logo.png" alt="MicroSimulator" width="640">
+<img src="https://raw.githubusercontent.com/DRAGGON-Lab/MicroSimulator/master/docs/assets/microsimulator-logo.png" alt="MicroSimulator" width="640">
 
 [Documentation](docs/README.md)&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;[Quickstart](docs/quickstart.md)&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;[Write a model](docs/writing-models.md)&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;[Desktop app](docs/desktop-app.md)
 

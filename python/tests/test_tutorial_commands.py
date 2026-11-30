@@ -312,6 +312,7 @@ def test_tutorial_flags_paths_and_links() -> None:
         *sorted((ROOT / "docs/engine").glob("*.md")),
         *sorted((ROOT / "docs/reference").glob("*.md")),
         ROOT / "docs/development/validation.md",
+        ROOT / "docs/development/releasing.md",
         ROOT / "environments/metal/README.md",
         ROOT / "environments/cuda/README.md",
         ROOT / "desktop/README.md",

@@ -1380,6 +1380,7 @@ def load_scene(path: str | PathLike[str]) -> SceneFrame: ...
 
 MODEL_CONTROLLER_KIND: str
 API_VERSION: str
+__version__: str
 
 class DocumentIssue:
     @property

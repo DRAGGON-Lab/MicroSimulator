@@ -6,6 +6,8 @@ For application commands, use the [shared CPU, Metal, and CUDA examples](../../d
 
 `MICROSIMULATOR_ENABLE_CUDA` is off by default so ordinary CPU builds do not acquire a CUDA toolchain dependency.
 
+`MICROSIMULATOR_CUDA_STATIC_RUNTIME` links the CUDA runtime statically. The result then needs only an NVIDIA driver on the machine it runs on, and on a machine without one it loads and reports no CUDA devices. The [released Linux wheel](../../docs/development/releasing.md) is built this way.
+
 ## Windows development build
 
 Install Visual Studio 2022 C++ Build Tools and the CUDA Toolkit, then open a fresh PowerShell session so `CUDA_PATH` is available. Set `CMAKE_CUDA_ARCHITECTURES` to the GPU's compute capability without the decimal point (for example, `120` for a compute capability 12.0 device):

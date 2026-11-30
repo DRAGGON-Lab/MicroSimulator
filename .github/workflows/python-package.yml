@@ -1,0 +1,166 @@
+name: Python package
+
+# Builds the source distribution and the wheels. A pull request that changes
+# the packaging builds them as a check. A version tag builds them and publishes
+# them to PyPI. A manual run builds them and can publish to TestPyPI.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/python-package.yml
+      - CMakeLists.txt
+      - cmake/**
+      - pyproject.toml
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      testpypi:
+        description: Publish the result to TestPyPI
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-package-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  sdist:
+    name: Source distribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          clean: true
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+
+      # A release is the version pyproject.toml states, under the tag v<version>.
+      - name: Check the tag against the package version
+        if: ${{ github.ref_type == 'tag' }}
+        run: |
+          version="$(uv run --no-project python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          if [[ "${GITHUB_REF_NAME}" != "v${version}" ]]; then
+            printf 'tag %s does not match package version %s\n' "${GITHUB_REF_NAME}" "${version}" >&2
+            exit 1
+          fi
+
+      - name: Build the source distribution
+        run: uv build --sdist --out-dir dist
+
+      - name: Check the metadata
+        run: uvx twine check --strict dist/*
+
+      # The source distribution has to build on its own, away from the
+      # repository, since that is how a platform without a wheel installs it.
+      - name: Build and run a wheel from the source distribution
+        run: |
+          uv venv "${RUNNER_TEMP}/venv" --python 3.12
+          uv pip install --python "${RUNNER_TEMP}/venv/bin/python" dist/*.tar.gz
+          cd "${RUNNER_TEMP}"
+          venv/bin/microsimulator devices
+          venv/bin/microsimulator run \
+            --model "${GITHUB_WORKSPACE}/examples/microfluidic_trap.py" \
+            --backend cpu --seed 42 --steps 20 --dt 0.02 --output trap.json
+
+      - name: Upload the source distribution
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  # pyproject.toml holds the wheel configuration: which Pythons, the CUDA
+  # toolkit for the x86-64 Linux wheel, and the commands each wheel is run
+  # through after it is built.
+  wheels:
+    name: Wheels (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64, Metal
+            runner: macos-26
+          - name: Linux x86-64, CUDA
+            runner: ubuntu-24.04
+          - name: Linux arm64
+            runner: ubuntu-24.04-arm
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          clean: true
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+
+      - name: Build and test the wheels
+        uses: pypa/cibuildwheel@v4.3.5
+
+      - name: Upload the wheels
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist-wheels-${{ matrix.runner }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
+  # PyPI accepts the upload through trusted publishing: it recognizes this
+  # workflow and environment, and no token is stored in the repository.
+  publish:
+    name: Publish to PyPI
+    if: ${{ github.ref_type == 'tag' }}
+    needs: [sdist, wheels]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/microsimulator/
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download the distributions
+        uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@release/v1
+
+  publish-testpypi:
+    name: Publish to TestPyPI
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.testpypi }}
+    needs: [sdist, wheels]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/microsimulator/
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download the distributions
+        uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/

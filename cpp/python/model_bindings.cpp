@@ -23,6 +23,7 @@
 #include "microsimulator/checkpoint_file.hpp"
 #include "microsimulator/model.hpp"
 #include "microsimulator/names.hpp"
+#include "microsimulator/session.h"
 #include "native_call.hpp"
 
 namespace nb = nanobind;
@@ -1074,6 +1075,8 @@ void bind_model(nb::module_& module) {
 
   module.attr("MODEL_CONTROLLER_KIND") = std::string(ms::model_controller_kind);
   module.attr("API_VERSION") = std::string(ms::document_api_version);
+  // The library version, which is also the version documents record as their producer.
+  module.attr("__version__") = std::string(ms_version());
 
   nb::class_<ms::DocumentIssue>(module, "DocumentIssue")
       .def_ro("path", &ms::DocumentIssue::path)
