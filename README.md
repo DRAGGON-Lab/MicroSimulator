@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/microsimulator-logo.png" alt="MicroSimulator" width="640">
+  <img src="https://raw.githubusercontent.com/DRAGGON-Lab/MicroSimulator/master/docs/assets/microsimulator-logo.png" alt="MicroSimulator" width="640">
 </p>
 
 MicroSimulator simulates microbial populations in microfluidic devices. It is a C++23 library that brings device geometry, steady fluid flow, solute transport, and individual-cell biology into one model, connecting the conditions in a channel or trap to colony growth, signaling, and washout. A Python package binds the library one to one, so a model reads the same in either language.
