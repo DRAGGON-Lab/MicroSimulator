@@ -1,0 +1,67 @@
+name: Node.js engine
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/node-engine.yml
+      - CMakeLists.txt
+      - cmake/**
+      - cpp/**
+      - node/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - spec/**
+      - typescript/**
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: node-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  addon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          clean: true
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # The workspace names the pnpm it is built with, and Corepack provides it.
+      - name: Install pnpm
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter @microsimulator/model...
+
+      - name: Check formatting
+        run: pnpm --filter @microsimulator/engine format:check
+
+      - name: Check types
+        run: pnpm --filter @microsimulator/engine check
+
+      # The addon holds the CPU backend alone on this runner.
+      - name: Build the addon
+        run: pnpm --filter @microsimulator/engine build
+
+      - name: Test the engine
+        run: pnpm --filter @microsimulator/engine test
+
+      # The model package's tests of `.run()` are skipped without the addon,
+      # so they are run here, where it is built.
+      - name: Test running a model
+        run: pnpm --filter @microsimulator/model test

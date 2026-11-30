@@ -10,7 +10,16 @@
     "generate": "node --disable-warning=ExperimentalWarning scripts/generate.ts",
     "test": "vitest run"
   },
+  "peerDependencies": {
+    "@microsimulator/engine": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@microsimulator/engine": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@microsimulator/engine": "workspace:*",
     "@types/node": "24.19.4",
     "prettier": "3.9.6",
     "typescript": "7.0.2",

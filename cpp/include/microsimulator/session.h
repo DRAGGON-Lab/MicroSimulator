@@ -8,8 +8,9 @@
  * status and, for anything but MS_OK, writes a message to its `error`
  * argument when that is not null.
  *
- * A session is used from one thread at a time. Different sessions may be used
- * from different threads at once.
+ * A session is used from one thread at a time, except ms_session_interrupt,
+ * which any thread may call. Different sessions may be used from different
+ * threads at once.
  */
 #ifndef MICROSIMULATOR_SESSION_H
 #define MICROSIMULATOR_SESSION_H
@@ -36,7 +37,8 @@ typedef enum ms_status {
   MS_OK = 0,
   /* A null pointer where one is required, or a value outside its range. */
   MS_INVALID_ARGUMENT = 1,
-  /* Text that is not a document of the specification. */
+  /* Text that is not a document of the specification, or a run that does not
+   * state what the call needs of it. */
   MS_INVALID_DOCUMENT = 2,
   /* A document that is read and cannot be built or stepped. */
   MS_MODEL_ERROR = 3,
@@ -122,6 +124,24 @@ void ms_session_destroy(ms_session* session);
  * fails, the steps before it stay taken. */
 ms_status ms_session_step(ms_session* session, uint64_t steps, ms_bytes* error);
 
+/* Runs the model to the end of the session's run: until its stop rule holds,
+ * or ms_session_interrupt ends it. Writes the checkpoints the run states, the
+ * last one for an interrupted run too, at the run's output path as written,
+ * and none when the run states no output. A checkpoint that exists is
+ * MS_IO_ERROR unless `overwrite` is true, and a run with no `stop.steps` is
+ * MS_INVALID_DOCUMENT. `report_json` receives a JSON object:
+ *   "completed_steps"       the steps this call took
+ *   "stop_reason"           "step_limit", "cell_count", or "interrupted"
+ *   "time"                  the model time reached
+ *   "cell_count"            the cells the model holds
+ *   "output"                the last checkpoint's path, or null for none
+ *   "periodic_checkpoints"  the paths of the others, in the order written */
+ms_status ms_session_run(ms_session* session, bool overwrite, ms_bytes* report_json,
+                         ms_bytes* error);
+/* Ends the batch of steps or the run in progress, or the next one when none
+ * is, after the step it is taking. Any thread may call it while another uses
+ * the session. Null is allowed. */
+void ms_session_interrupt(ms_session* session);
 /* Returns the model to where the session started: step zero of its run, or
  * the checkpoint it was loaded from. */
 ms_status ms_session_reset(ms_session* session, ms_bytes* error);

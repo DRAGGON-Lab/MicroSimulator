@@ -1,5 +1,5 @@
 // The model builder: strains, an environment, and mechanics, gathered into a
-// Model document or a Run of it.
+// Model document or a Run of it, and run by the engine.
 
 import { Environment } from "./environment.ts";
 import {
@@ -56,6 +56,50 @@ export interface RunOptions {
   checkpoint?: NonNullable<documents.Run["spec"]["checkpoint"]>;
   output?: NonNullable<documents.Run["spec"]["output"]>;
   reservedCapacity?: number;
+}
+
+// Where a run arrived.
+export interface RunReport {
+  // The steps the run took.
+  completedSteps: number;
+  stopReason: "stepLimit" | "cellCount" | "interrupted";
+  // The model time reached.
+  time: number;
+  cellCount: number;
+  // The last checkpoint's path, or null when the run states no output.
+  output: string | null;
+  // The paths of the checkpoints written along the way, in order.
+  periodicCheckpoints: string[];
+}
+
+// How a run is carried out, beside what it states.
+export interface RunSettings {
+  // Replaces checkpoints that exist. Without it, they fail the run.
+  overwrite?: boolean;
+  // Ends the run after the step it is taking. The run still writes its last
+  // checkpoint and reports `stopReason: "interrupted"`.
+  signal?: AbortSignal;
+}
+
+// The package that holds the engine. It is native and runs under Node.js, so
+// it is loaded when a model is run and never by a program that only states
+// models.
+const enginePackage = "@microsimulator/engine";
+
+interface Engine {
+  run(document: documents.Run, settings?: RunSettings): Promise<RunReport>;
+}
+
+async function engine(): Promise<Engine> {
+  try {
+    return (await import(/* @vite-ignore */ enginePackage)) as Engine;
+  } catch (cause) {
+    const failure = new ModelError(
+      `running a model needs the ${enginePackage} package, which runs under Node.js`,
+    );
+    failure.cause = cause;
+    throw failure;
+  }
 }
 
 // Elongation is unscaled up to `freeLoad`, falls linearly, and stops at
@@ -352,8 +396,22 @@ export class ModelBuilder {
     };
   }
 
+  /**
+   * Runs the model to the end `options.stop` states, writing the checkpoints
+   * `options.output` and `options.checkpoint` state, and gives where the run
+   * arrived. A relative output path is relative to the working directory.
+   * The run is `runDocument(options)`, taken by the engine off the JavaScript
+   * thread.
+   */
+  async run(
+    options: RunOptions = {},
+    settings: RunSettings = {},
+  ): Promise<RunReport> {
+    return (await engine()).run(this.runDocument(options), settings);
+  }
+
   // A Run document that holds the model inline.
-  run(options: RunOptions = {}): documents.Run {
+  runDocument(options: RunOptions = {}): documents.Run {
     const { name, seed, ...rest } = options;
     const metadata = this.#metadata();
     return {

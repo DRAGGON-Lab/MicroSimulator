@@ -23,6 +23,8 @@ class SessionError : public std::runtime_error {
     invalid_argument,
     // Neither the options, the run, nor its model states a time step.
     missing_time_step,
+    // The run states no step count to be run to.
+    missing_stop,
     // The backend or device asked for is not on this machine.
     backend_unavailable,
     // A file `save` was not told to replace.
@@ -107,8 +109,16 @@ class Session {
   // returns how many it took: fewer when `interrupt` ends the batch. When a
   // step throws, the steps before it stay taken.
   std::uint64_t step(std::uint64_t steps = 1);
-  // Ends the batch of steps in progress, or the next one when none is, after
-  // the step it is taking.
+  // Runs the model to the end of the session's run: until its stop rule
+  // holds, or `interrupt` ends it. Writes the checkpoints the run states,
+  // the last one for an interrupted run too, at the run's output path as
+  // written, and none when the run states no output. `provenance` is kept in
+  // each as `save` keeps it. The report counts the steps this call took.
+  // Throws SessionError when the run states no `stop.steps`, and FileError
+  // for a checkpoint that exists unless `overwrite` is true.
+  RunReport run(bool overwrite = false, const JsonValue& provenance = JsonValue::object({}));
+  // Ends the batch of steps or the run in progress, or the next one when
+  // none is, after the step it is taking.
   void interrupt() noexcept;
   // Returns the model to where the session started: step zero of its run, or
   // the checkpoint it was loaded from.

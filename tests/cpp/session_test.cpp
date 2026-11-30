@@ -76,6 +76,61 @@ void test_an_interrupt_ends_one_batch() {
   assert(session.state().completed_steps == 2 + taken);
 }
 
+void test_a_session_runs_to_the_end_of_its_run() {
+  const auto directory = scratch("run");
+  fs::remove_all(directory);
+  auto run = colony();
+  run.stop = {.steps = 8, .cell_count = std::nullopt};
+  run.checkpoint_every = 4;
+  run.output = (directory / "colony.json").string();
+
+  ms::Session session(run, {.time_step = 0.25F});
+  session.step(2);
+  // The run's step count is of the whole run, so six steps remain.
+  const auto report = session.run();
+  assert(report.completed_steps == 6 && report.stop_reason == ms::StopReason::step_limit);
+  assert(report.time == 2.0 && report.cell_count == session.state().cell_count);
+  assert(report.output == directory / "colony.json" && report.periodic_checkpoints.size() == 1);
+  assert(session.state().completed_steps == 8 && session.state().stop_reached);
+  assert(session.state().revision == 2);
+  assert(ms::Session::load(report.output).state().completed_steps == 8);
+
+  // A run at its end takes no steps, and its checkpoint is not replaced
+  // unless that is asked for.
+  bool refused = false;
+  try {
+    session.run();
+  } catch (const ms::FileError&) {
+    refused = true;
+  }
+  assert(refused);
+  assert(session.run(true).completed_steps == 0 && session.state().revision == 2);
+
+  // An interrupt ends the run, which still writes where it arrived.
+  session.reset();
+  session.interrupt();
+  const auto ended = session.run(true);
+  assert(ended.completed_steps == 0 && ended.stop_reason == ms::StopReason::interrupted);
+  assert(ms::Session::load(ended.output).state().completed_steps == 0);
+  assert(session.run(true).completed_steps == 8);
+
+  // The cell count ends a run before its step count does.
+  run.stop.cell_count = 2;
+  run.checkpoint_every = 0;
+  run.output.clear();
+  run.stop.steps = 1000;
+  ms::Session counted(run, {.time_step = 0.25F});
+  const auto reached = counted.run();
+  assert(reached.stop_reason == ms::StopReason::cell_count && reached.completed_steps < 1000);
+  assert(reached.cell_count >= 2 && reached.output.empty());
+
+  // A run with no step count is not run to an end.
+  assert(failure([] {
+           ms::Session open(colony(), {.time_step = 0.25F});
+           open.run();
+         }) == ms::SessionError::Kind::missing_stop);
+}
+
 void test_a_loaded_session_resets_to_its_checkpoint() {
   const auto path = scratch("nested") / "held.json";
   fs::remove_all(path.parent_path());
@@ -120,6 +175,7 @@ void test_a_session_refuses_what_it_cannot_run() {
 int main() {
   test_a_session_steps_shows_and_resets();
   test_an_interrupt_ends_one_batch();
+  test_a_session_runs_to_the_end_of_its_run();
   test_a_loaded_session_resets_to_its_checkpoint();
   test_a_session_refuses_what_it_cannot_run();
   return 0;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -93,6 +94,9 @@ struct RunOptions {
   std::uint64_t report_every{0};
   // Recorded in every checkpoint the run writes.
   JsonValue provenance{JsonValue::object({})};
+  // Ends the run before its next step once it holds true. The final
+  // checkpoint is still written. Null never ends the run.
+  const std::atomic<bool>* interrupt{nullptr};
 };
 
 // What whoever starts a run gives in place of what its document states, and
@@ -109,7 +113,7 @@ struct RunOverrides {
   JsonValue provenance{JsonValue::object({})};
 };
 
-enum class StopReason : std::uint8_t { step_limit, cell_count };
+enum class StopReason : std::uint8_t { step_limit, cell_count, interrupted };
 
 struct RunReport {
   std::uint64_t completed_steps{0};

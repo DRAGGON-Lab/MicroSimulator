@@ -1791,6 +1791,7 @@ class FlowFeedback:
 class StopReason(Enum):
     STEP_LIMIT: StopReason
     CELL_COUNT: StopReason
+    INTERRUPTED: StopReason
 
 class RunReport:
     @property

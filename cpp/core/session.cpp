@@ -131,6 +131,36 @@ std::uint64_t Session::step(std::uint64_t steps) {
   return taken;
 }
 
+RunReport Session::run(bool overwrite, const JsonValue& provenance) {
+  if (!run_.stop.steps.has_value()) {
+    throw SessionError(SessionError::Kind::missing_stop,
+                       "the run states no stop.steps to be run to");
+  }
+  const auto started = model_->completed_steps();
+  const RunOptions options{
+      .steps = *run_.stop.steps > started ? *run_.stop.steps - started : 0,
+      .dt = time_step_,
+      .output = std::filesystem::path(std::u8string(run_.output.begin(), run_.output.end())),
+      .checkpoint_every = run_.checkpoint_every,
+      .until_cells = run_.stop.cell_count,
+      .overwrite = overwrite,
+      .provenance = provenance,
+      .interrupt = interrupted_.get(),
+  };
+  const auto finish = [&] {
+    interrupted_->store(false, std::memory_order_relaxed);
+    revision_ += model_->completed_steps() != started ? 1 : 0;
+  };
+  try {
+    auto report = model_->run(options);
+    finish();
+    return report;
+  } catch (...) {
+    finish();
+    throw;
+  }
+}
+
 void Session::interrupt() noexcept {
   interrupted_->store(true, std::memory_order_relaxed);
 }

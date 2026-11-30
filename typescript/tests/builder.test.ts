@@ -398,7 +398,7 @@ describe("a model builder", () => {
 
   it("writes a Run that holds the model inline", () => {
     const builder = model("Colony").inoculate(ecoli, [{}]).steppingBy(0.05);
-    const run = builder.run({
+    const run = builder.runDocument({
       name: "colony-seed-7",
       seed: 2n ** 64n - 1n,
       stop: { steps: 200 },
@@ -415,8 +415,8 @@ describe("a model builder", () => {
         backend: { type: "Metal" },
       },
     });
-    expect(builder.run().metadata).toEqual({ name: "colony" });
-    expect(builder.run({ seed: 42 }).spec.seed).toBe("42");
+    expect(builder.runDocument().metadata).toEqual({ name: "colony" });
+    expect(builder.runDocument({ seed: 42 }).spec.seed).toBe("42");
     expect(validateDocument(run)).toEqual([]);
   });
 
@@ -452,9 +452,13 @@ describe("a model builder", () => {
     );
     expect(() => model("m").steppingBy(0)).toThrowError(ModelError);
     expect(() => model("m").resolvingFlowEvery(0)).toThrowError(ModelError);
-    expect(() => model("m").run({ seed: -1 })).toThrowError(ModelError);
-    expect(() => model("m").run({ seed: 2n ** 64n })).toThrowError(ModelError);
-    expect(() => model("m").run({ seed: 2 ** 60 })).toThrowError(ModelError);
+    expect(() => model("m").runDocument({ seed: -1 })).toThrowError(ModelError);
+    expect(() => model("m").runDocument({ seed: 2n ** 64n })).toThrowError(
+      ModelError,
+    );
+    expect(() => model("m").runDocument({ seed: 2 ** 60 })).toThrowError(
+      ModelError,
+    );
     expect(() => linearLoad(1, 2)).toThrowError(ModelError);
     expect(() => exponentialLoad(-1)).toThrowError(ModelError);
   });

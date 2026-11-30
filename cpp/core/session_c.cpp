@@ -71,6 +71,7 @@ void require(bool held, const char* what) {
     case ms::SessionError::Kind::invalid_argument:
       return MS_INVALID_ARGUMENT;
     case ms::SessionError::Kind::missing_time_step:
+    case ms::SessionError::Kind::missing_stop:
       return MS_INVALID_DOCUMENT;
     case ms::SessionError::Kind::backend_unavailable:
       return MS_BACKEND_UNAVAILABLE;
@@ -166,6 +167,22 @@ template <typename Values, typename Encode>
   return JsonValue::array(std::move(items));
 }
 
+[[nodiscard]] const char* stop_reason_name(ms::StopReason reason) noexcept {
+  switch (reason) {
+    case ms::StopReason::step_limit:
+      return "step_limit";
+    case ms::StopReason::cell_count:
+      return "cell_count";
+    case ms::StopReason::interrupted:
+      return "interrupted";
+  }
+  return "step_limit";
+}
+
+[[nodiscard]] JsonValue path_json(const std::filesystem::path& path) {
+  return JsonValue::string(ms::path_text(path));
+}
+
 [[nodiscard]] std::filesystem::path path_of(const char* text) {
   return {std::u8string(reinterpret_cast<const char8_t*>(text))};
 }
@@ -244,6 +261,30 @@ ms_status ms_session_step(ms_session* session, uint64_t steps, ms_bytes* error) 
     require(session != nullptr, "a null session");
     session->session.step(steps);
   });
+}
+
+ms_status ms_session_run(ms_session* session, bool overwrite, ms_bytes* report_json,
+                         ms_bytes* error) {
+  clear(report_json);
+  return guarded(error, [&] {
+    require(session != nullptr && report_json != nullptr, "a null argument");
+    const auto report = session->session.run(overwrite);
+    give(report_json,
+         ms::canonical_json(JsonValue::object({
+             {"completed_steps", JsonValue::integer(report.completed_steps)},
+             {"stop_reason", JsonValue::string(stop_reason_name(report.stop_reason))},
+             {"time", JsonValue::number(report.time)},
+             {"cell_count", JsonValue::integer(std::uint64_t{report.cell_count})},
+             {"output", report.output.empty() ? JsonValue{} : path_json(report.output)},
+             {"periodic_checkpoints", array_json(report.periodic_checkpoints, path_json)},
+         })));
+  });
+}
+
+void ms_session_interrupt(ms_session* session) {
+  if (session != nullptr) {
+    session->session.interrupt();
+  }
 }
 
 ms_status ms_session_reset(ms_session* session, ms_bytes* error) {

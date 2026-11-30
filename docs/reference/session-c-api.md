@@ -2,7 +2,7 @@
 
 A session is one model being run. It is made from a [Model or Run document](model-documents.md), advanced by steps, read as [frames](frames.md#session-frames), and saved as a [checkpoint](checkpoints.md). [`microsimulator/session.h`](../../cpp/include/microsimulator/session.h) exposes sessions in C, so any language with a C foreign-function interface can run models. Use this page when you are embedding the engine in a program that is not written in C++ or Python.
 
-The interface has no call that states a model, because the document is the model. Its functions are part of the `microsimulator_core` library and wrap the C++ class `microsimulator::Session` in [`microsimulator/session.hpp`](../../cpp/include/microsimulator/session.hpp). C++ programs use that class directly, Python binds it as `microsimulator.Session`, and the [Rust crate](../../rust/README.md) is built on the C functions.
+The interface has no call that states a model, because the document is the model. Its functions are part of the `microsimulator_core` library and wrap the C++ class `microsimulator::Session` in [`microsimulator/session.hpp`](../../cpp/include/microsimulator/session.hpp). C++ programs use that class directly, Python binds it as `microsimulator.Session`, and the [Rust crate](../../rust/README.md) and the [Node.js engine package](../../node/README.md) are built on the C functions.
 
 ## Conventions
 
@@ -12,7 +12,7 @@ Every function that can fail returns an `ms_status`, and `MS_OK` is zero. No fun
 | --- | --- |
 | `MS_OK` | The call succeeded. |
 | `MS_INVALID_ARGUMENT` | A null pointer where one is required, or a value outside its range. |
-| `MS_INVALID_DOCUMENT` | Text that is not a document of the specification, or a run with no time step. |
+| `MS_INVALID_DOCUMENT` | Text that is not a document of the specification, a run with no time step, or a run with no `stop.steps` given to `ms_session_run`. |
 | `MS_MODEL_ERROR` | A document that is read and cannot be built or stepped. |
 | `MS_BACKEND_UNAVAILABLE` | The backend or device asked for is not on this machine. |
 | `MS_IO_ERROR` | A file that cannot be read or written, an output that already exists, or a checkpoint that holds no model. |
@@ -20,7 +20,7 @@ Every function that can fail returns an `ms_status`, and `MS_OK` is zero. No fun
 
 A fallible function takes an `ms_bytes* error`, which may be null, and fills it with a message for any status but `MS_OK`. An `ms_bytes` that a function fills belongs to the caller, who releases it with `ms_bytes_free`. Text is UTF-8 and is followed by a zero byte that `size` does not count. A function clears its outputs before doing anything else, so a zeroed or unset `ms_bytes` is always safe to pass to `ms_bytes_free`.
 
-An options argument may be null, and a zeroed options value means the same. A session is used from one thread at a time, and different sessions may be used from different threads at once.
+An options argument may be null, and a zeroed options value means the same. A session is used from one thread at a time, except by `ms_session_interrupt`, which any thread may call. Different sessions may be used from different threads at once.
 
 ## Functions
 
@@ -33,6 +33,8 @@ An options argument may be null, and a zeroed options value means the same. A se
 | `ms_session_load` | Makes a session that continues the model a checkpoint file holds. |
 | `ms_session_destroy` | Ends a session. |
 | `ms_session_step` | Advances the model by a number of steps. When a step fails, the steps before it stay taken. |
+| `ms_session_run` | Runs the model to the end of its run, writes the checkpoints the run states, and gives a report as JSON. |
+| `ms_session_interrupt` | Ends the batch of steps or the run in progress, after the step it is taking. |
 | `ms_session_reset` | Returns the model to where the session started: step zero of its run, or the checkpoint it was loaded from. |
 | `ms_session_get_state` | Gives the completed steps, revision, cell count, model time, time step, and whether the run's stop rule holds. |
 | `ms_session_frame` | Gives the model's present state as a session frame. |
@@ -46,6 +48,25 @@ An options argument may be null, and a zeroed options value means the same. A se
 The time step is the options' when positive, otherwise the run's `timeStep`, otherwise the model's `numerics.timeStep`. With none of the three, `ms_session_create` returns `MS_INVALID_DOCUMENT`. The Run document a session reports, and the one in the checkpoints it saves, state the backend and time step the session actually uses.
 
 `ms_session_state.stop_reached` says whether the run's `stop` rule holds. `ms_session_step` does not enforce the rule, so the caller decides when to stop.
+
+## Running to the end
+
+`ms_session_run` enforces the rule. It steps until the session has completed `stop.steps` steps or holds `stop.cellCount` cells, whichever comes first, and returns `MS_INVALID_DOCUMENT` for a run that states no `stop.steps`. A session that has already stepped takes only the steps that remain.
+
+It writes a checkpoint every `checkpoint.every` steps and one at the end, at the run's `output.path` as written, so a relative path is relative to the working directory. A run with no output writes none. A checkpoint that already exists is `MS_IO_ERROR` unless `overwrite` is true.
+
+`report_json` receives one JSON object.
+
+| Member | Meaning |
+| --- | --- |
+| `completed_steps` | The steps this call took. |
+| `stop_reason` | `"step_limit"`, `"cell_count"`, or `"interrupted"`. |
+| `time` | The model time reached. |
+| `cell_count` | The cells the model holds. |
+| `output` | The last checkpoint's path, or null when none was written. |
+| `periodic_checkpoints` | The paths of the checkpoints written along the way, in order. |
+
+`ms_session_interrupt` ends a run or a batch of `ms_session_step` after the step it is taking, and is the one function another thread may call while a session is in use. An interrupted run still writes its last checkpoint and reports `"interrupted"`. With nothing in progress, the interrupt ends the next run or batch before its first step.
 
 ## Frames
 
