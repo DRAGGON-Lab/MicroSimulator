@@ -6,10 +6,10 @@ The Python package is published on PyPI as [`microsimulator`](https://pypi.org/p
 
 | Distribution | Backends | Installs on |
 | --- | --- | --- |
-| macOS arm64 wheel | CPU and Metal | macOS 14 or newer on Apple silicon |
+| macOS arm64 wheel | CPU and Metal | macOS 26 or newer on Apple silicon |
 | Linux x86-64 wheel | CPU and CUDA | glibc 2.28 or newer |
 | Linux arm64 wheel | CPU | glibc 2.28 or newer |
-| Source distribution | CPU, and Metal on macOS | Any platform with CMake 3.25 and a C++23 compiler |
+| Source distribution | CPU, and Metal on macOS | Linux, or macOS 26 or newer, with CMake 3.25 and a C++23 compiler |
 
 Each wheel is built against Python's stable ABI, so one wheel per platform serves every Python from 3.12 on. The workflow builds the extension with Python 3.12 and then installs and runs that same wheel under each later Python.
 
@@ -49,7 +49,7 @@ The same builds run on a development machine. The macOS wheel takes its deployme
 
 ```console
 uv build --sdist
-MACOSX_DEPLOYMENT_TARGET=14.0 uv build --wheel
+MACOSX_DEPLOYMENT_TARGET=26.0 uv build --wheel
 uvx cibuildwheel --platform linux
 ```
 

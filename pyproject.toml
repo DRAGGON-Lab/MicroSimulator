@@ -139,9 +139,10 @@ test-command = [
 [tool.cibuildwheel.macos]
 archs = ["arm64"]
 
-# The oldest macOS whose C++ runtime has everything the library uses.
+# The oldest macOS whose C++ runtime has everything the library uses: parsing
+# floating-point text with std::from_chars needs the macOS 26 runtime.
 [tool.cibuildwheel.macos.environment]
-MACOSX_DEPLOYMENT_TARGET = "14.0"
+MACOSX_DEPLOYMENT_TARGET = "26.0"
 
 [tool.cibuildwheel.linux]
 manylinux-x86_64-image = "manylinux_2_28"
