@@ -1,0 +1,74 @@
+#include <microsimulator/microsimulator.hpp>
+
+namespace ms = microsimulator;
+
+ms::ModelBuilder build() {
+  auto recipient = ms::Strain{"recipient"}
+    .with_radius(0.4F)
+    .grows(1.0F)
+    .divides_after_adding(ms::normal(1.9F, 0.45F).at_least(0.1F))
+    .becomes(
+      ms::Strain{"transconjugant"},
+      ms::on_contact_with({ms::Strain{"donor"}, ms::Strain{"transconjugant"}}, 0.1F)
+    );
+  auto donor = ms::Strain{"donor"}
+    .with_radius(0.4F)
+    .grows(1.0F)
+    .divides_after_adding(ms::normal(1.9F, 0.45F).at_least(0.1F));
+  auto transconjugant = ms::Strain{"transconjugant"}
+    .with_radius(0.4F)
+    .grows(1.0F)
+    .divides_after_adding(ms::normal(1.9F, 0.45F).at_least(0.1F));
+  auto device = ms::Chamber{
+    .planes = {},
+    .spheres = {},
+    .boxes = {},
+    .cylinders = {},
+    .walls_block_signals = false,
+    .y_flow_faces = false
+  }
+    .flowing(0.0F)
+    .integrating(ms::SignalIntegrationKind::backward_euler)
+    .advecting(ms::SignalAdvectionKind::upwind)
+    .solving({
+      .max_iterations = 10000,
+      .absolute_tolerance = 1.0e-7F,
+      .relative_tolerance = 0.00001F
+    });
+  return ms::Model::builder("conjugation")
+    .inside(device)
+    .inoculate(recipient, {{
+      .position = {-5.0F, 0.0F, 0.0F},
+      .direction = {1.0F, 0.0F, 0.0F},
+      .length = 1.9F,
+      .fixed = false,
+      .species = {},
+      .properties = {}
+    }})
+    .inoculate(donor, {{
+      .position = {5.0F, 0.0F, 0.0F},
+      .direction = {1.0F, 0.0F, 0.0F},
+      .length = 1.9F,
+      .fixed = false,
+      .species = {},
+      .properties = {}
+    }})
+    .inoculate(transconjugant)
+    .mechanics({
+      .drag = 1.0F,
+      .contact_stiffness = 10000.0F,
+      .wall_stiffness = 1000000.0F,
+      .overlap_tolerance = 0.001F,
+      .candidate_margin = 0.1F,
+      .max_overlap_recovery = 0.05F,
+      .max_growth_fraction = 0.25F,
+      .max_iterations = 20000,
+      .max_refinements = 10,
+      .max_step_halvings = 12,
+      .flow_drift = false,
+      .contact_parallel_sine_threshold = 0.1F,
+      .contact_degeneracy_epsilon = 0.000001F,
+      .constraint_degeneracy_epsilon = 0.000001F
+    })
+    .refreshing_degradation_every(1);
+}

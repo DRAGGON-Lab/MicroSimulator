@@ -46,6 +46,22 @@ cell.length >= 4 and not species("Green reporter") > 2
 
 A formula is read into exactly the tree the Python and C++ builders make for the same expression, and every tree is written back as a formula that reads as the same tree. The grammar is in [`src/formula/formula.ts`](src/formula/formula.ts). It belongs to the app: the specification states expressions as trees only.
 
+## The model as code
+
+The **Code** tab shows the open model as the program that states it, in Python, C++, Rust, or TypeScript. The program is a function `build` of builder calls, the same in each language but for how the language writes them. In Python it is a model file that `microsimulator run --model` runs.
+
+The code is the model, so it follows every edit made in the forms, and editing it edits the model:
+
+- What is typed is read as it is typed. While it reads as a model, <kbd>⌘</kbd><kbd>↵</kbd> or leaving the text makes it the model, as one edit that can be undone. <kbd>Esc</kbd> or **Revert** puts the model's own text back.
+- Text that does not read as a model is kept and changes nothing. The line under the code says what is wrong and where, the text at fault is underlined, and clicking the message selects it.
+- Another language is shown once the text reads as a model or is reverted.
+
+What is read is the builder calls: bindings, verbs, records such as a founder or a medium, and expressions. A loop, a function of the program's own, or another library is an error at the place it stands. The names a program binds are its own, so they may be changed freely.
+
+A model may hold what no builder verb states, such as an extension. The tab then says so, leaves that part out of the code, and keeps it in the model when the code is edited.
+
+The [TypeScript model API](../typescript/README.md#a-model-as-source-text) writes and reads the code, and its tests run what it writes in each language.
+
 ## Run it
 
 The app needs Node.js 24, [pnpm](https://pnpm.io/), Rust, CMake 3.25 or newer, and a C++23 compiler. On Linux, a Tauri window also needs WebKitGTK; see Tauri's [prerequisites](https://tauri.app/start/prerequisites/).

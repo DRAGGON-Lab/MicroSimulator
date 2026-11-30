@@ -12,6 +12,7 @@ on:
       - rust/**
       - rust-toolchain.toml
       - spec/**
+      - tests/source/**
   push:
     branches: [master]
   workflow_dispatch:

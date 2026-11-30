@@ -480,6 +480,15 @@ impl Generator {
             let value = object(value);
             let kind = self.value(value, name, member);
             let field = field(member);
+            // A number or a truth value is taken as it is, so that a literal
+            // is read as the member's type.
+            let scalar = matches!(kind.text.as_str(), "f64" | "u32" | "u64" | "bool");
+            let taken = if scalar {
+                kind.text.clone()
+            } else {
+                format!("impl Into<{}>", kind.text)
+            };
+            let into = if scalar { "" } else { ".into()" };
             let description = text(value, "description");
             fields.push_str(&comment(description, value.get("default"), "    "));
             let mut attributes = Vec::new();
@@ -497,8 +506,7 @@ impl Generator {
                 writeln!(fields, "    pub {field}: {},", kind.text).unwrap();
                 writeln!(
                     setters,
-                    "    pub fn {field}(mut self, value: impl Into<{}>) -> Self {{\n        self.{field} = value.into();\n        self\n    }}",
-                    kind.text
+                    "    pub fn {field}(mut self, value: {taken}) -> Self {{\n        self.{field} = value{into};\n        self\n    }}"
                 )
                 .unwrap();
             } else {
@@ -508,8 +516,7 @@ impl Generator {
                 writeln!(fields, "    pub {field}: Option<{}>,", kind.text).unwrap();
                 writeln!(
                     setters,
-                    "    pub fn {field}(mut self, value: impl Into<{}>) -> Self {{\n        self.{field} = Some(value.into());\n        self\n    }}",
-                    kind.text
+                    "    pub fn {field}(mut self, value: {taken}) -> Self {{\n        self.{field} = Some(value{into});\n        self\n    }}"
                 )
                 .unwrap();
             }

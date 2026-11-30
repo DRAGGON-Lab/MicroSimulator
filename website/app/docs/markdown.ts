@@ -11,7 +11,12 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
-import { createCssVariablesTheme, type BundledLanguage } from "shiki";
+import { codeTheme, codeTransformer } from "@microsimulator/ui";
+import type {
+  BundledLanguage,
+  ShikiTransformer,
+  ThemeRegistration,
+} from "shiki";
 import { unified } from "unified";
 import { visit } from "unist-util-visit";
 
@@ -29,13 +34,12 @@ export interface Page {
   headings: Heading[];
 }
 
-// Code is colored with variables that the site's stylesheet sets from the
-// design kit's tokens, so that it follows the theme.
-export const codeTheme = createCssVariablesTheme({
-  name: "microsimulator",
-  variablePrefix: "--code-",
-  fontStyle: true,
-});
+// Code is colored by the design kit's theme, as it is in the app, so that
+// it follows the theme of the page.
+const coloring = {
+  theme: codeTheme as ThemeRegistration,
+  transformers: [codeTransformer as ShikiTransformer],
+};
 
 const languages: BundledLanguage[] = [
   "c",
@@ -56,7 +60,7 @@ export async function highlight(code: string, lang: string): Promise<string> {
   const file = await unified()
     .use(remarkParse)
     .use(remarkRehype)
-    .use(rehypeShiki, { theme: codeTheme, langs: languages })
+    .use(rehypeShiki, { ...coloring, langs: languages })
     .use(rehypeStringify)
     .process("```" + lang + "\n" + code.trimEnd() + "\n```");
   return String(file);
@@ -125,7 +129,7 @@ export async function renderPage(from: string, source: string): Promise<Page> {
       });
     })
     .use(rehypeShiki, {
-      theme: codeTheme,
+      ...coloring,
       langs: languages,
       fallbackLanguage: "text",
       defaultLanguage: "text",

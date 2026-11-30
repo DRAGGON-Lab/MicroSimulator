@@ -7,7 +7,8 @@ The package holds four things:
 - **builders** that state a model with the verbs of the Python and C++ model API;
 - **document types** for `Model`, `Run`, and everything inside them, generated from the specification's JSON Schemas;
 - **normalization and resolution**: every default written out, and the one run a document describes;
-- **validation** that says what stops a document from being run, at the path of the member at fault.
+- **validation** that says what stops a document from being run, at the path of the member at fault;
+- **source text**: a model as the program that states it in Python, C++, Rust, or TypeScript, and the model such a program states.
 
 A model's `.run()` is the one member that needs the engine.
 
@@ -171,6 +172,44 @@ Validation needs no engine, so it does not build the device. An engine checks wh
 
 A path is the one the engine reports for the same document. Four faults are reported more exactly here, at the member a schema bounds, where the engine reports the object around it: a medium's negative `diffusion`, a medium's empty `signal`, a wall's `coefficient` that is not positive, and a `Layout` with no boxes.
 
+## A model as source text
+
+A model is data, so the program that states it can be written from it, in any language of the model API, and read back.
+
+```ts
+import { documentFrom, sourceOf } from "@microsimulator/model";
+
+const python = sourceOf(document, "python"); // or "cpp", "rust", "typescript"
+const edited = documentFrom(
+  python.replace("grows(1)", "grows(2)"),
+  "python",
+  document,
+);
+```
+
+`sourceOf` writes a function `build` of builder calls. A `Run` is written as the model it holds inline. In Python the text is a model file that `microsimulator run --model` runs.
+
+`documentFrom` reads such a program and gives the document with the model the program states in place of its own. What no builder states is kept from that document: a model's extensions, its labels and annotations, and a run's own settings.
+
+| Function                             | What it gives                                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `sourceOf(document, language)`       | The program that states a model.                                                                       |
+| `documentFrom(text, language, base)` | `base` with the model a program states.                                                                |
+| `sameDocument(first, second)`        | Whether two documents state the same thing to an engine, whose numbers are single precision.           |
+| `sourceIsWhole(document)`            | Whether a model's text states all of it. It does not when the model holds what no builder verb states. |
+| `sourceLanguages`                    | The four languages.                                                                                    |
+
+What is read is a dialect of each language: the builder calls a model is stated with.
+
+- A program binds names to symbols, strains, records, and an environment, and gives back or binds last the model.
+- A value is a number, text, a list, a record such as a founder or a medium, a call of a function of the model API, a chain of verbs, or an expression written with the language's own operators or methods.
+- A line that says where or how a model is run says nothing of the model and is passed over: `import`, `use`, and `#include`, the function a program is the body of, and the verbs `seed`, `on`, `reserving`, `build`, and `run`.
+- Anything else, such as a loop or a function of the program's own, is a `SourceError` with the offsets of the text at fault. A program no builder accepts is a `ModelError`.
+
+A number of a document is single precision, so a number that is exactly a single-precision value is written with the fewest digits that read back as it: `0.02` and not `0.019999999552965164`.
+
+The tests hold the text to the languages themselves. The programs under [`tests/source`](../tests/source) are written from a set of models by `pnpm sources`, and the test suites of Python, C++, and Rust run each one and compare the model it builds with the model it was written from. The TypeScript programs are run against the builders here.
+
 ## How it follows the specification
 
 The schemas in `spec/v1alpha1` are the one authority. `scripts/generate.ts` writes [`src/generated`](src/generated) from them: the document types, and the schemas as a module. The reader in `src/schema.ts` holds a document to those schemas, which is where every type, bound, and default comes from. `src/rules.ts` holds the rules no schema can state.
@@ -197,4 +236,10 @@ After a schema changes, write the generated sources again:
 
 ```console
 pnpm --dir typescript generate
+```
+
+After a change to how a model is written as source text, write the programs under `tests/source` again:
+
+```console
+pnpm --dir typescript sources
 ```
