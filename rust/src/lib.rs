@@ -1,9 +1,29 @@
-//! Runs MicroSimulator models.
+//! States and runs MicroSimulator models.
 //!
-//! A [`Session`] is one model being run. It is made from a `Model` or `Run`
-//! document of the specification in `spec/`, advanced by steps, read as
-//! frames a viewer shows, and saved as a checkpoint. A session states no model
-//! of its own: the document is the model.
+//! The crate has three parts.
+//!
+//! - [`model`] states a model with builders: strains, an environment, and
+//!   mechanics, and runs it.
+//! - [`documents`] holds the `Model` and `Run` documents of the specification
+//!   in `spec/` as types read and written with `serde`.
+//! - [`Session`] is one model being run. It is made from a document, advanced
+//!   by steps or run to its end, read as frames a viewer shows, and saved as
+//!   a checkpoint.
+//!
+//! ```no_run
+//! use microsimulator::model::*;
+//!
+//! # fn main() -> Result<(), microsimulator::Error> {
+//! let cell = strain("cell").grows(0.5).divides_at(uniform(3.2, 3.8), Jitter::Xy);
+//! let report = model("colony")
+//!     .inoculate(&cell, [Founder::default().length(2.0)])
+//!     .run(&RunOptions::default().time_step(0.05).steps(400).output("colony.json"))?;
+//! println!("{} cells at time {}", report.cell_count, report.time);
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! A session runs a document from anywhere:
 //!
 //! ```no_run
 //! use microsimulator::{FrameOptions, Session, SessionOptions};
@@ -19,12 +39,19 @@
 //! # }
 //! ```
 
+pub mod documents;
 mod ffi;
+pub mod model;
 
+use std::cell::Cell;
 use std::ffi::{CStr, CString, c_char};
 use std::fmt;
-use std::path::Path;
+use std::marker::PhantomData;
+use std::path::{Path, PathBuf};
 use std::ptr::{self, NonNull};
+use std::sync::Arc;
+
+use serde::Deserialize;
 
 /// A compute backend and the device it runs on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,12 +144,40 @@ pub struct Frame {
     pub levels: Option<Vec<u8>>,
 }
 
+/// Why a run ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StopReason {
+    /// The run took the steps its `stop.steps` states.
+    StepLimit,
+    /// The model holds the cells its `stop.cellCount` states.
+    CellCount,
+    /// An [`Interrupter`] ended the run.
+    Interrupted,
+}
+
+/// Where a run arrived.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct RunReport {
+    /// The steps the run took.
+    pub completed_steps: u64,
+    pub stop_reason: StopReason,
+    /// The model time reached.
+    pub time: f64,
+    pub cell_count: u64,
+    /// The last checkpoint's path. `None` for a run that states no output.
+    pub output: Option<PathBuf>,
+    /// The paths of the checkpoints written along the way, in order.
+    pub periodic_checkpoints: Vec<PathBuf>,
+}
+
 /// Why a call failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorKind {
     /// A value outside its range, or text that cannot cross to the engine.
     InvalidArgument,
-    /// Text that is not a document of the specification.
+    /// Text that is not a document of the specification, or a run that does
+    /// not state what the call needs of it.
     InvalidDocument,
     /// A document that is read and cannot be built or stepped.
     Model,
@@ -255,25 +310,98 @@ pub fn validate(document: &str) -> Result<String> {
     Ok(issues.text())
 }
 
+/// A `Model`, a `Run`, or a `List` with every default written out and
+/// nothing else changed, as canonical JSON: members in a fixed order, no
+/// white space, and each number in its shortest form. Two documents that
+/// state the same thing normalize to the same text.
+pub fn normalize(document: &str) -> Result<String> {
+    let mut normalized = Bytes::new();
+    let mut error = Bytes::new();
+    // SAFETY: the text is valid for its length, and both outputs are ours.
+    let status = unsafe {
+        ffi::ms_normalize_document(
+            document.as_ptr().cast::<c_char>(),
+            document.len(),
+            &mut normalized.0,
+            &mut error.0,
+        )
+    };
+    check(status, &error)?;
+    Ok(normalized.text())
+}
+
+/// The engine's session, ended when the last holder of it is dropped.
+struct Raw(NonNull<ffi::ms_session>);
+
+impl Raw {
+    fn as_ptr(&self) -> *mut ffi::ms_session {
+        self.0.as_ptr()
+    }
+}
+
+// SAFETY: the engine's session owns everything it points to and holds
+// nothing tied to the thread that made it. The one call made through a
+// shared reference from another thread is the interrupt, which the engine
+// allows while a session is in use.
+unsafe impl Send for Raw {}
+unsafe impl Sync for Raw {}
+
+impl Drop for Raw {
+    fn drop(&mut self) {
+        // SAFETY: the session is live and is not used again.
+        unsafe { ffi::ms_session_destroy(self.0.as_ptr()) }
+    }
+}
+
 /// One model being run.
 ///
 /// A session is used from one thread at a time. It may be moved to another
 /// thread, and different sessions may be used from different threads at once.
+/// An [`Interrupter`] ends its run from any thread.
 pub struct Session {
-    raw: NonNull<ffi::ms_session>,
+    raw: Arc<Raw>,
+    /// Keeps a session from being shared between threads.
+    single_thread: PhantomData<Cell<()>>,
 }
 
-// SAFETY: a session owns everything it points to and holds nothing tied to
-// the thread that made it.
-unsafe impl Send for Session {}
+/// Ends the run or the batch of steps a session is taking, from any thread.
+///
+/// It is made by [`Session::interrupter`], and may outlive its session.
+#[derive(Clone)]
+pub struct Interrupter {
+    raw: Arc<Raw>,
+}
+
+impl Interrupter {
+    /// Ends the run or the batch of steps in progress after the step it is
+    /// taking, or the next one before its first step when none is.
+    pub fn interrupt(&self) {
+        // SAFETY: the session is live for as long as this value holds it,
+        // and the engine allows this call while another thread uses it.
+        unsafe { ffi::ms_session_interrupt(self.raw.as_ptr()) }
+    }
+}
+
+impl fmt::Debug for Interrupter {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Interrupter")
+            .finish_non_exhaustive()
+    }
+}
 
 impl Session {
     fn adopt(status: ffi::ms_status, raw: *mut ffi::ms_session, error: &Bytes) -> Result<Self> {
         check(status, error)?;
-        NonNull::new(raw).map(|raw| Self { raw }).ok_or(Error {
-            kind: ErrorKind::Internal,
-            message: "the engine returned no session".into(),
-        })
+        NonNull::new(raw)
+            .map(|raw| Self {
+                raw: Arc::new(Raw(raw)),
+                single_thread: PhantomData,
+            })
+            .ok_or(Error {
+                kind: ErrorKind::Internal,
+                message: "the engine returned no session".into(),
+            })
     }
 
     /// Makes a session of the one run a `Model`, a `Run`, or a `List`
@@ -312,6 +440,39 @@ impl Session {
         // SAFETY: the session is live and exclusively borrowed.
         let status = unsafe { ffi::ms_session_step(self.raw.as_ptr(), steps, &mut error.0) };
         check(status, &error)
+    }
+
+    /// Runs the model to the end of the session's run: until it has
+    /// completed the run's `stop.steps` steps or holds its `stop.cellCount`
+    /// cells, or an [`Interrupter`] ends it. A session that has stepped takes
+    /// the steps that remain.
+    ///
+    /// The run writes a checkpoint every `checkpoint.every` steps and one at
+    /// the end, an interrupted run too, at the run's `output.path` as
+    /// written, and none when the run states no output. A checkpoint that
+    /// exists is an [`ErrorKind::Io`] error unless `overwrite` is true, and a
+    /// run with no `stop.steps` is an [`ErrorKind::InvalidDocument`] error.
+    pub fn run(&mut self, overwrite: bool) -> Result<RunReport> {
+        let mut report = Bytes::new();
+        let mut error = Bytes::new();
+        // SAFETY: the session is live and exclusively borrowed, and the
+        // outputs are ours.
+        let status = unsafe {
+            ffi::ms_session_run(self.raw.as_ptr(), overwrite, &mut report.0, &mut error.0)
+        };
+        check(status, &error)?;
+        serde_json::from_slice(report.as_slice()).map_err(|failure| Error {
+            kind: ErrorKind::Internal,
+            message: format!("the engine's report could not be read: {failure}"),
+        })
+    }
+
+    /// A handle that ends this session's run or batch of steps from any
+    /// thread.
+    pub fn interrupter(&self) -> Interrupter {
+        Interrupter {
+            raw: Arc::clone(&self.raw),
+        }
     }
 
     /// Returns the model to where the session started: step zero of its run,
@@ -392,13 +553,6 @@ impl Session {
             unsafe { ffi::ms_session_run_document(self.raw.as_ptr(), &mut json.0, &mut error.0) };
         check(status, &error)?;
         Ok(json.text())
-    }
-}
-
-impl Drop for Session {
-    fn drop(&mut self) {
-        // SAFETY: the session is live and is not used again.
-        unsafe { ffi::ms_session_destroy(self.raw.as_ptr()) }
     }
 }
 

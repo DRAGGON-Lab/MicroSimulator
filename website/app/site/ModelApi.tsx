@@ -8,6 +8,7 @@ import type { Language } from "./model-examples.ts";
 const languages = [
   { value: "python", label: "Python" },
   { value: "cpp", label: "C++" },
+  { value: "rust", label: "Rust" },
   { value: "typescript", label: "TypeScript" },
 ] as const;
 

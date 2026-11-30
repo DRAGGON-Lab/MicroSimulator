@@ -106,6 +106,23 @@ static void test_validation(const char* specification) {
   assert(issues.data == NULL);
   free(text);
 
+  /* A normalized document is the one the specification holds beside it. */
+  ms_bytes normalized = {NULL, 0};
+  ms_bytes again = {NULL, 0};
+  char* stated = read_text(examples, "defaults.run.json", &size);
+  expect_ok(ms_normalize_document(stated, size, &normalized, &error), &error);
+  free(stated);
+  char* whole = read_text(examples, "defaults.run.normalized.json", &size);
+  expect_ok(ms_normalize_document(whole, size, &again, &error), &error);
+  free(whole);
+  assert(normalized.size == again.size &&
+         strcmp((const char*)normalized.data, (const char*)again.data) == 0);
+  assert(holds(&normalized, "\"seed\":\"0\"") && !holds(&normalized, " "));
+  ms_bytes_free(&normalized);
+  ms_bytes_free(&again);
+  expect_failure(ms_normalize_document("{", 1, &normalized, &error), MS_INVALID_DOCUMENT, &error);
+  assert(ms_normalize_document("{}", 2, NULL, NULL) == MS_INVALID_ARGUMENT);
+
   expect_failure(ms_validate_document(NULL, 0, &issues, &error), MS_INVALID_ARGUMENT, &error);
   assert(ms_validate_document("{}", 2, NULL, NULL) == MS_INVALID_ARGUMENT);
 }

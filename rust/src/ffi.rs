@@ -65,6 +65,12 @@ unsafe extern "C" {
         issues_json: *mut ms_bytes,
         error: *mut ms_bytes,
     ) -> ms_status;
+    pub fn ms_normalize_document(
+        json: *const c_char,
+        size: usize,
+        normalized_json: *mut ms_bytes,
+        error: *mut ms_bytes,
+    ) -> ms_status;
     pub fn ms_session_create(
         json: *const c_char,
         size: usize,
@@ -81,6 +87,13 @@ unsafe extern "C" {
     pub fn ms_session_destroy(session: *mut ms_session);
     pub fn ms_session_step(session: *mut ms_session, steps: u64, error: *mut ms_bytes)
     -> ms_status;
+    pub fn ms_session_run(
+        session: *mut ms_session,
+        overwrite: bool,
+        report_json: *mut ms_bytes,
+        error: *mut ms_bytes,
+    ) -> ms_status;
+    pub fn ms_session_interrupt(session: *mut ms_session);
     pub fn ms_session_reset(session: *mut ms_session, error: *mut ms_bytes) -> ms_status;
     pub fn ms_session_get_state(
         session: *const ms_session,
