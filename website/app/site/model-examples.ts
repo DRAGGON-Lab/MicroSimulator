@@ -87,8 +87,12 @@ const trap = model("trap")
   .inoculate(ecoli, [{ position: [35, 0, 0], length: 3.5 }])
   .mechanics({ flowDrift: true, load: linearLoad(200) });
 
-// A Run document, which the app and \`microsimulator run --definition\` run.
-const run = trap.run({ seed: 42, timeStep: 0.02, stop: { steps: 1000 } });`;
+await trap.run({
+  seed: 42,
+  timeStep: 0.02,
+  stop: { steps: 1000 },
+  output: { path: "trap.json" },
+});`;
 
 export type Language = "python" | "cpp" | "typescript";
 

@@ -8,6 +8,9 @@ project(
 )
 
 option(MICROSIMULATOR_BUILD_PYTHON "Build the nanobind Python extension" ON)
+option(MICROSIMULATOR_BUILD_NODE "Build the Node.js addon" OFF)
+set(MICROSIMULATOR_NODE_API_INCLUDE_DIR "" CACHE PATH
+  "The folder that holds node_api.h. Empty takes it from the node-api-headers package under node/.")
 option(MICROSIMULATOR_BUILD_TESTS "Build C++ tests" ON)
 option(MICROSIMULATOR_BUILD_EXAMPLES "Build the C++ examples" ON)
 option(MICROSIMULATOR_ENABLE_CUDA "Build the native NVIDIA CUDA backend" OFF)
@@ -255,6 +258,60 @@ if(MICROSIMULATOR_BUILD_PYTHON)
   )
   target_link_libraries(_core PRIVATE microsimulator::core)
   install(TARGETS _core LIBRARY DESTINATION microsimulator)
+endif()
+
+if(MICROSIMULATOR_BUILD_NODE)
+  # Node-API is a stable binary interface, so one addon serves every Node.js
+  # release that implements the version named here. Its headers come from the
+  # node-api-headers package, and its symbols from the program that loads the
+  # addon.
+  set(MICROSIMULATOR_NODE_PACKAGE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/node")
+  function(microsimulator_node_api_headers expression output)
+    execute_process(
+      COMMAND node -p "require('node-api-headers').${expression}"
+      WORKING_DIRECTORY "${MICROSIMULATOR_NODE_PACKAGE_DIR}"
+      OUTPUT_VARIABLE value
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      RESULT_VARIABLE failed
+    )
+    if(failed)
+      message(FATAL_ERROR
+        "node-api-headers is not installed under node/. Run pnpm install, or set "
+        "MICROSIMULATOR_NODE_API_INCLUDE_DIR to the folder that holds node_api.h.")
+    endif()
+    set(${output} "${value}" PARENT_SCOPE)
+  endfunction()
+  if(NOT MICROSIMULATOR_NODE_API_INCLUDE_DIR)
+    microsimulator_node_api_headers(include_dir MICROSIMULATOR_NODE_API_INCLUDE_DIR)
+  endif()
+
+  add_library(microsimulator_node MODULE cpp/node/addon.cpp)
+  target_include_directories(microsimulator_node SYSTEM PRIVATE "${MICROSIMULATOR_NODE_API_INCLUDE_DIR}")
+  target_compile_definitions(microsimulator_node PRIVATE NAPI_VERSION=8)
+  target_link_libraries(microsimulator_node PRIVATE microsimulator::core)
+  # The generator expressions keep a generator with several configurations
+  # from adding a folder of its own, so the addon is always at one path.
+  set_target_properties(microsimulator_node PROPERTIES
+    PREFIX ""
+    SUFFIX ".node"
+    OUTPUT_NAME microsimulator
+    LIBRARY_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}>"
+    RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}>"
+  )
+  if(APPLE)
+    target_link_options(microsimulator_node PRIVATE "LINKER:-undefined,dynamic_lookup")
+  elseif(MSVC)
+    # Windows resolves the symbols at link time, from an import library made
+    # of the definitions the headers package holds.
+    microsimulator_node_api_headers(def_paths.node_api_def MICROSIMULATOR_NODE_API_DEF)
+    set(MICROSIMULATOR_NODE_API_LIB "${CMAKE_CURRENT_BINARY_DIR}/node_api.lib")
+    execute_process(
+      COMMAND "${CMAKE_AR}" "/def:${MICROSIMULATOR_NODE_API_DEF}"
+        "/out:${MICROSIMULATOR_NODE_API_LIB}" ${CMAKE_STATIC_LINKER_FLAGS}
+      COMMAND_ERROR_IS_FATAL ANY
+    )
+    target_link_libraries(microsimulator_node PRIVATE "${MICROSIMULATOR_NODE_API_LIB}")
+  endif()
 endif()
 
 # A Python package build installs the extension alone. Any other build

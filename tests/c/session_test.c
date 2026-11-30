@@ -189,6 +189,38 @@ static void test_session(const char* specification, const char* scratch) {
   state = state_of(session);
   assert(state.completed_steps == 0 && state.cell_count == 1 && state.revision == 4);
 
+  /* A run is run to its end, writing the checkpoints it states under the
+   * working directory, and reports where it arrived. */
+  ms_bytes report = {NULL, 0};
+  expect_ok(ms_session_run(session, true, &report, &error), &error);
+  assert(holds(&report, "\"completed_steps\":400") &&
+         holds(&report, "\"stop_reason\":\"step_limit\""));
+  assert(holds(&report, "\"output\":\"results/colony-seed-42.json\""));
+  assert(holds(&report, "\"periodic_checkpoints\":[\"results/colony-seed-42.step-00000100.json\""));
+  assert(report.size == strlen((const char*)report.data));
+  ms_bytes_free(&report);
+  state = state_of(session);
+  assert(state.stop_reached && state.completed_steps == 400 && state.revision == 5);
+  expect_ok(ms_session_load("results/colony-seed-42.json", &on_cpu, &continued, &error), &error);
+  assert(state_of(continued).completed_steps == state.completed_steps);
+  ms_session_destroy(continued);
+  continued = NULL;
+
+  /* Its checkpoints are not replaced unless that is asked for. */
+  expect_ok(ms_session_reset(session, &error), &error);
+  expect_failure(ms_session_run(session, false, &report, &error), MS_IO_ERROR, &error);
+  assert(report.data == NULL && state_of(session).completed_steps == 0);
+
+  /* An interrupt ends the next run before its first step. */
+  ms_session_interrupt(session);
+  ms_session_interrupt(NULL);
+  expect_ok(ms_session_run(session, true, &report, &error), &error);
+  assert(holds(&report, "\"completed_steps\":0") &&
+         holds(&report, "\"stop_reason\":\"interrupted\""));
+  ms_bytes_free(&report);
+  expect_failure(ms_session_run(NULL, true, &report, &error), MS_INVALID_ARGUMENT, &error);
+  assert(ms_session_run(session, true, NULL, NULL) == MS_INVALID_ARGUMENT);
+
   expect_failure(ms_session_load("no-such-directory/none.json", NULL, &continued, &error),
                  MS_IO_ERROR, &error);
   assert(continued == NULL);

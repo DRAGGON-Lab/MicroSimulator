@@ -1529,11 +1529,11 @@ RunReport Model::run(const RunOptions& options) {
     if (!options.overwrite) {
       for (const auto& path : periodic) {
         if (std::filesystem::exists(path)) {
-          throw std::runtime_error("output already exists: " + path.string());
+          throw FileError("output already exists: " + path.string());
         }
       }
       if (std::filesystem::exists(options.output)) {
-        throw std::runtime_error("output already exists: " + options.output.string());
+        throw FileError("output already exists: " + options.output.string());
       }
     }
   }
@@ -1565,7 +1565,12 @@ RunReport Model::run(const RunOptions& options) {
   RunReport report;
   report.output = options.output;
   bool stopped = reached();
+  bool interrupted = false;
   for (std::uint64_t step = 1; !stopped && step <= options.steps; ++step) {
+    if (options.interrupt != nullptr && options.interrupt->load(std::memory_order_relaxed)) {
+      interrupted = true;
+      break;
+    }
     impl_->step(options.dt);
     report.completed_steps = step;
     stopped = reached();
@@ -1585,12 +1590,16 @@ RunReport Model::run(const RunOptions& options) {
       report.periodic_checkpoints.push_back(path);
     }
   }
-  report.stop_reason = stopped ? StopReason::cell_count : StopReason::step_limit;
+  report.stop_reason = stopped       ? StopReason::cell_count
+                       : interrupted ? StopReason::interrupted
+                                     : StopReason::step_limit;
   report.time = time();
   report.cell_count = cell_count();
   if (writes) {
-    save(options.output,
-         record(report.completed_steps, "complete", stopped ? "cell_count" : "step_limit"));
+    save(options.output, record(report.completed_steps, interrupted ? "interrupted" : "complete",
+                                stopped       ? "cell_count"
+                                : interrupted ? "interrupted"
+                                              : "step_limit"));
   }
   return report;
 }

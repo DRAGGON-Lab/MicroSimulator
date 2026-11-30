@@ -1,6 +1,6 @@
 # MicroSimulator model API for TypeScript
 
-`@microsimulator/model` states MicroSimulator models in TypeScript and reads, writes, and checks them as the documents that [`spec/`](../spec/README.md) specifies. It runs no simulation. It writes the `Model` and `Run` documents an engine runs, in a browser or in Node, with no engine present and no dependency at run time.
+`@microsimulator/model` states MicroSimulator models in TypeScript and reads, writes, and checks them as the documents that [`spec/`](../spec/README.md) specifies. It writes the `Model` and `Run` documents an engine runs, in a browser or in Node, with no engine present and no dependency at run time. Under Node.js, with the [`@microsimulator/engine`](../node/README.md) package beside it, it also runs them.
 
 The package holds four things:
 
@@ -8,6 +8,8 @@ The package holds four things:
 - **document types** for `Model`, `Run`, and everything inside them, generated from the specification's JSON Schemas;
 - **normalization and resolution**: every default written out, and the one run a document describes;
 - **validation** that says what stops a document from being run, at the path of the member at fault.
+
+A model's `.run()` is the one member that needs the engine.
 
 ## State a model
 
@@ -49,10 +51,42 @@ const trap = model("microfluidic trap")
   });
 
 const document = trap.document(); // a Model
-const run = trap.run({ seed: 42, timeStep: 0.02, stop: { steps: 200 } }); // a Run, model inline
+const run = trap.runDocument({
+  seed: 42,
+  timeStep: 0.02,
+  stop: { steps: 200 },
+}); // a Run, model inline
 ```
 
 `JSON.stringify(run)` is a file that `microsimulator run --definition` runs.
+
+### Run it
+
+`.run()` takes what `.runDocument()` takes and runs the model, as `model.run` does in Python and C++. It needs Node.js and the [`@microsimulator/engine`](../node/README.md) package, and is rejected with a `ModelError` where that package cannot be loaded, as in a browser.
+
+```ts
+const report = await trap.run({
+  seed: 42,
+  timeStep: 0.02,
+  stop: { steps: 200 },
+  output: { path: "trap.json" },
+});
+// { completedSteps: 200, stopReason: "stepLimit", time: 4, cellCount: ..., output: "trap.json", ... }
+```
+
+The run is taken on a worker thread, so the promise settles when it ends and the JavaScript thread stays free. It ends at the first of `stop.steps` and `stop.cellCount` it reaches, and `stop.steps` is required. It writes the checkpoints `output` and `checkpoint` state, and none when no output is stated. A relative output path is relative to the working directory.
+
+A second argument says how the run is carried out. `overwrite: true` replaces checkpoints that exist, which otherwise fail the run. `signal` takes an `AbortSignal` that ends the run after the step it is taking: the run still writes its last checkpoint, and reports `stopReason: "interrupted"`.
+
+```ts
+const controller = new AbortController();
+const running = trap.run(
+  { timeStep: 0.02, stop: { steps: 100_000 } },
+  { signal: controller.signal },
+);
+controller.abort();
+const report = await running; // stopReason: "interrupted"
+```
 
 A builder writes only the members that were stated. `normalizeDocument` writes out the rest.
 
@@ -92,9 +126,10 @@ Each verb has the name it has in Python, in camel case.
 | `ms.Founder(length=3)`                                                         | `{ length: 3 }`                                                   |
 | `ms.Mechanics(flow_drift=True)`, `ms.linear_load`, `ms.exponential_load`       | `{ flowDrift: true }`, `linearLoad`, `exponentialLoad`            |
 | `ms.Model.builder("name")`                                                     | `model("name")`                                                   |
-| `.build()`                                                                     | `.document()` and `.run({...})`                                   |
+| `.build()`                                                                     | `.document()` and `.runDocument({...})`                           |
+| `model.run(steps=..., dt=..., output=...)`                                     | `await model.run({ stop, timeStep, output })`                     |
 
-Python's builder makes a running model, so it takes the seed, the backend, and the reserved capacity. Here they belong to the run: `.run({ seed, backend, reservedCapacity })`.
+Python's builder makes a running model, so it takes the seed, the backend, and the reserved capacity. Here they belong to the run: `.run({ seed, backend, reservedCapacity })`, and `.runDocument` with the same.
 
 The programs under [`examples/`](examples) are the Python examples of the same names. The tests require each to declare the model its Python twin does, byte for byte. Three place their founders with random draws from a seed, and a draw in another language is another number, so those are held to the same model but for where their founders lie.
 

@@ -1,0 +1,21 @@
+{
+  "name": "@microsimulator/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "build": "cmake -S .. -B build -DCMAKE_BUILD_TYPE=Release -DMICROSIMULATOR_BUILD_NODE=ON -DMICROSIMULATOR_BUILD_PYTHON=OFF -DMICROSIMULATOR_BUILD_TESTS=OFF -DMICROSIMULATOR_BUILD_EXAMPLES=OFF && cmake --build build --target microsimulator_node --parallel",
+    "check": "tsc --noEmit",
+    "format:check": "prettier --check .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "node-api-headers": "1.9.0",
+    "prettier": "3.9.6",
+    "typescript": "7.0.2",
+    "vitest": "4.1.10"
+  },
+  "packageManager": "pnpm@10.12.1"
+}

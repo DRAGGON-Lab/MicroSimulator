@@ -682,7 +682,8 @@ void bind_model(nb::module_& module) {
 
   nb::enum_<ms::StopReason>(module, "StopReason")
       .value("STEP_LIMIT", ms::StopReason::step_limit)
-      .value("CELL_COUNT", ms::StopReason::cell_count);
+      .value("CELL_COUNT", ms::StopReason::cell_count)
+      .value("INTERRUPTED", ms::StopReason::interrupted);
 
   nb::class_<ms::RunReport>(module, "RunReport")
       .def_ro("completed_steps", &ms::RunReport::completed_steps)

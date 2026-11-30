@@ -90,7 +90,10 @@ describe("an example", () => {
   });
 
   it("writes a run that resolves to itself", () => {
-    const run = microfluidicTrap().run({ seed: 42, stop: { steps: 200 } });
+    const run = microfluidicTrap().runDocument({
+      seed: 42,
+      stop: { steps: 200 },
+    });
     expect(validateDocument(run)).toEqual([]);
     expect(canonicalJson(resolveDocument(run))).toBe(
       canonicalJson(normalizeDocument(run)),
