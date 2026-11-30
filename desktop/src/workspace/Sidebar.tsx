@@ -1,7 +1,14 @@
 // The workspace's sidebar: what is open and the file it is kept in, how its
 // run stands, and everything of it that opens in the middle.
 
-import { CircleAlert, PanelLeftClose, Play, Redo2, Undo2 } from "lucide-react";
+import {
+  CircleAlert,
+  CodeXml,
+  PanelLeftClose,
+  Play,
+  Redo2,
+  Undo2,
+} from "lucide-react";
 
 import type { Controller } from "../app/controller.ts";
 import { fileName, formatCount, titleCase } from "../app/format.ts";
@@ -128,21 +135,29 @@ export function Sidebar({ app }: { app: Controller }) {
       </header>
       <Status app={app} />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="border-b border-line px-2.5 py-2.5">
-          <button
-            type="button"
-            onClick={() => showPanel("stage")}
-            aria-current={front.has("stage") ? "page" : undefined}
-            className={cx(
-              "flex h-8 w-full items-center gap-2.5 rounded-control px-2.5 text-left outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent [&>svg]:size-4",
-              front.has("stage")
-                ? "bg-accent-soft font-medium [&>svg]:text-accent"
-                : "hover:bg-hover [&>svg]:text-quiet",
-            )}
-          >
-            <Play />
-            Run
-          </button>
+        <div className="flex flex-col gap-0.5 border-b border-line px-2.5 py-2.5">
+          {(
+            [
+              ["stage", "Run", <Play key="stage" />],
+              ["code", "Code", <CodeXml key="code" />],
+            ] as const
+          ).map(([id, label, icon]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => showPanel(id)}
+              aria-current={front.has(id) ? "page" : undefined}
+              className={cx(
+                "flex h-8 w-full items-center gap-2.5 rounded-control px-2.5 text-left outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent [&>svg]:size-4",
+                front.has(id)
+                  ? "bg-accent-soft font-medium [&>svg]:text-accent"
+                  : "hover:bg-hover [&>svg]:text-quiet",
+              )}
+            >
+              {icon}
+              {label}
+            </button>
+          ))}
         </div>
         <ModelOutline
           app={app}

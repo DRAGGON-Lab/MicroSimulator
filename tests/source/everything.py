@@ -1,0 +1,126 @@
+import microsimulator as ms
+
+
+def build(context: ms.ModelContext) -> ms.Model:
+    nutrient = ms.Signal("nutrient")
+    gfp = ms.Species("GFP")
+    extracellular_cue = ms.Signal("Extracellular cue")
+    ratio = ms.Species("ratio")
+    copies = ms.Property("copies")
+    e_coli_k_12 = (
+        ms.Strain("E. coli K-12")
+        .with_radius(0.4)
+        .grows(ms.monod(nutrient, rate=1.5, half=2) * ms.select(gfp > 2, 0.5, 1))
+        .expresses(gfp, 4 / (4 + gfp ** 2) - -(-gfp))
+        .secretes(extracellular_cue, ms.exp(ms.log(ms.min(gfp, 3))) + 2 ** gfp)
+        .consumes(nutrient, ms.growth_yield(0.5))
+        .degrades(extracellular_cue, ms.abs(ms.cell.x - 1))
+        .reports(ratio, copies / 10)
+        .divides_after_adding(
+            ms.normal(1.9, 0.45)
+            .at_least(0.1)
+            .at_most(4),
+            ms.Jitter.XYZ,
+        )
+        .inheriting([gfp], ms.uniform(0.9, 1.1))
+        .partitioning([copies])
+        .anchoring()
+        .dies_when(((ms.cell.length <= 0.5) | (copies != 3)) & (ms.cell.y != -2))
+        .starting_with(gfp, ms.Distribution(1).at_least(0))
+        .starting_with(copies, 10)
+        .becomes(
+            ms.Strain("other"),
+            ms.on_contact_with([ms.Strain("other"), ms.Strain("E. coli K-12")], 0.1),
+        )
+        .becomes(ms.Strain("other"), ms.when(copies < 1))
+    )
+    other = ms.Strain("other").grows(0.25)
+    device = (
+        ms.Layout(
+            boxes=[((0, 0, 0), (40, 20, 2)), ((40, 5, 0), (80, 15, 2))],
+            size=(80, 20),
+            inlet=ms.GridFace.X_LOWER,
+            wall_thickness=2,
+            ports=[
+                ms.LayoutPort(
+                    side=ms.GridFace.X_LOWER,
+                    low=0,
+                    high=20,
+                    speed=5,
+                    media={nutrient: 10},
+                ),
+                ms.LayoutPort(side=ms.GridFace.X_UPPER, low=5, high=15, pressure=0),
+            ],
+            resolved_flow=True,
+            flow_tolerance=0.00001,
+        )
+        .flowing(12.5)
+        .carrying(
+            nutrient,
+            ms.Medium(diffusion=40, inlet=ms.pulse(1, 10, 2, 4), outlet=0.5, initial=1),
+        )
+        .carrying(extracellular_cue, ms.Medium(
+            inlet=ms.InletSchedule(initial=0, times=[1, 2, 3], values=[1, 0.5, 0], ramp=True),
+        ))
+        .washing_out_beyond(30)
+        .removing_cells_where(ms.cell.z > 1.5)
+        .resolved_at((2, 2, 1))
+        .integrating(ms.SignalIntegrationKind.CRANK_NICOLSON)
+        .advecting(ms.SignalAdvectionKind.VAN_LEER)
+        .solving(ms.SignalSolveParameters(max_iterations=500, absolute_tolerance=1e-9))
+    )
+    return (
+        ms.Model.builder("Everything: a \"model\"")
+        .on(context.on)
+        .seed(context.seed)
+        .resource_name("everything")
+        .describing("States a little of everything.")
+        .time_unit("min")
+        .about({
+            "authors": [{"givenName": "Ada", "familyName": "Lovelace"}],
+            "license": "CC0-1.0",
+            "citations": ["https://doi.org/10.1000/example"],
+        })
+        .reference(
+            "Model",
+            "",
+            "bqmodel:isDescribedBy",
+            "https://doi.org/10.1000/example",
+        )
+        .reference(
+            "Strain",
+            "E. coli K-12",
+            "bqbiol:hasTaxon",
+            "https://identifiers.org/taxonomy:562",
+        )
+        .reference(
+            "Species",
+            "GFP",
+            "bqbiol:is",
+            "https://identifiers.org/uniprot:P42212",
+        )
+        .inside(device)
+        .inoculate(e_coli_k_12, [
+            ms.Founder(
+                position=(5, 10, 0.5),
+                direction=(0, 1, 0),
+                length=2.5,
+                fixed=True,
+                species={gfp: 2},
+                properties={copies: 8},
+            ),
+            ms.Founder(position=(12.5, 4, 0.5)),
+        ])
+        .inoculate(other)
+        .mechanics(ms.Mechanics(
+            drag=2,
+            overlap_tolerance=0.002,
+            max_iterations=100,
+            flow_drift=True,
+            load=ms.exponential_load(0.01),
+            contact_parallel_sine_threshold=0.2,
+        ))
+        .refreshing_degradation_every(20, 3)
+        .stepping_by(0.01)
+        .build()
+    )

@@ -8,6 +8,7 @@
     "check": "tsc --noEmit",
     "format:check": "prettier --check .",
     "generate": "node --disable-warning=ExperimentalWarning scripts/generate.ts",
+    "sources": "node --disable-warning=ExperimentalWarning scripts/sources.ts",
     "test": "vitest run"
   },
   "peerDependencies": {

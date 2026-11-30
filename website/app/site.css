@@ -12,21 +12,6 @@ body {
   font-size: 16px;
 }
 
-/* Code is colored from the kit's tokens, so it follows the theme. */
-:root {
-  --code-foreground: var(--ms-ink);
-  --code-background: transparent;
-  --code-token-keyword: var(--ms-accent);
-  --code-token-string: var(--ms-live);
-  --code-token-string-expression: var(--ms-live);
-  --code-token-constant: var(--ms-warning);
-  --code-token-comment: var(--ms-quiet);
-  --code-token-function: var(--ms-ink);
-  --code-token-parameter: var(--ms-ink);
-  --code-token-punctuation: var(--ms-muted);
-  --code-token-link: var(--ms-accent);
-}
-
 pre.shiki {
   margin: 0;
   overflow-x: auto;

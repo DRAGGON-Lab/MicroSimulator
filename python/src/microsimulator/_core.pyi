@@ -295,7 +295,12 @@ class SignalSolveParameters:
     absolute_tolerance: float
     relative_tolerance: float
 
-    def __init__(self) -> None: ...
+    def __init__(
+        self,
+        max_iterations: int = 10000,
+        absolute_tolerance: float = 1.0e-7,
+        relative_tolerance: float = 1.0e-5,
+    ) -> None: ...
     def validate(self) -> None: ...
 
 class SignalSolveReport:
@@ -676,7 +681,12 @@ class PlaneConstraintInit:
     inward_normal: Vec3
     coefficient: float
 
-    def __init__(self) -> None: ...
+    def __init__(
+        self,
+        point: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        inward_normal: tuple[float, float, float] = (0.0, 1.0, 0.0),
+        coefficient: float = 1.0,
+    ) -> None: ...
 
 class SphereConstraintInit:
     center: Vec3
@@ -684,7 +694,13 @@ class SphereConstraintInit:
     coefficient: float
     allowed_region: SphereRegion
 
-    def __init__(self) -> None: ...
+    def __init__(
+        self,
+        center: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        radius: float = 1.0,
+        coefficient: float = 1.0,
+        allowed_region: ConstraintRegion = ...,
+    ) -> None: ...
 
 class BoxConstraintInit:
     center: Vec3
@@ -692,7 +708,13 @@ class BoxConstraintInit:
     coefficient: float
     allowed_region: ConstraintRegion
 
-    def __init__(self) -> None: ...
+    def __init__(
+        self,
+        center: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        half_extents: tuple[float, float, float] = (1.0, 1.0, 1.0),
+        coefficient: float = 1.0,
+        allowed_region: ConstraintRegion = ...,
+    ) -> None: ...
 
 class CylinderConstraintInit:
     center: Vec3
@@ -701,7 +723,14 @@ class CylinderConstraintInit:
     coefficient: float
     allowed_region: ConstraintRegion
 
-    def __init__(self) -> None: ...
+    def __init__(
+        self,
+        center: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        radius: float = 1.0,
+        half_height: float = 1.0,
+        coefficient: float = 1.0,
+        allowed_region: ConstraintRegion = ...,
+    ) -> None: ...
 
 class _PlaneConstraint:
     id: int

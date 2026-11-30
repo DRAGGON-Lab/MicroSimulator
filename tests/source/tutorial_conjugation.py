@@ -1,0 +1,85 @@
+import microsimulator as ms
+
+
+def build(context: ms.ModelContext) -> ms.Model:
+    recipient = (
+        ms.Strain("recipient")
+        .with_radius(0.4)
+        .grows(1)
+        .divides_after_adding(ms.normal(1.9, 0.45).at_least(0.1))
+        .becomes(
+            ms.Strain("transconjugant"),
+            ms.on_contact_with([ms.Strain("donor"), ms.Strain("transconjugant")], 0.1),
+        )
+    )
+    donor = (
+        ms.Strain("donor")
+        .with_radius(0.4)
+        .grows(1)
+        .divides_after_adding(ms.normal(1.9, 0.45).at_least(0.1))
+    )
+    transconjugant = (
+        ms.Strain("transconjugant")
+        .with_radius(0.4)
+        .grows(1)
+        .divides_after_adding(ms.normal(1.9, 0.45).at_least(0.1))
+    )
+    device = (
+        ms.Chamber(
+            planes=[],
+            spheres=[],
+            boxes=[],
+            cylinders=[],
+            walls_block_signals=False,
+            y_flow_faces=False,
+        )
+        .flowing(0)
+        .integrating(ms.SignalIntegrationKind.BACKWARD_EULER)
+        .advecting(ms.SignalAdvectionKind.UPWIND)
+        .solving(ms.SignalSolveParameters(
+            max_iterations=10000,
+            absolute_tolerance=1e-7,
+            relative_tolerance=0.00001,
+        ))
+    )
+    return (
+        ms.Model.builder("conjugation")
+        .on(context.on)
+        .seed(context.seed)
+        .inside(device)
+        .inoculate(recipient, [ms.Founder(
+            position=(-5, 0, 0),
+            direction=(1, 0, 0),
+            length=1.9,
+            fixed=False,
+            species={},
+            properties={},
+        )])
+        .inoculate(donor, [ms.Founder(
+            position=(5, 0, 0),
+            direction=(1, 0, 0),
+            length=1.9,
+            fixed=False,
+            species={},
+            properties={},
+        )])
+        .inoculate(transconjugant)
+        .mechanics(ms.Mechanics(
+            drag=1,
+            contact_stiffness=10000,
+            wall_stiffness=1000000,
+            overlap_tolerance=0.001,
+            candidate_margin=0.1,
+            max_overlap_recovery=0.05,
+            max_growth_fraction=0.25,
+            max_iterations=20000,
+            max_refinements=10,
+            max_step_halvings=12,
+            flow_drift=False,
+            contact_parallel_sine_threshold=0.1,
+            contact_degeneracy_epsilon=0.000001,
+            constraint_degeneracy_epsilon=0.000001,
+        ))
+        .refreshing_degradation_every(1)
+        .build()
+    )

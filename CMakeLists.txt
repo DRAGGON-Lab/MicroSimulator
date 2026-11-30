@@ -408,6 +408,13 @@ if(MICROSIMULATOR_BUILD_TESTS)
   target_link_libraries(microsimulator_model_test PRIVATE microsimulator::core)
   add_test(NAME model COMMAND microsimulator_model_test)
 
+  # The C++ programs that the model API for TypeScript writes, compiled and
+  # run against the models they were written from.
+  add_executable(microsimulator_generated_sources_test tests/cpp/generated_sources_test.cpp)
+  target_link_libraries(microsimulator_generated_sources_test PRIVATE microsimulator::core)
+  add_test(NAME generated_sources
+    COMMAND microsimulator_generated_sources_test "${CMAKE_CURRENT_SOURCE_DIR}")
+
   add_executable(microsimulator_analysis_test tests/cpp/analysis_test.cpp)
   target_link_libraries(microsimulator_analysis_test PRIVATE microsimulator::core)
   add_test(NAME analysis COMMAND microsimulator_analysis_test)

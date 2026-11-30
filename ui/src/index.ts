@@ -4,6 +4,7 @@
 
 export * from "./button.tsx";
 export * from "./choice.tsx";
+export * from "./code.ts";
 export * from "./cx.ts";
 export * from "./feedback.tsx";
 export * from "./fields.tsx";

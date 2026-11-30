@@ -2,10 +2,18 @@
 // what the workspace shares.
 
 import type { IDockviewPanelProps } from "dockview-react";
-import { Cpu, Eye, MousePointerClick, PencilRuler, Play } from "lucide-react";
+import {
+  CodeXml,
+  Cpu,
+  Eye,
+  MousePointerClick,
+  PencilRuler,
+  Play,
+} from "lucide-react";
 import { useEffect, type FunctionComponent, type ReactNode } from "react";
 
 import type { OpenDocument } from "../document/document.ts";
+import { CodePanel } from "../model/CodePanel.tsx";
 import { ModelPage } from "../model/ModelPage.tsx";
 import { partLabel, shownPart } from "../model/parts.ts";
 import { CellPanel } from "../run/CellPanel.tsx";
@@ -19,6 +27,7 @@ import type { PanelId } from "./dock.ts";
 export const panelIcons: Record<PanelId, ReactNode> = {
   stage: <Play />,
   page: <PencilRuler />,
+  code: <CodeXml />,
   floor: null,
   display: <Eye />,
   engine: <Cpu />,
@@ -76,6 +85,12 @@ function PagePanel({ api }: IDockviewPanelProps) {
   return <ModelPage app={app} part={part} onPart={openPart} />;
 }
 
+// The model as code, in each language of the model API.
+function CodeDock() {
+  const { app } = useWorkspace();
+  return <CodePanel app={app} />;
+}
+
 function DisplayDock() {
   const { app, legends } = useWorkspace();
   const scene = app.session?.frame.scene ?? null;
@@ -122,6 +137,7 @@ function CellDock() {
 export const panels: Record<PanelId, FunctionComponent<IDockviewPanelProps>> = {
   stage: StagePanel,
   page: PagePanel,
+  code: CodeDock,
   floor: FloorPanel,
   display: DisplayDock,
   engine: EngineDock,

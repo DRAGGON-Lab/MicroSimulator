@@ -30,5 +30,14 @@ export {
   type List,
 } from "./normalize.ts";
 export { DocumentError, type Schema } from "./schema.ts";
+export {
+  documentFrom,
+  languages as sourceLanguages,
+  sameDocument,
+  sourceIsWhole,
+  sourceOf,
+  SourceError,
+  type Language as SourceLanguage,
+} from "./source/index.ts";
 export { symbolsOf, type Symbols } from "./symbols.ts";
 export { validateDocument, type DocumentIssue } from "./validate.ts";

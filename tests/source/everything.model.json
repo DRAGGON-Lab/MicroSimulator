@@ -1,0 +1,611 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "everything"
+  },
+  "spec": {
+    "title": "Everything: a \"model\"",
+    "description": "States a little of everything.",
+    "units": {
+      "time": "min"
+    },
+    "about": {
+      "authors": [
+        {
+          "givenName": "Ada",
+          "familyName": "Lovelace"
+        }
+      ],
+      "license": "CC0-1.0",
+      "citations": [
+        "https://doi.org/10.1000/example"
+      ]
+    },
+    "references": [
+      {
+        "subject": {
+          "type": "Model"
+        },
+        "qualifier": "bqmodel:isDescribedBy",
+        "resource": "https://doi.org/10.1000/example"
+      },
+      {
+        "subject": {
+          "type": "Strain",
+          "name": "E. coli K-12"
+        },
+        "qualifier": "bqbiol:hasTaxon",
+        "resource": "https://identifiers.org/taxonomy:562"
+      },
+      {
+        "subject": {
+          "type": "Species",
+          "name": "GFP"
+        },
+        "qualifier": "bqbiol:is",
+        "resource": "https://identifiers.org/uniprot:P42212"
+      }
+    ],
+    "strains": [
+      {
+        "name": "E. coli K-12",
+        "radius": 0.4,
+        "growth": {
+          "op": "Multiply",
+          "args": [
+            {
+              "op": "Divide",
+              "args": [
+                {
+                  "op": "Multiply",
+                  "args": [
+                    1.5,
+                    {
+                      "op": "Maximum",
+                      "args": [
+                        {
+                          "signal": "nutrient"
+                        },
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "op": "Add",
+                  "args": [
+                    2,
+                    {
+                      "op": "Maximum",
+                      "args": [
+                        {
+                          "signal": "nutrient"
+                        },
+                        0
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "Select",
+              "args": [
+                {
+                  "op": "Greater",
+                  "args": [
+                    {
+                      "species": "GFP"
+                    },
+                    2
+                  ]
+                },
+                0.5,
+                1
+              ]
+            }
+          ]
+        },
+        "expression": [
+          {
+            "name": "GFP",
+            "value": {
+              "op": "Subtract",
+              "args": [
+                {
+                  "op": "Divide",
+                  "args": [
+                    4,
+                    {
+                      "op": "Add",
+                      "args": [
+                        4,
+                        {
+                          "op": "Power",
+                          "args": [
+                            {
+                              "species": "GFP"
+                            },
+                            2
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "op": "Negate",
+                  "args": [
+                    {
+                      "op": "Negate",
+                      "args": [
+                        {
+                          "species": "GFP"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "exchange": [
+          {
+            "name": "Extracellular cue",
+            "value": {
+              "op": "Add",
+              "args": [
+                {
+                  "op": "Exponential",
+                  "args": [
+                    {
+                      "op": "Logarithm",
+                      "args": [
+                        {
+                          "op": "Minimum",
+                          "args": [
+                            {
+                              "species": "GFP"
+                            },
+                            3
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "op": "Power",
+                  "args": [
+                    2,
+                    {
+                      "species": "GFP"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "nutrient",
+            "value": {
+              "op": "Negate",
+              "args": [
+                {
+                  "op": "Divide",
+                  "args": [
+                    {
+                      "cell": "VolumeChangeRate"
+                    },
+                    0.5
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "degradation": [
+          {
+            "name": "Extracellular cue",
+            "value": {
+              "op": "Maximum",
+              "args": [
+                {
+                  "op": "Subtract",
+                  "args": [
+                    {
+                      "cell": "X"
+                    },
+                    1
+                  ]
+                },
+                {
+                  "op": "Negate",
+                  "args": [
+                    {
+                      "op": "Subtract",
+                      "args": [
+                        {
+                          "cell": "X"
+                        },
+                        1
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "assignment": [
+          {
+            "name": "ratio",
+            "value": {
+              "op": "Divide",
+              "args": [
+                {
+                  "property": "copies"
+                },
+                10
+              ]
+            }
+          }
+        ],
+        "divisionLength": {
+          "type": "Normal",
+          "mean": 1.9,
+          "deviation": 0.45,
+          "minimum": 0.1,
+          "maximum": 4
+        },
+        "addsLength": true,
+        "jitter": "XYZ",
+        "inheritance": [
+          {
+            "name": "GFP",
+            "value": {
+              "type": "Uniform",
+              "lower": 0.9,
+              "upper": 1.1
+            }
+          }
+        ],
+        "partitions": [
+          [
+            "copies"
+          ]
+        ],
+        "anchors": true,
+        "death": {
+          "op": "Select",
+          "args": [
+            {
+              "op": "Select",
+              "args": [
+                {
+                  "op": "LessEqual",
+                  "args": [
+                    {
+                      "cell": "Length"
+                    },
+                    0.5
+                  ]
+                },
+                1,
+                {
+                  "op": "Select",
+                  "args": [
+                    {
+                      "op": "Select",
+                      "args": [
+                        {
+                          "op": "Equal",
+                          "args": [
+                            {
+                              "property": "copies"
+                            },
+                            3
+                          ]
+                        },
+                        0,
+                        1
+                      ]
+                    },
+                    1,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "Select",
+              "args": [
+                {
+                  "op": "Select",
+                  "args": [
+                    {
+                      "op": "Equal",
+                      "args": [
+                        {
+                          "cell": "Y"
+                        },
+                        -2
+                      ]
+                    },
+                    0,
+                    1
+                  ]
+                },
+                1,
+                0
+              ]
+            },
+            0
+          ]
+        },
+        "initialSpecies": [
+          {
+            "name": "GFP",
+            "value": {
+              "type": "Constant",
+              "value": 1,
+              "minimum": 0
+            }
+          }
+        ],
+        "initialProperties": [
+          {
+            "name": "copies",
+            "value": {
+              "type": "Constant",
+              "value": 10
+            }
+          }
+        ],
+        "transitions": [
+          {
+            "target": "other",
+            "neighbors": [
+              "other",
+              "E. coli K-12"
+            ],
+            "probability": 0.1
+          },
+          {
+            "target": "other",
+            "condition": {
+              "op": "Less",
+              "args": [
+                {
+                  "property": "copies"
+                },
+                1
+              ]
+            }
+          }
+        ],
+        "founders": [
+          {
+            "position": [
+              5,
+              10,
+              0.5
+            ],
+            "direction": [
+              0,
+              1,
+              0
+            ],
+            "length": 2.5,
+            "fixed": true,
+            "species": [
+              {
+                "name": "GFP",
+                "value": 2
+              }
+            ],
+            "properties": [
+              {
+                "name": "copies",
+                "value": 8
+              }
+            ]
+          },
+          {
+            "position": [
+              12.5,
+              4,
+              0.5
+            ]
+          }
+        ]
+      },
+      {
+        "name": "other",
+        "growth": 0.25,
+        "founders": []
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Layout",
+        "boxes": [
+          {
+            "low": [
+              0,
+              0,
+              0
+            ],
+            "high": [
+              40,
+              20,
+              2
+            ]
+          },
+          {
+            "low": [
+              40,
+              5,
+              0
+            ],
+            "high": [
+              80,
+              15,
+              2
+            ]
+          }
+        ],
+        "size": [
+          80,
+          20
+        ],
+        "inlet": "XLower",
+        "wallThickness": 2,
+        "resolvedFlow": true,
+        "ports": [
+          {
+            "side": "XLower",
+            "low": 0,
+            "high": 20,
+            "speed": 5,
+            "media": [
+              {
+                "name": "nutrient",
+                "value": 10
+              }
+            ]
+          },
+          {
+            "side": "XUpper",
+            "low": 5,
+            "high": 15,
+            "pressure": 0
+          }
+        ]
+      },
+      "flowSpeed": 12.5,
+      "media": [
+        {
+          "signal": "nutrient",
+          "diffusion": 40,
+          "outlet": 0.5,
+          "initial": 1,
+          "inlet": {
+            "initial": 1,
+            "times": [
+              2,
+              4
+            ],
+            "values": [
+              10,
+              1
+            ]
+          }
+        },
+        {
+          "signal": "Extracellular cue",
+          "inlet": {
+            "initial": 0,
+            "times": [
+              1,
+              2,
+              3
+            ],
+            "values": [
+              1,
+              0.5,
+              0
+            ],
+            "ramp": true
+          }
+        }
+      ],
+      "removal": {
+        "op": "Select",
+        "args": [
+          {
+            "op": "Greater",
+            "args": [
+              {
+                "op": "Maximum",
+                "args": [
+                  {
+                    "cell": "Y"
+                  },
+                  {
+                    "op": "Negate",
+                    "args": [
+                      {
+                        "cell": "Y"
+                      }
+                    ]
+                  }
+                ]
+              },
+              30
+            ]
+          },
+          1,
+          {
+            "op": "Select",
+            "args": [
+              {
+                "op": "Greater",
+                "args": [
+                  {
+                    "cell": "Z"
+                  },
+                  1.5
+                ]
+              },
+              1,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    "mechanics": {
+      "drag": 2,
+      "flowDrift": true,
+      "load": {
+        "type": "Exponential",
+        "sensitivity": 0.01
+      }
+    },
+    "degradation": {
+      "averagingRadius": 3
+    },
+    "numerics": {
+      "lattice": {
+        "spacing": [
+          2,
+          2,
+          1
+        ]
+      },
+      "signals": {
+        "integration": "CrankNicolson",
+        "advection": "VanLeer",
+        "solver": {
+          "maxIterations": 500,
+          "absoluteTolerance": 1e-9
+        }
+      },
+      "flow": {
+        "portTolerance": 0.00001
+      },
+      "timeStep": 0.01,
+      "contact": {
+        "overlapTolerance": 0.002,
+        "maxIterations": 100,
+        "parallelSineThreshold": 0.2
+      },
+      "degradation": {
+        "interval": 20
+      }
+    }
+  }
+}

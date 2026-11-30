@@ -1,15 +1,15 @@
-// How a workspace's dock is arranged. The middle holds the run's stage and
-// the model's page, and is always there: when the last of them is closed a
+// How a workspace's dock is arranged. The middle holds the run's stage, the
+// model's page and the model as code, and is always there: when the last of them is closed a
 // floor takes its place. The panels at its side can each be closed and
 // opened again, and can be hidden and shown together.
 
 import type { DockviewApi, IDockviewPanel } from "dockview-react";
 
-export type MiddleId = "stage" | "page";
+export type MiddleId = "stage" | "page" | "code";
 export type SideId = "display" | "engine" | "cell";
 export type PanelId = MiddleId | SideId | "floor";
 
-export const middleIds: readonly MiddleId[] = ["stage", "page"];
+export const middleIds: readonly MiddleId[] = ["stage", "page", "code"];
 export const sideIds: readonly SideId[] = ["display", "engine", "cell"];
 
 // What each panel is called where it is listed. The model's page is named
@@ -17,6 +17,7 @@ export const sideIds: readonly SideId[] = ["display", "engine", "cell"];
 export const panelTitles: Record<PanelId, string> = {
   stage: "Run",
   page: "About",
+  code: "Code",
   floor: "MicroSimulator",
   display: "Display",
   engine: "Engine",
@@ -58,7 +59,7 @@ export function show(api: DockviewApi, id: PanelId, inactive = false) {
   }
   const open = (among: readonly PanelId[]) =>
     among.find((other) => other !== id && api.getPanel(other) !== undefined);
-  const middle = open(["stage", "page", "floor"]);
+  const middle = open([...middleIds, "floor"]);
   const beside = isMiddle(id) ? middle : open(sideIds);
   const anchor = beside ?? middle;
   const direction = beside !== undefined ? "within" : "right";
@@ -104,11 +105,11 @@ export function close(api: DockviewApi, id: PanelId) {
   settle(api);
 }
 
-// The dock as a person first finds it: the stage in the middle with the
-// model's page behind it, and the run's panels at its side.
+// The dock as a person first finds it: the stage alone in the middle, and
+// the run's panels at its side. The model's page and its code open when
+// they are asked for.
 export function arrange(api: DockviewApi) {
   show(api, "stage");
-  show(api, "page", true);
   show(api, "display", true);
   show(api, "engine", true);
   show(api, "cell", true);

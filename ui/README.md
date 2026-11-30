@@ -44,6 +44,18 @@ The palette is the logo's ([`docs/assets/microsimulator-logo.png`](../docs/asset
 
 A text or number field reports its value when a person leaves it or presses Enter, and Escape takes back what they typed, so a half-typed number is never taken for a value. A control inside a `Field` takes its id, its description, and its error state from the field.
 
+## Code
+
+Code is colored the same wherever it is shown: in the website's pages and in the desktop app's Code tab. [`src/code.ts`](src/code.ts) holds how.
+
+- `codeTheme` is a theme for a highlighter that reads TextMate grammars, such as [Shiki](https://shiki.style). Each rule gives a kind of token one of the `--ms-code-*` tokens of `theme.css`, so code follows the theme of the page.
+- `codeTransformer` colors what a grammar cannot know: a name that begins with a capital is a type, and `ms` is the library's namespace. A grammar takes `Strain` in `ms.Strain("E. coli")` for a call.
+- `codeInks` names the inks, for a caller that colors text itself.
+
+The words of a language take the accent, text the green, and numbers the amber. Types, functions, and members take quieter inks of their own, and punctuation recedes.
+
+The kit does not depend on a highlighter. The website runs one when it is built, and the app runs one as the code is typed.
+
 ## The gallery
 
 `gallery/main.tsx` shows every part of the kit in every state. It is what is looked at when the kit changes:

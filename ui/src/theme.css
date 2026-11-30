@@ -121,6 +121,20 @@
   --ms-danger: #ff6b81;
   --ms-danger-soft: rgb(255 107 129 / 0.13);
   --ms-warning: #ffb547;
+
+  /* Code. The words of a language take the accent, text the live green, and
+     numbers the amber, as elsewhere. Types, functions and members take
+     quieter inks of their own, so that a program reads at a glance and
+     nothing shouts. */
+  --ms-code-keyword: var(--ms-accent);
+  --ms-code-string: #5fdcc4;
+  --ms-code-number: #f5b85a;
+  --ms-code-comment: var(--ms-quiet);
+  --ms-code-function: #a9c8fb;
+  --ms-code-type: #c6b6ff;
+  --ms-code-property: #b7c4e0;
+  --ms-code-namespace: var(--ms-muted);
+  --ms-code-punctuation: #7f8dab;
   --ms-warning-soft: rgb(255 181 71 / 0.13);
   --ms-live: #2ee6c5;
   --ms-live-soft: rgb(46 230 197 / 0.14);
@@ -163,6 +177,16 @@
   --ms-danger: #d22b4b;
   --ms-danger-soft: rgb(210 43 75 / 0.08);
   --ms-warning: #a15f00;
+
+  --ms-code-keyword: var(--ms-accent);
+  --ms-code-string: #00735f;
+  --ms-code-number: #9a5a00;
+  --ms-code-comment: var(--ms-quiet);
+  --ms-code-function: #2b4f9e;
+  --ms-code-type: #6a3fc9;
+  --ms-code-property: #33456b;
+  --ms-code-namespace: var(--ms-muted);
+  --ms-code-punctuation: #6a7793;
   --ms-warning-soft: rgb(178 106 0 / 0.1);
   --ms-live: #00806a;
   --ms-live-soft: rgb(0 134 111 / 0.1);

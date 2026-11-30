@@ -189,7 +189,18 @@ NB_MODULE(_core, module) {
       .def_rw("z", &microsimulator::GridShape::z);
 
   nb::class_<microsimulator::SignalSolveParameters>(module, "SignalSolveParameters")
-      .def(nb::init<>())
+      .def(
+          "__init__",
+          [](microsimulator::SignalSolveParameters* self, std::uint32_t max_iterations,
+             float absolute_tolerance, float relative_tolerance) {
+            new (self)
+                microsimulator::SignalSolveParameters{.max_iterations = max_iterations,
+                                                      .absolute_tolerance = absolute_tolerance,
+                                                      .relative_tolerance = relative_tolerance};
+          },
+          "max_iterations"_a = microsimulator::SignalSolveParameters{}.max_iterations,
+          "absolute_tolerance"_a = microsimulator::SignalSolveParameters{}.absolute_tolerance,
+          "relative_tolerance"_a = microsimulator::SignalSolveParameters{}.relative_tolerance)
       .def_rw("max_iterations", &microsimulator::SignalSolveParameters::max_iterations)
       .def_rw("absolute_tolerance", &microsimulator::SignalSolveParameters::absolute_tolerance)
       .def_rw("relative_tolerance", &microsimulator::SignalSolveParameters::relative_tolerance)
@@ -543,28 +554,75 @@ NB_MODULE(_core, module) {
           },
           "slot"_a);
 
+  // A wall is stated in one call, with a point or a center as three numbers.
+  using Triple = std::array<float, 3>;
+  const auto vec3 = [](const Triple& value) {
+    return microsimulator::Vec3{value[0], value[1], value[2]};
+  };
+  using Region = microsimulator::ConstraintRegion;
+
   nb::class_<microsimulator::PlaneConstraintInit>(module, "PlaneConstraintInit")
-      .def(nb::init<>())
+      .def(
+          "__init__",
+          [vec3](microsimulator::PlaneConstraintInit* self, const Triple& point,
+                 const Triple& inward_normal, float coefficient) {
+            new (self) microsimulator::PlaneConstraintInit{.point = vec3(point),
+                                                           .inward_normal = vec3(inward_normal),
+                                                           .coefficient = coefficient};
+          },
+          "point"_a = Triple{0.0F, 0.0F, 0.0F}, "inward_normal"_a = Triple{0.0F, 1.0F, 0.0F},
+          "coefficient"_a = 1.0F)
       .def_rw("point", &microsimulator::PlaneConstraintInit::point)
       .def_rw("inward_normal", &microsimulator::PlaneConstraintInit::inward_normal)
       .def_rw("coefficient", &microsimulator::PlaneConstraintInit::coefficient);
 
   nb::class_<microsimulator::SphereConstraintInit>(module, "SphereConstraintInit")
-      .def(nb::init<>())
+      .def(
+          "__init__",
+          [vec3](microsimulator::SphereConstraintInit* self, const Triple& center, float radius,
+                 float coefficient, Region allowed_region) {
+            new (self) microsimulator::SphereConstraintInit{.center = vec3(center),
+                                                            .radius = radius,
+                                                            .coefficient = coefficient,
+                                                            .allowed_region = allowed_region};
+          },
+          "center"_a = Triple{0.0F, 0.0F, 0.0F}, "radius"_a = 1.0F, "coefficient"_a = 1.0F,
+          "allowed_region"_a = Region::outside)
       .def_rw("center", &microsimulator::SphereConstraintInit::center)
       .def_rw("radius", &microsimulator::SphereConstraintInit::radius)
       .def_rw("coefficient", &microsimulator::SphereConstraintInit::coefficient)
       .def_rw("allowed_region", &microsimulator::SphereConstraintInit::allowed_region);
 
   nb::class_<microsimulator::BoxConstraintInit>(module, "BoxConstraintInit")
-      .def(nb::init<>())
+      .def(
+          "__init__",
+          [vec3](microsimulator::BoxConstraintInit* self, const Triple& center,
+                 const Triple& half_extents, float coefficient, Region allowed_region) {
+            new (self) microsimulator::BoxConstraintInit{.center = vec3(center),
+                                                         .half_extents = vec3(half_extents),
+                                                         .coefficient = coefficient,
+                                                         .allowed_region = allowed_region};
+          },
+          "center"_a = Triple{0.0F, 0.0F, 0.0F}, "half_extents"_a = Triple{1.0F, 1.0F, 1.0F},
+          "coefficient"_a = 1.0F, "allowed_region"_a = Region::outside)
       .def_rw("center", &microsimulator::BoxConstraintInit::center)
       .def_rw("half_extents", &microsimulator::BoxConstraintInit::half_extents)
       .def_rw("coefficient", &microsimulator::BoxConstraintInit::coefficient)
       .def_rw("allowed_region", &microsimulator::BoxConstraintInit::allowed_region);
 
   nb::class_<microsimulator::CylinderConstraintInit>(module, "CylinderConstraintInit")
-      .def(nb::init<>())
+      .def(
+          "__init__",
+          [vec3](microsimulator::CylinderConstraintInit* self, const Triple& center, float radius,
+                 float half_height, float coefficient, Region allowed_region) {
+            new (self) microsimulator::CylinderConstraintInit{.center = vec3(center),
+                                                              .radius = radius,
+                                                              .half_height = half_height,
+                                                              .coefficient = coefficient,
+                                                              .allowed_region = allowed_region};
+          },
+          "center"_a = Triple{0.0F, 0.0F, 0.0F}, "radius"_a = 1.0F, "half_height"_a = 1.0F,
+          "coefficient"_a = 1.0F, "allowed_region"_a = Region::outside)
       .def_rw("center", &microsimulator::CylinderConstraintInit::center)
       .def_rw("radius", &microsimulator::CylinderConstraintInit::radius)
       .def_rw("half_height", &microsimulator::CylinderConstraintInit::half_height)
