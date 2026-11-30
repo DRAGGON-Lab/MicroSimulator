@@ -153,13 +153,13 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             <p className="mt-4 leading-[1.65] text-muted">
               A strain says what a kind of cell does. A device says where the
               cells live and what its medium carries. The verbs are the same in
-              Python, C++, and TypeScript, so a model reads the same in each.
+              Python, C++, Rust, and TypeScript, so a model reads the same in
+              each.
             </p>
             <p className="mt-4 leading-[1.65] text-muted">
               Rates are ordinary expressions that the library evaluates natively
-              for every cell, so no Python runs per step. Python and C++ run the
-              model. TypeScript states it as a document that the app and the
-              command line run.
+              for every cell, so no Python runs per step. Every language runs
+              the model on the same engine.
             </p>
             <Link
               to="/docs/writing-models"

@@ -4,7 +4,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use microsimulator::{
-    Backend, ErrorKind, FrameOptions, Session, SessionOptions, validate, version,
+    Backend, ErrorKind, FrameOptions, Session, SessionOptions, StopReason, normalize, validate,
+    version,
 };
 use serde_json::Value;
 
@@ -272,4 +273,44 @@ fn a_session_moves_between_threads() {
     .join()
     .unwrap();
     assert_eq!(state.completed_steps, 5);
+}
+
+#[test]
+fn a_run_is_run_to_its_end() {
+    // The run stops at 400 steps or 64 cells, and states an output that a
+    // session on its own steps past.
+    let mut document: Value =
+        serde_json::from_str(&fixture("examples", "colony.run.json")).unwrap();
+    document["spec"].as_object_mut().unwrap().remove("output");
+    document["spec"]["checkpoint"]["every"] = 0.into();
+    let mut session = Session::create(&document.to_string(), &on_cpu()).unwrap();
+    session.step(100).unwrap();
+
+    // A session that has stepped takes the steps that remain.
+    let report = session.run(false).expect("a run");
+    assert_eq!(report.completed_steps, 300);
+    assert_eq!(report.stop_reason, StopReason::StepLimit);
+    assert_eq!(report.cell_count, session.state().cell_count);
+    assert_eq!(report.output, None);
+    assert!(session.state().stop_reached);
+    assert_eq!(session.run(false).unwrap().completed_steps, 0);
+
+    // A model on its own states no step count to be run to.
+    let mut open = Session::create(&fixture("examples", "colony.model.json"), &on_cpu()).unwrap();
+    assert_eq!(
+        open.run(false).unwrap_err().kind(),
+        ErrorKind::InvalidDocument
+    );
+}
+
+#[test]
+fn a_normalized_document_has_every_default_written_out() {
+    let stated = normalize(&fixture("examples", "defaults.run.json")).unwrap();
+    let whole = normalize(&fixture("examples", "defaults.run.normalized.json")).unwrap();
+    assert_eq!(stated, whole);
+    assert!(stated.contains(r#""seed":"0""#) && !stated.contains(' '));
+    assert_eq!(
+        normalize("{").unwrap_err().kind(),
+        ErrorKind::InvalidDocument
+    );
 }

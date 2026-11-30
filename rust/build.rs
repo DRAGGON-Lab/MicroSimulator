@@ -1,7 +1,34 @@
-//! Builds the engine in `cpp/` with CMake and links it.
+//! Builds the engine in `cpp/` with CMake and links it, and writes the
+//! document types from the schemas of the specification.
+
+#[path = "codegen/documents.rs"]
+mod documents;
 
 use std::env;
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+/// Writes the types of the `Model` and `Run` documents to the output folder.
+fn write_documents(root: &Path) {
+    let specification = root.join("spec/v1alpha1");
+    println!("cargo:rerun-if-changed={}", specification.display());
+    println!("cargo:rerun-if-changed=codegen");
+    let read = |name: &str| -> Value {
+        let path = specification.join(name);
+        let text =
+            fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        serde_json::from_str(&text).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+    };
+    let model = read("model.schema.json");
+    let run = read("run.schema.json");
+    let mut generator = documents::Generator::new(&model["$defs"]);
+    generator.document(&model);
+    generator.document(&run);
+    let output = PathBuf::from(env::var("OUT_DIR").expect("cargo sets the output folder"));
+    fs::write(output.join("documents.rs"), generator.finish()).expect("the document types");
+}
 
 fn main() {
     let manifest =
@@ -10,6 +37,7 @@ fn main() {
         .parent()
         .expect("the crate sits in the repository")
         .to_path_buf();
+    write_documents(&root);
     for watched in ["CMakeLists.txt", "cmake", "cpp"] {
         println!("cargo:rerun-if-changed={}", root.join(watched).display());
     }

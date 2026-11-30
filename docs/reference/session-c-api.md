@@ -29,6 +29,7 @@ An options argument may be null, and a zeroed options value means the same. A se
 | `ms_version` | Gives the library's version. |
 | `ms_backend_available`, `ms_backend_device_count` | Say whether a backend's device is on this machine, and how many there are. |
 | `ms_validate_document` | Checks a `Model`, a `Run`, or a `List` by building each model it holds on the CPU, and gives a JSON array of `{"path", "message"}`. |
+| `ms_normalize_document` | Gives a `Model`, a `Run`, or a `List` with every default written out, as canonical JSON. |
 | `ms_session_create` | Makes a session of the one run a document describes, at step zero. |
 | `ms_session_load` | Makes a session that continues the model a checkpoint file holds. |
 | `ms_session_destroy` | Ends a session. |

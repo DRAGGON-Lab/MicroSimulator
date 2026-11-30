@@ -227,6 +227,16 @@ ms_status ms_validate_document(const char* json, size_t size, ms_bytes* issues_j
   });
 }
 
+ms_status ms_normalize_document(const char* json, size_t size, ms_bytes* normalized_json,
+                                ms_bytes* error) {
+  clear(normalized_json);
+  return guarded(error, [&] {
+    require(json != nullptr && normalized_json != nullptr, "a null argument");
+    give(normalized_json,
+         ms::canonical_json(ms::normalize_document(ms::parse_json(std::string_view(json, size)))));
+  });
+}
+
 ms_status ms_session_create(const char* json, size_t size, const ms_session_options* options,
                             ms_session** session, ms_bytes* error) {
   if (session != nullptr) {

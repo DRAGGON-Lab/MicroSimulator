@@ -17,7 +17,7 @@ Every model built in C++ or Python can state itself as a document, and a documen
 | Find where a document goes wrong | `validate_document(document)` | `ms.validate_document(document)` |
 | Read and write files | `read_document`, `write_document` | `ms.read_document`, `ms.write_document` |
 
-The [TypeScript package](../../typescript/README.md) states and validates the same documents without the engine, and runs them under Node.js with the [engine package](../../node/README.md).
+The [TypeScript package](../../typescript/README.md) states and validates the same documents without the engine, and runs them under Node.js with the [engine package](../../node/README.md). The [Rust crate](../../rust/README.md) states, reads, and runs them with the engine linked in.
 
 ## On the command line
 
