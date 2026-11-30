@@ -109,6 +109,7 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     TrapChannel,
     Trigger,
     Vec3,
+    __version__,
     abs,
     backend_available,
     backend_device_count,
@@ -314,6 +315,7 @@ __all__ = [
     "TrapChannel",
     "Trigger",
     "Vec3",
+    "__version__",
     "abs",
     "backend_available",
     "backend_device_count",
@@ -356,5 +358,3 @@ __all__ = [
     "when",
     "write_document",
 ]
-
-__version__ = "0.1.0"

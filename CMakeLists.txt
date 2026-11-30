@@ -1,8 +1,19 @@
 cmake_minimum_required(VERSION 3.25)
 
+# pyproject.toml states the version, for the library and the Python package
+# alike. The project version is its numeric part, without any pre-release
+# suffix.
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/pyproject.toml" MICROSIMULATOR_VERSION_LINE
+  REGEX "^version = \"[^\"]+\"$" LIMIT_COUNT 1)
+if(NOT MICROSIMULATOR_VERSION_LINE MATCHES "^version = \"(([0-9]+\\.[0-9]+\\.[0-9]+)[^\"]*)\"$")
+  message(FATAL_ERROR "pyproject.toml does not state a version of the form X.Y.Z")
+endif()
+set(MICROSIMULATOR_FULL_VERSION "${CMAKE_MATCH_1}")
+set(MICROSIMULATOR_NUMERIC_VERSION "${CMAKE_MATCH_2}")
+
 project(
   MicroSimulator
-  VERSION 0.1.0
+  VERSION "${MICROSIMULATOR_NUMERIC_VERSION}"
   DESCRIPTION "Microfluidic simulation of microbial populations, flow, and solute transport"
   LANGUAGES C CXX
 )
@@ -11,6 +22,8 @@ option(MICROSIMULATOR_BUILD_PYTHON "Build the nanobind Python extension" ON)
 option(MICROSIMULATOR_BUILD_TESTS "Build C++ tests" ON)
 option(MICROSIMULATOR_BUILD_EXAMPLES "Build the C++ examples" ON)
 option(MICROSIMULATOR_ENABLE_CUDA "Build the native NVIDIA CUDA backend" OFF)
+option(MICROSIMULATOR_CUDA_STATIC_RUNTIME
+  "Link the CUDA runtime statically, so the library loads on a machine without the CUDA Toolkit" OFF)
 
 set(MICROSIMULATOR_METAL_DEFAULT OFF)
 if(APPLE)
@@ -92,15 +105,9 @@ target_link_libraries(microsimulator_core PUBLIC Threads::Threads)
 # Vendored libraries, used only inside core sources.
 target_include_directories(microsimulator_core SYSTEM PRIVATE cpp/third_party)
 set_target_properties(microsimulator_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
-# Documents record the version of the library that wrote them. A Python package
-# build supplies the package version; a plain CMake build uses the project's.
-if(DEFINED SKBUILD_PROJECT_VERSION)
-  set(MICROSIMULATOR_PRODUCER_VERSION "${SKBUILD_PROJECT_VERSION}")
-else()
-  set(MICROSIMULATOR_PRODUCER_VERSION "${PROJECT_VERSION}")
-endif()
+# Documents record the version of the library that wrote them.
 target_compile_definitions(
-  microsimulator_core PRIVATE MICROSIMULATOR_VERSION="${MICROSIMULATOR_PRODUCER_VERSION}"
+  microsimulator_core PRIVATE MICROSIMULATOR_VERSION="${MICROSIMULATOR_FULL_VERSION}"
 )
 
 if(MICROSIMULATOR_ENABLE_METAL)
@@ -218,10 +225,20 @@ if(MICROSIMULATOR_ENABLE_CUDA)
   )
   target_compile_definitions(microsimulator_core PRIVATE MICROSIMULATOR_HAS_CUDA=1)
   set_source_files_properties(cpp/cuda/kernels/occupancy.cu PROPERTIES COMPILE_OPTIONS "--fmad=false")
-  target_link_libraries(microsimulator_core PRIVATE CUDA::cudart)
+  # With the static runtime, the only NVIDIA library the result needs is the
+  # driver's, which the runtime loads on first use. A machine without a driver
+  # loads the library and reports no CUDA devices.
+  if(MICROSIMULATOR_CUDA_STATIC_RUNTIME)
+    set(CMAKE_CUDA_RUNTIME_LIBRARY Static)
+    target_link_libraries(microsimulator_core PRIVATE CUDA::cudart_static)
+  else()
+    set(CMAKE_CUDA_RUNTIME_LIBRARY Shared)
+    target_link_libraries(microsimulator_core PRIVATE CUDA::cudart)
+  endif()
   set_target_properties(microsimulator_core PROPERTIES
     CUDA_STANDARD 20
     CUDA_STANDARD_REQUIRED ON
+    CUDA_RUNTIME_LIBRARY "${CMAKE_CUDA_RUNTIME_LIBRARY}"
   )
 endif()
 
@@ -237,11 +254,16 @@ else()
 endif()
 
 if(MICROSIMULATOR_BUILD_PYTHON)
-  find_package(Python 3.12 COMPONENTS Interpreter Development.Module REQUIRED)
+  # A Python package build names the stable ABI component, and the extension
+  # then loads in every Python from 3.12 on. Other builds target the
+  # interpreter they find.
+  find_package(Python 3.12
+    COMPONENTS Interpreter Development.Module ${SKBUILD_SABI_COMPONENT} REQUIRED)
   find_package(nanobind CONFIG REQUIRED)
 
   nanobind_add_module(
     _core
+    STABLE_ABI
     cpp/python/analysis_bindings.cpp
     cpp/python/bindings.cpp
     cpp/python/design_bindings.cpp

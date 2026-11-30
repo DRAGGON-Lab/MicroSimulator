@@ -101,3 +101,7 @@ The Python and C++ suites exercise more than numerical parity:
 ## Backend support policy
 
 Pull requests must not claim backend support when an implementation invokes the CPU reference or transfers full state to the host to complete a device operation. Every hardware runner must use a clean build and retain its machine-readable results. A backend-affecting change invalidates evidence from an earlier commit and requires the corresponding gate to run again.
+
+## Released packages
+
+[Releasing the Python package](releasing.md) describes how the wheels and the source distribution are built, run, and published.
