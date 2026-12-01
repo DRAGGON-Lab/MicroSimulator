@@ -45,7 +45,7 @@ A contact already deeper than `max_overlap_recovery` asks for only that much sep
 
 ### Solve
 
-The energy is minimized by Barzilai–Borwein projected gradient descent with the two step lengths alternating. The iteration needs only the gap of a multiplier vector, starts from a step length bounded by the largest diagonal entry of the linear part, and stops when the largest violation of the complementarity conditions, a length, falls below a quarter of the accepted overlap. Every backend implements the response of each cell, the gap and step terms of each row, and the step-length rule natively. The step terms are summed in float by one fixed tree: blocks of 256 rows, each halved pairwise, then the block sums the same way, so a solve repeats exactly on its backend.
+The energy is minimized by Barzilai–Borwein projected gradient descent with the two step lengths alternating. The iteration needs only the gap of a multiplier vector, starts from a step length bounded by the largest diagonal entry of the linear part, accelerates after 512 iterations by restarted Nesterov extrapolation at the measured curvature, and stops at the binary32 rounding floor of its multipliers, if that is within the accepted overlap, or when the largest violation of the complementarity conditions, a length, falls below a quarter of the accepted overlap. Every backend implements the response of each cell, the gap and step terms of each row, and the step-length rule natively. The step terms are summed in float by one fixed tree: blocks of 256 rows, each halved pairwise, then the block sums the same way, so a solve repeats exactly on its backend.
 
 ### Substeps and refinement
 

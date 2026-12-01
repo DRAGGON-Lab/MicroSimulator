@@ -98,8 +98,8 @@ float4 step_sum_levels(threadgroup float4* lanes, device float4* partials, uint 
 
 // The terms of every row of the substep, summed by blocks and then by levels.
 float4 step_group_terms(threadgroup float4* lanes, constant ContactStepBindings& b,
-                        ContactSolveData solve, uint current, float length, bool initial, uint lane,
-                        uint threads) {
+                        ContactSolveData solve, uint current, ContactSolveMove move, bool initial,
+                        uint lane, uint threads) {
   device float* multipliers[2] = {b.multipliers, b.multipliers_next};
   device float* gaps[2] = {b.gaps, b.gaps_next};
   uint next = 1u - current;
@@ -110,11 +110,10 @@ float4 step_group_terms(threadgroup float4* lanes, constant ContactStepBindings&
     uint row = block * contact_reduction_width + lane % contact_reduction_width;
     float4 terms = float4(0.0f);
     if (row < solve.row_count) {
-      terms = initial
-                  ? contact_row_initial(row, b.rows, b.response, multipliers[current],
-                                        gaps[current], solve)
-                  : contact_row_step(row, b.rows, b.response, multipliers[current], gaps[current],
-                                     multipliers[next], gaps[next], length, solve);
+      terms = initial ? contact_row_initial(row, b.rows, b.response, multipliers[current],
+                                            gaps[current], solve)
+                      : contact_row_step(row, b.rows, b.response, multipliers[current],
+                                         gaps[current], multipliers[next], gaps[next], move, solve);
     }
     lanes[lane] = terms;
     threadgroup_barrier(mem_flags::mem_threadgroup);
@@ -145,23 +144,21 @@ kernel void step_solve_group_kernel(constant ContactStepBindings& b [[buffer(0)]
   device float* multipliers[2] = {b.multipliers, b.multipliers_next};
   device float* gaps[2] = {b.gaps, b.gaps_next};
 
+  ContactSolveMove still = {0.0f, 0.0f, 0u, 0u};
   for (uint body = lane; body < solve.body_count; body += threads) {
-    b.response[body] = contact_respond_body(body, b.rows, b.bodies, b.multipliers, b.gaps, 0.0f, 0u,
-                                            b.incidence_offsets, b.incidence_entries, solve);
+    b.response[body] = contact_respond_body(body, b.rows, b.bodies, b.multipliers, b.gaps, still,
+                                            0u, b.incidence_offsets, b.incidence_entries, solve);
   }
   threadgroup_barrier(mem_flags::mem_device);
   if (solve.row_count == 0u) {
     if (lane == 0u) {
       ContactSolveState value;
-      value.step_length = first_step_length;
-      value.residual = 0.0f;
-      value.iterations = 0u;
-      value.done = 1u;
+      contact_record_step(value, float4(0.0f), solve, 1u, first_step_length, 0u);
       b.solve_state[0] = value;
     }
     return;
   }
-  float4 sums = step_group_terms(lanes, b, solve, 0u, 0.0f, true, lane, threads);
+  float4 sums = step_group_terms(lanes, b, solve, 0u, still, true, lane, threads);
   if (lane == 0u) {
     ContactSolveState value;
     value.done = 0u;
@@ -171,14 +168,14 @@ kernel void step_solve_group_kernel(constant ContactStepBindings& b [[buffer(0)]
   threadgroup_barrier(mem_flags::mem_threadgroup | mem_flags::mem_device);
   uint current = 0u;
   while (progress.done == 0u) {
-    float length = progress.step_length;
+    ContactSolveMove move = contact_solve_move(progress);
     for (uint body = lane; body < solve.body_count; body += threads) {
       b.response[body] =
-          contact_respond_body(body, b.rows, b.bodies, multipliers[current], gaps[current], length,
+          contact_respond_body(body, b.rows, b.bodies, multipliers[current], gaps[current], move,
                                1u, b.incidence_offsets, b.incidence_entries, solve);
     }
     threadgroup_barrier(mem_flags::mem_device);
-    sums = step_group_terms(lanes, b, solve, current, length, false, lane, threads);
+    sums = step_group_terms(lanes, b, solve, current, move, false, lane, threads);
     if (lane == 0u) {
       ContactSolveState value = progress;
       contact_record_step(value, sums, solve, 0u, 0.0f, max_iterations);
@@ -205,9 +202,9 @@ kernel void step_solve_respond_kernel(constant ContactStepBindings& b [[buffer(0
   }
   device float* multipliers = p.output == 0u ? b.multipliers : b.multipliers_next;
   device float* gaps = p.output == 0u ? b.gaps : b.gaps_next;
-  b.response[body] =
-      contact_respond_body(body, b.rows, b.bodies, multipliers, gaps, b.solve_state[0].step_length,
-                           p.project, b.incidence_offsets, b.incidence_entries, solve);
+  b.response[body] = contact_respond_body(body, b.rows, b.bodies, multipliers, gaps,
+                                          contact_solve_move(b.solve_state[0]), p.project,
+                                          b.incidence_offsets, b.incidence_entries, solve);
 }
 
 // The terms of one block of rows of that step, summed into `terms[group]`.
@@ -231,7 +228,7 @@ kernel void step_solve_rows_kernel(constant ContactStepBindings& b [[buffer(0)]]
                                                   gaps[current], solve)
                             : contact_row_step(row, b.rows, b.response, multipliers[current],
                                                gaps[current], multipliers[next], gaps[next],
-                                               b.solve_state[0].step_length, solve);
+                                               contact_solve_move(b.solve_state[0]), solve);
   }
   lanes[lane] = terms;
   threadgroup_barrier(mem_flags::mem_threadgroup);

@@ -721,8 +721,8 @@ class CudaBackend final : public ComputeBackend {
       }
     }
     const auto state = read_contact_state();
-    result.report =
-        detail::device_contact_solve_report(state.iterations, state.residual, parameters.tolerance);
+    result.report = detail::device_contact_solve_report(
+        state.iterations, state.residual, std::max(parameters.tolerance, state.floor));
     copy_to_host(result.multipliers, contact_multipliers_[state.iterations % 2],
                  "failed to download CUDA contact multipliers");
     check_cuda(cudaStreamSynchronize(stream_), "CUDA contact multiplier download failed");
@@ -1072,7 +1072,7 @@ class CudaBackend final : public ComputeBackend {
         (row_count + shared::contact_reduction_width - 1) / shared::contact_reduction_width;
     for (std::size_t index = 0; index < 2; ++index) {
       contact_multipliers_[index].reserve(row_count, "contact multipliers");
-      contact_gaps_[index].reserve(row_count, "contact gaps");
+      contact_gaps_[index].reserve(2 * row_count, "contact gaps");
       contact_reduce_[index].reserve(partials, "contact partial sums");
     }
   }

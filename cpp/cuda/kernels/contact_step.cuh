@@ -703,7 +703,7 @@ __device__ inline void step_solve_finish(uint index, const ContactStepBindings& 
   uint status = MS_STEP_CONVERGED;
   if (!isfinite(state.residual)) {
     status = MS_STEP_BREAKDOWN;
-  } else if (!(state.residual <= p.solve.tolerance)) {
+  } else if (!(state.residual <= fmaxf(p.solve.tolerance, state.floor))) {
     status = MS_STEP_ITERATION_LIMIT;
   }
   b.status[MS_STEP_SOLVE_STATUS] = status;
@@ -870,7 +870,10 @@ __device__ inline void step_overlap_flags(uint index, const ContactStepBindings&
   if (depth > 0.0f) {
     step_raise(b, MS_STEP_MAX_OVERLAP, depth);
   }
-  float allowed = step_word_float(b, MS_STEP_SLACK) + force * step_compliance(touch, p);
+  // A solve that stopped at the residual of rounding leaves overlaps of its
+  // size, which no further row would resolve.
+  float allowed = step_word_float(b, MS_STEP_SLACK) + force * step_compliance(touch, p) +
+                  b.solve_state[0].floor;
   b.found_flags[index] = touch.point.w < -allowed ? 1u : 0u;
 }
 

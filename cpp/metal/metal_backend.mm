@@ -813,8 +813,8 @@ class MetalBackend final : public ComputeBackend {
       run_contact_steps(plan.data, parameters.max_iterations, first_step_length);
     }
     const auto state = *static_cast<const MetalContactState*>(contact_state_.contents);
-    result.report =
-        detail::device_contact_solve_report(state.iterations, state.residual, parameters.tolerance);
+    result.report = detail::device_contact_solve_report(
+        state.iterations, state.residual, std::max(parameters.tolerance, state.floor));
     const auto* multipliers =
         static_cast<const float*>(contact_multipliers_[state.iterations % 2].contents);
     result.multipliers.assign(multipliers, multipliers + row_count);
@@ -1522,7 +1522,7 @@ class MetalBackend final : public ComputeBackend {
         contact_multipliers_[index] =
             allocate_shared_buffer(device_, capacity * sizeof(float), "contact multipliers");
         contact_gaps_[index] =
-            allocate_shared_buffer(device_, capacity * sizeof(float), "contact gaps");
+            allocate_shared_buffer(device_, 2 * capacity * sizeof(float), "contact gaps");
         contact_reduce_[index] =
             allocate_shared_buffer(device_, partials * sizeof(MetalFloat4), "contact partial sums");
       }

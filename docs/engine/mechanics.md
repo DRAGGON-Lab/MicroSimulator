@@ -59,7 +59,7 @@ $$
 
 Without contact it moves at $(s + Z)^{-1} Z\,\mathbf u$: with the fluid when only the fluid resists it, and at a share of the fluid's speed when a surface holds it back. Where the device has no flow the fluid is at rest. Each step reports the force $Z(\mathbf u - \mathbf v)$ that the fluid exerted on every cell, as `hydrodynamic_forces`. A cell that moves with the fluid feels none, and a cell held against a flow by a wall or a neighbor feels the drag of the whole flow, which its contacts carry.
 
-Forces are in piconewtons when the viscosity is in pN·T/µm² for model time T, which is how a model passes its fluid's viscosity. Water's drag on a bacterium is small on that scale, about $10^{-4}$ pN for each µm per minute. A colony that fills a closed space with nothing but that drag to resist it is a stiff problem, because its loads rise to the stall load of its growth response while almost nothing resists its motion, and the solve below then needs many iterations. A device that confines its cells gives them friction or a larger drag factor, and a model of one should state it.
+Forces are in piconewtons when the viscosity is in pN·T/µm² for model time T, which is how a model passes its fluid's viscosity. Water's drag on a bacterium is small on that scale, about $10^{-4}$ pN for each µm per minute. A colony that fills a closed space with nothing but that drag to resist it is a stiff problem, because its loads rise to the stall load of its growth response while almost nothing resists its motion. On the CPU, 300 steps of eight cells filling a chamber take 0.01 s at a friction of 1, 0.08 s at 0.01, 7 s at 0.001, and 29 s with the fluid alone. Below about 0.01 the rounding of binary32, and not the solver's rate, sets that cost: loads near 10 pN are then resolved to little better than the drag that has to balance. A device that confines its cells gives them friction, and a model of one should state it.
 
 ### Compliance
 
@@ -71,7 +71,9 @@ A contact that starts a substep deeper than `max_overlap_recovery` (default 0.05
 
 ### Solve and substeps
 
-The energy is minimized by projected gradient descent with Barzilai–Borwein step lengths. The iteration stops when the largest violation of the complementarity conditions, which is a length, falls below a quarter of the accepted overlap. Sums over rows are taken in one fixed tree order, so a solve repeats exactly on its backend.
+The energy is minimized by projected gradient descent with Barzilai–Borwein step lengths. Most solves end within a few hundred iterations. One that has not ended by 512 goes on with steps of the length the energy's measured curvature allows and Nesterov's extrapolation, restarted whenever a step disagrees with the change it follows. Cells that have little drag and carry large loads need this.
+
+The iteration stops when the largest violation of the complementarity conditions, which is a length, falls below a quarter of the accepted overlap. Binary32 puts a floor under that violation: multipliers of root-mean-square size $g$ leave a gap of about $4\epsilon g$ times the largest diagonal entry of the system, for machine epsilon $\epsilon$. Every eighth iteration past the 256th measures it. A solve that has reached its floor is done if the floor is within four times the solve's tolerance, which is the accepted overlap and so the resolution of loads. The overlap that a substep accepts then includes the floor. A solve with a higher floor that does not converge fails, and its substep is tried again at half its length.
 
 A step is divided into substeps so that no cell end elongates by more than `max_growth_fraction` radii (default 0.25) in one of them. Each substep runs the following rounds.
 

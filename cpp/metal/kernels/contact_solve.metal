@@ -29,11 +29,32 @@ inline float contact_projected(float multiplier, float gap, float length) {
   return value > 0.0f ? value : 0.0f;
 }
 
+// How the next step moves from where `state` stands.
+inline ContactSolveMove contact_solve_move(ContactSolveState state) {
+  ContactSolveMove move;
+  move.length = state.step_length;
+  move.extrapolation = state.extrapolation;
+  move.report = state.report;
+  move.padding = 0u;
+  return move;
+}
+
+// Where a row's multiplier goes in a step: from the projected step `iterate`
+// on along its change from the last one.
+inline float contact_extrapolated(float iterate, float last, float extrapolation) {
+  float value = iterate + extrapolation * (iterate - last);
+  return value > 0.0f ? value : 0.0f;
+}
+
 // The multiplier of `row` the response is taken at: the multiplier itself, or
-// with `project` the multiplier one projected step on.
+// with `project` the one a step on. `gaps` holds each row's gap and then each
+// row's projected step, `row_count` after it.
 inline float contact_multiplier_at(device const float* multipliers, device const float* gaps,
-                                   float length, uint project, uint row) {
-  return project != 0u ? contact_projected(multipliers[row], gaps[row], length) : multipliers[row];
+                                   ContactSolveMove move, uint project, uint row, uint row_count) {
+  return project != 0u
+             ? contact_extrapolated(contact_projected(multipliers[row], gaps[row], move.length),
+                                    gaps[row_count + row], move.extrapolation)
+             : multipliers[row];
 }
 
 // The response of `body` to the multipliers: its velocity and elongation rate
@@ -41,8 +62,8 @@ inline float contact_multiplier_at(device const float* multipliers, device const
 inline ContactResponse contact_respond_body(uint body, device const ContactRowData* rows,
                                             device const ContactBodyData* bodies,
                                             device const float* multipliers,
-                                            device const float* gaps, float length, uint project,
-                                            device const uint* incidence_offsets,
+                                            device const float* gaps, ContactSolveMove move,
+                                            uint project, device const uint* incidence_offsets,
                                             device const uint* incidence_entries,
                                             ContactSolveData solve) {
   float force_x = 0.0f;
@@ -55,7 +76,8 @@ inline ContactResponse contact_respond_body(uint body, device const ContactRowDa
   for (uint offset = incidence_offsets[body]; offset < incidence_offsets[body + 1u]; ++offset) {
     uint entry = incidence_entries[offset];
     uint row = entry >> 1;
-    float multiplier = contact_multiplier_at(multipliers, gaps, length, project, row);
+    float multiplier =
+        contact_multiplier_at(multipliers, gaps, move, project, row, solve.row_count);
     if (multiplier == 0.0f) {
       continue;
     }
@@ -141,6 +163,7 @@ inline float4 contact_row_initial(uint row, device const ContactRowData* rows,
   float multiplier = multipliers[row];
   float gap = contact_row_gap(row, rows, response, multiplier, solve);
   gaps[row] = gap;
+  gaps[solve.row_count + row] = multiplier;
   return float4(0.0f, 0.0f, 0.0f, contact_row_residual(multiplier, gap));
 }
 
@@ -150,14 +173,23 @@ inline float4 contact_row_step(uint row, device const ContactRowData* rows,
                                device const ContactResponse* response,
                                device const float* multipliers, device const float* gaps,
                                device float* next_multipliers, device float* next_gaps,
-                               float length, ContactSolveData solve) {
-  float multiplier = contact_projected(multipliers[row], gaps[row], length);
+                               ContactSolveMove move, ContactSolveData solve) {
+  float last = gaps[solve.row_count + row];
+  float iterate = contact_projected(multipliers[row], gaps[row], move.length);
+  float multiplier = contact_extrapolated(iterate, last, move.extrapolation);
   float gap = contact_row_gap(row, rows, response, multiplier, solve);
   next_multipliers[row] = multiplier;
   next_gaps[row] = gap;
+  next_gaps[solve.row_count + row] = iterate;
   float step = multiplier - multipliers[row];
   float change = gap - gaps[row];
-  return float4(step * step, step * change, change * change, contact_row_residual(multiplier, gap));
+  float first = step * step;
+  if (move.report == contact_report_restart) {
+    first = (multipliers[row] - iterate) * (iterate - last);
+  } else if (move.report == contact_report_multipliers) {
+    first = multiplier * multiplier;
+  }
+  return float4(first, step * change, change * change, contact_row_residual(multiplier, gap));
 }
 
 // Two partial sums of terms: the first three components add and the fourth
@@ -182,19 +214,32 @@ inline float4 contact_reduction_tree(thread float4* values, uint count) {
 }
 
 // What a solve step's summed terms make of its progress: the iteration it
-// counts, the residual it reports, whether the solve is done, and the next
-// step length. The initial evaluation only sets the residual and the first
-// step length. The two Barzilai-Borwein lengths alternate, and a vanishing
-// step . change keeps the current length.
+// counts, the residual it reports, whether the solve is done, and how the
+// next step moves. The initial evaluation only sets the residual and the
+// first step length.
+//
+// The two Barzilai-Borwein lengths alternate at first, and a vanishing
+// step . change keeps the current length. A solve that has not converged by
+// contact_accelerate_after then takes steps of the length its curvature
+// allows with Nesterov's extrapolation, which restarts whenever a step and
+// the change it follows disagree. A solve is done at its tolerance, or at the
+// residual that rounding leaves multipliers of this size with.
 inline void contact_record_step(thread ContactSolveState& state, float4 sums,
                                 ContactSolveData solve, uint initial, float first_step_length,
                                 uint max_iterations) {
-  bool stop = !(sums.w > solve.tolerance) || !isfinite(sums.w);
   if (initial != 0u) {
     state.step_length = first_step_length;
     state.residual = sums.w;
     state.iterations = 0u;
-    state.done = stop || max_iterations == 0u ? 1u : 0u;
+    state.done = !(sums.w > solve.tolerance) || !isfinite(sums.w) || max_iterations == 0u ? 1u : 0u;
+    state.momentum = 1.0f;
+    state.extrapolation = 0.0f;
+    state.curvature = 0.0f;
+    state.roundoff = first_step_length > 0.0f ? contact_roundoff / first_step_length : 0.0f;
+    state.floor = 0.0f;
+    state.report = contact_report_step;
+    state.padding0 = 0u;
+    state.padding1 = 0u;
     return;
   }
   if (state.done != 0u) {
@@ -202,16 +247,42 @@ inline void contact_record_step(thread ContactSolveState& state, float4 sums,
   }
   state.iterations += 1u;
   state.residual = sums.w;
-  if (stop || state.iterations >= max_iterations) {
+  if (state.report == contact_report_multipliers) {
+    state.floor = min(state.roundoff * sqrt(sums.x / (float)solve.row_count),
+                      contact_floor_limit * solve.tolerance);
+  }
+  if (!(sums.w > max(solve.tolerance, state.floor)) || !isfinite(sums.w) ||
+      state.iterations >= max_iterations) {
     state.done = 1u;
     return;
   }
-  if (sums.y > 0.0f && sums.z > 0.0f) {
-    float next = (state.iterations & 1u) != 0u ? sums.x / sums.y : sums.y / sums.z;
-    if (isfinite(next) && next > 0.0f) {
-      state.step_length = next;
-    }
+  bool curved = sums.y > 0.0f && sums.z > 0.0f;
+  // A change that rounding could account for says nothing of the curvature.
+  float rounding = contact_rounding_margin * max(0.1f * solve.tolerance, state.floor);
+  if (curved && state.iterations > contact_measure_after + contact_floor_interval &&
+      sums.z > (float)solve.row_count * rounding * rounding && isfinite(sums.z / sums.y)) {
+    state.curvature = max(state.curvature, sums.z / sums.y);
   }
+  bool measure =
+      state.iterations >= contact_measure_after && state.iterations % contact_floor_interval == 0u;
+  if (state.iterations < contact_accelerate_after || !(state.curvature > 0.0f)) {
+    if (curved && state.report == contact_report_step) {
+      float next = (state.iterations & 1u) != 0u ? sums.x / sums.y : sums.y / sums.z;
+      if (isfinite(next) && next > 0.0f) {
+        state.step_length = next;
+      }
+    }
+    state.report = measure ? contact_report_multipliers : contact_report_step;
+    return;
+  }
+  if (state.report == contact_report_restart && sums.x > 0.0f) {
+    state.momentum = 1.0f;
+  }
+  float momentum = 0.5f * (1.0f + sqrt(1.0f + 4.0f * state.momentum * state.momentum));
+  state.extrapolation = (state.momentum - 1.0f) / momentum;
+  state.momentum = momentum;
+  state.step_length = 1.0f / state.curvature;
+  state.report = measure ? contact_report_multipliers : contact_report_restart;
 }
 
 // A bound on the diagonal of row `row`'s system: dt times what a unit

@@ -32,3 +32,20 @@ MICROSIMULATOR_SHARED_UINT(external_pair_capacity, 12)
 // Terms each step of the contact solve sums in one tree; partial sums of
 // that many are summed again the same way.
 MICROSIMULATOR_SHARED_UINT(contact_reduction_width, 256)
+// Iterations after which the contact solve accelerates its steps, after which
+// it measures what rounding leaves it, and how often it does.
+MICROSIMULATOR_SHARED_UINT(contact_accelerate_after, 512)
+MICROSIMULATOR_SHARED_UINT(contact_measure_after, 256)
+MICROSIMULATOR_SHARED_UINT(contact_floor_interval, 8)
+// How far above rounding a change in the gaps has to stand to measure the
+// curvature by.
+MICROSIMULATOR_SHARED_FLOAT(contact_rounding_margin, 4.0)
+// What multiplies the rounding of a typical multiplier to bound the residual
+// it leaves, and the most of the tolerance that bound may stand for.
+MICROSIMULATOR_SHARED_FLOAT(contact_roundoff, 4.76837158e-7)
+MICROSIMULATOR_SHARED_FLOAT(contact_floor_limit, 4.0)
+// What the rows report: the sums of the step, the test for a restart, or the
+// sum of the squared multipliers.
+MICROSIMULATOR_SHARED_UINT(contact_report_step, 0)
+MICROSIMULATOR_SHARED_UINT(contact_report_restart, 1)
+MICROSIMULATOR_SHARED_UINT(contact_report_multipliers, 2)

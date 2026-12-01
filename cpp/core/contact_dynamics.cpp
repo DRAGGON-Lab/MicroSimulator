@@ -542,8 +542,9 @@ class ResidentStep {
     reserve<device::uint4>(StepBuffer::keys, rows, preserve);
     reserve<float>(StepBuffer::multipliers, rows, preserve);
     reserve<float>(StepBuffer::multipliers_next, rows);
-    reserve<float>(StepBuffer::gaps, rows);
-    reserve<float>(StepBuffer::gaps_next, rows);
+    // A row's gap, and the projected step it last took.
+    reserve<float>(StepBuffer::gaps, 2 * rows);
+    reserve<float>(StepBuffer::gaps_next, 2 * rows);
     reserve<device::float4>(StepBuffer::terms, rows);
     reserve<std::uint32_t>(StepBuffer::keyed_rows, rows, preserve);
     reserve<std::uint32_t>(StepBuffer::incidence_entries, 2 * rows);

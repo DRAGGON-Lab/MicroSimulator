@@ -126,7 +126,7 @@ def _colony_strain(division_length: float, radius: float) -> Strain:
     )
 
 
-def _chamber(backend: BackendKind) -> Model:
+def _chamber(backend: BackendKind, friction: float = 1.0) -> Model:
     """One founder in a closed 4 by 4 chamber, whose growth stalls under load."""
 
     _simulation(backend)
@@ -139,7 +139,7 @@ def _chamber(backend: BackendKind) -> Model:
         .seed(3)
         .inside(Chamber(boxes=[chamber]))
         .inoculate(_colony_strain(2.0, 0.4), [Founder(length=1.0)])
-        .mechanics(Mechanics(substrate_friction=1.0, load=linear_load(2.0)))
+        .mechanics(Mechanics(substrate_friction=friction, load=linear_load(2.0)))
         .build()
     )
 
@@ -299,6 +299,30 @@ def test_closed_chamber_fills_and_holds(backend: BackendKind) -> None:
     for held in simulation.cells():
         assert abs(held.position.x) <= 2.0 and abs(held.position.y) <= 2.0
         assert abs(held.position.z) < 1e-3
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_chamber_of_low_friction_fills_without_shortening_its_steps(
+    backend: BackendKind,
+) -> None:
+    # The packing that cells jam into depends on what resists them, so the
+    # chamber's fill is held to a range and its solve to a cost.
+    model = _chamber(backend, 0.01)
+    iterations = halvings = 0
+    settled = 0.0
+    for _ in range(170):
+        model.step(0.05)
+        report = model.last_step.contacts
+        assert report is not None
+        iterations += report.iterations
+        halvings += report.halvings
+        if model.completed_steps == 150:
+            settled = _footprint(model.simulation)
+    assert _deepest_overlap(model.simulation) < 0.01
+    assert 0.7 < _footprint(model.simulation) / 16.0 < 0.9
+    assert math.isclose(_footprint(model.simulation), settled, rel_tol=0.01)
+    assert halvings == 0
+    assert iterations < 1_000_000
 
 
 @pytest.mark.parametrize("backend", BACKENDS)

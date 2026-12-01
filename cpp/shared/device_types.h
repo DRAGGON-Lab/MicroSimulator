@@ -63,11 +63,34 @@ struct ContactSolveData {
 
 // Progress of the projected-gradient iteration, kept on the device so that a
 // batch of steps runs without returning to the host.
+// How a step of the contact solve moves from where it stands: the length of
+// the projected step, how far past it the multipliers carry on along their
+// last change, and which sums the rows report.
+struct ContactSolveMove {
+  float length;
+  float extrapolation;
+  uint report;
+  uint padding;
+};
+
 struct ContactSolveState {
   float step_length;
   float residual;
   uint iterations;
   uint done;
+  // The acceleration's momentum, and the extrapolation it gives the next step.
+  float momentum;
+  float extrapolation;
+  // The largest curvature of the contact energy the steps have met.
+  float curvature;
+  // The residual that rounding leaves a unit multiplier with, and the one it
+  // leaves the multipliers with. No solve reaches a smaller one.
+  float roundoff;
+  float floor;
+  // Which sums the rows report in the next step.
+  uint report;
+  uint padding0;
+  uint padding1;
 };
 
 struct ExternalConstraint {

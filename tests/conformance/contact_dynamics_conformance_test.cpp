@@ -172,6 +172,38 @@ void run_solve_matches_reference(microsimulator::Simulation& backend, std::size_
   }
 }
 
+// Cells between two walls that hardly anything resists, so that their loads
+// are set by the growth they stop and a solve without acceleration runs for
+// tens of thousands of iterations.
+void run_stiff_solve(microsimulator::Simulation& backend, std::size_t count) {
+  auto fixture = make_chain(count);
+  for (auto& body : fixture.bodies) {
+    body.translational_mobility *= 300.0F;
+    body.axial_translational_mobility *= 300.0F;
+    body.transverse_mobility *= 300.0F;
+    body.axial_mobility *= 300.0F;
+  }
+  const auto system = fixture.system(GrowthLoadLaw::linear);
+  const std::vector<float> zero(fixture.rows.size(), 0.0F);
+  const microsimulator::ContactSolveParameters parameters{.tolerance = 2.0e-5F,
+                                                          .max_iterations = 20000};
+  const auto expected = microsimulator::solve_contact_system_cpu(system, zero, parameters);
+  const auto actual = backend.solve_contact_system(system, zero, parameters);
+  assert(expected.report.status == ContactSolveStatus::converged);
+  assert(actual.report.status == ContactSolveStatus::converged);
+  assert(actual.report.residual <= 4.0F * parameters.tolerance);
+  for (std::size_t body = 0; body < fixture.bodies.size(); ++body) {
+    require_close(actual.response.loads[body], expected.response.loads[body],
+                  2.0e-2F * (1.0F + expected.response.loads[body]), "stiff chain", body, "load");
+    require_close(actual.response.length_rates[body], expected.response.length_rates[body],
+                  5.0e-3F, "stiff chain", body, "length rate");
+  }
+  // The same solve takes the same iterations.
+  const auto again = backend.solve_contact_system(system, zero, parameters);
+  assert(again.report.iterations == actual.report.iterations);
+  assert(again.multipliers == actual.multipliers);
+}
+
 void run_empty_and_limited_solves(microsimulator::Simulation& backend) {
   const auto fixture = make_chain(6);
   auto system = fixture.system(GrowthLoadLaw::linear);
@@ -372,6 +404,8 @@ int main() {
         // More rows than one threadgroup solves, so the solve spreads over the
         // device.
         run_solve_matches_reference(*solver, 4500, GrowthLoadLaw::linear, "very long chain");
+        run_stiff_solve(*solver, 40);
+        run_stiff_solve(*solver, 400);
         run_empty_and_limited_solves(*solver);
         run_closed_chamber(backend, device_index);
         run_free_colony(backend, device_index);

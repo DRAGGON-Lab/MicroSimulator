@@ -50,7 +50,7 @@ static_assert(sizeof(ContactResponse) == 32);
 static_assert(sizeof(ContactRowData) == 80 && offsetof(ContactRowData, first_slot) == 64);
 static_assert(sizeof(ContactBodyData) == 64);
 static_assert(sizeof(ContactSolveData) == 32);
-static_assert(sizeof(ContactSolveState) == 16);
+static_assert(sizeof(ContactSolveState) == 48);
 static_assert(sizeof(ExternalConstraint) == 48 && offsetof(ExternalConstraint, geometry) == 16);
 static_assert(sizeof(GridShape) == 16);
 static_assert(sizeof(FlowGridParameters) == 96 && offsetof(FlowGridParameters, site_count) == 80);
