@@ -236,7 +236,7 @@ function flowsAlongAnAxis(spec: ModelSpec, symbols: Symbols): boolean {
   }
 }
 
-function mechanics(spec: ModelSpec, symbols: Symbols, path: string): void {
+function mechanics(spec: ModelSpec, path: string): void {
   const held = spec.mechanics ?? {};
   if (held.enabled === false) {
     return;
@@ -499,7 +499,7 @@ export function checkModel(spec: ModelSpec, path: string): void {
     }
   });
 
-  mechanics(spec, symbols, path);
+  mechanics(spec, path);
   if ((spec.numerics?.flow?.resolveInterval ?? 0) !== 0) {
     const device = spec.environment?.device;
     const ported =

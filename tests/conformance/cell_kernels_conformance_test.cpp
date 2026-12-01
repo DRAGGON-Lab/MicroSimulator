@@ -199,9 +199,32 @@ Reference run(BackendKind backend, std::uint32_t device_index) {
       position.x = -3.0F;
     }
   }
+  // Each cell reads two fields under the weights it deposits with: one that
+  // is the same everywhere and one that is not.
+  cells.sample_count = 2;
+  cells.samples.assign(2 * spec.site_count(), 3.0F);
+  for (std::size_t index = 0; index < spec.site_count(); ++index) {
+    cells.samples[spec.site_count() + index] = static_cast<float>((index * 37) % 101) - 50.0F;
+  }
   Simulation simulation({.backend = {.kind = backend, .device_index = device_index}});
   Reference result;
   result.deposit = simulation.deposit_biomass(spec, cells);
+  // Reading a field is the transpose of spreading onto the grid: the biomass
+  // each cell reads with adds to the field weighed by the deposit.
+  require(result.deposit.sampled.size() == 2 * cells.size(), "each cell reads every field");
+  double read = 0.0;
+  double spread = 0.0;
+  for (std::size_t cell = 0; cell < cells.size(); ++cell) {
+    const double mass = biomass(cells.lengths[cell], cells.radii[cell]);
+    read += mass * static_cast<double>(result.deposit.sampled[cells.size() + cell]);
+    const auto uniform = result.deposit.sampled[cell];
+    require(uniform == 0.0F || std::abs(uniform - 3.0F) < 1.0e-5F, "weights sum to one");
+  }
+  for (std::size_t index = 0; index < spec.site_count(); ++index) {
+    spread += static_cast<double>(result.deposit.density[index]) *
+              static_cast<double>(cells.samples[spec.site_count() + index]);
+  }
+  require_close(read, spread * spec.voxel_volume(), 1.0e-3, "reading is the transpose of spreading");
   return result;
 }
 
@@ -233,6 +256,7 @@ void require_same(const Reference& left, const Reference& right, const std::stri
           label + ": density differs by " +
               largest_difference(left.deposit.density, right.deposit.density));
   require(same(left.deposit.channels, right.deposit.channels), label + ": channels differ");
+  require(same(left.deposit.sampled, right.deposit.sampled), label + ": samples differ");
 }
 
 // Agreement to `tolerance` relative to the largest magnitude of the
@@ -270,6 +294,8 @@ void require_close(const Reference& actual, const Reference& expected, const std
                label + " density");
   require_near(actual.deposit.channels, expected.deposit.channels, backend_tolerance,
                label + " channels");
+  require_near(actual.deposit.sampled, expected.deposit.sampled, backend_tolerance,
+               label + " samples");
 }
 
 // A colony in a box container with walls, posts, and a pillar of every kind,

@@ -159,6 +159,40 @@ def test_a_run_resumes_in_the_middle_of_a_schedule(tmp_path: Path) -> None:
     ]
 
 
+def test_a_coupled_run_resumes_in_the_middle_of_a_schedule(tmp_path: Path) -> None:
+    first = _inlet(0.0, 20.0, ms.PortSchedule([0.02, 0.07], [60.0, 10.0]))
+    model = _junction(first, _inlet(10.0, 20.0), feedback=True)
+    _advance(model, 0.04)
+    archive = tmp_path / "coupled.json"
+    model.save(archive)
+    resumed = ms.Model.load(archive)
+    for _ in range(8):
+        model.step(0.01)
+        resumed.step(0.01)
+        assert _velocity(resumed) == _velocity(model)
+
+
+def test_pressure_ports_stop_and_start_a_flow() -> None:
+    schedule = ms.PortSchedule([0.05, 0.1], [0.0, 2.0])
+    layout = ms.Layout(
+        boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
+        size=(_WIDTH, _LENGTH),
+        ports=[
+            ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, _WIDTH, pressure=1.0, schedule=schedule),
+            ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, _WIDTH),
+        ],
+    )
+    environment = ms.Environment(layout).carrying(ms.Signal("dye")).resolved_at((2.0, 2.0, 2.0))
+    model = ms.Model.builder("valve").inside(environment).time_unit("s").without_mechanics().build()
+    model.step(0.01)
+    driven = model.last_step.ports[0].flux
+    _advance(model, 0.08)
+    assert driven > 0.0 and model.last_step.ports[0].flux == 0.0
+    assert all(value == 0.0 for value in _velocity(model))
+    _advance(model, 0.15)
+    assert math.isclose(model.last_step.ports[0].flux, 2.0 * driven, rel_tol=1.0e-4)
+
+
 def test_cells_that_resist_the_flow_keep_resisting_as_its_ports_change() -> None:
     model = _junction(
         _inlet(0.0, 20.0, ms.PortSchedule([0.1], [60.0])),

@@ -182,6 +182,18 @@ void run_resolved_case(microsimulator::BackendKind backend, std::uint32_t device
   compare_fields(actual.field, expected.field, "resolved flow");
   compare_values(actual.pressure, expected.pressure, "resolved pressure");
 
+  // Cells drag on the fluid and push it, differently at every site.
+  parameters.cells.drag.resize(spec.site_count());
+  parameters.cells.source.resize(spec.site_count());
+  for (std::size_t site = 0; site < spec.site_count(); ++site) {
+    parameters.cells.drag[site] = 0.5F * static_cast<float>(site % 7);
+    parameters.cells.source[site] = {static_cast<float>(site % 5), 2.0F - static_cast<float>(site % 6),
+                                     0.5F * static_cast<float>(site % 3)};
+  }
+  const auto expected_crowded = reference.solve_resolved_flow(spec, drag, parameters);
+  const auto actual_crowded = candidate.solve_resolved_flow(spec, drag, parameters);
+  compare_fields(actual_crowded.field, expected_crowded.field, "resolved flow with cells");
+
   // Wall shear stress is evaluated on each backend from one field.
   spec.velocity_field = expected.field;
   const auto expected_shear = reference.wall_shear_stress(spec, 1.75F);
@@ -229,6 +241,24 @@ void run_depth_port_case(microsimulator::BackendKind backend, std::uint32_t devi
   };
   microsimulator::Simulation reference;
   microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
+  // Cells drag on the fluid and push it, differently at every site.
+  microsimulator::DepthAveragedPortFlowParameters crowded;
+  crowded.cells.drag.resize(spec.site_count());
+  crowded.cells.source.resize(spec.site_count());
+  for (std::size_t site = 0; site < spec.site_count(); ++site) {
+    crowded.cells.drag[site] = 0.2F * static_cast<float>(site % 7);
+    crowded.cells.source[site] = {0.1F * static_cast<float>(site % 5),
+                                  0.3F - (0.1F * static_cast<float>(site % 6)), 0.0F};
+  }
+  crowded.keep_basis = true;
+  const auto expected_crowded =
+      reference.solve_depth_averaged_port_flow(spec, ports, mobility, crowded);
+  const auto actual_crowded =
+      candidate.solve_depth_averaged_port_flow(spec, ports, mobility, crowded);
+  assert(actual_crowded.basis.velocities.size() == ports.size());
+  compare_fields(actual_crowded.field, expected_crowded.field, "port flow with cells");
+  compare_values(actual_crowded.pressure, expected_crowded.pressure, "port pressure with cells");
+
   const auto expected = reference.solve_depth_averaged_port_flow(spec, ports, mobility);
   const auto actual = candidate.solve_depth_averaged_port_flow(spec, ports, mobility);
   assert(actual.report.solves == 3 && expected.report.solves == 3);

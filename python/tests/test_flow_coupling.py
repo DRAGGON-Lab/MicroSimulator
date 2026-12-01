@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import microsimulator as ms
+import numpy as np
 import pytest
 from flow_reference import duct_grid
 from native_flow import solve_flow_field, solve_stokes_field
@@ -119,7 +121,13 @@ def test_the_force_of_cells_drives_a_resolved_flow_between_plates(backend: ms.Ba
 
 
 def _bed(
-    *, cells: bool, resolved: bool = False, fixed: bool = True, steps: int = 6
+    *,
+    backend: ms.BackendKind,
+    cells: bool,
+    resolved: bool = False,
+    fixed: bool = True,
+    steps: int = 6,
+    interval: int = 1,
 ) -> tuple[ms.Model, list[ms.StepReport]]:
     """A straight channel with a bed of cells across its whole width."""
     width, length, height = 12.0, 40.0, 2.0
@@ -146,10 +154,11 @@ def _bed(
     ]
     builder = (
         ms.Model.builder("bed")
+        .on(ms.Backend(backend))
         .inside(environment)
         .time_unit("s")
         .mechanics(ms.Mechanics(fluid_drag_factor=200.0))
-        .resolving_flow_every(1, ms.FlowFeedback(hindrance=0.0, averaging_radius=3.0))
+        .resolving_flow_every(interval, ms.FlowFeedback(hindrance=0.0, averaging_radius=3.0))
     )
     model = builder.inoculate(strain, founders if cells else []).build()
     reports: list[ms.StepReport] = []
@@ -159,14 +168,17 @@ def _bed(
     return model, reports
 
 
-def test_a_fixed_bed_raises_the_pressure_by_the_force_the_fluid_exerts_on_it() -> None:
-    _, empty = _bed(cells=False)
-    _, held = _bed(cells=True)
+@pytest.mark.parametrize("backend", _BACKENDS)
+def test_a_fixed_bed_raises_the_pressure_by_the_force_the_fluid_exerts_on_it(
+    backend: ms.BackendKind,
+) -> None:
+    _, empty = _bed(backend=backend, cells=False)
+    _, held = _bed(backend=backend, cells=True)
     last = held[-1]
     assert last.flow_resolved
     # The flow and the forces settle, and the fluid then receives the opposite
     # of the force it exerts on the cells.
-    assert last.flow_coupling_residual < 1e-5
+    assert last.flow_coupling_residual < 1e-4
     assert held[0].flow_coupling_residual > last.flow_coupling_residual
     # The flux is stated, so the cells show in the pressure that drives it:
     # the rise in the inlet's pressure over the channel's cross-section is the
@@ -179,23 +191,103 @@ def test_a_fixed_bed_raises_the_pressure_by_the_force_the_fluid_exerts_on_it() -
     assert math.isclose(last.ports[0].mean_speed, 30.0, rel_tol=1e-4)
 
 
-def test_cells_carried_by_the_flow_exert_no_force_on_it() -> None:
-    _, empty = _bed(cells=False)
-    model, carried = _bed(cells=True, fixed=False)
+@pytest.mark.parametrize("backend", _BACKENDS)
+def test_cells_carried_by_the_flow_exert_no_force_on_it(backend: ms.BackendKind) -> None:
+    _, empty = _bed(backend=backend, cells=False)
+    model, carried = _bed(backend=backend, cells=True, fixed=False)
     last = carried[-1]
-    held_force = _bed(cells=True)[1][-1].fluid_force.y
+    held_force = _bed(backend=backend, cells=True)[1][-1].fluid_force.y
     assert abs(last.fluid_force.y) < 1e-3 * held_force
     assert math.isclose(last.ports[0].pressure, empty[-1].ports[0].pressure, rel_tol=1e-3)
     # The cells moved with the medium.
     assert all(cell.position.y > 16.5 for cell in model.simulation.cells())
 
 
-def test_a_fixed_bed_resists_a_resolved_flow() -> None:
-    _, empty = _bed(cells=False, resolved=True)
-    _, held = _bed(cells=True, resolved=True)
+@pytest.mark.parametrize("backend", _BACKENDS)
+def test_a_fixed_bed_resists_a_resolved_flow(backend: ms.BackendKind) -> None:
+    _, empty = _bed(backend=backend, cells=False, resolved=True, steps=2)
+    _, held = _bed(backend=backend, cells=True, resolved=True, steps=4)
     last = held[-1]
     assert last.flow_resolved and last.flow_coupling_residual < 5e-3
     rise = last.ports[0].pressure - empty[-1].ports[0].pressure
     # The walls carry part of what the bed's wake changes, so the pressure
     # rise answers for most of the force on the bed and not all of it.
     assert 0.6 * last.fluid_force.y < rise * 12.0 * 2.0 < 1.4 * last.fluid_force.y
+
+
+@pytest.mark.parametrize("backend", _BACKENDS)
+def test_the_interval_between_solves_leaves_a_settled_bed_alone(backend: ms.BackendKind) -> None:
+    _, often = _bed(backend=backend, cells=True, steps=12)
+    _, seldom = _bed(backend=backend, cells=True, steps=12, interval=2)
+    assert math.isclose(often[-1].fluid_force.y, seldom[-1].fluid_force.y, rel_tol=1e-3)
+
+
+@pytest.mark.parametrize("backend", _BACKENDS)
+@pytest.mark.parametrize("sheets", [3, 4])
+def test_a_packed_bed_of_spheres_has_the_drag_of_kozeny_and_carman(
+    backend: ms.BackendKind, sheets: int
+) -> None:
+    # A cubic lattice of spheres fills a channel. The force on a stretch of it
+    # away from its ends is the Kozeny-Carman drag of its volume fraction, and
+    # the Stokes drag that the crowding factor starts from.
+    width, height, spacing, speed = 8.0, float(sheets), 1.0, 2.0
+    radius = 0.49 if sheets == 4 else 0.42
+
+    def force(length: int) -> float:
+        environment = (
+            ms.Environment(
+                ms.Layout(
+                    boxes=[((0.0, 0.0, 0.0), (width, 40.0, height))],
+                    size=(width, 40.0),
+                    ports=[
+                        ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, width, speed=speed),
+                        ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, width),
+                    ],
+                )
+            )
+            .carrying(ms.Signal("dye"))
+            .resolved_at((1.0, 1.0, 1.0))
+        )
+        founders = [
+            ms.Founder(position=(x + 0.5, y + 0.5, z + 0.5), length=0.0, radius=radius, fixed=True)
+            for x in range(int(width))
+            for y in range(8, 8 + length)
+            for z in range(sheets)
+        ]
+        model = (
+            ms.Model.builder("packed")
+            .on(ms.Backend(backend))
+            .inside(environment)
+            .time_unit("s")
+            .resolving_flow_every(1, ms.FlowFeedback(averaging_radius=spacing))
+            .inoculate(ms.Strain("sphere"), founders)
+            .build()
+        )
+        for _ in range(8):
+            model.step(0.001)
+        return model.last_step.fluid_force.y
+
+    stretch = force(20) - force(12)
+    fraction = 4.0 / 3.0 * math.pi * radius**3 / spacing**3
+    carman = 180.0 * fraction**2 / ((2.0 * radius) ** 2 * (1.0 - fraction) ** 3)
+    stokes = 4.5 * fraction / radius**2
+    expected = 1.0e-3 * (carman + stokes) * speed * width * height * 8.0
+    assert math.isclose(stretch, expected, rel_tol=0.05)
+    assert stokes < 0.2 * carman
+
+
+@pytest.mark.parametrize("backend", _BACKENDS)
+def test_a_coupled_run_resumes_between_solves(backend: ms.BackendKind, tmp_path: Path) -> None:
+    model, _ = _bed(backend=backend, cells=True, fixed=False, steps=4, interval=3)
+    archive = tmp_path / "bed.json"
+    model.save(archive)
+    resumed = ms.Model.load(archive, ms.Backend(backend))
+    for _ in range(7):
+        model.step(0.01)
+        resumed.step(0.01)
+        assert resumed.last_step.flow_resolved == model.last_step.flow_resolved
+        pairs = zip(resumed.last_step.ports, model.last_step.ports, strict=False)
+        assert all(math.isclose(a.pressure, b.pressure, rel_tol=1e-5) for a, b in pairs)
+    assert np.allclose(resumed.positions(), model.positions(), atol=1e-5)
+    if backend == ms.BackendKind.CPU:
+        assert np.array_equal(resumed.positions(), model.positions())

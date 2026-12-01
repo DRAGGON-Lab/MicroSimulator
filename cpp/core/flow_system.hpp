@@ -1265,53 +1265,6 @@ class ResolvedFlowSystem {
   return largest;
 }
 
-// The shear stress of flow between parallel plates on the floor and roof of
-// each column of a depth-averaged field, 6 viscosity |u| / H for mean speed u
-// and gap H, at every fluid site of the column.
-[[nodiscard]] inline std::vector<float> gap_wall_shear(const SignalGridSpec& spec,
-                                                       float viscosity) {
-  spec.validate();
-  if (!spec.velocity_field.has_value()) {
-    throw std::invalid_argument("wall shear stress needs a velocity field");
-  }
-  if (!std::isfinite(viscosity) || viscosity <= 0.0F) {
-    throw std::invalid_argument("flow viscosity must be finite and positive");
-  }
-  const FlowGridLayout layout(spec);
-  const auto& field = *spec.velocity_field;
-  std::vector<float> shear(layout.site_count(), 0.0F);
-  for (std::uint32_t x = 0; x < spec.shape.x; ++x) {
-    for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
-      double sum_x = 0.0;
-      double sum_y = 0.0;
-      std::uint32_t fluid = 0;
-      for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
-        if (spec.solid_site(layout.site_index(x, y, z))) {
-          continue;
-        }
-        sum_x += 0.5 * (static_cast<double>(field.x_faces[layout.local_face_index(0, x, y, z)]) +
-                        field.x_faces[layout.local_face_index(0, x + 1, y, z)]);
-        sum_y += 0.5 * (static_cast<double>(field.y_faces[layout.local_face_index(1, x, y, z)]) +
-                        field.y_faces[layout.local_face_index(1, x, y + 1, z)]);
-        ++fluid;
-      }
-      if (fluid == 0) {
-        continue;
-      }
-      const auto height = static_cast<double>(fluid) * spec.spacing.z;
-      const auto speed = std::hypot(sum_x, sum_y) / static_cast<double>(fluid);
-      const auto value = static_cast<float>(6.0 * viscosity * speed / height);
-      for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
-        const auto site = layout.site_index(x, y, z);
-        if (!spec.solid_site(site)) {
-          shear[site] = value;
-        }
-      }
-    }
-  }
-  return shear;
-}
-
 // The velocity of a field at the center of a site: the mean of its two
 // opposing faces along each axis. Zero for a grid without a field.
 [[nodiscard]] inline std::array<float, 3> site_velocity(const SignalGridSpec& spec,

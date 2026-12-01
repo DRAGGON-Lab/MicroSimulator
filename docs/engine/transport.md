@@ -126,7 +126,7 @@ $$
 c \leftarrow \left(c + \frac{\Delta t\,Q_f\,c_f - \Phi}{V}\right) e^{-(Q_f - Q_p)\,\Delta t / V} .
 $$
 
-The exponential is the overflow, which carries off at the reservoir's composition whatever the feed and the ports bring in beyond its volume, so the volume holds. A step in which the ports draw more than the feed and the other ports bring in is refused. $\Phi$ is the same amount the grid gained or lost through those ports, so a device and a reservoir it recirculates through keep their total of every signal to the tolerance of the transport solve. The reservoir's change follows the step that produced it, so it is first order in the time step, and a reservoir small enough to turn over within a step needs a shorter one. A reservoir of infinite volume holds its composition.
+The exponential is the overflow, which carries off at the reservoir's composition whatever the feed and the ports bring in beyond its volume, so the volume holds. A step in which the ports draw more than the feed and the other ports bring in is refused before anything advances, and so is one that could take more than half of what a reservoir holds through its ports, so a concentration never falls below zero. $\Phi$ is the same amount the grid gained or lost through those ports, so a device and a reservoir it recirculates through keep their total of every signal to the tolerance of the transport solve. The reservoir's change follows the step that produced it, so it is first order in the time step, and a reservoir small enough to turn over within a step needs a shorter one. A reservoir of infinite volume holds its composition.
 
 Reservoir concentrations are part of a model's state. A checkpoint records them, and each step reports them.
 

@@ -61,7 +61,7 @@ def test_a_loop_through_a_reservoir_keeps_what_it_holds() -> None:
     volume = 4.0e4
     model = _loop([ms.Reservoir("tank", volume, initial={_DYE: 2.0})])
     total = 2.0 * volume
-    for step in range(400):
+    for step in range(10_000):
         model.step(0.01)
         (levels,) = model.last_step.reservoirs
         held = levels[0] * volume + _device_amount(model)
@@ -159,3 +159,9 @@ def test_a_reservoir_is_checked_when_the_model_is_built() -> None:
     drained = _loop([ms.Reservoir("tank", 1.0e4)], outlet=None)
     with pytest.raises(ValueError, match="draw more liquid"):
         drained.step(0.01)
+    # A refused step leaves the model where it was.
+    assert (drained.time, drained.completed_steps) == (0.0, 0)
+    small = _loop([ms.Reservoir("tank", 40.0, initial={_DYE: 1.0})])
+    with pytest.raises(ValueError, match="half of what reservoir"):
+        small.step(0.01)
+    assert (small.time, small.completed_steps, small.last_step.reservoirs) == (0.0, 0, [])

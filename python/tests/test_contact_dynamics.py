@@ -43,12 +43,12 @@ from microsimulator import (
 
 BACKENDS = [pytest.param(backend, id=backend.name.lower()) for backend in BackendKind]
 
+
 def _surface_parameters() -> ContactDynamicsParameters:
     """Cells on a surface whose friction is all that resists them."""
     parameters = ContactDynamicsParameters()
     parameters.substrate_friction = 1.0
     return parameters
-
 
 
 def _simulation(backend: BackendKind, **arguments: int) -> Simulation:
@@ -644,6 +644,32 @@ def test_flow_carries_cells_inside_the_solve(backend: BackendKind) -> None:
     # The contact holds the cell against that drag: its one loaded end
     # carries half of it as axial load.
     assert math.isclose(result.axial_loads[slot], 0.5 * along * 0.5, rel_tol=5e-3)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize("aspect", [1.0, 1.02, 1.03, 2.0, 5.0, 10.0])
+def test_a_held_rod_feels_the_drag_of_its_spheroid(backend: BackendKind, aspect: float) -> None:
+    radius, speed = 0.25, 0.5
+    half = aspect * radius
+    along, across, _, _ = spheroid_drag(half, radius, ContactDynamicsParameters().viscosity)
+    # Along the flow, across it, and at 45 degrees, where the drag has a part
+    # at right angles to the flow.
+    for direction in ((1.0, 0.0), (0.0, 1.0), (math.sqrt(0.5), math.sqrt(0.5))):
+        simulation = _uniform_flow(backend, speed)
+        cell = CellInit()
+        cell.position = Vec3(4.0, 0.0, 0.0)
+        cell.direction = Vec3(direction[0], direction[1], 0.0)
+        cell.length, cell.radius = 2.0 * (half - radius), radius
+        cell.growth_rate, cell.fixed = 0.0, True
+        simulation.add_cell(cell)
+        result = simulation.step(0.1, ContactDynamicsParameters())
+        force = result.hydrodynamic_forces[0]
+        parallel = (along - across) * speed * direction[0]
+        assert math.isclose(force.x, across * speed + parallel * direction[0], rel_tol=2e-4)
+        assert math.isclose(
+            force.y, parallel * direction[1], rel_tol=2e-3, abs_tol=2e-4 * across * speed
+        )
+        assert force.z == 0.0
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
