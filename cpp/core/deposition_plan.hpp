@@ -20,6 +20,8 @@ struct DepositPlan {
   std::vector<float> radii;
   // Each channel's values over the cells in turn.
   std::vector<float> channels;
+  // Each sampled field's values over the sites in turn.
+  std::vector<float> samples;
   // One flag per site, nonzero where the site is solid.
   std::vector<std::uint8_t> solid;
 

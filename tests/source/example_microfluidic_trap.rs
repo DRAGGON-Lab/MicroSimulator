@@ -45,7 +45,7 @@ pub fn build() -> ModelBuilder {
         .mechanics(
             Mechanics::default()
                 .substrate_friction(0.0)
-                .fluid_drag_factor(1.0)
+                .fluid_drag_factor(10000.0)
                 .contact_stiffness(10000.0)
                 .wall_stiffness(1000000.0)
                 .load(linear_load(200.0)),
@@ -66,11 +66,10 @@ pub fn build() -> ModelBuilder {
         .resolving_flow_every(
             5,
             FlowFeedback::default()
-                .drag(2.0)
-                .max_volume_fraction(0.5)
                 .averaging_radius(4.0)
-                .moving_biomass(true)
-                .fixed_cells_only(false),
+                .hindrance(10.0)
+                .max_volume_fraction(0.5)
+                .coupling_tolerance(0.0),
         )
         .solving_flow_to(0.000001, 50000)
         .refreshing_degradation_every(1, 4.0)

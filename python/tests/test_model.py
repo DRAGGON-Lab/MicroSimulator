@@ -33,7 +33,7 @@ def _trap(seed: int = 42) -> ms.Model:
         .inoculate(ecoli, [ms.Founder(position=(35, 0, 0), length=3.5)])
         .mechanics(ms.Mechanics(load=ms.linear_load(200.0)))
         .resolving_flow_every(
-            5, ms.FlowFeedback(drag=2.0, max_volume_fraction=0.5, moving_biomass=True)
+            5, ms.FlowFeedback(max_volume_fraction=0.5)
         )
         .build()
     )

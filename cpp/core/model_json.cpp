@@ -1503,11 +1503,10 @@ namespace {
   spec.put("mechanics", mechanics_json(definition.mechanics));
   const auto& feedback = definition.flow_feedback;
   spec.put("flowFeedback", JsonValue::object({
-                               {"drag", number(feedback.drag)},
+                               {"hindrance", number(feedback.hindrance)},
                                {"maxVolumeFraction", number(feedback.max_volume_fraction)},
                                {"averagingRadius", number(feedback.averaging_radius)},
-                               {"movingBiomass", JsonValue::boolean(feedback.moving_biomass)},
-                               {"fixedCellsOnly", JsonValue::boolean(feedback.fixed_cells_only)},
+                               {"couplingTolerance", number(feedback.coupling_tolerance)},
                            }));
   spec.put("degradation",
            JsonValue::object({{"averagingRadius", number(definition.degradation_radius)}}));
@@ -1596,11 +1595,10 @@ namespace {
   auto& feedback = definition.flow_feedback;
   if (const auto* held = reader.find("flowFeedback"); held != nullptr) {
     ObjectReader feedback_reader(*held, reader.at("flowFeedback"));
-    read_real(feedback_reader, "drag", feedback.drag);
+    read_real(feedback_reader, "hindrance", feedback.hindrance);
     read_real(feedback_reader, "maxVolumeFraction", feedback.max_volume_fraction);
     read_real(feedback_reader, "averagingRadius", feedback.averaging_radius);
-    read_flag(feedback_reader, "movingBiomass", feedback.moving_biomass);
-    read_flag(feedback_reader, "fixedCellsOnly", feedback.fixed_cells_only);
+    read_real(feedback_reader, "couplingTolerance", feedback.coupling_tolerance);
     feedback_reader.finish();
   }
   feedback.tolerance = numerics.flow_tolerance;

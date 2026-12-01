@@ -1686,32 +1686,30 @@ export const modelSchema: Schema = {
           "default": {}
         },
         "flowFeedback": {
-          "description": "How the colony feeds back on the device's flow each time it is re-solved.",
+          "description": "How the cells and the device's flow act on each other each time the flow is re-solved.",
           "type": "object",
           "properties": {
-            "drag": {
-              "description": "The empirical drag of packed biomass.",
+            "hindrance": {
+              "description": "How crowding raises the fluid's drag on a cell: by the factor 1 + hindrance f / (1 - f)^3 at the volume fraction f of cells around it. Zero leaves crowding out.",
               "$ref": "#/$defs/real",
-              "default": 100
+              "minimum": 0,
+              "default": 10
             },
             "maxVolumeFraction": {
               "$ref": "#/$defs/real",
-              "default": 0.9
+              "default": 0.9,
+              "description": "The volume fraction the crowding factor is capped at."
             },
             "averagingRadius": {
-              "description": "The radius each cell's biomass is spread over.",
+              "description": "The radius each cell's drag and force are spread over.",
               "$ref": "#/$defs/real",
               "default": 4
             },
-            "movingBiomass": {
-              "description": "Biomass drags the fluid toward its own velocity.",
-              "type": "boolean",
-              "default": false
-            },
-            "fixedCellsOnly": {
-              "description": "Only fixed cells resist the flow.",
-              "type": "boolean",
-              "default": false
+            "couplingTolerance": {
+              "description": "The flow is solved again once what the cells exert on it has changed by this share since it was last solved. Zero solves it only at the interval.",
+              "$ref": "#/$defs/real",
+              "minimum": 0,
+              "default": 0
             }
           },
           "additionalProperties": false,

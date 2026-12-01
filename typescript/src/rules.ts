@@ -489,22 +489,24 @@ export function checkModel(spec: ModelSpec, path: string): void {
 
   mechanics(spec, symbols, path);
   if ((spec.numerics?.flow?.resolveInterval ?? 0) !== 0) {
-    if (
-      !flowsAlongAnAxis(spec, symbols) ||
-      (spec.environment?.flowSpeed ?? 0) === 0
-    ) {
+    const device = spec.environment?.device;
+    const ported =
+      device?.type === "Layout" &&
+      (device.ports ?? []).length > 0 &&
+      symbols.signals.length > 0;
+    const along =
+      flowsAlongAnAxis(spec, symbols) &&
+      (spec.environment?.flowSpeed ?? 0) !== 0;
+    if (!ported && !along) {
       fail(
         `${path}.numerics.flow.resolveInterval`,
-        "the flow can be re-solved only in a device that media flows through from one face to the opposite one",
+        "the flow can be re-solved only in a device that media flows through",
       );
     }
-    if (
-      spec.flowFeedback?.movingBiomass === true &&
-      spec.mechanics?.enabled === false
-    ) {
+    if (spec.mechanics?.enabled === false) {
       fail(
-        `${path}.flowFeedback.movingBiomass`,
-        "flow feedback from moving biomass needs mechanics",
+        `${path}.numerics.flow.resolveInterval`,
+        "re-solving the flow needs mechanics, which give the force of the fluid on each cell",
       );
     }
   }

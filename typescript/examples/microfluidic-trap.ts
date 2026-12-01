@@ -35,6 +35,9 @@ const nutrientHalfSaturation = 5;
 const nutrientYield = 0.5;
 // Elongation falls linearly with the axial load on a cell and stops here.
 const growthStallLoad = 200;
+// The trap is about as high as a cell is wide, so the medium drags on a cell
+// there far harder than on one in open fluid.
+const fluidDragFactor = 1e4;
 // Cells carried this far along the channel from the trap leave the model.
 const washoutDistance = channelLength * 0.5 - 10;
 
@@ -60,10 +63,9 @@ export function build(): ModelBuilder {
   return model("microfluidic trap")
     .inside(chip)
     .inoculate(ecoli, [{ position: [trap[0] - 5, 0, 0], length: 3.5 }])
-    .mechanics({ load: linearLoad(growthStallLoad) })
-    .resolvingFlowEvery(5, {
-      drag: 2,
-      maxVolumeFraction: 0.5,
-      movingBiomass: true,
-    });
+    .mechanics({
+      fluidDragFactor,
+      load: linearLoad(growthStallLoad),
+    })
+    .resolvingFlowEvery(5, { maxVolumeFraction: 0.5 });
 }

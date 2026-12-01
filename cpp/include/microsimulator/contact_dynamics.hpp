@@ -49,6 +49,14 @@ struct ContactDynamicsParameters {
   // between a floor and a roof about its own width apart, or crowded by its
   // neighbors, is dragged far harder than one in open fluid.
   float drag_factor{1.0F};
+  // What multiplies the fluid's drag on each cell besides, by slot: one
+  // where it is empty. Crowding raises the drag on a cell above that on one
+  // alone in the fluid.
+  std::vector<float> drag_scale;
+  // The fluid's velocity at each cell, by slot, where the caller has averaged
+  // it as it spreads the cells' forces on the fluid. Where it is empty each
+  // cell reads the velocity field at its center.
+  std::vector<Vec3> fluid_velocity;
   // Contact force per unit overlap. Contacts are unilateral springs solved
   // implicitly, so a resting contact under force f overlaps by f / stiffness.
   float contact_stiffness{1.0e4F};
@@ -185,6 +193,9 @@ struct ContactDynamicsResult {
   // moves with the fluid feels none, and a cell held against a flow feels
   // the drag of the whole flow.
   std::vector<Vec3> hydrodynamic_forces;
+  // The fluid's drag on each cell, by slot: the force per unit speed along
+  // its axis and across it.
+  std::vector<std::array<float, 2>> fluid_drags;
   // Axial compressive load on each cell, by slot, over the last substep.
   std::vector<float> axial_loads;
   // Elongation applied to each cell, by slot, over the whole step.

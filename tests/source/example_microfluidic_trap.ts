@@ -42,7 +42,7 @@ export function build() {
     }])
     .mechanics({
       substrateFriction: 0,
-      fluidDragFactor: 1,
+      fluidDragFactor: 10000,
       contactStiffness: 10000,
       wallStiffness: 1000000,
       overlapTolerance: 0.001,
@@ -58,11 +58,10 @@ export function build() {
       constraintDegeneracyEpsilon: 0.000001,
     })
     .resolvingFlowEvery(5, {
-      drag: 2,
-      maxVolumeFraction: 0.5,
       averagingRadius: 4,
-      movingBiomass: true,
-      fixedCellsOnly: false,
+      hindrance: 10,
+      maxVolumeFraction: 0.5,
+      couplingTolerance: 0,
       tolerance: 0.000001,
       maxIterations: 50000,
     })

@@ -126,7 +126,7 @@ describe("a model as source text", () => {
     expect(
       sourceIsWhole({
         ...document,
-        spec: { ...spec, flowFeedback: { drag: 7 } },
+        spec: { ...spec, flowFeedback: { hindrance: 7 } },
       }),
     ).toBe(false);
     expect(sourceIsWhole(document)).toBe(true);

@@ -123,11 +123,10 @@ def build(context: ms.ModelContext) -> ms.Model:
             constraint_degeneracy_epsilon=0.000001,
         ))
         .resolving_flow_every(100, ms.FlowFeedback(
-            drag=100,
-            max_volume_fraction=0.9,
             averaging_radius=4,
-            moving_biomass=False,
-            fixed_cells_only=True,
+            hindrance=10,
+            max_volume_fraction=0.9,
+            coupling_tolerance=0,
             tolerance=0.000001,
             max_iterations=50000,
         ))

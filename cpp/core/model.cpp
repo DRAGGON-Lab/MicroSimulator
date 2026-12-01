@@ -5,11 +5,13 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 #include <system_error>
 #include <tuple>
 #include <unordered_set>
 
+#include "core/flow_system.hpp"
 #include "core/model_documents.hpp"
 #include "core/random.hpp"
 #include "microsimulator/checkpoint_file.hpp"
@@ -217,6 +219,10 @@ struct Model::Impl {
   GridFace inlet{GridFace::y_lower};
   std::vector<FlowPort> ports;
   std::vector<FlowPortState> port_states;
+  // What the cells exerted on the fluid when the flow was last solved, as
+  // the deposit held it, and the steps since.
+  std::vector<float> solved_deposit;
+  std::uint64_t steps_since_flow{0};
   std::vector<float> base_mobility;
   bool scheduled_inlets{false};
 
@@ -261,7 +267,17 @@ struct Model::Impl {
   void apply_inlets();
   void apply_assignments();
   void refresh_degradation(std::span<const float> values);
-  void resolve_flow(const ContactDynamicsResult& motion);
+  // The cells of the model as a deposit takes them, in slot order.
+  [[nodiscard]] DepositCells deposit_cells() const;
+  // Sets what the next contact step takes from the grid around each cell:
+  // what crowding multiplies the fluid's drag by, and the fluid's velocity,
+  // averaged as the cell's force on the fluid is spread.
+  void sample_surroundings();
+  // Solves the device's flow with what its cells exert on it.
+  void solve_flow(const FlowDrag& cells);
+  // Deposits what the last contact step's cells exert on the fluid, and
+  // solves the flow again when it is due.
+  void couple_flow(const ContactDynamicsResult& motion);
   void divide(CellId parent_id);
   void settle_daughter(CellId id, const CellSnapshot& parent);
   [[nodiscard]] float division_target(const StrainRules& rules, CellId id, float length) const;
@@ -677,15 +693,30 @@ void Model::Impl::compile() {
     constraint_parameters.degeneracy_epsilon = mechanics.constraint_degeneracy_epsilon;
   }
   if (definition.flow_resolve_interval != 0) {
-    if (flow != DeviceFlow::axis || definition.environment.flow_speed() == 0.0F) {
+    if (flow == DeviceFlow::none ||
+        (flow == DeviceFlow::axis && definition.environment.flow_speed() == 0.0F)) {
+      throw ModelError("the flow can be re-solved only in a device that media flows through",
+                       ".numerics.flow.resolveInterval");
+    }
+    if (!dynamics.has_value()) {
       throw ModelError(
-          "the flow can be re-solved only in a device that media flows through "
-          "from one face to the opposite one",
+          "re-solving the flow needs mechanics, which give the force of the fluid on each cell",
           ".numerics.flow.resolveInterval");
     }
-    if (definition.flow_feedback.moving_biomass && !dynamics.has_value()) {
-      throw ModelError("flow feedback from moving biomass needs mechanics",
-                       ".flowFeedback.movingBiomass");
+    const auto& feedback = definition.flow_feedback;
+    const auto positive = [](float value) { return std::isfinite(value) && value > 0.0F; };
+    if (!positive(feedback.averaging_radius)) {
+      throw ModelError("the averaging radius must be finite and positive", ".flowFeedback");
+    }
+    if (!std::isfinite(feedback.hindrance) || feedback.hindrance < 0.0F) {
+      throw ModelError("hindrance must be finite and not negative", ".flowFeedback");
+    }
+    if (!positive(feedback.max_volume_fraction) || feedback.max_volume_fraction >= 1.0F) {
+      throw ModelError("the largest volume fraction must lie between zero and one",
+                       ".flowFeedback");
+    }
+    if (!std::isfinite(feedback.coupling_tolerance) || feedback.coupling_tolerance < 0.0F) {
+      throw ModelError("the coupling tolerance must be finite and not negative", ".flowFeedback");
     }
   }
   for (const auto& [signal, medium] : definition.environment.media()) {
@@ -986,52 +1017,202 @@ void Model::Impl::refresh_degradation(std::span<const float> values) {
   simulation->set_signal_reaction(std::move(reaction));
 }
 
-void Model::Impl::resolve_flow(const ContactDynamicsResult& motion) {
-  const auto& feedback = definition.flow_feedback;
-  const auto& spec = simulation->signal_grid()->spec();
+DepositCells Model::Impl::deposit_cells() const {
   const auto geometry = simulation->world().geometry_state();
-  const auto attributes = simulation->world().cell_attributes();
-  const auto moving = feedback.moving_biomass && motion.center_velocities.size() == geometry.size();
   DepositCells cells;
-  std::vector<float> velocity_x;
-  std::vector<float> velocity_y;
+  cells.positions.reserve(geometry.size());
   for (std::size_t cell = 0; cell < geometry.size(); ++cell) {
-    if (feedback.fixed_cells_only && attributes.fixed[cell] == 0) {
-      continue;
-    }
     cells.positions.push_back(
         {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]});
-    cells.lengths.push_back(geometry.lengths[cell]);
-    cells.radii.push_back(geometry.radii[cell]);
-    if (moving) {
-      velocity_x.push_back(motion.center_velocities[cell].x);
-      velocity_y.push_back(motion.center_velocities[cell].y);
-    }
   }
-  if (moving) {
-    cells.channel_count = 2;
-    cells.channels = std::move(velocity_x);
-    cells.channels.insert(cells.channels.end(), velocity_y.begin(), velocity_y.end());
+  cells.lengths.assign(geometry.lengths.begin(), geometry.lengths.end());
+  cells.radii.assign(geometry.radii.begin(), geometry.radii.end());
+  return cells;
+}
+
+void Model::Impl::sample_surroundings() {
+  const auto& feedback = definition.flow_feedback;
+  const auto& spec = simulation->signal_grid()->spec();
+  auto cells = deposit_cells();
+  const auto count = cells.size();
+  dynamics->drag_scale.assign(count, 1.0F);
+  dynamics->fluid_velocity.clear();
+  if (count == 0) {
+    return;
+  }
+  const detail::FlowGridLayout layout(spec);
+  const auto sites = layout.site_count();
+  const auto flowing = spec.velocity_field.has_value();
+  if (flowing) {
+    cells.sample_count = 3;
+    cells.samples.resize(3 * sites);
+    for (std::size_t site = 0; site < sites; ++site) {
+      const auto velocity = detail::site_velocity(spec, layout, site);
+      for (std::size_t component = 0; component < 3; ++component) {
+        cells.samples[(component * sites) + site] = velocity[component];
+      }
+    }
   }
   const auto deposit =
       simulation->deposit_biomass(spec, cells, {.averaging_radius = feedback.averaging_radius});
-  auto coupling = simulation->shallow_flow_coupling(
-      spec, base_mobility, deposit,
-      {.drag_coefficient = feedback.drag, .max_volume_fraction = feedback.max_volume_fraction});
-  DepthAveragedFlowParameters parameters{
-      .mean_inlet_speed = signed_flow_speed(),
-      .axis = flow_axis,
-      .viscosity = fluid().viscosity,
-      .relative_tolerance = feedback.tolerance,
-      .max_iterations = feedback.max_iterations,
-      .body_force = {},
-  };
-  if (moving) {
-    parameters.body_force = std::move(coupling.body_force);
+  if (flowing) {
+    dynamics->fluid_velocity.resize(count);
+    for (std::size_t cell = 0; cell < count; ++cell) {
+      dynamics->fluid_velocity[cell] = {deposit.sampled[cell], deposit.sampled[count + cell],
+                                        deposit.sampled[(2 * count) + cell]};
+    }
   }
-  simulation->set_velocity_field(
-      simulation->solve_depth_averaged_flow(spec, coupling.mobility, parameters).field);
+  if (feedback.hindrance == 0.0F) {
+    return;
+  }
+  const std::array<float, 3> origin{spec.origin.x, spec.origin.y, spec.origin.z};
+  const std::array<float, 3> spacing{spec.spacing.x, spec.spacing.y, spec.spacing.z};
+  const std::array<std::uint32_t, 3> shape{spec.shape.x, spec.shape.y, spec.shape.z};
+  for (std::size_t cell = 0; cell < count; ++cell) {
+    // The volume fraction of cells at the site nearest this one.
+    const std::array<float, 3> position{cells.positions[cell].x, cells.positions[cell].y,
+                                        cells.positions[cell].z};
+    std::size_t site = 0;
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      const auto along = std::round((position[axis] - origin[axis]) / spacing[axis]);
+      const auto index =
+          static_cast<std::size_t>(std::clamp(along, 0.0F, static_cast<float>(shape[axis] - 1)));
+      site = (site * shape[axis]) + index;
+    }
+    const auto fraction = std::min(deposit.density[site], feedback.max_volume_fraction);
+    const auto open = 1.0F - fraction;
+    dynamics->drag_scale[cell] = 1.0F + (feedback.hindrance * fraction / (open * open * open));
+  }
+}
+
+void Model::Impl::solve_flow(const FlowDrag& cells) {
+  const auto& feedback = definition.flow_feedback;
+  const auto& spec = simulation->signal_grid()->spec();
+  const auto viscosity = fluid().viscosity;
+  if (flow == DeviceFlow::axis) {
+    simulation->set_velocity_field(
+        simulation
+            ->solve_depth_averaged_flow(spec, base_mobility,
+                                        {.mean_inlet_speed = signed_flow_speed(),
+                                         .axis = flow_axis,
+                                         .viscosity = viscosity,
+                                         .relative_tolerance = feedback.tolerance,
+                                         .max_iterations = feedback.max_iterations,
+                                         .cells = cells})
+            .field);
+    return;
+  }
+  const auto& layout = std::get<Layout>(definition.environment.device());
+  if (layout.resolved_flow) {
+    auto solved = simulation->solve_resolved_port_flow(
+        spec, ports, {},
+        {.viscosity = viscosity, .relative_tolerance = layout.flow_tolerance, .cells = cells});
+    port_states = std::move(solved.ports);
+    simulation->set_velocity_field(std::move(solved.field));
+  } else {
+    auto solved =
+        simulation->solve_depth_averaged_port_flow(spec, ports, base_mobility,
+                                                   {.viscosity = viscosity,
+                                                    .relative_tolerance = layout.flow_tolerance,
+                                                    .max_iterations = feedback.max_iterations,
+                                                    .cells = cells});
+    port_states = std::move(solved.ports);
+    simulation->set_velocity_field(std::move(solved.field));
+  }
+}
+
+void Model::Impl::couple_flow(const ContactDynamicsResult& motion) {
+  const auto& feedback = definition.flow_feedback;
+  ++steps_since_flow;
+  const auto due = steps_since_flow >= definition.flow_resolve_interval;
+  if (!due && feedback.coupling_tolerance == 0.0F) {
+    return;
+  }
+  // Each cell deposits its mean drag on the fluid, and that drag times the
+  // fluid's velocity at the cell less the force the fluid exerted on it. The
+  // fluid feels the drag on its own velocity implicitly, so only the part of
+  // a rod's drag that differs along and across its axis waits for the next
+  // solve. A deposit carries a channel's value times the cell's biomass, so
+  // each is given per unit of biomass.
+  auto cells = deposit_cells();
+  const auto count = cells.size();
+  if (motion.hydrodynamic_forces.size() != count) {
+    throw std::logic_error("the contact step reports a force for every cell");
+  }
+  cells.channel_count = 4;
+  cells.channels.assign(4 * count, 0.0F);
+  const auto directions = simulation->world().geometry_state();
+  std::array<double, 3> total{};
+  double exerted = 0.0;
+  for (std::size_t cell = 0; cell < count; ++cell) {
+    const auto radius = cells.radii[cell];
+    const auto biomass =
+        std::numbers::pi_v<float> * radius * radius * (cells.lengths[cell] + (2.0F * radius));
+    const auto& drag = motion.fluid_drags[cell];
+    const auto& force = motion.hydrodynamic_forces[cell];
+    const auto& moved = motion.center_velocities[cell];
+    const std::array<float, 3> axis{directions.direction_x[cell], directions.direction_y[cell],
+                                    directions.direction_z[cell]};
+    const std::array<float, 3> pushed{force.x, force.y, force.z};
+    const std::array<float, 3> velocity{moved.x, moved.y, moved.z};
+    // The fluid's velocity at the cell is the cell's own plus what its drag
+    // turns the force into.
+    const auto along = (axis[0] * pushed[0]) + (axis[1] * pushed[1]) + (axis[2] * pushed[2]);
+    const auto mean = (drag[0] + (2.0F * drag[1])) / 3.0F;
+    cells.channels[cell] = mean / biomass;
+    for (std::size_t component = 0; component < 3; ++component) {
+      const auto past = (pushed[component] / drag[1]) +
+                        (((1.0F / drag[0]) - (1.0F / drag[1])) * along * axis[component]);
+      const auto fluid = velocity[component] + past;
+      cells.channels[((component + 1) * count) + cell] =
+          ((mean * fluid) - pushed[component]) / biomass;
+      total[component] += pushed[component];
+    }
+    exerted += std::hypot(force.x, force.y, force.z);
+  }
+  const auto& spec = simulation->signal_grid()->spec();
+  const auto deposit =
+      simulation->deposit_biomass(spec, cells, {.averaging_radius = feedback.averaging_radius});
+  if (!due) {
+    // How far what the cells exert has moved since the flow was solved.
+    double change = 0.0;
+    double scale = 0.0;
+    for (std::size_t index = 0; index < deposit.channels.size(); ++index) {
+      const auto before = index < solved_deposit.size() ? solved_deposit[index] : 0.0F;
+      const auto difference = static_cast<double>(deposit.channels[index]) - before;
+      change += difference * difference;
+      scale += static_cast<double>(deposit.channels[index]) * deposit.channels[index];
+    }
+    if (change <=
+        static_cast<double>(feedback.coupling_tolerance) * feedback.coupling_tolerance * scale) {
+      return;
+    }
+  }
+
+  const auto viscosity = fluid().viscosity;
+  const auto drag = detail::make_flow_drag(spec, deposit, viscosity);
+  solve_flow(drag);
+  // What the fluid received from the cells in this solve, against the
+  // opposite of what it exerted on them.
+  const auto& solved = simulation->signal_grid()->spec();
+  const detail::FlowGridLayout layout(solved);
+  std::array<double, 3> received{};
+  for (std::size_t site = 0; site < layout.site_count(); ++site) {
+    const auto after = detail::site_velocity(solved, layout, site);
+    for (std::size_t component = 0; component < 3; ++component) {
+      received[component] += static_cast<double>(drag.source[site][component]) -
+                             (static_cast<double>(drag.drag[site]) * after[component]);
+    }
+  }
+  const auto scale = static_cast<double>(solved.voxel_volume()) * viscosity;
+  const auto imbalance =
+      std::hypot((scale * received[0]) + total[0], (scale * received[1]) + total[1],
+                 (scale * received[2]) + total[2]);
+  last.flow_coupling_residual = exerted > 0.0 ? static_cast<float>(imbalance / exerted) : 0.0F;
   last.flow_resolved = true;
+  last.ports = port_states;
+  solved_deposit = deposit.channels;
+  steps_since_flow = 0;
 }
 
 void Model::Impl::settle_daughter(CellId id, const CellSnapshot& parent) {
@@ -1241,8 +1422,19 @@ void Model::Impl::step(float dt) {
 
   ContactDynamicsResult motion;
   if (dynamics.has_value()) {
+    if (definition.flow_resolve_interval != 0) {
+      sample_surroundings();
+    }
     motion = simulation->step(dt, *dynamics, contact_parameters, constraint_parameters);
     last.contacts = motion.report;
+    std::array<double, 3> total{};
+    for (const auto& force : motion.hydrodynamic_forces) {
+      total[0] += force.x;
+      total[1] += force.y;
+      total[2] += force.z;
+    }
+    last.fluid_force = {static_cast<float>(total[0]), static_cast<float>(total[1]),
+                        static_cast<float>(total[2])};
   } else {
     simulation->step(dt);
   }
@@ -1250,9 +1442,8 @@ void Model::Impl::step(float dt) {
   ++completed_steps;
 
   apply_assignments();
-  if (definition.flow_resolve_interval != 0 && dt > 0.0F &&
-      completed_steps % definition.flow_resolve_interval == 0) {
-    resolve_flow(motion);
+  if (definition.flow_resolve_interval != 0 && dt > 0.0F) {
+    couple_flow(motion);
   }
 }
 

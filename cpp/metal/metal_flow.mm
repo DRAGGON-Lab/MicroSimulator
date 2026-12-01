@@ -892,7 +892,7 @@ DepthAveragedPortFlowResult FlowSolver::solve_depth_averaged_ports(
     const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
     const DepthAveragedPortFlowParameters& parameters) {
   parameters.validate();
-  const detail::ShallowPortFlow flow(spec, ports, mobility);
+  const detail::ShallowPortFlow flow(spec, ports, mobility, parameters.cells);
   DepthAveragedPortFlowReport report;
   const auto solution =
       flow.solve(parameters.viscosity, [&](const detail::DepthAveragedFlowSystem& system) {

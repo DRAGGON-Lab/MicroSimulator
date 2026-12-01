@@ -70,16 +70,19 @@ struct Mechanics {
 
 // How the colony feeds back on the device's flow each time it is re-solved.
 struct FlowFeedback {
-  // The empirical drag of packed biomass and the volume fraction it is
-  // capped at.
-  float drag{100.0F};
-  float max_volume_fraction{0.9F};
-  // The radius each cell's biomass is spread over, in length units.
+  // The radius each cell's drag and force are spread over, in length units.
   float averaging_radius{4.0F};
-  // Biomass drags the fluid toward its own velocity, not toward rest.
-  bool moving_biomass{false};
-  // Only fixed cells resist the flow.
-  bool fixed_cells_only{false};
+  // How crowding raises the fluid's drag on a cell: by the factor
+  // 1 + hindrance f / (1 - f)^3 at the volume fraction f of cells around it.
+  // Ten is the drag on one sphere of a packed bed over that on a sphere
+  // alone, by the Kozeny-Carman relation. Zero leaves crowding out.
+  float hindrance{10.0F};
+  // The volume fraction the crowding factor is capped at.
+  float max_volume_fraction{0.9F};
+  // The flow is solved again once what the cells exert on it has changed by
+  // this share since it was last solved. Zero solves it only at the
+  // interval.
+  float coupling_tolerance{0.0F};
   float tolerance{1.0e-6F};
   std::uint32_t max_iterations{50'000};
 };
@@ -136,6 +139,13 @@ struct StepReport {
   std::size_t removals{0};
   std::size_t transitions{0};
   bool flow_resolved{false};
+  // The sum of the forces the fluid exerted on the cells over the step's
+  // last contact substep, in pN. Zero for a model without mechanics.
+  Vec3 fluid_force{};
+  // How far the force the fluid received in the last solve of the flow is
+  // from the opposite of the force it exerted on the cells, as a share of
+  // that force. It falls toward zero as the cells and the flow settle.
+  float flow_coupling_residual{0.0F};
   // What the device's flow carries through each port of a layout, in the
   // order of its ports, after the flow was last solved by this model.
   // Pressures are in Pa. Empty for a device without ports and for a model

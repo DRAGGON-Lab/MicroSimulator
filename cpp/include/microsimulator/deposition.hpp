@@ -21,6 +21,12 @@ struct DepositCells {
   std::vector<float> radii;
   std::uint32_t channel_count{0};
   std::vector<float> channels;
+  // Fields over the grid's sites that each cell samples with the weights it
+  // deposits with, so that what a cell reads from the grid and what it
+  // spreads onto it are averaged alike. `samples` holds each field's values
+  // over the sites in turn.
+  std::uint32_t sample_count{0};
+  std::vector<float> samples;
 
   [[nodiscard]] std::size_t size() const noexcept;
   void validate() const;
@@ -45,6 +51,9 @@ struct BiomassDeposit {
   std::vector<float> density;
   std::uint32_t channel_count{0};
   std::vector<float> channels;
+  // Each sampled field's value at every cell, over the cells in turn: the
+  // mean of the field under the cell's weights.
+  std::vector<float> sampled;
 };
 
 // The empirical drag of packed biomass. Biomass that fills a volume fraction

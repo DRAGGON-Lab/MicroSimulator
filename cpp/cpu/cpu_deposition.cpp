@@ -212,6 +212,25 @@ BiomassDeposit deposit_biomass_cpu(const SignalGridSpec& spec, const DepositCell
   });
   detail::check_deposit_status(status);
 
+  // Each cell reads the sampled fields under the weights it deposits with.
+  const auto sample_count = static_cast<std::size_t>(grid.sample_count);
+  std::vector<float> sampled(sample_count * cell_count, 0.0F);
+  detail::parallel_for(cell_count, cell_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t cell = begin; cell < end; ++cell) {
+      const auto& box = boxes[cell];
+      const float* block = weights.data() + cell * stride;
+      for (std::size_t sample = 0; sample < sample_count; ++sample) {
+        float sum = 0.0F;
+        for (std::uint32_t local = 0; local < box.extent.w; ++local) {
+          if (block[local] > 0.0F) {
+            sum += block[local] * plan.samples[sample * site_count + box_site(grid, box, local)];
+          }
+        }
+        sampled[sample * cell_count + cell] = sum;
+      }
+    }
+  });
+
   // Cells add into the sites they reach one at a time in ascending order, so
   // each site sums its cells in that order whatever the thread count.
   std::vector<float> mass(site_count, 0.0F);
@@ -246,6 +265,7 @@ BiomassDeposit deposit_biomass_cpu(const SignalGridSpec& spec, const DepositCell
   result.channel_count = grid.channel_count;
   result.density = std::move(mass);
   result.channels = std::move(amounts);
+  result.sampled = std::move(sampled);
   return result;
 }
 

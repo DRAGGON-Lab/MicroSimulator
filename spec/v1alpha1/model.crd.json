@@ -907,39 +907,36 @@
                     "default": {}
                   },
                   "flowFeedback": {
-                    "description": "How the colony feeds back on the device's flow each time it is re-solved.",
+                    "description": "How the cells and the device's flow act on each other each time the flow is re-solved.",
                     "type": "object",
                     "properties": {
-                      "drag": {
-                        "description": "The empirical drag of packed biomass.",
+                      "hindrance": {
+                        "description": "How crowding raises the fluid's drag on a cell: by the factor 1 + hindrance f / (1 - f)^3 at the volume fraction f of cells around it. Zero leaves crowding out.",
                         "type": "number",
-                        "minimum": -3.4028234663852886e+38,
+                        "minimum": 0,
                         "maximum": 3.4028234663852886e+38,
-                        "default": 100
+                        "default": 10
                       },
                       "maxVolumeFraction": {
-                        "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                        "description": "The volume fraction the crowding factor is capped at.",
                         "type": "number",
                         "minimum": -3.4028234663852886e+38,
                         "maximum": 3.4028234663852886e+38,
                         "default": 0.9
                       },
                       "averagingRadius": {
-                        "description": "The radius each cell's biomass is spread over.",
+                        "description": "The radius each cell's drag and force are spread over.",
                         "type": "number",
                         "minimum": -3.4028234663852886e+38,
                         "maximum": 3.4028234663852886e+38,
                         "default": 4
                       },
-                      "movingBiomass": {
-                        "description": "Biomass drags the fluid toward its own velocity.",
-                        "type": "boolean",
-                        "default": false
-                      },
-                      "fixedCellsOnly": {
-                        "description": "Only fixed cells resist the flow.",
-                        "type": "boolean",
-                        "default": false
+                      "couplingTolerance": {
+                        "description": "The flow is solved again once what the cells exert on it has changed by this share since it was last solved. Zero solves it only at the interval.",
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 3.4028234663852886e+38,
+                        "default": 0
                       }
                     },
                     "default": {}

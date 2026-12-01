@@ -147,6 +147,14 @@ inline void step_drift(uint cell, const ContactStepBindings& b, ContactStepParam
     b.drift[6u * cell + 1u] = passing.velocity.y;
     b.drift[6u * cell + 2u] = passing.velocity.z;
   }
+  if (p.has_fluid != 0u) {
+    // The fluid's velocity at the cell as the step was given it, which is
+    // averaged as the cell's force on the fluid is spread.
+    float4 given = b.fluid_given[cell];
+    b.drift[6u * cell] = given.x;
+    b.drift[6u * cell + 1u] = given.y;
+    b.drift[6u * cell + 2u] = given.z;
+  }
 }
 
 // The largest growth of a cell end over the step, in radii, and the fastest
@@ -227,8 +235,10 @@ inline void step_bodies(uint cell, const ContactStepBindings& b, ContactStepPara
   float radius = axis.w;
   float total_length = center.w + 2.0f * radius;
   float4 open_fluid = step_spheroid_drag(0.5f * total_length, radius, p.viscosity);
-  float4 fluid = float4{p.drag_factor * open_fluid.x, p.drag_factor * open_fluid.y,
-                        p.drag_factor * open_fluid.z, p.drag_factor * open_fluid.w};
+  // The model's drag factor and what the crowding around this cell adds.
+  float scale = p.drag_factor * b.drag_scale[cell];
+  float4 fluid = float4{scale * open_fluid.x, scale * open_fluid.y, scale * open_fluid.z,
+                        scale * open_fluid.w};
   b.fluid_drag[cell] = fluid;
   if (b.fixed_cells[cell] == 0u) {
     // The substrate resists a cell as a rod dragged over a surface does, and

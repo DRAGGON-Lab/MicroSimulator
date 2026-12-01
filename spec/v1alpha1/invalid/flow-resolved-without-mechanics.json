@@ -8,9 +8,6 @@
     "mechanics": {
       "enabled": false
     },
-    "flowFeedback": {
-      "movingBiomass": true
-    },
     "numerics": {
       "flow": {
         "resolveInterval": 5

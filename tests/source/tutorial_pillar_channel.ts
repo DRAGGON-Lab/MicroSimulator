@@ -121,11 +121,10 @@ export function build() {
       constraintDegeneracyEpsilon: 0.000001,
     })
     .resolvingFlowEvery(100, {
-      drag: 100,
-      maxVolumeFraction: 0.9,
       averagingRadius: 4,
-      movingBiomass: false,
-      fixedCellsOnly: true,
+      hindrance: 10,
+      maxVolumeFraction: 0.9,
+      couplingTolerance: 0,
       tolerance: 0.000001,
       maxIterations: 50000,
     })

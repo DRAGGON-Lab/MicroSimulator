@@ -159,6 +159,10 @@ DepositPlan plan_deposit(const SignalGridSpec& spec, const DepositCells& cells,
   grid.cell_count = checked_uint(cells.size(), "deposit cell count");
   grid.channel_count = cells.channel_count;
   grid.has_obstacles = spec.has_obstacles() ? 1U : 0U;
+  grid.sample_count = cells.sample_count;
+  if (cells.samples.size() != static_cast<std::size_t>(cells.sample_count) * spec.site_count()) {
+    throw std::invalid_argument("sampled fields need one value per field and grid site");
+  }
   static_cast<void>(checked_uint(plan.weight_count(), "deposit weight count"));
 
   plan.centers.reserve(std::max<std::size_t>(cells.size(), 1));
@@ -174,6 +178,10 @@ DepositPlan plan_deposit(const SignalGridSpec& spec, const DepositCells& cells,
   }
   if (plan.channels.empty()) {
     plan.channels.push_back(0.0F);
+  }
+  plan.samples = cells.samples;
+  if (plan.samples.empty()) {
+    plan.samples.push_back(0.0F);
   }
   plan.solid = solid_flags(spec);
   return plan;

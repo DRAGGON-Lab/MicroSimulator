@@ -40,14 +40,12 @@ pub fn microfluidic_trap() -> ModelBuilder {
                 .position([trap[0] - 5.0, 0.0, 0.0])
                 .length(3.5)],
         )
-        .mechanics(Mechanics::default().load(linear_load(200.0)))
-        .resolving_flow_every(
-            5,
-            FlowFeedback::default()
-                .drag(2.0)
-                .max_volume_fraction(0.5)
-                .moving_biomass(true),
+        .mechanics(
+            Mechanics::default()
+                .fluid_drag_factor(1.0e4)
+                .load(linear_load(200.0)),
         )
+        .resolving_flow_every(5, FlowFeedback::default().max_volume_fraction(0.5))
 }
 
 /// Two species and two signals with names for people.
@@ -237,10 +235,7 @@ pub fn danino_clock() -> ModelBuilder {
                 .length(3.5)],
         )
         .mechanics(Mechanics::default())
-        .resolving_flow_every(
-            400,
-            FlowFeedback::default().drag(100.0).fixed_cells_only(true),
-        )
+        .resolving_flow_every(400, FlowFeedback::default())
         .refreshing_degradation_every(10, 4.0)
 }
 
@@ -305,10 +300,7 @@ pub fn pillar_channel() -> ModelBuilder {
             }),
         )
         .mechanics(Mechanics::default())
-        .resolving_flow_every(
-            100,
-            FlowFeedback::default().drag(100.0).fixed_cells_only(true),
-        )
+        .resolving_flow_every(100, FlowFeedback::default())
 }
 
 /// A cell that makes a signal, takes it up, and reads it.

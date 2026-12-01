@@ -686,20 +686,19 @@ void bind_model(nb::module_& module) {
   nb::class_<ms::FlowFeedback>(module, "FlowFeedback")
       .def(
           "__init__",
-          [](ms::FlowFeedback* self, float drag, float max_volume_fraction, float averaging_radius,
-             bool moving_biomass, bool fixed_cells_only, float tolerance,
+          [](ms::FlowFeedback* self, float averaging_radius, float hindrance,
+             float max_volume_fraction, float coupling_tolerance, float tolerance,
              std::uint32_t max_iterations) {
-            new (self) ms::FlowFeedback{.drag = drag,
+            new (self) ms::FlowFeedback{.averaging_radius = averaging_radius,
+                                        .hindrance = hindrance,
                                         .max_volume_fraction = max_volume_fraction,
-                                        .averaging_radius = averaging_radius,
-                                        .moving_biomass = moving_biomass,
-                                        .fixed_cells_only = fixed_cells_only,
+                                        .coupling_tolerance = coupling_tolerance,
                                         .tolerance = tolerance,
                                         .max_iterations = max_iterations};
           },
-          nb::kw_only(), "drag"_a = 100.0F, "max_volume_fraction"_a = 0.9F,
-          "averaging_radius"_a = 4.0F, "moving_biomass"_a = false, "fixed_cells_only"_a = false,
-          "tolerance"_a = 1.0e-6F, "max_iterations"_a = 50'000);
+          nb::kw_only(), "averaging_radius"_a = 4.0F, "hindrance"_a = 10.0F,
+          "max_volume_fraction"_a = 0.9F, "coupling_tolerance"_a = 0.0F, "tolerance"_a = 1.0e-6F,
+          "max_iterations"_a = 50'000);
 
   nb::enum_<ms::StopReason>(module, "StopReason")
       .value("STEP_LIMIT", ms::StopReason::step_limit)
@@ -719,6 +718,8 @@ void bind_model(nb::module_& module) {
       .def_ro("removals", &ms::StepReport::removals)
       .def_ro("transitions", &ms::StepReport::transitions)
       .def_ro("flow_resolved", &ms::StepReport::flow_resolved)
+      .def_ro("flow_coupling_residual", &ms::StepReport::flow_coupling_residual)
+      .def_ro("fluid_force", &ms::StepReport::fluid_force)
       .def_ro("ports", &ms::StepReport::ports)
       .def_ro("contacts", &ms::StepReport::contacts)
       .def_ro("signals", &ms::StepReport::signals);

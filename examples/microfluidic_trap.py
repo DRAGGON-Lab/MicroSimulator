@@ -44,19 +44,22 @@ NUTRIENT_K = 5.0
 # The value is illustrative; penetration and growth require refinement checks.
 NUTRIENT_YIELD = 0.5
 # Growth slows under load: elongation falls linearly with the axial load on a
-# cell and stops at this load. Loads are forces in units of drag times length
-# squared per time, and the load on a cell at the back of the full trap is a
-# few hundred. The value is a model choice, not a measured mechanical response.
+# cell and stops at this load, in piconewtons. The value is a model choice,
+# not a measured mechanical response.
 GROWTH_STALL_LOAD = 200.0
+# The trap is about as high as a cell is wide, so the medium drags on a cell
+# there far harder than on one in open fluid. This multiplies the drag of an
+# isolated cell, and it is a model choice that needs calibration.
+FLUID_DRAG_FACTOR = 1.0e4
 # Cells carried this far along the channel from the trap leave the model, ten
 # micrometers short of the channel's ends.
 WASHOUT_Y = CHANNEL_LENGTH * 0.5 - 10.0
 
 # At a time step of 0.02, medium at the mean channel speed travels one lattice
-# spacing between solves. The empirical drag and density cap set the strength
-# of the coupling, and the biomass drags the fluid toward its own velocity.
+# spacing between solves. Each cell and the medium exert equal and opposite
+# forces on each other, and crowding raises the drag on a cell up to the
+# volume fraction capped here.
 RESOLVE_INTERVAL = 5
-DRAG_COEFFICIENT = 2.0
 MAX_VOLUME_FRACTION = 0.5
 
 
@@ -88,14 +91,14 @@ def build(context: ms.ModelContext) -> ms.Model:
         .seed(context.seed)
         .inside(chip)
         .inoculate(ecoli, [founder])
-        .mechanics(ms.Mechanics(load=ms.linear_load(GROWTH_STALL_LOAD)))
+        .mechanics(
+            ms.Mechanics(
+                fluid_drag_factor=FLUID_DRAG_FACTOR, load=ms.linear_load(GROWTH_STALL_LOAD)
+            )
+        )
         .resolving_flow_every(
             RESOLVE_INTERVAL,
-            ms.FlowFeedback(
-                drag=DRAG_COEFFICIENT,
-                max_volume_fraction=MAX_VOLUME_FRACTION,
-                moving_biomass=True,
-            ),
+            ms.FlowFeedback(max_volume_fraction=MAX_VOLUME_FRACTION),
         )
         .reserving(2_000)
         .build()

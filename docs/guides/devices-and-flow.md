@@ -61,18 +61,18 @@ return ms.Chamber(
 
 A device's flow is steady and free of inertia, and the engine solves it numerically. The default solver is the shallow one. It treats the device as a thin gap, solves one pressure for each column of fluid, and lets the local height set how easily fluid passes. It suits traps and channels whose fluid stands on a common floor, and it routes flux around obstacles correctly, but it does not resolve the velocity profile between floor and roof. The resolved Stokes solver does, at higher cost, and it is the one to use for fully three-dimensional obstructions or when wall shear matters. The [flow chapter](../engine/flow.md#choosing-a-solver) compares the two.
 
-The flow is solved once when the model is built. A growing colony changes it, and `resolving_flow_every` solves it again at a fixed cadence, with a `FlowFeedback` that says how the colony resists:
+The flow is solved once when the model is built. A growing colony changes it, and `resolving_flow_every` solves it again at a fixed cadence, with a `FlowFeedback` that says how the cells and the fluid act on each other:
 
 ```python
 .resolving_flow_every(
     RESOLVE_INTERVAL,
-    ms.FlowFeedback(drag=DRAG_COEFFICIENT, max_volume_fraction=MAX_VOLUME_FRACTION, moving_biomass=True),
+    ms.FlowFeedback(max_volume_fraction=MAX_VOLUME_FRACTION),
 )
 ```
 
-With `moving_biomass=True`, as in the trap, every cell contributes, and the drag acts on the difference between the fluid's velocity and the cells' own. A stalled colony resists passing medium, and a colony that moves pushes the medium along with it. With `fixed_cells_only=True`, as in the pillar channel, only attached cells resist, as a stationary porous patch. In both cases each cell's biomass is spread over a fixed physical radius, four micrometers unless `averaging_radius` says otherwise, so the result does not change character when the lattice is refined.
+Every cell then exchanges force with the medium. The fluid drags on a cell that it passes, and the cell pushes back on the fluid with the same force, spread over a fixed physical radius, four micrometers unless `averaging_radius` says otherwise, so the result does not change character when the lattice is refined. A cell that moves with the medium exerts nothing on it, a colony held in a trap resists the passing medium, and a colony that moves pushes the medium along with it. Crowding raises the drag on each cell by a factor that `hindrance` scales. The same forces hold in the shallow solver, the resolved one, and a layout with ports.
 
-The drag law is empirical. Its coefficient and its averaging radius need calibrating against the system being modeled, and the interval between solves needs checking by halving it.
+The drag on a cell in open fluid is known, and what a device adds to it is not: `fluid_drag_factor`, `hindrance`, and the averaging radius need calibrating against the system being modeled, and the interval between solves needs checking by halving it. `last_step.fluid_force` is the total force on the cells, and `last_step.flow_coupling_residual` says how closely the fluid received its opposite.
 
 ## Changing the inlet medium
 

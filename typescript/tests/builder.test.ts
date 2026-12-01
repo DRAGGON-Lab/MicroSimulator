@@ -352,7 +352,11 @@ describe("a model builder", () => {
         maxIterations: 500,
         load: exponentialLoad(0.1),
       })
-      .resolvingFlowEvery(5, { drag: 3, tolerance: 1e-5, maxIterations: 9 })
+      .resolvingFlowEvery(5, {
+        hindrance: 3,
+        tolerance: 1e-5,
+        maxIterations: 9,
+      })
       .refreshingDegradationEvery(2, 6)
       .steppingBy(0.02)
       .document();
@@ -378,7 +382,7 @@ describe("a model builder", () => {
         substrateFriction: 2,
         load: { type: "Exponential", sensitivity: 0.1 },
       },
-      flowFeedback: { drag: 3 },
+      flowFeedback: { hindrance: 3 },
       degradation: { averagingRadius: 6 },
       numerics: {
         timeStep: 0.02,

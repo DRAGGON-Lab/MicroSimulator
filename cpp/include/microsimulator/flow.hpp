@@ -15,6 +15,22 @@ enum class FlowAxis : std::uint8_t {
   z,
 };
 
+// What cells exert on the fluid around them, at every site of a grid, over
+// the fluid's viscosity. The fluid's momentum balance gains `source` less
+// `drag` times its own velocity. Either is empty where there is none.
+struct FlowDrag {
+  // The drag of the cells at a site on the fluid's velocity there, in
+  // inverse length squared: an inverse permeability.
+  std::vector<float> drag;
+  // The force per volume the cells exert on the fluid besides that, in
+  // velocity per length squared.
+  std::vector<std::array<float, 3>> source;
+
+  [[nodiscard]] bool empty() const noexcept {
+    return drag.empty() && source.empty();
+  }
+};
+
 struct DepthAveragedFlowParameters {
   float mean_inlet_speed{1.0F};
   FlowAxis axis{FlowAxis::y};
@@ -23,9 +39,8 @@ struct DepthAveragedFlowParameters {
   float viscosity{1.0F};
   float relative_tolerance{1.0e-6F};
   std::uint32_t max_iterations{50'000};
-
-  // In-plane body force per column, in pressure-gradient units (x-major, y-minor).
-  std::vector<std::array<float, 2>> body_force{};
+  // What the device's cells exert on its fluid.
+  FlowDrag cells{};
 
   void validate() const;
 };
@@ -54,6 +69,9 @@ struct ResolvedFlowParameters {
   std::uint32_t max_outer_iterations{500};
   float inner_relative_tolerance{1.0e-6F};
   std::uint32_t max_inner_iterations{50'000};
+
+  // What the device's cells exert on its fluid.
+  FlowDrag cells{};
 
   void validate() const;
 };
@@ -112,6 +130,9 @@ struct DepthAveragedPortFlowParameters {
   float relative_tolerance{1.0e-6F};
   std::uint32_t max_iterations{50'000};
 
+  // What the device's cells exert on its fluid.
+  FlowDrag cells{};
+
   void validate() const;
 };
 
@@ -145,6 +166,9 @@ struct ResolvedPortFlowParameters {
   std::uint32_t max_outer_iterations{5000};
   float inner_relative_tolerance{1.0e-6F};
   std::uint32_t max_inner_iterations{50'000};
+
+  // What the device's cells exert on its fluid.
+  FlowDrag cells{};
 
   void validate() const;
 };

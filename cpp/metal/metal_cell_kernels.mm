@@ -161,6 +161,7 @@ struct CellKernels::Impl {
   id<MTLDevice> device;
   id<MTLCommandQueue> queue;
   id<MTLComputePipelineState> weights;
+  id<MTLComputePipelineState> gather;
   id<MTLComputePipelineState> count;
   id<MTLComputePipelineState> scan_blocks;
   id<MTLComputePipelineState> scan_add;
@@ -184,7 +185,7 @@ struct CellKernels::Impl {
   id<MTLComputePipelineState> cell_pair_fill;
 
   Buffer centers, radii, channels, solid, boxes, cell_weights, status, counts, scan_totals, cursors,
-      entries, density, channel_density;
+      entries, density, channel_density, samples, sampled;
   Buffer base, coupling_solid, deposit_density, velocity, mobility, force, drag_values;
   Buffer contact_centers, contact_axes, contact_constraints, pair_counts, pair_scan_totals,
       contact_records;
@@ -263,6 +264,7 @@ CellKernels::CellKernels(std::uint32_t device_index) : impl_(std::make_unique<Im
       throw_metal_error("failed to compile the Metal cell kernels", error);
     }
     impl.weights = make_pipeline(impl.device, library, @"deposit_weights");
+    impl.gather = make_pipeline(impl.device, library, @"deposit_gather");
     impl.count = make_pipeline(impl.device, library, @"deposit_count");
     impl.scan_blocks = make_pipeline(impl.device, library, @"scan_blocks");
     impl.scan_add = make_pipeline(impl.device, library, @"scan_add");
@@ -295,11 +297,15 @@ BiomassDeposit CellKernels::deposit(const SignalGridSpec& spec, const DepositCel
   const auto cell_count = plan.cell_count();
   const auto site_count = plan.site_count();
   const auto channel_values = static_cast<std::size_t>(plan.grid.channel_count) * site_count;
+  const auto sampled_values = static_cast<std::size_t>(plan.grid.sample_count) * cell_count;
   auto& impl = *impl_;
   @autoreleasepool {
     impl.centers.write(impl.device, plan.centers, "deposit centers");
     impl.radii.write(impl.device, plan.radii, "deposit radii");
     impl.channels.write(impl.device, plan.channels, "deposit channels");
+    impl.samples.write(impl.device, plan.samples, "deposit samples");
+    impl.sampled.reserve(impl.device, std::max<std::size_t>(sampled_values, 1) * sizeof(float),
+                         "deposit sampled values");
     impl.solid.write(impl.device, plan.solid, "deposit obstacles");
     impl.boxes.reserve(impl.device, plan.centers.size() * sizeof(device::DepositBox),
                        "deposit boxes");
@@ -333,6 +339,15 @@ BiomassDeposit CellKernels::deposit(const SignalGridSpec& spec, const DepositCel
     [encoder setBuffer:impl.status.get() offset:0 atIndex:4];
     [encoder setBytes:&grid length:sizeof(grid) atIndex:5];
     dispatch(encoder, impl.weights, cell_count);
+
+    if (sampled_values != 0) {
+      [encoder setBuffer:impl.boxes.get() offset:0 atIndex:0];
+      [encoder setBuffer:impl.cell_weights.get() offset:0 atIndex:1];
+      [encoder setBuffer:impl.samples.get() offset:0 atIndex:2];
+      [encoder setBuffer:impl.sampled.get() offset:0 atIndex:3];
+      [encoder setBytes:&grid length:sizeof(grid) atIndex:4];
+      dispatch(encoder, impl.gather, cell_count);
+    }
 
     [encoder setBuffer:impl.boxes.get() offset:0 atIndex:0];
     [encoder setBuffer:impl.cell_weights.get() offset:0 atIndex:1];
@@ -375,6 +390,9 @@ BiomassDeposit CellKernels::deposit(const SignalGridSpec& spec, const DepositCel
   result.density = impl.density.read<float>(site_count);
   result.channel_count = plan.grid.channel_count;
   result.channels = impl.channel_density.read<float>(channel_values);
+  if (sampled_values != 0) {
+    result.sampled = impl.sampled.read<float>(sampled_values);
+  }
   return result;
 }
 

@@ -41,7 +41,7 @@ int main(int argc, char** argv) {
                    .inoculate(ecoli, {{.position = {35, 0, 0}, .length = 3.5F}})
                    .mechanics({.load = ms::linear_load(200.0F)})
                    .resolving_flow_every(
-                       5, {.drag = 2.0F, .max_volume_fraction = 0.5F, .moving_biomass = true})
+                       5, {.max_volume_fraction = 0.5F})
                    .reserving(2000)
                    .build();
 

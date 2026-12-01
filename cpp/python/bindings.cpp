@@ -253,6 +253,11 @@ NB_MODULE(_core, module) {
       .def_rw("kind", &microsimulator::FlowPort::kind)
       .def_rw("value", &microsimulator::FlowPort::value);
 
+  nb::class_<microsimulator::FlowDrag>(module, "FlowDrag")
+      .def(nb::init<>())
+      .def_rw("drag", &microsimulator::FlowDrag::drag)
+      .def_rw("source", &microsimulator::FlowDrag::source);
+
   nb::class_<microsimulator::FlowPortState>(module, "FlowPortState")
       .def_ro("pressure", &microsimulator::FlowPortState::pressure)
       .def_ro("flux", &microsimulator::FlowPortState::flux)
@@ -265,6 +270,7 @@ NB_MODULE(_core, module) {
               &microsimulator::DepthAveragedPortFlowParameters::relative_tolerance)
       .def_rw("max_iterations", &microsimulator::DepthAveragedPortFlowParameters::max_iterations)
       .def_rw("viscosity", &microsimulator::DepthAveragedPortFlowParameters::viscosity)
+      .def_rw("cells", &microsimulator::DepthAveragedPortFlowParameters::cells)
       .def("validate", &microsimulator::DepthAveragedPortFlowParameters::validate);
 
   nb::class_<microsimulator::DepthAveragedPortFlowReport>(module, "DepthAveragedPortFlowReport")
@@ -289,6 +295,7 @@ NB_MODULE(_core, module) {
       .def_rw("max_inner_iterations",
               &microsimulator::ResolvedPortFlowParameters::max_inner_iterations)
       .def_rw("viscosity", &microsimulator::ResolvedPortFlowParameters::viscosity)
+      .def_rw("cells", &microsimulator::ResolvedPortFlowParameters::cells)
       .def("validate", &microsimulator::ResolvedPortFlowParameters::validate);
 
   nb::class_<microsimulator::ResolvedPortFlowReport>(module, "ResolvedPortFlowReport")
@@ -312,11 +319,11 @@ NB_MODULE(_core, module) {
       .def(nb::init<>())
       .def_rw("mean_inlet_speed", &microsimulator::DepthAveragedFlowParameters::mean_inlet_speed)
       .def_rw("axis", &microsimulator::DepthAveragedFlowParameters::axis)
-      .def_rw("body_force", &microsimulator::DepthAveragedFlowParameters::body_force)
       .def_rw("relative_tolerance",
               &microsimulator::DepthAveragedFlowParameters::relative_tolerance)
       .def_rw("max_iterations", &microsimulator::DepthAveragedFlowParameters::max_iterations)
       .def_rw("viscosity", &microsimulator::DepthAveragedFlowParameters::viscosity)
+      .def_rw("cells", &microsimulator::DepthAveragedFlowParameters::cells)
       .def("validate", &microsimulator::DepthAveragedFlowParameters::validate);
 
   nb::class_<microsimulator::DepthAveragedFlowReport>(module, "DepthAveragedFlowReport")
@@ -391,6 +398,7 @@ NB_MODULE(_core, module) {
               &microsimulator::ResolvedFlowParameters::inner_relative_tolerance)
       .def_rw("max_inner_iterations", &microsimulator::ResolvedFlowParameters::max_inner_iterations)
       .def_rw("viscosity", &microsimulator::ResolvedFlowParameters::viscosity)
+      .def_rw("cells", &microsimulator::ResolvedFlowParameters::cells)
       .def("validate", &microsimulator::ResolvedFlowParameters::validate);
 
   nb::class_<microsimulator::ResolvedFlowReport>(module, "ResolvedFlowReport")
@@ -755,6 +763,7 @@ NB_MODULE(_core, module) {
       .def_rw("substrate_friction", &microsimulator::ContactDynamicsParameters::substrate_friction)
       .def_rw("viscosity", &microsimulator::ContactDynamicsParameters::viscosity)
       .def_rw("drag_factor", &microsimulator::ContactDynamicsParameters::drag_factor)
+      .def_rw("drag_scale", &microsimulator::ContactDynamicsParameters::drag_scale)
       .def_rw("contact_stiffness", &microsimulator::ContactDynamicsParameters::contact_stiffness)
       .def_rw("wall_stiffness", &microsimulator::ContactDynamicsParameters::wall_stiffness)
       .def_rw("overlap_tolerance", &microsimulator::ContactDynamicsParameters::overlap_tolerance)
@@ -780,6 +789,7 @@ NB_MODULE(_core, module) {
       .def_ro("report", &microsimulator::ContactDynamicsResult::report)
       .def_ro("center_velocities", &microsimulator::ContactDynamicsResult::center_velocities)
       .def_ro("hydrodynamic_forces", &microsimulator::ContactDynamicsResult::hydrodynamic_forces)
+      .def_ro("fluid_drags", &microsimulator::ContactDynamicsResult::fluid_drags)
       .def_ro("axial_loads", &microsimulator::ContactDynamicsResult::axial_loads)
       .def_ro("length_increments", &microsimulator::ContactDynamicsResult::length_increments);
 

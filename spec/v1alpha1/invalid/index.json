@@ -98,6 +98,13 @@
     "schemaRejects": false
   },
   {
+    "file": "flow-resolved-without-mechanics.json",
+    "reason": "Re-solving the flow needs mechanics, which give the force of the fluid on each cell.",
+    "path": "$.spec.numerics.flow.resolveInterval",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "fluid-viscosity-zero.json",
     "reason": "A fluid's viscosity is positive.",
     "path": "$.spec.environment.fluid.viscosity",
@@ -173,13 +180,6 @@
     "path": "$.spec.strains[0]",
     "schema": "model",
     "schemaRejects": true
-  },
-  {
-    "file": "moving-biomass-without-mechanics.json",
-    "reason": "Flow feedback from moving biomass needs mechanics.",
-    "path": "$.spec.flowFeedback.movingBiomass",
-    "schema": "model",
-    "schemaRejects": false
   },
   {
     "file": "name-not-a-resource-name.json",

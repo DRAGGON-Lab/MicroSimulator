@@ -61,10 +61,10 @@ NUTRIENT_K = 5.0
 # The value is illustrative; penetration and growth require refinement checks.
 NUTRIENT_YIELD = 0.5
 
-# Resistance feedback uses only fixed (attached) cells, with a physical
-# smoothing radius independent of the lattice. Free cells do not form a matrix.
+# Every cell exchanges force with the medium, spread over a physical radius
+# independent of the lattice. A cell that moves with the medium exerts none on
+# it, so the attached cells are what resist the flow.
 RESOLVE_INTERVAL = 400
-DRAG_COEFFICIENT = 100.0
 # How often AiiA is spread into the lattice's AHL loss. The field follows the
 # clock, so refreshing it a few dozen times a period keeps it current while
 # leaving the per-step cost of building it in the noise.
@@ -126,7 +126,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .inoculate(clock, [founder])
         .mechanics(ms.Mechanics())
         .resolving_flow_every(
-            RESOLVE_INTERVAL, ms.FlowFeedback(drag=DRAG_COEFFICIENT, fixed_cells_only=True)
+            RESOLVE_INTERVAL, ms.FlowFeedback()
         )
         .refreshing_degradation_every(REMOVAL_INTERVAL)
         .reserving(5_000)

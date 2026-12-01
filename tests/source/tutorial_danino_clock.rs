@@ -91,11 +91,10 @@ pub fn build() -> ModelBuilder {
         .resolving_flow_every(
             400,
             FlowFeedback::default()
-                .drag(100.0)
-                .max_volume_fraction(0.9)
                 .averaging_radius(4.0)
-                .moving_biomass(false)
-                .fixed_cells_only(true),
+                .hindrance(10.0)
+                .max_volume_fraction(0.9)
+                .coupling_tolerance(0.0),
         )
         .solving_flow_to(0.000001, 50000)
         .refreshing_degradation_every(10, 4.0)

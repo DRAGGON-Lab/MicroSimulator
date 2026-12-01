@@ -31,9 +31,15 @@ export function MechanicsPage() {
         {enabled ? (
           <>
             <NumberAt
-              path={[...mechanics, "drag"]}
-              label="Drag"
-              hint="Per unit of cell length."
+              path={[...mechanics, "substrateFriction"]}
+              label="Substrate friction"
+              hint="Against the surface a cell lies on, per unit of cell length. Zero leaves only the fluid's drag."
+              minimum={0}
+            />
+            <NumberAt
+              path={[...mechanics, "fluidDragFactor"]}
+              label="Fluid drag factor"
+              hint="Multiplies the drag of a cell in open fluid, for cells squeezed in a gap."
               minimum={0}
             />
             <NumberAt
@@ -45,10 +51,6 @@ export function MechanicsPage() {
               path={[...mechanics, "wallStiffness"]}
               label="Wall stiffness"
               minimum={0}
-            />
-            <SwitchAt
-              path={[...mechanics, "flowDrift"]}
-              label="The device's flow carries the cells"
             />
           </>
         ) : null}
@@ -105,7 +107,7 @@ export function MechanicsPage() {
       ) : null}
       <Group
         title="Flow around the colony"
-        about="The flow can be solved again as the colony grows into it. Only in a device that media flows through from one face to the opposite one."
+        about="The flow can be solved again as the colony grows into it, with the force each cell and the fluid exert on each other. Only with mechanics, in a device that media flows through."
       >
         <NumberAt
           path={[...numerics, "flow", "resolveInterval"]}
@@ -116,8 +118,10 @@ export function MechanicsPage() {
           hint="Zero leaves the flow as it was first solved."
         />
         <NumberAt
-          path={["spec", "flowFeedback", "drag"]}
-          label="Biomass drag"
+          path={["spec", "flowFeedback", "hindrance"]}
+          label="Crowding"
+          hint="How much the cells around a cell raise the fluid's drag on it. Zero leaves crowding out."
+          minimum={0}
         />
         <NumberAt
           path={["spec", "flowFeedback", "maxVolumeFraction"]}
@@ -130,13 +134,11 @@ export function MechanicsPage() {
           label="Averaging radius"
           unit="um"
         />
-        <SwitchAt
-          path={["spec", "flowFeedback", "movingBiomass"]}
-          label="Biomass drags the fluid toward its own velocity"
-        />
-        <SwitchAt
-          path={["spec", "flowFeedback", "fixedCellsOnly"]}
-          label="Only fixed cells resist the flow"
+        <NumberAt
+          path={["spec", "flowFeedback", "couplingTolerance"]}
+          label="Solve again after a change of"
+          hint="A share of what the cells exert on the fluid. Zero solves only at the interval."
+          minimum={0}
         />
       </Group>
     </Page>

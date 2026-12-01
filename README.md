@@ -42,7 +42,7 @@ model = (
     .inside(chip)
     .inoculate(ecoli, [ms.Founder(position=(35, 0, 0), length=3.5)])
     .mechanics(ms.Mechanics(load=ms.linear_load(200.0)))
-    .resolving_flow_every(5, ms.FlowFeedback(drag=2.0, moving_biomass=True))
+    .resolving_flow_every(5, ms.FlowFeedback(moving_biomass=True))
     .build()
 )
 

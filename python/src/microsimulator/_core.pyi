@@ -367,9 +367,15 @@ class ShallowFlowCoupling:
     @property
     def body_force(self) -> list[tuple[float, float]]: ...
 
+class FlowDrag:
+    drag: list[float]
+    source: list[tuple[float, float, float]]
+
+    def __init__(self) -> None: ...
+
 class DepthAveragedFlowParameters:
     viscosity: float
-    body_force: list[tuple[float, float]]
+    cells: FlowDrag
     mean_inlet_speed: float
     axis: FlowAxis
     relative_tolerance: float
@@ -425,6 +431,7 @@ class FlowPortState:
 
 class DepthAveragedPortFlowParameters:
     viscosity: float
+    cells: FlowDrag
     relative_tolerance: float
     max_iterations: int
 
@@ -453,6 +460,7 @@ class DepthAveragedPortFlowResult:
 
 class ResolvedPortFlowParameters:
     viscosity: float
+    cells: FlowDrag
     relative_tolerance: float
     max_outer_iterations: int
     inner_relative_tolerance: float
@@ -491,6 +499,7 @@ class ResolvedPortFlowResult:
 
 class ResolvedFlowParameters:
     viscosity: float
+    cells: FlowDrag
     mean_inlet_speed: float
     axis: FlowAxis
     relative_tolerance: float
@@ -867,6 +876,7 @@ class ContactDynamicsParameters:
     substrate_friction: float
     viscosity: float
     drag_factor: float
+    drag_scale: list[float]
     contact_stiffness: float
     wall_stiffness: float
     overlap_tolerance: float
@@ -899,6 +909,8 @@ class ContactDynamicsResult:
     def center_velocities(self) -> list[Vec3]: ...
     @property
     def hydrodynamic_forces(self) -> list[Vec3]: ...
+    @property
+    def fluid_drags(self) -> list[tuple[float, float]]: ...
     @property
     def report(self) -> ContactDynamicsReport: ...
     @property
@@ -1842,11 +1854,10 @@ class FlowFeedback:
     def __init__(
         self,
         *,
-        drag: float = 100.0,
-        max_volume_fraction: float = 0.9,
         averaging_radius: float = 4.0,
-        moving_biomass: bool = False,
-        fixed_cells_only: bool = False,
+        hindrance: float = 10.0,
+        max_volume_fraction: float = 0.9,
+        coupling_tolerance: float = 0.0,
         tolerance: float = 1.0e-6,
         max_iterations: int = 50000,
     ) -> None: ...
@@ -1879,6 +1890,10 @@ class StepReport:
     def transitions(self) -> int: ...
     @property
     def flow_resolved(self) -> bool: ...
+    @property
+    def flow_coupling_residual(self) -> float: ...
+    @property
+    def fluid_force(self) -> Vec3: ...
     @property
     def ports(self) -> list[FlowPortState]: ...
     @property

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "core/parallel.hpp"
+#include "microsimulator/deposition.hpp"
 #include "microsimulator/flow.hpp"
 
 namespace microsimulator::detail {
@@ -256,9 +257,14 @@ void for_each_port_face(const FlowGridLayout& layout, const FlowPort& port, cons
 // flux q; lifting q to voxel faces is a conservative transport reconstruction.
 class ShallowFlowReduction {
  public:
-  ShallowFlowReduction(const SignalGridSpec& spec, std::span<const float> mobility)
+  ShallowFlowReduction(const SignalGridSpec& spec, std::span<const float> mobility,
+                       const FlowDrag& cells = {})
       : original_(spec), original_layout_(spec), grid_(spec), reduced_layout_(spec) {
     spec.validate();
+    if ((!cells.drag.empty() && cells.drag.size() != spec.site_count()) ||
+        (!cells.source.empty() && cells.source.size() != spec.site_count())) {
+      throw std::invalid_argument("the drag of cells must hold one value per grid site");
+    }
     if (!mobility.empty() && mobility.size() != spec.site_count()) {
       throw std::invalid_argument("flow mobility must hold one value per grid site");
     }
@@ -325,9 +331,59 @@ class ShallowFlowReduction {
         conductance_[i] *= relative_height * relative_height;
       }
     }
+    // Cells add their drag to that of the floor and roof. A column of gap H
+    // and depth-averaged drag d has its mobility divided by 1 + H^2 d / 12,
+    // and the depth-averaged force of its cells drives it as a pressure
+    // gradient does, in the units of the reduced system.
+    if (!cells.empty()) {
+      if (!cells.source.empty()) {
+        force_.assign(columns, {0.0F, 0.0F});
+      }
+      for (std::size_t column = 0; column < columns; ++column) {
+        if (conductance_[column] == 0.0F) {
+          continue;
+        }
+        double drag = 0.0;
+        std::array<double, 2> source{};
+        std::uint32_t fluid = 0;
+        for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
+          const auto site = (column * spec.shape.z) + z;
+          if (spec.solid_site(site)) {
+            continue;
+          }
+          ++fluid;
+          if (!cells.drag.empty()) {
+            if (!std::isfinite(cells.drag[site]) || cells.drag[site] < 0.0F) {
+              throw std::invalid_argument("the drag of cells must be finite and non-negative");
+            }
+            drag += cells.drag[site];
+          }
+          if (!cells.source.empty()) {
+            source[0] += cells.source[site][0];
+            source[1] += cells.source[site][1];
+          }
+        }
+        const auto height = static_cast<double>(heights_[column]);
+        const auto count = static_cast<double>(fluid);
+        conductance_[column] =
+            static_cast<float>(static_cast<double>(conductance_[column]) /
+                               (1.0 + (height * height * (drag / count) / 12.0)));
+        const auto scale = static_cast<double>(max_height) * max_height / 12.0;
+        if (!force_.empty()) {
+          force_[column] = {static_cast<float>(scale * source[0] / count),
+                            static_cast<float>(scale * source[1] / count)};
+        }
+      }
+    }
     for (std::size_t i = 0; i < columns; ++i)
       if (conductance_[i] == 0.0F) grid_.obstacles[i] = 1;
     reduced_layout_ = FlowGridLayout(grid_);
+  }
+
+  // The force of the cells of each column on its fluid, as the pressure
+  // gradient that would drive it alike. Empty where no cells act.
+  [[nodiscard]] const std::vector<std::array<float, 2>>& column_force() const noexcept {
+    return force_;
   }
 
   // The grid of columns: the original's x and y with a single z layer, solid
@@ -512,6 +568,7 @@ class ShallowFlowReduction {
   SignalGridSpec grid_;
   FlowGridLayout reduced_layout_;
   std::vector<float> heights_, conductance_;
+  std::vector<std::array<float, 2>> force_;
   std::uint32_t bottom_{0};
   float max_height_{0.0F};
 };
@@ -783,10 +840,11 @@ class ResolvedFlowSystem {
   // for the pressure correction about the known linear inlet-to-outlet
   // profile. This algebraic shift avoids subtracting nearly equal O(1)
   // pressures to recover a small viscous forcing in binary32.
-  ResolvedFlowSystem(const SignalGridSpec& spec, std::span<const float> drag, FlowAxis axis)
-      : ResolvedFlowSystem(
-            checked(spec, axis), drag,
-            axis_flow_boundary(FlowGridLayout(spec), static_cast<std::size_t>(axis))) {
+  ResolvedFlowSystem(const SignalGridSpec& spec, std::span<const float> drag, FlowAxis axis,
+                     const FlowDrag& cells = {})
+      : ResolvedFlowSystem(checked(spec, axis), drag,
+                           axis_flow_boundary(FlowGridLayout(spec), static_cast<std::size_t>(axis)),
+                           {}, FlowDrag{.drag = cells.drag, .source = {}}) {
     flow_axis_ = static_cast<std::size_t>(axis);
     const auto component = *flow_axis_;
     const auto force = 1.0F / ((static_cast<float>(layout_.dimensions()[component]) + 1.0F) *
@@ -811,8 +869,12 @@ class ResolvedFlowSystem {
   // that is close to the answer; the system then solves for the correction to
   // it, which converges in fewer iterations and, as for the single-axis
   // system, keeps the differences of nearly equal pressures out of binary32.
+  //
+  // `cells` adds the drag of the device's cells to `drag`, and the force they
+  // exert besides to the forcing.
   ResolvedFlowSystem(const SignalGridSpec& spec, std::span<const float> drag,
-                     const FlowBoundary& boundary, std::span<const double> known_pressure = {})
+                     const FlowBoundary& boundary, std::span<const double> known_pressure = {},
+                     const FlowDrag& cells = {})
       : spec_(spec),
         layout_(spec),
         fluid_(layout_.site_count(), 1),
@@ -834,6 +896,13 @@ class ResolvedFlowSystem {
         throw std::invalid_argument("resolved-flow drag must hold one value per grid site");
       }
       std::copy(drag.begin(), drag.end(), drag_.begin());
+    }
+    if ((!cells.drag.empty() && cells.drag.size() != layout_.site_count()) ||
+        (!cells.source.empty() && cells.source.size() != layout_.site_count())) {
+      throw std::invalid_argument("the drag of cells must hold one value per grid site");
+    }
+    for (std::size_t site = 0; site < cells.drag.size(); ++site) {
+      drag_[site] += cells.drag[site];
     }
     for (std::size_t site = 0; site < layout_.site_count(); ++site) {
       fluid_[site] = spec_.solid_site(site) ? 0 : 1;
@@ -888,6 +957,18 @@ class ResolvedFlowSystem {
       };
       force_[index] = static_cast<float>(-(known(upper) - known(lower)) /
                                          static_cast<double>(layout_.spacing()[component]));
+      // The force of the cells beside a face is the mean of that at its
+      // fluid sites, as its drag is.
+      if (!cells.source.empty()) {
+        float pushed = 0.0F;
+        if (lower_fluid) {
+          pushed += cells.source[*lower][component];
+        }
+        if (upper_fluid) {
+          pushed += cells.source[*upper][component];
+        }
+        force_[index] += pushed / count;
+      }
     }
   }
 
@@ -1231,6 +1312,60 @@ class ResolvedFlowSystem {
   return shear;
 }
 
+// The velocity of a field at the center of a site: the mean of its two
+// opposing faces along each axis. Zero for a grid without a field.
+[[nodiscard]] inline std::array<float, 3> site_velocity(const SignalGridSpec& spec,
+                                                        const FlowGridLayout& layout,
+                                                        std::size_t site) {
+  if (!spec.velocity_field.has_value()) {
+    return {};
+  }
+  const auto& field = *spec.velocity_field;
+  const std::array<std::span<const float>, 3> faces{field.x_faces, field.y_faces, field.z_faces};
+  const auto at = layout.site_coordinates(site);
+  std::array<float, 3> velocity{};
+  for (std::size_t component = 0; component < 3; ++component) {
+    auto upper = at;
+    ++upper[component];
+    velocity[component] =
+        0.5F * (faces[component][layout.local_face_index(component, at[0], at[1], at[2])] +
+                faces[component][layout.local_face_index(component, upper[0], upper[1], upper[2])]);
+  }
+  return velocity;
+}
+
+// What cells exert on the fluid of a grid, from a deposit of four channels:
+// each cell's drag on the fluid, and that drag times the fluid's velocity at
+// the cell less the force the fluid exerted on the cell. The fluid then
+// feels each cell's drag on its own velocity implicitly and receives the
+// opposite of the force it exerted on the cell.
+[[nodiscard]] inline FlowDrag make_flow_drag(const SignalGridSpec& spec,
+                                             const BiomassDeposit& deposit, float viscosity) {
+  const auto sites = spec.site_count();
+  if (deposit.channel_count != 4 || deposit.channels.size() != 4 * sites) {
+    throw std::invalid_argument("the drag of cells needs a deposit of four channels");
+  }
+  if (!std::isfinite(viscosity) || viscosity <= 0.0F) {
+    throw std::invalid_argument("flow viscosity must be finite and positive");
+  }
+  FlowDrag cells;
+  cells.drag.assign(sites, 0.0F);
+  cells.source.assign(sites, {0.0F, 0.0F, 0.0F});
+  parallel_for(sites, flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t site = begin; site < end; ++site) {
+      if (spec.solid_site(site)) {
+        continue;
+      }
+      cells.drag[site] = deposit.channels[site] / viscosity;
+      for (std::size_t component = 0; component < 3; ++component) {
+        cells.source[site][component] =
+            deposit.channels[((component + 1) * sites) + site] / viscosity;
+      }
+    }
+  });
+  return cells;
+}
+
 // The faces through which one port carries flow, with what turns their summed
 // velocities into the volume entering the grid per unit time.
 struct PortFaces {
@@ -1286,7 +1421,8 @@ struct PortFlowSolution {
 template <typename Solve>
 [[nodiscard]] PortFlowSolution superpose_port_flows(std::span<const FlowPort> ports,
                                                     std::span<const PortFaces> faces,
-                                                    double pressure_scale, Solve&& solve) {
+                                                    double pressure_scale, Solve&& solve,
+                                                    std::optional<PortFlowSolve> by_cells = {}) {
   if (!std::isfinite(pressure_scale) || pressure_scale <= 0.0) {
     throw std::invalid_argument("flow viscosity must be finite and positive");
   }
@@ -1323,6 +1459,12 @@ template <typename Solve>
       pressure[site] += weight * solved.pressure[site];
     }
   };
+  // What the device's cells drive with every port at zero pressure adds to
+  // the flow the ports drive.
+  if (by_cells.has_value()) {
+    ++solution.solves;
+    add(*by_cells, 1.0);
+  }
   if (holds_pressure) {
     const PortFlowSolve solved = solve(std::span<const float>(held));
     ++solution.solves;
@@ -1407,13 +1549,14 @@ template <typename Solve>
 // states a solvable flow before and after columns without conductance close.
 [[nodiscard]] inline ShallowFlowReduction reduce_shallow_flow(const SignalGridSpec& spec,
                                                               std::span<const float> mobility,
-                                                              FlowAxis axis) {
+                                                              FlowAxis axis,
+                                                              const FlowDrag& cells = {}) {
   validate_flow_grid(spec, axis);
   if (axis == FlowAxis::z) {
     throw std::invalid_argument(
         "shallow flow is depth-integrated along z; flow axis must be x or y");
   }
-  ShallowFlowReduction reduction(spec, mobility);
+  ShallowFlowReduction reduction(spec, mobility, cells);
   validate_flow_grid(reduction.grid(), axis);
   return reduction;
 }
@@ -1430,8 +1573,8 @@ struct DepthSystemSolve {
 class ShallowPortFlow {
  public:
   ShallowPortFlow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
-                  std::span<const float> mobility)
-      : ports_(ports.begin(), ports.end()), reduction_(checked(spec, ports), mobility) {
+                  std::span<const float> mobility, const FlowDrag& cells = {})
+      : ports_(ports.begin(), ports.end()), reduction_(checked(spec, ports), mobility, cells) {
     reduced_ports_ = reduction_.reduced_ports(ports_);
     validate_flow_ports(reduction_.grid(), reduced_ports_);
     for (const auto& port : ports_) {
@@ -1449,6 +1592,22 @@ class ShallowPortFlow {
   // columns.
   template <typename SolveSystem>
   [[nodiscard]] PortFlowSolution solve(float viscosity, SolveSystem&& solve_system) const {
+    // What the cells drive with every port held at zero pressure.
+    std::optional<PortFlowSolve> driven;
+    if (!reduction_.column_force().empty()) {
+      const std::vector<float> at_rest(ports_.size(), 0.0F);
+      const auto boundary =
+          port_flow_boundary(reduction_.reduced_layout(), reduced_ports_, at_rest);
+      auto flux = reduction_.body_flux(reduction_.column_force(), boundary);
+      const DepthAveragedFlowSystem forced(reduction_.grid(), reduction_.conductance(), boundary,
+                                           flux);
+      const DepthSystemSolve correction = solve_system(forced);
+      for (std::size_t face = 0; face < flux.size(); ++face) {
+        flux[face] += correction.velocity[face];
+      }
+      driven = PortFlowSolve{.velocity = reduction_.lift(flux),
+                             .pressure = reduction_.lift_pressure(correction.pressure)};
+    }
     return superpose_port_flows(
         ports_, faces_, reduction_.pressure_scale(viscosity),
         [&](std::span<const float> pressures) {
@@ -1458,7 +1617,8 @@ class ShallowPortFlow {
           const DepthSystemSolve solved = solve_system(system);
           return PortFlowSolve{.velocity = reduction_.lift(solved.velocity),
                                .pressure = reduction_.lift_pressure(solved.pressure)};
-        });
+        },
+        std::move(driven));
   }
 
  private:
@@ -1590,7 +1750,7 @@ DepthAveragedFlowResult solve_shallow_axis_flow(const SignalGridSpec& spec,
                                                 const DepthAveragedFlowParameters& parameters,
                                                 SolveSystem&& solve_system) {
   parameters.validate();
-  const auto reduction = reduce_shallow_flow(spec, mobility, parameters.axis);
+  const auto reduction = reduce_shallow_flow(spec, mobility, parameters.axis, parameters.cells);
   const auto axis = static_cast<std::size_t>(parameters.axis);
   auto boundary = axis_flow_boundary(reduction.reduced_layout(), axis);
   DepthAveragedFlowReport report;
@@ -1599,8 +1759,8 @@ DepthAveragedFlowResult solve_shallow_axis_flow(const SignalGridSpec& spec,
   const auto pressure_velocity = reduction.lift(driven_by_pressure.velocity);
   std::vector<float> driven;
   std::vector<double> forced_pressure;
-  if (!parameters.body_force.empty()) {
-    auto flux = reduction.body_flux(parameters.body_force, boundary);
+  if (!reduction.column_force().empty()) {
+    auto flux = reduction.body_flux(reduction.column_force(), boundary);
     std::fill(boundary.pressure.begin(), boundary.pressure.end(), 0.0F);
     const DepthAveragedFlowSystem forced(reduction.grid(), reduction.conductance(), boundary, flux);
     const DepthSystemSolve correction = solve_system(forced, report);
@@ -1635,16 +1795,32 @@ template <typename SolveSystem>
                                                           const ResolvedFlowParameters& parameters,
                                                           SolveSystem&& solve_system) {
   parameters.validate();
-  const ResolvedFlowSystem system(spec, drag, parameters.axis);
-  const ResolvedSystemSolve solved =
-      solve_system(system, ResolvedSolveControls{
-                               .relative_tolerance = parameters.relative_tolerance,
-                               .max_outer_iterations = parameters.max_outer_iterations,
-                               .inner_relative_tolerance = parameters.inner_relative_tolerance,
-                               .max_inner_iterations = parameters.max_inner_iterations,
-                           });
-  const auto scaled = scale_velocity(spec, system.layout(), solved.velocity,
-                                     system.open_inlet_faces(), parameters.mean_inlet_speed);
+  const ResolvedFlowSystem system(spec, drag, parameters.axis, parameters.cells);
+  const ResolvedSolveControls controls{
+      .relative_tolerance = parameters.relative_tolerance,
+      .max_outer_iterations = parameters.max_outer_iterations,
+      .inner_relative_tolerance = parameters.inner_relative_tolerance,
+      .max_inner_iterations = parameters.max_inner_iterations,
+  };
+  ResolvedSystemSolve solved = solve_system(system, controls);
+  // What the cells drive with both faces at zero pressure adds to the flow
+  // the pressure drop drives, and only the latter is scaled to the stated
+  // speed.
+  ResolvedSystemSolve driven;
+  if (!parameters.cells.source.empty()) {
+    auto boundary = axis_flow_boundary(system.layout(), static_cast<std::size_t>(parameters.axis));
+    std::fill(boundary.pressure.begin(), boundary.pressure.end(), 0.0F);
+    const ResolvedFlowSystem forced(spec, drag, boundary, {}, parameters.cells);
+    driven = solve_system(forced, controls);
+    solved.outer_iterations += driven.outer_iterations;
+    solved.inner_iterations += driven.inner_iterations;
+    solved.relative_residual = std::max(solved.relative_residual, driven.relative_residual);
+    solved.momentum_relative_residual =
+        std::max(solved.momentum_relative_residual, driven.momentum_relative_residual);
+  }
+  const auto scaled =
+      scale_velocity(spec, system.layout(), solved.velocity, system.open_inlet_faces(),
+                     parameters.mean_inlet_speed, driven.velocity);
   // The solved pressure is the correction to the linear profile that falls
   // from one, a spacing before the first site, to zero a spacing past the
   // last.
@@ -1660,6 +1836,9 @@ template <typename SolveSystem>
     const auto linear = 1.0 - ((along + 1.0) / (count + 1.0));
     pressure[site] =
         static_cast<float>((linear + static_cast<double>(solved.pressure[site])) * to_pascal);
+    if (!driven.pressure.empty()) {
+      pressure[site] += driven.pressure[site] * parameters.viscosity;
+    }
   }
   return {
       .field = scaled.field,
@@ -1668,8 +1847,8 @@ template <typename SolveSystem>
                  .inner_iterations = solved.inner_iterations,
                  .relative_residual = solved.relative_residual,
                  .momentum_relative_residual = solved.momentum_relative_residual,
-                 .divergence_rms =
-                     static_cast<float>(solved.divergence_rms * std::abs(scaled.factor)),
+                 .divergence_rms = static_cast<float>(
+                     (solved.divergence_rms * std::abs(scaled.factor)) + driven.divergence_rms),
                  .mean_inlet_speed = parameters.mean_inlet_speed,
                  .max_speed = scaled.max_speed,
                  .min_gap_voxels = system.minimum_gap_voxels()},
@@ -1703,6 +1882,27 @@ template <typename SolveSystem>
       .max_inner_iterations = parameters.max_inner_iterations,
   };
   ResolvedPortFlowReport report;
+  const auto measure = [&](const ResolvedSystemSolve& solved) {
+    report.outer_iterations += solved.outer_iterations;
+    report.inner_iterations += solved.inner_iterations;
+    report.relative_residual = std::max(report.relative_residual, solved.relative_residual);
+    report.momentum_relative_residual =
+        std::max(report.momentum_relative_residual, solved.momentum_relative_residual);
+  };
+  // The cells' drag is part of every solve. What their force drives with
+  // every port at zero pressure adds to the flow the ports drive.
+  const FlowDrag dragging{.drag = parameters.cells.drag, .source = {}};
+  std::optional<PortFlowSolve> by_cells;
+  if (!parameters.cells.source.empty()) {
+    const std::vector<float> at_rest(ports.size(), 0.0F);
+    const ResolvedFlowSystem forced(spec, drag, port_flow_boundary(layout, ports, at_rest), {},
+                                    parameters.cells);
+    ResolvedSystemSolve solved = solve_system(forced, controls);
+    measure(solved);
+    by_cells = PortFlowSolve{
+        .velocity = std::move(solved.velocity),
+        .pressure = std::vector<double>(solved.pressure.begin(), solved.pressure.end())};
+  }
   // The block system is solved at unit viscosity, so its pressures are in
   // units of the viscosity.
   const auto solution = superpose_port_flows(
@@ -1712,13 +1912,9 @@ template <typename SolveSystem>
         // flow's pressure, which already carries the drop along each channel.
         const auto known = shallow_port_pressure(spec, ports, pressures);
         const ResolvedFlowSystem system(spec, drag, port_flow_boundary(layout, ports, pressures),
-                                        known);
+                                        known, dragging);
         ResolvedSystemSolve solved = solve_system(system, controls);
-        report.outer_iterations += solved.outer_iterations;
-        report.inner_iterations += solved.inner_iterations;
-        report.relative_residual = std::max(report.relative_residual, solved.relative_residual);
-        report.momentum_relative_residual =
-            std::max(report.momentum_relative_residual, solved.momentum_relative_residual);
+        measure(solved);
         PortFlowSolve result{.velocity = std::move(solved.velocity),
                              .pressure = std::vector<double>(spec.site_count(), 0.0)};
         for (std::size_t site = 0; site < result.pressure.size(); ++site) {
@@ -1728,12 +1924,14 @@ template <typename SolveSystem>
           }
         }
         return result;
-      });
+      },
+      std::move(by_cells));
 
   // The divergence of the combined field and the gaps of the geometry do not
   // depend on the pressures the ports hold.
   const std::vector<float> at_rest(ports.size(), 0.0F);
-  const ResolvedFlowSystem system(spec, drag, port_flow_boundary(layout, ports, at_rest));
+  const ResolvedFlowSystem system(spec, drag, port_flow_boundary(layout, ports, at_rest), {},
+                                  dragging);
   const std::vector<double> velocity(solution.velocity.begin(), solution.velocity.end());
   const auto divergence = system.divergence(velocity);
   double square_sum = 0.0;

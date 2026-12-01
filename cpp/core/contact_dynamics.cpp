@@ -167,6 +167,27 @@ class ResidentStep {
     upload(StepBuffer::ids, cells.ids);
     upload(StepBuffer::cell_rates, rates);
     upload(StepBuffer::fixed_cells, fixed);
+    std::vector<float> drag_scale(rates.size(), 1.0F);
+    if (!parameters.drag_scale.empty()) {
+      if (parameters.drag_scale.size() != cell_count_) {
+        throw std::invalid_argument("the drag scale must hold one value per cell slot");
+      }
+      std::copy(parameters.drag_scale.begin(), parameters.drag_scale.end(), drag_scale.begin());
+    }
+    upload(StepBuffer::drag_scale, drag_scale);
+    std::vector<device::float4> fluid_given(rates.size());
+    if (!parameters.fluid_velocity.empty()) {
+      if (parameters.fluid_velocity.size() != cell_count_ || drift.grid == nullptr) {
+        throw std::invalid_argument(
+            "fluid velocities need one value per cell slot and a velocity field");
+      }
+      for (std::size_t slot = 0; slot < cell_count_; ++slot) {
+        const auto& given = parameters.fluid_velocity[slot];
+        fluid_given[slot] = {given.x, given.y, given.z, 0.0F};
+      }
+      params_.has_fluid = 1;
+    }
+    upload(StepBuffer::fluid_given, fluid_given);
     upload(StepBuffer::constraints, walls.constraints);
     if (drift.grid != nullptr) {
       const auto plan = detail::plan_flow_drift(state, *drift.grid, 0.0F, 0.0F);
@@ -288,7 +309,9 @@ class ResidentStep {
     std::vector<device::float4> axes(cell_count_);
     std::vector<device::ContactResponse> response(cell_count_);
     std::vector<device::float4> hydro(cell_count_);
+    std::vector<device::float4> drag(cell_count_);
     device_->download(StepBuffer::hydro, hydro.data(), hydro.size() * sizeof(hydro[0]));
+    device_->download(StepBuffer::fluid_drag, drag.data(), drag.size() * sizeof(drag[0]));
     device_->download(StepBuffer::base_centers, centers.data(),
                       centers.size() * sizeof(centers[0]));
     device_->download(StepBuffer::base_axes, axes.data(), axes.size() * sizeof(axes[0]));
@@ -301,6 +324,7 @@ class ResidentStep {
       const auto& linear = response[slot].linear_length;
       result.center_velocities[slot] = {linear.x, linear.y, linear.z};
       result.hydrodynamic_forces[slot] = {hydro[slot].x, hydro[slot].y, hydro[slot].z};
+      result.fluid_drags[slot] = {drag[slot].x, drag[slot].y};
       result.axial_loads[slot] = response[slot].rotation.w;
       result.length_increments[slot] = centers[slot].w - initial_lengths_[slot];
     }
@@ -470,6 +494,8 @@ class ResidentStep {
     reserve<std::uint64_t>(StepBuffer::ids, cells);
     reserve<device::ContactBodyData>(StepBuffer::bodies, cells);
     reserve<device::float4>(StepBuffer::fluid_drag, cells);
+    reserve<float>(StepBuffer::drag_scale, cells);
+    reserve<device::float4>(StepBuffer::fluid_given, cells);
     reserve<device::float4>(StepBuffer::hydro, cells);
     reserve<float>(StepBuffer::drift, 6 * cells);
     reserve<device::ContactResponse>(StepBuffer::response, cells);
@@ -577,7 +603,7 @@ void validate_contact_dynamics_parameters(const ContactDynamicsParameters& param
   if (!positive(parameters.viscosity)) {
     throw std::invalid_argument("contact dynamics viscosity must be finite and positive");
   }
-  if (!positive(parameters.drag_factor)) {
+  if (!positive(parameters.drag_factor) || !std::ranges::all_of(parameters.drag_scale, positive)) {
     throw std::invalid_argument("the fluid drag factor must be finite and positive");
   }
   if (!positive(parameters.contact_stiffness) || !positive(parameters.wall_stiffness)) {
@@ -653,6 +679,7 @@ ContactDynamicsResult advance_contact_dynamics(
   ContactDynamicsResult result;
   result.center_velocities.resize(state.size());
   result.hydrodynamic_forces.resize(state.size());
+  result.fluid_drags.resize(state.size());
   result.axial_loads.assign(state.size(), 0.0F);
   result.length_increments.assign(state.size(), 0.0F);
   if (state.empty() || dt == 0.0F) {

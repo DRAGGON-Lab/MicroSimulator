@@ -38,23 +38,21 @@ The solver produces one horizontal flux per column face, and transport needs a v
 
 The reconstructed field conserves volume to the accuracy of the pressure solve and binary32 arithmetic, which is the property transport depends on. It is a conservative lift of a depth-averaged result and carries no parabolic profile across the gap and no resolved vertical motion.
 
-### Drag from cells
+### Cells in the flow
 
-Packed cells resist flow, and the shallow solver models this by lowering mobility where biomass is dense. Each cell's biomass, defined in [Growth](growth.md), is spread over the grid with a tent-shaped kernel of fixed physical radius, 4 length units by default. Because the radius is physical, the deposit does not sharpen as the grid is refined. Near walls the kernel is restricted to connected fluid and renormalized, so the deposit conserves biomass.
+Cells and the fluid exert equal and opposite forces on each other. [Mechanics](mechanics.md#what-resists-a-cell) gives the force $\mathbf F_c = Z_c(\mathbf u - \mathbf v_c)$ that the fluid exerts on a cell with drag $Z_c$ and velocity $\mathbf v_c$. A model built with `resolving_flow_every(n, feedback)` returns the opposite of that force to the fluid each time it solves the flow again.
 
-The solver depth-averages this density and passes it through an empirical Kozeny-Carman resistance law, with the volume fraction capped at `max_volume_fraction` inside the law. Both the drag coefficient and the averaging radius are model parameters that need calibration against an experiment. The closure stands for a porous region of biomass and does not resolve individual rods or the gaps between them.
+Each cell spreads its force over the grid with a tent-shaped kernel of fixed physical radius, 4 length units by default. Because the radius is physical, the deposit does not sharpen as the grid is refined. Near walls the kernel is restricted to connected fluid and renormalized, so the deposit conserves what it spreads. A cell reads the fluid's velocity under the same kernel. Reading and spreading are then transposes of each other, which is what makes the exchange conserve momentum on the grid.
 
-By default the biomass is treated as stationary. `FlowFeedback(moving_biomass=True)` uses the velocity of the cells instead, so that fluid is dragged toward the biomass velocity. With empty-device mobility $b$, drag $d$, fluid velocity $\mathbf{u}$, and depth-averaged biomass velocity $\mathbf{V}$, the momentum balance is
+The fluid's momentum balance gains the deposited forces in a form that stays stable however hard the cells drag. With $\bar\zeta_c$ the mean of a cell's drag along and across its axis, the fluid feels the drag density $d = \sum_c \bar\zeta_c w_c / \mu$ on its own velocity, and the source $\sum_c (\bar\zeta_c \mathbf u_c - \mathbf F_c) w_c / \mu$, where $w_c$ is the cell's kernel per unit volume and $\mathbf u_c$ the fluid velocity the cell read. For a sphere the two are the cell's whole drag and its drag times its own velocity, so the solve is fully implicit in the fluid's velocity. For a rod, only the difference between its drag along and across its axis waits for the next solve. Both solvers take the same $d$ and source: the resolved solver in its momentum equation, and the shallow solver as a column's mobility $m_0 / (1 + H^2 \bar d / 12)$ and a body force.
 
-$$
-\frac{\mathbf{u}}{b} = -\nabla p + d\,(\mathbf{V} - \mathbf{u}),
-$$
+Crowding raises the drag on a cell. The feedback multiplies each cell's drag by $1 + k\,\phi/(1-\phi)^3$ for the volume fraction $\phi$ of cells at its place, capped at `max_volume_fraction`. With `hindrance` $k = 10$, the default, a packed bed of spheres has the drag of the Kozeny-Carman relation. The factor is a closure for a bed of spheres, and a colony of rods needs it calibrated.
 
-which gives an effective mobility $m = b / (1 + b\,d)$ and an integrated flux $\mathbf{q} = H\, m\, (-\nabla p + d\,\mathbf{V})$. Cells at rest recover the stationary model, and cells that translate with a uniform flow exert no drag. A rod stalled by its neighbors therefore resists the passing medium, and a rod pushed through the medium drives it locally. `fixed_cells_only` limits the resistance to fixed cells, which suits an attached population.
+A step reports the sum of the forces on the cells as `fluid_force`, and each solve reports `flow_coupling_residual`: how far the force the fluid received is from the opposite of the force it exerted, as a share of that force. It falls to rounding within a few steps for cells at rest in a steady flow, where the rise in the pressure that drives a stated flux, times the channel's cross-section, equals the force on the cells.
 
 ### Solving again as cells move
 
-A model built with `resolving_flow_every(n, feedback)` solves the flow again at the end of every $n$th step, from the cell velocities that step's contact solve returned. The field then holds until the next solve. The coupling between cells and flow is therefore lagged by up to $n$ steps, and the interval, the kernel radius, and the drag law together set its accuracy. A study that depends on this coupling should confirm that its measured quantity is insensitive to the interval.
+The flow is solved again at the end of every $n$th step, from the forces and velocities that step's contact solve returned, and the field then holds until the next solve. With a `coupling_tolerance`, it is also solved as soon as what the cells exert on it has changed by that share. The coupling between cells and flow is therefore lagged by up to $n$ steps, and the interval and the kernel radius set its accuracy. A study that depends on this coupling should confirm that its measured quantity is insensitive to the interval.
 
 ## Resolved flow
 
@@ -64,7 +62,7 @@ $$
 \mu \nabla^2 \mathbf{v} - \mu\, d\, \mathbf{v} - \nabla p = 0, \qquad \nabla \cdot \mathbf{v} = 0 .
 $$
 
-Walls are no-slip and follow the boundaries of solid voxels. Stationary biomass can contribute to $d$ through the same smoothed density the shallow solver uses, with the same need for calibration. The term describes a fixed porous region and does not apply to freely moving cells.
+Walls are no-slip and follow the boundaries of solid voxels. The drag of the device's cells adds to $d$, and the force they exert besides adds to the right-hand side, as [cells in the flow](#cells-in-the-flow) describes. A solve can also be given a $d$ of its own for a fixed porous region.
 
 Flow is driven as in the shallow solver. A single-axis solve prescribes pressure on the two faces of the flow axis and scales the solution to the stated mean inlet speed; because the inlet velocity has zero normal gradient, a developing inlet profile needs upstream padding. A port solve opens rectangles on any face with stated speeds or pressures, and every other exterior face is a no-slip wall. The profile across a speed port is whatever the geometry behind it produces.
 
@@ -89,7 +87,7 @@ Both solvers compute steady, inertia-free flow, produce the same kind of velocit
 | Unknowns | One pressure per fluid column | Velocity on every face, pressure in every voxel |
 | Suited to | Shallow channels and traps; nutrient delivery and flux routing around obstacles | Velocity profiles, wall shear, and three-dimensional obstructions |
 | Geometry | Contiguous columns above a common floor | Any voxel mask whose passages the grid resolves |
-| Drag from cells | Stationary or moving biomass | Stationary biomass only |
+| Force from cells | As a column's mobility and body force | In the momentum equation of every face |
 | Main limit | No in-plane viscous stress, no profile across the gap | Accuracy depends on voxels per gap; costlier |
 
 ## How flow moves cells

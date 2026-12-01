@@ -43,7 +43,7 @@ ms::ModelBuilder build() {
     }})
     .mechanics({
       .substrate_friction = 0.0F,
-      .fluid_drag_factor = 1.0F,
+      .fluid_drag_factor = 10000.0F,
       .contact_stiffness = 10000.0F,
       .wall_stiffness = 1000000.0F,
       .overlap_tolerance = 0.001F,
@@ -59,11 +59,10 @@ ms::ModelBuilder build() {
       .constraint_degeneracy_epsilon = 0.000001F
     })
     .resolving_flow_every(5, {
-      .drag = 2.0F,
-      .max_volume_fraction = 0.5F,
       .averaging_radius = 4.0F,
-      .moving_biomass = true,
-      .fixed_cells_only = false,
+      .hindrance = 10.0F,
+      .max_volume_fraction = 0.5F,
+      .coupling_tolerance = 0.0F,
       .tolerance = 0.000001F,
       .max_iterations = 50000
     })

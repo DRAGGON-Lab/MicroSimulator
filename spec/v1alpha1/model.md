@@ -391,15 +391,14 @@ How cells push on each other and on the walls while they grow. Forces and loads 
 
 ## Flow feedback
 
-How the colony feeds back on the device's flow each time the flow is re-solved. It takes effect only when `numerics.flow.resolveInterval` is not zero.
+How the cells and the device's flow act on each other each time the flow is re-solved. It takes effect only when `numerics.flow.resolveInterval` is not zero. The fluid then receives the opposite of the force it exerts on every cell, spread over the lattice around the cell, and the drag of the cells resists it.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `drag` | real | `100` | The empirical drag of packed biomass. |
-| `maxVolumeFraction` | real | `0.9` | The volume fraction biomass is capped at. |
-| `averagingRadius` | real | `4` | The radius each cell's biomass is spread over. |
-| `movingBiomass` | boolean | `false` | Biomass drags the fluid toward its own velocity, not toward rest. It needs mechanics. |
-| `fixedCellsOnly` | boolean | `false` | Only fixed cells resist the flow. |
+| `hindrance` | real | `10` | Not negative. How crowding raises the fluid's drag on a cell: by the factor 1 + `hindrance` f / (1 - f)³ at the volume fraction f of cells around it. Zero leaves crowding out. |
+| `maxVolumeFraction` | real | `0.9` | Between zero and one. The volume fraction the crowding factor is capped at. |
+| `averagingRadius` | real | `4` | Positive. The radius each cell's drag and force are spread over. |
+| `couplingTolerance` | real | `0` | Not negative. The flow is solved again once what the cells exert on it has changed by this share since it was last solved. Zero solves it only at the interval. |
 
 ## Numerics
 
@@ -424,7 +423,7 @@ The discretization the model is computed with. These settings change what the mo
 | `contact.parallelSineThreshold` | real | `0.1` | |
 | `contact.contactDegeneracyEpsilon` | real | `1e-6` | |
 | `contact.constraintDegeneracyEpsilon` | real | `1e-6` | |
-| `flow.resolveInterval` | count | `0` | Re-solves the flow around the colony every this many steps. Zero leaves the flow as it was first solved. Not zero only in a device that media flows through from one face to the opposite one, with a `flowSpeed` that is not zero. |
+| `flow.resolveInterval` | count | `0` | Re-solves the flow around the colony at least every this many steps. Zero leaves the flow as it was first solved. Not zero only in a model with mechanics and a device that media flows through. |
 | `flow.tolerance` | real | `1e-6` | |
 | `flow.maxIterations` | count | `50000` | At least 1, at most 2^32 − 1. |
 | `flow.portTolerance` | real | `1e-6` | The tolerance of the flow through a `Layout`'s ports. |

@@ -23,6 +23,7 @@ from microsimulator import (
     DepthAveragedPortFlowParameters,
     DepthAveragedPortFlowResult,
     FlowAxis,
+    FlowDrag,
     FlowPort,
     ResolvedFlowParameters,
     ResolvedFlowReport,
@@ -68,7 +69,7 @@ def solve_flow_field(
     mean_inlet_speed: float,
     axis: str = "y",
     mobility: Sequence[float] | None = None,
-    body_force: Sequence[tuple[float, float]] | None = None,
+    cells: FlowDrag | None = None,
     tolerance: float = 1.0e-6,
     max_iterations: int = 50_000,
     simulation: Simulation | None = None,
@@ -78,8 +79,8 @@ def solve_flow_field(
     parameters = DepthAveragedFlowParameters()
     parameters.mean_inlet_speed = mean_inlet_speed
     parameters.axis = _AXES[axis]
-    if body_force is not None:
-        parameters.body_force = list(body_force)
+    if cells is not None:
+        parameters.cells = cells
     parameters.relative_tolerance = tolerance
     parameters.max_iterations = max_iterations
     result = _native(simulation, backend).solve_depth_averaged_flow(
@@ -112,6 +113,7 @@ def solve_stokes_field(
     mean_inlet_speed: float,
     axis: str = "y",
     drag: Sequence[float] | None = None,
+    cells: FlowDrag | None = None,
     tolerance: float = 1.0e-6,
     max_outer_iterations: int = 500,
     inner_tolerance: float = 1.0e-6,
@@ -123,6 +125,8 @@ def solve_stokes_field(
     parameters = ResolvedFlowParameters()
     parameters.mean_inlet_speed = mean_inlet_speed
     parameters.axis = _AXES[axis]
+    if cells is not None:
+        parameters.cells = cells
     parameters.relative_tolerance = tolerance
     parameters.max_outer_iterations = max_outer_iterations
     parameters.inner_relative_tolerance = inner_tolerance

@@ -259,6 +259,28 @@ __global__ void deposit_weights(kernels::DepositGrid grid, const float4* centers
   }
 }
 
+// Each cell's reading of the sampled fields: the mean of each under the
+// weights the cell deposits with. `samples` holds each field's values over
+// the sites in turn, and `sampled` each field's readings over the cells.
+__global__ void deposit_gather(kernels::DepositGrid grid, const kernels::DepositBox* boxes,
+                               const float* weights, const float* samples, float* sampled) {
+  const auto cell = element_index();
+  if (cell >= grid.cell_count) {
+    return;
+  }
+  const auto box = boxes[cell];
+  const float* block = weights + cell * grid.box.w;
+  for (unsigned int sample = 0; sample < grid.sample_count; ++sample) {
+    float sum = 0.0f;
+    for (unsigned int local = 0; local < box.extent.w; ++local) {
+      if (block[local] > 0.0f) {
+        sum += block[local] * samples[sample * grid.shape.w + box_site(grid, box, local)];
+      }
+    }
+    sampled[sample * grid.cell_count + cell] = sum;
+  }
+}
+
 // Counts each cell once at every site where it carries weight.
 __global__ void deposit_count(kernels::DepositGrid grid, const kernels::DepositBox* boxes,
                               const float* weights, unsigned int* counts) {
@@ -694,7 +716,11 @@ BiomassDeposit deposit_biomass(const SignalGridSpec& spec, const DepositCells& c
   const auto cell_count = plan.cell_count();
   const auto site_count = plan.site_count();
   const auto channel_values = static_cast<std::size_t>(grid.channel_count) * site_count;
+  const auto sampled_values = static_cast<std::size_t>(grid.sample_count) * cell_count;
 
+  DeviceArray<float> samples(plan.samples.size(), "failed to allocate CUDA deposit samples");
+  DeviceArray<float> sampled(std::max<std::size_t>(sampled_values, 1),
+                             "failed to allocate CUDA deposit sampled values");
   DeviceArray<float4> centers(plan.centers.size(), "failed to allocate CUDA deposit centers");
   DeviceArray<float> radii(plan.radii.size(), "failed to allocate CUDA deposit radii");
   DeviceArray<float> channels(plan.channels.size(), "failed to allocate CUDA deposit channels");
@@ -714,6 +740,7 @@ BiomassDeposit deposit_biomass(const SignalGridSpec& spec, const DepositCells& c
   centers.upload(plan.centers, stream, "failed to upload CUDA deposit centers");
   radii.upload(plan.radii, stream, "failed to upload CUDA deposit radii");
   channels.upload(plan.channels, stream, "failed to upload CUDA deposit channels");
+  samples.upload(plan.samples, stream, "failed to upload CUDA deposit samples");
   solid.upload(plan.solid, stream, "failed to upload CUDA deposit obstacles");
   status.zero(stream, "failed to clear CUDA deposit status");
   counts.zero(stream, "failed to clear CUDA deposit counts");
@@ -723,6 +750,11 @@ BiomassDeposit deposit_biomass(const SignalGridSpec& spec, const DepositCells& c
     deposit_weights<<<blocks(cell_count), block_size, 0, stream>>>(
         grid, centers.data(), solid.data(), boxes.data(), weights.data(), status.data());
     check_launch("failed to launch the CUDA deposit-weights kernel");
+    if (sampled_values != 0) {
+      deposit_gather<<<blocks(cell_count), block_size, 0, stream>>>(
+          grid, boxes.data(), weights.data(), samples.data(), sampled.data());
+      check_launch("failed to launch the CUDA deposit-gather kernel");
+    }
     deposit_count<<<blocks(cell_count), block_size, 0, stream>>>(grid, boxes.data(), weights.data(),
                                                                  counts.data());
     check_launch("failed to launch the CUDA deposit-count kernel");
@@ -746,6 +778,10 @@ BiomassDeposit deposit_biomass(const SignalGridSpec& spec, const DepositCells& c
   result.channel_count = grid.channel_count;
   result.channels = channel_density.download<float>(
       channel_values, stream, "failed to download CUDA deposit channel density");
+  if (sampled_values != 0) {
+    result.sampled = sampled.download<float>(sampled_values, stream,
+                                             "failed to download CUDA deposit sampled values");
+  }
   return result;
 }
 

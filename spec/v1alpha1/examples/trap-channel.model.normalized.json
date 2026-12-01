@@ -87,10 +87,9 @@
     },
     "flowFeedback": {
       "averagingRadius": 3.0,
-      "drag": 250.0,
-      "fixedCellsOnly": true,
-      "maxVolumeFraction": 0.800000011920929,
-      "movingBiomass": false
+      "couplingTolerance": 0.0,
+      "hindrance": 25.0,
+      "maxVolumeFraction": 0.800000011920929
     },
     "mechanics": {
       "contactStiffness": 10000.0,

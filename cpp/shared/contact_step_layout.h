@@ -23,6 +23,8 @@
   X(ids, ulong)                          \
   X(bodies, ContactBodyData)             \
   X(fluid_drag, float4)                  \
+  X(drag_scale, float)                   \
+  X(fluid_given, float4)                 \
   X(hydro, float4)                       \
   X(drift, float)                        \
   X(response, ContactResponse)           \
@@ -157,6 +159,8 @@ struct ContactStepParams {
   uint max_iterations;
   uint probe;
   uint has_drift;
+  // One where `fluid_given` holds the fluid's velocity at every cell.
+  uint has_fluid;
   uint round;
   uint project;
   float margin;

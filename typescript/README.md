@@ -46,9 +46,7 @@ const trap = model("microfluidic trap")
   .inoculate(ecoli, [{ position: [35, 0, 0], length: 3.5 }])
   .mechanics({ load: linearLoad(200) })
   .resolvingFlowEvery(5, {
-    drag: 2,
     maxVolumeFraction: 0.5,
-    movingBiomass: true,
   });
 
 const document = trap.document(); // a Model

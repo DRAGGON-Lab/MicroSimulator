@@ -46,7 +46,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         )])
         .mechanics(ms.Mechanics(
             substrate_friction=0,
-            fluid_drag_factor=1,
+            fluid_drag_factor=10000,
             contact_stiffness=10000,
             wall_stiffness=1000000,
             overlap_tolerance=0.001,
@@ -62,11 +62,10 @@ def build(context: ms.ModelContext) -> ms.Model:
             constraint_degeneracy_epsilon=0.000001,
         ))
         .resolving_flow_every(5, ms.FlowFeedback(
-            drag=2,
-            max_volume_fraction=0.5,
             averaging_radius=4,
-            moving_biomass=True,
-            fixed_cells_only=False,
+            hindrance=10,
+            max_volume_fraction=0.5,
+            coupling_tolerance=0,
             tolerance=0.000001,
             max_iterations=50000,
         ))

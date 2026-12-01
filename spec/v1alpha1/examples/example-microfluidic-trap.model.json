@@ -64,15 +64,14 @@
     },
     "flowFeedback": {
       "averagingRadius": 4.0,
-      "drag": 2.0,
-      "fixedCellsOnly": false,
-      "maxVolumeFraction": 0.5,
-      "movingBiomass": true
+      "couplingTolerance": 0.0,
+      "hindrance": 10.0,
+      "maxVolumeFraction": 0.5
     },
     "mechanics": {
       "contactStiffness": 10000.0,
       "enabled": true,
-      "fluidDragFactor": 1.0,
+      "fluidDragFactor": 10000.0,
       "load": {
         "freeLoad": 0.0,
         "sensitivity": 0.0,

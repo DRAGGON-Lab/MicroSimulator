@@ -144,7 +144,8 @@ struct DepositGrid {
   uint cell_count;
   uint channel_count;
   uint has_obstacles;
-  uint padding;
+  // The fields each cell samples with the weights it deposits with.
+  uint sample_count;
 };
 
 // The sites one cell deposits over: the box from `lower` spanning `extent`.

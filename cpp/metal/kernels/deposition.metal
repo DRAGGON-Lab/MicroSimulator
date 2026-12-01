@@ -164,6 +164,31 @@ kernel void deposit_weights(device const float4* centers [[buffer(0)]],
   }
 }
 
+// Each cell's reading of the sampled fields: the mean of each under the
+// weights the cell deposits with. `samples` holds each field's values over
+// the sites in turn, and `sampled` each field's readings over the cells.
+kernel void deposit_gather(device const DepositBox* boxes [[buffer(0)]],
+                           device const float* weights [[buffer(1)]],
+                           device const float* samples [[buffer(2)]],
+                           device float* sampled [[buffer(3)]],
+                           constant DepositGrid& grid [[buffer(4)]],
+                           uint cell [[thread_position_in_grid]]) {
+  if (cell >= grid.cell_count) {
+    return;
+  }
+  DepositBox box = boxes[cell];
+  device const float* block = weights + cell * grid.box.w;
+  for (uint sample = 0u; sample < grid.sample_count; ++sample) {
+    float sum = 0.0f;
+    for (uint local = 0u; local < box.extent.w; ++local) {
+      if (block[local] > 0.0f) {
+        sum += block[local] * samples[sample * grid.shape.w + box_site(grid, box, local)];
+      }
+    }
+    sampled[sample * grid.cell_count + cell] = sum;
+  }
+}
+
 // Counts each cell once at every site where it carries weight.
 kernel void deposit_count(device const DepositBox* boxes [[buffer(0)]],
                           device const float* weights [[buffer(1)]],

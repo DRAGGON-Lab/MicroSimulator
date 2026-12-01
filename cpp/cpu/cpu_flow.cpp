@@ -138,9 +138,9 @@ void validate_relative_tolerance(float tolerance, const char* name) {
 }  // namespace
 
 void DepthAveragedFlowParameters::validate() const {
-  if (!std::isfinite(mean_inlet_speed) || (mean_inlet_speed == 0.0F && body_force.empty())) {
+  if (!std::isfinite(mean_inlet_speed) || (mean_inlet_speed == 0.0F && cells.source.empty())) {
     throw std::invalid_argument(
-        "depth-averaged mean inlet speed must be finite and nonzero without a body force");
+        "depth-averaged mean inlet speed must be finite and nonzero unless cells drive the flow");
   }
   validate_viscosity(viscosity);
   validate_relative_tolerance(relative_tolerance, "depth-averaged relative tolerance");
@@ -157,8 +157,9 @@ void DepthAveragedFlowParameters::validate() const {
 }
 
 void ResolvedFlowParameters::validate() const {
-  if (!std::isfinite(mean_inlet_speed) || mean_inlet_speed == 0.0F) {
-    throw std::invalid_argument("resolved-flow mean inlet speed must be finite and nonzero");
+  if (!std::isfinite(mean_inlet_speed) || (mean_inlet_speed == 0.0F && cells.source.empty())) {
+    throw std::invalid_argument(
+        "resolved-flow mean inlet speed must be finite and nonzero unless cells drive the flow");
   }
   validate_viscosity(viscosity);
   validate_relative_tolerance(relative_tolerance, "resolved-flow outer relative tolerance");
@@ -384,7 +385,7 @@ DepthAveragedPortFlowResult solve_depth_averaged_port_flow_cpu(
     const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
     const DepthAveragedPortFlowParameters& parameters) {
   parameters.validate();
-  const detail::ShallowPortFlow flow(spec, ports, mobility);
+  const detail::ShallowPortFlow flow(spec, ports, mobility, parameters.cells);
   DepthAveragedPortFlowReport report;
   const auto solution =
       flow.solve(parameters.viscosity, [&](const detail::DepthAveragedFlowSystem& system) {
