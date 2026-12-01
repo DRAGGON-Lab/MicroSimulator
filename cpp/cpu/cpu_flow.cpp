@@ -387,8 +387,9 @@ DepthAveragedPortFlowResult solve_depth_averaged_port_flow_cpu(
   parameters.validate();
   const detail::ShallowPortFlow flow(spec, ports, mobility, parameters.cells);
   DepthAveragedPortFlowReport report;
-  const auto solution =
-      flow.solve(parameters.viscosity, [&](const detail::DepthAveragedFlowSystem& system) {
+  const auto solution = flow.solve(
+      parameters.viscosity,
+      [&](const detail::DepthAveragedFlowSystem& system) {
         const auto solve = solve_active_depth_system(system, parameters.relative_tolerance,
                                                      parameters.max_iterations);
         report.iterations += solve.iterations;
@@ -397,7 +398,8 @@ DepthAveragedPortFlowResult solve_depth_averaged_port_flow_cpu(
         auto pressure = system.scatter(solve.solution);
         return detail::DepthSystemSolve{.velocity = system.velocity(pressure),
                                         .pressure = std::move(pressure)};
-      });
+      },
+      parameters.keep_basis);
   report.solves = solution.solves;
   report.max_speed = solution.max_speed;
   return {
@@ -406,6 +408,7 @@ DepthAveragedPortFlowResult solve_depth_averaged_port_flow_cpu(
       .pressure = solution.pressure,
       .report = report,
       .ports = solution.ports,
+      .basis = solution.basis,
   };
 }
 

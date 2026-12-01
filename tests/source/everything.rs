@@ -50,6 +50,7 @@ pub fn build() -> ModelBuilder {
                     .low(0.0)
                     .high(20.0)
                     .speed(5.0)
+                    .schedule(PortSchedule::default().times([1.0, 2.0]).values([8.0, 5.0]).ramp(true))
                     .media([Named::new("nutrient", 10.0)]),
                 Port::default().side(Face::XUpper).low(5.0).high(15.0).pressure(0.0),
             ])

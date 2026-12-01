@@ -714,6 +714,35 @@ export const modelSchema: Schema = {
           "$ref": "#/$defs/real",
           "default": 0
         },
+        "schedule": {
+          "description": "How the speed the port carries, or the pressure it holds, changes over model time. The port has its stated value until the first time, and each listed value from its time.",
+          "type": "object",
+          "properties": {
+            "times": {
+              "description": "Strictly increasing.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/real"
+              },
+              "default": []
+            },
+            "values": {
+              "description": "One for each time.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/real"
+              },
+              "default": []
+            },
+            "ramp": {
+              "description": "Varies the value linearly from each listed value to the next.",
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false,
+          "default": {}
+        },
         "media": {
           "description": "The concentration of each named signal just outside the port. Names are unique within the list, and their order is kept.",
           "type": "array",

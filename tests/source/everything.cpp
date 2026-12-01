@@ -53,6 +53,7 @@ ms::ModelBuilder build() {
         .low = 0.0F,
         .high = 20.0F,
         .speed = 5.0F,
+        .schedule = {.times = {1.0F, 2.0F}, .values = {8.0F, 5.0F}, .ramp = true},
         .media = {{nutrient, 10.0F}}
       },
       {.side = ms::GridFace::x_upper, .low = 5.0F, .high = 15.0F, .pressure = 0.0F}

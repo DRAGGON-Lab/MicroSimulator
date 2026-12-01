@@ -219,6 +219,13 @@ struct Model::Impl {
   GridFace inlet{GridFace::y_lower};
   std::vector<FlowPort> ports;
   std::vector<FlowPortState> port_states;
+  // Whether a port's speed or pressure changes over time, and the flows that
+  // any values of the ports combine. The basis is empty until a flow is
+  // solved through scheduled ports.
+  bool scheduled_ports{false};
+  FlowPortBasis port_basis;
+  // What the cells exerted on the fluid when the flow was last solved.
+  FlowDrag solved_drag;
   // What the cells exerted on the fluid when the flow was last solved, as
   // the deposit held it, and the steps since.
   std::vector<float> solved_deposit;
@@ -275,6 +282,13 @@ struct Model::Impl {
   void sample_surroundings();
   // Solves the device's flow with what its cells exert on it.
   void solve_flow(const FlowDrag& cells);
+  // The flow through the ports of a layout's grid, with what cells exert.
+  void solve_ports(SignalGridSpec& spec, const FlowDrag& cells);
+  // Gives the ports the speeds and pressures of the present time, and the
+  // device the flow they drive.
+  void apply_ports();
+  // Gives the grid's boundaries the media of the present time.
+  void push_boundaries();
   // Deposits what the last contact step's cells exert on the fluid, and
   // solves the flow again when it is due.
   void couple_flow(const ContactDynamicsResult& motion);
@@ -722,6 +736,17 @@ void Model::Impl::compile() {
   for (const auto& [signal, medium] : definition.environment.media()) {
     scheduled_inlets = scheduled_inlets || !medium.inlet.constant();
   }
+  if (const auto* layout = std::get_if<Layout>(&definition.environment.device())) {
+    for (std::size_t port = 0; port < layout->ports.size(); ++port) {
+      try {
+        layout->ports[port].schedule.validate();
+      } catch (const ModelError& error) {
+        throw ModelError(error.what(),
+                         ".environment.device.ports[" + std::to_string(port) + "].schedule");
+      }
+      scheduled_ports = scheduled_ports || !layout->ports[port].schedule.constant();
+    }
+  }
 }
 
 void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
@@ -750,7 +775,10 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
   for (const auto& port : layout.ports) {
     auto& boundary = spec.boundary(port.side);
     auto& patch = boundary.patches.at(patch_of_face[static_cast<std::size_t>(port.side)]++);
-    const auto inward = port.speed.has_value() && *port.speed > 0.0F;
+    // Media enters where the port's flow runs into the device.
+    const auto index = static_cast<std::size_t>(&port - layout.ports.data());
+    const auto inward = index < port_states.size() ? port_states[index].flux > 0.0F
+                                                   : port.speed.has_value() && *port.speed > 0.0F;
     patch.values = inward ? entering : leaving;
     for (const auto& [signal, value] : port.media) {
       const auto index = index_of(symbols.signals, signal.name);
@@ -802,21 +830,13 @@ void Model::Impl::assemble_simulation() {
               .field;
     } else if (flow == DeviceFlow::ports) {
       const auto& layout = std::get<Layout>(environment.device());
-      const auto driven = std::ranges::any_of(layout.ports, [](const LayoutPort& port) {
-        return port.speed.value_or(0.0F) != 0.0F || port.pressure != 0.0F;
-      });
-      if (driven && layout.resolved_flow) {
-        auto solved = simulation->solve_resolved_port_flow(
-            spec, ports, {},
-            {.viscosity = fluid().viscosity, .relative_tolerance = layout.flow_tolerance});
-        spec.velocity_field = std::move(solved.field);
-        port_states = std::move(solved.ports);
-      } else if (driven) {
-        auto solved = simulation->solve_depth_averaged_port_flow(
-            spec, ports, base_mobility,
-            {.viscosity = fluid().viscosity, .relative_tolerance = layout.flow_tolerance});
-        spec.velocity_field = std::move(solved.field);
-        port_states = std::move(solved.ports);
+      static_cast<void>(layout);
+      const auto driven =
+          std::ranges::any_of(ports, [](const FlowPort& port) { return port.value != 0.0F; });
+      if (driven) {
+        solve_ports(spec, {});
+        // The media at each port follow the direction its flow takes.
+        set_boundaries(spec, 0.0);
       }
     }
     std::vector<float> levels(spec.level_count(), 0.0F);
@@ -942,6 +962,10 @@ void Model::Impl::apply_inlets() {
   if (!scheduled_inlets || !simulation->has_signal_grid()) {
     return;
   }
+  push_boundaries();
+}
+
+void Model::Impl::push_boundaries() {
   auto spec = simulation->signal_grid()->spec();
   set_boundaries(spec, simulation->time());
   for (const auto face : faces) {
@@ -1102,23 +1126,69 @@ void Model::Impl::solve_flow(const FlowDrag& cells) {
             .field);
     return;
   }
+  auto solved = spec;
+  solve_ports(solved, cells);
+  simulation->set_velocity_field(std::move(solved.velocity_field));
+}
+
+void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
+  const auto& feedback = definition.flow_feedback;
   const auto& layout = std::get<Layout>(definition.environment.device());
+  const auto viscosity = fluid().viscosity;
   if (layout.resolved_flow) {
-    auto solved = simulation->solve_resolved_port_flow(
-        spec, ports, {},
-        {.viscosity = viscosity, .relative_tolerance = layout.flow_tolerance, .cells = cells});
+    auto solved = simulation->solve_resolved_port_flow(spec, ports, {},
+                                                       {.viscosity = viscosity,
+                                                        .relative_tolerance = layout.flow_tolerance,
+                                                        .cells = cells,
+                                                        .keep_basis = scheduled_ports});
     port_states = std::move(solved.ports);
-    simulation->set_velocity_field(std::move(solved.field));
+    port_basis = std::move(solved.basis);
+    spec.velocity_field = std::move(solved.field);
   } else {
     auto solved =
         simulation->solve_depth_averaged_port_flow(spec, ports, base_mobility,
                                                    {.viscosity = viscosity,
                                                     .relative_tolerance = layout.flow_tolerance,
                                                     .max_iterations = feedback.max_iterations,
-                                                    .cells = cells});
+                                                    .cells = cells,
+                                                    .keep_basis = scheduled_ports});
     port_states = std::move(solved.ports);
-    simulation->set_velocity_field(std::move(solved.field));
+    port_basis = std::move(solved.basis);
+    spec.velocity_field = std::move(solved.field);
   }
+  solved_drag = cells;
+}
+
+void Model::Impl::apply_ports() {
+  if (!scheduled_ports || !simulation->has_signal_grid()) {
+    return;
+  }
+  const auto& layout = std::get<Layout>(definition.environment.device());
+  const auto time = simulation->time();
+  bool changed = false;
+  for (std::size_t port = 0; port < ports.size(); ++port) {
+    const auto value = detail::port_value(layout.ports[port], time);
+    changed = changed || value != ports[port].value;
+    ports[port].value = value;
+  }
+  if (!changed) {
+    return;
+  }
+  const auto& spec = simulation->signal_grid()->spec();
+  if (!port_basis.empty()) {
+    // The flow is linear in what the ports hold, so their new values combine
+    // the flows already solved.
+    const auto combined = detail::combine_port_flows(port_basis, ports);
+    port_states = combined.ports;
+    simulation->set_velocity_field(
+        detail::make_velocity_field(spec, detail::FlowGridLayout(spec), combined.velocity));
+  } else if (std::ranges::any_of(ports, [](const FlowPort& port) { return port.value != 0.0F; })) {
+    auto solved = spec;
+    solve_ports(solved, solved_drag);
+    simulation->set_velocity_field(std::move(solved.velocity_field));
+  }
+  last.ports = port_states;
+  push_boundaries();
 }
 
 void Model::Impl::couple_flow(const ContactDynamicsResult& motion) {
@@ -1307,6 +1377,7 @@ void Model::Impl::step(float dt) {
   }
   last = {};
   last.ports = port_states;
+  apply_ports();
   apply_inlets();
 
   const auto cell_count = simulation->cell_count();

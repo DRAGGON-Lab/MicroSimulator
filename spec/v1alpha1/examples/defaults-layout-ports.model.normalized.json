@@ -31,6 +31,11 @@
             "low": 10.0,
             "media": [],
             "pressure": 0.0,
+            "schedule": {
+              "ramp": false,
+              "times": [],
+              "values": []
+            },
             "side": "YLower"
           },
           {
@@ -38,6 +43,11 @@
             "low": 10.0,
             "media": [],
             "pressure": 0.0,
+            "schedule": {
+              "ramp": false,
+              "times": [],
+              "values": []
+            },
             "side": "YUpper"
           }
         ],

@@ -48,6 +48,11 @@
               }
             ],
             "pressure": 0.0,
+            "schedule": {
+              "ramp": false,
+              "times": [],
+              "values": []
+            },
             "side": "XLower",
             "speed": 30.0
           },
@@ -56,6 +61,11 @@
             "low": 10.0,
             "media": [],
             "pressure": 0.0,
+            "schedule": {
+              "ramp": false,
+              "times": [],
+              "values": []
+            },
             "side": "XUpper"
           }
         ],

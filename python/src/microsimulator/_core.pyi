@@ -1756,6 +1756,17 @@ class BiopixelTrap:
     def resolved_at(self, spacing: tuple[float, float, float]) -> Environment: ...
     def with_fluid(self, fluid: Fluid) -> Environment: ...
 
+class PortSchedule:
+    def __init__(
+        self, times: Sequence[float] = ..., values: Sequence[float] = ..., ramp: bool = False
+    ) -> None: ...
+    @property
+    def times(self) -> list[float]: ...
+    @property
+    def values(self) -> list[float]: ...
+    @property
+    def ramp(self) -> bool: ...
+
 class LayoutPort:
     def __init__(
         self,
@@ -1764,6 +1775,7 @@ class LayoutPort:
         high: float,
         speed: float | None = None,
         pressure: float = 0.0,
+        schedule: PortSchedule = ...,
         media: dict[Signal, float] | None = None,
     ) -> None: ...
 

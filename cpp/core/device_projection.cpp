@@ -622,7 +622,7 @@ struct Run {
         .patch = {.begin = {static_cast<std::uint32_t>(begin), 0},
                   .end = {static_cast<std::uint32_t>(end), grid.shape.z}},
         .kind = port.speed.has_value() ? FlowPortKind::speed : FlowPortKind::pressure,
-        .value = port.speed.value_or(port.pressure),
+        .value = detail::port_value(port, 0.0),
     });
   }
   return ports;

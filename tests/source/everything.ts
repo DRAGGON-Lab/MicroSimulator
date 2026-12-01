@@ -68,7 +68,14 @@ export function build() {
     inlet: "XLower",
     wallThickness: 2,
     ports: [
-      { side: "XLower", low: 0, high: 20, speed: 5, media: { nutrient: 10 } },
+      {
+        side: "XLower",
+        low: 0,
+        high: 20,
+        speed: 5,
+        schedule: { times: [1, 2], values: [8, 5], ramp: true },
+        media: { nutrient: 10 },
+      },
       { side: "XUpper", low: 5, high: 15, pressure: 0 },
     ],
     resolvedFlow: true,

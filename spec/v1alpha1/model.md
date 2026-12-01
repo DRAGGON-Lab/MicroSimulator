@@ -353,7 +353,8 @@ A port is an opening in one side.
 | `side` | face | `YLower` | |
 | `low`, `high` | real | required | The span of the opening along its side: along y on an x side and along x on a y side. |
 | `speed` | real | none | The mean speed through the port, positive into the device. Left out, the port holds `pressure`. |
-| `pressure` | real | `0` | |
+| `pressure` | real | `0` | The pressure the port holds, in Pa, where it states no speed. |
+| `schedule` | object | `{}` | How the port's speed, or its pressure where it states no speed, changes over model time: `times`, strictly increasing; `values`, one for each time; and `ramp`, `false` by default. The port has its stated value until the first time and each listed value from its time. With `ramp` the value varies linearly from each listed value to the next and holds the last one afterwards. |
 | `media` | named reals | `[]` | The concentration of each named signal just outside the port. A signal not named takes its medium's inlet where the port's flow runs inward and its outlet elsewhere. |
 
 A face is `XLower`, `XUpper`, `YLower`, `YUpper`, `ZLower`, or `ZUpper`.

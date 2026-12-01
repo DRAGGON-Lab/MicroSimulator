@@ -65,8 +65,8 @@ pub use crate::documents::{
     Mechanics, MechanicsLoad, Medium, MediumInlet, ModelSpecFlowFeedback as FlowFeedback,
     ModelSpecUnitsTime as TimeUnit, NumericsContact as Contact,
     NumericsSignalsAdvection as SignalAdvection, NumericsSignalsIntegration as SignalIntegration,
-    NumericsSignalsSolver as SignalSolver, Port, ReferenceQualifier as Qualifier, Side as Face,
-    StrainJitter as Jitter, TrapChannelDevice,
+    NumericsSignalsSolver as SignalSolver, Port, PortSchedule, ReferenceQualifier as Qualifier,
+    Side as Face, StrainJitter as Jitter, TrapChannelDevice,
 };
 
 /// An expression. A comparison is 1 where it holds and 0 elsewhere, and a

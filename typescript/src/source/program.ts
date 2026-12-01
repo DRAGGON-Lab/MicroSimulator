@@ -230,7 +230,13 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["high", "num"],
     ["speed", "num"],
     ["pressure", "num"],
+    ["schedule", { record: "port_schedule" }],
     ["media", { map: "signal" }],
+  ],
+  port_schedule: [
+    ["times", { list: "num" }],
+    ["values", { list: "num" }],
+    ["ramp", "bool"],
   ],
   plane: [
     ["point", vec3],

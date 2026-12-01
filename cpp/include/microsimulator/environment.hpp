@@ -127,16 +127,36 @@ struct BiopixelTrap {
   [[nodiscard]] Environment washing_out_beyond(float distance) const;
 };
 
+// How the speed a port carries, or the pressure it holds, changes over model
+// time. The port has its stated value until `times[0]` and `values[i]` from
+// `times[i]`. With `ramp` it varies linearly from each listed value to the
+// next and holds the last one afterwards.
+struct PortSchedule {
+  std::vector<float> times;
+  std::vector<float> values;
+  bool ramp{false};
+
+  [[nodiscard]] bool constant() const noexcept {
+    return times.empty();
+  }
+  // Throws ModelError unless the times are finite and increasing and there
+  // is one finite value per time.
+  void validate() const;
+  [[nodiscard]] bool operator==(const PortSchedule&) const = default;
+};
+
 // An opening in one side of a layout, through which media enters or leaves.
 // `low` and `high` bound it along its side: along y on an x side and along x
 // on a y side. With a `speed` it carries that mean speed, positive into the
-// device; without one it holds `pressure`.
+// device; without one it holds `pressure`, in Pa. `schedule` changes
+// whichever of the two the port states over time.
 struct LayoutPort {
   GridFace side{GridFace::y_lower};
   float low{0.0F};
   float high{0.0F};
   std::optional<float> speed;
   float pressure{0.0F};
+  PortSchedule schedule{};
   // The concentration of each named signal in the media just outside the
   // port. A signal not named takes its medium's inlet where the port's flow
   // runs inward and its outlet elsewhere.
@@ -285,6 +305,9 @@ struct FluidUnits {
   float density{0.0F};
 };
 [[nodiscard]] FluidUnits fluid_units(const Fluid& fluid, double seconds_per_time);
+
+// The mean speed a port carries, or the pressure it holds, at a model time.
+[[nodiscard]] float port_value(const LayoutPort& port, double time);
 
 // How media moves through a projected device.
 enum class DeviceFlow : std::uint8_t {

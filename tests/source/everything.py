@@ -47,6 +47,7 @@ def build(context: ms.ModelContext) -> ms.Model:
                     low=0,
                     high=20,
                     speed=5,
+                    schedule=ms.PortSchedule(times=[1, 2], values=[8, 5], ramp=True),
                     media={nutrient: 10},
                 ),
                 ms.LayoutPort(side=ms.GridFace.X_UPPER, low=5, high=15, pressure=0),

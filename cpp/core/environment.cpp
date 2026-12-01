@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
@@ -28,9 +29,14 @@ void InletSchedule::validate() const {
   }
 }
 
-float InletSchedule::at(double time) const {
+namespace {
+
+// The value of a schedule at a time: `initial` until the first listed time,
+// then each listed value from its time, joined by lines where it ramps.
+[[nodiscard]] float scheduled(float initial, std::span<const float> times,
+                              std::span<const float> values, bool ramp, double time) {
   if (!std::isfinite(time)) {
-    throw std::invalid_argument("inlet schedule time must be finite");
+    throw std::invalid_argument("schedule time must be finite");
   }
   const auto passed = static_cast<std::size_t>(
       std::ranges::upper_bound(
@@ -50,6 +56,26 @@ float InletSchedule::at(double time) const {
   return static_cast<float>(static_cast<double>(current) +
                             (static_cast<double>(values[passed]) - static_cast<double>(current)) *
                                 fraction);
+}
+
+}  // namespace
+
+float InletSchedule::at(double time) const {
+  return scheduled(initial, times, values, ramp, time);
+}
+
+void PortSchedule::validate() const {
+  if (times.size() != values.size()) {
+    throw ModelError("a port schedule needs one value per time");
+  }
+  for (std::size_t index = 0; index < times.size(); ++index) {
+    if (!std::isfinite(times[index]) || (index != 0 && times[index] <= times[index - 1])) {
+      throw ModelError("port schedule times must be finite and strictly increasing");
+    }
+    if (!std::isfinite(values[index])) {
+      throw ModelError("port schedule values must be finite");
+    }
+  }
 }
 
 InletSchedule pulse(float baseline, float pulse, float start, float end) {
@@ -91,6 +117,11 @@ Environment& Environment::with_fluid(Fluid fluid) {
 }
 
 namespace detail {
+
+float port_value(const LayoutPort& port, double time) {
+  return scheduled(port.speed.value_or(port.pressure), port.schedule.times, port.schedule.values,
+                   port.schedule.ramp, time);
+}
 
 FluidUnits fluid_units(const Fluid& fluid, double seconds_per_time) {
   // One Pa·s is one pN·s/µm², and one kg/m³ is 1e-12 pN·s²/µm⁴.

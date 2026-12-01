@@ -327,6 +327,27 @@ export interface Port {
   /** @default 0 */
   pressure?: number;
   /**
+   * How the speed the port carries, or the pressure it holds, changes over model time. The port has its stated value until the first time, and each listed value from its time.
+   * @default {}
+   */
+  schedule?: {
+    /**
+     * Strictly increasing.
+     * @default []
+     */
+    times?: number[];
+    /**
+     * One for each time.
+     * @default []
+     */
+    values?: number[];
+    /**
+     * Varies the value linearly from each listed value to the next.
+     * @default false
+     */
+    ramp?: boolean;
+  };
+  /**
    * The concentration of each named signal just outside the port. Names are unique within the list, and their order is kept.
    * @default []
    */

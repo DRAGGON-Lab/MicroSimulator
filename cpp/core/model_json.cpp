@@ -594,6 +594,11 @@ struct DecodedStrain {
     members.put("speed", number(*port.speed));
   }
   members.put("pressure", number(port.pressure));
+  members.put("schedule", JsonValue::object({
+                              {"times", detail::floats_to_json(port.schedule.times)},
+                              {"values", detail::floats_to_json(port.schedule.values)},
+                              {"ramp", JsonValue::boolean(port.schedule.ramp)},
+                          }));
   members.put("media", named_json(port.media, number));
   return members.done();
 }
@@ -608,6 +613,19 @@ struct DecodedStrain {
     port.speed = expect_float(*speed, reader.at("speed"));
   }
   read_real(reader, "pressure", port.pressure);
+  if (const auto* schedule = reader.find("schedule"); schedule != nullptr) {
+    const auto schedule_path = reader.at("schedule");
+    ObjectReader schedule_reader(*schedule, schedule_path);
+    schedule_reader.read("times", port.schedule.times, detail::expect_floats);
+    schedule_reader.read("values", port.schedule.values, detail::expect_floats);
+    read_flag(schedule_reader, "ramp", port.schedule.ramp);
+    schedule_reader.finish();
+    try {
+      port.schedule.validate();
+    } catch (const ModelError& error) {
+      fail(schedule_path, error.what());
+    }
+  }
   read_named(reader, "media", port.media, expect_float);
   reader.finish();
   return port;

@@ -30,6 +30,12 @@ A flow is driven in one of two ways. A single-axis solve opens the whole lower f
 
 Port fluxes are linear in port pressures, and the port solve uses that. It solves once for each speed port held alone at unit pressure, finds the pressures that deliver the stated speeds from a small dense system, and returns that combination of the solved fields. The result reports each port's pressure, flux, and mean speed. The combination conserves volume as each solve does.
 
+### Ports that change over time
+
+A port's speed, or its pressure where it states none, can follow a schedule of model times and values, held or ramped between them. The flow has no inertia, so it follows the ports at once, and because it is linear in what the ports hold, any values of them give a combination of flows already solved. A model with a scheduled port solves once for every port held alone at unit pressure, and once more for what its cells drive. At each step it finds the port pressures of that time from a small dense system and adds the stored fields with those weights. No linear system is solved again until the cells' drag changes. Whether a port's medium enters is decided each step from the sign of the port's flux, so a port that reverses carries the medium of the way it flows.
+
+The same holds in the resolved solver. The combination agrees with a fresh solve of the same values to the tolerance of the solves it combines.
+
 Each pressure system is solved by Jacobi-preconditioned conjugate gradient on the selected backend, with a default residual tolerance of $10^{-6}$. The pressure residual is a convergence measure for the linear solve. It is not a bound on the relative error of the flux.
 
 ### From fluxes to a field

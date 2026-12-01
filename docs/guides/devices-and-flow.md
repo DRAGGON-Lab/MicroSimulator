@@ -89,6 +89,22 @@ chip = (
 
 `ms.pulse(baseline, pulse, start, end)` holds the baseline and replaces it with the pulse value between the two times. `ms.InletSchedule(initial, times, values)` holds `initial` until the first time and `values[i]` from `times[i]` on, and with `ramp=True` it varies linearly between the listed times. The schedule is part of the model's definition, so a resumed run continues on the same composition. A change at the inlet reaches a point downstream after the flow's transit time.
 
+## Changing the flow itself
+
+A port's speed or pressure can change during a run as well. `ms.PortSchedule(times, values, ramp=False)` on a `LayoutPort` changes the speed the port carries, or the pressure it holds where it states no speed:
+
+```python
+ms.LayoutPort(
+    ms.GridFace.Y_LOWER,
+    low=0.0,
+    high=10.0,
+    speed=40.0,
+    schedule=ms.PortSchedule([30.0, 60.0], [10.0, 40.0]),
+)
+```
+
+This port carries 40 until time 30, 10 until time 60, and 40 again afterwards. With `ramp=True` the value moves linearly from each listed value to the next. Schedules on several ports switch a device between its inlets, pulse one of them, or stop the flow. The flow follows the ports at once, and the engine combines flows it has already solved, so a schedule costs no further solve.
+
 ## Cells in the flow
 
 A model with mechanics lets the device's flow carry every cell that is not fixed. The fluid drags on a cell as on a spheroid of the cell's length and width, so a cell that nothing else resists moves at the fluid velocity at its center and turns as an elongated body turns in shear. Cells that the flow presses together or against a wall still do not overlap, and the contact that holds a cell back carries the drag of the flow past it. `ms.Mechanics(substrate_friction=...)` gives cells friction against the surface they lie on, which slows the share of the flow they follow, and `fluid_drag_factor` raises the fluid's drag for cells squeezed in a gap about their own width. A step's `hydrodynamic_forces` are the forces the fluid exerted on each cell.

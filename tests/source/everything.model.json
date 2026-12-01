@@ -470,6 +470,17 @@
             "low": 0,
             "high": 20,
             "speed": 5,
+            "schedule": {
+              "times": [
+                1,
+                2
+              ],
+              "values": [
+                8,
+                5
+              ],
+              "ramp": true
+            },
             "media": [
               {
                 "name": "nutrient",

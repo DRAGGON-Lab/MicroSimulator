@@ -557,20 +557,37 @@ void bind_model(nb::module_& module) {
           "distance"_a);
   def_environment_verbs(biopixel);
 
+  nb::class_<ms::PortSchedule>(module, "PortSchedule")
+      .def(
+          "__init__",
+          [](ms::PortSchedule* self, std::vector<float> times, std::vector<float> values,
+             bool ramp) {
+            ms::PortSchedule schedule{
+                .times = std::move(times), .values = std::move(values), .ramp = ramp};
+            schedule.validate();
+            new (self) ms::PortSchedule(std::move(schedule));
+          },
+          "times"_a = std::vector<float>{}, "values"_a = std::vector<float>{}, "ramp"_a = false)
+      .def_ro("times", &ms::PortSchedule::times)
+      .def_ro("values", &ms::PortSchedule::values)
+      .def_ro("ramp", &ms::PortSchedule::ramp);
+
   nb::class_<ms::LayoutPort>(module, "LayoutPort")
       .def(
           "__init__",
           [](ms::LayoutPort* self, ms::GridFace side, float low, float high,
-             std::optional<float> speed, float pressure, nb::handle media) {
+             std::optional<float> speed, float pressure, const ms::PortSchedule& schedule,
+             nb::handle media) {
             new (self) ms::LayoutPort{.side = side,
                                       .low = low,
                                       .high = high,
                                       .speed = speed,
                                       .pressure = pressure,
+                                      .schedule = schedule,
                                       .media = named_levels<ms::Signal>(media)};
           },
           "side"_a, "low"_a, "high"_a, "speed"_a = std::optional<float>{}, "pressure"_a = 0.0F,
-          "media"_a = nb::none());
+          "schedule"_a = ms::PortSchedule{}, "media"_a = nb::none());
 
   auto layout = nb::class_<ms::Layout>(module, "Layout");
   layout.def(

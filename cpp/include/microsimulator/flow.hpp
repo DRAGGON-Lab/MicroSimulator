@@ -123,6 +123,30 @@ struct FlowPortState {
   float mean_speed{0.0F};
 };
 
+// The flows of a set of ports that any values of them combine: for each port,
+// the flow that holds it at unit pressure and every other at zero, and the
+// flow the device's cells drive with every port at zero. A port flow is
+// linear in the pressures its ports hold, so the flow for any speeds and
+// pressures is a combination of these, found without solving again.
+struct FlowPortBasis {
+  // Per port, the velocity on every face of the grid, x faces then y then z.
+  std::vector<std::vector<float>> velocities;
+  // Per port, the pressure at every site, in the units of the solved system.
+  std::vector<std::vector<double>> pressures;
+  std::vector<float> driven_velocity;
+  std::vector<double> driven_pressure;
+  // Per port, the faces it carries flow through and the area of one of
+  // them, negative on an upper face.
+  std::vector<std::vector<std::size_t>> faces;
+  std::vector<double> signed_areas;
+  // What turns a pressure of the solved system into Pa.
+  double pressure_scale{1.0};
+
+  [[nodiscard]] bool empty() const noexcept {
+    return velocities.empty();
+  }
+};
+
 struct DepthAveragedPortFlowParameters {
   // The fluid's dynamic viscosity, in pN·T/µm² for model time T. With lengths
   // in µm, the pressures of a solve are then in Pa.
@@ -133,6 +157,8 @@ struct DepthAveragedPortFlowParameters {
   // What the device's cells exert on its fluid.
   FlowDrag cells{};
 
+  // Keeps the basis of the solve, at the cost of one solve for every port.
+  bool keep_basis{false};
   void validate() const;
 };
 
@@ -151,6 +177,8 @@ struct DepthAveragedPortFlowResult {
   std::vector<float> pressure;
   DepthAveragedPortFlowReport report;
   std::vector<FlowPortState> ports;
+  // Empty unless the solve was asked to keep it.
+  FlowPortBasis basis;
 };
 
 // A port solve has no linear profile to remove beforehand, as a single-axis
@@ -170,6 +198,8 @@ struct ResolvedPortFlowParameters {
   // What the device's cells exert on its fluid.
   FlowDrag cells{};
 
+  // Keeps the basis of the solve, at the cost of one solve for every port.
+  bool keep_basis{false};
   void validate() const;
 };
 
@@ -193,6 +223,8 @@ struct ResolvedPortFlowResult {
   std::vector<float> pressure;
   ResolvedPortFlowReport report;
   std::vector<FlowPortState> ports;
+  // Empty unless the solve was asked to keep it.
+  FlowPortBasis basis;
 };
 
 // The largest shear stress a wall exerts on the fluid of each site, in Pa,
