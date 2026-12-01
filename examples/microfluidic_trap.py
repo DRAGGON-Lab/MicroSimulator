@@ -88,7 +88,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .seed(context.seed)
         .inside(chip)
         .inoculate(ecoli, [founder])
-        .mechanics(ms.Mechanics(flow_drift=True, load=ms.linear_load(GROWTH_STALL_LOAD)))
+        .mechanics(ms.Mechanics(load=ms.linear_load(GROWTH_STALL_LOAD)))
         .resolving_flow_every(
             RESOLVE_INTERVAL,
             ms.FlowFeedback(

@@ -91,7 +91,7 @@ chip = (
 
 ## Cells in the flow
 
-With `ms.Mechanics(flow_drift=True)`, the flow carries every cell that is not fixed. Each cell moves at the fluid velocity sampled at its center and turns as an elongated body turns in shear. That motion enters the contact solve as a known velocity, so cells that the flow presses together or against a wall still do not overlap. The coupling is kinematic. Cells follow the fluid, and the forces that the fluid and a single cell exert on each other are not resolved.
+A model with mechanics lets the device's flow carry every cell that is not fixed. The fluid drags on a cell as on a spheroid of the cell's length and width, so a cell that nothing else resists moves at the fluid velocity at its center and turns as an elongated body turns in shear. Cells that the flow presses together or against a wall still do not overlap, and the contact that holds a cell back carries the drag of the flow past it. `ms.Mechanics(substrate_friction=...)` gives cells friction against the surface they lie on, which slows the share of the flow they follow, and `fluid_drag_factor` raises the fluid's drag for cells squeezed in a gap about their own width. A step's `hydrodynamic_forces` are the forces the fluid exerted on each cell.
 
 Cells that should stay put are fixed. A `Founder(fixed=True)` never moves, and a strain with `anchoring()` treats the founder's position as its lineage's adhesion site: at each division the daughter nearer that site stays fixed and the other is released into the flow. The pillar channel uses this to keep small attached populations in the wakes of its pillars while their released daughters travel downstream. Anchoring is a prescribed rule and makes no prediction about when real cells detach.
 

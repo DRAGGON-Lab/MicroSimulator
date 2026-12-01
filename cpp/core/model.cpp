@@ -653,7 +653,9 @@ void Model::Impl::compile() {
   if (definition.mechanics.has_value()) {
     const auto& mechanics = *definition.mechanics;
     dynamics = ContactDynamicsParameters{
-        .drag = mechanics.drag,
+        .substrate_friction = mechanics.substrate_friction,
+        .viscosity = fluid().viscosity,
+        .drag_factor = mechanics.fluid_drag_factor,
         .contact_stiffness = mechanics.contact_stiffness,
         .wall_stiffness = mechanics.wall_stiffness,
         .overlap_tolerance = mechanics.overlap_tolerance,
@@ -663,7 +665,6 @@ void Model::Impl::compile() {
         .max_iterations = mechanics.max_iterations,
         .max_refinements = mechanics.max_refinements,
         .max_step_halvings = mechanics.max_step_halvings,
-        .flow_drift = mechanics.flow_drift,
         .growth = mechanics.load,
     };
     try {
@@ -674,16 +675,6 @@ void Model::Impl::compile() {
     contact_parameters.parallel_sine_threshold = mechanics.contact_parallel_sine_threshold;
     contact_parameters.degeneracy_epsilon = mechanics.contact_degeneracy_epsilon;
     constraint_parameters.degeneracy_epsilon = mechanics.constraint_degeneracy_epsilon;
-    if (mechanics.flow_drift &&
-        (symbols.signals.empty() || definition.environment.flow_speed() == 0.0F)) {
-      const auto ported = std::holds_alternative<Layout>(definition.environment.device()) &&
-                          !std::get<Layout>(definition.environment.device()).ports.empty();
-      if (symbols.signals.empty() || !ported) {
-        throw ModelError(
-            "mechanics carries cells with the flow, but the device has no flow; "
-            "give it a speed with flowing() and a signal with carrying()");
-      }
-    }
   }
   if (definition.flow_resolve_interval != 0) {
     if (flow != DeviceFlow::axis || definition.environment.flow_speed() == 0.0F) {

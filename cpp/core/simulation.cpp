@@ -324,10 +324,9 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
   try {
     if (dynamics != nullptr) {
       detail::ContactDrift drift;
-      if (dynamics->dynamics.flow_drift) {
-        if (!signal_grid_.has_value() || !signal_grid_->spec().velocity_field.has_value()) {
-          throw std::logic_error("flow drift requires a signal grid with a velocity field");
-        }
+      // Where the grid holds a velocity field, its fluid carries the cells.
+      // Elsewhere the fluid is at rest.
+      if (signal_grid_.has_value() && signal_grid_->spec().velocity_field.has_value()) {
         const auto spacing = signal_grid_->spec().spacing;
         drift.grid = &*signal_grid_;
         drift.travel_limit = 0.25F * std::min({spacing.x, spacing.y, spacing.z});

@@ -133,8 +133,7 @@ export function everything(): Model {
     ])
     .inoculate(other)
     .mechanics({
-      drag: 2,
-      flowDrift: true,
+      substrateFriction: 2,
       load: api.exponentialLoad(0.01),
       maxIterations: 100,
       overlapTolerance: 0.002,

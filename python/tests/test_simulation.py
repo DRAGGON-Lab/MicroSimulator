@@ -31,6 +31,14 @@ from microsimulator import (
 )
 
 
+def _surface_parameters() -> ContactDynamicsParameters:
+    """Cells on a surface whose friction is all that resists them."""
+    parameters = ContactDynamicsParameters()
+    parameters.substrate_friction = 1.0
+    return parameters
+
+
+
 def rate_instruction(
     operation: RateOp,
     *,
@@ -283,7 +291,7 @@ def test_contact_step_pushes_overlapping_cells_apart() -> None:
     first_id = simulation.add_cell(first)
     second_id = simulation.add_cell(second)
 
-    parameters = ContactDynamicsParameters()
+    parameters = _surface_parameters()
     result = simulation.step(0.05, parameters)
 
     assert simulation.supports(BackendFeature.CONTACT_DYNAMICS)
@@ -380,7 +388,7 @@ def test_constraints_participate_in_the_contact_solve(backend: BackendKind) -> N
     plane.inward_normal = Vec3(0.0, 1.0, 0.0)
     simulation.add_plane_constraint(plane)
 
-    simulation.step(0.05, ContactDynamicsParameters())
+    simulation.step(0.05, _surface_parameters())
 
     assert simulation.cell(cell_id).position.y > 0.4
 
@@ -412,7 +420,7 @@ def test_box_constraints_participate_in_the_contact_solve(backend: BackendKind) 
         math.isclose(contact.signed_separation, -0.1, abs_tol=1.0e-6) for contact in graph.contacts
     )
 
-    simulation.step(0.05, ContactDynamicsParameters())
+    simulation.step(0.05, _surface_parameters())
 
     assert simulation.cell(cell_id).position.x > 1.4
 
@@ -446,7 +454,7 @@ def test_finite_wall_detects_midspan_capsule_contact(backend: BackendKind) -> No
     assert math.isclose(contact.normal.y, -1.0, abs_tol=2.0e-5)
     assert math.isclose(contact.signed_separation, -0.75, abs_tol=2.0e-5)
 
-    simulation.step(0.05, ContactDynamicsParameters())
+    simulation.step(0.05, _surface_parameters())
     assert simulation.cell(cell_id).position.y > 0.75
 
 

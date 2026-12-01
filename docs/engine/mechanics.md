@@ -28,7 +28,7 @@ $$
 \mathrm{gap}(g) = \phi + h\,J^{\mathsf T} M^{-1} J\,g \;-\; h\,\Lambda^{\mathsf T}\bigl(\rho \circ f(\Lambda g)\bigr) + c \circ g .
 $$
 
-The second term is the separation the contact forces produce: cells move at their force divided by their drag. A capsule resists translation with $m = \text{drag} \cdot L$, rotation about its axis with $m r^2/2$, and rotation across its axis with $m (L^2 + 3r^2)/12$.
+The second term is the separation the contact forces produce: cells move at their force divided by what resists them, which the next section describes.
 
 The third term is the gap that growth closes. $\Lambda g$ is the axial load on each cell; a row contributes its multiplier times a lever, which is one half for a contact on a cap along the axis and zero for a contact on the side. $\rho$ is the nominal elongation rate of each cell, its growth rate times its length at the start of the step, and $f$ is the growth load response, a factor between zero and one. The last term is the compliance $c$ of each row, described below.
 
@@ -40,7 +40,26 @@ $$
 
 A force acts only where a gap is closed, and forces only push. Because $f$ never increases with load, these are the optimality conditions of a convex energy, so the problem has a well-defined minimum. In a full space the multipliers rise until the loads stop growth.
 
-The growth load response is chosen in `Mechanics` as `load`. With none, elongation ignores load. The exponential response is $f = e^{-s\,\text{load}}$ for a sensitivity $s$. The linear response is one up to a free load and falls linearly to zero at a stall load. Loads are forces in units of drag times length squared per time, so a stall load is chosen relative to the drag. Shrinkage is never scaled.
+The growth load response is chosen in `Mechanics` as `load`. With none, elongation ignores load. The exponential response is $f = e^{-s\,\text{load}}$ for a sensitivity $s$. The linear response is one up to a free load and falls linearly to zero at a stall load. Loads are forces in piconewtons. Shrinkage is never scaled.
+
+
+### What resists a cell
+
+Two things resist the motion of a cell, and they add.
+
+The device's fluid drags on a cell as it does on a prolate spheroid of the cell's full length and width, by the resistance functions of [Kim and Karrila](https://doi.org/10.1016/C2013-0-04644-0). For a fluid of viscosity $\mu$ and a spheroid of half-length $a$, the drag is $6\pi\mu a\,X$ along the axis and $6\pi\mu a\,Y$ across it, with $X < Y$ for a rod, so a rod moves more easily along its axis. The torques about and across the axis have the matching forms in $8\pi\mu a^3$. A sphere recovers Stokes's $6\pi\mu r$. This is the same equivalent spheroid whose rotation in shear [flow](flow.md) uses. `fluid_drag_factor` multiplies all four coefficients. It stands for what open fluid leaves out: a cell squeezed between a floor and a roof about its own width apart, or crowded by its neighbors, is dragged far harder than a spheroid in open fluid, and the factor needs calibration.
+
+`substrate_friction` is the friction of a cell against the surface it lies on, a force per unit speed and per unit of the cell's length. A cell of full length $L$ resists translation with $s = \text{friction} \cdot L$, rotation about its axis with $s r^2/2$, and rotation across its axis with $s (L^2 + 3r^2)/12$. It is zero unless a model states it.
+
+With fluid drag $Z$, a tensor with the two translational coefficients, friction $s$, fluid velocity $\mathbf u$ at the cell, and the force $\mathbf F$ of its contacts, a cell moves at the velocity $\mathbf v$ that balances
+
+$$
+s\,\mathbf v + Z\,(\mathbf v - \mathbf u) = \mathbf F .
+$$
+
+Without contact it moves at $(s + Z)^{-1} Z\,\mathbf u$: with the fluid when only the fluid resists it, and at a share of the fluid's speed when a surface holds it back. Where the device has no flow the fluid is at rest. Each step reports the force $Z(\mathbf u - \mathbf v)$ that the fluid exerted on every cell, as `hydrodynamic_forces`. A cell that moves with the fluid feels none, and a cell held against a flow by a wall or a neighbor feels the drag of the whole flow, which its contacts carry.
+
+Forces are in piconewtons when the viscosity is in pN·T/µm² for model time T, which is how a model passes its fluid's viscosity. Water's drag on a bacterium is small on that scale, about $10^{-4}$ pN for each µm per minute. A colony that fills a closed space with nothing but that drag to resist it is a stiff problem, because its loads rise to the stall load of its growth response while almost nothing resists its motion, and the solve below then needs many iterations. A device that confines its cells gives them friction or a larger drag factor, and a model of one should state it.
 
 ### Compliance
 
@@ -74,7 +93,7 @@ A model step applies its rules and then advances the physics, in this order.
 3. Growth and contact are solved together.
 4. Species, coupled, and signal updates run, and see the elongation that happened.
 
-Uptake tied to volume change is therefore charged for the growth that contact allowed, which [growth and chemistry](growth.md) builds on. With `flow_drift` set, the velocity and rotation that the device's flow gives each cell enter the solve as a known velocity, so contacts resist a flow that presses cells together or into a wall; [flow](flow.md) defines that velocity. A model built `without_mechanics()` grows its cells without contact.
+Uptake tied to volume change is therefore charged for the growth that contact allowed, which [growth and chemistry](growth.md) builds on. The fluid's share of each cell's motion enters the solve as a known velocity, so contacts resist a flow that presses cells together or into a wall. A model built `without_mechanics()` grows its cells without contact.
 
 ## Walls and obstacles
 

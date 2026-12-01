@@ -137,6 +137,16 @@ inline void step_drift(uint cell, const ContactStepBindings& b, ContactStepParam
   if (result != drift_ok) {
     atomic_max_relaxed((&b.status[MS_STEP_DRIFT_ERROR]), result);
   }
+  if (b.fixed_cells[cell] != 0u) {
+    // A fixed cell does not move, and the fluid still passes it.
+    float4 center = b.base_centers[cell];
+    DriftDerivative passing =
+        drift_derivative(Vec3f{center.x, center.y, center.z}, Vec3f{1.0f, 0.0f, 0.0f}, 0.0f, false,
+                         p.drift, b.solid, b.x_faces, b.y_faces, b.z_faces);
+    b.drift[6u * cell] = passing.velocity.x;
+    b.drift[6u * cell + 1u] = passing.velocity.y;
+    b.drift[6u * cell + 2u] = passing.velocity.z;
+  }
 }
 
 // The largest growth of a cell end over the step, in radii, and the fastest
@@ -154,6 +164,44 @@ inline void step_begin_bounds(uint cell, const ContactStepBindings& b, ContactSt
     float speed = length(Vec3f{rate[0], rate[1], rate[2]});
     step_raise(b, MS_STEP_DRIFT_SPEED, std::isfinite(speed) ? speed : INFINITY);
   }
+}
+
+// The drag a fluid of the given viscosity exerts on a prolate spheroid of
+// half-length `half_length` and radius `radius`, which stands for a rod of
+// the same length and width: the force per unit speed along the axis in x
+// and across it in y, and the torque per unit angular speed about the axis
+// in z and across it in w. A sphere has 6 pi viscosity radius and
+// 8 pi viscosity radius^3. Near a sphere the closed forms lose their
+// leading digits, and their series in the squared eccentricity stand in.
+inline float4 step_spheroid_drag(float half_length, float radius, float viscosity) {
+  float ratio = radius / half_length;
+  float square = 1.0f - ratio * ratio;
+  float along = 1.0f;
+  float across = 1.0f;
+  float spin = 1.0f;
+  float tumble = 1.0f;
+  if (square < 0.05f) {
+    if (square < 0.0f) {
+      square = 0.0f;
+    }
+    float fourth = square * square;
+    along = 1.0f / (1.0f + 0.4f * square + (9.0f / 35.0f) * fourth);
+    across = 1.0f / (1.0f + 0.3f * square + (6.0f / 35.0f) * fourth);
+    spin = (1.0f - square) / (1.0f + 0.2f * square + (3.0f / 35.0f) * fourth);
+    tumble = 0.5f * (2.0f - square) * along;
+  } else {
+    float eccentricity = std::sqrt(square);
+    float cube = eccentricity * square;
+    float span = std::log((1.0f + eccentricity) / (1.0f - eccentricity));
+    float lengthwise = (1.0f + square) * span - 2.0f * eccentricity;
+    along = (8.0f / 3.0f) * cube / lengthwise;
+    across = (16.0f / 3.0f) * cube / (2.0f * eccentricity + (3.0f * square - 1.0f) * span);
+    spin = (4.0f / 3.0f) * cube * (1.0f - square) / (2.0f * eccentricity - (1.0f - square) * span);
+    tumble = (4.0f / 3.0f) * cube * (2.0f - square) / lengthwise;
+  }
+  float translate = 18.849556f * viscosity * half_length;
+  float rotate = 25.132741f * viscosity * half_length * half_length * half_length;
+  return float4{translate * along, translate * across, rotate * spin, rotate * tumble};
 }
 
 // A cell's mobilities from the base geometry and its elongation rate from the
@@ -176,16 +224,41 @@ inline void step_bodies(uint cell, const ContactStepBindings& b, ContactStepPara
     body.drift_linear = float4{rate[0], rate[1], rate[2], 0.0f};
     body.drift_angular = float4{rate[3], rate[4], rate[5], 0.0f};
   }
+  float radius = axis.w;
+  float total_length = center.w + 2.0f * radius;
+  float4 open_fluid = step_spheroid_drag(0.5f * total_length, radius, p.viscosity);
+  float4 fluid = float4{p.drag_factor * open_fluid.x, p.drag_factor * open_fluid.y,
+                        p.drag_factor * open_fluid.z, p.drag_factor * open_fluid.w};
+  b.fluid_drag[cell] = fluid;
   if (b.fixed_cells[cell] == 0u) {
-    float radius = axis.w;
-    float total_length = center.w + 2.0f * radius;
-    float translational = p.drag * total_length;
-    float axial = 0.5f * translational * radius * radius;
-    float transverse =
-        translational * ((total_length * total_length) + 3.0f * radius * radius) / 12.0f;
-    body.axis_mobility.w = 1.0f / translational;
-    body.rates.x = 1.0f / transverse;
-    body.rates.y = 1.0f / axial;
+    // The substrate resists a cell as a rod dragged over a surface does, and
+    // the fluid as it does a spheroid. The two add.
+    float friction = p.substrate_friction * total_length;
+    float along = friction + fluid.x;
+    float across = friction + fluid.y;
+    float spin = 0.5f * friction * radius * radius + fluid.z;
+    float tumble =
+        friction * ((total_length * total_length) + 3.0f * radius * radius) / 12.0f + fluid.w;
+    body.axis_mobility.w = 1.0f / across;
+    body.rates.w = 1.0f / along - 1.0f / across;
+    body.rates.x = 1.0f / tumble;
+    body.rates.y = 1.0f / spin;
+    // Without contact a cell moves at the share of the fluid's velocity
+    // that the fluid's drag is of all that resists it.
+    float share_across = fluid.y / across;
+    float share_along = fluid.x / along;
+    float carried =
+        axis.x * body.drift_linear.x + axis.y * body.drift_linear.y + axis.z * body.drift_linear.z;
+    float extra = (share_along - share_across) * carried;
+    body.drift_linear = float4{share_across * body.drift_linear.x + extra * axis.x,
+                               share_across * body.drift_linear.y + extra * axis.y,
+                               share_across * body.drift_linear.z + extra * axis.z, 0.0f};
+    float turned = fluid.w / tumble;
+    body.drift_angular = float4{turned * body.drift_angular.x, turned * body.drift_angular.y,
+                                turned * body.drift_angular.z, 0.0f};
+  } else {
+    body.drift_linear = float4{0.0f, 0.0f, 0.0f, 0.0f};
+    body.drift_angular = float4{0.0f, 0.0f, 0.0f, 0.0f};
   }
   b.bodies[cell] = body;
 }
@@ -834,6 +907,23 @@ inline void step_accept(uint index, const ContactStepBindings& b, ContactStepPar
     b.base_centers[index] = b.trial_centers[index];
     b.base_axes[index] = b.trial_axes[index];
     b.accepted_response[index] = b.response[index];
+    // The force the fluid exerts on the cell: its drag on the velocity of the
+    // fluid past the cell.
+    float4 drag = b.fluid_drag[index];
+    float4 along = b.bodies[index].axis_mobility;
+    float4 moved = b.response[index].linear_length;
+    float past_x = -moved.x;
+    float past_y = -moved.y;
+    float past_z = -moved.z;
+    if (p.has_drift != 0u) {
+      const float* fluid = b.drift + 6u * index;
+      past_x += fluid[0];
+      past_y += fluid[1];
+      past_z += fluid[2];
+    }
+    float extra = (drag.x - drag.y) * (along.x * past_x + along.y * past_y + along.z * past_z);
+    b.hydro[index] = float4{drag.y * past_x + extra * along.x, drag.y * past_y + extra * along.y,
+                            drag.y * past_z + extra * along.z, 0.0f};
   }
   if (index <= p.cell_count) {
     b.remembered_offsets[index] = b.keyed_offsets[index];

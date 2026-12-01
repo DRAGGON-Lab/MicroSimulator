@@ -117,10 +117,9 @@ ms::ModelBuilder build() {
     })
     .inoculate(other)
     .mechanics({
-      .drag = 2.0F,
+      .substrate_friction = 2.0F,
       .overlap_tolerance = 0.002F,
       .max_iterations = 100,
-      .flow_drift = true,
       .load = ms::exponential_load(0.01F),
       .contact_parallel_sine_threshold = 0.2F
     })

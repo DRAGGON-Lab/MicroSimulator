@@ -30,5 +30,4 @@ pub fn build() -> ModelBuilder {
     model("two-port-layout")
         .inside(device)
         .inoculate(&cell_, [Founder::default().position([50.0, 30.0, 0.8]).fixed(true)])
-        .mechanics(Mechanics::default().flow_drift(true))
 }

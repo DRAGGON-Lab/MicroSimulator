@@ -116,10 +116,9 @@ export function build() {
     ])
     .inoculate(other)
     .mechanics({
-      drag: 2,
+      substrateFriction: 2,
       overlapTolerance: 0.002,
       maxIterations: 100,
-      flowDrift: true,
       load: exponentialLoad(0.01),
       parallelSineThreshold: 0.2,
     })

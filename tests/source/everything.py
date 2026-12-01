@@ -114,10 +114,9 @@ def build(context: ms.ModelContext) -> ms.Model:
         ])
         .inoculate(other)
         .mechanics(ms.Mechanics(
-            drag=2,
+            substrate_friction=2,
             overlap_tolerance=0.002,
             max_iterations=100,
-            flow_drift=True,
             load=ms.exponential_load(0.01),
             contact_parallel_sine_threshold=0.2,
         ))

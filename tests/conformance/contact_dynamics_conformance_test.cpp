@@ -234,6 +234,7 @@ void run_closed_chamber(BackendKind backend, std::uint32_t device_index) {
   simulation.add_cell(founder);
 
   microsimulator::ContactDynamicsParameters parameters;
+  parameters.substrate_friction = 1.0F;
   parameters.growth.law = GrowthLoadLaw::linear;
   parameters.growth.stall_load = 2.0F;
   std::uint32_t counter = 0;
@@ -269,7 +270,7 @@ void run_free_colony(BackendKind backend, std::uint32_t device_index) {
   simulation.add_cell(founder);
   reference.add_cell(founder);
 
-  const microsimulator::ContactDynamicsParameters parameters;
+  const microsimulator::ContactDynamicsParameters parameters{.substrate_friction = 1.0F};
   std::uint32_t counter = 0;
   std::uint32_t reference_counter = 0;
   auto worst = 0.0F;
@@ -318,6 +319,7 @@ void run_chamber_repeats_and_fills(BackendKind backend, std::uint32_t device_ind
     founder.radius = 0.4F;
     simulation.add_cell(founder);
     microsimulator::ContactDynamicsParameters parameters;
+    parameters.substrate_friction = 1.0F;
     parameters.growth.law = GrowthLoadLaw::linear;
     parameters.growth.stall_load = 2.0F;
     std::uint32_t counter = 0;

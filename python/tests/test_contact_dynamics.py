@@ -8,6 +8,7 @@ from typing import Any, cast
 import microsimulator as ms
 import numpy as np
 import pytest
+from flow_reference import spheroid_drag
 from microsimulator import (
     Backend,
     BackendFeature,
@@ -42,6 +43,13 @@ from microsimulator import (
 
 BACKENDS = [pytest.param(backend, id=backend.name.lower()) for backend in BackendKind]
 
+def _surface_parameters() -> ContactDynamicsParameters:
+    """Cells on a surface whose friction is all that resists them."""
+    parameters = ContactDynamicsParameters()
+    parameters.substrate_friction = 1.0
+    return parameters
+
+
 
 def _simulation(backend: BackendKind, **arguments: int) -> Simulation:
     if not backend_available(backend):
@@ -61,7 +69,7 @@ def _between_walls(simulation: Simulation, half_width: float) -> None:
 
 
 def _stalling(stall_load: float) -> ContactDynamicsParameters:
-    parameters = ContactDynamicsParameters()
+    parameters = _surface_parameters()
     # Nothing softer than the walls holds a cell squeezed between two of them,
     # so the wall stiffness sets how finely its load is resolved.
     parameters.wall_stiffness = parameters.contact_stiffness
@@ -131,7 +139,7 @@ def _chamber(backend: BackendKind) -> Model:
         .seed(3)
         .inside(Chamber(boxes=[chamber]))
         .inoculate(_colony_strain(2.0, 0.4), [Founder(length=1.0)])
-        .mechanics(Mechanics(load=linear_load(2.0)))
+        .mechanics(Mechanics(substrate_friction=1.0, load=linear_load(2.0)))
         .build()
     )
 
@@ -187,7 +195,8 @@ def test_model_mechanics_are_recorded_and_validated() -> None:
     assert recorded["enabled"] is True
     assert recorded["contactStiffness"] == 2000.0
     assert recorded["wallStiffness"] == 5.0e4
-    assert recorded["flowDrift"] is False
+    assert recorded["substrateFriction"] == 0.0
+    assert recorded["fluidDragFactor"] == 1.0
     assert "parallelSineThreshold" not in recorded
     threshold = built["numerics"]["contact"]["parallelSineThreshold"]
     assert isinstance(threshold, float) and math.isclose(threshold, 0.2, rel_tol=1e-6)
@@ -206,10 +215,10 @@ def test_model_mechanics_are_recorded_and_validated() -> None:
         linear_load(2.0, 2.0)
     with pytest.raises(ValueError, match="stiffness must be finite and positive"):
         build(Mechanics(contact_stiffness=0.0))
-    with pytest.raises(ValueError, match="drag must be finite and positive"):
-        build(Mechanics(drag=-1.0))
-    with pytest.raises(ValueError, match="carries cells with the flow, but the device has no flow"):
-        build(Mechanics(flow_drift=True))
+    with pytest.raises(ValueError, match="substrate friction must be finite and not negative"):
+        build(Mechanics(substrate_friction=-1.0))
+    with pytest.raises(ValueError, match="fluid drag factor must be finite and positive"):
+        build(Mechanics(fluid_drag_factor=0.0))
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -222,7 +231,7 @@ def test_unloaded_cells_grow_exactly_as_without_contact(backend: BackendKind) ->
     for target in (simulation, reference):
         target.add_cell(cell)
     for dt in (0.0, 0.05, 0.4, 1.0):
-        result = simulation.step(dt, ContactDynamicsParameters())
+        result = simulation.step(dt, _surface_parameters())
         reference.step(dt)
         # Substeps add the same elongation in pieces, to rounding.
         assert math.isclose(simulation.cell(1).length, reference.cell(1).length, rel_tol=1e-6)
@@ -302,6 +311,7 @@ def test_unconfined_colony_grows_in_full_without_overlap(backend: BackendKind) -
             .on(Backend(target))
             .seed(5)
             .inoculate(_colony_strain(4.0, 0.5), [Founder(length=2.0)])
+            .mechanics(Mechanics(substrate_friction=1.0))
             .reserving(512)
         )
 
@@ -366,7 +376,7 @@ def test_free_colony_matches_the_continuum_pressure_profile(backend: BackendKind
     simulation.add_cell(founder)
     rng = random.Random(1)
     thresholds: dict[int, float] = {}
-    parameters = ContactDynamicsParameters()
+    parameters = _surface_parameters()
     areas: list[float] = []
     step_length = 0.05
     result = simulation.step(0.0, parameters)
@@ -410,7 +420,7 @@ def test_free_colony_matches_the_continuum_pressure_profile(backend: BackendKind
             result.axial_loads[cell.slot]
         )
     means = [sum(loads) / len(loads) for loads in bins]
-    central = parameters.drag * packing * areal_rate * colony_radius**2 / 4.0
+    central = parameters.substrate_friction * packing * areal_rate * colony_radius**2 / 4.0
     for index, mean in enumerate(means):
         position = (index + 0.5) / bin_count
         predicted = central * (1.0 - position**2)
@@ -466,7 +476,7 @@ def test_load_sensitive_colony_matches_the_continuum_solution(backend: BackendKi
     unloaded = Simulation(BackendKind.CPU, reserved_capacity=1 << 16)
     unloaded.add_cell(founder)
 
-    parameters = ContactDynamicsParameters()
+    parameters = _surface_parameters()
     growth = parameters.growth
     growth.law = GrowthLoadLaw.EXPONENTIAL
     growth.sensitivity = 0.03
@@ -499,7 +509,8 @@ def test_load_sensitive_colony_matches_the_continuum_solution(backend: BackendKi
     colony_radius = edges[-1]
     packing = _footprint(simulation) / (math.pi * colony_radius**2)
     rate = math.log(unloaded_areas[-1] / unloaded_areas[-21]) / (20 * step_length)
-    drag_per_area = parameters.drag * packing  # per unit diameter, which the load carries
+    # Per unit diameter, which the load carries.
+    drag_per_area = parameters.substrate_friction * packing
     k = growth.sensitivity * drag_per_area * rate
     c = (math.sqrt(1.0 + k * colony_radius**2 / 2.0) - 1.0) / (2.0 * k * colony_radius**2)
     # The response matters here: the colony is well past the unloaded regime.
@@ -548,7 +559,7 @@ def _spanning_pair(backend: BackendKind, tilt: float) -> Simulation:
 def test_collinear_cells_spanning_a_chamber_buckle(backend: BackendKind) -> None:
     # Growth that ignores load has to go somewhere: the pair turns out of line.
     simulation = _spanning_pair(backend, 0.01)
-    parameters = ContactDynamicsParameters()
+    parameters = _surface_parameters()
     result = simulation.step(0.0, parameters)
     for _ in range(12):
         result = simulation.step(0.05, parameters)
@@ -605,36 +616,71 @@ def test_flow_carries_cells_inside_the_solve(backend: BackendKind) -> None:
     cell.fixed = True
     simulation.add_cell(cell)
 
+    # Only the fluid resists these cells, so it carries the free one.
     parameters = ContactDynamicsParameters()
-    parameters.flow_drift = True
     result = simulation.step(0.1, parameters)
-    # The flow carries the free cell at its own speed while nothing is in the way.
+    slot = simulation.cell(free).slot
+    held = simulation.cell(2).slot
+    # The flow carries the free cell at its own speed while nothing is in the
+    # way, and exerts no force on a cell that moves with it.
     assert math.isclose(simulation.cell(free).position.x, 2.05, abs_tol=1e-5)
-    assert math.isclose(result.center_velocities[simulation.cell(free).slot].x, 0.5, rel_tol=1e-6)
-    assert result.center_velocities[simulation.cell(2).slot].x == 0.0
+    assert math.isclose(result.center_velocities[slot].x, 0.5, rel_tol=1e-6)
+    assert abs(result.hydrodynamic_forces[slot].x) < 1e-9
+    assert result.center_velocities[held].x == 0.0
+    # The fluid passes the fixed cell and drags on it as on a spheroid of the
+    # cell's length and width moving along its axis.
+    along = spheroid_drag(0.75, 0.25, parameters.viscosity)[0]
+    assert math.isclose(result.hydrodynamic_forces[held].x, along * 0.5, rel_tol=1e-4)
     for _ in range(9):
         result = simulation.step(0.1, parameters)
     # The fixed cell stops it at contact, where the flow alone would have
-    # carried it 0.4 further.
+    # carried it 0.4 further, and the stopped cell feels the whole drag.
     stopped = simulation.cell(free).position.x
     assert 2.1 - 2e-3 <= stopped <= 2.1 + 2e-3
-    assert abs(result.center_velocities[simulation.cell(free).slot].x) < 2e-3
+    assert abs(result.center_velocities[slot].x) < 2e-3
     assert result.report.max_overlap < 2e-3
     assert math.isclose(simulation.cell(2).position.x, 3.6, abs_tol=1e-6)
+    assert math.isclose(result.hydrodynamic_forces[slot].x, along * 0.5, rel_tol=5e-3)
+    # The contact holds the cell against that drag: its one loaded end
+    # carries half of it as axial load.
+    assert math.isclose(result.axial_loads[slot], 0.5 * along * 0.5, rel_tol=5e-3)
 
-    still = ContactDynamicsParameters()
-    simulation.step(0.1, still)
-    assert math.isclose(simulation.cell(free).position.x, stopped, abs_tol=2e-3)
 
-
-def test_flow_drift_requires_a_velocity_field() -> None:
-    simulation = Simulation()
-    simulation.add_cell(CellInit())
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_substrate_friction_holds_a_cell_back_in_a_flow(backend: BackendKind) -> None:
+    simulation = _uniform_flow(backend, 0.5)
+    cell = CellInit()
+    cell.position = Vec3(2.0, 0.0, 0.0)
+    cell.length, cell.radius, cell.growth_rate = 1.0, 0.25, 0.0
+    free = simulation.add_cell(cell)
     parameters = ContactDynamicsParameters()
-    parameters.flow_drift = True
-    with pytest.raises(RuntimeError, match="velocity field"):
-        simulation.step(0.1, parameters)
-    assert simulation.time == 0.0
+    along = spheroid_drag(0.75, 0.25, parameters.viscosity)[0]
+    # A friction equal to the fluid's drag halves the speed the cell takes.
+    parameters.substrate_friction = along / 1.5
+    result = simulation.step(0.1, parameters)
+    slot = simulation.cell(free).slot
+    assert math.isclose(result.center_velocities[slot].x, 0.25, rel_tol=1e-4)
+    assert math.isclose(result.hydrodynamic_forces[slot].x, along * 0.25, rel_tol=1e-4)
+
+    # A larger drag factor lets the fluid win.
+    parameters.drag_factor = 9.0
+    result = simulation.step(0.1, parameters)
+    assert math.isclose(result.center_velocities[slot].x, 0.45, rel_tol=1e-4)
+
+
+def test_cells_in_still_fluid_feel_its_drag_on_their_own_motion() -> None:
+    simulation = Simulation()
+    cell = CellInit()
+    cell.length = 2.0
+    for x in (-1.5, 1.5):
+        cell.position = Vec3(x, 0.0, 0.0)
+        simulation.add_cell(cell)
+    result = simulation.step(0.1, ContactDynamicsParameters())
+    # Two cells growing end to end push each other apart through the fluid,
+    # which resists each with the force of their contact.
+    first, second = result.hydrodynamic_forces
+    assert first.x > 0.0 and math.isclose(first.x, -second.x, rel_tol=1e-5)
+    assert math.isclose(first.x, 2.0 * result.axial_loads[0], rel_tol=1e-4)
 
 
 def test_backend_without_the_feature_rejects_the_step() -> None:
@@ -646,5 +692,5 @@ def test_backend_without_the_feature_rejects_the_step() -> None:
             continue
         simulation.add_cell(CellInit())
         with pytest.raises(RuntimeError, match="contact dynamics"):
-            simulation.step(0.1, ContactDynamicsParameters())
+            simulation.step(0.1, _surface_parameters())
         assert simulation.time == 0.0

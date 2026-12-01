@@ -30,7 +30,6 @@
       },
       "media": [{ "signal": "dye", "diffusion": 400, "outlet": 0 }]
     },
-    "mechanics": { "flowDrift": true },
     "numerics": {
       "flow": { "portTolerance": 1e-5 }
     }

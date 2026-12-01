@@ -48,15 +48,15 @@
     },
     "mechanics": {
       "contactStiffness": 5000.0,
-      "drag": 2.0,
       "enabled": true,
-      "flowDrift": false,
+      "fluidDragFactor": 1.0,
       "load": {
         "freeLoad": 1.0,
         "sensitivity": 0.0,
         "stallLoad": 8.0,
         "type": "Linear"
       },
+      "substrateFriction": 2.0,
       "wallStiffness": 1000000.0
     },
     "numerics": {

@@ -67,7 +67,8 @@ def build(context: ms.ModelContext) -> ms.Model:
         )])
         .inoculate(transconjugant)
         .mechanics(ms.Mechanics(
-            drag=1,
+            substrate_friction=0,
+            fluid_drag_factor=1,
             contact_stiffness=10000,
             wall_stiffness=1000000,
             overlap_tolerance=0.001,
@@ -77,7 +78,6 @@ def build(context: ms.ModelContext) -> ms.Model:
             max_iterations=20000,
             max_refinements=10,
             max_step_halvings=12,
-            flow_drift=False,
             contact_parallel_sine_threshold=0.1,
             contact_degeneracy_epsilon=0.000001,
             constraint_degeneracy_epsilon=0.000001,

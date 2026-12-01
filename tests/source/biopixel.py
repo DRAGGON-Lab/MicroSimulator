@@ -47,9 +47,11 @@ def build(context: ms.ModelContext) -> ms.Model:
             [ms.Founder(position=(20, 0, 0.8)), ms.Founder(position=(30, 5, 0.8), fixed=True)],
         )
         .inoculate(donor, [ms.Founder(position=(40, -5, 0.8), properties={plasmids: 4})])
-        .mechanics(
-            ms.Mechanics(drag=2, contact_stiffness=5000, load=ms.linear_load(8, 1)),
-        )
+        .mechanics(ms.Mechanics(
+            substrate_friction=2,
+            contact_stiffness=5000,
+            load=ms.linear_load(8, 1),
+        ))
         .refreshing_degradation_every(5, 3)
         .build()
     )

@@ -60,7 +60,7 @@ export function build(): ModelBuilder {
   return model("microfluidic trap")
     .inside(chip)
     .inoculate(ecoli, [{ position: [trap[0] - 5, 0, 0], length: 3.5 }])
-    .mechanics({ flowDrift: true, load: linearLoad(growthStallLoad) })
+    .mechanics({ load: linearLoad(growthStallLoad) })
     .resolvingFlowEvery(5, {
       drag: 2,
       maxVolumeFraction: 0.5,

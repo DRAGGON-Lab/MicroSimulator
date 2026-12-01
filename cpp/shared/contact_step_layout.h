@@ -22,6 +22,8 @@
   X(fixed_cells, uchar)                  \
   X(ids, ulong)                          \
   X(bodies, ContactBodyData)             \
+  X(fluid_drag, float4)                  \
+  X(hydro, float4)                       \
   X(drift, float)                        \
   X(response, ContactResponse)           \
   X(accepted_response, ContactResponse)  \
@@ -168,7 +170,12 @@ struct ContactStepParams {
   float tolerance;
   float max_rotation;
   float step_dt;
-  float drag;
+  // A cell's friction against the surface it lies on, per unit of its length.
+  float substrate_friction;
+  // The viscosity of the fluid that drags on every cell, and what multiplies
+  // the drag of a spheroid in open fluid.
+  float viscosity;
+  float drag_factor;
   ContactSolveData solve;
   FlowDriftData drift;
 };

@@ -63,7 +63,8 @@ ms::ModelBuilder build() {
       .properties = {}
     }})
     .mechanics({
-      .drag = 1.0F,
+      .substrate_friction = 0.0F,
+      .fluid_drag_factor = 1.0F,
       .contact_stiffness = 10000.0F,
       .wall_stiffness = 1000000.0F,
       .overlap_tolerance = 0.001F,
@@ -73,7 +74,6 @@ ms::ModelBuilder build() {
       .max_iterations = 20000,
       .max_refinements = 10,
       .max_step_halvings = 12,
-      .flow_drift = false,
       .contact_parallel_sine_threshold = 0.1F,
       .contact_degeneracy_epsilon = 0.000001F,
       .constraint_degeneracy_epsilon = 0.000001F

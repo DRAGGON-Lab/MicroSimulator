@@ -114,7 +114,7 @@ export function build(): ModelBuilder {
         fixed: true,
       })),
     )
-    .mechanics({ flowDrift: true })
+    .mechanics({})
     .resolvingFlowEvery(resolveInterval, {
       drag: dragCoefficient,
       fixedCellsOnly: true,

@@ -144,6 +144,7 @@ void run_trajectory(microsimulator::BackendKind backend, std::uint32_t device_in
   // A tight overlap tolerance holds both backends to the same contact
   // solution, which is unique.
   microsimulator::ContactDynamicsParameters dynamics;
+  dynamics.substrate_friction = 1.0F;
   dynamics.overlap_tolerance = 2.0e-4F;
 
   for (std::size_t step = 0; step < time_steps.size(); ++step) {

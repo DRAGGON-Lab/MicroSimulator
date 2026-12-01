@@ -6,7 +6,7 @@
   },
   "spec": {
     "mechanics": {
-      "drag": -1
+      "substrateFriction": -1
     }
   }
 }

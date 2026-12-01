@@ -114,7 +114,7 @@ void test_separated_cells_grow_without_moving() {
   cell.position = {0.0F, 5.0F, 0.0F};
   const auto second = simulation.add_cell(cell);
 
-  const auto result = simulation.step(0.1F, ContactDynamicsParameters{});
+  const auto result = simulation.step(0.1F, ContactDynamicsParameters{.substrate_friction = 1.0F});
   assert(result.report.max_rows == 0);
   assert(close(simulation.cell(first).position.y, 0.0F));
   assert(close(simulation.cell(second).position.y, 5.0F));
@@ -134,6 +134,7 @@ void test_end_to_end_cells_push_apart_and_keep_growing() {
   const auto second = simulation.add_cell(cell);
 
   ContactDynamicsParameters parameters;
+  parameters.substrate_friction = 1.0F;
   const auto result = simulation.step(0.1F, parameters);
   const auto left = simulation.cell(first);
   const auto right = simulation.cell(second);
@@ -263,6 +264,7 @@ void test_cell_between_walls_stalls_at_the_stall_load() {
   const auto id = simulation.add_cell(cell);
 
   ContactDynamicsParameters parameters;
+  parameters.substrate_friction = 1.0F;
   parameters.growth.law = GrowthLoadLaw::linear;
   parameters.growth.stall_load = 4.0F;
   // Nothing softer than the walls holds this cell, so the wall stiffness sets
@@ -300,6 +302,7 @@ void test_fixed_cell_holds_its_place() {
   const auto free = simulation.add_cell(cell);
 
   ContactDynamicsParameters parameters;
+  parameters.substrate_friction = 1.0F;
   std::ignore = simulation.step(0.1F, parameters);
   const auto held = simulation.cell(anchor);
   const auto pushed = simulation.cell(free);
@@ -362,6 +365,7 @@ void test_closed_chamber_fills_and_holds() {
   simulation.add_cell(founder);
 
   ContactDynamicsParameters parameters;
+  parameters.substrate_friction = 1.0F;
   parameters.growth.law = GrowthLoadLaw::linear;
   parameters.growth.stall_load = 2.0F;
   Jitter jitter;
@@ -400,6 +404,7 @@ void test_unconfined_colony_grows_in_full_without_overlap() {
   reference.add_cell(founder);
 
   ContactDynamicsParameters parameters;
+  parameters.substrate_friction = 1.0F;
   Jitter jitter;
   Jitter reference_jitter;
   auto worst = 0.0F;
@@ -440,6 +445,7 @@ void test_failed_step_leaves_the_simulation_unchanged() {
   const auto before = simulation.cells();
 
   ContactDynamicsParameters parameters;
+  parameters.substrate_friction = 1.0F;
   // One iteration cannot resolve two coupled contacts at any substep length.
   parameters.max_iterations = 1;
   parameters.overlap_tolerance = 1.0e-7F;
@@ -459,7 +465,7 @@ void test_failed_step_leaves_the_simulation_unchanged() {
     assert(after[index].direction.x == before[index].direction.x);
   }
 
-  parameters = ContactDynamicsParameters{};
+  parameters = ContactDynamicsParameters{.substrate_friction = 1.0F};
   parameters.contact_stiffness = 0.0F;
   bool rejected = false;
   try {

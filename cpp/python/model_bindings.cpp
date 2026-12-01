@@ -650,14 +650,16 @@ void bind_model(nb::module_& module) {
   nb::class_<ms::Mechanics>(module, "Mechanics")
       .def(
           "__init__",
-          [](ms::Mechanics* self, float drag, float contact_stiffness, float wall_stiffness,
-             float overlap_tolerance, float candidate_margin, float max_overlap_recovery,
-             float max_growth_fraction, std::uint32_t max_iterations, std::uint32_t max_refinements,
-             std::uint32_t max_step_halvings, bool flow_drift, const ms::GrowthLoadResponse& load,
+          [](ms::Mechanics* self, float substrate_friction, float fluid_drag_factor,
+             float contact_stiffness, float wall_stiffness, float overlap_tolerance,
+             float candidate_margin, float max_overlap_recovery, float max_growth_fraction,
+             std::uint32_t max_iterations, std::uint32_t max_refinements,
+             std::uint32_t max_step_halvings, const ms::GrowthLoadResponse& load,
              float contact_parallel_sine_threshold, float contact_degeneracy_epsilon,
              float constraint_degeneracy_epsilon) {
             new (self) ms::Mechanics{
-                .drag = drag,
+                .substrate_friction = substrate_friction,
+                .fluid_drag_factor = fluid_drag_factor,
                 .contact_stiffness = contact_stiffness,
                 .wall_stiffness = wall_stiffness,
                 .overlap_tolerance = overlap_tolerance,
@@ -667,20 +669,19 @@ void bind_model(nb::module_& module) {
                 .max_iterations = max_iterations,
                 .max_refinements = max_refinements,
                 .max_step_halvings = max_step_halvings,
-                .flow_drift = flow_drift,
                 .load = load,
                 .contact_parallel_sine_threshold = contact_parallel_sine_threshold,
                 .contact_degeneracy_epsilon = contact_degeneracy_epsilon,
                 .constraint_degeneracy_epsilon = constraint_degeneracy_epsilon,
             };
           },
-          nb::kw_only(), "drag"_a = 1.0F, "contact_stiffness"_a = 1.0e4F,
-          "wall_stiffness"_a = 1.0e6F, "overlap_tolerance"_a = 1.0e-3F, "candidate_margin"_a = 0.1F,
+          nb::kw_only(), "substrate_friction"_a = 0.0F, "fluid_drag_factor"_a = 1.0F,
+          "contact_stiffness"_a = 1.0e4F, "wall_stiffness"_a = 1.0e6F,
+          "overlap_tolerance"_a = 1.0e-3F, "candidate_margin"_a = 0.1F,
           "max_overlap_recovery"_a = 0.05F, "max_growth_fraction"_a = 0.25F,
           "max_iterations"_a = 20000, "max_refinements"_a = 10, "max_step_halvings"_a = 12,
-          "flow_drift"_a = false, "load"_a = ms::GrowthLoadResponse{},
-          "contact_parallel_sine_threshold"_a = 0.1F, "contact_degeneracy_epsilon"_a = 1.0e-6F,
-          "constraint_degeneracy_epsilon"_a = 1.0e-6F);
+          "load"_a = ms::GrowthLoadResponse{}, "contact_parallel_sine_threshold"_a = 0.1F,
+          "contact_degeneracy_epsilon"_a = 1.0e-6F, "constraint_degeneracy_epsilon"_a = 1.0e-6F);
 
   nb::class_<ms::FlowFeedback>(module, "FlowFeedback")
       .def(

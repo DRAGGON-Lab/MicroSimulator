@@ -584,10 +584,15 @@ export interface Mechanics {
    */
   enabled?: boolean;
   /**
-   * Drag per unit of cell length.
+   * The friction of a cell against the surface it lies on, in pN per unit speed and per unit of the cell's length. Zero is a cell that only the device's fluid resists.
+   * @default 0
+   */
+  substrateFriction?: number;
+  /**
+   * What multiplies the drag the device's fluid exerts on a cell, which is that on a spheroid of the cell's length and width in open fluid. A cell squeezed between a floor and a roof about its own width apart is dragged far harder.
    * @default 1
    */
-  drag?: number;
+  fluidDragFactor?: number;
   /**
    * Contact force per unit of overlap.
    * @default 10000
@@ -595,11 +600,6 @@ export interface Mechanics {
   contactStiffness?: number;
   /** @default 1000000 */
   wallStiffness?: number;
-  /**
-   * Carries the cells with the device's flow.
-   * @default false
-   */
-  flowDrift?: boolean;
   /**
    * How a cell's elongation responds to the axial load its contacts put on it.
    * @default {}

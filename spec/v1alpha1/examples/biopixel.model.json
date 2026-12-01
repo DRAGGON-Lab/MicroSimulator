@@ -51,7 +51,7 @@
       "media": [{ "signal": "AHL", "diffusion": 100 }]
     },
     "mechanics": {
-      "drag": 2,
+      "substrateFriction": 2,
       "contactStiffness": 5000,
       "load": { "type": "Linear", "freeLoad": 1, "stallLoad": 8 }
     },

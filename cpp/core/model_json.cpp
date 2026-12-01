@@ -1174,10 +1174,10 @@ void at_path(const JsonPath& path, Step&& step) {
   const Mechanics held = mechanics.value_or(Mechanics{});
   return JsonValue::object({
       {"enabled", JsonValue::boolean(mechanics.has_value())},
-      {"drag", number(held.drag)},
+      {"substrateFriction", number(held.substrate_friction)},
+      {"fluidDragFactor", number(held.fluid_drag_factor)},
       {"contactStiffness", number(held.contact_stiffness)},
       {"wallStiffness", number(held.wall_stiffness)},
-      {"flowDrift", JsonValue::boolean(held.flow_drift)},
       {"load", JsonValue::object({
                    {"type", name_json(load_types[static_cast<std::size_t>(held.load.law)])},
                    {"sensitivity", number(held.load.sensitivity)},
@@ -1197,10 +1197,10 @@ void at_path(const JsonPath& path, Step&& step) {
   ObjectReader reader(*value, path);
   bool enabled = true;
   read_flag(reader, "enabled", enabled);
-  read_real(reader, "drag", mechanics.drag);
+  read_real(reader, "substrateFriction", mechanics.substrate_friction);
+  read_real(reader, "fluidDragFactor", mechanics.fluid_drag_factor);
   read_real(reader, "contactStiffness", mechanics.contact_stiffness);
   read_real(reader, "wallStiffness", mechanics.wall_stiffness);
-  read_flag(reader, "flowDrift", mechanics.flow_drift);
   if (const auto* load = reader.find("load"); load != nullptr) {
     ObjectReader load_reader(*load, reader.at("load"));
     load_reader.read("type", mechanics.load.law, [](const JsonValue& law, const JsonPath& at) {

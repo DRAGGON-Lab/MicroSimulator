@@ -233,8 +233,11 @@ function mechanics(spec: ModelSpec, symbols: Symbols, path: string): void {
   const at = `${path}.mechanics`;
   const positive = (value: number | undefined) =>
     value === undefined || value > 0;
-  if (!positive(held.drag)) {
-    fail(at, "drag must be positive");
+  if ((held.substrateFriction ?? 0) < 0) {
+    fail(at, "substrate friction must not be negative");
+  }
+  if (!positive(held.fluidDragFactor)) {
+    fail(at, "the fluid drag factor must be positive");
   }
   if (!positive(held.contactStiffness) || !positive(held.wallStiffness)) {
     fail(at, "contact and wall stiffness must be positive");
@@ -264,18 +267,6 @@ function mechanics(spec: ModelSpec, symbols: Symbols, path: string): void {
       at,
       "the growth stall load must exceed a free load that is not negative",
     );
-  }
-  if (held.flowDrift === true) {
-    const device = spec.environment?.device;
-    const ported = device?.type === "Layout" && (device.ports ?? []).length > 0;
-    const still =
-      symbols.signals.length === 0 || (spec.environment?.flowSpeed ?? 0) === 0;
-    if (still && (symbols.signals.length === 0 || !ported)) {
-      fail(
-        path,
-        "mechanics carries cells with the flow, but the device has no flow; give it a flow speed and a medium",
-      );
-    }
   }
 }
 

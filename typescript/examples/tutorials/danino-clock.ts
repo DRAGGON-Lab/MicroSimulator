@@ -118,7 +118,7 @@ export function build(): ModelBuilder {
       .inside(chip)
       // The founder sits five micrometers in front of the trap's back wall.
       .inoculate(clock, [{ position: [trap[0] - 5, 0, 0], length: 3.5 }])
-      .mechanics({ flowDrift: true })
+      .mechanics({})
       .resolvingFlowEvery(resolveInterval, {
         drag: dragCoefficient,
         fixedCellsOnly: true,

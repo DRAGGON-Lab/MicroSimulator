@@ -571,8 +571,7 @@
       }
     },
     "mechanics": {
-      "drag": 2,
-      "flowDrift": true,
+      "substrateFriction": 2,
       "load": {
         "type": "Exponential",
         "sensitivity": 0.01

@@ -44,10 +44,10 @@ pub fn build() -> ModelBuilder {
         ])
         .mechanics(
             Mechanics::default()
-                .drag(1.0)
+                .substrate_friction(0.0)
+                .fluid_drag_factor(1.0)
                 .contact_stiffness(10000.0)
                 .wall_stiffness(1000000.0)
-                .flow_drift(true)
                 .load(linear_load(200.0)),
         )
         .contact(

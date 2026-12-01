@@ -1257,8 +1257,13 @@ export const modelSchema: Schema = {
           "type": "boolean",
           "default": true
         },
-        "drag": {
-          "description": "Drag per unit of cell length.",
+        "substrateFriction": {
+          "description": "The friction of a cell against the surface it lies on, in pN per unit speed and per unit of the cell's length. Zero is a cell that only the device's fluid resists.",
+          "$ref": "#/$defs/real",
+          "default": 0
+        },
+        "fluidDragFactor": {
+          "description": "What multiplies the drag the device's fluid exerts on a cell, which is that on a spheroid of the cell's length and width in open fluid. A cell squeezed between a floor and a roof about its own width apart is dragged far harder.",
           "$ref": "#/$defs/real",
           "default": 1
         },
@@ -1270,11 +1275,6 @@ export const modelSchema: Schema = {
         "wallStiffness": {
           "$ref": "#/$defs/real",
           "default": 1000000
-        },
-        "flowDrift": {
-          "description": "Carries the cells with the device's flow.",
-          "type": "boolean",
-          "default": false
         },
         "load": {
           "description": "How a cell's elongation responds to the axial load its contacts put on it.",

@@ -43,7 +43,15 @@ struct Founder {
 // How cells push on each other and on the walls while they grow. Loads are
 // forces in units of `drag` times length squared per time.
 struct Mechanics {
-  float drag{1.0F};
+  // The friction of a cell against the surface it lies on, in pN·T/µm² for
+  // model time T: a force per unit speed and per unit of the cell's length.
+  // Zero is a cell that only the device's fluid resists.
+  float substrate_friction{0.0F};
+  // What multiplies the drag the device's fluid exerts on a cell, which is
+  // that on a spheroid of the cell's length and width in open fluid. A cell
+  // squeezed between a floor and a roof about its own width apart is dragged
+  // far harder than that.
+  float fluid_drag_factor{1.0F};
   float contact_stiffness{1.0e4F};
   float wall_stiffness{1.0e6F};
   float overlap_tolerance{1.0e-3F};
@@ -53,8 +61,6 @@ struct Mechanics {
   std::uint32_t max_iterations{20000};
   std::uint32_t max_refinements{10};
   std::uint32_t max_step_halvings{12};
-  // Carries the cells with the device's flow inside the contact solve.
-  bool flow_drift{false};
   // How a cell's elongation responds to the axial load its contacts put on it.
   GrowthLoadResponse load{};
   float contact_parallel_sine_threshold{0.1F};

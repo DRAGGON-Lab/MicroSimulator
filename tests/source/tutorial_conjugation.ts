@@ -59,7 +59,8 @@ export function build() {
     }])
     .inoculate(transconjugant)
     .mechanics({
-      drag: 1,
+      substrateFriction: 0,
+      fluidDragFactor: 1,
       contactStiffness: 10000,
       wallStiffness: 1000000,
       overlapTolerance: 0.001,
@@ -69,7 +70,6 @@ export function build() {
       maxIterations: 20000,
       maxRefinements: 10,
       maxStepHalvings: 12,
-      flowDrift: false,
       parallelSineThreshold: 0.1,
       contactDegeneracyEpsilon: 0.000001,
       constraintDegeneracyEpsilon: 0.000001,

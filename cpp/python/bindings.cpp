@@ -752,7 +752,9 @@ NB_MODULE(_core, module) {
 
   nb::class_<microsimulator::ContactDynamicsParameters>(module, "ContactDynamicsParameters")
       .def(nb::init<>())
-      .def_rw("drag", &microsimulator::ContactDynamicsParameters::drag)
+      .def_rw("substrate_friction", &microsimulator::ContactDynamicsParameters::substrate_friction)
+      .def_rw("viscosity", &microsimulator::ContactDynamicsParameters::viscosity)
+      .def_rw("drag_factor", &microsimulator::ContactDynamicsParameters::drag_factor)
       .def_rw("contact_stiffness", &microsimulator::ContactDynamicsParameters::contact_stiffness)
       .def_rw("wall_stiffness", &microsimulator::ContactDynamicsParameters::wall_stiffness)
       .def_rw("overlap_tolerance", &microsimulator::ContactDynamicsParameters::overlap_tolerance)
@@ -764,7 +766,6 @@ NB_MODULE(_core, module) {
       .def_rw("max_iterations", &microsimulator::ContactDynamicsParameters::max_iterations)
       .def_rw("max_refinements", &microsimulator::ContactDynamicsParameters::max_refinements)
       .def_rw("max_step_halvings", &microsimulator::ContactDynamicsParameters::max_step_halvings)
-      .def_rw("flow_drift", &microsimulator::ContactDynamicsParameters::flow_drift)
       .def_rw("growth", &microsimulator::ContactDynamicsParameters::growth);
 
   nb::class_<microsimulator::ContactDynamicsReport>(module, "ContactDynamicsReport")
@@ -778,6 +779,7 @@ NB_MODULE(_core, module) {
   nb::class_<microsimulator::ContactDynamicsResult>(module, "ContactDynamicsResult")
       .def_ro("report", &microsimulator::ContactDynamicsResult::report)
       .def_ro("center_velocities", &microsimulator::ContactDynamicsResult::center_velocities)
+      .def_ro("hydrodynamic_forces", &microsimulator::ContactDynamicsResult::hydrodynamic_forces)
       .def_ro("axial_loads", &microsimulator::ContactDynamicsResult::axial_loads)
       .def_ro("length_increments", &microsimulator::ContactDynamicsResult::length_increments);
 

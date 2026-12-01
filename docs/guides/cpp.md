@@ -63,7 +63,7 @@ auto model = ms::Model::builder("trap")
                  .seed(42)
                  .inside(chip)
                  .inoculate(ecoli, {{.position = {35, 0, 0}, .length = 3.5F}})
-                 .mechanics({.flow_drift = true, .load = ms::linear_load(200.0F)})
+                 .mechanics({.load = ms::linear_load(200.0F)})
                  .resolving_flow_every(
                      5, {.drag = 2.0F, .max_volume_fraction = 0.5F, .moving_biomass = true})
                  .build();

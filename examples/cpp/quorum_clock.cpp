@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
                    .seed(42)
                    .inside(chip)
                    .inoculate(clock, {{.position = {115, 0, 0}, .length = 3.5F}})
-                   .mechanics({.flow_drift = true})
+                   .mechanics({})
                    .refreshing_degradation_every(10)
                    .reserving(5000)
                    .build();

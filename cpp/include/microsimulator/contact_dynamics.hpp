@@ -35,9 +35,20 @@ void validate_growth_load_response(const GrowthLoadResponse& response);
 [[nodiscard]] float growth_load_factor(const GrowthLoadResponse& response, float load);
 
 struct ContactDynamicsParameters {
-  // Drag per unit capsule length. A cell of full length L resists translation
-  // with drag * L and rotation with the matching rod inertias.
-  float drag{1.0F};
+  // The friction of a cell against the surface it lies on, per unit of its
+  // length. A cell of full length L resists translation with this times L
+  // and rotation as a rod of that friction does. Zero is a cell that only
+  // the fluid resists.
+  float substrate_friction{0.0F};
+  // The viscosity of the fluid, which drags on every cell as it does on a
+  // spheroid of the cell's length and width. With lengths in µm and forces
+  // in pN it is in pN·T/µm² for model time T. The default is water at 20 °C
+  // with time in minutes.
+  float viscosity{1.0e-3F / 60.0F};
+  // What multiplies the drag of a spheroid in open fluid. A cell squeezed
+  // between a floor and a roof about its own width apart, or crowded by its
+  // neighbors, is dragged far harder than one in open fluid.
+  float drag_factor{1.0F};
   // Contact force per unit overlap. Contacts are unilateral springs solved
   // implicitly, so a resting contact under force f overlaps by f / stiffness.
   float contact_stiffness{1.0e4F};
@@ -58,9 +69,6 @@ struct ContactDynamicsParameters {
   std::uint32_t max_iterations{20000};
   std::uint32_t max_refinements{10};
   std::uint32_t max_step_halvings{12};
-  // Carries the cells with the signal grid's velocity field inside the solve,
-  // so that contacts resist the flow pressing cells together.
-  bool flow_drift{false};
   GrowthLoadResponse growth;
 };
 
@@ -172,6 +180,11 @@ struct ContactDynamicsResult {
   ContactDynamicsReport report;
   // Center velocity of each cell, by slot, over the last accepted substep.
   std::vector<Vec3> center_velocities;
+  // The force the fluid exerted on each cell, by slot, over the last accepted
+  // substep: its drag on the fluid's velocity past the cell. A cell that
+  // moves with the fluid feels none, and a cell held against a flow feels
+  // the drag of the whole flow.
+  std::vector<Vec3> hydrodynamic_forces;
   // Axial compressive load on each cell, by slot, over the last substep.
   std::vector<float> axial_loads;
   // Elongation applied to each cell, by slot, over the whole step.

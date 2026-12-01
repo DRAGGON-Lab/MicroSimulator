@@ -154,8 +154,8 @@
     "schemaRejects": false
   },
   {
-    "file": "mechanics-negative-drag.json",
-    "reason": "Drag is positive.",
+    "file": "mechanics-negative-friction.json",
+    "reason": "Substrate friction is not negative.",
     "path": "$.spec.mechanics",
     "schema": "model",
     "schemaRejects": false

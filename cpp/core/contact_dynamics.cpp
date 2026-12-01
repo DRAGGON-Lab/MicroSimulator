@@ -137,7 +137,9 @@ class ResidentStep {
     params_.tolerance = effective_overlap_tolerance(parameters);
     params_.max_rotation = maximum_substep_rotation;
     params_.step_dt = dt;
-    params_.drag = parameters.drag;
+    params_.substrate_friction = parameters.substrate_friction;
+    params_.viscosity = parameters.viscosity;
+    params_.drag_factor = parameters.drag_factor;
     params_.max_iterations = parameters.max_iterations;
     params_.solve.tolerance = solve_tolerance_fraction * params_.tolerance;
     params_.solve.law = static_cast<std::uint32_t>(parameters.growth.law);
@@ -285,6 +287,8 @@ class ResidentStep {
     std::vector<device::float4> centers(cell_count_);
     std::vector<device::float4> axes(cell_count_);
     std::vector<device::ContactResponse> response(cell_count_);
+    std::vector<device::float4> hydro(cell_count_);
+    device_->download(StepBuffer::hydro, hydro.data(), hydro.size() * sizeof(hydro[0]));
     device_->download(StepBuffer::base_centers, centers.data(),
                       centers.size() * sizeof(centers[0]));
     device_->download(StepBuffer::base_axes, axes.data(), axes.size() * sizeof(axes[0]));
@@ -296,6 +300,7 @@ class ResidentStep {
                               {axes[slot].x, axes[slot].y, axes[slot].z}, centers[slot].w);
       const auto& linear = response[slot].linear_length;
       result.center_velocities[slot] = {linear.x, linear.y, linear.z};
+      result.hydrodynamic_forces[slot] = {hydro[slot].x, hydro[slot].y, hydro[slot].z};
       result.axial_loads[slot] = response[slot].rotation.w;
       result.length_increments[slot] = centers[slot].w - initial_lengths_[slot];
     }
@@ -464,6 +469,8 @@ class ResidentStep {
     reserve<std::uint8_t>(StepBuffer::fixed_cells, cells);
     reserve<std::uint64_t>(StepBuffer::ids, cells);
     reserve<device::ContactBodyData>(StepBuffer::bodies, cells);
+    reserve<device::float4>(StepBuffer::fluid_drag, cells);
+    reserve<device::float4>(StepBuffer::hydro, cells);
     reserve<float>(StepBuffer::drift, 6 * cells);
     reserve<device::ContactResponse>(StepBuffer::response, cells);
     reserve<device::ContactResponse>(StepBuffer::accepted_response, cells);
@@ -564,8 +571,14 @@ float growth_load_factor(const GrowthLoadResponse& response, float load) {
 
 void validate_contact_dynamics_parameters(const ContactDynamicsParameters& parameters) {
   const auto positive = [](float value) { return std::isfinite(value) && value > 0.0F; };
-  if (!positive(parameters.drag)) {
-    throw std::invalid_argument("contact dynamics drag must be finite and positive");
+  if (!std::isfinite(parameters.substrate_friction) || parameters.substrate_friction < 0.0F) {
+    throw std::invalid_argument("substrate friction must be finite and not negative");
+  }
+  if (!positive(parameters.viscosity)) {
+    throw std::invalid_argument("contact dynamics viscosity must be finite and positive");
+  }
+  if (!positive(parameters.drag_factor)) {
+    throw std::invalid_argument("the fluid drag factor must be finite and positive");
   }
   if (!positive(parameters.contact_stiffness) || !positive(parameters.wall_stiffness)) {
     throw std::invalid_argument("contact and wall stiffness must be finite and positive");
@@ -639,6 +652,7 @@ ContactDynamicsResult advance_contact_dynamics(
 
   ContactDynamicsResult result;
   result.center_velocities.resize(state.size());
+  result.hydrodynamic_forces.resize(state.size());
   result.axial_loads.assign(state.size(), 0.0F);
   result.length_increments.assign(state.size(), 0.0F);
   if (state.empty() || dt == 0.0F) {

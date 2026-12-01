@@ -864,7 +864,9 @@ class GrowthLoadResponse:
     def factor(self, load: float) -> float: ...
 
 class ContactDynamicsParameters:
-    drag: float
+    substrate_friction: float
+    viscosity: float
+    drag_factor: float
     contact_stiffness: float
     wall_stiffness: float
     overlap_tolerance: float
@@ -874,7 +876,6 @@ class ContactDynamicsParameters:
     max_iterations: int
     max_refinements: int
     max_step_halvings: int
-    flow_drift: bool
     growth: GrowthLoadResponse
 
     def __init__(self) -> None: ...
@@ -896,6 +897,8 @@ class ContactDynamicsReport:
 class ContactDynamicsResult:
     @property
     def center_velocities(self) -> list[Vec3]: ...
+    @property
+    def hydrodynamic_forces(self) -> list[Vec3]: ...
     @property
     def report(self) -> ContactDynamicsReport: ...
     @property
@@ -1818,7 +1821,8 @@ class Mechanics:
     def __init__(
         self,
         *,
-        drag: float = 1.0,
+        substrate_friction: float = 0.0,
+        fluid_drag_factor: float = 1.0,
         contact_stiffness: float = 1.0e4,
         wall_stiffness: float = 1.0e6,
         overlap_tolerance: float = 1.0e-3,
@@ -1828,7 +1832,6 @@ class Mechanics:
         max_iterations: int = 20000,
         max_refinements: int = 10,
         max_step_halvings: int = 12,
-        flow_drift: bool = False,
         load: GrowthLoadResponse = ...,
         contact_parallel_sine_threshold: float = 0.1,
         contact_degeneracy_epsilon: float = 1.0e-6,

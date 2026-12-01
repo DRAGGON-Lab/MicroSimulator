@@ -149,7 +149,8 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["ramp", "bool"],
   ],
   mechanics: [
-    ["drag", "num"],
+    ["substrate_friction", "num"],
+    ["fluid_drag_factor", "num"],
     ["contact_stiffness", "num"],
     ["wall_stiffness", "num"],
     ["overlap_tolerance", "num"],
@@ -159,7 +160,6 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["max_iterations", "int"],
     ["max_refinements", "int"],
     ["max_step_halvings", "int"],
-    ["flow_drift", "bool"],
     ["load", { record: "load" }],
     ["parallel_sine_threshold", "num"],
     ["contact_degeneracy_epsilon", "num"],

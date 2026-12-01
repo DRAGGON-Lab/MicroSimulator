@@ -157,7 +157,7 @@ model = (
     .seed(42)
     .inside(chip)
     .inoculate(ecoli, [ms.Founder(position=(35, 0, 0), length=3.5)])
-    .mechanics(ms.Mechanics(flow_drift=True, load=ms.linear_load(200.0)))
+    .mechanics(ms.Mechanics(load=ms.linear_load(200.0)))
     .build()
 )
 
@@ -183,7 +183,7 @@ int main() {
                    .seed(42)
                    .inside(chip)
                    .inoculate(ecoli, {{.position = {35, 0, 0}, .length = 3.5F}})
-                   .mechanics({.flow_drift = true, .load = ms::linear_load(200.0F)})
+                   .mechanics({.load = ms::linear_load(200.0F)})
                    .build();
 
   model.run({.steps = 1000, .dt = 0.02F, .output = "trap.json"});
@@ -210,7 +210,6 @@ fn main() {
 
     let founder = Founder::default().position([35.0, 0.0, 0.0]).length(3.5);
     let mechanics = Mechanics::default()
-        .flow_drift(true)
         .load(linear_load(200.0));
 
     model("trap")
@@ -244,7 +243,7 @@ const chip = trapChannel({ trap: [40, 20, 1.5], channelWidth: 20 })
 const trap = model("trap")
   .inside(chip)
   .inoculate(ecoli, [{ position: [35, 0, 0], length: 3.5 }])
-  .mechanics({ flowDrift: true, load: linearLoad(200) });
+  .mechanics({ load: linearLoad(200) });
 
 await trap.run({
   seed: 42,

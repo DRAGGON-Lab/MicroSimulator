@@ -40,11 +40,7 @@ pub fn microfluidic_trap() -> ModelBuilder {
                 .position([trap[0] - 5.0, 0.0, 0.0])
                 .length(3.5)],
         )
-        .mechanics(
-            Mechanics::default()
-                .flow_drift(true)
-                .load(linear_load(200.0)),
-        )
+        .mechanics(Mechanics::default().load(linear_load(200.0)))
         .resolving_flow_every(
             5,
             FlowFeedback::default()
@@ -240,7 +236,7 @@ pub fn danino_clock() -> ModelBuilder {
                 .position([trap[0] - 5.0, 0.0, 0.0])
                 .length(3.5)],
         )
-        .mechanics(Mechanics::default().flow_drift(true))
+        .mechanics(Mechanics::default())
         .resolving_flow_every(
             400,
             FlowFeedback::default().drag(100.0).fixed_cells_only(true),
@@ -308,7 +304,7 @@ pub fn pillar_channel() -> ModelBuilder {
                     .fixed(true)
             }),
         )
-        .mechanics(Mechanics::default().flow_drift(true))
+        .mechanics(Mechanics::default())
         .resolving_flow_every(
             100,
             FlowFeedback::default().drag(100.0).fixed_cells_only(true),

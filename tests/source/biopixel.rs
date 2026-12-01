@@ -44,7 +44,7 @@ pub fn build() -> ModelBuilder {
         ])
         .mechanics(
             Mechanics::default()
-                .drag(2.0)
+                .substrate_friction(2.0)
                 .contact_stiffness(5000.0)
                 .load(linear_load(8.0).free_load(1.0)),
         )

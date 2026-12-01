@@ -25,7 +25,7 @@
 //! let report = model("trap")
 //!     .inside(chip)
 //!     .inoculate(&ecoli, [Founder::default().position([35.0, 0.0, 0.0]).length(3.5)])
-//!     .mechanics(Mechanics::default().flow_drift(true).load(linear_load(200.0)))
+//!     .mechanics(Mechanics::default().load(linear_load(200.0)))
 //!     .run(&RunOptions::default().seed(42).time_step(0.02).steps(1000).output("trap.json"))?;
 //! # Ok(())
 //! # }

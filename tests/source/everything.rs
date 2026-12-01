@@ -106,7 +106,7 @@ pub fn build() -> ModelBuilder {
         ])
         .inoculate(&other, [])
         .mechanics(
-            Mechanics::default().drag(2.0).flow_drift(true).load(exponential_load(0.01)),
+            Mechanics::default().substrate_friction(2.0).load(exponential_load(0.01)),
         )
         .contact(
             Contact::default()

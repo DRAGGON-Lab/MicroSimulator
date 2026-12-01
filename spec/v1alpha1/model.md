@@ -370,15 +370,15 @@ A cylinder about the z axis that holds the cells inside it.
 
 ## Mechanics
 
-How cells push on each other and on the walls while they grow. Loads are forces in units of `drag` times length squared per time.
+How cells push on each other and on the walls while they grow. Forces and loads are in piconewtons. The device's fluid drags on every cell as it does on a spheroid of the cell's length and width, and where the device carries a flow that drag carries the cells.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `enabled` | boolean | `true` | When false, cells grow and divide without pushing on anything. |
-| `drag` | real | `1` | Positive. Drag per unit of cell length. |
+| `substrateFriction` | real | `0` | Not negative. The friction of a cell against the surface it lies on, in pN per unit speed and per unit of the cell's length. Zero is a cell that only the fluid resists. |
+| `fluidDragFactor` | real | `1` | Positive. What multiplies the drag the device's fluid exerts on a cell, which is that on a spheroid of the cell's length and width in open fluid. A cell squeezed between a floor and a roof about its own width apart is dragged far harder. |
 | `contactStiffness` | real | `10000` | Positive. Contact force per unit of overlap. |
 | `wallStiffness` | real | `1000000` | Positive. |
-| `flowDrift` | boolean | `false` | Carries the cells with the device's flow. It needs a device with flow. |
 | `load` | object | its members' defaults | How a cell's elongation responds to the axial load its contacts put on it. |
 
 `load` holds `type` (default `None`), `sensitivity` (`0`), `freeLoad` (`0`), and `stallLoad` (`1`).

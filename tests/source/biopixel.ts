@@ -51,6 +51,8 @@ export function build() {
       [{ position: [20, 0, 0.8] }, { position: [30, 5, 0.8], fixed: true }],
     )
     .inoculate(donor, [{ position: [40, -5, 0.8], properties: { plasmids: 4 } }])
-    .mechanics({ drag: 2, contactStiffness: 5000, load: linearLoad(8, 1) })
+    .mechanics(
+      { substrateFriction: 2, contactStiffness: 5000, load: linearLoad(8, 1) },
+    )
     .refreshingDegradationEvery(5, 3);
 }

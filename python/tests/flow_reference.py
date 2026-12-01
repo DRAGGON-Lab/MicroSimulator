@@ -111,3 +111,30 @@ def centerline_value(profile: _Profile) -> float:
         outer = 0.5 * (result[middle - 2] + result[middle + 1])
         result = (9.0 * inner - outer) / 8.0
     return float(result)
+
+
+def spheroid_drag(
+    half_length: float, radius: float, viscosity: float
+) -> tuple[float, float, float, float]:
+    """The drag of a prolate spheroid in a fluid at rest.
+
+    Returns the force per unit speed along the axis and across it, then the
+    torque per unit angular speed about the axis and across it, from the
+    resistance functions of Kim and Karrila, Microhydrodynamics (1991),
+    section 3.3. A sphere has 6 pi viscosity radius and 8 pi viscosity
+    radius cubed.
+    """
+
+    translate = 6.0 * math.pi * viscosity * half_length
+    rotate = 8.0 * math.pi * viscosity * half_length**3
+    square = 1.0 - (radius / half_length) ** 2
+    if square < 1.0e-8:
+        return translate, translate, rotate, rotate
+    e = math.sqrt(square)
+    span = math.log((1.0 + e) / (1.0 - e))
+    lengthwise = (1.0 + square) * span - 2.0 * e
+    along = (8.0 / 3.0) * e**3 / lengthwise
+    across = (16.0 / 3.0) * e**3 / (2.0 * e + (3.0 * square - 1.0) * span)
+    spin = (4.0 / 3.0) * e**3 * (1.0 - square) / (2.0 * e - (1.0 - square) * span)
+    tumble = (4.0 / 3.0) * e**3 * (2.0 - square) / lengthwise
+    return translate * along, translate * across, rotate * spin, rotate * tumble

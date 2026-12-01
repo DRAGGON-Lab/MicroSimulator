@@ -94,17 +94,19 @@ Both solvers compute steady, inertia-free flow, produce the same kind of velocit
 
 ## How flow moves cells
 
-With `Mechanics(flow_drift=True)`, each free cell is carried by the fluid velocity interpolated at its center, and its axis turns with the local velocity gradient. The rotation follows Jeffery's equation for a spheroid of the same aspect ratio. For unit axis $\mathbf{p}$, strain rate $E = \tfrac{1}{2}(\nabla\mathbf{u} + \nabla\mathbf{u}^{\mathsf T})$, and rotation rate $\Omega = \tfrac{1}{2}(\nabla\mathbf{u} - \nabla\mathbf{u}^{\mathsf T})$,
+The fluid drags on every cell with mechanics, and where the device has a velocity field that drag carries the cells. The fluid velocity at a cell is the field interpolated at its center, and its axis turns with the local velocity gradient. The rotation follows Jeffery's equation for a spheroid of the same aspect ratio. For unit axis $\mathbf{p}$, strain rate $E = \tfrac{1}{2}(\nabla\mathbf{u} + \nabla\mathbf{u}^{\mathsf T})$, and rotation rate $\Omega = \tfrac{1}{2}(\nabla\mathbf{u} - \nabla\mathbf{u}^{\mathsf T})$,
 
 $$
 \frac{d\mathbf{p}}{dt} = \Omega\,\mathbf{p} + \lambda \left( E\,\mathbf{p} - (\mathbf{p} \cdot E\,\mathbf{p})\,\mathbf{p} \right), \qquad \lambda = \frac{a^2 - 1}{a^2 + 1},
 $$
 
-where $a$ is the cell's full length divided by its diameter. A sphere has $\lambda = 0$ and rotates rigidly with the fluid, and an elongated rod tumbles in shear. Fixed cells do not move.
+where $a$ is the cell's full length divided by its diameter. A sphere has $\lambda = 0$ and rotates rigidly with the fluid, and an elongated rod tumbles in shear.
 
-The drift is integrated by a midpoint step with internal substeps that limit translation to a quarter of the grid spacing and rotation to `max_rotation_radians` per substep. The rotation limit controls integration accuracy and leaves the motion law unchanged; a value of zero freezes orientation. Drift leaves length and radius untouched, so it conserves biomass. Within a model step the drift velocity enters the [contact solve](mechanics.md) as the known velocity of each cell, and the two are combined by first-order splitting, so the outer timestep still needs a convergence check.
+That velocity and rotation are what the fluid would give a cell that nothing else resists. [Mechanics](mechanics.md#what-resists-a-cell) describes how the fluid's drag, the friction of a surface, and the forces of contact together set the motion a cell takes, and the force the fluid exerts on a cell that is held back. A fixed cell does not move, and the fluid that passes it still drags on it.
 
-This coupling is kinematic. The velocity and its gradient come from a trilinear interpolation of the grid field, which is clamped at the lattice edge and zero inside solid, so rotation near a wall is an interpolation estimate that improves with refinement. Hydrodynamic forces on individual cells, wall torques, lubrication, adhesion, and detachment are outside the model. Washout of a free cell follows from where the field carries it and predicts no attachment or detachment threshold.
+The fluid's motion is integrated by a midpoint step with internal substeps that limit translation to a quarter of the grid spacing and rotation to `max_rotation_radians` per substep. The rotation limit controls integration accuracy and leaves the motion law unchanged. Within a model step the fluid's share of the motion enters the [contact solve](mechanics.md) as the known velocity of each cell, and the two are combined by first-order splitting, so the outer timestep still needs a convergence check.
+
+The velocity and its gradient come from a trilinear interpolation of the grid field, which is clamped at the lattice edge and zero inside solid, so rotation near a wall is an interpolation estimate that improves with refinement. The drag is that of an isolated spheroid in unbounded fluid, scaled by the model's drag factor. Wall torques, lubrication between a cell and a wall, and the flow each cell induces around itself are outside the model.
 
 ## What the benchmarks establish
 

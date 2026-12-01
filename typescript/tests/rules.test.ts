@@ -212,15 +212,6 @@ describe("a model that cannot be run", () => {
       { mechanics: { load: { freeLoad: 2, stallLoad: 1 } } },
       "$.spec.mechanics",
     ],
-    ["flow drift with no flow", { mechanics: { flowDrift: true } }, "$.spec"],
-    [
-      "flow drift with media that do not flow",
-      {
-        mechanics: { flowDrift: true },
-        environment: { device: { type: "TrapChannel" }, media },
-      },
-      "$.spec",
-    ],
     [
       "flow re-solved in a dish",
       {
@@ -329,14 +320,7 @@ describe("a model that cannot be run", () => {
     [
       "mechanics that are off, whatever they state",
       {
-        mechanics: { enabled: false, drag: -1 },
-      },
-    ],
-    [
-      "flow drift in a device with flow",
-      {
-        mechanics: { flowDrift: true },
-        environment: trap,
+        mechanics: { enabled: false, substrateFriction: -1 },
       },
     ],
     [
