@@ -151,6 +151,48 @@ void test_end_to_end_cells_push_apart_and_keep_growing() {
   assert(close(result.axial_loads[0], result.axial_loads[1], 1.0e-3F));
 }
 
+void test_a_force_moves_a_rod_further_along_its_axis_than_across_it() {
+  // One rod at 30 degrees to x, with a unit force along x from a row that
+  // holds a stated multiplier. Its velocity is the force across the axis
+  // times one mobility plus the force along it times the larger one.
+  const float cosine = std::sqrt(3.0F) / 2.0F;
+  const std::vector<microsimulator::ContactBody> bodies{{
+      .axis = {cosine, 0.5F, 0.0F},
+      .translational_mobility = 0.4F,
+      .axial_translational_mobility = 0.6F,
+      .transverse_mobility = 1.0F,
+      .axial_mobility = 8.0F,
+      .drift = {0.01F, -0.02F, 0.03F, 0.0F, 0.0F, 0.0F},
+  }};
+  std::vector<microsimulator::ContactRow> rows(1);
+  rows[0].first_slot = 0;
+  rows[0].first_jacobian = {1.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F};
+  const microsimulator::ContactSystem system{.rows = rows, .bodies = bodies, .dt = 0.05F};
+  const std::vector<float> multipliers{2.0F};
+  const auto response = microsimulator::evaluate_contact_response(system, multipliers);
+  // The force 2 x has the part 2 cos along the axis.
+  const float along = 2.0F * cosine;
+  assert(close(response.velocities[0][0], (0.4F * 2.0F) + (0.6F * along * cosine) + 0.01F, 1.0e-6F));
+  assert(close(response.velocities[0][1], (0.6F * along * 0.5F) - 0.02F, 1.0e-6F));
+  assert(close(response.velocities[0][2], 0.03F, 1.0e-6F));
+
+  // The gap the row predicts closes by the velocity along its direction.
+  const auto gaps = microsimulator::evaluate_contact_gaps(system, multipliers);
+  assert(close(gaps[0], 0.05F * response.velocities[0][0], 1.0e-6F));
+
+  // A mobility along the axis below zero is no mobility.
+  auto invalid = bodies;
+  invalid[0].axial_translational_mobility = -0.5F;
+  const microsimulator::ContactSystem refused{.rows = rows, .bodies = invalid, .dt = 0.05F};
+  bool threw = false;
+  try {
+    static_cast<void>(microsimulator::evaluate_contact_response(refused, multipliers));
+  } catch (const std::invalid_argument&) {
+    threw = true;
+  }
+  assert(threw);
+}
+
 void test_solution_satisfies_complementarity() {
   // Two crossed rods pressed together and a third clear of both.
   const std::vector<microsimulator::ContactBody> bodies(
@@ -434,6 +476,7 @@ int main() {
   test_growth_load_factor_follows_each_law();
   test_separated_cells_grow_without_moving();
   test_end_to_end_cells_push_apart_and_keep_growing();
+  test_a_force_moves_a_rod_further_along_its_axis_than_across_it();
   test_solution_satisfies_complementarity();
   test_cell_between_walls_stalls_at_the_stall_load();
   test_fixed_cell_holds_its_place();

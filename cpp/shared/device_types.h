@@ -39,9 +39,11 @@ struct ContactRowData {
 };
 
 struct ContactBodyData {
-  // Cell axis; w is the translational mobility.
+  // Cell axis; w is the translational mobility across the axis.
   float4 axis_mobility;
-  // Transverse mobility, axial mobility, and nominal elongation rate.
+  // Transverse and axial rotational mobility, the nominal elongation rate,
+  // and what the translational mobility along the axis adds to that across
+  // it.
   float4 rates;
   // Velocity and angular velocity the cell has without contact.
   float4 drift_linear;

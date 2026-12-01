@@ -61,12 +61,15 @@ Fixture make_chain(std::size_t count) {
     ContactBody body{
         .axis = {std::cos(angle), std::sin(angle), 0.0F},
         .translational_mobility = 1.0F / (3.0F + 0.1F * static_cast<float>(index % 7)),
+        // Every third cell moves more easily along its axis than across it.
+        .axial_translational_mobility = index % 3 == 1 ? 0.15F : 0.0F,
         .transverse_mobility = 0.9F,
         .axial_mobility = 20.0F,
         .length_rate = index % 4 == 3 ? -0.2F : 0.8F + 0.05F * static_cast<float>(index % 3),
     };
     if (index + 1 == count) {
       body.translational_mobility = 0.0F;
+      body.axial_translational_mobility = 0.0F;
       body.transverse_mobility = 0.0F;
       body.axial_mobility = 0.0F;
     }

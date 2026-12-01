@@ -83,9 +83,12 @@ inline ContactResponse contact_respond_body(uint body, device const ContactRowDa
                                                      solve.stall_load, load)
                    : nominal;
   ContactResponse result;
-  result.linear_length = float4(fma(force_x, translational, data.drift_linear.x),
-                                fma(force_y, translational, data.drift_linear.y),
-                                fma(force_z, translational, data.drift_linear.z), rate);
+  // A force moves a rod more easily along its axis than across it.
+  float push = data.rates.w * fma(axis.x, force_x, fma(axis.y, force_y, axis.z * force_z));
+  result.linear_length =
+      float4(fma(force_x, translational, fma(axis.x, push, data.drift_linear.x)),
+             fma(force_y, translational, fma(axis.y, push, data.drift_linear.y)),
+             fma(force_z, translational, fma(axis.z, push, data.drift_linear.z)), rate);
   result.rotation =
       float4(fma(torque_x, transverse, fma(axis.x, along, data.drift_angular.x)),
              fma(torque_y, transverse, fma(axis.y, along, data.drift_angular.y)),
@@ -221,9 +224,11 @@ inline float contact_side_bound(float4 linear, float4 angular, ContactBodyData b
   float3 axis = float3(body.axis_mobility.x, body.axis_mobility.y, body.axis_mobility.z);
   float3 torque = float3(angular.x, angular.y, angular.z);
   float3 turn = ((torque * transverse) + (axis * ((axial - transverse) * dot(axis, torque))));
+  float along = fma(axis.x, linear.x, fma(axis.y, linear.y, axis.z * linear.z));
   float value = linear.x * (linear.x * translational);
   value += linear.y * (linear.y * translational);
   value += linear.z * (linear.z * translational);
+  value += along * (along * body.rates.w);
   value += angular.x * turn.x;
   value += angular.y * turn.y;
   value += angular.z * turn.z;

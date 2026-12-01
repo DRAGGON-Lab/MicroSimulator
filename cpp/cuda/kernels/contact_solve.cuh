@@ -89,9 +89,12 @@ __device__ inline ContactResponse contact_respond_body(
                                                      solve.stall_load, load)
                    : nominal;
   ContactResponse result;
-  result.linear_length = make_float4(fmaf(force_x, translational, data.drift_linear.x),
-                                     fmaf(force_y, translational, data.drift_linear.y),
-                                     fmaf(force_z, translational, data.drift_linear.z), rate);
+  // A force moves a rod more easily along its axis than across it.
+  float push = data.rates.w * fmaf(axis.x, force_x, fmaf(axis.y, force_y, axis.z * force_z));
+  result.linear_length =
+      make_float4(fmaf(force_x, translational, fmaf(axis.x, push, data.drift_linear.x)),
+                  fmaf(force_y, translational, fmaf(axis.y, push, data.drift_linear.y)),
+                  fmaf(force_z, translational, fmaf(axis.z, push, data.drift_linear.z)), rate);
   result.rotation =
       make_float4(fmaf(torque_x, transverse, fmaf(axis.x, along, data.drift_angular.x)),
                   fmaf(torque_y, transverse, fmaf(axis.y, along, data.drift_angular.y)),
@@ -227,9 +230,11 @@ __device__ inline float contact_side_bound(float4 linear, float4 angular, Contac
   float3 axis = make_float3(body.axis_mobility.x, body.axis_mobility.y, body.axis_mobility.z);
   float3 torque = make_float3(angular.x, angular.y, angular.z);
   float3 turn = ((torque * transverse) + (axis * ((axial - transverse) * dot(axis, torque))));
+  float along = fmaf(axis.x, linear.x, fmaf(axis.y, linear.y, axis.z * linear.z));
   float value = linear.x * (linear.x * translational);
   value += linear.y * (linear.y * translational);
   value += linear.z * (linear.z * translational);
+  value += along * (along * body.rates.w);
   value += angular.x * turn.x;
   value += angular.y * turn.y;
   value += angular.z * turn.z;

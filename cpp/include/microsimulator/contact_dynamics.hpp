@@ -87,7 +87,11 @@ struct ContactRow {
 // has without contact, which contact forces add to.
 struct ContactBody {
   Vec3 axis{1.0F, 0.0F, 0.0F};
+  // The velocity a unit force across the axis gives the cell.
   float translational_mobility{0.0F};
+  // What a unit force along the axis adds to that. A rod in a fluid moves
+  // more easily along its axis than across it.
+  float axial_translational_mobility{0.0F};
   float transverse_mobility{0.0F};
   float axial_mobility{0.0F};
   float length_rate{0.0F};

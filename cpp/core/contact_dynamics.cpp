@@ -598,8 +598,9 @@ void validate_contact_system(const ContactSystem& system) {
         !std::isfinite(body.transverse_mobility) || !std::isfinite(body.axial_mobility) ||
         !std::isfinite(body.length_rate) ||
         !std::ranges::all_of(body.drift, [](float value) { return std::isfinite(value); }) ||
-        body.translational_mobility < 0.0F || body.transverse_mobility < 0.0F ||
-        body.axial_mobility < 0.0F) {
+        !std::isfinite(body.axial_translational_mobility) || body.translational_mobility < 0.0F ||
+        body.translational_mobility + body.axial_translational_mobility < 0.0F ||
+        body.transverse_mobility < 0.0F || body.axial_mobility < 0.0F) {
       throw std::invalid_argument("contact body is invalid");
     }
   }

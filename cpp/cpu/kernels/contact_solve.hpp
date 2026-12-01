@@ -93,14 +93,17 @@ inline ContactResponse contact_respond_body(uint body, const ContactRowData* row
   float4 axis = data.axis_mobility;
   float along =
       (axial - transverse) * (axis.x * torque_x + (axis.y * torque_y + (axis.z * torque_z)));
+  // A force moves a rod more easily along its axis than across it.
+  float push = data.rates.w * (axis.x * force_x + (axis.y * force_y + (axis.z * force_z)));
   float rate = nominal > 0.0f
                    ? nominal * contact_growth_factor(solve.law, solve.sensitivity, solve.free_load,
                                                      solve.stall_load, load)
                    : nominal;
   ContactResponse result;
-  result.linear_length = float4{(force_x * translational + data.drift_linear.x),
-                                (force_y * translational + data.drift_linear.y),
-                                (force_z * translational + data.drift_linear.z), rate};
+  result.linear_length =
+      float4{(force_x * translational + (axis.x * push + data.drift_linear.x)),
+             (force_y * translational + (axis.y * push + data.drift_linear.y)),
+             (force_z * translational + (axis.z * push + data.drift_linear.z)), rate};
   result.rotation = float4{(torque_x * transverse + (axis.x * along + data.drift_angular.x)),
                            (torque_y * transverse + (axis.y * along + data.drift_angular.y)),
                            (torque_z * transverse + (axis.z * along + data.drift_angular.z)), load};
@@ -231,9 +234,11 @@ inline float contact_side_bound(float4 linear, float4 angular, ContactBodyData b
   Vec3f axis = Vec3f{body.axis_mobility.x, body.axis_mobility.y, body.axis_mobility.z};
   Vec3f torque = Vec3f{angular.x, angular.y, angular.z};
   Vec3f turn = ((torque * transverse) + (axis * ((axial - transverse) * dot(axis, torque))));
+  float along = axis.x * linear.x + (axis.y * linear.y + (axis.z * linear.z));
   float value = linear.x * (linear.x * translational);
   value += linear.y * (linear.y * translational);
   value += linear.z * (linear.z * translational);
+  value += along * (along * body.rates.w);
   value += angular.x * turn.x;
   value += angular.y * turn.y;
   value += angular.z * turn.z;

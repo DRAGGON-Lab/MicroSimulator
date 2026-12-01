@@ -82,7 +82,8 @@ ContactSolvePlan plan_contact_solve(const ContactSystem& system,
     plan.bodies[body] = {
         .axis_mobility = {source.axis.x, source.axis.y, source.axis.z,
                           source.translational_mobility},
-        .rates = {source.transverse_mobility, source.axial_mobility, source.length_rate, 0.0F},
+        .rates = {source.transverse_mobility, source.axial_mobility, source.length_rate,
+                  source.axial_translational_mobility},
         .drift_linear = {source.drift[0], source.drift[1], source.drift[2], 0.0F},
         .drift_angular = {source.drift[3], source.drift[4], source.drift[5], 0.0F},
     };
