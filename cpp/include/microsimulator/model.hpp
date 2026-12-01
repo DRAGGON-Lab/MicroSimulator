@@ -151,6 +151,9 @@ struct StepReport {
   // Pressures are in Pa. Empty for a device without ports and for a model
   // restored from a checkpoint, until its flow is next solved.
   std::vector<FlowPortState> ports;
+  // The concentration of every signal in each reservoir of the environment
+  // after the step, in the order of its reservoirs and signals.
+  std::vector<std::vector<float>> reservoirs;
   std::optional<ContactDynamicsReport> contacts;
   std::optional<SignalSolveReport> signals;
 };
@@ -533,6 +536,6 @@ struct DocumentIssue {
 [[nodiscard]] std::string resource_name_from(std::string_view title);
 
 inline constexpr std::string_view model_controller_kind = "microsimulator-model";
-inline constexpr std::uint32_t model_controller_version = 2;
+inline constexpr std::uint32_t model_controller_version = 3;
 
 }  // namespace microsimulator

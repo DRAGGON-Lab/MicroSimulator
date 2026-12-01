@@ -78,7 +78,8 @@
           50.0
         ],
         "op": "Greater"
-      }
+      },
+      "reservoirs": []
     },
     "extensions": {
       "EXAMPLE_display": {

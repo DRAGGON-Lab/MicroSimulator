@@ -222,6 +222,11 @@ struct Model::Impl {
   // Whether a port's speed or pressure changes over time, and the flows that
   // any values of the ports combine. The basis is empty until a flow is
   // solved through scheduled ports.
+  // The concentration of every signal in each reservoir, in the order of
+  // the environment's reservoirs, and for each port the reservoir it opens
+  // onto, or the count of reservoirs for a port that opens onto none.
+  std::vector<std::vector<double>> reservoir_levels;
+  std::vector<std::size_t> port_reservoirs;
   bool scheduled_ports{false};
   FlowPortBasis port_basis;
   // What the cells exerted on the fluid when the flow was last solved.
@@ -289,6 +294,14 @@ struct Model::Impl {
   void apply_ports();
   // Gives the grid's boundaries the media of the present time.
   void push_boundaries();
+  // The volume each port carries into the device per unit of time, from the
+  // velocity field of `spec`: none where it has no field.
+  [[nodiscard]] std::vector<double> port_fluxes(const SignalGridSpec& spec) const;
+  // Each reservoir's concentrations as the model begins with them.
+  void fill_reservoirs();
+  // Gives each reservoir what its feed and its ports carried over a step of
+  // `dt`, and takes what its overflow carried off.
+  void advance_reservoirs(float dt);
   // Deposits what the last contact step's cells exert on the fluid, and
   // solves the flow again when it is due.
   void couple_flow(const ContactDynamicsResult& motion);
@@ -736,8 +749,40 @@ void Model::Impl::compile() {
   for (const auto& [signal, medium] : definition.environment.media()) {
     scheduled_inlets = scheduled_inlets || !medium.inlet.constant();
   }
+  const auto& reservoirs = definition.environment.reservoirs();
+  port_reservoirs.clear();
+  for (const auto& reservoir : reservoirs) {
+    for (const auto* levels : {&reservoir.initial, &reservoir.feed}) {
+      for (const auto& [signal, level] : *levels) {
+        if (index_of(symbols.signals, signal.name) == symbols.signals.size()) {
+          throw ModelError("reservoir '" + reservoir.name + "' holds signal '" + signal.name +
+                               "', which the device does not carry",
+                           ".environment.reservoirs");
+        }
+      }
+    }
+  }
+  if (reservoir_levels.empty()) {
+    fill_reservoirs();
+  }
   if (const auto* layout = std::get_if<Layout>(&definition.environment.device())) {
     for (std::size_t port = 0; port < layout->ports.size(); ++port) {
+      const auto path = ".environment.device.ports[" + std::to_string(port) + "]";
+      std::size_t reservoir = reservoirs.size();
+      if (layout->ports[port].reservoir.has_value()) {
+        const auto found =
+            std::ranges::find(reservoirs, *layout->ports[port].reservoir, &Reservoir::name);
+        if (found == reservoirs.end()) {
+          throw ModelError("a port opens onto reservoir '" + *layout->ports[port].reservoir +
+                               "', which the environment does not hold",
+                           path + ".reservoir");
+        }
+        if (!layout->ports[port].media.empty()) {
+          throw ModelError("a port onto a reservoir carries the reservoir's media", path);
+        }
+        reservoir = static_cast<std::size_t>(found - reservoirs.begin());
+      }
+      port_reservoirs.push_back(reservoir);
       try {
         layout->ports[port].schedule.validate();
       } catch (const ModelError& error) {
@@ -766,6 +811,7 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
     return;
   }
   const auto& layout = std::get<Layout>(definition.environment.device());
+  const auto fluxes = port_fluxes(spec);
   std::array<std::size_t, 6> patch_of_face{};
   for (const auto face : faces) {
     if (spec.boundary(face).kind == GridBoundaryKind::fixed) {
@@ -777,9 +823,18 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
     auto& patch = boundary.patches.at(patch_of_face[static_cast<std::size_t>(port.side)]++);
     // Media enters where the port's flow runs into the device.
     const auto index = static_cast<std::size_t>(&port - layout.ports.data());
-    const auto inward = index < port_states.size() ? port_states[index].flux > 0.0F
-                                                   : port.speed.has_value() && *port.speed > 0.0F;
+    const auto inward = spec.velocity_field.has_value()
+                            ? fluxes[index] > 0.0
+                            : port.speed.has_value() && *port.speed > 0.0F;
     patch.values = inward ? entering : leaving;
+    if (index < port_reservoirs.size() && port_reservoirs[index] < reservoir_levels.size()) {
+      // A reservoir stands just outside its ports whichever way they flow.
+      const auto& levels = reservoir_levels[port_reservoirs[index]];
+      for (std::size_t signal = 0; signal < patch.values.size(); ++signal) {
+        patch.values[signal] = static_cast<float>(levels[signal]);
+      }
+      continue;
+    }
     for (const auto& [signal, value] : port.media) {
       const auto index = index_of(symbols.signals, signal.name);
       if (index == symbols.signals.size()) {
@@ -1159,6 +1214,97 @@ void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
   solved_drag = cells;
 }
 
+std::vector<double> Model::Impl::port_fluxes(const SignalGridSpec& spec) const {
+  std::vector<double> fluxes(ports.size(), 0.0);
+  if (!spec.velocity_field.has_value()) {
+    return fluxes;
+  }
+  const detail::FlowGridLayout layout(spec);
+  const auto& field = *spec.velocity_field;
+  const std::array<std::span<const float>, 3> faces{field.x_faces, field.y_faces, field.z_faces};
+  const auto offsets = layout.face_offsets();
+  for (std::size_t port = 0; port < ports.size(); ++port) {
+    const auto geometry = detail::port_face_geometry(ports[port].face);
+    const auto area = static_cast<double>(layout.spacing()[geometry.in_plane[0]]) *
+                      layout.spacing()[geometry.in_plane[1]];
+    double sum = 0.0;
+    detail::for_each_port_face(layout, ports[port], [&](std::size_t face, std::size_t site) {
+      if (!spec.solid_site(site)) {
+        sum += faces[geometry.component][face - offsets[geometry.component]];
+      }
+    });
+    fluxes[port] = (geometry.upper ? -area : area) * sum;
+  }
+  return fluxes;
+}
+
+void Model::Impl::fill_reservoirs() {
+  reservoir_levels.clear();
+  for (const auto& reservoir : definition.environment.reservoirs()) {
+    std::vector<double> levels(symbols.signals.size(), 0.0);
+    for (const auto& [signal, level] : reservoir.initial) {
+      levels[index_of(symbols.signals, signal.name)] = level;
+    }
+    reservoir_levels.push_back(std::move(levels));
+  }
+}
+
+void Model::Impl::advance_reservoirs(float dt) {
+  const auto& reservoirs = definition.environment.reservoirs();
+  if (reservoirs.empty() || !last.signals.has_value()) {
+    return;
+  }
+  const auto& spec = simulation->signal_grid()->spec();
+  const auto& layout = std::get<Layout>(definition.environment.device());
+  const auto signal_count = symbols.signals.size();
+  const auto offsets = signal_boundary_region_offsets(spec);
+  const auto& amounts = last.signals->boundary_amounts;
+  // What each reservoir's ports carried into the device: the amount of every
+  // signal, and the volume of liquid.
+  std::vector<std::vector<double>> taken(reservoirs.size(), std::vector<double>(signal_count));
+  std::vector<double> drawn(reservoirs.size(), 0.0);
+  const auto fluxes = port_fluxes(spec);
+  std::array<std::size_t, 6> patch_of_face{};
+  for (std::size_t port = 0; port < layout.ports.size(); ++port) {
+    const auto face = static_cast<std::size_t>(layout.ports[port].side);
+    const auto region = offsets[face] + 1 + patch_of_face[face]++;
+    const auto reservoir = port_reservoirs[port];
+    if (reservoir >= reservoirs.size()) {
+      continue;
+    }
+    for (std::size_t signal = 0; signal < signal_count; ++signal) {
+      taken[reservoir][signal] += amounts[(region * signal_count) + signal];
+    }
+    drawn[reservoir] += fluxes[port];
+  }
+  for (std::size_t index = 0; index < reservoirs.size(); ++index) {
+    const auto& reservoir = reservoirs[index];
+    const auto volume = static_cast<double>(reservoir.volume);
+    if (std::isinf(volume)) {
+      continue;
+    }
+    // The overflow carries off what the feed brings in beyond what the ports
+    // draw, so the volume holds.
+    const auto overflow = static_cast<double>(reservoir.feed_flow) - drawn[index];
+    if (overflow < -1.0e-6 * std::max(std::abs(drawn[index]), 1.0)) {
+      throw ModelError("the ports of reservoir '" + reservoir.name +
+                       "' draw more liquid than its feed and its other ports bring in");
+    }
+    std::vector<double> fed(signal_count, 0.0);
+    for (const auto& [signal, level] : reservoir.feed) {
+      fed[index_of(symbols.signals, signal.name)] = level;
+    }
+    const auto kept = std::exp(-std::max(overflow, 0.0) * dt / volume);
+    for (std::size_t signal = 0; signal < signal_count; ++signal) {
+      auto& level = reservoir_levels[index][signal];
+      level +=
+          ((dt * static_cast<double>(reservoir.feed_flow) * fed[signal]) - taken[index][signal]) /
+          volume;
+      level = std::max(level * kept, 0.0);
+    }
+  }
+}
+
 void Model::Impl::apply_ports() {
   if (!scheduled_ports || !simulation->has_signal_grid()) {
     return;
@@ -1379,6 +1525,9 @@ void Model::Impl::step(float dt) {
   last.ports = port_states;
   apply_ports();
   apply_inlets();
+  if (!reservoir_levels.empty() && simulation->has_signal_grid()) {
+    push_boundaries();
+  }
 
   const auto cell_count = simulation->cell_count();
   const auto width = rules.outputs().size();
@@ -1510,6 +1659,10 @@ void Model::Impl::step(float dt) {
     simulation->step(dt);
   }
   last.signals = simulation->last_signal_solve_report();
+  advance_reservoirs(dt);
+  for (const auto& levels : reservoir_levels) {
+    last.reservoirs.emplace_back(levels.begin(), levels.end());
+  }
   ++completed_steps;
 
   apply_assignments();
@@ -1667,6 +1820,23 @@ Model Model::load(const std::filesystem::path& path, Backend backend) {
   return restore(load_checkpoint(path), backend);
 }
 
+namespace {
+
+// Each reservoir's concentrations as a checkpoint holds them, exactly.
+[[nodiscard]] JsonValue reservoirs_json(const std::vector<std::vector<double>>& reservoirs) {
+  std::vector<JsonValue> held;
+  for (const auto& levels : reservoirs) {
+    std::vector<JsonValue> values;
+    for (const auto level : levels) {
+      values.push_back(JsonValue::number(level));
+    }
+    held.push_back(JsonValue::array(std::move(values)));
+  }
+  return JsonValue::array(std::move(held));
+}
+
+}  // namespace
+
 Model Model::restore(const CheckpointDocument& document, Backend backend) {
   const auto& controller = document.controller;
   if (!controller.is_object() || controller.find("kind") == nullptr ||
@@ -1677,8 +1847,10 @@ Model Model::restore(const CheckpointDocument& document, Backend backend) {
   const auto* version = controller.find("version");
   const auto* definition = controller.find("definition");
   const auto* completed = controller.find("completed_steps");
+  const auto* reservoirs = controller.find("reservoirs");
   if (version == nullptr || definition == nullptr || completed == nullptr ||
-      controller.as_object().size() != 4 || !version->is_integer() || !completed->is_integer() ||
+      reservoirs == nullptr || !reservoirs->is_array() || controller.as_object().size() != 5 ||
+      !version->is_integer() || !completed->is_integer() ||
       version->as_integer_token() != std::to_string(model_controller_version)) {
     throw CheckpointError("checkpoint holds a model of an unsupported form");
   }
@@ -1689,6 +1861,26 @@ Model Model::restore(const CheckpointDocument& document, Backend backend) {
   impl->declare_symbols();
   impl->check_references();
   impl->adopt(document.simulation);
+  // The reservoirs hold what the run left in them.
+  for (const auto& held : reservoirs->as_array()) {
+    if (!held.is_array()) {
+      throw CheckpointError("checkpoint model reservoirs are invalid");
+    }
+    std::vector<double> levels;
+    for (const auto& level : held.as_array()) {
+      if (!level.is_number() || !std::isfinite(level.as_number()) || level.as_number() < 0.0) {
+        throw CheckpointError("checkpoint model reservoirs are invalid");
+      }
+      levels.push_back(level.as_number());
+    }
+    if (levels.size() != impl->symbols.signals.size()) {
+      throw CheckpointError("checkpoint model reservoirs do not hold the model's signals");
+    }
+    impl->reservoir_levels.push_back(std::move(levels));
+  }
+  if (impl->reservoir_levels.size() != impl->definition.environment.reservoirs().size()) {
+    throw CheckpointError("checkpoint model reservoirs do not match the model's");
+  }
   impl->compile();
   try {
     impl->completed_steps = std::stoull(completed->as_integer_token());
@@ -1722,6 +1914,7 @@ CheckpointDocument Model::checkpoint_document(const JsonValue& provenance) const
           {"kind", JsonValue::string(std::string(model_controller_kind))},
           {"version", JsonValue::integer(std::uint64_t{model_controller_version})},
           {"completed_steps", JsonValue::integer(impl_->completed_steps)},
+          {"reservoirs", reservoirs_json(impl_->reservoir_levels)},
           {"definition", run_definition_to_json(run_definition())},
       }),
       .provenance = provenance,

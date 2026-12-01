@@ -68,6 +68,26 @@ struct Fluid {
   [[nodiscard]] bool operator==(const Fluid&) const = default;
 };
 
+// A well-mixed volume of liquid outside a device, behind one or more of its
+// ports. What its ports carry out of the device enters it, and what they
+// carry in leaves it, so the device can deplete it or feed it back. A feed
+// brings liquid of a stated composition in at `feed_flow`, and an overflow
+// carries off whatever the feed and the ports bring in beyond its volume,
+// which therefore stays constant. A reservoir with a feed is a chemostat,
+// and one whose ports return what they take is a recirculation loop.
+struct Reservoir {
+  std::string name;
+  // In length cubed. An infinite volume holds its composition.
+  float volume{0.0F};
+  // The concentration of each named signal the reservoir starts with. A
+  // signal not named starts at zero.
+  std::vector<std::pair<Signal, float>> initial;
+  // The volume the feed brings in per unit of time, and the concentration of
+  // each named signal in it.
+  float feed_flow{0.0F};
+  std::vector<std::pair<Signal, float>> feed;
+};
+
 // The lattice of sites a device's signals live on.
 struct Lattice {
   Vec3 origin{};
@@ -84,7 +104,8 @@ class Environment;
   [[nodiscard]] Environment carrying(const Signal& signal, Medium medium = {}) const; \
   [[nodiscard]] Environment removing_cells_where(Expr condition) const;               \
   [[nodiscard]] Environment resolved_at(Vec3 spacing) const;                          \
-  [[nodiscard]] Environment with_fluid(Fluid fluid) const;
+  [[nodiscard]] Environment with_fluid(Fluid fluid) const;                            \
+  [[nodiscard]] Environment with_reservoir(Reservoir reservoir) const;
 
 // An open-sided cell trap beside a straight flow channel.
 //
@@ -157,6 +178,10 @@ struct LayoutPort {
   std::optional<float> speed;
   float pressure{0.0F};
   PortSchedule schedule{};
+  // The reservoir the port opens onto, by name. The media just outside the
+  // port are then the reservoir's, whichever way the port flows, and what
+  // the port carries enters or leaves the reservoir.
+  std::optional<std::string> reservoir;
   // The concentration of each named signal in the media just outside the
   // port. A signal not named takes its medium's inlet where the port's flow
   // runs inward and its outlet elsewhere.
@@ -249,6 +274,13 @@ class Environment {
   Environment& solving(SignalSolveParameters parameters);
   // The liquid the device carries.
   Environment& with_fluid(Fluid fluid);
+  // A reservoir that ports of the device may open onto. A reservoir of a
+  // name already held replaces it.
+  Environment& with_reservoir(Reservoir reservoir);
+
+  [[nodiscard]] const std::vector<Reservoir>& reservoirs() const noexcept {
+    return reservoirs_;
+  }
 
   [[nodiscard]] const Fluid& fluid() const noexcept {
     return fluid_;
@@ -281,6 +313,7 @@ class Environment {
  private:
   Device device_{Chamber{}};
   Fluid fluid_{};
+  std::vector<Reservoir> reservoirs_;
   float flow_speed_{0.0F};
   std::vector<std::pair<Signal, Medium>> media_;
   std::optional<Expr> removal_;

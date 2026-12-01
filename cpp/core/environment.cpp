@@ -116,6 +116,34 @@ Environment& Environment::with_fluid(Fluid fluid) {
   return *this;
 }
 
+Environment& Environment::with_reservoir(Reservoir reservoir) {
+  if (reservoir.name.empty()) {
+    throw ModelError("a reservoir needs a name");
+  }
+  if (std::isnan(reservoir.volume) || reservoir.volume <= 0.0F) {
+    throw ModelError("reservoir '" + reservoir.name + "' needs a positive volume");
+  }
+  if (!std::isfinite(reservoir.feed_flow) || reservoir.feed_flow < 0.0F) {
+    throw ModelError("reservoir '" + reservoir.name + "' needs a finite, non-negative feed flow");
+  }
+  for (const auto* levels : {&reservoir.initial, &reservoir.feed}) {
+    for (const auto& [signal, level] : *levels) {
+      if (!std::isfinite(level) || level < 0.0F) {
+        throw ModelError("reservoir '" + reservoir.name +
+                         "' needs finite, non-negative concentrations");
+      }
+    }
+  }
+  for (auto& held : reservoirs_) {
+    if (held.name == reservoir.name) {
+      held = std::move(reservoir);
+      return *this;
+    }
+  }
+  reservoirs_.push_back(std::move(reservoir));
+  return *this;
+}
+
 namespace detail {
 
 float port_value(const LayoutPort& port, double time) {
@@ -208,6 +236,9 @@ Environment& Environment::solving(SignalSolveParameters parameters) {
   }                                                                         \
   Environment Device::with_fluid(Fluid fluid) const {                       \
     return Environment(*this).with_fluid(fluid);                            \
+  }                                                                         \
+  Environment Device::with_reservoir(Reservoir reservoir) const {           \
+    return Environment(*this).with_reservoir(std::move(reservoir));         \
   }
 
 MICROSIMULATOR_ENVIRONMENT_VERBS(TrapChannel)

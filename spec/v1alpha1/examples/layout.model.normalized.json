@@ -95,7 +95,8 @@
           "outlet": 0.0,
           "signal": "dye"
         }
-      ]
+      ],
+      "reservoirs": []
     },
     "flowFeedback": {
       "averagingRadius": 4.0,

@@ -116,6 +116,20 @@ Every step reports the amount of each signal that entered the grid through its b
 
 Each exterior face of a fixed boundary carries the diffusive flux toward or from its reservoir and the advective flux of the face's velocity, which brings in the reservoir's concentration or carries out the site's. The report evaluates both from the levels the step's integration used: those before the step for forward Euler, those after it for backward Euler, and the mean of the two for Crank-Nicolson. Summed over the regions, they equal the change in the grid's contents less what reactions and cells added, to the tolerance of the step's solve. The sum is computed in binary64 from the levels each backend returns, so it is the same calculation on every backend.
 
+## Reservoirs
+
+A port of a layout can open onto a reservoir: a well-mixed volume $V$ of liquid outside the device. The reservoir's concentrations are the boundary values of its ports, whichever way they flow, so a port that carries liquid out returns it to the reservoir and a port that carries liquid in takes the reservoir's composition.
+
+After each step a reservoir takes what the step's transport reports for its ports. With $\Phi$ the amount of a signal its ports carried into the device, $Q_f$ and $c_f$ the flow and concentration of its feed, and $Q_p$ the volume its ports draw per unit of time, its concentration $c$ becomes
+
+$$
+c \leftarrow \left(c + \frac{\Delta t\,Q_f\,c_f - \Phi}{V}\right) e^{-(Q_f - Q_p)\,\Delta t / V} .
+$$
+
+The exponential is the overflow, which carries off at the reservoir's composition whatever the feed and the ports bring in beyond its volume, so the volume holds. A step in which the ports draw more than the feed and the other ports bring in is refused. $\Phi$ is the same amount the grid gained or lost through those ports, so a device and a reservoir it recirculates through keep their total of every signal to the tolerance of the transport solve. The reservoir's change follows the step that produced it, so it is first order in the time step, and a reservoir small enough to turn over within a step needs a shorter one. A reservoir of infinite volume holds its composition.
+
+Reservoir concentrations are part of a model's state. A checkpoint records them, and each step reports them.
+
 ## What is verified
 
 Tests compare closed-face stencils with hand calculations, check conservation and positivity on masked and patched grids, measure refinement toward analytic advection-diffusion solutions, and compare every backend with the CPU reference for each integrator and scheme. [Testing and validation](../development/validation.md) describes the test layers, and the [numerical contract](numerics.md) states what agrees exactly and what agrees to tolerance across backends.

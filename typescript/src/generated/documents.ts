@@ -347,6 +347,8 @@ export interface Port {
      */
     ramp?: boolean;
   };
+  /** The reservoir the port opens onto, by name. The media just outside the port are then the reservoir's, and what the port carries enters or leaves the reservoir. */
+  reservoir?: string;
   /**
    * The concentration of each named signal just outside the port. Names are unique within the list, and their order is kept.
    * @default []
@@ -588,6 +590,36 @@ export interface Environment {
    * @default 0
    */
   flowSpeed?: number;
+  /**
+   * Well-mixed volumes of liquid outside the device, behind its ports. Reservoirs are unique by name.
+   * @default []
+   */
+  reservoirs?: {
+    name: string;
+    /** In cubic micrometers. */
+    volume: number;
+    /**
+     * The concentration of each named signal the reservoir starts with.
+     * @default []
+     */
+    initial?: {
+      name: string;
+      value: number;
+    }[];
+    /**
+     * The volume the feed brings in per unit of time.
+     * @default 0
+     */
+    feedFlow?: number;
+    /**
+     * The concentration of each named signal in the feed.
+     * @default []
+     */
+    feed?: {
+      name: string;
+      value: number;
+    }[];
+  }[];
   /**
    * The signals the medium carries. Signals are unique within the list, and their order is kept.
    * @default []

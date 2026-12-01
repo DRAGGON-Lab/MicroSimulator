@@ -61,12 +61,13 @@ use crate::{Backend, Result, RunReport, Session, SessionOptions};
 pub use crate::documents::{
     About, AllowedRegion, Author, BiopixelTrapDevice, ChamberDevice, ChamberDeviceBox,
     ChamberDeviceCylinder, ChamberDeviceLattice, ChamberDevicePlane, ChamberDeviceSphere, Device,
-    DishDevice, Distribution, EnvironmentFluid as Fluid, Founder, LayoutDevice, LayoutDeviceBox,
-    Mechanics, MechanicsLoad, Medium, MediumInlet, ModelSpecFlowFeedback as FlowFeedback,
-    ModelSpecUnitsTime as TimeUnit, NumericsContact as Contact,
-    NumericsSignalsAdvection as SignalAdvection, NumericsSignalsIntegration as SignalIntegration,
-    NumericsSignalsSolver as SignalSolver, Port, PortSchedule, ReferenceQualifier as Qualifier,
-    Side as Face, StrainJitter as Jitter, TrapChannelDevice,
+    DishDevice, Distribution, EnvironmentFluid as Fluid, EnvironmentReservoir as Reservoir,
+    Founder, LayoutDevice, LayoutDeviceBox, Mechanics, MechanicsLoad, Medium, MediumInlet,
+    ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
+    NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
+    NumericsSignalsIntegration as SignalIntegration, NumericsSignalsSolver as SignalSolver, Port,
+    PortSchedule, ReferenceQualifier as Qualifier, Side as Face, StrainJitter as Jitter,
+    TrapChannelDevice,
 };
 
 /// An expression. A comparison is 1 where it holds and 0 elsewhere, and a
@@ -768,6 +769,20 @@ impl Environment {
     /// in kg/m³.
     pub fn with_fluid(mut self, fluid: Fluid) -> Self {
         self.held.fluid = Some(fluid);
+        self
+    }
+
+    /// A reservoir that ports of the device may open onto. A reservoir of a
+    /// name already held replaces it.
+    pub fn with_reservoir(mut self, reservoir: Reservoir) -> Self {
+        let reservoirs = self.held.reservoirs.get_or_insert_default();
+        match reservoirs
+            .iter_mut()
+            .find(|held| held.name == reservoir.name)
+        {
+            Some(held) => *held = reservoir,
+            None => reservoirs.push(reservoir),
+        }
         self
     }
 

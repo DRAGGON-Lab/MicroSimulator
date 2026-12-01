@@ -138,6 +138,12 @@ void def_environment_verbs(nb::class_<Device>& bound) {
   bound.def(
       "with_fluid",
       [](const Device& self, const ms::Fluid& fluid) { return self.with_fluid(fluid); }, "fluid"_a);
+  bound.def(
+      "with_reservoir",
+      [](const Device& self, const ms::Reservoir& reservoir) {
+        return self.with_reservoir(reservoir);
+      },
+      "reservoir"_a);
 }
 
 template <typename Symbol>
@@ -450,6 +456,23 @@ void bind_model(nb::module_& module) {
       .def_ro("viscosity", &ms::Fluid::viscosity)
       .def_ro("density", &ms::Fluid::density);
 
+  nb::class_<ms::Reservoir>(module, "Reservoir")
+      .def(
+          "__init__",
+          [](ms::Reservoir* self, std::string name, float volume, nb::handle initial,
+             float feed_flow, nb::handle feed) {
+            new (self) ms::Reservoir{.name = std::move(name),
+                                     .volume = volume,
+                                     .initial = named_levels<ms::Signal>(initial),
+                                     .feed_flow = feed_flow,
+                                     .feed = named_levels<ms::Signal>(feed)};
+          },
+          "name"_a, "volume"_a, "initial"_a = nb::none(), "feed_flow"_a = 0.0F,
+          "feed"_a = nb::none())
+      .def_ro("name", &ms::Reservoir::name)
+      .def_ro("volume", &ms::Reservoir::volume)
+      .def_ro("feed_flow", &ms::Reservoir::feed_flow);
+
   auto environment = nb::class_<ms::Environment>(module, "Environment");
   const auto env_verb = nb::rv_policy::reference;
   environment.def(nb::init<>())
@@ -509,7 +532,13 @@ void bind_model(nb::module_& module) {
           [](ms::Environment& self, const ms::Fluid& fluid) -> ms::Environment& {
             return self.with_fluid(fluid);
           },
-          "fluid"_a, env_verb);
+          "fluid"_a, env_verb)
+      .def(
+          "with_reservoir",
+          [](ms::Environment& self, const ms::Reservoir& reservoir) -> ms::Environment& {
+            return self.with_reservoir(reservoir);
+          },
+          "reservoir"_a, env_verb);
 
   auto trap = nb::class_<ms::TrapChannel>(module, "TrapChannel");
   trap.def(
@@ -577,17 +606,19 @@ void bind_model(nb::module_& module) {
           "__init__",
           [](ms::LayoutPort* self, ms::GridFace side, float low, float high,
              std::optional<float> speed, float pressure, const ms::PortSchedule& schedule,
-             nb::handle media) {
+             std::optional<std::string> reservoir, nb::handle media) {
             new (self) ms::LayoutPort{.side = side,
                                       .low = low,
                                       .high = high,
                                       .speed = speed,
                                       .pressure = pressure,
                                       .schedule = schedule,
+                                      .reservoir = std::move(reservoir),
                                       .media = named_levels<ms::Signal>(media)};
           },
           "side"_a, "low"_a, "high"_a, "speed"_a = std::optional<float>{}, "pressure"_a = 0.0F,
-          "schedule"_a = ms::PortSchedule{}, "media"_a = nb::none());
+          "schedule"_a = ms::PortSchedule{}, "reservoir"_a = std::optional<std::string>{},
+          "media"_a = nb::none());
 
   auto layout = nb::class_<ms::Layout>(module, "Layout");
   layout.def(
@@ -738,6 +769,7 @@ void bind_model(nb::module_& module) {
       .def_ro("flow_coupling_residual", &ms::StepReport::flow_coupling_residual)
       .def_ro("fluid_force", &ms::StepReport::fluid_force)
       .def_ro("ports", &ms::StepReport::ports)
+      .def_ro("reservoirs", &ms::StepReport::reservoirs)
       .def_ro("contacts", &ms::StepReport::contacts)
       .def_ro("signals", &ms::StepReport::signals);
 

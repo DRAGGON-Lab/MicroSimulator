@@ -37,7 +37,8 @@
           "outlet": 0.0,
           "signal": "AHL"
         }
-      ]
+      ],
+      "reservoirs": []
     },
     "flowFeedback": {
       "averagingRadius": 4.0,

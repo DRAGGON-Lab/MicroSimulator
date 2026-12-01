@@ -1,0 +1,21 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "environment": {
+      "device": {
+        "type": "Layout",
+        "boxes": [{ "low": [0, 0, 0], "high": [50, 50, 2] }],
+        "size": [50, 50],
+        "ports": [
+          { "low": 10, "high": 20, "speed": 5, "reservoir": "tank" },
+          { "side": "YUpper", "low": 10, "high": 20 }
+        ]
+      },
+      "media": [{ "signal": "dye" }]
+    }
+  }
+}

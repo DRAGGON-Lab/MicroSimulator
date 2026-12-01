@@ -105,6 +105,24 @@ ms.LayoutPort(
 
 This port carries 40 until time 30, 10 until time 60, and 40 again afterwards. With `ramp=True` the value moves linearly from each listed value to the next. Schedules on several ports switch a device between its inlets, pulse one of them, or stop the flow. The flow follows the ports at once, and the engine combines flows it has already solved, so a schedule costs no further solve.
 
+## Reservoirs and recirculation
+
+A port names the media just outside it, and that supply never runs out. A `Reservoir` is a finite supply: a well-mixed volume behind one or more ports, which the device can deplete or feed back.
+
+```python
+tank = ms.Reservoir("tank", volume=5.0e7, initial={nutrient: 10.0})
+chip = ms.Layout(
+    boxes=boxes,
+    size=size,
+    ports=[
+        ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, 20.0, speed=30.0, reservoir="tank"),
+        ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, 20.0, reservoir="tank"),
+    ],
+).with_reservoir(tank)
+```
+
+Here the outlet returns to the tank that feeds the inlet, so the colony draws down one fixed stock of nutrient. A reservoir with `feed_flow` and `feed` takes fresh medium at that rate and overflows the excess, which makes it a chemostat. A reservoir's ports must not draw more liquid than its feed and its other ports bring in. `last_step.reservoirs` holds each reservoir's concentrations after a step. Volumes are in cubic micrometers, so a microliter is $10^9$.
+
 ## Cells in the flow
 
 A model with mechanics lets the device's flow carry every cell that is not fixed. The fluid drags on a cell as on a spheroid of the cell's length and width, so a cell that nothing else resists moves at the fluid velocity at its center and turns as an elongated body turns in shear. Cells that the flow presses together or against a wall still do not overlap, and the contact that holds a cell back carries the drag of the flow past it. `ms.Mechanics(substrate_friction=...)` gives cells friction against the surface they lie on, which slows the share of the flow they follow, and `fluid_drag_factor` raises the fluid's drag for cells squeezed in a gap about their own width. A step's `hydrodynamic_forces` are the forces the fluid exerted on each cell.

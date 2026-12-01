@@ -27,6 +27,8 @@ type Signals = NonNullable<documents.Numerics["signals"]>;
 export type SignalIntegration = NonNullable<Signals["integration"]>;
 export type SignalAdvection = NonNullable<Signals["advection"]>;
 export type SignalSolver = NonNullable<Signals["solver"]>;
+/** A well-mixed volume of liquid behind ports of a layout. */
+export type Reservoir = NonNullable<documents.Environment["reservoirs"]>[number];
 /** The liquid a device carries: `viscosity` in Pa·s and `density` in kg/m³. */
 export type Fluid = NonNullable<documents.Environment["fluid"]>;
 export type Face = NonNullable<documents.Port["side"]>;
@@ -70,6 +72,7 @@ export class Environment {
   readonly #portTolerance: number | undefined;
   #flowSpeed: number | undefined;
   #fluid: Fluid | undefined;
+  readonly #reservoirs: Reservoir[] = [];
   #removal: Expr | undefined;
   #spacing: documents.Vec3 | undefined;
   #integration: SignalIntegration | undefined;
@@ -164,11 +167,33 @@ export class Environment {
     return this;
   }
 
+  // A reservoir that ports of the device may open onto. A reservoir of a name
+  // already held replaces it.
+  withReservoir(reservoir: Reservoir): this {
+    if (!(reservoir.volume > 0)) {
+      throw new ModelError(
+        `reservoir '${reservoir.name}' needs a positive volume`,
+      );
+    }
+    const at = this.#reservoirs.findIndex(
+      (held) => held.name === reservoir.name,
+    );
+    if (at === -1) {
+      this.#reservoirs.push(reservoir);
+    } else {
+      this.#reservoirs[at] = reservoir;
+    }
+    return this;
+  }
+
   // The environment as a document holds it.
   toJSON(): documents.Environment {
     const held: documents.Environment = {};
     if (this.#device !== undefined) {
       held.device = this.#device;
+    }
+    if (this.#reservoirs.length > 0) {
+      held.reservoirs = this.#reservoirs;
     }
     if (this.#fluid !== undefined) {
       held.fluid = this.#fluid;

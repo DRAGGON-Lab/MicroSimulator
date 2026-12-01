@@ -599,6 +599,9 @@ struct DecodedStrain {
                               {"values", detail::floats_to_json(port.schedule.values)},
                               {"ramp", JsonValue::boolean(port.schedule.ramp)},
                           }));
+  if (port.reservoir.has_value()) {
+    members.put("reservoir", text(*port.reservoir));
+  }
   members.put("media", named_json(port.media, number));
   return members.done();
 }
@@ -625,6 +628,9 @@ struct DecodedStrain {
     } catch (const ModelError& error) {
       fail(schedule_path, error.what());
     }
+  }
+  if (const auto* reservoir = reader.find("reservoir"); reservoir != nullptr) {
+    port.reservoir = expect_string(*reservoir, reader.at("reservoir"));
   }
   read_named(reader, "media", port.media, expect_float);
   reader.finish();
@@ -1092,6 +1098,15 @@ struct Numerics {
                            {"density", number(environment.fluid().density)},
                        }));
   members.put("flowSpeed", number(environment.flow_speed()));
+  members.put("reservoirs", array_json(environment.reservoirs(), [](const Reservoir& reservoir) {
+                return JsonValue::object({
+                    {"name", text(reservoir.name)},
+                    {"volume", number(reservoir.volume)},
+                    {"initial", named_json(reservoir.initial, number)},
+                    {"feedFlow", number(reservoir.feed_flow)},
+                    {"feed", named_json(reservoir.feed, number)},
+                });
+              }));
   members.put("media", array_json(environment.media(), medium_json));
   put_expr(members, "removal", environment.removal());
   return members.done();
@@ -1177,6 +1192,27 @@ void at_path(const JsonPath& path, Step&& step) {
       read_real(item_reader, "initial", medium.initial);
       item_reader.finish();
       at_path(item_path, [&] { environment.carrying(Signal{std::move(name)}, medium); });
+    }
+  }
+  if (const auto* reservoirs = reader.find("reservoirs"); reservoirs != nullptr) {
+    const auto reservoirs_path = reader.at("reservoirs");
+    const auto& items = expect_array(*reservoirs, reservoirs_path);
+    std::vector<std::string> seen;
+    for (std::size_t index = 0; index < items.size(); ++index) {
+      const auto item_path = reservoirs_path[index];
+      ObjectReader item_reader(items[index], item_path);
+      Reservoir reservoir;
+      reservoir.name = expect_string(item_reader.require("name"), item_reader.at("name"));
+      if (std::ranges::find(seen, reservoir.name) != seen.end()) {
+        fail(item_reader.at("name"), "'" + reservoir.name + "' is named twice");
+      }
+      seen.push_back(reservoir.name);
+      reservoir.volume = expect_float(item_reader.require("volume"), item_reader.at("volume"));
+      read_named(item_reader, "initial", reservoir.initial, expect_float);
+      read_real(item_reader, "feedFlow", reservoir.feed_flow);
+      read_named(item_reader, "feed", reservoir.feed, expect_float);
+      item_reader.finish();
+      at_path(item_path, [&] { environment.with_reservoir(std::move(reservoir)); });
     }
   }
   if (const auto* removal = reader.find("removal"); removal != nullptr) {

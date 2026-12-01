@@ -231,7 +231,15 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["speed", "num"],
     ["pressure", "num"],
     ["schedule", { record: "port_schedule" }],
+    ["reservoir", "str"],
     ["media", { map: "signal" }],
+  ],
+  reservoir: [
+    ["name", "str"],
+    ["volume", "num"],
+    ["initial", { map: "signal" }],
+    ["feed_flow", "num"],
+    ["feed", { map: "signal" }],
   ],
   port_schedule: [
     ["times", { list: "num" }],
@@ -362,6 +370,7 @@ export const verbs: Record<string, Record<string, Signature>> = {
     advecting: fn([{ enum: "advection" }], "env"),
     solving: fn([{ record: "solver" }], "env"),
     with_fluid: fn([{ record: "fluid" }], "env"),
+    with_reservoir: fn([{ record: "reservoir" }], "env"),
   },
   model: {
     resource_name: fn(["str"], "model"),
@@ -594,6 +603,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
       if (kind === "bool") {
         return { k: "bool", v: stated as boolean };
       }
+      if (kind === "str") {
+        return str(stated as string);
+      }
       if (typeof kind !== "object") {
         throw new ModelError(`a record holds no ${kind}`);
       }
@@ -773,6 +785,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
     };
     if (held.fluid !== undefined) {
       state("with_fluid", record("fluid", held.fluid));
+    }
+    for (const reservoir of held.reservoirs ?? []) {
+      state("with_reservoir", record("reservoir", reservoir));
     }
     if (held.flowSpeed !== undefined) {
       state("flowing", num(held.flowSpeed));

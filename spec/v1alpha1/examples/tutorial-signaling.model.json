@@ -80,7 +80,8 @@
           "outlet": 0.0,
           "signal": "signal"
         }
-      ]
+      ],
+      "reservoirs": []
     },
     "flowFeedback": {
       "averagingRadius": 4.0,

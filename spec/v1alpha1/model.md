@@ -273,6 +273,7 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | `device` | [device](#devices) | `{"type": "Chamber"}` | Where the cells live. |
 | `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C; and `density`, not negative, in kg/m³, `0` by default, which leaves inertia out of the flow. |
 | `flowSpeed` | real | `0` | The mean speed of the media through the device. |
+| `reservoirs` | list of [reservoirs](#reservoirs) | `[]` | Well-mixed volumes of liquid behind the device's ports. Each name appears once. |
 | `media` | list of [media](#media) | `[]` | The signals the medium carries. Each signal appears once. The order is part of the model. |
 | `removal` | expression | none | Cells for which this is not zero leave the model. |
 
@@ -287,6 +288,20 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | `initial` | real | `0` | The concentration the fluid starts at. |
 
 An `inlet` holds `initial` (default `0`), `times` (default `[]`), `values` (default `[]`), and `ramp` (default `false`). The concentration is `initial` until `times[0]` and `values[i]` from `times[i]`. With `ramp` it varies linearly from each listed value to the next and holds the last one afterwards. `times` is strictly increasing, `values` holds one concentration per time, and no concentration is negative.
+
+### Reservoirs
+
+A reservoir is a well-mixed volume of liquid outside the device, behind one or more ports of a layout. What its ports carry out of the device enters it and what they carry in leaves it, so the device can deplete it or feed it back.
+
+| Member | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `name` | name | required | What a port's `reservoir` names. |
+| `volume` | real | required | Positive, in cubic micrometers. |
+| `initial` | named reals | `[]` | The concentration of each named signal the reservoir starts with. A signal not named starts at zero. |
+| `feedFlow` | real | `0` | Not negative. The volume a feed brings in per unit of time. |
+| `feed` | named reals | `[]` | The concentration of each named signal in the feed. |
+
+An overflow carries off whatever the feed and the ports bring in beyond the reservoir's volume, at the reservoir's composition, so the volume stays constant. A reservoir with a feed is a chemostat, and one whose ports return what they take is a recirculation loop. A model whose ports draw more liquid from a reservoir than its feed and its other ports bring in cannot be advanced.
 
 ### Devices
 
@@ -355,6 +370,7 @@ A port is an opening in one side.
 | `speed` | real | none | The mean speed through the port, positive into the device. Left out, the port holds `pressure`. |
 | `pressure` | real | `0` | The pressure the port holds, in Pa, where it states no speed. |
 | `schedule` | object | `{}` | How the port's speed, or its pressure where it states no speed, changes over model time: `times`, strictly increasing; `values`, one for each time; and `ramp`, `false` by default. The port has its stated value until the first time and each listed value from its time. With `ramp` the value varies linearly from each listed value to the next and holds the last one afterwards. |
+| `reservoir` | name | none | The reservoir the port opens onto. The media just outside the port are then the reservoir's, whichever way the port flows, and what the port carries enters or leaves the reservoir. A port onto a reservoir names no `media`. |
 | `media` | named reals | `[]` | The concentration of each named signal just outside the port. A signal not named takes its medium's inlet where the port's flow runs inward and its outlet elsewhere. |
 
 A face is `XLower`, `XUpper`, `YLower`, `YUpper`, `ZLower`, or `ZUpper`.

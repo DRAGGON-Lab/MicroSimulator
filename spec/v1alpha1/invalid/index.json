@@ -210,6 +210,13 @@
     "schemaRejects": true
   },
   {
+    "file": "port-onto-missing-reservoir.json",
+    "reason": "A port opens onto a reservoir the environment holds.",
+    "path": "$.spec.environment.device.ports[0].reservoir",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "rate-reads-a-property.json",
     "reason": "A rate of change cannot read a cell property.",
     "path": "$.spec.strains[0].expression",

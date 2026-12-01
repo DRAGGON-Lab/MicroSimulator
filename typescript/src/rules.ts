@@ -131,11 +131,23 @@ export function checkStated(spec: ModelSpec, path: string): void {
   });
   const device = environment.device;
   if (device?.type === "Layout") {
+    const reservoirs = (environment.reservoirs ?? []).map(
+      (reservoir) => reservoir.name,
+    );
     (device.ports ?? []).forEach((port, index) => {
-      uniqueNames(
-        port.media,
-        `${itemPath(`${path}.environment.device.ports`, index)}.media`,
-      );
+      const at = itemPath(`${path}.environment.device.ports`, index);
+      uniqueNames(port.media, `${at}.media`);
+      if (port.reservoir !== undefined) {
+        if (!reservoirs.includes(port.reservoir)) {
+          fail(
+            `${at}.reservoir`,
+            `a port opens onto reservoir '${port.reservoir}', which the environment does not hold`,
+          );
+        }
+        if ((port.media ?? []).length > 0) {
+          fail(at, "a port onto a reservoir carries the reservoir's media");
+        }
+      }
     });
   }
 

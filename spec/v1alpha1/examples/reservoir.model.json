@@ -1,0 +1,23 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": { "name": "reservoir" },
+  "spec": {
+    "title": "A channel fed from a reservoir it drains back into",
+    "units": { "time": "s" },
+    "environment": {
+      "device": {
+        "type": "Layout",
+        "boxes": [{ "low": [0, 0, 0], "high": [20, 60, 4] }],
+        "size": [20, 60],
+        "ports": [
+          { "low": 0, "high": 20, "speed": 30, "reservoir": "loop" },
+          { "side": "YUpper", "low": 0, "high": 20, "reservoir": "loop" }
+        ]
+      },
+      "reservoirs": [{ "name": "loop", "volume": 50000 }],
+      "media": [{ "signal": "dye", "diffusion": 50, "initial": 1 }]
+    },
+    "mechanics": { "enabled": false }
+  }
+}

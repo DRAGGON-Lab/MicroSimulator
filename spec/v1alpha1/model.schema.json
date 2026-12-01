@@ -739,6 +739,10 @@
           "additionalProperties": false,
           "default": {}
         },
+        "reservoir": {
+          "description": "The reservoir the port opens onto, by name. The media just outside the port are then the reservoir's, and what the port carries enters or leaves the reservoir.",
+          "$ref": "#/$defs/name"
+        },
         "media": {
           "description": "The concentration of each named signal just outside the port. Names are unique within the list, and their order is kept.",
           "type": "array",
@@ -1257,6 +1261,77 @@
           "description": "The mean speed of the media through the device.",
           "$ref": "#/$defs/real",
           "default": 0
+        },
+        "reservoirs": {
+          "description": "Well-mixed volumes of liquid outside the device, behind its ports. Reservoirs are unique by name.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "volume": {
+                "description": "In cubic micrometers.",
+                "$ref": "#/$defs/real",
+                "exclusiveMinimum": 0
+              },
+              "initial": {
+                "description": "The concentration of each named signal the reservoir starts with.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "$ref": "#/$defs/name"
+                    },
+                    "value": {
+                      "$ref": "#/$defs/real"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                "default": []
+              },
+              "feedFlow": {
+                "description": "The volume the feed brings in per unit of time.",
+                "$ref": "#/$defs/real",
+                "minimum": 0,
+                "default": 0
+              },
+              "feed": {
+                "description": "The concentration of each named signal in the feed.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "$ref": "#/$defs/name"
+                    },
+                    "value": {
+                      "$ref": "#/$defs/real"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                "default": []
+              }
+            },
+            "required": [
+              "name",
+              "volume"
+            ],
+            "additionalProperties": false
+          },
+          "default": []
         },
         "media": {
           "description": "The signals the medium carries. Signals are unique within the list, and their order is kept.",

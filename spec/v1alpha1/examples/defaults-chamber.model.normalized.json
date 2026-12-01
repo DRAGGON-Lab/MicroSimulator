@@ -92,7 +92,8 @@
         "density": 0.0,
         "viscosity": 0.0010000000474974513
       },
-      "media": []
+      "media": [],
+      "reservoirs": []
     },
     "flowFeedback": {
       "averagingRadius": 4.0,

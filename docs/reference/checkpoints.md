@@ -14,7 +14,7 @@ A checkpoint is data only. It contains no source text, callback, or pickled obje
 | Constraints | The plane, sphere, box, and cylinder constraints, and the next constraint identifier. |
 | Chemistry | The species rate plan and its outputs, and the coupled cell and grid rate plan when the model has one. |
 | Signal grid | When the model has one: its specification, integration kind and solver parameters, affine source and loss field, obstacle mask, face velocity field, and the full concentration field. |
-| Controller | For a model, the record `{"kind": "microsimulator-model", "version": 2, "completed_steps": N, "definition": {...}}`, whose `definition` is the model's [Run document](model-documents.md) with the Model inline. It is `null` for a bare simulation. |
+| Controller | For a model, the record `{"kind": "microsimulator-model", "version": 3, "completed_steps": N, "reservoirs": [...], "definition": {...}}`. Its `definition` is the model's [Run document](model-documents.md) with the Model inline, and `reservoirs` holds the concentration of every signal in each reservoir of the environment, in the order of its reservoirs and signals. It is `null` for a bare simulation. |
 | Channel metadata | `channel_metadata` with ordered `species` and `signals` arrays of display names. Each entry is a string or null, and each array is as long as the simulation's channel count. |
 | Provenance | The producer, the backend that wrote the file, and whatever the caller supplied, such as the model file's path and digest. |
 

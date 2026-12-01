@@ -1,0 +1,153 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "reservoir"
+  },
+  "spec": {
+    "degradation": {
+      "averagingRadius": 4.0
+    },
+    "environment": {
+      "device": {
+        "boxes": [
+          {
+            "high": [
+              20.0,
+              60.0,
+              4.0
+            ],
+            "low": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "inlet": "YLower",
+        "ports": [
+          {
+            "high": 20.0,
+            "low": 0.0,
+            "media": [],
+            "pressure": 0.0,
+            "reservoir": "loop",
+            "schedule": {
+              "ramp": false,
+              "times": [],
+              "values": []
+            },
+            "side": "YLower",
+            "speed": 30.0
+          },
+          {
+            "high": 20.0,
+            "low": 0.0,
+            "media": [],
+            "pressure": 0.0,
+            "reservoir": "loop",
+            "schedule": {
+              "ramp": false,
+              "times": [],
+              "values": []
+            },
+            "side": "YUpper"
+          }
+        ],
+        "resolvedFlow": false,
+        "size": [
+          20.0,
+          60.0
+        ],
+        "type": "Layout",
+        "wallThickness": 10.0
+      },
+      "flowSpeed": 0.0,
+      "fluid": {
+        "density": 0.0,
+        "viscosity": 0.0010000000474974513
+      },
+      "media": [
+        {
+          "diffusion": 50.0,
+          "initial": 1.0,
+          "inlet": {
+            "initial": 0.0,
+            "ramp": false,
+            "times": [],
+            "values": []
+          },
+          "outlet": 0.0,
+          "signal": "dye"
+        }
+      ],
+      "reservoirs": [
+        {
+          "feed": [],
+          "feedFlow": 0.0,
+          "initial": [],
+          "name": "loop",
+          "volume": 50000.0
+        }
+      ]
+    },
+    "flowFeedback": {
+      "averagingRadius": 4.0,
+      "couplingTolerance": 0.0,
+      "hindrance": 10.0,
+      "maxVolumeFraction": 0.8999999761581421
+    },
+    "mechanics": {
+      "contactStiffness": 10000.0,
+      "enabled": false,
+      "fluidDragFactor": 1.0,
+      "load": {
+        "freeLoad": 0.0,
+        "sensitivity": 0.0,
+        "stallLoad": 1.0,
+        "type": "None"
+      },
+      "substrateFriction": 0.0,
+      "wallStiffness": 1000000.0
+    },
+    "numerics": {
+      "contact": {
+        "candidateMargin": 0.10000000149011612,
+        "constraintDegeneracyEpsilon": 9.999999974752427e-07,
+        "contactDegeneracyEpsilon": 9.999999974752427e-07,
+        "maxGrowthFraction": 0.25,
+        "maxIterations": 20000,
+        "maxOverlapRecovery": 0.05000000074505806,
+        "maxRefinements": 10,
+        "maxStepHalvings": 12,
+        "overlapTolerance": 0.0010000000474974513,
+        "parallelSineThreshold": 0.10000000149011612
+      },
+      "degradation": {
+        "interval": 1
+      },
+      "flow": {
+        "maxIterations": 50000,
+        "portTolerance": 9.999999974752427e-07,
+        "resolveInterval": 0,
+        "tolerance": 9.999999974752427e-07
+      },
+      "lattice": {},
+      "signals": {
+        "advection": "Upwind",
+        "integration": "BackwardEuler",
+        "solver": {
+          "absoluteTolerance": 1.0000000116860974e-07,
+          "maxIterations": 10000,
+          "relativeTolerance": 9.999999747378752e-06
+        }
+      }
+    },
+    "strains": [],
+    "title": "A channel fed from a reservoir it drains back into",
+    "units": {
+      "length": "um",
+      "time": "s"
+    }
+  }
+}

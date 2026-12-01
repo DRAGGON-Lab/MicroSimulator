@@ -361,8 +361,9 @@ def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_pat
     assert document["version"] == CHECKPOINT_VERSION
     assert document["controller"] == {
         "kind": MODEL_CONTROLLER_KIND,
-        "version": 2,
+        "version": 3,
         "completed_steps": 3,
+        "reservoirs": [],
         "definition": model.run_definition,
     }
     run = cast(dict[str, Any], model.run_definition)
@@ -398,7 +399,7 @@ def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_pat
     save_checkpoint(
         simulation,
         unsupported,
-        controller={**document["controller"], "version": 3},
+        controller={**document["controller"], "version": 4},
     )
     with pytest.raises(CheckpointError, match="model of an unsupported form"):
         Model.load(unsupported)

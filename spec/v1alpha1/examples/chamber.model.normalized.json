@@ -118,7 +118,8 @@
           "outlet": 0.0,
           "signal": "waste"
         }
-      ]
+      ],
+      "reservoirs": []
     },
     "flowFeedback": {
       "averagingRadius": 4.0,
