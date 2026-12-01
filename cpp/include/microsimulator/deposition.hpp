@@ -1,9 +1,7 @@
 #pragma once
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <span>
 #include <vector>
 
 #include "microsimulator/signals.hpp"
@@ -56,43 +54,11 @@ struct BiomassDeposit {
   std::vector<float> sampled;
 };
 
-// The empirical drag of packed biomass. Biomass that fills a volume fraction
-// f, capped at `max_volume_fraction`, has Kozeny-Carman drag
-// d = c f^2 / (1 - f)^3 with c the `drag_coefficient`. Shallow flow takes f
-// from each column's mean density, resolved flow from each site's density.
-struct BiomassDragParameters {
-  float drag_coefficient{100.0F};
-  float max_volume_fraction{0.9F};
-
-  void validate() const;
-};
-
-// The shallow-flow coefficients of a deposit: per site, mobility
-// b / (1 + b d) on fluid and zero on solid, from base mobility b; per x/y
-// column, x-major and y-minor, the body force d V, where V is the
-// biomass-weighted in-plane velocity of the cells. The force is zero unless
-// the deposit's two channels carry that velocity.
-struct ShallowFlowCoupling {
-  std::vector<float> mobility;
-  std::vector<std::array<float, 2>> body_force;
-};
-
 namespace detail {
 
 // Checks a deposit's grid, cells, and parameters together.
 void validate_deposit(const SignalGridSpec& spec, const DepositCells& cells,
                       const BiomassDepositParameters& parameters);
-
-// Checks a closure's grid, base mobility, deposit, and parameters together.
-// The base mobility holds one value for every site or a single value for all
-// of them.
-void validate_shallow_flow_coupling(const SignalGridSpec& spec, std::span<const float> base,
-                                    const BiomassDeposit& deposit,
-                                    const BiomassDragParameters& parameters);
-
-// Checks a Brinkman drag's grid, deposit, and parameters together.
-void validate_brinkman_drag(const SignalGridSpec& spec, const BiomassDeposit& deposit,
-                            const BiomassDragParameters& parameters);
 
 }  // namespace detail
 

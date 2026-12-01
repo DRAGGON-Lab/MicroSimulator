@@ -178,12 +178,6 @@ bool cell_weights(const DepositGrid& grid, const device::float4& center, const D
   return true;
 }
 
-// The Kozeny-Carman drag of biomass packed to a volume fraction.
-float kozeny_carman(float fraction, float coefficient) {
-  const float open = 1.0F - fraction;
-  return coefficient * fraction * fraction / (open * open * open);
-}
-
 }  // namespace
 
 BiomassDeposit deposit_biomass_cpu(const SignalGridSpec& spec, const DepositCells& cells,
@@ -267,70 +261,6 @@ BiomassDeposit deposit_biomass_cpu(const SignalGridSpec& spec, const DepositCell
   result.channels = std::move(amounts);
   result.sampled = std::move(sampled);
   return result;
-}
-
-ShallowFlowCoupling shallow_flow_coupling_cpu(const SignalGridSpec& spec,
-                                              std::span<const float> base,
-                                              const BiomassDeposit& deposit,
-                                              const BiomassDragParameters& parameters) {
-  const auto plan = detail::plan_shallow_flow_coupling(spec, base, deposit, parameters);
-  const auto& data = plan.data;
-  const auto columns = static_cast<std::size_t>(plan.column_count());
-  const auto depth = data.shape.z;
-  std::vector<float> mobility(data.shape.w);
-  std::vector<float> force(2 * columns);
-  // A column's biomass fraction is its density averaged over its fluid sites
-  // and capped, which sets the drag d. Each fluid site of base mobility b
-  // takes mobility b / (1 + b d), and the column takes the body force d V,
-  // where V is the biomass-weighted velocity that channels 0 and 1 carry.
-  detail::parallel_for(columns, site_grain, [&](std::size_t begin, std::size_t end) {
-    for (std::size_t column = begin; column < end; ++column) {
-      const auto first = column * depth;
-      std::uint32_t fluid = 0;
-      float mass = 0.0F;
-      for (std::uint32_t z = 0; z < depth; ++z) {
-        fluid += plan.solid[first + z] == 0 ? 1U : 0U;
-        mass += deposit.density[first + z];
-      }
-      const float fraction =
-          std::min(mass / static_cast<float>(std::max(fluid, 1U)), data.max_volume_fraction);
-      const float drag = kozeny_carman(fraction, data.drag_coefficient);
-      for (std::uint32_t z = 0; z < depth; ++z) {
-        const float b = data.uniform_base != 0 ? plan.base[0] : plan.base[first + z];
-        mobility[first + z] = plan.solid[first + z] != 0 ? 0.0F : b / (1.0F + b * drag);
-      }
-      float fx = 0.0F;
-      float fy = 0.0F;
-      if (data.has_velocity != 0 && mass > 0.0F) {
-        float mx = 0.0F;
-        float my = 0.0F;
-        for (std::uint32_t z = 0; z < depth; ++z) {
-          mx += plan.velocity[first + z];
-          my += plan.velocity[data.shape.w + first + z];
-        }
-        fx = mx * (drag / mass);
-        fy = my * (drag / mass);
-      }
-      force[2 * column] = fx;
-      force[2 * column + 1] = fy;
-    }
-  });
-  return detail::finish_shallow_flow_coupling(std::move(mobility), force);
-}
-
-std::vector<float> brinkman_drag_cpu(const SignalGridSpec& spec, const BiomassDeposit& deposit,
-                                     const BiomassDragParameters& parameters) {
-  const auto plan = detail::plan_brinkman_drag(spec, deposit, parameters);
-  const auto sites = static_cast<std::size_t>(plan.data.shape.w);
-  std::vector<float> drag(sites);
-  detail::parallel_for(sites, site_grain, [&](std::size_t begin, std::size_t end) {
-    for (std::size_t site = begin; site < end; ++site) {
-      const float fraction = std::min(deposit.density[site], plan.data.max_volume_fraction);
-      drag[site] =
-          plan.solid[site] != 0 ? 0.0F : kozeny_carman(fraction, plan.data.drag_coefficient);
-    }
-  });
-  return drag;
 }
 
 }  // namespace microsimulator

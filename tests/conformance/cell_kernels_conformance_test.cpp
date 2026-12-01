@@ -24,7 +24,6 @@ namespace {
 using microsimulator::BackendKind;
 using microsimulator::BiomassDeposit;
 using microsimulator::DepositCells;
-using microsimulator::ShallowFlowCoupling;
 using microsimulator::SignalGridSpec;
 using microsimulator::Simulation;
 using microsimulator::Vec3;
@@ -177,49 +176,11 @@ void test_solid_support_is_rejected() {
   require(rejected, "a tent with no fluid support is rejected");
 }
 
-// The closure matches its formula evaluated in double precision.
-void test_closure_formula() {
-  const auto spec = box(16, 16, 2);
-  const auto cells = colony(spec, 120);
-  Simulation simulation({.backend = microsimulator::Backend::cpu()});
-  const auto deposit = simulation.deposit_biomass(spec, cells);
-  const microsimulator::BiomassDragParameters parameters{.drag_coefficient = 2.0F,
-                                                                  .max_volume_fraction = 0.5F};
-  const std::vector<float> base{0.25F};
-  const auto coupling = simulation.shallow_flow_coupling(spec, base, deposit, parameters);
-  const auto sites = spec.site_count();
-  for (std::uint32_t x = 0; x < spec.shape.x; ++x) {
-    for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
-      double mass = 0.0;
-      double mx = 0.0;
-      double my = 0.0;
-      for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
-        mass += deposit.density[site(spec, x, y, z)];
-        mx += deposit.channels[site(spec, x, y, z)];
-        my += deposit.channels[sites + site(spec, x, y, z)];
-      }
-      const auto fraction = std::min(mass / spec.shape.z, 0.5);
-      const auto drag = 2.0 * fraction * fraction / std::pow(1.0 - fraction, 3);
-      const auto mobility = 0.25 / (1.0 + 0.25 * drag);
-      for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
-        require_close(coupling.mobility[site(spec, x, y, z)], mobility, 1.0e-5, "mobility");
-      }
-      const auto column = static_cast<std::size_t>(x) * spec.shape.y + y;
-      const auto fx = mass > 0.0 ? drag * mx / mass : 0.0;
-      const auto fy = mass > 0.0 ? drag * my / mass : 0.0;
-      require_close(coupling.body_force[column][0], fx, 1.0e-4, "x body force");
-      require_close(coupling.body_force[column][1], fy, 1.0e-4, "y body force");
-    }
-  }
-}
-
 struct Reference {
   BiomassDeposit deposit;
-  ShallowFlowCoupling coupling;
-  std::vector<float> drag;
 };
 
-// A walled device with an obstacle block, deposited and closed on a backend.
+// A walled device with an obstacle block, deposited on a backend.
 Reference run(BackendKind backend, std::uint32_t device_index) {
   auto spec = box(40, 48, 4);
   spec.obstacles.assign(spec.site_count(), 0);
@@ -241,15 +202,6 @@ Reference run(BackendKind backend, std::uint32_t device_index) {
   Simulation simulation({.backend = {.kind = backend, .device_index = device_index}});
   Reference result;
   result.deposit = simulation.deposit_biomass(spec, cells);
-  std::vector<float> base(spec.site_count());
-  for (std::size_t index = 0; index < base.size(); ++index) {
-    base[index] = spec.obstacles[index] != 0 ? 0.0F : 0.5F + 0.001F * static_cast<float>(index % 7);
-  }
-  result.coupling = simulation.shallow_flow_coupling(spec, base, result.deposit,
-                                                     {.drag_coefficient = 2.0F,
-                                                      .max_volume_fraction = 0.5F});
-  result.drag = simulation.brinkman_drag(spec, result.deposit,
-                                         {.drag_coefficient = 3.0F, .max_volume_fraction = 0.6F});
   return result;
 }
 
@@ -281,9 +233,6 @@ void require_same(const Reference& left, const Reference& right, const std::stri
           label + ": density differs by " +
               largest_difference(left.deposit.density, right.deposit.density));
   require(same(left.deposit.channels, right.deposit.channels), label + ": channels differ");
-  require(same(left.coupling.mobility, right.coupling.mobility), label + ": mobility differs");
-  require(left.coupling.body_force == right.coupling.body_force, label + ": body force differs");
-  require(same(left.drag, right.drag), label + ": Brinkman drag differs");
 }
 
 // Agreement to `tolerance` relative to the largest magnitude of the
@@ -321,11 +270,6 @@ void require_close(const Reference& actual, const Reference& expected, const std
                label + " density");
   require_near(actual.deposit.channels, expected.deposit.channels, backend_tolerance,
                label + " channels");
-  require_near(actual.coupling.mobility, expected.coupling.mobility, backend_tolerance,
-               label + " mobility");
-  require_near(flatten(actual.coupling.body_force), flatten(expected.coupling.body_force),
-               backend_tolerance, label + " body force");
-  require_near(actual.drag, expected.drag, backend_tolerance, label + " Brinkman drag");
 }
 
 // A colony in a box container with walls, posts, and a pillar of every kind,
@@ -851,7 +795,6 @@ int main() {
   test_conservation_and_truncation();
   test_wall_separates_support();
   test_solid_support_is_rejected();
-  test_closure_formula();
 
   microsimulator::set_cpu_thread_count(1);
   const auto reference = run(BackendKind::cpu, 0);

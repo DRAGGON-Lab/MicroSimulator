@@ -771,20 +771,6 @@ class CudaBackend final : public ComputeBackend {
     return cuda::deposit_biomass(spec, cells, parameters, stream_);
   }
 
-  [[nodiscard]] ShallowFlowCoupling shallow_flow_coupling(
-      const SignalGridSpec& spec, std::span<const float> base, const BiomassDeposit& deposit,
-      const BiomassDragParameters& parameters) override {
-    activate_device();
-    return cuda::shallow_flow_coupling(spec, base, deposit, parameters, stream_);
-  }
-
-  [[nodiscard]] std::vector<float> brinkman_drag(const SignalGridSpec& spec,
-                                                 const BiomassDeposit& deposit,
-                                                 const BiomassDragParameters& parameters) override {
-    activate_device();
-    return cuda::brinkman_drag(spec, deposit, parameters, stream_);
-  }
-
  private:
   void activate_device() {
     check_cuda(cudaSetDevice(device_index_), "failed to activate the CUDA device");

@@ -373,21 +373,6 @@ NB_MODULE(_core, module) {
           },
           nb::rv_policy::reference_internal);
 
-  nb::class_<microsimulator::BiomassDragParameters>(module, "BiomassDragParameters")
-      .def(nb::init<>())
-      .def_rw("drag_coefficient", &microsimulator::BiomassDragParameters::drag_coefficient)
-      .def_rw("max_volume_fraction", &microsimulator::BiomassDragParameters::max_volume_fraction)
-      .def("validate", &microsimulator::BiomassDragParameters::validate);
-
-  nb::class_<microsimulator::ShallowFlowCoupling>(module, "ShallowFlowCoupling")
-      .def_prop_ro(
-          "mobility",
-          [](const microsimulator::ShallowFlowCoupling& coupling) {
-            return FloatView(coupling.mobility.data(), {coupling.mobility.size()}, nb::handle());
-          },
-          nb::rv_policy::reference_internal)
-      .def_ro("body_force", &microsimulator::ShallowFlowCoupling::body_force);
-
   nb::class_<microsimulator::ResolvedFlowParameters>(module, "ResolvedFlowParameters")
       .def(nb::init<>())
       .def_rw("mean_inlet_speed", &microsimulator::ResolvedFlowParameters::mean_inlet_speed)
@@ -955,24 +940,6 @@ NB_MODULE(_core, module) {
             return simulation.deposit_biomass(spec, cells, parameters);
           },
           "spec"_a, "cells"_a, "parameters"_a = microsimulator::BiomassDepositParameters{})
-      .def(
-          "shallow_flow_coupling",
-          [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
-             const std::vector<float>& base, const microsimulator::BiomassDeposit& deposit,
-             const microsimulator::BiomassDragParameters& parameters) {
-            const microsimulator::python::ReleasedCall call(&simulation);
-            return simulation.shallow_flow_coupling(spec, base, deposit, parameters);
-          },
-          "spec"_a, "base"_a, "deposit"_a, "parameters"_a = microsimulator::BiomassDragParameters{})
-      .def(
-          "brinkman_drag",
-          [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
-             const microsimulator::BiomassDeposit& deposit,
-             const microsimulator::BiomassDragParameters& parameters) {
-            const microsimulator::python::ReleasedCall call(&simulation);
-            return simulation.brinkman_drag(spec, deposit, parameters);
-          },
-          "spec"_a, "deposit"_a, "parameters"_a = microsimulator::BiomassDragParameters{})
       .def(
           "solve_resolved_flow",
           [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,

@@ -123,18 +123,6 @@ class CpuBackend final : public ComputeBackend {
     return deposit_biomass_cpu(spec, cells, parameters);
   }
 
-  [[nodiscard]] ShallowFlowCoupling shallow_flow_coupling(
-      const SignalGridSpec& spec, std::span<const float> base, const BiomassDeposit& deposit,
-      const BiomassDragParameters& parameters) override {
-    return shallow_flow_coupling_cpu(spec, base, deposit, parameters);
-  }
-
-  [[nodiscard]] std::vector<float> brinkman_drag(const SignalGridSpec& spec,
-                                                 const BiomassDeposit& deposit,
-                                                 const BiomassDragParameters& parameters) override {
-    return brinkman_drag_cpu(spec, deposit, parameters);
-  }
-
  private:
   std::unique_ptr<detail::ContactStepDevice> step_device_;
 };

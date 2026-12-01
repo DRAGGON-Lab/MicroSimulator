@@ -21,11 +21,9 @@ from microsimulator import (
     GridFace,
     GridFacePatch,
     Simulation,
-    Vec3,
     backend_available,
 )
 from native_flow import (
-    colony_drag,
     gap_mobility,
     solve_flow_field,
     solve_port_stokes_field,
@@ -178,31 +176,6 @@ def test_ill_posed_stokes_problems_are_rejected() -> None:
     blocked.obstacles = obstacles
     with pytest.raises(RuntimeError, match="no through-flow"):
         solve_stokes_field(blocked, mean_inlet_speed=1.0)
-
-
-def test_colony_drag_rasterizes_the_colony() -> None:
-    spec = duct_grid(3, 3, 1, (4.0, 4.0, 4.0))
-    obstacles = [0] * 9
-    obstacles[site_index(spec, 2, 2, 0)] = 1
-    spec.obstacles = obstacles
-
-    class _Rod:
-        def __init__(self, x: float, y: float) -> None:
-            self.position = Vec3(x, y, 0.0)
-            self.length = 3.0
-            self.radius = 0.5
-
-    crowd = [_Rod(0.0, 0.0) for _ in range(40)]
-    drag = colony_drag(spec, crowd, drag_coefficient=50.0)
-    packed = drag[site_index(spec, 0, 0, 0)]
-    empty = drag[site_index(spec, 1, 1, 0)]
-    solid = drag[site_index(spec, 2, 2, 0)]
-    assert packed > 0.0
-    assert 0.0 < empty < packed
-    assert solid == 0.0
-    assert math.isclose(packed, 50.0 * 0.9**2 / (1.0 - 0.9) ** 3, rel_tol=2.0e-6)
-    with pytest.raises(ValueError, match="finite and non-negative"):
-        colony_drag(spec, [], drag_coefficient=-1.0)
 
 
 def test_thin_gaps_over_predict_flux_until_they_are_resolved() -> None:

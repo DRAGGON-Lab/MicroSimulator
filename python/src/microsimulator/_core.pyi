@@ -354,19 +354,6 @@ class BiomassDeposit:
     @property
     def channels(self) -> NDArray[np.float32]: ...
 
-class BiomassDragParameters:
-    drag_coefficient: float
-    max_volume_fraction: float
-
-    def __init__(self) -> None: ...
-    def validate(self) -> None: ...
-
-class ShallowFlowCoupling:
-    @property
-    def mobility(self) -> NDArray[np.float32]: ...
-    @property
-    def body_force(self) -> list[tuple[float, float]]: ...
-
 class FlowDrag:
     drag: list[float]
     source: list[tuple[float, float, float]]
@@ -998,19 +985,6 @@ class Simulation:
         cells: DepositCells,
         parameters: BiomassDepositParameters = ...,
     ) -> BiomassDeposit: ...
-    def shallow_flow_coupling(
-        self,
-        spec: SignalGridSpec,
-        base: list[float],
-        deposit: BiomassDeposit,
-        parameters: BiomassDragParameters = ...,
-    ) -> ShallowFlowCoupling: ...
-    def brinkman_drag(
-        self,
-        spec: SignalGridSpec,
-        deposit: BiomassDeposit,
-        parameters: BiomassDragParameters = ...,
-    ) -> list[float]: ...
     def solve_depth_averaged_flow(
         self,
         spec: SignalGridSpec,

@@ -23,7 +23,6 @@ from microsimulator import (
     BackendKind,
     BiomassDeposit,
     BiomassDepositParameters,
-    BiomassDragParameters,
     CellInit,
     CellSnapshot,
     DepositCells,
@@ -42,6 +41,7 @@ WIDTH, LENGTH, HEIGHT = 20.0, 40.0, 4.0
 DIFFUSION, SPEED = 4.0, 0.3
 MU, MONOD_K, YIELD = 0.2, 0.2, 0.5
 RADIUS, AVERAGING_RADIUS, DRAG = 0.5, 4.0, 40.0
+MAX_VOLUME_FRACTION = 0.9
 
 
 @dataclass
@@ -106,6 +106,19 @@ def deposit_biomass(
     return sim.deposit_biomass(spec, rods, parameters)
 
 
+def biomass_mobility(deposit: BiomassDeposit) -> list[float]:
+    """The relative mobility 1 / (1 + d) of each site under the drag of its biomass.
+
+    Biomass at volume fraction f, capped at MAX_VOLUME_FRACTION, resists flow
+    with the drag d = DRAG f^2 / (1 - f)^3. The grid is one site deep, so a
+    site's density is its column's fraction.
+    """
+
+    fraction = np.minimum(np.asarray(deposit.density, dtype=np.float64), MAX_VOLUME_FRACTION)
+    drag = DRAG * fraction**2 / (1 - fraction) ** 3
+    return (1 / (1 + drag)).tolist()
+
+
 def solve_flow(
     sim: Simulation, spec: SignalGridSpec, mobility: Sequence[float] = ()
 ) -> SignalGridVelocityField:
@@ -146,8 +159,6 @@ def run(h: float, dt: float, refresh: float, duration: float, backend: BackendKi
     initial_y = [float(c.position.y) for c in cells]
     boundary_supply = 0.0
     next_refresh = 0.0
-    drag = BiomassDragParameters()
-    drag.drag_coefficient = DRAG
     steps = round(duration / dt)
     if not math.isclose(steps * dt, duration, abs_tol=1e-7):
         raise ValueError("duration must be an integer number of steps")
@@ -155,10 +166,8 @@ def run(h: float, dt: float, refresh: float, duration: float, backend: BackendKi
         time = step * dt
         cells = sim.cells()
         if time + 1e-9 >= next_refresh:
-            coupling = sim.shallow_flow_coupling(
-                spec, [1.0], deposit_biomass(sim, spec, cells), drag
-            )
-            field = solve_flow(sim, spec, coupling.mobility.tolist())
+            mobility = biomass_mobility(deposit_biomass(sim, spec, cells))
+            field = solve_flow(sim, spec, mobility)
             sim.set_velocity_field(field)
             next_refresh += refresh
         old = np.asarray(sim.signal_levels, dtype=np.float64)
@@ -279,6 +288,7 @@ def main() -> None:
             "yield": YIELD,
             "averaging_radius": AVERAGING_RADIUS,
             "drag": DRAG,
+            "max_volume_fraction": MAX_VOLUME_FRACTION,
         },
         "runs": [asdict(r) for r in results],
         "relative_changes": comparisons,

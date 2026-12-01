@@ -111,15 +111,6 @@ class Simulation {
   [[nodiscard]] BiomassDeposit deposit_biomass(
       const SignalGridSpec& spec, const DepositCells& cells,
       const BiomassDepositParameters& parameters = BiomassDepositParameters{});
-  // The shallow-flow mobility and body force of a deposit on the selected
-  // backend. `base` holds one mobility per site, or one for every site.
-  [[nodiscard]] ShallowFlowCoupling shallow_flow_coupling(
-      const SignalGridSpec& spec, std::span<const float> base, const BiomassDeposit& deposit,
-      const BiomassDragParameters& parameters = BiomassDragParameters{});
-  // The resolved-flow Brinkman drag of a deposit on the selected backend.
-  [[nodiscard]] std::vector<float> brinkman_drag(
-      const SignalGridSpec& spec, const BiomassDeposit& deposit,
-      const BiomassDragParameters& parameters = BiomassDragParameters{});
 
   // The cells' state, column by column and by slot. The spans are valid
   // until the simulation next changes.

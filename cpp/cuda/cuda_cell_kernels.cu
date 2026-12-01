@@ -398,66 +398,6 @@ __global__ void deposit_sites(kernels::DepositGrid grid, const unsigned int* end
   }
 }
 
-// The Kozeny-Carman drag of biomass packed to a volume fraction.
-__device__ float kozeny_carman(float fraction, float coefficient) {
-  const float open = 1.0f - fraction;
-  return coefficient * fraction * fraction / (open * open * open);
-}
-
-// The shallow-flow coefficients of one x/y column. The column's biomass
-// fraction is its density averaged over its fluid sites and capped, which
-// sets the drag d. Each fluid site of base mobility b takes mobility
-// b / (1 + b d), and the column takes the body force d V, where V is the
-// biomass-weighted velocity that channels 0 and 1 carry.
-__global__ void shallow_coupling(kernels::ShallowCouplingData data, const unsigned char* solid,
-                                 const float* base, const float* density, const float* channels,
-                                 float* mobility, float* force) {
-  const auto column = element_index();
-  if (column >= data.shape.x * data.shape.y) {
-    return;
-  }
-  const unsigned int depth = data.shape.z;
-  const unsigned int first = column * depth;
-  unsigned int fluid = 0;
-  float mass = 0.0f;
-  for (unsigned int z = 0; z < depth; ++z) {
-    fluid += solid[first + z] == 0 ? 1u : 0u;
-    mass += density[first + z];
-  }
-  const float fraction = fminf(mass / float(max(fluid, 1u)), data.max_volume_fraction);
-  const float drag = kozeny_carman(fraction, data.drag_coefficient);
-  for (unsigned int z = 0; z < depth; ++z) {
-    const float b = data.uniform_base != 0 ? base[0] : base[first + z];
-    mobility[first + z] = solid[first + z] != 0 ? 0.0f : b / (1.0f + b * drag);
-  }
-  float fx = 0.0f;
-  float fy = 0.0f;
-  if (data.has_velocity != 0 && mass > 0.0f) {
-    float mx = 0.0f;
-    float my = 0.0f;
-    for (unsigned int z = 0; z < depth; ++z) {
-      mx += channels[first + z];
-      my += channels[data.shape.w + first + z];
-    }
-    fx = mx * (drag / mass);
-    fy = my * (drag / mass);
-  }
-  force[2 * column] = fx;
-  force[2 * column + 1] = fy;
-}
-
-// The Brinkman drag at one site: the Kozeny-Carman drag of its biomass
-// fraction, capped, and zero on a solid site.
-__global__ void brinkman_drag_kernel(kernels::BrinkmanDragData data, const unsigned char* solid,
-                                     const float* density, float* drag) {
-  const auto site = element_index();
-  if (site >= data.shape.w) {
-    return;
-  }
-  const float fraction = fminf(density[site], data.max_volume_fraction);
-  drag[site] = solid[site] != 0 ? 0.0f : kozeny_carman(fraction, data.drag_coefficient);
-}
-
 __global__ void cell_bounds_kernel(kernels::CellContactData data, const float4* centers,
                                    const float4* axes, float4* lower, float4* upper) {
   const auto cell = element_index();
@@ -783,54 +723,6 @@ BiomassDeposit deposit_biomass(const SignalGridSpec& spec, const DepositCells& c
                                              "failed to download CUDA deposit sampled values");
   }
   return result;
-}
-
-ShallowFlowCoupling shallow_flow_coupling(const SignalGridSpec& spec, std::span<const float> base,
-                                          const BiomassDeposit& deposit,
-                                          const BiomassDragParameters& parameters,
-                                          cudaStream_t stream) {
-  const auto plan = detail::plan_shallow_flow_coupling(spec, base, deposit, parameters);
-  const auto data = as_device<kernels::ShallowCouplingData>(plan.data);
-  const auto columns = plan.column_count();
-  const auto site_count = data.shape.w;
-
-  DeviceArray<unsigned char> solid(plan.solid.size(), "failed to allocate CUDA coupling obstacles");
-  DeviceArray<float> base_mobility(plan.base.size(), "failed to allocate CUDA base mobility");
-  DeviceArray<float> density(deposit.density.size(), "failed to allocate CUDA coupling density");
-  DeviceArray<float> velocity(plan.velocity.size(), "failed to allocate CUDA coupling velocity");
-  DeviceArray<float> mobility(site_count, "failed to allocate CUDA coupling mobility");
-  DeviceArray<float> force(2 * static_cast<std::size_t>(columns),
-                           "failed to allocate CUDA coupling force");
-
-  solid.upload(plan.solid, stream, "failed to upload CUDA coupling obstacles");
-  base_mobility.upload(plan.base, stream, "failed to upload CUDA base mobility");
-  density.upload(deposit.density, stream, "failed to upload CUDA coupling density");
-  velocity.upload(plan.velocity, stream, "failed to upload CUDA coupling velocity");
-  shallow_coupling<<<blocks(columns), block_size, 0, stream>>>(
-      data, solid.data(), base_mobility.data(), density.data(), velocity.data(), mobility.data(),
-      force.data());
-  check_launch("failed to launch the CUDA shallow-coupling kernel");
-  const auto forces = force.download<float>(2 * static_cast<std::size_t>(columns), stream,
-                                            "failed to download CUDA coupling force");
-  return detail::finish_shallow_flow_coupling(
-      mobility.download<float>(site_count, stream, "failed to download CUDA coupling mobility"),
-      forces);
-}
-
-std::vector<float> brinkman_drag(const SignalGridSpec& spec, const BiomassDeposit& deposit,
-                                 const BiomassDragParameters& parameters, cudaStream_t stream) {
-  const auto plan = detail::plan_brinkman_drag(spec, deposit, parameters);
-  const auto data = as_device<kernels::BrinkmanDragData>(plan.data);
-  const auto site_count = data.shape.w;
-  DeviceArray<unsigned char> solid(plan.solid.size(), "failed to allocate CUDA drag obstacles");
-  DeviceArray<float> density(deposit.density.size(), "failed to allocate CUDA drag density");
-  DeviceArray<float> drag(site_count, "failed to allocate CUDA drag");
-  solid.upload(plan.solid, stream, "failed to upload CUDA drag obstacles");
-  density.upload(deposit.density, stream, "failed to upload CUDA drag density");
-  brinkman_drag_kernel<<<blocks(site_count), block_size, 0, stream>>>(data, solid.data(),
-                                                                      density.data(), drag.data());
-  check_launch("failed to launch the CUDA Brinkman-drag kernel");
-  return drag.download<float>(site_count, stream, "failed to download CUDA drag");
 }
 
 ExternalContactGraph external_contacts(const WorldState& state, const ConstraintSet& constraints,

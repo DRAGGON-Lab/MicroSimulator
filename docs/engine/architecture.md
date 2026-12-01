@@ -44,7 +44,7 @@ The contract between engine and backend is stated in domain operations. `cpp/inc
 | `TransportProvider` | species rates, signal transport, exchange between cells and the grid |
 | `RulesProvider` | evaluation of the compiled cell rules |
 | `FlowProvider` | the shallow and resolved flow solves |
-| `CouplingProvider` | biomass deposition and the drag closures that couple cells to flow |
+| `CouplingProvider` | biomass deposition: what cells spread onto a grid and read back from it |
 
 There is no generic kernel launcher and no portable device buffer. Each backend is a final class that implements every interface, and its build fails if a method is missing, so no feature exists on one backend alone. Engine code reaches per-element compute only through a provider; a build-time layering check rejects a host loop over cells, grid sites, faces, or contacts anywhere outside a short list of files, which hold the work every backend does on the host, such as contact-graph construction and flow-system assembly.
 

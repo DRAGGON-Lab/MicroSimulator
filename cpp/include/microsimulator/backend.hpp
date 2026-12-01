@@ -120,8 +120,7 @@ class FlowProvider {
                                                              float viscosity) = 0;
 };
 
-// What cells contribute to the fields around them, and the closures that
-// turn it into flow coefficients.
+// What cells contribute to the fields around them.
 class CouplingProvider {
  public:
   virtual ~CouplingProvider() = default;
@@ -129,14 +128,6 @@ class CouplingProvider {
   [[nodiscard]] virtual BiomassDeposit deposit_biomass(
       const SignalGridSpec& spec, const DepositCells& cells,
       const BiomassDepositParameters& parameters) = 0;
-  // `base` holds one mobility per site, or one for every site.
-  [[nodiscard]] virtual ShallowFlowCoupling shallow_flow_coupling(
-      const SignalGridSpec& spec, std::span<const float> base, const BiomassDeposit& deposit,
-      const BiomassDragParameters& parameters) = 0;
-  // The resolved-flow Brinkman drag of a deposit, one value per site.
-  [[nodiscard]] virtual std::vector<float> brinkman_drag(
-      const SignalGridSpec& spec, const BiomassDeposit& deposit,
-      const BiomassDragParameters& parameters) = 0;
 };
 
 class ComputeBackend : public MechanicsProvider,

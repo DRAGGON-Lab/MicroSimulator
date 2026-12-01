@@ -167,8 +167,6 @@ struct CellKernels::Impl {
   id<MTLComputePipelineState> scan_add;
   id<MTLComputePipelineState> fill;
   id<MTLComputePipelineState> sites;
-  id<MTLComputePipelineState> coupling;
-  id<MTLComputePipelineState> drag;
   id<MTLComputePipelineState> external_count;
   id<MTLComputePipelineState> external_fill;
   id<MTLComputePipelineState> drift_rates;
@@ -186,7 +184,6 @@ struct CellKernels::Impl {
 
   Buffer centers, radii, channels, solid, boxes, cell_weights, status, counts, scan_totals, cursors,
       entries, density, channel_density, samples, sampled;
-  Buffer base, coupling_solid, deposit_density, velocity, mobility, force, drag_values;
   Buffer contact_centers, contact_axes, contact_constraints, pair_counts, pair_scan_totals,
       contact_records;
   Buffer drift_centers, drift_axes, drift_fixed, drift_solid, drift_x_faces, drift_y_faces,
@@ -270,8 +267,6 @@ CellKernels::CellKernels(std::uint32_t device_index) : impl_(std::make_unique<Im
     impl.scan_add = make_pipeline(impl.device, library, @"scan_add");
     impl.fill = make_pipeline(impl.device, library, @"deposit_fill");
     impl.sites = make_pipeline(impl.device, library, @"deposit_sites");
-    impl.coupling = make_pipeline(impl.device, library, @"shallow_coupling");
-    impl.drag = make_pipeline(impl.device, library, @"brinkman_drag");
     impl.external_count = make_pipeline(impl.device, library, @"external_count");
     impl.external_fill = make_pipeline(impl.device, library, @"external_fill");
     impl.drift_rates = make_pipeline(impl.device, library, @"drift_rates");
@@ -394,77 +389,6 @@ BiomassDeposit CellKernels::deposit(const SignalGridSpec& spec, const DepositCel
     result.sampled = impl.sampled.read<float>(sampled_values);
   }
   return result;
-}
-
-ShallowFlowCoupling CellKernels::shallow_flow_coupling(const SignalGridSpec& spec,
-                                                       std::span<const float> base,
-                                                       const BiomassDeposit& deposit,
-                                                       const BiomassDragParameters& parameters) {
-  const auto plan = detail::plan_shallow_flow_coupling(spec, base, deposit, parameters);
-  const auto columns = plan.column_count();
-  const auto site_count = plan.data.shape.w;
-  auto& impl = *impl_;
-  @autoreleasepool {
-    impl.coupling_solid.write(impl.device, plan.solid, "coupling obstacles");
-    impl.base.write(impl.device, plan.base, "coupling base mobility");
-    impl.deposit_density.write(impl.device, deposit.density, "coupling density");
-    impl.velocity.write(impl.device, plan.velocity, "coupling velocity");
-    impl.mobility.reserve(impl.device, site_count * sizeof(float), "coupling mobility");
-    impl.force.reserve(impl.device, 2 * static_cast<std::size_t>(columns) * sizeof(float),
-                       "coupling force");
-
-    id<MTLCommandBuffer> command = [impl.queue commandBuffer];
-    id<MTLComputeCommandEncoder> encoder = [command computeCommandEncoder];
-    if (command == nil || encoder == nil) {
-      throw std::runtime_error("failed to create a Metal coupling command");
-    }
-    [encoder setBuffer:impl.coupling_solid.get() offset:0 atIndex:0];
-    [encoder setBuffer:impl.base.get() offset:0 atIndex:1];
-    [encoder setBuffer:impl.deposit_density.get() offset:0 atIndex:2];
-    [encoder setBuffer:impl.velocity.get() offset:0 atIndex:3];
-    [encoder setBuffer:impl.mobility.get() offset:0 atIndex:4];
-    [encoder setBuffer:impl.force.get() offset:0 atIndex:5];
-    [encoder setBytes:&plan.data length:sizeof(plan.data) atIndex:6];
-    dispatch(encoder, impl.coupling, columns);
-    [encoder endEncoding];
-    [command commit];
-    [command waitUntilCompleted];
-    if (command.status == MTLCommandBufferStatusError) {
-      throw_metal_error("Metal coupling command failed", command.error);
-    }
-  }
-  const auto force = impl.force.read<float>(2 * static_cast<std::size_t>(columns));
-  return detail::finish_shallow_flow_coupling(impl.mobility.read<float>(site_count), force);
-}
-
-std::vector<float> CellKernels::brinkman_drag(const SignalGridSpec& spec,
-                                              const BiomassDeposit& deposit,
-                                              const BiomassDragParameters& parameters) {
-  const auto plan = detail::plan_brinkman_drag(spec, deposit, parameters);
-  const auto site_count = plan.data.shape.w;
-  auto& impl = *impl_;
-  @autoreleasepool {
-    impl.coupling_solid.write(impl.device, plan.solid, "drag obstacles");
-    impl.deposit_density.write(impl.device, deposit.density, "drag density");
-    impl.drag_values.reserve(impl.device, site_count * sizeof(float), "drag");
-    id<MTLCommandBuffer> command = [impl.queue commandBuffer];
-    id<MTLComputeCommandEncoder> encoder = [command computeCommandEncoder];
-    if (command == nil || encoder == nil) {
-      throw std::runtime_error("failed to create a Metal drag command");
-    }
-    [encoder setBuffer:impl.coupling_solid.get() offset:0 atIndex:0];
-    [encoder setBuffer:impl.deposit_density.get() offset:0 atIndex:1];
-    [encoder setBuffer:impl.drag_values.get() offset:0 atIndex:2];
-    [encoder setBytes:&plan.data length:sizeof(plan.data) atIndex:3];
-    dispatch(encoder, impl.drag, site_count);
-    [encoder endEncoding];
-    [command commit];
-    [command waitUntilCompleted];
-    if (command.status == MTLCommandBufferStatusError) {
-      throw_metal_error("Metal drag command failed", command.error);
-    }
-  }
-  return impl.drag_values.read<float>(site_count);
 }
 
 ExternalContactGraph CellKernels::external_contacts(const WorldState& state,

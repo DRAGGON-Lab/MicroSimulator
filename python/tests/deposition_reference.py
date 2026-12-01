@@ -1,15 +1,14 @@
-"""Float64 reference for the native biomass deposition and its closures.
+"""Float64 reference for the native biomass deposition.
 
 The package deposits natively in binary32. This module evaluates the same
-tent kernel, connected-fluid restriction, and Kozeny-Carman closures in
-binary64 with NumPy, so the tests can bound the native results against an
-independent implementation.
+tent kernel and connected-fluid restriction in binary64 with NumPy, so the
+tests can bound the native results against an independent implementation.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from typing import Protocol
 
 import numpy as np
@@ -28,14 +27,6 @@ class _RodLike(Protocol):
     def length(self) -> float: ...
     @property
     def radius(self) -> float: ...
-
-
-def _kozeny_carman_drag(fraction: _FloatGrid, drag_coefficient: float) -> _FloatGrid:
-    """Kozeny-Carman style drag of a packed volume fraction."""
-
-    if not math.isfinite(drag_coefficient) or drag_coefficient < 0.0:
-        raise ValueError("drag coefficient must be finite and non-negative")
-    return drag_coefficient * fraction * fraction / (1.0 - fraction) ** 3
 
 
 def _solid_mask(spec: SignalGridSpec) -> _BoolGrid | None:
@@ -161,91 +152,3 @@ def colony_species_density(
             region, weights = stencil
             totals[region] += amount * weights
     return [float(value) for value in (totals / spec.voxel_volume).ravel()]
-
-
-def colony_mobility(
-    spec: SignalGridSpec,
-    cells: Iterable[_RodLike],
-    *,
-    base: float | Sequence[float] = 1.0,
-    drag_coefficient: float = 100.0,
-    max_volume_fraction: float = 0.9,
-    averaging_radius: float = 4.0,
-) -> list[float]:
-    """Column-mean phenomenological mobility from conserved biomass density.
-
-    The density cap regularizes only the resistance law; deposited biomass is
-    never discarded. Both base mobility and returned mobility are gap means.
-    """
-    density = colony_volume_fraction(spec, cells, averaging_radius=averaging_radius)
-    mobility, _ = _darcy_coefficients(spec, density, base, drag_coefficient, max_volume_fraction)
-    return mobility.ravel().tolist()
-
-
-def _darcy_coefficients(
-    spec: SignalGridSpec,
-    density: _FloatGrid,
-    base: float | Sequence[float],
-    drag_coefficient: float,
-    max_volume_fraction: float,
-) -> tuple[_FloatGrid, _FloatGrid]:
-    if not 0 < max_volume_fraction < 1:
-        raise ValueError("maximum volume fraction must lie strictly between zero and one")
-    dims = (spec.shape.x, spec.shape.y, spec.shape.z)
-    if isinstance(base, (int, float)):
-        if not math.isfinite(base) or base <= 0.0:
-            raise ValueError("base mobility must be finite and positive")
-        base_grid = np.full(dims, float(base), dtype=np.float64)
-    else:
-        if len(base) != dims[0] * dims[1] * dims[2]:
-            raise ValueError("base mobility must hold one value per grid site")
-        base_grid = np.asarray(base, dtype=np.float64).reshape(dims)
-        if not bool(np.all(np.isfinite(base_grid))) or bool(np.any(base_grid < 0.0)):
-            raise ValueError("base mobility values must be finite and non-negative")
-    solid = _solid_mask(spec)
-    fluid = np.ones(dims, dtype=bool) if solid is None else ~solid
-    depth_count = np.maximum(fluid.sum(axis=2), 1)
-    column_fraction = np.minimum(density.sum(axis=2) / depth_count, max_volume_fraction)
-    drag = _kozeny_carman_drag(column_fraction, drag_coefficient)
-    mobility = base_grid / (1.0 + base_grid * drag[:, :, None])
-    return np.where(fluid, mobility, 0.0), drag
-
-
-def colony_flow_coupling(
-    spec: SignalGridSpec,
-    moving_cells: Iterable[tuple[_RodLike, Vec3]],
-    *,
-    base: float | Sequence[float],
-    drag_coefficient: float = 100.0,
-    max_volume_fraction: float = 0.9,
-    averaging_radius: float = 4.0,
-) -> tuple[list[float], list[tuple[float, float]]]:
-    """Mobility and body force for drag proportional to fluid/biomass relative velocity.
-
-    Deposit biomass and its in-plane velocity with the same conservative kernel.
-    With column biomass velocity V, drag d and empty-device mobility b, the
-    shallow momentum balance is (1/b + d) u = -grad(p) + d V. Pass both return
-    values to ``solve_flow_field`` to enforce continuity and the inlet flux.
-    """
-    if not math.isfinite(averaging_radius) or averaging_radius <= 0:
-        raise ValueError("averaging radius must be finite and positive")
-    dims = (spec.shape.x, spec.shape.y, spec.shape.z)
-    volume = np.zeros(dims, dtype=np.float64)
-    momentum = np.zeros((*dims[:2], 2), dtype=np.float64)
-    solid = _solid_mask(spec)
-    for cell, velocity in moving_cells:
-        if not math.isfinite(velocity.x) or not math.isfinite(velocity.y):
-            raise ValueError("in-plane cell velocity must be finite")
-        stencil = _deposition_weights(spec, cell.position, averaging_radius, solid)
-        if stencil is None:
-            continue
-        region, weights = stencil
-        mass = biomass_volume(cell.length, cell.radius) * weights
-        volume[region] += mass
-        momentum[region[:2]] += mass.sum(axis=2)[:, :, None] * (velocity.x, velocity.y)
-    mobility, drag = _darcy_coefficients(
-        spec, volume / spec.voxel_volume, base, drag_coefficient, max_volume_fraction
-    )
-    mass = volume.sum(axis=2)
-    force = momentum * np.divide(drag, mass, out=np.zeros_like(drag), where=mass > 0)[:, :, None]
-    return mobility.ravel().tolist(), [(float(x), float(y)) for x, y in force.reshape(-1, 2)]

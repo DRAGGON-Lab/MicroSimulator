@@ -57,8 +57,6 @@ static_assert(sizeof(FlowGridParameters) == 96 && offsetof(FlowGridParameters, s
 static_assert(sizeof(DepthFlowScales) == 32);
 static_assert(sizeof(DepositGrid) == 80 && offsetof(DepositGrid, cell_count) == 64);
 static_assert(sizeof(DepositBox) == 32);
-static_assert(sizeof(ShallowCouplingData) == 32);
-static_assert(sizeof(BrinkmanDragData) == 32);
 static_assert(sizeof(ExternalContactData) == 32);
 static_assert(sizeof(ExternalContactRecord) == 48);
 static_assert(sizeof(FlowDriftData) == 64);

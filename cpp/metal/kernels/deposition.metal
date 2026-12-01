@@ -1,4 +1,4 @@
-// Biomass deposition and the flow closures over it.
+// Biomass deposition.
 //
 // A deposit runs in five passes over two index spaces:
 //
@@ -310,63 +310,4 @@ kernel void deposit_sites(
     }
     channel_density[channel * grid.shape.w + site] = amount / grid.spacing.w;
   }
-}
-
-// The Kozeny-Carman drag of biomass packed to a volume fraction.
-static float kozeny_carman(float fraction, float coefficient) {
-  float open = 1.0f - fraction;
-  return coefficient * fraction * fraction / (open * open * open);
-}
-
-// The shallow-flow coefficients of one x/y column. The column's biomass
-// fraction is its density averaged over its fluid sites and capped, which
-// sets the drag d. Each fluid site of base mobility b takes mobility
-// b / (1 + b d), and the column takes the body force d V, where V is the
-// biomass-weighted velocity that channels 0 and 1 carry.
-kernel void shallow_coupling(
-    device const uchar* solid [[buffer(0)]], device const float* base [[buffer(1)]],
-    device const float* density [[buffer(2)]], device const float* channels [[buffer(3)]],
-    device float* mobility [[buffer(4)]], device float* force [[buffer(5)]],
-    constant ShallowCouplingData& data [[buffer(6)]], uint column [[thread_position_in_grid]]) {
-  if (column >= data.shape.x * data.shape.y) {
-    return;
-  }
-  uint depth = data.shape.z;
-  uint first = column * depth;
-  uint fluid = 0u;
-  float mass = 0.0f;
-  for (uint z = 0u; z < depth; ++z) {
-    fluid += solid[first + z] == 0u ? 1u : 0u;
-    mass += density[first + z];
-  }
-  float fraction = min(mass / float(max(fluid, 1u)), data.max_volume_fraction);
-  float drag = kozeny_carman(fraction, data.drag_coefficient);
-  for (uint z = 0u; z < depth; ++z) {
-    float b = data.uniform_base != 0u ? base[0] : base[first + z];
-    mobility[first + z] = solid[first + z] != 0u ? 0.0f : b / (1.0f + b * drag);
-  }
-  float2 pull = float2(0.0f);
-  if (data.has_velocity != 0u && mass > 0.0f) {
-    float2 momentum = float2(0.0f);
-    for (uint z = 0u; z < depth; ++z) {
-      momentum += float2(channels[first + z], channels[data.shape.w + first + z]);
-    }
-    pull = momentum * (drag / mass);
-  }
-  force[2u * column] = pull.x;
-  force[2u * column + 1u] = pull.y;
-}
-
-// The Brinkman drag at one site: the Kozeny-Carman drag of its biomass
-// fraction, capped, and zero on a solid site.
-kernel void brinkman_drag(device const uchar* solid [[buffer(0)]],
-                          device const float* density [[buffer(1)]],
-                          device float* drag [[buffer(2)]],
-                          constant BrinkmanDragData& data [[buffer(3)]],
-                          uint site [[thread_position_in_grid]]) {
-  if (site >= data.shape.w) {
-    return;
-  }
-  float fraction = min(density[site], data.max_volume_fraction);
-  drag[site] = solid[site] != 0u ? 0.0f : kozeny_carman(fraction, data.drag_coefficient);
 }

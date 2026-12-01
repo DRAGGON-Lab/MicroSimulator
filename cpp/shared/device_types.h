@@ -156,28 +156,6 @@ struct DepositBox {
   uint4 extent;
 };
 
-// The closure of shallow flow over a deposit, one column at a time.
-struct ShallowCouplingData {
-  // Site counts along x, y, and z; w is the site count.
-  uint4 shape;
-  float drag_coefficient;
-  float max_volume_fraction;
-  // One when a single base mobility holds at every site.
-  uint uniform_base;
-  // One when the deposit carries the in-plane velocity of its biomass.
-  uint has_velocity;
-};
-
-// The resolved-flow Brinkman drag of a deposit, one site at a time.
-struct BrinkmanDragData {
-  // Site counts along x, y, and z; w is the site count.
-  uint4 shape;
-  float drag_coefficient;
-  float max_volume_fraction;
-  uint padding0;
-  uint padding1;
-};
-
 // What external contact detection reads besides the cells and constraints.
 // Pairs are cell * constraint_count + constraint.
 struct ExternalContactData {

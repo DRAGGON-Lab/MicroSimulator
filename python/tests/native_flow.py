@@ -16,7 +16,6 @@ from microsimulator import (
     BackendKind,
     BiomassDeposit,
     BiomassDepositParameters,
-    BiomassDragParameters,
     DepositCells,
     DepthAveragedFlowParameters,
     DepthAveragedFlowReport,
@@ -29,7 +28,6 @@ from microsimulator import (
     ResolvedFlowReport,
     ResolvedPortFlowParameters,
     ResolvedPortFlowResult,
-    ShallowFlowCoupling,
     SignalGridSpec,
     SignalGridVelocityField,
     Simulation,
@@ -192,13 +190,6 @@ def _deposit(
     return selected.deposit_biomass(spec, native, parameters)
 
 
-def _drag_parameters(drag_coefficient: float, max_volume_fraction: float) -> BiomassDragParameters:
-    parameters = BiomassDragParameters()
-    parameters.drag_coefficient = drag_coefficient
-    parameters.max_volume_fraction = max_volume_fraction
-    return parameters
-
-
 def colony_volume_fraction(
     spec: SignalGridSpec,
     cells: Iterable[RodLike],
@@ -227,92 +218,3 @@ def colony_species_density(
     levels = [float(cell.species[species]) for cell in listed]
     deposit = _deposit(spec, listed, [levels], averaging_radius, _native(simulation, backend))
     return deposit.channels.tolist()
-
-
-def _shallow_coupling(
-    spec: SignalGridSpec,
-    cells: Sequence[RodLike],
-    velocities: Sequence[Sequence[float]],
-    base: float | Sequence[float],
-    drag_coefficient: float,
-    max_volume_fraction: float,
-    averaging_radius: float,
-    selected: Simulation,
-) -> ShallowFlowCoupling:
-    """A scalar base is the native single value that stands for every site."""
-    deposit = _deposit(spec, cells, velocities, averaging_radius, selected)
-    return selected.shallow_flow_coupling(
-        spec,
-        [float(base)] if isinstance(base, int | float) else [float(value) for value in base],
-        deposit,
-        _drag_parameters(drag_coefficient, max_volume_fraction),
-    )
-
-
-def colony_mobility(
-    spec: SignalGridSpec,
-    cells: Iterable[RodLike],
-    *,
-    base: float | Sequence[float] = 1.0,
-    drag_coefficient: float = 100.0,
-    max_volume_fraction: float = 0.9,
-    averaging_radius: float = 4.0,
-    simulation: Simulation | None = None,
-    backend: BackendKind = BackendKind.CPU,
-) -> list[float]:
-    """Column-mean mobility under the drag of the deposited biomass."""
-    coupling = _shallow_coupling(
-        spec,
-        list(cells),
-        [],
-        base,
-        drag_coefficient,
-        max_volume_fraction,
-        averaging_radius,
-        _native(simulation, backend),
-    )
-    return coupling.mobility.tolist()
-
-
-def colony_flow_coupling(
-    spec: SignalGridSpec,
-    moving_cells: Iterable[tuple[RodLike, Vec3]],
-    *,
-    base: float | Sequence[float],
-    drag_coefficient: float = 100.0,
-    max_volume_fraction: float = 0.9,
-    averaging_radius: float = 4.0,
-    simulation: Simulation | None = None,
-    backend: BackendKind = BackendKind.CPU,
-) -> tuple[list[float], list[tuple[float, float]]]:
-    """Mobility and body force for drag on the fluid's velocity relative to moving biomass."""
-    pairs = list(moving_cells)
-    coupling = _shallow_coupling(
-        spec,
-        [cell for cell, _ in pairs],
-        [[velocity.x for _, velocity in pairs], [velocity.y for _, velocity in pairs]],
-        base,
-        drag_coefficient,
-        max_volume_fraction,
-        averaging_radius,
-        _native(simulation, backend),
-    )
-    return coupling.mobility.tolist(), [(x, y) for x, y in coupling.body_force]
-
-
-def colony_drag(
-    spec: SignalGridSpec,
-    cells: Iterable[RodLike],
-    *,
-    drag_coefficient: float,
-    max_volume_fraction: float = 0.9,
-    averaging_radius: float = 4.0,
-    simulation: Simulation | None = None,
-    backend: BackendKind = BackendKind.CPU,
-) -> list[float]:
-    """Brinkman drag (inverse permeability) of the deposited biomass at each site."""
-    selected = _native(simulation, backend)
-    deposit = _deposit(spec, list(cells), [], averaging_radius, selected)
-    return selected.brinkman_drag(
-        spec, deposit, _drag_parameters(drag_coefficient, max_volume_fraction)
-    )

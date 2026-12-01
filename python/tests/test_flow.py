@@ -25,7 +25,6 @@ from microsimulator import (
     backend_available,
 )
 from native_flow import (
-    colony_mobility,
     colony_species_density,
     gap_mobility,
     solve_flow_field,
@@ -126,7 +125,7 @@ def test_a_pillar_routes_flow_around_itself_conservatively() -> None:
     spec.validate()
 
 
-def test_brinkman_drag_diverts_flux_from_a_porous_region() -> None:
+def test_low_mobility_diverts_flux_from_a_porous_region() -> None:
     spec = _duct(nx=2, ny=6, nz=1)
     mobility = [1.0] * (2 * 6)
     for y in (2, 3):
@@ -175,47 +174,6 @@ def test_ill_posed_problems_are_rejected() -> None:
     dead_end.obstacles = obstacles
     with pytest.raises(RuntimeError, match="no through-flow"):
         solve_flow_field(dead_end, mean_inlet_speed=1.0)
-
-
-@dataclass(frozen=True)
-class _Rod:
-    position: Vec3
-    length: float = 3.0
-    radius: float = 0.5
-
-
-def test_colony_mobility_adds_drag_where_cells_pack() -> None:
-    spec = _duct(nx=3, ny=3, nz=1)
-    spec.spacing = Vec3(4.0, 4.0, 4.0)
-    obstacles = [0] * 9
-    obstacles[_site(spec, 2, 2, 0)] = 1
-    spec.obstacles = obstacles
-    # Site centers sit at multiples of the spacing: voxel (0,0,0) is centered
-    # on the origin and voxel (1,1,0) on (4, 4, 0).
-    crowd = [_Rod(Vec3(0.0, 0.0, 0.0)) for _ in range(40)]
-    lone = [_Rod(Vec3(4.0, 4.0, 0.0))]
-    outside = [_Rod(Vec3(-10.0, 0.0, 0.0))]
-    mobility = colony_mobility(spec, crowd + lone + outside, base=1.0, drag_coefficient=100.0)
-    packed = mobility[_site(spec, 0, 0, 0)]
-    sparse = mobility[_site(spec, 1, 1, 0)]
-    empty = mobility[_site(spec, 0, 2, 0)]
-    assert mobility[_site(spec, 2, 2, 0)] == 0.0
-    assert packed < sparse < empty <= 1.0
-    # Packed voxels hit the volume-fraction cap rather than shrinking without bound.
-    capped = 1.0 / (1.0 + 100.0 * 0.9**2 / (1.0 - 0.9) ** 3)
-    assert math.isclose(packed, capped, rel_tol=2.0e-6)
-
-    # A per-site base composes with the colony drag; zero-drag recovery is exact.
-    layered = colony_mobility(spec, [], base=[0.5] * 9, drag_coefficient=100.0)
-    assert layered[_site(spec, 1, 1, 0)] == 0.5
-    assert layered[_site(spec, 2, 2, 0)] == 0.0
-
-    with pytest.raises(ValueError, match="finite and positive"):
-        colony_mobility(spec, [], base=0.0)
-    with pytest.raises(ValueError, match="one value per grid site"):
-        colony_mobility(spec, [], base=[1.0, 1.0])
-    with pytest.raises(ValueError, match="strictly between"):
-        colony_mobility(spec, [], max_volume_fraction=1.0)
 
 
 def test_gap_mobility_scales_with_the_squared_gap_height() -> None:

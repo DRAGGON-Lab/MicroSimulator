@@ -5,9 +5,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "core/deposition_plan.hpp"
@@ -83,15 +83,6 @@ void BiomassDepositParameters::validate() const {
   }
 }
 
-void BiomassDragParameters::validate() const {
-  if (!std::isfinite(drag_coefficient) || drag_coefficient < 0.0F) {
-    throw std::invalid_argument("drag coefficient must be finite and non-negative");
-  }
-  if (!(max_volume_fraction > 0.0F && max_volume_fraction < 1.0F)) {
-    throw std::invalid_argument("maximum volume fraction must lie strictly between zero and one");
-  }
-}
-
 namespace detail {
 
 void validate_deposit(const SignalGridSpec& spec, const DepositCells& cells,
@@ -99,46 +90,6 @@ void validate_deposit(const SignalGridSpec& spec, const DepositCells& cells,
   spec.validate_lattice();
   cells.validate();
   parameters.validate();
-}
-
-void validate_shallow_flow_coupling(const SignalGridSpec& spec, std::span<const float> base,
-                                    const BiomassDeposit& deposit,
-                                    const BiomassDragParameters& parameters) {
-  spec.validate_lattice();
-  parameters.validate();
-  const auto sites = spec.site_count();
-  if (deposit.density.size() != sites) {
-    throw std::invalid_argument("deposit density must hold one value per grid site");
-  }
-  if (deposit.channel_count != 0 && deposit.channel_count != 2) {
-    throw std::invalid_argument(
-        "shallow flow coupling takes a deposit of no channels or of two velocity channels");
-  }
-  if (deposit.channels.size() != static_cast<std::size_t>(deposit.channel_count) * sites) {
-    throw std::invalid_argument("deposit channels must hold one value per channel and site");
-  }
-  if (base.size() == 1) {
-    if (!std::isfinite(base[0]) || base[0] <= 0.0F) {
-      throw std::invalid_argument("base mobility must be finite and positive");
-    }
-  } else if (base.size() == sites) {
-    for (const auto value : base) {
-      if (!std::isfinite(value) || value < 0.0F) {
-        throw std::invalid_argument("base mobility values must be finite and non-negative");
-      }
-    }
-  } else {
-    throw std::invalid_argument("base mobility must hold one value per grid site");
-  }
-}
-
-void validate_brinkman_drag(const SignalGridSpec& spec, const BiomassDeposit& deposit,
-                            const BiomassDragParameters& parameters) {
-  spec.validate_lattice();
-  parameters.validate();
-  if (deposit.density.size() != spec.site_count()) {
-    throw std::invalid_argument("deposit density must hold one value per grid site");
-  }
 }
 
 DepositPlan plan_deposit(const SignalGridSpec& spec, const DepositCells& cells,
@@ -191,51 +142,6 @@ void check_deposit_status(std::span<const std::uint32_t> status) {
   if (std::ranges::any_of(status, [](std::uint32_t value) { return value != 0; })) {
     throw std::invalid_argument("biomass deposition has no connected fluid support");
   }
-}
-
-ShallowCouplingPlan plan_shallow_flow_coupling(const SignalGridSpec& spec,
-                                               std::span<const float> base,
-                                               const BiomassDeposit& deposit,
-                                               const BiomassDragParameters& parameters) {
-  validate_shallow_flow_coupling(spec, base, deposit, parameters);
-  ShallowCouplingPlan plan;
-  auto& data = plan.data;
-  data.shape = {spec.shape.x, spec.shape.y, spec.shape.z,
-                checked_uint(spec.site_count(), "coupling site count")};
-  data.drag_coefficient = parameters.drag_coefficient;
-  data.max_volume_fraction = parameters.max_volume_fraction;
-  data.uniform_base = base.size() == 1 ? 1U : 0U;
-  data.has_velocity = deposit.channel_count == 2 ? 1U : 0U;
-  plan.solid = solid_flags(spec);
-  plan.base.assign(base.begin(), base.end());
-  plan.velocity = deposit.channels;
-  if (plan.velocity.empty()) {
-    plan.velocity.push_back(0.0F);
-  }
-  return plan;
-}
-
-BrinkmanDragPlan plan_brinkman_drag(const SignalGridSpec& spec, const BiomassDeposit& deposit,
-                                    const BiomassDragParameters& parameters) {
-  validate_brinkman_drag(spec, deposit, parameters);
-  BrinkmanDragPlan plan;
-  plan.data.shape = {spec.shape.x, spec.shape.y, spec.shape.z,
-                     checked_uint(spec.site_count(), "drag site count")};
-  plan.data.drag_coefficient = parameters.drag_coefficient;
-  plan.data.max_volume_fraction = parameters.max_volume_fraction;
-  plan.solid = solid_flags(spec);
-  return plan;
-}
-
-ShallowFlowCoupling finish_shallow_flow_coupling(std::vector<float> mobility,
-                                                 std::span<const float> force) {
-  ShallowFlowCoupling result;
-  result.mobility = std::move(mobility);
-  result.body_force.resize(force.size() / 2);
-  for (std::size_t column = 0; column < result.body_force.size(); ++column) {
-    result.body_force[column] = {force[2 * column], force[(2 * column) + 1]};
-  }
-  return result;
 }
 
 }  // namespace detail

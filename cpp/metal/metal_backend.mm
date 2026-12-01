@@ -857,18 +857,6 @@ class MetalBackend final : public ComputeBackend {
     return cell_kernels_->deposit(spec, cells, parameters);
   }
 
-  [[nodiscard]] ShallowFlowCoupling shallow_flow_coupling(
-      const SignalGridSpec& spec, std::span<const float> base, const BiomassDeposit& deposit,
-      const BiomassDragParameters& parameters) override {
-    return cell_kernels_->shallow_flow_coupling(spec, base, deposit, parameters);
-  }
-
-  [[nodiscard]] std::vector<float> brinkman_drag(const SignalGridSpec& spec,
-                                                 const BiomassDeposit& deposit,
-                                                 const BiomassDragParameters& parameters) override {
-    return cell_kernels_->brinkman_drag(spec, deposit, parameters);
-  }
-
  private:
   void ensure_growth_capacity(std::size_t count) {
     if (count <= growth_capacity_) {

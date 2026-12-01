@@ -425,19 +425,6 @@ BiomassDeposit Simulation::deposit_biomass(const SignalGridSpec& spec, const Dep
   return backend_->deposit_biomass(spec, cells, parameters);
 }
 
-ShallowFlowCoupling Simulation::shallow_flow_coupling(const SignalGridSpec& spec,
-                                                      std::span<const float> base,
-                                                      const BiomassDeposit& deposit,
-                                                      const BiomassDragParameters& parameters) {
-  return backend_->shallow_flow_coupling(spec, base, deposit, parameters);
-}
-
-std::vector<float> Simulation::brinkman_drag(const SignalGridSpec& spec,
-                                             const BiomassDeposit& deposit,
-                                             const BiomassDragParameters& parameters) {
-  return backend_->brinkman_drag(spec, deposit, parameters);
-}
-
 const WorldState& Simulation::world() const noexcept {
   return state_;
 }
