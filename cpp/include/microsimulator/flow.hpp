@@ -18,6 +18,9 @@ enum class FlowAxis : std::uint8_t {
 struct DepthAveragedFlowParameters {
   float mean_inlet_speed{1.0F};
   FlowAxis axis{FlowAxis::y};
+  // The fluid's dynamic viscosity, in pN·T/µm² for model time T. With lengths
+  // in µm, the pressures of a solve are then in Pa.
+  float viscosity{1.0F};
   float relative_tolerance{1.0e-6F};
   std::uint32_t max_iterations{50'000};
 
@@ -36,12 +39,17 @@ struct DepthAveragedFlowReport {
 
 struct DepthAveragedFlowResult {
   SignalGridVelocityField field;
+  // The pressure at every site of the grid, in Pa, and zero in solid.
+  std::vector<float> pressure;
   DepthAveragedFlowReport report;
 };
 
 struct ResolvedFlowParameters {
   float mean_inlet_speed{1.0F};
   FlowAxis axis{FlowAxis::y};
+  // The fluid's dynamic viscosity, in pN·T/µm² for model time T. With lengths
+  // in µm, the pressures of a solve are then in Pa.
+  float viscosity{1.0F};
   float relative_tolerance{1.0e-6F};
   std::uint32_t max_outer_iterations{500};
   float inner_relative_tolerance{1.0e-6F};
@@ -63,6 +71,8 @@ struct ResolvedFlowReport {
 
 struct ResolvedFlowResult {
   SignalGridVelocityField field;
+  // The pressure at every site of the grid, in Pa, and zero in solid.
+  std::vector<float> pressure;
   ResolvedFlowReport report;
 };
 
@@ -77,9 +87,8 @@ enum class FlowPortKind : std::uint8_t {
 // `patch` is the rectangle of boundary sites the opening spans. For a speed
 // port, `value` is the mean speed normal to the face over the port's open
 // area, positive into the grid and negative out of it. For a pressure port it
-// is the pressure held just outside the face, in the solver's own units:
-// only differences between ports matter, and with the solvers' relative
-// mobility and unit viscosity they are not physical pressures.
+// is the pressure held just outside the face, in Pa. Only differences between
+// ports drive flow.
 struct FlowPort {
   GridFace face{GridFace::y_lower};
   GridFacePatch patch;
@@ -87,9 +96,9 @@ struct FlowPort {
   float value{0.0F};
 };
 
-// What a solved field carries through one port: the pressure held outside it,
-// the volume entering the grid per unit time (negative when leaving), and that
-// flux over the port's open area.
+// What a solved field carries through one port: the pressure held outside it
+// in Pa, the volume entering the grid per unit time (negative when leaving),
+// and that flux over the port's open area.
 struct FlowPortState {
   float pressure{0.0F};
   float flux{0.0F};
@@ -97,6 +106,9 @@ struct FlowPortState {
 };
 
 struct DepthAveragedPortFlowParameters {
+  // The fluid's dynamic viscosity, in pN·T/µm² for model time T. With lengths
+  // in µm, the pressures of a solve are then in Pa.
+  float viscosity{1.0F};
   float relative_tolerance{1.0e-6F};
   std::uint32_t max_iterations{50'000};
 
@@ -114,6 +126,8 @@ struct DepthAveragedPortFlowReport {
 
 struct DepthAveragedPortFlowResult {
   SignalGridVelocityField field;
+  // The pressure at every site of the grid, in Pa, and zero in solid.
+  std::vector<float> pressure;
   DepthAveragedPortFlowReport report;
   std::vector<FlowPortState> ports;
 };
@@ -124,6 +138,9 @@ struct DepthAveragedPortFlowResult {
 // pressure field otherwise, and a long channel takes more outer iterations
 // than a single-axis solve of it.
 struct ResolvedPortFlowParameters {
+  // The fluid's dynamic viscosity, in pN·T/µm² for model time T. With lengths
+  // in µm, the pressures of a solve are then in Pa.
+  float viscosity{1.0F};
   float relative_tolerance{1.0e-6F};
   std::uint32_t max_outer_iterations{5000};
   float inner_relative_tolerance{1.0e-6F};
@@ -148,9 +165,17 @@ struct ResolvedPortFlowReport {
 
 struct ResolvedPortFlowResult {
   SignalGridVelocityField field;
+  // The pressure at every site of the grid, in Pa, and zero in solid.
+  std::vector<float> pressure;
   ResolvedPortFlowReport report;
   std::vector<FlowPortState> ports;
 };
+
+// The largest shear stress a wall exerts on the fluid of each site, in Pa,
+// from the velocity field of `spec`. A wall stands half a spacing from the
+// tangential velocities beside it. A site that touches no solid and no closed
+// exterior face has none.
+[[nodiscard]] std::vector<float> wall_shear_stress_cpu(const SignalGridSpec& spec, float viscosity);
 
 void validate_flow_grid(const SignalGridSpec& spec, FlowAxis axis);
 // Checks that a grid and its ports state a solvable flow: the port faces are

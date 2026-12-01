@@ -413,6 +413,10 @@ ResolvedPortFlowResult Simulation::solve_resolved_port_flow(
   return backend_->solve_resolved_port_flow(spec, ports, drag, parameters);
 }
 
+std::vector<float> Simulation::wall_shear_stress(const SignalGridSpec& spec, float viscosity) {
+  return backend_->wall_shear_stress(spec, viscosity);
+}
+
 BiomassDeposit Simulation::deposit_biomass(const SignalGridSpec& spec, const DepositCells& cells,
                                            const BiomassDepositParameters& parameters) {
   return backend_->deposit_biomass(spec, cells, parameters);

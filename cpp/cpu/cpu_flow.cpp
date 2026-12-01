@@ -122,6 +122,12 @@ template <typename Apply>
   return boundaries[axis];
 }
 
+void validate_viscosity(float viscosity) {
+  if (!std::isfinite(viscosity) || viscosity <= 0.0F) {
+    throw std::invalid_argument("flow viscosity must be finite and positive");
+  }
+}
+
 void validate_relative_tolerance(float tolerance, const char* name) {
   if (!std::isfinite(tolerance) || tolerance < std::numeric_limits<float>::epsilon()) {
     throw std::invalid_argument(std::string(name) +
@@ -136,6 +142,7 @@ void DepthAveragedFlowParameters::validate() const {
     throw std::invalid_argument(
         "depth-averaged mean inlet speed must be finite and nonzero without a body force");
   }
+  validate_viscosity(viscosity);
   validate_relative_tolerance(relative_tolerance, "depth-averaged relative tolerance");
   if (max_iterations == 0) {
     throw std::invalid_argument("depth-averaged iteration limit must be positive");
@@ -153,6 +160,7 @@ void ResolvedFlowParameters::validate() const {
   if (!std::isfinite(mean_inlet_speed) || mean_inlet_speed == 0.0F) {
     throw std::invalid_argument("resolved-flow mean inlet speed must be finite and nonzero");
   }
+  validate_viscosity(viscosity);
   validate_relative_tolerance(relative_tolerance, "resolved-flow outer relative tolerance");
   validate_relative_tolerance(inner_relative_tolerance, "resolved-flow inner relative tolerance");
   if (max_outer_iterations == 0 || max_inner_iterations == 0) {
@@ -177,6 +185,7 @@ std::vector<double> solve_depth_averaged_pressure(const DepthAveragedFlowSystem&
 }  // namespace detail
 
 void ResolvedPortFlowParameters::validate() const {
+  validate_viscosity(viscosity);
   validate_relative_tolerance(relative_tolerance, "resolved-flow outer relative tolerance");
   validate_relative_tolerance(inner_relative_tolerance, "resolved-flow inner relative tolerance");
   if (max_outer_iterations == 0 || max_inner_iterations == 0) {
@@ -185,6 +194,7 @@ void ResolvedPortFlowParameters::validate() const {
 }
 
 void DepthAveragedPortFlowParameters::validate() const {
+  validate_viscosity(viscosity);
   validate_relative_tolerance(relative_tolerance, "depth-averaged relative tolerance");
   if (max_iterations == 0) {
     throw std::invalid_argument("depth-averaged iteration limit must be positive");
@@ -335,6 +345,24 @@ void validate_flow_grid(const SignalGridSpec& spec, FlowAxis axis) {
     throw std::runtime_error("the device carries no through-flow: the outlet is unreachable");
 }
 
+std::vector<float> wall_shear_stress_cpu(const SignalGridSpec& spec, float viscosity) {
+  spec.validate();
+  validate_viscosity(viscosity);
+  if (!spec.velocity_field.has_value()) {
+    throw std::invalid_argument("wall shear stress needs a velocity field");
+  }
+  const detail::FlowGridLayout layout(spec);
+  const auto& field = *spec.velocity_field;
+  const std::array<std::span<const float>, 3> faces{field.x_faces, field.y_faces, field.z_faces};
+  std::vector<float> shear(layout.site_count(), 0.0F);
+  detail::parallel_for(shear.size(), detail::flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t site = begin; site < end; ++site) {
+      shear[site] = detail::site_wall_shear(spec, layout, faces, site, viscosity);
+    }
+  });
+  return shear;
+}
+
 DepthAveragedFlowResult solve_depth_averaged_flow_cpu(
     const SignalGridSpec& spec, std::span<const float> mobility,
     const DepthAveragedFlowParameters& parameters) {
@@ -346,7 +374,9 @@ DepthAveragedFlowResult solve_depth_averaged_flow_cpu(
         report.iterations += solve.iterations;
         report.relative_residual =
             std::max(report.relative_residual, static_cast<float>(solve.relative_residual));
-        return system.velocity(system.scatter(solve.solution));
+        auto pressure = system.scatter(solve.solution);
+        return detail::DepthSystemSolve{.velocity = system.velocity(pressure),
+                                        .pressure = std::move(pressure)};
       });
 }
 
@@ -356,19 +386,23 @@ DepthAveragedPortFlowResult solve_depth_averaged_port_flow_cpu(
   parameters.validate();
   const detail::ShallowPortFlow flow(spec, ports, mobility);
   DepthAveragedPortFlowReport report;
-  const auto solution = flow.solve([&](const detail::DepthAveragedFlowSystem& system) {
-    const auto solve =
-        solve_active_depth_system(system, parameters.relative_tolerance, parameters.max_iterations);
-    report.iterations += solve.iterations;
-    report.relative_residual =
-        std::max(report.relative_residual, static_cast<float>(solve.relative_residual));
-    return system.velocity(system.scatter(solve.solution));
-  });
+  const auto solution =
+      flow.solve(parameters.viscosity, [&](const detail::DepthAveragedFlowSystem& system) {
+        const auto solve = solve_active_depth_system(system, parameters.relative_tolerance,
+                                                     parameters.max_iterations);
+        report.iterations += solve.iterations;
+        report.relative_residual =
+            std::max(report.relative_residual, static_cast<float>(solve.relative_residual));
+        auto pressure = system.scatter(solve.solution);
+        return detail::DepthSystemSolve{.velocity = system.velocity(pressure),
+                                        .pressure = std::move(pressure)};
+      });
   report.solves = solution.solves;
   report.max_speed = solution.max_speed;
   return {
       .field =
           detail::make_velocity_field(spec, flow.reduction().original_layout(), solution.velocity),
+      .pressure = solution.pressure,
       .report = report,
       .ports = solution.ports,
   };
@@ -454,8 +488,13 @@ namespace {
   std::vector<float> unscaled(velocity.size());
   std::transform(velocity.begin(), velocity.end(), unscaled.begin(),
                  [](double value) { return static_cast<float>(value); });
+  std::vector<float> pressure(np);
+  std::transform(solution.solution.begin() + static_cast<std::ptrdiff_t>(nu),
+                 solution.solution.end(), pressure.begin(),
+                 [](double value) { return static_cast<float>(value); });
   return {
       .velocity = std::move(unscaled),
+      .pressure = std::move(pressure),
       .outer_iterations = solution.iterations,
       .inner_iterations = inner_iterations,
       .relative_residual = static_cast<float>(solution.relative_residual),

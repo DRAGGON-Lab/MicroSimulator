@@ -72,6 +72,14 @@ The coupled system is solved by flexible GMRES with a restart length of 40. A co
 
 Every solve returns a report: the block and momentum residuals, the root-mean-square divergence after speed normalization, iteration counts, and `min_gap_voxels`, the narrowest passage measured in voxels. A passage one voxel wide cannot hold a parabolic profile, so a small value marks a result to distrust. A large value does not certify accuracy. Wall positions are displaced by up to half a grid spacing by the staircase geometry, and narrow or curved features need a grid-refinement check.
 
+## Pressure and wall shear
+
+Every solve takes the fluid's viscosity and returns the pressure at each site beside the velocity. With lengths in micrometers and the viscosity in pN·T/µm², for a model time unit T, pressures are in pascals, because one pascal is one piconewton per square micrometer. A pressure port states its pressure in pascals, and each port of a solved field reports the pressure held outside it.
+
+The two solvers take pressure from different balances. The resolved solver balances the pressure gradient against viscous stress on the grid. The shallow solver gives each column the mobility of flow between parallel plates, $H^2 / (12\mu)$ for gap height $H$ and viscosity $\mu$, so its pressures are those of a gap whose floor and roof carry all the resistance.
+
+`Simulation.wall_shear_stress` returns the largest shear stress that a wall exerts on the fluid of each site, from a grid's velocity field. A wall is a solid neighbor or a closed exterior face. The velocity along a wall is taken at the site's center and falls to zero at the wall, half a grid spacing away, which is the stress the resolved momentum balance exerts through its no-slip condition. The wall stresses of a resolved field therefore balance its pressure forces exactly on the grid, and in plane Poiseuille flow they differ from the analytic $6\mu\bar u/H$ by a relative $2h^2/H^2$ at spacing $h$. A field from the shallow solver carries no profile across the gap, so its wall shear has to come from the parallel-plate value $6\mu\bar u/H$ of each column.
+
 ## Choosing a solver
 
 Both solvers compute steady, inertia-free flow, produce the same kind of velocity field, and run natively on CPU, Metal, and CUDA. A device uses the shallow solver unless told otherwise; `Layout(resolved_flow=True)` selects the resolved solver for a device with ports. The [devices guide](../guides/devices-and-flow.md) shows both in use.

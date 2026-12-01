@@ -264,18 +264,80 @@ int main() {
   }
 
   {
-    // Pressure ports alone drive the flow their difference draws. With unit
-    // mobility a duct of length L carries the speed (p_in - p_out) / L.
+    // Plane Poiseuille flow in physical units. With the walls half a spacing
+    // h beyond the outermost sites of a gap H, the discrete profile carries
+    // the mean speed G (H^2 / 12 + h^2 / 6) / viscosity under the pressure
+    // gradient G, and the walls carry the stress G H / 2 that balances it.
+    constexpr std::uint32_t nx = 16;
+    constexpr std::uint32_t ny = 6;
+    constexpr float viscosity = 2.5F;
+    constexpr float mean_speed = 3.0F;
+    const float h = 1.0F / static_cast<float>(nx);
+    const auto spec = duct(nx, ny, 1, {h, 0.25F, 1.0F});
+    microsimulator::Simulation simulation;
+    const auto result = simulation.solve_resolved_flow(
+        spec, {},
+        {.mean_inlet_speed = mean_speed,
+         .axis = microsimulator::FlowAxis::y,
+         .viscosity = viscosity});
+    const float gradient = viscosity * mean_speed / ((1.0F / 12.0F) + (h * h / 6.0F));
+    assert(result.pressure.size() == spec.site_count());
+    for (std::uint32_t x = 0; x < nx; ++x) {
+      for (std::uint32_t y = 0; y + 1 < ny; ++y) {
+        const auto here = result.pressure[(static_cast<std::size_t>(x) * ny) + y];
+        const auto next = result.pressure[(static_cast<std::size_t>(x) * ny) + y + 1];
+        assert(std::abs(((here - next) / 0.25F) - gradient) <= 2.0e-3F * gradient);
+      }
+    }
+    // The analytic gradient 12 viscosity u / H^2 is within the 2 h^2 / H^2
+    // of the discrete one.
+    assert(std::abs(gradient - (12.0F * viscosity * mean_speed)) <=
+           0.01F * 12.0F * viscosity * mean_speed);
+
+    auto solved = spec;
+    solved.velocity_field = result.field;
+    const auto shear = simulation.wall_shear_stress(solved, viscosity);
+    assert(shear.size() == spec.site_count());
+    for (std::uint32_t x = 0; x < nx; ++x) {
+      for (std::uint32_t y = 0; y < ny; ++y) {
+        const auto value = shear[(static_cast<std::size_t>(x) * ny) + y];
+        if (x == 0 || x + 1 == nx) {
+          assert(std::abs(value - (0.5F * gradient)) <= 2.0e-3F * gradient);
+        } else {
+          assert(value == 0.0F);
+        }
+      }
+    }
+}
+
+  {
+    // Pressure ports alone drive the flow their difference draws. A gap of
+    // height H and length L carries the mean speed H^2 (p_in - p_out) /
+    // (12 viscosity L), and the pressure falls linearly between the ports.
     const auto spec = duct(3, 5, 1, {1.0F, 0.5F, 1.0F});
     const std::vector<microsimulator::FlowPort> ports{
-        port(GridFace::y_lower, 0, 3, 1, FlowPortKind::pressure, 3.0F),
-        port(GridFace::y_upper, 0, 3, 1, FlowPortKind::pressure, 1.0F),
+        port(GridFace::y_lower, 0, 3, 1, FlowPortKind::pressure, 36.0F),
+        port(GridFace::y_upper, 0, 3, 1, FlowPortKind::pressure, 12.0F),
     };
     const auto result = microsimulator::solve_depth_averaged_port_flow_cpu(spec, ports, {});
     assert(result.report.solves == 1);
     assert(std::ranges::all_of(result.field.y_faces,
                                [](float value) { return std::abs(value - 0.8F) <= 1.0e-5F; }));
-    assert(result.ports[0].pressure == 3.0F && result.ports[1].pressure == 1.0F);
+    assert(result.ports[0].pressure == 36.0F && result.ports[1].pressure == 12.0F);
+    assert(result.pressure.size() == spec.site_count());
+    for (std::size_t site = 0; site < result.pressure.size(); ++site) {
+      const auto along = static_cast<float>(site % 5);
+      assert(std::abs(result.pressure[site] - (36.0F - (24.0F * (along + 0.5F) / 5.0F))) <=
+             1.0e-4F);
+    }
+
+    // The same pressures across a fluid three times as viscous draw a third
+    // of the speed.
+    const auto thick = microsimulator::solve_depth_averaged_port_flow_cpu(spec, ports, {},
+                                                                          {.viscosity = 3.0F});
+    assert(std::ranges::all_of(thick.field.y_faces, [](float value) {
+      return std::abs(value - (0.8F / 3.0F)) <= 1.0e-5F;
+    }));
     assert(std::abs(result.ports[0].mean_speed - 0.8F) <= 1.0e-5F);
     assert(std::abs(result.ports[1].mean_speed + 0.8F) <= 1.0e-5F);
   }

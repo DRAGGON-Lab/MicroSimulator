@@ -182,6 +182,7 @@ struct FlowSolver::Impl {
       momentum = make_pipeline(device, library, @"resolved_flow_momentum");
       gradient = make_pipeline(device, library, @"resolved_flow_gradient");
       divergence = make_pipeline(device, library, @"resolved_flow_divergence");
+      wall_shear = make_pipeline(device, library, @"resolved_flow_wall_shear");
       pcg_initialize = make_pipeline(device, library, @"flow_pcg_initialize");
       pcg_update = make_pipeline(device, library, @"flow_pcg_update");
       pcg_precondition = make_pipeline(device, library, @"flow_pcg_precondition");
@@ -442,11 +443,11 @@ struct FlowSolver::Impl {
     }
   }
 
-  // Solves one depth-averaged pressure system and returns the velocity on
-  // every face of its grid.
-  std::vector<float> solve_depth_system(const detail::DepthAveragedFlowSystem& system,
-                                        float tolerance, std::uint32_t max_iterations,
-                                        PcgReport& report) const {
+  // Solves one depth-averaged pressure system for the velocity on every face
+  // of its grid and the pressure at every site.
+  detail::DepthSystemSolve solve_depth_system(const detail::DepthAveragedFlowSystem& system,
+                                              float tolerance, std::uint32_t max_iterations,
+                                              PcgReport& report) const {
     const auto grid = make_grid_parameters(system.layout());
     const auto& active = system.active();
     const auto count = static_cast<std::uint32_t>(active.size());
@@ -484,7 +485,13 @@ struct FlowSolver::Impl {
                [encoder setBuffer:face_pressure_buffer offset:0 atIndex:5];
              });
     const auto* values = static_cast<const float*>(velocity_buffer.contents);
-    return {values, values + grid.total_face_count};
+    detail::DepthSystemSolve result{.velocity = {values, values + grid.total_face_count},
+                                    .pressure = std::vector<double>(grid.site_count, 0.0)};
+    for (std::uint32_t index = 0; index < count; ++index) {
+      result.pressure[active.sites[index]] =
+          static_cast<double>(solved[index].high) + static_cast<double>(solved[index].low);
+    }
+    return result;
   }
 
   // The depth-averaged pressure solve over a system's active sites, on
@@ -815,8 +822,10 @@ struct FlowSolver::Impl {
             ? 0.0
             : std::sqrt(divergence_square / static_cast<double>(fluid_count)) / continuity_scale;
     const auto* values = static_cast<const float*>(solution.solution.u.contents);
+    const auto* pressures = static_cast<const float*>(solution.solution.p.contents);
     return {
         .velocity = {values, values + grid.total_face_count},
+        .pressure = {pressures, pressures + grid.site_count},
         .outer_iterations = solution.iterations,
         .inner_iterations = inner_iterations,
         .relative_residual = static_cast<float>(solution.relative_residual),
@@ -842,6 +851,7 @@ struct FlowSolver::Impl {
   id<MTLComputePipelineState> momentum;
   id<MTLComputePipelineState> gradient;
   id<MTLComputePipelineState> divergence;
+  id<MTLComputePipelineState> wall_shear;
   id<MTLComputePipelineState> pcg_initialize;
   id<MTLComputePipelineState> pcg_update;
   id<MTLComputePipelineState> pcg_precondition;
@@ -870,11 +880,11 @@ DepthAveragedFlowResult FlowSolver::solve_depth_averaged(
       spec, mobility, parameters,
       [&](const detail::DepthAveragedFlowSystem& system, DepthAveragedFlowReport& report) {
         PcgReport solve;
-        auto flux = impl_->solve_depth_system(system, parameters.relative_tolerance,
-                                              parameters.max_iterations, solve);
+        auto solved = impl_->solve_depth_system(system, parameters.relative_tolerance,
+                                                parameters.max_iterations, solve);
         report.iterations += solve.iterations;
         report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
-        return flux;
+        return solved;
       });
 }
 
@@ -884,19 +894,21 @@ DepthAveragedPortFlowResult FlowSolver::solve_depth_averaged_ports(
   parameters.validate();
   const detail::ShallowPortFlow flow(spec, ports, mobility);
   DepthAveragedPortFlowReport report;
-  const auto solution = flow.solve([&](const detail::DepthAveragedFlowSystem& system) {
-    PcgReport solve;
-    auto velocity = impl_->solve_depth_system(system, parameters.relative_tolerance,
-                                              parameters.max_iterations, solve);
-    report.iterations += solve.iterations;
-    report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
-    return velocity;
-  });
+  const auto solution =
+      flow.solve(parameters.viscosity, [&](const detail::DepthAveragedFlowSystem& system) {
+        PcgReport solve;
+        auto solved = impl_->solve_depth_system(system, parameters.relative_tolerance,
+                                                parameters.max_iterations, solve);
+        report.iterations += solve.iterations;
+        report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
+        return solved;
+      });
   report.solves = solution.solves;
   report.max_speed = solution.max_speed;
   return {
       .field =
           detail::make_velocity_field(spec, flow.reduction().original_layout(), solution.velocity),
+      .pressure = solution.pressure,
       .report = report,
       .ports = solution.ports,
   };
@@ -920,6 +932,48 @@ ResolvedPortFlowResult FlowSolver::solve_resolved_ports(
       [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
         return impl_->solve_resolved_system(system, controls);
       });
+}
+
+std::vector<float> FlowSolver::wall_shear_stress(const SignalGridSpec& spec, float viscosity) {
+  spec.validate();
+  if (!std::isfinite(viscosity) || viscosity <= 0.0F) {
+    throw std::invalid_argument("flow viscosity must be finite and positive");
+  }
+  if (!spec.velocity_field.has_value()) {
+    throw std::invalid_argument("wall shear stress needs a velocity field");
+  }
+  const detail::FlowGridLayout layout(spec);
+  const auto grid = make_grid_parameters(layout);
+  const auto& field = *spec.velocity_field;
+  std::vector<float> faces;
+  faces.reserve(layout.total_face_count());
+  faces.insert(faces.end(), field.x_faces.begin(), field.x_faces.end());
+  faces.insert(faces.end(), field.y_faces.begin(), field.y_faces.end());
+  faces.insert(faces.end(), field.z_faces.begin(), field.z_faces.end());
+  std::vector<std::uint8_t> fluid(layout.site_count());
+  for (std::size_t site = 0; site < fluid.size(); ++site) {
+    fluid[site] = spec.solid_site(site) ? 0 : 1;
+  }
+  const auto periodic = [](const GridBoundary& boundary) {
+    return boundary.kind == GridBoundaryKind::periodic ? 1U : 0U;
+  };
+  const device::WallShearData data{.periodic_x = periodic(spec.x_lower),
+                                   .periodic_y = periodic(spec.y_lower),
+                                   .periodic_z = periodic(spec.z_lower),
+                                   .viscosity = viscosity};
+  const auto velocity_buffer = impl_->upload<float>(faces, "wall shear velocity");
+  const auto fluid_buffer = impl_->upload<std::uint8_t>(fluid, "wall shear fluid mask");
+  const auto shear_buffer = impl_->float_buffer(grid.site_count, "wall shear");
+  impl_->dispatch(impl_->wall_shear, grid.site_count, "Metal wall shear stress failed",
+                  [&](id<MTLComputeCommandEncoder> encoder) {
+                    [encoder setBuffer:velocity_buffer offset:0 atIndex:0];
+                    [encoder setBuffer:fluid_buffer offset:0 atIndex:1];
+                    [encoder setBuffer:shear_buffer offset:0 atIndex:2];
+                    [encoder setBytes:&grid length:sizeof(grid) atIndex:3];
+                    [encoder setBytes:&data length:sizeof(data) atIndex:4];
+                  });
+  const auto* values = static_cast<const float*>(shear_buffer.contents);
+  return {values, values + grid.site_count};
 }
 
 }  // namespace microsimulator::metal

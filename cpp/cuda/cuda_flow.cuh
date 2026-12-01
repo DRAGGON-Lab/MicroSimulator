@@ -3,6 +3,7 @@
 #include <cuda_runtime_api.h>
 
 #include <span>
+#include <vector>
 
 #include "microsimulator/flow.hpp"
 
@@ -24,5 +25,8 @@ namespace microsimulator::cuda {
 [[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow(
     const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
     const ResolvedPortFlowParameters& parameters, cudaStream_t stream);
+
+[[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity,
+                                                   cudaStream_t stream);
 
 }  // namespace microsimulator::cuda

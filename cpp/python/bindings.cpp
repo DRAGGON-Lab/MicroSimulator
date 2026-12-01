@@ -254,6 +254,7 @@ NB_MODULE(_core, module) {
       .def_rw("relative_tolerance",
               &microsimulator::DepthAveragedPortFlowParameters::relative_tolerance)
       .def_rw("max_iterations", &microsimulator::DepthAveragedPortFlowParameters::max_iterations)
+      .def_rw("viscosity", &microsimulator::DepthAveragedPortFlowParameters::viscosity)
       .def("validate", &microsimulator::DepthAveragedPortFlowParameters::validate);
 
   nb::class_<microsimulator::DepthAveragedPortFlowReport>(module, "DepthAveragedPortFlowReport")
@@ -264,6 +265,7 @@ NB_MODULE(_core, module) {
 
   nb::class_<microsimulator::DepthAveragedPortFlowResult>(module, "DepthAveragedPortFlowResult")
       .def_ro("field", &microsimulator::DepthAveragedPortFlowResult::field)
+      .def_ro("pressure", &microsimulator::DepthAveragedPortFlowResult::pressure)
       .def_ro("report", &microsimulator::DepthAveragedPortFlowResult::report)
       .def_ro("ports", &microsimulator::DepthAveragedPortFlowResult::ports);
 
@@ -276,6 +278,7 @@ NB_MODULE(_core, module) {
               &microsimulator::ResolvedPortFlowParameters::inner_relative_tolerance)
       .def_rw("max_inner_iterations",
               &microsimulator::ResolvedPortFlowParameters::max_inner_iterations)
+      .def_rw("viscosity", &microsimulator::ResolvedPortFlowParameters::viscosity)
       .def("validate", &microsimulator::ResolvedPortFlowParameters::validate);
 
   nb::class_<microsimulator::ResolvedPortFlowReport>(module, "ResolvedPortFlowReport")
@@ -291,6 +294,7 @@ NB_MODULE(_core, module) {
 
   nb::class_<microsimulator::ResolvedPortFlowResult>(module, "ResolvedPortFlowResult")
       .def_ro("field", &microsimulator::ResolvedPortFlowResult::field)
+      .def_ro("pressure", &microsimulator::ResolvedPortFlowResult::pressure)
       .def_ro("report", &microsimulator::ResolvedPortFlowResult::report)
       .def_ro("ports", &microsimulator::ResolvedPortFlowResult::ports);
 
@@ -302,6 +306,7 @@ NB_MODULE(_core, module) {
       .def_rw("relative_tolerance",
               &microsimulator::DepthAveragedFlowParameters::relative_tolerance)
       .def_rw("max_iterations", &microsimulator::DepthAveragedFlowParameters::max_iterations)
+      .def_rw("viscosity", &microsimulator::DepthAveragedFlowParameters::viscosity)
       .def("validate", &microsimulator::DepthAveragedFlowParameters::validate);
 
   nb::class_<microsimulator::DepthAveragedFlowReport>(module, "DepthAveragedFlowReport")
@@ -316,6 +321,7 @@ NB_MODULE(_core, module) {
 
   nb::class_<microsimulator::DepthAveragedFlowResult>(module, "DepthAveragedFlowResult")
       .def_ro("field", &microsimulator::DepthAveragedFlowResult::field)
+      .def_ro("pressure", &microsimulator::DepthAveragedFlowResult::pressure)
       .def_ro("report", &microsimulator::DepthAveragedFlowResult::report);
 
   nb::class_<microsimulator::DepositCells>(module, "DepositCells")
@@ -374,6 +380,7 @@ NB_MODULE(_core, module) {
       .def_rw("inner_relative_tolerance",
               &microsimulator::ResolvedFlowParameters::inner_relative_tolerance)
       .def_rw("max_inner_iterations", &microsimulator::ResolvedFlowParameters::max_inner_iterations)
+      .def_rw("viscosity", &microsimulator::ResolvedFlowParameters::viscosity)
       .def("validate", &microsimulator::ResolvedFlowParameters::validate);
 
   nb::class_<microsimulator::ResolvedFlowReport>(module, "ResolvedFlowReport")
@@ -389,6 +396,7 @@ NB_MODULE(_core, module) {
 
   nb::class_<microsimulator::ResolvedFlowResult>(module, "ResolvedFlowResult")
       .def_ro("field", &microsimulator::ResolvedFlowResult::field)
+      .def_ro("pressure", &microsimulator::ResolvedFlowResult::pressure)
       .def_ro("report", &microsimulator::ResolvedFlowResult::report);
 
   nb::class_<microsimulator::SignalGridSpec>(module, "SignalGridSpec")
@@ -973,6 +981,14 @@ NB_MODULE(_core, module) {
           },
           "spec"_a, "ports"_a, "drag"_a = std::vector<float>{},
           "parameters"_a = microsimulator::ResolvedPortFlowParameters{})
+      .def(
+          "wall_shear_stress",
+          [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
+             float viscosity) {
+            const microsimulator::python::ReleasedCall call(&simulation);
+            return simulation.wall_shear_stress(spec, viscosity);
+          },
+          "spec"_a, "viscosity"_a = 1.0F)
       .def("cell", microsimulator::python::exclusive(&microsimulator::Simulation::cell), "id"_a)
       .def("cells", microsimulator::python::exclusive(&microsimulator::Simulation::cells))
       .def("lineage_parent",

@@ -337,11 +337,11 @@ PcgReport solve_depth_pcg(const double* right_hand_side, const float* diagonal,
           .relative_residual = static_cast<float>(report.relative_residual)};
 }
 
-// Solves one depth-averaged pressure system and returns the velocity on every
-// face of its grid.
-std::vector<float> solve_depth_system(const detail::DepthAveragedFlowSystem& system,
-                                      float tolerance, std::uint32_t max_iterations,
-                                      PcgReport& report, cudaStream_t stream) {
+// Solves one depth-averaged pressure system for the velocity on every face of
+// its grid and the pressure at every site.
+detail::DepthSystemSolve solve_depth_system(const detail::DepthAveragedFlowSystem& system,
+                                            float tolerance, std::uint32_t max_iterations,
+                                            PcgReport& report, cudaStream_t stream) {
   const auto grid = make_grid_parameters(system.layout());
   const auto& active = system.active();
   const auto count = checked_count(active.size(), "depth active site count");
@@ -402,7 +402,10 @@ std::vector<float> solve_depth_system(const detail::DepthAveragedFlowSystem& sys
                                     face_conductance_buffer.data(), face_pressure_buffer.data(),
                                     velocity_buffer.data(), grid, stream);
   check_launch("failed to launch CUDA depth-averaged velocity reconstruction");
-  return download(velocity_buffer, stream, "failed to download CUDA depth velocity");
+  return {
+      .velocity = download(velocity_buffer, stream, "failed to download CUDA depth velocity"),
+      .pressure = download(pressure_buffer, stream, "failed to download CUDA depth pressure"),
+  };
 }
 
 }  // namespace
@@ -413,19 +416,21 @@ DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
   parameters.validate();
   const detail::ShallowPortFlow flow(spec, ports, mobility);
   DepthAveragedPortFlowReport report;
-  const auto solution = flow.solve([&](const detail::DepthAveragedFlowSystem& system) {
-    PcgReport solve;
-    auto velocity = solve_depth_system(system, parameters.relative_tolerance,
-                                       parameters.max_iterations, solve, stream);
-    report.iterations += solve.iterations;
-    report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
-    return velocity;
-  });
+  const auto solution =
+      flow.solve(parameters.viscosity, [&](const detail::DepthAveragedFlowSystem& system) {
+        PcgReport solve;
+        auto solved = solve_depth_system(system, parameters.relative_tolerance,
+                                         parameters.max_iterations, solve, stream);
+        report.iterations += solve.iterations;
+        report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
+        return solved;
+      });
   report.solves = solution.solves;
   report.max_speed = solution.max_speed;
   return {
       .field =
           detail::make_velocity_field(spec, flow.reduction().original_layout(), solution.velocity),
+      .pressure = solution.pressure,
       .report = report,
       .ports = solution.ports,
   };
@@ -439,11 +444,11 @@ DepthAveragedFlowResult solve_depth_averaged_flow(const SignalGridSpec& spec,
       spec, mobility, parameters,
       [&](const detail::DepthAveragedFlowSystem& system, DepthAveragedFlowReport& report) {
         PcgReport solve;
-        auto flux = solve_depth_system(system, parameters.relative_tolerance,
-                                       parameters.max_iterations, solve, stream);
+        auto solved = solve_depth_system(system, parameters.relative_tolerance,
+                                         parameters.max_iterations, solve, stream);
         report.iterations += solve.iterations;
         report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
-        return flux;
+        return solved;
       });
 }
 
@@ -566,6 +571,7 @@ detail::ResolvedSystemSolve solve_resolved_system(const detail::ResolvedFlowSyst
           : std::sqrt(divergence_square / static_cast<double>(fluid_count)) / continuity_scale;
   return {
       .velocity = download(solution.solution->u, stream, "download CUDA velocity"),
+      .pressure = download(solution.solution->p, stream, "download CUDA pressure"),
       .outer_iterations = solution.iterations,
       .inner_iterations = inner_iterations,
       .relative_residual = static_cast<float>(solution.relative_residual),
@@ -596,6 +602,49 @@ ResolvedPortFlowResult solve_resolved_port_flow(const SignalGridSpec& spec,
       [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
         return solve_resolved_system(system, controls, stream);
       });
+}
+
+std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity,
+                                     cudaStream_t stream) {
+  spec.validate();
+  if (!std::isfinite(viscosity) || viscosity <= 0.0F) {
+    throw std::invalid_argument("flow viscosity must be finite and positive");
+  }
+  if (!spec.velocity_field.has_value()) {
+    throw std::invalid_argument("wall shear stress needs a velocity field");
+  }
+  const detail::FlowGridLayout layout(spec);
+  const auto grid = make_grid_parameters(layout);
+  const auto& field = *spec.velocity_field;
+  std::vector<float> faces;
+  faces.reserve(layout.total_face_count());
+  faces.insert(faces.end(), field.x_faces.begin(), field.x_faces.end());
+  faces.insert(faces.end(), field.y_faces.begin(), field.y_faces.end());
+  faces.insert(faces.end(), field.z_faces.begin(), field.z_faces.end());
+  std::vector<std::uint8_t> fluid(layout.site_count());
+  for (std::size_t site = 0; site < fluid.size(); ++site) {
+    fluid[site] = spec.solid_site(site) ? 0 : 1;
+  }
+  const auto periodic = [](const GridBoundary& boundary) {
+    return boundary.kind == GridBoundaryKind::periodic ? 1U : 0U;
+  };
+  const WallShearParameters parameters{
+      .periodic = {periodic(spec.x_lower), periodic(spec.y_lower), periodic(spec.z_lower)},
+      .viscosity = viscosity,
+  };
+  DeviceBuffer<float> velocity_buffer(grid.total_face_count,
+                                      "failed to allocate CUDA wall shear velocity");
+  DeviceBuffer<std::uint8_t> fluid_buffer(grid.site_count,
+                                          "failed to allocate CUDA wall shear fluid mask");
+  DeviceBuffer<float> shear_buffer(grid.site_count, "failed to allocate CUDA wall shear");
+  upload(velocity_buffer, std::span<const float>(faces), stream,
+         "failed to upload CUDA wall shear velocity");
+  upload(fluid_buffer, std::span<const std::uint8_t>(fluid), stream,
+         "failed to upload CUDA wall shear fluid mask");
+  launch_resolved_flow_wall_shear(velocity_buffer.data(), fluid_buffer.data(), shear_buffer.data(),
+                                  grid, parameters, stream);
+  check_launch("failed to launch CUDA wall shear stress");
+  return download(shear_buffer, stream, "failed to download CUDA wall shear");
 }
 
 }  // namespace microsimulator::cuda

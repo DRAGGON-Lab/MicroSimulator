@@ -111,6 +111,15 @@ struct FlowGridParameters {
   uint padding1;
 };
 
+// What the wall shear stress of a velocity field needs besides its grid:
+// which axes are periodic, and so have no exterior walls, and the viscosity.
+struct WallShearData {
+  uint periodic_x;
+  uint periodic_y;
+  uint periodic_z;
+  float viscosity;
+};
+
 // 1 / spacing^2 per axis as a double-word value.
 struct DepthFlowScales {
   float4 inverse_square_high;

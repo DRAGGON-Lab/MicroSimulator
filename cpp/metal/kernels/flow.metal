@@ -193,3 +193,68 @@ kernel void flow_vector_combine(device const float* source [[buffer(0)]],
                                 uint i [[thread_position_in_grid]]) {
   if (i < count) target[i] = alpha * source[i] + beta * target[i];
 }
+
+inline float3 site_center_velocity(device const float* velocity, uint3 at,
+                                   constant FlowGridParameters& grid) {
+  float3 value = float3(0.0f);
+  for (uint component = 0; component < 3; ++component) {
+    uint3 upper = at;
+    upper[component] += 1;
+    value[component] = 0.5f * (velocity[face_index(component, at, grid)] +
+                               velocity[face_index(component, upper, grid)]);
+  }
+  return value;
+}
+
+// The largest shear stress a wall exerts on the fluid of each site. A wall is
+// a solid neighbor or an exterior face that carries no flow and is not
+// periodic, and it stands half a spacing from the site's center.
+kernel void resolved_flow_wall_shear(device const float* velocity [[buffer(0)]],
+                                     device const uchar* fluid [[buffer(1)]],
+                                     device float* shear [[buffer(2)]],
+                                     constant FlowGridParameters& grid [[buffer(3)]],
+                                     constant WallShearData& data [[buffer(4)]],
+                                     uint index [[thread_position_in_grid]]) {
+  if (index >= grid.site_count) {
+    return;
+  }
+  if (fluid[index] == 0) {
+    shear[index] = 0.0f;
+    return;
+  }
+  const uint3 at = site_coordinate(index, grid);
+  const float3 here = site_center_velocity(velocity, at, grid);
+  const uint3 periodic = uint3(data.periodic_x, data.periodic_y, data.periodic_z);
+  float largest = 0.0f;
+  for (uint normal = 0; normal < 3; ++normal) {
+    if (grid.dimensions[normal] == 1) {
+      continue;
+    }
+    for (int offset = -1; offset <= 1; offset += 2) {
+      const bool inside = offset < 0 ? at[normal] > 0 : at[normal] + 1 < grid.dimensions[normal];
+      bool wall = false;
+      if (inside) {
+        uint3 neighbor = at;
+        neighbor[normal] = offset < 0 ? at[normal] - 1 : at[normal] + 1;
+        wall = fluid[site_index(neighbor, grid)] == 0;
+      } else if (periodic[normal] == 0) {
+        uint3 face = at;
+        if (offset > 0) {
+          face[normal] += 1;
+        }
+        wall = velocity[face_index(normal, face, grid)] == 0.0f;
+      }
+      if (!wall) {
+        continue;
+      }
+      float square = 0.0f;
+      for (uint tangent = 0; tangent < 3; ++tangent) {
+        if (tangent != normal) {
+          square += here[tangent] * here[tangent];
+        }
+      }
+      largest = max(largest, 2.0f * data.viscosity * sqrt(square) / grid.spacing[normal]);
+    }
+  }
+  shear[index] = largest;
+}

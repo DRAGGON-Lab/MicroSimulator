@@ -103,6 +103,17 @@ void launch_resolved_flow_gradient(const float* pressure, const std::uint8_t* fl
 void launch_resolved_flow_divergence(const float* velocity, const std::uint8_t* fluid,
                                      float* divergence, const FlowGridParameters& grid,
                                      cudaStream_t stream);
+// Which axes are periodic, and so have no exterior walls, and the viscosity.
+struct WallShearParameters {
+  std::uint32_t periodic[3];
+  float viscosity;
+};
+// The largest shear stress a wall exerts on the fluid of each site. A wall is
+// a solid neighbor or an exterior face that carries no flow and is not
+// periodic, and it stands half a spacing from the site's center.
+void launch_resolved_flow_wall_shear(const float* velocity, const std::uint8_t* fluid, float* shear,
+                                     const FlowGridParameters& grid,
+                                     const WallShearParameters& parameters, cudaStream_t stream);
 void launch_flow_pcg_initialize(const float* right_hand_side, const float* diagonal,
                                 float* solution, float* residual, float* preconditioned,
                                 float* direction, std::uint32_t count, cudaStream_t stream);

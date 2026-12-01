@@ -364,6 +364,7 @@ class ShallowFlowCoupling:
     def body_force(self) -> list[tuple[float, float]]: ...
 
 class DepthAveragedFlowParameters:
+    viscosity: float
     body_force: list[tuple[float, float]]
     mean_inlet_speed: float
     axis: FlowAxis
@@ -386,6 +387,8 @@ class DepthAveragedFlowReport:
     def max_speed(self) -> float: ...
 
 class DepthAveragedFlowResult:
+    @property
+    def pressure(self) -> list[float]: ...
     @property
     def field(self) -> SignalGridVelocityField: ...
     @property
@@ -417,6 +420,7 @@ class FlowPortState:
     def mean_speed(self) -> float: ...
 
 class DepthAveragedPortFlowParameters:
+    viscosity: float
     relative_tolerance: float
     max_iterations: int
 
@@ -435,6 +439,8 @@ class DepthAveragedPortFlowReport:
 
 class DepthAveragedPortFlowResult:
     @property
+    def pressure(self) -> list[float]: ...
+    @property
     def field(self) -> SignalGridVelocityField: ...
     @property
     def report(self) -> DepthAveragedPortFlowReport: ...
@@ -442,6 +448,7 @@ class DepthAveragedPortFlowResult:
     def ports(self) -> list[FlowPortState]: ...
 
 class ResolvedPortFlowParameters:
+    viscosity: float
     relative_tolerance: float
     max_outer_iterations: int
     inner_relative_tolerance: float
@@ -470,6 +477,8 @@ class ResolvedPortFlowReport:
 
 class ResolvedPortFlowResult:
     @property
+    def pressure(self) -> list[float]: ...
+    @property
     def field(self) -> SignalGridVelocityField: ...
     @property
     def report(self) -> ResolvedPortFlowReport: ...
@@ -477,6 +486,7 @@ class ResolvedPortFlowResult:
     def ports(self) -> list[FlowPortState]: ...
 
 class ResolvedFlowParameters:
+    viscosity: float
     mean_inlet_speed: float
     axis: FlowAxis
     relative_tolerance: float
@@ -506,6 +516,8 @@ class ResolvedFlowReport:
     def min_gap_voxels(self) -> int: ...
 
 class ResolvedFlowResult:
+    @property
+    def pressure(self) -> list[float]: ...
     @property
     def field(self) -> SignalGridVelocityField: ...
     @property
@@ -1006,6 +1018,7 @@ class Simulation:
         drag: list[float] = ...,
         parameters: ResolvedPortFlowParameters = ...,
     ) -> ResolvedPortFlowResult: ...
+    def wall_shear_stress(self, spec: SignalGridSpec, viscosity: float = ...) -> list[float]: ...
     def cell(self, id: int) -> CellSnapshot: ...
     def cells(self) -> list[CellSnapshot]: ...
     def lineage_parent(self, id: int) -> int | None: ...
