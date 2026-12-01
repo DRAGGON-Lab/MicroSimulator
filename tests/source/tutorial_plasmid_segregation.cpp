@@ -40,6 +40,7 @@ ms::ModelBuilder build() {
     .walls_block_signals = false,
     .y_flow_faces = false
   }
+    .with_fluid({.viscosity = 0.001F, .density = 0.0F})
     .flowing(0.0F)
     .integrating(ms::SignalIntegrationKind::backward_euler)
     .advecting(ms::SignalAdvectionKind::upwind)
@@ -49,6 +50,7 @@ ms::ModelBuilder build() {
       .relative_tolerance = 0.00001F
     });
   return ms::Model::builder("plasmid segregation")
+    .time_unit(ms::TimeUnit::minute)
     .inside(device)
     .inoculate(both_plasmids, {{
       .position = {0.0F, 0.0F, 0.0F},

@@ -15,6 +15,7 @@ ms::ModelBuilder build() {
     .channel_length = 120.0F,
     .wall_thickness = 2.0F
   }
+    .with_fluid({.viscosity = 0.001F, .density = 0.0F})
     .flowing(20.0F)
     .carrying(
       nutrient,
@@ -30,6 +31,7 @@ ms::ModelBuilder build() {
       .relative_tolerance = 0.00001F
     });
   return ms::Model::builder("microfluidic trap")
+    .time_unit(ms::TimeUnit::minute)
     .inside(device)
     .inoculate(e_coli, {{
       .position = {35.0F, 0.0F, 0.0F},

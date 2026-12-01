@@ -58,6 +58,7 @@ pub fn build() -> ModelBuilder {
             .walls_block_signals(true)
             .y_flow_faces(true),
     )
+        .with_fluid(Fluid::default().viscosity(0.001).density(0.0))
         .flowing(20.0)
         .carrying(
             &nutrient,
@@ -73,6 +74,7 @@ pub fn build() -> ModelBuilder {
                 .relative_tolerance(0.00001),
         );
     model("pillar channel")
+        .time_unit(TimeUnit::Min)
         .inside(device)
         .inoculate(&biofilm, [
             Founder::default()

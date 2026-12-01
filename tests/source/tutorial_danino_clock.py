@@ -39,6 +39,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             channel_length=240,
             wall_thickness=2,
         )
+        .with_fluid(ms.Fluid(viscosity=0.001, density=0))
         .flowing(20)
         .carrying(ahl, ms.Medium(diffusion=10000, inlet=0, outlet=0, initial=0))
         .carrying(nutrient, ms.Medium(diffusion=20, inlet=10, outlet=0, initial=10))
@@ -56,6 +57,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Model.builder("danino clock")
         .on(context.on)
         .seed(context.seed)
+        .time_unit("min")
         .inside(device)
         .inoculate(clock, [ms.Founder(
             position=(115, 0, 0),

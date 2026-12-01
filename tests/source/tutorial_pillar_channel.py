@@ -62,6 +62,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             walls_block_signals=True,
             y_flow_faces=True,
         )
+        .with_fluid(ms.Fluid(viscosity=0.001, density=0))
         .flowing(20)
         .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, outlet=0, initial=10))
         .washing_out_beyond(110)
@@ -77,6 +78,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Model.builder("pillar channel")
         .on(context.on)
         .seed(context.seed)
+        .time_unit("min")
         .inside(device)
         .inoculate(biofilm, [
             ms.Founder(

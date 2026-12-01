@@ -39,6 +39,7 @@ pub fn build() -> ModelBuilder {
             .walls_block_signals(false)
             .y_flow_faces(false),
     )
+        .with_fluid(Fluid::default().viscosity(0.001).density(0.0))
         .flowing(0.0)
         .integrating(SignalIntegration::BackwardEuler)
         .advecting(SignalAdvection::Upwind)
@@ -49,6 +50,7 @@ pub fn build() -> ModelBuilder {
                 .relative_tolerance(0.00001),
         );
     model("plasmid segregation")
+        .time_unit(TimeUnit::Min)
         .inside(device)
         .inoculate(&both_plasmids, [
             Founder::default()

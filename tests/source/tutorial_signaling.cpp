@@ -38,6 +38,7 @@ ms::ModelBuilder build() {
     .walls_block_signals = false,
     .y_flow_faces = false
   }
+    .with_fluid({.viscosity = 0.001F, .density = 0.0F})
     .flowing(0.0F)
     .carrying(
       signal_,
@@ -51,6 +52,7 @@ ms::ModelBuilder build() {
       .relative_tolerance = 0.00001F
     });
   return ms::Model::builder("signaling single_gene")
+    .time_unit(ms::TimeUnit::minute)
     .inside(device)
     .inoculate(cell_, {{
       .position = {0.0F, 0.0F, 0.0F},

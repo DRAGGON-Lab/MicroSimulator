@@ -1204,6 +1204,26 @@
             "type": "Chamber"
           }
         },
+        "fluid": {
+          "description": "The liquid the device carries.",
+          "type": "object",
+          "properties": {
+            "viscosity": {
+              "description": "Dynamic viscosity in Pa·s. The default is water at 20 °C.",
+              "$ref": "#/$defs/real",
+              "exclusiveMinimum": 0,
+              "default": 0.001
+            },
+            "density": {
+              "description": "Density in kg/m³. Zero leaves inertia out of the flow.",
+              "$ref": "#/$defs/real",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          "additionalProperties": false,
+          "default": {}
+        },
         "flowSpeed": {
           "description": "The mean speed of the media through the device.",
           "$ref": "#/$defs/real",
@@ -1611,13 +1631,14 @@
               "default": "um"
             },
             "time": {
-              "description": "The physical duration of one unit of model time. Absent, model time has no stated physical duration.",
+              "description": "The physical duration of one unit of model time.",
               "type": "string",
               "enum": [
                 "s",
                 "min",
                 "h"
-              ]
+              ],
+              "default": "min"
             }
           },
           "additionalProperties": false,

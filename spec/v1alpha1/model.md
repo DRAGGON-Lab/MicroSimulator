@@ -98,7 +98,7 @@ A reader accepts the members a cluster fills in (`uid`, `resourceVersion`, `gene
 | --- | --- | --- | --- |
 | `title` | string | `metadata.name` | The model's name for people. Not empty. |
 | `description` | string | none | |
-| `units` | object | `{"length": "um"}` | The units the model's quantities are in. See [Units](#units). |
+| `units` | object | `{"length": "um", "time": "min"}` | The units the model's quantities are in. See [Units](#units). |
 | `about` | object | none | Who made the model and under what terms. See [About](#about). |
 | `references` | list | none | Links to outside resources. See [References](#references). |
 | `extensions` | object | none | Extension data. See [Extensions](#extensions). |
@@ -115,11 +115,11 @@ A reader accepts the members a cluster fills in (`uid`, `resourceVersion`, `gene
 | Member | Value | Default | Meaning |
 | --- | --- | --- | --- |
 | `length` | `um` | `um` | Every length is in micrometers. No other value is legal in this version. |
-| `time` | `s`, `min`, or `h` | none | The physical duration of one unit of model time. |
+| `time` | `s`, `min`, or `h` | `min` | The physical duration of one unit of model time. |
 
 The values are UCUM codes. Every quantity is in the coherent unit built from these: a speed is a length per time, a diffusion coefficient a length squared per time, a growth rate a reciprocal time.
 
-A model with no `units.time` advances in a time unit that has no stated physical duration. A reader that needs physical time MUST reject such a model and MUST NOT assume a unit.
+Forces are in piconewtons and pressures in pascals, which is one piconewton per square micrometer. A fluid's viscosity and density are the exception to the coherent units: they are stated in Pa·s and kg/m³ whatever the time unit.
 
 The levels of signals and species carry no declared unit.
 
@@ -271,6 +271,7 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `device` | [device](#devices) | `{"type": "Chamber"}` | Where the cells live. |
+| `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C; and `density`, not negative, in kg/m³, `0` by default, which leaves inertia out of the flow. |
 | `flowSpeed` | real | `0` | The mean speed of the media through the device. |
 | `media` | list of [media](#media) | `[]` | The signals the medium carries. Each signal appears once. The order is part of the model. |
 | `removal` | expression | none | Cells for which this is not zero leave the model. |

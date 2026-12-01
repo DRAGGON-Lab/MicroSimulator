@@ -19,6 +19,7 @@ export function build() {
   const device = trapChannel(
     { trap: [40, 20, 1.5], channelWidth: 20, channelLength: 120, wallThickness: 2 },
   )
+    .withFluid({ viscosity: 0.001, density: 0 })
     .flowing(20)
     .carrying(nutrient, { diffusion: 40, inlet: 10, outlet: 0, initial: 10 })
     .washingOutBeyond(50)
@@ -29,6 +30,7 @@ export function build() {
       { maxIterations: 10000, absoluteTolerance: 1e-7, relativeTolerance: 0.00001 },
     );
   return model("microfluidic trap")
+    .timeUnit("min")
     .inside(device)
     .inoculate(eColi, [{
       position: [35, 0, 0],

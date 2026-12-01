@@ -44,6 +44,7 @@ export function build() {
   const device = trapChannel(
     { trap: [120, 30, 6], channelWidth: 40, channelLength: 240, wallThickness: 2 },
   )
+    .withFluid({ viscosity: 0.001, density: 0 })
     .flowing(20)
     .carrying(ahl, { diffusion: 10000, inlet: 0, outlet: 0, initial: 0 })
     .carrying(nutrient, { diffusion: 20, inlet: 10, outlet: 0, initial: 10 })
@@ -55,6 +56,7 @@ export function build() {
       { maxIterations: 10000, absoluteTolerance: 1e-7, relativeTolerance: 0.00001 },
     );
   return model("danino clock")
+    .timeUnit("min")
     .inside(device)
     .inoculate(clock, [{
       position: [115, 0, 0],

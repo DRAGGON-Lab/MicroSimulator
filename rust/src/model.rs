@@ -61,11 +61,12 @@ use crate::{Backend, Result, RunReport, Session, SessionOptions};
 pub use crate::documents::{
     About, AllowedRegion, Author, BiopixelTrapDevice, ChamberDevice, ChamberDeviceBox,
     ChamberDeviceCylinder, ChamberDeviceLattice, ChamberDevicePlane, ChamberDeviceSphere, Device,
-    DishDevice, Distribution, Founder, LayoutDevice, LayoutDeviceBox, Mechanics, MechanicsLoad,
-    Medium, MediumInlet, ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
-    NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
-    NumericsSignalsIntegration as SignalIntegration, NumericsSignalsSolver as SignalSolver, Port,
-    ReferenceQualifier as Qualifier, Side as Face, StrainJitter as Jitter, TrapChannelDevice,
+    DishDevice, Distribution, EnvironmentFluid as Fluid, Founder, LayoutDevice, LayoutDeviceBox,
+    Mechanics, MechanicsLoad, Medium, MediumInlet, ModelSpecFlowFeedback as FlowFeedback,
+    ModelSpecUnitsTime as TimeUnit, NumericsContact as Contact,
+    NumericsSignalsAdvection as SignalAdvection, NumericsSignalsIntegration as SignalIntegration,
+    NumericsSignalsSolver as SignalSolver, Port, ReferenceQualifier as Qualifier, Side as Face,
+    StrainJitter as Jitter, TrapChannelDevice,
 };
 
 /// An expression. A comparison is 1 where it holds and 0 elsewhere, and a
@@ -760,6 +761,13 @@ impl Environment {
     /// The limits of the signal solve.
     pub fn solving(mut self, solver: SignalSolver) -> Self {
         self.signals.solver = Some(solver);
+        self
+    }
+
+    /// The liquid the device carries: its viscosity in Pa·s and its density
+    /// in kg/m³.
+    pub fn with_fluid(mut self, fluid: Fluid) -> Self {
+        self.held.fluid = Some(fluid);
         self
     }
 

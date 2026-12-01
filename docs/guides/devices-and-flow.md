@@ -159,7 +159,9 @@ Reading one drawing unit as one millimeter is an inference that the paper suppor
 
 ## Units and time scales
 
-Lengths are in micrometers. Time is a growth scale: the rate a strain `grows` at is the exponential rate of its length, so a rate of 1 doubles length in about 0.69 time units. Reading that doubling as 30 minutes would make one time unit about 43 minutes, which is an illustration and not a calibration. Concentrations are dimensionless scales set by the inlet values.
+Lengths are in micrometers. A model states what one unit of its time lasts with `time_unit`, as seconds, minutes, or hours, and it is minutes unless the model says otherwise. Every rate, speed, and time step is per that unit: the rate a strain `grows` at is the exponential rate of its length, so a rate of 1 doubles length in about 0.69 time units. Concentrations are dimensionless scales set by the inlet values.
+
+A device carries a fluid, which is water at 20 °C unless `with_fluid` states another. `Fluid(viscosity, density)` takes the viscosity in Pa·s and the density in kg/m³ whatever the model's time unit. The viscosity leaves the velocity of a flow driven at a stated speed unchanged and sets its pressures: a pressure port states its pressure in pascals, and `last_step.ports` reports the pressure, flux, and mean speed at each port of a layout after its flow is solved.
 
 The examples compress flow relative to growth to keep runs short. A chip flushed at microliters per minute moves its medium at millimeters per second or more, many orders of magnitude above the speeds used here. The biopixel example's nominal Péclet number, $UL/D = 20 \times 100 / 40 = 50$, describes that model only. Comparing a model with an experiment requires measured boundary conditions and material properties, and a sensitivity analysis over the transport and drag parameters.
 

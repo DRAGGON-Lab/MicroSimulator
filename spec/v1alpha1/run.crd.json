@@ -108,13 +108,14 @@
                                 "default": "um"
                               },
                               "time": {
-                                "description": "The physical duration of one unit of model time. Absent, model time has no stated physical duration.",
+                                "description": "The physical duration of one unit of model time.",
                                 "type": "string",
                                 "enum": [
                                   "s",
                                   "min",
                                   "h"
-                                ]
+                                ],
+                                "default": "min"
                               }
                             },
                             "default": {}
@@ -760,6 +761,28 @@
                                   "type"
                                 ],
                                 "x-kubernetes-preserve-unknown-fields": true
+                              },
+                              "fluid": {
+                                "description": "The liquid the device carries.",
+                                "type": "object",
+                                "properties": {
+                                  "viscosity": {
+                                    "description": "Dynamic viscosity in Pa\u00b7s. The default is water at 20 \u00b0C.",
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 3.4028234663852886e+38,
+                                    "exclusiveMinimum": true,
+                                    "default": 0.001
+                                  },
+                                  "density": {
+                                    "description": "Density in kg/m\u00b3. Zero leaves inertia out of the flow.",
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 3.4028234663852886e+38,
+                                    "default": 0
+                                  }
+                                },
+                                "default": {}
                               },
                               "flowSpeed": {
                                 "description": "The mean speed of the media through the device.",

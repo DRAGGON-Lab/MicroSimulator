@@ -174,6 +174,10 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["tolerance", "num"],
     ["max_iterations", "int"],
   ],
+  fluid: [
+    ["viscosity", "num"],
+    ["density", "num"],
+  ],
   solver: [
     ["max_iterations", "int"],
     ["absolute_tolerance", "num"],
@@ -352,6 +356,7 @@ export const verbs: Record<string, Record<string, Signature>> = {
     integrating: fn([{ enum: "integration" }], "env"),
     advecting: fn([{ enum: "advection" }], "env"),
     solving: fn([{ record: "solver" }], "env"),
+    with_fluid: fn([{ record: "fluid" }], "env"),
   },
   model: {
     resource_name: fn(["str"], "model"),
@@ -761,6 +766,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
     const state = (name: string, ...args: Node[]) => {
       node = verb(node, name, ...args);
     };
+    if (held.fluid !== undefined) {
+      state("with_fluid", record("fluid", held.fluid));
+    }
     if (held.flowSpeed !== undefined) {
       state("flowing", num(held.flowSpeed));
     }

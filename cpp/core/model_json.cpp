@@ -1069,6 +1069,10 @@ struct Numerics {
 [[nodiscard]] JsonValue environment_json(const Environment& environment) {
   Members members;
   members.put("device", std::visit(DeviceEncoder{}, environment.device()));
+  members.put("fluid", JsonValue::object({
+                           {"viscosity", number(environment.fluid().viscosity)},
+                           {"density", number(environment.fluid().density)},
+                       }));
   members.put("flowSpeed", number(environment.flow_speed()));
   members.put("media", array_json(environment.media(), medium_json));
   put_expr(members, "removal", environment.removal());
@@ -1115,6 +1119,21 @@ void at_path(const JsonPath& path, Step&& step) {
   if (const auto* device = reader.find("device"); device != nullptr) {
     environment = std::visit([](auto held) { return Environment(std::move(held)); },
                              decode_device(*device, reader.at("device"), port_tolerance));
+  }
+  if (const auto* fluid = reader.find("fluid"); fluid != nullptr) {
+    const auto fluid_path = reader.at("fluid");
+    ObjectReader fluid_reader(*fluid, fluid_path);
+    Fluid held;
+    read_real(fluid_reader, "viscosity", held.viscosity);
+    read_real(fluid_reader, "density", held.density);
+    fluid_reader.finish();
+    if (held.viscosity <= 0.0F) {
+      fail(fluid_reader.at("viscosity"), "a fluid needs a positive viscosity");
+    }
+    if (held.density < 0.0F) {
+      fail(fluid_reader.at("density"), "a fluid needs a density that is not negative");
+    }
+    at_path(fluid_path, [&] { environment.with_fluid(held); });
   }
   if (const auto* speed = reader.find("flowSpeed"); speed != nullptr) {
     const auto speed_path = reader.at("flowSpeed");
@@ -1457,9 +1476,7 @@ namespace {
   }
   Members units;
   units.put("length", name_json(length_unit));
-  if (definition.time_unit.has_value()) {
-    units.put("time", name_json(detail::time_unit_code(*definition.time_unit)));
-  }
+  units.put("time", name_json(detail::time_unit_code(definition.time_unit)));
   spec.put("units", units.done());
   if (!definition.about.as_object().empty()) {
     spec.put("about", definition.about);

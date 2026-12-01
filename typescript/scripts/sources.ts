@@ -85,6 +85,7 @@ export function everything(): Model {
       resolvedFlow: true,
       flowTolerance: 1e-5,
     })
+    .withFluid({ viscosity: 0.002 })
     .flowing(12.5)
     .carrying(nutrient, {
       diffusion: 40,

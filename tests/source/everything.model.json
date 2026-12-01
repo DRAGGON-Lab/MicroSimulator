@@ -485,6 +485,9 @@
           }
         ]
       },
+      "fluid": {
+        "viscosity": 0.002
+      },
       "flowSpeed": 12.5,
       "media": [
         {

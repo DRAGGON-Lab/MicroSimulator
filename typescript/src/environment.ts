@@ -27,6 +27,8 @@ type Signals = NonNullable<documents.Numerics["signals"]>;
 export type SignalIntegration = NonNullable<Signals["integration"]>;
 export type SignalAdvection = NonNullable<Signals["advection"]>;
 export type SignalSolver = NonNullable<Signals["solver"]>;
+/** The liquid a device carries: `viscosity` in Pa·s and `density` in kg/m³. */
+export type Fluid = NonNullable<documents.Environment["fluid"]>;
 export type Face = NonNullable<documents.Port["side"]>;
 
 // An opening in one side of a layout. `media` gives the concentration of each
@@ -67,6 +69,7 @@ export class Environment {
   readonly #media: documents.Medium[] = [];
   readonly #portTolerance: number | undefined;
   #flowSpeed: number | undefined;
+  #fluid: Fluid | undefined;
   #removal: Expr | undefined;
   #spacing: documents.Vec3 | undefined;
   #integration: SignalIntegration | undefined;
@@ -148,11 +151,27 @@ export class Environment {
     return this;
   }
 
+  // The liquid the device carries.
+  withFluid(fluid: Fluid): this {
+    const { viscosity, density } = fluid;
+    if (viscosity !== undefined && !(Number.isFinite(viscosity) && viscosity > 0)) {
+      throw new ModelError("a fluid needs a finite, positive viscosity");
+    }
+    if (density !== undefined && !(Number.isFinite(density) && density >= 0)) {
+      throw new ModelError("a fluid needs a finite, non-negative density");
+    }
+    this.#fluid = fluid;
+    return this;
+  }
+
   // The environment as a document holds it.
   toJSON(): documents.Environment {
     const held: documents.Environment = {};
     if (this.#device !== undefined) {
       held.device = this.#device;
+    }
+    if (this.#fluid !== undefined) {
+      held.fluid = this.#fluid;
     }
     if (this.#flowSpeed !== undefined) {
       held.flowSpeed = this.#flowSpeed;

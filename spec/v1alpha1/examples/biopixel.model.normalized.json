@@ -20,6 +20,10 @@
         "wallThickness": 10.0
       },
       "flowSpeed": 20.0,
+      "fluid": {
+        "density": 0.0,
+        "viscosity": 0.0010000000474974513
+      },
       "media": [
         {
           "diffusion": 100.0,
@@ -303,7 +307,8 @@
     ],
     "title": "biopixel-donors",
     "units": {
-      "length": "um"
+      "length": "um",
+      "time": "min"
     }
   }
 }

@@ -17,6 +17,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             channel_length=120,
             wall_thickness=2,
         )
+        .with_fluid(ms.Fluid(viscosity=0.001, density=0))
         .flowing(20)
         .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, outlet=0, initial=10))
         .washing_out_beyond(50)
@@ -33,6 +34,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Model.builder("microfluidic trap")
         .on(context.on)
         .seed(context.seed)
+        .time_unit("min")
         .inside(device)
         .inoculate(e_coli, [ms.Founder(
             position=(35, 0, 0),

@@ -547,6 +547,22 @@ export interface Environment {
   /** @default {"type":"Chamber"} */
   device?: Device;
   /**
+   * The liquid the device carries.
+   * @default {}
+   */
+  fluid?: {
+    /**
+     * Dynamic viscosity in Pa·s. The default is water at 20 °C.
+     * @default 0.001
+     */
+    viscosity?: number;
+    /**
+     * Density in kg/m³. Zero leaves inertia out of the flow.
+     * @default 0
+     */
+    density?: number;
+  };
+  /**
    * The mean speed of the media through the device.
    * @default 0
    */
@@ -726,7 +742,10 @@ export interface ModelSpec {
   units?: {
     /** @default "um" */
     length?: "um";
-    /** The physical duration of one unit of model time. Absent, model time has no stated physical duration. */
+    /**
+     * The physical duration of one unit of model time.
+     * @default "min"
+     */
     time?: "s" | "min" | "h";
   };
   about?: About;

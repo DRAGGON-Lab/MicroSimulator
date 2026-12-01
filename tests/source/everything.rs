@@ -56,6 +56,7 @@ pub fn build() -> ModelBuilder {
             .resolved_flow(true),
     )
         .solving_ports_to(0.00001)
+        .with_fluid(Fluid::default().viscosity(0.002))
         .flowing(12.5)
         .carrying(
             &nutrient,

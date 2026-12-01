@@ -36,6 +36,10 @@
         "yFlowFaces": false
       },
       "flowSpeed": 0.0,
+      "fluid": {
+        "density": 0.0,
+        "viscosity": 0.0010000000474974513
+      },
       "media": [
         {
           "diffusion": 0.10000000149011612,
@@ -169,7 +173,8 @@
     ],
     "title": "named channels",
     "units": {
-      "length": "um"
+      "length": "um",
+      "time": "min"
     }
   }
 }

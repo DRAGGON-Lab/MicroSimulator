@@ -28,6 +28,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             walls_block_signals=False,
             y_flow_faces=False,
         )
+        .with_fluid(ms.Fluid(viscosity=0.001, density=0))
         .flowing(0)
         .carrying(signal_, ms.Medium(diffusion=10, inlet=0, outlet=0, initial=0))
         .integrating(ms.SignalIntegrationKind.CRANK_NICOLSON)
@@ -42,6 +43,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Model.builder("signaling single_gene")
         .on(context.on)
         .seed(context.seed)
+        .time_unit("min")
         .inside(device)
         .inoculate(cell_, [ms.Founder(
             position=(0, 0, 0),

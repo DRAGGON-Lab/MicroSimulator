@@ -107,6 +107,10 @@
         "yFlowFaces": true
       },
       "flowSpeed": 20.0,
+      "fluid": {
+        "density": 0.0,
+        "viscosity": 0.0010000000474974513
+      },
       "media": [
         {
           "diffusion": 40.0,
@@ -325,7 +329,8 @@
     ],
     "title": "pillar channel",
     "units": {
-      "length": "um"
+      "length": "um",
+      "time": "min"
     }
   }
 }

@@ -33,6 +33,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             walls_block_signals=False,
             y_flow_faces=False,
         )
+        .with_fluid(ms.Fluid(viscosity=0.001, density=0))
         .flowing(0)
         .integrating(ms.SignalIntegrationKind.BACKWARD_EULER)
         .advecting(ms.SignalAdvectionKind.UPWIND)
@@ -46,6 +47,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Model.builder("conjugation")
         .on(context.on)
         .seed(context.seed)
+        .time_unit("min")
         .inside(device)
         .inoculate(recipient, [ms.Founder(
             position=(-5, 0, 0),

@@ -36,6 +36,7 @@ export function build() {
     wallsBlockSignals: false,
     yFlowFaces: false,
   })
+    .withFluid({ viscosity: 0.001, density: 0 })
     .flowing(0)
     .carrying(signal_, { diffusion: 10, inlet: 0, outlet: 0, initial: 0 })
     .integrating("CrankNicolson")
@@ -44,6 +45,7 @@ export function build() {
       { maxIterations: 10000, absoluteTolerance: 1e-12, relativeTolerance: 0.00001 },
     );
   return model("signaling single_gene")
+    .timeUnit("min")
     .inside(device)
     .inoculate(cell_, [{
       position: [0, 0, 0],

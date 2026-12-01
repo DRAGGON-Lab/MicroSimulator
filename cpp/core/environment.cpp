@@ -79,6 +79,30 @@ Environment& Environment::flowing(float mean_speed) {
   return *this;
 }
 
+Environment& Environment::with_fluid(Fluid fluid) {
+  if (!std::isfinite(fluid.viscosity) || fluid.viscosity <= 0.0F) {
+    throw ModelError("a fluid needs a finite, positive viscosity");
+  }
+  if (!std::isfinite(fluid.density) || fluid.density < 0.0F) {
+    throw ModelError("a fluid needs a finite, non-negative density");
+  }
+  fluid_ = fluid;
+  return *this;
+}
+
+namespace detail {
+
+FluidUnits fluid_units(const Fluid& fluid, double seconds_per_time) {
+  // One Pa·s is one pN·s/µm², and one kg/m³ is 1e-12 pN·s²/µm⁴.
+  return {
+      .viscosity = static_cast<float>(static_cast<double>(fluid.viscosity) / seconds_per_time),
+      .density = static_cast<float>(1.0e-12 * static_cast<double>(fluid.density) /
+                                    (seconds_per_time * seconds_per_time)),
+  };
+}
+
+}  // namespace detail
+
 Environment& Environment::carrying(const Signal& signal, Medium medium) {
   if (signal.name.empty()) {
     throw ModelError("a signal needs a name");
@@ -150,6 +174,9 @@ Environment& Environment::solving(SignalSolveParameters parameters) {
   }                                                                         \
   Environment Device::resolved_at(Vec3 spacing) const {                     \
     return Environment(*this).resolved_at(spacing);                         \
+  }                                                                         \
+  Environment Device::with_fluid(Fluid fluid) const {                       \
+    return Environment(*this).with_fluid(fluid);                            \
   }
 
 MICROSIMULATOR_ENVIRONMENT_VERBS(TrapChannel)

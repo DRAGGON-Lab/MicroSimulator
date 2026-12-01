@@ -64,6 +64,7 @@ ms::ModelBuilder build() {
     .walls_block_signals = true,
     .y_flow_faces = true
   }
+    .with_fluid({.viscosity = 0.001F, .density = 0.0F})
     .flowing(20.0F)
     .carrying(
       nutrient,
@@ -78,6 +79,7 @@ ms::ModelBuilder build() {
       .relative_tolerance = 0.00001F
     });
   return ms::Model::builder("pillar channel")
+    .time_unit(ms::TimeUnit::minute)
     .inside(device)
     .inoculate(biofilm, {
       {

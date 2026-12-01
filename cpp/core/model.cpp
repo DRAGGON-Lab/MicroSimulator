@@ -216,6 +216,7 @@ struct Model::Impl {
   FlowAxis flow_axis{FlowAxis::y};
   GridFace inlet{GridFace::y_lower};
   std::vector<FlowPort> ports;
+  std::vector<FlowPortState> port_states;
   std::vector<float> base_mobility;
   bool scheduled_inlets{false};
 
@@ -234,6 +235,11 @@ struct Model::Impl {
 
   [[nodiscard]] const StrainRules& strain(std::size_t index) const {
     return definition.strains[index].rules();
+  }
+
+  // The device's fluid in the engine's units.
+  [[nodiscard]] detail::FluidUnits fluid() const {
+    return detail::fluid_units(definition.environment.fluid(), seconds_per(definition.time_unit));
   }
 
   [[nodiscard]] float signed_flow_speed() const {
@@ -767,8 +773,10 @@ void Model::Impl::assemble_simulation() {
     if (flow == DeviceFlow::axis && environment.flow_speed() != 0.0F) {
       spec.velocity_field =
           simulation
-              ->solve_depth_averaged_flow(
-                  spec, base_mobility, {.mean_inlet_speed = signed_flow_speed(), .axis = flow_axis})
+              ->solve_depth_averaged_flow(spec, base_mobility,
+                                          {.mean_inlet_speed = signed_flow_speed(),
+                                           .axis = flow_axis,
+                                           .viscosity = fluid().viscosity})
               .field;
     } else if (flow == DeviceFlow::ports) {
       const auto& layout = std::get<Layout>(environment.device());
@@ -776,17 +784,17 @@ void Model::Impl::assemble_simulation() {
         return port.speed.value_or(0.0F) != 0.0F || port.pressure != 0.0F;
       });
       if (driven && layout.resolved_flow) {
-        spec.velocity_field =
-            simulation
-                ->solve_resolved_port_flow(spec, ports, {},
-                                           {.relative_tolerance = layout.flow_tolerance})
-                .field;
+        auto solved = simulation->solve_resolved_port_flow(
+            spec, ports, {},
+            {.viscosity = fluid().viscosity, .relative_tolerance = layout.flow_tolerance});
+        spec.velocity_field = std::move(solved.field);
+        port_states = std::move(solved.ports);
       } else if (driven) {
-        spec.velocity_field =
-            simulation
-                ->solve_depth_averaged_port_flow(spec, ports, base_mobility,
-                                                 {.relative_tolerance = layout.flow_tolerance})
-                .field;
+        auto solved = simulation->solve_depth_averaged_port_flow(
+            spec, ports, base_mobility,
+            {.viscosity = fluid().viscosity, .relative_tolerance = layout.flow_tolerance});
+        spec.velocity_field = std::move(solved.field);
+        port_states = std::move(solved.ports);
       }
     }
     std::vector<float> levels(spec.level_count(), 0.0F);
@@ -1022,6 +1030,7 @@ void Model::Impl::resolve_flow(const ContactDynamicsResult& motion) {
   DepthAveragedFlowParameters parameters{
       .mean_inlet_speed = signed_flow_speed(),
       .axis = flow_axis,
+      .viscosity = fluid().viscosity,
       .relative_tolerance = feedback.tolerance,
       .max_iterations = feedback.max_iterations,
       .body_force = {},
@@ -1125,6 +1134,7 @@ void Model::Impl::step(float dt) {
     throw std::overflow_error("the model's step counter is exhausted");
   }
   last = {};
+  last.ports = port_states;
   apply_inlets();
 
   const auto cell_count = simulation->cell_count();
@@ -1332,6 +1342,18 @@ ModelBuilder& ModelBuilder::resource_name(std::string name) {
 ModelBuilder& ModelBuilder::describing(std::string description) {
   definition_.description = std::move(description);
   return *this;
+}
+
+double seconds_per(TimeUnit unit) noexcept {
+  switch (unit) {
+    case TimeUnit::second:
+      return 1.0;
+    case TimeUnit::minute:
+      return 60.0;
+    case TimeUnit::hour:
+      return 3600.0;
+  }
+  return 60.0;
 }
 
 ModelBuilder& ModelBuilder::time_unit(TimeUnit unit) {

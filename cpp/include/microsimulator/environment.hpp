@@ -57,6 +57,17 @@ struct Medium {
   float initial{0.0F};
 };
 
+// The liquid a device carries. Its viscosity sets the pressures and the wall
+// stresses of a flow at a given speed.
+struct Fluid {
+  // Dynamic viscosity in Pa·s. The default is water at 20 °C.
+  float viscosity{1.0e-3F};
+  // Density in kg/m³. Zero leaves inertia out of the flow.
+  float density{0.0F};
+
+  [[nodiscard]] bool operator==(const Fluid&) const = default;
+};
+
 // The lattice of sites a device's signals live on.
 struct Lattice {
   Vec3 origin{};
@@ -72,7 +83,8 @@ class Environment;
   [[nodiscard]] Environment flowing(float mean_speed) const;                          \
   [[nodiscard]] Environment carrying(const Signal& signal, Medium medium = {}) const; \
   [[nodiscard]] Environment removing_cells_where(Expr condition) const;               \
-  [[nodiscard]] Environment resolved_at(Vec3 spacing) const;
+  [[nodiscard]] Environment resolved_at(Vec3 spacing) const;                          \
+  [[nodiscard]] Environment with_fluid(Fluid fluid) const;
 
 // An open-sided cell trap beside a straight flow channel.
 //
@@ -215,7 +227,12 @@ class Environment {
   // How a face's advective flux takes its concentration.
   Environment& advecting(SignalAdvectionKind scheme);
   Environment& solving(SignalSolveParameters parameters);
+  // The liquid the device carries.
+  Environment& with_fluid(Fluid fluid);
 
+  [[nodiscard]] const Fluid& fluid() const noexcept {
+    return fluid_;
+  }
   [[nodiscard]] const Device& device() const noexcept {
     return device_;
   }
@@ -243,6 +260,7 @@ class Environment {
 
  private:
   Device device_{Chamber{}};
+  Fluid fluid_{};
   float flow_speed_{0.0F};
   std::vector<std::pair<Signal, Medium>> media_;
   std::optional<Expr> removal_;
@@ -258,6 +276,15 @@ class Environment {
 [[nodiscard]] std::vector<float> gap_mobility(const SignalGridSpec& spec);
 
 namespace detail {
+
+// A fluid in the engine's units, for a model whose time unit lasts
+// `seconds_per_time` seconds. With lengths in µm and forces in pN, viscosity
+// is in pN·T/µm² and density in pN·T²/µm⁴, and pressures come out in Pa.
+struct FluidUnits {
+  float viscosity{0.0F};
+  float density{0.0F};
+};
+[[nodiscard]] FluidUnits fluid_units(const Fluid& fluid, double seconds_per_time);
 
 // How media moves through a projected device.
 enum class DeviceFlow : std::uint8_t {

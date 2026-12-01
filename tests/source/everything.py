@@ -54,6 +54,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             resolved_flow=True,
             flow_tolerance=0.00001,
         )
+        .with_fluid(ms.Fluid(viscosity=0.002))
         .flowing(12.5)
         .carrying(
             nutrient,

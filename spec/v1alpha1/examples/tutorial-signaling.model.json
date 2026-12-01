@@ -63,6 +63,10 @@
         "yFlowFaces": false
       },
       "flowSpeed": 0.0,
+      "fluid": {
+        "density": 0.0,
+        "viscosity": 0.0010000000474974513
+      },
       "media": [
         {
           "diffusion": 10.0,
@@ -250,7 +254,8 @@
     ],
     "title": "signaling single_gene",
     "units": {
-      "length": "um"
+      "length": "um",
+      "time": "min"
     }
   }
 }

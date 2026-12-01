@@ -19,6 +19,10 @@
         "yFlowFaces": false
       },
       "flowSpeed": 0.0,
+      "fluid": {
+        "density": 0.0,
+        "viscosity": 0.0010000000474974513
+      },
       "media": []
     },
     "flowFeedback": {
@@ -145,7 +149,8 @@
     ],
     "title": "simbol bba_0001",
     "units": {
-      "length": "um"
+      "length": "um",
+      "time": "min"
     }
   }
 }

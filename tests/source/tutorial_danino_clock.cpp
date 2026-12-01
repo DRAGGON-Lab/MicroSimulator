@@ -37,6 +37,7 @@ ms::ModelBuilder build() {
     .channel_length = 240.0F,
     .wall_thickness = 2.0F
   }
+    .with_fluid({.viscosity = 0.001F, .density = 0.0F})
     .flowing(20.0F)
     .carrying(
       ahl,
@@ -56,6 +57,7 @@ ms::ModelBuilder build() {
       .relative_tolerance = 0.00001F
     });
   return ms::Model::builder("danino clock")
+    .time_unit(ms::TimeUnit::minute)
     .inside(device)
     .inoculate(clock, {{
       .position = {115.0F, 0.0F, 0.0F},

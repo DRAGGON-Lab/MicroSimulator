@@ -135,6 +135,9 @@ void def_environment_verbs(nb::class_<Device>& bound) {
       "resolved_at",
       [](const Device& self, const Triple& spacing) { return self.resolved_at(vec3(spacing)); },
       "spacing"_a);
+  bound.def(
+      "with_fluid",
+      [](const Device& self, const ms::Fluid& fluid) { return self.with_fluid(fluid); }, "fluid"_a);
 }
 
 template <typename Symbol>
@@ -437,6 +440,16 @@ void bind_model(nb::module_& module) {
           },
           "origin"_a, "shape"_a, "spacing"_a = Triple{1.0F, 1.0F, 1.0F});
 
+  nb::class_<ms::Fluid>(module, "Fluid")
+      .def(
+          "__init__",
+          [](ms::Fluid* self, float viscosity, float density) {
+            new (self) ms::Fluid{.viscosity = viscosity, .density = density};
+          },
+          "viscosity"_a = ms::Fluid{}.viscosity, "density"_a = ms::Fluid{}.density)
+      .def_ro("viscosity", &ms::Fluid::viscosity)
+      .def_ro("density", &ms::Fluid::density);
+
   auto environment = nb::class_<ms::Environment>(module, "Environment");
   const auto env_verb = nb::rv_policy::reference;
   environment.def(nb::init<>())
@@ -490,7 +503,13 @@ void bind_model(nb::module_& module) {
           "solving",
           [](ms::Environment& self, const ms::SignalSolveParameters& parameters)
               -> ms::Environment& { return self.solving(parameters); },
-          "parameters"_a, env_verb);
+          "parameters"_a, env_verb)
+      .def(
+          "with_fluid",
+          [](ms::Environment& self, const ms::Fluid& fluid) -> ms::Environment& {
+            return self.with_fluid(fluid);
+          },
+          "fluid"_a, env_verb);
 
   auto trap = nb::class_<ms::TrapChannel>(module, "TrapChannel");
   trap.def(
@@ -699,6 +718,7 @@ void bind_model(nb::module_& module) {
       .def_ro("removals", &ms::StepReport::removals)
       .def_ro("transitions", &ms::StepReport::transitions)
       .def_ro("flow_resolved", &ms::StepReport::flow_resolved)
+      .def_ro("ports", &ms::StepReport::ports)
       .def_ro("contacts", &ms::StepReport::contacts)
       .def_ro("signals", &ms::StepReport::signals);
 

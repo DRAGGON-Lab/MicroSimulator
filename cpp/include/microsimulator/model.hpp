@@ -130,6 +130,11 @@ struct StepReport {
   std::size_t removals{0};
   std::size_t transitions{0};
   bool flow_resolved{false};
+  // What the device's flow carries through each port of a layout, in the
+  // order of its ports, after the flow was last solved by this model.
+  // Pressures are in Pa. Empty for a device without ports and for a model
+  // restored from a checkpoint, until its flow is next solved.
+  std::vector<FlowPortState> ports;
   std::optional<ContactDynamicsReport> contacts;
   std::optional<SignalSolveReport> signals;
 };
@@ -240,6 +245,9 @@ struct ResourceMetadata {
 // The physical duration of one unit of model time.
 enum class TimeUnit : std::uint8_t { second, minute, hour };
 
+// The seconds one unit of model time lasts.
+[[nodiscard]] double seconds_per(TimeUnit unit) noexcept;
+
 // What a reference says something about.
 enum class ReferenceSubject : std::uint8_t { model, strain, signal, species, property };
 
@@ -281,8 +289,9 @@ struct ModelDefinition {
   // What a model document says about the model besides what it computes.
   ResourceMetadata metadata;
   std::string description;
-  // Absent when a unit of model time has no stated physical duration.
-  std::optional<TimeUnit> time_unit;
+  // What one unit of model time lasts. Rates, speeds, and time steps are per
+  // this unit.
+  TimeUnit time_unit{TimeUnit::minute};
   // Authors, license, citations, and dates, as the `about` member of a model
   // document.
   JsonValue about{JsonValue::object({})};

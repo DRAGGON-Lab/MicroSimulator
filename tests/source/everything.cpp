@@ -60,6 +60,7 @@ ms::ModelBuilder build() {
     .resolved_flow = true,
     .flow_tolerance = 0.00001F
   }
+    .with_fluid({.viscosity = 0.002F})
     .flowing(12.5F)
     .carrying(nutrient, {
       .diffusion = 40.0F,

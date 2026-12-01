@@ -31,6 +31,7 @@ export function build() {
     wallsBlockSignals: false,
     yFlowFaces: false,
   })
+    .withFluid({ viscosity: 0.001, density: 0 })
     .flowing(0)
     .integrating("BackwardEuler")
     .advecting("Upwind")
@@ -38,6 +39,7 @@ export function build() {
       { maxIterations: 10000, absoluteTolerance: 1e-7, relativeTolerance: 0.00001 },
     );
   return model("conjugation")
+    .timeUnit("min")
     .inside(device)
     .inoculate(recipient, [{
       position: [-5, 0, 0],

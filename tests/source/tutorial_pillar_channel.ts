@@ -66,6 +66,7 @@ export function build() {
     wallsBlockSignals: true,
     yFlowFaces: true,
   })
+    .withFluid({ viscosity: 0.001, density: 0 })
     .flowing(20)
     .carrying(nutrient, { diffusion: 40, inlet: 10, outlet: 0, initial: 10 })
     .washingOutBeyond(110)
@@ -75,6 +76,7 @@ export function build() {
       { maxIterations: 10000, absoluteTolerance: 1e-7, relativeTolerance: 0.00001 },
     );
   return model("pillar channel")
+    .timeUnit("min")
     .inside(device)
     .inoculate(biofilm, [
       {

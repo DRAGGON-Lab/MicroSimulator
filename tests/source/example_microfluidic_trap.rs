@@ -14,6 +14,7 @@ pub fn build() -> ModelBuilder {
             .channel_length(120.0)
             .wall_thickness(2.0),
     )
+        .with_fluid(Fluid::default().viscosity(0.001).density(0.0))
         .flowing(20.0)
         .carrying(
             &nutrient,
@@ -30,6 +31,7 @@ pub fn build() -> ModelBuilder {
                 .relative_tolerance(0.00001),
         );
     model("microfluidic trap")
+        .time_unit(TimeUnit::Min)
         .inside(device)
         .inoculate(&e_coli, [
             Founder::default()

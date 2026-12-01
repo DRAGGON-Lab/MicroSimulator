@@ -74,6 +74,7 @@ export function build() {
     resolvedFlow: true,
     flowTolerance: 0.00001,
   })
+    .withFluid({ viscosity: 0.002 })
     .flowing(12.5)
     .carrying(
       nutrient,
