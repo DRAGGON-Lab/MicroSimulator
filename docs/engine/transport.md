@@ -110,6 +110,12 @@ When cells move or grow, the amount in a voxel that keeps some storage stays put
 
 This is a coarse closure. The harmonic aperture does not resolve the passages between individual cells, membrane boundary layers, or the fluid a moving cell displaces, and the redistribution mixes expelled solute across its region instantly. Results need refinement in quadrature resolution, spacing and time step. A flow field solved for the open geometry is not divergence-free on the weighted faces, so pairing the two needs a flow solve of its own.
 
+## What crosses the boundaries
+
+Every step reports the amount of each signal that entered the grid through its boundaries, as `boundary_amounts` in the step's solve report. An amount is a concentration times a volume, and it is negative where the signal left. The amounts are kept by region: for each face in the order x lower, x upper, y lower, y upper, z lower, z upper, the face outside its patches and then each of its patches. `signal_boundary_region_offsets` gives where each face's regions begin.
+
+Each exterior face of a fixed boundary carries the diffusive flux toward or from its reservoir and the advective flux of the face's velocity, which brings in the reservoir's concentration or carries out the site's. The report evaluates both from the levels the step's integration used: those before the step for forward Euler, those after it for backward Euler, and the mean of the two for Crank-Nicolson. Summed over the regions, they equal the change in the grid's contents less what reactions and cells added, to the tolerance of the step's solve. The sum is computed in binary64 from the levels each backend returns, so it is the same calculation on every backend.
+
 ## What is verified
 
 Tests compare closed-face stencils with hand calculations, check conservation and positivity on masked and patched grids, measure refinement toward analytic advection-diffusion solutions, and compare every backend with the CPU reference for each integrator and scheme. [Testing and validation](../development/validation.md) describes the test layers, and the [numerical contract](numerics.md) states what agrees exactly and what agrees to tolerance across backends.

@@ -26,6 +26,15 @@ NB_MODULE(_core, module) {
   module.doc() = "MicroSimulator native simulation core";
 
   module.def("backend_device_count", &microsimulator::backend_device_count, "backend"_a);
+  module.def(
+      "signal_boundary_region_offsets",
+      [](const microsimulator::SignalGridSpec& spec) {
+        const auto offsets = microsimulator::signal_boundary_region_offsets(spec);
+        return std::vector<std::size_t>(offsets.begin(), offsets.end());
+      },
+      "spec"_a);
+  module.def("signal_boundary_region_count", &microsimulator::signal_boundary_region_count,
+             "spec"_a);
   module.def("backend_available", &microsimulator::backend_available, "backend"_a,
              "device_index"_a = 0);
   module.def("cpu_thread_count", &microsimulator::cpu_thread_count,
@@ -209,7 +218,8 @@ NB_MODULE(_core, module) {
   nb::class_<microsimulator::SignalSolveReport>(module, "SignalSolveReport")
       .def_ro("converged", &microsimulator::SignalSolveReport::converged)
       .def_ro("iterations", &microsimulator::SignalSolveReport::iterations)
-      .def_ro("residual_rms", &microsimulator::SignalSolveReport::residual_rms);
+      .def_ro("residual_rms", &microsimulator::SignalSolveReport::residual_rms)
+      .def_ro("boundary_amounts", &microsimulator::SignalSolveReport::boundary_amounts);
 
   nb::class_<microsimulator::SignalGridAffineReaction>(module, "SignalGridAffineReaction")
       .def(nb::init<>())

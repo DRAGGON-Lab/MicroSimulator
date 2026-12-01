@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -41,6 +42,45 @@ void assert_close(float actual, float expected,
 }  // namespace
 
 int main() {
+  {
+    // A column of four sites with a reservoir below it. Forward Euler carries
+    // the diffusive flux D (b - c) / h and the advective flux u b of the
+    // levels before the step through the face's area, for the step's length.
+    microsimulator::SignalGridSpec spec;
+    spec.signal_count = 1;
+    spec.shape = {.x = 1, .y = 4, .z = 1};
+    spec.spacing = {2.0F, 0.5F, 3.0F};
+    spec.diffusion = {0.3F};
+    spec.advection = {{0.0F, 0.25F, 0.0F}};
+    spec.integration = microsimulator::SignalIntegrationKind::forward_euler;
+    spec.y_lower = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {2.0F}};
+    spec.y_upper = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
+    const std::vector<float> before(4, 0.5F);
+    const std::vector<float> after(4, 9.0F);
+    const auto offsets = microsimulator::signal_boundary_region_offsets(spec);
+    assert((offsets == std::array<std::size_t, 6>{0, 1, 2, 3, 4, 5}));
+    assert(microsimulator::signal_boundary_region_count(spec) == 6);
+    const auto amounts = microsimulator::signal_boundary_amounts(spec, before, after, 0.1F);
+    assert(amounts.size() == 6);
+    const double area = 2.0 * 3.0;
+    assert(std::abs(amounts[2] - (0.1 * area * ((0.3 * (2.0 - 0.5) / 0.5) + (0.25 * 2.0)))) <
+           1.0e-7);
+    // The upper face loses what diffuses to its empty reservoir and what the
+    // flow carries out at the level inside.
+    assert(std::abs(amounts[3] - (0.1 * area * ((0.3 * (0.0 - 0.5) / 0.5) - (0.25 * 0.5)))) <
+           1.0e-7);
+    assert(amounts[0] == 0.0 && amounts[1] == 0.0 && amounts[4] == 0.0 && amounts[5] == 0.0);
+
+    // Backward Euler reads the levels after the step, and Crank-Nicolson the
+    // mean of the two.
+    spec.integration = microsimulator::SignalIntegrationKind::backward_euler;
+    const auto implicit = microsimulator::signal_boundary_amounts(spec, before, after, 0.1F);
+    assert(std::abs(implicit[2] - (0.1 * area * ((0.3 * (2.0 - 9.0) / 0.5) + (0.25 * 2.0)))) <
+           1.0e-6);
+    spec.integration = microsimulator::SignalIntegrationKind::crank_nicolson;
+    const auto centered = microsimulator::signal_boundary_amounts(spec, before, after, 0.1F);
+    assert(std::abs(centered[2] - (0.5 * (amounts[2] + implicit[2]))) < 1.0e-6);
+  }
   {
     auto spec = line_spec(1);
     spec.diffusion = {0.0F};

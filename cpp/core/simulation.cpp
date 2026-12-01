@@ -355,6 +355,10 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
         last_signal_solve_report_ = backend_->advance_signal_grid(*signal_grid_, dt);
       }
     }
+    if (last_signal_solve_report_.has_value()) {
+      last_signal_solve_report_->boundary_amounts =
+          signal_boundary_amounts(signal_grid_->spec(), saved_levels, signal_grid_->levels(), dt);
+    }
   } catch (...) {
     std::ranges::copy(previous_lengths, state_.growth_state().lengths.begin());
     for (std::size_t slot = 0; slot < saved_positions.size(); ++slot) {
