@@ -1284,6 +1284,7 @@ void at_path(const JsonPath& path, Step&& step) {
       {"enabled", JsonValue::boolean(mechanics.has_value())},
       {"contactStiffness", number(held.contact_stiffness)},
       {"wallStiffness", number(held.wall_stiffness)},
+      {"axialStiffness", number(held.axial_stiffness)},
       {"load", JsonValue::object({
                    {"type", name_json(load_types[static_cast<std::size_t>(held.load.law)])},
                    {"sensitivity", number(held.load.sensitivity)},
@@ -1305,6 +1306,7 @@ void at_path(const JsonPath& path, Step&& step) {
   read_flag(reader, "enabled", enabled);
   read_real(reader, "contactStiffness", mechanics.contact_stiffness);
   read_real(reader, "wallStiffness", mechanics.wall_stiffness);
+  read_real(reader, "axialStiffness", mechanics.axial_stiffness);
   if (const auto* load = reader.find("load"); load != nullptr) {
     ObjectReader load_reader(*load, reader.at("load"));
     load_reader.read("type", mechanics.load.law, [](const JsonValue& law, const JsonPath& at) {

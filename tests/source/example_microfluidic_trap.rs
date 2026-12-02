@@ -58,6 +58,7 @@ pub fn build() -> ModelBuilder {
             Mechanics::default()
                 .contact_stiffness(10000.0)
                 .wall_stiffness(20000.0)
+                .axial_stiffness(1000000.0)
                 .load(linear_load(200.0)),
         )
         .contact(

@@ -61,7 +61,10 @@ struct ContactBodyData {
   // and what the translational mobility along the axis adds to that across
   // it.
   float4 rates;
-  // Velocity and angular velocity the cell has without contact.
+  // Velocity and angular velocity the cell has without contact. The w of
+  // the first is how fast the cell's length yields per unit of its axial
+  // load, and the w of the second the load its compression holds as the
+  // substep begins.
   float4 drift_linear;
   float4 drift_angular;
 };

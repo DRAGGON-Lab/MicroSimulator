@@ -64,10 +64,10 @@ def _uniform_flow(backend: BackendKind, speed: float) -> Simulation:
     return simulation
 
 
-def _rod(direction: Vec3 = Vec3(1.0, 0.0, 0.0)) -> CellInit:
+def _rod(direction: Vec3 | None = None) -> CellInit:
     cell = CellInit()
     cell.position = Vec3(2.0, 0.0, 0.0)
-    cell.direction = direction
+    cell.direction = direction if direction is not None else Vec3(1.0, 0.0, 0.0)
     cell.length, cell.radius, cell.growth_rate = 1.0, 0.25, 0.0
     return cell
 

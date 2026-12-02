@@ -251,6 +251,9 @@ function mechanics(spec: ModelSpec, path: string): void {
   const at = `${path}.mechanics`;
   const positive = (value: number | undefined) =>
     value === undefined || value > 0;
+  if (!positive(held.axialStiffness)) {
+    fail(at, "the axial stiffness of a cell must be positive");
+  }
   if (!positive(held.contactStiffness) || !positive(held.wallStiffness)) {
     fail(at, "contact and wall stiffness must be positive");
   }

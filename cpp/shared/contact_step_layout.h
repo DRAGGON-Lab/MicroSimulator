@@ -187,6 +187,8 @@ struct ContactStepParams {
   uint link_count;
   // The viscosity of the fluid that drags on every cell.
   float viscosity;
+  // The strain of a cell's length per unit of its axial load.
+  float axial_compliance;
   ContactSolveData solve;
   FlowDriftData drift;
 };

@@ -25,6 +25,9 @@ void validate_cell(const CellInit& cell, std::size_t species_count, std::size_t 
   if (cell.radius <= 0.0F) {
     throw std::invalid_argument("cell radius must be positive");
   }
+  if (!std::isfinite(cell.compression) || cell.compression < 0.0F) {
+    throw std::invalid_argument("cell compression must be finite and non-negative");
+  }
   static_cast<void>(normalized(cell.direction));
   if (!cell.species.empty() && cell.species.size() != species_count) {
     throw std::invalid_argument("cell species count does not match the world state");
@@ -80,6 +83,7 @@ WorldState::WorldState(std::size_t reserved_capacity, std::size_t species_count,
   direction_z_.reserve(reserved_capacity);
   length_.reserve(reserved_capacity);
   radius_.reserve(reserved_capacity);
+  compression_.reserve(reserved_capacity);
   growth_rate_.reserve(reserved_capacity);
   cell_type_.reserve(reserved_capacity);
   fixed_.reserve(reserved_capacity);
@@ -167,6 +171,7 @@ void WorldStateCheckpoint::validate() const {
             .fixed = cell.fixed,
             .species = cell.species,
             .properties = cell.properties,
+            .compression = cell.compression,
         },
         species_count, property_count);
     if (std::abs(norm(cell.direction) - 1.0F) > 1.0e-5F) {
@@ -209,6 +214,7 @@ WorldState::WorldState(const WorldStateCheckpoint& checkpoint)
     direction_z_.push_back(cell.direction.z);
     length_.push_back(cell.length);
     radius_.push_back(cell.radius);
+    compression_.push_back(cell.compression);
     growth_rate_.push_back(cell.growth_rate);
     cell_type_.push_back(cell.cell_type);
     fixed_.push_back(static_cast<std::uint8_t>(cell.fixed));
@@ -295,6 +301,7 @@ void WorldState::append(CellId id, const CellInit& cell) {
   direction_z_.push_back(direction.z);
   length_.push_back(cell.length);
   radius_.push_back(cell.radius);
+  compression_.push_back(cell.compression);
   growth_rate_.push_back(cell.growth_rate);
   cell_type_.push_back(cell.cell_type);
   fixed_.push_back(static_cast<std::uint8_t>(cell.fixed));
@@ -321,6 +328,7 @@ void WorldState::replace(Slot slot, CellId id, const CellInit& cell) {
   direction_z_[index] = direction.z;
   length_[index] = cell.length;
   radius_[index] = cell.radius;
+  compression_[index] = cell.compression;
   growth_rate_[index] = cell.growth_rate;
   cell_type_[index] = cell.cell_type;
   fixed_[index] = static_cast<std::uint8_t>(cell.fixed);
@@ -359,6 +367,9 @@ std::pair<CellId, CellId> WorldState::divide(CellId parent_id, float first_fract
       .fixed = parent.fixed,
       .species = parent.species,
       .properties = parent.properties,
+      // Each daughter takes its share of what the load pressed out of the
+      // parent.
+      .compression = parent.compression * first_fraction,
   };
 
   const auto first_id = allocate_id();
@@ -370,6 +381,7 @@ std::pair<CellId, CellId> WorldState::divide(CellId parent_id, float first_fract
   auto second_daughter = first_daughter;
   second_daughter.position = parent.position + second_offset;
   second_daughter.length = second_length;
+  second_daughter.compression = parent.compression - first_daughter.compression;
   append(second_id, second_daughter);
   lineage_[first_id] = parent_id;
   lineage_[second_id] = parent_id;
@@ -406,6 +418,7 @@ void WorldState::remove_cell(CellId id) {
     direction_z_[slot] = direction_z_[last];
     length_[slot] = length_[last];
     radius_[slot] = radius_[last];
+    compression_[slot] = compression_[last];
     growth_rate_[slot] = growth_rate_[last];
     cell_type_[slot] = cell_type_[last];
     fixed_[slot] = fixed_[last];
@@ -426,6 +439,7 @@ void WorldState::remove_cell(CellId id) {
   direction_z_.pop_back();
   length_.pop_back();
   radius_.pop_back();
+  compression_.pop_back();
   growth_rate_.pop_back();
   cell_type_.pop_back();
   fixed_.pop_back();
@@ -452,6 +466,22 @@ void WorldState::advance_growth(float dt) {
   }
 }
 
+void WorldState::set_compressions(std::span<const float> compressions) {
+  if (compressions.size() != size()) {
+    throw std::invalid_argument("compressions must hold one value per cell");
+  }
+  for (const auto value : compressions) {
+    if (!std::isfinite(value) || value < 0.0F) {
+      throw std::invalid_argument("cell compression must be finite and non-negative");
+    }
+  }
+  std::ranges::copy(compressions, compression_.begin());
+}
+
+std::span<const float> WorldState::compressions() const noexcept {
+  return compression_;
+}
+
 void WorldState::set_cell_geometry(Slot slot, Vec3 position, Vec3 direction, float length) {
   const auto index = static_cast<std::size_t>(slot);
   if (index >= size()) {
@@ -467,6 +497,7 @@ void WorldState::set_cell_geometry(Slot slot, Vec3 position, Vec3 direction, flo
       .fixed = fixed_[index] != 0,
       .species = {},
       .properties = {},
+      .compression = compression_[index],
   };
   validate_cell(candidate, species_count_, property_count_);
   const auto unit_direction = normalized(direction);
@@ -619,6 +650,7 @@ CellSnapshot WorldState::cell(CellId id) const {
       .fixed = fixed_[index] != 0,
       .species = read_row(species_, index, species_count_),
       .properties = read_row(properties_, index, property_count_),
+      .compression = compression_[index],
   };
 }
 
@@ -666,7 +698,7 @@ void WorldState::validate() const {
   const std::array sizes{
       position_x_.size(),  position_y_.size(),  position_z_.size(), direction_x_.size(),
       direction_y_.size(), direction_z_.size(), length_.size(),     radius_.size(),
-      growth_rate_.size(), cell_type_.size(),   fixed_.size(),
+      growth_rate_.size(), cell_type_.size(),   fixed_.size(),      compression_.size(),
   };
   if (!std::ranges::all_of(sizes, [expected](std::size_t size) { return size == expected; })) {
     throw std::logic_error("world state arrays have inconsistent lengths");
@@ -718,6 +750,7 @@ void WorldState::validate() const {
         .fixed = fixed_[index] != 0,
         .species = {},
         .properties = {},
+        .compression = compression_[index],
     };
     validate_cell(value, species_count_, property_count_);
     if (std::abs(norm(value.direction) - 1.0F) > 1.0e-5F) {

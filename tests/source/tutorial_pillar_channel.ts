@@ -119,6 +119,7 @@ export function build() {
     .mechanics({
       contactStiffness: 10000,
       wallStiffness: 20000,
+      axialStiffness: 1000000,
       overlapTolerance: 0.001,
       candidateMargin: 0.1,
       maxOverlapRecovery: 0.05,

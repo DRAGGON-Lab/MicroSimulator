@@ -439,6 +439,7 @@ NB_MODULE(_core, module) {
       .def_rw("direction", &microsimulator::CellInit::direction)
       .def_rw("length", &microsimulator::CellInit::length)
       .def_rw("radius", &microsimulator::CellInit::radius)
+      .def_rw("compression", &microsimulator::CellInit::compression)
       .def_rw("growth_rate", &microsimulator::CellInit::growth_rate)
       .def_rw("cell_type", &microsimulator::CellInit::cell_type)
       .def_rw("fixed", &microsimulator::CellInit::fixed)
@@ -453,6 +454,7 @@ NB_MODULE(_core, module) {
       .def_rw("direction", &microsimulator::CellSnapshot::direction)
       .def_rw("length", &microsimulator::CellSnapshot::length)
       .def_rw("radius", &microsimulator::CellSnapshot::radius)
+      .def_rw("compression", &microsimulator::CellSnapshot::compression)
       .def_rw("growth_rate", &microsimulator::CellSnapshot::growth_rate)
       .def_rw("cell_type", &microsimulator::CellSnapshot::cell_type)
       .def_rw("fixed", &microsimulator::CellSnapshot::fixed)
@@ -795,7 +797,8 @@ NB_MODULE(_core, module) {
       .def_rw("max_refinements", &microsimulator::ContactDynamicsParameters::max_refinements)
       .def_rw("max_step_halvings", &microsimulator::ContactDynamicsParameters::max_step_halvings)
       .def_rw("growth", &microsimulator::ContactDynamicsParameters::growth)
-      .def_rw("adhesion", &microsimulator::ContactDynamicsParameters::adhesion);
+      .def_rw("adhesion", &microsimulator::ContactDynamicsParameters::adhesion)
+      .def_rw("axial_stiffness", &microsimulator::ContactDynamicsParameters::axial_stiffness);
 
   nb::class_<microsimulator::ContactDynamicsReport>(module, "ContactDynamicsReport")
       .def_ro("substeps", &microsimulator::ContactDynamicsReport::substeps)

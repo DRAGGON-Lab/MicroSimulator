@@ -131,6 +131,9 @@ inline ContactResponse contact_respond_body(uint body, const ContactRowData* row
                    ? nominal * contact_growth_factor(solve.law, solve.sensitivity, solve.free_load,
                                                      solve.stall_load, load)
                    : nominal;
+  // A cell's length also yields to its load as a spring's does, from the
+  // load its compression already holds.
+  rate = rate - data.drift_linear.w * (load - data.drift_angular.w);
   ContactResponse result;
   result.linear_length =
       float4{(force_x * translational + (axis.x * push + data.drift_linear.x)),

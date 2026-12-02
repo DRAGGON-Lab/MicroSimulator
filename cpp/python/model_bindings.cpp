@@ -719,14 +719,15 @@ void bind_model(nb::module_& module) {
       .def(
           "__init__",
           [](ms::Mechanics* self, float contact_stiffness, float wall_stiffness,
-             float overlap_tolerance, float candidate_margin, float max_overlap_recovery,
-             float max_growth_fraction, std::uint32_t max_iterations, std::uint32_t max_refinements,
-             std::uint32_t max_step_halvings, const ms::GrowthLoadResponse& load,
-             float contact_parallel_sine_threshold, float contact_degeneracy_epsilon,
-             float constraint_degeneracy_epsilon) {
+             float axial_stiffness, float overlap_tolerance, float candidate_margin,
+             float max_overlap_recovery, float max_growth_fraction, std::uint32_t max_iterations,
+             std::uint32_t max_refinements, std::uint32_t max_step_halvings,
+             const ms::GrowthLoadResponse& load, float contact_parallel_sine_threshold,
+             float contact_degeneracy_epsilon, float constraint_degeneracy_epsilon) {
             new (self) ms::Mechanics{
                 .contact_stiffness = contact_stiffness,
                 .wall_stiffness = wall_stiffness,
+                .axial_stiffness = axial_stiffness,
                 .overlap_tolerance = overlap_tolerance,
                 .candidate_margin = candidate_margin,
                 .max_overlap_recovery = max_overlap_recovery,
@@ -741,11 +742,12 @@ void bind_model(nb::module_& module) {
             };
           },
           nb::kw_only(), "contact_stiffness"_a = 1.0e4F, "wall_stiffness"_a = 2.0e4F,
-          "overlap_tolerance"_a = 1.0e-3F, "candidate_margin"_a = 0.1F,
-          "max_overlap_recovery"_a = 0.05F, "max_growth_fraction"_a = 0.25F,
-          "max_iterations"_a = 20000, "max_refinements"_a = 10, "max_step_halvings"_a = 12,
-          "load"_a = ms::GrowthLoadResponse{}, "contact_parallel_sine_threshold"_a = 0.1F,
-          "contact_degeneracy_epsilon"_a = 1.0e-6F, "constraint_degeneracy_epsilon"_a = 1.0e-6F);
+          "axial_stiffness"_a = 1.0e6F, "overlap_tolerance"_a = 1.0e-3F,
+          "candidate_margin"_a = 0.1F, "max_overlap_recovery"_a = 0.05F,
+          "max_growth_fraction"_a = 0.25F, "max_iterations"_a = 20000, "max_refinements"_a = 10,
+          "max_step_halvings"_a = 12, "load"_a = ms::GrowthLoadResponse{},
+          "contact_parallel_sine_threshold"_a = 0.1F, "contact_degeneracy_epsilon"_a = 1.0e-6F,
+          "constraint_degeneracy_epsilon"_a = 1.0e-6F);
 
   nb::class_<ms::FlowFeedback>(module, "FlowFeedback")
       .def(

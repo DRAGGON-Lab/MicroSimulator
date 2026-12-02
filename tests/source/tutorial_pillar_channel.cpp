@@ -119,6 +119,7 @@ ms::ModelBuilder build() {
     .mechanics({
       .contact_stiffness = 10000.0F,
       .wall_stiffness = 20000.0F,
+      .axial_stiffness = 1000000.0F,
       .overlap_tolerance = 0.001F,
       .candidate_margin = 0.1F,
       .max_overlap_recovery = 0.05F,

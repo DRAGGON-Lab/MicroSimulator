@@ -569,6 +569,7 @@ class CellInit:
     fixed: bool
     species: list[float]
     properties: list[float]
+    compression: float
 
     def __init__(self) -> None: ...
 
@@ -612,6 +613,7 @@ class CellSnapshot:
     fixed: bool
     species: list[float]
     properties: list[float]
+    compression: float
 
     def __init__(self) -> None: ...
 
@@ -902,6 +904,7 @@ class ContactDynamicsParameters:
     max_step_halvings: int
     growth: GrowthLoadResponse
     adhesion: Adhesion
+    axial_stiffness: float
 
     def __init__(self) -> None: ...
 
@@ -1889,6 +1892,7 @@ class Mechanics:
         *,
         contact_stiffness: float = 1.0e4,
         wall_stiffness: float = 2.0e4,
+        axial_stiffness: float = 1.0e6,
         overlap_tolerance: float = 1.0e-3,
         candidate_margin: float = 0.1,
         max_overlap_recovery: float = 0.05,

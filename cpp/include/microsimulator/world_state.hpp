@@ -23,6 +23,9 @@ struct CellInit {
   std::vector<float> species;
   // One value per cell property of the world, or empty for all zeros.
   std::vector<float> properties;
+  // The length that the load along the cell's axis has pressed out of it:
+  // its length at rest less its length. Zero is a cell at rest.
+  float compression{0.0F};
 };
 
 struct CellSnapshot {
@@ -37,6 +40,7 @@ struct CellSnapshot {
   bool fixed{false};
   std::vector<float> species;
   std::vector<float> properties;
+  float compression{0.0F};
 };
 
 struct LineageEntry {
@@ -154,6 +158,9 @@ class WorldState {
   void set_properties(CellId id, std::span<const float> values);
   void set_property(CellId id, std::size_t property, float value);
   void set_growth_rates(std::span<const float> growth_rates);
+  // The length pressed out of each cell, by slot.
+  void set_compressions(std::span<const float> compressions);
+  [[nodiscard]] std::span<const float> compressions() const noexcept;
   void set_cell_type(CellId id, std::int32_t cell_type);
   [[nodiscard]] GrowthStateView growth_state() noexcept;
   [[nodiscard]] CellGeometryView geometry_state() const noexcept;
@@ -196,6 +203,7 @@ class WorldState {
   std::vector<float> direction_z_;
   std::vector<float> length_;
   std::vector<float> radius_;
+  std::vector<float> compression_;
   std::vector<float> growth_rate_;
   std::vector<std::int32_t> cell_type_;
   std::vector<std::uint8_t> fixed_;

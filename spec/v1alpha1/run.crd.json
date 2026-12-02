@@ -1069,6 +1069,13 @@
                                 "maximum": 3.4028234663852886e+38,
                                 "default": 20000.0
                               },
+                              "axialStiffness": {
+                                "description": "The axial load that would press a cell's length to nothing if its length went on yielding in proportion, in pN: the stiffness of the cell's wall times its cross-section. A cell under an axial load F is shorter than its length at rest by the fraction F over this.",
+                                "type": "number",
+                                "minimum": -3.4028234663852886e+38,
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 1000000.0
+                              },
                               "load": {
                                 "description": "How a cell's elongation responds to the axial load its contacts put on it.",
                                 "type": "object",

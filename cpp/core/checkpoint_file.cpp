@@ -55,6 +55,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
       {"fixed", JsonValue::boolean(cell.fixed)},
       {"species", floats_to_json(cell.species)},
       {"properties", floats_to_json(cell.properties)},
+      {"compression", JsonValue::number(cell.compression)},
   });
 }
 
@@ -253,7 +254,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
 [[nodiscard]] CellSnapshot decode_cell(const JsonValue& value, const JsonPath& path) {
   expect_object(value, path,
                 {"id", "slot", "position", "direction", "length", "radius", "growth_rate",
-                 "cell_type", "fixed", "species", "properties"});
+                 "cell_type", "fixed", "species", "properties", "compression"});
   CellSnapshot cell;
   cell.id = decode_id(*value.find("id"), path["id"]);
   cell.slot = decode_uint32(*value.find("slot"), path["slot"]);
@@ -266,6 +267,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   cell.fixed = expect_boolean(*value.find("fixed"), path["fixed"]);
   cell.species = expect_floats(*value.find("species"), path["species"]);
   cell.properties = expect_floats(*value.find("properties"), path["properties"]);
+  cell.compression = expect_float(*value.find("compression"), path["compression"]);
   return cell;
 }
 

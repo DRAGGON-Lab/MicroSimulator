@@ -73,7 +73,10 @@ pub fn build() -> ModelBuilder {
                 .properties([]),
         ])
         .mechanics(
-            Mechanics::default().contact_stiffness(10000.0).wall_stiffness(20000.0),
+            Mechanics::default()
+                .contact_stiffness(10000.0)
+                .wall_stiffness(20000.0)
+                .axial_stiffness(1000000.0),
         )
         .contact(
             Contact::default()

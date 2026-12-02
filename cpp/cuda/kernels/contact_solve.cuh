@@ -120,6 +120,9 @@ __device__ inline ContactResponse contact_respond_body(
                    ? nominal * contact_growth_factor(solve.law, solve.sensitivity, solve.free_load,
                                                      solve.stall_load, load)
                    : nominal;
+  // A cell's length also yields to its load as a spring's does, from the
+  // load its compression already holds.
+  rate = rate - data.drift_linear.w * (load - data.drift_angular.w);
   ContactResponse result;
   // A force moves a rod more easily along its axis than across it.
   float push = data.rates.w * fmaf(axis.x, force_x, fmaf(axis.y, force_y, axis.z * force_z));

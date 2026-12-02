@@ -46,6 +46,10 @@ struct Founder {
 struct Mechanics {
   float contact_stiffness{1.0e4F};
   float wall_stiffness{2.0e4F};
+  // The axial load that would press a cell's length to nothing if its length
+  // went on yielding in proportion, in pN. A cell under an axial load F is
+  // shorter than its length at rest by the fraction F over this.
+  float axial_stiffness{1.0e6F};
   float overlap_tolerance{1.0e-3F};
   float candidate_margin{0.1F};
   float max_overlap_recovery{0.05F};

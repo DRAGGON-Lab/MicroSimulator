@@ -81,6 +81,7 @@
       "maxVolumeFraction": 0.5
     },
     "mechanics": {
+      "axialStiffness": 1000000.0,
       "contactStiffness": 10000.0,
       "enabled": true,
       "load": {

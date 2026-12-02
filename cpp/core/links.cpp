@@ -59,8 +59,8 @@ void advance_links(WorldState& state, const ExternalContactGraph& touching,
     const auto force = link.tension / static_cast<float>(link.count);
     const auto rate = adhesion.unbinding_rate *
                       (adhesion.force_scale > 0.0F ? std::exp(force / adhesion.force_scale) : 1.0F);
-    link.count -= happen(link.count, chance(rate, dt),
-                         key(link.cell, link.pole, DrawPurpose::link_release));
+    link.count -=
+        happen(link.count, chance(rate, dt), key(link.cell, link.pole, DrawPurpose::link_release));
     if (link.count != 0) {
       groups.emplace(std::pair{link.cell, link.pole}, link);
     }
@@ -99,9 +99,11 @@ void advance_links(WorldState& state, const ExternalContactGraph& touching,
     const auto cell = state.cell(site.first);
     const auto end =
         cell.position + cell.direction * (0.5F * static_cast<float>(site.second) * cell.length);
-    groups.emplace(
-        site,
-        Link{.cell = site.first, .pole = site.second, .point = end, .count = added, .tension = 0.0F});
+    groups.emplace(site, Link{.cell = site.first,
+                              .pole = site.second,
+                              .point = end,
+                              .count = added,
+                              .tension = 0.0F});
   }
 
   std::vector<Link> links;

@@ -1,0 +1,149 @@
+"""Cells whose length yields to the load along their axis."""
+
+from __future__ import annotations
+
+import math
+
+import pytest
+from microsimulator import (
+    BackendFeature,
+    BackendKind,
+    CellInit,
+    ContactDynamicsParameters,
+    GrowthLoadLaw,
+    PlaneConstraintInit,
+    Simulation,
+    Vec3,
+    backend_available,
+)
+
+BACKENDS = [pytest.param(backend, id=backend.name.lower()) for backend in BackendKind]
+
+
+def _simulation(backend: BackendKind) -> Simulation:
+    if not backend_available(backend):
+        pytest.skip("native backend is not built")
+    simulation = Simulation(backend)
+    if not simulation.supports(BackendFeature.CONTACT_DYNAMICS):
+        pytest.skip("backend does not implement contact dynamics")
+    return simulation
+
+
+def _between_walls(simulation: Simulation, half_width: float) -> None:
+    for sign in (-1.0, 1.0):
+        wall = PlaneConstraintInit()
+        wall.point = Vec3(sign * half_width, 0.0, 0.0)
+        wall.inward_normal = Vec3(-sign, 0.0, 0.0)
+        simulation.add_plane_constraint(wall)
+
+
+def _parameters(axial_stiffness: float, stall_load: float | None) -> ContactDynamicsParameters:
+    parameters = ContactDynamicsParameters()
+    parameters.axial_stiffness = axial_stiffness
+    parameters.wall_stiffness = 1.0e4
+    if stall_load is not None:
+        growth = parameters.growth
+        growth.law = GrowthLoadLaw.LINEAR
+        growth.stall_load = stall_load
+        parameters.growth = growth
+    return parameters
+
+
+def _rod(length: float = 2.0) -> CellInit:
+    cell = CellInit()
+    cell.length, cell.radius = length, 0.5
+    return cell
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_stalled_cell_is_shorter_than_its_rest_length_by_its_load(backend: BackendKind) -> None:
+    simulation = _simulation(backend)
+    _between_walls(simulation, 2.0)
+    cell = simulation.add_cell(_rod())
+    parameters = _parameters(axial_stiffness=100.0, stall_load=4.0)
+    for _ in range(59):
+        simulation.step(0.05, parameters)
+    result = simulation.step(0.05, parameters)
+    held = simulation.cell(cell)
+    load = result.axial_loads[held.slot]
+    # The walls hold the cell at their separation, its growth stalls at the
+    # stall load, and that load has pressed the fraction load / stiffness out
+    # of its length at rest.
+    assert math.isclose(held.length, 3.0, abs_tol=2e-3)
+    assert math.isclose(load, 4.0, rel_tol=1e-3)
+    rest = held.length + held.compression
+    assert math.isclose(held.compression, rest * load / 100.0, rel_tol=1e-4)
+
+    # The stalled cell stays as it is.
+    again = simulation.step(0.05, parameters)
+    after = simulation.cell(cell)
+    assert math.isclose(after.compression, held.compression, rel_tol=1e-3)
+    assert math.isclose(again.axial_loads[after.slot], load, rel_tol=1e-3)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_cell_that_grows_whatever_its_load_stores_its_growth(backend: BackendKind) -> None:
+    simulation = _simulation(backend)
+    _between_walls(simulation, 2.0)
+    cell = simulation.add_cell(_rod(3.0))
+    # Growth that ignores load presses ever more length out of a held cell.
+    parameters = _parameters(axial_stiffness=100.0, stall_load=None)
+    rest = 3.0
+    for _ in range(9):
+        simulation.step(0.05, parameters)
+    result = simulation.step(0.05, parameters)
+    held = simulation.cell(cell)
+    grown = held.length + held.compression
+    load = result.axial_loads[held.slot]
+    assert grown > 1.5 * rest
+    # The load is that of the compression to first order in the growth of a
+    # step, which is a twentieth of the cell here.
+    assert math.isclose(load, 100.0 * held.compression / grown, rel_tol=0.06)
+    # Each wall yields to the load by its own stiffness.
+    assert math.isclose(held.length, 3.0 + 2.0 * load / 1.0e4, abs_tol=2e-3)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_compressed_cell_recovers_its_length_when_its_load_is_gone(
+    backend: BackendKind,
+) -> None:
+    simulation = _simulation(backend)
+    cell = _rod()
+    cell.compression, cell.growth_rate = 0.2, 0.0
+    held = simulation.add_cell(cell)
+    result = simulation.step(0.05, _parameters(axial_stiffness=100.0, stall_load=4.0))
+    released = simulation.cell(held)
+    assert math.isclose(released.length, 2.2, rel_tol=1e-6)
+    assert released.compression == 0.0
+    assert math.isclose(result.length_increments[released.slot], 0.2, rel_tol=1e-5)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_cell_of_unyielding_length_is_not_compressed(backend: BackendKind) -> None:
+    simulation = _simulation(backend)
+    _between_walls(simulation, 2.0)
+    cell = simulation.add_cell(_rod())
+    parameters = _parameters(axial_stiffness=math.inf, stall_load=4.0)
+    for _ in range(59):
+        simulation.step(0.05, parameters)
+    result = simulation.step(0.05, parameters)
+    held = simulation.cell(cell)
+    assert held.compression == 0.0
+    assert math.isclose(result.axial_loads[held.slot], 4.0, rel_tol=1e-2)
+
+
+def test_daughters_share_what_was_pressed_out_of_their_parent() -> None:
+    simulation = Simulation()
+    cell = _rod(4.0)
+    cell.compression = 0.3
+    parent = simulation.add_cell(cell)
+    first, second = simulation.divide(parent, 0.25)
+    assert math.isclose(simulation.cell(first).compression, 0.075, rel_tol=1e-6)
+    assert math.isclose(simulation.cell(second).compression, 0.225, rel_tol=1e-6)
+
+    with pytest.raises(ValueError, match="compression must be finite and non-negative"):
+        negative = _rod()
+        negative.compression = -0.1
+        simulation.add_cell(negative)
+    with pytest.raises(ValueError, match="axial stiffness of a cell must be positive"):
+        simulation.step(0.05, _parameters(axial_stiffness=0.0, stall_load=None))

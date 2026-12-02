@@ -65,6 +65,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .mechanics(ms.Mechanics(
             contact_stiffness=10000,
             wall_stiffness=20000,
+            axial_stiffness=1000000,
             overlap_tolerance=0.001,
             candidate_margin=0.1,
             max_overlap_recovery=0.05,

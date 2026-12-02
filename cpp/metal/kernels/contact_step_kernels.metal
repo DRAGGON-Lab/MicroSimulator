@@ -205,12 +205,13 @@ inline ContactBodyData step_resisted(ContactBodyData body, float4 fluid, float f
   float carried =
       axis.x * body.drift_linear.x + axis.y * body.drift_linear.y + axis.z * body.drift_linear.z;
   float extra = (share_along - share_across) * carried;
-  body.drift_linear = float4(share_across * body.drift_linear.x + extra * axis.x,
-                             share_across * body.drift_linear.y + extra * axis.y,
-                             share_across * body.drift_linear.z + extra * axis.z, 0.0f);
+  body.drift_linear =
+      float4(share_across * body.drift_linear.x + extra * axis.x,
+             share_across * body.drift_linear.y + extra * axis.y,
+             share_across * body.drift_linear.z + extra * axis.z, body.drift_linear.w);
   float turned = fluid.w / tumble;
   body.drift_angular = float4(turned * body.drift_angular.x, turned * body.drift_angular.y,
-                              turned * body.drift_angular.z, 0.0f);
+                              turned * body.drift_angular.z, body.drift_angular.w);
   return body;
 }
 
@@ -234,6 +235,13 @@ inline void step_bodies(uint cell, constant ContactStepBindings& b, ContactStepP
     body.drift_linear = float4(rate[0], rate[1], rate[2], 0.0f);
     body.drift_angular = float4(rate[3], rate[4], rate[5], 0.0f);
   }
+  // The cell's length yields to its axial load by the compliance of its
+  // length at rest, and its compression holds a load already.
+  float yielding = p.axial_compliance * (center.w + rates.z);
+  float elastic = p.dt > 0.0f ? yielding / p.dt : 0.0f;
+  float held = yielding > 0.0f ? rates.z / yielding : 0.0f;
+  body.drift_linear.w = elastic;
+  body.drift_angular.w = held;
   float radius = axis.w;
   float total_length = center.w + 2.0f * radius;
   float4 open_fluid = step_spheroid_drag(0.5f * total_length, radius, p.viscosity);
@@ -245,8 +253,8 @@ inline void step_bodies(uint cell, constant ContactStepBindings& b, ContactStepP
   if (b.fixed_cells[cell] == 0u) {
     body = step_resisted(body, fluid, 0.0f, total_length, radius);
   } else {
-    body.drift_linear = float4(0.0f, 0.0f, 0.0f, 0.0f);
-    body.drift_angular = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    body.drift_linear = float4(0.0f, 0.0f, 0.0f, elastic);
+    body.drift_angular = float4(0.0f, 0.0f, 0.0f, held);
   }
   b.bodies[cell] = body;
 }
@@ -697,12 +705,12 @@ inline void step_surface(uint cell, constant ContactStepBindings& b, ContactStep
     return;
   }
   ContactBodyData body = b.bodies[cell];
-  body.drift_linear = float4(0.0f, 0.0f, 0.0f, 0.0f);
-  body.drift_angular = float4(0.0f, 0.0f, 0.0f, 0.0f);
+  body.drift_linear = float4(0.0f, 0.0f, 0.0f, body.drift_linear.w);
+  body.drift_angular = float4(0.0f, 0.0f, 0.0f, body.drift_angular.w);
   if (p.has_drift != 0u) {
     device const float* rate = b.drift + 6u * cell;
-    body.drift_linear = float4(rate[0], rate[1], rate[2], 0.0f);
-    body.drift_angular = float4(rate[3], rate[4], rate[5], 0.0f);
+    body.drift_linear = float4(rate[0], rate[1], rate[2], body.drift_linear.w);
+    body.drift_angular = float4(rate[3], rate[4], rate[5], body.drift_angular.w);
   }
   float radius = b.base_axes[cell].w;
   float total_length = b.base_centers[cell].w + 2.0f * radius;
@@ -976,6 +984,17 @@ inline void step_append_commit(uint index, constant ContactStepBindings& b, Cont
 inline void step_accept(uint index, constant ContactStepBindings& b, ContactStepParams p) {
   uint rows = b.status[MS_STEP_ROWS];
   if (index < p.cell_count) {
+    // The cell's length at rest grew at its elongation rate less what its
+    // length yielded, and what is left over its new length is compressed.
+    ContactBodyData body = b.bodies[index];
+    ContactResponse moved_by = b.response[index];
+    float4 rates = b.cell_rates[index];
+    float grown = moved_by.linear_length.w +
+                  body.drift_linear.w * (moved_by.rotation.w - body.drift_angular.w);
+    float rest = b.base_centers[index].w + rates.z + p.dt * grown;
+    float compression = rest - b.trial_centers[index].w;
+    rates.z = compression > 0.0f ? compression : 0.0f;
+    b.cell_rates[index] = rates;
     b.base_centers[index] = b.trial_centers[index];
     b.base_axes[index] = b.trial_axes[index];
     b.accepted_response[index] = b.response[index];

@@ -151,6 +151,7 @@ export const records: Record<string, Array<[string, Type]>> = {
   mechanics: [
     ["contact_stiffness", "num"],
     ["wall_stiffness", "num"],
+    ["axial_stiffness", "num"],
     ["overlap_tolerance", "num"],
     ["candidate_margin", "num"],
     ["max_overlap_recovery", "num"],

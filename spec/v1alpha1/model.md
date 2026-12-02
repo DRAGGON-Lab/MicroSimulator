@@ -409,6 +409,7 @@ How cells push on each other and on the walls while they grow. Forces and loads 
 | `enabled` | boolean | `true` | When false, cells grow and divide without pushing on anything. |
 | `contactStiffness` | real | `10000` | Positive. Contact force per unit of overlap. |
 | `wallStiffness` | real | `20000` | Positive. Force per unit of a cell's overlap with a wall. The default is the stiffness of a cell pressed against a rigid wall, twice that of two cells against each other. |
+| `axialStiffness` | real | `1000000` | Positive. The axial load, in pN, that would press a cell's length to nothing if its length went on yielding in proportion. A cell under an axial load F is shorter than its length at rest by the fraction F over this, and its length at rest is what grows. |
 | `load` | object | its members' defaults | How a cell's elongation responds to the axial load its contacts put on it. |
 
 `load` holds `type` (default `None`), `sensitivity` (`0`), `freeLoad` (`0`), and `stallLoad` (`1`).

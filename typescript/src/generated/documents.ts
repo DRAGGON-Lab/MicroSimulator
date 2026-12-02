@@ -699,6 +699,11 @@ export interface Mechanics {
    */
   wallStiffness?: number;
   /**
+   * The axial load that would press a cell's length to nothing if its length went on yielding in proportion, in pN: the stiffness of the cell's wall times its cross-section. A cell under an axial load F is shorter than its length at rest by the fraction F over this.
+   * @default 1000000
+   */
+  axialStiffness?: number;
+  /**
    * How a cell's elongation responds to the axial load its contacts put on it.
    * @default {}
    */

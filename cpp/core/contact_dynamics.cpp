@@ -140,6 +140,7 @@ class ResidentStep {
     params_.step_dt = dt;
     params_.surface_friction = parameters.surface_friction;
     params_.viscosity = parameters.viscosity;
+    params_.axial_compliance = 1.0F / parameters.axial_stiffness;
     params_.max_iterations = parameters.max_iterations;
     params_.solve.tolerance = solve_tolerance_fraction * params_.tolerance;
     params_.solve.law = static_cast<std::uint32_t>(parameters.growth.law);
@@ -149,10 +150,14 @@ class ResidentStep {
 
     const auto geometry = state.geometry_state();
     const auto attributes = state.cell_attributes();
+    const auto compressions = state.compressions();
     std::vector<device::float4> rates(std::max<std::size_t>(cell_count_, 1));
     std::vector<std::uint8_t> fixed(rates.size(), 0);
     for (std::size_t slot = 0; slot < cell_count_; ++slot) {
-      rates[slot] = {attributes.growth_rates[slot], geometry.lengths[slot], 0.0F, 0.0F};
+      // A cell elongates at its rate times its length at rest as the step
+      // begins.
+      rates[slot] = {attributes.growth_rates[slot], geometry.lengths[slot] + compressions[slot],
+                     compressions[slot], 0.0F};
       fixed[slot] = attributes.fixed[slot] != 0 ? 1 : 0;
     }
     initial_lengths_.assign(geometry.lengths.begin(), geometry.lengths.end());
@@ -300,7 +305,7 @@ class ResidentStep {
         result.refinements = refinement;
         result.rows = words[MS_STEP_ROWS];
         result.max_overlap = word_float(words[MS_STEP_MAX_OVERLAP]);
-        accept();
+        accept(p);
         return result;
       }
       if (refinement == parameters_.max_refinements) {
@@ -348,6 +353,13 @@ class ResidentStep {
       result.axial_loads[slot] = response[slot].rotation.w;
       result.length_increments[slot] = centers[slot].w - initial_lengths_[slot];
     }
+    std::vector<device::float4> rates(cell_count_);
+    device_->download(StepBuffer::cell_rates, rates.data(), rates.size() * sizeof(rates[0]));
+    std::vector<float> compressions(cell_count_);
+    for (std::size_t slot = 0; slot < cell_count_; ++slot) {
+      compressions[slot] = rates[slot].z;
+    }
+    state.set_compressions(compressions);
     result.link_tensions.assign(link_count_, 0.0F);
     if (link_count_ != 0) {
       device_->download(StepBuffer::link_tension, result.link_tensions.data(),
@@ -463,9 +475,9 @@ class ResidentStep {
     }
   }
 
-  void accept() {
-    run(StepKernel::accept, std::max(cell_count_ + 1, row_capacity_), params_);
-    run(StepKernel::accept_commit, 1, params_);
+  void accept(const device::ContactStepParams& p) {
+    run(StepKernel::accept, std::max(cell_count_ + 1, row_capacity_), p);
+    run(StepKernel::accept_commit, 1, p);
   }
 
   void grow_detection(const std::array<std::uint32_t, MS_STEP_WORDS>& words) {
@@ -652,6 +664,9 @@ void validate_contact_dynamics_parameters(const ContactDynamicsParameters& param
   }
   if (!std::ranges::all_of(parameters.drag_scale, positive)) {
     throw std::invalid_argument("what scales the fluid's drag must be finite and positive");
+  }
+  if (!(parameters.axial_stiffness > 0.0F)) {
+    throw std::invalid_argument("the axial stiffness of a cell must be positive");
   }
   if (!positive(parameters.contact_stiffness) || !positive(parameters.wall_stiffness)) {
     throw std::invalid_argument("contact and wall stiffness must be finite and positive");

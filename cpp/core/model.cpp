@@ -719,6 +719,7 @@ void Model::Impl::compile() {
     dynamics = ContactDynamicsParameters{
         .surface_friction = definition.environment.surface().friction,
         .adhesion = definition.environment.surface().adhesion,
+        .axial_stiffness = mechanics.axial_stiffness,
         .viscosity = fluid().viscosity,
         .contact_stiffness = mechanics.contact_stiffness,
         .wall_stiffness = mechanics.wall_stiffness,

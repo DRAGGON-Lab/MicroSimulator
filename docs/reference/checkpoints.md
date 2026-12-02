@@ -9,7 +9,7 @@ A checkpoint is data only. It contains no source text, callback, or pickled obje
 | Part | Contents |
 | --- | --- |
 | Time | The simulation time. |
-| Cells | Every active cell in compact slot order: stable identifier, geometry, attributes, whether mechanics holds it fixed, species levels, and the cell properties daughters inherit. |
+| Cells | Every active cell in compact slot order: stable identifier, geometry, the length its axial load has pressed out of it, attributes, whether mechanics holds it fixed, species levels, and the cell properties daughters inherit. |
 | Lineage | The complete parent map, including ancestors that are no longer active, and the next cell identifier to allocate. |
 | Links | Every group of adhesive links: the cell and pole that hold it, the point it holds the pole's end at, and how many links it stands for. The force a group carried is not stored: the next step solves it. |
 | Constraints | The plane, sphere, box, and cylinder constraints, and the next constraint identifier. |

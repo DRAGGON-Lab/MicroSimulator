@@ -80,6 +80,12 @@ struct ContactDynamicsParameters {
   float surface_friction{0.0F};
   // How cells stick to the surfaces they touch.
   Adhesion adhesion{};
+  // The axial load that would press a cell's length to nothing if its length
+  // went on yielding in proportion, in pN: the stiffness of the cell's wall
+  // times its cross-section. A cell under an axial load F is shorter than
+  // its length at rest by the fraction F over this. Infinity is a cell whose
+  // length does not yield.
+  float axial_stiffness{1.0e6F};
   // The viscosity of the fluid, which drags on every cell as it does on a
   // spheroid of the cell's length and width. With lengths in µm and forces
   // in pN it is in pN·T/µm² for model time T. The default is water at 20 °C
