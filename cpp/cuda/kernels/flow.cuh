@@ -22,12 +22,13 @@ struct alignas(16) FlowGridParameters {
 
 static_assert(sizeof(FlowGridParameters) == 96);
 
-// One level of the hierarchy that preconditions the pressure operator of a
-// resolved block system: its sites, which axes the next level halves, and
-// that level's sites.
+// One level of a hierarchy that preconditions a seven-point operator of a
+// resolved block system: its lattice, which axes the next level halves and
+// the shift of an index before it is halved, and that level's lattice.
 struct alignas(16) PressureLevelParameters {
   std::uint32_t dimensions[4];
   std::uint32_t halved[4];
+  std::uint32_t shift[4];
   std::uint32_t coarse_dimensions[4];
   std::uint32_t site_count;
   float weight;
@@ -35,7 +36,7 @@ struct alignas(16) PressureLevelParameters {
   std::uint32_t padding1;
 };
 
-static_assert(sizeof(PressureLevelParameters) == 64);
+static_assert(sizeof(PressureLevelParameters) == 80);
 
 // Block partials one thread adds when a dot product is folded.
 inline constexpr std::uint32_t depth_fold_width = 64;
@@ -151,6 +152,10 @@ void launch_flow_vector_combine(const float* source, float* target, float alpha,
 void launch_flow_vector_subtract(const float* left, const float* right, float* output,
                                  std::uint32_t count, cudaStream_t stream);
 void launch_flow_vector_zero(float* output, std::uint32_t count, cudaStream_t stream);
+// Sets the coarsest level's correction to its inverse times its right-hand
+// side: one thread for each row of the inverse.
+void launch_pressure_dense_solve(const float* sought, const float* inverse, float* correction,
+                                 std::uint32_t count, cudaStream_t stream);
 // One sweep of damped Jacobi on a level of the pressure hierarchy, from
 // `correction` into `next`.
 void launch_pressure_smooth(const float* sought, const float* correction, float* next,

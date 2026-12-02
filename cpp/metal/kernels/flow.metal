@@ -298,6 +298,23 @@ kernel void pressure_operator(device const float* input [[buffer(0)]],
   output[site] = value;
 }
 
+// Sets the coarsest level's correction to its inverse times its right-hand
+// side: one thread for each row of the inverse.
+kernel void pressure_dense_solve(device const float* sought [[buffer(0)]],
+                                 device const float* inverse [[buffer(1)]],
+                                 device float* correction [[buffer(2)]],
+                                 constant uint& count [[buffer(3)]],
+                                 uint row [[thread_position_in_grid]]) {
+  if (row >= count) {
+    return;
+  }
+  float sum = 0.0f;
+  for (uint column = 0; column < count; ++column) {
+    sum += inverse[row * count + column] * sought[column];
+  }
+  correction[row] = sum;
+}
+
 // One sweep of damped Jacobi on a level, from `correction` into `next`.
 kernel void pressure_smooth(
     device const float* sought [[buffer(0)]], device const float* correction [[buffer(1)]],
@@ -330,12 +347,17 @@ kernel void pressure_restrict(
     return;
   }
   const uint3 at = pressure_coordinate(site, dimensions);
+  // A point's block along a halved axis is the two points whose shifted
+  // indices halve to it. An index below zero wraps past the lattice and is
+  // passed over with those beyond its end.
+  const uint3 first = uint3((at.x << level.halved.x) - level.halved.x * level.shift.x,
+                            (at.y << level.halved.y) - level.halved.y * level.shift.y,
+                            (at.z << level.halved.z) - level.halved.z * level.shift.z);
   float sum = 0.0f;
   for (uint i = 0; i <= level.halved.x; ++i) {
     for (uint j = 0; j <= level.halved.y; ++j) {
       for (uint k = 0; k <= level.halved.z; ++k) {
-        const uint3 child = uint3((at.x << level.halved.x) + i, (at.y << level.halved.y) + j,
-                                  (at.z << level.halved.z) + k);
+        const uint3 child = uint3(first.x + i, first.y + j, first.z + k);
         if (child.x >= level.dimensions.x || child.y >= level.dimensions.y ||
             child.z >= level.dimensions.z) {
           continue;
@@ -360,8 +382,9 @@ kernel void pressure_prolong(device const float* coarse [[buffer(0)]],
     return;
   }
   const uint3 at = pressure_coordinate(site, level.dimensions);
-  const uint3 parent =
-      uint3(at.x >> level.halved.x, at.y >> level.halved.y, at.z >> level.halved.z);
+  const uint3 parent = uint3((at.x + level.halved.x * level.shift.x) >> level.halved.x,
+                             (at.y + level.halved.y * level.shift.y) >> level.halved.y,
+                             (at.z + level.halved.z * level.shift.z) >> level.halved.z);
   correction[site] += coarse[pressure_site(parent, level.coarse_dimensions)];
 }
 

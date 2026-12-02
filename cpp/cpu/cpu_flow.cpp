@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -447,9 +448,62 @@ DepthAveragedPortFlowResult solve_depth_averaged_port_flow_cpu(
 
 namespace {
 
+// Everything a solve needs of a block system's operator and not of its
+// right-hand side: what preconditions its pressure, and the levels of its
+// pressure and momentum operators.
+struct PreparedOperator {
+  explicit PreparedOperator(const detail::ResolvedFlowSystem& system)
+      : dimensions(system.layout().dimensions()),
+        spacing(system.layout().spacing()),
+        fluid(system.fluid()),
+        active(system.active()),
+        exists(system.exists()),
+        face_drag(system.face_drag()),
+        commutator(detail::pressure_preconditioner(system)),
+        pressure(detail::make_pressure_levels(system, commutator.held)),
+        momentum(make_momentum(system)) {
+  }
+
+  [[nodiscard]] bool serves(const detail::ResolvedFlowSystem& system) const {
+    return dimensions == system.layout().dimensions() && spacing == system.layout().spacing() &&
+           fluid == system.fluid() && active == system.active() && exists == system.exists() &&
+           face_drag == system.face_drag();
+  }
+
+  [[nodiscard]] static std::array<PressureMultigrid, 3> make_momentum(
+      const detail::ResolvedFlowSystem& system) {
+    auto levels = detail::make_momentum_levels(system);
+    return {PressureMultigrid(std::move(levels[0])), PressureMultigrid(std::move(levels[1])),
+            PressureMultigrid(std::move(levels[2]))};
+  }
+
+  std::array<std::uint32_t, 3> dimensions;
+  std::array<float, 3> spacing;
+  std::vector<std::uint8_t> fluid;
+  std::vector<std::uint8_t> active;
+  std::vector<std::uint8_t> exists;
+  std::vector<float> face_drag;
+  detail::PressurePreconditioner commutator;
+  PressureMultigrid pressure;
+  std::array<PressureMultigrid, 3> momentum;
+};
+
+// The prepared operator of a system, kept from this thread's last solve when
+// the operator is the same. The steps of a flow with inertia, the solves of
+// a port basis and the passes of a refined solve all share one.
+[[nodiscard]] PreparedOperator& prepare(const detail::ResolvedFlowSystem& system) {
+  thread_local std::unique_ptr<PreparedOperator> held;
+  if (held == nullptr || !held->serves(system)) {
+    held = std::make_unique<PreparedOperator>(system);
+  }
+  return *held;
+}
+
 [[nodiscard]] detail::ResolvedSystemSolve solve_resolved_system(
     const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& parameters) {
   std::uint64_t inner_iterations = 0;
+  auto& prepared = prepare(system);
+  auto& momentum_multigrid = prepared.momentum;
   const auto solve_momentum = [&](std::span<const double> right_hand_side) {
     std::vector<float> rhs(right_hand_side.size());
     std::transform(right_hand_side.begin(), right_hand_side.end(), rhs.begin(),
@@ -459,7 +513,17 @@ namespace {
           system.apply_momentum(input, output);
         },
         rhs, system.diagonal(), parameters.inner_relative_tolerance,
-        parameters.max_inner_iterations, "resolved-flow momentum");
+        parameters.max_inner_iterations, "resolved-flow momentum",
+        [&](std::span<const double> input, std::vector<double>& output) {
+          // One cycle for each velocity component, over its own faces.
+          output.resize(input.size());
+          for (std::size_t component = 0; component < 3; ++component) {
+            const auto offset = system.layout().face_offsets()[component];
+            const auto count = system.layout().face_count(component);
+            momentum_multigrid[component].apply(input.subspan(offset, count),
+                                                std::span<double>(output).subspan(offset, count));
+          }
+        });
     if (inner_iterations > std::numeric_limits<std::uint64_t>::max() - result.iterations) {
       throw std::overflow_error("resolved-flow inner iteration count overflow");
     }
@@ -491,9 +555,9 @@ namespace {
   };
   // The pressure answers the least-squares commutator, and the velocity then
   // answers that pressure, which makes the preconditioner block triangular.
-  const auto commutator = detail::pressure_preconditioner(system);
+  const auto& commutator = prepared.commutator;
   const auto& held = commutator.held;
-  PressureMultigrid multigrid(system, held);
+  auto& multigrid = prepared.pressure;
   const auto& momentum_diagonal = system.diagonal();
   const auto scaled_gradient = [&](std::span<const double> pressure) {
     auto gradient = system.gradient(pressure);
@@ -514,6 +578,7 @@ namespace {
         rhs, commutator.diagonal, parameters.inner_relative_tolerance,
         parameters.max_inner_iterations, "resolved-flow pressure",
         [&](std::span<const double> input, std::vector<double>& output) {
+          output.resize(input.size());
           multigrid.apply(input, output);
         });
     inner_iterations += result.iterations;

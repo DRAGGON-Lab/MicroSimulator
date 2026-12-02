@@ -5,18 +5,19 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "core/pressure_multigrid.hpp"
 
 namespace microsimulator {
 
-// The CPU backend's vectors and stencils for a cycle over the levels of a
-// block system's pressure operator.
+// The CPU backend's vectors and stencils for a cycle over the levels of an
+// operator.
 class PressureMultigrid {
  public:
-  PressureMultigrid(const detail::ResolvedFlowSystem& system, std::span<const float> held)
-      : levels_(detail::make_pressure_levels(system, held)) {
+  explicit PressureMultigrid(std::vector<detail::PressureLevel> levels)
+      : levels_(std::move(levels)) {
     for (const auto& level : levels_) {
       sought_.emplace_back(level.site_count(), 0.0);
       correction_.emplace_back(level.site_count(), 0.0);
@@ -25,7 +26,7 @@ class PressureMultigrid {
   }
 
   // output = the cycle's answer to `input`.
-  void apply(std::span<const double> input, std::vector<double>& output) {
+  void apply(std::span<const double> input, std::span<double> output) {
     std::copy(input.begin(), input.end(), sought_.front().begin());
     detail::pressure_cycle(
         levels_.size(),
@@ -38,11 +39,28 @@ class PressureMultigrid {
           }
         },
         [&](std::size_t level) { restrict_residual(level); },
-        [&](std::size_t level) { prolong(level); });
-    output.assign(correction_.front().begin(), correction_.front().end());
+        [&](std::size_t level) { prolong(level); },
+        [&](std::size_t level) {
+          const auto count = levels_[level].site_count();
+          const auto& inverse = levels_[level].inverse;
+          for (std::size_t row = 0; row < count; ++row) {
+            double sum = 0.0;
+            for (std::size_t column = 0; column < count; ++column) {
+              sum += inverse[row * count + column] * sought_[level][column];
+            }
+            correction_[level][row] = sum;
+          }
+        });
+    std::copy(correction_.front().begin(), correction_.front().end(), output.begin());
   }
 
  private:
+  // The planes of a level one task takes, so that a small level is one task.
+  [[nodiscard]] static std::size_t rows(const detail::PressureLevel& level) {
+    const auto plane = static_cast<std::size_t>(level.dimensions[1]) * level.dimensions[2];
+    return std::max<std::size_t>(1, detail::flow_grain / plane);
+  }
+
   // b - L x at one site of a level.
   [[nodiscard]] static double residual(const detail::PressureLevel& level,
                                        std::span<const double> sought,
@@ -72,7 +90,7 @@ class PressureMultigrid {
     const auto& level = levels_[index];
     auto& correction = correction_[index];
     auto& next = scratch_[index];
-    detail::parallel_for(level.dimensions[0], 1, [&](std::size_t begin, std::size_t end) {
+    detail::parallel_for(level.dimensions[0], rows(level), [&](std::size_t begin, std::size_t end) {
       for (auto x = static_cast<std::uint32_t>(begin); x < end; ++x) {
         for (std::uint32_t y = 0; y < level.dimensions[1]; ++y) {
           for (std::uint32_t z = 0; z < level.dimensions[2]; ++z) {
@@ -94,45 +112,53 @@ class PressureMultigrid {
     const auto& fine = levels_[index];
     const auto& coarse = levels_[index + 1];
     auto& target = sought_[index + 1];
-    detail::parallel_for(coarse.dimensions[0], 1, [&](std::size_t begin, std::size_t end) {
-      for (auto x = static_cast<std::uint32_t>(begin); x < end; ++x) {
-        for (std::uint32_t y = 0; y < coarse.dimensions[1]; ++y) {
-          for (std::uint32_t z = 0; z < coarse.dimensions[2]; ++z) {
-            double sum = 0.0;
-            for (std::uint32_t i = 0; i <= fine.halved[0]; ++i) {
-              for (std::uint32_t j = 0; j <= fine.halved[1]; ++j) {
-                for (std::uint32_t k = 0; k <= fine.halved[2]; ++k) {
-                  const std::array<std::uint32_t, 3> child{(x << fine.halved[0]) + i,
-                                                           (y << fine.halved[1]) + j,
-                                                           (z << fine.halved[2]) + k};
-                  if (child[0] < fine.dimensions[0] && child[1] < fine.dimensions[1] &&
-                      child[2] < fine.dimensions[2] &&
-                      fine.diagonal[fine.site_index(child[0], child[1], child[2])] > 0.0F) {
-                    sum += residual(fine, sought_[index], correction_[index], child[0], child[1],
-                                    child[2]);
+    detail::parallel_for(
+        coarse.dimensions[0], rows(coarse), [&](std::size_t begin, std::size_t end) {
+          for (auto x = static_cast<std::uint32_t>(begin); x < end; ++x) {
+            for (std::uint32_t y = 0; y < coarse.dimensions[1]; ++y) {
+              for (std::uint32_t z = 0; z < coarse.dimensions[2]; ++z) {
+                double sum = 0.0;
+                // A point's block along a halved axis is the two points whose
+                // shifted indices halve to it. An index below zero wraps past
+                // the lattice and is passed over with those beyond its end.
+                const std::array<std::uint32_t, 3> first{
+                    (x << fine.halved[0]) - fine.halved[0] * fine.shift[0],
+                    (y << fine.halved[1]) - fine.halved[1] * fine.shift[1],
+                    (z << fine.halved[2]) - fine.halved[2] * fine.shift[2]};
+                for (std::uint32_t i = 0; i <= fine.halved[0]; ++i) {
+                  for (std::uint32_t j = 0; j <= fine.halved[1]; ++j) {
+                    for (std::uint32_t k = 0; k <= fine.halved[2]; ++k) {
+                      const std::array<std::uint32_t, 3> child{first[0] + i, first[1] + j,
+                                                               first[2] + k};
+                      if (child[0] < fine.dimensions[0] && child[1] < fine.dimensions[1] &&
+                          child[2] < fine.dimensions[2] &&
+                          fine.diagonal[fine.site_index(child[0], child[1], child[2])] > 0.0F) {
+                        sum += residual(fine, sought_[index], correction_[index], child[0],
+                                        child[1], child[2]);
+                      }
+                    }
                   }
                 }
+                target[coarse.site_index(x, y, z)] = sum;
               }
             }
-            target[coarse.site_index(x, y, z)] = sum;
           }
-        }
-      }
-    });
+        });
   }
 
   void prolong(std::size_t index) {
     const auto& fine = levels_[index];
     const auto& coarse = levels_[index + 1];
     auto& correction = correction_[index];
-    detail::parallel_for(fine.dimensions[0], 1, [&](std::size_t begin, std::size_t end) {
+    detail::parallel_for(fine.dimensions[0], rows(fine), [&](std::size_t begin, std::size_t end) {
       for (auto x = static_cast<std::uint32_t>(begin); x < end; ++x) {
         for (std::uint32_t y = 0; y < fine.dimensions[1]; ++y) {
           for (std::uint32_t z = 0; z < fine.dimensions[2]; ++z) {
             const auto site = fine.site_index(x, y, z);
             if (fine.diagonal[site] > 0.0F) {
-              correction[site] += correction_[index + 1][coarse.site_index(
-                  x >> fine.halved[0], y >> fine.halved[1], z >> fine.halved[2])];
+              const auto above = fine.parent(x, y, z);
+              correction[site] +=
+                  correction_[index + 1][coarse.site_index(above[0], above[1], above[2])];
             }
           }
         }

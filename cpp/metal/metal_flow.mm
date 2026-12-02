@@ -196,6 +196,7 @@ struct FlowSolver::Impl {
       pressure_restrict = make_pipeline(device, library, @"pressure_restrict");
       pressure_prolong = make_pipeline(device, library, @"pressure_prolong");
       pressure_operator = make_pipeline(device, library, @"pressure_operator");
+      pressure_dense_solve = make_pipeline(device, library, @"pressure_dense_solve");
       partial_sum = make_pipeline(device, library, @"flow_partial_sum");
       partial_fold = make_pipeline(device, library, @"flow_partial_fold");
       pcg_begin = make_pipeline(device, library, @"flow_pcg_begin");
@@ -615,6 +616,8 @@ struct FlowSolver::Impl {
   struct Level {
     device::PressureLevelData data;
     std::uint32_t coarse_count;
+    // The coarsest level's inverse, and nil on every other.
+    id<MTLBuffer> inverse;
     id<MTLBuffer> diagonal;
     id<MTLBuffer> lower;
     id<MTLBuffer> upper;
@@ -668,6 +671,8 @@ struct FlowSolver::Impl {
     id<MTLBuffer> folded;
     id<MTLBuffer> projections;
     std::vector<Level> levels;
+    // The levels of the momentum operator, for each velocity component.
+    std::array<std::vector<Level>, 3> momentum_levels;
     Solve momentum;
     Solve pressure_first;
     Solve pressure_second;
@@ -740,33 +745,46 @@ struct FlowSolver::Impl {
         .folded = float_buffer((block_count + fold_width - 1) / fold_width, "folded partials"),
         .projections = float_buffer(inverse_place + 1, "Arnoldi projections"),
         .levels = {},
-        .momentum = make_solve(grid.total_face_count, 24, "momentum"),
+        .momentum_levels = {},
+        .momentum = make_solve(grid.total_face_count, 8, "momentum"),
         .pressure_first = make_solve(grid.site_count, 6, "pressure"),
         .pressure_second = make_solve(grid.site_count, 6, "pressure"),
         .pool = {},
     };
-    const auto host = detail::make_pressure_levels(system, commutator.held);
-    for (std::size_t index = 0; index < host.size(); ++index) {
-      const auto& level = host[index];
-      const auto count = checked_count(level.site_count(), "pressure level");
-      const auto& coarse = index + 1 < host.size() ? host[index + 1].dimensions
-                                                   : std::array<std::uint32_t, 3>{1, 1, 1};
-      built.levels.push_back({
-          .data = {.dimensions = {level.dimensions[0], level.dimensions[1], level.dimensions[2], 0},
-                   .halved = {level.halved[0], level.halved[1], level.halved[2], 0},
-                   .coarse_dimensions = {coarse[0], coarse[1], coarse[2], 0},
-                   .site_count = count,
-                   .weight = detail::pressure_smoothing_weight,
-                   .padding0 = 0,
-                   .padding1 = 0},
-          .coarse_count = coarse[0] * coarse[1] * coarse[2],
-          .diagonal = upload<float>(level.diagonal, "pressure level diagonal"),
-          .lower = upload<float>(level.lower, "pressure level lower weights"),
-          .upper = upload<float>(level.upper, "pressure level upper weights"),
-          .sought = float_buffer(count, "pressure level right-hand side"),
-          .correction = float_buffer(count, "pressure level correction"),
-          .scratch = float_buffer(count, "pressure level scratch"),
-      });
+    const auto place = [&](const std::vector<detail::PressureLevel>& host,
+                           std::vector<Level>& levels) {
+      for (std::size_t index = 0; index < host.size(); ++index) {
+        const auto& level = host[index];
+        const auto count = checked_count(level.site_count(), "multigrid level");
+        const auto& coarse = index + 1 < host.size() ? host[index + 1].dimensions
+                                                     : std::array<std::uint32_t, 3>{1, 1, 1};
+        levels.push_back({
+            .data = {.dimensions = {level.dimensions[0], level.dimensions[1], level.dimensions[2],
+                                    0},
+                     .halved = {level.halved[0], level.halved[1], level.halved[2], 0},
+                     .shift = {level.shift[0], level.shift[1], level.shift[2], 0},
+                     .coarse_dimensions = {coarse[0], coarse[1], coarse[2], 0},
+                     .site_count = count,
+                     .weight = detail::pressure_smoothing_weight,
+                     .padding0 = 0,
+                     .padding1 = 0},
+            .coarse_count = coarse[0] * coarse[1] * coarse[2],
+            .inverse = level.inverse.empty()
+                           ? nil
+                           : upload<float>(level.inverse, "multigrid coarsest inverse"),
+            .diagonal = upload<float>(level.diagonal, "multigrid level diagonal"),
+            .lower = upload<float>(level.lower, "multigrid level lower weights"),
+            .upper = upload<float>(level.upper, "multigrid level upper weights"),
+            .sought = float_buffer(count, "multigrid level right-hand side"),
+            .correction = float_buffer(count, "multigrid level correction"),
+            .scratch = float_buffer(count, "multigrid level scratch"),
+        });
+      }
+    };
+    place(detail::make_pressure_levels(system, commutator.held), built.levels);
+    const auto momentum_host = detail::make_momentum_levels(system);
+    for (std::size_t component = 0; component < 3; ++component) {
+      place(momentum_host[component], built.momentum_levels[component]);
     }
     prepared.emplace(std::move(built));
     return *prepared;
@@ -866,12 +884,12 @@ struct FlowSolver::Impl {
     });
   }
 
-  // Encodes one multigrid cycle over the levels of the pressure operator,
-  // from a residual into what preconditions it.
-  void encode_cycle(id<MTLComputeCommandEncoder> encoder, const Prepared& system,
-                    id<MTLBuffer> residual, id<MTLBuffer> preconditioned) const {
-    const auto& levels = system.levels;
-    encode_combine(encoder, {residual}, {levels.front().sought}, 1, 0, system.grid.site_count);
+  // Encodes one multigrid cycle over the levels of an operator, from a
+  // residual into what preconditions it.
+  void encode_cycle(id<MTLComputeCommandEncoder> encoder, const std::vector<Level>& levels,
+                    const View& residual, const View& preconditioned) const {
+    const auto count = levels.front().data.site_count;
+    encode_combine(encoder, residual, {levels.front().sought}, 1, 0, count);
     detail::pressure_cycle(
         levels.size(),
         [&](std::size_t index) {
@@ -924,9 +942,20 @@ struct FlowSolver::Impl {
                    [bound setBuffer:level.correction offset:0 atIndex:2];
                    [bound setBytes:&level.data length:sizeof(level.data) atIndex:3];
                  });
+        },
+        [&](std::size_t index) {
+          const auto& level = levels[index];
+          encode(encoder, pressure_dense_solve, level.data.site_count,
+                 [&](id<MTLComputeCommandEncoder> bound) {
+                   [bound setBuffer:level.sought offset:0 atIndex:0];
+                   [bound setBuffer:level.inverse offset:0 atIndex:1];
+                   [bound setBuffer:level.correction offset:0 atIndex:2];
+                   [bound setBytes:&level.data.site_count
+                            length:sizeof(level.data.site_count)
+                           atIndex:3];
+                 });
         });
-    encode_combine(encoder, {levels.front().correction}, {preconditioned}, 1, 0,
-                   system.grid.site_count);
+    encode_combine(encoder, {levels.front().correction}, preconditioned, 1, 0, count);
   }
 
   // Encodes a whole conjugate-gradient solve: its start and as many
@@ -1062,7 +1091,7 @@ struct FlowSolver::Impl {
             encode_pressure_operator(encoder, system, x, y);
           },
           [&](id<MTLBuffer> residual, id<MTLBuffer> preconditioned) {
-            encode_cycle(encoder, system, residual, preconditioned);
+            encode_cycle(encoder, system.levels, {residual}, {preconditioned});
           });
     };
     encode_divide(encoder, input_pressure, system.held, {system.sought}, sites);
@@ -1089,7 +1118,14 @@ struct FlowSolver::Impl {
         encoder, system, {system.scaled}, system.face_diagonal, {output}, momentum_solve, tolerance,
         [&](id<MTLBuffer> x, id<MTLBuffer> y) { encode_momentum(encoder, system, {x}, {y}); },
         [&](id<MTLBuffer> residual, id<MTLBuffer> preconditioned) {
-          encode_divide(encoder, {residual}, system.face_diagonal, {preconditioned}, faces);
+          // One cycle for each velocity component, over its own faces.
+          const std::array<std::uint32_t, 3> offsets{
+              system.grid.face_offsets.x, system.grid.face_offsets.y, system.grid.face_offsets.z};
+          for (std::size_t component = 0; component < 3; ++component) {
+            const NSUInteger offset = static_cast<NSUInteger>(offsets[component]) * sizeof(float);
+            encode_cycle(encoder, system.momentum_levels[component], {residual, offset},
+                         {preconditioned, offset});
+          }
         });
   }
 
@@ -1290,6 +1326,7 @@ struct FlowSolver::Impl {
   id<MTLComputePipelineState> pressure_restrict;
   id<MTLComputePipelineState> pressure_prolong;
   id<MTLComputePipelineState> pressure_operator;
+  id<MTLComputePipelineState> pressure_dense_solve;
   id<MTLComputePipelineState> partial_sum;
   id<MTLComputePipelineState> partial_fold;
   id<MTLComputePipelineState> pcg_begin;

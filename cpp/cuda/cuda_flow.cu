@@ -592,6 +592,15 @@ detail::ResolvedSystemSolve solve_resolved_system(const detail::ResolvedFlowSyst
         data.halved[axis] = level.halved[axis];
         data.coarse_dimensions[axis] = coarse[axis];
       }
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        data.shift[axis] = level.shift[axis];
+      }
+      if (!level.inverse.empty()) {
+        inverse = std::make_unique<DeviceBuffer<float>>(level.inverse.size(),
+                                                        "CUDA multigrid coarsest inverse");
+        upload(*inverse, std::span<const float>(level.inverse), stream,
+               "failed to upload CUDA multigrid coarsest inverse");
+      }
       data.site_count = static_cast<std::uint32_t>(level.site_count());
       data.weight = detail::pressure_smoothing_weight;
       upload(diagonal, std::span<const float>(level.diagonal), stream,
@@ -605,6 +614,8 @@ detail::ResolvedSystemSolve solve_resolved_system(const detail::ResolvedFlowSyst
     }
 
     PressureLevelParameters data{};
+    // The coarsest level's inverse, and empty on every other.
+    std::unique_ptr<DeviceBuffer<float>> inverse;
     DeviceBuffer<float> diagonal, lower, upper, sought, correction, scratch;
   };
   std::vector<std::unique_ptr<Level>> levels;
@@ -618,8 +629,26 @@ detail::ResolvedSystemSolve solve_resolved_system(const detail::ResolvedFlowSyst
                                                stream));
     }
   }
-  const auto cycle = [&](const float* residual, float* preconditioned) {
-    combine(residual, levels.front()->sought.data(), 1, 0, grid.site_count);
+  // The levels of the momentum operator, for each velocity component.
+  std::array<std::vector<std::unique_ptr<Level>>, 3> momentum_levels;
+  {
+    const auto host = detail::make_momentum_levels(system);
+    for (std::size_t component = 0; component < 3; ++component) {
+      for (std::size_t index = 0; index < host[component].size(); ++index) {
+        momentum_levels[component].push_back(std::make_unique<Level>(
+            host[component][index],
+            index + 1 < host[component].size() ? host[component][index + 1].dimensions
+                                               : std::array<std::uint32_t, 3>{1, 1, 1},
+            stream));
+      }
+    }
+  }
+  // One cycle over the levels of an operator, from a residual into what
+  // preconditions it.
+  const auto run_cycle = [&](std::vector<std::unique_ptr<Level>>& levels, const float* residual,
+                             float* preconditioned) {
+    const auto count = levels.front()->data.site_count;
+    combine(residual, levels.front()->sought.data(), 1, 0, count);
     detail::pressure_cycle(
         levels.size(),
         [&](std::size_t index) {
@@ -650,8 +679,24 @@ detail::ResolvedSystemSolve solve_resolved_system(const detail::ResolvedFlowSyst
           launch_pressure_prolong(levels[index + 1]->correction.data(), level.diagonal.data(),
                                   level.correction.data(), level.data, stream);
           check_launch("CUDA pressure cycle prolongation");
+        },
+        [&](std::size_t index) {
+          auto& level = *levels[index];
+          launch_pressure_dense_solve(level.sought.data(), level.inverse->data(),
+                                      level.correction.data(), level.data.site_count, stream);
+          check_launch("CUDA pressure cycle coarsest solve");
         });
-    combine(levels.front()->correction.data(), preconditioned, 1, 0, grid.site_count);
+    combine(levels.front()->correction.data(), preconditioned, 1, 0, count);
+  };
+  const auto cycle = [&](const float* residual, float* preconditioned) {
+    run_cycle(levels, residual, preconditioned);
+  };
+  // One cycle for each velocity component, over its own faces.
+  const auto momentum_cycle = [&](const float* residual, float* preconditioned) {
+    for (std::size_t component = 0; component < 3; ++component) {
+      const auto offset = grid.face_offsets[component];
+      run_cycle(momentum_levels[component], residual + offset, preconditioned + offset);
+    }
   };
   const auto solve_pressure = [&](const float* right_hand_side, float* solution) {
     const auto report = solve_pcg(
@@ -694,11 +739,13 @@ detail::ResolvedSystemSolve solve_resolved_system(const detail::ResolvedFlowSyst
     const auto report = solve_pcg(
         scaled.data(), face_diagonal_buffer.data(), output->u.data(), inner_workspace,
         grid.total_face_count, parameters.inner_relative_tolerance, parameters.max_inner_iterations,
-        "CUDA momentum preconditioner", stream, [&](const float* x, float* y) {
+        "CUDA momentum preconditioner", stream,
+        [&](const float* x, float* y) {
           launch_resolved_flow_momentum(x, active_buffer.data(), exists_buffer.data(),
                                         face_drag_buffer.data(), y, grid, stream);
           check_launch("CUDA preconditioner momentum");
-        });
+        },
+        momentum_cycle);
     inner_iterations += report.iterations;
   };
   auto rhs = ops.make_zero();

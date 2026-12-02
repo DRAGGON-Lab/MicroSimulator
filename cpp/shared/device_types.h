@@ -155,12 +155,13 @@ struct FlowGridParameters {
   uint padding1;
 };
 
-// One level of the hierarchy that preconditions the pressure operator of a
-// resolved block system: its sites, which axes the next level halves, and
-// that level's sites.
+// One level of a hierarchy that preconditions a seven-point operator of a
+// resolved block system: its lattice, which axes the next level halves and
+// the shift of an index before it is halved, and that level's lattice.
 struct PressureLevelData {
   uint4 dimensions;
   uint4 halved;
+  uint4 shift;
   uint4 coarse_dimensions;
   uint site_count;
   float weight;

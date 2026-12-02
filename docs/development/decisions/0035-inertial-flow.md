@@ -29,5 +29,5 @@ In a microfluidic device the viscous time across a channel is far shorter than t
 - The step is limited by the speed of the fluid. A flow at a cell Reynolds number above about two wants a finer grid before a shorter step.
 - The pressure preconditioner needs no change: the commutator is built from the momentum operator, which carries the inertia.
 - A change of step length rebuilds the port basis, at one solve per port.
-- Each step assembles its system on the host and uploads it. On a small grid a GPU backend spends a step on round trips.
+- Every step of one length has one operator, which a backend prepares once and keeps.
 - Turbulence, free surfaces and non-Newtonian fluids are outside the model.

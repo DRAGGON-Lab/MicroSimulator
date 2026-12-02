@@ -579,6 +579,19 @@ __device__ inline float pressure_residual(const float* sought, const float* corr
   return value;
 }
 
+__global__ void pressure_dense_solve(const float* sought, const float* inverse, float* correction,
+                                     std::uint32_t count) {
+  const auto row = blockIdx.x * blockDim.x + threadIdx.x;
+  if (row >= count) {
+    return;
+  }
+  float sum = 0.0F;
+  for (std::uint32_t column = 0; column < count; ++column) {
+    sum += inverse[row * count + column] * sought[column];
+  }
+  correction[row] = sum;
+}
+
 __global__ void pressure_smooth(const float* sought, const float* correction, float* next,
                                 const float* diagonal, const float* lower, const float* upper,
                                 PressureLevelParameters level) {
@@ -610,9 +623,13 @@ __global__ void pressure_restrict(const float* sought, const float* correction,
   for (std::uint32_t i = 0; i <= level.halved[0]; ++i) {
     for (std::uint32_t j = 0; j <= level.halved[1]; ++j) {
       for (std::uint32_t k = 0; k <= level.halved[2]; ++k) {
-        const PressureCoordinate child{{(at.at[0] << level.halved[0]) + i,
-                                        (at.at[1] << level.halved[1]) + j,
-                                        (at.at[2] << level.halved[2]) + k}};
+        // A point's block along a halved axis is the two points whose
+        // shifted indices halve to it. An index below zero wraps past the
+        // lattice and is passed over with those beyond its end.
+        const PressureCoordinate child{
+            {(at.at[0] << level.halved[0]) - level.halved[0] * level.shift[0] + i,
+             (at.at[1] << level.halved[1]) - level.halved[1] * level.shift[1] + j,
+             (at.at[2] << level.halved[2]) - level.halved[2] * level.shift[2] + k}};
         if (child.at[0] >= level.dimensions[0] || child.at[1] >= level.dimensions[1] ||
             child.at[2] >= level.dimensions[2]) {
           continue;
@@ -635,7 +652,9 @@ __global__ void pressure_prolong(const float* coarse, const float* diagonal, flo
   }
   const auto at = pressure_coordinate(site, level.dimensions);
   const PressureCoordinate parent{
-      {at.at[0] >> level.halved[0], at.at[1] >> level.halved[1], at.at[2] >> level.halved[2]}};
+      {(at.at[0] + level.halved[0] * level.shift[0]) >> level.halved[0],
+       (at.at[1] + level.halved[1] * level.shift[1]) >> level.halved[1],
+       (at.at[2] + level.halved[2] * level.shift[2]) >> level.halved[2]}};
   correction[site] += coarse[pressure_site(parent, level.coarse_dimensions)];
 }
 
@@ -839,6 +858,12 @@ void launch_flow_vector_negate(const float* input, float* output, std::uint32_t 
 
 void launch_flow_vector_zero(float* output, std::uint32_t count, cudaStream_t stream) {
   flow_vector_zero<<<block_count(count), threads_per_block, 0, stream>>>(output, count);
+}
+
+void launch_pressure_dense_solve(const float* sought, const float* inverse, float* correction,
+                                 std::uint32_t count, cudaStream_t stream) {
+  pressure_dense_solve<<<block_count(count), threads_per_block, 0, stream>>>(sought, inverse,
+                                                                             correction, count);
 }
 
 void launch_pressure_smooth(const float* sought, const float* correction, float* next,

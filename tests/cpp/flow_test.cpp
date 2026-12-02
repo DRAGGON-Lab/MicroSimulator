@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -116,9 +117,9 @@ int main() {
   }
   {
     // The pressure hierarchy: its finest level is -D M^-1 G over the sites an
-    // open face holds, its coarsest is one site, and a cycle is a symmetric
-    // positive map that leaves a pocket no face opens untouched.
-    auto spec = duct(5, 12, 3, {0.7F, 1.1F, 0.9F});
+    // open face holds, its coarsest is inverted outright, and a cycle is a
+    // symmetric positive map that leaves a pocket no face opens untouched.
+    auto spec = duct(10, 24, 3, {0.7F, 1.1F, 0.9F});
     spec.obstacles.assign(spec.site_count(), 0);
     const auto at = [&](std::uint32_t x, std::uint32_t y, std::uint32_t z) {
       return (static_cast<std::size_t>(x) * spec.shape.y + y) * spec.shape.z + z;
@@ -141,8 +142,10 @@ int main() {
     assert(commutator.held[at(0, 0, 0)] == 1.0F);
     assert(commutator.free_diagonal[at(0, 0, 0)] == 0.0F);
     const auto levels = microsimulator::detail::make_pressure_levels(system, commutator.held);
-    assert(levels.back().site_count() == 1);
-    assert(levels.back().diagonal[0] > 0.0F);
+    assert(levels.back().site_count() <= microsimulator::detail::pressure_coarsest_points);
+    assert(levels.back().inverse.size() ==
+           levels.back().site_count() * levels.back().site_count());
+    assert(levels.size() > 1 && levels.front().inverse.empty());
 
     const auto count = spec.site_count();
     std::vector<double> p(count), q(count);
@@ -176,8 +179,9 @@ int main() {
       assert(std::abs(value + exact[site]) < 1e-5 * (1.0 + std::abs(value)));
     }
 
-    microsimulator::PressureMultigrid multigrid(system, commutator.held);
-    std::vector<double> mp, mq;
+    microsimulator::PressureMultigrid multigrid(
+        microsimulator::detail::make_pressure_levels(system, commutator.held));
+    std::vector<double> mp(count), mq(count);
     multigrid.apply(p, mp);
     multigrid.apply(q, mq);
     const auto dot = [](const auto& a, const auto& b) {
@@ -188,6 +192,53 @@ int main() {
     assert(std::abs(dot(p, mq) - dot(mp, q)) < 1e-10 * (1.0 + std::abs(dot(p, mq))));
     assert(dot(p, mp) > 0);
     assert(mp[pocket] == 0.0);
+
+    // The momentum hierarchy: the finest level of each component is the
+    // momentum operator over that component's faces, and a cycle is a
+    // symmetric positive map.
+    const auto momentum = microsimulator::detail::make_momentum_levels(system);
+    const auto& layout = system.layout();
+    std::vector<double> u(layout.total_face_count(), 0.0), v(u.size(), 0.0);
+    for (std::size_t face = 0; face < u.size(); ++face) {
+      if (system.active()[face] != 0) {
+        u[face] = std::sin(static_cast<double>(face) * 0.37);
+        v[face] = std::cos(static_cast<double>(face) * 0.11);
+      }
+    }
+    std::vector<double> applied;
+    system.apply_momentum(u, applied);
+    for (std::size_t component = 0; component < 3; ++component) {
+      const auto& finest = momentum[component].front();
+      const auto offset = layout.face_offsets()[component];
+      const auto faces = layout.face_count(component);
+      assert(finest.site_count() == faces);
+      for (std::size_t local = 0; local < faces; ++local) {
+        const auto index = offset + local;
+        if (system.active()[index] == 0) {
+          assert(finest.diagonal[local] == 0.0F);
+          continue;
+        }
+        double value = finest.diagonal[local] * u[index];
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+          for (const auto side : {-1, 1}) {
+            const auto weight = (side < 0 ? finest.lower : finest.upper)[axis * faces + local];
+            if (weight > 0.0F) {
+              value -= weight * u[*layout.neighbor_face(index, axis, side)];
+            }
+          }
+        }
+        assert(std::abs(value - applied[index]) < 1e-5 * (1.0 + std::abs(value)));
+      }
+      microsimulator::PressureMultigrid cycle(momentum[component]);
+      std::vector<double> mu(faces), mv(faces);
+      const auto first = std::span<const double>(u).subspan(offset, faces);
+      const auto second = std::span<const double>(v).subspan(offset, faces);
+      cycle.apply(first, mu);
+      cycle.apply(second, mv);
+      assert(std::abs(dot(first, mv) - dot(mu, second)) <
+             1e-9 * (1.0 + std::abs(dot(first, mv))));
+      assert(dot(first, mu) > 0);
+    }
   }
   {
     const auto spec = duct(4, 8, 3);
