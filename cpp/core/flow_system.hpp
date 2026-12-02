@@ -1136,6 +1136,13 @@ class ResolvedFlowSystem {
     return system;
   }
 
+  // This system with more forcing on every face that carries flow.
+  [[nodiscard]] ResolvedFlowSystem forced(std::span<const double> force) const {
+    auto system = *this;
+    system.add_force(force);
+    return system;
+  }
+
   // Adds to the forcing of every face that carries flow.
   void add_force(std::span<const double> force) {
     if (force.size() != layout_.total_face_count()) {
@@ -2470,9 +2477,6 @@ template <typename SolveSystem, typename Convect>
   auto previous_step = static_cast<double>(state.time_step);
   std::vector<float> carried;
   std::vector<float> previous_carried;
-  if (density > 0.0 && !previous.empty()) {
-    previous_carried = convect(geometry, std::span<const float>(previous));
-  }
   const auto fastest = [&] {
     float speed = 0.0F;
     for (const auto value : velocity) {
@@ -2483,6 +2487,10 @@ template <typename SolveSystem, typename Convect>
 
   FlowPortBasis basis;
   double basis_inertia = -1.0;
+  // The system every step of one length solves, but for what the step
+  // inherits. A backend keeps what it holds of a system between solves of
+  // one operator, so the steps and the momentum flux share this one's.
+  std::optional<ResolvedFlowSystem> stepping;
   PortFlowSolution solution;
   const auto duration = static_cast<double>(parameters.duration);
   double remaining = duration;
@@ -2535,11 +2543,16 @@ template <typename SolveSystem, typename Convect>
           },
           {}, solves);
       basis_inertia = inertia;
+      stepping.emplace(spec, drag, closed, std::span<const double>{}, parameters.cells,
+                       static_cast<float>(inertia));
     }
     // What the step inherits, and the flow it drives with every port at zero.
     std::vector<double> inherited(face_count, 0.0);
     if (density > 0.0) {
-      carried = convect(geometry, std::span<const float>(velocity));
+      if (second_order && previous_carried.empty()) {
+        previous_carried = convect(*stepping, std::span<const float>(previous));
+      }
+      carried = convect(*stepping, std::span<const float>(velocity));
       const auto ratio = density / viscosity;
       for (std::size_t face = 0; face < face_count; ++face) {
         if (second_order) {
@@ -2552,9 +2565,7 @@ template <typename SolveSystem, typename Convect>
       }
     }
     if (density > 0.0 || !parameters.cells.source.empty()) {
-      ResolvedFlowSystem forced(spec, drag, closed, {}, parameters.cells,
-                                static_cast<float>(inertia));
-      forced.add_force(inherited);
+      const auto forced = stepping->forced(inherited);
       ResolvedSystemSolve solved = solve_refined(forced, controls, solve_system);
       measure(solved);
       basis.driven_velocity = std::move(solved.velocity);

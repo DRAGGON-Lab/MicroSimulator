@@ -21,6 +21,13 @@ struct FlexibleKrylovOperations {
   std::function<double(const Vector&, const Vector&)> dot;
   std::function<void(const Vector&, Vector&)> apply;
   std::function<void(const Vector&, Vector&)> precondition;
+  // Optional. Takes one Arnoldi step in a backend's own way, where a backend
+  // can do so without the host between its parts: `direction` becomes the
+  // preconditioned last vector of `basis`; what the operator makes of it is
+  // made orthogonal to every vector of the basis, twice; and `next` becomes
+  // that remainder over its norm, or zero if the norm is at most 1e-14.
+  // Returns the projection on each vector of the basis and then the norm.
+  std::function<std::vector<double>(const std::vector<Vector>&, Vector&, Vector&)> arnoldi;
 };
 
 template <class Vector>
@@ -63,21 +70,28 @@ FlexibleKrylovResult<Vector> flexible_gmres(const FlexibleKrylovOperations<Vecto
     std::uint32_t used = 0;
     for (std::uint32_t j = 0; j < count; ++j) {
       auto direction = op.make_zero();
-      op.precondition(basis[j], direction);
-      op.apply(direction, work);
-      // Twice-modified Gram-Schmidt limits loss of orthogonality in binary32.
-      for (unsigned pass = 0; pass < 2; ++pass) {
-        for (std::uint32_t i = 0; i <= j; ++i) {
-          const double projection = op.dot(basis[i], work);
-          h[i][j] += projection;
-          op.axpy(work, -projection, basis[i]);
+      auto next = op.make_zero();
+      if (op.arnoldi) {
+        const auto column = op.arnoldi(basis, direction, next);
+        for (std::uint32_t i = 0; i <= j + 1; ++i) {
+          h[i][j] = column[i];
         }
+      } else {
+        op.precondition(basis[j], direction);
+        op.apply(direction, work);
+        // Twice-modified Gram-Schmidt limits loss of orthogonality in binary32.
+        for (unsigned pass = 0; pass < 2; ++pass) {
+          for (std::uint32_t i = 0; i <= j; ++i) {
+            const double projection = op.dot(basis[i], work);
+            h[i][j] += projection;
+            op.axpy(work, -projection, basis[i]);
+          }
+        }
+        h[j + 1][j] = std::sqrt(op.dot(work, work));
       }
-      h[j + 1][j] = std::sqrt(op.dot(work, work));
       if (!std::isfinite(h[j + 1][j])) throw std::runtime_error("FGMRES non-finite Arnoldi vector");
       const bool happy = h[j + 1][j] <= 1e-14;
-      auto next = op.make_zero();
-      if (!happy) op.axpy(next, 1 / h[j + 1][j], work);
+      if (!op.arnoldi && !happy) op.axpy(next, 1 / h[j + 1][j], work);
       basis.push_back(std::move(next));
       directions.push_back(std::move(direction));
       for (std::uint32_t i = 0; i < j; ++i) {
