@@ -703,6 +703,11 @@ detail::ResolvedSystemSolve solve_resolved_system(const detail::ResolvedFlowSyst
   };
   auto rhs = ops.make_zero();
   combine(force_buffer.data(), rhs->u.data(), 1, 0, grid.total_face_count);
+  if (!system.continuity().empty()) {
+    upload(rhs->p, std::span<const float>(system.continuity()), stream,
+           "failed to upload CUDA continuity right-hand side");
+    check_cuda(cudaStreamSynchronize(stream), "failed to upload CUDA continuity right-hand side");
+  }
   const auto solution = detail::flexible_gmres(ops, rhs, parameters.relative_tolerance,
                                                parameters.max_outer_iterations);
   auto residual = ops.make_zero();

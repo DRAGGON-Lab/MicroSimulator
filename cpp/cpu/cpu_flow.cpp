@@ -542,6 +542,8 @@ namespace {
   };
   auto rhs = ops.make_zero();
   std::copy(system.force().begin(), system.force().end(), rhs.begin());
+  std::copy(system.continuity().begin(), system.continuity().end(),
+            rhs.begin() + static_cast<std::ptrdiff_t>(nu));
   const auto solution = detail::flexible_gmres(ops, rhs, parameters.relative_tolerance,
                                                parameters.max_outer_iterations);
   Vector velocity(solution.solution.begin(),

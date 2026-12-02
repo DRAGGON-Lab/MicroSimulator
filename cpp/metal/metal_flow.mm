@@ -996,6 +996,9 @@ struct FlowSolver::Impl {
     };
     auto rhs = ops.make_zero();
     combine(force_buffer, rhs.u, 1, 0, grid.total_face_count);
+    if (!system.continuity().empty()) {
+      std::memcpy(rhs.p.contents, system.continuity().data(), grid.site_count * sizeof(float));
+    }
     const auto solution = detail::flexible_gmres(ops, rhs, parameters.relative_tolerance,
                                                  parameters.max_outer_iterations);
     auto residual = ops.make_zero();

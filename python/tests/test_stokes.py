@@ -344,3 +344,15 @@ def test_a_longer_channel_takes_no_more_iterations(backend: BackendKind) -> None
     assert short_outer <= 14
     assert long_outer <= short_outer + 2
     assert long_inner <= 1.25 * short_inner
+
+
+@pytest.mark.parametrize("backend", list(BackendKind))
+def test_every_backend_reaches_the_default_tolerance_on_a_fine_grid(backend: BackendKind) -> None:
+    if not backend_available(backend):
+        pytest.skip(f"{backend.name} backend is unavailable")
+    # A backend whose vectors are binary32 cannot bring its own residual of
+    # this system below about 1e-5; the refined solve does.
+    spec = duct_grid(64, 128, 1, (1.0, 1.0, 1.0))
+    _, report = solve_stokes_field(spec, mean_inlet_speed=1.0, backend=backend)
+    assert 0.0 < report.relative_residual <= 1.0e-6
+    assert report.divergence_rms < 1.0e-6
