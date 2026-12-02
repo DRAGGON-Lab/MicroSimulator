@@ -15,14 +15,34 @@ References:
 - Hele-Shaw closure: depth-averaged Stokes flow in a thin gap obeys Darcy's
   law with mobility proportional to the squared gap height (H. S. Hele-Shaw,
   1898).
+- Flow started from rest between plates, and flow under a pressure drop that
+  swings (J. R. Womersley, J. Physiol. 127, 1955): the series and the complex
+  solution of the unsteady Stokes equation between plates.
+- Lid-driven cavity: O. Botella and R. Peyret, Computers & Fluids 27, 421
+  (1998).
 """
 
 from __future__ import annotations
 
+import cmath
 import math
 
 import numpy as np
-from microsimulator import GridBoundaryKind, GridShape, SignalGridSpec, Vec3
+from microsimulator import (
+    FlowDrag,
+    FlowPort,
+    FlowPortKind,
+    FlowState,
+    GridBoundaryKind,
+    GridFace,
+    GridFacePatch,
+    GridShape,
+    InertialFlowParameters,
+    InertialFlowResult,
+    SignalGridSpec,
+    Simulation,
+    Vec3,
+)
 from numpy.typing import NDArray
 
 _Profile = NDArray[np.float64]
@@ -138,3 +158,141 @@ def spheroid_drag(
     spin = (4.0 / 3.0) * e**3 * (1.0 - square) / (2.0 * e - (1.0 - square) * span)
     tumble = (4.0 / 3.0) * e**3 * (2.0 - square) / lengthwise
     return translate * along, translate * across, rotate * spin, rotate * tumble
+
+
+# The least velocity along the lid on the vertical centreline of a lid-driven
+# cavity at a Reynolds number of 100, and the greatest and least across it on
+# the horizontal one, in units of the lid's speed. O. Botella and R. Peyret,
+# Computers & Fluids 27, 421 (1998), by a spectral method.
+CAVITY_EXTREMA_RE_100 = (-0.2140424, 0.1795728, -0.2538030)
+
+
+# A sheet of nx by ny square sites of side h whose four sides a port may open.
+def inertial_sheet(nx: int, ny: int, h: float) -> SignalGridSpec:
+    spec = SignalGridSpec()
+    shape = GridShape()
+    shape.x, shape.y, shape.z = nx, ny, 1
+    spec.shape, spec.signal_count = shape, 1
+    spec.spacing = Vec3(h, h, h)
+    spec.diffusion, spec.advection = [0.0], [Vec3()]
+    for name in ("x_lower", "x_upper", "y_lower", "y_upper"):
+        boundary = getattr(spec, name)
+        boundary.kind = GridBoundaryKind.FIXED
+        boundary.values = [0.0]
+        setattr(spec, name, boundary)
+    return spec
+
+
+# The two ends of a channel along y, the lower held at `pressure` or carrying
+# `speed`, and the upper held at zero.
+def channel_ends(
+    nx: int, *, pressure: float = 0.0, speed: float | None = None
+) -> list[FlowPort]:
+    across = GridFacePatch((0, 0), (nx, 1))
+    inlet = (
+        FlowPort(GridFace.Y_LOWER, across, FlowPortKind.PRESSURE, pressure)
+        if speed is None
+        else FlowPort(GridFace.Y_LOWER, across, FlowPortKind.SPEED, speed)
+    )
+    return [inlet, FlowPort(GridFace.Y_UPPER, across, FlowPortKind.PRESSURE, 0.0)]
+
+
+def inertial_parameters(
+    density: float, duration: float, time_step: float = 0.0
+) -> InertialFlowParameters:
+    parameters = InertialFlowParameters()
+    parameters.density = density
+    parameters.viscosity = 1.0
+    parameters.duration = duration
+    parameters.time_step = time_step
+    return parameters
+
+
+def velocity_along(result: InertialFlowResult, nx: int, ny: int) -> _Profile:
+    return np.asarray(result.field.y_faces, dtype=np.float64).reshape(nx, ny + 1)
+
+
+# The largest error, as a fraction of the peak, in the flow a pressure drop
+# starts from rest between plates one unit apart with unit kinematic
+# viscosity, against the series solution at `duration`.
+def startup_error(
+    simulation: Simulation, nx: int, time_step: float, duration: float = 0.1
+) -> float:
+    ny, h = 6, 1 / nx
+    spec = inertial_sheet(nx, ny, h)
+    parameters = inertial_parameters(1.0, duration, time_step)
+    result = simulation.advance_inertial_flow(
+        spec, channel_ends(nx, pressure=1.0), FlowState(), parameters
+    )
+    assert result.report.steps == round(duration / time_step)
+    # A port holds its pressure one spacing beyond the site beside it.
+    gradient = 1 / ((ny + 1) * h)
+    x = (np.arange(nx) + 0.5) * h
+    exact = gradient / 2 * x * (1 - x)
+    for n in range(1, 400, 2):
+        decay = math.exp(-((n * math.pi) ** 2) * duration)
+        exact -= 4 * gradient / (math.pi * n) ** 3 * np.sin(n * math.pi * x) * decay
+    return float(np.abs(velocity_along(result, nx, ny)[:, ny // 2] - exact).max() / exact.max())
+
+
+# A square cavity of unit side whose lid slides at unit speed, at a Reynolds
+# number of 100, run until steady. The lid stands half a spacing above the
+# top row, where a force on that row's faces holds the fluid to its speed. One
+# open face holds the pressure and can carry no flow. Returns the least
+# velocity along the lid on the vertical centreline, and the greatest and
+# least across it on the horizontal one.
+def cavity_extrema(
+    simulation: Simulation, n: int, duration: float
+) -> tuple[float, float, float, int]:
+    h = 1 / n
+    spec = inertial_sheet(n, n, h)
+    ports = [FlowPort(GridFace.Y_LOWER, GridFacePatch((0, 0), (1, 1)), FlowPortKind.PRESSURE, 0.0)]
+    parameters = inertial_parameters(100.0, duration, 0.5 * h)
+    parameters.steady_tolerance = 1e-4
+    force = np.zeros((n, n, 3))
+    force[:, n - 1, 0] = 2 / h**2
+    lid = FlowDrag()
+    lid.source = [(float(x), float(y), float(z)) for x, y, z in force.reshape(-1, 3)]
+    parameters.cells = lid
+    result = simulation.advance_inertial_flow(spec, ports, FlowState(), parameters)
+    assert abs(result.ports[0].flux) < 1e-6
+    along = np.asarray(result.field.x_faces, dtype=np.float64).reshape(n + 1, n)[n // 2]
+    across = np.asarray(result.field.y_faces, dtype=np.float64).reshape(n, n + 1)[:, n // 2]
+    return float(along.min()), float(across.max()), float(across.min()), result.report.steps
+
+
+
+# The response, at the driving frequency, of the velocity midway between
+# plates one unit apart to a pressure drop that swings at a Womersley number
+# of three, with unit kinematic viscosity: what a run over five periods
+# measures in its last, and the exact value.
+def womersley_response(simulation: Simulation, nx: int) -> tuple[complex, complex]:
+    ny = 6
+    h = 1 / nx
+    spec = inertial_sheet(nx, ny, h)
+    frequency = 36.0
+    steps = 80
+    time_step = 2 * math.pi / frequency / steps
+    state = FlowState()
+    history: list[float] = []
+    for step in range(5 * steps):
+        pressure = math.cos(frequency * (step + 1) * time_step)
+        result = simulation.advance_inertial_flow(
+            spec,
+            channel_ends(nx, pressure=pressure),
+            state,
+            inertial_parameters(1.0, time_step, time_step),
+        )
+        state = result.state
+        history.append(float(velocity_along(result, nx, ny)[nx // 2, ny // 2]))
+    # A port holds its pressure one spacing beyond the site beside it.
+    gradient = 1 / ((ny + 1) * h)
+    root = cmath.sqrt(1j * frequency)
+    centre = (nx // 2 + 0.5) * h
+    exact = (
+        gradient / (1j * frequency) * (1 - cmath.cosh(root * (centre - 0.5)) / cmath.cosh(root / 2))
+    )
+    times = (np.arange(4 * steps, 5 * steps) + 1) * time_step
+    last = np.asarray(history[4 * steps :])
+    measured = complex(2 * np.mean(last * np.exp(-1j * frequency * times)))
+    return measured, exact

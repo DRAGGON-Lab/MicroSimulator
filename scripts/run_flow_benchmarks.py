@@ -3,8 +3,9 @@
 
 Runs the benchmark suite for both native flow solvers - the depth-averaged
 Hele-Shaw closure (`Simulation.solve_depth_averaged_flow`) and the staggered
-MAC Stokes-Brinkman solver (`Simulation.solve_resolved_flow`) - and prints a
-table of computed values against their references. Exits nonzero if any
+MAC Stokes-Brinkman solver (`Simulation.solve_resolved_flow`) - and for flow
+with inertia (`Simulation.advance_inertial_flow`), and prints a table of
+computed values against their references. Exits nonzero if any
 benchmark exceeds its tolerance, so the script doubles as a CI gate.
 
 The reference solutions and their citations live in
@@ -19,6 +20,7 @@ Usage: uv run python scripts/run_flow_benchmarks.py
 from __future__ import annotations
 
 import argparse
+import cmath
 import math
 import sys
 import time
@@ -40,12 +42,16 @@ from microsimulator import (
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python" / "tests"))
 
 from flow_reference import (
+    CAVITY_EXTREMA_RE_100,
     SQUARE_DUCT_PEAK_TO_MEAN,
+    cavity_extrema,
     centerline_value,
     duct_grid,
     plane_poiseuille,
     site_index,
+    startup_error,
     two_layer_brinkman,
+    womersley_response,
 )
 
 
@@ -289,6 +295,80 @@ def bench_cross_solver_consistency(scale: int, simulation: Simulation) -> Result
     )
 
 
+def bench_inertial_flow(scale: int, simulation: Simulation) -> list[Result]:
+    """Flow with inertia against its closed-form and spectral references."""
+    results: list[Result] = []
+    start = time.perf_counter()
+    coarse = startup_error(simulation, 16 * scale, 0.0025)
+    fine = startup_error(simulation, 32 * scale, 0.0025)
+    elapsed = time.perf_counter() - start
+    results.append(
+        Result(
+            "inertial",
+            f"flow started between plates (n={32 * scale})",
+            "max relative profile error vs series",
+            fine,
+            0.0,
+            0.002,
+            elapsed,
+        )
+    )
+    results.append(
+        Result(
+            "inertial",
+            "flow started between plates refinement",
+            "observed convergence order",
+            math.log2(coarse / fine),
+            2.0,
+            0.3,
+            0.0,
+        )
+    )
+    start = time.perf_counter()
+    measured, exact = womersley_response(simulation, 16 * scale)
+    elapsed = time.perf_counter() - start
+    results.append(
+        Result(
+            "inertial",
+            f"Womersley flow between plates (n={16 * scale})",
+            "amplitude at the driving frequency",
+            abs(measured),
+            abs(exact),
+            0.01,
+            elapsed,
+        )
+    )
+    results.append(
+        Result(
+            "inertial",
+            f"Womersley flow between plates (n={16 * scale})",
+            "phase error in degrees",
+            math.degrees(abs(cmath.phase(measured / exact))),
+            0.0,
+            1.0,
+            0.0,
+        )
+    )
+    start = time.perf_counter()
+    extrema = cavity_extrema(simulation, 32 * scale, 80.0)
+    elapsed = time.perf_counter() - start
+    names = ("least u on the vertical", "greatest v on the horizontal", "least v on the horizontal")
+    for name, value, reference in zip(names, extrema[:3], CAVITY_EXTREMA_RE_100, strict=True):
+        results.append(
+            Result(
+                "inertial",
+                f"lid-driven cavity, Re 100 (n={32 * scale})",
+                f"{name} centreline (Botella & Peyret)",
+                value,
+                reference,
+                0.03 / scale**2,
+                elapsed,
+            )
+        )
+        elapsed = 0.0
+    return results
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fine", action="store_true", help="double the benchmark resolutions")
@@ -320,6 +400,7 @@ def main() -> int:
     results.append(bench_hele_shaw_duct(scale, simulation))
     results.append(bench_hele_shaw_mobility_split(scale, simulation))
     results.append(bench_cross_solver_consistency(scale, simulation))
+    results.extend(bench_inertial_flow(scale, simulation))
 
     width = max(len(r.benchmark) for r in results)
     info = simulation.backend_info
