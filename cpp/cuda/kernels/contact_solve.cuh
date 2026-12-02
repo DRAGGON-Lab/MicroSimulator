@@ -11,7 +11,8 @@ using namespace microsimulator::shared;
 // row at a time.
 //
 // A step from multipliers m with gaps g and step length s takes the projected
-// multipliers m' = max(m - s g, 0). Each cell responds to m', each row takes
+// multipliers m' = m - s g, each held to its row's bounds, which are zero and
+// infinity for a contact. Each cell responds to m', each row takes
 // its gap g' under that response, and each row contributes the terms
 // (|m' - m|^2, (m' - m).(g' - g), |g' - g|^2, residual). The terms are summed
 // in a fixed order, so a solve repeats exactly, and the sums set the next
@@ -32,10 +33,16 @@ __device__ inline float contact_growth_factor(uint law, float sensitivity, float
   return 1.0f;
 }
 
+// A multiplier held to its row's bounds.
+__device__ inline float contact_bounded(float value, float lower, float upper) {
+  return value > lower ? (value < upper ? value : upper) : lower;
+}
+
 // The multiplier of a row one projected step of length `length` on.
-__device__ inline float contact_projected(float multiplier, float gap, float length) {
+__device__ inline float contact_projected(float multiplier, float gap, float length, float lower,
+                                          float upper) {
   float value = fmaf(-length, gap, multiplier);
-  return value > 0.0f ? value : 0.0f;
+  return contact_bounded(value, lower, upper);
 }
 
 // How the next step moves from where `state` stands.
@@ -50,9 +57,10 @@ __device__ inline ContactSolveMove contact_solve_move(ContactSolveState state) {
 
 // Where a row's multiplier goes in a step: from the projected step `iterate`
 // on along its change from the last one.
-__device__ inline float contact_extrapolated(float iterate, float last, float extrapolation) {
+__device__ inline float contact_extrapolated(float iterate, float last, float extrapolation,
+                                             float lower, float upper) {
   float value = iterate + extrapolation * (iterate - last);
-  return value > 0.0f ? value : 0.0f;
+  return contact_bounded(value, lower, upper);
 }
 
 // The multiplier of `row` the response is taken at: the multiplier itself, or
@@ -60,11 +68,12 @@ __device__ inline float contact_extrapolated(float iterate, float last, float ex
 // row's projected step, `row_count` after it.
 __device__ inline float contact_multiplier_at(const float* multipliers, const float* gaps,
                                               ContactSolveMove move, uint project, uint row,
-                                              uint row_count) {
-  return project != 0u
-             ? contact_extrapolated(contact_projected(multipliers[row], gaps[row], move.length),
-                                    gaps[row_count + row], move.extrapolation)
-             : multipliers[row];
+                                              uint row_count, float lower, float upper) {
+  if (project == 0u) {
+    return multipliers[row];
+  }
+  float iterate = contact_projected(multipliers[row], gaps[row], move.length, lower, upper);
+  return contact_extrapolated(iterate, gaps[row_count + row], move.extrapolation, lower, upper);
 }
 
 // The response of `body` to the multipliers: its velocity and elongation rate
@@ -83,8 +92,8 @@ __device__ inline ContactResponse contact_respond_body(
   for (uint offset = incidence_offsets[body]; offset < incidence_offsets[body + 1u]; ++offset) {
     uint entry = incidence_entries[offset];
     uint row = entry >> 1;
-    float multiplier =
-        contact_multiplier_at(multipliers, gaps, move, project, row, solve.row_count);
+    float multiplier = contact_multiplier_at(multipliers, gaps, move, project, row, solve.row_count,
+                                             rows[row].lower, rows[row].upper);
     if (multiplier == 0.0f) {
       continue;
     }
@@ -148,15 +157,23 @@ __device__ inline float contact_row_gap(uint row, const ContactRowData* rows,
   return fmaf(data.second_angular.w, multiplier, fmaf(solve.dt, rate, data.first_angular.w));
 }
 
-// How far a row is from its complementarity condition: a positive multiplier
-// needs a zero gap and a zero multiplier a non-negative one. Infinite when
-// either is not finite.
-__device__ inline float contact_row_residual(float multiplier, float gap) {
+// How far a row is from its complementarity condition: a multiplier between
+// its bounds needs a zero gap, one at its lower bound a gap that is not
+// negative, and one at its upper bound a gap that is not positive. Infinite
+// when either is not finite.
+__device__ inline float contact_row_residual(float multiplier, float gap, float lower,
+                                             float upper) {
   if (!isfinite(gap) || !isfinite(multiplier)) {
     return INFINITY;
   }
-  if (multiplier > 0.0f) {
-    return fabsf(gap);
+  if (multiplier > lower) {
+    if (multiplier < upper) {
+      return fabsf(gap);
+    }
+    return gap > 0.0f ? gap : 0.0f;
+  }
+  if (!(lower < upper)) {
+    return 0.0f;
   }
   return gap < 0.0f ? -gap : 0.0f;
 }
@@ -171,7 +188,8 @@ __device__ inline float4 contact_row_initial(uint row, const ContactRowData* row
   float gap = contact_row_gap(row, rows, response, multiplier, solve);
   gaps[row] = gap;
   gaps[solve.row_count + row] = multiplier;
-  return make_float4(0.0f, 0.0f, 0.0f, contact_row_residual(multiplier, gap));
+  return make_float4(0.0f, 0.0f, 0.0f,
+                     contact_row_residual(multiplier, gap, rows[row].lower, rows[row].upper));
 }
 
 // The projected step of `row` into `next_multipliers` and `next_gaps`, and
@@ -182,8 +200,10 @@ __device__ inline float4 contact_row_step(uint row, const ContactRowData* rows,
                                           float* next_gaps, ContactSolveMove move,
                                           ContactSolveData solve) {
   float last = gaps[solve.row_count + row];
-  float iterate = contact_projected(multipliers[row], gaps[row], move.length);
-  float multiplier = contact_extrapolated(iterate, last, move.extrapolation);
+  float lower = rows[row].lower;
+  float upper = rows[row].upper;
+  float iterate = contact_projected(multipliers[row], gaps[row], move.length, lower, upper);
+  float multiplier = contact_extrapolated(iterate, last, move.extrapolation, lower, upper);
   float gap = contact_row_gap(row, rows, response, multiplier, solve);
   next_multipliers[row] = multiplier;
   next_gaps[row] = gap;
@@ -196,7 +216,8 @@ __device__ inline float4 contact_row_step(uint row, const ContactRowData* rows,
   } else if (move.report == contact_report_multipliers) {
     first = multiplier * multiplier;
   }
-  return make_float4(first, step * change, change * change, contact_row_residual(multiplier, gap));
+  return make_float4(first, step * change, change * change,
+                     contact_row_residual(multiplier, gap, rows[row].lower, rows[row].upper));
 }
 
 // Two partial sums of terms: the first three components add and the fourth

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -96,6 +97,11 @@ struct ContactRow {
   float second_length_lever{0.0F};
   float offset{0.0F};
   float compliance{0.0F};
+  // The bounds of the row's multiplier. A contact pushes and never pulls, so
+  // its multiplier lies between zero and infinity. A row that also pulls has
+  // a negative lower bound and no length lever.
+  float lower{0.0F};
+  float upper{std::numeric_limits<float>::infinity()};
 };
 
 // Mobility, nominal elongation, and imposed motion of one cell. A fixed cell

@@ -477,8 +477,8 @@ __device__ inline ContactRowData step_make_row(ContactTouch touch, const float4*
   ContactRowData row;
   row.first_slot = touch.first;
   row.second_slot = touch.second;
-  row.padding0 = 0u;
-  row.padding1 = 0u;
+  row.lower = 0.0f;
+  row.upper = INFINITY;
   float offset = separation > -p.recovery ? separation : -p.recovery;
   float row_compliance =
       separation < -p.recovery ? compliance * p.recovery / -separation : compliance;

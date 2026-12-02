@@ -34,8 +34,10 @@ struct ContactRowData {
   float4 second_angular;
   uint first_slot;
   uint second_slot;
-  uint padding0;
-  uint padding1;
+  // The bounds of the row's multiplier. A contact pushes and never pulls, so
+  // its multiplier lies between zero and infinity.
+  float lower;
+  float upper;
 };
 
 struct ContactBodyData {

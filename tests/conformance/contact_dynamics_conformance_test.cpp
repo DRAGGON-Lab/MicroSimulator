@@ -54,7 +54,11 @@ struct Fixture {
   }
 };
 
-Fixture make_chain(std::size_t count) {
+// With `bonded`, each neighboring pair is also tied by a row that pulls along
+// the pair's normal and a row that holds it across the normal, each up to a
+// strength that is small for every other pair, so that some hold and others
+// give way.
+Fixture make_chain(std::size_t count, bool bonded = false) {
   Fixture fixture;
   for (std::size_t index = 0; index < count; ++index) {
     const auto angle = 0.1F * static_cast<float>(index % 5);
@@ -98,6 +102,27 @@ Fixture make_chain(std::size_t count) {
     row.compliance = index % 6 == 0 ? 2.5e-5F : 1.0e-4F;
     fixture.rows.push_back(row);
   }
+  for (std::size_t index = 0; bonded && index + 1 < count; ++index) {
+    const auto tilt = 0.2F * static_cast<float>(index % 3) - 0.2F;
+    const auto normal_x = std::cos(tilt);
+    const auto normal_y = std::sin(tilt);
+    const auto strength = index % 2 == 0 ? 0.3F : 30.0F;
+    ContactRow pull;
+    pull.first_slot = static_cast<microsimulator::Slot>(index);
+    pull.second_slot = static_cast<microsimulator::Slot>(index + 1);
+    pull.first_jacobian = {-normal_x, -normal_y, 0.0F, 0.0F, 0.0F, -1.5F * normal_y};
+    pull.second_jacobian = {normal_x, normal_y, 0.0F, 0.0F, 0.0F, -1.5F * normal_y};
+    pull.offset = 0.004F * static_cast<float>(index % 3 + 1);
+    pull.compliance = 1.0e-4F;
+    pull.lower = -strength;
+    fixture.rows.push_back(pull);
+    ContactRow hold = pull;
+    hold.first_jacobian = {normal_y, -normal_x, 0.0F, 0.0F, 0.0F, 0.3F};
+    hold.second_jacobian = {-normal_y, normal_x, 0.0F, 0.0F, 0.0F, 0.3F};
+    hold.offset = 0.003F * (static_cast<float>(index % 5) - 2.0F);
+    hold.upper = strength;
+    fixture.rows.push_back(hold);
+  }
   // A row far from closing, which stays inactive.
   if (count > 2) {
     ContactRow distant;
@@ -113,8 +138,9 @@ Fixture make_chain(std::size_t count) {
 }
 
 void run_solve_matches_reference(microsimulator::Simulation& backend, std::size_t count,
-                                 GrowthLoadLaw law, std::string_view scenario) {
-  const auto fixture = make_chain(count);
+                                 GrowthLoadLaw law, std::string_view scenario,
+                                 bool bonded = false) {
+  const auto fixture = make_chain(count, bonded);
   const auto system = fixture.system(law);
   const std::vector<float> zero(fixture.rows.size(), 0.0F);
   const microsimulator::ContactSolveParameters parameters{.tolerance = 2.0e-6F,
@@ -128,13 +154,28 @@ void run_solve_matches_reference(microsimulator::Simulation& backend, std::size_
 
   // The solution is unique, so both solves reach the same response.
   const auto gaps = microsimulator::evaluate_contact_gaps(system, actual.multipliers);
+  // A multiplier between its bounds closes its gap, one at its lower bound
+  // leaves a gap that is not negative, and one at its upper bound a gap that
+  // is not positive.
+  std::size_t given_way = 0;
+  std::size_t pulling = 0;
   for (std::size_t index = 0; index < gaps.size(); ++index) {
-    assert(actual.multipliers[index] >= 0.0F);
-    assert(gaps[index] >= -2.0F * parameters.tolerance);
-    if (actual.multipliers[index] > 0.0F) {
+    const auto& row = fixture.rows[index];
+    const auto multiplier = actual.multipliers[index];
+    assert(multiplier >= row.lower && multiplier <= row.upper);
+    if (multiplier > row.lower && multiplier < row.upper) {
       assert(std::abs(gaps[index]) <= 2.0F * parameters.tolerance);
+      pulling += multiplier < 0.0F ? 1 : 0;
+    } else if (multiplier == row.lower) {
+      assert(gaps[index] >= -2.0F * parameters.tolerance);
+      given_way += row.lower < 0.0F ? 1 : 0;
+    } else {
+      assert(gaps[index] <= 2.0F * parameters.tolerance);
+      given_way += 1;
     }
   }
+  // A bonded chain has ties that hold in tension and ties at their strength.
+  assert(!bonded || (given_way > 0 && pulling > 0));
   const auto actual_response =
       microsimulator::evaluate_contact_response(system, actual.multipliers);
   // The solve returns the response to the multipliers it reached.
@@ -415,6 +456,8 @@ int main() {
         // More rows than one threadgroup solves, so the solve spreads over the
         // device.
         run_solve_matches_reference(*solver, 4500, GrowthLoadLaw::linear, "very long chain");
+        run_solve_matches_reference(*solver, 9, GrowthLoadLaw::none, "bonded chain", true);
+        run_solve_matches_reference(*solver, 300, GrowthLoadLaw::linear, "long bonded chain", true);
         run_stiff_solve(*solver, 40);
         run_stiff_solve(*solver, 400);
         run_empty_and_limited_solves(*solver);
