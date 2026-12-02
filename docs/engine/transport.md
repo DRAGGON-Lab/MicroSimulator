@@ -133,3 +133,15 @@ Reservoir concentrations are part of a model's state. A checkpoint records them,
 ## What is verified
 
 Tests compare closed-face stencils with hand calculations, check conservation and positivity on masked and patched grids, measure refinement toward analytic advection-diffusion solutions, and compare every backend with the CPU reference for each integrator and scheme. [Testing and validation](../development/validation.md) describes the test layers, and the [numerical contract](numerics.md) states what agrees exactly and what agrees to tolerance across backends.
+
+Five tests measure how much mixing the schemes add to what the fluid's diffusivity gives, on every backend. Each is a case with a closed-form answer, and each fails when the measured value leaves the stated band.
+
+| Case | What is measured | `van_leer` | `upwind` |
+| --- | --- | --- | --- |
+| A pulse carried once around a periodic line with no diffusivity | Diffusivity added, in units of $\lvert u\rvert h$ | Below 0.035 at 64 sites and 0.010 at 128 | 0.5 |
+| Two streams side by side in a flow along the grid | Diffusivity the interface shows over the fluid's; exponent of its width in distance | Within 3% of one; exponent within 0.01 of $1/2$ | Not asserted |
+| Two streams meeting along a diagonal of the grid | Diffusivity the interface shows over the fluid's, at cell Péclet number $\lvert u\rvert h/D$ | Within 2% of one at 4, within 12% at 8 | About 2.4 at 4, which is $1 + 0.35\,\lvert u\rvert h/D$ |
+| A pulse between parallel plates at Péclet number 20 | Dispersion over the Taylor-Aris value $D(1 + \mathrm{Pe}^2/210)$ | Within 1% at 8 sites across the gap, 0.5% at 16 | Not asserted; about 43% high at 8 sites |
+| Shear flow over a wall that holds the solute at zero | Flux into the wall over the Lévêque solution; exponent of the flux in distance | Within 2% one gap height from the leading edge; exponent within 0.01 of $-1/3$ | Not asserted |
+
+The diagonal case sets how fine a grid must be for a mixing question: with `van_leer`, a spacing of $4D/\lvert u\rvert$ or less keeps the added mixing under 2% where flow crosses the grid at 45 degrees. The wall case places the wall where a fixed boundary holds its value, one spacing from the centre of the first site.
