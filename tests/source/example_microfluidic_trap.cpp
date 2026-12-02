@@ -16,6 +16,7 @@ ms::ModelBuilder build() {
     .wall_thickness = 2.0F
   }
     .with_fluid({.viscosity = 0.001F, .density = 0.0F})
+    .with_surface({.friction = 0.0F})
     .flowing(20.0F)
     .carrying(
       nutrient,
@@ -42,10 +43,8 @@ ms::ModelBuilder build() {
       .properties = {}
     }})
     .mechanics({
-      .substrate_friction = 0.0F,
-      .fluid_drag_factor = 10000.0F,
       .contact_stiffness = 10000.0F,
-      .wall_stiffness = 1000000.0F,
+      .wall_stiffness = 20000.0F,
       .overlap_tolerance = 0.001F,
       .candidate_margin = 0.1F,
       .max_overlap_recovery = 0.05F,

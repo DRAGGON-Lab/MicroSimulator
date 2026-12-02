@@ -18,6 +18,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             wall_thickness=2,
         )
         .with_fluid(ms.Fluid(viscosity=0.001, density=0))
+        .with_surface(ms.Surface(friction=0))
         .flowing(20)
         .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, outlet=0, initial=10))
         .washing_out_beyond(50)
@@ -45,10 +46,8 @@ def build(context: ms.ModelContext) -> ms.Model:
             properties={},
         )])
         .mechanics(ms.Mechanics(
-            substrate_friction=0,
-            fluid_drag_factor=10000,
             contact_stiffness=10000,
-            wall_stiffness=1000000,
+            wall_stiffness=20000,
             overlap_tolerance=0.001,
             candidate_margin=0.1,
             max_overlap_recovery=0.05,

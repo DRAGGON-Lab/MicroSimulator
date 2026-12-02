@@ -93,6 +93,7 @@ export function everything(): Model {
       flowTolerance: 1e-5,
     })
     .withFluid({ viscosity: 0.002 })
+    .withSurface({ friction: 0.002 })
     .flowing(12.5)
     .carrying(nutrient, {
       diffusion: 40,
@@ -140,7 +141,6 @@ export function everything(): Model {
     ])
     .inoculate(other)
     .mechanics({
-      substrateFriction: 2,
       load: api.exponentialLoad(0.01),
       maxIterations: 100,
       overlapTolerance: 0.002,

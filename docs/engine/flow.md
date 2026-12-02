@@ -110,7 +110,7 @@ That velocity and rotation are what the fluid would give a cell that nothing els
 
 The fluid's motion is integrated by a midpoint step with internal substeps that limit translation to a quarter of the grid spacing and rotation to `max_rotation_radians` per substep. The rotation limit controls integration accuracy and leaves the motion law unchanged. Within a model step the fluid's share of the motion enters the [contact solve](mechanics.md) as the known velocity of each cell, and the two are combined by first-order splitting, so the outer timestep still needs a convergence check.
 
-The velocity and its gradient come from a trilinear interpolation of the grid field, which is clamped at the lattice edge and zero inside solid, so rotation near a wall is an interpolation estimate that improves with refinement. The drag is that of an isolated spheroid in unbounded fluid, scaled by the model's drag factor. Wall torques, lubrication between a cell and a wall, and the flow each cell induces around itself are outside the model.
+The velocity and its gradient come from a trilinear interpolation of the grid field, which is clamped at the lattice edge and zero inside solid, so rotation near a wall is an interpolation estimate that improves with refinement. The drag is that of an isolated spheroid in unbounded fluid. Wall torques, lubrication between a cell and a wall, and the flow each cell induces around itself are outside the model.
 
 ## What the benchmarks establish
 

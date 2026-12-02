@@ -245,12 +245,6 @@ function mechanics(spec: ModelSpec, path: string): void {
   const at = `${path}.mechanics`;
   const positive = (value: number | undefined) =>
     value === undefined || value > 0;
-  if ((held.substrateFriction ?? 0) < 0) {
-    fail(at, "substrate friction must not be negative");
-  }
-  if (!positive(held.fluidDragFactor)) {
-    fail(at, "the fluid drag factor must be positive");
-  }
   if (!positive(held.contactStiffness) || !positive(held.wallStiffness)) {
     fail(at, "contact and wall stiffness must be positive");
   }

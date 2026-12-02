@@ -82,6 +82,7 @@ export function build() {
     flowTolerance: 0.00001,
   })
     .withFluid({ viscosity: 0.002 })
+    .withSurface({ friction: 0.002 })
     .flowing(12.5)
     .carrying(
       nutrient,
@@ -123,7 +124,6 @@ export function build() {
     ])
     .inoculate(other)
     .mechanics({
-      substrateFriction: 2,
       overlapTolerance: 0.002,
       maxIterations: 100,
       load: exponentialLoad(0.01),

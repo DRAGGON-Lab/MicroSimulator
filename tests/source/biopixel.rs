@@ -29,6 +29,7 @@ pub fn build() -> ModelBuilder {
         .starting_with(&target, uniform(3.2, 3.8))
         .becomes(&recipient, when(plasmids.equals(0.0)));
     let device = biopixel_trap(BiopixelTrapDevice::default())
+        .with_surface(Surface::default().friction(0.002))
         .flowing(20.0)
         .carrying(&ahl, Medium::default().diffusion(100.0));
     model("biopixel-donors")
@@ -44,7 +45,6 @@ pub fn build() -> ModelBuilder {
         ])
         .mechanics(
             Mechanics::default()
-                .substrate_friction(2.0)
                 .contact_stiffness(5000.0)
                 .load(linear_load(8.0).free_load(1.0)),
         )

@@ -257,7 +257,7 @@ void divide_long_cells(microsimulator::Simulation& simulation, float division_le
 void run_closed_chamber(BackendKind backend, std::uint32_t device_index) {
   microsimulator::Simulation simulation({.backend = {.kind = backend, .device_index = device_index}});
   microsimulator::BoxConstraintInit chamber;
-  chamber.half_extents = {2.0F, 2.0F, 0.6F};
+  chamber.half_extents = {2.0F, 2.0F, 0.395F};
   chamber.allowed_region = microsimulator::ConstraintRegion::inside;
   simulation.add_box_constraint(chamber);
   microsimulator::CellInit founder;
@@ -266,7 +266,8 @@ void run_closed_chamber(BackendKind backend, std::uint32_t device_index) {
   simulation.add_cell(founder);
 
   microsimulator::ContactDynamicsParameters parameters;
-  parameters.substrate_friction = 1.0F;
+  // The floor and roof squeeze the cells by 0.005 each, and so rub them.
+  parameters.surface_friction = 5.0e-3F;
   parameters.growth.law = GrowthLoadLaw::linear;
   parameters.growth.stall_load = 2.0F;
   std::uint32_t counter = 0;
@@ -301,8 +302,17 @@ void run_free_colony(BackendKind backend, std::uint32_t device_index) {
   founder.length = 2.0F;
   simulation.add_cell(founder);
   reference.add_cell(founder);
+  // A floor and a roof that squeeze the cells by 0.005 each, and so rub them.
+  microsimulator::PlaneConstraintInit floor;
+  floor.point = {0.0F, 0.0F, 0.005F - founder.radius};
+  floor.inward_normal = {0.0F, 0.0F, 1.0F};
+  simulation.add_plane_constraint(floor);
+  microsimulator::PlaneConstraintInit roof;
+  roof.point = {0.0F, 0.0F, founder.radius - 0.005F};
+  roof.inward_normal = {0.0F, 0.0F, -1.0F};
+  simulation.add_plane_constraint(roof);
 
-  const microsimulator::ContactDynamicsParameters parameters{.substrate_friction = 1.0F};
+  const microsimulator::ContactDynamicsParameters parameters{.surface_friction = 5.0e-3F};
   std::uint32_t counter = 0;
   std::uint32_t reference_counter = 0;
   auto worst = 0.0F;
@@ -343,7 +353,7 @@ void run_chamber_repeats_and_fills(BackendKind backend, std::uint32_t device_ind
   const auto run = [](BackendKind kind, std::uint32_t index) {
     microsimulator::Simulation simulation({.backend = {.kind = kind, .device_index = index}});
     microsimulator::BoxConstraintInit chamber;
-    chamber.half_extents = {5.0F, 5.0F, 0.6F};
+    chamber.half_extents = {5.0F, 5.0F, 0.395F};
     chamber.allowed_region = microsimulator::ConstraintRegion::inside;
     simulation.add_box_constraint(chamber);
     microsimulator::CellInit founder;
@@ -351,7 +361,8 @@ void run_chamber_repeats_and_fills(BackendKind backend, std::uint32_t device_ind
     founder.radius = 0.4F;
     simulation.add_cell(founder);
     microsimulator::ContactDynamicsParameters parameters;
-    parameters.substrate_friction = 1.0F;
+    // The floor and roof squeeze the cells by 0.005 each, and so rub them.
+    parameters.surface_friction = 5.0e-3F;
     parameters.growth.law = GrowthLoadLaw::linear;
     parameters.growth.stall_load = 2.0F;
     std::uint32_t counter = 0;

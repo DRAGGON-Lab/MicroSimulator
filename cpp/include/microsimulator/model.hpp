@@ -41,19 +41,11 @@ struct Founder {
 [[nodiscard]] GrowthLoadResponse exponential_load(float sensitivity);
 
 // How cells push on each other and on the walls while they grow. Loads are
-// forces in units of `drag` times length squared per time.
+// forces in pN. The device's fluid and the surfaces a cell touches resist its
+// motion, as the environment states them.
 struct Mechanics {
-  // The friction of a cell against the surface it lies on, in pN·T/µm² for
-  // model time T: a force per unit speed and per unit of the cell's length.
-  // Zero is a cell that only the device's fluid resists.
-  float substrate_friction{0.0F};
-  // What multiplies the drag the device's fluid exerts on a cell, which is
-  // that on a spheroid of the cell's length and width in open fluid. A cell
-  // squeezed between a floor and a roof about its own width apart is dragged
-  // far harder than that.
-  float fluid_drag_factor{1.0F};
   float contact_stiffness{1.0e4F};
-  float wall_stiffness{1.0e6F};
+  float wall_stiffness{2.0e4F};
   float overlap_tolerance{1.0e-3F};
   float candidate_margin{0.1F};
   float max_overlap_recovery{0.05F};

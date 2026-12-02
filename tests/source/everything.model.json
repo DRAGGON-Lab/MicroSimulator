@@ -499,6 +499,9 @@
       "fluid": {
         "viscosity": 0.002
       },
+      "surface": {
+        "friction": 0.002
+      },
       "flowSpeed": 12.5,
       "media": [
         {
@@ -582,7 +585,6 @@
       }
     },
     "mechanics": {
-      "substrateFriction": 2,
       "load": {
         "type": "Exponential",
         "sensitivity": 0.01

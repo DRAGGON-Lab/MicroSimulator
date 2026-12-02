@@ -139,6 +139,10 @@ void def_environment_verbs(nb::class_<Device>& bound) {
       "with_fluid",
       [](const Device& self, const ms::Fluid& fluid) { return self.with_fluid(fluid); }, "fluid"_a);
   bound.def(
+      "with_surface",
+      [](const Device& self, const ms::Surface& surface) { return self.with_surface(surface); },
+      "surface"_a);
+  bound.def(
       "with_reservoir",
       [](const Device& self, const ms::Reservoir& reservoir) {
         return self.with_reservoir(reservoir);
@@ -446,6 +450,13 @@ void bind_model(nb::module_& module) {
           },
           "origin"_a, "shape"_a, "spacing"_a = Triple{1.0F, 1.0F, 1.0F});
 
+  nb::class_<ms::Surface>(module, "Surface")
+      .def(
+          "__init__",
+          [](ms::Surface* self, float friction) { new (self) ms::Surface{.friction = friction}; },
+          "friction"_a = ms::Surface{}.friction)
+      .def_ro("friction", &ms::Surface::friction);
+
   nb::class_<ms::Fluid>(module, "Fluid")
       .def(
           "__init__",
@@ -533,6 +544,12 @@ void bind_model(nb::module_& module) {
             return self.with_fluid(fluid);
           },
           "fluid"_a, env_verb)
+      .def(
+          "with_surface",
+          [](ms::Environment& self, const ms::Surface& surface) -> ms::Environment& {
+            return self.with_surface(surface);
+          },
+          "surface"_a, env_verb)
       .def(
           "with_reservoir",
           [](ms::Environment& self, const ms::Reservoir& reservoir) -> ms::Environment& {
@@ -698,16 +715,13 @@ void bind_model(nb::module_& module) {
   nb::class_<ms::Mechanics>(module, "Mechanics")
       .def(
           "__init__",
-          [](ms::Mechanics* self, float substrate_friction, float fluid_drag_factor,
-             float contact_stiffness, float wall_stiffness, float overlap_tolerance,
-             float candidate_margin, float max_overlap_recovery, float max_growth_fraction,
-             std::uint32_t max_iterations, std::uint32_t max_refinements,
+          [](ms::Mechanics* self, float contact_stiffness, float wall_stiffness,
+             float overlap_tolerance, float candidate_margin, float max_overlap_recovery,
+             float max_growth_fraction, std::uint32_t max_iterations, std::uint32_t max_refinements,
              std::uint32_t max_step_halvings, const ms::GrowthLoadResponse& load,
              float contact_parallel_sine_threshold, float contact_degeneracy_epsilon,
              float constraint_degeneracy_epsilon) {
             new (self) ms::Mechanics{
-                .substrate_friction = substrate_friction,
-                .fluid_drag_factor = fluid_drag_factor,
                 .contact_stiffness = contact_stiffness,
                 .wall_stiffness = wall_stiffness,
                 .overlap_tolerance = overlap_tolerance,
@@ -723,8 +737,7 @@ void bind_model(nb::module_& module) {
                 .constraint_degeneracy_epsilon = constraint_degeneracy_epsilon,
             };
           },
-          nb::kw_only(), "substrate_friction"_a = 0.0F, "fluid_drag_factor"_a = 1.0F,
-          "contact_stiffness"_a = 1.0e4F, "wall_stiffness"_a = 1.0e6F,
+          nb::kw_only(), "contact_stiffness"_a = 1.0e4F, "wall_stiffness"_a = 2.0e4F,
           "overlap_tolerance"_a = 1.0e-3F, "candidate_margin"_a = 0.1F,
           "max_overlap_recovery"_a = 0.05F, "max_growth_fraction"_a = 0.25F,
           "max_iterations"_a = 20000, "max_refinements"_a = 10, "max_step_halvings"_a = 12,

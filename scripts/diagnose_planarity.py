@@ -155,10 +155,8 @@ def engine_mechanics():
     """The engine's default contact dynamics, as the fixtures step with them."""
 
     parameters = ContactDynamicsParameters()
-    parameters.substrate_friction = 1.0
     growth = parameters.growth
     return dict(
-        substrate_friction=parameters.substrate_friction,
         contact_stiffness=parameters.contact_stiffness,
         wall_stiffness=parameters.wall_stiffness,
         overlap_tolerance=parameters.overlap_tolerance,
@@ -193,7 +191,6 @@ def resolve(trace, dt, tolerance=2e-3, max_steps=60):
 
     simulation = trace.simulation
     parameters = ContactDynamicsParameters()
-    parameters.substrate_friction = 1.0
     overlaps = [deepest_overlap(simulation)]
     while overlaps[-1] > tolerance and len(overlaps) <= max_steps:
         trace.observe(

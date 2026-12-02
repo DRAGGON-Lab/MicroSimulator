@@ -717,9 +717,8 @@ void Model::Impl::compile() {
   if (definition.mechanics.has_value()) {
     const auto& mechanics = *definition.mechanics;
     dynamics = ContactDynamicsParameters{
-        .substrate_friction = mechanics.substrate_friction,
+        .surface_friction = definition.environment.surface().friction,
         .viscosity = fluid().viscosity,
-        .drag_factor = mechanics.fluid_drag_factor,
         .contact_stiffness = mechanics.contact_stiffness,
         .wall_stiffness = mechanics.wall_stiffness,
         .overlap_tolerance = mechanics.overlap_tolerance,

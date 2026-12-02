@@ -29,6 +29,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             y_flow_faces=False,
         )
         .with_fluid(ms.Fluid(viscosity=0.001, density=0))
+        .with_surface(ms.Surface(friction=0))
         .flowing(0)
         .carrying(signal_, ms.Medium(diffusion=10, inlet=0, outlet=0, initial=0))
         .integrating(ms.SignalIntegrationKind.CRANK_NICOLSON)
@@ -54,10 +55,8 @@ def build(context: ms.ModelContext) -> ms.Model:
             properties={},
         )])
         .mechanics(ms.Mechanics(
-            substrate_friction=0,
-            fluid_drag_factor=1,
             contact_stiffness=10000,
-            wall_stiffness=1000000,
+            wall_stiffness=20000,
             overlap_tolerance=0.001,
             candidate_margin=0.1,
             max_overlap_recovery=0.05,

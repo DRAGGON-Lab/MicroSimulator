@@ -45,6 +45,7 @@ export function build() {
     { trap: [120, 30, 6], channelWidth: 40, channelLength: 240, wallThickness: 2 },
   )
     .withFluid({ viscosity: 0.001, density: 0 })
+    .withSurface({ friction: 0 })
     .flowing(20)
     .carrying(ahl, { diffusion: 10000, inlet: 0, outlet: 0, initial: 0 })
     .carrying(nutrient, { diffusion: 20, inlet: 10, outlet: 0, initial: 10 })
@@ -67,10 +68,8 @@ export function build() {
       properties: {},
     }])
     .mechanics({
-      substrateFriction: 0,
-      fluidDragFactor: 1,
       contactStiffness: 10000,
-      wallStiffness: 1000000,
+      wallStiffness: 20000,
       overlapTolerance: 0.001,
       candidateMargin: 0.1,
       maxOverlapRecovery: 0.05,

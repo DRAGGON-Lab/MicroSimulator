@@ -486,7 +486,7 @@ void test_definition_json_round_trip() {
              "metadata": {"name": "r"}, "spec": {"modelRef": {"name": "absent"}}},
             {"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
              "metadata": {"name": "m"},
-             "spec": {"mechanics": {"substrateFriction": -1}, "strains": [{"name": "a"}]}}]})");
+             "spec": {"mechanics": {"contactStiffness": -1}, "strains": [{"name": "a"}]}}]})");
   assert(in_list.size() == 2);
   assert(in_list[0].path == "$.items[1].spec.mechanics");
   assert(in_list[1].path == "$.items[0].spec.modelRef.name");

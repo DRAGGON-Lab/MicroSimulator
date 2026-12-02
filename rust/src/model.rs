@@ -62,6 +62,7 @@ pub use crate::documents::{
     About, AllowedRegion, Author, BiopixelTrapDevice, ChamberDevice, ChamberDeviceBox,
     ChamberDeviceCylinder, ChamberDeviceLattice, ChamberDevicePlane, ChamberDeviceSphere, Device,
     DishDevice, Distribution, EnvironmentFluid as Fluid, EnvironmentReservoir as Reservoir,
+    EnvironmentSurface as Surface,
     Founder, LayoutDevice, LayoutDeviceBox, Mechanics, MechanicsLoad, Medium, MediumInlet,
     ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
     NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
@@ -769,6 +770,14 @@ impl Environment {
     /// in kg/m³.
     pub fn with_fluid(mut self, fluid: Fluid) -> Self {
         self.held.fluid = Some(fluid);
+        self
+    }
+
+    /// What the device's walls are to a cell they press on: the friction, a
+    /// force per unit speed, per unit of the cell's length, and per unit of
+    /// the force a wall presses with.
+    pub fn with_surface(mut self, surface: Surface) -> Self {
+        self.held.surface = Some(surface);
         self
     }
 

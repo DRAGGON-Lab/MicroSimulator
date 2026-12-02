@@ -586,6 +586,17 @@ export interface Environment {
     density?: number;
   };
   /**
+   * What the device's walls, floor, and roof are to a cell they press on.
+   * @default {}
+   */
+  surface?: {
+    /**
+     * The friction of a surface on a cell it presses on: a force per unit speed, per unit of the cell's length, and per unit of the force the surface presses with. A wall presses on a cell that overlaps it, as a floor and a roof closer together than a cell is wide do. Zero is a surface that only keeps cells out.
+     * @default 0
+     */
+    friction?: number;
+  };
+  /**
    * The mean speed of the media through the device.
    * @default 0
    */
@@ -637,21 +648,14 @@ export interface Mechanics {
    */
   enabled?: boolean;
   /**
-   * The friction of a cell against the surface it lies on, in pN per unit speed and per unit of the cell's length. Zero is a cell that only the device's fluid resists.
-   * @default 0
-   */
-  substrateFriction?: number;
-  /**
-   * What multiplies the drag the device's fluid exerts on a cell, which is that on a spheroid of the cell's length and width in open fluid. A cell squeezed between a floor and a roof about its own width apart is dragged far harder.
-   * @default 1
-   */
-  fluidDragFactor?: number;
-  /**
    * Contact force per unit of overlap.
    * @default 10000
    */
   contactStiffness?: number;
-  /** @default 1000000 */
+  /**
+   * Force per unit of a cell's overlap with a wall. The default is the stiffness of a cell pressed against a rigid wall, twice that of two cells against each other.
+   * @default 20000
+   */
   wallStiffness?: number;
   /**
    * How a cell's elongation responds to the axial load its contacts put on it.

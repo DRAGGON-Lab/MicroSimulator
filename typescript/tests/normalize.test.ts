@@ -145,7 +145,7 @@ describe("the normalized form", () => {
   it("sets the members of a feature the model lacks to their defaults", () => {
     const spec = specOf(
       colony({
-        mechanics: { enabled: false, substrateFriction: 3 },
+        mechanics: { enabled: false, contactStiffness: 3 },
         numerics: {
           contact: { maxIterations: 7 },
           flow: { portTolerance: 0.5 },
@@ -154,7 +154,7 @@ describe("the normalized form", () => {
     );
     expect(spec["mechanics"]).toMatchObject({
       enabled: false,
-      substrateFriction: 0,
+      contactStiffness: 10000,
     });
     expect(spec["numerics"].contact.maxIterations).toBe(20000);
     expect(spec["numerics"].flow.portTolerance).toBe(Math.fround(1e-6));

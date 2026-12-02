@@ -35,21 +35,21 @@ void validate_growth_load_response(const GrowthLoadResponse& response);
 [[nodiscard]] float growth_load_factor(const GrowthLoadResponse& response, float load);
 
 struct ContactDynamicsParameters {
-  // The friction of a cell against the surface it lies on, per unit of its
-  // length. A cell of full length L resists translation with this times L
-  // and rotation as a rod of that friction does. Zero is a cell that only
-  // the fluid resists.
-  float substrate_friction{0.0F};
+  // The friction of a surface on a cell it presses on: a force per unit
+  // speed, per unit of the cell's length, and per unit of the force the
+  // surface presses with, so its unit is T/µm² for model time T. A wall
+  // presses on a cell that overlaps it, with the wall stiffness times the
+  // overlap, and each place it does rubs half the cell's length. A cell
+  // squeezed between a floor and a roof closer together than its width is
+  // rubbed by both, and resists rotation as a rod rubbed along its length
+  // does. A cell that no wall presses on is resisted by the fluid alone.
+  float surface_friction{0.0F};
   // The viscosity of the fluid, which drags on every cell as it does on a
   // spheroid of the cell's length and width. With lengths in µm and forces
   // in pN it is in pN·T/µm² for model time T. The default is water at 20 °C
   // with time in minutes.
   float viscosity{1.0e-3F / 60.0F};
-  // What multiplies the drag of a spheroid in open fluid. A cell squeezed
-  // between a floor and a roof about its own width apart, or crowded by its
-  // neighbors, is dragged far harder than one in open fluid.
-  float drag_factor{1.0F};
-  // What multiplies the fluid's drag on each cell besides, by slot: one
+  // What multiplies the fluid's drag on each cell, by slot: one
   // where it is empty. Crowding raises the drag on a cell above that on one
   // alone in the fluid.
   std::vector<float> drag_scale;
@@ -62,7 +62,7 @@ struct ContactDynamicsParameters {
   float contact_stiffness{1.0e4F};
   // Force per unit overlap of a contact with a constraint. Walls are rigid
   // next to cells, so this is the stiffer of the two.
-  float wall_stiffness{1.0e6F};
+  float wall_stiffness{2.0e4F};
   // Overlap, beyond what the contact force accounts for, accepted at the end
   // of a substep.
   float overlap_tolerance{1.0e-3F};

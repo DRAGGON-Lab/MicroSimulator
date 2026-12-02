@@ -196,6 +196,39 @@ __device__ inline float4 step_spheroid_drag(float half_length, float radius, flo
   return make_float4(translate * along, translate * across, rotate * spin, rotate * tumble);
 }
 
+// The mobilities of a cell that the fluid drags with `fluid` and surfaces
+// rub with `friction`, a force per unit speed, and the velocity it has
+// without contact, from the fluid velocity `body` holds as its drift. A
+// surface resists a cell as it does a rod dragged over it, and the fluid as
+// it does a spheroid. The two add.
+__device__ inline ContactBodyData step_resisted(ContactBodyData body, float4 fluid, float friction,
+                                                float total_length, float radius) {
+  float4 axis = body.axis_mobility;
+  float along = friction + fluid.x;
+  float across = friction + fluid.y;
+  float spin = 0.5f * friction * radius * radius + fluid.z;
+  float tumble =
+      friction * ((total_length * total_length) + 3.0f * radius * radius) / 12.0f + fluid.w;
+  body.axis_mobility.w = 1.0f / across;
+  body.rates.w = 1.0f / along - 1.0f / across;
+  body.rates.x = 1.0f / tumble;
+  body.rates.y = 1.0f / spin;
+  // Without contact a cell moves at the share of the fluid's velocity that
+  // the fluid's drag is of all that resists it.
+  float share_across = fluid.y / across;
+  float share_along = fluid.x / along;
+  float carried =
+      axis.x * body.drift_linear.x + axis.y * body.drift_linear.y + axis.z * body.drift_linear.z;
+  float extra = (share_along - share_across) * carried;
+  body.drift_linear = make_float4(share_across * body.drift_linear.x + extra * axis.x,
+                                  share_across * body.drift_linear.y + extra * axis.y,
+                                  share_across * body.drift_linear.z + extra * axis.z, 0.0f);
+  float turned = fluid.w / tumble;
+  body.drift_angular = make_float4(turned * body.drift_angular.x, turned * body.drift_angular.y,
+                                   turned * body.drift_angular.z, 0.0f);
+  return body;
+}
+
 // A cell's mobilities from the base geometry and its elongation rate from the
 // length it had at the start of the step, so that the elongation of an
 // unloaded cell does not depend on how the step is divided.
@@ -219,37 +252,13 @@ __device__ inline void step_bodies(uint cell, const ContactStepBindings& b, Cont
   float radius = axis.w;
   float total_length = center.w + 2.0f * radius;
   float4 open_fluid = step_spheroid_drag(0.5f * total_length, radius, p.viscosity);
-  // The model's drag factor and what the crowding around this cell adds.
-  float scale = p.drag_factor * b.drag_scale[cell];
+  // What the crowding around this cell adds to the drag of open fluid.
+  float scale = b.drag_scale[cell];
   float4 fluid = make_float4(scale * open_fluid.x, scale * open_fluid.y, scale * open_fluid.z,
                              scale * open_fluid.w);
   b.fluid_drag[cell] = fluid;
   if (b.fixed_cells[cell] == 0u) {
-    // The substrate resists a cell as a rod dragged over a surface does, and
-    // the fluid as it does a spheroid. The two add.
-    float friction = p.substrate_friction * total_length;
-    float along = friction + fluid.x;
-    float across = friction + fluid.y;
-    float spin = 0.5f * friction * radius * radius + fluid.z;
-    float tumble =
-        friction * ((total_length * total_length) + 3.0f * radius * radius) / 12.0f + fluid.w;
-    body.axis_mobility.w = 1.0f / across;
-    body.rates.w = 1.0f / along - 1.0f / across;
-    body.rates.x = 1.0f / tumble;
-    body.rates.y = 1.0f / spin;
-    // Without contact a cell moves at the share of the fluid's velocity
-    // that the fluid's drag is of all that resists it.
-    float share_across = fluid.y / across;
-    float share_along = fluid.x / along;
-    float carried =
-        axis.x * body.drift_linear.x + axis.y * body.drift_linear.y + axis.z * body.drift_linear.z;
-    float extra = (share_along - share_across) * carried;
-    body.drift_linear = make_float4(share_across * body.drift_linear.x + extra * axis.x,
-                                    share_across * body.drift_linear.y + extra * axis.y,
-                                    share_across * body.drift_linear.z + extra * axis.z, 0.0f);
-    float turned = fluid.w / tumble;
-    body.drift_angular = make_float4(turned * body.drift_angular.x, turned * body.drift_angular.y,
-                                     turned * body.drift_angular.z, 0.0f);
+    body = step_resisted(body, fluid, 0.0f, total_length, radius);
   } else {
     body.drift_linear = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
     body.drift_angular = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -647,6 +656,41 @@ __device__ inline void step_incidence_sort(uint cell, const ContactStepBindings&
     return;
   }
   step_sort_range(b.incidence_entries, b.incidence_offsets[cell], b.incidence_offsets[cell + 1u]);
+}
+
+// Adds the friction of the surfaces that press on a cell to what resists
+// it. A wall the cell overlaps presses on it with the force of that overlap,
+// and each such place rubs half the cell's length, with a force per unit
+// speed in proportion to that length and that force. A wall the cell only
+// rests against does not rub it.
+__device__ inline void step_surface(uint cell, const ContactStepBindings& b, ContactStepParams p) {
+  if (cell >= p.cell_count || step_gated(b) || !(p.surface_friction > 0.0f) ||
+      b.fixed_cells[cell] != 0u) {
+    return;
+  }
+  float pressed = 0.0f;
+  for (uint entry = b.incidence_offsets[cell]; entry < b.incidence_offsets[cell + 1u]; ++entry) {
+    uint row = b.incidence_entries[entry] >> 1;
+    float separation = b.rows[row].first_angular.w;
+    if (b.rows[row].second_slot == MS_STEP_NO_SECOND && separation < 0.0f) {
+      pressed += -separation / b.rows[row].second_angular.w;
+    }
+  }
+  if (!(pressed > 0.0f)) {
+    return;
+  }
+  ContactBodyData body = b.bodies[cell];
+  body.drift_linear = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
+  body.drift_angular = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
+  if (p.has_drift != 0u) {
+    const float* rate = b.drift + 6u * cell;
+    body.drift_linear = make_float4(rate[0], rate[1], rate[2], 0.0f);
+    body.drift_angular = make_float4(rate[3], rate[4], rate[5], 0.0f);
+  }
+  float radius = b.base_axes[cell].w;
+  float total_length = b.base_centers[cell].w + 2.0f * radius;
+  float friction = p.surface_friction * 0.5f * total_length * pressed;
+  b.bodies[cell] = step_resisted(body, b.fluid_drag[cell], friction, total_length, radius);
 }
 
 __device__ inline void step_row_bound(uint row, const ContactStepBindings& b, ContactStepParams p) {

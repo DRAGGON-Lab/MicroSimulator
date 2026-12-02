@@ -1097,6 +1097,9 @@ struct Numerics {
                            {"viscosity", number(environment.fluid().viscosity)},
                            {"density", number(environment.fluid().density)},
                        }));
+  members.put("surface", JsonValue::object({
+                             {"friction", number(environment.surface().friction)},
+                         }));
   members.put("flowSpeed", number(environment.flow_speed()));
   members.put("reservoirs", array_json(environment.reservoirs(), [](const Reservoir& reservoir) {
                 return JsonValue::object({
@@ -1168,6 +1171,17 @@ void at_path(const JsonPath& path, Step&& step) {
     }
     at_path(fluid_path, [&] { environment.with_fluid(held); });
   }
+  if (const auto* surface = reader.find("surface"); surface != nullptr) {
+    const auto surface_path = reader.at("surface");
+    ObjectReader surface_reader(*surface, surface_path);
+    Surface held;
+    read_real(surface_reader, "friction", held.friction);
+    surface_reader.finish();
+    if (held.friction < 0.0F) {
+      fail(surface_reader.at("friction"), "a surface needs a friction that is not negative");
+    }
+    at_path(surface_path, [&] { environment.with_surface(held); });
+  }
   if (const auto* speed = reader.find("flowSpeed"); speed != nullptr) {
     const auto speed_path = reader.at("flowSpeed");
     const float held = expect_float(*speed, speed_path);
@@ -1228,8 +1242,6 @@ void at_path(const JsonPath& path, Step&& step) {
   const Mechanics held = mechanics.value_or(Mechanics{});
   return JsonValue::object({
       {"enabled", JsonValue::boolean(mechanics.has_value())},
-      {"substrateFriction", number(held.substrate_friction)},
-      {"fluidDragFactor", number(held.fluid_drag_factor)},
       {"contactStiffness", number(held.contact_stiffness)},
       {"wallStiffness", number(held.wall_stiffness)},
       {"load", JsonValue::object({
@@ -1251,8 +1263,6 @@ void at_path(const JsonPath& path, Step&& step) {
   ObjectReader reader(*value, path);
   bool enabled = true;
   read_flag(reader, "enabled", enabled);
-  read_real(reader, "substrateFriction", mechanics.substrate_friction);
-  read_real(reader, "fluidDragFactor", mechanics.fluid_drag_factor);
   read_real(reader, "contactStiffness", mechanics.contact_stiffness);
   read_real(reader, "wallStiffness", mechanics.wall_stiffness);
   if (const auto* load = reader.find("load"); load != nullptr) {

@@ -13,6 +13,7 @@ import {
 
 const mechanics: Path = ["spec", "mechanics"];
 const numerics: Path = ["spec", "numerics"];
+const surface: Path = ["spec", "environment", "surface"];
 
 export function MechanicsPage() {
   const { open } = useEditor();
@@ -21,7 +22,7 @@ export function MechanicsPage() {
   return (
     <Page
       title="Mechanics"
-      about="How cells push on each other and on walls while they grow. Loads are forces in units of drag times length squared per time."
+      about="How cells push on each other and on walls while they grow. Loads are forces in piconewtons."
     >
       <Group title="Contact">
         <SwitchAt
@@ -31,15 +32,9 @@ export function MechanicsPage() {
         {enabled ? (
           <>
             <NumberAt
-              path={[...mechanics, "substrateFriction"]}
-              label="Substrate friction"
-              hint="Against the surface a cell lies on, per unit of cell length. Zero leaves only the fluid's drag."
-              minimum={0}
-            />
-            <NumberAt
-              path={[...mechanics, "fluidDragFactor"]}
-              label="Fluid drag factor"
-              hint="Multiplies the drag of a cell in open fluid, for cells squeezed in a gap."
+              path={[...surface, "friction"]}
+              label="Surface friction"
+              hint="Of a wall, floor, or roof on a cell it presses on, per unit of speed, of cell length, and of pressing force. Zero leaves only the fluid's drag."
               minimum={0}
             />
             <NumberAt

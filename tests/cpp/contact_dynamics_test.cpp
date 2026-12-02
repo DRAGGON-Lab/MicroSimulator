@@ -23,6 +23,24 @@ bool close(float actual, float expected, float tolerance = 1.0e-5F) {
   return std::abs(actual - expected) <= tolerance;
 }
 
+// The friction that makes a floor and a roof 0.01 closer together than a
+// cell is wide rub the cell with one unit of force per unit speed and per
+// unit of its length: each plate presses on each end of the cell with the
+// default wall stiffness times 0.005.
+constexpr float plate_friction = 5.0e-3F;
+
+// A floor and a roof that squeeze cells of `radius` centered on z = 0.
+void squeeze_between_plates(Simulation& simulation, float radius = 0.5F) {
+  microsimulator::PlaneConstraintInit floor;
+  floor.point = {0.0F, 0.0F, 0.005F - radius};
+  floor.inward_normal = {0.0F, 0.0F, 1.0F};
+  simulation.add_plane_constraint(floor);
+  microsimulator::PlaneConstraintInit roof;
+  roof.point = {0.0F, 0.0F, radius - 0.005F};
+  roof.inward_normal = {0.0F, 0.0F, -1.0F};
+  simulation.add_plane_constraint(roof);
+}
+
 // Deterministic angles in (-scale, scale) for perturbing daughter directions.
 class Jitter {
  public:
@@ -114,7 +132,7 @@ void test_separated_cells_grow_without_moving() {
   cell.position = {0.0F, 5.0F, 0.0F};
   const auto second = simulation.add_cell(cell);
 
-  const auto result = simulation.step(0.1F, ContactDynamicsParameters{.substrate_friction = 1.0F});
+  const auto result = simulation.step(0.1F, ContactDynamicsParameters{});
   assert(result.report.max_rows == 0);
   assert(close(simulation.cell(first).position.y, 0.0F));
   assert(close(simulation.cell(second).position.y, 5.0F));
@@ -133,8 +151,9 @@ void test_end_to_end_cells_push_apart_and_keep_growing() {
   cell.position = {1.5F, 0.0F, 0.0F};
   const auto second = simulation.add_cell(cell);
 
+  squeeze_between_plates(simulation);
   ContactDynamicsParameters parameters;
-  parameters.substrate_friction = 1.0F;
+  parameters.surface_friction = plate_friction;
   const auto result = simulation.step(0.1F, parameters);
   const auto left = simulation.cell(first);
   const auto right = simulation.cell(second);
@@ -263,8 +282,9 @@ void test_cell_between_walls_stalls_at_the_stall_load() {
   cell.length = 2.0F;
   const auto id = simulation.add_cell(cell);
 
+  squeeze_between_plates(simulation);
   ContactDynamicsParameters parameters;
-  parameters.substrate_friction = 1.0F;
+  parameters.surface_friction = plate_friction;
   parameters.growth.law = GrowthLoadLaw::linear;
   parameters.growth.stall_load = 4.0F;
   // Nothing softer than the walls holds this cell, so the wall stiffness sets
@@ -301,8 +321,9 @@ void test_fixed_cell_holds_its_place() {
   cell.fixed = false;
   const auto free = simulation.add_cell(cell);
 
+  squeeze_between_plates(simulation);
   ContactDynamicsParameters parameters;
-  parameters.substrate_friction = 1.0F;
+  parameters.surface_friction = plate_friction;
   std::ignore = simulation.step(0.1F, parameters);
   const auto held = simulation.cell(anchor);
   const auto pushed = simulation.cell(free);
@@ -356,7 +377,8 @@ void test_container_corner_reports_every_wall() {
 void test_closed_chamber_fills_and_holds() {
   Simulation simulation;
   microsimulator::BoxConstraintInit chamber;
-  chamber.half_extents = {2.0F, 2.0F, 0.6F};
+  // The floor and roof squeeze the cells, and so rub them.
+  chamber.half_extents = {2.0F, 2.0F, 0.395F};
   chamber.allowed_region = microsimulator::ConstraintRegion::inside;
   simulation.add_box_constraint(chamber);
   CellInit founder;
@@ -365,7 +387,7 @@ void test_closed_chamber_fills_and_holds() {
   simulation.add_cell(founder);
 
   ContactDynamicsParameters parameters;
-  parameters.substrate_friction = 1.0F;
+  parameters.surface_friction = plate_friction;
   parameters.growth.law = GrowthLoadLaw::linear;
   parameters.growth.stall_load = 2.0F;
   Jitter jitter;
@@ -403,8 +425,9 @@ void test_unconfined_colony_grows_in_full_without_overlap() {
   Simulation reference({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 512});
   reference.add_cell(founder);
 
+  squeeze_between_plates(simulation);
   ContactDynamicsParameters parameters;
-  parameters.substrate_friction = 1.0F;
+  parameters.surface_friction = plate_friction;
   Jitter jitter;
   Jitter reference_jitter;
   auto worst = 0.0F;
@@ -444,8 +467,9 @@ void test_failed_step_leaves_the_simulation_unchanged() {
   simulation.add_cell(cell);
   const auto before = simulation.cells();
 
+  squeeze_between_plates(simulation);
   ContactDynamicsParameters parameters;
-  parameters.substrate_friction = 1.0F;
+  parameters.surface_friction = plate_friction;
   // One iteration cannot resolve two coupled contacts at any substep length.
   parameters.max_iterations = 1;
   parameters.overlap_tolerance = 1.0e-7F;
@@ -465,7 +489,7 @@ void test_failed_step_leaves_the_simulation_unchanged() {
     assert(after[index].direction.x == before[index].direction.x);
   }
 
-  parameters = ContactDynamicsParameters{.substrate_friction = 1.0F};
+  parameters = ContactDynamicsParameters{.surface_friction = plate_friction};
   parameters.contact_stiffness = 0.0F;
   bool rejected = false;
   try {

@@ -39,7 +39,7 @@ Shrinkage is never scaled. Loads are forces in units of drag times length square
 
 ### Compliance
 
-A contact is a unilateral linear spring solved implicitly: a resting contact under force `g` overlaps by `g / contact_stiffness`, and the solve is stable at any stiffness. Walls are rigid next to cells, so a contact with a constraint uses the larger `wall_stiffness`, by default a hundred times the cell value; cells then rest on a wall within a small fraction of the overlap they have with each other, at little cost to the solve. Compliance keeps the problem well posed when a space holds more than it can: the forces of an over-full region are finite, where rigid constraints have no solution. It also means an overlap `e` that a jammed pair cannot recover persists as a force `e * contact_stiffness`. Where growth responds to load, the accepted overlap is therefore held to the overlap that a tenth of the load scale of the response presses into a contact. The forces of a rigid jam above the stall load depend on the history of those small overlaps and are not otherwise determined.
+A contact is a unilateral linear spring solved implicitly: a resting contact under force `g` overlaps by `g / contact_stiffness`, and the solve is stable at any stiffness. A cell against a rigid wall yields with its own stiffness and two cells against each other with half of it, so a contact with a constraint uses `wall_stiffness`, by default twice the cell value. The overlap of a cell with a wall is then the force the wall presses with, which is what a surface's friction on the cell is in proportion to. Compliance keeps the problem well posed when a space holds more than it can: the forces of an over-full region are finite, where rigid constraints have no solution. It also means an overlap `e` that a jammed pair cannot recover persists as a force `e * contact_stiffness`. Where growth responds to load, the accepted overlap is therefore held to the overlap that a tenth of the load scale of the response presses into a contact. The forces of a rigid jam above the stall load depend on the history of those small overlaps and are not otherwise determined.
 
 A contact already deeper than `max_overlap_recovery` asks for only that much separation in one substep and is stiffened in proportion, so a pair free to move separates at a bounded rate while a pair that cannot move still meets the full spring force of its overlap.
 
@@ -89,7 +89,7 @@ With `flow_drift` set, the velocity and Jeffery rotation that the signal grid's 
 - A cell between two walls fills the space, stalls with its axial load within 5% of the stall load, and stops consuming nutrient.
 - A closed chamber fills to under one layer of cells and its population and footprint then hold, with overlap at what the contact forces press into the cells.
 - An unconfined colony without load response elongates exactly as it does without mechanics, stays planar, and packs to a fraction a little under one.
-- That colony's radial load profile follows the continuum solution for an incompressible growing layer dragged on its substrate, `p(r) = zeta g (R^2 - r^2) / 4` with `zeta = drag * packing / diameter`, without fitted constants.
+- That colony's radial load profile follows the continuum solution for an incompressible growing layer rubbed by the plates that squeeze it, `p(r) = zeta g (R^2 - r^2) / 4` with `zeta = friction * packing / diameter` for the friction per unit of cell length, without fitted constants.
 
 ## Limits
 

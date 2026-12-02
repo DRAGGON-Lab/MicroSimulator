@@ -41,9 +41,7 @@ pub fn microfluidic_trap() -> ModelBuilder {
                 .length(3.5)],
         )
         .mechanics(
-            Mechanics::default()
-                .fluid_drag_factor(1.0e4)
-                .load(linear_load(200.0)),
+            Mechanics::default().load(linear_load(200.0)),
         )
         .resolving_flow_every(5, FlowFeedback::default().max_volume_fraction(0.5))
 }

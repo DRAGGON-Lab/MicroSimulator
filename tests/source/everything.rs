@@ -58,6 +58,7 @@ pub fn build() -> ModelBuilder {
     )
         .solving_ports_to(0.00001)
         .with_fluid(Fluid::default().viscosity(0.002))
+        .with_surface(Surface::default().friction(0.002))
         .flowing(12.5)
         .carrying(
             &nutrient,
@@ -106,9 +107,7 @@ pub fn build() -> ModelBuilder {
             Founder::default().position([12.5, 4.0, 0.5]),
         ])
         .inoculate(&other, [])
-        .mechanics(
-            Mechanics::default().substrate_friction(2.0).load(exponential_load(0.01)),
-        )
+        .mechanics(Mechanics::default().load(exponential_load(0.01)))
         .contact(
             Contact::default()
                 .overlap_tolerance(0.002)

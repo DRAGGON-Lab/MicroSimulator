@@ -5,8 +5,10 @@
     "name": "invalid"
   },
   "spec": {
-    "mechanics": {
-      "substrateFriction": -1
+    "environment": {
+      "surface": {
+        "friction": -1
+      }
     }
   }
 }

@@ -56,6 +56,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             flow_tolerance=0.00001,
         )
         .with_fluid(ms.Fluid(viscosity=0.002))
+        .with_surface(ms.Surface(friction=0.002))
         .flowing(12.5)
         .carrying(
             nutrient,
@@ -115,7 +116,6 @@ def build(context: ms.ModelContext) -> ms.Model:
         ])
         .inoculate(other)
         .mechanics(ms.Mechanics(
-            substrate_friction=2,
             overlap_tolerance=0.002,
             max_iterations=100,
             load=ms.exponential_load(0.01),

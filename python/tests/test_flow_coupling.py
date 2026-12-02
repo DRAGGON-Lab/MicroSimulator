@@ -157,7 +157,7 @@ def _bed(
         .on(ms.Backend(backend))
         .inside(environment)
         .time_unit("s")
-        .mechanics(ms.Mechanics(fluid_drag_factor=200.0))
+        .mechanics(ms.Mechanics())
         .resolving_flow_every(interval, ms.FlowFeedback(hindrance=0.0, averaging_radius=3.0))
     )
     model = builder.inoculate(strain, founders if cells else []).build()

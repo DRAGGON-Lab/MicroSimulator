@@ -272,6 +272,7 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | --- | --- | --- | --- |
 | `device` | [device](#devices) | `{"type": "Chamber"}` | Where the cells live. |
 | `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C; and `density`, not negative, in kg/m³, `0` by default, which leaves inertia out of the flow. |
+| `surface` | object | its members' defaults | What the device's walls, floor, and roof are to a cell they press on: `friction`, not negative, `0` by default. A wall presses on a cell that overlaps it, as a floor and a roof closer together than a cell is wide do, and rubs it with a force per unit speed of `friction` times the cell's length and the force it presses with. Zero is a surface that only keeps cells out. |
 | `flowSpeed` | real | `0` | The mean speed of the media through the device. |
 | `reservoirs` | list of [reservoirs](#reservoirs) | `[]` | Well-mixed volumes of liquid behind the device's ports. Each name appears once. |
 | `media` | list of [media](#media) | `[]` | The signals the medium carries. Each signal appears once. The order is part of the model. |
@@ -387,15 +388,13 @@ A cylinder about the z axis that holds the cells inside it.
 
 ## Mechanics
 
-How cells push on each other and on the walls while they grow. Forces and loads are in piconewtons. The device's fluid drags on every cell as it does on a spheroid of the cell's length and width, and where the device carries a flow that drag carries the cells.
+How cells push on each other and on the walls while they grow. Forces and loads are in piconewtons. The device's fluid drags on every cell as it does on a spheroid of the cell's length and width, and where the device carries a flow that drag carries the cells. The surfaces that press on a cell rub it as the environment's `surface` states.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `enabled` | boolean | `true` | When false, cells grow and divide without pushing on anything. |
-| `substrateFriction` | real | `0` | Not negative. The friction of a cell against the surface it lies on, in pN per unit speed and per unit of the cell's length. Zero is a cell that only the fluid resists. |
-| `fluidDragFactor` | real | `1` | Positive. What multiplies the drag the device's fluid exerts on a cell, which is that on a spheroid of the cell's length and width in open fluid. A cell squeezed between a floor and a roof about its own width apart is dragged far harder. |
 | `contactStiffness` | real | `10000` | Positive. Contact force per unit of overlap. |
-| `wallStiffness` | real | `1000000` | Positive. |
+| `wallStiffness` | real | `20000` | Positive. Force per unit of a cell's overlap with a wall. The default is the stiffness of a cell pressed against a rigid wall, twice that of two cells against each other. |
 | `load` | object | its members' defaults | How a cell's elongation responds to the axial load its contacts put on it. |
 
 `load` holds `type` (default `None`), `sensitivity` (`0`), `freeLoad` (`0`), and `stallLoad` (`1`).

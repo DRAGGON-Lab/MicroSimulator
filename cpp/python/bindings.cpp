@@ -745,9 +745,8 @@ NB_MODULE(_core, module) {
 
   nb::class_<microsimulator::ContactDynamicsParameters>(module, "ContactDynamicsParameters")
       .def(nb::init<>())
-      .def_rw("substrate_friction", &microsimulator::ContactDynamicsParameters::substrate_friction)
+      .def_rw("surface_friction", &microsimulator::ContactDynamicsParameters::surface_friction)
       .def_rw("viscosity", &microsimulator::ContactDynamicsParameters::viscosity)
-      .def_rw("drag_factor", &microsimulator::ContactDynamicsParameters::drag_factor)
       .def_rw("drag_scale", &microsimulator::ContactDynamicsParameters::drag_scale)
       .def_rw("contact_stiffness", &microsimulator::ContactDynamicsParameters::contact_stiffness)
       .def_rw("wall_stiffness", &microsimulator::ContactDynamicsParameters::wall_stiffness)

@@ -28,6 +28,7 @@ ms::ModelBuilder build() {
     .y_flow_faces = false
   }
     .with_fluid({.viscosity = 0.001F, .density = 0.0F})
+    .with_surface({.friction = 0.0F})
     .flowing(0.0F)
     .integrating(ms::SignalIntegrationKind::backward_euler)
     .advecting(ms::SignalAdvectionKind::upwind)
@@ -57,10 +58,8 @@ ms::ModelBuilder build() {
     }})
     .inoculate(transconjugant)
     .mechanics({
-      .substrate_friction = 0.0F,
-      .fluid_drag_factor = 1.0F,
       .contact_stiffness = 10000.0F,
-      .wall_stiffness = 1000000.0F,
+      .wall_stiffness = 20000.0F,
       .overlap_tolerance = 0.001F,
       .candidate_margin = 0.1F,
       .max_overlap_recovery = 0.05F,

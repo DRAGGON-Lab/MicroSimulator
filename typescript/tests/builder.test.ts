@@ -348,7 +348,7 @@ describe("a model builder", () => {
         },
       ])
       .mechanics({
-        substrateFriction: 2,
+        contactStiffness: 2000,
         maxIterations: 500,
         load: exponentialLoad(0.1),
       })
@@ -379,7 +379,7 @@ describe("a model builder", () => {
         },
       ],
       mechanics: {
-        substrateFriction: 2,
+        contactStiffness: 2000,
         load: { type: "Exponential", sensitivity: 0.1 },
       },
       flowFeedback: { hindrance: 3 },

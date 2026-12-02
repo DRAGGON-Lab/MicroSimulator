@@ -11,11 +11,12 @@ already there.
 
 The trap is a monolayer that a few hundred cells fill. Growth and contact are
 solved together: cells push each other toward the trap mouth with contact
-forces, and a cell elongates more slowly the larger the axial load those forces
-put on it. The cells deep in the trap carry the load of everything between them
-and the mouth, so they slow and stall, while the cells at the mouth keep
-growing, spill into the channel, and are carried to the outlet. The population
-settles at a steady turnover.
+forces. The trap is half again as deep as a cell is wide, so its floor and
+roof do not press on the cells, and only the medium resists their motion. The
+cells at the mouth spill into the channel and are carried to the outlet, and
+the population settles at a steady turnover. A cell elongates more slowly the
+larger the axial load its contacts put on it, which matters where cells are
+held: here the loads stay far below the load that stalls growth.
 """
 
 from __future__ import annotations
@@ -47,10 +48,6 @@ NUTRIENT_YIELD = 0.5
 # cell and stops at this load, in piconewtons. The value is a model choice,
 # not a measured mechanical response.
 GROWTH_STALL_LOAD = 200.0
-# The trap is about as high as a cell is wide, so the medium drags on a cell
-# there far harder than on one in open fluid. This multiplies the drag of an
-# isolated cell, and it is a model choice that needs calibration.
-FLUID_DRAG_FACTOR = 1.0e4
 # Cells carried this far along the channel from the trap leave the model, ten
 # micrometers short of the channel's ends.
 WASHOUT_Y = CHANNEL_LENGTH * 0.5 - 10.0
@@ -91,11 +88,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .seed(context.seed)
         .inside(chip)
         .inoculate(ecoli, [founder])
-        .mechanics(
-            ms.Mechanics(
-                fluid_drag_factor=FLUID_DRAG_FACTOR, load=ms.linear_load(GROWTH_STALL_LOAD)
-            )
-        )
+        .mechanics(ms.Mechanics(load=ms.linear_load(GROWTH_STALL_LOAD)))
         .resolving_flow_every(
             RESOLVE_INTERVAL,
             ms.FlowFeedback(max_volume_fraction=MAX_VOLUME_FRACTION),

@@ -31,6 +31,12 @@ export type SignalSolver = NonNullable<Signals["solver"]>;
 export type Reservoir = NonNullable<documents.Environment["reservoirs"]>[number];
 /** The liquid a device carries: `viscosity` in Pa·s and `density` in kg/m³. */
 export type Fluid = NonNullable<documents.Environment["fluid"]>;
+/**
+ * What a device's walls are to a cell they press on: `friction`, a force per
+ * unit speed, per unit of the cell's length, and per unit of the force a wall
+ * presses with.
+ */
+export type Surface = NonNullable<documents.Environment["surface"]>;
 export type Face = NonNullable<documents.Port["side"]>;
 
 // An opening in one side of a layout. `media` gives the concentration of each
@@ -72,6 +78,7 @@ export class Environment {
   readonly #portTolerance: number | undefined;
   #flowSpeed: number | undefined;
   #fluid: Fluid | undefined;
+  #surface: Surface | undefined;
   readonly #reservoirs: Reservoir[] = [];
   #removal: Expr | undefined;
   #spacing: documents.Vec3 | undefined;
@@ -167,6 +174,16 @@ export class Environment {
     return this;
   }
 
+  // What the device's walls are to a cell they press on.
+  withSurface(surface: Surface): this {
+    const { friction } = surface;
+    if (friction !== undefined && !(Number.isFinite(friction) && friction >= 0)) {
+      throw new ModelError("a surface needs a finite, non-negative friction");
+    }
+    this.#surface = surface;
+    return this;
+  }
+
   // A reservoir that ports of the device may open onto. A reservoir of a name
   // already held replaces it.
   withReservoir(reservoir: Reservoir): this {
@@ -197,6 +214,9 @@ export class Environment {
     }
     if (this.#fluid !== undefined) {
       held.fluid = this.#fluid;
+    }
+    if (this.#surface !== undefined) {
+      held.surface = this.#surface;
     }
     if (this.#flowSpeed !== undefined) {
       held.flowSpeed = this.#flowSpeed;

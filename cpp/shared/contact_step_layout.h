@@ -174,12 +174,13 @@ struct ContactStepParams {
   float tolerance;
   float max_rotation;
   float step_dt;
-  // A cell's friction against the surface it lies on, per unit of its length.
-  float substrate_friction;
-  // The viscosity of the fluid that drags on every cell, and what multiplies
-  // the drag of a spheroid in open fluid.
+  // The friction of a surface on a cell it presses on: a force per unit
+  // speed, per unit of the cell's length, and per unit of the force it
+  // presses with.
+  float surface_friction;
+  float padding0;
+  // The viscosity of the fluid that drags on every cell.
   float viscosity;
-  float drag_factor;
   ContactSolveData solve;
   FlowDriftData drift;
 };
@@ -229,6 +230,7 @@ struct ContactStepParams {
   X(incidence_count, MS_STEP_EXTENT_ROWS)    \
   X(incidence_fill, MS_STEP_EXTENT_ROWS)     \
   X(incidence_sort, MS_STEP_EXTENT_CELLS)    \
+  X(surface, MS_STEP_EXTENT_CELLS)           \
   X(row_bound, MS_STEP_EXTENT_ROWS)          \
   X(solve_prepare, MS_STEP_EXTENT_ONE)       \
   X(solve_finish, MS_STEP_EXTENT_ONE)        \

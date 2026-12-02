@@ -105,6 +105,14 @@ Environment& Environment::flowing(float mean_speed) {
   return *this;
 }
 
+Environment& Environment::with_surface(Surface surface) {
+  if (!std::isfinite(surface.friction) || surface.friction < 0.0F) {
+    throw ModelError("a surface needs a finite, non-negative friction");
+  }
+  surface_ = surface;
+  return *this;
+}
+
 Environment& Environment::with_fluid(Fluid fluid) {
   if (!std::isfinite(fluid.viscosity) || fluid.viscosity <= 0.0F) {
     throw ModelError("a fluid needs a finite, positive viscosity");
@@ -236,6 +244,9 @@ Environment& Environment::solving(SignalSolveParameters parameters) {
   }                                                                         \
   Environment Device::with_fluid(Fluid fluid) const {                       \
     return Environment(*this).with_fluid(fluid);                            \
+  }                                                                         \
+  Environment Device::with_surface(Surface surface) const {                 \
+    return Environment(*this).with_surface(surface);                        \
   }                                                                         \
   Environment Device::with_reservoir(Reservoir reservoir) const {           \
     return Environment(*this).with_reservoir(std::move(reservoir));         \

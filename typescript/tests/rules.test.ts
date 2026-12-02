@@ -320,7 +320,7 @@ describe("a model that cannot be run", () => {
     [
       "mechanics that are off, whatever they state",
       {
-        mechanics: { enabled: false, substrateFriction: -1 },
+        mechanics: { enabled: false, contactStiffness: -1 },
       },
     ],
     [

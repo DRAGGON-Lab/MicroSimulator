@@ -44,7 +44,7 @@ def _junction(
         founders = [ms.Founder(position=(x, 20.0, 2.0), length=1.2, fixed=True) for x in (6, 14)]
         builder = (
             builder.inoculate(strain, founders)
-            .mechanics(ms.Mechanics(fluid_drag_factor=100.0))
+            .mechanics(ms.Mechanics())
             .resolving_flow_every(3, ms.FlowFeedback(hindrance=0.0))
         )
     else:

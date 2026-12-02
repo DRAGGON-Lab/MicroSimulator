@@ -85,7 +85,7 @@ describe("the composer", () => {
     );
 
     await user.click(outline.getByRole("button", { name: /Mechanics/ }));
-    const friction = screen.getByLabelText<HTMLInputElement>("Substrate friction");
+    const friction = screen.getByLabelText<HTMLInputElement>("Surface friction");
     expect(friction.value).toBe("");
     expect(friction.placeholder).toBe("0");
   });
@@ -93,15 +93,15 @@ describe("the composer", () => {
   it("writes an edit into the document, and nothing else", async () => {
     const { user, outline, saved } = await compose();
     await user.click(outline.getByRole("button", { name: /Mechanics/ }));
-    await retype(user, screen.getByLabelText("Substrate friction"), "2.5");
+    await retype(user, screen.getByLabelText("Contact stiffness"), "2.5");
     expect(screen.getByText("Edited")).toBeTruthy();
     await save(user);
-    await waitFor(() => expect(saved().spec.mechanics).toEqual({ substrateFriction: 2.5 }));
+    await waitFor(() => expect(saved().spec.mechanics).toEqual({ contactStiffness: 2.5 }));
     expect(saved().spec.strains).toEqual(colony.spec.strains);
     expect(screen.queryByText("Edited")).toBeNull();
 
     // Clearing the field states nothing again.
-    await retype(user, screen.getByLabelText("Substrate friction"), "");
+    await retype(user, screen.getByLabelText("Contact stiffness"), "");
     await save(user);
     await waitFor(() => expect(saved().spec).not.toHaveProperty("mechanics"));
   });

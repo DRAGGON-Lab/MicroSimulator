@@ -149,8 +149,6 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["ramp", "bool"],
   ],
   mechanics: [
-    ["substrate_friction", "num"],
-    ["fluid_drag_factor", "num"],
     ["contact_stiffness", "num"],
     ["wall_stiffness", "num"],
     ["overlap_tolerance", "num"],
@@ -176,6 +174,9 @@ export const records: Record<string, Array<[string, Type]>> = {
   fluid: [
     ["viscosity", "num"],
     ["density", "num"],
+  ],
+  surface: [
+    ["friction", "num"],
   ],
   solver: [
     ["max_iterations", "int"],
@@ -370,6 +371,7 @@ export const verbs: Record<string, Record<string, Signature>> = {
     advecting: fn([{ enum: "advection" }], "env"),
     solving: fn([{ record: "solver" }], "env"),
     with_fluid: fn([{ record: "fluid" }], "env"),
+    with_surface: fn([{ record: "surface" }], "env"),
     with_reservoir: fn([{ record: "reservoir" }], "env"),
   },
   model: {
@@ -785,6 +787,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
     };
     if (held.fluid !== undefined) {
       state("with_fluid", record("fluid", held.fluid));
+    }
+    if (held.surface !== undefined) {
+      state("with_surface", record("surface", held.surface));
     }
     for (const reservoir of held.reservoirs ?? []) {
       state("with_reservoir", record("reservoir", reservoir));

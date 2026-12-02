@@ -161,13 +161,6 @@
     "schemaRejects": false
   },
   {
-    "file": "mechanics-negative-friction.json",
-    "reason": "Substrate friction is not negative.",
-    "path": "$.spec.mechanics",
-    "schema": "model",
-    "schemaRejects": false
-  },
-  {
     "file": "missing-name.json",
     "reason": "A resource needs a name.",
     "path": "$.metadata",
@@ -341,6 +334,13 @@
     "path": "$.spec.strains[1].name",
     "schema": "model",
     "schemaRejects": false
+  },
+  {
+    "file": "surface-negative-friction.json",
+    "reason": "A surface's friction is not negative.",
+    "path": "$.spec.environment.surface.friction",
+    "schema": "model",
+    "schemaRejects": true
   },
   {
     "file": "transition-neighbor-unknown-strain.json",

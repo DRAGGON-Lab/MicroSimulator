@@ -47,9 +47,17 @@ The growth load response is chosen in `Mechanics` as `load`. With none, elongati
 
 Two things resist the motion of a cell, and they add.
 
-The device's fluid drags on a cell as it does on a prolate spheroid of the cell's full length and width, by the resistance functions of [Kim and Karrila](https://doi.org/10.1016/C2013-0-04644-0). For a fluid of viscosity $\mu$ and a spheroid of half-length $a$, the drag is $6\pi\mu a\,X$ along the axis and $6\pi\mu a\,Y$ across it, with $X < Y$ for a rod, so a rod moves more easily along its axis. The torques about and across the axis have the matching forms in $8\pi\mu a^3$. A sphere recovers Stokes's $6\pi\mu r$. This is the same equivalent spheroid whose rotation in shear [flow](flow.md) uses. `fluid_drag_factor` multiplies all four coefficients. It stands for what open fluid leaves out: a cell squeezed between a floor and a roof about its own width apart, or crowded by its neighbors, is dragged far harder than a spheroid in open fluid, and the factor needs calibration.
+The device's fluid drags on a cell as it does on a prolate spheroid of the cell's full length and width, by the resistance functions of [Kim and Karrila](https://doi.org/10.1016/C2013-0-04644-0). For a fluid of viscosity $\mu$ and a spheroid of half-length $a$, the drag is $6\pi\mu a\,X$ along the axis and $6\pi\mu a\,Y$ across it, with $X < Y$ for a rod, so a rod moves more easily along its axis. The torques about and across the axis have the matching forms in $8\pi\mu a^3$. A sphere recovers Stokes's $6\pi\mu r$. This is the same equivalent spheroid whose rotation in shear [flow](flow.md) uses. The drag is that of open fluid. What a nearby wall adds to it is left out: for a rod 10 to 200 nm from one wall that is between about one and ten times the open drag ([Koens and Montenegro-Johnson](https://arxiv.org/abs/2106.13352)), which stays far below the friction of a wall that presses on a cell.
 
-`substrate_friction` is the friction of a cell against the surface it lies on, a force per unit speed and per unit of the cell's length. A cell of full length $L$ resists translation with $s = \text{friction} \cdot L$, rotation about its axis with $s r^2/2$, and rotation across its axis with $s (L^2 + 3r^2)/12$. It is zero unless a model states it.
+The surfaces that press on a cell rub it. A wall presses on a cell that overlaps it, with the wall stiffness times the overlap, so a floor and a roof closer together than a cell is wide press on every cell between them. Each place a wall presses on a cell rubs half the cell's length. With the environment's surface `friction` $f$, a cell of full length $L$ that walls press on with forces $N_i$ resists translation with
+
+$$
+s = f\,\frac{L}{2}\sum_i N_i ,
+$$
+
+rotation about its axis with $s r^2/2$, and rotation across its axis with $s (L^2 + 3r^2)/12$. The friction is a force per unit speed, per unit of the cell's length, and per unit of pressing force, so its unit is T/µm² for model time T. A cell that rests against a wall without overlapping it is not rubbed, and neither is a cell in open fluid: a cell that leaves a shallow trap for a deeper channel is carried by the flow. The friction is zero unless a model states it, and no measurement of it for a single cell is known, so a model that states it calibrates it against the system it describes.
+
+The pressing forces are those of the overlaps a substep begins with, so the friction of a substep does not depend on its own solution.
 
 With fluid drag $Z$, a tensor with the two translational coefficients, friction $s$, fluid velocity $\mathbf u$ at the cell, and the force $\mathbf F$ of its contacts, a cell moves at the velocity $\mathbf v$ that balances
 
@@ -59,11 +67,11 @@ $$
 
 Without contact it moves at $(s + Z)^{-1} Z\,\mathbf u$: with the fluid when only the fluid resists it, and at a share of the fluid's speed when a surface holds it back. Where the device has no flow the fluid is at rest. Each step reports the force $Z(\mathbf u - \mathbf v)$ that the fluid exerted on every cell, as `hydrodynamic_forces`. A cell that moves with the fluid feels none, and a cell held against a flow by a wall or a neighbor feels the drag of the whole flow, which its contacts carry.
 
-Forces are in piconewtons when the viscosity is in pN·T/µm² for model time T, which is how a model passes its fluid's viscosity. Water's drag on a bacterium is small on that scale, about $10^{-4}$ pN for each µm per minute. A colony that fills a closed space with nothing but that drag to resist it is a stiff problem, because its loads rise to the stall load of its growth response while almost nothing resists its motion. On the CPU, 300 steps of eight cells filling a chamber take 0.01 s at a friction of 1, 0.08 s at 0.01, 7 s at 0.001, and 29 s with the fluid alone. Below about 0.01 the rounding of binary32, and not the solver's rate, sets that cost: loads near 10 pN are then resolved to little better than the drag that has to balance. A device that confines its cells gives them friction, and a model of one should state it.
+Forces are in piconewtons when the viscosity is in pN·T/µm² for model time T, which is how a model passes its fluid's viscosity. Water's drag on a bacterium is small on that scale, about $10^{-4}$ pN for each µm per minute. A colony that fills a closed space with nothing but that drag to resist it is a stiff problem, because its loads rise to the stall load of its growth response while almost nothing resists its motion. The rounding of binary32 then sets the cost: loads are resolved to little better than the drag that has to balance them. The force that plates press with enters the same sums as the loads, so a hard squeeze with little friction costs the most. On the CPU, 170 steps of eight cells filling a chamber whose plates rub them with 0.01 per unit length take about 370,000 solver iterations when the plates press on each end of a cell with 4 pN, twice the stall load, and 6.5 million when they press with 100 pN.
 
 ### Compliance
 
-A contact is a one-sided linear spring solved implicitly. A resting contact under force $g$ overlaps by $g / k$, where $k$ is `contact_stiffness` (default $10^4$) between cells and `wall_stiffness` (default $10^6$) against a wall, and the row's compliance is $c = 1/k$. Walls are a hundred times stiffer than cells by default, so a cell rests on a wall within a small fraction of the overlap it has with a neighbor.
+A contact is a one-sided linear spring solved implicitly. A resting contact under force $g$ overlaps by $g / k$, where $k$ is `contact_stiffness` (default $10^4$ pN/µm) between cells and `wall_stiffness` (default $2 \times 10^4$ pN/µm) against a wall, and the row's compliance is $c = 1/k$. The defaults are the stiffness of *E. coli* pressed across its width, which [Deng, Sun and Shaevitz](https://arxiv.org/abs/1104.1421) measured as 17,000 pN/µm: a cell against a rigid wall yields with its own stiffness, and two cells against each other with half of it.
 
 Compliance keeps the problem solvable when a space holds more than it can: rigid constraints have no solution in an over-full region, whereas springs give finite forces. The price is that an overlap a jammed pair cannot recover persists as a force. The overlap accepted at the end of a substep is therefore `overlap_tolerance` (default $10^{-3}$) or, where growth responds to load, the smaller overlap that a tenth of the response's load scale presses into a contact.
 
@@ -141,7 +149,7 @@ Strict planar mechanics, with every center at one height and every axis in the p
 
 ## Limits
 
-Contacts are frictionless, and cells are rigid apart from the contact compliance. Adhesion, bending, and cell-scale hydrodynamic interactions are outside the model.
+Contacts between cells are frictionless, and a surface's friction on a cell rises with the cell's speed and has no threshold to overcome, so a cell that a surface rubs creeps under any force. Cells are rigid apart from the contact compliance. Adhesion, bending, and cell-scale hydrodynamic interactions are outside the model.
 
 Contact stiffness trades overlap against cost. In an unconfined colony of 2,000 cells without load response, ten times the stiffness leaves a fifth of the overlap and takes about eight times the iterations. Loads grow with the size of a colony whose growth ignores them, so the stiffness needed to keep overlaps small grows with the colony.
 

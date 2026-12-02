@@ -89,7 +89,10 @@
           "name": "loop",
           "volume": 50000.0
         }
-      ]
+      ],
+      "surface": {
+        "friction": 0.0
+      }
     },
     "flowFeedback": {
       "averagingRadius": 4.0,
@@ -100,15 +103,13 @@
     "mechanics": {
       "contactStiffness": 10000.0,
       "enabled": false,
-      "fluidDragFactor": 1.0,
       "load": {
         "freeLoad": 0.0,
         "sensitivity": 0.0,
         "stallLoad": 1.0,
         "type": "None"
       },
-      "substrateFriction": 0.0,
-      "wallStiffness": 1000000.0
+      "wallStiffness": 20000.0
     },
     "numerics": {
       "contact": {

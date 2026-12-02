@@ -97,6 +97,18 @@ struct Lattice {
 
 class Environment;
 
+// What a device's walls, floor, and roof are to a cell they press on.
+struct Surface {
+  // The friction of a surface on a cell it presses on, in T/µm² for model
+  // time T: a force per unit speed, per unit of the cell's length, and per
+  // unit of the force the surface presses with. A wall presses on a cell
+  // that overlaps it, as a floor and a roof closer together than a cell is
+  // wide do. Zero is a surface that only keeps cells out.
+  float friction{0.0F};
+
+  [[nodiscard]] bool operator==(const Surface&) const = default;
+};
+
 // The verbs every device shares. Each returns the environment the device
 // makes with one more thing said about it.
 #define MICROSIMULATOR_ENVIRONMENT_VERBS                                              \
@@ -105,6 +117,7 @@ class Environment;
   [[nodiscard]] Environment removing_cells_where(Expr condition) const;               \
   [[nodiscard]] Environment resolved_at(Vec3 spacing) const;                          \
   [[nodiscard]] Environment with_fluid(Fluid fluid) const;                            \
+  [[nodiscard]] Environment with_surface(Surface surface) const;                      \
   [[nodiscard]] Environment with_reservoir(Reservoir reservoir) const;
 
 // An open-sided cell trap beside a straight flow channel.
@@ -274,6 +287,8 @@ class Environment {
   Environment& solving(SignalSolveParameters parameters);
   // The liquid the device carries.
   Environment& with_fluid(Fluid fluid);
+  // What the device's walls are to a cell they press on.
+  Environment& with_surface(Surface surface);
   // A reservoir that ports of the device may open onto. A reservoir of a
   // name already held replaces it.
   Environment& with_reservoir(Reservoir reservoir);
@@ -284,6 +299,9 @@ class Environment {
 
   [[nodiscard]] const Fluid& fluid() const noexcept {
     return fluid_;
+  }
+  [[nodiscard]] const Surface& surface() const noexcept {
+    return surface_;
   }
   [[nodiscard]] const Device& device() const noexcept {
     return device_;
@@ -313,6 +331,7 @@ class Environment {
  private:
   Device device_{Chamber{}};
   Fluid fluid_{};
+  Surface surface_{};
   std::vector<Reservoir> reservoirs_;
   float flow_speed_{0.0F};
   std::vector<std::pair<Signal, Medium>> media_;

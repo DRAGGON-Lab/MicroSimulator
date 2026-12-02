@@ -62,6 +62,7 @@ ms::ModelBuilder build() {
     .flow_tolerance = 0.00001F
   }
     .with_fluid({.viscosity = 0.002F})
+    .with_surface({.friction = 0.002F})
     .flowing(12.5F)
     .carrying(nutrient, {
       .diffusion = 40.0F,
@@ -118,7 +119,6 @@ ms::ModelBuilder build() {
     })
     .inoculate(other)
     .mechanics({
-      .substrate_friction = 2.0F,
       .overlap_tolerance = 0.002F,
       .max_iterations = 100,
       .load = ms::exponential_load(0.01F),

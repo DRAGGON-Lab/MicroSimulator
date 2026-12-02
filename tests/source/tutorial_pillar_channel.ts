@@ -67,6 +67,7 @@ export function build() {
     yFlowFaces: true,
   })
     .withFluid({ viscosity: 0.001, density: 0 })
+    .withSurface({ friction: 0 })
     .flowing(20)
     .carrying(nutrient, { diffusion: 40, inlet: 10, outlet: 0, initial: 10 })
     .washingOutBeyond(110)
@@ -105,10 +106,8 @@ export function build() {
       },
     ])
     .mechanics({
-      substrateFriction: 0,
-      fluidDragFactor: 1,
       contactStiffness: 10000,
-      wallStiffness: 1000000,
+      wallStiffness: 20000,
       overlapTolerance: 0.001,
       candidateMargin: 0.1,
       maxOverlapRecovery: 0.05,

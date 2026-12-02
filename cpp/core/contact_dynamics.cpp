@@ -137,9 +137,8 @@ class ResidentStep {
     params_.tolerance = effective_overlap_tolerance(parameters);
     params_.max_rotation = maximum_substep_rotation;
     params_.step_dt = dt;
-    params_.substrate_friction = parameters.substrate_friction;
+    params_.surface_friction = parameters.surface_friction;
     params_.viscosity = parameters.viscosity;
-    params_.drag_factor = parameters.drag_factor;
     params_.max_iterations = parameters.max_iterations;
     params_.solve.tolerance = solve_tolerance_fraction * params_.tolerance;
     params_.solve.law = static_cast<std::uint32_t>(parameters.growth.law);
@@ -405,6 +404,9 @@ class ResidentStep {
     scan(p, MS_STEP_SCAN_INCIDENCE, 0);
     run(StepKernel::incidence_fill, row_capacity_, p);
     run(StepKernel::incidence_sort, cell_count_, p);
+    if (p.surface_friction > 0.0F) {
+      run(StepKernel::surface, cell_count_, p);
+    }
     run(StepKernel::row_bound, row_capacity_, p);
     run(StepKernel::solve_prepare, 1, p);
   }
@@ -598,14 +600,14 @@ float growth_load_factor(const GrowthLoadResponse& response, float load) {
 
 void validate_contact_dynamics_parameters(const ContactDynamicsParameters& parameters) {
   const auto positive = [](float value) { return std::isfinite(value) && value > 0.0F; };
-  if (!std::isfinite(parameters.substrate_friction) || parameters.substrate_friction < 0.0F) {
-    throw std::invalid_argument("substrate friction must be finite and not negative");
+  if (!std::isfinite(parameters.surface_friction) || parameters.surface_friction < 0.0F) {
+    throw std::invalid_argument("surface friction must be finite and not negative");
   }
   if (!positive(parameters.viscosity)) {
     throw std::invalid_argument("contact dynamics viscosity must be finite and positive");
   }
-  if (!positive(parameters.drag_factor) || !std::ranges::all_of(parameters.drag_scale, positive)) {
-    throw std::invalid_argument("the fluid drag factor must be finite and positive");
+  if (!std::ranges::all_of(parameters.drag_scale, positive)) {
+    throw std::invalid_argument("what scales the fluid's drag must be finite and positive");
   }
   if (!positive(parameters.contact_stiffness) || !positive(parameters.wall_stiffness)) {
     throw std::invalid_argument("contact and wall stiffness must be finite and positive");

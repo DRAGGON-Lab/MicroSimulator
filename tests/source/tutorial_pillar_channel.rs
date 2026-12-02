@@ -59,6 +59,7 @@ pub fn build() -> ModelBuilder {
             .y_flow_faces(true),
     )
         .with_fluid(Fluid::default().viscosity(0.001).density(0.0))
+        .with_surface(Surface::default().friction(0.0))
         .flowing(20.0)
         .carrying(
             &nutrient,
@@ -100,11 +101,7 @@ pub fn build() -> ModelBuilder {
                 .properties([]),
         ])
         .mechanics(
-            Mechanics::default()
-                .substrate_friction(0.0)
-                .fluid_drag_factor(1.0)
-                .contact_stiffness(10000.0)
-                .wall_stiffness(1000000.0),
+            Mechanics::default().contact_stiffness(10000.0).wall_stiffness(20000.0),
         )
         .contact(
             Contact::default()

@@ -47,11 +47,11 @@
     ],
     "environment": {
       "device": { "type": "BiopixelTrap" },
+      "surface": { "friction": 0.002 },
       "flowSpeed": 20,
       "media": [{ "signal": "AHL", "diffusion": 100 }]
     },
     "mechanics": {
-      "substrateFriction": 2,
       "contactStiffness": 5000,
       "load": { "type": "Linear", "freeLoad": 1, "stallLoad": 8 }
     },
