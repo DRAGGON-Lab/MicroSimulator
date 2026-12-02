@@ -1098,6 +1098,51 @@ class ResolvedFlowSystem {
     return result;
   }
 
+  // The sites whose pressure an open face holds: those a path of active faces
+  // joins to an open exterior face. The pressure of every other fluid site is
+  // free to within a constant over its pocket.
+  [[nodiscard]] std::vector<std::uint8_t> held_sites() const {
+    std::vector<std::uint8_t> held(layout_.site_count(), 0);
+    std::vector<std::size_t> pending;
+    const auto reach = [&](const std::optional<std::size_t>& site) {
+      if (site.has_value() && fluid_[*site] != 0 && held[*site] == 0) {
+        held[*site] = 1;
+        pending.push_back(*site);
+      }
+    };
+    for (std::size_t index = 0; index < layout_.total_face_count(); ++index) {
+      if (active_[index] == 0) {
+        continue;
+      }
+      const auto [component, face] = layout_.face_coordinates(index);
+      const auto lower = layout_.adjacent_site(component, face, -1);
+      const auto upper = layout_.adjacent_site(component, face, 1);
+      if (!lower.has_value() || !upper.has_value()) {
+        reach(lower);
+        reach(upper);
+      }
+    }
+    while (!pending.empty()) {
+      const auto site = pending.back();
+      pending.pop_back();
+      const auto coordinates = layout_.site_coordinates(site);
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        auto upper = coordinates;
+        ++upper[axis];
+        const auto lower_face =
+            layout_.face_index(axis, coordinates[0], coordinates[1], coordinates[2]);
+        const auto upper_face = layout_.face_index(axis, upper[0], upper[1], upper[2]);
+        if (active_[lower_face] != 0) {
+          reach(layout_.neighbor_site(site, axis, -1));
+        }
+        if (active_[upper_face] != 0) {
+          reach(layout_.neighbor_site(site, axis, 1));
+        }
+      }
+    }
+    return held;
+  }
+
   // The open faces of the lower end of the flow axis. Only a system built for
   // one axis has them.
   [[nodiscard]] std::vector<std::uint8_t> open_inlet_faces() const {
@@ -1780,6 +1825,34 @@ class ShallowPortFlow {
 }
 
 // How far one resolved block solve iterates.
+// What preconditions the pressure of a resolved block system. The Schur
+// complement D A^-1 G is taken as L (D M^-1 A M^-1 G)^-1 L, the least-squares
+// commutator, with M the momentum diagonal and L = D M^-1 G, whose diagonal
+// is `diagonal`. `held` is one at the sites whose pressure an open face holds
+// and zero elsewhere; L is solved over those. `free_diagonal` is `diagonal`
+// at the other fluid sites and zero at the held, where it scales the pressure
+// of pockets no face opens.
+struct PressurePreconditioner {
+  std::vector<float> diagonal;
+  std::vector<float> held;
+  std::vector<float> free_diagonal;
+};
+
+[[nodiscard]] inline PressurePreconditioner pressure_preconditioner(
+    const ResolvedFlowSystem& system) {
+  PressurePreconditioner result{
+      .diagonal = system.pressure_diagonal(), .held = {}, .free_diagonal = {}};
+  const auto held = system.held_sites();
+  result.held.assign(held.begin(), held.end());
+  result.free_diagonal = result.diagonal;
+  for (std::size_t site = 0; site < held.size(); ++site) {
+    if (held[site] != 0) {
+      result.free_diagonal[site] = 0.0F;
+    }
+  }
+  return result;
+}
+
 struct ResolvedSolveControls {
   float relative_tolerance{1.0e-6F};
   std::uint32_t max_outer_iterations{500};

@@ -746,10 +746,17 @@ struct FlowSolver::Impl {
     const auto face_drag_buffer = upload<float>(system.face_drag(), "face drag");
     const auto face_diagonal_buffer = upload<float>(system.diagonal(), "momentum diagonal");
     const auto force_buffer = upload<float>(system.force(), "momentum force");
-    const auto pressure_diagonal = system.pressure_diagonal();
-    const auto pressure_diagonal_buffer = upload<float>(pressure_diagonal, "pressure diagonal");
+    const auto commutator = detail::pressure_preconditioner(system);
+    const auto pressure_diagonal_buffer = upload<float>(commutator.diagonal, "pressure diagonal");
+    const auto held_buffer = upload<float>(commutator.held, "held pressure mask");
+    const auto free_diagonal_buffer =
+        upload<float>(commutator.free_diagonal, "free pressure diagonal");
 
     const auto gradient = float_buffer(grid.total_face_count, "block gradient");
+    const auto scaled = float_buffer(grid.total_face_count, "scaled gradient");
+    const auto sought = float_buffer(grid.site_count, "commutator right-hand side");
+    const auto first = float_buffer(grid.site_count, "commutator first solve");
+    const auto second = float_buffer(grid.site_count, "commutator second solve");
     auto inner_workspace = make_workspace(grid.total_face_count, "momentum");
     auto outer_workspace = make_workspace(grid.site_count, "pressure");
     struct Vector {
@@ -786,22 +793,57 @@ struct FlowSolver::Impl {
       combine(output.p, output.p, static_cast<float>(continuity_scale), 0, grid.site_count);
     };
     std::uint64_t inner_iterations = 0;
+    // output = input / diagonal where the diagonal is positive, else zero.
+    const auto divide = [&](id<MTLBuffer> input, id<MTLBuffer> diagonal, id<MTLBuffer> output,
+                            std::uint32_t count) {
+      dispatch(pcg_precondition, count, "Metal flow scaling failed",
+               [&](id<MTLComputeCommandEncoder> encoder) {
+                 [encoder setBuffer:input offset:0 atIndex:0];
+                 [encoder setBuffer:diagonal offset:0 atIndex:1];
+                 [encoder setBuffer:output offset:0 atIndex:2];
+                 [encoder setBytes:&count length:sizeof(count) atIndex:3];
+               });
+    };
+    // scaled = M^-1 G pressure.
+    const auto scaled_gradient = [&](id<MTLBuffer> pressure) {
+      apply_gradient(pressure, fluid_buffer, active_buffer, gradient, grid);
+      divide(gradient, face_diagonal_buffer, scaled, grid.total_face_count);
+    };
+    const auto solve_pressure = [&](id<MTLBuffer> right_hand_side, id<MTLBuffer> solution) {
+      const auto report = solve_pcg(
+          right_hand_side, pressure_diagonal_buffer, solution, outer_workspace, grid.site_count,
+          parameters.inner_relative_tolerance, parameters.max_inner_iterations,
+          "Metal pressure preconditioner", [&](id<MTLBuffer> x, id<MTLBuffer> y) {
+            scaled_gradient(x);
+            apply_divergence(scaled, fluid_buffer, y, grid);
+            combine(y, y, -1, 0, grid.site_count);
+          });
+      inner_iterations += report.iterations;
+    };
+    // The pressure answers the least-squares commutator, and the velocity
+    // then answers that pressure, which makes the preconditioner block
+    // triangular.
     ops.precondition = [&](const Vector& input, Vector& output) {
+      divide(input.p, held_buffer, sought, grid.site_count);
+      solve_pressure(sought, first);
+      scaled_gradient(first);
+      apply_momentum(scaled, active_buffer, exists_buffer, face_drag_buffer, gradient, grid);
+      divide(gradient, face_diagonal_buffer, scaled, grid.total_face_count);
+      apply_divergence(scaled, fluid_buffer, second, grid);
+      divide(second, held_buffer, sought, grid.site_count);
+      solve_pressure(sought, second);
+      divide(input.p, free_diagonal_buffer, output.p, grid.site_count);
+      combine(second, output.p, static_cast<float>(-1 / continuity_scale),
+              static_cast<float>(-1 / continuity_scale), grid.site_count);
+      apply_gradient(output.p, fluid_buffer, active_buffer, gradient, grid);
+      subtract(input.u, gradient, scaled, grid.total_face_count);
       const auto report =
-          solve_pcg(input.u, face_diagonal_buffer, output.u, inner_workspace, grid.total_face_count,
+          solve_pcg(scaled, face_diagonal_buffer, output.u, inner_workspace, grid.total_face_count,
                     parameters.inner_relative_tolerance, parameters.max_inner_iterations,
                     "Metal momentum preconditioner", [&](id<MTLBuffer> x, id<MTLBuffer> y) {
                       apply_momentum(x, active_buffer, exists_buffer, face_drag_buffer, y, grid);
                     });
       inner_iterations += report.iterations;
-      dispatch(pcg_precondition, grid.site_count, "Metal pressure preconditioner",
-               [&](id<MTLComputeCommandEncoder> encoder) {
-                 [encoder setBuffer:input.p offset:0 atIndex:0];
-                 [encoder setBuffer:pressure_diagonal_buffer offset:0 atIndex:1];
-                 [encoder setBuffer:output.p offset:0 atIndex:2];
-                 [encoder setBytes:&grid.site_count length:sizeof(grid.site_count) atIndex:3];
-               });
-      combine(output.p, output.p, static_cast<float>(-1 / continuity_scale), 0, grid.site_count);
     };
     auto rhs = ops.make_zero();
     combine(force_buffer, rhs.u, 1, 0, grid.total_face_count);

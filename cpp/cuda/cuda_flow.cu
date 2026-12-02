@@ -471,9 +471,12 @@ detail::ResolvedSystemSolve solve_resolved_system(const detail::ResolvedFlowSyst
   DeviceBuffer<float> face_diagonal_buffer(grid.total_face_count,
                                            "failed to allocate CUDA momentum diagonal");
   DeviceBuffer<float> force_buffer(grid.total_face_count, "failed to allocate CUDA momentum force");
-  const auto pressure_diagonal = system.pressure_diagonal();
+  const auto commutator = detail::pressure_preconditioner(system);
   DeviceBuffer<float> pressure_diagonal_buffer(grid.site_count,
                                                "failed to allocate CUDA pressure diagonal");
+  DeviceBuffer<float> held_buffer(grid.site_count, "failed to allocate CUDA held pressure mask");
+  DeviceBuffer<float> free_diagonal_buffer(grid.site_count,
+                                           "failed to allocate CUDA free pressure diagonal");
   upload(fluid_buffer, std::span<const std::uint8_t>(system.fluid()), stream,
          "failed to upload CUDA fluid mask");
   upload(active_buffer, std::span<const std::uint8_t>(system.active()), stream,
@@ -486,10 +489,18 @@ detail::ResolvedSystemSolve solve_resolved_system(const detail::ResolvedFlowSyst
          "failed to upload CUDA momentum diagonal");
   upload(force_buffer, std::span<const float>(system.force()), stream,
          "failed to upload CUDA momentum force");
-  upload(pressure_diagonal_buffer, std::span<const float>(pressure_diagonal), stream,
+  upload(pressure_diagonal_buffer, std::span<const float>(commutator.diagonal), stream,
          "failed to upload CUDA pressure diagonal");
+  upload(held_buffer, std::span<const float>(commutator.held), stream,
+         "failed to upload CUDA held pressure mask");
+  upload(free_diagonal_buffer, std::span<const float>(commutator.free_diagonal), stream,
+         "failed to upload CUDA free pressure diagonal");
 
   DeviceBuffer<float> gradient(grid.total_face_count, "CUDA block gradient");
+  DeviceBuffer<float> scaled(grid.total_face_count, "CUDA scaled gradient");
+  DeviceBuffer<float> sought(grid.site_count, "CUDA commutator right-hand side");
+  DeviceBuffer<float> first(grid.site_count, "CUDA commutator first solve");
+  DeviceBuffer<float> second(grid.site_count, "CUDA commutator second solve");
   PcgWorkspace inner_workspace(grid.total_face_count), outer_workspace(grid.site_count);
   struct Block {
     DeviceBuffer<float> u, p;
@@ -539,9 +550,57 @@ detail::ResolvedSystemSolve solve_resolved_system(const detail::ResolvedFlowSyst
     combine(output->p.data(), output->p.data(), continuity_scale, 0, grid.site_count);
   };
   std::uint64_t inner_iterations = 0;
-  ops.precondition = [&](const Vector& input, Vector& output) {
+  // output = input / diagonal where the diagonal is positive, else zero.
+  const auto divide = [&](const float* input, const float* diagonal, float* output,
+                          std::uint32_t count) {
+    launch_flow_pcg_precondition(input, diagonal, output, count, stream);
+    check_launch("CUDA flow scaling");
+  };
+  // scaled = M^-1 G pressure.
+  const auto scaled_gradient = [&](const float* pressure) {
+    launch_resolved_flow_gradient(pressure, fluid_buffer.data(), active_buffer.data(),
+                                  gradient.data(), grid, stream);
+    check_launch("CUDA preconditioner gradient");
+    divide(gradient.data(), face_diagonal_buffer.data(), scaled.data(), grid.total_face_count);
+  };
+  const auto solve_pressure = [&](const float* right_hand_side, float* solution) {
     const auto report = solve_pcg(
-        input->u.data(), face_diagonal_buffer.data(), output->u.data(), inner_workspace,
+        right_hand_side, pressure_diagonal_buffer.data(), solution, outer_workspace,
+        grid.site_count, parameters.inner_relative_tolerance, parameters.max_inner_iterations,
+        "CUDA pressure preconditioner", stream, [&](const float* x, float* y) {
+          scaled_gradient(x);
+          launch_resolved_flow_divergence(scaled.data(), fluid_buffer.data(), y, grid, stream);
+          check_launch("CUDA preconditioner divergence");
+          combine(y, y, -1, 0, grid.site_count);
+        });
+    inner_iterations += report.iterations;
+  };
+  // The pressure answers the least-squares commutator, and the velocity then
+  // answers that pressure, which makes the preconditioner block triangular.
+  ops.precondition = [&](const Vector& input, Vector& output) {
+    divide(input->p.data(), held_buffer.data(), sought.data(), grid.site_count);
+    solve_pressure(sought.data(), first.data());
+    scaled_gradient(first.data());
+    launch_resolved_flow_momentum(scaled.data(), active_buffer.data(), exists_buffer.data(),
+                                  face_drag_buffer.data(), gradient.data(), grid, stream);
+    check_launch("CUDA preconditioner commutator");
+    divide(gradient.data(), face_diagonal_buffer.data(), scaled.data(), grid.total_face_count);
+    launch_resolved_flow_divergence(scaled.data(), fluid_buffer.data(), second.data(), grid,
+                                    stream);
+    check_launch("CUDA preconditioner divergence");
+    divide(second.data(), held_buffer.data(), sought.data(), grid.site_count);
+    solve_pressure(sought.data(), second.data());
+    divide(input->p.data(), free_diagonal_buffer.data(), output->p.data(), grid.site_count);
+    combine(second.data(), output->p.data(), -1 / continuity_scale,
+            static_cast<float>(-1 / continuity_scale), grid.site_count);
+    launch_resolved_flow_gradient(output->p.data(), fluid_buffer.data(), active_buffer.data(),
+                                  gradient.data(), grid, stream);
+    check_launch("CUDA preconditioner gradient");
+    launch_flow_vector_subtract(input->u.data(), gradient.data(), scaled.data(),
+                                grid.total_face_count, stream);
+    check_launch("CUDA preconditioner reduction");
+    const auto report = solve_pcg(
+        scaled.data(), face_diagonal_buffer.data(), output->u.data(), inner_workspace,
         grid.total_face_count, parameters.inner_relative_tolerance, parameters.max_inner_iterations,
         "CUDA momentum preconditioner", stream, [&](const float* x, float* y) {
           launch_resolved_flow_momentum(x, active_buffer.data(), exists_buffer.data(),
@@ -549,9 +608,6 @@ detail::ResolvedSystemSolve solve_resolved_system(const detail::ResolvedFlowSyst
           check_launch("CUDA preconditioner momentum");
         });
     inner_iterations += report.iterations;
-    launch_flow_pcg_precondition(input->p.data(), pressure_diagonal_buffer.data(), output->p.data(),
-                                 grid.site_count, stream);
-    combine(output->p.data(), output->p.data(), -1 / continuity_scale, 0, grid.site_count);
   };
   auto rhs = ops.make_zero();
   combine(force_buffer.data(), rhs->u.data(), 1, 0, grid.total_face_count);

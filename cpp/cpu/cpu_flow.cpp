@@ -438,7 +438,6 @@ namespace {
       1.0 / *std::min_element(system.layout().spacing().begin(), system.layout().spacing().end());
   const auto nu = system.layout().total_face_count();
   const auto np = system.layout().site_count();
-  const auto pressure_diagonal = system.pressure_diagonal();
   using Vector = std::vector<double>;
   detail::FlexibleKrylovOperations<Vector> ops;
   ops.make_zero = [&] { return Vector(nu + np, 0.0); };
@@ -457,13 +456,52 @@ namespace {
     for_each_entry(nu, [&](std::size_t i) { output[i] = momentum[i] + gradient[i]; });
     for_each_entry(np, [&](std::size_t i) { output[nu + i] = continuity_scale * divergence[i]; });
   };
-  ops.precondition = [&](const Vector& input, Vector& output) {
-    const auto u = solve_momentum(std::span<const double>(input).first(nu));
-    std::copy(u.begin(), u.end(), output.begin());
-    for_each_entry(np, [&](std::size_t i) {
-      output[nu + i] =
-          pressure_diagonal[i] > 0 ? -input[nu + i] / (continuity_scale * pressure_diagonal[i]) : 0;
+  // The pressure answers the least-squares commutator, and the velocity then
+  // answers that pressure, which makes the preconditioner block triangular.
+  const auto commutator = detail::pressure_preconditioner(system);
+  const auto& held = commutator.held;
+  const auto& momentum_diagonal = system.diagonal();
+  const auto scaled_gradient = [&](std::span<const double> pressure) {
+    auto gradient = system.gradient(pressure);
+    for_each_entry(nu, [&](std::size_t i) {
+      gradient[i] = momentum_diagonal[i] > 0.0F ? gradient[i] / momentum_diagonal[i] : 0.0;
     });
+    return gradient;
+  };
+  const auto solve_pressure = [&](std::span<const double> right_hand_side) {
+    std::vector<float> rhs(np);
+    for_each_entry(
+        np, [&](std::size_t i) { rhs[i] = held[i] * static_cast<float>(right_hand_side[i]); });
+    const auto result = conjugate_gradient(
+        [&](std::span<const double> input, std::vector<double>& output) {
+          output = system.divergence(scaled_gradient(input));
+          for_each_entry(np, [&](std::size_t i) { output[i] = -output[i]; });
+        },
+        rhs, commutator.diagonal, parameters.inner_relative_tolerance,
+        parameters.max_inner_iterations, "resolved-flow pressure");
+    inner_iterations += result.iterations;
+    return result.solution;
+  };
+  ops.precondition = [&](const Vector& input, Vector& output) {
+    const auto residual = std::span<const double>(input).subspan(nu);
+    const auto first = solve_pressure(residual);
+    Vector carried;
+    system.apply_momentum(scaled_gradient(first), carried);
+    for_each_entry(nu, [&](std::size_t i) {
+      carried[i] = momentum_diagonal[i] > 0.0F ? carried[i] / momentum_diagonal[i] : 0.0;
+    });
+    const auto second = solve_pressure(system.divergence(carried));
+    Vector pressure(np, 0.0);
+    for_each_entry(np, [&](std::size_t i) {
+      const auto free = commutator.free_diagonal[i];
+      pressure[i] = -(second[i] + (free > 0.0F ? residual[i] / free : 0.0)) / continuity_scale;
+    });
+    const auto gradient = system.gradient(pressure);
+    Vector reduced(nu);
+    for_each_entry(nu, [&](std::size_t i) { reduced[i] = input[i] - gradient[i]; });
+    const auto u = solve_momentum(reduced);
+    std::copy(u.begin(), u.end(), output.begin());
+    std::copy(pressure.begin(), pressure.end(), output.begin() + static_cast<std::ptrdiff_t>(nu));
   };
   auto rhs = ops.make_zero();
   std::copy(system.force().begin(), system.force().end(), rhs.begin());
