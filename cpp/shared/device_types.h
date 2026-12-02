@@ -155,6 +155,19 @@ struct FlowGridParameters {
   uint padding1;
 };
 
+// One level of the hierarchy that preconditions the pressure operator of a
+// resolved block system: its sites, which axes the next level halves, and
+// that level's sites.
+struct PressureLevelData {
+  uint4 dimensions;
+  uint4 halved;
+  uint4 coarse_dimensions;
+  uint site_count;
+  float weight;
+  uint padding0;
+  uint padding1;
+};
+
 // What the wall shear stress of a velocity field needs besides its grid:
 // which axes are periodic, and so have no exterior walls, and the viscosity.
 struct WallShearData {

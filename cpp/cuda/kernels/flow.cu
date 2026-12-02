@@ -431,6 +431,112 @@ __global__ void flow_vector_negate(const float* input, float* output, std::uint3
   }
 }
 
+__global__ void flow_vector_zero(float* output, std::uint32_t count) {
+  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
+  if (index < count) {
+    output[index] = 0.0F;
+  }
+}
+
+struct PressureCoordinate {
+  std::uint32_t at[3];
+};
+
+__device__ inline std::uint32_t pressure_site(const PressureCoordinate& coordinate,
+                                              const std::uint32_t* dimensions) {
+  return (coordinate.at[0] * dimensions[1] + coordinate.at[1]) * dimensions[2] + coordinate.at[2];
+}
+
+__device__ inline PressureCoordinate pressure_coordinate(std::uint32_t site,
+                                                         const std::uint32_t* dimensions) {
+  return {{site / (dimensions[1] * dimensions[2]), (site / dimensions[2]) % dimensions[1],
+           site % dimensions[2]}};
+}
+
+// sought - L correction at one site of a level, with L the level's
+// seven-point pressure operator.
+__device__ inline float pressure_residual(const float* sought, const float* correction,
+                                          const float* diagonal, const float* lower,
+                                          const float* upper, const PressureCoordinate& at,
+                                          std::uint32_t site,
+                                          const PressureLevelParameters& level) {
+  float value = sought[site] - diagonal[site] * correction[site];
+  for (std::uint32_t axis = 0; axis < 3; ++axis) {
+    const auto entry = axis * level.site_count + site;
+    if (lower[entry] > 0.0F) {
+      auto next = at;
+      next.at[axis] -= 1;
+      value += lower[entry] * correction[pressure_site(next, level.dimensions)];
+    }
+    if (upper[entry] > 0.0F) {
+      auto next = at;
+      next.at[axis] += 1;
+      value += upper[entry] * correction[pressure_site(next, level.dimensions)];
+    }
+  }
+  return value;
+}
+
+__global__ void pressure_smooth(const float* sought, const float* correction, float* next,
+                                const float* diagonal, const float* lower, const float* upper,
+                                PressureLevelParameters level) {
+  const auto site = blockIdx.x * blockDim.x + threadIdx.x;
+  if (site >= level.site_count) {
+    return;
+  }
+  if (!(diagonal[site] > 0.0F)) {
+    next[site] = 0.0F;
+    return;
+  }
+  const auto at = pressure_coordinate(site, level.dimensions);
+  next[site] = correction[site] +
+               level.weight *
+                   pressure_residual(sought, correction, diagonal, lower, upper, at, site, level) /
+                   diagonal[site];
+}
+
+__global__ void pressure_restrict(const float* sought, const float* correction,
+                                  const float* diagonal, const float* lower, const float* upper,
+                                  float* coarse, PressureLevelParameters level) {
+  const auto site = blockIdx.x * blockDim.x + threadIdx.x;
+  const auto* dimensions = level.coarse_dimensions;
+  if (site >= dimensions[0] * dimensions[1] * dimensions[2]) {
+    return;
+  }
+  const auto at = pressure_coordinate(site, dimensions);
+  float sum = 0.0F;
+  for (std::uint32_t i = 0; i <= level.halved[0]; ++i) {
+    for (std::uint32_t j = 0; j <= level.halved[1]; ++j) {
+      for (std::uint32_t k = 0; k <= level.halved[2]; ++k) {
+        const PressureCoordinate child{{(at.at[0] << level.halved[0]) + i,
+                                        (at.at[1] << level.halved[1]) + j,
+                                        (at.at[2] << level.halved[2]) + k}};
+        if (child.at[0] >= level.dimensions[0] || child.at[1] >= level.dimensions[1] ||
+            child.at[2] >= level.dimensions[2]) {
+          continue;
+        }
+        const auto fine = pressure_site(child, level.dimensions);
+        if (diagonal[fine] > 0.0F) {
+          sum += pressure_residual(sought, correction, diagonal, lower, upper, child, fine, level);
+        }
+      }
+    }
+  }
+  coarse[site] = sum;
+}
+
+__global__ void pressure_prolong(const float* coarse, const float* diagonal, float* correction,
+                                 PressureLevelParameters level) {
+  const auto site = blockIdx.x * blockDim.x + threadIdx.x;
+  if (site >= level.site_count || !(diagonal[site] > 0.0F)) {
+    return;
+  }
+  const auto at = pressure_coordinate(site, level.dimensions);
+  const PressureCoordinate parent{
+      {at.at[0] >> level.halved[0], at.at[1] >> level.halved[1], at.at[2] >> level.halved[2]}};
+  correction[site] += coarse[pressure_site(parent, level.coarse_dimensions)];
+}
+
 __global__ void flow_vector_combine(const float* source, float* target, float alpha, float beta,
                                     std::uint32_t count) {
   const auto i = blockIdx.x * blockDim.x + threadIdx.x;
@@ -620,6 +726,32 @@ void launch_flow_pcg_direction(const float* preconditioned, float* direction, fl
 void launch_flow_vector_negate(const float* input, float* output, std::uint32_t count,
                                cudaStream_t stream) {
   flow_vector_negate<<<block_count(count), threads_per_block, 0, stream>>>(input, output, count);
+}
+
+void launch_flow_vector_zero(float* output, std::uint32_t count, cudaStream_t stream) {
+  flow_vector_zero<<<block_count(count), threads_per_block, 0, stream>>>(output, count);
+}
+
+void launch_pressure_smooth(const float* sought, const float* correction, float* next,
+                            const float* diagonal, const float* lower, const float* upper,
+                            const PressureLevelParameters& level, cudaStream_t stream) {
+  pressure_smooth<<<block_count(level.site_count), threads_per_block, 0, stream>>>(
+      sought, correction, next, diagonal, lower, upper, level);
+}
+
+void launch_pressure_restrict(const float* sought, const float* correction, const float* diagonal,
+                              const float* lower, const float* upper, float* coarse,
+                              const PressureLevelParameters& level, cudaStream_t stream) {
+  const auto count =
+      level.coarse_dimensions[0] * level.coarse_dimensions[1] * level.coarse_dimensions[2];
+  pressure_restrict<<<block_count(count), threads_per_block, 0, stream>>>(
+      sought, correction, diagonal, lower, upper, coarse, level);
+}
+
+void launch_pressure_prolong(const float* coarse, const float* diagonal, float* correction,
+                             const PressureLevelParameters& level, cudaStream_t stream) {
+  pressure_prolong<<<block_count(level.site_count), threads_per_block, 0, stream>>>(
+      coarse, diagonal, correction, level);
 }
 
 void launch_flow_vector_combine(const float* source, float* target, float alpha, float beta,

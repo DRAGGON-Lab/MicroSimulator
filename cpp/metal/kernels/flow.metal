@@ -154,6 +154,112 @@ kernel void flow_vector_negate(device const float* input [[buffer(0)]],
   }
 }
 
+kernel void flow_vector_zero(device float* output [[buffer(0)]], constant uint& count [[buffer(1)]],
+                             uint index [[thread_position_in_grid]]) {
+  if (index < count) {
+    output[index] = 0.0f;
+  }
+}
+
+inline uint pressure_site(uint3 at, uint4 dimensions) {
+  return (at.x * dimensions.y + at.y) * dimensions.z + at.z;
+}
+
+inline uint3 pressure_coordinate(uint site, uint4 dimensions) {
+  return uint3(site / (dimensions.y * dimensions.z), (site / dimensions.z) % dimensions.y,
+               site % dimensions.z);
+}
+
+// sought - L correction at one site of a level, with L the level's
+// seven-point pressure operator.
+inline float pressure_residual(device const float* sought, device const float* correction,
+                               device const float* diagonal, device const float* lower,
+                               device const float* upper, uint3 at, uint site,
+                               constant PressureLevelData& level) {
+  float value = sought[site] - diagonal[site] * correction[site];
+  for (uint axis = 0; axis < 3; ++axis) {
+    const uint entry = axis * level.site_count + site;
+    if (lower[entry] > 0.0f) {
+      uint3 next = at;
+      next[axis] -= 1;
+      value += lower[entry] * correction[pressure_site(next, level.dimensions)];
+    }
+    if (upper[entry] > 0.0f) {
+      uint3 next = at;
+      next[axis] += 1;
+      value += upper[entry] * correction[pressure_site(next, level.dimensions)];
+    }
+  }
+  return value;
+}
+
+// One sweep of damped Jacobi on a level, from `correction` into `next`.
+kernel void pressure_smooth(
+    device const float* sought [[buffer(0)]], device const float* correction [[buffer(1)]],
+    device float* next [[buffer(2)]], device const float* diagonal [[buffer(3)]],
+    device const float* lower [[buffer(4)]], device const float* upper [[buffer(5)]],
+    constant PressureLevelData& level [[buffer(6)]], uint site [[thread_position_in_grid]]) {
+  if (site >= level.site_count) {
+    return;
+  }
+  if (!(diagonal[site] > 0.0f)) {
+    next[site] = 0.0f;
+    return;
+  }
+  const uint3 at = pressure_coordinate(site, level.dimensions);
+  next[site] = correction[site] +
+               level.weight *
+                   pressure_residual(sought, correction, diagonal, lower, upper, at, site, level) /
+                   diagonal[site];
+}
+
+// Sets each site of the next level to the sum of this level's residual over
+// the sites the coarse site joins.
+kernel void pressure_restrict(
+    device const float* sought [[buffer(0)]], device const float* correction [[buffer(1)]],
+    device const float* diagonal [[buffer(2)]], device const float* lower [[buffer(3)]],
+    device const float* upper [[buffer(4)]], device float* coarse [[buffer(5)]],
+    constant PressureLevelData& level [[buffer(6)]], uint site [[thread_position_in_grid]]) {
+  const uint4 dimensions = level.coarse_dimensions;
+  if (site >= dimensions.x * dimensions.y * dimensions.z) {
+    return;
+  }
+  const uint3 at = pressure_coordinate(site, dimensions);
+  float sum = 0.0f;
+  for (uint i = 0; i <= level.halved.x; ++i) {
+    for (uint j = 0; j <= level.halved.y; ++j) {
+      for (uint k = 0; k <= level.halved.z; ++k) {
+        const uint3 child = uint3((at.x << level.halved.x) + i, (at.y << level.halved.y) + j,
+                                  (at.z << level.halved.z) + k);
+        if (child.x >= level.dimensions.x || child.y >= level.dimensions.y ||
+            child.z >= level.dimensions.z) {
+          continue;
+        }
+        const uint fine = pressure_site(child, level.dimensions);
+        if (diagonal[fine] > 0.0f) {
+          sum += pressure_residual(sought, correction, diagonal, lower, upper, child, fine, level);
+        }
+      }
+    }
+  }
+  coarse[site] = sum;
+}
+
+// Adds to each site's correction that of the coarse site that joins it.
+kernel void pressure_prolong(device const float* coarse [[buffer(0)]],
+                             device const float* diagonal [[buffer(1)]],
+                             device float* correction [[buffer(2)]],
+                             constant PressureLevelData& level [[buffer(3)]],
+                             uint site [[thread_position_in_grid]]) {
+  if (site >= level.site_count || !(diagonal[site] > 0.0f)) {
+    return;
+  }
+  const uint3 at = pressure_coordinate(site, level.dimensions);
+  const uint3 parent =
+      uint3(at.x >> level.halved.x, at.y >> level.halved.y, at.z >> level.halved.z);
+  correction[site] += coarse[pressure_site(parent, level.coarse_dimensions)];
+}
+
 kernel void flow_vector_subtract(device const float* left [[buffer(0)]],
                                  device const float* right [[buffer(1)]],
                                  device float* output [[buffer(2)]],

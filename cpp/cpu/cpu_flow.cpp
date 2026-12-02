@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <span>
 #include <stdexcept>
@@ -13,6 +14,7 @@
 #include "core/conjugate_gradient.hpp"
 #include "core/flexible_gmres.hpp"
 #include "core/flow_system.hpp"
+#include "cpu/cpu_pressure_multigrid.hpp"
 #include "microsimulator/flow.hpp"
 
 namespace microsimulator {
@@ -50,10 +52,13 @@ void for_each_entry(std::size_t count, const Body& body) {
   });
 }
 
+// Preconditioned by `cycle(residual, preconditioned)` when one is given, and
+// by the diagonal otherwise.
 template <typename Apply>
 [[nodiscard]] ConjugateGradientResult conjugate_gradient(
     Apply&& apply, std::span<const float> right_hand_side, std::span<const float> diagonal,
-    float tolerance, std::uint32_t max_iterations, const char* label) {
+    float tolerance, std::uint32_t max_iterations, const char* label,
+    const std::function<void(std::span<const double>, std::vector<double>&)>& cycle = {}) {
   if (right_hand_side.size() != diagonal.size()) {
     throw std::logic_error(std::string(label) + " arrays have inconsistent sizes");
   }
@@ -63,6 +68,10 @@ template <typename Apply>
   std::vector<double> direction;
   std::vector<double> transformed;
   const auto precondition = [&] {
+    if (cycle) {
+      cycle(residual, preconditioned);
+      return;
+    }
     for_each_entry(residual.size(), [&](std::size_t index) {
       preconditioned[index] = diagonal[index] > 0.0F ? residual[index] / diagonal[index] : 0.0;
     });
@@ -460,6 +469,7 @@ namespace {
   // answers that pressure, which makes the preconditioner block triangular.
   const auto commutator = detail::pressure_preconditioner(system);
   const auto& held = commutator.held;
+  PressureMultigrid multigrid(system, held);
   const auto& momentum_diagonal = system.diagonal();
   const auto scaled_gradient = [&](std::span<const double> pressure) {
     auto gradient = system.gradient(pressure);
@@ -478,7 +488,10 @@ namespace {
           for_each_entry(np, [&](std::size_t i) { output[i] = -output[i]; });
         },
         rhs, commutator.diagonal, parameters.inner_relative_tolerance,
-        parameters.max_inner_iterations, "resolved-flow pressure");
+        parameters.max_inner_iterations, "resolved-flow pressure",
+        [&](std::span<const double> input, std::vector<double>& output) {
+          multigrid.apply(input, output);
+        });
     inner_iterations += result.iterations;
     return result.solution;
   };

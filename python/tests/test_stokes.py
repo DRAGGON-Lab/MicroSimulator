@@ -322,3 +322,25 @@ def test_stokes_ports_recover_the_single_axis_profile() -> None:
     )
     with pytest.raises(ValueError, match="at least one pressure port"):
         solve_port_stokes_field(spec, ports[:1])
+
+
+def _pillar_channel_iterations(backend: BackendKind, ny: int) -> tuple[int, int]:
+    nx = 16
+    spec = duct_grid(nx, ny, 1, (1.0, 1.0, 1.0))
+    obstacles = np.zeros((nx, ny, 1), dtype=np.uint8)
+    for row in range(ny // 16):
+        obstacles[nx // 4 : nx // 2 + (row % 2) * nx // 8, 16 * row + 6 : 16 * row + 10, :] = 1
+    spec.obstacles = obstacles.ravel().tolist()
+    _, report = solve_stokes_field(spec, mean_inlet_speed=1.0, tolerance=1.0e-5, backend=backend)
+    return report.outer_iterations, report.inner_iterations
+
+
+@pytest.mark.parametrize("backend", list(BackendKind))
+def test_a_longer_channel_takes_no_more_iterations(backend: BackendKind) -> None:
+    if not backend_available(backend):
+        pytest.skip(f"{backend.name} backend is unavailable")
+    short_outer, short_inner = _pillar_channel_iterations(backend, 64)
+    long_outer, long_inner = _pillar_channel_iterations(backend, 256)
+    assert short_outer <= 14
+    assert long_outer <= short_outer + 2
+    assert long_inner <= 1.25 * short_inner

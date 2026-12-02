@@ -7,6 +7,8 @@
 #include <vector>
 
 #include "../../cpp/core/flow_system.hpp"
+#include "../../cpp/core/pressure_multigrid.hpp"
+#include "../../cpp/cpu/cpu_pressure_multigrid.hpp"
 #include "microsimulator/simulation.hpp"
 
 namespace {
@@ -111,6 +113,81 @@ int main() {
     system.apply_momentum(v, av);
     assert(std::abs(dot(u, av) - dot(au, v)) < 1e-10);
     assert(dot(u, au) > 0);
+  }
+  {
+    // The pressure hierarchy: its finest level is -D M^-1 G over the sites an
+    // open face holds, its coarsest is one site, and a cycle is a symmetric
+    // positive map that leaves a pocket no face opens untouched.
+    auto spec = duct(5, 12, 3, {0.7F, 1.1F, 0.9F});
+    spec.obstacles.assign(spec.site_count(), 0);
+    const auto at = [&](std::uint32_t x, std::uint32_t y, std::uint32_t z) {
+      return (static_cast<std::size_t>(x) * spec.shape.y + y) * spec.shape.z + z;
+    };
+    // A box of walls around the fluid site (2, 5, 1), and a pillar.
+    for (std::uint32_t x = 1; x <= 3; ++x) {
+      for (std::uint32_t y = 4; y <= 6; ++y) {
+        for (std::uint32_t z = 0; z <= 2; ++z) {
+          spec.obstacles[at(x, y, z)] = (x == 2 && y == 5 && z == 1) ? 0 : 1;
+        }
+      }
+    }
+    spec.obstacles[at(0, 9, 0)] = 1;
+    std::vector<float> drag(spec.site_count(), 0.3F);
+    const microsimulator::detail::ResolvedFlowSystem system(spec, drag,
+                                                            microsimulator::FlowAxis::y);
+    const auto commutator = microsimulator::detail::pressure_preconditioner(system);
+    const auto pocket = at(2, 5, 1);
+    assert(commutator.held[pocket] == 0.0F);
+    assert(commutator.held[at(0, 0, 0)] == 1.0F);
+    assert(commutator.free_diagonal[at(0, 0, 0)] == 0.0F);
+    const auto levels = microsimulator::detail::make_pressure_levels(system, commutator.held);
+    assert(levels.back().site_count() == 1);
+    assert(levels.back().diagonal[0] > 0.0F);
+
+    const auto count = spec.site_count();
+    std::vector<double> p(count), q(count);
+    for (std::size_t i = 0; i < count; ++i) {
+      p[i] = commutator.held[i] * std::sin(static_cast<double>(i) * 0.3);
+      q[i] = commutator.held[i] * std::cos(static_cast<double>(i) * 0.7);
+    }
+    auto scaled = system.gradient(p);
+    for (std::size_t face = 0; face < scaled.size(); ++face) {
+      scaled[face] = system.diagonal()[face] > 0.0F ? scaled[face] / system.diagonal()[face] : 0.0;
+    }
+    const auto exact = system.divergence(scaled);
+    const auto& finest = levels.front();
+    for (std::size_t site = 0; site < count; ++site) {
+      if (commutator.held[site] == 0.0F) {
+        assert(finest.diagonal[site] == 0.0F);
+        continue;
+      }
+      const auto coordinates = system.layout().site_coordinates(site);
+      double value = finest.diagonal[site] * p[site];
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        for (const auto offset : {-1, 1}) {
+          const auto weight = (offset < 0 ? finest.lower : finest.upper)[axis * count + site];
+          if (weight > 0.0F) {
+            auto next = coordinates;
+            next[axis] = static_cast<std::uint32_t>(static_cast<int>(next[axis]) + offset);
+            value -= weight * p[at(next[0], next[1], next[2])];
+          }
+        }
+      }
+      assert(std::abs(value + exact[site]) < 1e-5 * (1.0 + std::abs(value)));
+    }
+
+    microsimulator::PressureMultigrid multigrid(system, commutator.held);
+    std::vector<double> mp, mq;
+    multigrid.apply(p, mp);
+    multigrid.apply(q, mq);
+    const auto dot = [](const auto& a, const auto& b) {
+      double sum = 0;
+      for (std::size_t i = 0; i < a.size(); ++i) sum += a[i] * b[i];
+      return sum;
+    };
+    assert(std::abs(dot(p, mq) - dot(mp, q)) < 1e-10 * (1.0 + std::abs(dot(p, mq))));
+    assert(dot(p, mp) > 0);
+    assert(mp[pocket] == 0.0);
   }
   {
     const auto spec = duct(4, 8, 3);

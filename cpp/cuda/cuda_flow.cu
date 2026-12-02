@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <span>
@@ -16,6 +17,7 @@
 #include "core/conjugate_gradient.hpp"
 #include "core/flexible_gmres.hpp"
 #include "core/flow_system.hpp"
+#include "core/pressure_multigrid.hpp"
 #include "cuda_flow.cuh"
 #include "kernels/flow.cuh"
 
@@ -162,11 +164,13 @@ double dot(const float* left, const float* right, std::uint32_t count, PcgWorksp
   return result;
 }
 
+// Preconditioned by `cycle(residual, preconditioned)` when one is given, and
+// by the diagonal otherwise.
 template <typename Apply>
 PcgReport solve_pcg(const float* right_hand_side, const float* diagonal, float* solution,
                     PcgWorkspace& workspace, std::uint32_t count, float tolerance,
                     std::uint32_t max_iterations, const char* label, cudaStream_t stream,
-                    Apply&& apply) {
+                    Apply&& apply, const std::function<void(const float*, float*)>& cycle = {}) {
   const detail::ConjugateGradientOperations operations{
       .initialize =
           [&] {
@@ -174,6 +178,12 @@ PcgReport solve_pcg(const float* right_hand_side, const float* diagonal, float* 
                                        workspace.residual.data(), workspace.preconditioned.data(),
                                        workspace.direction.data(), count, stream);
             check_launch("failed to launch CUDA flow PCG initialization");
+            if (cycle) {
+              cycle(workspace.residual.data(), workspace.preconditioned.data());
+              launch_flow_vector_combine(workspace.preconditioned.data(),
+                                         workspace.direction.data(), 1.0F, 0.0F, count, stream);
+              check_launch("failed to launch CUDA flow PCG direction");
+            }
           },
       .residual_dot_residual =
           [&] {
@@ -200,6 +210,10 @@ PcgReport solve_pcg(const float* right_hand_side, const float* diagonal, float* 
           },
       .precondition =
           [&] {
+            if (cycle) {
+              cycle(workspace.residual.data(), workspace.preconditioned.data());
+              return;
+            }
             launch_flow_pcg_precondition(workspace.residual.data(), diagonal,
                                          workspace.preconditioned.data(), count, stream);
             check_launch("failed to launch CUDA flow PCG preconditioner");
@@ -563,16 +577,94 @@ detail::ResolvedSystemSolve solve_resolved_system(const detail::ResolvedFlowSyst
     check_launch("CUDA preconditioner gradient");
     divide(gradient.data(), face_diagonal_buffer.data(), scaled.data(), grid.total_face_count);
   };
+  // The levels of the pressure operator, and one cycle over them.
+  struct Level {
+    Level(const detail::PressureLevel& level, const std::array<std::uint32_t, 3>& coarse,
+          cudaStream_t stream)
+        : diagonal(level.site_count(), "CUDA pressure level diagonal"),
+          lower(3 * level.site_count(), "CUDA pressure level lower weights"),
+          upper(3 * level.site_count(), "CUDA pressure level upper weights"),
+          sought(level.site_count(), "CUDA pressure level right-hand side"),
+          correction(level.site_count(), "CUDA pressure level correction"),
+          scratch(level.site_count(), "CUDA pressure level scratch") {
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        data.dimensions[axis] = level.dimensions[axis];
+        data.halved[axis] = level.halved[axis];
+        data.coarse_dimensions[axis] = coarse[axis];
+      }
+      data.site_count = static_cast<std::uint32_t>(level.site_count());
+      data.weight = detail::pressure_smoothing_weight;
+      upload(diagonal, std::span<const float>(level.diagonal), stream,
+             "failed to upload CUDA pressure level diagonal");
+      upload(lower, std::span<const float>(level.lower), stream,
+             "failed to upload CUDA pressure level lower weights");
+      upload(upper, std::span<const float>(level.upper), stream,
+             "failed to upload CUDA pressure level upper weights");
+      // The uploads read the host's arrays, which do not outlive this call.
+      check_cuda(cudaStreamSynchronize(stream), "failed to upload a CUDA pressure level");
+    }
+
+    PressureLevelParameters data{};
+    DeviceBuffer<float> diagonal, lower, upper, sought, correction, scratch;
+  };
+  std::vector<std::unique_ptr<Level>> levels;
+  {
+    const auto host = detail::make_pressure_levels(system, commutator.held);
+    for (std::size_t index = 0; index < host.size(); ++index) {
+      levels.push_back(std::make_unique<Level>(host[index],
+                                               index + 1 < host.size()
+                                                   ? host[index + 1].dimensions
+                                                   : std::array<std::uint32_t, 3>{1, 1, 1},
+                                               stream));
+    }
+  }
+  const auto cycle = [&](const float* residual, float* preconditioned) {
+    combine(residual, levels.front()->sought.data(), 1, 0, grid.site_count);
+    detail::pressure_cycle(
+        levels.size(),
+        [&](std::size_t index) {
+          auto& level = *levels[index];
+          launch_flow_vector_zero(level.correction.data(), level.data.site_count, stream);
+          check_launch("CUDA pressure cycle clear");
+        },
+        [&](std::size_t index, std::uint32_t sweeps) {
+          auto& level = *levels[index];
+          // An even count of sweeps leaves the answer in the correction.
+          for (std::uint32_t sweep = 0; sweep < sweeps; ++sweep) {
+            auto* from = sweep % 2 == 0 ? level.correction.data() : level.scratch.data();
+            auto* to = sweep % 2 == 0 ? level.scratch.data() : level.correction.data();
+            launch_pressure_smooth(level.sought.data(), from, to, level.diagonal.data(),
+                                   level.lower.data(), level.upper.data(), level.data, stream);
+            check_launch("CUDA pressure cycle smoothing");
+          }
+        },
+        [&](std::size_t index) {
+          auto& level = *levels[index];
+          launch_pressure_restrict(level.sought.data(), level.correction.data(),
+                                   level.diagonal.data(), level.lower.data(), level.upper.data(),
+                                   levels[index + 1]->sought.data(), level.data, stream);
+          check_launch("CUDA pressure cycle restriction");
+        },
+        [&](std::size_t index) {
+          auto& level = *levels[index];
+          launch_pressure_prolong(levels[index + 1]->correction.data(), level.diagonal.data(),
+                                  level.correction.data(), level.data, stream);
+          check_launch("CUDA pressure cycle prolongation");
+        });
+    combine(levels.front()->correction.data(), preconditioned, 1, 0, grid.site_count);
+  };
   const auto solve_pressure = [&](const float* right_hand_side, float* solution) {
     const auto report = solve_pcg(
         right_hand_side, pressure_diagonal_buffer.data(), solution, outer_workspace,
         grid.site_count, parameters.inner_relative_tolerance, parameters.max_inner_iterations,
-        "CUDA pressure preconditioner", stream, [&](const float* x, float* y) {
+        "CUDA pressure preconditioner", stream,
+        [&](const float* x, float* y) {
           scaled_gradient(x);
           launch_resolved_flow_divergence(scaled.data(), fluid_buffer.data(), y, grid, stream);
           check_launch("CUDA preconditioner divergence");
           combine(y, y, -1, 0, grid.site_count);
-        });
+        },
+        cycle);
     inner_iterations += report.iterations;
   };
   // The pressure answers the least-squares commutator, and the velocity then

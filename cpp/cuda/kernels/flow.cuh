@@ -22,6 +22,21 @@ struct alignas(16) FlowGridParameters {
 
 static_assert(sizeof(FlowGridParameters) == 96);
 
+// One level of the hierarchy that preconditions the pressure operator of a
+// resolved block system: its sites, which axes the next level halves, and
+// that level's sites.
+struct alignas(16) PressureLevelParameters {
+  std::uint32_t dimensions[4];
+  std::uint32_t halved[4];
+  std::uint32_t coarse_dimensions[4];
+  std::uint32_t site_count;
+  float weight;
+  std::uint32_t padding0;
+  std::uint32_t padding1;
+};
+
+static_assert(sizeof(PressureLevelParameters) == 64);
+
 // Block partials one thread adds when a dot product is folded.
 inline constexpr std::uint32_t depth_fold_width = 64;
 
@@ -130,6 +145,20 @@ void launch_flow_vector_combine(const float* source, float* target, float alpha,
                                 std::uint32_t count, cudaStream_t stream);
 void launch_flow_vector_subtract(const float* left, const float* right, float* output,
                                  std::uint32_t count, cudaStream_t stream);
+void launch_flow_vector_zero(float* output, std::uint32_t count, cudaStream_t stream);
+// One sweep of damped Jacobi on a level of the pressure hierarchy, from
+// `correction` into `next`.
+void launch_pressure_smooth(const float* sought, const float* correction, float* next,
+                            const float* diagonal, const float* lower, const float* upper,
+                            const PressureLevelParameters& level, cudaStream_t stream);
+// Sets each site of the next level to the sum of this level's residual over
+// the sites the coarse site joins.
+void launch_pressure_restrict(const float* sought, const float* correction, const float* diagonal,
+                              const float* lower, const float* upper, float* coarse,
+                              const PressureLevelParameters& level, cudaStream_t stream);
+// Adds to each site's correction that of the coarse site that joins it.
+void launch_pressure_prolong(const float* coarse, const float* diagonal, float* correction,
+                             const PressureLevelParameters& level, cudaStream_t stream);
 void launch_flow_dot_partial(const float* left, const float* right, float* partials,
                              std::uint32_t count, cudaStream_t stream);
 

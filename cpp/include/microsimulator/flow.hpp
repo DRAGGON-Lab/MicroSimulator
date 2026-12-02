@@ -67,7 +67,7 @@ struct ResolvedFlowParameters {
   float viscosity{1.0F};
   float relative_tolerance{1.0e-6F};
   std::uint32_t max_outer_iterations{500};
-  float inner_relative_tolerance{1.0e-6F};
+  float inner_relative_tolerance{1.0e-2F};
   std::uint32_t max_inner_iterations{50'000};
 
   // What the device's cells exert on its fluid.
@@ -192,7 +192,7 @@ struct ResolvedPortFlowParameters {
   float viscosity{1.0F};
   float relative_tolerance{1.0e-6F};
   std::uint32_t max_outer_iterations{5000};
-  float inner_relative_tolerance{1.0e-6F};
+  float inner_relative_tolerance{1.0e-2F};
   std::uint32_t max_inner_iterations{50'000};
 
   // What the device's cells exert on its fluid.

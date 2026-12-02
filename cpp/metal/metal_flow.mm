@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <span>
@@ -19,6 +20,7 @@
 #include "core/device_types.hpp"
 #include "core/flexible_gmres.hpp"
 #include "core/flow_system.hpp"
+#include "core/pressure_multigrid.hpp"
 #include "core/shared_constants.hpp"
 #include "metal_compile_options.hpp"
 #include "metal_flow.hpp"
@@ -190,6 +192,10 @@ struct FlowSolver::Impl {
       vector_negate = make_pipeline(device, library, @"flow_vector_negate");
       vector_combine = make_pipeline(device, library, @"flow_vector_combine");
       vector_subtract = make_pipeline(device, library, @"flow_vector_subtract");
+      vector_zero = make_pipeline(device, library, @"flow_vector_zero");
+      pressure_smooth = make_pipeline(device, library, @"pressure_smooth");
+      pressure_restrict = make_pipeline(device, library, @"pressure_restrict");
+      pressure_prolong = make_pipeline(device, library, @"pressure_prolong");
       dot_partial = make_pipeline(device, library, @"flow_dot_partial");
       if (dot_partial.maxTotalThreadsPerThreadgroup < reduction_width) {
         throw std::runtime_error("Metal flow reduction requires " +
@@ -288,10 +294,13 @@ struct FlowSolver::Impl {
     return result;
   }
 
+  // Preconditioned by `cycle(residual, preconditioned)` when one is given,
+  // and by the diagonal otherwise.
   template <typename Apply>
   PcgReport solve_pcg(id<MTLBuffer> right_hand_side, id<MTLBuffer> diagonal, id<MTLBuffer> solution,
                       PcgWorkspace& workspace, std::uint32_t count, float tolerance,
-                      std::uint32_t max_iterations, const char* label, Apply&& apply) const {
+                      std::uint32_t max_iterations, const char* label, Apply&& apply,
+                      const std::function<void(id<MTLBuffer>, id<MTLBuffer>)>& cycle = {}) const {
     const detail::ConjugateGradientOperations operations{
         .initialize =
             [&] {
@@ -305,6 +314,10 @@ struct FlowSolver::Impl {
                          [encoder setBuffer:workspace.direction offset:0 atIndex:5];
                          [encoder setBytes:&count length:sizeof(count) atIndex:6];
                        });
+              if (cycle) {
+                cycle(workspace.residual, workspace.preconditioned);
+                combine(workspace.preconditioned, workspace.direction, 1, 0, count);
+              }
             },
         .residual_dot_residual =
             [&] { return dot(workspace.residual, workspace.residual, count, workspace.partials); },
@@ -332,6 +345,10 @@ struct FlowSolver::Impl {
             },
         .precondition =
             [&] {
+              if (cycle) {
+                cycle(workspace.residual, workspace.preconditioned);
+                return;
+              }
               dispatch(pcg_precondition, count, "Metal flow PCG preconditioner failed",
                        [&](id<MTLComputeCommandEncoder> encoder) {
                          [encoder setBuffer:workspace.residual offset:0 atIndex:0];
@@ -809,15 +826,126 @@ struct FlowSolver::Impl {
       apply_gradient(pressure, fluid_buffer, active_buffer, gradient, grid);
       divide(gradient, face_diagonal_buffer, scaled, grid.total_face_count);
     };
+    // The levels of the pressure operator, and one cycle over them encoded
+    // as a single command.
+    struct Level {
+      device::PressureLevelData data;
+      std::uint32_t coarse_count;
+      id<MTLBuffer> diagonal;
+      id<MTLBuffer> lower;
+      id<MTLBuffer> upper;
+      id<MTLBuffer> sought;
+      id<MTLBuffer> correction;
+      id<MTLBuffer> scratch;
+    };
+    std::vector<Level> levels;
+    {
+      const auto host = detail::make_pressure_levels(system, commutator.held);
+      for (std::size_t index = 0; index < host.size(); ++index) {
+        const auto& level = host[index];
+        const auto count = checked_count(level.site_count(), "pressure level");
+        const auto& coarse = index + 1 < host.size() ? host[index + 1].dimensions
+                                                     : std::array<std::uint32_t, 3>{1, 1, 1};
+        levels.push_back({
+            .data = {.dimensions = {level.dimensions[0], level.dimensions[1], level.dimensions[2],
+                                    0},
+                     .halved = {level.halved[0], level.halved[1], level.halved[2], 0},
+                     .coarse_dimensions = {coarse[0], coarse[1], coarse[2], 0},
+                     .site_count = count,
+                     .weight = detail::pressure_smoothing_weight,
+                     .padding0 = 0,
+                     .padding1 = 0},
+            .coarse_count = coarse[0] * coarse[1] * coarse[2],
+            .diagonal = upload<float>(level.diagonal, "pressure level diagonal"),
+            .lower = upload<float>(level.lower, "pressure level lower weights"),
+            .upper = upload<float>(level.upper, "pressure level upper weights"),
+            .sought = float_buffer(count, "pressure level right-hand side"),
+            .correction = float_buffer(count, "pressure level correction"),
+            .scratch = float_buffer(count, "pressure level scratch"),
+        });
+      }
+    }
+    const auto cycle = [&](id<MTLBuffer> residual, id<MTLBuffer> preconditioned) {
+      run_command("Metal pressure cycle failed", [&](id<MTLComputeCommandEncoder> encoder) {
+        const auto copy = [&](id<MTLBuffer> source, id<MTLBuffer> target) {
+          const float one = 1.0F;
+          const float zero = 0.0F;
+          encode(encoder, vector_combine, grid.site_count, [&](id<MTLComputeCommandEncoder> bound) {
+            [bound setBuffer:source offset:0 atIndex:0];
+            [bound setBuffer:target offset:0 atIndex:1];
+            [bound setBytes:&one length:sizeof(one) atIndex:2];
+            [bound setBytes:&zero length:sizeof(zero) atIndex:3];
+            [bound setBytes:&grid.site_count length:sizeof(grid.site_count) atIndex:4];
+          });
+        };
+        copy(residual, levels.front().sought);
+        detail::pressure_cycle(
+            levels.size(),
+            [&](std::size_t index) {
+              const auto& level = levels[index];
+              encode(encoder, vector_zero, level.data.site_count,
+                     [&](id<MTLComputeCommandEncoder> bound) {
+                       [bound setBuffer:level.correction offset:0 atIndex:0];
+                       [bound setBytes:&level.data.site_count
+                                length:sizeof(level.data.site_count)
+                               atIndex:1];
+                     });
+            },
+            [&](std::size_t index, std::uint32_t sweeps) {
+              const auto& level = levels[index];
+              // An even count of sweeps leaves the answer in the correction.
+              for (std::uint32_t sweep = 0; sweep < sweeps; ++sweep) {
+                const auto from = sweep % 2 == 0 ? level.correction : level.scratch;
+                const auto to = sweep % 2 == 0 ? level.scratch : level.correction;
+                encode(encoder, pressure_smooth, level.data.site_count,
+                       [&](id<MTLComputeCommandEncoder> bound) {
+                         [bound setBuffer:level.sought offset:0 atIndex:0];
+                         [bound setBuffer:from offset:0 atIndex:1];
+                         [bound setBuffer:to offset:0 atIndex:2];
+                         [bound setBuffer:level.diagonal offset:0 atIndex:3];
+                         [bound setBuffer:level.lower offset:0 atIndex:4];
+                         [bound setBuffer:level.upper offset:0 atIndex:5];
+                         [bound setBytes:&level.data length:sizeof(level.data) atIndex:6];
+                       });
+              }
+            },
+            [&](std::size_t index) {
+              const auto& level = levels[index];
+              encode(encoder, pressure_restrict, level.coarse_count,
+                     [&](id<MTLComputeCommandEncoder> bound) {
+                       [bound setBuffer:level.sought offset:0 atIndex:0];
+                       [bound setBuffer:level.correction offset:0 atIndex:1];
+                       [bound setBuffer:level.diagonal offset:0 atIndex:2];
+                       [bound setBuffer:level.lower offset:0 atIndex:3];
+                       [bound setBuffer:level.upper offset:0 atIndex:4];
+                       [bound setBuffer:levels[index + 1].sought offset:0 atIndex:5];
+                       [bound setBytes:&level.data length:sizeof(level.data) atIndex:6];
+                     });
+            },
+            [&](std::size_t index) {
+              const auto& level = levels[index];
+              encode(encoder, pressure_prolong, level.data.site_count,
+                     [&](id<MTLComputeCommandEncoder> bound) {
+                       [bound setBuffer:levels[index + 1].correction offset:0 atIndex:0];
+                       [bound setBuffer:level.diagonal offset:0 atIndex:1];
+                       [bound setBuffer:level.correction offset:0 atIndex:2];
+                       [bound setBytes:&level.data length:sizeof(level.data) atIndex:3];
+                     });
+            });
+        copy(levels.front().correction, preconditioned);
+      });
+    };
     const auto solve_pressure = [&](id<MTLBuffer> right_hand_side, id<MTLBuffer> solution) {
       const auto report = solve_pcg(
           right_hand_side, pressure_diagonal_buffer, solution, outer_workspace, grid.site_count,
           parameters.inner_relative_tolerance, parameters.max_inner_iterations,
-          "Metal pressure preconditioner", [&](id<MTLBuffer> x, id<MTLBuffer> y) {
+          "Metal pressure preconditioner",
+          [&](id<MTLBuffer> x, id<MTLBuffer> y) {
             scaled_gradient(x);
             apply_divergence(scaled, fluid_buffer, y, grid);
             combine(y, y, -1, 0, grid.site_count);
-          });
+          },
+          cycle);
       inner_iterations += report.iterations;
     };
     // The pressure answers the least-squares commutator, and the velocity
@@ -900,6 +1028,10 @@ struct FlowSolver::Impl {
   id<MTLComputePipelineState> pcg_direction;
   id<MTLComputePipelineState> vector_negate;
   id<MTLComputePipelineState> vector_subtract;
+  id<MTLComputePipelineState> vector_zero;
+  id<MTLComputePipelineState> pressure_smooth;
+  id<MTLComputePipelineState> pressure_restrict;
+  id<MTLComputePipelineState> pressure_prolong;
   id<MTLComputePipelineState> vector_combine;
   id<MTLComputePipelineState> dot_partial;
   static constexpr std::uint32_t reduction_width = shared::flow_reduction_width;

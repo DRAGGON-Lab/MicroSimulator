@@ -1856,7 +1856,7 @@ struct PressurePreconditioner {
 struct ResolvedSolveControls {
   float relative_tolerance{1.0e-6F};
   std::uint32_t max_outer_iterations{500};
-  float inner_relative_tolerance{1.0e-6F};
+  float inner_relative_tolerance{1.0e-2F};
   std::uint32_t max_inner_iterations{50'000};
 };
 
