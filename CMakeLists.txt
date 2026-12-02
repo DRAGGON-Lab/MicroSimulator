@@ -54,6 +54,7 @@ add_library(microsimulator_core STATIC
   cpp/core/deposition.cpp
   cpp/core/design.cpp
   cpp/core/environment.cpp
+  cpp/core/links.cpp
   cpp/core/device_projection.cpp
   cpp/core/expression.cpp
   cpp/core/external_contact_plan.cpp

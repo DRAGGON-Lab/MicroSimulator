@@ -56,7 +56,13 @@ def build(context: ms.ModelContext) -> ms.Model:
             flow_tolerance=0.00001,
         )
         .with_fluid(ms.Fluid(viscosity=0.002))
-        .with_surface(ms.Surface(friction=0.002))
+        .with_surface(ms.Surface(friction=0.002, adhesion=ms.Adhesion(
+            strength=4,
+            binding_rate=2,
+            unbinding_rate=0.1,
+            force_scale=4,
+            sites=3,
+        )))
         .flowing(12.5)
         .carrying(
             nutrient,

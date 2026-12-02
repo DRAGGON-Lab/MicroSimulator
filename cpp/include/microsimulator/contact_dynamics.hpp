@@ -35,6 +35,39 @@ void validate_growth_load_response(const GrowthLoadResponse& response);
 // The factor in [0, 1] that scales a cell's positive elongation under `load`.
 [[nodiscard]] float growth_load_factor(const GrowthLoadResponse& response, float load);
 
+// How cells stick to the surfaces they touch. A pole of a cell that comes
+// within reach of a wall binds links to it, one free site at a time, and each
+// link lets go at a rate that rises with the force it carries. The links of a
+// pole act together as one spring that holds the end of the cell's centerline
+// where it was when the first of them bound.
+struct Adhesion {
+  // The most force one link carries, in pN. A group pulled that hard gives
+  // way, and lets go of all its links at the end of the step. Zero is no
+  // adhesion.
+  float strength{0.0F};
+  // The force of one link per unit of its stretch, in pN/µm.
+  float stiffness{100.0F};
+  // How far the surface of a pole may be from a wall and still bind to it.
+  float reach{0.05F};
+  // The rate at which a free site of a pole within reach binds, per unit
+  // time.
+  float binding_rate{0.0F};
+  // The rate at which a link that carries no force lets go, per unit time.
+  float unbinding_rate{0.0F};
+  // The force that multiplies a link's rate of letting go by e, in pN, as
+  // Bell's law has it. Zero is a rate that does not depend on force.
+  float force_scale{0.0F};
+  // The links a pole can hold.
+  std::uint32_t sites{1};
+  // What the draws of binding and letting go are made from, with the time
+  // of the step and the cell each concerns.
+  std::uint64_t seed{0};
+
+  [[nodiscard]] bool operator==(const Adhesion&) const = default;
+};
+
+void validate_adhesion(const Adhesion& adhesion);
+
 struct ContactDynamicsParameters {
   // The friction of a surface on a cell it presses on: a force per unit
   // speed, per unit of the cell's length, and per unit of the force the
@@ -45,6 +78,8 @@ struct ContactDynamicsParameters {
   // rubbed by both, and resists rotation as a rod rubbed along its length
   // does. A cell that no wall presses on is resisted by the fluid alone.
   float surface_friction{0.0F};
+  // How cells stick to the surfaces they touch.
+  Adhesion adhesion{};
   // The viscosity of the fluid, which drags on every cell as it does on a
   // spheroid of the cell's length and width. With lengths in µm and forces
   // in pN it is in pN·T/µm² for model time T. The default is water at 20 °C
@@ -206,6 +241,9 @@ struct ContactDynamicsResult {
   std::vector<float> axial_loads;
   // Elongation applied to each cell, by slot, over the whole step.
   std::vector<float> length_increments;
+  // What each link group pulled with over the last accepted substep, in the
+  // order of the world's links as the step began.
+  std::vector<float> link_tensions;
 };
 
 }  // namespace microsimulator

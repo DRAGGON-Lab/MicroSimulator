@@ -522,12 +522,52 @@ inline void step_rows_build(uint index, const ContactStepBindings& b, ContactSte
   }
 }
 
+// The rows of a link group, one along each axis: together a spring that
+// holds the end of a cell's centerline where it bound. Each row pulls or
+// pushes the end back toward that point with a force that rises with its
+// displacement, up to the most the group carries. The links hold a point, so
+// they leave the cell free to turn about it.
+inline void step_link_rows(uint index, const ContactStepBindings& b, ContactStepParams p) {
+  if (index >= 3u * p.link_count || step_gated(b)) {
+    return;
+  }
+  uint axis = index % 3u;
+  ContactLinkData link = b.links[index / 3u];
+  float4 center = b.base_centers[link.slot];
+  float4 direction = b.base_axes[link.slot];
+  float reach = 0.5f * link.pole * center.w;
+  float arm_x = reach * direction.x;
+  float arm_y = reach * direction.y;
+  float arm_z = reach * direction.z;
+  float along_x = axis == 0u ? 1.0f : 0.0f;
+  float along_y = axis == 1u ? 1.0f : 0.0f;
+  float along_z = axis == 2u ? 1.0f : 0.0f;
+  // How far the point lies from the end of the centerline along the axis.
+  float offset = along_x * (link.point.x - (center.x + arm_x)) +
+                 along_y * (link.point.y - (center.y + arm_y)) +
+                 along_z * (link.point.z - (center.z + arm_z));
+  ContactRowData row;
+  row.first_slot = link.slot;
+  row.second_slot = MS_STEP_NO_SECOND;
+  row.lower = link.lower;
+  row.upper = -link.lower;
+  row.first_linear = float4{-along_x, -along_y, -along_z, 0.0f};
+  row.first_angular =
+      float4{-(arm_y * along_z - arm_z * along_y), -(arm_z * along_x - arm_x * along_z),
+             -(arm_x * along_y - arm_y * along_x), offset};
+  row.second_linear = float4{0.0f, 0.0f, 0.0f, 0.0f};
+  row.second_angular = float4{0.0f, 0.0f, 0.0f, link.compliance};
+  uint at = b.status[MS_STEP_TOUCHES] + index;
+  b.rows[at] = row;
+  b.keys[at] = uint4{link.slot, link.pole > 0.0f ? 3u : 2u, axis, 0u};
+}
+
 inline void step_rows_commit(uint index, const ContactStepBindings& b, ContactStepParams p) {
-  (void)p;
   if (index != 0u || step_gated(b)) {
     return;
   }
-  b.status[MS_STEP_ROWS] = b.status[MS_STEP_TOUCHES];
+  b.status[MS_STEP_LINK_ROWS] = b.status[MS_STEP_TOUCHES];
+  b.status[MS_STEP_ROWS] = b.status[MS_STEP_TOUCHES] + 3u * p.link_count;
 }
 
 // Clears the row indexes before they are rebuilt for the rows a round
@@ -673,7 +713,9 @@ inline void step_surface(uint cell, const ContactStepBindings& b, ContactStepPar
   for (uint entry = b.incidence_offsets[cell]; entry < b.incidence_offsets[cell + 1u]; ++entry) {
     uint row = b.incidence_entries[entry] >> 1;
     float separation = b.rows[row].first_angular.w;
-    if (b.rows[row].second_slot == MS_STEP_NO_SECOND && separation < 0.0f) {
+    // A wall's row pushes and never pulls, which sets it apart from a link's.
+    if (b.rows[row].second_slot == MS_STEP_NO_SECOND && b.rows[row].lower == 0.0f &&
+        separation < 0.0f) {
       pressed += -separation / b.rows[row].second_angular.w;
     }
   }
@@ -989,6 +1031,14 @@ inline void step_accept(uint index, const ContactStepBindings& b, ContactStepPar
     b.remembered_keys[index] = b.keys[index];
     b.remembered_multipliers[index] = b.multipliers[index];
     b.remembered_rows[index] = b.keyed_rows[index];
+  }
+  // A link group's tension is the size of the force its three rows exert.
+  if (index < p.link_count) {
+    uint first = b.status[MS_STEP_LINK_ROWS] + 3u * index;
+    float x = b.multipliers[first];
+    float y = b.multipliers[first + 1u];
+    float z = b.multipliers[first + 2u];
+    b.link_tension[index] = std::sqrt(x * x + y * y + z * z);
   }
 }
 

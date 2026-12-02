@@ -40,7 +40,15 @@ def build(context: ms.ModelContext) -> ms.Model:
             wall_thickness=2,
         )
         .with_fluid(ms.Fluid(viscosity=0.001, density=0))
-        .with_surface(ms.Surface(friction=0))
+        .with_surface(ms.Surface(friction=0, adhesion=ms.Adhesion(
+            strength=0,
+            stiffness=100,
+            reach=0.05,
+            binding_rate=0,
+            unbinding_rate=0,
+            force_scale=0,
+            sites=1,
+        )))
         .flowing(20)
         .carrying(ahl, ms.Medium(diffusion=10000, inlet=0, outlet=0, initial=0))
         .carrying(nutrient, ms.Medium(diffusion=20, inlet=10, outlet=0, initial=10))

@@ -453,9 +453,12 @@ void bind_model(nb::module_& module) {
   nb::class_<ms::Surface>(module, "Surface")
       .def(
           "__init__",
-          [](ms::Surface* self, float friction) { new (self) ms::Surface{.friction = friction}; },
-          "friction"_a = ms::Surface{}.friction)
-      .def_ro("friction", &ms::Surface::friction);
+          [](ms::Surface* self, float friction, const ms::Adhesion& adhesion) {
+            new (self) ms::Surface{.friction = friction, .adhesion = adhesion};
+          },
+          "friction"_a = ms::Surface{}.friction, "adhesion"_a = ms::Adhesion{})
+      .def_ro("friction", &ms::Surface::friction)
+      .def_ro("adhesion", &ms::Surface::adhesion);
 
   nb::class_<ms::Fluid>(module, "Fluid")
       .def(

@@ -16,7 +16,15 @@ ms::ModelBuilder build() {
     .wall_thickness = 2.0F
   }
     .with_fluid({.viscosity = 0.001F, .density = 0.0F})
-    .with_surface({.friction = 0.0F})
+    .with_surface({.friction = 0.0F, .adhesion = {
+      .strength = 0.0F,
+      .stiffness = 100.0F,
+      .reach = 0.05F,
+      .binding_rate = 0.0F,
+      .unbinding_rate = 0.0F,
+      .force_scale = 0.0F,
+      .sites = 1
+    }})
     .flowing(20.0F)
     .carrying(
       nutrient,

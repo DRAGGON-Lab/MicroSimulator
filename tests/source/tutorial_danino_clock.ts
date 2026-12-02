@@ -45,7 +45,18 @@ export function build() {
     { trap: [120, 30, 6], channelWidth: 40, channelLength: 240, wallThickness: 2 },
   )
     .withFluid({ viscosity: 0.001, density: 0 })
-    .withSurface({ friction: 0 })
+    .withSurface({
+      friction: 0,
+      adhesion: {
+        strength: 0,
+        stiffness: 100,
+        reach: 0.05,
+        bindingRate: 0,
+        unbindingRate: 0,
+        forceScale: 0,
+        sites: 1,
+      },
+    })
     .flowing(20)
     .carrying(ahl, { diffusion: 10000, inlet: 0, outlet: 0, initial: 0 })
     .carrying(nutrient, { diffusion: 20, inlet: 10, outlet: 0, initial: 10 })

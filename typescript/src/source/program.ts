@@ -177,6 +177,16 @@ export const records: Record<string, Array<[string, Type]>> = {
   ],
   surface: [
     ["friction", "num"],
+    ["adhesion", { record: "adhesion" }],
+  ],
+  adhesion: [
+    ["strength", "num"],
+    ["stiffness", "num"],
+    ["reach", "num"],
+    ["binding_rate", "num"],
+    ["unbinding_rate", "num"],
+    ["force_scale", "num"],
+    ["sites", "int"],
   ],
   solver: [
     ["max_iterations", "int"],

@@ -41,7 +41,15 @@ ms::ModelBuilder build() {
     .y_flow_faces = false
   }
     .with_fluid({.viscosity = 0.001F, .density = 0.0F})
-    .with_surface({.friction = 0.0F})
+    .with_surface({.friction = 0.0F, .adhesion = {
+      .strength = 0.0F,
+      .stiffness = 100.0F,
+      .reach = 0.05F,
+      .binding_rate = 0.0F,
+      .unbinding_rate = 0.0F,
+      .force_scale = 0.0F,
+      .sites = 1
+    }})
     .flowing(0.0F)
     .integrating(ms::SignalIntegrationKind::backward_euler)
     .advecting(ms::SignalAdvectionKind::upwind)

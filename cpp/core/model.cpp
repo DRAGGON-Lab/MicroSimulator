@@ -718,6 +718,7 @@ void Model::Impl::compile() {
     const auto& mechanics = *definition.mechanics;
     dynamics = ContactDynamicsParameters{
         .surface_friction = definition.environment.surface().friction,
+        .adhesion = definition.environment.surface().adhesion,
         .viscosity = fluid().viscosity,
         .contact_stiffness = mechanics.contact_stiffness,
         .wall_stiffness = mechanics.wall_stiffness,
@@ -730,6 +731,7 @@ void Model::Impl::compile() {
         .max_step_halvings = mechanics.max_step_halvings,
         .growth = mechanics.load,
     };
+    dynamics->adhesion.seed = definition.seed;
     try {
       validate_contact_dynamics_parameters(*dynamics);
     } catch (const std::invalid_argument& error) {
@@ -738,6 +740,9 @@ void Model::Impl::compile() {
     contact_parameters.parallel_sine_threshold = mechanics.contact_parallel_sine_threshold;
     contact_parameters.degeneracy_epsilon = mechanics.contact_degeneracy_epsilon;
     constraint_parameters.degeneracy_epsilon = mechanics.constraint_degeneracy_epsilon;
+  } else if (definition.environment.surface().adhesion.strength > 0.0F) {
+    throw ModelError("adhesion needs mechanics, which solve the forces its links carry",
+                     ".environment.surface.adhesion");
   }
   for (const auto& [signal, medium] : definition.environment.media()) {
     scheduled_inlets = scheduled_inlets || !medium.inlet.constant();

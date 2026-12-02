@@ -1,0 +1,17 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "environment": {
+      "surface": {
+        "adhesion": {
+          "strength": 4,
+          "stiffness": 0
+        }
+      }
+    }
+  }
+}

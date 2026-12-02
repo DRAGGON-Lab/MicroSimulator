@@ -111,6 +111,24 @@ A device confines cells with constraints: planes, spheres, axis-aligned boxes, a
 
 Constraints become rows in the same solve as cell contacts, with the wall stiffness. For a region cells live inside, both ends of the capsule are tested, and each face an end is near contributes its own row, which keeps an end in a corner from crossing the second wall. For an obstacle cells live outside, the engine minimizes the signed distance to the obstacle over the whole centerline, so a rod that straddles a thin wall or pillar at mid-span is caught even when both ends are clear. A rod lying against a flat face at a slight angle gets a row at each end, which stops the solve from turning its shallow end further in.
 
+## Adhesion
+
+The poles of cells stick to a device's surfaces through links, which the environment's surface `adhesion` describes. A pole whose surface comes within `reach` of a wall binds links to it: over a step of length $\Delta t$, each of the pole's free `sites` binds with probability $1 - e^{-k_{\text{on}} \Delta t}$ for the `binding_rate` $k_{\text{on}}$. This is the adhesive dynamics of [Hammer and Apte](https://doi.org/10.1016/S0006-3495(92)81577-1), with links at the poles as [Duvernoy and colleagues](https://doi.org/10.1038/s41467-018-03446-y) found them for *E. coli*.
+
+The links of a pole act together as one spring that holds the end of the cell's centerline where it was when the first of them bound. With $n$ links of `stiffness` $k$, the spring's stiffness is $n k$. It is three rows of the contact solve, one along each axis, so a step solves the force it carries together with the contacts and no step is too long for it. The links hold a point and carry no torque, so a cell held by one pole swings into line with a flow, and a cell held by both cannot turn.
+
+Each link lets go at a rate that rises with the force $f$ it carries, the group's force shared among its links, by Bell's law:
+
+$$
+k_{\text{off}}(f) = k_0\, e^{f / f^\circ} ,
+$$
+
+with the `unbinding_rate` $k_0$ and the `force_scale` $f^\circ$. A force scale of zero leaves the rate independent of force. A link carries at most the `strength`: a group's rows are bounded at $n$ times that along each axis, and a group that pulls as hard as its links can carry lets go of them all at the end of the step. Links that let go one at a time leave the rest to carry more, which is how a pole peels off under a steady load.
+
+Binding and letting go are drawn from the model's seed, the cell, and the time of the step, so a run repeats exactly and resumes exactly. At division each daughter keeps the links of the parent's pole that became its own, and the two poles the division made hold none until they bind. A removed cell's links go with it. `Simulation.links()` lists the groups with the force each carried over the last step.
+
+Links form and let go once per step, at the geometry the step leaves. A step much longer than $1/k_0$ or $1/k_{\text{on}}$ therefore resolves neither the order of events within it nor the redistribution of load among links as they let go. The rates of bacterial links are not established by measurement and are fitted to the system being modeled.
+
 ## Division
 
 Division replaces a parent with two daughters end to end along its axis. The daughters' outer ends sit where the parent's were and their inner caps touch, so the centerline available to them is $l - 2r$. For a fraction $\alpha$ strictly between zero and one, the daughters receive
@@ -149,7 +167,7 @@ Strict planar mechanics, with every center at one height and every axis in the p
 
 ## Limits
 
-Contacts between cells are frictionless, and a surface's friction on a cell rises with the cell's speed and has no threshold to overcome, so a cell that a surface rubs creeps under any force. Cells are rigid apart from the contact compliance. Adhesion, bending, and cell-scale hydrodynamic interactions are outside the model.
+Contacts between cells are frictionless, and a surface's friction on a cell rises with the cell's speed and has no threshold to overcome, so a cell that a surface rubs creeps under any force unless links hold it. Cells stick to surfaces and not to each other. Cells are rigid apart from the contact compliance. Bending and cell-scale hydrodynamic interactions are outside the model.
 
 Contact stiffness trades overlap against cost. In an unconfined colony of 2,000 cells without load response, ten times the stiffness leaves a fifth of the overlap and takes about eight times the iterations. Loads grow with the size of a colony whose growth ignores them, so the stiffness needed to keep overlaps small grows with the colony.
 

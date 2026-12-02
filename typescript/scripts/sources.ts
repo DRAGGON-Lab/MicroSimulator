@@ -93,7 +93,10 @@ export function everything(): Model {
       flowTolerance: 1e-5,
     })
     .withFluid({ viscosity: 0.002 })
-    .withSurface({ friction: 0.002 })
+    .withSurface({
+      friction: 0.002,
+      adhesion: { strength: 4, bindingRate: 2, unbindingRate: 0.1, forceScale: 4, sites: 3 },
+    })
     .flowing(12.5)
     .carrying(nutrient, {
       diffusion: 40,

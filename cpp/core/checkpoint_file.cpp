@@ -165,6 +165,16 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                                                  {"parent", unsigned_json(entry.parent)},
                                              });
                                            })},
+                    {"links", array_json(checkpoint.world.links,
+                                         [](const Link& link) {
+                                           return JsonValue::object({
+                                               {"cell", unsigned_json(link.cell)},
+                                               {"pole",
+                                                JsonValue::integer(std::int64_t{link.pole})},
+                                               {"point", vec3_to_json(link.point)},
+                                               {"count", unsigned_json(link.count)},
+                                           });
+                                         })},
                 })},
       {"constraints",
        JsonValue::object({
@@ -414,7 +424,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   const auto& world = *value.find("world");
   const auto world_path = path["world"];
   expect_object(world, world_path,
-                {"species_count", "property_count", "next_id", "cells", "lineage"});
+                {"species_count", "property_count", "next_id", "cells", "lineage", "links"});
   checkpoint.world.species_count = static_cast<std::size_t>(
       expect_unsigned(*world.find("species_count"), world_path["species_count"], 0,
                       std::numeric_limits<std::size_t>::max()));
@@ -430,6 +440,18 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                      return LineageEntry{
                          .child = decode_id(*item.find("child"), item_path["child"]),
                          .parent = decode_id(*item.find("parent"), item_path["parent"]),
+                     };
+                   });
+  checkpoint.world.links =
+      decode_array(*world.find("links"), world_path["links"],
+                   [](const JsonValue& item, const JsonPath& item_path) {
+                     expect_object(item, item_path, {"cell", "pole", "point", "count"});
+                     return Link{
+                         .cell = decode_id(*item.find("cell"), item_path["cell"]),
+                         .pole = expect_int32(*item.find("pole"), item_path["pole"]),
+                         .point = expect_vec3(*item.find("point"), item_path["point"]),
+                         .count = decode_uint32(*item.find("count"), item_path["count"]),
+                         .tension = 0.0F,
                      };
                    });
 

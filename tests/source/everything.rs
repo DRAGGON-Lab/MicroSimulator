@@ -58,7 +58,16 @@ pub fn build() -> ModelBuilder {
     )
         .solving_ports_to(0.00001)
         .with_fluid(Fluid::default().viscosity(0.002))
-        .with_surface(Surface::default().friction(0.002))
+        .with_surface(
+            Surface::default()
+                .friction(0.002)
+                .adhesion(Adhesion::default()
+                    .strength(4.0)
+                    .binding_rate(2.0)
+                    .unbinding_rate(0.1)
+                    .force_scale(4.0)
+                    .sites(3)),
+        )
         .flowing(12.5)
         .carrying(
             &nutrient,

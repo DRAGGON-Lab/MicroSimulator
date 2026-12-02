@@ -295,6 +295,81 @@ void divide_long_cells(microsimulator::Simulation& simulation, float division_le
   }
 }
 
+// A colony that grows on a floor its poles stick to. Its links hold the poles
+// against the growth that pushes the cells apart until they give way, so the
+// colony exercises link rows, the forces they report, and their turnover.
+struct Adhering {
+  std::vector<microsimulator::CellSnapshot> cells;
+  std::vector<microsimulator::Link> links;
+  std::uint64_t held{0};
+  float strongest{0.0F};
+};
+
+Adhering run_adhering(BackendKind backend, std::uint32_t device_index) {
+  microsimulator::Simulation simulation(
+      {.backend = {.kind = backend, .device_index = device_index}, .reserved_capacity = 256});
+  microsimulator::CellInit founder;
+  founder.length = 2.0F;
+  simulation.add_cell(founder);
+  microsimulator::PlaneConstraintInit floor;
+  floor.point = {0.0F, 0.0F, -founder.radius};
+  floor.inward_normal = {0.0F, 0.0F, 1.0F};
+  simulation.add_plane_constraint(floor);
+
+  microsimulator::ContactDynamicsParameters parameters;
+  parameters.adhesion = {.strength = 2.0e-3F,
+                         .stiffness = 0.05F,
+                         .reach = 0.05F,
+                         .binding_rate = 4.0F,
+                         .unbinding_rate = 0.5F,
+                         .force_scale = 1.0e-3F,
+                         .sites = 3,
+                         .seed = 11};
+  Adhering result;
+  std::uint32_t counter = 0;
+  for (int step = 0; step < 80; ++step) {
+    divide_long_cells(simulation, 4.0F, counter);
+    const auto solved = simulation.step(0.05F, parameters);
+    assert(solved.report.max_overlap < 0.01F);
+    for (const auto tension : solved.link_tensions) {
+      result.strongest = std::max(result.strongest, tension);
+    }
+    for (const auto& link : simulation.links()) {
+      result.held += link.count;
+    }
+  }
+  result.cells = simulation.cells();
+  result.links = simulation.links();
+  return result;
+}
+
+void run_adhering_colony(BackendKind backend, std::uint32_t device_index) {
+  const auto first = run_adhering(backend, device_index);
+  const auto again = run_adhering(backend, device_index);
+  // A backend repeats its own links and positions exactly.
+  assert(first.cells.size() == again.cells.size() && first.links.size() == again.links.size());
+  for (std::size_t index = 0; index < first.cells.size(); ++index) {
+    assert(first.cells[index].position.x == again.cells[index].position.x);
+    assert(first.cells[index].position.y == again.cells[index].position.y);
+  }
+  for (std::size_t index = 0; index < first.links.size(); ++index) {
+    assert(first.links[index].cell == again.links[index].cell &&
+           first.links[index].pole == again.links[index].pole &&
+           first.links[index].count == again.links[index].count &&
+           first.links[index].tension == again.links[index].tension);
+  }
+  // Links bound, carried force, and turned over.
+  assert(first.cells.size() >= 8);
+  assert(!first.links.empty() && first.strongest > 0.0F);
+  assert(first.links.size() < 2 * first.cells.size());
+  // Which links let go depends on forces that differ between backends by
+  // rounding, so the turnover is compared by how many links the colony held.
+  const auto reference = run_adhering(BackendKind::cpu, 0);
+  assert(first.cells.size() == reference.cells.size());
+  const auto expected = static_cast<double>(reference.held);
+  assert(std::abs(static_cast<double>(first.held) - expected) <= 0.15 * expected);
+}
+
 void run_closed_chamber(BackendKind backend, std::uint32_t device_index) {
   microsimulator::Simulation simulation({.backend = {.kind = backend, .device_index = device_index}});
   microsimulator::BoxConstraintInit chamber;
@@ -463,6 +538,7 @@ int main() {
         run_empty_and_limited_solves(*solver);
         run_closed_chamber(backend, device_index);
         run_free_colony(backend, device_index);
+        run_adhering_colony(backend, device_index);
         run_chamber_repeats_and_fills(backend, device_index);
       });
   return 0;

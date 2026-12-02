@@ -122,7 +122,8 @@ class ResidentStep {
     constraint_count_ = walls.data.constraint_count;
     candidate_capacity_ = grown(candidates_per_cell * cell_count_);
     wall_capacity_ = constraint_count_ == 0 ? 1 : grown(walls_per_cell * cell_count_);
-    row_capacity_ = grown(2 * touch_capacity() + cell_count_);
+    row_capacity_ = grown(2 * touch_capacity() + cell_count_ +
+                          3 * static_cast<std::uint32_t>(state.links().size()));
     rows_hint_ = 4 * cell_count_;
 
     params_.cell_count = cell_count_;
@@ -188,6 +189,25 @@ class ResidentStep {
     }
     upload(StepBuffer::fluid_given, fluid_given);
     upload(StepBuffer::constraints, walls.constraints);
+    // Each link group is a spring whose stiffness and strength are those of
+    // its links together.
+    const auto held = state.links();
+    link_count_ = static_cast<std::uint32_t>(held.size());
+    std::vector<device::ContactLinkData> links(std::max<std::size_t>(held.size(), 1));
+    for (std::size_t index = 0; index < held.size(); ++index) {
+      const auto& link = held[index];
+      const auto count = static_cast<float>(link.count);
+      links[index] = {
+          .point = {link.point.x, link.point.y, link.point.z, 0.0F},
+          .slot = state.cell(link.cell).slot,
+          .pole = static_cast<float>(link.pole),
+          .compliance = 1.0F / (count * parameters.adhesion.stiffness),
+          .lower = -count * parameters.adhesion.strength,
+      };
+    }
+    upload(StepBuffer::links, links);
+    upload(StepBuffer::link_tension, std::vector<float>(links.size(), 0.0F));
+    params_.link_count = link_count_;
     if (drift.grid != nullptr) {
       const auto plan = detail::plan_flow_drift(state, *drift.grid, 0.0F, 0.0F);
       params_.has_drift = 1;
@@ -249,6 +269,7 @@ class ResidentStep {
       run(StepKernel::bodies, cell_count_, p);
       detect(p, 0, parameters_.candidate_margin, MS_STEP_STAGE_DETECT_BASE);
       run(StepKernel::rows_build, touch_capacity(), with_capacities(p));
+      run(StepKernel::link_rows, 3 * link_count_, with_capacities(p));
       run(StepKernel::rows_commit, 1, p);
       index_rows(p, true);
       if (probing) {
@@ -326,6 +347,11 @@ class ResidentStep {
       result.fluid_drags[slot] = {drag[slot].x, drag[slot].y};
       result.axial_loads[slot] = response[slot].rotation.w;
       result.length_increments[slot] = centers[slot].w - initial_lengths_[slot];
+    }
+    result.link_tensions.assign(link_count_, 0.0F);
+    if (link_count_ != 0) {
+      device_->download(StepBuffer::link_tension, result.link_tensions.data(),
+                        result.link_tensions.size() * sizeof(float));
     }
   }
 
@@ -450,8 +476,8 @@ class ResidentStep {
       wall_capacity_ = grown(words[MS_STEP_WALL_CONTACTS]);
     }
     reserve_detection();
-    if (row_capacity_ < touch_capacity() + cell_count_) {
-      row_capacity_ = grown(touch_capacity() + cell_count_);
+    if (row_capacity_ < touch_capacity() + cell_count_ + 3 * link_count_) {
+      row_capacity_ = grown(touch_capacity() + cell_count_ + 3 * link_count_);
       reserve_rows(true);
     }
   }
@@ -560,6 +586,7 @@ class ResidentStep {
   device::ContactStepParams params_{};
   std::vector<float> initial_lengths_;
   std::uint32_t cell_count_{0};
+  std::uint32_t link_count_{0};
   std::uint32_t bucket_count_{0};
   std::uint32_t constraint_count_{0};
   std::uint32_t candidate_capacity_{0};
@@ -598,8 +625,25 @@ float growth_load_factor(const GrowthLoadResponse& response, float load) {
   throw std::invalid_argument("growth load law is invalid");
 }
 
+void validate_adhesion(const Adhesion& adhesion) {
+  const auto not_negative = [](float value) { return std::isfinite(value) && value >= 0.0F; };
+  if (!not_negative(adhesion.strength) || !not_negative(adhesion.reach) ||
+      !not_negative(adhesion.binding_rate) || !not_negative(adhesion.unbinding_rate) ||
+      !not_negative(adhesion.force_scale)) {
+    throw std::invalid_argument(
+        "an adhesion's strength, reach, rates, and force scale must be finite and not negative");
+  }
+  if (!std::isfinite(adhesion.stiffness) || adhesion.stiffness <= 0.0F) {
+    throw std::invalid_argument("an adhesion's stiffness must be finite and positive");
+  }
+  if (adhesion.sites == 0) {
+    throw std::invalid_argument("a pole holds at least one link");
+  }
+}
+
 void validate_contact_dynamics_parameters(const ContactDynamicsParameters& parameters) {
   const auto positive = [](float value) { return std::isfinite(value) && value > 0.0F; };
+  validate_adhesion(parameters.adhesion);
   if (!std::isfinite(parameters.surface_friction) || parameters.surface_friction < 0.0F) {
     throw std::invalid_argument("surface friction must be finite and not negative");
   }

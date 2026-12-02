@@ -1270,6 +1270,57 @@ export const modelSchema: Schema = {
               "$ref": "#/$defs/real",
               "minimum": 0,
               "default": 0
+            },
+            "adhesion": {
+              "description": "How the poles of cells stick to the surface. A pole within reach of a wall binds links to it, and each link lets go at a rate that rises with the force it carries. The links of a pole hold its end where it was when the first of them bound.",
+              "type": "object",
+              "properties": {
+                "strength": {
+                  "description": "The most force one link carries, in pN. A group of links pulled that hard gives way and lets go. Zero is no adhesion.",
+                  "$ref": "#/$defs/real",
+                  "minimum": 0,
+                  "default": 0
+                },
+                "stiffness": {
+                  "description": "The force of one link per unit of its stretch, in pN per unit length.",
+                  "$ref": "#/$defs/real",
+                  "exclusiveMinimum": 0,
+                  "default": 100
+                },
+                "reach": {
+                  "description": "How far the surface of a pole may be from a wall and still bind to it.",
+                  "$ref": "#/$defs/real",
+                  "minimum": 0,
+                  "default": 0.05
+                },
+                "bindingRate": {
+                  "description": "The rate at which a free site of a pole within reach binds, per unit time.",
+                  "$ref": "#/$defs/real",
+                  "minimum": 0,
+                  "default": 0
+                },
+                "unbindingRate": {
+                  "description": "The rate at which a link that carries no force lets go, per unit time.",
+                  "$ref": "#/$defs/real",
+                  "minimum": 0,
+                  "default": 0
+                },
+                "forceScale": {
+                  "description": "The force that multiplies a link's rate of letting go by e, in pN. Zero is a rate that does not depend on force.",
+                  "$ref": "#/$defs/real",
+                  "minimum": 0,
+                  "default": 0
+                },
+                "sites": {
+                  "description": "The links a pole can hold.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4294967295,
+                  "default": 1
+                }
+              },
+              "additionalProperties": false,
+              "default": {}
             }
           },
           "additionalProperties": false,

@@ -41,6 +41,15 @@
           "media": [],
           "reservoirs": [],
           "surface": {
+            "adhesion": {
+              "bindingRate": 0.0,
+              "forceScale": 0.0,
+              "reach": 0.05000000074505806,
+              "sites": 1,
+              "stiffness": 100.0,
+              "strength": 0.0,
+              "unbindingRate": 0.0
+            },
             "friction": 0.0
           }
         },

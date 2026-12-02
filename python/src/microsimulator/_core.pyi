@@ -572,6 +572,34 @@ class CellInit:
 
     def __init__(self) -> None: ...
 
+class Link:
+    cell: int
+    pole: int
+    point: Vec3
+    count: int
+    tension: float
+
+class Adhesion:
+    def __init__(
+        self,
+        strength: float = 0.0,
+        stiffness: float = 100.0,
+        reach: float = 0.05,
+        binding_rate: float = 0.0,
+        unbinding_rate: float = 0.0,
+        force_scale: float = 0.0,
+        sites: int = 1,
+        seed: int = 0,
+    ) -> None: ...
+    strength: float
+    stiffness: float
+    reach: float
+    binding_rate: float
+    unbinding_rate: float
+    force_scale: float
+    sites: int
+    seed: int
+
 class CellSnapshot:
     id: int
     slot: int
@@ -873,6 +901,7 @@ class ContactDynamicsParameters:
     max_refinements: int
     max_step_halvings: int
     growth: GrowthLoadResponse
+    adhesion: Adhesion
 
     def __init__(self) -> None: ...
 
@@ -903,6 +932,8 @@ class ContactDynamicsResult:
     def axial_loads(self) -> list[float]: ...
     @property
     def length_increments(self) -> list[float]: ...
+    @property
+    def link_tensions(self) -> list[float]: ...
 
 class Simulation:
     @overload
@@ -1013,6 +1044,8 @@ class Simulation:
     def wall_shear_stress(self, spec: SignalGridSpec, viscosity: float = ...) -> list[float]: ...
     def cell(self, id: int) -> CellSnapshot: ...
     def cells(self) -> list[CellSnapshot]: ...
+    def links(self) -> list[Link]: ...
+    def set_links(self, links: list[Link]) -> None: ...
     def lineage_parent(self, id: int) -> int | None: ...
     @property
     def signal_levels(self) -> list[float]: ...
@@ -1665,9 +1698,11 @@ class Medium:
     ) -> None: ...
 
 class Surface:
-    def __init__(self, friction: float = 0.0) -> None: ...
+    def __init__(self, friction: float = 0.0, adhesion: Adhesion = ...) -> None: ...
     @property
     def friction(self) -> float: ...
+    @property
+    def adhesion(self) -> Adhesion: ...
 
 class Fluid:
     def __init__(self, viscosity: float = 1.0e-3, density: float = 0.0) -> None: ...

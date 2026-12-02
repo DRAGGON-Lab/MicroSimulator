@@ -1097,9 +1097,20 @@ struct Numerics {
                            {"viscosity", number(environment.fluid().viscosity)},
                            {"density", number(environment.fluid().density)},
                        }));
-  members.put("surface", JsonValue::object({
-                             {"friction", number(environment.surface().friction)},
-                         }));
+  const auto& adhesion = environment.surface().adhesion;
+  members.put("surface",
+              JsonValue::object({
+                  {"friction", number(environment.surface().friction)},
+                  {"adhesion", JsonValue::object({
+                                   {"strength", number(adhesion.strength)},
+                                   {"stiffness", number(adhesion.stiffness)},
+                                   {"reach", number(adhesion.reach)},
+                                   {"bindingRate", number(adhesion.binding_rate)},
+                                   {"unbindingRate", number(adhesion.unbinding_rate)},
+                                   {"forceScale", number(adhesion.force_scale)},
+                                   {"sites", JsonValue::integer(std::int64_t{adhesion.sites})},
+                               })},
+              }));
   members.put("flowSpeed", number(environment.flow_speed()));
   members.put("reservoirs", array_json(environment.reservoirs(), [](const Reservoir& reservoir) {
                 return JsonValue::object({
@@ -1176,6 +1187,35 @@ void at_path(const JsonPath& path, Step&& step) {
     ObjectReader surface_reader(*surface, surface_path);
     Surface held;
     read_real(surface_reader, "friction", held.friction);
+    if (const auto* adhesion = surface_reader.find("adhesion"); adhesion != nullptr) {
+      const auto adhesion_path = surface_reader.at("adhesion");
+      ObjectReader adhesion_reader(*adhesion, adhesion_path);
+      read_real(adhesion_reader, "strength", held.adhesion.strength);
+      read_real(adhesion_reader, "stiffness", held.adhesion.stiffness);
+      read_real(adhesion_reader, "reach", held.adhesion.reach);
+      read_real(adhesion_reader, "bindingRate", held.adhesion.binding_rate);
+      read_real(adhesion_reader, "unbindingRate", held.adhesion.unbinding_rate);
+      read_real(adhesion_reader, "forceScale", held.adhesion.force_scale);
+      read_count(adhesion_reader, "sites", held.adhesion.sites, 1,
+                 std::numeric_limits<std::uint32_t>::max());
+      adhesion_reader.finish();
+      if (held.adhesion.stiffness <= 0.0F) {
+        fail(adhesion_reader.at("stiffness"), "a link's stiffness is positive");
+      }
+      const std::array<std::pair<std::string_view, float>, 5> not_negative{{
+          {"strength", held.adhesion.strength},
+          {"reach", held.adhesion.reach},
+          {"bindingRate", held.adhesion.binding_rate},
+          {"unbindingRate", held.adhesion.unbinding_rate},
+          {"forceScale", held.adhesion.force_scale},
+      }};
+      for (const auto& [name, value] : not_negative) {
+        if (value < 0.0F) {
+          fail(adhesion_reader.at(name),
+               "an adhesion's strength, reach, rates, and force scale are not negative");
+        }
+      }
+    }
     surface_reader.finish();
     if (held.friction < 0.0F) {
       fail(surface_reader.at("friction"), "a surface needs a friction that is not negative");

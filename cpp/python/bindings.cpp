@@ -459,6 +459,40 @@ NB_MODULE(_core, module) {
       .def_rw("species", &microsimulator::CellSnapshot::species)
       .def_rw("properties", &microsimulator::CellSnapshot::properties);
 
+  nb::class_<microsimulator::Link>(module, "Link")
+      .def(nb::init<>())
+      .def_rw("cell", &microsimulator::Link::cell)
+      .def_rw("pole", &microsimulator::Link::pole)
+      .def_rw("point", &microsimulator::Link::point)
+      .def_rw("count", &microsimulator::Link::count)
+      .def_rw("tension", &microsimulator::Link::tension);
+
+  nb::class_<microsimulator::Adhesion>(module, "Adhesion")
+      .def(
+          "__init__",
+          [](microsimulator::Adhesion* self, float strength, float stiffness, float reach,
+             float binding_rate, float unbinding_rate, float force_scale, std::uint32_t sites,
+             std::uint64_t seed) {
+            new (self) microsimulator::Adhesion{.strength = strength,
+                                                .stiffness = stiffness,
+                                                .reach = reach,
+                                                .binding_rate = binding_rate,
+                                                .unbinding_rate = unbinding_rate,
+                                                .force_scale = force_scale,
+                                                .sites = sites,
+                                                .seed = seed};
+          },
+          "strength"_a = 0.0F, "stiffness"_a = 100.0F, "reach"_a = 0.05F, "binding_rate"_a = 0.0F,
+          "unbinding_rate"_a = 0.0F, "force_scale"_a = 0.0F, "sites"_a = 1, "seed"_a = 0)
+      .def_rw("strength", &microsimulator::Adhesion::strength)
+      .def_rw("stiffness", &microsimulator::Adhesion::stiffness)
+      .def_rw("reach", &microsimulator::Adhesion::reach)
+      .def_rw("binding_rate", &microsimulator::Adhesion::binding_rate)
+      .def_rw("unbinding_rate", &microsimulator::Adhesion::unbinding_rate)
+      .def_rw("force_scale", &microsimulator::Adhesion::force_scale)
+      .def_rw("sites", &microsimulator::Adhesion::sites)
+      .def_rw("seed", &microsimulator::Adhesion::seed);
+
   nb::class_<microsimulator::LineageEntry>(module, "_LineageEntry")
       .def(nb::init<>())
       .def_rw("child", &microsimulator::LineageEntry::child)
@@ -471,6 +505,7 @@ NB_MODULE(_core, module) {
       .def_rw("next_id", &microsimulator::WorldStateCheckpoint::next_id)
       .def_rw("cells", &microsimulator::WorldStateCheckpoint::cells)
       .def_rw("lineage", &microsimulator::WorldStateCheckpoint::lineage)
+      .def_rw("links", &microsimulator::WorldStateCheckpoint::links)
       .def("validate", &microsimulator::WorldStateCheckpoint::validate);
 
   nb::class_<microsimulator::RateInstruction>(module, "RateInstruction")
@@ -759,7 +794,8 @@ NB_MODULE(_core, module) {
       .def_rw("max_iterations", &microsimulator::ContactDynamicsParameters::max_iterations)
       .def_rw("max_refinements", &microsimulator::ContactDynamicsParameters::max_refinements)
       .def_rw("max_step_halvings", &microsimulator::ContactDynamicsParameters::max_step_halvings)
-      .def_rw("growth", &microsimulator::ContactDynamicsParameters::growth);
+      .def_rw("growth", &microsimulator::ContactDynamicsParameters::growth)
+      .def_rw("adhesion", &microsimulator::ContactDynamicsParameters::adhesion);
 
   nb::class_<microsimulator::ContactDynamicsReport>(module, "ContactDynamicsReport")
       .def_ro("substeps", &microsimulator::ContactDynamicsReport::substeps)
@@ -775,7 +811,8 @@ NB_MODULE(_core, module) {
       .def_ro("hydrodynamic_forces", &microsimulator::ContactDynamicsResult::hydrodynamic_forces)
       .def_ro("fluid_drags", &microsimulator::ContactDynamicsResult::fluid_drags)
       .def_ro("axial_loads", &microsimulator::ContactDynamicsResult::axial_loads)
-      .def_ro("length_increments", &microsimulator::ContactDynamicsResult::length_increments);
+      .def_ro("length_increments", &microsimulator::ContactDynamicsResult::length_increments)
+      .def_ro("link_tensions", &microsimulator::ContactDynamicsResult::link_tensions);
 
   nb::class_<microsimulator::Simulation>(module, "Simulation")
       .def(
@@ -979,6 +1016,9 @@ NB_MODULE(_core, module) {
           "spec"_a, "viscosity"_a = 1.0F)
       .def("cell", microsimulator::python::exclusive(&microsimulator::Simulation::cell), "id"_a)
       .def("cells", microsimulator::python::exclusive(&microsimulator::Simulation::cells))
+      .def("links", microsimulator::python::exclusive(&microsimulator::Simulation::links))
+      .def("set_links", microsimulator::python::exclusive(&microsimulator::Simulation::set_links),
+           "links"_a)
       .def("lineage_parent",
            microsimulator::python::exclusive(&microsimulator::Simulation::lineage_parent), "id"_a)
       .def_prop_ro("signal_levels",

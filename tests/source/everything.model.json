@@ -500,7 +500,14 @@
         "viscosity": 0.002
       },
       "surface": {
-        "friction": 0.002
+        "friction": 0.002,
+        "adhesion": {
+          "strength": 4,
+          "bindingRate": 2,
+          "unbindingRate": 0.1,
+          "forceScale": 4,
+          "sites": 3
+        }
       },
       "flowSpeed": 12.5,
       "media": [

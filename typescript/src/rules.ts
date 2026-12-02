@@ -239,6 +239,12 @@ function flowsAlongAnAxis(spec: ModelSpec, symbols: Symbols): boolean {
 function mechanics(spec: ModelSpec, path: string): void {
   const held = spec.mechanics ?? {};
   if (held.enabled === false) {
+    if ((spec.environment?.surface?.adhesion?.strength ?? 0) > 0) {
+      fail(
+        `${path}.environment.surface.adhesion`,
+        "adhesion needs mechanics, which solve the forces its links carry",
+      );
+    }
     return;
   }
   const contact = spec.numerics?.contact ?? {};

@@ -109,6 +109,11 @@ Environment& Environment::with_surface(Surface surface) {
   if (!std::isfinite(surface.friction) || surface.friction < 0.0F) {
     throw ModelError("a surface needs a finite, non-negative friction");
   }
+  try {
+    validate_adhesion(surface.adhesion);
+  } catch (const std::invalid_argument& error) {
+    throw ModelError(error.what());
+  }
   surface_ = surface;
   return *this;
 }

@@ -44,12 +44,33 @@ struct LineageEntry {
   CellId parent{invalid_cell_id};
 };
 
+// A group of adhesive links that hold one pole of a cell where it bound to a
+// surface. The group is a spring between the end of the cell's centerline and
+// the point that end was at when the pole's first link bound. It holds a
+// point, so the cell is free to turn about it. A pole holds at most one
+// group.
+struct Link {
+  CellId cell{invalid_cell_id};
+  // Minus one for the pole at the negative end of the cell's axis, one for
+  // the pole at its positive end.
+  std::int32_t pole{1};
+  // Where the links hold the end of the cell's centerline.
+  Vec3 point{};
+  // The links the group stands for.
+  std::uint32_t count{1};
+  // What the group pulled with over the last contact step. It is zero until a
+  // step has run, and a checkpoint does not hold it.
+  float tension{0.0F};
+};
+
 struct WorldStateCheckpoint {
   std::size_t species_count{0};
   std::size_t property_count{0};
   CellId next_id{1};
   std::vector<CellSnapshot> cells;
   std::vector<LineageEntry> lineage;
+  // Ordered by cell and then by pole.
+  std::vector<Link> links;
 
   void validate() const;
 };
@@ -142,6 +163,14 @@ class WorldState {
   [[nodiscard]] PropertyStateView property_state() noexcept;
   [[nodiscard]] ConstPropertyStateView property_state() const noexcept;
 
+  // The link groups of the world, ordered by cell and then by pole.
+  [[nodiscard]] std::span<const Link> links() const noexcept;
+  // Replaces the link groups. Each names a cell of the world and a pole, and
+  // no two name the same pole of the same cell.
+  void set_links(std::vector<Link> links);
+  // Records what each group pulled with, in the order of `links()`.
+  void set_link_tensions(std::span<const float> tensions);
+
   [[nodiscard]] CellSnapshot cell(CellId id) const;
   [[nodiscard]] std::vector<CellSnapshot> cells() const;
   [[nodiscard]] std::optional<CellId> lineage_parent(CellId id) const noexcept;
@@ -174,6 +203,7 @@ class WorldState {
   std::vector<float> properties_;
   std::unordered_map<CellId, Slot> id_to_slot_;
   std::unordered_map<CellId, CellId> lineage_;
+  std::vector<Link> links_;
 };
 
 }  // namespace microsimulator

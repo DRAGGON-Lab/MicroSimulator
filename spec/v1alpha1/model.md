@@ -272,7 +272,7 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | --- | --- | --- | --- |
 | `device` | [device](#devices) | `{"type": "Chamber"}` | Where the cells live. |
 | `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C; and `density`, not negative, in kg/m³, `0` by default, which leaves inertia out of the flow. |
-| `surface` | object | its members' defaults | What the device's walls, floor, and roof are to a cell they press on: `friction`, not negative, `0` by default. A wall presses on a cell that overlaps it, as a floor and a roof closer together than a cell is wide do, and rubs it with a force per unit speed of `friction` times the cell's length and the force it presses with. Zero is a surface that only keeps cells out. |
+| `surface` | object | its members' defaults | What the device's walls, floor, and roof are to a cell they press on: `friction`, not negative, `0` by default. A wall presses on a cell that overlaps it, as a floor and a roof closer together than a cell is wide do, and rubs it with a force per unit speed of `friction` times the cell's length and the force it presses with. Zero is a surface that only keeps cells out. And `adhesion`, how the poles of cells stick to the surface: see [adhesion](#adhesion). |
 | `flowSpeed` | real | `0` | The mean speed of the media through the device. |
 | `reservoirs` | list of [reservoirs](#reservoirs) | `[]` | Well-mixed volumes of liquid behind the device's ports. Each name appears once. |
 | `media` | list of [media](#media) | `[]` | The signals the medium carries. Each signal appears once. The order is part of the model. |
@@ -385,6 +385,20 @@ A cylinder about the z axis that holds the cells inside it.
 | `radius` | real | `30` |
 | `height` | real | `2` |
 | `center` | 3 reals | `[0, 0, 0]` |
+
+## Adhesion
+
+How the poles of cells stick to a device's surfaces. A pole whose surface comes within `reach` of a wall binds links to it, one free site at a time. The links of a pole act together as one spring that holds the end of the cell's centerline where it was when the first of them bound, so a cell held by one pole is free to turn about it. Each link lets go at a rate that rises with the force it carries, and a group pulled as hard as its links can carry lets go of them all. A daughter keeps the links of the pole it inherits, and the poles a division makes hold none. Adhesion needs mechanics.
+
+| Member | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `strength` | real | `0` | Not negative. The most force one link carries, in pN. Zero is no adhesion. |
+| `stiffness` | real | `100` | Positive. The force of one link per unit of its stretch. |
+| `reach` | real | `0.05` | Not negative. How far the surface of a pole may be from a wall and still bind to it. |
+| `bindingRate` | real | `0` | Not negative. The rate at which a free site of a pole within reach binds, per unit time. |
+| `unbindingRate` | real | `0` | Not negative. The rate at which a link that carries no force lets go, per unit time. |
+| `forceScale` | real | `0` | Not negative. The force that multiplies a link's rate of letting go by e, in pN. Zero is a rate that does not depend on force. |
+| `sites` | integer | `1` | At least 1. The links a pole can hold. |
 
 ## Mechanics
 

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "microsimulator/constraints.hpp"
+#include "microsimulator/contact_dynamics.hpp"
 #include "microsimulator/expression.hpp"
 #include "microsimulator/flow.hpp"
 #include "microsimulator/signals.hpp"
@@ -105,6 +106,10 @@ struct Surface {
   // that overlaps it, as a floor and a roof closer together than a cell is
   // wide do. Zero is a surface that only keeps cells out.
   float friction{0.0F};
+  // How the poles of cells stick to the surface. Its rates are per unit of
+  // model time, and a model draws its binding and letting go from its own
+  // seed.
+  Adhesion adhesion{};
 
   [[nodiscard]] bool operator==(const Surface&) const = default;
 };

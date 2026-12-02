@@ -1,0 +1,23 @@
+#pragma once
+
+#include "microsimulator/constraints.hpp"
+#include "microsimulator/contact_dynamics.hpp"
+#include "microsimulator/world_state.hpp"
+
+namespace microsimulator::detail {
+
+// Lets the world's link groups go and binds new ones over a step of length
+// `dt` that began at `time`. `touching` holds the contacts of cells with
+// walls within the adhesion's reach, at the geometry the step left.
+//
+// A group pulled as hard as its links can carry lets go of them all. Each
+// other link lets go with the probability its rate gives it over the step,
+// at the force the group's tension puts on each of its links. Each free site
+// of a pole within reach of a wall binds with the probability of the binding
+// rate. A pole's first link fixes the point the group holds the end of the
+// cell's centerline at, which is where that end is, so that binding exerts no
+// force.
+void advance_links(WorldState& state, const ExternalContactGraph& touching,
+                   const Adhesion& adhesion, float dt, double time);
+
+}  // namespace microsimulator::detail

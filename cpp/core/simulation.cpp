@@ -7,6 +7,7 @@
 #include <tuple>
 
 #include "core/contact_stepper.hpp"
+#include "core/links.hpp"
 
 namespace microsimulator {
 namespace {
@@ -320,6 +321,7 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
           {geometry.direction_x[slot], geometry.direction_y[slot], geometry.direction_z[slot]});
     }
   }
+  const std::vector<Link> saved_links(state_.links().begin(), state_.links().end());
   ContactDynamicsResult result;
   try {
     if (dynamics != nullptr) {
@@ -334,6 +336,15 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
       result =
           detail::advance_contact_dynamics(state_, constraints_, *backend_, dt, dynamics->dynamics,
                                            dynamics->contacts, dynamics->constraints, drift);
+      const auto& adhesion = dynamics->dynamics.adhesion;
+      if (adhesion.strength > 0.0F) {
+        state_.set_link_tensions(result.link_tensions);
+        auto within_reach = dynamics->constraints;
+        within_reach.activation_margin = adhesion.reach;
+        detail::advance_links(state_,
+                              backend_->find_external_contacts(state_, constraints_, within_reach),
+                              adhesion, dt, time_);
+      }
     } else {
       backend_->advance_growth(state_, dt);
     }
@@ -365,6 +376,7 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
                                saved_directions[slot], previous_lengths[slot]);
     }
     std::ranges::copy(saved_species, state_.species_state().levels.begin());
+    state_.set_links(saved_links);
     if (signal_grid_.has_value()) signal_grid_->set_levels(saved_levels);
     last_signal_solve_report_ = saved_report;
     throw;
@@ -443,6 +455,15 @@ CellSnapshot Simulation::cell(CellId id) const {
 
 std::vector<CellSnapshot> Simulation::cells() const {
   return state_.cells();
+}
+
+std::vector<Link> Simulation::links() const {
+  const auto held = state_.links();
+  return {held.begin(), held.end()};
+}
+
+void Simulation::set_links(std::vector<Link> links) {
+  state_.set_links(std::move(links));
 }
 
 std::optional<CellId> Simulation::lineage_parent(CellId id) const noexcept {

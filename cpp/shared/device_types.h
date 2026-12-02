@@ -40,6 +40,20 @@ struct ContactRowData {
   float upper;
 };
 
+// A group of links that hold one pole of a cell where it bound to a surface.
+struct ContactLinkData {
+  // Where the links hold the end of the cell's centerline.
+  float4 point;
+  uint slot;
+  // Minus one for the pole at the negative end of the cell's axis, one for
+  // the pole at its positive end.
+  float pole;
+  // The stretch per unit of tension, and the most tension the group
+  // carries along an axis, as the lower bound of its rows' multipliers.
+  float compliance;
+  float lower;
+};
+
 struct ContactBodyData {
   // Cell axis; w is the translational mobility across the axis.
   float4 axis_mobility;

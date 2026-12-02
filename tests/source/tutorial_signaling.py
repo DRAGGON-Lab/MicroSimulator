@@ -29,7 +29,15 @@ def build(context: ms.ModelContext) -> ms.Model:
             y_flow_faces=False,
         )
         .with_fluid(ms.Fluid(viscosity=0.001, density=0))
-        .with_surface(ms.Surface(friction=0))
+        .with_surface(ms.Surface(friction=0, adhesion=ms.Adhesion(
+            strength=0,
+            stiffness=100,
+            reach=0.05,
+            binding_rate=0,
+            unbinding_rate=0,
+            force_scale=0,
+            sites=1,
+        )))
         .flowing(0)
         .carrying(signal_, ms.Medium(diffusion=10, inlet=0, outlet=0, initial=0))
         .integrating(ms.SignalIntegrationKind.CRANK_NICOLSON)

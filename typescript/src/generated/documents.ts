@@ -595,6 +595,47 @@ export interface Environment {
      * @default 0
      */
     friction?: number;
+    /**
+     * How the poles of cells stick to the surface. A pole within reach of a wall binds links to it, and each link lets go at a rate that rises with the force it carries. The links of a pole hold its end where it was when the first of them bound.
+     * @default {}
+     */
+    adhesion?: {
+      /**
+       * The most force one link carries, in pN. A group of links pulled that hard gives way and lets go. Zero is no adhesion.
+       * @default 0
+       */
+      strength?: number;
+      /**
+       * The force of one link per unit of its stretch, in pN per unit length.
+       * @default 100
+       */
+      stiffness?: number;
+      /**
+       * How far the surface of a pole may be from a wall and still bind to it.
+       * @default 0.05
+       */
+      reach?: number;
+      /**
+       * The rate at which a free site of a pole within reach binds, per unit time.
+       * @default 0
+       */
+      bindingRate?: number;
+      /**
+       * The rate at which a link that carries no force lets go, per unit time.
+       * @default 0
+       */
+      unbindingRate?: number;
+      /**
+       * The force that multiplies a link's rate of letting go by e, in pN. Zero is a rate that does not depend on force.
+       * @default 0
+       */
+      forceScale?: number;
+      /**
+       * The links a pole can hold.
+       * @default 1
+       */
+      sites?: number;
+    };
   };
   /**
    * The mean speed of the media through the device.

@@ -37,7 +37,18 @@ pub fn build() -> ModelBuilder {
             .wall_thickness(2.0),
     )
         .with_fluid(Fluid::default().viscosity(0.001).density(0.0))
-        .with_surface(Surface::default().friction(0.0))
+        .with_surface(
+            Surface::default()
+                .friction(0.0)
+                .adhesion(Adhesion::default()
+                    .strength(0.0)
+                    .stiffness(100.0)
+                    .reach(0.05)
+                    .binding_rate(0.0)
+                    .unbinding_rate(0.0)
+                    .force_scale(0.0)
+                    .sites(1)),
+        )
         .flowing(20.0)
         .carrying(
             &ahl,

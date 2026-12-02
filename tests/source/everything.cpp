@@ -62,7 +62,13 @@ ms::ModelBuilder build() {
     .flow_tolerance = 0.00001F
   }
     .with_fluid({.viscosity = 0.002F})
-    .with_surface({.friction = 0.002F})
+    .with_surface({.friction = 0.002F, .adhesion = {
+      .strength = 4.0F,
+      .binding_rate = 2.0F,
+      .unbinding_rate = 0.1F,
+      .force_scale = 4.0F,
+      .sites = 3
+    }})
     .flowing(12.5F)
     .carrying(nutrient, {
       .diffusion = 40.0F,

@@ -357,7 +357,7 @@ def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_pat
     model.save(path, {"note": "kept"})
 
     document = _document(path)
-    assert CHECKPOINT_VERSION == 12
+    assert CHECKPOINT_VERSION == 13
     assert document["version"] == CHECKPOINT_VERSION
     assert document["controller"] == {
         "kind": MODEL_CONTROLLER_KIND,

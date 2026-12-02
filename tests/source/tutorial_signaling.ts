@@ -37,7 +37,18 @@ export function build() {
     yFlowFaces: false,
   })
     .withFluid({ viscosity: 0.001, density: 0 })
-    .withSurface({ friction: 0 })
+    .withSurface({
+      friction: 0,
+      adhesion: {
+        strength: 0,
+        stiffness: 100,
+        reach: 0.05,
+        bindingRate: 0,
+        unbindingRate: 0,
+        forceScale: 0,
+        sites: 1,
+      },
+    })
     .flowing(0)
     .carrying(signal_, { diffusion: 10, inlet: 0, outlet: 0, initial: 0 })
     .integrating("CrankNicolson")

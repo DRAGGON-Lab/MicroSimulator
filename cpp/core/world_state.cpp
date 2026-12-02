@@ -89,6 +89,38 @@ WorldState::WorldState(std::size_t reserved_capacity, std::size_t species_count,
   lineage_.reserve(reserved_capacity);
 }
 
+namespace {
+
+// Orders link groups by cell and then by pole, and checks each against the
+// cells `holds` says are in the world.
+template <typename Holds>
+void order_links(std::vector<Link>& links, Holds&& holds) {
+  std::ranges::sort(links, [](const Link& left, const Link& right) {
+    return left.cell != right.cell ? left.cell < right.cell : left.pole < right.pole;
+  });
+  for (std::size_t index = 0; index < links.size(); ++index) {
+    const auto& link = links[index];
+    if (!holds(link.cell)) {
+      throw std::invalid_argument("a link names a cell that is not in the world");
+    }
+    if (link.pole != -1 && link.pole != 1) {
+      throw std::invalid_argument("a link's pole must be minus one or one");
+    }
+    if (!std::isfinite(link.point.x) || !std::isfinite(link.point.y) ||
+        !std::isfinite(link.point.z) || !std::isfinite(link.tension)) {
+      throw std::invalid_argument("a link's point and tension must be finite");
+    }
+    if (link.count == 0) {
+      throw std::invalid_argument("a link group holds at least one link");
+    }
+    if (index != 0 && links[index - 1].cell == link.cell && links[index - 1].pole == link.pole) {
+      throw std::invalid_argument("a pole of a cell holds at most one link group");
+    }
+  }
+}
+
+}  // namespace
+
 void WorldStateCheckpoint::validate() const {
   if (next_id == invalid_cell_id) {
     throw std::invalid_argument("checkpoint next cell identifier is invalid");
@@ -153,6 +185,14 @@ void WorldStateCheckpoint::validate() const {
       throw std::invalid_argument("checkpoint contains a duplicate lineage child");
     }
   }
+
+  auto ordered = links;
+  order_links(ordered, [&](CellId id) { return active_ids.contains(id); });
+  for (std::size_t index = 0; index < links.size(); ++index) {
+    if (links[index].cell != ordered[index].cell || links[index].pole != ordered[index].pole) {
+      throw std::invalid_argument("checkpoint links are not ordered by cell and pole");
+    }
+  }
 }
 
 WorldState::WorldState(const WorldStateCheckpoint& checkpoint)
@@ -179,7 +219,29 @@ WorldState::WorldState(const WorldStateCheckpoint& checkpoint)
   for (const auto& entry : checkpoint.lineage) {
     lineage_.emplace(entry.child, entry.parent);
   }
+  links_ = checkpoint.links;
+  for (auto& link : links_) {
+    link.tension = 0.0F;
+  }
   validate();
+}
+
+std::span<const Link> WorldState::links() const noexcept {
+  return links_;
+}
+
+void WorldState::set_links(std::vector<Link> links) {
+  order_links(links, [&](CellId id) { return contains(id); });
+  links_ = std::move(links);
+}
+
+void WorldState::set_link_tensions(std::span<const float> tensions) {
+  if (tensions.size() != links_.size()) {
+    throw std::invalid_argument("link tensions must hold one value per link group");
+  }
+  for (std::size_t index = 0; index < links_.size(); ++index) {
+    links_[index].tension = tensions[index];
+  }
 }
 
 std::size_t WorldState::size() const noexcept {
@@ -311,6 +373,18 @@ std::pair<CellId, CellId> WorldState::divide(CellId parent_id, float first_fract
   append(second_id, second_daughter);
   lineage_[first_id] = parent_id;
   lineage_[second_id] = parent_id;
+  // Each daughter keeps the links of the parent's pole that became its own.
+  // The poles the division made hold none.
+  auto moved = false;
+  for (auto& link : links_) {
+    if (link.cell == parent_id) {
+      link.cell = link.pole < 0 ? first_id : second_id;
+      moved = true;
+    }
+  }
+  if (moved) {
+    order_links(links_, [&](CellId id) { return contains(id); });
+  }
   return {first_id, second_id};
 }
 
@@ -320,6 +394,7 @@ std::pair<CellId, CellId> WorldState::divide_equal(CellId parent_id) {
 
 void WorldState::remove_cell(CellId id) {
   const auto slot = slot_for(id);
+  std::erase_if(links_, [id](const Link& link) { return link.cell == id; });
   const auto last = ids_.size() - 1;
   if (slot != last) {
     ids_[slot] = ids_[last];
@@ -572,7 +647,11 @@ WorldStateCheckpoint WorldState::checkpoint() const {
       .next_id = next_id_,
       .cells = cells(),
       .lineage = {},
+      .links = links_,
   };
+  for (auto& link : result.links) {
+    link.tension = 0.0F;
+  }
   result.lineage.reserve(lineage_.size());
   for (const auto& [child, parent] : lineage_) {
     result.lineage.push_back({.child = child, .parent = parent});
@@ -652,6 +731,11 @@ void WorldState::validate() const {
     if (child == invalid_cell_id || parent == invalid_cell_id || parent >= child ||
         child >= next_id_) {
       throw std::logic_error("world lineage violates monotonic cell identity");
+    }
+  }
+  for (const auto& link : links_) {
+    if (!contains(link.cell)) {
+      throw std::logic_error("a link names a cell that is not in the world");
     }
   }
 }
