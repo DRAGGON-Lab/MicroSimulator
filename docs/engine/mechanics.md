@@ -143,6 +143,14 @@ Binding and letting go are drawn from the model's seed, the cell, and the time o
 
 Links form and let go once per step, at the geometry the step leaves. A step much longer than $1/k_0$ or $1/k_{\text{on}}$ therefore resolves neither the order of events within it nor the redistribution of load among links as they let go. The rates of bacterial links are not established by measurement and are fitted to the system being modeled.
 
+### What a dead-end channel establishes
+
+[Yang and colleagues](https://doi.org/10.3389/fmicb.2018.00871) grew *E. coli* in dead-end channels about as wide as a cell. The doubling time of the cell at the closed end rose in proportion to the channel's length, by 44% from 15 to 50 µm, and growth stopped in channels of 100 µm and more. [`test_mother_machine.py`](../../python/tests/test_mother_machine.py) runs that experiment with a stall load of 0.25 µN, the default axial stiffness, and contacts of $10^6$ pN/µm.
+
+Walls that only rub the cells do not give that result. Each cell passes the walls at a speed in proportion to its distance from the closed end, so friction in proportion to speed adds up to a load on the first cell that goes as the square of the channel's length, which the test confirms. Links do give it: they hold each cell with a force that does not depend on its speed, the load on the first cell rises in proportion to the channel's length, and its growth falls in a straight line. With ten sites at a pole and one parameter fitted, a link strength of 520 pN, the doubling time is 44% longer at 50 µm than at 15 µm, a fifth of the growth is left at 100 µm, and a hundredth at 150 µm. The fitted strength holds a cell with a few nanonewtons, which is the size of the adhesion measured for single *E. coli* on glass.
+
+The fit is to one number, and it rests on the assumption that elongation falls linearly with load. It shows that adhesion to the walls is enough to explain the measurement. It does not show that no other account would.
+
 ## Division
 
 Division replaces a parent with two daughters end to end along its axis. The daughters' outer ends sit where the parent's were and their inner caps touch, so the centerline available to them is $l - 2r$. For a fraction $\alpha$ strictly between zero and one, the daughters receive
@@ -181,7 +189,7 @@ Strict planar mechanics, with every center at one height and every axis in the p
 
 ## Limits
 
-Contacts between cells are frictionless, and a surface's friction on a cell rises with the cell's speed and has no threshold to overcome, so a cell that a surface rubs creeps under any force unless links hold it. Cells stick to surfaces and not to each other. A cell's length yields to its axial load and its width does not, so cells are rigid across their axis apart from the contact compliance. Bending and cell-scale hydrodynamic interactions are outside the model.
+Contacts between cells are frictionless, and a surface's friction on a cell rises with the cell's speed and has no threshold to overcome, so a cell that a surface rubs creeps under any force unless links hold it. Cells stick to surfaces and not to each other. Links at the loads of a dead-end channel are solved together with a surface's friction: where only the fluid resists the cells, the solve does not resolve links that hold a tenth of a micronewton. A cell's length yields to its axial load and its width does not, so cells are rigid across their axis apart from the contact compliance. Bending and cell-scale hydrodynamic interactions are outside the model.
 
 Contact stiffness trades overlap against cost. In an unconfined colony of 2,000 cells without load response, ten times the stiffness leaves a fifth of the overlap and takes about eight times the iterations. Loads grow with the size of a colony whose growth ignores them, so the stiffness needed to keep overlaps small grows with the colony.
 
