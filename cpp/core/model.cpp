@@ -241,6 +241,11 @@ struct Model::Impl {
   std::vector<std::size_t> port_reservoirs;
   bool scheduled_ports{false};
   FlowPortBasis port_basis;
+  // Whether the device's fluid has inertia, its motion when it has, and
+  // whether that motion has stopped changing under what the ports now hold.
+  bool inertial{false};
+  FlowState fluid_state;
+  bool fluid_steady{false};
   // What the cells exerted on the fluid when the flow was last solved.
   FlowDrag solved_drag;
   // What the cells exerted on the fluid when the flow was last solved, as
@@ -303,9 +308,15 @@ struct Model::Impl {
   void solve_ports(SignalGridSpec& spec, const FlowDrag& cells);
   // The flow the ports' present values combine from the solved basis.
   void combine_ports(SignalGridSpec& spec);
+  // Carries a fluid with inertia through `dt`, or with `settle` gives it the
+  // Stokes flow of its ports to start from.
+  void advance_fluid(SignalGridSpec& spec, float dt, bool settle);
   // Takes up the coupling of cells and flow where a checkpoint left it: the
-  // steps since the flow was solved, and what the cells exerted on it then.
+  // steps since the flow was solved, what the cells exerted on it then, and
+  // the motion of a fluid with inertia.
   void restore_flow(const JsonValue& held);
+  // The motion of a fluid with inertia and what its ports last carried.
+  [[nodiscard]] JsonValue fluid_json() const;
   // Gives the ports the speeds and pressures of the present time, and the
   // device the flow they drive.
   void apply_ports();
@@ -791,6 +802,20 @@ void Model::Impl::compile() {
       scheduled_ports = scheduled_ports || !layout->ports[port].schedule.constant();
     }
   }
+  if (fluid().density > 0.0F) {
+    const auto* layout = std::get_if<Layout>(&definition.environment.device());
+    if (flow != DeviceFlow::ports || layout == nullptr || !layout->resolved_flow) {
+      throw ModelError(
+          "a fluid with density flows with inertia, which needs a layout with ports "
+          "and resolved flow",
+          ".environment.fluid.density");
+    }
+    if (definition.flow_resolve_interval != 0) {
+      throw ModelError("the flow of a fluid with density is not solved again as cells move",
+                       ".numerics.flow.resolveInterval");
+    }
+    inertial = true;
+  }
   if (definition.flow_resolve_interval != 0) {
     if (flow == DeviceFlow::none ||
         (flow == DeviceFlow::axis && definition.environment.flow_speed() == 0.0F)) {
@@ -1225,6 +1250,10 @@ void Model::Impl::solve_flow(const FlowDrag& cells) {
 }
 
 void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
+  if (inertial) {
+    advance_fluid(spec, 0.0F, true);
+    return;
+  }
   const auto& feedback = definition.flow_feedback;
   const auto& layout = std::get<Layout>(definition.environment.device());
   const auto viscosity = fluid().viscosity;
@@ -1262,6 +1291,31 @@ void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
   }
 }
 
+void Model::Impl::advance_fluid(SignalGridSpec& spec, float dt, bool settle) {
+  // A fluid at rest behind ports that drive nothing stays at rest.
+  if (fluid_state.velocity.empty() && !ports_drive(ports)) {
+    return;
+  }
+  const auto& layout = std::get<Layout>(definition.environment.device());
+  const auto units = fluid();
+  auto advanced = simulation->advance_inertial_flow(
+      spec, ports, {}, settle ? FlowState{} : fluid_state,
+      {.density = settle ? 0.0F : units.density,
+       .viscosity = units.viscosity,
+       .duration = settle ? 1.0F : dt,
+       // The flow counts as steady once a whole step would change it by
+       // less than a hundred times the tolerance of its solves.
+       .steady_tolerance = settle ? 0.0F : 100.0F * layout.flow_tolerance / dt,
+       .relative_tolerance = layout.flow_tolerance});
+  const auto time = fluid_state.time + (settle ? 0.0 : static_cast<double>(dt));
+  fluid_state = std::move(advanced.state);
+  fluid_state.time = time;
+  // The Stokes flow is where a fluid with inertia starts, not where it rests.
+  fluid_steady = !settle && advanced.report.steady;
+  port_states = std::move(advanced.ports);
+  spec.velocity_field = std::move(advanced.field);
+}
+
 void Model::Impl::combine_ports(SignalGridSpec& spec) {
   auto combined = detail::combine_port_flows(port_basis, ports);
   port_states = std::move(combined.ports);
@@ -1293,18 +1347,85 @@ std::vector<double> Model::Impl::port_fluxes(const SignalGridSpec& spec) const {
   return fluxes;
 }
 
+JsonValue Model::Impl::fluid_json() const {
+  std::vector<float> carried;
+  for (const auto& port : port_states) {
+    carried.insert(carried.end(), {port.pressure, port.flux, port.mean_speed});
+  }
+  return JsonValue::object({
+      {"velocity", detail::floats_to_json(fluid_state.velocity)},
+      {"previous_velocity", detail::floats_to_json(fluid_state.previous_velocity)},
+      {"time_step", JsonValue::number(static_cast<double>(fluid_state.time_step))},
+      {"time", JsonValue::number(fluid_state.time)},
+      {"steady", JsonValue::boolean(fluid_steady)},
+      {"ports", detail::floats_to_json(inertial ? carried : std::vector<float>{})},
+  });
+}
+
 void Model::Impl::restore_flow(const JsonValue& held) {
   const auto* steps = held.find("steps_since_solve");
   const auto* exerted = held.find("exerted");
-  if (held.as_object().size() != 2 || steps == nullptr || !steps->is_integer() ||
-      exerted == nullptr || !exerted->is_array()) {
+  const auto* moving = held.find("fluid");
+  if (held.as_object().size() != 3 || steps == nullptr || !steps->is_integer() ||
+      exerted == nullptr || !exerted->is_array() || moving == nullptr || !moving->is_object()) {
     throw CheckpointError("checkpoint model flow is invalid");
   }
+  FlowState restored;
+  std::vector<float> carried;
+  bool steady = false;
   try {
     steps_since_flow = std::stoull(steps->as_integer_token());
     solved_deposit = detail::expect_floats(*exerted, detail::JsonPath{});
+    const auto* velocity = moving->find("velocity");
+    const auto* previous = moving->find("previous_velocity");
+    const auto* time_step = moving->find("time_step");
+    const auto* time = moving->find("time");
+    const auto* settled = moving->find("steady");
+    const auto* ports_held = moving->find("ports");
+    if (moving->as_object().size() != 6 || velocity == nullptr || previous == nullptr ||
+        time_step == nullptr || !time_step->is_number() || time == nullptr || !time->is_number() ||
+        settled == nullptr || !settled->is_boolean() || ports_held == nullptr) {
+      throw CheckpointError("checkpoint model flow is invalid");
+    }
+    restored.velocity = detail::expect_floats(*velocity, detail::JsonPath{});
+    restored.previous_velocity = detail::expect_floats(*previous, detail::JsonPath{});
+    restored.time_step = static_cast<float>(time_step->as_number());
+    restored.time = time->as_number();
+    steady = settled->as_boolean();
+    carried = detail::expect_floats(*ports_held, detail::JsonPath{});
   } catch (const std::exception&) {
     throw CheckpointError("checkpoint model flow is invalid");
+  }
+  if (!inertial) {
+    if (!restored.velocity.empty() || !restored.previous_velocity.empty() || !carried.empty()) {
+      throw CheckpointError("checkpoint model flow moves a fluid the model gives no inertia");
+    }
+  } else {
+    const auto faces =
+        simulation->has_signal_grid()
+            ? detail::FlowGridLayout(simulation->signal_grid()->spec()).total_face_count()
+            : std::size_t{0};
+    const auto fits = [&](const std::vector<float>& field) {
+      return field.empty() || field.size() == faces;
+    };
+    if (!fits(restored.velocity) || !fits(restored.previous_velocity) ||
+        !std::isfinite(restored.time_step) || restored.time_step < 0.0F ||
+        !std::isfinite(restored.time) || (!carried.empty() && carried.size() != 3 * ports.size())) {
+      throw CheckpointError("checkpoint model flow does not match the model's lattice");
+    }
+    fluid_state = std::move(restored);
+    fluid_steady = steady;
+    port_states.assign(carried.size() / 3, FlowPortState{});
+    for (std::size_t port = 0; port < port_states.size(); ++port) {
+      port_states[port] = {.pressure = carried[3 * port],
+                           .flux = carried[(3 * port) + 1],
+                           .mean_speed = carried[(3 * port) + 2]};
+    }
+    if (!fluid_state.velocity.empty()) {
+      const auto& spec = simulation->signal_grid()->spec();
+      simulation->set_velocity_field(
+          detail::make_velocity_field(spec, detail::FlowGridLayout(spec), fluid_state.velocity));
+    }
   }
   if (solved_deposit.empty()) {
     return;
@@ -1445,6 +1566,11 @@ void Model::Impl::apply_ports() {
     ports[port].value = value;
   }
   if (!changed) {
+    return;
+  }
+  if (inertial) {
+    // A fluid with inertia follows its ports over the steps that come.
+    fluid_steady = false;
     return;
   }
   // The flow is linear in what the ports hold, so their new values combine
@@ -1647,6 +1773,15 @@ void Model::Impl::step(float dt) {
   last = {};
   last.ports = port_states;
   apply_ports();
+  if (inertial && !fluid_steady && dt > 0.0F && simulation->has_signal_grid()) {
+    auto spec = simulation->signal_grid()->spec();
+    advance_fluid(spec, dt, false);
+    if (spec.velocity_field.has_value()) {
+      simulation->set_velocity_field(std::move(spec.velocity_field));
+      last.ports = port_states;
+      push_boundaries();
+    }
+  }
   const auto overflows = reservoir_overflows(dt);
   apply_inlets();
   if (!reservoir_levels.empty() && simulation->has_signal_grid()) {
@@ -2044,6 +2179,7 @@ CheckpointDocument Model::checkpoint_document(const JsonValue& provenance) const
           {"flow", JsonValue::object({
                        {"steps_since_solve", JsonValue::integer(impl_->steps_since_flow)},
                        {"exerted", detail::floats_to_json(impl_->solved_deposit)},
+                       {"fluid", impl_->fluid_json()},
                    })},
           {"definition", run_definition_to_json(run_definition())},
       }),

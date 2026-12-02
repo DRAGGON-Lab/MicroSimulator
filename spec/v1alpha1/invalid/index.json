@@ -21,6 +21,13 @@
     "schemaRejects": false
   },
   {
+    "file": "dense-fluid-without-resolved-flow.json",
+    "reason": "A fluid with density flows with inertia, which needs a layout with ports and resolved flow.",
+    "path": "$.spec.environment.fluid.density",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "distribution-as-a-number.json",
     "reason": "A distribution is always an object with a type.",
     "path": "$.spec.strains[0].divisionLength",

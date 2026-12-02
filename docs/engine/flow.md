@@ -94,6 +94,8 @@ The step is the largest that divides the duration by a power of two and moves th
 
 Each step builds its system on the host and solves it on the backend, so on a small grid the cost of a step on a GPU is the round trips of its solve and the CPU backend is the faster.
 
+A model whose fluid has a density carries it this way. The model needs a `Layout` with ports and `resolved_flow`. Its fluid starts in the Stokes flow of what the ports hold at the start, or at rest if they drive nothing, and each model step advances it through the step with the ports' values of that time. Once a whole step would change the flow by less than a hundred times the tolerance of its solves, the model holds the flow as it is until a port changes. The flow of a fluid with density is not solved again as cells move, so such a model leaves the re-solve interval at zero and its cells feel the flow without acting on it.
+
 ## Pressure and wall shear
 
 Every solve takes the fluid's viscosity and returns the pressure at each site beside the velocity. With lengths in micrometers and the viscosity in pN·T/µm², for a model time unit T, pressures are in pascals, because one pascal is one piconewton per square micrometer. A pressure port states its pressure in pascals, and each port of a solved field reports the pressure held outside it.
@@ -104,7 +106,7 @@ The two solvers take pressure from different balances. The resolved solver balan
 
 ## Choosing a solver
 
-Both solvers compute steady, inertia-free flow, produce the same kind of velocity field, and run natively on CPU, Metal, and CUDA. A model's device takes its flow from one of them. A device uses the shallow solver unless told otherwise; `Layout(resolved_flow=True)` selects the resolved solver for a device with ports. The [devices guide](../guides/devices-and-flow.md) shows both in use.
+Both solvers compute steady, inertia-free flow, produce the same kind of velocity field, and run natively on CPU, Metal, and CUDA. A model's device takes its flow from one of them unless its fluid has a density. A device uses the shallow solver unless told otherwise; `Layout(resolved_flow=True)` selects the resolved solver for a device with ports. The [devices guide](../guides/devices-and-flow.md) shows both in use.
 
 | | Shallow | Resolved |
 | --- | --- | --- |
