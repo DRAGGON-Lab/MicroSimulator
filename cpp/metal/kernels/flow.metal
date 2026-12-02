@@ -225,13 +225,6 @@ kernel void flow_pcg_precondition(device const float* residual [[buffer(0)]],
   }
 }
 
-kernel void flow_vector_zero(device float* output [[buffer(0)]], constant uint& count [[buffer(1)]],
-                             uint index [[thread_position_in_grid]]) {
-  if (index < count) {
-    output[index] = 0.0f;
-  }
-}
-
 inline uint pressure_site(uint3 at, uint4 dimensions) {
   return (at.x * dimensions.y + at.y) * dimensions.z + at.z;
 }
@@ -313,6 +306,18 @@ kernel void pressure_dense_solve(device const float* sought [[buffer(0)]],
     sum += inverse[row * count + column] * sought[column];
   }
   correction[row] = sum;
+}
+
+// The first sweep of damped Jacobi on a level from a correction of zero.
+kernel void pressure_smooth_first(device const float* sought [[buffer(0)]],
+                                  device float* next [[buffer(1)]],
+                                  device const float* diagonal [[buffer(2)]],
+                                  constant PressureLevelData& level [[buffer(3)]],
+                                  uint site [[thread_position_in_grid]]) {
+  if (site >= level.site_count) {
+    return;
+  }
+  next[site] = diagonal[site] > 0.0f ? level.weight * sought[site] / diagonal[site] : 0.0f;
 }
 
 // One sweep of damped Jacobi on a level, from `correction` into `next`.

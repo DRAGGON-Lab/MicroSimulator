@@ -191,8 +191,8 @@ struct FlowSolver::Impl {
       pcg_precondition = make_pipeline(device, library, @"flow_pcg_precondition");
       vector_combine = make_pipeline(device, library, @"flow_vector_combine");
       vector_subtract = make_pipeline(device, library, @"flow_vector_subtract");
-      vector_zero = make_pipeline(device, library, @"flow_vector_zero");
       pressure_smooth = make_pipeline(device, library, @"pressure_smooth");
+      pressure_smooth_first = make_pipeline(device, library, @"pressure_smooth_first");
       pressure_restrict = make_pipeline(device, library, @"pressure_restrict");
       pressure_prolong = make_pipeline(device, library, @"pressure_prolong");
       pressure_operator = make_pipeline(device, library, @"pressure_operator");
@@ -885,34 +885,42 @@ struct FlowSolver::Impl {
   }
 
   // Encodes one multigrid cycle over the levels of an operator, from a
-  // residual into what preconditions it.
+  // residual into what preconditions it. The finest level works in those
+  // two vectors themselves. A correction that starts at zero is not written
+  // as zeros first: its first sweep is the right-hand side over the diagonal.
   void encode_cycle(id<MTLComputeCommandEncoder> encoder, const std::vector<Level>& levels,
                     const View& residual, const View& preconditioned) const {
-    const auto count = levels.front().data.site_count;
-    encode_combine(encoder, residual, {levels.front().sought}, 1, 0, count);
+    const auto sought = [&](std::size_t index) {
+      return index == 0 ? residual : View{levels[index].sought};
+    };
+    const auto correction = [&](std::size_t index) {
+      return index == 0 ? preconditioned : View{levels[index].correction};
+    };
+    std::vector<std::uint8_t> fresh(levels.size(), 0);
     detail::pressure_cycle(
-        levels.size(),
-        [&](std::size_t index) {
-          const auto& level = levels[index];
-          encode(encoder, vector_zero, level.data.site_count,
-                 [&](id<MTLComputeCommandEncoder> bound) {
-                   [bound setBuffer:level.correction offset:0 atIndex:0];
-                   [bound setBytes:&level.data.site_count
-                            length:sizeof(level.data.site_count)
-                           atIndex:1];
-                 });
-        },
+        levels.size(), [&](std::size_t index) { fresh[index] = 1; },
         [&](std::size_t index, std::uint32_t sweeps) {
           const auto& level = levels[index];
           // An even count of sweeps leaves the answer in the correction.
           for (std::uint32_t sweep = 0; sweep < sweeps; ++sweep) {
-            const auto from = sweep % 2 == 0 ? level.correction : level.scratch;
-            const auto to = sweep % 2 == 0 ? level.scratch : level.correction;
+            const auto from = sweep % 2 == 0 ? correction(index) : View{level.scratch};
+            const auto to = sweep % 2 == 0 ? View{level.scratch} : correction(index);
+            if (fresh[index] != 0) {
+              fresh[index] = 0;
+              encode(encoder, pressure_smooth_first, level.data.site_count,
+                     [&](id<MTLComputeCommandEncoder> bound) {
+                       bind(bound, sought(index), 0);
+                       bind(bound, to, 1);
+                       [bound setBuffer:level.diagonal offset:0 atIndex:2];
+                       [bound setBytes:&level.data length:sizeof(level.data) atIndex:3];
+                     });
+              continue;
+            }
             encode(encoder, pressure_smooth, level.data.site_count,
                    [&](id<MTLComputeCommandEncoder> bound) {
-                     [bound setBuffer:level.sought offset:0 atIndex:0];
-                     [bound setBuffer:from offset:0 atIndex:1];
-                     [bound setBuffer:to offset:0 atIndex:2];
+                     bind(bound, sought(index), 0);
+                     bind(bound, from, 1);
+                     bind(bound, to, 2);
                      [bound setBuffer:level.diagonal offset:0 atIndex:3];
                      [bound setBuffer:level.lower offset:0 atIndex:4];
                      [bound setBuffer:level.upper offset:0 atIndex:5];
@@ -924,8 +932,8 @@ struct FlowSolver::Impl {
           const auto& level = levels[index];
           encode(encoder, pressure_restrict, level.coarse_count,
                  [&](id<MTLComputeCommandEncoder> bound) {
-                   [bound setBuffer:level.sought offset:0 atIndex:0];
-                   [bound setBuffer:level.correction offset:0 atIndex:1];
+                   bind(bound, sought(index), 0);
+                   bind(bound, correction(index), 1);
                    [bound setBuffer:level.diagonal offset:0 atIndex:2];
                    [bound setBuffer:level.lower offset:0 atIndex:3];
                    [bound setBuffer:level.upper offset:0 atIndex:4];
@@ -939,7 +947,7 @@ struct FlowSolver::Impl {
                  [&](id<MTLComputeCommandEncoder> bound) {
                    [bound setBuffer:levels[index + 1].correction offset:0 atIndex:0];
                    [bound setBuffer:level.diagonal offset:0 atIndex:1];
-                   [bound setBuffer:level.correction offset:0 atIndex:2];
+                   bind(bound, correction(index), 2);
                    [bound setBytes:&level.data length:sizeof(level.data) atIndex:3];
                  });
         },
@@ -947,15 +955,14 @@ struct FlowSolver::Impl {
           const auto& level = levels[index];
           encode(encoder, pressure_dense_solve, level.data.site_count,
                  [&](id<MTLComputeCommandEncoder> bound) {
-                   [bound setBuffer:level.sought offset:0 atIndex:0];
+                   bind(bound, sought(index), 0);
                    [bound setBuffer:level.inverse offset:0 atIndex:1];
-                   [bound setBuffer:level.correction offset:0 atIndex:2];
+                   bind(bound, correction(index), 2);
                    [bound setBytes:&level.data.site_count
                             length:sizeof(level.data.site_count)
                            atIndex:3];
                  });
         });
-    encode_combine(encoder, {levels.front().correction}, preconditioned, 1, 0, count);
   }
 
   // Encodes a whole conjugate-gradient solve: its start and as many
@@ -1278,6 +1285,41 @@ struct FlowSolver::Impl {
       column[count] = std::sqrt(std::max(0.0, static_cast<double>(projections[norm_place])));
       return column;
     };
+    ops.residual = [&](const Vector& solution, const Vector& right, Vector& residual) {
+      const auto block_count = (total + reduction_width - 1) / reduction_width;
+      run_command("Metal resolved-flow residual failed", [&](id<MTLComputeCommandEncoder> encoder) {
+        encode_block_operator(encoder, held, solution->buffer, held.work);
+        encode(encoder, vector_subtract, total, [&](id<MTLComputeCommandEncoder> bound) {
+          [bound setBuffer:right->buffer offset:0 atIndex:0];
+          [bound setBuffer:held.work offset:0 atIndex:1];
+          [bound setBuffer:residual->buffer offset:0 atIndex:2];
+          [bound setBytes:&total length:sizeof(total) atIndex:3];
+        });
+        [encoder setComputePipelineState:dot_partial];
+        [encoder setBuffer:residual->buffer offset:0 atIndex:0];
+        [encoder setBuffer:residual->buffer offset:0 atIndex:1];
+        [encoder setBuffer:held.partials offset:0 atIndex:2];
+        [encoder setBytes:&total length:sizeof(total) atIndex:3];
+        [encoder dispatchThreadgroups:MTLSizeMake(block_count, 1, 1)
+                threadsPerThreadgroup:MTLSizeMake(reduction_width, 1, 1)];
+      });
+      // The norm that judges convergence is summed in binary64.
+      const auto* partials = static_cast<const float*>(held.partials.contents);
+      double sum = 0.0;
+      for (std::uint32_t block = 0; block < block_count; ++block) {
+        sum += partials[block];
+      }
+      return sum;
+    };
+    ops.advance = [&](Vector& solution, const std::vector<double>& weights,
+                      const std::vector<Vector>& directions) {
+      run_command("Metal resolved-flow update failed", [&](id<MTLComputeCommandEncoder> encoder) {
+        for (std::size_t index = 0; index < weights.size(); ++index) {
+          encode_combine(encoder, {directions[index]->buffer}, {solution->buffer},
+                         static_cast<float>(weights[index]), 1, total);
+        }
+      });
+    };
     auto rhs = ops.make_zero();
     auto* right_hand_side = static_cast<float*>(rhs->buffer.contents);
     std::memcpy(right_hand_side, system.force().data(), faces * sizeof(float));
@@ -1321,8 +1363,8 @@ struct FlowSolver::Impl {
   id<MTLComputePipelineState> pcg_initialize;
   id<MTLComputePipelineState> pcg_precondition;
   id<MTLComputePipelineState> vector_subtract;
-  id<MTLComputePipelineState> vector_zero;
   id<MTLComputePipelineState> pressure_smooth;
+  id<MTLComputePipelineState> pressure_smooth_first;
   id<MTLComputePipelineState> pressure_restrict;
   id<MTLComputePipelineState> pressure_prolong;
   id<MTLComputePipelineState> pressure_operator;

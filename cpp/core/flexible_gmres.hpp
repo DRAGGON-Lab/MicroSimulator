@@ -28,6 +28,12 @@ struct FlexibleKrylovOperations {
   // that remainder over its norm, or zero if the norm is at most 1e-14.
   // Returns the projection on each vector of the basis and then the norm.
   std::function<std::vector<double>(const std::vector<Vector>&, Vector&, Vector&)> arnoldi;
+  // Optional, for the same reason. Sets the third vector to the second less
+  // what the operator makes of the first, and returns its dot with itself.
+  std::function<double(const Vector&, const Vector&, Vector&)> residual;
+  // Optional, for the same reason. Adds to a vector the sum of each weight
+  // times its vector.
+  std::function<void(Vector&, const std::vector<double>&, const std::vector<Vector>&)> advance;
 };
 
 template <class Vector>
@@ -49,11 +55,21 @@ FlexibleKrylovResult<Vector> flexible_gmres(const FlexibleKrylovOperations<Vecto
   if (rhs_norm == 0) return {std::move(solution), 0, 0};
   std::uint32_t iterations = 0;
   constexpr std::uint32_t restart = 40;
+  // The solution starts at zero, where the residual is the right-hand side.
+  bool started = false;
   while (true) {
-    op.apply(solution, work);
-    op.copy(rhs, residual);
-    op.axpy(residual, -1, work);
-    const double beta = std::sqrt(op.dot(residual, residual));
+    double beta = rhs_norm;
+    if (!started) {
+      op.copy(rhs, residual);
+      started = true;
+    } else if (op.residual) {
+      beta = std::sqrt(op.residual(solution, rhs, residual));
+    } else {
+      op.apply(solution, work);
+      op.copy(rhs, residual);
+      op.axpy(residual, -1, work);
+      beta = std::sqrt(op.dot(residual, residual));
+    }
     if (!std::isfinite(beta)) throw std::runtime_error("FGMRES non-finite true residual");
     if (beta <= tolerance * rhs_norm) return {std::move(solution), iterations, beta / rhs_norm};
     if (iterations >= max_iterations)
@@ -117,7 +133,11 @@ FlexibleKrylovResult<Vector> flexible_gmres(const FlexibleKrylovOperations<Vecto
       for (std::uint32_t j = i + 1; j < used; ++j) value -= h[i][j] * weights[j];
       weights[i] = value / h[i][i];
     }
-    for (std::uint32_t i = 0; i < used; ++i) op.axpy(solution, weights[i], directions[i]);
+    if (op.advance) {
+      op.advance(solution, weights, directions);
+    } else {
+      for (std::uint32_t i = 0; i < used; ++i) op.axpy(solution, weights[i], directions[i]);
+    }
   }
 }
 
