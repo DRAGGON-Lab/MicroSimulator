@@ -12,6 +12,7 @@ These records state the reasoning behind each major interface of the engine at t
 - [Transport and flow over fluid sites](0029-transport-over-fluid-sites.md)
 - [Depth-integrated shallow flow](0022-brinkman-flow.md)
 - [Resolved MAC Stokes-Brinkman flow and benchmarks](0023-mac-stokes.md)
+- [Inertia as steps of the resolved block solve](0035-inertial-flow.md)
 - [Finite-aspect flow drift on cells](0021-flow-drift.md)
 - [Cell removal and washout](0020-cell-removal.md)
 

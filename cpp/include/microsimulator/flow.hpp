@@ -227,6 +227,79 @@ struct ResolvedPortFlowResult {
   FlowPortBasis basis;
 };
 
+// The motion of a fluid that has inertia. A fluid at rest has no velocities.
+struct FlowState {
+  // The velocity on every face of the grid, x faces then y then z.
+  std::vector<float> velocity;
+  // The velocity one fluid step earlier, and that step. Empty and zero when
+  // there is none, as after the first step from rest.
+  std::vector<float> previous_velocity;
+  float time_step{0.0F};
+  // The time the fluid has been advanced through.
+  double time{0.0};
+
+  [[nodiscard]] bool operator==(const FlowState&) const = default;
+};
+
+// Advances a flow with inertia through ports. The fluid obeys the
+// incompressible Navier-Stokes equations with the drag and force of the
+// device's cells.
+struct InertialFlowParameters {
+  // The fluid's density, in pN·T²/µm⁴ for model time T. Zero gives the
+  // Stokes flow of the ports in one step.
+  float density{0.0F};
+  // The fluid's dynamic viscosity, in pN·T/µm².
+  float viscosity{1.0F};
+  // The time to advance the fluid through.
+  float duration{1.0F};
+  // The fluid step. Zero takes the largest step that divides the duration by
+  // a power of two and keeps the fastest fluid within `courant` spacings a
+  // step.
+  float time_step{0.0F};
+  float courant{0.5F};
+  // Stops when the velocity changes by less than this fraction of itself per
+  // unit of time, and counts the rest of the duration as passed. Zero never
+  // stops early.
+  float steady_tolerance{0.0F};
+  std::uint32_t max_steps{100'000};
+  float relative_tolerance{1.0e-6F};
+  std::uint32_t max_outer_iterations{5000};
+  float inner_relative_tolerance{1.0e-2F};
+  std::uint32_t max_inner_iterations{50'000};
+
+  // What the device's cells exert on its fluid.
+  FlowDrag cells{};
+
+  void validate() const;
+};
+
+// Iteration counts sum, and residuals are the largest over, the `solves`
+// block solves of the `steps` fluid steps. `divergence_rms` and `max_speed`
+// are those of the last field, `time_step` is the last step taken, and
+// `change` is the fraction by which it changed the velocity.
+struct InertialFlowReport {
+  std::uint32_t steps{0};
+  std::uint32_t solves{0};
+  std::uint32_t outer_iterations{0};
+  std::uint64_t inner_iterations{0};
+  float relative_residual{0.0F};
+  float momentum_relative_residual{0.0F};
+  float divergence_rms{0.0F};
+  float max_speed{0.0F};
+  float time_step{0.0F};
+  float change{0.0F};
+  bool steady{false};
+};
+
+struct InertialFlowResult {
+  SignalGridVelocityField field;
+  // The pressure at every site of the grid, in Pa, and zero in solid.
+  std::vector<float> pressure;
+  FlowState state;
+  InertialFlowReport report;
+  std::vector<FlowPortState> ports;
+};
+
 // The largest shear stress a wall exerts on the fluid of each site, in Pa,
 // from the velocity field of `spec`. A wall stands half a spacing from the
 // tangential velocities beside it. A site that touches no solid and no closed
@@ -237,8 +310,12 @@ void validate_flow_grid(const SignalGridSpec& spec, FlowAxis axis);
 // Checks that a grid and its ports state a solvable flow: the port faces are
 // fixed boundaries, no axis is periodic, the ports lie on their faces without
 // overlapping, each opens onto fluid, at least one holds a pressure, and every
-// speed port reaches a pressure port through fluid.
-void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> ports);
+// speed port reaches a pressure port through fluid. Ports that state no speed
+// and hold one pressure drive nothing, and are rejected unless `driven` says
+// that something else moves the fluid: the force of cells, or motion it
+// already has.
+void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> ports,
+                         bool driven = false);
 
 [[nodiscard]] DepthAveragedFlowResult solve_depth_averaged_flow_cpu(
     const SignalGridSpec& spec, std::span<const float> mobility,
@@ -253,5 +330,9 @@ void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> p
 [[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow_cpu(
     const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
     const ResolvedPortFlowParameters& parameters = ResolvedPortFlowParameters{});
+
+[[nodiscard]] InertialFlowResult advance_inertial_flow_cpu(
+    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
+    const FlowState& state, const InertialFlowParameters& parameters);
 
 }  // namespace microsimulator

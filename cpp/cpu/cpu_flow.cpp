@@ -203,6 +203,30 @@ void ResolvedPortFlowParameters::validate() const {
   }
 }
 
+void InertialFlowParameters::validate() const {
+  validate_viscosity(viscosity);
+  if (!std::isfinite(density) || density < 0.0F) {
+    throw std::invalid_argument("flow density must be finite and non-negative");
+  }
+  if (!std::isfinite(duration) || duration <= 0.0F) {
+    throw std::invalid_argument("inertial-flow duration must be finite and positive");
+  }
+  if (!std::isfinite(time_step) || time_step < 0.0F) {
+    throw std::invalid_argument("inertial-flow time step must be finite and non-negative");
+  }
+  if (!std::isfinite(courant) || courant <= 0.0F) {
+    throw std::invalid_argument("inertial-flow Courant number must be finite and positive");
+  }
+  if (!std::isfinite(steady_tolerance) || steady_tolerance < 0.0F) {
+    throw std::invalid_argument("inertial-flow steady tolerance must be finite and non-negative");
+  }
+  validate_relative_tolerance(relative_tolerance, "inertial-flow outer relative tolerance");
+  validate_relative_tolerance(inner_relative_tolerance, "inertial-flow inner relative tolerance");
+  if (max_steps == 0 || max_outer_iterations == 0 || max_inner_iterations == 0) {
+    throw std::invalid_argument("inertial-flow step and iteration limits must be positive");
+  }
+}
+
 void DepthAveragedPortFlowParameters::validate() const {
   validate_viscosity(viscosity);
   validate_relative_tolerance(relative_tolerance, "depth-averaged relative tolerance");
@@ -211,7 +235,7 @@ void DepthAveragedPortFlowParameters::validate() const {
   }
 }
 
-void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> ports) {
+void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> ports, bool driven) {
   spec.validate();
   for (std::size_t axis = 0; axis < 3; ++axis) {
     const auto boundaries = axis_boundaries(spec, axis);
@@ -273,7 +297,7 @@ void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> p
                            return other.kind == FlowPortKind::pressure;
                          })->value;
   };
-  if (std::none_of(ports.begin(), ports.end(), drives)) {
+  if (!driven && std::none_of(ports.begin(), ports.end(), drives)) {
     throw std::invalid_argument(
         "flow ports state no speed and hold one pressure, so nothing flows");
   }
@@ -570,6 +594,20 @@ ResolvedPortFlowResult solve_resolved_port_flow_cpu(const SignalGridSpec& spec,
                                                     std::span<const float> drag,
                                                     const ResolvedPortFlowParameters& parameters) {
   return detail::solve_resolved_port_flow(spec, ports, drag, parameters, solve_resolved_system);
+}
+
+InertialFlowResult advance_inertial_flow_cpu(const SignalGridSpec& spec,
+                                             std::span<const FlowPort> ports,
+                                             std::span<const float> drag, const FlowState& state,
+                                             const InertialFlowParameters& parameters) {
+  return detail::advance_inertial_port_flow(
+      spec, ports, drag, state, parameters, solve_resolved_system,
+      [](const detail::ResolvedFlowSystem& system, std::span<const float> velocity) {
+        const std::vector<double> field(velocity.begin(), velocity.end());
+        std::vector<double> carried;
+        system.convection(field, carried);
+        return std::vector<float>(carried.begin(), carried.end());
+      });
 }
 
 }  // namespace microsimulator

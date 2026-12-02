@@ -112,6 +112,12 @@ class CpuBackend final : public ComputeBackend {
     return solve_resolved_port_flow_cpu(spec, ports, drag, parameters);
   }
 
+  [[nodiscard]] InertialFlowResult advance_inertial_flow(
+      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
+      const FlowState& state, const InertialFlowParameters& parameters) override {
+    return advance_inertial_flow_cpu(spec, ports, drag, state, parameters);
+  }
+
   [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec,
                                                      float viscosity) override {
     return wall_shear_stress_cpu(spec, viscosity);

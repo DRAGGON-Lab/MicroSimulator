@@ -428,6 +428,14 @@ ResolvedPortFlowResult Simulation::solve_resolved_port_flow(
   return backend_->solve_resolved_port_flow(spec, ports, drag, parameters);
 }
 
+InertialFlowResult Simulation::advance_inertial_flow(const SignalGridSpec& spec,
+                                                     std::span<const FlowPort> ports,
+                                                     std::span<const float> drag,
+                                                     const FlowState& state,
+                                                     const InertialFlowParameters& parameters) {
+  return backend_->advance_inertial_flow(spec, ports, drag, state, parameters);
+}
+
 std::vector<float> Simulation::wall_shear_stress(const SignalGridSpec& spec, float viscosity) {
   return backend_->wall_shear_stress(spec, viscosity);
 }

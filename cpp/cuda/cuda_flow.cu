@@ -755,6 +755,44 @@ ResolvedPortFlowResult solve_resolved_port_flow(const SignalGridSpec& spec,
       });
 }
 
+namespace {
+
+// div(u u) at every face of a system that carries flow.
+std::vector<float> convect(const detail::ResolvedFlowSystem& system,
+                           std::span<const float> velocity, cudaStream_t stream) {
+  const auto grid = make_grid_parameters(system.layout());
+  DeviceBuffer<float> velocity_buffer(grid.total_face_count, "CUDA convected velocity");
+  DeviceBuffer<std::uint8_t> active_buffer(grid.total_face_count, "CUDA active face mask");
+  DeviceBuffer<std::uint8_t> exists_buffer(grid.total_face_count, "CUDA face existence mask");
+  DeviceBuffer<float> output(grid.total_face_count, "CUDA momentum flux divergence");
+  upload(velocity_buffer, velocity, stream, "failed to upload CUDA convected velocity");
+  upload(active_buffer, std::span<const std::uint8_t>(system.active()), stream,
+         "failed to upload CUDA active face mask");
+  upload(exists_buffer, std::span<const std::uint8_t>(system.exists()), stream,
+         "failed to upload CUDA face existence mask");
+  launch_resolved_flow_convection(velocity_buffer.data(), active_buffer.data(),
+                                  exists_buffer.data(), output.data(), grid, stream);
+  check_launch("CUDA resolved-flow convection");
+  return download(output, stream, "failed to download CUDA momentum flux divergence");
+}
+
+}  // namespace
+
+InertialFlowResult advance_inertial_flow(const SignalGridSpec& spec,
+                                         std::span<const FlowPort> ports,
+                                         std::span<const float> drag, const FlowState& state,
+                                         const InertialFlowParameters& parameters,
+                                         cudaStream_t stream) {
+  return detail::advance_inertial_port_flow(
+      spec, ports, drag, state, parameters,
+      [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
+        return solve_resolved_system(system, controls, stream);
+      },
+      [&](const detail::ResolvedFlowSystem& system, std::span<const float> velocity) {
+        return convect(system, velocity, stream);
+      });
+}
+
 std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity,
                                      cudaStream_t stream) {
   spec.validate();

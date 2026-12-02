@@ -76,6 +76,24 @@ The coupled system is solved by flexible GMRES with a restart length of 40. A pr
 
 Every solve returns a report: the block and momentum residuals, the root-mean-square divergence after speed normalization, iteration counts, and `min_gap_voxels`, the narrowest passage measured in voxels. A passage one voxel wide cannot hold a parabolic profile, so a small value marks a result to distrust. A large value does not certify accuracy. Wall positions are displaced by up to half a grid spacing by the staircase geometry, and narrow or curved features need a grid-refinement check.
 
+## Flow with inertia
+
+`Simulation.advance_inertial_flow` advances a fluid that has density through a grid's ports, from a `FlowState` that holds its velocities. The fluid obeys the incompressible Navier-Stokes equations with the drag and force of the device's cells:
+
+$$
+\rho\left(\frac{\partial\mathbf u}{\partial t} + \nabla\cdot(\mathbf u\mathbf u)\right) = -\nabla p + \mu\nabla^2\mathbf u - \mu d\,\mathbf u + \mathbf s, \qquad \nabla\cdot\mathbf u = 0 .
+$$
+
+Each fluid step is one solve of the resolved block system. The fluid's inertia over the step joins the drag of every face, and the right-hand side carries what the step inherits: the velocities before it, and the momentum they carry. Viscosity, drag, pressure and the constraint of no divergence are all implicit, so a step has no viscous limit on its length and leaves no splitting error between velocity and pressure. The first step from a state differences time backward over one step. Each later step of the same length differences over two, with the momentum flux extrapolated to the new time, which is second order in the step.
+
+The momentum flux $\nabla\cdot(\mathbf u\mathbf u)$ is evaluated by a kernel on each backend. Each face's velocity is carried through the sides of its own control volume, the grid's shifted half a site along the face's axis, and a side takes its value from the upwind face with the van Leer increment that transport takes. A wall beside a face carries nothing, and an open face carries its own velocity in or out.
+
+A step is linear in the pressures its ports hold, because the momentum flux comes from velocities already known. Speed ports and pressure ports therefore combine as they do in Stokes flow: one solve for every port held alone at unit pressure, which serves every step of one length, and one solve a step for what the step inherits. The profile across a speed port is what the geometry behind it gives.
+
+The step is the largest that divides the duration by a power of two and moves the fastest fluid no more than half a spacing, or a stated one. A stated steady tolerance stops the advance when the velocity changes by less than that fraction of itself per unit of time. A fluid of zero density takes the Stokes flow of its ports in one step.
+
+Each step builds its system on the host and solves it on the backend, so on a small grid the cost of a step on a GPU is the round trips of its solve and the CPU backend is the faster.
+
 ## Pressure and wall shear
 
 Every solve takes the fluid's viscosity and returns the pressure at each site beside the velocity. With lengths in micrometers and the viscosity in pN·T/µm², for a model time unit T, pressures are in pascals, because one pascal is one piconewton per square micrometer. A pressure port states its pressure in pascals, and each port of a solved field reports the pressure held outside it.
@@ -86,7 +104,7 @@ The two solvers take pressure from different balances. The resolved solver balan
 
 ## Choosing a solver
 
-Both solvers compute steady, inertia-free flow, produce the same kind of velocity field, and run natively on CPU, Metal, and CUDA. A device uses the shallow solver unless told otherwise; `Layout(resolved_flow=True)` selects the resolved solver for a device with ports. The [devices guide](../guides/devices-and-flow.md) shows both in use.
+Both solvers compute steady, inertia-free flow, produce the same kind of velocity field, and run natively on CPU, Metal, and CUDA. A model's device takes its flow from one of them. A device uses the shallow solver unless told otherwise; `Layout(resolved_flow=True)` selects the resolved solver for a device with ports. The [devices guide](../guides/devices-and-flow.md) shows both in use.
 
 | | Shallow | Resolved |
 | --- | --- | --- |
@@ -121,6 +139,8 @@ uv run python scripts/run_flow_benchmarks.py --backend cpu
 uv run python scripts/run_flow_benchmarks.py --backend cpu --fine
 ```
 
-The suite measures convergence of the resolved solver to the plane-Poiseuille profile and a two-layer Brinkman profile, its peak-to-mean ratio in a square duct, the shallow solver's cubic partition of flux between unequal depths, and agreement between the two solvers in a thin-gap regime that both describe. These results show that each solver discretizes its own equations correctly on aligned planar walls. The contributor [testing policy](../development/validation.md) describes how the same checks run on each backend.
+The suite measures convergence of the resolved solver to the plane-Poiseuille profile and a two-layer Brinkman profile, its peak-to-mean ratio in a square duct, the shallow solver's cubic partition of flux between unequal depths, and agreement between the two solvers in a thin-gap regime that both describe. These results show that each solver discretizes its own equations correctly on aligned planar walls.
+
+Tests hold flow with inertia to four closed-form or published cases. A fluid of zero density reproduces the Stokes port flow. Flow started from rest between plates follows its series solution, with the error falling fourfold when the spacing or the step is halved. Flow between plates under a pressure drop that swings at a Womersley number of three matches the exact amplitude within 1% and the phase within one degree at 16 sites across the gap. A lid-driven cavity at a Reynolds number of 100 matches the extreme centreline velocities of Botella and Peyret's spectral solution within 3% at 32 sites a side, and its error falls more than threefold from 16 sites. The contributor [testing policy](../development/validation.md) describes how the same checks run on each backend.
 
 The benchmarks do not show that either set of equations describes a particular device. Convergence on planar walls does not carry over to curved obstacles, and the drag closures remain uncalibrated. To compare a model with an experiment, supply measured geometry and boundary conditions, then refine the grid until the compared quantity stops changing.

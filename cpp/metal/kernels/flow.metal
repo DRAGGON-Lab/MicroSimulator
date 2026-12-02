@@ -97,6 +97,108 @@ kernel void resolved_flow_divergence(device const float* velocity [[buffer(0)]],
   divergence[index] = result;
 }
 
+// What the velocity of `component` carries of itself through the side that
+// the control volume of its face at `at` shares with that of the next face
+// along `axis`.
+inline float momentum_flux(device const float* velocity, device const uchar* exists, uint component,
+                           uint3 at, uint3 dimensions, uint axis,
+                           constant FlowGridParameters& grid) {
+  uint3 next = at;
+  next[axis] += 1;
+  const uint here = face_index(component, at, grid);
+  const uint there = face_index(component, next, grid);
+  float carrier = 0.0f;
+  if (axis == component) {
+    carrier = 0.5f * (velocity[here] + velocity[there]);
+  } else {
+    // A wall lies between two faces unless fluid touches both.
+    if (exists[here] == 0 || exists[there] == 0) {
+      return 0.0f;
+    }
+    // The side spans the faces of `axis` above the two sites beside the
+    // face, or above the one site an exterior face has.
+    float sum = 0.0f;
+    float count = 0.0f;
+    if (at[component] > 0) {
+      uint3 site = at;
+      site[component] -= 1;
+      site[axis] += 1;
+      sum += velocity[face_index(axis, site, grid)];
+      count += 1.0f;
+    }
+    if (at[component] < grid.dimensions[component]) {
+      uint3 site = at;
+      site[axis] += 1;
+      sum += velocity[face_index(axis, site, grid)];
+      count += 1.0f;
+    }
+    carrier = sum / count;
+  }
+  const bool forward = carrier >= 0.0f;
+  const float upwind = velocity[forward ? here : there];
+  const float downwind = velocity[forward ? there : here];
+  float far = upwind;
+  uint3 beyond = forward ? at : next;
+  const bool inside = forward ? at[axis] > 0 : next[axis] + 1 < dimensions[axis];
+  if (inside) {
+    if (forward) {
+      beyond[axis] -= 1;
+    } else {
+      beyond[axis] += 1;
+    }
+    const uint index = face_index(component, beyond, grid);
+    if (axis == component || exists[index] != 0) {
+      far = velocity[index];
+    }
+  }
+  const float ahead = downwind - upwind;
+  const float behind = upwind - far;
+  float increment = 0.0f;
+  if (ahead != 0.0f && behind * ahead > 0.0f) {
+    const float ratio = behind / ahead;
+    increment = 0.5f * (2.0f * ratio / (1.0f + ratio)) * ahead;
+  }
+  return carrier * (upwind + increment);
+}
+
+// The divergence of the flux of momentum, div(u u), at every face that
+// carries flow.
+kernel void resolved_flow_convection(device const float* velocity [[buffer(0)]],
+                                     device const uchar* active [[buffer(1)]],
+                                     device const uchar* exists [[buffer(2)]],
+                                     device float* output [[buffer(3)]],
+                                     constant FlowGridParameters& grid [[buffer(4)]],
+                                     uint index [[thread_position_in_grid]]) {
+  if (index >= grid.total_face_count) {
+    return;
+  }
+  if (active[index] == 0) {
+    output[index] = 0.0f;
+    return;
+  }
+  const FaceCoordinate face = face_coordinate(index, grid);
+  float result = 0.0f;
+  for (uint axis = 0; axis < 3; ++axis) {
+    if (grid.dimensions[axis] == 1) {
+      continue;
+    }
+    const float through_end = axis == face.component ? velocity[index] * velocity[index] : 0.0f;
+    float upper = through_end;
+    float lower = through_end;
+    if (face.coordinate[axis] + 1 < face.dimensions[axis]) {
+      upper = momentum_flux(velocity, exists, face.component, face.coordinate, face.dimensions,
+                            axis, grid);
+    }
+    if (face.coordinate[axis] > 0) {
+      uint3 below = face.coordinate;
+      below[axis] -= 1;
+      lower = momentum_flux(velocity, exists, face.component, below, face.dimensions, axis, grid);
+    }
+    result += (upper - lower) / grid.spacing[axis];
+  }
+  output[index] = result;
+}
+
 kernel void flow_pcg_initialize(
     device const float* right_hand_side [[buffer(0)]], device const float* diagonal [[buffer(1)]],
     device float* solution [[buffer(2)]], device float* residual [[buffer(3)]],

@@ -185,6 +185,7 @@ struct FlowSolver::Impl {
       gradient = make_pipeline(device, library, @"resolved_flow_gradient");
       divergence = make_pipeline(device, library, @"resolved_flow_divergence");
       wall_shear = make_pipeline(device, library, @"resolved_flow_wall_shear");
+      convection = make_pipeline(device, library, @"resolved_flow_convection");
       pcg_initialize = make_pipeline(device, library, @"flow_pcg_initialize");
       pcg_update = make_pipeline(device, library, @"flow_pcg_update");
       pcg_precondition = make_pipeline(device, library, @"flow_pcg_precondition");
@@ -752,6 +753,26 @@ struct FlowSolver::Impl {
              });
   }
 
+  // div(u u) at every face of a system that carries flow.
+  std::vector<float> convect(const detail::ResolvedFlowSystem& system,
+                             std::span<const float> velocity) const {
+    const auto grid = make_grid_parameters(system.layout());
+    const auto velocity_buffer = upload<float>(velocity, "convected velocity");
+    const auto active_buffer = upload<std::uint8_t>(system.active(), "active face mask");
+    const auto exists_buffer = upload<std::uint8_t>(system.exists(), "face existence mask");
+    const auto output = float_buffer(grid.total_face_count, "momentum flux divergence");
+    dispatch(convection, grid.total_face_count, "Metal resolved-flow convection failed",
+             [&](id<MTLComputeCommandEncoder> encoder) {
+               [encoder setBuffer:velocity_buffer offset:0 atIndex:0];
+               [encoder setBuffer:active_buffer offset:0 atIndex:1];
+               [encoder setBuffer:exists_buffer offset:0 atIndex:2];
+               [encoder setBuffer:output offset:0 atIndex:3];
+               [encoder setBytes:&grid length:sizeof(grid) atIndex:4];
+             });
+    const auto* values = static_cast<const float*>(output.contents);
+    return {values, values + grid.total_face_count};
+  }
+
   // Solves one resolved block system and returns its velocity on every face.
   detail::ResolvedSystemSolve solve_resolved_system(
       const detail::ResolvedFlowSystem& system,
@@ -1022,6 +1043,7 @@ struct FlowSolver::Impl {
   id<MTLComputePipelineState> gradient;
   id<MTLComputePipelineState> divergence;
   id<MTLComputePipelineState> wall_shear;
+  id<MTLComputePipelineState> convection;
   id<MTLComputePipelineState> pcg_initialize;
   id<MTLComputePipelineState> pcg_update;
   id<MTLComputePipelineState> pcg_precondition;
@@ -1108,6 +1130,20 @@ ResolvedPortFlowResult FlowSolver::solve_resolved_ports(
       spec, ports, drag, parameters,
       [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
         return impl_->solve_resolved_system(system, controls);
+      });
+}
+
+InertialFlowResult FlowSolver::advance_inertial(const SignalGridSpec& spec,
+                                                std::span<const FlowPort> ports,
+                                                std::span<const float> drag, const FlowState& state,
+                                                const InertialFlowParameters& parameters) {
+  return detail::advance_inertial_port_flow(
+      spec, ports, drag, state, parameters,
+      [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
+        return impl_->solve_resolved_system(system, controls);
+      },
+      [&](const detail::ResolvedFlowSystem& system, std::span<const float> velocity) {
+        return impl_->convect(system, velocity);
       });
 }
 

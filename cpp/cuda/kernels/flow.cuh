@@ -118,6 +118,11 @@ void launch_resolved_flow_gradient(const float* pressure, const std::uint8_t* fl
 void launch_resolved_flow_divergence(const float* velocity, const std::uint8_t* fluid,
                                      float* divergence, const FlowGridParameters& grid,
                                      cudaStream_t stream);
+// The divergence of the flux of momentum, div(u u), at every face that
+// carries flow.
+void launch_resolved_flow_convection(const float* velocity, const std::uint8_t* active,
+                                     const std::uint8_t* exists, float* output,
+                                     const FlowGridParameters& grid, cudaStream_t stream);
 // Which axes are periodic, and so have no exterior walls, and the viscosity.
 struct WallShearParameters {
   std::uint32_t periodic[3];

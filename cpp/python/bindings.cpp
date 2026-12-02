@@ -315,6 +315,51 @@ NB_MODULE(_core, module) {
       .def_ro("report", &microsimulator::ResolvedPortFlowResult::report)
       .def_ro("ports", &microsimulator::ResolvedPortFlowResult::ports);
 
+  nb::class_<microsimulator::FlowState>(module, "FlowState")
+      .def(nb::init<>())
+      .def_rw("velocity", &microsimulator::FlowState::velocity)
+      .def_rw("previous_velocity", &microsimulator::FlowState::previous_velocity)
+      .def_rw("time_step", &microsimulator::FlowState::time_step)
+      .def_rw("time", &microsimulator::FlowState::time);
+
+  nb::class_<microsimulator::InertialFlowParameters>(module, "InertialFlowParameters")
+      .def(nb::init<>())
+      .def_rw("density", &microsimulator::InertialFlowParameters::density)
+      .def_rw("viscosity", &microsimulator::InertialFlowParameters::viscosity)
+      .def_rw("duration", &microsimulator::InertialFlowParameters::duration)
+      .def_rw("time_step", &microsimulator::InertialFlowParameters::time_step)
+      .def_rw("courant", &microsimulator::InertialFlowParameters::courant)
+      .def_rw("steady_tolerance", &microsimulator::InertialFlowParameters::steady_tolerance)
+      .def_rw("max_steps", &microsimulator::InertialFlowParameters::max_steps)
+      .def_rw("relative_tolerance", &microsimulator::InertialFlowParameters::relative_tolerance)
+      .def_rw("max_outer_iterations", &microsimulator::InertialFlowParameters::max_outer_iterations)
+      .def_rw("inner_relative_tolerance",
+              &microsimulator::InertialFlowParameters::inner_relative_tolerance)
+      .def_rw("max_inner_iterations", &microsimulator::InertialFlowParameters::max_inner_iterations)
+      .def_rw("cells", &microsimulator::InertialFlowParameters::cells)
+      .def("validate", &microsimulator::InertialFlowParameters::validate);
+
+  nb::class_<microsimulator::InertialFlowReport>(module, "InertialFlowReport")
+      .def_ro("steps", &microsimulator::InertialFlowReport::steps)
+      .def_ro("solves", &microsimulator::InertialFlowReport::solves)
+      .def_ro("outer_iterations", &microsimulator::InertialFlowReport::outer_iterations)
+      .def_ro("inner_iterations", &microsimulator::InertialFlowReport::inner_iterations)
+      .def_ro("relative_residual", &microsimulator::InertialFlowReport::relative_residual)
+      .def_ro("momentum_relative_residual",
+              &microsimulator::InertialFlowReport::momentum_relative_residual)
+      .def_ro("divergence_rms", &microsimulator::InertialFlowReport::divergence_rms)
+      .def_ro("max_speed", &microsimulator::InertialFlowReport::max_speed)
+      .def_ro("time_step", &microsimulator::InertialFlowReport::time_step)
+      .def_ro("change", &microsimulator::InertialFlowReport::change)
+      .def_ro("steady", &microsimulator::InertialFlowReport::steady);
+
+  nb::class_<microsimulator::InertialFlowResult>(module, "InertialFlowResult")
+      .def_ro("field", &microsimulator::InertialFlowResult::field)
+      .def_ro("pressure", &microsimulator::InertialFlowResult::pressure)
+      .def_ro("state", &microsimulator::InertialFlowResult::state)
+      .def_ro("report", &microsimulator::InertialFlowResult::report)
+      .def_ro("ports", &microsimulator::InertialFlowResult::ports);
+
   nb::class_<microsimulator::DepthAveragedFlowParameters>(module, "DepthAveragedFlowParameters")
       .def(nb::init<>())
       .def_rw("mean_inlet_speed", &microsimulator::DepthAveragedFlowParameters::mean_inlet_speed)
@@ -1009,6 +1054,17 @@ NB_MODULE(_core, module) {
           },
           "spec"_a, "ports"_a, "drag"_a = std::vector<float>{},
           "parameters"_a = microsimulator::ResolvedPortFlowParameters{})
+      .def(
+          "advance_inertial_flow",
+          [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
+             const std::vector<microsimulator::FlowPort>& ports,
+             const microsimulator::FlowState& state,
+             const microsimulator::InertialFlowParameters& parameters,
+             const std::vector<float>& drag) {
+            const microsimulator::python::ReleasedCall call(&simulation);
+            return simulation.advance_inertial_flow(spec, ports, drag, state, parameters);
+          },
+          "spec"_a, "ports"_a, "state"_a, "parameters"_a, "drag"_a = std::vector<float>{})
       .def(
           "wall_shear_stress",
           [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,

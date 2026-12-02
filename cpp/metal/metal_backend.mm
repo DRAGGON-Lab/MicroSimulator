@@ -846,6 +846,12 @@ class MetalBackend final : public ComputeBackend {
     return flow_solver_->solve_resolved_ports(spec, ports, drag, parameters);
   }
 
+  [[nodiscard]] InertialFlowResult advance_inertial_flow(
+      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
+      const FlowState& state, const InertialFlowParameters& parameters) override {
+    return flow_solver_->advance_inertial(spec, ports, drag, state, parameters);
+  }
+
   [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec,
                                                      float viscosity) override {
     return flow_solver_->wall_shear_stress(spec, viscosity);

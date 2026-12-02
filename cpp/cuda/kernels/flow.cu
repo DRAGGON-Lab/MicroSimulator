@@ -214,6 +214,108 @@ __global__ void resolved_flow_divergence(const float* velocity, const std::uint8
   divergence[index] = result;
 }
 
+// What the velocity of `component` carries of itself through the side that
+// the control volume of its face at `at` shares with that of the next face
+// along `axis`.
+__device__ float momentum_flux(const float* velocity, const std::uint8_t* exists,
+                               std::uint32_t component, const Coordinate& at,
+                               const Coordinate& dimensions, std::uint32_t axis,
+                               const FlowGridParameters& grid) {
+  auto next = at;
+  ++next.values[axis];
+  const auto here = face_index(component, at, grid);
+  const auto there = face_index(component, next, grid);
+  auto carrier = 0.0F;
+  if (axis == component) {
+    carrier = 0.5F * (velocity[here] + velocity[there]);
+  } else {
+    // A wall lies between two faces unless fluid touches both.
+    if (exists[here] == 0 || exists[there] == 0) {
+      return 0.0F;
+    }
+    // The side spans the faces of `axis` above the two sites beside the
+    // face, or above the one site an exterior face has.
+    auto sum = 0.0F;
+    auto count = 0.0F;
+    if (at.values[component] > 0) {
+      auto site = at;
+      --site.values[component];
+      ++site.values[axis];
+      sum += velocity[face_index(axis, site, grid)];
+      count += 1.0F;
+    }
+    if (at.values[component] < grid.dimensions[component]) {
+      auto site = at;
+      ++site.values[axis];
+      sum += velocity[face_index(axis, site, grid)];
+      count += 1.0F;
+    }
+    carrier = sum / count;
+  }
+  const auto forward = carrier >= 0.0F;
+  const auto upwind = velocity[forward ? here : there];
+  const auto downwind = velocity[forward ? there : here];
+  auto far = upwind;
+  auto beyond = forward ? at : next;
+  const auto inside =
+      forward ? at.values[axis] > 0 : next.values[axis] + 1 < dimensions.values[axis];
+  if (inside) {
+    if (forward) {
+      --beyond.values[axis];
+    } else {
+      ++beyond.values[axis];
+    }
+    const auto index = face_index(component, beyond, grid);
+    if (axis == component || exists[index] != 0) {
+      far = velocity[index];
+    }
+  }
+  const auto ahead = downwind - upwind;
+  const auto behind = upwind - far;
+  auto increment = 0.0F;
+  if (ahead != 0.0F && behind * ahead > 0.0F) {
+    const auto ratio = behind / ahead;
+    increment = 0.5F * (2.0F * ratio / (1.0F + ratio)) * ahead;
+  }
+  return carrier * (upwind + increment);
+}
+
+// The divergence of the flux of momentum, div(u u), at every face that
+// carries flow.
+__global__ void resolved_flow_convection(const float* velocity, const std::uint8_t* active,
+                                         const std::uint8_t* exists, float* output,
+                                         FlowGridParameters grid) {
+  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
+  if (index >= grid.total_face_count) {
+    return;
+  }
+  if (active[index] == 0) {
+    output[index] = 0.0F;
+    return;
+  }
+  const auto face = face_coordinate(index, grid);
+  auto result = 0.0F;
+  for (std::uint32_t axis = 0; axis < 3; ++axis) {
+    if (grid.dimensions[axis] == 1) {
+      continue;
+    }
+    const auto through_end = axis == face.component ? velocity[index] * velocity[index] : 0.0F;
+    auto upper = through_end;
+    auto lower = through_end;
+    if (face.coordinate.values[axis] + 1 < face.dimensions.values[axis]) {
+      upper = momentum_flux(velocity, exists, face.component, face.coordinate, face.dimensions,
+                            axis, grid);
+    }
+    if (face.coordinate.values[axis] > 0) {
+      auto below = face.coordinate;
+      --below.values[axis];
+      lower = momentum_flux(velocity, exists, face.component, below, face.dimensions, axis, grid);
+    }
+    result += (upper - lower) / grid.spacing[axis];
+  }
+  output[index] = result;
+}
+
 __global__ void resolved_flow_wall_shear(const float* velocity, const std::uint8_t* fluid,
                                          float* shear, FlowGridParameters grid,
                                          WallShearParameters parameters) {
@@ -688,6 +790,13 @@ void launch_resolved_flow_divergence(const float* velocity, const std::uint8_t* 
                                      cudaStream_t stream) {
   resolved_flow_divergence<<<block_count(grid.site_count), threads_per_block, 0, stream>>>(
       velocity, fluid, divergence, grid);
+}
+
+void launch_resolved_flow_convection(const float* velocity, const std::uint8_t* active,
+                                     const std::uint8_t* exists, float* output,
+                                     const FlowGridParameters& grid, cudaStream_t stream) {
+  resolved_flow_convection<<<block_count(grid.total_face_count), threads_per_block, 0, stream>>>(
+      velocity, active, exists, output, grid);
 }
 
 void launch_resolved_flow_wall_shear(const float* velocity, const std::uint8_t* fluid, float* shear,
