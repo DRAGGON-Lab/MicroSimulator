@@ -748,21 +748,22 @@ class CudaBackend final : public ComputeBackend {
       const SignalGridSpec& spec, std::span<const float> drag,
       const ResolvedFlowParameters& parameters) override {
     activate_device();
-    return cuda::solve_resolved_flow(spec, drag, parameters, stream_);
+    return cuda::solve_resolved_flow(resolved_flow_, spec, drag, parameters, stream_);
   }
 
   [[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow(
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
       const ResolvedPortFlowParameters& parameters) override {
     activate_device();
-    return cuda::solve_resolved_port_flow(spec, ports, drag, parameters, stream_);
+    return cuda::solve_resolved_port_flow(resolved_flow_, spec, ports, drag, parameters, stream_);
   }
 
   [[nodiscard]] InertialFlowResult advance_inertial_flow(
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
       const FlowState& state, const InertialFlowParameters& parameters) override {
     activate_device();
-    return cuda::advance_inertial_flow(spec, ports, drag, state, parameters, stream_);
+    return cuda::advance_inertial_flow(resolved_flow_, spec, ports, drag, state, parameters,
+                                       stream_);
   }
 
   [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec,
@@ -1174,6 +1175,7 @@ class CudaBackend final : public ComputeBackend {
   cudaDeviceProp device_properties_{};
   cudaStream_t stream_{nullptr};
   std::unique_ptr<detail::ContactStepDevice> step_device_;
+  cuda::ResolvedFlowState resolved_flow_;
 
   CudaBuffer<float> lengths_;
   CudaBuffer<float> growth_rates_;

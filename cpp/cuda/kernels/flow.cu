@@ -121,16 +121,24 @@ __global__ void depth_flow_velocity_double(const double* pressure, const float* 
   velocity[index] = static_cast<float>(value);
 }
 
-__global__ void resolved_flow_momentum(const float* input, const std::uint8_t* active,
-                                       const std::uint8_t* exists, const float* face_drag,
-                                       float* output, FlowGridParameters grid) {
-  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
-  if (index >= grid.total_face_count) {
-    return;
+// The sum of a block's values, left at its first: one value a thread, added
+// in a fixed tree.
+__device__ inline void reduce_block(float* values) {
+  __syncthreads();
+  for (std::uint32_t stride = flow_reduction_width / 2; stride > 0; stride >>= 1) {
+    if (threadIdx.x < stride) {
+      values[threadIdx.x] += values[threadIdx.x + stride];
+    }
+    __syncthreads();
   }
+}
+
+// What the momentum operator makes of `input` at one face.
+__device__ inline float momentum_value(const float* input, const std::uint8_t* active,
+                                       const std::uint8_t* exists, const float* face_drag,
+                                       std::uint32_t index, const FlowGridParameters& grid) {
   if (active[index] == 0) {
-    output[index] = 0.0F;
-    return;
+    return 0.0F;
   }
   const auto face = face_coordinate(index, grid);
   auto result = face_drag[index] * input[index];
@@ -163,19 +171,15 @@ __global__ void resolved_flow_momentum(const float* input, const std::uint8_t* a
       result -= (neighbor - input[index]) * grid.inverse_spacing_squared[axis];
     }
   }
-  output[index] = result;
+  return result;
 }
 
-__global__ void resolved_flow_gradient(const float* pressure, const std::uint8_t* fluid,
-                                       const std::uint8_t* active, float* gradient,
-                                       FlowGridParameters grid) {
-  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
-  if (index >= grid.total_face_count) {
-    return;
-  }
+// The gradient of `pressure` at one face.
+__device__ inline float gradient_value(const float* pressure, const std::uint8_t* fluid,
+                                       const std::uint8_t* active, std::uint32_t index,
+                                       const FlowGridParameters& grid) {
   if (active[index] == 0) {
-    gradient[index] = 0.0F;
-    return;
+    return 0.0F;
   }
   const auto face = face_coordinate(index, grid);
   const auto component = face.component;
@@ -189,18 +193,14 @@ __global__ void resolved_flow_gradient(const float* pressure, const std::uint8_t
   const auto upper = has_upper ? site_index(face.coordinate, grid) : 0;
   const auto lower_value = has_lower && fluid[lower] != 0 ? pressure[lower] : 0.0F;
   const auto upper_value = has_upper && fluid[upper] != 0 ? pressure[upper] : 0.0F;
-  gradient[index] = (upper_value - lower_value) / grid.spacing[component];
+  return (upper_value - lower_value) / grid.spacing[component];
 }
 
-__global__ void resolved_flow_divergence(const float* velocity, const std::uint8_t* fluid,
-                                         float* divergence, FlowGridParameters grid) {
-  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
-  if (index >= grid.site_count) {
-    return;
-  }
+// The divergence of `velocity` at one site.
+__device__ inline float divergence_value(const float* velocity, const std::uint8_t* fluid,
+                                         std::uint32_t index, const FlowGridParameters& grid) {
   if (fluid[index] == 0) {
-    divergence[index] = 0.0F;
-    return;
+    return 0.0F;
   }
   const auto coordinate = site_coordinate(index, grid);
   auto result = 0.0F;
@@ -211,7 +211,71 @@ __global__ void resolved_flow_divergence(const float* velocity, const std::uint8
                velocity[face_index(component, coordinate, grid)]) /
               grid.spacing[component];
   }
-  divergence[index] = result;
+  return result;
+}
+
+__global__ void resolved_flow_momentum(const float* input, const std::uint8_t* active,
+                                       const std::uint8_t* exists, const float* face_drag,
+                                       float* output, FlowGridParameters grid) {
+  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
+  if (index < grid.total_face_count) {
+    output[index] = momentum_value(input, active, exists, face_drag, index, grid);
+  }
+}
+
+// The momentum operator, and with it the block partials of the dot of what
+// it is given with what it makes.
+__global__ void resolved_flow_momentum_dot(const float* input, const std::uint8_t* active,
+                                           const std::uint8_t* exists, const float* face_drag,
+                                           float* output, float* partials,
+                                           FlowGridParameters grid) {
+  __shared__ float values[flow_reduction_width];
+  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
+  auto product = 0.0F;
+  if (index < grid.total_face_count) {
+    const auto value = momentum_value(input, active, exists, face_drag, index, grid);
+    output[index] = value;
+    product = value * input[index];
+  }
+  values[threadIdx.x] = product;
+  reduce_block(values);
+  if (threadIdx.x == 0) {
+    partials[blockIdx.x] = values[0];
+  }
+}
+
+__global__ void resolved_flow_gradient(const float* pressure, const std::uint8_t* fluid,
+                                       const std::uint8_t* active, float* gradient,
+                                       FlowGridParameters grid) {
+  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
+  if (index < grid.total_face_count) {
+    gradient[index] = gradient_value(pressure, fluid, active, index, grid);
+  }
+}
+
+__global__ void resolved_flow_divergence(const float* velocity, const std::uint8_t* fluid,
+                                         float* divergence, FlowGridParameters grid) {
+  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
+  if (index < grid.site_count) {
+    divergence[index] = divergence_value(velocity, fluid, index, grid);
+  }
+}
+
+// The block operator on a vector that holds the faces and then the sites:
+// the momentum operator and the pressure gradient at a face, and the scaled
+// divergence at a site.
+__global__ void resolved_flow_block_operator(const float* input, const std::uint8_t* active,
+                                             const std::uint8_t* exists, const float* face_drag,
+                                             const std::uint8_t* fluid, float* output,
+                                             float continuity_scale, FlowGridParameters grid) {
+  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
+  const auto faces = grid.total_face_count;
+  if (index < faces) {
+    output[index] = momentum_value(input, active, exists, face_drag, index, grid) +
+                    gradient_value(input + faces, fluid, active, index, grid);
+  } else if (index < faces + grid.site_count) {
+    output[index] = continuity_scale * divergence_value(input, fluid, index - faces, grid);
+  }
 }
 
 // What the velocity of `component` carries of itself through the side that
@@ -370,27 +434,24 @@ __global__ void resolved_flow_wall_shear(const float* velocity, const std::uint8
   shear[index] = largest;
 }
 
-__global__ void flow_pcg_initialize(const float* right_hand_side, const float* diagonal,
-                                    float* solution, float* residual, float* preconditioned,
-                                    float* direction, std::uint32_t count) {
+// Starts a solve from a solution of zero, where the residual is the
+// right-hand side, and leaves the block partials of that residual's dot with
+// itself.
+__global__ void flow_pcg_initialize(const float* right_hand_side, float* solution, float* residual,
+                                    float* partials, std::uint32_t count) {
+  __shared__ float values[flow_reduction_width];
   const auto index = blockIdx.x * blockDim.x + threadIdx.x;
-  if (index >= count) {
-    return;
-  }
-  const auto value = right_hand_side[index];
-  const auto scaled = diagonal[index] > 0.0F ? value / diagonal[index] : 0.0F;
-  solution[index] = 0.0F;
-  residual[index] = value;
-  preconditioned[index] = scaled;
-  direction[index] = scaled;
-}
-
-__global__ void flow_pcg_update(float* solution, float* residual, const float* direction,
-                                const float* transformed, float alpha, std::uint32_t count) {
-  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
+  auto product = 0.0F;
   if (index < count) {
-    solution[index] += alpha * direction[index];
-    residual[index] -= alpha * transformed[index];
+    const auto value = right_hand_side[index];
+    solution[index] = 0.0F;
+    residual[index] = value;
+    product = value * value;
+  }
+  values[threadIdx.x] = product;
+  reduce_block(values);
+  if (threadIdx.x == 0) {
+    partials[blockIdx.x] = values[0];
   }
 }
 
@@ -399,14 +460,6 @@ __global__ void flow_pcg_precondition(const float* residual, const float* diagon
   const auto index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < count) {
     preconditioned[index] = diagonal[index] > 0.0F ? residual[index] / diagonal[index] : 0.0F;
-  }
-}
-
-__global__ void flow_pcg_direction(const float* preconditioned, float* direction, float beta,
-                                   std::uint32_t count) {
-  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
-  if (index < count) {
-    direction[index] = preconditioned[index] + beta * direction[index];
   }
 }
 
@@ -526,20 +579,6 @@ __global__ void depth_flow_step_weight(double* scalars, std::uint32_t* counters,
   scalars[depth_rho] = next_rho;
 }
 
-__global__ void flow_vector_negate(const float* input, float* output, std::uint32_t count) {
-  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
-  if (index < count) {
-    output[index] = -input[index];
-  }
-}
-
-__global__ void flow_vector_zero(float* output, std::uint32_t count) {
-  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
-  if (index < count) {
-    output[index] = 0.0F;
-  }
-}
-
 struct PressureCoordinate {
   std::uint32_t at[3];
 };
@@ -592,9 +631,64 @@ __global__ void pressure_dense_solve(const float* sought, const float* inverse, 
   correction[row] = sum;
 }
 
-__global__ void pressure_smooth(const float* sought, const float* correction, float* next,
-                                const float* diagonal, const float* lower, const float* upper,
-                                PressureLevelParameters level) {
+// What a level's seven-point operator L makes of `input` at one site.
+__device__ inline float pressure_apply_value(const float* input, const float* diagonal,
+                                             const float* lower, const float* upper,
+                                             std::uint32_t site,
+                                             const PressureLevelParameters& level) {
+  if (!(diagonal[site] > 0.0F)) {
+    return 0.0F;
+  }
+  const auto at = pressure_coordinate(site, level.dimensions);
+  float value = diagonal[site] * input[site];
+  for (std::uint32_t axis = 0; axis < 3; ++axis) {
+    const auto entry = axis * level.site_count + site;
+    if (lower[entry] > 0.0F) {
+      auto next = at;
+      next.at[axis] -= 1;
+      value -= lower[entry] * input[pressure_site(next, level.dimensions)];
+    }
+    if (upper[entry] > 0.0F) {
+      auto next = at;
+      next.at[axis] += 1;
+      value -= upper[entry] * input[pressure_site(next, level.dimensions)];
+    }
+  }
+  return value;
+}
+
+// output = L input over a level, and with it the block partials of the dot
+// of the two.
+__global__ void pressure_operator_dot(const float* input, float* output, const float* diagonal,
+                                      const float* lower, const float* upper, float* partials,
+                                      PressureLevelParameters level) {
+  __shared__ float values[flow_reduction_width];
+  const auto site = blockIdx.x * blockDim.x + threadIdx.x;
+  auto product = 0.0F;
+  if (site < level.site_count) {
+    const auto value = pressure_apply_value(input, diagonal, lower, upper, site, level);
+    output[site] = value;
+    product = value * input[site];
+  }
+  values[threadIdx.x] = product;
+  reduce_block(values);
+  if (threadIdx.x == 0) {
+    partials[blockIdx.x] = values[0];
+  }
+}
+
+// One sweep of damped Jacobi at a site from a correction of zero.
+__device__ inline float pressure_first_sweep(const float* sought, const float* diagonal,
+                                             std::uint32_t site, float weight) {
+  return diagonal[site] > 0.0F ? weight * sought[site] / diagonal[site] : 0.0F;
+}
+
+// Two sweeps of damped Jacobi on a level from a correction of zero, into
+// `next`. The first sweep's value at a site is its right-hand side over its
+// diagonal, so the second reads it from those two where it needs it.
+__global__ void pressure_smooth_pair(const float* sought, float* next, const float* diagonal,
+                                     const float* lower, const float* upper,
+                                     PressureLevelParameters level) {
   const auto site = blockIdx.x * blockDim.x + threadIdx.x;
   if (site >= level.site_count) {
     return;
@@ -604,10 +698,116 @@ __global__ void pressure_smooth(const float* sought, const float* correction, fl
     return;
   }
   const auto at = pressure_coordinate(site, level.dimensions);
-  next[site] = correction[site] +
-               level.weight *
-                   pressure_residual(sought, correction, diagonal, lower, upper, at, site, level) /
-                   diagonal[site];
+  const auto first = pressure_first_sweep(sought, diagonal, site, level.weight);
+  float value = sought[site] - diagonal[site] * first;
+  for (std::uint32_t axis = 0; axis < 3; ++axis) {
+    const auto entry = axis * level.site_count + site;
+    if (lower[entry] > 0.0F) {
+      auto beside = at;
+      beside.at[axis] -= 1;
+      value += lower[entry] * pressure_first_sweep(sought, diagonal,
+                                                   pressure_site(beside, level.dimensions),
+                                                   level.weight);
+    }
+    if (upper[entry] > 0.0F) {
+      auto beside = at;
+      beside.at[axis] += 1;
+      value += upper[entry] * pressure_first_sweep(sought, diagonal,
+                                                   pressure_site(beside, level.dimensions),
+                                                   level.weight);
+    }
+  }
+  next[site] = first + level.weight * value / diagonal[site];
+}
+
+// One sweep of damped Jacobi at a site of a level, from `correction`.
+__device__ inline float pressure_sweep(const float* sought, const float* correction,
+                                       const float* diagonal, const float* lower,
+                                       const float* upper, std::uint32_t site,
+                                       const PressureLevelParameters& level) {
+  if (!(diagonal[site] > 0.0F)) {
+    return 0.0F;
+  }
+  const auto at = pressure_coordinate(site, level.dimensions);
+  return correction[site] +
+         level.weight *
+             pressure_residual(sought, correction, diagonal, lower, upper, at, site, level) /
+             diagonal[site];
+}
+
+__global__ void pressure_smooth(const float* sought, const float* correction, float* next,
+                                const float* diagonal, const float* lower, const float* upper,
+                                PressureLevelParameters level) {
+  const auto site = blockIdx.x * blockDim.x + threadIdx.x;
+  if (site < level.site_count) {
+    next[site] = pressure_sweep(sought, correction, diagonal, lower, upper, site, level);
+  }
+}
+
+// One sweep of damped Jacobi on a level, and with it the block partials of
+// the dot of the right-hand side with what the sweep leaves.
+__global__ void pressure_smooth_dot(const float* sought, const float* correction, float* next,
+                                    const float* diagonal, const float* lower, const float* upper,
+                                    float* partials, PressureLevelParameters level) {
+  __shared__ float values[flow_reduction_width];
+  const auto site = blockIdx.x * blockDim.x + threadIdx.x;
+  auto product = 0.0F;
+  if (site < level.site_count) {
+    const auto value = pressure_sweep(sought, correction, diagonal, lower, upper, site, level);
+    next[site] = value;
+    product = value * sought[site];
+  }
+  values[threadIdx.x] = product;
+  reduce_block(values);
+  if (threadIdx.x == 0) {
+    partials[blockIdx.x] = values[0];
+  }
+}
+
+// A site's correction with that of the coarse site that joins it added.
+__device__ inline float pressure_prolonged(const float* correction, const float* coarse,
+                                           const PressureCoordinate& at,
+                                           const PressureLevelParameters& level) {
+  const PressureCoordinate parent{
+      {(at.at[0] + level.halved[0] * level.shift[0]) >> level.halved[0],
+       (at.at[1] + level.halved[1] * level.shift[1]) >> level.halved[1],
+       (at.at[2] + level.halved[2] * level.shift[2]) >> level.halved[2]}};
+  return correction[pressure_site(at, level.dimensions)] +
+         coarse[pressure_site(parent, level.coarse_dimensions)];
+}
+
+// Adds to a level's correction that of the next level, and takes one sweep
+// of damped Jacobi from the sum into `next`. A weight joins only sites of
+// the operator, so the sum is read wherever a weight leads.
+__global__ void pressure_prolong_smooth(const float* sought, const float* correction,
+                                        const float* coarse, float* next, const float* diagonal,
+                                        const float* lower, const float* upper,
+                                        PressureLevelParameters level) {
+  const auto site = blockIdx.x * blockDim.x + threadIdx.x;
+  if (site >= level.site_count) {
+    return;
+  }
+  if (!(diagonal[site] > 0.0F)) {
+    next[site] = 0.0F;
+    return;
+  }
+  const auto at = pressure_coordinate(site, level.dimensions);
+  const auto own = pressure_prolonged(correction, coarse, at, level);
+  float value = sought[site] - diagonal[site] * own;
+  for (std::uint32_t axis = 0; axis < 3; ++axis) {
+    const auto entry = axis * level.site_count + site;
+    if (lower[entry] > 0.0F) {
+      auto beside = at;
+      beside.at[axis] -= 1;
+      value += lower[entry] * pressure_prolonged(correction, coarse, beside, level);
+    }
+    if (upper[entry] > 0.0F) {
+      auto beside = at;
+      beside.at[axis] += 1;
+      value += upper[entry] * pressure_prolonged(correction, coarse, beside, level);
+    }
+  }
+  next[site] = own + level.weight * value / diagonal[site];
 }
 
 __global__ void pressure_restrict(const float* sought, const float* correction,
@@ -644,20 +844,6 @@ __global__ void pressure_restrict(const float* sought, const float* correction,
   coarse[site] = sum;
 }
 
-__global__ void pressure_prolong(const float* coarse, const float* diagonal, float* correction,
-                                 PressureLevelParameters level) {
-  const auto site = blockIdx.x * blockDim.x + threadIdx.x;
-  if (site >= level.site_count || !(diagonal[site] > 0.0F)) {
-    return;
-  }
-  const auto at = pressure_coordinate(site, level.dimensions);
-  const PressureCoordinate parent{
-      {(at.at[0] + level.halved[0] * level.shift[0]) >> level.halved[0],
-       (at.at[1] + level.halved[1] * level.shift[1]) >> level.halved[1],
-       (at.at[2] + level.halved[2] * level.shift[2]) >> level.halved[2]}};
-  correction[site] += coarse[pressure_site(parent, level.coarse_dimensions)];
-}
-
 __global__ void flow_vector_combine(const float* source, float* target, float alpha, float beta,
                                     std::uint32_t count) {
   const auto i = blockIdx.x * blockDim.x + threadIdx.x;
@@ -677,15 +863,221 @@ __global__ void flow_dot_partial(const float* left, const float* right, float* p
   __shared__ float values[flow_reduction_width];
   const auto index = blockIdx.x * blockDim.x + threadIdx.x;
   values[threadIdx.x] = index < count ? left[index] * right[index] : 0.0F;
-  __syncthreads();
-  for (std::uint32_t stride = flow_reduction_width / 2; stride > 0; stride >>= 1) {
-    if (threadIdx.x < stride) {
-      values[threadIdx.x] += values[threadIdx.x + stride];
-    }
-    __syncthreads();
-  }
+  reduce_block(values);
   if (threadIdx.x == 0) {
     partials[blockIdx.x] = values[0];
+  }
+}
+
+// One thread's share of the block partials of a dot product: a run of them
+// added in order, with a running compensation for what each addition rounds
+// off.
+__device__ inline float partial_share(const float* partials, std::uint32_t block_count) {
+  const auto width = (block_count + flow_reduction_width - 1) / flow_reduction_width;
+  const auto first = min(block_count, threadIdx.x * width);
+  const auto last = min(block_count, first + width);
+  float sum = 0.0F;
+  float lost = 0.0F;
+  for (auto block = first; block < last; ++block) {
+    const float term = partials[block] - lost;
+    const float next = sum + term;
+    lost = (next - sum) - term;
+    sum = next;
+  }
+  return sum;
+}
+
+// Adds the block partials of a dot product, one block of threads for them
+// all, and keeps the sum among a solve's scalars.
+__global__ void flow_partial_reduce(const float* partials, float* scalars,
+                                    std::uint32_t block_count, std::uint32_t place) {
+  __shared__ float values[flow_reduction_width];
+  values[threadIdx.x] = partial_share(partials, block_count);
+  reduce_block(values);
+  if (threadIdx.x == 0) {
+    scalars[place] = values[0];
+  }
+}
+
+// Begins a solve from the block partials of r . r and of r . z: the residual
+// it is to reach, a first direction of z, and a solve of a zero right-hand
+// side stopped before it starts. One block of threads.
+__global__ void flow_pcg_begin(float* scalars, std::uint32_t* counters, float tolerance_squared,
+                               const float* residual_partials, const float* weighed_partials,
+                               std::uint32_t residual_blocks, std::uint32_t weighed_blocks) {
+  __shared__ float values[flow_reduction_width];
+  values[threadIdx.x] = partial_share(residual_partials, residual_blocks);
+  reduce_block(values);
+  const float start = threadIdx.x == 0 ? values[0] : 0.0F;
+  __syncthreads();
+  values[threadIdx.x] = partial_share(weighed_partials, weighed_blocks);
+  reduce_block(values);
+  if (threadIdx.x != 0) {
+    return;
+  }
+  scalars[flow_residual_squared] = start;
+  scalars[flow_rho] = values[0];
+  scalars[flow_threshold] = tolerance_squared * start;
+  scalars[flow_alpha] = 0.0F;
+  scalars[flow_beta] = 0.0F;
+  counters[flow_iterations] = 0;
+  counters[flow_failure] = 0;
+  counters[flow_converged] = start == 0.0F ? 1 : 0;
+  counters[flow_stopped] = (start == 0.0F || !isfinite(start)) ? 1 : 0;
+  if (!isfinite(start)) {
+    counters[flow_failure] = 3;
+  }
+}
+
+// Begins an iteration: the curvature from the block partials the operator
+// left, and the step length from it. A solve that has stopped takes a step
+// of no length, which changes nothing. One block of threads.
+__global__ void flow_pcg_step_length(float* scalars, std::uint32_t* counters, const float* partials,
+                                     std::uint32_t block_count) {
+  __shared__ float values[flow_reduction_width];
+  values[threadIdx.x] = partial_share(partials, block_count);
+  reduce_block(values);
+  if (threadIdx.x != 0) {
+    return;
+  }
+  scalars[flow_alpha] = 0.0F;
+  if (counters[flow_stopped] != 0) {
+    return;
+  }
+  counters[flow_iterations] += 1;
+  const float curvature = values[0];
+  scalars[flow_curvature] = curvature;
+  if (!isfinite(curvature) || !(curvature > 0.0F)) {
+    counters[flow_failure] = 1;
+    counters[flow_stopped] = 1;
+    return;
+  }
+  const float alpha = scalars[flow_rho] / curvature;
+  if (!isfinite(alpha)) {
+    counters[flow_failure] = 2;
+    counters[flow_stopped] = 1;
+    return;
+  }
+  scalars[flow_alpha] = alpha;
+}
+
+// x += alpha p and r -= alpha A p, with the step length the solve holds, and
+// with them the block partials of the residual's dot with itself.
+__global__ void flow_pcg_step(float* solution, float* residual, const float* direction,
+                              const float* transformed, const float* scalars, float* partials,
+                              std::uint32_t count) {
+  __shared__ float values[flow_reduction_width];
+  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
+  const float alpha = scalars[flow_alpha];
+  auto product = 0.0F;
+  if (index < count) {
+    float value = residual[index];
+    if (alpha != 0.0F) {
+      solution[index] += alpha * direction[index];
+      value -= alpha * transformed[index];
+      residual[index] = value;
+    }
+    product = value * value;
+  }
+  values[threadIdx.x] = product;
+  reduce_block(values);
+  if (threadIdx.x == 0) {
+    partials[blockIdx.x] = values[0];
+  }
+}
+
+// Ends an iteration from the block partials of r . r and of r . z: the solve
+// stops if its residual has reached what it was to reach, and otherwise
+// takes the weight of its next direction. One block of threads.
+__global__ void flow_pcg_step_weight(float* scalars, std::uint32_t* counters,
+                                     const float* residual_partials, const float* weighed_partials,
+                                     std::uint32_t residual_blocks, std::uint32_t weighed_blocks) {
+  __shared__ float values[flow_reduction_width];
+  values[threadIdx.x] = partial_share(residual_partials, residual_blocks);
+  reduce_block(values);
+  const float residual = threadIdx.x == 0 ? values[0] : 0.0F;
+  __syncthreads();
+  values[threadIdx.x] = partial_share(weighed_partials, weighed_blocks);
+  reduce_block(values);
+  if (threadIdx.x != 0 || counters[flow_stopped] != 0) {
+    return;
+  }
+  const float next = values[0];
+  scalars[flow_residual_squared] = residual;
+  if (!isfinite(residual)) {
+    counters[flow_failure] = 3;
+    counters[flow_stopped] = 1;
+    return;
+  }
+  if (residual <= scalars[flow_threshold]) {
+    counters[flow_converged] = 1;
+    counters[flow_stopped] = 1;
+    return;
+  }
+  const float rho = scalars[flow_rho];
+  if (!isfinite(next) || rho == 0.0F) {
+    counters[flow_failure] = 4;
+    counters[flow_stopped] = 1;
+    return;
+  }
+  const float beta = next / rho;
+  if (!isfinite(beta)) {
+    counters[flow_failure] = 5;
+    counters[flow_stopped] = 1;
+    return;
+  }
+  scalars[flow_beta] = beta;
+  scalars[flow_rho] = next;
+}
+
+// p = z + beta p with the weight the solve holds, unless it has stopped. A
+// weight of zero, as a solve begins with, takes z alone.
+__global__ void flow_pcg_turn(const float* preconditioned, float* direction, const float* scalars,
+                              const std::uint32_t* counters, std::uint32_t count) {
+  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
+  if (index >= count || counters[flow_stopped] != 0) {
+    return;
+  }
+  const float beta = scalars[flow_beta];
+  direction[index] =
+      beta == 0.0F ? preconditioned[index] : preconditioned[index] + beta * direction[index];
+}
+
+// target -= scalars[place] * source, and with it the block partials of the
+// dot of what that leaves with `next`, or with itself where `next` is null.
+__global__ void flow_vector_project_dot(const float* source, float* target, const float* next,
+                                        const float* scalars, float* partials, std::uint32_t place,
+                                        std::uint32_t count) {
+  __shared__ float values[flow_reduction_width];
+  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
+  auto product = 0.0F;
+  if (index < count) {
+    const float value = target[index] - scalars[place] * source[index];
+    target[index] = value;
+    product = value * (next == nullptr ? value : next[index]);
+  }
+  values[threadIdx.x] = product;
+  reduce_block(values);
+  if (threadIdx.x == 0) {
+    partials[blockIdx.x] = values[0];
+  }
+}
+
+// scalars[to] = 1 / sqrt(scalars[from]), or zero where that square is too
+// small to divide by.
+__global__ void flow_scalar_inverse_root(float* scalars, std::uint32_t from, std::uint32_t to) {
+  if (blockIdx.x == 0 && threadIdx.x == 0) {
+    const float square = scalars[from];
+    scalars[to] = square > 1.0e-28F ? 1.0F / sqrtf(square) : 0.0F;
+  }
+}
+
+// target = scalars[place] * source.
+__global__ void flow_vector_scale(const float* source, float* target, const float* scalars,
+                                  std::uint32_t place, std::uint32_t count) {
+  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
+  if (index < count) {
+    target[index] = scalars[place] * source[index];
   }
 }
 
@@ -825,18 +1217,89 @@ void launch_resolved_flow_wall_shear(const float* velocity, const std::uint8_t* 
       velocity, fluid, shear, grid, parameters);
 }
 
-void launch_flow_pcg_initialize(const float* right_hand_side, const float* diagonal,
-                                float* solution, float* residual, float* preconditioned,
-                                float* direction, std::uint32_t count, cudaStream_t stream) {
-  flow_pcg_initialize<<<block_count(count), threads_per_block, 0, stream>>>(
-      right_hand_side, diagonal, solution, residual, preconditioned, direction, count);
+void launch_resolved_flow_momentum_dot(const float* input, const std::uint8_t* active,
+                                       const std::uint8_t* exists, const float* face_drag,
+                                       float* output, float* partials,
+                                       const FlowGridParameters& grid, cudaStream_t stream) {
+  resolved_flow_momentum_dot<<<block_count(grid.total_face_count, flow_reduction_width),
+                               flow_reduction_width, 0, stream>>>(input, active, exists, face_drag,
+                                                                  output, partials, grid);
 }
 
-void launch_flow_pcg_update(float* solution, float* residual, const float* direction,
-                            const float* transformed, float alpha, std::uint32_t count,
-                            cudaStream_t stream) {
-  flow_pcg_update<<<block_count(count), threads_per_block, 0, stream>>>(
-      solution, residual, direction, transformed, alpha, count);
+void launch_resolved_flow_block_operator(const float* input, const std::uint8_t* active,
+                                         const std::uint8_t* exists, const float* face_drag,
+                                         const std::uint8_t* fluid, float* output,
+                                         float continuity_scale, const FlowGridParameters& grid,
+                                         cudaStream_t stream) {
+  resolved_flow_block_operator<<<block_count(grid.total_face_count + grid.site_count),
+                                 threads_per_block, 0, stream>>>(
+      input, active, exists, face_drag, fluid, output, continuity_scale, grid);
+}
+
+void launch_flow_pcg_initialize(const float* right_hand_side, float* solution, float* residual,
+                                float* partials, std::uint32_t count, cudaStream_t stream) {
+  flow_pcg_initialize<<<block_count(count, flow_reduction_width), flow_reduction_width, 0,
+                        stream>>>(right_hand_side, solution, residual, partials, count);
+}
+
+void launch_flow_pcg_begin(float* scalars, std::uint32_t* counters, float tolerance_squared,
+                           const float* residual_partials, const float* weighed_partials,
+                           std::uint32_t residual_blocks, std::uint32_t weighed_blocks,
+                           cudaStream_t stream) {
+  flow_pcg_begin<<<1, flow_reduction_width, 0, stream>>>(scalars, counters, tolerance_squared,
+                                                         residual_partials, weighed_partials,
+                                                         residual_blocks, weighed_blocks);
+}
+
+void launch_flow_pcg_step_length(float* scalars, std::uint32_t* counters, const float* partials,
+                                 std::uint32_t partial_count, cudaStream_t stream) {
+  flow_pcg_step_length<<<1, flow_reduction_width, 0, stream>>>(scalars, counters, partials,
+                                                               partial_count);
+}
+
+void launch_flow_pcg_step(float* solution, float* residual, const float* direction,
+                          const float* transformed, const float* scalars, float* partials,
+                          std::uint32_t count, cudaStream_t stream) {
+  flow_pcg_step<<<block_count(count, flow_reduction_width), flow_reduction_width, 0, stream>>>(
+      solution, residual, direction, transformed, scalars, partials, count);
+}
+
+void launch_flow_pcg_step_weight(float* scalars, std::uint32_t* counters,
+                                 const float* residual_partials, const float* weighed_partials,
+                                 std::uint32_t residual_blocks, std::uint32_t weighed_blocks,
+                                 cudaStream_t stream) {
+  flow_pcg_step_weight<<<1, flow_reduction_width, 0, stream>>>(
+      scalars, counters, residual_partials, weighed_partials, residual_blocks, weighed_blocks);
+}
+
+void launch_flow_pcg_turn(const float* preconditioned, float* direction, const float* scalars,
+                          const std::uint32_t* counters, std::uint32_t count, cudaStream_t stream) {
+  flow_pcg_turn<<<block_count(count), threads_per_block, 0, stream>>>(preconditioned, direction,
+                                                                      scalars, counters, count);
+}
+
+void launch_flow_partial_reduce(const float* partials, float* scalars, std::uint32_t partial_count,
+                                std::uint32_t place, cudaStream_t stream) {
+  flow_partial_reduce<<<1, flow_reduction_width, 0, stream>>>(partials, scalars, partial_count,
+                                                              place);
+}
+
+void launch_flow_vector_project_dot(const float* source, float* target, const float* next,
+                                    const float* scalars, float* partials, std::uint32_t place,
+                                    std::uint32_t count, cudaStream_t stream) {
+  flow_vector_project_dot<<<block_count(count, flow_reduction_width), flow_reduction_width, 0,
+                            stream>>>(source, target, next, scalars, partials, place, count);
+}
+
+void launch_flow_scalar_inverse_root(float* scalars, std::uint32_t from, std::uint32_t to,
+                                     cudaStream_t stream) {
+  flow_scalar_inverse_root<<<1, 1, 0, stream>>>(scalars, from, to);
+}
+
+void launch_flow_vector_scale(const float* source, float* target, const float* scalars,
+                              std::uint32_t place, std::uint32_t count, cudaStream_t stream) {
+  flow_vector_scale<<<block_count(count), threads_per_block, 0, stream>>>(source, target, scalars,
+                                                                          place, count);
 }
 
 void launch_flow_pcg_precondition(const float* residual, const float* diagonal,
@@ -845,25 +1308,24 @@ void launch_flow_pcg_precondition(const float* residual, const float* diagonal,
       residual, diagonal, preconditioned, count);
 }
 
-void launch_flow_pcg_direction(const float* preconditioned, float* direction, float beta,
-                               std::uint32_t count, cudaStream_t stream) {
-  flow_pcg_direction<<<block_count(count), threads_per_block, 0, stream>>>(preconditioned,
-                                                                           direction, beta, count);
-}
-
-void launch_flow_vector_negate(const float* input, float* output, std::uint32_t count,
-                               cudaStream_t stream) {
-  flow_vector_negate<<<block_count(count), threads_per_block, 0, stream>>>(input, output, count);
-}
-
-void launch_flow_vector_zero(float* output, std::uint32_t count, cudaStream_t stream) {
-  flow_vector_zero<<<block_count(count), threads_per_block, 0, stream>>>(output, count);
-}
-
 void launch_pressure_dense_solve(const float* sought, const float* inverse, float* correction,
                                  std::uint32_t count, cudaStream_t stream) {
   pressure_dense_solve<<<block_count(count), threads_per_block, 0, stream>>>(sought, inverse,
                                                                              correction, count);
+}
+
+void launch_pressure_operator_dot(const float* input, float* output, const float* diagonal,
+                                  const float* lower, const float* upper, float* partials,
+                                  const PressureLevelParameters& level, cudaStream_t stream) {
+  pressure_operator_dot<<<block_count(level.site_count, flow_reduction_width), flow_reduction_width,
+                          0, stream>>>(input, output, diagonal, lower, upper, partials, level);
+}
+
+void launch_pressure_smooth_pair(const float* sought, float* next, const float* diagonal,
+                                 const float* lower, const float* upper,
+                                 const PressureLevelParameters& level, cudaStream_t stream) {
+  pressure_smooth_pair<<<block_count(level.site_count), threads_per_block, 0, stream>>>(
+      sought, next, diagonal, lower, upper, level);
 }
 
 void launch_pressure_smooth(const float* sought, const float* correction, float* next,
@@ -873,6 +1335,23 @@ void launch_pressure_smooth(const float* sought, const float* correction, float*
       sought, correction, next, diagonal, lower, upper, level);
 }
 
+void launch_pressure_smooth_dot(const float* sought, const float* correction, float* next,
+                                const float* diagonal, const float* lower, const float* upper,
+                                float* partials, const PressureLevelParameters& level,
+                                cudaStream_t stream) {
+  pressure_smooth_dot<<<block_count(level.site_count, flow_reduction_width), flow_reduction_width,
+                        0, stream>>>(sought, correction, next, diagonal, lower, upper, partials,
+                                     level);
+}
+
+void launch_pressure_prolong_smooth(const float* sought, const float* correction,
+                                    const float* coarse, float* next, const float* diagonal,
+                                    const float* lower, const float* upper,
+                                    const PressureLevelParameters& level, cudaStream_t stream) {
+  pressure_prolong_smooth<<<block_count(level.site_count), threads_per_block, 0, stream>>>(
+      sought, correction, coarse, next, diagonal, lower, upper, level);
+}
+
 void launch_pressure_restrict(const float* sought, const float* correction, const float* diagonal,
                               const float* lower, const float* upper, float* coarse,
                               const PressureLevelParameters& level, cudaStream_t stream) {
@@ -880,12 +1359,6 @@ void launch_pressure_restrict(const float* sought, const float* correction, cons
       level.coarse_dimensions[0] * level.coarse_dimensions[1] * level.coarse_dimensions[2];
   pressure_restrict<<<block_count(count), threads_per_block, 0, stream>>>(
       sought, correction, diagonal, lower, upper, coarse, level);
-}
-
-void launch_pressure_prolong(const float* coarse, const float* diagonal, float* correction,
-                             const PressureLevelParameters& level, cudaStream_t stream) {
-  pressure_prolong<<<block_count(level.site_count), threads_per_block, 0, stream>>>(
-      coarse, diagonal, correction, level);
 }
 
 void launch_flow_vector_combine(const float* source, float* target, float alpha, float beta,
