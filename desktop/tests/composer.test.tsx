@@ -85,7 +85,8 @@ describe("the composer", () => {
     );
 
     await user.click(outline.getByRole("button", { name: /Mechanics/ }));
-    const friction = screen.getByLabelText<HTMLInputElement>("Surface friction");
+    const friction =
+      screen.getByLabelText<HTMLInputElement>("Surface friction");
     expect(friction.value).toBe("");
     expect(friction.placeholder).toBe("0");
   });
@@ -96,7 +97,9 @@ describe("the composer", () => {
     await retype(user, screen.getByLabelText("Contact stiffness"), "2.5");
     expect(screen.getByText("Edited")).toBeTruthy();
     await save(user);
-    await waitFor(() => expect(saved().spec.mechanics).toEqual({ contactStiffness: 2.5 }));
+    await waitFor(() =>
+      expect(saved().spec.mechanics).toEqual({ contactStiffness: 2.5 }),
+    );
     expect(saved().spec.strains).toEqual(colony.spec.strains);
     expect(screen.queryByText("Edited")).toBeNull();
 

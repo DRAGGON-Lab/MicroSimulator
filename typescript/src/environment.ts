@@ -28,7 +28,9 @@ export type SignalIntegration = NonNullable<Signals["integration"]>;
 export type SignalAdvection = NonNullable<Signals["advection"]>;
 export type SignalSolver = NonNullable<Signals["solver"]>;
 /** A well-mixed volume of liquid behind ports of a layout. */
-export type Reservoir = NonNullable<documents.Environment["reservoirs"]>[number];
+export type Reservoir = NonNullable<
+  documents.Environment["reservoirs"]
+>[number];
 /** The liquid a device carries: `viscosity` in Pa·s and `density` in kg/m³. */
 export type Fluid = NonNullable<documents.Environment["fluid"]>;
 /**
@@ -164,7 +166,10 @@ export class Environment {
   // The liquid the device carries.
   withFluid(fluid: Fluid): this {
     const { viscosity, density } = fluid;
-    if (viscosity !== undefined && !(Number.isFinite(viscosity) && viscosity > 0)) {
+    if (
+      viscosity !== undefined &&
+      !(Number.isFinite(viscosity) && viscosity > 0)
+    ) {
       throw new ModelError("a fluid needs a finite, positive viscosity");
     }
     if (density !== undefined && !(Number.isFinite(density) && density >= 0)) {
@@ -177,7 +182,10 @@ export class Environment {
   // What the device's walls are to a cell they press on.
   withSurface(surface: Surface): this {
     const { friction } = surface;
-    if (friction !== undefined && !(Number.isFinite(friction) && friction >= 0)) {
+    if (
+      friction !== undefined &&
+      !(Number.isFinite(friction) && friction >= 0)
+    ) {
       throw new ModelError("a surface needs a finite, non-negative friction");
     }
     this.#surface = surface;

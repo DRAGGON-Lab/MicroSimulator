@@ -123,7 +123,7 @@ Each verb has the name it has in Python, in camel case.
 | `ms.TrapChannel(...)`, `ms.BiopixelTrap`, `ms.Layout`, `ms.Dish`, `ms.Chamber` | `trapChannel({...})`, `biopixelTrap`, `layout`, `dish`, `chamber` |
 | `ms.Medium(diffusion=1)`, `ms.pulse`                                           | `{ diffusion: 1 }`, `pulse`                                       |
 | `ms.Founder(length=3)`                                                         | `{ length: 3 }`                                                   |
-| `ms.Mechanics()`, `ms.linear_load`, `ms.exponential_load`       | `{}`, `linearLoad`, `exponentialLoad`            |
+| `ms.Mechanics()`, `ms.linear_load`, `ms.exponential_load`                      | `{}`, `linearLoad`, `exponentialLoad`                             |
 | `ms.Model.builder("name")`                                                     | `model("name")`                                                   |
 | `.build()`                                                                     | `.document()` and `.runDocument({...})`                           |
 | `model.run(steps=..., dt=..., output=...)`                                     | `await model.run({ stop, timeStep, output })`                     |

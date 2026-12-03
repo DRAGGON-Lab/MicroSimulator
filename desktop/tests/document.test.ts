@@ -24,7 +24,9 @@ suite("a member of a model", () => {
   it("is found by the keys and indices that lead to it", () => {
     const model = newModel();
     expect(valueAt(model, ["spec", "strains", 0, "name"])).toBe("cell");
-    expect(valueAt(model, ["spec", "mechanics", "contactStiffness"])).toBeUndefined();
+    expect(
+      valueAt(model, ["spec", "mechanics", "contactStiffness"]),
+    ).toBeUndefined();
     expect(valueAt(model, ["spec", "title", "length", "x"])).toBeUndefined();
   });
 
@@ -48,7 +50,9 @@ suite("a member of a model", () => {
     setAt(model, ["spec", "mechanics", "load", "type"], "Linear");
     setAt(model, ["spec", "mechanics", "contactStiffness"], 2);
     setAt(model, ["spec", "mechanics", "load", "type"], undefined);
-    expect(valueAt(model, ["spec", "mechanics"])).toEqual({ contactStiffness: 2 });
+    expect(valueAt(model, ["spec", "mechanics"])).toEqual({
+      contactStiffness: 2,
+    });
     setAt(model, ["spec", "mechanics", "contactStiffness"], undefined);
     expect(valueAt(model, ["spec", "mechanics"])).toBeUndefined();
     // Removing what is not there changes nothing.
