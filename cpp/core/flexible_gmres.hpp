@@ -11,28 +11,37 @@
 
 namespace microsimulator::detail {
 
-// The same scalar Arnoldi control is used with CPU or device-resident vectors.
-// Only the preconditioner may vary; apply must represent a fixed linear map.
+// What flexible GMRES needs of a backend's vectors, which may live on the host
+// or on a device. The solver's own control is scalar and runs on the host.
+// `apply` must be a fixed linear map; only `precondition` may vary between
+// calls.
+//
+// The last three operations are optional. Each does on a backend, without the
+// host between its parts, what the solver otherwise composes from the first
+// six, and must give the same result.
 template <class Vector>
 struct FlexibleKrylovOperations {
+  // A new vector of zeros.
   std::function<Vector()> make_zero;
+  // target = source.
   std::function<void(const Vector&, Vector&)> copy;
+  // target += alpha * source.
   std::function<void(Vector&, double, const Vector&)> axpy;
+  // The dot product of two vectors.
   std::function<double(const Vector&, const Vector&)> dot;
+  // output = K input, for the system's operator K.
   std::function<void(const Vector&, Vector&)> apply;
+  // output = M input, for a preconditioner M that stands in for K's inverse.
   std::function<void(const Vector&, Vector&)> precondition;
-  // Optional. Takes one Arnoldi step in a backend's own way, where a backend
-  // can do so without the host between its parts: `direction` becomes the
-  // preconditioned last vector of `basis`; what the operator makes of it is
-  // made orthogonal to every vector of the basis, twice; and `next` becomes
-  // that remainder over its norm, or zero if the norm is at most 1e-14.
-  // Returns the projection on each vector of the basis and then the norm.
+  // One Arnoldi step. direction = M v for the last vector v of the basis;
+  // K direction is made orthogonal to every vector of the basis, twice; and
+  // next = that remainder over its norm, or zero if the norm is at most 1e-14.
+  // Returns the projection on each vector of the basis, then the norm.
   std::function<std::vector<double>(const std::vector<Vector>&, Vector&, Vector&)> arnoldi;
-  // Optional, for the same reason. Sets the third vector to the second less
-  // what the operator makes of the first, and returns its dot with itself.
+  // residual = right_hand_side - K solution, in the order solution,
+  // right_hand_side, residual. Returns the residual's dot with itself.
   std::function<double(const Vector&, const Vector&, Vector&)> residual;
-  // Optional, for the same reason. Adds to a vector the sum of each weight
-  // times its vector.
+  // target += the sum of each weight times its vector.
   std::function<void(Vector&, const std::vector<double>&, const std::vector<Vector>&)> advance;
 };
 
