@@ -1,16 +1,21 @@
-kernel void resolved_flow_momentum(device const float* input [[buffer(0)]],
-                                   device const uchar* active [[buffer(1)]],
-                                   device const uchar* exists [[buffer(2)]],
-                                   device const float* face_drag [[buffer(3)]],
-                                   device float* output [[buffer(4)]],
-                                   constant FlowGridParameters& grid [[buffer(5)]],
-                                   uint index [[thread_position_in_grid]]) {
-  if (index >= grid.total_face_count) {
-    return;
+// The sum of a threadgroup's values, left at its first: one value a thread,
+// added in a fixed tree.
+inline void reduce_group(threadgroup float* values, uint local_index) {
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  for (uint stride = flow_reduction_width / 2u; stride > 0; stride >>= 1) {
+    if (local_index < stride) {
+      values[local_index] += values[local_index + stride];
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
   }
+}
+
+// What the momentum operator makes of `input` at one face.
+inline float momentum_value(device const float* input, device const uchar* active,
+                            device const uchar* exists, device const float* face_drag, uint index,
+                            constant FlowGridParameters& grid) {
   if (active[index] == 0) {
-    output[index] = 0.0f;
-    return;
+    return 0.0f;
   }
   const FaceCoordinate face = face_coordinate(index, grid);
   float result = face_drag[index] * input[index];
@@ -42,21 +47,15 @@ kernel void resolved_flow_momentum(device const float* input [[buffer(0)]],
       result -= (neighbor - input[index]) * grid.inverse_spacing_squared[axis];
     }
   }
-  output[index] = result;
+  return result;
 }
 
-kernel void resolved_flow_gradient(device const float* pressure [[buffer(0)]],
-                                   device const uchar* fluid [[buffer(1)]],
-                                   device const uchar* active [[buffer(2)]],
-                                   device float* gradient [[buffer(3)]],
-                                   constant FlowGridParameters& grid [[buffer(4)]],
-                                   uint index [[thread_position_in_grid]]) {
-  if (index >= grid.total_face_count) {
-    return;
-  }
+// The gradient of `pressure` at one face.
+inline float gradient_value(device const float* pressure, device const uchar* fluid,
+                            device const uchar* active, uint index,
+                            constant FlowGridParameters& grid) {
   if (active[index] == 0) {
-    gradient[index] = 0.0f;
-    return;
+    return 0.0f;
   }
   const FaceCoordinate face = face_coordinate(index, grid);
   const uint component = face.component;
@@ -70,20 +69,14 @@ kernel void resolved_flow_gradient(device const float* pressure [[buffer(0)]],
   const uint upper = has_upper ? site_index(face.coordinate, grid) : 0;
   const float lower_value = has_lower && fluid[lower] != 0 ? pressure[lower] : 0.0f;
   const float upper_value = has_upper && fluid[upper] != 0 ? pressure[upper] : 0.0f;
-  gradient[index] = (upper_value - lower_value) / grid.spacing[component];
+  return (upper_value - lower_value) / grid.spacing[component];
 }
 
-kernel void resolved_flow_divergence(device const float* velocity [[buffer(0)]],
-                                     device const uchar* fluid [[buffer(1)]],
-                                     device float* divergence [[buffer(2)]],
-                                     constant FlowGridParameters& grid [[buffer(3)]],
-                                     uint index [[thread_position_in_grid]]) {
-  if (index >= grid.site_count) {
-    return;
-  }
+// The divergence of `velocity` at one site.
+inline float divergence_value(device const float* velocity, device const uchar* fluid, uint index,
+                              constant FlowGridParameters& grid) {
   if (fluid[index] == 0) {
-    divergence[index] = 0.0f;
-    return;
+    return 0.0f;
   }
   const uint3 coordinate = site_coordinate(index, grid);
   float result = 0.0f;
@@ -94,7 +87,81 @@ kernel void resolved_flow_divergence(device const float* velocity [[buffer(0)]],
                velocity[face_index(component, coordinate, grid)]) /
               grid.spacing[component];
   }
-  divergence[index] = result;
+  return result;
+}
+
+kernel void resolved_flow_momentum(device const float* input [[buffer(0)]],
+                                   device const uchar* active [[buffer(1)]],
+                                   device const uchar* exists [[buffer(2)]],
+                                   device const float* face_drag [[buffer(3)]],
+                                   device float* output [[buffer(4)]],
+                                   constant FlowGridParameters& grid [[buffer(5)]],
+                                   uint index [[thread_position_in_grid]]) {
+  if (index < grid.total_face_count) {
+    output[index] = momentum_value(input, active, exists, face_drag, index, grid);
+  }
+}
+
+// The momentum operator, and with it the block partials of the dot of what
+// it is given with what it makes: one threadgroup a block.
+kernel void resolved_flow_momentum_dot(
+    device const float* input [[buffer(0)]], device const uchar* active [[buffer(1)]],
+    device const uchar* exists [[buffer(2)]], device const float* face_drag [[buffer(3)]],
+    device float* output [[buffer(4)]], constant FlowGridParameters& grid [[buffer(5)]],
+    device float* partials [[buffer(6)]], uint index [[thread_position_in_grid]],
+    uint local_index [[thread_index_in_threadgroup]],
+    uint group_index [[threadgroup_position_in_grid]]) {
+  threadgroup float values[flow_reduction_width];
+  float product = 0.0f;
+  if (index < grid.total_face_count) {
+    const float value = momentum_value(input, active, exists, face_drag, index, grid);
+    output[index] = value;
+    product = value * input[index];
+  }
+  values[local_index] = product;
+  reduce_group(values, local_index);
+  if (local_index == 0) {
+    partials[group_index] = values[0];
+  }
+}
+
+kernel void resolved_flow_gradient(device const float* pressure [[buffer(0)]],
+                                   device const uchar* fluid [[buffer(1)]],
+                                   device const uchar* active [[buffer(2)]],
+                                   device float* gradient [[buffer(3)]],
+                                   constant FlowGridParameters& grid [[buffer(4)]],
+                                   uint index [[thread_position_in_grid]]) {
+  if (index < grid.total_face_count) {
+    gradient[index] = gradient_value(pressure, fluid, active, index, grid);
+  }
+}
+
+kernel void resolved_flow_divergence(device const float* velocity [[buffer(0)]],
+                                     device const uchar* fluid [[buffer(1)]],
+                                     device float* divergence [[buffer(2)]],
+                                     constant FlowGridParameters& grid [[buffer(3)]],
+                                     uint index [[thread_position_in_grid]]) {
+  if (index < grid.site_count) {
+    divergence[index] = divergence_value(velocity, fluid, index, grid);
+  }
+}
+
+// The block operator on a vector that holds the faces and then the sites:
+// the momentum operator and the pressure gradient at a face, and the scaled
+// divergence at a site.
+kernel void resolved_flow_block_operator(
+    device const float* input [[buffer(0)]], device const uchar* active [[buffer(1)]],
+    device const uchar* exists [[buffer(2)]], device const float* face_drag [[buffer(3)]],
+    device const uchar* fluid [[buffer(4)]], device float* output [[buffer(5)]],
+    constant FlowGridParameters& grid [[buffer(6)]], constant float& continuity_scale [[buffer(7)]],
+    uint index [[thread_position_in_grid]]) {
+  const uint faces = grid.total_face_count;
+  if (index < faces) {
+    output[index] = momentum_value(input, active, exists, face_drag, index, grid) +
+                    gradient_value(input + faces, fluid, active, index, grid);
+  } else if (index < faces + grid.site_count) {
+    output[index] = continuity_scale * divergence_value(input, fluid, index - faces, grid);
+  }
 }
 
 // What the velocity of `component` carries of itself through the side that
@@ -199,20 +266,30 @@ kernel void resolved_flow_convection(device const float* velocity [[buffer(0)]],
   output[index] = result;
 }
 
-kernel void flow_pcg_initialize(
-    device const float* right_hand_side [[buffer(0)]], device const float* diagonal [[buffer(1)]],
-    device float* solution [[buffer(2)]], device float* residual [[buffer(3)]],
-    device float* preconditioned [[buffer(4)]], device float* direction [[buffer(5)]],
-    constant uint& count [[buffer(6)]], uint index [[thread_position_in_grid]]) {
-  if (index >= count) {
-    return;
+// Starts a solve from a solution of zero, where the residual is the
+// right-hand side, and leaves the block partials of that residual's dot with
+// itself.
+kernel void flow_pcg_initialize(device const float* right_hand_side [[buffer(0)]],
+                                device float* solution [[buffer(1)]],
+                                device float* residual [[buffer(2)]],
+                                device float* partials [[buffer(3)]],
+                                constant uint& count [[buffer(4)]],
+                                uint index [[thread_position_in_grid]],
+                                uint local_index [[thread_index_in_threadgroup]],
+                                uint group_index [[threadgroup_position_in_grid]]) {
+  threadgroup float values[flow_reduction_width];
+  float product = 0.0f;
+  if (index < count) {
+    const float value = right_hand_side[index];
+    solution[index] = 0.0f;
+    residual[index] = value;
+    product = value * value;
   }
-  const float value = right_hand_side[index];
-  const float scaled = diagonal[index] > 0.0f ? value / diagonal[index] : 0.0f;
-  solution[index] = 0.0f;
-  residual[index] = value;
-  preconditioned[index] = scaled;
-  direction[index] = scaled;
+  values[local_index] = product;
+  reduce_group(values, local_index);
+  if (local_index == 0) {
+    partials[group_index] = values[0];
+  }
 }
 
 kernel void flow_pcg_precondition(device const float* residual [[buffer(0)]],
@@ -257,21 +334,12 @@ inline float pressure_residual(device const float* sought, device const float* c
   return value;
 }
 
-// output = L input over a level, with L the level's seven-point pressure
-// operator.
-kernel void pressure_operator(device const float* input [[buffer(0)]],
-                              device float* output [[buffer(1)]],
-                              device const float* diagonal [[buffer(2)]],
-                              device const float* lower [[buffer(3)]],
-                              device const float* upper [[buffer(4)]],
-                              constant PressureLevelData& level [[buffer(5)]],
-                              uint site [[thread_position_in_grid]]) {
-  if (site >= level.site_count) {
-    return;
-  }
+// What a level's seven-point operator L makes of `input` at one site.
+inline float pressure_apply_value(device const float* input, device const float* diagonal,
+                                  device const float* lower, device const float* upper, uint site,
+                                  constant PressureLevelData& level) {
   if (!(diagonal[site] > 0.0f)) {
-    output[site] = 0.0f;
-    return;
+    return 0.0f;
   }
   const uint3 at = pressure_coordinate(site, level.dimensions);
   float value = diagonal[site] * input[site];
@@ -288,7 +356,30 @@ kernel void pressure_operator(device const float* input [[buffer(0)]],
       value -= upper[entry] * input[pressure_site(next, level.dimensions)];
     }
   }
-  output[site] = value;
+  return value;
+}
+
+// output = L input over a level, and with it the block partials of the dot
+// of the two: one threadgroup a block.
+kernel void pressure_operator_dot(
+    device const float* input [[buffer(0)]], device float* output [[buffer(1)]],
+    device const float* diagonal [[buffer(2)]], device const float* lower [[buffer(3)]],
+    device const float* upper [[buffer(4)]], constant PressureLevelData& level [[buffer(5)]],
+    device float* partials [[buffer(6)]], uint site [[thread_position_in_grid]],
+    uint local_index [[thread_index_in_threadgroup]],
+    uint group_index [[threadgroup_position_in_grid]]) {
+  threadgroup float values[flow_reduction_width];
+  float product = 0.0f;
+  if (site < level.site_count) {
+    const float value = pressure_apply_value(input, diagonal, lower, upper, site, level);
+    output[site] = value;
+    product = value * input[site];
+  }
+  values[local_index] = product;
+  reduce_group(values, local_index);
+  if (local_index == 0) {
+    partials[group_index] = values[0];
+  }
 }
 
 // Sets the coarsest level's correction to its inverse times its right-hand
@@ -308,24 +399,22 @@ kernel void pressure_dense_solve(device const float* sought [[buffer(0)]],
   correction[row] = sum;
 }
 
-// The first sweep of damped Jacobi on a level from a correction of zero.
-kernel void pressure_smooth_first(device const float* sought [[buffer(0)]],
-                                  device float* next [[buffer(1)]],
-                                  device const float* diagonal [[buffer(2)]],
-                                  constant PressureLevelData& level [[buffer(3)]],
-                                  uint site [[thread_position_in_grid]]) {
-  if (site >= level.site_count) {
-    return;
-  }
-  next[site] = diagonal[site] > 0.0f ? level.weight * sought[site] / diagonal[site] : 0.0f;
+// One sweep of damped Jacobi at a site from a correction of zero.
+inline float pressure_first_sweep(device const float* sought, device const float* diagonal,
+                                  uint site, float weight) {
+  return diagonal[site] > 0.0f ? weight * sought[site] / diagonal[site] : 0.0f;
 }
 
-// One sweep of damped Jacobi on a level, from `correction` into `next`.
-kernel void pressure_smooth(
-    device const float* sought [[buffer(0)]], device const float* correction [[buffer(1)]],
-    device float* next [[buffer(2)]], device const float* diagonal [[buffer(3)]],
-    device const float* lower [[buffer(4)]], device const float* upper [[buffer(5)]],
-    constant PressureLevelData& level [[buffer(6)]], uint site [[thread_position_in_grid]]) {
+// Two sweeps of damped Jacobi on a level from a correction of zero, into
+// `next`. The first sweep's value at a site is its right-hand side over its
+// diagonal, so the second reads it from those two where it needs it.
+kernel void pressure_smooth_pair(device const float* sought [[buffer(0)]],
+                                 device float* next [[buffer(1)]],
+                                 device const float* diagonal [[buffer(2)]],
+                                 device const float* lower [[buffer(3)]],
+                                 device const float* upper [[buffer(4)]],
+                                 constant PressureLevelData& level [[buffer(5)]],
+                                 uint site [[thread_position_in_grid]]) {
   if (site >= level.site_count) {
     return;
   }
@@ -334,10 +423,121 @@ kernel void pressure_smooth(
     return;
   }
   const uint3 at = pressure_coordinate(site, level.dimensions);
-  next[site] = correction[site] +
-               level.weight *
-                   pressure_residual(sought, correction, diagonal, lower, upper, at, site, level) /
-                   diagonal[site];
+  const float first = pressure_first_sweep(sought, diagonal, site, level.weight);
+  float value = sought[site] - diagonal[site] * first;
+  for (uint axis = 0; axis < 3; ++axis) {
+    const uint entry = axis * level.site_count + site;
+    if (lower[entry] > 0.0f) {
+      uint3 beside = at;
+      beside[axis] -= 1;
+      value += lower[entry] * pressure_first_sweep(sought, diagonal,
+                                                   pressure_site(beside, level.dimensions),
+                                                   level.weight);
+    }
+    if (upper[entry] > 0.0f) {
+      uint3 beside = at;
+      beside[axis] += 1;
+      value += upper[entry] * pressure_first_sweep(sought, diagonal,
+                                                   pressure_site(beside, level.dimensions),
+                                                   level.weight);
+    }
+  }
+  next[site] = first + level.weight * value / diagonal[site];
+}
+
+// One sweep of damped Jacobi at a site of a level, from `correction`.
+inline float pressure_sweep(device const float* sought, device const float* correction,
+                            device const float* diagonal, device const float* lower,
+                            device const float* upper, uint site,
+                            constant PressureLevelData& level) {
+  if (!(diagonal[site] > 0.0f)) {
+    return 0.0f;
+  }
+  const uint3 at = pressure_coordinate(site, level.dimensions);
+  return correction[site] +
+         level.weight *
+             pressure_residual(sought, correction, diagonal, lower, upper, at, site, level) /
+             diagonal[site];
+}
+
+// One sweep of damped Jacobi on a level, from `correction` into `next`.
+kernel void pressure_smooth(
+    device const float* sought [[buffer(0)]], device const float* correction [[buffer(1)]],
+    device float* next [[buffer(2)]], device const float* diagonal [[buffer(3)]],
+    device const float* lower [[buffer(4)]], device const float* upper [[buffer(5)]],
+    constant PressureLevelData& level [[buffer(6)]], uint site [[thread_position_in_grid]]) {
+  if (site < level.site_count) {
+    next[site] = pressure_sweep(sought, correction, diagonal, lower, upper, site, level);
+  }
+}
+
+// One sweep of damped Jacobi on a level, and with it the block partials of
+// the dot of the right-hand side with what the sweep leaves: one threadgroup
+// a block.
+kernel void pressure_smooth_dot(
+    device const float* sought [[buffer(0)]], device const float* correction [[buffer(1)]],
+    device float* next [[buffer(2)]], device const float* diagonal [[buffer(3)]],
+    device const float* lower [[buffer(4)]], device const float* upper [[buffer(5)]],
+    constant PressureLevelData& level [[buffer(6)]], device float* partials [[buffer(7)]],
+    uint site [[thread_position_in_grid]], uint local_index [[thread_index_in_threadgroup]],
+    uint group_index [[threadgroup_position_in_grid]]) {
+  threadgroup float values[flow_reduction_width];
+  float product = 0.0f;
+  if (site < level.site_count) {
+    const float value = pressure_sweep(sought, correction, diagonal, lower, upper, site, level);
+    next[site] = value;
+    product = value * sought[site];
+  }
+  values[local_index] = product;
+  reduce_group(values, local_index);
+  if (local_index == 0) {
+    partials[group_index] = values[0];
+  }
+}
+
+// A site's correction with that of the coarse site that joins it added.
+inline float pressure_prolonged(device const float* correction, device const float* coarse,
+                                uint3 at, constant PressureLevelData& level) {
+  const uint3 parent = uint3((at.x + level.halved.x * level.shift.x) >> level.halved.x,
+                             (at.y + level.halved.y * level.shift.y) >> level.halved.y,
+                             (at.z + level.halved.z * level.shift.z) >> level.halved.z);
+  return correction[pressure_site(at, level.dimensions)] +
+         coarse[pressure_site(parent, level.coarse_dimensions)];
+}
+
+// Adds to a level's correction that of the next level, and takes one sweep
+// of damped Jacobi from the sum into `next`. A weight joins only sites of
+// the operator, so the sum is read wherever a weight leads.
+kernel void pressure_prolong_smooth(
+    device const float* sought [[buffer(0)]], device const float* correction [[buffer(1)]],
+    device const float* coarse [[buffer(2)]], device float* next [[buffer(3)]],
+    device const float* diagonal [[buffer(4)]], device const float* lower [[buffer(5)]],
+    device const float* upper [[buffer(6)]], constant PressureLevelData& level [[buffer(7)]],
+    uint site [[thread_position_in_grid]]) {
+  if (site >= level.site_count) {
+    return;
+  }
+  if (!(diagonal[site] > 0.0f)) {
+    next[site] = 0.0f;
+    return;
+  }
+  const uint3 at = pressure_coordinate(site, level.dimensions);
+  const float own = pressure_prolonged(correction, coarse, at, level);
+  float value = sought[site] - diagonal[site] * own;
+  for (uint axis = 0; axis < 3; ++axis) {
+    const uint entry = axis * level.site_count + site;
+    if (lower[entry] > 0.0f) {
+      uint3 beside = at;
+      beside[axis] -= 1;
+      value += lower[entry] * pressure_prolonged(correction, coarse, beside, level);
+    }
+    if (upper[entry] > 0.0f) {
+      uint3 beside = at;
+      beside[axis] += 1;
+      value += upper[entry] * pressure_prolonged(correction, coarse, beside, level);
+    }
+  }
+  next[site] = own + level.weight * value / diagonal[site];
 }
 
 // Sets each site of the next level to the sum of this level's residual over
@@ -377,22 +577,6 @@ kernel void pressure_restrict(
   coarse[site] = sum;
 }
 
-// Adds to each site's correction that of the coarse site that joins it.
-kernel void pressure_prolong(device const float* coarse [[buffer(0)]],
-                             device const float* diagonal [[buffer(1)]],
-                             device float* correction [[buffer(2)]],
-                             constant PressureLevelData& level [[buffer(3)]],
-                             uint site [[thread_position_in_grid]]) {
-  if (site >= level.site_count || !(diagonal[site] > 0.0f)) {
-    return;
-  }
-  const uint3 at = pressure_coordinate(site, level.dimensions);
-  const uint3 parent = uint3((at.x + level.halved.x * level.shift.x) >> level.halved.x,
-                             (at.y + level.halved.y * level.shift.y) >> level.halved.y,
-                             (at.z + level.halved.z * level.shift.z) >> level.halved.z);
-  correction[site] += coarse[pressure_site(parent, level.coarse_dimensions)];
-}
-
 kernel void flow_vector_subtract(device const float* left [[buffer(0)]],
                                  device const float* right [[buffer(1)]],
                                  device float* output [[buffer(2)]],
@@ -412,52 +596,19 @@ kernel void flow_dot_partial(device const float* left [[buffer(0)]],
                              uint group_index [[threadgroup_position_in_grid]]) {
   threadgroup float values[flow_reduction_width];
   values[local_index] = index < count ? left[index] * right[index] : 0.0f;
-  threadgroup_barrier(mem_flags::mem_threadgroup);
-  for (uint stride = flow_reduction_width / 2u; stride > 0; stride >>= 1) {
-    if (local_index < stride) {
-      values[local_index] += values[local_index + stride];
-    }
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-  }
+  reduce_group(values, local_index);
   if (local_index == 0) {
     partials[group_index] = values[0];
   }
 }
 
-// Adds the block partials of a dot product in order, with a running
-// compensation for what each addition rounds off, and keeps the sum among a
-// solve's scalars, or adds it to what is there.
-kernel void flow_partial_sum(device const float* partials [[buffer(0)]],
-                             device float* scalars [[buffer(1)]],
-                             constant uint& block_count [[buffer(2)]],
-                             constant uint& place [[buffer(3)]], constant uint& add [[buffer(4)]],
-                             uint worker [[thread_position_in_grid]]) {
-  if (worker != 0u) {
-    return;
-  }
-  float sum = 0.0f;
-  float lost = 0.0f;
-  for (uint block = 0; block < block_count; ++block) {
-    const float term = partials[block] - lost;
-    const float next = sum + term;
-    lost = (next - sum) - term;
-    sum = next;
-  }
-  scalars[place] = add != 0u ? scalars[place] + sum : sum;
-}
-
-// Folds the block partials of a dot product: one thread adds one fixed-width
-// group of them in order.
-kernel void flow_partial_fold(device const float* partials [[buffer(0)]],
-                              device float* folded [[buffer(1)]],
-                              constant uint& block_count [[buffer(2)]],
-                              constant uint& group_width [[buffer(3)]],
-                              uint group [[thread_position_in_grid]]) {
-  const uint first = group * group_width;
-  if (first >= block_count) {
-    return;
-  }
-  const uint last = min(block_count, first + group_width);
+// One thread's share of the block partials of a dot product: a run of them
+// added in order, with a running compensation for what each addition rounds
+// off.
+inline float partial_share(device const float* partials, uint block_count, uint local_index) {
+  const uint width = (block_count + flow_reduction_width - 1u) / flow_reduction_width;
+  const uint first = min(block_count, local_index * width);
+  const uint last = min(block_count, first + width);
   float sum = 0.0f;
   float lost = 0.0f;
   for (uint block = first; block < last; ++block) {
@@ -466,7 +617,22 @@ kernel void flow_partial_fold(device const float* partials [[buffer(0)]],
     lost = (next - sum) - term;
     sum = next;
   }
-  folded[group] = sum;
+  return sum;
+}
+
+// Adds the block partials of a dot product, one threadgroup for them all,
+// and keeps the sum among a solve's scalars.
+kernel void flow_partial_reduce(device const float* partials [[buffer(0)]],
+                                device float* scalars [[buffer(1)]],
+                                constant uint& block_count [[buffer(2)]],
+                                constant uint& place [[buffer(3)]],
+                                uint local_index [[thread_index_in_threadgroup]]) {
+  threadgroup float values[flow_reduction_width];
+  values[local_index] = partial_share(partials, block_count, local_index);
+  reduce_group(values, local_index);
+  if (local_index == 0) {
+    scalars[place] = values[0];
+  }
 }
 
 // Where a conjugate-gradient solve that iterates on the device keeps its
@@ -484,16 +650,31 @@ constant uint flow_stopped = 1u;
 constant uint flow_converged = 2u;
 constant uint flow_failure = 3u;
 
-// Begins a solve whose r . r and r . z stand among its scalars: the residual
-// it is to reach, and a solve of a zero right-hand side stopped before it
-// starts.
+// Begins a solve from the block partials of r . r and of r . z: the residual
+// it is to reach, a first direction of z, and a solve of a zero right-hand
+// side stopped before it starts. One threadgroup.
 kernel void flow_pcg_begin(device float* scalars [[buffer(0)]], device uint* counters [[buffer(1)]],
                            constant float& tolerance_squared [[buffer(2)]],
-                           uint worker [[thread_position_in_grid]]) {
-  if (worker != 0u) {
+                           device const float* residual_partials [[buffer(3)]],
+                           device const float* weighed_partials [[buffer(4)]],
+                           constant uint& residual_blocks [[buffer(5)]],
+                           constant uint& weighed_blocks [[buffer(6)]],
+                           uint local_index [[thread_index_in_threadgroup]]) {
+  threadgroup float values[flow_reduction_width];
+  values[local_index] = partial_share(residual_partials, residual_blocks, local_index);
+  reduce_group(values, local_index);
+  float start = 0.0f;
+  if (local_index == 0) {
+    start = values[0];
+  }
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  values[local_index] = partial_share(weighed_partials, weighed_blocks, local_index);
+  reduce_group(values, local_index);
+  if (local_index != 0) {
     return;
   }
-  const float start = scalars[flow_residual_squared];
+  scalars[flow_residual_squared] = start;
+  scalars[flow_rho] = values[0];
   scalars[flow_threshold] = tolerance_squared * start;
   scalars[flow_alpha] = 0.0f;
   scalars[flow_beta] = 0.0f;
@@ -506,12 +687,18 @@ kernel void flow_pcg_begin(device float* scalars [[buffer(0)]], device uint* cou
   }
 }
 
-// Begins an iteration: the step length from the curvature the operator left.
-// A solve that has stopped takes a step of no length, which changes nothing.
+// Begins an iteration: the curvature from the block partials the operator
+// left, and the step length from it. A solve that has stopped takes a step
+// of no length, which changes nothing. One threadgroup.
 kernel void flow_pcg_step_length(device float* scalars [[buffer(0)]],
                                  device uint* counters [[buffer(1)]],
-                                 uint worker [[thread_position_in_grid]]) {
-  if (worker != 0u) {
+                                 device const float* partials [[buffer(2)]],
+                                 constant uint& block_count [[buffer(3)]],
+                                 uint local_index [[thread_index_in_threadgroup]]) {
+  threadgroup float values[flow_reduction_width];
+  values[local_index] = partial_share(partials, block_count, local_index);
+  reduce_group(values, local_index);
+  if (local_index != 0) {
     return;
   }
   scalars[flow_alpha] = 0.0f;
@@ -519,7 +706,8 @@ kernel void flow_pcg_step_length(device float* scalars [[buffer(0)]],
     return;
   }
   counters[flow_iterations] += 1u;
-  const float curvature = scalars[flow_curvature];
+  const float curvature = values[0];
+  scalars[flow_curvature] = curvature;
   if (!isfinite(curvature) || !(curvature > 0.0f)) {
     counters[flow_failure] = 1u;
     counters[flow_stopped] = 1u;
@@ -534,31 +722,62 @@ kernel void flow_pcg_step_length(device float* scalars [[buffer(0)]],
   scalars[flow_alpha] = alpha;
 }
 
-// x += alpha p and r -= alpha A p, with the step length the solve holds.
+// x += alpha p and r -= alpha A p, with the step length the solve holds, and
+// with them the block partials of the residual's dot with itself: one
+// threadgroup a block.
 kernel void flow_pcg_step(device float* solution [[buffer(0)]],
                           device float* residual [[buffer(1)]],
                           device const float* direction [[buffer(2)]],
                           device const float* transformed [[buffer(3)]],
                           device const float* scalars [[buffer(4)]],
-                          constant uint& count [[buffer(5)]],
-                          uint index [[thread_position_in_grid]]) {
+                          constant uint& count [[buffer(5)]], device float* partials [[buffer(6)]],
+                          uint index [[thread_position_in_grid]],
+                          uint local_index [[thread_index_in_threadgroup]],
+                          uint group_index [[threadgroup_position_in_grid]]) {
+  threadgroup float values[flow_reduction_width];
   const float alpha = scalars[flow_alpha];
-  if (index >= count || alpha == 0.0f) {
-    return;
+  float product = 0.0f;
+  if (index < count) {
+    float value = residual[index];
+    if (alpha != 0.0f) {
+      solution[index] += alpha * direction[index];
+      value -= alpha * transformed[index];
+      residual[index] = value;
+    }
+    product = value * value;
   }
-  solution[index] += alpha * direction[index];
-  residual[index] -= alpha * transformed[index];
+  values[local_index] = product;
+  reduce_group(values, local_index);
+  if (local_index == 0) {
+    partials[group_index] = values[0];
+  }
 }
 
-// Ends an iteration: the solve stops if its residual has reached what it was
-// to reach, and otherwise takes the weight of its next direction.
+// Ends an iteration from the block partials of r . r and of r . z: the solve
+// stops if its residual has reached what it was to reach, and otherwise
+// takes the weight of its next direction. One threadgroup.
 kernel void flow_pcg_step_weight(device float* scalars [[buffer(0)]],
                                  device uint* counters [[buffer(1)]],
-                                 uint worker [[thread_position_in_grid]]) {
-  if (worker != 0u || counters[flow_stopped] != 0u) {
+                                 device const float* residual_partials [[buffer(2)]],
+                                 device const float* weighed_partials [[buffer(3)]],
+                                 constant uint& residual_blocks [[buffer(4)]],
+                                 constant uint& weighed_blocks [[buffer(5)]],
+                                 uint local_index [[thread_index_in_threadgroup]]) {
+  threadgroup float values[flow_reduction_width];
+  values[local_index] = partial_share(residual_partials, residual_blocks, local_index);
+  reduce_group(values, local_index);
+  float residual = 0.0f;
+  if (local_index == 0) {
+    residual = values[0];
+  }
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  values[local_index] = partial_share(weighed_partials, weighed_blocks, local_index);
+  reduce_group(values, local_index);
+  if (local_index != 0 || counters[flow_stopped] != 0u) {
     return;
   }
-  const float residual = scalars[flow_residual_squared];
+  const float next = values[0];
+  scalars[flow_residual_squared] = residual;
   if (!isfinite(residual)) {
     counters[flow_failure] = 3u;
     counters[flow_stopped] = 1u;
@@ -570,7 +789,6 @@ kernel void flow_pcg_step_weight(device float* scalars [[buffer(0)]],
     return;
   }
   const float rho = scalars[flow_rho];
-  const float next = scalars[flow_next_rho];
   if (!isfinite(next) || rho == 0.0f) {
     counters[flow_failure] = 4u;
     counters[flow_stopped] = 1u;
@@ -586,7 +804,8 @@ kernel void flow_pcg_step_weight(device float* scalars [[buffer(0)]],
   scalars[flow_rho] = next;
 }
 
-// p = z + beta p with the weight the solve holds, unless it has stopped.
+// p = z + beta p with the weight the solve holds, unless it has stopped. A
+// weight of zero, as a solve begins with, takes z alone.
 kernel void flow_pcg_turn(device const float* preconditioned [[buffer(0)]],
                           device float* direction [[buffer(1)]],
                           device const float* scalars [[buffer(2)]],
@@ -596,18 +815,32 @@ kernel void flow_pcg_turn(device const float* preconditioned [[buffer(0)]],
   if (index >= count || counters[flow_stopped] != 0u) {
     return;
   }
-  direction[index] = preconditioned[index] + scalars[flow_beta] * direction[index];
+  const float beta = scalars[flow_beta];
+  direction[index] =
+      beta == 0.0f ? preconditioned[index] : preconditioned[index] + beta * direction[index];
 }
 
-// target -= scalars[place] * source.
-kernel void flow_vector_project(device const float* source [[buffer(0)]],
-                                device float* target [[buffer(1)]],
-                                device const float* scalars [[buffer(2)]],
-                                constant uint& place [[buffer(3)]],
-                                constant uint& count [[buffer(4)]],
-                                uint index [[thread_position_in_grid]]) {
+// target -= scalars[place] * source, and with it the block partials of the
+// dot of what that leaves with `next`, or with itself where `self` is set:
+// one threadgroup a block.
+kernel void flow_vector_project_dot(
+    device const float* source [[buffer(0)]], device float* target [[buffer(1)]],
+    device const float* next [[buffer(2)]], device const float* scalars [[buffer(3)]],
+    constant uint& place [[buffer(4)]], constant uint& count [[buffer(5)]],
+    constant uint& self [[buffer(6)]], device float* partials [[buffer(7)]],
+    uint index [[thread_position_in_grid]], uint local_index [[thread_index_in_threadgroup]],
+    uint group_index [[threadgroup_position_in_grid]]) {
+  threadgroup float values[flow_reduction_width];
+  float product = 0.0f;
   if (index < count) {
-    target[index] -= scalars[place] * source[index];
+    const float value = target[index] - scalars[place] * source[index];
+    target[index] = value;
+    product = value * (self != 0u ? value : next[index]);
+  }
+  values[local_index] = product;
+  reduce_group(values, local_index);
+  if (local_index == 0) {
+    partials[group_index] = values[0];
   }
 }
 
