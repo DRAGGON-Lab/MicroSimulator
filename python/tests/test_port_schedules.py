@@ -159,6 +159,47 @@ def test_a_run_resumes_in_the_middle_of_a_schedule(tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize("resolved", [False, True])
+def test_a_run_resumes_as_a_schedule_returns_to_its_first_value(
+    resolved: bool, tmp_path: Path
+) -> None:
+    # The first inlet slows and then returns to the speed it started with,
+    # at the very step a run is saved before.
+    dt = 1.0 / 128.0
+    model = _junction(
+        _inlet(0.0, 40.0, ms.PortSchedule([8 * dt, 16 * dt], [10.0, 40.0])),
+        _inlet(10.0, 10.0),
+        resolved=resolved,
+    )
+    for _ in range(16):
+        model.step(dt)
+    assert math.isclose(model.last_step.ports[0].mean_speed, 10.0, rel_tol=1.0e-4)
+    path = tmp_path / "returning.json"
+    model.save(path)
+    resumed = ms.Model.load(path)
+    for _ in range(2):
+        model.step(dt)
+        resumed.step(dt)
+        assert math.isclose(model.last_step.ports[0].mean_speed, 40.0, rel_tol=1.0e-4)
+        assert _velocity(resumed) == _velocity(model)
+
+
+def test_a_resumed_run_reports_what_its_ports_carry(tmp_path: Path) -> None:
+    model = _junction(_inlet(0.0, 40.0), _inlet(10.0, 10.0))
+    for _ in range(3):
+        model.step(0.01)
+    path = tmp_path / "steady.json"
+    model.save(path)
+    resumed = ms.Model.load(path)
+    model.step(0.01)
+    resumed.step(0.01)
+    carried = [(port.pressure, port.flux, port.mean_speed) for port in model.last_step.ports]
+    assert len(carried) == 3
+    assert [
+        (port.pressure, port.flux, port.mean_speed) for port in resumed.last_step.ports
+    ] == carried
+
+
 def test_a_coupled_run_resumes_in_the_middle_of_a_schedule(tmp_path: Path) -> None:
     first = _inlet(0.0, 20.0, ms.PortSchedule([0.02, 0.07], [60.0, 10.0]))
     model = _junction(first, _inlet(10.0, 20.0), feedback=True)

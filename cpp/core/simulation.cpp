@@ -322,6 +322,8 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
     }
   }
   const std::vector<Link> saved_links(state_.links().begin(), state_.links().end());
+  const std::vector<float> saved_compressions(state_.compressions().begin(),
+                                              state_.compressions().end());
   ContactDynamicsResult result;
   try {
     if (dynamics != nullptr) {
@@ -337,7 +339,8 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
           detail::advance_contact_dynamics(state_, constraints_, *backend_, dt, dynamics->dynamics,
                                            dynamics->contacts, dynamics->constraints, drift);
       const auto& adhesion = dynamics->dynamics.adhesion;
-      if (adhesion.strength > 0.0F) {
+      // A step of no length moves nothing and leaves every link as it is.
+      if (adhesion.strength > 0.0F && dt > 0.0F) {
         state_.set_link_tensions(result.link_tensions);
         auto within_reach = dynamics->constraints;
         within_reach.activation_margin = adhesion.reach;
@@ -377,6 +380,7 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
     }
     std::ranges::copy(saved_species, state_.species_state().levels.begin());
     state_.set_links(saved_links);
+    state_.set_compressions(saved_compressions);
     if (signal_grid_.has_value()) signal_grid_->set_levels(saved_levels);
     last_signal_solve_report_ = saved_report;
     throw;

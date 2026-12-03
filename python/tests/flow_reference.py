@@ -167,7 +167,10 @@ def spheroid_drag(
 # The least velocity along the lid on the vertical centreline of a lid-driven
 # cavity at a Reynolds number of 100, and the greatest and least across it on
 # the horizontal one, in units of the lid's speed. O. Botella and R. Peyret,
-# Computers & Fluids 27, 421 (1998), by a spectral method.
+# Computers & Fluids 27, 421 (1998), by a spectral method, as tabulated beside
+# a 1024 by 1024 finite-volume solution that agrees to six digits by C. H.
+# Marchi, R. Suero and L. K. Araki, J. Braz. Soc. Mech. Sci. Eng. 31, 186
+# (2009).
 CAVITY_EXTREMA_RE_100 = (-0.2140424, 0.1795728, -0.2538030)
 
 

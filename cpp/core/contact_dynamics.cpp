@@ -195,8 +195,8 @@ class ResidentStep {
     upload(StepBuffer::fluid_given, fluid_given);
     upload(StepBuffer::constraints, walls.constraints);
     // Each link group is a spring whose stiffness and strength are those of
-    // its links together.
-    const auto held = state.links();
+    // its links together. Links of no strength hold nothing and make no rows.
+    const auto held = parameters.adhesion.strength > 0.0F ? state.links() : std::span<const Link>{};
     link_count_ = static_cast<std::uint32_t>(held.size());
     std::vector<device::ContactLinkData> links(std::max<std::size_t>(held.size(), 1));
     for (std::size_t index = 0; index < held.size(); ++index) {
@@ -648,8 +648,8 @@ void validate_adhesion(const Adhesion& adhesion) {
   if (!std::isfinite(adhesion.stiffness) || adhesion.stiffness <= 0.0F) {
     throw std::invalid_argument("an adhesion's stiffness must be finite and positive");
   }
-  if (adhesion.sites == 0) {
-    throw std::invalid_argument("a pole holds at least one link");
+  if (adhesion.sites == 0 || adhesion.sites > max_adhesion_sites) {
+    throw std::invalid_argument("a pole holds at least one link and at most 65535");
   }
 }
 

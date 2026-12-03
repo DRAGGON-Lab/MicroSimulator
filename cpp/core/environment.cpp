@@ -133,8 +133,8 @@ Environment& Environment::with_reservoir(Reservoir reservoir) {
   if (reservoir.name.empty()) {
     throw ModelError("a reservoir needs a name");
   }
-  if (std::isnan(reservoir.volume) || reservoir.volume <= 0.0F) {
-    throw ModelError("reservoir '" + reservoir.name + "' needs a positive volume");
+  if (!std::isfinite(reservoir.volume) || reservoir.volume <= 0.0F) {
+    throw ModelError("reservoir '" + reservoir.name + "' needs a finite positive volume");
   }
   if (!std::isfinite(reservoir.feed_flow) || reservoir.feed_flow < 0.0F) {
     throw ModelError("reservoir '" + reservoir.name + "' needs a finite, non-negative feed flow");

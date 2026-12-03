@@ -878,7 +878,8 @@ class WallGeometry {
     }
     at[axis] += side;
     const auto next = distance(at);
-    if (next < 0.0) {
+    // A distance of zero at the next face is a wall that stands on it.
+    if (next <= 0.0) {
       return std::max(here / (here - next), wall_reach_floor);
     }
     at[axis] += side;

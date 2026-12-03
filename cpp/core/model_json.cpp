@@ -1196,8 +1196,7 @@ void at_path(const JsonPath& path, Step&& step) {
       read_real(adhesion_reader, "bindingRate", held.adhesion.binding_rate);
       read_real(adhesion_reader, "unbindingRate", held.adhesion.unbinding_rate);
       read_real(adhesion_reader, "forceScale", held.adhesion.force_scale);
-      read_count(adhesion_reader, "sites", held.adhesion.sites, 1,
-                 std::numeric_limits<std::uint32_t>::max());
+      read_count(adhesion_reader, "sites", held.adhesion.sites, 1, max_adhesion_sites);
       adhesion_reader.finish();
       if (held.adhesion.stiffness <= 0.0F) {
         fail(adhesion_reader.at("stiffness"), "a link's stiffness is positive");

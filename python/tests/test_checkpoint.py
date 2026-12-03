@@ -399,6 +399,7 @@ def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_pat
                 "time": 0.0,
                 "steady": False,
                 "ports": [],
+                "held": [],
             },
         },
         "definition": model.run_definition,

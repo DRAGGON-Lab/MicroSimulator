@@ -398,7 +398,7 @@ How the poles of cells stick to a device's surfaces. A pole whose surface comes 
 | `bindingRate` | real | `0` | Not negative. The rate at which a free site of a pole within reach binds, per unit time. |
 | `unbindingRate` | real | `0` | Not negative. The rate at which a link that carries no force lets go, per unit time. |
 | `forceScale` | real | `0` | Not negative. The force that multiplies a link's rate of letting go by e, in pN. Zero is a rate that does not depend on force. |
-| `sites` | integer | `1` | At least 1. The links a pole can hold. |
+| `sites` | integer | `1` | From 1 to 65535. The links a pole can hold. |
 
 ## Mechanics
 

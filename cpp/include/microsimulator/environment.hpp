@@ -78,7 +78,7 @@ struct Fluid {
 // and one whose ports return what they take is a recirculation loop.
 struct Reservoir {
   std::string name;
-  // In length cubed. An infinite volume holds its composition.
+  // In length cubed.
   float volume{0.0F};
   // The concentration of each named signal the reservoir starts with. A
   // signal not named starts at zero.

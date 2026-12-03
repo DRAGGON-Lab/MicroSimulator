@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import math
 
+import microsimulator as ms
 import pytest
 from microsimulator import (
     BackendFeature,
     BackendKind,
     CellInit,
     ContactDynamicsParameters,
+    GridBoundaryKind,
+    GridShape,
     GrowthLoadLaw,
     PlaneConstraintInit,
+    SignalGridSpec,
+    SignalIntegrationKind,
     Simulation,
     Vec3,
     backend_available,
@@ -147,3 +152,52 @@ def test_daughters_share_what_was_pressed_out_of_their_parent() -> None:
         simulation.add_cell(negative)
     with pytest.raises(ValueError, match="axial stiffness of a cell must be positive"):
         simulation.step(0.05, _parameters(axial_stiffness=0.0, stall_load=None))
+
+
+def test_a_refused_step_leaves_what_is_pressed_out_of_each_cell() -> None:
+    simulation = Simulation()
+    shape = GridShape()
+    shape.x, shape.y, shape.z = 9, 1, 1
+    grid = SignalGridSpec()
+    grid.signal_count = 1
+    grid.shape = shape
+    grid.diffusion = [50.0]
+    grid.advection = [Vec3()]
+    grid.x_lower.kind = GridBoundaryKind.FIXED
+    grid.x_lower.values = [1.0]
+    grid.x_upper.kind = GridBoundaryKind.FIXED
+    grid.x_upper.values = [0.0]
+    grid.integration = SignalIntegrationKind.BACKWARD_EULER
+    # A solve that cannot reach its tolerance, so the step is refused after
+    # its cells have moved.
+    solver = grid.solver
+    solver.max_iterations = 1
+    solver.absolute_tolerance = 1.0e-30
+    solver.relative_tolerance = 1.0e-30
+    grid.solver = solver
+    simulation.configure_signal_grid(grid)
+    cells: list[int] = []
+    for x in (3.0, 4.2):
+        rod = CellInit()
+        rod.position = Vec3(x, 0.0, 0.0)
+        rod.direction = Vec3(1.0, 0.0, 0.0)
+        rod.length, rod.radius, rod.growth_rate = 1.0, 0.25, 0.5
+        cells.append(simulation.add_cell(rod))
+    parameters = ContactDynamicsParameters()
+    parameters.axial_stiffness = 100.0
+    with pytest.raises(RuntimeError, match="did not converge"):
+        simulation.step(0.05, parameters)
+    for cell in cells:
+        held = simulation.cell(cell)
+        assert (held.length, held.compression) == (1.0, 0.0)
+    assert simulation.time == 0.0
+
+
+def test_a_model_states_a_finite_axial_stiffness() -> None:
+    builder = (
+        ms.Model.builder("rigid")
+        .inoculate(ms.Strain("cell"), [ms.Founder()])
+        .mechanics(ms.Mechanics(axial_stiffness=math.inf))
+    )
+    with pytest.raises(ms.ModelError, match="axial stiffness of a cell must be finite"):
+        builder.build()

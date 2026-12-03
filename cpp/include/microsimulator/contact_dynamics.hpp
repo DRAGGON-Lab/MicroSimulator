@@ -35,6 +35,10 @@ void validate_growth_load_response(const GrowthLoadResponse& response);
 // The factor in [0, 1] that scales a cell's positive elongation under `load`.
 [[nodiscard]] float growth_load_factor(const GrowthLoadResponse& response, float load);
 
+// The most links a pole can hold. The draws of a cell's two poles are numbered
+// apart by more than this.
+inline constexpr std::uint32_t max_adhesion_sites = 65'535;
+
 // How cells stick to the surfaces they touch. A pole of a cell that comes
 // within reach of a wall binds links to it, one free site at a time, and each
 // link lets go at a rate that rises with the force it carries. The links of a
@@ -57,7 +61,7 @@ struct Adhesion {
   // The force that multiplies a link's rate of letting go by e, in pN, as
   // Bell's law has it. Zero is a rate that does not depend on force.
   float force_scale{0.0F};
-  // The links a pole can hold.
+  // The links a pole can hold, at most `max_adhesion_sites`.
   std::uint32_t sites{1};
   // What the draws of binding and letting go are made from, with the time
   // of the step and the cell each concerns.

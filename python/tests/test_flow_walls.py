@@ -213,3 +213,35 @@ def test_a_layout_channel_resists_by_the_width_it_is_drawn_with() -> None:
     for width in (6.8, 6.4):
         exact = _duct_conductance(7.0, 30.0) / _duct_conductance(width, 30.0)
         assert math.isclose(_layout_pressure(width) / whole, exact, rel_tol=0.02)
+
+
+def test_a_layout_states_the_distance_to_the_ends_of_a_narrow_port() -> None:
+    # A port from 5 to 15 on a channel 20 wide and 8 tall, with sites 2 apart.
+    environment = (
+        ms.Environment(
+            ms.Layout(
+                boxes=[((0.0, 0.0, 0.0), (20.0, 40.0, 8.0))],
+                size=(20.0, 40.0),
+                ports=[
+                    ms.LayoutPort(ms.GridFace.Y_LOWER, 5.0, 15.0, speed=10.0),
+                    ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, 20.0),
+                ],
+                resolved_flow=True,
+            )
+        )
+        .carrying(ms.Signal("dye"))
+        .resolved_at((2.0, 2.0, 2.0))
+    )
+    model = ms.Model.builder("narrow").inside(environment).without_mechanics().build()
+    checkpoint = model.simulation._checkpoint()
+    assert checkpoint.signal_grid is not None
+    spec = checkpoint.signal_grid.spec
+    distance = np.asarray(spec.wall_distance).reshape(spec.shape.x, spec.shape.y, spec.shape.z)
+    # Site centers along x stand at -1, 1, 3, and so on, and those along y
+    # start at -1, in the layer of sites the port opens through. Halfway up
+    # the channel, the fluid of that layer ends at the ends of the port, and
+    # one layer in it is as wide as the box, with the window's edge a wall
+    # beside every site the port does not open onto.
+    middle = spec.shape.z // 2
+    assert distance[:, 0, middle].tolist() == [-6, -1, -1, 0, 2, 3, 3, 2, 0, -1, -1, -6]
+    assert distance[:, 1, middle].tolist() == [-1, 1, 1, 1, 3, 3, 3, 3, 1, 1, 1, -1]

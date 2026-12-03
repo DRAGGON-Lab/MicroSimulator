@@ -312,6 +312,126 @@ def test_a_model_binds_links_and_resumes_them_exactly(
     assert np.array_equal(resumed.directions(), uninterrupted.directions())
 
 
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_step_of_no_length_leaves_every_link_as_it_is(backend: BackendKind) -> None:
+    simulation = _uniform_flow(backend, 0.5)
+    cell = simulation.add_cell(_rod())
+    simulation.set_links([_tether(cell, -1, Vec3(1.5, 0.0, 0.0))])
+    parameters = _parameters(strength=1.0, stiffness=0.01)
+    simulation.step(1.0, parameters)
+    tension = simulation.links()[0].tension
+    assert tension > 0.0
+    simulation.step(0.0, parameters)
+    assert [(link.count, link.tension) for link in simulation.links()] == [(1, tension)]
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_links_of_no_strength_neither_hold_a_cell_nor_rub_it(backend: BackendKind) -> None:
+    def pushed(linked: bool) -> float:
+        simulation = _simulation(backend)
+        cell = simulation.add_cell(_rod())
+        # A neighbor that overlaps the rod pushes it along x.
+        neighbor = _rod()
+        neighbor.position = Vec3(3.2, 0.0, 0.0)
+        simulation.add_cell(neighbor)
+        if linked:
+            simulation.set_links([_tether(cell, -1, Vec3(1.0, 0.0, 0.0))])
+        parameters = ContactDynamicsParameters()
+        parameters.surface_friction = 1.0e3
+        for _ in range(3):
+            simulation.step(0.01, parameters)
+        return float(simulation.cell(cell).position.x)
+
+    free = pushed(False)
+    assert free < 2.0 - 1.0e-3
+    assert pushed(True) == free
+
+
+def _tethered_on_a_floor(
+    backend: BackendKind, speed: float, strength: float
+) -> tuple[ms.Model, float]:
+    """A rod on the floor of a channel, its upstream pole tied to the floor by one link.
+
+    Returns the model after the flow has pulled the link taut, and the wall
+    shear the solved flow exerts on the floor far from the rod.
+    """
+    _simulation(backend)
+    width, length, height = 12.0, 40.0, 4.0
+    environment = (
+        ms.Environment(
+            ms.Layout(
+                boxes=[((0.0, 0.0, 0.0), (width, length, height))],
+                size=(width, length),
+                ports=[
+                    ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, width, speed=speed),
+                    ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, width),
+                ],
+                resolved_flow=True,
+            )
+        )
+        .carrying(ms.Signal("dye"))
+        .resolved_at((1.0, 1.0, 1.0))
+        .with_surface(ms.Surface(adhesion=Adhesion(strength=strength, stiffness=1.0)))
+    )
+    model = (
+        ms.Model.builder("tethered")
+        .on(ms.Backend(backend))
+        .inside(environment)
+        .inoculate(
+            ms.Strain("cell").with_radius(0.4),
+            [ms.Founder(position=(6.0, 10.0, 0.4), length=1.2, direction=(0.0, 1.0, 0.0))],
+        )
+        .mechanics(ms.Mechanics())
+        .time_unit("s")
+        .build()
+    )
+    model.simulation.set_links([_tether(int(model.ids()[0]), -1, Vec3(6.0, 9.4, 0.4))])
+    model.run(steps=40, dt=0.02)
+    checkpoint = model.simulation._checkpoint()
+    assert checkpoint.signal_grid is not None
+    spec = checkpoint.signal_grid.spec
+    shear = np.asarray(model.simulation.wall_shear_stress(spec, 1.0e-3)).reshape(
+        spec.shape.x, spec.shape.y, spec.shape.z
+    )
+    return model, float(shear[3, 30, 1])
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_cell_on_a_channel_floor_lets_go_once_the_wall_shear_overcomes_its_link(
+    backend: BackendKind,
+) -> None:
+    # A link too strong to break carries what the solved flow pulls with,
+    # which rises in proportion to the shear on the floor.
+    unbreakable = 1.0e6
+    slow, slow_shear = _tethered_on_a_floor(backend, 50.0, unbreakable)
+    fast, fast_shear = _tethered_on_a_floor(backend, 100.0, unbreakable)
+    slow_tension = slow.simulation.links()[0].tension
+    fast_tension = fast.simulation.links()[0].tension
+    assert slow_tension > 0.0
+    # Between plates 4 apart the wall bears 6 viscosity u / H, in pascals.
+    assert math.isclose(fast_shear, 6.0 * 1.0e-3 * 100.0 / 4.0, rel_tol=0.05)
+    assert math.isclose(fast_shear, 2.0 * slow_shear, rel_tol=1.0e-3)
+    assert math.isclose(fast_tension, 2.0 * slow_tension, rel_tol=1.0e-3)
+
+    # A link that bears the pull of a shear between the two holds at the
+    # lesser and gives way at the greater, and the flow then carries the cell
+    # down the channel.
+    strength = 1.5 * slow_tension
+    held, _ = _tethered_on_a_floor(backend, 50.0, strength)
+    assert len(held.simulation.links()) == 1
+    assert np.allclose(held.positions()[0], slow.positions()[0], atol=1.0e-4)
+    released, _ = _tethered_on_a_floor(backend, 100.0, strength)
+    assert released.simulation.links() == []
+    assert released.positions()[0][1] > fast.positions()[0][1] + 10.0
+
+
+def test_a_pole_holds_a_bounded_number_of_links() -> None:
+    simulation = Simulation()
+    simulation.add_cell(_rod())
+    with pytest.raises(ValueError, match="at most 65535"):
+        simulation.step(0.1, _parameters(strength=1.0, sites=65536))
+
+
 def test_adhesion_is_validated() -> None:
     with pytest.raises(ValueError, match="stiffness must be finite and positive"):
         ms.Chamber().with_surface(ms.Surface(adhesion=Adhesion(strength=1.0, stiffness=0.0)))

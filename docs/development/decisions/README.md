@@ -10,6 +10,7 @@ These records state the reasoning behind each major interface of the engine at t
 - [Face-staggered signal velocity fields](0019-velocity-fields.md)
 - [Limited second-order advection](0028-limited-advection.md)
 - [Transport and flow over fluid sites](0029-transport-over-fluid-sites.md)
+- [Reservoirs and what transport carries through a boundary](0038-reservoirs.md)
 - [Depth-integrated shallow flow](0022-brinkman-flow.md)
 - [Resolved MAC Stokes-Brinkman flow and benchmarks](0023-mac-stokes.md)
 - [Inertia as steps of the resolved block solve](0035-inertial-flow.md)

@@ -106,34 +106,6 @@ def test_cells_deplete_a_reservoir_they_recirculate_through() -> None:
     assert levels[0] < 1.0
 
 
-def test_an_endless_reservoir_holds_its_composition() -> None:
-    endless = _loop([ms.Reservoir("tank", math.inf, initial={_DYE: 1.5})], outlet=None)
-    stated = _loop([], inlet=None, outlet=None)
-    # The same channel with the medium stated at its inlet.
-    stated_environment = ms.Environment(
-        ms.Layout(
-            boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
-            size=(_WIDTH, _LENGTH),
-            ports=[
-                ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, _WIDTH, speed=_SPEED, media={_DYE: 1.5}),
-                ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, _WIDTH),
-            ],
-        )
-    ).resolved_at((2.0, 2.0, 2.0))
-    stated = (
-        ms.Model.builder("stated")
-        .inside(stated_environment.carrying(_DYE, ms.Medium(diffusion=20.0)))
-        .time_unit("s")
-        .without_mechanics()
-        .build()
-    )
-    for _ in range(100):
-        endless.step(0.01)
-        stated.step(0.01)
-    assert endless.last_step.reservoirs == [[1.5]]
-    assert endless.simulation.signal_levels == stated.simulation.signal_levels
-
-
 def test_a_run_resumes_with_what_its_reservoirs_hold(tmp_path: Path) -> None:
     model = _loop([ms.Reservoir("tank", 2.0e4, initial={_DYE: 2.0})])
     for _ in range(40):
@@ -151,6 +123,9 @@ def test_a_run_resumes_with_what_its_reservoirs_hold(tmp_path: Path) -> None:
 def test_a_reservoir_is_checked_when_the_model_is_built() -> None:
     with pytest.raises(ValueError, match="positive volume"):
         ms.Environment().with_reservoir(ms.Reservoir("tank", 0.0))
+    # A supply that nothing depletes is a port that states its media.
+    with pytest.raises(ValueError, match="finite positive volume"):
+        ms.Environment().with_reservoir(ms.Reservoir("tank", math.inf))
     with pytest.raises(ValueError, match="feed flow"):
         ms.Environment().with_reservoir(ms.Reservoir("tank", 1.0, feed_flow=-1.0))
     with pytest.raises(ValueError, match="does not hold"):
