@@ -103,20 +103,22 @@ class Simulation {
   [[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow(
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag = {},
       const ResolvedPortFlowParameters& parameters = ResolvedPortFlowParameters{});
+  // Advances a flow with inertia through ports from `state`, on the selected
+  // backend. The grid and state stand on their own; they need not be this
+  // simulation's.
+  [[nodiscard]] InertialFlowResult advance_inertial_flow(const SignalGridSpec& spec,
+                                                         std::span<const FlowPort> ports,
+                                                         std::span<const float> drag,
+                                                         const FlowState& state,
+                                                         const InertialFlowParameters& parameters);
+  // The largest shear stress a wall exerts on the fluid of each site of a
+  // grid, in Pa, from the grid's velocity field on the selected backend.
+  [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity);
   // Deposits cells' biomass on a grid on the selected backend. The cells and
   // grid stand on their own; they need not be this simulation's.
   [[nodiscard]] BiomassDeposit deposit_biomass(
       const SignalGridSpec& spec, const DepositCells& cells,
       const BiomassDepositParameters& parameters = BiomassDepositParameters{});
-  // The shallow-flow mobility and body force of a deposit on the selected
-  // backend. `base` holds one mobility per site, or one for every site.
-  [[nodiscard]] ShallowFlowCoupling shallow_flow_coupling(
-      const SignalGridSpec& spec, std::span<const float> base, const BiomassDeposit& deposit,
-      const BiomassDragParameters& parameters = BiomassDragParameters{});
-  // The resolved-flow Brinkman drag of a deposit on the selected backend.
-  [[nodiscard]] std::vector<float> brinkman_drag(
-      const SignalGridSpec& spec, const BiomassDeposit& deposit,
-      const BiomassDragParameters& parameters = BiomassDragParameters{});
 
   // The cells' state, column by column and by slot. The spans are valid
   // until the simulation next changes.
@@ -126,6 +128,10 @@ class Simulation {
   [[nodiscard]] const SignalGrid* signal_grid() const noexcept;
   [[nodiscard]] CellSnapshot cell(CellId id) const;
   [[nodiscard]] std::vector<CellSnapshot> cells() const;
+  // The link groups that tie cells to surfaces, ordered by cell and pole.
+  [[nodiscard]] std::vector<Link> links() const;
+  // Replaces the link groups. No pole of a cell holds more than one.
+  void set_links(std::vector<Link> links);
   [[nodiscard]] std::optional<CellId> lineage_parent(CellId id) const noexcept;
   [[nodiscard]] std::vector<float> signal_levels() const;
   [[nodiscard]] std::vector<float> sample_signals(Vec3 position) const;

@@ -13,6 +13,7 @@ import {
 
 const mechanics: Path = ["spec", "mechanics"];
 const numerics: Path = ["spec", "numerics"];
+const surface: Path = ["spec", "environment", "surface"];
 
 export function MechanicsPage() {
   const { open } = useEditor();
@@ -21,7 +22,7 @@ export function MechanicsPage() {
   return (
     <Page
       title="Mechanics"
-      about="How cells push on each other and on walls while they grow. Loads are forces in units of drag times length squared per time."
+      about="How cells push on each other and on walls while they grow. Loads are forces in piconewtons."
     >
       <Group title="Contact">
         <SwitchAt
@@ -31,9 +32,9 @@ export function MechanicsPage() {
         {enabled ? (
           <>
             <NumberAt
-              path={[...mechanics, "drag"]}
-              label="Drag"
-              hint="Per unit of cell length."
+              path={[...surface, "friction"]}
+              label="Surface friction"
+              hint="Of a wall, floor, or roof on a cell it presses on, per unit of speed, of cell length, and of pressing force. Zero leaves only the fluid's drag."
               minimum={0}
             />
             <NumberAt
@@ -45,10 +46,6 @@ export function MechanicsPage() {
               path={[...mechanics, "wallStiffness"]}
               label="Wall stiffness"
               minimum={0}
-            />
-            <SwitchAt
-              path={[...mechanics, "flowDrift"]}
-              label="The device's flow carries the cells"
             />
           </>
         ) : null}
@@ -105,7 +102,7 @@ export function MechanicsPage() {
       ) : null}
       <Group
         title="Flow around the colony"
-        about="The flow can be solved again as the colony grows into it. Only in a device that media flows through from one face to the opposite one."
+        about="The flow can be solved again as the colony grows into it, with the force each cell and the fluid exert on each other. Only with mechanics, in a device that media flows through."
       >
         <NumberAt
           path={[...numerics, "flow", "resolveInterval"]}
@@ -116,8 +113,10 @@ export function MechanicsPage() {
           hint="Zero leaves the flow as it was first solved."
         />
         <NumberAt
-          path={["spec", "flowFeedback", "drag"]}
-          label="Biomass drag"
+          path={["spec", "flowFeedback", "hindrance"]}
+          label="Crowding"
+          hint="How much the cells around a cell raise the fluid's drag on it. Zero leaves crowding out."
+          minimum={0}
         />
         <NumberAt
           path={["spec", "flowFeedback", "maxVolumeFraction"]}
@@ -130,13 +129,11 @@ export function MechanicsPage() {
           label="Averaging radius"
           unit="um"
         />
-        <SwitchAt
-          path={["spec", "flowFeedback", "movingBiomass"]}
-          label="Biomass drags the fluid toward its own velocity"
-        />
-        <SwitchAt
-          path={["spec", "flowFeedback", "fixedCellsOnly"]}
-          label="Only fixed cells resist the flow"
+        <NumberAt
+          path={["spec", "flowFeedback", "couplingTolerance"]}
+          label="Solve again after a change of"
+          hint="A share of what the cells exert on the fluid. Zero solves only at the interval."
+          minimum={0}
         />
       </Group>
     </Page>

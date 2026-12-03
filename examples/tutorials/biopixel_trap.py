@@ -69,10 +69,10 @@ NUTRIENT_K = 5.0
 # The value is illustrative; penetration and growth require refinement checks.
 NUTRIENT_YIELD = 0.5
 
-# Resistance feedback uses only fixed (attached) cells, with a physical
-# smoothing radius independent of the lattice. Free cells do not form a matrix.
+# Every cell exchanges force with the medium, spread over a physical radius
+# independent of the lattice. A cell that moves with the medium exerts none on
+# it, so the attached cells are what resist the flow.
 RESOLVE_INTERVAL = 100
-DRAG_COEFFICIENT = 100.0
 
 
 def build(context: ms.ModelContext) -> ms.Model:
@@ -117,9 +117,9 @@ def build(context: ms.ModelContext) -> ms.Model:
         .seed(context.seed)
         .inside(chip)
         .inoculate(ecoli, [founder])
-        .mechanics(ms.Mechanics(flow_drift=True))
+        .mechanics(ms.Mechanics())
         .resolving_flow_every(
-            RESOLVE_INTERVAL, ms.FlowFeedback(drag=DRAG_COEFFICIENT, fixed_cells_only=True)
+            RESOLVE_INTERVAL, ms.FlowFeedback()
         )
         .reserving(20_000)
         .build()

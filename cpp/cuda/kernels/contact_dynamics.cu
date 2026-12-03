@@ -51,9 +51,9 @@ __global__ void contact_respond(const kernels::ContactRowData* rows,
   if (body >= solve.body_count || (project != 0 && state->done != 0)) {
     return;
   }
-  response[body] =
-      kernels::contact_respond_body(body, rows, bodies, multipliers, gaps, state->step_length,
-                                    project, incidence_offsets, incidence_entries, solve);
+  response[body] = kernels::contact_respond_body(body, rows, bodies, multipliers, gaps,
+                                                 kernels::contact_solve_move(*state), project,
+                                                 incidence_offsets, incidence_entries, solve);
 }
 
 __global__ void contact_step_tree(const kernels::ContactRowData* rows,
@@ -70,10 +70,11 @@ __global__ void contact_step_tree(const kernels::ContactRowData* rows,
   const std::uint32_t row = blockIdx.x * width + lane;
   float4 terms = make_float4(0.0F, 0.0F, 0.0F, 0.0F);
   if (row < solve.row_count) {
-    terms = initial != 0
-                ? kernels::contact_row_initial(row, rows, response, multipliers, gaps, solve)
-                : kernels::contact_row_step(row, rows, response, multipliers, gaps,
-                                            next_multipliers, next_gaps, state->step_length, solve);
+    terms =
+        initial != 0
+            ? kernels::contact_row_initial(row, rows, response, multipliers, gaps, solve)
+            : kernels::contact_row_step(row, rows, response, multipliers, gaps, next_multipliers,
+                                        next_gaps, kernels::contact_solve_move(*state), solve);
   }
   lanes[lane] = terms;
   __syncthreads();
@@ -114,8 +115,9 @@ __device__ float4 solve_group_terms(float4* lanes, float4* blocks,
                                     const kernels::ContactRowData* rows,
                                     const kernels::ContactResponse* response,
                                     float* current_multipliers, float* current_gaps,
-                                    float* next_multipliers, float* next_gaps, float length,
-                                    bool initial, const kernels::ContactSolveData& solve) {
+                                    float* next_multipliers, float* next_gaps,
+                                    kernels::ContactSolveMove move, bool initial,
+                                    const kernels::ContactSolveData& solve) {
   const std::uint32_t lane = threadIdx.x;
   const std::uint32_t per_pass = blockDim.x / width;
   const std::uint32_t block_count = (solve.row_count + width - 1) / width;
@@ -127,7 +129,7 @@ __device__ float4 solve_group_terms(float4* lanes, float4* blocks,
       terms = initial ? kernels::contact_row_initial(row, rows, response, current_multipliers,
                                                      current_gaps, solve)
                       : kernels::contact_row_step(row, rows, response, current_multipliers,
-                                                  current_gaps, next_multipliers, next_gaps, length,
+                                                  current_gaps, next_multipliers, next_gaps, move,
                                                   solve);
     }
     lanes[lane] = terms;
@@ -162,14 +164,15 @@ __global__ void __launch_bounds__(contact_solve_threads)
   float* gaps[2] = {gaps_a, gaps_b};
   const std::uint32_t lane = threadIdx.x;
   const std::uint32_t threads = blockDim.x;
+  const kernels::ContactSolveMove still{0.0F, 0.0F, 0, 0};
 
   for (std::uint32_t body = lane; body < solve.body_count; body += threads) {
-    response[body] = kernels::contact_respond_body(body, rows, bodies, multipliers_a, gaps_a, 0.0F,
+    response[body] = kernels::contact_respond_body(body, rows, bodies, multipliers_a, gaps_a, still,
                                                    0, incidence_offsets, incidence_entries, solve);
   }
   __syncthreads();
   auto sums = solve_group_terms(lanes, blocks, rows, response, multipliers_a, gaps_a, multipliers_b,
-                                gaps_b, 0.0F, true, solve);
+                                gaps_b, still, true, solve);
   if (lane == 0) {
     kernels::ContactSolveState value{};
     kernels::contact_record_step(value, sums, solve, 1, first_step_length, max_iterations);
@@ -180,15 +183,15 @@ __global__ void __launch_bounds__(contact_solve_threads)
   std::uint32_t current = 0;
   while (progress.done == 0) {
     const std::uint32_t next = 1 - current;
-    const float length = progress.step_length;
+    const auto move = kernels::contact_solve_move(progress);
     for (std::uint32_t body = lane; body < solve.body_count; body += threads) {
       response[body] =
           kernels::contact_respond_body(body, rows, bodies, multipliers[current], gaps[current],
-                                        length, 1, incidence_offsets, incidence_entries, solve);
+                                        move, 1, incidence_offsets, incidence_entries, solve);
     }
     __syncthreads();
     sums = solve_group_terms(lanes, blocks, rows, response, multipliers[current], gaps[current],
-                             multipliers[next], gaps[next], length, false, solve);
+                             multipliers[next], gaps[next], move, false, solve);
     if (lane == 0) {
       kernels::ContactSolveState value = progress;
       kernels::contact_record_step(value, sums, solve, 0, 0.0F, max_iterations);

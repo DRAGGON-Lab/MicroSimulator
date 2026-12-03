@@ -10,8 +10,12 @@ These records state the reasoning behind each major interface of the engine at t
 - [Face-staggered signal velocity fields](0019-velocity-fields.md)
 - [Limited second-order advection](0028-limited-advection.md)
 - [Transport and flow over fluid sites](0029-transport-over-fluid-sites.md)
+- [Reservoirs and what transport carries through a boundary](0038-reservoirs.md)
 - [Depth-integrated shallow flow](0022-brinkman-flow.md)
 - [Resolved MAC Stokes-Brinkman flow and benchmarks](0023-mac-stokes.md)
+- [Inertia as steps of the resolved block solve](0035-inertial-flow.md)
+- [Momentum exchange between cells and the flow](0036-momentum-exchange.md)
+- [Walls between the sites of the resolved flow](0037-walls-between-sites.md)
 - [Finite-aspect flow drift on cells](0021-flow-drift.md)
 - [Cell removal and washout](0020-cell-removal.md)
 
@@ -19,6 +23,8 @@ These records state the reasoning behind each major interface of the engine at t
 
 - [Typed dynamic contact mechanics](0002-contact-mechanics.md)
 - [Contact dynamics with growth](0026-contact-dynamics.md)
+- [Adhesion as links that hold a pole and are solved with contact](0033-adhesive-links.md)
+- [A cell's length yields to its axial load](0034-yielding-length.md)
 - [Explicit daughter fractions](0007-division.md)
 - [Persistent fixed rod cells](0009-fixed-cells.md)
 - [Biomass, growth, division, and uptake](0024-biomass-accounting.md)

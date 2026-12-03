@@ -79,11 +79,29 @@ export function everything(): Model {
       inlet: "XLower",
       wallThickness: 2,
       ports: [
-        { side: "XLower", low: 0, high: 20, speed: 5, media: { nutrient: 10 } },
+        {
+          side: "XLower",
+          low: 0,
+          high: 20,
+          speed: 5,
+          schedule: { times: [1, 2], values: [8, 5], ramp: true },
+          media: { nutrient: 10 },
+        },
         { side: "XUpper", low: 5, high: 15, pressure: 0 },
       ],
       resolvedFlow: true,
       flowTolerance: 1e-5,
+    })
+    .withFluid({ viscosity: 0.002 })
+    .withSurface({
+      friction: 0.002,
+      adhesion: {
+        strength: 4,
+        bindingRate: 2,
+        unbindingRate: 0.1,
+        forceScale: 4,
+        sites: 3,
+      },
     })
     .flowing(12.5)
     .carrying(nutrient, {
@@ -132,8 +150,6 @@ export function everything(): Model {
     ])
     .inoculate(other)
     .mechanics({
-      drag: 2,
-      flowDrift: true,
       load: api.exponentialLoad(0.01),
       maxIterations: 100,
       overlapTolerance: 0.002,

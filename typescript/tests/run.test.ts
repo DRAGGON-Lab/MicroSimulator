@@ -36,7 +36,7 @@ function trap() {
   return model("trap")
     .inside(chip)
     .inoculate(ecoli, [{ position: [35, 0, 0], length: 3.5 }])
-    .mechanics({ flowDrift: true, load: linearLoad(200) });
+    .mechanics({ load: linearLoad(200) });
 }
 
 describe.skipIf(!existsSync(addon))("running a model", () => {

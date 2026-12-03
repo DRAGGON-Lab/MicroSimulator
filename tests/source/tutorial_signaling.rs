@@ -34,6 +34,19 @@ pub fn build() -> ModelBuilder {
             .walls_block_signals(false)
             .y_flow_faces(false),
     )
+        .with_fluid(Fluid::default().viscosity(0.001).density(0.0))
+        .with_surface(
+            Surface::default()
+                .friction(0.0)
+                .adhesion(Adhesion::default()
+                    .strength(0.0)
+                    .stiffness(100.0)
+                    .reach(0.05)
+                    .binding_rate(0.0)
+                    .unbinding_rate(0.0)
+                    .force_scale(0.0)
+                    .sites(1)),
+        )
         .flowing(0.0)
         .carrying(
             &signal_,
@@ -48,6 +61,7 @@ pub fn build() -> ModelBuilder {
                 .relative_tolerance(0.00001),
         );
     model("signaling single_gene")
+        .time_unit(TimeUnit::Min)
         .inside(device)
         .inoculate(&cell_, [
             Founder::default()
@@ -60,10 +74,9 @@ pub fn build() -> ModelBuilder {
         ])
         .mechanics(
             Mechanics::default()
-                .drag(1.0)
                 .contact_stiffness(10000.0)
-                .wall_stiffness(1000000.0)
-                .flow_drift(false),
+                .wall_stiffness(20000.0)
+                .axial_stiffness(1000000.0),
         )
         .contact(
             Contact::default()

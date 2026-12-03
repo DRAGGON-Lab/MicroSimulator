@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <span>
@@ -15,9 +17,12 @@
 
 #include "core/conjugate_gradient.hpp"
 #include "core/flexible_gmres.hpp"
-#include "core/flow_system.hpp"
+#include "core/flow_depth_system.hpp"
+#include "core/flow_multigrid.hpp"
+#include "core/flow_resolved_system.hpp"
 #include "cuda_flow.cuh"
 #include "kernels/flow.cuh"
+#include "kernels/flow_depth.cuh"
 
 namespace microsimulator::cuda {
 namespace {
@@ -122,101 +127,10 @@ std::vector<T> download(const DeviceBuffer<T>& source, cudaStream_t stream, cons
   return result;
 }
 
-struct PcgWorkspace {
-  explicit PcgWorkspace(std::uint32_t count)
-      : residual(count, "failed to allocate CUDA flow residual"),
-        preconditioned(count, "failed to allocate CUDA flow preconditioned residual"),
-        direction(count, "failed to allocate CUDA flow direction"),
-        transformed(count, "failed to allocate CUDA flow transformed vector"),
-        partials((count + flow_reduction_width - 1) / flow_reduction_width,
-                 "failed to allocate CUDA flow reduction partials"),
-        host_partials(partials.count()) {
-  }
-
-  DeviceBuffer<float> residual;
-  DeviceBuffer<float> preconditioned;
-  DeviceBuffer<float> direction;
-  DeviceBuffer<float> transformed;
-  DeviceBuffer<float> partials;
-  std::vector<float> host_partials;
-};
-
 struct PcgReport {
   std::uint32_t iterations{0};
   float relative_residual{0.0F};
 };
-
-double dot(const float* left, const float* right, std::uint32_t count, PcgWorkspace& workspace,
-           cudaStream_t stream) {
-  launch_flow_dot_partial(left, right, workspace.partials.data(), count, stream);
-  check_launch("failed to launch CUDA flow reduction");
-  check_cuda(cudaMemcpyAsync(workspace.host_partials.data(), workspace.partials.data(),
-                             workspace.host_partials.size() * sizeof(float), cudaMemcpyDeviceToHost,
-                             stream),
-             "failed to download CUDA flow reduction");
-  check_cuda(cudaStreamSynchronize(stream), "CUDA flow reduction failed");
-  double result = 0.0;
-  for (const auto value : workspace.host_partials) {
-    result += value;
-  }
-  return result;
-}
-
-template <typename Apply>
-PcgReport solve_pcg(const float* right_hand_side, const float* diagonal, float* solution,
-                    PcgWorkspace& workspace, std::uint32_t count, float tolerance,
-                    std::uint32_t max_iterations, const char* label, cudaStream_t stream,
-                    Apply&& apply) {
-  const detail::ConjugateGradientOperations operations{
-      .initialize =
-          [&] {
-            launch_flow_pcg_initialize(right_hand_side, diagonal, solution,
-                                       workspace.residual.data(), workspace.preconditioned.data(),
-                                       workspace.direction.data(), count, stream);
-            check_launch("failed to launch CUDA flow PCG initialization");
-          },
-      .residual_dot_residual =
-          [&] {
-            return dot(workspace.residual.data(), workspace.residual.data(), count, workspace,
-                       stream);
-          },
-      .residual_dot_preconditioned =
-          [&] {
-            return dot(workspace.residual.data(), workspace.preconditioned.data(), count, workspace,
-                       stream);
-          },
-      .apply_direction =
-          [&] {
-            apply(workspace.direction.data(), workspace.transformed.data());
-            return dot(workspace.direction.data(), workspace.transformed.data(), count, workspace,
-                       stream);
-          },
-      .update =
-          [&](double alpha) {
-            launch_flow_pcg_update(solution, workspace.residual.data(), workspace.direction.data(),
-                                   workspace.transformed.data(), static_cast<float>(alpha), count,
-                                   stream);
-            check_launch("failed to launch CUDA flow PCG update");
-          },
-      .precondition =
-          [&] {
-            launch_flow_pcg_precondition(workspace.residual.data(), diagonal,
-                                         workspace.preconditioned.data(), count, stream);
-            check_launch("failed to launch CUDA flow PCG preconditioner");
-          },
-      .update_direction =
-          [&](double beta) {
-            launch_flow_pcg_direction(workspace.preconditioned.data(), workspace.direction.data(),
-                                      static_cast<float>(beta), count, stream);
-            check_launch("failed to launch CUDA flow PCG direction update");
-          },
-      .step_limit = std::numeric_limits<float>::max(),
-  };
-  const auto report =
-      detail::preconditioned_conjugate_gradient(operations, tolerance, max_iterations, label);
-  return {.iterations = report.iterations,
-          .relative_residual = static_cast<float>(report.relative_residual)};
-}
 
 struct DepthPcgWorkspace {
   explicit DepthPcgWorkspace(std::uint32_t count)
@@ -337,11 +251,11 @@ PcgReport solve_depth_pcg(const double* right_hand_side, const float* diagonal,
           .relative_residual = static_cast<float>(report.relative_residual)};
 }
 
-// Solves one depth-averaged pressure system and returns the velocity on every
-// face of its grid.
-std::vector<float> solve_depth_system(const detail::DepthAveragedFlowSystem& system,
-                                      float tolerance, std::uint32_t max_iterations,
-                                      PcgReport& report, cudaStream_t stream) {
+// Solves one depth-averaged pressure system for the velocity on every face of
+// its grid and the pressure at every site.
+detail::DepthSystemSolve solve_depth_system(const detail::DepthAveragedFlowSystem& system,
+                                            float tolerance, std::uint32_t max_iterations,
+                                            PcgReport& report, cudaStream_t stream) {
   const auto grid = make_grid_parameters(system.layout());
   const auto& active = system.active();
   const auto count = checked_count(active.size(), "depth active site count");
@@ -402,7 +316,10 @@ std::vector<float> solve_depth_system(const detail::DepthAveragedFlowSystem& sys
                                     face_conductance_buffer.data(), face_pressure_buffer.data(),
                                     velocity_buffer.data(), grid, stream);
   check_launch("failed to launch CUDA depth-averaged velocity reconstruction");
-  return download(velocity_buffer, stream, "failed to download CUDA depth velocity");
+  return {
+      .velocity = download(velocity_buffer, stream, "failed to download CUDA depth velocity"),
+      .pressure = download(pressure_buffer, stream, "failed to download CUDA depth pressure"),
+  };
 }
 
 }  // namespace
@@ -411,23 +328,28 @@ DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
     const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
     const DepthAveragedPortFlowParameters& parameters, cudaStream_t stream) {
   parameters.validate();
-  const detail::ShallowPortFlow flow(spec, ports, mobility);
+  const detail::ShallowPortFlow flow(spec, ports, mobility, parameters.cells);
   DepthAveragedPortFlowReport report;
-  const auto solution = flow.solve([&](const detail::DepthAveragedFlowSystem& system) {
-    PcgReport solve;
-    auto velocity = solve_depth_system(system, parameters.relative_tolerance,
-                                       parameters.max_iterations, solve, stream);
-    report.iterations += solve.iterations;
-    report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
-    return velocity;
-  });
+  const auto solution = flow.solve(
+      parameters.viscosity,
+      [&](const detail::DepthAveragedFlowSystem& system) {
+        PcgReport solve;
+        auto solved = solve_depth_system(system, parameters.relative_tolerance,
+                                         parameters.max_iterations, solve, stream);
+        report.iterations += solve.iterations;
+        report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
+        return solved;
+      },
+      parameters.keep_basis);
   report.solves = solution.solves;
   report.max_speed = solution.max_speed;
   return {
       .field =
           detail::make_velocity_field(spec, flow.reduction().original_layout(), solution.velocity),
+      .pressure = solution.pressure,
       .report = report,
       .ports = solution.ports,
+      .basis = solution.basis,
   };
 }
 
@@ -439,154 +361,677 @@ DepthAveragedFlowResult solve_depth_averaged_flow(const SignalGridSpec& spec,
       spec, mobility, parameters,
       [&](const detail::DepthAveragedFlowSystem& system, DepthAveragedFlowReport& report) {
         PcgReport solve;
-        auto flux = solve_depth_system(system, parameters.relative_tolerance,
-                                       parameters.max_iterations, solve, stream);
+        auto solved = solve_depth_system(system, parameters.relative_tolerance,
+                                         parameters.max_iterations, solve, stream);
         report.iterations += solve.iterations;
         report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
-        return flux;
+        return solved;
       });
 }
 
+// What the device keeps of a resolved block system between solves.
+struct ResolvedFlowState::Impl {
+  // One level of a hierarchy on the device.
+  struct Level {
+    Level(const detail::PressureLevel& level, const std::array<std::uint32_t, 3>& coarse,
+          cudaStream_t stream)
+        : diagonal(level.site_count(), "CUDA multigrid level diagonal"),
+          lower(3 * level.site_count(), "CUDA multigrid level lower weights"),
+          upper(3 * level.site_count(), "CUDA multigrid level upper weights"),
+          sought(level.site_count(), "CUDA multigrid level right-hand side"),
+          correction(level.site_count(), "CUDA multigrid level correction"),
+          scratch(level.site_count(), "CUDA multigrid level scratch") {
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        data.dimensions[axis] = level.dimensions[axis];
+        data.halved[axis] = level.halved[axis];
+        data.shift[axis] = level.shift[axis];
+        data.coarse_dimensions[axis] = coarse[axis];
+      }
+      data.site_count = checked_count(level.site_count(), "CUDA multigrid level");
+      data.weight = detail::pressure_smoothing_weight;
+      if (!level.inverse.empty()) {
+        inverse = std::make_unique<DeviceBuffer<float>>(level.inverse.size(),
+                                                        "CUDA multigrid coarsest inverse");
+        upload(*inverse, std::span<const float>(level.inverse), stream,
+               "failed to upload CUDA multigrid coarsest inverse");
+      }
+      upload(diagonal, std::span<const float>(level.diagonal), stream,
+             "failed to upload CUDA multigrid level diagonal");
+      upload(lower, std::span<const float>(level.lower), stream,
+             "failed to upload CUDA multigrid level lower weights");
+      upload(upper, std::span<const float>(level.upper), stream,
+             "failed to upload CUDA multigrid level upper weights");
+      // The uploads read the host's arrays, which do not outlive this call.
+      check_cuda(cudaStreamSynchronize(stream), "failed to upload a CUDA multigrid level");
+    }
+
+    PressureLevelParameters data{};
+    // The coarsest level's inverse, and empty on every other.
+    std::unique_ptr<DeviceBuffer<float>> inverse;
+    DeviceBuffer<float> diagonal, lower, upper, sought, correction, scratch;
+  };
+  using Levels = std::vector<std::unique_ptr<Level>>;
+
+  // The vectors of one conjugate-gradient solve that iterates on the device,
+  // where it keeps its scalars and counters, and the iterations its next run
+  // launches.
+  struct Solve {
+    Solve(std::uint32_t count, std::uint32_t budget, float* scalars, std::uint32_t* counters)
+        : count(count),
+          budget(budget),
+          scalars(scalars),
+          counters(counters),
+          residual(count, "CUDA flow residual"),
+          preconditioned(count, "CUDA flow preconditioned residual"),
+          direction(count, "CUDA flow direction"),
+          transformed(count, "CUDA flow transformed direction") {
+    }
+
+    std::uint32_t count;
+    std::uint32_t budget;
+    float* scalars;
+    std::uint32_t* counters;
+    DeviceBuffer<float> residual, preconditioned, direction, transformed;
+  };
+
+  // Where an Arnoldi step keeps its two passes of projections, the square of
+  // the norm of what remains, and that norm's inverse.
+  static constexpr std::uint32_t projection_stride = 64;
+  static constexpr std::uint32_t norm_place = 2 * projection_stride;
+  static constexpr std::uint32_t inverse_place = norm_place + 1;
+  // The three solves of the preconditioner, in the order their scalars and
+  // counters stand.
+  static constexpr std::uint32_t solve_count = 3;
+
+  // Everything on the device that depends on a block system's operator and
+  // not on its right-hand side. Solves of one operator, as the steps of a
+  // flow with inertia and the solves of a port basis are, share it.
+  struct Prepared {
+    Prepared(const detail::ResolvedFlowSystem& system, const FlowGridParameters& grid,
+             cudaStream_t stream)
+        : fluid_mask(system.fluid()),
+          active_mask(system.active()),
+          exists_mask(system.exists()),
+          face_drag_values(system.face_drag()),
+          flux_weight_values(system.flux_weight()),
+          grid(grid),
+          total(checked_count(static_cast<std::size_t>(grid.total_face_count) + grid.site_count,
+                              "CUDA block system size")),
+          continuity_scale(static_cast<float>(system.continuity_scale())),
+          fluid(grid.site_count, "CUDA fluid mask"),
+          active(grid.total_face_count, "CUDA active face mask"),
+          exists(grid.total_face_count, "CUDA face existence mask"),
+          face_drag(grid.total_face_count, "CUDA face drag"),
+          flux_weight(grid.total_face_count, "CUDA face flux weight"),
+          face_diagonal(grid.total_face_count, "CUDA momentum diagonal"),
+          held(grid.site_count, "CUDA held pressure mask"),
+          free_diagonal(grid.site_count, "CUDA free pressure diagonal"),
+          gradient(grid.total_face_count, "CUDA block gradient"),
+          scaled(grid.total_face_count, "CUDA scaled gradient"),
+          sought(grid.site_count, "CUDA commutator right-hand side"),
+          first(grid.site_count, "CUDA commutator first solve"),
+          second(grid.site_count, "CUDA commutator second solve"),
+          work(total, "CUDA Arnoldi remainder"),
+          partials(blocks_of(total), "CUDA flow reduction partials"),
+          // Each velocity component leaves its own blocks.
+          weighed(blocks_of(total) + 3, "CUDA flow preconditioned reduction partials"),
+          projections(inverse_place + 1, "CUDA Arnoldi projections"),
+          scalars(solve_count * flow_scalar_count, "CUDA flow solve scalars"),
+          counters(solve_count * flow_counter_count, "CUDA flow solve counters"),
+          momentum(grid.total_face_count, 8, scalars.data(), counters.data()),
+          pressure_first(grid.site_count, 6, scalars.data() + flow_scalar_count,
+                         counters.data() + flow_counter_count),
+          pressure_second(grid.site_count, 6, scalars.data() + 2 * flow_scalar_count,
+                          counters.data() + 2 * flow_counter_count) {
+      const auto commutator = detail::pressure_preconditioner(system);
+      upload(fluid, std::span<const std::uint8_t>(system.fluid()), stream,
+             "failed to upload CUDA fluid mask");
+      upload(active, std::span<const std::uint8_t>(system.active()), stream,
+             "failed to upload CUDA active face mask");
+      upload(exists, std::span<const std::uint8_t>(system.exists()), stream,
+             "failed to upload CUDA face existence mask");
+      upload(face_drag, std::span<const float>(system.face_drag()), stream,
+             "failed to upload CUDA face drag");
+      upload(flux_weight, std::span<const float>(system.flux_weight()), stream,
+             "failed to upload CUDA face flux weight");
+      upload(face_diagonal, std::span<const float>(system.diagonal()), stream,
+             "failed to upload CUDA momentum diagonal");
+      upload(held, std::span<const float>(commutator.held), stream,
+             "failed to upload CUDA held pressure mask");
+      upload(free_diagonal, std::span<const float>(commutator.free_diagonal), stream,
+             "failed to upload CUDA free pressure diagonal");
+      // The uploads read the host's arrays, which do not outlive this call.
+      check_cuda(cudaStreamSynchronize(stream), "failed to upload a CUDA block system");
+      const auto place = [&](const std::vector<detail::PressureLevel>& host, Levels& target) {
+        for (std::size_t index = 0; index < host.size(); ++index) {
+          target.push_back(std::make_unique<Level>(host[index],
+                                                   index + 1 < host.size()
+                                                       ? host[index + 1].dimensions
+                                                       : std::array<std::uint32_t, 3>{1, 1, 1},
+                                                   stream));
+        }
+      };
+      place(detail::make_pressure_levels(system, commutator.held), levels);
+      const auto momentum_host = detail::make_momentum_levels(system);
+      for (std::size_t component = 0; component < 3; ++component) {
+        place(momentum_host[component], momentum_levels[component]);
+      }
+    }
+
+    std::vector<std::uint8_t> fluid_mask;
+    std::vector<std::uint8_t> active_mask;
+    std::vector<std::uint8_t> exists_mask;
+    std::vector<float> face_drag_values;
+    std::vector<float> flux_weight_values;
+    FlowGridParameters grid;
+    std::uint32_t total;
+    float continuity_scale;
+    DeviceBuffer<std::uint8_t> fluid, active, exists;
+    DeviceBuffer<float> face_drag, flux_weight, face_diagonal, held, free_diagonal;
+    // Face and site scratch, and what the operator makes of a direction.
+    DeviceBuffer<float> gradient, scaled, sought, first, second, work;
+    // The block partials of a dot product, those of a residual's dot with
+    // what preconditions it, and an Arnoldi step's projections.
+    DeviceBuffer<float> partials, weighed, projections;
+    // The scalars and counters of the three solves, each in one buffer so
+    // that the host reads them in one copy.
+    DeviceBuffer<float> scalars;
+    DeviceBuffer<std::uint32_t> counters;
+    Solve momentum, pressure_first, pressure_second;
+    Levels levels;
+    // The levels of the momentum operator, for each velocity component.
+    std::array<Levels, 3> momentum_levels;
+    // Krylov vectors not in use.
+    std::vector<std::unique_ptr<DeviceBuffer<float>>> pool;
+  };
+
+  // The blocks a reduction over `count` values leaves partials for.
+  static std::uint32_t blocks_of(std::uint32_t count) {
+    return (count + flow_reduction_width - 1) / flow_reduction_width;
+  }
+
+  // The device's share of a block system, kept from the last solve when the
+  // operator is the same.
+  Prepared& prepare(const detail::ResolvedFlowSystem& system, cudaStream_t stream) {
+    const auto grid = make_grid_parameters(system.layout());
+    if (prepared != nullptr && std::memcmp(&prepared->grid, &grid, sizeof(grid)) == 0 &&
+        prepared->fluid_mask == system.fluid() && prepared->active_mask == system.active() &&
+        prepared->exists_mask == system.exists() &&
+        prepared->face_drag_values == system.face_drag() &&
+        prepared->flux_weight_values == system.flux_weight()) {
+      return *prepared;
+    }
+    prepared.reset();
+    prepared = std::make_unique<Prepared>(system, grid, stream);
+    return *prepared;
+  }
+
+  std::unique_ptr<Prepared> prepared;
+};
+
+ResolvedFlowState::ResolvedFlowState() : impl_(std::make_unique<Impl>()) {
+}
+
+ResolvedFlowState::~ResolvedFlowState() = default;
+
 namespace {
 
-// Solves one resolved block system and returns its velocity on every face.
-detail::ResolvedSystemSolve solve_resolved_system(const detail::ResolvedFlowSystem& system,
+using Prepared = ResolvedFlowState::Impl::Prepared;
+using Level = ResolvedFlowState::Impl::Level;
+using Levels = ResolvedFlowState::Impl::Levels;
+using Solve = ResolvedFlowState::Impl::Solve;
+
+std::uint32_t blocks_of(std::uint32_t count) {
+  return ResolvedFlowState::Impl::blocks_of(count);
+}
+
+// target = alpha * source + beta * target.
+void combine(const float* source, float* target, double alpha, float beta, std::uint32_t count,
+             cudaStream_t stream) {
+  if (!std::isfinite(alpha) || std::abs(alpha) > std::numeric_limits<float>::max()) {
+    throw std::runtime_error("non-finite CUDA Krylov coefficient");
+  }
+  launch_flow_vector_combine(source, target, static_cast<float>(alpha), beta, count, stream);
+  check_launch("CUDA Krylov vector update");
+}
+
+// output = input / diagonal where the diagonal is positive, else zero.
+void divide(const float* input, const float* diagonal, float* output, std::uint32_t count,
+            cudaStream_t stream) {
+  launch_flow_pcg_precondition(input, diagonal, output, count, stream);
+  check_launch("CUDA flow scaling");
+}
+
+// Launches one multigrid cycle over the levels of an operator, from a
+// residual into what preconditions it, and leaves in `partials` the block
+// partials of the dot of the two. Returns how many blocks those are. The
+// finest level works in the two vectors themselves. A level's two sweeps
+// from zero are one kernel, its coarse correction is added within the first
+// sweep after it, and the finest level's last sweep reduces as it goes, so a
+// level is passed over four times a cycle.
+std::uint32_t launch_cycle(Levels& levels, const float* residual, float* preconditioned,
+                           float* partials, cudaStream_t stream) {
+  static_assert(detail::pressure_smoothing_sweeps == 2);
+  const auto sought = [&](std::size_t index) -> const float* {
+    return index == 0 ? residual : levels[index]->sought.data();
+  };
+  const auto correction = [&](std::size_t index) {
+    return index == 0 ? preconditioned : levels[index]->correction.data();
+  };
+  const auto finest_count = levels.front()->data.site_count;
+  // Which levels start from zero, and which wait for a coarse correction.
+  std::vector<std::uint8_t> fresh(levels.size(), 0);
+  std::vector<std::uint8_t> waiting(levels.size(), 0);
+  detail::pressure_cycle(
+      levels.size(), [&](std::size_t index) { fresh[index] = 1; },
+      [&](std::size_t index, std::uint32_t) {
+        auto& level = *levels[index];
+        if (fresh[index] != 0) {
+          fresh[index] = 0;
+          launch_pressure_smooth_pair(sought(index), correction(index), level.diagonal.data(),
+                                      level.lower.data(), level.upper.data(), level.data, stream);
+          check_launch("CUDA multigrid first sweeps");
+          return;
+        }
+        if (waiting[index] == 0) {
+          throw std::logic_error("a multigrid level was smoothed out of turn");
+        }
+        waiting[index] = 0;
+        launch_pressure_prolong_smooth(sought(index), correction(index),
+                                       levels[index + 1]->correction.data(), level.scratch.data(),
+                                       level.diagonal.data(), level.lower.data(),
+                                       level.upper.data(), level.data, stream);
+        check_launch("CUDA multigrid prolongation");
+        if (index == 0) {
+          launch_pressure_smooth_dot(sought(index), level.scratch.data(), correction(index),
+                                     level.diagonal.data(), level.lower.data(), level.upper.data(),
+                                     partials, level.data, stream);
+        } else {
+          launch_pressure_smooth(sought(index), level.scratch.data(), correction(index),
+                                 level.diagonal.data(), level.lower.data(), level.upper.data(),
+                                 level.data, stream);
+        }
+        check_launch("CUDA multigrid last sweep");
+      },
+      [&](std::size_t index) {
+        auto& level = *levels[index];
+        launch_pressure_restrict(sought(index), correction(index), level.diagonal.data(),
+                                 level.lower.data(), level.upper.data(),
+                                 levels[index + 1]->sought.data(), level.data, stream);
+        check_launch("CUDA multigrid restriction");
+      },
+      [&](std::size_t index) { waiting[index] = 1; },
+      [&](std::size_t index) {
+        auto& level = *levels[index];
+        launch_pressure_dense_solve(sought(index), level.inverse->data(), correction(index),
+                                    level.data.site_count, stream);
+        check_launch("CUDA multigrid coarsest solve");
+      });
+  if (levels.size() == 1) {
+    launch_flow_dot_partial(residual, preconditioned, partials, finest_count, stream);
+    check_launch("CUDA multigrid reduction");
+  }
+  return blocks_of(finest_count);
+}
+
+// Launches a whole conjugate-gradient solve: its start and as many
+// iterations as its budget. The step lengths and direction weights are
+// computed on the device, and an iteration after the solve has reached its
+// tolerance changes nothing, so the host does not wait between iterations.
+// `apply(direction, transformed)` launches the operator and leaves the block
+// partials of the dot of the two in the system's partials.
+// `precondition(residual, preconditioned)` launches what stands in for the
+// operator's inverse, leaves the block partials of the dot of those two in
+// the system's second partials, and returns how many blocks they are.
+template <typename Apply, typename Precondition>
+void launch_solve(Prepared& system, const float* right_hand_side, float* solution, Solve& solve,
+                  float tolerance, cudaStream_t stream, Apply&& apply,
+                  Precondition&& precondition) {
+  const auto count = solve.count;
+  const auto blocks = blocks_of(count);
+  const auto turn = [&] {
+    launch_flow_pcg_turn(solve.preconditioned.data(), solve.direction.data(), solve.scalars,
+                         solve.counters, count, stream);
+    check_launch("CUDA flow direction");
+  };
+  launch_flow_pcg_initialize(right_hand_side, solution, solve.residual.data(),
+                             system.partials.data(), count, stream);
+  check_launch("CUDA flow solve start");
+  const std::uint32_t first_weighed =
+      precondition(solve.residual.data(), solve.preconditioned.data());
+  launch_flow_pcg_begin(solve.scalars, solve.counters, tolerance * tolerance,
+                        system.partials.data(), system.weighed.data(), blocks, first_weighed,
+                        stream);
+  check_launch("CUDA flow solve start");
+  turn();
+  for (std::uint32_t iteration = 0; iteration < solve.budget; ++iteration) {
+    apply(solve.direction.data(), solve.transformed.data());
+    launch_flow_pcg_step_length(solve.scalars, solve.counters, system.partials.data(), blocks,
+                                stream);
+    check_launch("CUDA flow step length");
+    launch_flow_pcg_step(solution, solve.residual.data(), solve.direction.data(),
+                         solve.transformed.data(), solve.scalars, system.partials.data(), count,
+                         stream);
+    check_launch("CUDA flow step");
+    const std::uint32_t weighed = precondition(solve.residual.data(), solve.preconditioned.data());
+    launch_flow_pcg_step_weight(solve.scalars, solve.counters, system.partials.data(),
+                                system.weighed.data(), blocks, weighed, stream);
+    check_launch("CUDA flow step weight");
+    turn();
+  }
+}
+
+// Sets the iterations a solve's next run launches from how its last went: a
+// little more than it took, or twice as many if it did not reach its
+// tolerance. A preconditioner may stop short; the outer iteration allows for
+// one that varies. Returns the iterations the last run took.
+std::uint32_t settle(Solve& solve, const std::uint32_t* counters, std::uint32_t limit,
+                     const char* label) {
+  const auto iterations = counters[flow_iterations];
+  static constexpr std::array<const char*, 6> failures{
+      "",
+      "encountered non-positive curvature",
+      "produced a non-finite step",
+      "produced a non-finite residual",
+      "encountered a preconditioner breakdown",
+      "produced a non-finite direction",
+  };
+  const auto failure = counters[flow_failure];
+  if (failure != 0) {
+    throw std::runtime_error(std::string(label) + " conjugate gradient " +
+                             failures[std::min<std::uint32_t>(failure, 5)]);
+  }
+  if (counters[flow_converged] != 0) {
+    solve.budget = iterations + std::max<std::uint32_t>(2, iterations / 4);
+  } else {
+    solve.budget = solve.budget > limit / 2 ? limit : 2 * solve.budget;
+  }
+  solve.budget = std::clamp<std::uint32_t>(solve.budget, 2, limit);
+  return iterations;
+}
+
+// Launches the block preconditioner from one block vector into another. The
+// pressure answers the least-squares commutator, and the velocity then
+// answers that pressure, which makes the preconditioner block triangular.
+void launch_precondition(Prepared& system, const float* input, float* output, float tolerance,
+                         cudaStream_t stream) {
+  const auto& grid = system.grid;
+  const auto faces = grid.total_face_count;
+  const auto sites = grid.site_count;
+  const auto* input_pressure = input + faces;
+  auto* output_pressure = output + faces;
+  const auto solve_pressure = [&](const float* right_hand_side, float* solution, Solve& solve) {
+    auto& level = *system.levels.front();
+    launch_solve(
+        system, right_hand_side, solution, solve, tolerance, stream,
+        [&](const float* x, float* y) {
+          // L = -D M^-1 G over the sites an open face holds, as the finest
+          // level's stencil.
+          launch_pressure_operator_dot(x, y, level.diagonal.data(), level.lower.data(),
+                                       level.upper.data(), system.partials.data(), level.data,
+                                       stream);
+          check_launch("CUDA pressure operator");
+        },
+        [&](const float* residual, float* preconditioned) {
+          return launch_cycle(system.levels, residual, preconditioned, system.weighed.data(),
+                              stream);
+        });
+  };
+  const auto gradient = [&](const float* pressure) {
+    launch_resolved_flow_gradient(pressure, system.fluid.data(), system.active.data(),
+                                  system.gradient.data(), grid, stream);
+    check_launch("CUDA preconditioner gradient");
+  };
+  divide(input_pressure, system.held.data(), system.sought.data(), sites, stream);
+  solve_pressure(system.sought.data(), system.first.data(), system.pressure_first);
+  gradient(system.first.data());
+  divide(system.gradient.data(), system.face_diagonal.data(), system.scaled.data(), faces, stream);
+  launch_resolved_flow_momentum(system.scaled.data(), system.active.data(), system.exists.data(),
+                                system.face_drag.data(), system.gradient.data(), grid, stream);
+  check_launch("CUDA preconditioner commutator");
+  divide(system.gradient.data(), system.face_diagonal.data(), system.scaled.data(), faces, stream);
+  launch_resolved_flow_divergence(system.scaled.data(), system.flux_weight.data(),
+                                  system.fluid.data(), system.second.data(), grid, stream);
+  check_launch("CUDA preconditioner divergence");
+  divide(system.second.data(), system.held.data(), system.sought.data(), sites, stream);
+  solve_pressure(system.sought.data(), system.second.data(), system.pressure_second);
+  divide(input_pressure, system.free_diagonal.data(), output_pressure, sites, stream);
+  combine(system.second.data(), output_pressure, -1.0 / system.continuity_scale,
+          -1.0F / system.continuity_scale, sites, stream);
+  gradient(output_pressure);
+  launch_flow_vector_subtract(input, system.gradient.data(), system.scaled.data(), faces, stream);
+  check_launch("CUDA preconditioner reduction");
+  launch_solve(
+      system, system.scaled.data(), output, system.momentum, tolerance, stream,
+      [&](const float* x, float* y) {
+        launch_resolved_flow_momentum_dot(x, system.active.data(), system.exists.data(),
+                                          system.face_drag.data(), y, system.partials.data(), grid,
+                                          stream);
+        check_launch("CUDA preconditioner momentum");
+      },
+      [&](const float* residual, float* preconditioned) {
+        // One cycle for each velocity component, over its own faces. Each
+        // leaves its blocks after those of the component before.
+        std::uint32_t blocks = 0;
+        for (std::size_t component = 0; component < 3; ++component) {
+          const auto offset = grid.face_offsets[component];
+          blocks += launch_cycle(system.momentum_levels[component], residual + offset,
+                                 preconditioned + offset, system.weighed.data() + blocks, stream);
+        }
+        return blocks;
+      });
+}
+
+// output = K input for the block system.
+void launch_block_operator(Prepared& system, const float* input, float* output,
+                           cudaStream_t stream) {
+  launch_resolved_flow_block_operator(input, system.active.data(), system.exists.data(),
+                                      system.face_drag.data(), system.flux_weight.data(),
+                                      system.fluid.data(), output, system.continuity_scale,
+                                      system.grid, stream);
+  check_launch("CUDA resolved-flow operator");
+}
+
+// Solves one resolved block system and returns its velocity on every face
+// and its pressure at every site. A block vector is one buffer, the faces
+// and then the sites. Each step of the outer iteration is launched whole:
+// the preconditioner with its three inner solves, the operator, and the
+// projections of what it makes on the vectors before, and the host then
+// waits once to read how the solves went and what the projections were. The
+// refinement that calls this measures the solution's residual and
+// divergence, so the result carries only what the solve alone knows.
+detail::ResolvedSystemSolve solve_resolved_system(ResolvedFlowState& state,
+                                                  const detail::ResolvedFlowSystem& system,
                                                   const detail::ResolvedSolveControls& parameters,
                                                   cudaStream_t stream) {
-  const auto grid = make_grid_parameters(system.layout());
-  DeviceBuffer<std::uint8_t> fluid_buffer(grid.site_count, "failed to allocate CUDA fluid mask");
-  DeviceBuffer<std::uint8_t> active_buffer(grid.total_face_count,
-                                           "failed to allocate CUDA active face mask");
-  DeviceBuffer<std::uint8_t> exists_buffer(grid.total_face_count,
-                                           "failed to allocate CUDA face existence mask");
-  DeviceBuffer<float> face_drag_buffer(grid.total_face_count, "failed to allocate CUDA face drag");
-  DeviceBuffer<float> face_diagonal_buffer(grid.total_face_count,
-                                           "failed to allocate CUDA momentum diagonal");
-  DeviceBuffer<float> force_buffer(grid.total_face_count, "failed to allocate CUDA momentum force");
-  const auto pressure_diagonal = system.pressure_diagonal();
-  DeviceBuffer<float> pressure_diagonal_buffer(grid.site_count,
-                                               "failed to allocate CUDA pressure diagonal");
-  upload(fluid_buffer, std::span<const std::uint8_t>(system.fluid()), stream,
-         "failed to upload CUDA fluid mask");
-  upload(active_buffer, std::span<const std::uint8_t>(system.active()), stream,
-         "failed to upload CUDA active face mask");
-  upload(exists_buffer, std::span<const std::uint8_t>(system.exists()), stream,
-         "failed to upload CUDA face existence mask");
-  upload(face_drag_buffer, std::span<const float>(system.face_drag()), stream,
-         "failed to upload CUDA face drag");
-  upload(face_diagonal_buffer, std::span<const float>(system.diagonal()), stream,
-         "failed to upload CUDA momentum diagonal");
-  upload(force_buffer, std::span<const float>(system.force()), stream,
-         "failed to upload CUDA momentum force");
-  upload(pressure_diagonal_buffer, std::span<const float>(pressure_diagonal), stream,
-         "failed to upload CUDA pressure diagonal");
-
-  DeviceBuffer<float> gradient(grid.total_face_count, "CUDA block gradient");
-  PcgWorkspace inner_workspace(grid.total_face_count), outer_workspace(grid.site_count);
+  using Impl = ResolvedFlowState::Impl;
+  auto& held = state.impl().prepare(system, stream);
+  const auto faces = held.grid.total_face_count;
+  const auto sites = held.grid.site_count;
+  const auto total = held.total;
+  auto* pool = &held.pool;
   struct Block {
-    DeviceBuffer<float> u, p;
-    Block(std::size_t nu, std::size_t np)
-        : u(nu, "CUDA Krylov velocity"), p(np, "CUDA Krylov pressure") {
-    }
+    std::unique_ptr<DeviceBuffer<float>> buffer;
   };
   using Vector = std::shared_ptr<Block>;
-  const double continuity_scale =
-      1.0 / *std::min_element(system.layout().spacing().begin(), system.layout().spacing().end());
-  const auto combine = [&](const float* source, float* target, double alpha, float beta,
-                           std::uint32_t count) {
-    if (!std::isfinite(alpha) || std::abs(alpha) > std::numeric_limits<float>::max())
-      throw std::runtime_error("non-finite CUDA Krylov coefficient");
-    launch_flow_vector_combine(source, target, static_cast<float>(alpha), beta, count, stream);
-    check_launch("CUDA Krylov vector update");
-  };
   detail::FlexibleKrylovOperations<Vector> ops;
-  ops.make_zero = [&] {
-    auto value = std::make_shared<Block>(grid.total_face_count, grid.site_count);
-    check_cuda(cudaMemsetAsync(value->u.data(), 0, grid.total_face_count * sizeof(float), stream),
-               "zero CUDA Krylov velocity");
-    check_cuda(cudaMemsetAsync(value->p.data(), 0, grid.site_count * sizeof(float), stream),
-               "zero CUDA Krylov pressure");
-    return value;
+  ops.make_zero = [&]() -> Vector {
+    std::unique_ptr<DeviceBuffer<float>> buffer;
+    if (pool->empty()) {
+      buffer = std::make_unique<DeviceBuffer<float>>(total, "CUDA Krylov vector");
+    } else {
+      buffer = std::move(pool->back());
+      pool->pop_back();
+    }
+    check_cuda(
+        cudaMemsetAsync(buffer->data(), 0, static_cast<std::size_t>(total) * sizeof(float), stream),
+        "zero CUDA Krylov vector");
+    // A vector returns to the pool when the solve lets go of it.
+    return Vector(new Block{std::move(buffer)}, [pool](Block* block) {
+      pool->push_back(std::move(block->buffer));
+      delete block;
+    });
   };
   ops.copy = [&](const Vector& source, Vector& target) {
-    combine(source->u.data(), target->u.data(), 1, 0, grid.total_face_count);
-    combine(source->p.data(), target->p.data(), 1, 0, grid.site_count);
+    combine(source->buffer->data(), target->buffer->data(), 1, 0, total, stream);
   };
   ops.axpy = [&](Vector& target, double alpha, const Vector& source) {
-    combine(source->u.data(), target->u.data(), alpha, 1, grid.total_face_count);
-    combine(source->p.data(), target->p.data(), alpha, 1, grid.site_count);
+    combine(source->buffer->data(), target->buffer->data(), alpha, 1, total, stream);
+  };
+  std::vector<float> host_partials(blocks_of(total));
+  // The norm that judges convergence is summed in binary64.
+  const auto read_partials = [&] {
+    check_cuda(
+        cudaMemcpyAsync(host_partials.data(), held.partials.data(),
+                        host_partials.size() * sizeof(float), cudaMemcpyDeviceToHost, stream),
+        "failed to download CUDA flow reduction");
+    check_cuda(cudaStreamSynchronize(stream), "CUDA flow reduction failed");
+    double sum = 0.0;
+    for (const auto value : host_partials) {
+      sum += value;
+    }
+    return sum;
   };
   ops.dot = [&](const Vector& a, const Vector& b) {
-    return dot(a->u.data(), b->u.data(), grid.total_face_count, inner_workspace, stream) +
-           dot(a->p.data(), b->p.data(), grid.site_count, outer_workspace, stream);
+    launch_flow_dot_partial(a->buffer->data(), b->buffer->data(), held.partials.data(), total,
+                            stream);
+    check_launch("failed to launch CUDA flow reduction");
+    return read_partials();
   };
   ops.apply = [&](const Vector& input, Vector& output) {
-    launch_resolved_flow_momentum(input->u.data(), active_buffer.data(), exists_buffer.data(),
-                                  face_drag_buffer.data(), output->u.data(), grid, stream);
-    launch_resolved_flow_gradient(input->p.data(), fluid_buffer.data(), active_buffer.data(),
-                                  gradient.data(), grid, stream);
-    combine(gradient.data(), output->u.data(), 1, 1, grid.total_face_count);
-    launch_resolved_flow_divergence(input->u.data(), fluid_buffer.data(), output->p.data(), grid,
-                                    stream);
-    combine(output->p.data(), output->p.data(), continuity_scale, 0, grid.site_count);
+    launch_block_operator(held, input->buffer->data(), output->buffer->data(), stream);
   };
   std::uint64_t inner_iterations = 0;
-  ops.precondition = [&](const Vector& input, Vector& output) {
-    const auto report = solve_pcg(
-        input->u.data(), face_diagonal_buffer.data(), output->u.data(), inner_workspace,
-        grid.total_face_count, parameters.inner_relative_tolerance, parameters.max_inner_iterations,
-        "CUDA momentum preconditioner", stream, [&](const float* x, float* y) {
-          launch_resolved_flow_momentum(x, active_buffer.data(), exists_buffer.data(),
-                                        face_drag_buffer.data(), y, grid, stream);
-          check_launch("CUDA preconditioner momentum");
-        });
-    inner_iterations += report.iterations;
-    launch_flow_pcg_precondition(input->p.data(), pressure_diagonal_buffer.data(), output->p.data(),
-                                 grid.site_count, stream);
-    combine(output->p.data(), output->p.data(), -1 / continuity_scale, 0, grid.site_count);
+  std::array<std::uint32_t, Impl::solve_count * flow_counter_count> counters{};
+  // Waits for what was launched and reads how the three inner solves went.
+  const auto settle_all = [&] {
+    check_cuda(
+        cudaMemcpyAsync(counters.data(), held.counters.data(),
+                        counters.size() * sizeof(std::uint32_t), cudaMemcpyDeviceToHost, stream),
+        "failed to download CUDA flow solve counters");
+    check_cuda(cudaStreamSynchronize(stream), "CUDA resolved-flow preconditioner failed");
+    inner_iterations +=
+        settle(held.momentum, counters.data(), parameters.max_inner_iterations, "CUDA momentum");
+    inner_iterations += settle(held.pressure_first, counters.data() + flow_counter_count,
+                               parameters.max_inner_iterations, "CUDA pressure");
+    inner_iterations += settle(held.pressure_second, counters.data() + 2 * flow_counter_count,
+                               parameters.max_inner_iterations, "CUDA pressure");
   };
+  ops.precondition = [&](const Vector& input, Vector& output) {
+    launch_precondition(held, input->buffer->data(), output->buffer->data(),
+                        parameters.inner_relative_tolerance, stream);
+    settle_all();
+  };
+  std::vector<float> projections(Impl::inverse_place + 1);
+  ops.arnoldi = [&](const std::vector<Vector>& basis, Vector& direction, Vector& next) {
+    if (basis.size() > Impl::projection_stride) {
+      throw std::logic_error("a Krylov basis outgrew the CUDA projections");
+    }
+    const auto count = static_cast<std::uint32_t>(basis.size());
+    auto* work = held.work.data();
+    launch_precondition(held, basis.back()->buffer->data(), direction->buffer->data(),
+                        parameters.inner_relative_tolerance, stream);
+    launch_block_operator(held, direction->buffer->data(), work, stream);
+    // Twice-modified Gram-Schmidt limits loss of orthogonality in binary32.
+    // Taking out one projection and reducing the next are one pass over the
+    // remainder; the last reduces its norm.
+    const auto steps = 2 * count;
+    const auto place_of = [&](std::uint32_t step) {
+      return ((step / count) * Impl::projection_stride) + (step % count);
+    };
+    const auto reduce = [&](std::uint32_t place) {
+      launch_flow_partial_reduce(held.partials.data(), held.projections.data(), blocks_of(total),
+                                 place, stream);
+      check_launch("CUDA Arnoldi reduction");
+    };
+    launch_flow_dot_partial(basis.front()->buffer->data(), work, held.partials.data(), total,
+                            stream);
+    check_launch("CUDA Arnoldi projection");
+    for (std::uint32_t step = 0; step < steps; ++step) {
+      const auto place = place_of(step);
+      reduce(place);
+      const float* following =
+          step + 1 == steps ? nullptr : basis[(step + 1) % count]->buffer->data();
+      launch_flow_vector_project_dot(basis[step % count]->buffer->data(), work, following,
+                                     held.projections.data(), held.partials.data(), place, total,
+                                     stream);
+      check_launch("CUDA Arnoldi projection");
+    }
+    reduce(Impl::norm_place);
+    launch_flow_scalar_inverse_root(held.projections.data(), Impl::norm_place, Impl::inverse_place,
+                                    stream);
+    check_launch("CUDA Arnoldi norm");
+    launch_flow_vector_scale(work, next->buffer->data(), held.projections.data(),
+                             Impl::inverse_place, total, stream);
+    check_launch("CUDA Arnoldi vector");
+    check_cuda(cudaMemcpyAsync(projections.data(), held.projections.data(),
+                               projections.size() * sizeof(float), cudaMemcpyDeviceToHost, stream),
+               "failed to download CUDA Arnoldi projections");
+    settle_all();
+    std::vector<double> column(count + 1, 0.0);
+    for (std::uint32_t index = 0; index < count; ++index) {
+      column[index] = static_cast<double>(projections[index]) +
+                      static_cast<double>(projections[Impl::projection_stride + index]);
+    }
+    column[count] = std::sqrt(std::max(0.0, static_cast<double>(projections[Impl::norm_place])));
+    return column;
+  };
+  ops.residual = [&](const Vector& solution, const Vector& right, Vector& residual) {
+    launch_block_operator(held, solution->buffer->data(), held.work.data(), stream);
+    launch_flow_vector_subtract(right->buffer->data(), held.work.data(), residual->buffer->data(),
+                                total, stream);
+    check_launch("CUDA resolved-flow residual");
+    launch_flow_dot_partial(residual->buffer->data(), residual->buffer->data(),
+                            held.partials.data(), total, stream);
+    check_launch("CUDA resolved-flow residual norm");
+    return read_partials();
+  };
+  ops.advance = [&](Vector& solution, const std::vector<double>& weights,
+                    const std::vector<Vector>& directions) {
+    for (std::size_t index = 0; index < weights.size(); ++index) {
+      combine(directions[index]->buffer->data(), solution->buffer->data(), weights[index], 1, total,
+              stream);
+    }
+  };
+  std::vector<float> host(total, 0.0F);
+  std::copy(system.force().begin(), system.force().end(), host.begin());
+  if (!system.continuity().empty()) {
+    std::copy(system.continuity().begin(), system.continuity().end(), host.begin() + faces);
+  }
   auto rhs = ops.make_zero();
-  combine(force_buffer.data(), rhs->u.data(), 1, 0, grid.total_face_count);
+  upload(*rhs->buffer, std::span<const float>(host), stream,
+         "failed to upload CUDA block right-hand side");
+  // The upload reads the host's array, which the download below overwrites.
+  check_cuda(cudaStreamSynchronize(stream), "failed to upload CUDA block right-hand side");
   const auto solution = detail::flexible_gmres(ops, rhs, parameters.relative_tolerance,
                                                parameters.max_outer_iterations);
-  auto residual = ops.make_zero();
-  ops.apply(solution.solution, residual);
-  ops.axpy(residual, -1, rhs);
-  const double momentum_square =
-      dot(residual->u.data(), residual->u.data(), grid.total_face_count, inner_workspace, stream);
-  const double force_square =
-      dot(rhs->u.data(), rhs->u.data(), grid.total_face_count, inner_workspace, stream);
-  const double divergence_square =
-      dot(residual->p.data(), residual->p.data(), grid.site_count, outer_workspace, stream);
-  const auto fluid_count =
-      std::count(system.fluid().begin(), system.fluid().end(), std::uint8_t{1});
-  const double divergence_rms =
-      fluid_count == 0
-          ? 0.0
-          : std::sqrt(divergence_square / static_cast<double>(fluid_count)) / continuity_scale;
+  host = download(*solution.solution->buffer, stream, "failed to download CUDA block solution");
   return {
-      .velocity = download(solution.solution->u, stream, "download CUDA velocity"),
+      .velocity = {host.begin(), host.begin() + faces},
+      .pressure = {host.begin() + faces, host.begin() + faces + sites},
       .outer_iterations = solution.iterations,
       .inner_iterations = inner_iterations,
       .relative_residual = static_cast<float>(solution.relative_residual),
-      .momentum_relative_residual = static_cast<float>(std::sqrt(momentum_square / force_square)),
-      .divergence_rms = divergence_rms,
+      .momentum_relative_residual = 0.0F,
+      .divergence_rms = 0.0,
   };
 }
 
 }  // namespace
 
-ResolvedFlowResult solve_resolved_flow(const SignalGridSpec& spec, std::span<const float> drag,
+ResolvedFlowResult solve_resolved_flow(ResolvedFlowState& state, const SignalGridSpec& spec,
+                                       std::span<const float> drag,
                                        const ResolvedFlowParameters& parameters,
                                        cudaStream_t stream) {
   return detail::solve_resolved_axis_flow(
       spec, drag, parameters,
       [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
-        return solve_resolved_system(system, controls, stream);
+        return solve_resolved_system(state, system, controls, stream);
       });
 }
 
-ResolvedPortFlowResult solve_resolved_port_flow(const SignalGridSpec& spec,
+ResolvedPortFlowResult solve_resolved_port_flow(ResolvedFlowState& state,
+                                                const SignalGridSpec& spec,
                                                 std::span<const FlowPort> ports,
                                                 std::span<const float> drag,
                                                 const ResolvedPortFlowParameters& parameters,
@@ -594,8 +1039,79 @@ ResolvedPortFlowResult solve_resolved_port_flow(const SignalGridSpec& spec,
   return detail::solve_resolved_port_flow(
       spec, ports, drag, parameters,
       [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
-        return solve_resolved_system(system, controls, stream);
+        return solve_resolved_system(state, system, controls, stream);
       });
+}
+
+namespace {
+
+// div(u u) at every face of a system that carries flow.
+std::vector<float> convect(ResolvedFlowState& state, const detail::ResolvedFlowSystem& system,
+                           std::span<const float> velocity, cudaStream_t stream) {
+  auto& held = state.impl().prepare(system, stream);
+  upload(held.scaled, velocity, stream, "failed to upload CUDA convected velocity");
+  launch_resolved_flow_convection(held.scaled.data(), held.active.data(), held.exists.data(),
+                                  held.gradient.data(), held.grid, stream);
+  check_launch("CUDA resolved-flow convection");
+  return download(held.gradient, stream, "failed to download CUDA momentum flux divergence");
+}
+
+}  // namespace
+
+InertialFlowResult advance_inertial_flow(ResolvedFlowState& state, const SignalGridSpec& spec,
+                                         std::span<const FlowPort> ports,
+                                         std::span<const float> drag, const FlowState& flow,
+                                         const InertialFlowParameters& parameters,
+                                         cudaStream_t stream) {
+  return detail::advance_inertial_port_flow(
+      spec, ports, drag, flow, parameters,
+      [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
+        return solve_resolved_system(state, system, controls, stream);
+      },
+      [&](const detail::ResolvedFlowSystem& system, std::span<const float> velocity) {
+        return convect(state, system, velocity, stream);
+      });
+}
+
+std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity,
+                                     cudaStream_t stream) {
+  spec.validate();
+  if (!std::isfinite(viscosity) || viscosity <= 0.0F) {
+    throw std::invalid_argument("flow viscosity must be finite and positive");
+  }
+  if (!spec.velocity_field.has_value()) {
+    throw std::invalid_argument("wall shear stress needs a velocity field");
+  }
+  const detail::FlowGridLayout layout(spec);
+  const auto grid = make_grid_parameters(layout);
+  const auto inputs = detail::wall_shear_inputs(spec, layout);
+  std::vector<std::uint8_t> fluid(layout.site_count());
+  for (std::size_t site = 0; site < fluid.size(); ++site) {
+    fluid[site] = spec.solid_site(site) ? 0 : 1;
+  }
+  const auto periodic = [](const GridBoundary& boundary) {
+    return boundary.kind == GridBoundaryKind::periodic ? 1U : 0U;
+  };
+  const WallShearParameters parameters{
+      .periodic = {periodic(spec.x_lower), periodic(spec.y_lower), periodic(spec.z_lower)},
+      .viscosity = viscosity,
+  };
+  DeviceBuffer<float> velocity_buffer(grid.total_face_count,
+                                      "failed to allocate CUDA wall shear velocity");
+  DeviceBuffer<std::uint8_t> fluid_buffer(grid.site_count,
+                                          "failed to allocate CUDA wall shear fluid mask");
+  DeviceBuffer<float> reach_buffer(grid.site_count, "failed to allocate CUDA wall shear reach");
+  DeviceBuffer<float> shear_buffer(grid.site_count, "failed to allocate CUDA wall shear");
+  upload(velocity_buffer, std::span<const float>(inputs.velocity), stream,
+         "failed to upload CUDA wall shear velocity");
+  upload(reach_buffer, std::span<const float>(inputs.reach), stream,
+         "failed to upload CUDA wall shear reach");
+  upload(fluid_buffer, std::span<const std::uint8_t>(fluid), stream,
+         "failed to upload CUDA wall shear fluid mask");
+  launch_resolved_flow_wall_shear(velocity_buffer.data(), fluid_buffer.data(), reach_buffer.data(),
+                                  shear_buffer.data(), grid, parameters, stream);
+  check_launch("failed to launch CUDA wall shear stress");
+  return download(shear_buffer, stream, "failed to download CUDA wall shear");
 }
 
 }  // namespace microsimulator::cuda

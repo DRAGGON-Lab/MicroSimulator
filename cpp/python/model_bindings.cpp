@@ -135,6 +135,19 @@ void def_environment_verbs(nb::class_<Device>& bound) {
       "resolved_at",
       [](const Device& self, const Triple& spacing) { return self.resolved_at(vec3(spacing)); },
       "spacing"_a);
+  bound.def(
+      "with_fluid",
+      [](const Device& self, const ms::Fluid& fluid) { return self.with_fluid(fluid); }, "fluid"_a);
+  bound.def(
+      "with_surface",
+      [](const Device& self, const ms::Surface& surface) { return self.with_surface(surface); },
+      "surface"_a);
+  bound.def(
+      "with_reservoir",
+      [](const Device& self, const ms::Reservoir& reservoir) {
+        return self.with_reservoir(reservoir);
+      },
+      "reservoir"_a);
 }
 
 template <typename Symbol>
@@ -437,6 +450,43 @@ void bind_model(nb::module_& module) {
           },
           "origin"_a, "shape"_a, "spacing"_a = Triple{1.0F, 1.0F, 1.0F});
 
+  nb::class_<ms::Surface>(module, "Surface")
+      .def(
+          "__init__",
+          [](ms::Surface* self, float friction, const ms::Adhesion& adhesion) {
+            new (self) ms::Surface{.friction = friction, .adhesion = adhesion};
+          },
+          "friction"_a = ms::Surface{}.friction, "adhesion"_a = ms::Adhesion{})
+      .def_ro("friction", &ms::Surface::friction)
+      .def_ro("adhesion", &ms::Surface::adhesion);
+
+  nb::class_<ms::Fluid>(module, "Fluid")
+      .def(
+          "__init__",
+          [](ms::Fluid* self, float viscosity, float density) {
+            new (self) ms::Fluid{.viscosity = viscosity, .density = density};
+          },
+          "viscosity"_a = ms::Fluid{}.viscosity, "density"_a = ms::Fluid{}.density)
+      .def_ro("viscosity", &ms::Fluid::viscosity)
+      .def_ro("density", &ms::Fluid::density);
+
+  nb::class_<ms::Reservoir>(module, "Reservoir")
+      .def(
+          "__init__",
+          [](ms::Reservoir* self, std::string name, float volume, nb::handle initial,
+             float feed_flow, nb::handle feed) {
+            new (self) ms::Reservoir{.name = std::move(name),
+                                     .volume = volume,
+                                     .initial = named_levels<ms::Signal>(initial),
+                                     .feed_flow = feed_flow,
+                                     .feed = named_levels<ms::Signal>(feed)};
+          },
+          "name"_a, "volume"_a, "initial"_a = nb::none(), "feed_flow"_a = 0.0F,
+          "feed"_a = nb::none())
+      .def_ro("name", &ms::Reservoir::name)
+      .def_ro("volume", &ms::Reservoir::volume)
+      .def_ro("feed_flow", &ms::Reservoir::feed_flow);
+
   auto environment = nb::class_<ms::Environment>(module, "Environment");
   const auto env_verb = nb::rv_policy::reference;
   environment.def(nb::init<>())
@@ -490,7 +540,25 @@ void bind_model(nb::module_& module) {
           "solving",
           [](ms::Environment& self, const ms::SignalSolveParameters& parameters)
               -> ms::Environment& { return self.solving(parameters); },
-          "parameters"_a, env_verb);
+          "parameters"_a, env_verb)
+      .def(
+          "with_fluid",
+          [](ms::Environment& self, const ms::Fluid& fluid) -> ms::Environment& {
+            return self.with_fluid(fluid);
+          },
+          "fluid"_a, env_verb)
+      .def(
+          "with_surface",
+          [](ms::Environment& self, const ms::Surface& surface) -> ms::Environment& {
+            return self.with_surface(surface);
+          },
+          "surface"_a, env_verb)
+      .def(
+          "with_reservoir",
+          [](ms::Environment& self, const ms::Reservoir& reservoir) -> ms::Environment& {
+            return self.with_reservoir(reservoir);
+          },
+          "reservoir"_a, env_verb);
 
   auto trap = nb::class_<ms::TrapChannel>(module, "TrapChannel");
   trap.def(
@@ -538,19 +606,38 @@ void bind_model(nb::module_& module) {
           "distance"_a);
   def_environment_verbs(biopixel);
 
+  nb::class_<ms::PortSchedule>(module, "PortSchedule")
+      .def(
+          "__init__",
+          [](ms::PortSchedule* self, std::vector<float> times, std::vector<float> values,
+             bool ramp) {
+            ms::PortSchedule schedule{
+                .times = std::move(times), .values = std::move(values), .ramp = ramp};
+            schedule.validate();
+            new (self) ms::PortSchedule(std::move(schedule));
+          },
+          "times"_a = std::vector<float>{}, "values"_a = std::vector<float>{}, "ramp"_a = false)
+      .def_ro("times", &ms::PortSchedule::times)
+      .def_ro("values", &ms::PortSchedule::values)
+      .def_ro("ramp", &ms::PortSchedule::ramp);
+
   nb::class_<ms::LayoutPort>(module, "LayoutPort")
       .def(
           "__init__",
           [](ms::LayoutPort* self, ms::GridFace side, float low, float high,
-             std::optional<float> speed, float pressure, nb::handle media) {
+             std::optional<float> speed, float pressure, const ms::PortSchedule& schedule,
+             std::optional<std::string> reservoir, nb::handle media) {
             new (self) ms::LayoutPort{.side = side,
                                       .low = low,
                                       .high = high,
                                       .speed = speed,
                                       .pressure = pressure,
+                                      .schedule = schedule,
+                                      .reservoir = std::move(reservoir),
                                       .media = named_levels<ms::Signal>(media)};
           },
           "side"_a, "low"_a, "high"_a, "speed"_a = std::optional<float>{}, "pressure"_a = 0.0F,
+          "schedule"_a = ms::PortSchedule{}, "reservoir"_a = std::optional<std::string>{},
           "media"_a = nb::none());
 
   auto layout = nb::class_<ms::Layout>(module, "Layout");
@@ -631,16 +718,16 @@ void bind_model(nb::module_& module) {
   nb::class_<ms::Mechanics>(module, "Mechanics")
       .def(
           "__init__",
-          [](ms::Mechanics* self, float drag, float contact_stiffness, float wall_stiffness,
-             float overlap_tolerance, float candidate_margin, float max_overlap_recovery,
-             float max_growth_fraction, std::uint32_t max_iterations, std::uint32_t max_refinements,
-             std::uint32_t max_step_halvings, bool flow_drift, const ms::GrowthLoadResponse& load,
-             float contact_parallel_sine_threshold, float contact_degeneracy_epsilon,
-             float constraint_degeneracy_epsilon) {
+          [](ms::Mechanics* self, float contact_stiffness, float wall_stiffness,
+             float axial_stiffness, float overlap_tolerance, float candidate_margin,
+             float max_overlap_recovery, float max_growth_fraction, std::uint32_t max_iterations,
+             std::uint32_t max_refinements, std::uint32_t max_step_halvings,
+             const ms::GrowthLoadResponse& load, float contact_parallel_sine_threshold,
+             float contact_degeneracy_epsilon, float constraint_degeneracy_epsilon) {
             new (self) ms::Mechanics{
-                .drag = drag,
                 .contact_stiffness = contact_stiffness,
                 .wall_stiffness = wall_stiffness,
+                .axial_stiffness = axial_stiffness,
                 .overlap_tolerance = overlap_tolerance,
                 .candidate_margin = candidate_margin,
                 .max_overlap_recovery = max_overlap_recovery,
@@ -648,38 +735,36 @@ void bind_model(nb::module_& module) {
                 .max_iterations = max_iterations,
                 .max_refinements = max_refinements,
                 .max_step_halvings = max_step_halvings,
-                .flow_drift = flow_drift,
                 .load = load,
                 .contact_parallel_sine_threshold = contact_parallel_sine_threshold,
                 .contact_degeneracy_epsilon = contact_degeneracy_epsilon,
                 .constraint_degeneracy_epsilon = constraint_degeneracy_epsilon,
             };
           },
-          nb::kw_only(), "drag"_a = 1.0F, "contact_stiffness"_a = 1.0e4F,
-          "wall_stiffness"_a = 1.0e6F, "overlap_tolerance"_a = 1.0e-3F, "candidate_margin"_a = 0.1F,
-          "max_overlap_recovery"_a = 0.05F, "max_growth_fraction"_a = 0.25F,
-          "max_iterations"_a = 20000, "max_refinements"_a = 10, "max_step_halvings"_a = 12,
-          "flow_drift"_a = false, "load"_a = ms::GrowthLoadResponse{},
+          nb::kw_only(), "contact_stiffness"_a = 1.0e4F, "wall_stiffness"_a = 2.0e4F,
+          "axial_stiffness"_a = 1.0e6F, "overlap_tolerance"_a = 1.0e-3F,
+          "candidate_margin"_a = 0.1F, "max_overlap_recovery"_a = 0.05F,
+          "max_growth_fraction"_a = 0.25F, "max_iterations"_a = 20000, "max_refinements"_a = 10,
+          "max_step_halvings"_a = 12, "load"_a = ms::GrowthLoadResponse{},
           "contact_parallel_sine_threshold"_a = 0.1F, "contact_degeneracy_epsilon"_a = 1.0e-6F,
           "constraint_degeneracy_epsilon"_a = 1.0e-6F);
 
   nb::class_<ms::FlowFeedback>(module, "FlowFeedback")
       .def(
           "__init__",
-          [](ms::FlowFeedback* self, float drag, float max_volume_fraction, float averaging_radius,
-             bool moving_biomass, bool fixed_cells_only, float tolerance,
+          [](ms::FlowFeedback* self, float averaging_radius, float hindrance,
+             float max_volume_fraction, float coupling_tolerance, float tolerance,
              std::uint32_t max_iterations) {
-            new (self) ms::FlowFeedback{.drag = drag,
+            new (self) ms::FlowFeedback{.averaging_radius = averaging_radius,
+                                        .hindrance = hindrance,
                                         .max_volume_fraction = max_volume_fraction,
-                                        .averaging_radius = averaging_radius,
-                                        .moving_biomass = moving_biomass,
-                                        .fixed_cells_only = fixed_cells_only,
+                                        .coupling_tolerance = coupling_tolerance,
                                         .tolerance = tolerance,
                                         .max_iterations = max_iterations};
           },
-          nb::kw_only(), "drag"_a = 100.0F, "max_volume_fraction"_a = 0.9F,
-          "averaging_radius"_a = 4.0F, "moving_biomass"_a = false, "fixed_cells_only"_a = false,
-          "tolerance"_a = 1.0e-6F, "max_iterations"_a = 50'000);
+          nb::kw_only(), "averaging_radius"_a = 4.0F, "hindrance"_a = 10.0F,
+          "max_volume_fraction"_a = 0.9F, "coupling_tolerance"_a = 0.0F, "tolerance"_a = 1.0e-6F,
+          "max_iterations"_a = 50'000);
 
   nb::enum_<ms::StopReason>(module, "StopReason")
       .value("STEP_LIMIT", ms::StopReason::step_limit)
@@ -699,6 +784,10 @@ void bind_model(nb::module_& module) {
       .def_ro("removals", &ms::StepReport::removals)
       .def_ro("transitions", &ms::StepReport::transitions)
       .def_ro("flow_resolved", &ms::StepReport::flow_resolved)
+      .def_ro("flow_coupling_residual", &ms::StepReport::flow_coupling_residual)
+      .def_ro("fluid_force", &ms::StepReport::fluid_force)
+      .def_ro("ports", &ms::StepReport::ports)
+      .def_ro("reservoirs", &ms::StepReport::reservoirs)
       .def_ro("contacts", &ms::StepReport::contacts)
       .def_ro("signals", &ms::StepReport::signals);
 

@@ -62,6 +62,16 @@ def build(context: ms.ModelContext) -> ms.Model:
             walls_block_signals=True,
             y_flow_faces=True,
         )
+        .with_fluid(ms.Fluid(viscosity=0.001, density=0))
+        .with_surface(ms.Surface(friction=0, adhesion=ms.Adhesion(
+            strength=0,
+            stiffness=100,
+            reach=0.05,
+            binding_rate=0,
+            unbinding_rate=0,
+            force_scale=0,
+            sites=1,
+        )))
         .flowing(20)
         .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, outlet=0, initial=10))
         .washing_out_beyond(110)
@@ -77,6 +87,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Model.builder("pillar channel")
         .on(context.on)
         .seed(context.seed)
+        .time_unit("min")
         .inside(device)
         .inoculate(biofilm, [
             ms.Founder(
@@ -105,9 +116,9 @@ def build(context: ms.ModelContext) -> ms.Model:
             ),
         ])
         .mechanics(ms.Mechanics(
-            drag=1,
             contact_stiffness=10000,
-            wall_stiffness=1000000,
+            wall_stiffness=20000,
+            axial_stiffness=1000000,
             overlap_tolerance=0.001,
             candidate_margin=0.1,
             max_overlap_recovery=0.05,
@@ -115,17 +126,15 @@ def build(context: ms.ModelContext) -> ms.Model:
             max_iterations=20000,
             max_refinements=10,
             max_step_halvings=12,
-            flow_drift=True,
             contact_parallel_sine_threshold=0.1,
             contact_degeneracy_epsilon=0.000001,
             constraint_degeneracy_epsilon=0.000001,
         ))
         .resolving_flow_every(100, ms.FlowFeedback(
-            drag=100,
-            max_volume_fraction=0.9,
             averaging_radius=4,
-            moving_biomass=False,
-            fixed_cells_only=True,
+            hindrance=10,
+            max_volume_fraction=0.9,
+            coupling_tolerance=0,
             tolerance=0.000001,
             max_iterations=50000,
         ))

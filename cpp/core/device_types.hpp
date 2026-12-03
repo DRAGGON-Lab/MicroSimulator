@@ -50,21 +50,21 @@ static_assert(sizeof(ContactResponse) == 32);
 static_assert(sizeof(ContactRowData) == 80 && offsetof(ContactRowData, first_slot) == 64);
 static_assert(sizeof(ContactBodyData) == 64);
 static_assert(sizeof(ContactSolveData) == 32);
-static_assert(sizeof(ContactSolveState) == 16);
+static_assert(sizeof(PressureLevelData) == 80);
+static_assert(sizeof(ContactSolveState) == 48);
 static_assert(sizeof(ExternalConstraint) == 48 && offsetof(ExternalConstraint, geometry) == 16);
 static_assert(sizeof(GridShape) == 16);
 static_assert(sizeof(FlowGridParameters) == 96 && offsetof(FlowGridParameters, site_count) == 80);
 static_assert(sizeof(DepthFlowScales) == 32);
 static_assert(sizeof(DepositGrid) == 80 && offsetof(DepositGrid, cell_count) == 64);
 static_assert(sizeof(DepositBox) == 32);
-static_assert(sizeof(ShallowCouplingData) == 32);
-static_assert(sizeof(BrinkmanDragData) == 32);
 static_assert(sizeof(ExternalContactData) == 32);
 static_assert(sizeof(ExternalContactRecord) == 48);
 static_assert(sizeof(FlowDriftData) == 64);
 static_assert(sizeof(CellContactData) == 32);
 static_assert(sizeof(CellContactRecord) == 48);
 static_assert(sizeof(ContactTouch) == 48);
+static_assert(sizeof(ContactLinkData) == 32);
 static_assert(sizeof(SignalSweepState) == 16);
 
 }  // namespace microsimulator::device

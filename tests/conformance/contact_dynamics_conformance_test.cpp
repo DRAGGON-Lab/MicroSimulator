@@ -54,19 +54,26 @@ struct Fixture {
   }
 };
 
-Fixture make_chain(std::size_t count) {
+// With `bonded`, each neighboring pair is also tied by a row that pulls along
+// the pair's normal and a row that holds it across the normal, each up to a
+// strength that is small for every other pair, so that some hold and others
+// give way.
+Fixture make_chain(std::size_t count, bool bonded = false) {
   Fixture fixture;
   for (std::size_t index = 0; index < count; ++index) {
     const auto angle = 0.1F * static_cast<float>(index % 5);
     ContactBody body{
         .axis = {std::cos(angle), std::sin(angle), 0.0F},
         .translational_mobility = 1.0F / (3.0F + 0.1F * static_cast<float>(index % 7)),
+        // Every third cell moves more easily along its axis than across it.
+        .axial_translational_mobility = index % 3 == 1 ? 0.15F : 0.0F,
         .transverse_mobility = 0.9F,
         .axial_mobility = 20.0F,
         .length_rate = index % 4 == 3 ? -0.2F : 0.8F + 0.05F * static_cast<float>(index % 3),
     };
     if (index + 1 == count) {
       body.translational_mobility = 0.0F;
+      body.axial_translational_mobility = 0.0F;
       body.transverse_mobility = 0.0F;
       body.axial_mobility = 0.0F;
     }
@@ -95,6 +102,27 @@ Fixture make_chain(std::size_t count) {
     row.compliance = index % 6 == 0 ? 2.5e-5F : 1.0e-4F;
     fixture.rows.push_back(row);
   }
+  for (std::size_t index = 0; bonded && index + 1 < count; ++index) {
+    const auto tilt = 0.2F * static_cast<float>(index % 3) - 0.2F;
+    const auto normal_x = std::cos(tilt);
+    const auto normal_y = std::sin(tilt);
+    const auto strength = index % 2 == 0 ? 0.3F : 30.0F;
+    ContactRow pull;
+    pull.first_slot = static_cast<microsimulator::Slot>(index);
+    pull.second_slot = static_cast<microsimulator::Slot>(index + 1);
+    pull.first_jacobian = {-normal_x, -normal_y, 0.0F, 0.0F, 0.0F, -1.5F * normal_y};
+    pull.second_jacobian = {normal_x, normal_y, 0.0F, 0.0F, 0.0F, -1.5F * normal_y};
+    pull.offset = 0.004F * static_cast<float>(index % 3 + 1);
+    pull.compliance = 1.0e-4F;
+    pull.lower = -strength;
+    fixture.rows.push_back(pull);
+    ContactRow hold = pull;
+    hold.first_jacobian = {normal_y, -normal_x, 0.0F, 0.0F, 0.0F, 0.3F};
+    hold.second_jacobian = {-normal_y, normal_x, 0.0F, 0.0F, 0.0F, 0.3F};
+    hold.offset = 0.003F * (static_cast<float>(index % 5) - 2.0F);
+    hold.upper = strength;
+    fixture.rows.push_back(hold);
+  }
   // A row far from closing, which stays inactive.
   if (count > 2) {
     ContactRow distant;
@@ -110,8 +138,9 @@ Fixture make_chain(std::size_t count) {
 }
 
 void run_solve_matches_reference(microsimulator::Simulation& backend, std::size_t count,
-                                 GrowthLoadLaw law, std::string_view scenario) {
-  const auto fixture = make_chain(count);
+                                 GrowthLoadLaw law, std::string_view scenario,
+                                 bool bonded = false) {
+  const auto fixture = make_chain(count, bonded);
   const auto system = fixture.system(law);
   const std::vector<float> zero(fixture.rows.size(), 0.0F);
   const microsimulator::ContactSolveParameters parameters{.tolerance = 2.0e-6F,
@@ -125,13 +154,28 @@ void run_solve_matches_reference(microsimulator::Simulation& backend, std::size_
 
   // The solution is unique, so both solves reach the same response.
   const auto gaps = microsimulator::evaluate_contact_gaps(system, actual.multipliers);
+  // A multiplier between its bounds closes its gap, one at its lower bound
+  // leaves a gap that is not negative, and one at its upper bound a gap that
+  // is not positive.
+  std::size_t given_way = 0;
+  std::size_t pulling = 0;
   for (std::size_t index = 0; index < gaps.size(); ++index) {
-    assert(actual.multipliers[index] >= 0.0F);
-    assert(gaps[index] >= -2.0F * parameters.tolerance);
-    if (actual.multipliers[index] > 0.0F) {
+    const auto& row = fixture.rows[index];
+    const auto multiplier = actual.multipliers[index];
+    assert(multiplier >= row.lower && multiplier <= row.upper);
+    if (multiplier > row.lower && multiplier < row.upper) {
       assert(std::abs(gaps[index]) <= 2.0F * parameters.tolerance);
+      pulling += multiplier < 0.0F ? 1 : 0;
+    } else if (multiplier == row.lower) {
+      assert(gaps[index] >= -2.0F * parameters.tolerance);
+      given_way += row.lower < 0.0F ? 1 : 0;
+    } else {
+      assert(gaps[index] <= 2.0F * parameters.tolerance);
+      given_way += 1;
     }
   }
+  // A bonded chain has ties that hold in tension and ties at their strength.
+  assert(!bonded || (given_way > 0 && pulling > 0));
   const auto actual_response =
       microsimulator::evaluate_contact_response(system, actual.multipliers);
   // The solve returns the response to the multipliers it reached.
@@ -167,6 +211,38 @@ void run_solve_matches_reference(microsimulator::Simulation& backend, std::size_
   for (std::size_t index = 0; index < again.multipliers.size(); ++index) {
     assert(again.multipliers[index] == actual.multipliers[index]);
   }
+}
+
+// Cells between two walls that hardly anything resists, so that their loads
+// are set by the growth they stop and a solve without acceleration runs for
+// tens of thousands of iterations.
+void run_stiff_solve(microsimulator::Simulation& backend, std::size_t count) {
+  auto fixture = make_chain(count);
+  for (auto& body : fixture.bodies) {
+    body.translational_mobility *= 300.0F;
+    body.axial_translational_mobility *= 300.0F;
+    body.transverse_mobility *= 300.0F;
+    body.axial_mobility *= 300.0F;
+  }
+  const auto system = fixture.system(GrowthLoadLaw::linear);
+  const std::vector<float> zero(fixture.rows.size(), 0.0F);
+  const microsimulator::ContactSolveParameters parameters{.tolerance = 2.0e-5F,
+                                                          .max_iterations = 20000};
+  const auto expected = microsimulator::solve_contact_system_cpu(system, zero, parameters);
+  const auto actual = backend.solve_contact_system(system, zero, parameters);
+  assert(expected.report.status == ContactSolveStatus::converged);
+  assert(actual.report.status == ContactSolveStatus::converged);
+  assert(actual.report.residual <= 4.0F * parameters.tolerance);
+  for (std::size_t body = 0; body < fixture.bodies.size(); ++body) {
+    require_close(actual.response.loads[body], expected.response.loads[body],
+                  2.0e-2F * (1.0F + expected.response.loads[body]), "stiff chain", body, "load");
+    require_close(actual.response.length_rates[body], expected.response.length_rates[body],
+                  5.0e-3F, "stiff chain", body, "length rate");
+  }
+  // The same solve takes the same iterations.
+  const auto again = backend.solve_contact_system(system, zero, parameters);
+  assert(again.report.iterations == actual.report.iterations);
+  assert(again.multipliers == actual.multipliers);
 }
 
 void run_empty_and_limited_solves(microsimulator::Simulation& backend) {
@@ -219,10 +295,85 @@ void divide_long_cells(microsimulator::Simulation& simulation, float division_le
   }
 }
 
+// A colony that grows on a floor its poles stick to. Its links hold the poles
+// against the growth that pushes the cells apart until they give way, so the
+// colony exercises link rows, the forces they report, and their turnover.
+struct Adhering {
+  std::vector<microsimulator::CellSnapshot> cells;
+  std::vector<microsimulator::Link> links;
+  std::uint64_t held{0};
+  float strongest{0.0F};
+};
+
+Adhering run_adhering(BackendKind backend, std::uint32_t device_index) {
+  microsimulator::Simulation simulation(
+      {.backend = {.kind = backend, .device_index = device_index}, .reserved_capacity = 256});
+  microsimulator::CellInit founder;
+  founder.length = 2.0F;
+  simulation.add_cell(founder);
+  microsimulator::PlaneConstraintInit floor;
+  floor.point = {0.0F, 0.0F, -founder.radius};
+  floor.inward_normal = {0.0F, 0.0F, 1.0F};
+  simulation.add_plane_constraint(floor);
+
+  microsimulator::ContactDynamicsParameters parameters;
+  parameters.adhesion = {.strength = 2.0e-3F,
+                         .stiffness = 0.05F,
+                         .reach = 0.05F,
+                         .binding_rate = 4.0F,
+                         .unbinding_rate = 0.5F,
+                         .force_scale = 1.0e-3F,
+                         .sites = 3,
+                         .seed = 11};
+  Adhering result;
+  std::uint32_t counter = 0;
+  for (int step = 0; step < 80; ++step) {
+    divide_long_cells(simulation, 4.0F, counter);
+    const auto solved = simulation.step(0.05F, parameters);
+    assert(solved.report.max_overlap < 0.01F);
+    for (const auto tension : solved.link_tensions) {
+      result.strongest = std::max(result.strongest, tension);
+    }
+    for (const auto& link : simulation.links()) {
+      result.held += link.count;
+    }
+  }
+  result.cells = simulation.cells();
+  result.links = simulation.links();
+  return result;
+}
+
+void run_adhering_colony(BackendKind backend, std::uint32_t device_index) {
+  const auto first = run_adhering(backend, device_index);
+  const auto again = run_adhering(backend, device_index);
+  // A backend repeats its own links and positions exactly.
+  assert(first.cells.size() == again.cells.size() && first.links.size() == again.links.size());
+  for (std::size_t index = 0; index < first.cells.size(); ++index) {
+    assert(first.cells[index].position.x == again.cells[index].position.x);
+    assert(first.cells[index].position.y == again.cells[index].position.y);
+  }
+  for (std::size_t index = 0; index < first.links.size(); ++index) {
+    assert(first.links[index].cell == again.links[index].cell &&
+           first.links[index].pole == again.links[index].pole &&
+           first.links[index].count == again.links[index].count &&
+           first.links[index].tension == again.links[index].tension);
+  }
+  // Links bound, carried force, and turned over.
+  assert(first.cells.size() >= 8);
+  assert(!first.links.empty() && first.strongest > 0.0F);
+  assert(first.links.size() < 2 * first.cells.size());
+  // Which links let go depends on forces that differ between backends by
+  // rounding, so the turnover is compared by how many links the colony held.
+  const auto reference = run_adhering(BackendKind::cpu, 0);
+  assert(first.cells.size() == reference.cells.size());
+  const auto expected = static_cast<double>(reference.held);
+  assert(std::abs(static_cast<double>(first.held) - expected) <= 0.15 * expected);
+}
+
 void run_closed_chamber(BackendKind backend, std::uint32_t device_index) {
   microsimulator::Simulation simulation({.backend = {.kind = backend, .device_index = device_index}});
   microsimulator::BoxConstraintInit chamber;
-  chamber.half_extents = {2.0F, 2.0F, 0.6F};
+  chamber.half_extents = {2.0F, 2.0F, 0.395F};
   chamber.allowed_region = microsimulator::ConstraintRegion::inside;
   simulation.add_box_constraint(chamber);
   microsimulator::CellInit founder;
@@ -231,6 +382,8 @@ void run_closed_chamber(BackendKind backend, std::uint32_t device_index) {
   simulation.add_cell(founder);
 
   microsimulator::ContactDynamicsParameters parameters;
+  // The floor and roof squeeze the cells by 0.005 each, and so rub them.
+  parameters.surface_friction = 5.0e-3F;
   parameters.growth.law = GrowthLoadLaw::linear;
   parameters.growth.stall_load = 2.0F;
   std::uint32_t counter = 0;
@@ -265,8 +418,17 @@ void run_free_colony(BackendKind backend, std::uint32_t device_index) {
   founder.length = 2.0F;
   simulation.add_cell(founder);
   reference.add_cell(founder);
+  // A floor and a roof that squeeze the cells by 0.005 each, and so rub them.
+  microsimulator::PlaneConstraintInit floor;
+  floor.point = {0.0F, 0.0F, 0.005F - founder.radius};
+  floor.inward_normal = {0.0F, 0.0F, 1.0F};
+  simulation.add_plane_constraint(floor);
+  microsimulator::PlaneConstraintInit roof;
+  roof.point = {0.0F, 0.0F, founder.radius - 0.005F};
+  roof.inward_normal = {0.0F, 0.0F, -1.0F};
+  simulation.add_plane_constraint(roof);
 
-  const microsimulator::ContactDynamicsParameters parameters;
+  const microsimulator::ContactDynamicsParameters parameters{.surface_friction = 5.0e-3F};
   std::uint32_t counter = 0;
   std::uint32_t reference_counter = 0;
   auto worst = 0.0F;
@@ -307,7 +469,7 @@ void run_chamber_repeats_and_fills(BackendKind backend, std::uint32_t device_ind
   const auto run = [](BackendKind kind, std::uint32_t index) {
     microsimulator::Simulation simulation({.backend = {.kind = kind, .device_index = index}});
     microsimulator::BoxConstraintInit chamber;
-    chamber.half_extents = {5.0F, 5.0F, 0.6F};
+    chamber.half_extents = {5.0F, 5.0F, 0.395F};
     chamber.allowed_region = microsimulator::ConstraintRegion::inside;
     simulation.add_box_constraint(chamber);
     microsimulator::CellInit founder;
@@ -315,6 +477,8 @@ void run_chamber_repeats_and_fills(BackendKind backend, std::uint32_t device_ind
     founder.radius = 0.4F;
     simulation.add_cell(founder);
     microsimulator::ContactDynamicsParameters parameters;
+    // The floor and roof squeeze the cells by 0.005 each, and so rub them.
+    parameters.surface_friction = 5.0e-3F;
     parameters.growth.law = GrowthLoadLaw::linear;
     parameters.growth.stall_load = 2.0F;
     std::uint32_t counter = 0;
@@ -367,9 +531,14 @@ int main() {
         // More rows than one threadgroup solves, so the solve spreads over the
         // device.
         run_solve_matches_reference(*solver, 4500, GrowthLoadLaw::linear, "very long chain");
+        run_solve_matches_reference(*solver, 9, GrowthLoadLaw::none, "bonded chain", true);
+        run_solve_matches_reference(*solver, 300, GrowthLoadLaw::linear, "long bonded chain", true);
+        run_stiff_solve(*solver, 40);
+        run_stiff_solve(*solver, 400);
         run_empty_and_limited_solves(*solver);
         run_closed_chamber(backend, device_index);
         run_free_colony(backend, device_index);
+        run_adhering_colony(backend, device_index);
         run_chamber_repeats_and_fills(backend, device_index);
       });
   return 0;

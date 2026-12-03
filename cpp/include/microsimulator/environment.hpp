@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "microsimulator/constraints.hpp"
+#include "microsimulator/contact_dynamics.hpp"
 #include "microsimulator/expression.hpp"
 #include "microsimulator/flow.hpp"
 #include "microsimulator/signals.hpp"
@@ -57,6 +58,37 @@ struct Medium {
   float initial{0.0F};
 };
 
+// The liquid a device carries. Its viscosity sets the pressures and the wall
+// stresses of a flow at a given speed.
+struct Fluid {
+  // Dynamic viscosity in Pa·s. The default is water at 20 °C.
+  float viscosity{1.0e-3F};
+  // Density in kg/m³. Zero leaves inertia out of the flow.
+  float density{0.0F};
+
+  [[nodiscard]] bool operator==(const Fluid&) const = default;
+};
+
+// A well-mixed volume of liquid outside a device, behind one or more of its
+// ports. What its ports carry out of the device enters it, and what they
+// carry in leaves it, so the device can deplete it or feed it back. A feed
+// brings liquid of a stated composition in at `feed_flow`, and an overflow
+// carries off whatever the feed and the ports bring in beyond its volume,
+// which therefore stays constant. A reservoir with a feed is a chemostat,
+// and one whose ports return what they take is a recirculation loop.
+struct Reservoir {
+  std::string name;
+  // In length cubed.
+  float volume{0.0F};
+  // The concentration of each named signal the reservoir starts with. A
+  // signal not named starts at zero.
+  std::vector<std::pair<Signal, float>> initial;
+  // The volume the feed brings in per unit of time, and the concentration of
+  // each named signal in it.
+  float feed_flow{0.0F};
+  std::vector<std::pair<Signal, float>> feed;
+};
+
 // The lattice of sites a device's signals live on.
 struct Lattice {
   Vec3 origin{};
@@ -66,13 +98,32 @@ struct Lattice {
 
 class Environment;
 
+// What a device's walls, floor, and roof are to a cell they press on.
+struct Surface {
+  // The friction of a surface on a cell it presses on, in T/µm² for model
+  // time T: a force per unit speed, per unit of the cell's length, and per
+  // unit of the force the surface presses with. A wall presses on a cell
+  // that overlaps it, as a floor and a roof closer together than a cell is
+  // wide do. Zero is a surface that only keeps cells out.
+  float friction{0.0F};
+  // How the poles of cells stick to the surface. Its rates are per unit of
+  // model time, and a model draws its binding and letting go from its own
+  // seed.
+  Adhesion adhesion{};
+
+  [[nodiscard]] bool operator==(const Surface&) const = default;
+};
+
 // The verbs every device shares. Each returns the environment the device
 // makes with one more thing said about it.
 #define MICROSIMULATOR_ENVIRONMENT_VERBS                                              \
   [[nodiscard]] Environment flowing(float mean_speed) const;                          \
   [[nodiscard]] Environment carrying(const Signal& signal, Medium medium = {}) const; \
   [[nodiscard]] Environment removing_cells_where(Expr condition) const;               \
-  [[nodiscard]] Environment resolved_at(Vec3 spacing) const;
+  [[nodiscard]] Environment resolved_at(Vec3 spacing) const;                          \
+  [[nodiscard]] Environment with_fluid(Fluid fluid) const;                            \
+  [[nodiscard]] Environment with_surface(Surface surface) const;                      \
+  [[nodiscard]] Environment with_reservoir(Reservoir reservoir) const;
 
 // An open-sided cell trap beside a straight flow channel.
 //
@@ -115,16 +166,40 @@ struct BiopixelTrap {
   [[nodiscard]] Environment washing_out_beyond(float distance) const;
 };
 
+// How the speed a port carries, or the pressure it holds, changes over model
+// time. The port has its stated value until `times[0]` and `values[i]` from
+// `times[i]`. With `ramp` it varies linearly from each listed value to the
+// next and holds the last one afterwards.
+struct PortSchedule {
+  std::vector<float> times;
+  std::vector<float> values;
+  bool ramp{false};
+
+  [[nodiscard]] bool constant() const noexcept {
+    return times.empty();
+  }
+  // Throws ModelError unless the times are finite and increasing and there
+  // is one finite value per time.
+  void validate() const;
+  [[nodiscard]] bool operator==(const PortSchedule&) const = default;
+};
+
 // An opening in one side of a layout, through which media enters or leaves.
 // `low` and `high` bound it along its side: along y on an x side and along x
 // on a y side. With a `speed` it carries that mean speed, positive into the
-// device; without one it holds `pressure`.
+// device; without one it holds `pressure`, in Pa. `schedule` changes
+// whichever of the two the port states over time.
 struct LayoutPort {
   GridFace side{GridFace::y_lower};
   float low{0.0F};
   float high{0.0F};
   std::optional<float> speed;
   float pressure{0.0F};
+  PortSchedule schedule{};
+  // The reservoir the port opens onto, by name. The media just outside the
+  // port are then the reservoir's, whichever way the port flows, and what
+  // the port carries enters or leaves the reservoir.
+  std::optional<std::string> reservoir;
   // The concentration of each named signal in the media just outside the
   // port. A signal not named takes its medium's inlet where the port's flow
   // runs inward and its outlet elsewhere.
@@ -215,7 +290,24 @@ class Environment {
   // How a face's advective flux takes its concentration.
   Environment& advecting(SignalAdvectionKind scheme);
   Environment& solving(SignalSolveParameters parameters);
+  // The liquid the device carries.
+  Environment& with_fluid(Fluid fluid);
+  // What the device's walls are to a cell they press on.
+  Environment& with_surface(Surface surface);
+  // A reservoir that ports of the device may open onto. A reservoir of a
+  // name already held replaces it.
+  Environment& with_reservoir(Reservoir reservoir);
 
+  [[nodiscard]] const std::vector<Reservoir>& reservoirs() const noexcept {
+    return reservoirs_;
+  }
+
+  [[nodiscard]] const Fluid& fluid() const noexcept {
+    return fluid_;
+  }
+  [[nodiscard]] const Surface& surface() const noexcept {
+    return surface_;
+  }
   [[nodiscard]] const Device& device() const noexcept {
     return device_;
   }
@@ -243,6 +335,9 @@ class Environment {
 
  private:
   Device device_{Chamber{}};
+  Fluid fluid_{};
+  Surface surface_{};
+  std::vector<Reservoir> reservoirs_;
   float flow_speed_{0.0F};
   std::vector<std::pair<Signal, Medium>> media_;
   std::optional<Expr> removal_;
@@ -258,6 +353,18 @@ class Environment {
 [[nodiscard]] std::vector<float> gap_mobility(const SignalGridSpec& spec);
 
 namespace detail {
+
+// A fluid in the engine's units, for a model whose time unit lasts
+// `seconds_per_time` seconds. With lengths in µm and forces in pN, viscosity
+// is in pN·T/µm² and density in pN·T²/µm⁴, and pressures come out in Pa.
+struct FluidUnits {
+  float viscosity{0.0F};
+  float density{0.0F};
+};
+[[nodiscard]] FluidUnits fluid_units(const Fluid& fluid, double seconds_per_time);
+
+// The mean speed a port carries, or the pressure it holds, at a model time.
+[[nodiscard]] float port_value(const LayoutPort& port, double time);
 
 // How media moves through a projected device.
 enum class DeviceFlow : std::uint8_t {

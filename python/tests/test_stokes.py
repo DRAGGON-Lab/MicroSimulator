@@ -21,11 +21,9 @@ from microsimulator import (
     GridFace,
     GridFacePatch,
     Simulation,
-    Vec3,
     backend_available,
 )
 from native_flow import (
-    colony_drag,
     gap_mobility,
     solve_flow_field,
     solve_port_stokes_field,
@@ -180,31 +178,6 @@ def test_ill_posed_stokes_problems_are_rejected() -> None:
         solve_stokes_field(blocked, mean_inlet_speed=1.0)
 
 
-def test_colony_drag_rasterizes_the_colony() -> None:
-    spec = duct_grid(3, 3, 1, (4.0, 4.0, 4.0))
-    obstacles = [0] * 9
-    obstacles[site_index(spec, 2, 2, 0)] = 1
-    spec.obstacles = obstacles
-
-    class _Rod:
-        def __init__(self, x: float, y: float) -> None:
-            self.position = Vec3(x, y, 0.0)
-            self.length = 3.0
-            self.radius = 0.5
-
-    crowd = [_Rod(0.0, 0.0) for _ in range(40)]
-    drag = colony_drag(spec, crowd, drag_coefficient=50.0)
-    packed = drag[site_index(spec, 0, 0, 0)]
-    empty = drag[site_index(spec, 1, 1, 0)]
-    solid = drag[site_index(spec, 2, 2, 0)]
-    assert packed > 0.0
-    assert 0.0 < empty < packed
-    assert solid == 0.0
-    assert math.isclose(packed, 50.0 * 0.9**2 / (1.0 - 0.9) ** 3, rel_tol=2.0e-6)
-    with pytest.raises(ValueError, match="finite and non-negative"):
-        colony_drag(spec, [], drag_coefficient=-1.0)
-
-
 def test_thin_gaps_over_predict_flux_until_they_are_resolved() -> None:
     """The MAC solve needs several voxels across a channel to resolve no-slip.
 
@@ -349,3 +322,37 @@ def test_stokes_ports_recover_the_single_axis_profile() -> None:
     )
     with pytest.raises(ValueError, match="at least one pressure port"):
         solve_port_stokes_field(spec, ports[:1])
+
+
+def _pillar_channel_iterations(backend: BackendKind, ny: int) -> tuple[int, int]:
+    nx = 16
+    spec = duct_grid(nx, ny, 1, (1.0, 1.0, 1.0))
+    obstacles = np.zeros((nx, ny, 1), dtype=np.uint8)
+    for row in range(ny // 16):
+        obstacles[nx // 4 : nx // 2 + (row % 2) * nx // 8, 16 * row + 6 : 16 * row + 10, :] = 1
+    spec.obstacles = obstacles.ravel().tolist()
+    _, report = solve_stokes_field(spec, mean_inlet_speed=1.0, tolerance=1.0e-5, backend=backend)
+    return report.outer_iterations, report.inner_iterations
+
+
+@pytest.mark.parametrize("backend", list(BackendKind))
+def test_a_longer_channel_takes_no_more_iterations(backend: BackendKind) -> None:
+    if not backend_available(backend):
+        pytest.skip(f"{backend.name} backend is unavailable")
+    short_outer, short_inner = _pillar_channel_iterations(backend, 64)
+    long_outer, long_inner = _pillar_channel_iterations(backend, 256)
+    assert short_outer <= 14
+    assert long_outer <= short_outer + 2
+    assert long_inner <= 1.25 * short_inner
+
+
+@pytest.mark.parametrize("backend", list(BackendKind))
+def test_every_backend_reaches_the_default_tolerance_on_a_fine_grid(backend: BackendKind) -> None:
+    if not backend_available(backend):
+        pytest.skip(f"{backend.name} backend is unavailable")
+    # A backend whose vectors are binary32 cannot bring its own residual of
+    # this system below about 1e-5; the refined solve does.
+    spec = duct_grid(64, 128, 1, (1.0, 1.0, 1.0))
+    _, report = solve_stokes_field(spec, mean_inlet_speed=1.0, backend=backend)
+    assert 0.0 < report.relative_residual <= 1.0e-6
+    assert report.divergence_rms < 1.0e-6

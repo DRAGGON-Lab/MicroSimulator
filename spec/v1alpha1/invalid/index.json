@@ -14,6 +14,20 @@
     "schemaRejects": true
   },
   {
+    "file": "adhesion-without-mechanics.json",
+    "reason": "Adhesion needs mechanics, which solve the forces its links carry.",
+    "path": "$.spec.environment.surface.adhesion",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "dense-fluid-without-resolved-flow.json",
+    "reason": "A fluid with density flows with inertia, which needs a layout with ports and resolved flow.",
+    "path": "$.spec.environment.fluid.density",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "distribution-as-a-number.json",
     "reason": "A distribution is always an object with a type.",
     "path": "$.spec.strains[0].divisionLength",
@@ -98,6 +112,20 @@
     "schemaRejects": false
   },
   {
+    "file": "flow-resolved-without-mechanics.json",
+    "reason": "Re-solving the flow needs mechanics, which give the force of the fluid on each cell.",
+    "path": "$.spec.numerics.flow.resolveInterval",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "fluid-viscosity-zero.json",
+    "reason": "A fluid's viscosity is positive.",
+    "path": "$.spec.environment.fluid.viscosity",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
     "file": "founder-radius-zero.json",
     "reason": "A founder that takes its strain's radius leaves radius out.",
     "path": "$.spec.strains[0].founders[0].radius",
@@ -147,13 +175,6 @@
     "schemaRejects": false
   },
   {
-    "file": "mechanics-negative-drag.json",
-    "reason": "Drag is positive.",
-    "path": "$.spec.mechanics",
-    "schema": "model",
-    "schemaRejects": false
-  },
-  {
     "file": "missing-name.json",
     "reason": "A resource needs a name.",
     "path": "$.metadata",
@@ -166,13 +187,6 @@
     "path": "$.spec.strains[0]",
     "schema": "model",
     "schemaRejects": true
-  },
-  {
-    "file": "moving-biomass-without-mechanics.json",
-    "reason": "Flow feedback from moving biomass needs mechanics.",
-    "path": "$.spec.flowFeedback.movingBiomass",
-    "schema": "model",
-    "schemaRejects": false
   },
   {
     "file": "name-not-a-resource-name.json",
@@ -201,6 +215,13 @@
     "path": "$.spec.strains[0].radius",
     "schema": "model",
     "schemaRejects": true
+  },
+  {
+    "file": "port-onto-missing-reservoir.json",
+    "reason": "A port opens onto a reservoir the environment holds.",
+    "path": "$.spec.environment.device.ports[0].reservoir",
+    "schema": "model",
+    "schemaRejects": false
   },
   {
     "file": "rate-reads-a-property.json",
@@ -327,6 +348,20 @@
     "path": "$.spec.strains[1].name",
     "schema": "model",
     "schemaRejects": false
+  },
+  {
+    "file": "surface-adhesion-stiffness-zero.json",
+    "reason": "A link's stiffness is positive.",
+    "path": "$.spec.environment.surface.adhesion.stiffness",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "surface-negative-friction.json",
+    "reason": "A surface's friction is not negative.",
+    "path": "$.spec.environment.surface.friction",
+    "schema": "model",
+    "schemaRejects": true
   },
   {
     "file": "transition-neighbor-unknown-strain.json",

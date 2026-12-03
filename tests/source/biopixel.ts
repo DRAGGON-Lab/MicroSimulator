@@ -42,6 +42,7 @@ export function build() {
     .startingWith(target, uniform(3.2, 3.8))
     .becomes(recipient, when(plasmids.equals(0)));
   const device = biopixelTrap({})
+    .withSurface({ friction: 0.002 })
     .flowing(20)
     .carrying(ahl, { diffusion: 100 });
   return model("biopixel-donors")
@@ -51,6 +52,6 @@ export function build() {
       [{ position: [20, 0, 0.8] }, { position: [30, 5, 0.8], fixed: true }],
     )
     .inoculate(donor, [{ position: [40, -5, 0.8], properties: { plasmids: 4 } }])
-    .mechanics({ drag: 2, contactStiffness: 5000, load: linearLoad(8, 1) })
+    .mechanics({ contactStiffness: 5000, load: linearLoad(8, 1) })
     .refreshingDegradationEvery(5, 3);
 }

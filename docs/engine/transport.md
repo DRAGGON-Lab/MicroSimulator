@@ -110,6 +110,38 @@ When cells move or grow, the amount in a voxel that keeps some storage stays put
 
 This is a coarse closure. The harmonic aperture does not resolve the passages between individual cells, membrane boundary layers, or the fluid a moving cell displaces, and the redistribution mixes expelled solute across its region instantly. Results need refinement in quadrature resolution, spacing and time step. A flow field solved for the open geometry is not divergence-free on the weighted faces, so pairing the two needs a flow solve of its own.
 
+## What crosses the boundaries
+
+Every step reports the amount of each signal that entered the grid through its boundaries, as `boundary_amounts` in the step's solve report. An amount is a concentration times a volume, and it is negative where the signal left. The amounts are kept by region: for each face in the order x lower, x upper, y lower, y upper, z lower, z upper, the face outside its patches and then each of its patches. `signal_boundary_region_offsets` gives where each face's regions begin.
+
+Each exterior face of a fixed boundary carries the diffusive flux toward or from its reservoir and the advective flux of the face's velocity, which brings in the reservoir's concentration or carries out the site's. The report evaluates both from the levels the step's integration used: those before the step for forward Euler, those after it for backward Euler, and the mean of the two for Crank-Nicolson. Summed over the regions, they equal the change in the grid's contents less what reactions and cells added, to the tolerance of the step's solve. The sum is computed in binary64 from the levels each backend returns, so it is the same calculation on every backend.
+
+## Reservoirs
+
+A port of a layout can open onto a reservoir: a well-mixed volume $V$ of liquid outside the device. The reservoir's concentrations are the boundary values of its ports, whichever way they flow, so a port that carries liquid out returns it to the reservoir and a port that carries liquid in takes the reservoir's composition.
+
+After each step a reservoir takes what the step's transport reports for its ports. With $\Phi$ the amount of a signal its ports carried into the device, $Q_f$ and $c_f$ the flow and concentration of its feed, and $Q_p$ the volume its ports draw per unit of time, its concentration $c$ becomes
+
+$$
+c \leftarrow \left(c + \frac{\Delta t\,Q_f\,c_f - \Phi}{V}\right) e^{-(Q_f - Q_p)\,\Delta t / V} .
+$$
+
+The exponential is the overflow, which carries off at the reservoir's composition whatever the feed and the ports bring in beyond its volume, so the volume holds. A step in which the ports draw more than the feed and the other ports bring in is refused before anything advances, and so is one that could take more than half of what a reservoir holds through its ports, so a concentration never falls below zero. $\Phi$ is the same amount the grid gained or lost through those ports, so a device and a reservoir it recirculates through keep their total of every signal to the tolerance of the transport solve. The reservoir's change follows the step that produced it, so it is first order in the time step, and a reservoir small enough to turn over within a step needs a shorter one. A supply that nothing depletes is a port that states its media, not a reservoir.
+
+Reservoir concentrations are part of a model's state. A checkpoint records them, and each step reports them.
+
 ## What is verified
 
 Tests compare closed-face stencils with hand calculations, check conservation and positivity on masked and patched grids, measure refinement toward analytic advection-diffusion solutions, and compare every backend with the CPU reference for each integrator and scheme. [Testing and validation](../development/validation.md) describes the test layers, and the [numerical contract](numerics.md) states what agrees exactly and what agrees to tolerance across backends.
+
+Five tests measure how much mixing the schemes add to what the fluid's diffusivity gives, on every backend. Each is a case with a closed-form answer, and each fails when the measured value leaves the stated band.
+
+| Case | What is measured | `van_leer` | `upwind` |
+| --- | --- | --- | --- |
+| A pulse carried once around a periodic line with no diffusivity | Diffusivity added, in units of $\lvert u\rvert h$ | Below 0.035 at 64 sites and 0.010 at 128 | 0.5 |
+| Two streams side by side in a flow along the grid | Diffusivity the interface shows over the fluid's; exponent of its width in distance | Within 3% of one; exponent within 0.01 of $1/2$ | Not asserted |
+| Two streams meeting along a diagonal of the grid | Diffusivity the interface shows over the fluid's, at cell Péclet number $\lvert u\rvert h/D$ | Within 2% of one at 4, within 12% at 8 | About 2.4 at 4, which is $1 + 0.35\,\lvert u\rvert h/D$ |
+| A pulse between parallel plates at Péclet number 20 | Dispersion over the Taylor-Aris value $D(1 + \mathrm{Pe}^2/210)$ | Within 1% at 8 sites across the gap, 0.5% at 16 | Not asserted; about 43% high at 8 sites |
+| Shear flow over a wall that holds the solute at zero | Flux into the wall over the Lévêque solution; exponent of the flux in distance | Within 2% one gap height from the leading edge; exponent within 0.01 of $-1/3$ | Not asserted |
+
+The diagonal case sets how fine a grid must be for a mixing question: with `van_leer`, a spacing of $4D/\lvert u\rvert$ or less keeps the added mixing under 2% where flow crosses the grid at 45 degrees. The wall case places the wall where a fixed boundary holds its value, one spacing from the centre of the first site.

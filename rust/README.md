@@ -29,7 +29,7 @@ let chip = trap_channel(device)
 let trap = model("trap")
     .inside(chip)
     .inoculate(&ecoli, [Founder::default().position([35.0, 0.0, 0.0]).length(3.5)])
-    .mechanics(Mechanics::default().flow_drift(true).load(linear_load(200.0)));
+    .mechanics(Mechanics::default().load(linear_load(200.0)));
 
 let run = RunOptions::default().seed(42).time_step(0.02).steps(1000).output("trap.json");
 let report = trap.run(&run)?;
@@ -93,7 +93,7 @@ Each verb has the name it has in Python.
 | `ms.BiopixelTrap`, `ms.Layout`, `ms.Dish`, `ms.Chamber` | `biopixel_trap`, `layout`, `dish`, `chamber`, each with its device |
 | `ms.Medium(diffusion=1)`, `ms.pulse` | `Medium::default().diffusion(1.0)`, `pulse` |
 | `ms.Founder(length=3)` | `Founder::default().length(3.0)` |
-| `ms.Mechanics(flow_drift=True)`, `ms.linear_load`, `ms.exponential_load` | `Mechanics::default().flow_drift(true)`, `linear_load`, `exponential_load` |
+| `ms.Mechanics()`, `ms.linear_load`, `ms.exponential_load` | `Mechanics::default()`, `linear_load`, `exponential_load` |
 | `ms.Model.builder("name")` | `model("name")` |
 | `.build()` | `.document()` and `.run_document(&options)` |
 | `model.run(steps=..., dt=..., output=...)` | `model.run(&RunOptions::default().steps(...).time_step(...).output(...))` |

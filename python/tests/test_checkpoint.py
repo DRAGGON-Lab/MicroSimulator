@@ -253,6 +253,31 @@ def test_grid_obstacles_round_trip_exactly(tmp_path: Path) -> None:
     assert restored.signal_levels == [2.0, 0.0, 0.5]
 
 
+def test_a_grid_keeps_the_distance_it_states_from_its_walls(tmp_path: Path) -> None:
+    simulation = Simulation()
+    shape = GridShape()
+    shape.x = 3
+    grid = SignalGridSpec()
+    grid.signal_count = 1
+    grid.shape = shape
+    grid.diffusion = [0.5]
+    grid.advection = [Vec3()]
+    grid.obstacles = [0, 1, 0]
+    grid.wall_distance = [0.25, -0.75, 0.5]
+    simulation.configure_signal_grid(grid, [2.0, 0.0, 0.5])
+    path = tmp_path / "walled.json"
+    save_checkpoint(simulation, path)
+
+    assert _document(path)["simulation"]["signal_grid"]["spec"]["wall_distance"] == [
+        0.25,
+        -0.75,
+        0.5,
+    ]
+    checkpoint = load_checkpoint(path)._checkpoint()
+    assert checkpoint.signal_grid is not None
+    assert list(checkpoint.signal_grid.spec.wall_distance) == [0.25, -0.75, 0.5]
+
+
 def test_affine_grid_reaction_round_trips_exactly(tmp_path: Path) -> None:
     simulation = Simulation()
     shape = GridShape()
@@ -357,12 +382,26 @@ def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_pat
     model.save(path, {"note": "kept"})
 
     document = _document(path)
-    assert CHECKPOINT_VERSION == 12
+    assert CHECKPOINT_VERSION == 13
     assert document["version"] == CHECKPOINT_VERSION
     assert document["controller"] == {
         "kind": MODEL_CONTROLLER_KIND,
-        "version": 2,
+        "version": 5,
         "completed_steps": 3,
+        "reservoirs": [],
+        "flow": {
+            "steps_since_solve": 0,
+            "exerted": [],
+            "fluid": {
+                "velocity": [],
+                "previous_velocity": [],
+                "time_step": 0.0,
+                "time": 0.0,
+                "steady": False,
+                "ports": [],
+                "held": [],
+            },
+        },
         "definition": model.run_definition,
     }
     run = cast(dict[str, Any], model.run_definition)
@@ -398,7 +437,7 @@ def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_pat
     save_checkpoint(
         simulation,
         unsupported,
-        controller={**document["controller"], "version": 3},
+        controller={**document["controller"], "version": 6},
     )
     with pytest.raises(CheckpointError, match="model of an unsupported form"):
         Model.load(unsupported)

@@ -98,7 +98,7 @@ A reader accepts the members a cluster fills in (`uid`, `resourceVersion`, `gene
 | --- | --- | --- | --- |
 | `title` | string | `metadata.name` | The model's name for people. Not empty. |
 | `description` | string | none | |
-| `units` | object | `{"length": "um"}` | The units the model's quantities are in. See [Units](#units). |
+| `units` | object | `{"length": "um", "time": "min"}` | The units the model's quantities are in. See [Units](#units). |
 | `about` | object | none | Who made the model and under what terms. See [About](#about). |
 | `references` | list | none | Links to outside resources. See [References](#references). |
 | `extensions` | object | none | Extension data. See [Extensions](#extensions). |
@@ -115,11 +115,11 @@ A reader accepts the members a cluster fills in (`uid`, `resourceVersion`, `gene
 | Member | Value | Default | Meaning |
 | --- | --- | --- | --- |
 | `length` | `um` | `um` | Every length is in micrometers. No other value is legal in this version. |
-| `time` | `s`, `min`, or `h` | none | The physical duration of one unit of model time. |
+| `time` | `s`, `min`, or `h` | `min` | The physical duration of one unit of model time. |
 
 The values are UCUM codes. Every quantity is in the coherent unit built from these: a speed is a length per time, a diffusion coefficient a length squared per time, a growth rate a reciprocal time.
 
-A model with no `units.time` advances in a time unit that has no stated physical duration. A reader that needs physical time MUST reject such a model and MUST NOT assume a unit.
+Forces are in piconewtons and pressures in pascals, which is one piconewton per square micrometer. A fluid's viscosity and density are the exception to the coherent units: they are stated in Pa·s and kg/m³ whatever the time unit.
 
 The levels of signals and species carry no declared unit.
 
@@ -271,7 +271,10 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `device` | [device](#devices) | `{"type": "Chamber"}` | Where the cells live. |
+| `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C; and `density`, not negative, in kg/m³, `0` by default, which leaves inertia out of the flow. A fluid with density flows with inertia: it takes time to follow its ports, and the momentum it carries shapes its flow. That needs a `Layout` with ports and `resolvedFlow`. |
+| `surface` | object | its members' defaults | What the device's walls, floor, and roof are to a cell they press on: `friction`, not negative, `0` by default. A wall presses on a cell that overlaps it, as a floor and a roof closer together than a cell is wide do, and rubs it with a force per unit speed of `friction` times the cell's length and the force it presses with. Zero is a surface that only keeps cells out. And `adhesion`, how the poles of cells stick to the surface: see [adhesion](#adhesion). |
 | `flowSpeed` | real | `0` | The mean speed of the media through the device. |
+| `reservoirs` | list of [reservoirs](#reservoirs) | `[]` | Well-mixed volumes of liquid behind the device's ports. Each name appears once. |
 | `media` | list of [media](#media) | `[]` | The signals the medium carries. Each signal appears once. The order is part of the model. |
 | `removal` | expression | none | Cells for which this is not zero leave the model. |
 
@@ -286,6 +289,20 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | `initial` | real | `0` | The concentration the fluid starts at. |
 
 An `inlet` holds `initial` (default `0`), `times` (default `[]`), `values` (default `[]`), and `ramp` (default `false`). The concentration is `initial` until `times[0]` and `values[i]` from `times[i]`. With `ramp` it varies linearly from each listed value to the next and holds the last one afterwards. `times` is strictly increasing, `values` holds one concentration per time, and no concentration is negative.
+
+### Reservoirs
+
+A reservoir is a well-mixed volume of liquid outside the device, behind one or more ports of a layout. What its ports carry out of the device enters it and what they carry in leaves it, so the device can deplete it or feed it back.
+
+| Member | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `name` | name | required | What a port's `reservoir` names. |
+| `volume` | real | required | Positive, in cubic micrometers. |
+| `initial` | named reals | `[]` | The concentration of each named signal the reservoir starts with. A signal not named starts at zero. |
+| `feedFlow` | real | `0` | Not negative. The volume a feed brings in per unit of time. |
+| `feed` | named reals | `[]` | The concentration of each named signal in the feed. |
+
+An overflow carries off whatever the feed and the ports bring in beyond the reservoir's volume, at the reservoir's composition, so the volume stays constant. A reservoir with a feed is a chemostat, and one whose ports return what they take is a recirculation loop. A model whose ports draw more liquid from a reservoir than its feed and its other ports bring in cannot be advanced.
 
 ### Devices
 
@@ -352,7 +369,9 @@ A port is an opening in one side.
 | `side` | face | `YLower` | |
 | `low`, `high` | real | required | The span of the opening along its side: along y on an x side and along x on a y side. |
 | `speed` | real | none | The mean speed through the port, positive into the device. Left out, the port holds `pressure`. |
-| `pressure` | real | `0` | |
+| `pressure` | real | `0` | The pressure the port holds, in Pa, where it states no speed. |
+| `schedule` | object | `{}` | How the port's speed, or its pressure where it states no speed, changes over model time: `times`, strictly increasing; `values`, one for each time; and `ramp`, `false` by default. The port has its stated value until the first time and each listed value from its time. With `ramp` the value varies linearly from each listed value to the next and holds the last one afterwards. |
+| `reservoir` | name | none | The reservoir the port opens onto. The media just outside the port are then the reservoir's, whichever way the port flows, and what the port carries enters or leaves the reservoir. A port onto a reservoir names no `media`. |
 | `media` | named reals | `[]` | The concentration of each named signal just outside the port. A signal not named takes its medium's inlet where the port's flow runs inward and its outlet elsewhere. |
 
 A face is `XLower`, `XUpper`, `YLower`, `YUpper`, `ZLower`, or `ZUpper`.
@@ -367,17 +386,30 @@ A cylinder about the z axis that holds the cells inside it.
 | `height` | real | `2` |
 | `center` | 3 reals | `[0, 0, 0]` |
 
+## Adhesion
+
+How the poles of cells stick to a device's surfaces. A pole whose surface comes within `reach` of a wall binds links to it, one free site at a time. The links of a pole act together as one spring that holds the end of the cell's centerline where it was when the first of them bound, so a cell held by one pole is free to turn about it. Each link lets go at a rate that rises with the force it carries, and a group pulled as hard as its links can carry lets go of them all. A daughter keeps the links of the pole it inherits, and the poles a division makes hold none. Adhesion needs mechanics.
+
+| Member | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `strength` | real | `0` | Not negative. The most force one link carries, in pN. Zero is no adhesion. |
+| `stiffness` | real | `100` | Positive. The force of one link per unit of its stretch. |
+| `reach` | real | `0.05` | Not negative. How far the surface of a pole may be from a wall and still bind to it. |
+| `bindingRate` | real | `0` | Not negative. The rate at which a free site of a pole within reach binds, per unit time. |
+| `unbindingRate` | real | `0` | Not negative. The rate at which a link that carries no force lets go, per unit time. |
+| `forceScale` | real | `0` | Not negative. The force that multiplies a link's rate of letting go by e, in pN. Zero is a rate that does not depend on force. |
+| `sites` | integer | `1` | From 1 to 65535. The links a pole can hold. |
+
 ## Mechanics
 
-How cells push on each other and on the walls while they grow. Loads are forces in units of `drag` times length squared per time.
+How cells push on each other and on the walls while they grow. Forces and loads are in piconewtons. The device's fluid drags on every cell as it does on a spheroid of the cell's length and width, and where the device carries a flow that drag carries the cells. The surfaces that press on a cell rub it as the environment's `surface` states.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `enabled` | boolean | `true` | When false, cells grow and divide without pushing on anything. |
-| `drag` | real | `1` | Positive. Drag per unit of cell length. |
 | `contactStiffness` | real | `10000` | Positive. Contact force per unit of overlap. |
-| `wallStiffness` | real | `1000000` | Positive. |
-| `flowDrift` | boolean | `false` | Carries the cells with the device's flow. It needs a device with flow. |
+| `wallStiffness` | real | `20000` | Positive. Force per unit of a cell's overlap with a wall. The default is the stiffness of a cell pressed against a rigid wall, twice that of two cells against each other. |
+| `axialStiffness` | real | `1000000` | Positive. The axial load, in pN, that would press a cell's length to nothing if its length went on yielding in proportion. A cell under an axial load F is shorter than its length at rest by the fraction F over this, and its length at rest is what grows. |
 | `load` | object | its members' defaults | How a cell's elongation responds to the axial load its contacts put on it. |
 
 `load` holds `type` (default `None`), `sensitivity` (`0`), `freeLoad` (`0`), and `stallLoad` (`1`).
@@ -390,15 +422,14 @@ How cells push on each other and on the walls while they grow. Loads are forces 
 
 ## Flow feedback
 
-How the colony feeds back on the device's flow each time the flow is re-solved. It takes effect only when `numerics.flow.resolveInterval` is not zero.
+How the cells and the device's flow act on each other each time the flow is re-solved. It takes effect only when `numerics.flow.resolveInterval` is not zero. The fluid then receives the opposite of the force it exerts on every cell, spread over the lattice around the cell, and the drag of the cells resists it.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `drag` | real | `100` | The empirical drag of packed biomass. |
-| `maxVolumeFraction` | real | `0.9` | The volume fraction biomass is capped at. |
-| `averagingRadius` | real | `4` | The radius each cell's biomass is spread over. |
-| `movingBiomass` | boolean | `false` | Biomass drags the fluid toward its own velocity, not toward rest. It needs mechanics. |
-| `fixedCellsOnly` | boolean | `false` | Only fixed cells resist the flow. |
+| `hindrance` | real | `10` | Not negative. How crowding raises the fluid's drag on a cell: a sphere's by the factor 1 + `hindrance` f / (1 - f)³ at the volume fraction f of cells around it, and a rod's by that addition on the sphere of its own volume, times up to 1.13 along its axis and 1.72 across it. Zero leaves crowding out. |
+| `maxVolumeFraction` | real | `0.9` | Between zero and one. The volume fraction the crowding factor is capped at. |
+| `averagingRadius` | real | `4` | Positive. The radius each cell's drag and force are spread over. |
+| `couplingTolerance` | real | `0` | Not negative. The flow is solved again once what the cells exert on it has changed by this share since it was last solved. Zero solves it only at the interval. |
 
 ## Numerics
 
@@ -423,7 +454,7 @@ The discretization the model is computed with. These settings change what the mo
 | `contact.parallelSineThreshold` | real | `0.1` | |
 | `contact.contactDegeneracyEpsilon` | real | `1e-6` | |
 | `contact.constraintDegeneracyEpsilon` | real | `1e-6` | |
-| `flow.resolveInterval` | count | `0` | Re-solves the flow around the colony every this many steps. Zero leaves the flow as it was first solved. Not zero only in a device that media flows through from one face to the opposite one, with a `flowSpeed` that is not zero. |
+| `flow.resolveInterval` | count | `0` | Re-solves the flow around the colony at least every this many steps. Zero leaves the flow as it was first solved. Not zero only in a model with mechanics and a device that media flows through. |
 | `flow.tolerance` | real | `1e-6` | |
 | `flow.maxIterations` | count | `50000` | At least 1, at most 2^32 − 1. |
 | `flow.portTolerance` | real | `1e-6` | The tolerance of the flow through a `Layout`'s ports. |

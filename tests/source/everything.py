@@ -47,6 +47,7 @@ def build(context: ms.ModelContext) -> ms.Model:
                     low=0,
                     high=20,
                     speed=5,
+                    schedule=ms.PortSchedule(times=[1, 2], values=[8, 5], ramp=True),
                     media={nutrient: 10},
                 ),
                 ms.LayoutPort(side=ms.GridFace.X_UPPER, low=5, high=15, pressure=0),
@@ -54,6 +55,14 @@ def build(context: ms.ModelContext) -> ms.Model:
             resolved_flow=True,
             flow_tolerance=0.00001,
         )
+        .with_fluid(ms.Fluid(viscosity=0.002))
+        .with_surface(ms.Surface(friction=0.002, adhesion=ms.Adhesion(
+            strength=4,
+            binding_rate=2,
+            unbinding_rate=0.1,
+            force_scale=4,
+            sites=3,
+        )))
         .flowing(12.5)
         .carrying(
             nutrient,
@@ -113,10 +122,8 @@ def build(context: ms.ModelContext) -> ms.Model:
         ])
         .inoculate(other)
         .mechanics(ms.Mechanics(
-            drag=2,
             overlap_tolerance=0.002,
             max_iterations=100,
-            flow_drift=True,
             load=ms.exponential_load(0.01),
             contact_parallel_sine_threshold=0.2,
         ))

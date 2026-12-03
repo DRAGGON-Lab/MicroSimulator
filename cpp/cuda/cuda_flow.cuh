@@ -2,7 +2,9 @@
 
 #include <cuda_runtime_api.h>
 
+#include <memory>
 #include <span>
+#include <vector>
 
 #include "microsimulator/flow.hpp"
 
@@ -16,13 +18,42 @@ namespace microsimulator::cuda {
     const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
     const DepthAveragedPortFlowParameters& parameters, cudaStream_t stream);
 
-[[nodiscard]] ResolvedFlowResult solve_resolved_flow(const SignalGridSpec& spec,
+// What the device keeps of a resolved block system between solves: the
+// masks, the hierarchies and the vectors of its solves. Solves of one
+// operator share them. It is released while its device is current.
+class ResolvedFlowState {
+ public:
+  struct Impl;
+
+  ResolvedFlowState();
+  ~ResolvedFlowState();
+  ResolvedFlowState(const ResolvedFlowState&) = delete;
+  ResolvedFlowState& operator=(const ResolvedFlowState&) = delete;
+
+  [[nodiscard]] Impl& impl() noexcept {
+    return *impl_;
+  }
+
+ private:
+  std::unique_ptr<Impl> impl_;
+};
+
+[[nodiscard]] ResolvedFlowResult solve_resolved_flow(ResolvedFlowState& state,
+                                                     const SignalGridSpec& spec,
                                                      std::span<const float> drag,
                                                      const ResolvedFlowParameters& parameters,
                                                      cudaStream_t stream);
 
 [[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
-    const ResolvedPortFlowParameters& parameters, cudaStream_t stream);
+    ResolvedFlowState& state, const SignalGridSpec& spec, std::span<const FlowPort> ports,
+    std::span<const float> drag, const ResolvedPortFlowParameters& parameters, cudaStream_t stream);
+
+[[nodiscard]] InertialFlowResult advance_inertial_flow(
+    ResolvedFlowState& state, const SignalGridSpec& spec, std::span<const FlowPort> ports,
+    std::span<const float> drag, const FlowState& flow, const InertialFlowParameters& parameters,
+    cudaStream_t stream);
+
+[[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity,
+                                                   cudaStream_t stream);
 
 }  // namespace microsimulator::cuda

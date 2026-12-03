@@ -235,6 +235,8 @@ RodEndpoint = RodContactLocation
 
 def backend_available(backend: BackendKind, device_index: int = 0) -> bool: ...
 def backend_device_count(backend: BackendKind) -> int: ...
+def signal_boundary_region_offsets(spec: SignalGridSpec) -> list[int]: ...
+def signal_boundary_region_count(spec: SignalGridSpec) -> int: ...
 def cpu_thread_count() -> int: ...
 def set_cpu_thread_count(count: int) -> None: ...
 
@@ -310,6 +312,8 @@ class SignalSolveReport:
     def iterations(self) -> int: ...
     @property
     def residual_rms(self) -> float: ...
+    @property
+    def boundary_amounts(self) -> list[float]: ...
 
 class SignalGridAffineReaction:
     source_rates: list[float]
@@ -350,21 +354,15 @@ class BiomassDeposit:
     @property
     def channels(self) -> NDArray[np.float32]: ...
 
-class BiomassDragParameters:
-    drag_coefficient: float
-    max_volume_fraction: float
+class FlowDrag:
+    drag: list[float]
+    source: list[tuple[float, float, float]]
 
     def __init__(self) -> None: ...
-    def validate(self) -> None: ...
-
-class ShallowFlowCoupling:
-    @property
-    def mobility(self) -> NDArray[np.float32]: ...
-    @property
-    def body_force(self) -> list[tuple[float, float]]: ...
 
 class DepthAveragedFlowParameters:
-    body_force: list[tuple[float, float]]
+    viscosity: float
+    cells: FlowDrag
     mean_inlet_speed: float
     axis: FlowAxis
     relative_tolerance: float
@@ -386,6 +384,8 @@ class DepthAveragedFlowReport:
     def max_speed(self) -> float: ...
 
 class DepthAveragedFlowResult:
+    @property
+    def pressure(self) -> list[float]: ...
     @property
     def field(self) -> SignalGridVelocityField: ...
     @property
@@ -417,6 +417,8 @@ class FlowPortState:
     def mean_speed(self) -> float: ...
 
 class DepthAveragedPortFlowParameters:
+    viscosity: float
+    cells: FlowDrag
     relative_tolerance: float
     max_iterations: int
 
@@ -435,6 +437,8 @@ class DepthAveragedPortFlowReport:
 
 class DepthAveragedPortFlowResult:
     @property
+    def pressure(self) -> list[float]: ...
+    @property
     def field(self) -> SignalGridVelocityField: ...
     @property
     def report(self) -> DepthAveragedPortFlowReport: ...
@@ -442,6 +446,8 @@ class DepthAveragedPortFlowResult:
     def ports(self) -> list[FlowPortState]: ...
 
 class ResolvedPortFlowParameters:
+    viscosity: float
+    cells: FlowDrag
     relative_tolerance: float
     max_outer_iterations: int
     inner_relative_tolerance: float
@@ -468,7 +474,70 @@ class ResolvedPortFlowReport:
     @property
     def min_gap_voxels(self) -> int: ...
 
+class FlowState:
+    velocity: list[float]
+    previous_velocity: list[float]
+    time_step: float
+    time: float
+
+    def __init__(self) -> None: ...
+
+class InertialFlowParameters:
+    density: float
+    viscosity: float
+    duration: float
+    time_step: float
+    courant: float
+    steady_tolerance: float
+    max_steps: int
+    relative_tolerance: float
+    max_outer_iterations: int
+    inner_relative_tolerance: float
+    max_inner_iterations: int
+    cells: FlowDrag
+
+    def __init__(self) -> None: ...
+    def validate(self) -> None: ...
+
+class InertialFlowReport:
+    @property
+    def steps(self) -> int: ...
+    @property
+    def solves(self) -> int: ...
+    @property
+    def outer_iterations(self) -> int: ...
+    @property
+    def inner_iterations(self) -> int: ...
+    @property
+    def relative_residual(self) -> float: ...
+    @property
+    def momentum_relative_residual(self) -> float: ...
+    @property
+    def divergence_rms(self) -> float: ...
+    @property
+    def max_speed(self) -> float: ...
+    @property
+    def time_step(self) -> float: ...
+    @property
+    def change(self) -> float: ...
+    @property
+    def steady(self) -> bool: ...
+
+class InertialFlowResult:
+    @property
+    def field(self) -> SignalGridVelocityField: ...
+    @property
+    def pressure(self) -> list[float]: ...
+    @property
+    def state(self) -> FlowState: ...
+    @property
+    def report(self) -> InertialFlowReport: ...
+    @property
+    def ports(self) -> list[FlowPortState]: ...
+
 class ResolvedPortFlowResult:
+    @property
+    def pressure(self) -> list[float]: ...
     @property
     def field(self) -> SignalGridVelocityField: ...
     @property
@@ -477,6 +546,8 @@ class ResolvedPortFlowResult:
     def ports(self) -> list[FlowPortState]: ...
 
 class ResolvedFlowParameters:
+    viscosity: float
+    cells: FlowDrag
     mean_inlet_speed: float
     axis: FlowAxis
     relative_tolerance: float
@@ -507,6 +578,8 @@ class ResolvedFlowReport:
 
 class ResolvedFlowResult:
     @property
+    def pressure(self) -> list[float]: ...
+    @property
     def field(self) -> SignalGridVelocityField: ...
     @property
     def report(self) -> ResolvedFlowReport: ...
@@ -520,6 +593,7 @@ class SignalGridSpec:
     advection: list[Vec3]
     reaction: SignalGridAffineReaction | None
     obstacles: list[int]
+    wall_distance: list[float]
     velocity_field: SignalGridVelocityField | None
     integration: SignalIntegrationKind
     advection_scheme: SignalAdvectionKind
@@ -557,8 +631,37 @@ class CellInit:
     fixed: bool
     species: list[float]
     properties: list[float]
+    compression: float
 
     def __init__(self) -> None: ...
+
+class Link:
+    cell: int
+    pole: int
+    point: Vec3
+    count: int
+    tension: float
+
+class Adhesion:
+    def __init__(
+        self,
+        strength: float = 0.0,
+        stiffness: float = 100.0,
+        reach: float = 0.05,
+        binding_rate: float = 0.0,
+        unbinding_rate: float = 0.0,
+        force_scale: float = 0.0,
+        sites: int = 1,
+        seed: int = 0,
+    ) -> None: ...
+    strength: float
+    stiffness: float
+    reach: float
+    binding_rate: float
+    unbinding_rate: float
+    force_scale: float
+    sites: int
+    seed: int
 
 class CellSnapshot:
     id: int
@@ -572,6 +675,7 @@ class CellSnapshot:
     fixed: bool
     species: list[float]
     properties: list[float]
+    compression: float
 
     def __init__(self) -> None: ...
 
@@ -587,6 +691,7 @@ class _WorldStateCheckpoint:
     next_id: int
     cells: list[CellSnapshot]
     lineage: list[_LineageEntry]
+    links: list[Link]
 
     def __init__(self) -> None: ...
     def validate(self) -> None: ...
@@ -848,7 +953,9 @@ class GrowthLoadResponse:
     def factor(self, load: float) -> float: ...
 
 class ContactDynamicsParameters:
-    drag: float
+    surface_friction: float
+    viscosity: float
+    crowding: list[float]
     contact_stiffness: float
     wall_stiffness: float
     overlap_tolerance: float
@@ -858,8 +965,9 @@ class ContactDynamicsParameters:
     max_iterations: int
     max_refinements: int
     max_step_halvings: int
-    flow_drift: bool
     growth: GrowthLoadResponse
+    adhesion: Adhesion
+    axial_stiffness: float
 
     def __init__(self) -> None: ...
 
@@ -881,11 +989,17 @@ class ContactDynamicsResult:
     @property
     def center_velocities(self) -> list[Vec3]: ...
     @property
+    def hydrodynamic_forces(self) -> list[Vec3]: ...
+    @property
+    def fluid_drags(self) -> list[list[float]]: ...
+    @property
     def report(self) -> ContactDynamicsReport: ...
     @property
     def axial_loads(self) -> list[float]: ...
     @property
     def length_increments(self) -> list[float]: ...
+    @property
+    def link_tensions(self) -> list[float]: ...
 
 class Simulation:
     @overload
@@ -967,19 +1081,6 @@ class Simulation:
         cells: DepositCells,
         parameters: BiomassDepositParameters = ...,
     ) -> BiomassDeposit: ...
-    def shallow_flow_coupling(
-        self,
-        spec: SignalGridSpec,
-        base: list[float],
-        deposit: BiomassDeposit,
-        parameters: BiomassDragParameters = ...,
-    ) -> ShallowFlowCoupling: ...
-    def brinkman_drag(
-        self,
-        spec: SignalGridSpec,
-        deposit: BiomassDeposit,
-        parameters: BiomassDragParameters = ...,
-    ) -> list[float]: ...
     def solve_depth_averaged_flow(
         self,
         spec: SignalGridSpec,
@@ -1006,8 +1107,19 @@ class Simulation:
         drag: list[float] = ...,
         parameters: ResolvedPortFlowParameters = ...,
     ) -> ResolvedPortFlowResult: ...
+    def advance_inertial_flow(
+        self,
+        spec: SignalGridSpec,
+        ports: Sequence[FlowPort],
+        state: FlowState,
+        parameters: InertialFlowParameters,
+        drag: Sequence[float] = ...,
+    ) -> InertialFlowResult: ...
+    def wall_shear_stress(self, spec: SignalGridSpec, viscosity: float = ...) -> list[float]: ...
     def cell(self, id: int) -> CellSnapshot: ...
     def cells(self) -> list[CellSnapshot]: ...
+    def links(self) -> list[Link]: ...
+    def set_links(self, links: list[Link]) -> None: ...
     def lineage_parent(self, id: int) -> int | None: ...
     @property
     def signal_levels(self) -> list[float]: ...
@@ -1659,6 +1771,36 @@ class Medium:
         initial: float = 0.0,
     ) -> None: ...
 
+class Surface:
+    def __init__(self, friction: float = 0.0, adhesion: Adhesion = ...) -> None: ...
+    @property
+    def friction(self) -> float: ...
+    @property
+    def adhesion(self) -> Adhesion: ...
+
+class Fluid:
+    def __init__(self, viscosity: float = 1.0e-3, density: float = 0.0) -> None: ...
+    @property
+    def viscosity(self) -> float: ...
+    @property
+    def density(self) -> float: ...
+
+class Reservoir:
+    def __init__(
+        self,
+        name: str,
+        volume: float,
+        initial: dict[Signal, float] | None = None,
+        feed_flow: float = 0.0,
+        feed: dict[Signal, float] | None = None,
+    ) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def volume(self) -> float: ...
+    @property
+    def feed_flow(self) -> float: ...
+
 class Lattice:
     def __init__(
         self,
@@ -1682,6 +1824,9 @@ class Environment:
     def integrating(self, kind: SignalIntegrationKind) -> Self: ...
     def advecting(self, scheme: SignalAdvectionKind) -> Self: ...
     def solving(self, parameters: SignalSolveParameters) -> Self: ...
+    def with_fluid(self, fluid: Fluid) -> Self: ...
+    def with_surface(self, surface: Surface) -> Self: ...
+    def with_reservoir(self, reservoir: Reservoir) -> Self: ...
 
 class TrapChannel:
     def __init__(
@@ -1696,6 +1841,9 @@ class TrapChannel:
     def carrying(self, signal: Signal, medium: Medium = ...) -> Environment: ...
     def removing_cells_where(self, condition: _ExprLike) -> Environment: ...
     def resolved_at(self, spacing: tuple[float, float, float]) -> Environment: ...
+    def with_fluid(self, fluid: Fluid) -> Environment: ...
+    def with_surface(self, surface: Surface) -> Environment: ...
+    def with_reservoir(self, reservoir: Reservoir) -> Environment: ...
 
 class BiopixelTrap:
     def __init__(
@@ -1713,6 +1861,20 @@ class BiopixelTrap:
     def carrying(self, signal: Signal, medium: Medium = ...) -> Environment: ...
     def removing_cells_where(self, condition: _ExprLike) -> Environment: ...
     def resolved_at(self, spacing: tuple[float, float, float]) -> Environment: ...
+    def with_fluid(self, fluid: Fluid) -> Environment: ...
+    def with_surface(self, surface: Surface) -> Environment: ...
+    def with_reservoir(self, reservoir: Reservoir) -> Environment: ...
+
+class PortSchedule:
+    def __init__(
+        self, times: Sequence[float] = ..., values: Sequence[float] = ..., ramp: bool = False
+    ) -> None: ...
+    @property
+    def times(self) -> list[float]: ...
+    @property
+    def values(self) -> list[float]: ...
+    @property
+    def ramp(self) -> bool: ...
 
 class LayoutPort:
     def __init__(
@@ -1722,6 +1884,8 @@ class LayoutPort:
         high: float,
         speed: float | None = None,
         pressure: float = 0.0,
+        schedule: PortSchedule = ...,
+        reservoir: str | None = None,
         media: dict[Signal, float] | None = None,
     ) -> None: ...
 
@@ -1740,6 +1904,9 @@ class Layout:
     def carrying(self, signal: Signal, medium: Medium = ...) -> Environment: ...
     def removing_cells_where(self, condition: _ExprLike) -> Environment: ...
     def resolved_at(self, spacing: tuple[float, float, float]) -> Environment: ...
+    def with_fluid(self, fluid: Fluid) -> Environment: ...
+    def with_surface(self, surface: Surface) -> Environment: ...
+    def with_reservoir(self, reservoir: Reservoir) -> Environment: ...
 
 class Dish:
     def __init__(
@@ -1752,6 +1919,9 @@ class Dish:
     def carrying(self, signal: Signal, medium: Medium = ...) -> Environment: ...
     def removing_cells_where(self, condition: _ExprLike) -> Environment: ...
     def resolved_at(self, spacing: tuple[float, float, float]) -> Environment: ...
+    def with_fluid(self, fluid: Fluid) -> Environment: ...
+    def with_surface(self, surface: Surface) -> Environment: ...
+    def with_reservoir(self, reservoir: Reservoir) -> Environment: ...
 
 class Chamber:
     def __init__(
@@ -1768,6 +1938,9 @@ class Chamber:
     def carrying(self, signal: Signal, medium: Medium = ...) -> Environment: ...
     def removing_cells_where(self, condition: _ExprLike) -> Environment: ...
     def resolved_at(self, spacing: tuple[float, float, float]) -> Environment: ...
+    def with_fluid(self, fluid: Fluid) -> Environment: ...
+    def with_surface(self, surface: Surface) -> Environment: ...
+    def with_reservoir(self, reservoir: Reservoir) -> Environment: ...
 
 class Founder:
     def __init__(
@@ -1788,9 +1961,9 @@ class Mechanics:
     def __init__(
         self,
         *,
-        drag: float = 1.0,
         contact_stiffness: float = 1.0e4,
-        wall_stiffness: float = 1.0e6,
+        wall_stiffness: float = 2.0e4,
+        axial_stiffness: float = 1.0e6,
         overlap_tolerance: float = 1.0e-3,
         candidate_margin: float = 0.1,
         max_overlap_recovery: float = 0.05,
@@ -1798,7 +1971,6 @@ class Mechanics:
         max_iterations: int = 20000,
         max_refinements: int = 10,
         max_step_halvings: int = 12,
-        flow_drift: bool = False,
         load: GrowthLoadResponse = ...,
         contact_parallel_sine_threshold: float = 0.1,
         contact_degeneracy_epsilon: float = 1.0e-6,
@@ -1809,11 +1981,10 @@ class FlowFeedback:
     def __init__(
         self,
         *,
-        drag: float = 100.0,
-        max_volume_fraction: float = 0.9,
         averaging_radius: float = 4.0,
-        moving_biomass: bool = False,
-        fixed_cells_only: bool = False,
+        hindrance: float = 10.0,
+        max_volume_fraction: float = 0.9,
+        coupling_tolerance: float = 0.0,
         tolerance: float = 1.0e-6,
         max_iterations: int = 50000,
     ) -> None: ...
@@ -1846,6 +2017,14 @@ class StepReport:
     def transitions(self) -> int: ...
     @property
     def flow_resolved(self) -> bool: ...
+    @property
+    def flow_coupling_residual(self) -> float: ...
+    @property
+    def fluid_force(self) -> Vec3: ...
+    @property
+    def ports(self) -> list[FlowPortState]: ...
+    @property
+    def reservoirs(self) -> list[list[float]]: ...
     @property
     def contacts(self) -> ContactDynamicsReport | None: ...
     @property

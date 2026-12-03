@@ -37,6 +37,13 @@ microsimulator::Simulation make_simulation(microsimulator::BackendKind backend,
   }
   simulation.configure_signal_grid(grid, std::move(levels));
 
+  // A floor that the cells lying at z = 0 overlap by 0.005. It presses on
+  // them, and so rubs them.
+  microsimulator::PlaneConstraintInit floor;
+  floor.point = {0.0F, 0.0F, -0.445F};
+  floor.inward_normal = {0.0F, 0.0F, 1.0F};
+  simulation.add_plane_constraint(floor);
+
   const std::array positions{
       microsimulator::Vec3{0.0F, 0.0F, 0.0F},
       microsimulator::Vec3{0.0F, 0.65F, 0.0F},
@@ -144,6 +151,7 @@ void run_trajectory(microsimulator::BackendKind backend, std::uint32_t device_in
   // A tight overlap tolerance holds both backends to the same contact
   // solution, which is unique.
   microsimulator::ContactDynamicsParameters dynamics;
+  dynamics.surface_friction = 1.0e-2F;
   dynamics.overlap_tolerance = 2.0e-4F;
 
   for (std::size_t step = 0; step < time_steps.size(); ++step) {

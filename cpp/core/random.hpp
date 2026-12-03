@@ -21,6 +21,8 @@ enum class DrawPurpose : std::uint32_t {
   partition = 4,
   transition = 5,
   founder = 6,
+  link_release = 7,
+  link_binding = 8,
 };
 
 struct DrawKey {

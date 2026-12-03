@@ -31,6 +31,19 @@ export function build() {
     wallsBlockSignals: false,
     yFlowFaces: false,
   })
+    .withFluid({ viscosity: 0.001, density: 0 })
+    .withSurface({
+      friction: 0,
+      adhesion: {
+        strength: 0,
+        stiffness: 100,
+        reach: 0.05,
+        bindingRate: 0,
+        unbindingRate: 0,
+        forceScale: 0,
+        sites: 1,
+      },
+    })
     .flowing(0)
     .integrating("BackwardEuler")
     .advecting("Upwind")
@@ -38,6 +51,7 @@ export function build() {
       { maxIterations: 10000, absoluteTolerance: 1e-7, relativeTolerance: 0.00001 },
     );
   return model("conjugation")
+    .timeUnit("min")
     .inside(device)
     .inoculate(recipient, [{
       position: [-5, 0, 0],
@@ -57,9 +71,9 @@ export function build() {
     }])
     .inoculate(transconjugant)
     .mechanics({
-      drag: 1,
       contactStiffness: 10000,
-      wallStiffness: 1000000,
+      wallStiffness: 20000,
+      axialStiffness: 1000000,
       overlapTolerance: 0.001,
       candidateMargin: 0.1,
       maxOverlapRecovery: 0.05,
@@ -67,7 +81,6 @@ export function build() {
       maxIterations: 20000,
       maxRefinements: 10,
       maxStepHalvings: 12,
-      flowDrift: false,
       parallelSineThreshold: 0.1,
       contactDegeneracyEpsilon: 0.000001,
       constraintDegeneracyEpsilon: 0.000001,

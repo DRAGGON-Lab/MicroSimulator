@@ -19,6 +19,19 @@ export function build() {
   const device = trapChannel(
     { trap: [40, 20, 1.5], channelWidth: 20, channelLength: 120, wallThickness: 2 },
   )
+    .withFluid({ viscosity: 0.001, density: 0 })
+    .withSurface({
+      friction: 0,
+      adhesion: {
+        strength: 0,
+        stiffness: 100,
+        reach: 0.05,
+        bindingRate: 0,
+        unbindingRate: 0,
+        forceScale: 0,
+        sites: 1,
+      },
+    })
     .flowing(20)
     .carrying(nutrient, { diffusion: 40, inlet: 10, outlet: 0, initial: 10 })
     .washingOutBeyond(50)
@@ -29,6 +42,7 @@ export function build() {
       { maxIterations: 10000, absoluteTolerance: 1e-7, relativeTolerance: 0.00001 },
     );
   return model("microfluidic trap")
+    .timeUnit("min")
     .inside(device)
     .inoculate(eColi, [{
       position: [35, 0, 0],
@@ -39,9 +53,9 @@ export function build() {
       properties: {},
     }])
     .mechanics({
-      drag: 1,
       contactStiffness: 10000,
-      wallStiffness: 1000000,
+      wallStiffness: 20000,
+      axialStiffness: 1000000,
       overlapTolerance: 0.001,
       candidateMargin: 0.1,
       maxOverlapRecovery: 0.05,
@@ -49,18 +63,16 @@ export function build() {
       maxIterations: 20000,
       maxRefinements: 10,
       maxStepHalvings: 12,
-      flowDrift: true,
       load: linearLoad(200),
       parallelSineThreshold: 0.1,
       contactDegeneracyEpsilon: 0.000001,
       constraintDegeneracyEpsilon: 0.000001,
     })
     .resolvingFlowEvery(5, {
-      drag: 2,
-      maxVolumeFraction: 0.5,
       averagingRadius: 4,
-      movingBiomass: true,
-      fixedCellsOnly: false,
+      hindrance: 10,
+      maxVolumeFraction: 0.5,
+      couplingTolerance: 0,
       tolerance: 0.000001,
       maxIterations: 50000,
     })

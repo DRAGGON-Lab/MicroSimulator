@@ -22,6 +22,10 @@
   X(fixed_cells, uchar)                  \
   X(ids, ulong)                          \
   X(bodies, ContactBodyData)             \
+  X(fluid_drag, float4)                  \
+  X(crowding, float)                     \
+  X(fluid_given, float4)                 \
+  X(hydro, float4)                       \
   X(drift, float)                        \
   X(response, ContactResponse)           \
   X(accepted_response, ContactResponse)  \
@@ -69,6 +73,8 @@
   X(remembered_multipliers, float)       \
   X(remembered_offsets, uint)            \
   X(remembered_rows, uint)               \
+  X(links, ContactLinkData)              \
+  X(link_tension, float)                 \
   X(status, uint)                        \
   X(solve_state, ContactSolveState)
 
@@ -108,6 +114,9 @@ struct ContactStepBindings {
 #define MS_STEP_DRIFT_SPEED 26u
 #define MS_STEP_PROBE_ROTATION 27u
 #define MS_STEP_MOVE_ROTATION 28u
+// The first row of the first link group: a group has a row along each axis,
+// and link rows follow the rows of the touches a substep begins with.
+#define MS_STEP_LINK_ROWS 29u
 #define MS_STEP_WORDS 32u
 
 // Why an attempt at a substep failed: its solve did not converge, a cell
@@ -155,6 +164,8 @@ struct ContactStepParams {
   uint max_iterations;
   uint probe;
   uint has_drift;
+  // One where `fluid_given` holds the fluid's velocity at every cell.
+  uint has_fluid;
   uint round;
   uint project;
   float margin;
@@ -168,7 +179,16 @@ struct ContactStepParams {
   float tolerance;
   float max_rotation;
   float step_dt;
-  float drag;
+  // The friction of a surface on a cell it presses on: a force per unit
+  // speed, per unit of the cell's length, and per unit of the force it
+  // presses with.
+  float surface_friction;
+  // The link groups that tie cells to surfaces.
+  uint link_count;
+  // The viscosity of the fluid that drags on every cell.
+  float viscosity;
+  // The strain of a cell's length per unit of its axial load.
+  float axial_compliance;
   ContactSolveData solve;
   FlowDriftData drift;
 };
@@ -209,6 +229,7 @@ struct ContactStepParams {
   X(touches_total, MS_STEP_EXTENT_ONE)       \
   X(touches_fill, MS_STEP_EXTENT_DETECTED)   \
   X(rows_build, MS_STEP_EXTENT_DETECTED)     \
+  X(link_rows, MS_STEP_EXTENT_DISPATCHED)    \
   X(rows_commit, MS_STEP_EXTENT_ONE)         \
   X(rows_clear, MS_STEP_EXTENT_DISPATCHED)   \
   X(keyed_count, MS_STEP_EXTENT_ROWS)        \
@@ -218,6 +239,7 @@ struct ContactStepParams {
   X(incidence_count, MS_STEP_EXTENT_ROWS)    \
   X(incidence_fill, MS_STEP_EXTENT_ROWS)     \
   X(incidence_sort, MS_STEP_EXTENT_CELLS)    \
+  X(surface, MS_STEP_EXTENT_CELLS)           \
   X(row_bound, MS_STEP_EXTENT_ROWS)          \
   X(solve_prepare, MS_STEP_EXTENT_ONE)       \
   X(solve_finish, MS_STEP_EXTENT_ONE)        \

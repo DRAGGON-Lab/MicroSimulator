@@ -5,8 +5,10 @@
     "name": "invalid"
   },
   "spec": {
-    "mechanics": {
-      "drag": -1
+    "environment": {
+      "fluid": {
+        "viscosity": 0
+      }
     }
   }
 }

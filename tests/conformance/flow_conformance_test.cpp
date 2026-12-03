@@ -59,6 +59,24 @@ void compare_fields(const microsimulator::SignalGridVelocityField& actual,
   compare_component(actual.z_faces, expected.z_faces, scenario, "z");
 }
 
+// A field of one value per site. Pressures and stresses scale with the
+// largest of their field, so the absolute tolerance does too.
+void compare_values(std::span<const float> actual, std::span<const float> expected,
+                    std::string_view scenario) {
+  assert(actual.size() == expected.size());
+  float scale = 0.0F;
+  for (const auto value : expected) {
+    scale = std::max(scale, std::abs(value));
+  }
+  for (std::size_t index = 0; index < actual.size(); ++index) {
+    if (std::abs(actual[index] - expected[index]) > 8.0e-4F * (scale + std::abs(expected[index]))) {
+      std::cerr << scenario << " site " << index << ": actual=" << actual[index]
+                << " expected=" << expected[index] << '\n';
+      std::abort();
+    }
+  }
+}
+
 void run_depth_case(microsimulator::BackendKind backend, std::uint32_t device_index) {
   auto spec = duct(5, 8, 2, {0.7F, 1.1F, 0.6F});
   spec.obstacles.assign(spec.site_count(), 0);
@@ -162,6 +180,26 @@ void run_resolved_case(microsimulator::BackendKind backend, std::uint32_t device
   assert(actual.report.divergence_rms < 5.0e-5F);
   assert(actual.report.min_gap_voxels == expected.report.min_gap_voxels);
   compare_fields(actual.field, expected.field, "resolved flow");
+  compare_values(actual.pressure, expected.pressure, "resolved pressure");
+
+  // Cells drag on the fluid and push it, differently at every site.
+  parameters.cells.drag.resize(spec.site_count());
+  parameters.cells.source.resize(spec.site_count());
+  for (std::size_t site = 0; site < spec.site_count(); ++site) {
+    parameters.cells.drag[site] = 0.5F * static_cast<float>(site % 7);
+    parameters.cells.source[site] = {static_cast<float>(site % 5), 2.0F - static_cast<float>(site % 6),
+                                     0.5F * static_cast<float>(site % 3)};
+  }
+  const auto expected_crowded = reference.solve_resolved_flow(spec, drag, parameters);
+  const auto actual_crowded = candidate.solve_resolved_flow(spec, drag, parameters);
+  compare_fields(actual_crowded.field, expected_crowded.field, "resolved flow with cells");
+
+  // Wall shear stress is evaluated on each backend from one field.
+  spec.velocity_field = expected.field;
+  const auto expected_shear = reference.wall_shear_stress(spec, 1.75F);
+  const auto actual_shear = candidate.wall_shear_stress(spec, 1.75F);
+  assert(std::ranges::any_of(expected_shear, [](float value) { return value > 0.0F; }));
+  compare_values(actual_shear, expected_shear, "wall shear stress");
 }
 
 // Two inlets on one face, a third on a perpendicular face that draws fluid
@@ -203,11 +241,30 @@ void run_depth_port_case(microsimulator::BackendKind backend, std::uint32_t devi
   };
   microsimulator::Simulation reference;
   microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
+  // Cells drag on the fluid and push it, differently at every site.
+  microsimulator::DepthAveragedPortFlowParameters crowded;
+  crowded.cells.drag.resize(spec.site_count());
+  crowded.cells.source.resize(spec.site_count());
+  for (std::size_t site = 0; site < spec.site_count(); ++site) {
+    crowded.cells.drag[site] = 0.2F * static_cast<float>(site % 7);
+    crowded.cells.source[site] = {0.1F * static_cast<float>(site % 5),
+                                  0.3F - (0.1F * static_cast<float>(site % 6)), 0.0F};
+  }
+  crowded.keep_basis = true;
+  const auto expected_crowded =
+      reference.solve_depth_averaged_port_flow(spec, ports, mobility, crowded);
+  const auto actual_crowded =
+      candidate.solve_depth_averaged_port_flow(spec, ports, mobility, crowded);
+  assert(actual_crowded.basis.velocities.size() == ports.size());
+  compare_fields(actual_crowded.field, expected_crowded.field, "port flow with cells");
+  compare_values(actual_crowded.pressure, expected_crowded.pressure, "port pressure with cells");
+
   const auto expected = reference.solve_depth_averaged_port_flow(spec, ports, mobility);
   const auto actual = candidate.solve_depth_averaged_port_flow(spec, ports, mobility);
   assert(actual.report.solves == 3 && expected.report.solves == 3);
   assert(actual.report.relative_residual <= 1.1e-6F);
   compare_fields(actual.field, expected.field, "depth-averaged port flow");
+  compare_values(actual.pressure, expected.pressure, "depth-averaged port pressure");
   assert(actual.ports.size() == ports.size());
   for (std::size_t index = 0; index < ports.size(); ++index) {
     assert(close(actual.ports[index].flux, expected.ports[index].flux));

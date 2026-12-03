@@ -470,6 +470,17 @@
             "low": 0,
             "high": 20,
             "speed": 5,
+            "schedule": {
+              "times": [
+                1,
+                2
+              ],
+              "values": [
+                8,
+                5
+              ],
+              "ramp": true
+            },
             "media": [
               {
                 "name": "nutrient",
@@ -484,6 +495,19 @@
             "pressure": 0
           }
         ]
+      },
+      "fluid": {
+        "viscosity": 0.002
+      },
+      "surface": {
+        "friction": 0.002,
+        "adhesion": {
+          "strength": 4,
+          "bindingRate": 2,
+          "unbindingRate": 0.1,
+          "forceScale": 4,
+          "sites": 3
+        }
       },
       "flowSpeed": 12.5,
       "media": [
@@ -568,8 +592,6 @@
       }
     },
     "mechanics": {
-      "drag": 2,
-      "flowDrift": true,
       "load": {
         "type": "Exponential",
         "sensitivity": 0.01

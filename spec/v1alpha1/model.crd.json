@@ -55,13 +55,14 @@
                         "default": "um"
                       },
                       "time": {
-                        "description": "The physical duration of one unit of model time. Absent, model time has no stated physical duration.",
+                        "description": "The physical duration of one unit of model time.",
                         "type": "string",
                         "enum": [
                           "s",
                           "min",
                           "h"
-                        ]
+                        ],
+                        "default": "min"
                       }
                     },
                     "default": {}
@@ -708,12 +709,198 @@
                         ],
                         "x-kubernetes-preserve-unknown-fields": true
                       },
+                      "fluid": {
+                        "description": "The liquid the device carries.",
+                        "type": "object",
+                        "properties": {
+                          "viscosity": {
+                            "description": "Dynamic viscosity in Pa\u00b7s. The default is water at 20 \u00b0C.",
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 3.4028234663852886e+38,
+                            "exclusiveMinimum": true,
+                            "default": 0.001
+                          },
+                          "density": {
+                            "description": "Density in kg/m\u00b3. Zero leaves inertia out of the flow.",
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 3.4028234663852886e+38,
+                            "default": 0
+                          }
+                        },
+                        "default": {}
+                      },
+                      "surface": {
+                        "description": "What the device's walls, floor, and roof are to a cell they press on.",
+                        "type": "object",
+                        "properties": {
+                          "friction": {
+                            "description": "The friction of a surface on a cell it presses on: a force per unit speed, per unit of the cell's length, and per unit of the force the surface presses with. A wall presses on a cell that overlaps it, as a floor and a roof closer together than a cell is wide do. Zero is a surface that only keeps cells out.",
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 3.4028234663852886e+38,
+                            "default": 0
+                          },
+                          "adhesion": {
+                            "description": "How the poles of cells stick to the surface. A pole within reach of a wall binds links to it, and each link lets go at a rate that rises with the force it carries. The links of a pole hold its end where it was when the first of them bound.",
+                            "type": "object",
+                            "properties": {
+                              "strength": {
+                                "description": "The most force one link carries, in pN. A group of links pulled that hard gives way and lets go. Zero is no adhesion.",
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 0
+                              },
+                              "stiffness": {
+                                "description": "The force of one link per unit of its stretch, in pN per unit length.",
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 3.4028234663852886e+38,
+                                "exclusiveMinimum": true,
+                                "default": 100
+                              },
+                              "reach": {
+                                "description": "How far the surface of a pole may be from a wall and still bind to it.",
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 0.05
+                              },
+                              "bindingRate": {
+                                "description": "The rate at which a free site of a pole within reach binds, per unit time.",
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 0
+                              },
+                              "unbindingRate": {
+                                "description": "The rate at which a link that carries no force lets go, per unit time.",
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 0
+                              },
+                              "forceScale": {
+                                "description": "The force that multiplies a link's rate of letting go by e, in pN. Zero is a rate that does not depend on force.",
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 0
+                              },
+                              "sites": {
+                                "description": "The links a pole can hold.",
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 65535,
+                                "default": 1,
+                                "format": "int64"
+                              }
+                            },
+                            "default": {}
+                          }
+                        },
+                        "default": {}
+                      },
                       "flowSpeed": {
                         "description": "The mean speed of the media through the device.",
                         "type": "number",
                         "minimum": -3.4028234663852886e+38,
                         "maximum": 3.4028234663852886e+38,
                         "default": 0
+                      },
+                      "reservoirs": {
+                        "description": "Well-mixed volumes of liquid outside the device, behind its ports. Reservoirs are unique by name.",
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "volume": {
+                              "description": "In cubic micrometers.",
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 3.4028234663852886e+38,
+                              "exclusiveMinimum": true
+                            },
+                            "initial": {
+                              "description": "The concentration of each named signal the reservoir starts with.",
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "value": {
+                                    "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                    "type": "number",
+                                    "minimum": -3.4028234663852886e+38,
+                                    "maximum": 3.4028234663852886e+38
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "value"
+                                ]
+                              },
+                              "default": [],
+                              "x-kubernetes-list-type": "map",
+                              "x-kubernetes-list-map-keys": [
+                                "name"
+                              ]
+                            },
+                            "feedFlow": {
+                              "description": "The volume the feed brings in per unit of time.",
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 3.4028234663852886e+38,
+                              "default": 0
+                            },
+                            "feed": {
+                              "description": "The concentration of each named signal in the feed.",
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "value": {
+                                    "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                                    "type": "number",
+                                    "minimum": -3.4028234663852886e+38,
+                                    "maximum": 3.4028234663852886e+38
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "value"
+                                ]
+                              },
+                              "default": [],
+                              "x-kubernetes-list-type": "map",
+                              "x-kubernetes-list-map-keys": [
+                                "name"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "volume"
+                          ]
+                        },
+                        "default": [],
+                        "x-kubernetes-list-type": "map",
+                        "x-kubernetes-list-map-keys": [
+                          "name"
+                        ]
                       },
                       "media": {
                         "description": "The signals the medium carries. Signals are unique within the list, and their order is kept.",
@@ -815,13 +1002,6 @@
                         "type": "boolean",
                         "default": true
                       },
-                      "drag": {
-                        "description": "Drag per unit of cell length.",
-                        "type": "number",
-                        "minimum": -3.4028234663852886e+38,
-                        "maximum": 3.4028234663852886e+38,
-                        "default": 1
-                      },
                       "contactStiffness": {
                         "description": "Contact force per unit of overlap.",
                         "type": "number",
@@ -830,16 +1010,18 @@
                         "default": 10000.0
                       },
                       "wallStiffness": {
-                        "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                        "description": "Force per unit of a cell's overlap with a wall. The default is the stiffness of a cell pressed against a rigid wall, twice that of two cells against each other.",
+                        "type": "number",
+                        "minimum": -3.4028234663852886e+38,
+                        "maximum": 3.4028234663852886e+38,
+                        "default": 20000.0
+                      },
+                      "axialStiffness": {
+                        "description": "The axial load that would press a cell's length to nothing if its length went on yielding in proportion, in pN: the stiffness of the cell's wall times its cross-section. A cell under an axial load F is shorter than its length at rest by the fraction F over this.",
                         "type": "number",
                         "minimum": -3.4028234663852886e+38,
                         "maximum": 3.4028234663852886e+38,
                         "default": 1000000.0
-                      },
-                      "flowDrift": {
-                        "description": "Carries the cells with the device's flow.",
-                        "type": "boolean",
-                        "default": false
                       },
                       "load": {
                         "description": "How a cell's elongation responds to the axial load its contacts put on it.",
@@ -882,39 +1064,36 @@
                     "default": {}
                   },
                   "flowFeedback": {
-                    "description": "How the colony feeds back on the device's flow each time it is re-solved.",
+                    "description": "How the cells and the device's flow act on each other each time the flow is re-solved.",
                     "type": "object",
                     "properties": {
-                      "drag": {
-                        "description": "The empirical drag of packed biomass.",
+                      "hindrance": {
+                        "description": "How crowding raises the fluid's drag on a cell: a sphere's by the factor 1 + hindrance f / (1 - f)^3 at the volume fraction f of cells around it, and a rod's by that addition on the sphere of its own volume, times up to 1.13 along its axis and 1.72 across it. Zero leaves crowding out.",
                         "type": "number",
-                        "minimum": -3.4028234663852886e+38,
+                        "minimum": 0,
                         "maximum": 3.4028234663852886e+38,
-                        "default": 100
+                        "default": 10
                       },
                       "maxVolumeFraction": {
-                        "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                        "description": "The volume fraction the crowding factor is capped at.",
                         "type": "number",
                         "minimum": -3.4028234663852886e+38,
                         "maximum": 3.4028234663852886e+38,
                         "default": 0.9
                       },
                       "averagingRadius": {
-                        "description": "The radius each cell's biomass is spread over.",
+                        "description": "The radius each cell's drag and force are spread over.",
                         "type": "number",
                         "minimum": -3.4028234663852886e+38,
                         "maximum": 3.4028234663852886e+38,
                         "default": 4
                       },
-                      "movingBiomass": {
-                        "description": "Biomass drags the fluid toward its own velocity.",
-                        "type": "boolean",
-                        "default": false
-                      },
-                      "fixedCellsOnly": {
-                        "description": "Only fixed cells resist the flow.",
-                        "type": "boolean",
-                        "default": false
+                      "couplingTolerance": {
+                        "description": "The flow is solved again once what the cells exert on it has changed by this share since it was last solved. Zero solves it only at the interval.",
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 3.4028234663852886e+38,
+                        "default": 0
                       }
                     },
                     "default": {}

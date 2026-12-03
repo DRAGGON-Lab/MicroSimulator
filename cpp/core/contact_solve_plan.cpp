@@ -15,9 +15,11 @@ ContactSolvePlan plan_contact_solve(const ContactSystem& system,
   if (initial_multipliers.size() != system.rows.size()) {
     throw std::invalid_argument("contact multiplier count does not match the contact rows");
   }
-  for (const auto multiplier : initial_multipliers) {
-    if (!std::isfinite(multiplier) || multiplier < 0.0F) {
-      throw std::invalid_argument("contact multipliers must be finite and non-negative");
+  for (std::size_t index = 0; index < initial_multipliers.size(); ++index) {
+    const auto multiplier = initial_multipliers[index];
+    if (!std::isfinite(multiplier) || multiplier < system.rows[index].lower ||
+        multiplier > system.rows[index].upper) {
+      throw std::invalid_argument("contact multipliers must be finite and within their bounds");
     }
   }
   if (!std::isfinite(tolerance) || tolerance <= 0.0F) {
@@ -54,8 +56,8 @@ ContactSolvePlan plan_contact_solve(const ContactSystem& system,
         .second_angular = {second[3], second[4], second[5], row.compliance},
         .first_slot = row.first_slot,
         .second_slot = row.second_slot,
-        .padding0 = 0,
-        .padding1 = 0,
+        .lower = row.lower,
+        .upper = row.upper,
     };
     ++plan.incidence_offsets[row.first_slot + 1];
     if (row.second_slot != invalid_slot) {
@@ -82,7 +84,8 @@ ContactSolvePlan plan_contact_solve(const ContactSystem& system,
     plan.bodies[body] = {
         .axis_mobility = {source.axis.x, source.axis.y, source.axis.z,
                           source.translational_mobility},
-        .rates = {source.transverse_mobility, source.axial_mobility, source.length_rate, 0.0F},
+        .rates = {source.transverse_mobility, source.axial_mobility, source.length_rate,
+                  source.axial_translational_mobility},
         .drift_linear = {source.drift[0], source.drift[1], source.drift[2], 0.0F},
         .drift_angular = {source.drift[3], source.drift[4], source.drift[5], 0.0F},
     };

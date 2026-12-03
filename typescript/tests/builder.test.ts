@@ -347,8 +347,16 @@ describe("a model builder", () => {
           properties: { copies: 4 },
         },
       ])
-      .mechanics({ drag: 2, maxIterations: 500, load: exponentialLoad(0.1) })
-      .resolvingFlowEvery(5, { drag: 3, tolerance: 1e-5, maxIterations: 9 })
+      .mechanics({
+        contactStiffness: 2000,
+        maxIterations: 500,
+        load: exponentialLoad(0.1),
+      })
+      .resolvingFlowEvery(5, {
+        hindrance: 3,
+        tolerance: 1e-5,
+        maxIterations: 9,
+      })
       .refreshingDegradationEvery(2, 6)
       .steppingBy(0.02)
       .document();
@@ -370,8 +378,11 @@ describe("a model builder", () => {
           resource: "https://doi.org/10.1000/x",
         },
       ],
-      mechanics: { drag: 2, load: { type: "Exponential", sensitivity: 0.1 } },
-      flowFeedback: { drag: 3 },
+      mechanics: {
+        contactStiffness: 2000,
+        load: { type: "Exponential", sensitivity: 0.1 },
+      },
+      flowFeedback: { hindrance: 3 },
       degradation: { averagingRadius: 6 },
       numerics: {
         timeStep: 0.02,

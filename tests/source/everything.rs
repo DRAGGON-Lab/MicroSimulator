@@ -50,12 +50,24 @@ pub fn build() -> ModelBuilder {
                     .low(0.0)
                     .high(20.0)
                     .speed(5.0)
+                    .schedule(PortSchedule::default().times([1.0, 2.0]).values([8.0, 5.0]).ramp(true))
                     .media([Named::new("nutrient", 10.0)]),
                 Port::default().side(Face::XUpper).low(5.0).high(15.0).pressure(0.0),
             ])
             .resolved_flow(true),
     )
         .solving_ports_to(0.00001)
+        .with_fluid(Fluid::default().viscosity(0.002))
+        .with_surface(
+            Surface::default()
+                .friction(0.002)
+                .adhesion(Adhesion::default()
+                    .strength(4.0)
+                    .binding_rate(2.0)
+                    .unbinding_rate(0.1)
+                    .force_scale(4.0)
+                    .sites(3)),
+        )
         .flowing(12.5)
         .carrying(
             &nutrient,
@@ -104,9 +116,7 @@ pub fn build() -> ModelBuilder {
             Founder::default().position([12.5, 4.0, 0.5]),
         ])
         .inoculate(&other, [])
-        .mechanics(
-            Mechanics::default().drag(2.0).flow_drift(true).load(exponential_load(0.01)),
-        )
+        .mechanics(Mechanics::default().load(exponential_load(0.01)))
         .contact(
             Contact::default()
                 .overlap_tolerance(0.002)

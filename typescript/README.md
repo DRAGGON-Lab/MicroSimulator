@@ -44,11 +44,9 @@ const chip = trapChannel({
 const trap = model("microfluidic trap")
   .inside(chip)
   .inoculate(ecoli, [{ position: [35, 0, 0], length: 3.5 }])
-  .mechanics({ flowDrift: true, load: linearLoad(200) })
+  .mechanics({ load: linearLoad(200) })
   .resolvingFlowEvery(5, {
-    drag: 2,
     maxVolumeFraction: 0.5,
-    movingBiomass: true,
   });
 
 const document = trap.document(); // a Model
@@ -125,7 +123,7 @@ Each verb has the name it has in Python, in camel case.
 | `ms.TrapChannel(...)`, `ms.BiopixelTrap`, `ms.Layout`, `ms.Dish`, `ms.Chamber` | `trapChannel({...})`, `biopixelTrap`, `layout`, `dish`, `chamber` |
 | `ms.Medium(diffusion=1)`, `ms.pulse`                                           | `{ diffusion: 1 }`, `pulse`                                       |
 | `ms.Founder(length=3)`                                                         | `{ length: 3 }`                                                   |
-| `ms.Mechanics(flow_drift=True)`, `ms.linear_load`, `ms.exponential_load`       | `{ flowDrift: true }`, `linearLoad`, `exponentialLoad`            |
+| `ms.Mechanics()`, `ms.linear_load`, `ms.exponential_load`                      | `{}`, `linearLoad`, `exponentialLoad`                             |
 | `ms.Model.builder("name")`                                                     | `model("name")`                                                   |
 | `.build()`                                                                     | `.document()` and `.runDocument({...})`                           |
 | `model.run(steps=..., dt=..., output=...)`                                     | `await model.run({ stop, timeStep, output })`                     |

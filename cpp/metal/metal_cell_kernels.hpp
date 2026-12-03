@@ -3,7 +3,6 @@
 #include <array>
 #include <cstdint>
 #include <memory>
-#include <span>
 #include <vector>
 
 #include "microsimulator/constraints.hpp"
@@ -15,8 +14,8 @@
 
 namespace microsimulator::metal {
 
-// The per-cell Metal kernels of one device: biomass deposition and its flow
-// closures, cell and external contacts, and flow drift.
+// The per-cell Metal kernels of one device: biomass deposition, cell and
+// external contacts, and flow drift.
 class CellKernels {
  public:
   explicit CellKernels(std::uint32_t device_index);
@@ -27,13 +26,6 @@ class CellKernels {
 
   [[nodiscard]] BiomassDeposit deposit(const SignalGridSpec& spec, const DepositCells& cells,
                                        const BiomassDepositParameters& parameters);
-  [[nodiscard]] ShallowFlowCoupling shallow_flow_coupling(const SignalGridSpec& spec,
-                                                          std::span<const float> base,
-                                                          const BiomassDeposit& deposit,
-                                                          const BiomassDragParameters& parameters);
-  [[nodiscard]] std::vector<float> brinkman_drag(const SignalGridSpec& spec,
-                                                 const BiomassDeposit& deposit,
-                                                 const BiomassDragParameters& parameters);
   [[nodiscard]] ContactGraph cell_contacts(const WorldState& state,
                                            const ContactParameters& parameters);
   [[nodiscard]] ExternalContactGraph external_contacts(

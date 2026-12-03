@@ -112,22 +112,21 @@ class CpuBackend final : public ComputeBackend {
     return solve_resolved_port_flow_cpu(spec, ports, drag, parameters);
   }
 
+  [[nodiscard]] InertialFlowResult advance_inertial_flow(
+      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
+      const FlowState& state, const InertialFlowParameters& parameters) override {
+    return advance_inertial_flow_cpu(spec, ports, drag, state, parameters);
+  }
+
+  [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec,
+                                                     float viscosity) override {
+    return wall_shear_stress_cpu(spec, viscosity);
+  }
+
   [[nodiscard]] BiomassDeposit deposit_biomass(
       const SignalGridSpec& spec, const DepositCells& cells,
       const BiomassDepositParameters& parameters) override {
     return deposit_biomass_cpu(spec, cells, parameters);
-  }
-
-  [[nodiscard]] ShallowFlowCoupling shallow_flow_coupling(
-      const SignalGridSpec& spec, std::span<const float> base, const BiomassDeposit& deposit,
-      const BiomassDragParameters& parameters) override {
-    return shallow_flow_coupling_cpu(spec, base, deposit, parameters);
-  }
-
-  [[nodiscard]] std::vector<float> brinkman_drag(const SignalGridSpec& spec,
-                                                 const BiomassDeposit& deposit,
-                                                 const BiomassDragParameters& parameters) override {
-    return brinkman_drag_cpu(spec, deposit, parameters);
   }
 
  private:

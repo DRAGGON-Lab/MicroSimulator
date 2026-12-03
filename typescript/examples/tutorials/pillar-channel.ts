@@ -45,9 +45,9 @@ const nutrientInlet = 10;
 const baseGrowthRate = 1;
 const nutrientHalfSaturation = 5;
 const nutrientYield = 0.5;
-// Resistance feedback uses only fixed cells. Free cells do not form a matrix.
+// Every cell exchanges force with the medium. A cell that moves with the
+// medium exerts none on it, so the attached cells are what resist the flow.
 const resolveInterval = 100;
-const dragCoefficient = 100;
 
 // The channel as a box that holds the cells in, and the pillars that keep
 // them out. The same walls are solid to the medium: a lattice site outside
@@ -114,9 +114,6 @@ export function build(): ModelBuilder {
         fixed: true,
       })),
     )
-    .mechanics({ flowDrift: true })
-    .resolvingFlowEvery(resolveInterval, {
-      drag: dragCoefficient,
-      fixedCellsOnly: true,
-    });
+    .mechanics({})
+    .resolvingFlowEvery(resolveInterval);
 }

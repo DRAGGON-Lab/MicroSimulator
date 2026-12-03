@@ -55,6 +55,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
       {"fixed", JsonValue::boolean(cell.fixed)},
       {"species", floats_to_json(cell.species)},
       {"properties", floats_to_json(cell.properties)},
+      {"compression", JsonValue::number(cell.compression)},
   });
 }
 
@@ -116,6 +117,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
            {"reaction", std::move(reaction)},
            {"obstacles",
             array_json(spec.obstacles, [](std::uint8_t solid) { return unsigned_json(solid); })},
+           {"wall_distance", floats_to_json(spec.wall_distance)},
            {"velocity_field", std::move(velocity_field)},
            {"integration", name_json(signal_integration_kind_name(spec.integration))},
            {"advection_scheme", name_json(signal_advection_kind_name(spec.advection_scheme))},
@@ -165,6 +167,16 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                                                  {"parent", unsigned_json(entry.parent)},
                                              });
                                            })},
+                    {"links", array_json(checkpoint.world.links,
+                                         [](const Link& link) {
+                                           return JsonValue::object({
+                                               {"cell", unsigned_json(link.cell)},
+                                               {"pole",
+                                                JsonValue::integer(std::int64_t{link.pole})},
+                                               {"point", vec3_to_json(link.point)},
+                                               {"count", unsigned_json(link.count)},
+                                           });
+                                         })},
                 })},
       {"constraints",
        JsonValue::object({
@@ -243,7 +255,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
 [[nodiscard]] CellSnapshot decode_cell(const JsonValue& value, const JsonPath& path) {
   expect_object(value, path,
                 {"id", "slot", "position", "direction", "length", "radius", "growth_rate",
-                 "cell_type", "fixed", "species", "properties"});
+                 "cell_type", "fixed", "species", "properties", "compression"});
   CellSnapshot cell;
   cell.id = decode_id(*value.find("id"), path["id"]);
   cell.slot = decode_uint32(*value.find("slot"), path["slot"]);
@@ -256,6 +268,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   cell.fixed = expect_boolean(*value.find("fixed"), path["fixed"]);
   cell.species = expect_floats(*value.find("species"), path["species"]);
   cell.properties = expect_floats(*value.find("properties"), path["properties"]);
+  cell.compression = expect_float(*value.find("compression"), path["compression"]);
   return cell;
 }
 
@@ -311,10 +324,10 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   expect_object(value, path, {"spec", "levels"});
   const auto& spec_value = *value.find("spec");
   const auto spec_path = path["spec"];
-  expect_object(
-      spec_value, spec_path,
-      {"signal_count", "shape", "origin", "spacing", "diffusion", "advection", "reaction",
-       "obstacles", "velocity_field", "integration", "advection_scheme", "solver", "boundaries"});
+  expect_object(spec_value, spec_path,
+                {"signal_count", "shape", "origin", "spacing", "diffusion", "advection", "reaction",
+                 "obstacles", "wall_distance", "velocity_field", "integration", "advection_scheme",
+                 "solver", "boundaries"});
 
   SignalGridCheckpoint grid;
   auto& spec = grid.spec;
@@ -351,6 +364,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                    [](const JsonValue& item, const JsonPath& item_path) {
                      return static_cast<std::uint8_t>(expect_unsigned(item, item_path, 0, 1));
                    });
+  spec.wall_distance = expect_floats(*spec_value.find("wall_distance"), spec_path["wall_distance"]);
   const auto& field = *spec_value.find("velocity_field");
   if (!field.is_null()) {
     const auto field_path = spec_path["velocity_field"];
@@ -414,7 +428,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   const auto& world = *value.find("world");
   const auto world_path = path["world"];
   expect_object(world, world_path,
-                {"species_count", "property_count", "next_id", "cells", "lineage"});
+                {"species_count", "property_count", "next_id", "cells", "lineage", "links"});
   checkpoint.world.species_count = static_cast<std::size_t>(
       expect_unsigned(*world.find("species_count"), world_path["species_count"], 0,
                       std::numeric_limits<std::size_t>::max()));
@@ -430,6 +444,18 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                      return LineageEntry{
                          .child = decode_id(*item.find("child"), item_path["child"]),
                          .parent = decode_id(*item.find("parent"), item_path["parent"]),
+                     };
+                   });
+  checkpoint.world.links =
+      decode_array(*world.find("links"), world_path["links"],
+                   [](const JsonValue& item, const JsonPath& item_path) {
+                     expect_object(item, item_path, {"cell", "pole", "point", "count"});
+                     return Link{
+                         .cell = decode_id(*item.find("cell"), item_path["cell"]),
+                         .pole = expect_int32(*item.find("pole"), item_path["pole"]),
+                         .point = expect_vec3(*item.find("point"), item_path["point"]),
+                         .count = decode_uint32(*item.find("count"), item_path["count"]),
+                         .tension = 0.0F,
                      };
                    });
 

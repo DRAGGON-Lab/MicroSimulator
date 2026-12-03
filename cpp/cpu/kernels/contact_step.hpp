@@ -137,6 +137,24 @@ inline void step_drift(uint cell, const ContactStepBindings& b, ContactStepParam
   if (result != drift_ok) {
     atomic_max_relaxed((&b.status[MS_STEP_DRIFT_ERROR]), result);
   }
+  if (b.fixed_cells[cell] != 0u) {
+    // A fixed cell does not move, and the fluid still passes it.
+    float4 center = b.base_centers[cell];
+    DriftDerivative passing =
+        drift_derivative(Vec3f{center.x, center.y, center.z}, Vec3f{1.0f, 0.0f, 0.0f}, 0.0f, false,
+                         p.drift, b.solid, b.x_faces, b.y_faces, b.z_faces);
+    b.drift[6u * cell] = passing.velocity.x;
+    b.drift[6u * cell + 1u] = passing.velocity.y;
+    b.drift[6u * cell + 2u] = passing.velocity.z;
+  }
+  if (p.has_fluid != 0u) {
+    // The fluid's velocity at the cell as the step was given it, which is
+    // averaged as the cell's force on the fluid is spread.
+    float4 given = b.fluid_given[cell];
+    b.drift[6u * cell] = given.x;
+    b.drift[6u * cell + 1u] = given.y;
+    b.drift[6u * cell + 2u] = given.z;
+  }
 }
 
 // The largest growth of a cell end over the step, in radii, and the fastest
@@ -154,6 +172,105 @@ inline void step_begin_bounds(uint cell, const ContactStepBindings& b, ContactSt
     float speed = length(Vec3f{rate[0], rate[1], rate[2]});
     step_raise(b, MS_STEP_DRIFT_SPEED, std::isfinite(speed) ? speed : INFINITY);
   }
+}
+
+// The drag a fluid of the given viscosity exerts on a prolate spheroid of
+// half-length `half_length` and radius `radius`, which stands for a rod of
+// the same length and width: the force per unit speed along the axis in x
+// and across it in y, and the torque per unit angular speed about the axis
+// in z and across it in w. A sphere has 6 pi viscosity radius and
+// 8 pi viscosity radius^3. Near a sphere the closed forms lose their
+// leading digits, and their series in the squared eccentricity stand in.
+inline float4 step_spheroid_drag(float half_length, float radius, float viscosity) {
+  float ratio = radius / half_length;
+  float square = 1.0f - ratio * ratio;
+  float along = 1.0f;
+  float across = 1.0f;
+  float spin = 1.0f;
+  float tumble = 1.0f;
+  if (square < 0.05f) {
+    if (square < 0.0f) {
+      square = 0.0f;
+    }
+    float fourth = square * square;
+    along = 1.0f / (1.0f + 0.4f * square + (9.0f / 35.0f) * fourth);
+    across = 1.0f / (1.0f + 0.3f * square + (6.0f / 35.0f) * fourth);
+    spin = (1.0f - square) / (1.0f + 0.2f * square + (3.0f / 35.0f) * fourth);
+    tumble = 0.5f * (2.0f - square) * along;
+  } else {
+    float eccentricity = std::sqrt(square);
+    float cube = eccentricity * square;
+    float span = std::log((1.0f + eccentricity) / (1.0f - eccentricity));
+    float lengthwise = (1.0f + square) * span - 2.0f * eccentricity;
+    along = (8.0f / 3.0f) * cube / lengthwise;
+    across = (16.0f / 3.0f) * cube / (2.0f * eccentricity + (3.0f * square - 1.0f) * span);
+    spin = (4.0f / 3.0f) * cube * (1.0f - square) / (2.0f * eccentricity - (1.0f - square) * span);
+    tumble = (4.0f / 3.0f) * cube * (2.0f - square) / lengthwise;
+  }
+  float translate = 18.849556f * viscosity * half_length;
+  float rotate = 25.132741f * viscosity * half_length * half_length * half_length;
+  return float4{translate * along, translate * across, rotate * spin, rotate * tumble};
+}
+
+// The drag of a cell among others: that of open fluid and what a bed adds.
+// `crowding` is what a bed adds to the drag of a sphere, over the drag of
+// that sphere alone. A rod takes it on the sphere of its own volume, raised
+// along its axis and across it by the factors Sanjeevi and Padding fitted to
+// beds of spherocylinders four widths long, 1.13 and 1.72, which a shorter
+// rod reaches in proportion to how far it is from a sphere. The torques rise
+// as the forces do: the spin about the axis with the drag along it, and the
+// tumble across it with the drag across it.
+inline float4 step_crowded_drag(float4 open, float crowding, float total_length, float radius,
+                                float viscosity) {
+  float shaft = total_length - 2.0f * radius;
+  float equal = std::pow(radius * radius * (0.75f * shaft + radius), 1.0f / 3.0f);
+  float slender = (0.5f * total_length / radius - 1.0f) / 3.0f;
+  if (slender < 0.0f) {
+    slender = 0.0f;
+  }
+  if (slender > 1.0f) {
+    slender = 1.0f;
+  }
+  float bed = 18.849556f * viscosity * equal * crowding;
+  // A cell that nothing crowds keeps the drag of open fluid to the last bit.
+  float along = (1.0f + 0.13f * slender) * bed;
+  float across = (1.0f + 0.72f * slender) * bed;
+  return float4{open.x + along, open.y + across, open.z + open.z * along / open.x,
+                open.w + open.w * across / open.y};
+}
+
+// The mobilities of a cell that the fluid drags with `fluid` and surfaces
+// rub with `friction`, a force per unit speed, and the velocity it has
+// without contact, from the fluid velocity `body` holds as its drift. A
+// surface resists a cell as it does a rod dragged over it, and the fluid as
+// it does a spheroid. The two add.
+inline ContactBodyData step_resisted(ContactBodyData body, float4 fluid, float friction,
+                                     float total_length, float radius) {
+  float4 axis = body.axis_mobility;
+  float along = friction + fluid.x;
+  float across = friction + fluid.y;
+  float spin = 0.5f * friction * radius * radius + fluid.z;
+  float tumble =
+      friction * ((total_length * total_length) + 3.0f * radius * radius) / 12.0f + fluid.w;
+  body.axis_mobility.w = 1.0f / across;
+  body.rates.w = 1.0f / along - 1.0f / across;
+  body.rates.x = 1.0f / tumble;
+  body.rates.y = 1.0f / spin;
+  // Without contact a cell moves at the share of the fluid's velocity that
+  // the fluid's drag is of all that resists it.
+  float share_across = fluid.y / across;
+  float share_along = fluid.x / along;
+  float carried =
+      axis.x * body.drift_linear.x + axis.y * body.drift_linear.y + axis.z * body.drift_linear.z;
+  float extra = (share_along - share_across) * carried;
+  body.drift_linear =
+      float4{share_across * body.drift_linear.x + extra * axis.x,
+             share_across * body.drift_linear.y + extra * axis.y,
+             share_across * body.drift_linear.z + extra * axis.z, body.drift_linear.w};
+  float turned = fluid.w / tumble;
+  body.drift_angular = float4{turned * body.drift_angular.x, turned * body.drift_angular.y,
+                              turned * body.drift_angular.z, body.drift_angular.w};
+  return body;
 }
 
 // A cell's mobilities from the base geometry and its elongation rate from the
@@ -176,16 +293,23 @@ inline void step_bodies(uint cell, const ContactStepBindings& b, ContactStepPara
     body.drift_linear = float4{rate[0], rate[1], rate[2], 0.0f};
     body.drift_angular = float4{rate[3], rate[4], rate[5], 0.0f};
   }
+  // The cell's length yields to its axial load by the compliance of its
+  // length at rest, and its compression holds a load already.
+  float yielding = p.axial_compliance * (center.w + rates.z);
+  float elastic = p.dt > 0.0f ? yielding / p.dt : 0.0f;
+  float held = yielding > 0.0f ? rates.z / yielding : 0.0f;
+  body.drift_linear.w = elastic;
+  body.drift_angular.w = held;
+  float radius = axis.w;
+  float total_length = center.w + 2.0f * radius;
+  float4 open_fluid = step_spheroid_drag(0.5f * total_length, radius, p.viscosity);
+  float4 fluid = step_crowded_drag(open_fluid, b.crowding[cell], total_length, radius, p.viscosity);
+  b.fluid_drag[cell] = fluid;
   if (b.fixed_cells[cell] == 0u) {
-    float radius = axis.w;
-    float total_length = center.w + 2.0f * radius;
-    float translational = p.drag * total_length;
-    float axial = 0.5f * translational * radius * radius;
-    float transverse =
-        translational * ((total_length * total_length) + 3.0f * radius * radius) / 12.0f;
-    body.axis_mobility.w = 1.0f / translational;
-    body.rates.x = 1.0f / transverse;
-    body.rates.y = 1.0f / axial;
+    body = step_resisted(body, fluid, 0.0f, total_length, radius);
+  } else {
+    body.drift_linear = float4{0.0f, 0.0f, 0.0f, elastic};
+    body.drift_angular = float4{0.0f, 0.0f, 0.0f, held};
   }
   b.bodies[cell] = body;
 }
@@ -390,8 +514,8 @@ inline ContactRowData step_make_row(ContactTouch touch, const float4* centers, c
   ContactRowData row;
   row.first_slot = touch.first;
   row.second_slot = touch.second;
-  row.padding0 = 0u;
-  row.padding1 = 0u;
+  row.lower = 0.0f;
+  row.upper = INFINITY;
   float offset = separation > -p.recovery ? separation : -p.recovery;
   float row_compliance =
       separation < -p.recovery ? compliance * p.recovery / -separation : compliance;
@@ -430,12 +554,52 @@ inline void step_rows_build(uint index, const ContactStepBindings& b, ContactSte
   }
 }
 
+// The rows of a link group, one along each axis: together a spring that
+// holds the end of a cell's centerline where it bound. Each row pulls or
+// pushes the end back toward that point with a force that rises with its
+// displacement, up to the most the group carries. The links hold a point, so
+// they leave the cell free to turn about it.
+inline void step_link_rows(uint index, const ContactStepBindings& b, ContactStepParams p) {
+  if (index >= 3u * p.link_count || step_gated(b)) {
+    return;
+  }
+  uint axis = index % 3u;
+  ContactLinkData link = b.links[index / 3u];
+  float4 center = b.base_centers[link.slot];
+  float4 direction = b.base_axes[link.slot];
+  float reach = 0.5f * link.pole * center.w;
+  float arm_x = reach * direction.x;
+  float arm_y = reach * direction.y;
+  float arm_z = reach * direction.z;
+  float along_x = axis == 0u ? 1.0f : 0.0f;
+  float along_y = axis == 1u ? 1.0f : 0.0f;
+  float along_z = axis == 2u ? 1.0f : 0.0f;
+  // How far the point lies from the end of the centerline along the axis.
+  float offset = along_x * (link.point.x - (center.x + arm_x)) +
+                 along_y * (link.point.y - (center.y + arm_y)) +
+                 along_z * (link.point.z - (center.z + arm_z));
+  ContactRowData row;
+  row.first_slot = link.slot;
+  row.second_slot = MS_STEP_NO_SECOND;
+  row.lower = link.lower;
+  row.upper = -link.lower;
+  row.first_linear = float4{-along_x, -along_y, -along_z, 0.0f};
+  row.first_angular =
+      float4{-(arm_y * along_z - arm_z * along_y), -(arm_z * along_x - arm_x * along_z),
+             -(arm_x * along_y - arm_y * along_x), offset};
+  row.second_linear = float4{0.0f, 0.0f, 0.0f, 0.0f};
+  row.second_angular = float4{0.0f, 0.0f, 0.0f, link.compliance};
+  uint at = b.status[MS_STEP_TOUCHES] + index;
+  b.rows[at] = row;
+  b.keys[at] = uint4{link.slot, link.pole > 0.0f ? 3u : 2u, axis, 0u};
+}
+
 inline void step_rows_commit(uint index, const ContactStepBindings& b, ContactStepParams p) {
-  (void)p;
   if (index != 0u || step_gated(b)) {
     return;
   }
-  b.status[MS_STEP_ROWS] = b.status[MS_STEP_TOUCHES];
+  b.status[MS_STEP_LINK_ROWS] = b.status[MS_STEP_TOUCHES];
+  b.status[MS_STEP_ROWS] = b.status[MS_STEP_TOUCHES] + 3u * p.link_count;
 }
 
 // Clears the row indexes before they are rebuilt for the rows a round
@@ -567,6 +731,43 @@ inline void step_incidence_sort(uint cell, const ContactStepBindings& b, Contact
   step_sort_range(b.incidence_entries, b.incidence_offsets[cell], b.incidence_offsets[cell + 1u]);
 }
 
+// Adds the friction of the surfaces that press on a cell to what resists
+// it. A wall the cell overlaps presses on it with the force of that overlap,
+// and each such place rubs half the cell's length, with a force per unit
+// speed in proportion to that length and that force. A wall the cell only
+// rests against does not rub it.
+inline void step_surface(uint cell, const ContactStepBindings& b, ContactStepParams p) {
+  if (cell >= p.cell_count || step_gated(b) || !(p.surface_friction > 0.0f) ||
+      b.fixed_cells[cell] != 0u) {
+    return;
+  }
+  float pressed = 0.0f;
+  for (uint entry = b.incidence_offsets[cell]; entry < b.incidence_offsets[cell + 1u]; ++entry) {
+    uint row = b.incidence_entries[entry] >> 1;
+    float separation = b.rows[row].first_angular.w;
+    // A wall's row pushes and never pulls, which sets it apart from a link's.
+    if (b.rows[row].second_slot == MS_STEP_NO_SECOND && b.rows[row].lower == 0.0f &&
+        separation < 0.0f) {
+      pressed += -separation / b.rows[row].second_angular.w;
+    }
+  }
+  if (!(pressed > 0.0f)) {
+    return;
+  }
+  ContactBodyData body = b.bodies[cell];
+  body.drift_linear = float4{0.0f, 0.0f, 0.0f, body.drift_linear.w};
+  body.drift_angular = float4{0.0f, 0.0f, 0.0f, body.drift_angular.w};
+  if (p.has_drift != 0u) {
+    const float* rate = b.drift + 6u * cell;
+    body.drift_linear = float4{rate[0], rate[1], rate[2], body.drift_linear.w};
+    body.drift_angular = float4{rate[3], rate[4], rate[5], body.drift_angular.w};
+  }
+  float radius = b.base_axes[cell].w;
+  float total_length = b.base_centers[cell].w + 2.0f * radius;
+  float friction = p.surface_friction * 0.5f * total_length * pressed;
+  b.bodies[cell] = step_resisted(body, b.fluid_drag[cell], friction, total_length, radius);
+}
+
 inline void step_row_bound(uint row, const ContactStepBindings& b, ContactStepParams p) {
   if (row >= p.row_capacity || step_gated(b) || row >= b.status[MS_STEP_ROWS]) {
     return;
@@ -619,7 +820,7 @@ inline void step_solve_finish(uint index, const ContactStepBindings& b, ContactS
   uint status = MS_STEP_CONVERGED;
   if (!std::isfinite(state.residual)) {
     status = MS_STEP_BREAKDOWN;
-  } else if (!(state.residual <= p.solve.tolerance)) {
+  } else if (!(state.residual <= std::max(p.solve.tolerance, state.floor))) {
     status = MS_STEP_ITERATION_LIMIT;
   }
   b.status[MS_STEP_SOLVE_STATUS] = status;
@@ -782,7 +983,10 @@ inline void step_overlap_flags(uint index, const ContactStepBindings& b, Contact
   if (depth > 0.0f) {
     step_raise(b, MS_STEP_MAX_OVERLAP, depth);
   }
-  float allowed = step_word_float(b, MS_STEP_SLACK) + force * step_compliance(touch, p);
+  // A solve that stopped at the residual of rounding leaves overlaps of its
+  // size, which no further row would resolve.
+  float allowed = step_word_float(b, MS_STEP_SLACK) + force * step_compliance(touch, p) +
+                  b.solve_state[0].floor;
   b.found_flags[index] = touch.point.w < -allowed ? 1u : 0u;
 }
 
@@ -831,9 +1035,37 @@ inline void step_append_commit(uint index, const ContactStepBindings& b, Contact
 inline void step_accept(uint index, const ContactStepBindings& b, ContactStepParams p) {
   uint rows = b.status[MS_STEP_ROWS];
   if (index < p.cell_count) {
+    // The cell's length at rest grew at its elongation rate less what its
+    // length yielded, and what is left over its new length is compressed.
+    ContactBodyData body = b.bodies[index];
+    ContactResponse moved_by = b.response[index];
+    float4 rates = b.cell_rates[index];
+    float grown = moved_by.linear_length.w +
+                  body.drift_linear.w * (moved_by.rotation.w - body.drift_angular.w);
+    float rest = b.base_centers[index].w + rates.z + p.dt * grown;
+    float compression = rest - b.trial_centers[index].w;
+    rates.z = compression > 0.0f ? compression : 0.0f;
+    b.cell_rates[index] = rates;
     b.base_centers[index] = b.trial_centers[index];
     b.base_axes[index] = b.trial_axes[index];
     b.accepted_response[index] = b.response[index];
+    // The force the fluid exerts on the cell: its drag on the velocity of the
+    // fluid past the cell.
+    float4 drag = b.fluid_drag[index];
+    float4 along = b.bodies[index].axis_mobility;
+    float4 moved = b.response[index].linear_length;
+    float past_x = -moved.x;
+    float past_y = -moved.y;
+    float past_z = -moved.z;
+    if (p.has_drift != 0u) {
+      const float* fluid = b.drift + 6u * index;
+      past_x += fluid[0];
+      past_y += fluid[1];
+      past_z += fluid[2];
+    }
+    float extra = (drag.x - drag.y) * (along.x * past_x + along.y * past_y + along.z * past_z);
+    b.hydro[index] = float4{drag.y * past_x + extra * along.x, drag.y * past_y + extra * along.y,
+                            drag.y * past_z + extra * along.z, 0.0f};
   }
   if (index <= p.cell_count) {
     b.remembered_offsets[index] = b.keyed_offsets[index];
@@ -842,6 +1074,14 @@ inline void step_accept(uint index, const ContactStepBindings& b, ContactStepPar
     b.remembered_keys[index] = b.keys[index];
     b.remembered_multipliers[index] = b.multipliers[index];
     b.remembered_rows[index] = b.keyed_rows[index];
+  }
+  // A link group's tension is the size of the force its three rows exert.
+  if (index < p.link_count) {
+    uint first = b.status[MS_STEP_LINK_ROWS] + 3u * index;
+    float x = b.multipliers[first];
+    float y = b.multipliers[first + 1u];
+    float z = b.multipliers[first + 2u];
+    b.link_tension[index] = std::sqrt(x * x + y * y + z * z);
   }
 }
 

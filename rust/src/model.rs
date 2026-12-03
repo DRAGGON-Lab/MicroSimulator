@@ -25,7 +25,7 @@
 //! let report = model("trap")
 //!     .inside(chip)
 //!     .inoculate(&ecoli, [Founder::default().position([35.0, 0.0, 0.0]).length(3.5)])
-//!     .mechanics(Mechanics::default().flow_drift(true).load(linear_load(200.0)))
+//!     .mechanics(Mechanics::default().load(linear_load(200.0)))
 //!     .run(&RunOptions::default().seed(42).time_step(0.02).steps(1000).output("trap.json"))?;
 //! # Ok(())
 //! # }
@@ -61,11 +61,14 @@ use crate::{Backend, Result, RunReport, Session, SessionOptions};
 pub use crate::documents::{
     About, AllowedRegion, Author, BiopixelTrapDevice, ChamberDevice, ChamberDeviceBox,
     ChamberDeviceCylinder, ChamberDeviceLattice, ChamberDevicePlane, ChamberDeviceSphere, Device,
-    DishDevice, Distribution, Founder, LayoutDevice, LayoutDeviceBox, Mechanics, MechanicsLoad,
-    Medium, MediumInlet, ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
+    DishDevice, Distribution, EnvironmentFluid as Fluid, EnvironmentReservoir as Reservoir,
+    EnvironmentSurface as Surface, EnvironmentSurfaceAdhesion as Adhesion, Founder, LayoutDevice,
+    LayoutDeviceBox, Mechanics, MechanicsLoad, Medium, MediumInlet,
+    ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
     NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
     NumericsSignalsIntegration as SignalIntegration, NumericsSignalsSolver as SignalSolver, Port,
-    ReferenceQualifier as Qualifier, Side as Face, StrainJitter as Jitter, TrapChannelDevice,
+    PortSchedule, ReferenceQualifier as Qualifier, Side as Face, StrainJitter as Jitter,
+    TrapChannelDevice,
 };
 
 /// An expression. A comparison is 1 where it holds and 0 elsewhere, and a
@@ -760,6 +763,35 @@ impl Environment {
     /// The limits of the signal solve.
     pub fn solving(mut self, solver: SignalSolver) -> Self {
         self.signals.solver = Some(solver);
+        self
+    }
+
+    /// The liquid the device carries: its viscosity in Pa·s and its density
+    /// in kg/m³.
+    pub fn with_fluid(mut self, fluid: Fluid) -> Self {
+        self.held.fluid = Some(fluid);
+        self
+    }
+
+    /// What the device's walls are to a cell they press on: the friction, a
+    /// force per unit speed, per unit of the cell's length, and per unit of
+    /// the force a wall presses with.
+    pub fn with_surface(mut self, surface: Surface) -> Self {
+        self.held.surface = Some(surface);
+        self
+    }
+
+    /// A reservoir that ports of the device may open onto. A reservoir of a
+    /// name already held replaces it.
+    pub fn with_reservoir(mut self, reservoir: Reservoir) -> Self {
+        let reservoirs = self.held.reservoirs.get_or_insert_default();
+        match reservoirs
+            .iter_mut()
+            .find(|held| held.name == reservoir.name)
+        {
+            Some(held) => *held = reservoir,
+            None => reservoirs.push(reservoir),
+        }
         self
     }
 

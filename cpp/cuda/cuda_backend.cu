@@ -721,8 +721,8 @@ class CudaBackend final : public ComputeBackend {
       }
     }
     const auto state = read_contact_state();
-    result.report =
-        detail::device_contact_solve_report(state.iterations, state.residual, parameters.tolerance);
+    result.report = detail::device_contact_solve_report(
+        state.iterations, state.residual, std::max(parameters.tolerance, state.floor));
     copy_to_host(result.multipliers, contact_multipliers_[state.iterations % 2],
                  "failed to download CUDA contact multipliers");
     check_cuda(cudaStreamSynchronize(stream_), "CUDA contact multiplier download failed");
@@ -748,14 +748,28 @@ class CudaBackend final : public ComputeBackend {
       const SignalGridSpec& spec, std::span<const float> drag,
       const ResolvedFlowParameters& parameters) override {
     activate_device();
-    return cuda::solve_resolved_flow(spec, drag, parameters, stream_);
+    return cuda::solve_resolved_flow(resolved_flow_, spec, drag, parameters, stream_);
   }
 
   [[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow(
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
       const ResolvedPortFlowParameters& parameters) override {
     activate_device();
-    return cuda::solve_resolved_port_flow(spec, ports, drag, parameters, stream_);
+    return cuda::solve_resolved_port_flow(resolved_flow_, spec, ports, drag, parameters, stream_);
+  }
+
+  [[nodiscard]] InertialFlowResult advance_inertial_flow(
+      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
+      const FlowState& state, const InertialFlowParameters& parameters) override {
+    activate_device();
+    return cuda::advance_inertial_flow(resolved_flow_, spec, ports, drag, state, parameters,
+                                       stream_);
+  }
+
+  [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec,
+                                                     float viscosity) override {
+    activate_device();
+    return cuda::wall_shear_stress(spec, viscosity, stream_);
   }
 
   [[nodiscard]] BiomassDeposit deposit_biomass(
@@ -763,20 +777,6 @@ class CudaBackend final : public ComputeBackend {
       const BiomassDepositParameters& parameters) override {
     activate_device();
     return cuda::deposit_biomass(spec, cells, parameters, stream_);
-  }
-
-  [[nodiscard]] ShallowFlowCoupling shallow_flow_coupling(
-      const SignalGridSpec& spec, std::span<const float> base, const BiomassDeposit& deposit,
-      const BiomassDragParameters& parameters) override {
-    activate_device();
-    return cuda::shallow_flow_coupling(spec, base, deposit, parameters, stream_);
-  }
-
-  [[nodiscard]] std::vector<float> brinkman_drag(const SignalGridSpec& spec,
-                                                 const BiomassDeposit& deposit,
-                                                 const BiomassDragParameters& parameters) override {
-    activate_device();
-    return cuda::brinkman_drag(spec, deposit, parameters, stream_);
   }
 
  private:
@@ -1080,7 +1080,7 @@ class CudaBackend final : public ComputeBackend {
         (row_count + shared::contact_reduction_width - 1) / shared::contact_reduction_width;
     for (std::size_t index = 0; index < 2; ++index) {
       contact_multipliers_[index].reserve(row_count, "contact multipliers");
-      contact_gaps_[index].reserve(row_count, "contact gaps");
+      contact_gaps_[index].reserve(2 * row_count, "contact gaps");
       contact_reduce_[index].reserve(partials, "contact partial sums");
     }
   }
@@ -1175,6 +1175,7 @@ class CudaBackend final : public ComputeBackend {
   cudaDeviceProp device_properties_{};
   cudaStream_t stream_{nullptr};
   std::unique_ptr<detail::ContactStepDevice> step_device_;
+  cuda::ResolvedFlowState resolved_flow_;
 
   CudaBuffer<float> lengths_;
   CudaBuffer<float> growth_rates_;

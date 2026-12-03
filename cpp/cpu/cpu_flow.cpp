@@ -3,7 +3,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
+#include <memory>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -12,7 +14,9 @@
 
 #include "core/conjugate_gradient.hpp"
 #include "core/flexible_gmres.hpp"
-#include "core/flow_system.hpp"
+#include "core/flow_depth_system.hpp"
+#include "core/flow_resolved_system.hpp"
+#include "cpu/cpu_flow_multigrid.hpp"
 #include "microsimulator/flow.hpp"
 
 namespace microsimulator {
@@ -50,10 +54,13 @@ void for_each_entry(std::size_t count, const Body& body) {
   });
 }
 
+// Preconditioned by `cycle(residual, preconditioned)` when one is given, and
+// by the diagonal otherwise.
 template <typename Apply>
 [[nodiscard]] ConjugateGradientResult conjugate_gradient(
     Apply&& apply, std::span<const float> right_hand_side, std::span<const float> diagonal,
-    float tolerance, std::uint32_t max_iterations, const char* label) {
+    float tolerance, std::uint32_t max_iterations, const char* label,
+    const std::function<void(std::span<const double>, std::vector<double>&)>& cycle = {}) {
   if (right_hand_side.size() != diagonal.size()) {
     throw std::logic_error(std::string(label) + " arrays have inconsistent sizes");
   }
@@ -63,6 +70,10 @@ template <typename Apply>
   std::vector<double> direction;
   std::vector<double> transformed;
   const auto precondition = [&] {
+    if (cycle) {
+      cycle(residual, preconditioned);
+      return;
+    }
     for_each_entry(residual.size(), [&](std::size_t index) {
       preconditioned[index] = diagonal[index] > 0.0F ? residual[index] / diagonal[index] : 0.0;
     });
@@ -122,6 +133,12 @@ template <typename Apply>
   return boundaries[axis];
 }
 
+void validate_viscosity(float viscosity) {
+  if (!std::isfinite(viscosity) || viscosity <= 0.0F) {
+    throw std::invalid_argument("flow viscosity must be finite and positive");
+  }
+}
+
 void validate_relative_tolerance(float tolerance, const char* name) {
   if (!std::isfinite(tolerance) || tolerance < std::numeric_limits<float>::epsilon()) {
     throw std::invalid_argument(std::string(name) +
@@ -132,10 +149,11 @@ void validate_relative_tolerance(float tolerance, const char* name) {
 }  // namespace
 
 void DepthAveragedFlowParameters::validate() const {
-  if (!std::isfinite(mean_inlet_speed) || (mean_inlet_speed == 0.0F && body_force.empty())) {
+  if (!std::isfinite(mean_inlet_speed) || (mean_inlet_speed == 0.0F && cells.source.empty())) {
     throw std::invalid_argument(
-        "depth-averaged mean inlet speed must be finite and nonzero without a body force");
+        "depth-averaged mean inlet speed must be finite and nonzero unless cells drive the flow");
   }
+  validate_viscosity(viscosity);
   validate_relative_tolerance(relative_tolerance, "depth-averaged relative tolerance");
   if (max_iterations == 0) {
     throw std::invalid_argument("depth-averaged iteration limit must be positive");
@@ -150,9 +168,11 @@ void DepthAveragedFlowParameters::validate() const {
 }
 
 void ResolvedFlowParameters::validate() const {
-  if (!std::isfinite(mean_inlet_speed) || mean_inlet_speed == 0.0F) {
-    throw std::invalid_argument("resolved-flow mean inlet speed must be finite and nonzero");
+  if (!std::isfinite(mean_inlet_speed) || (mean_inlet_speed == 0.0F && cells.source.empty())) {
+    throw std::invalid_argument(
+        "resolved-flow mean inlet speed must be finite and nonzero unless cells drive the flow");
   }
+  validate_viscosity(viscosity);
   validate_relative_tolerance(relative_tolerance, "resolved-flow outer relative tolerance");
   validate_relative_tolerance(inner_relative_tolerance, "resolved-flow inner relative tolerance");
   if (max_outer_iterations == 0 || max_inner_iterations == 0) {
@@ -177,6 +197,7 @@ std::vector<double> solve_depth_averaged_pressure(const DepthAveragedFlowSystem&
 }  // namespace detail
 
 void ResolvedPortFlowParameters::validate() const {
+  validate_viscosity(viscosity);
   validate_relative_tolerance(relative_tolerance, "resolved-flow outer relative tolerance");
   validate_relative_tolerance(inner_relative_tolerance, "resolved-flow inner relative tolerance");
   if (max_outer_iterations == 0 || max_inner_iterations == 0) {
@@ -184,14 +205,39 @@ void ResolvedPortFlowParameters::validate() const {
   }
 }
 
+void InertialFlowParameters::validate() const {
+  validate_viscosity(viscosity);
+  if (!std::isfinite(density) || density < 0.0F) {
+    throw std::invalid_argument("flow density must be finite and non-negative");
+  }
+  if (!std::isfinite(duration) || duration <= 0.0F) {
+    throw std::invalid_argument("inertial-flow duration must be finite and positive");
+  }
+  if (!std::isfinite(time_step) || time_step < 0.0F) {
+    throw std::invalid_argument("inertial-flow time step must be finite and non-negative");
+  }
+  if (!std::isfinite(courant) || courant <= 0.0F) {
+    throw std::invalid_argument("inertial-flow Courant number must be finite and positive");
+  }
+  if (!std::isfinite(steady_tolerance) || steady_tolerance < 0.0F) {
+    throw std::invalid_argument("inertial-flow steady tolerance must be finite and non-negative");
+  }
+  validate_relative_tolerance(relative_tolerance, "inertial-flow outer relative tolerance");
+  validate_relative_tolerance(inner_relative_tolerance, "inertial-flow inner relative tolerance");
+  if (max_steps == 0 || max_outer_iterations == 0 || max_inner_iterations == 0) {
+    throw std::invalid_argument("inertial-flow step and iteration limits must be positive");
+  }
+}
+
 void DepthAveragedPortFlowParameters::validate() const {
+  validate_viscosity(viscosity);
   validate_relative_tolerance(relative_tolerance, "depth-averaged relative tolerance");
   if (max_iterations == 0) {
     throw std::invalid_argument("depth-averaged iteration limit must be positive");
   }
 }
 
-void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> ports) {
+void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> ports, bool driven) {
   spec.validate();
   for (std::size_t axis = 0; axis < 3; ++axis) {
     const auto boundaries = axis_boundaries(spec, axis);
@@ -253,7 +299,7 @@ void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> p
                            return other.kind == FlowPortKind::pressure;
                          })->value;
   };
-  if (std::none_of(ports.begin(), ports.end(), drives)) {
+  if (!driven && std::none_of(ports.begin(), ports.end(), drives)) {
     throw std::invalid_argument(
         "flow ports state no speed and hold one pressure, so nothing flows");
   }
@@ -335,6 +381,30 @@ void validate_flow_grid(const SignalGridSpec& spec, FlowAxis axis) {
     throw std::runtime_error("the device carries no through-flow: the outlet is unreachable");
 }
 
+std::vector<float> wall_shear_stress_cpu(const SignalGridSpec& spec, float viscosity) {
+  spec.validate();
+  validate_viscosity(viscosity);
+  if (!spec.velocity_field.has_value()) {
+    throw std::invalid_argument("wall shear stress needs a velocity field");
+  }
+  const detail::FlowGridLayout layout(spec);
+  const auto inputs = detail::wall_shear_inputs(spec, layout);
+  const std::span<const float> velocity(inputs.velocity);
+  const auto offsets = layout.face_offsets();
+  const auto counts = layout.face_counts();
+  const std::array<std::span<const float>, 3> faces{velocity.subspan(offsets[0], counts[0]),
+                                                    velocity.subspan(offsets[1], counts[1]),
+                                                    velocity.subspan(offsets[2], counts[2])};
+  std::vector<float> shear(layout.site_count(), 0.0F);
+  detail::parallel_for(shear.size(), detail::flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t site = begin; site < end; ++site) {
+      shear[site] =
+          detail::site_wall_shear(spec, layout, faces, site, viscosity, inputs.reach[site]);
+    }
+  });
+  return shear;
+}
+
 DepthAveragedFlowResult solve_depth_averaged_flow_cpu(
     const SignalGridSpec& spec, std::span<const float> mobility,
     const DepthAveragedFlowParameters& parameters) {
@@ -346,7 +416,9 @@ DepthAveragedFlowResult solve_depth_averaged_flow_cpu(
         report.iterations += solve.iterations;
         report.relative_residual =
             std::max(report.relative_residual, static_cast<float>(solve.relative_residual));
-        return system.velocity(system.scatter(solve.solution));
+        auto pressure = system.scatter(solve.solution);
+        return detail::DepthSystemSolve{.velocity = system.velocity(pressure),
+                                        .pressure = std::move(pressure)};
       });
 }
 
@@ -354,31 +426,93 @@ DepthAveragedPortFlowResult solve_depth_averaged_port_flow_cpu(
     const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
     const DepthAveragedPortFlowParameters& parameters) {
   parameters.validate();
-  const detail::ShallowPortFlow flow(spec, ports, mobility);
+  const detail::ShallowPortFlow flow(spec, ports, mobility, parameters.cells);
   DepthAveragedPortFlowReport report;
-  const auto solution = flow.solve([&](const detail::DepthAveragedFlowSystem& system) {
-    const auto solve =
-        solve_active_depth_system(system, parameters.relative_tolerance, parameters.max_iterations);
-    report.iterations += solve.iterations;
-    report.relative_residual =
-        std::max(report.relative_residual, static_cast<float>(solve.relative_residual));
-    return system.velocity(system.scatter(solve.solution));
-  });
+  const auto solution = flow.solve(
+      parameters.viscosity,
+      [&](const detail::DepthAveragedFlowSystem& system) {
+        const auto solve = solve_active_depth_system(system, parameters.relative_tolerance,
+                                                     parameters.max_iterations);
+        report.iterations += solve.iterations;
+        report.relative_residual =
+            std::max(report.relative_residual, static_cast<float>(solve.relative_residual));
+        auto pressure = system.scatter(solve.solution);
+        return detail::DepthSystemSolve{.velocity = system.velocity(pressure),
+                                        .pressure = std::move(pressure)};
+      },
+      parameters.keep_basis);
   report.solves = solution.solves;
   report.max_speed = solution.max_speed;
   return {
       .field =
           detail::make_velocity_field(spec, flow.reduction().original_layout(), solution.velocity),
+      .pressure = solution.pressure,
       .report = report,
       .ports = solution.ports,
+      .basis = solution.basis,
   };
 }
 
 namespace {
 
+// Everything a solve needs of a block system's operator and not of its
+// right-hand side: what preconditions its pressure, and the levels of its
+// pressure and momentum operators.
+struct PreparedOperator {
+  explicit PreparedOperator(const detail::ResolvedFlowSystem& system)
+      : dimensions(system.layout().dimensions()),
+        spacing(system.layout().spacing()),
+        fluid(system.fluid()),
+        active(system.active()),
+        exists(system.exists()),
+        face_drag(system.face_drag()),
+        flux_weight(system.flux_weight()),
+        commutator(detail::pressure_preconditioner(system)),
+        pressure(detail::make_pressure_levels(system, commutator.held)),
+        momentum(make_momentum(system)) {
+  }
+
+  [[nodiscard]] bool serves(const detail::ResolvedFlowSystem& system) const {
+    return dimensions == system.layout().dimensions() && spacing == system.layout().spacing() &&
+           fluid == system.fluid() && active == system.active() && exists == system.exists() &&
+           face_drag == system.face_drag() && flux_weight == system.flux_weight();
+  }
+
+  [[nodiscard]] static std::array<PressureMultigrid, 3> make_momentum(
+      const detail::ResolvedFlowSystem& system) {
+    auto levels = detail::make_momentum_levels(system);
+    return {PressureMultigrid(std::move(levels[0])), PressureMultigrid(std::move(levels[1])),
+            PressureMultigrid(std::move(levels[2]))};
+  }
+
+  std::array<std::uint32_t, 3> dimensions;
+  std::array<float, 3> spacing;
+  std::vector<std::uint8_t> fluid;
+  std::vector<std::uint8_t> active;
+  std::vector<std::uint8_t> exists;
+  std::vector<float> face_drag;
+  std::vector<float> flux_weight;
+  detail::PressurePreconditioner commutator;
+  PressureMultigrid pressure;
+  std::array<PressureMultigrid, 3> momentum;
+};
+
+// The prepared operator of a system, kept from this thread's last solve when
+// the operator is the same. The steps of a flow with inertia, the solves of
+// a port basis and the passes of a refined solve all share one.
+[[nodiscard]] PreparedOperator& prepare(const detail::ResolvedFlowSystem& system) {
+  thread_local std::unique_ptr<PreparedOperator> held;
+  if (held == nullptr || !held->serves(system)) {
+    held = std::make_unique<PreparedOperator>(system);
+  }
+  return *held;
+}
+
 [[nodiscard]] detail::ResolvedSystemSolve solve_resolved_system(
     const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& parameters) {
   std::uint64_t inner_iterations = 0;
+  auto& prepared = prepare(system);
+  auto& momentum_multigrid = prepared.momentum;
   const auto solve_momentum = [&](std::span<const double> right_hand_side) {
     std::vector<float> rhs(right_hand_side.size());
     std::transform(right_hand_side.begin(), right_hand_side.end(), rhs.begin(),
@@ -388,7 +522,17 @@ namespace {
           system.apply_momentum(input, output);
         },
         rhs, system.diagonal(), parameters.inner_relative_tolerance,
-        parameters.max_inner_iterations, "resolved-flow momentum");
+        parameters.max_inner_iterations, "resolved-flow momentum",
+        [&](std::span<const double> input, std::vector<double>& output) {
+          // One cycle for each velocity component, over its own faces.
+          output.resize(input.size());
+          for (std::size_t component = 0; component < 3; ++component) {
+            const auto offset = system.layout().face_offsets()[component];
+            const auto count = system.layout().face_count(component);
+            momentum_multigrid[component].apply(input.subspan(offset, count),
+                                                std::span<double>(output).subspan(offset, count));
+          }
+        });
     if (inner_iterations > std::numeric_limits<std::uint64_t>::max() - result.iterations) {
       throw std::overflow_error("resolved-flow inner iteration count overflow");
     }
@@ -400,7 +544,6 @@ namespace {
       1.0 / *std::min_element(system.layout().spacing().begin(), system.layout().spacing().end());
   const auto nu = system.layout().total_face_count();
   const auto np = system.layout().site_count();
-  const auto pressure_diagonal = system.pressure_diagonal();
   using Vector = std::vector<double>;
   detail::FlexibleKrylovOperations<Vector> ops;
   ops.make_zero = [&] { return Vector(nu + np, 0.0); };
@@ -419,16 +562,62 @@ namespace {
     for_each_entry(nu, [&](std::size_t i) { output[i] = momentum[i] + gradient[i]; });
     for_each_entry(np, [&](std::size_t i) { output[nu + i] = continuity_scale * divergence[i]; });
   };
-  ops.precondition = [&](const Vector& input, Vector& output) {
-    const auto u = solve_momentum(std::span<const double>(input).first(nu));
-    std::copy(u.begin(), u.end(), output.begin());
-    for_each_entry(np, [&](std::size_t i) {
-      output[nu + i] =
-          pressure_diagonal[i] > 0 ? -input[nu + i] / (continuity_scale * pressure_diagonal[i]) : 0;
+  // The pressure answers the least-squares commutator, and the velocity then
+  // answers that pressure, which makes the preconditioner block triangular.
+  const auto& commutator = prepared.commutator;
+  const auto& held = commutator.held;
+  auto& multigrid = prepared.pressure;
+  const auto& momentum_diagonal = system.diagonal();
+  const auto scaled_gradient = [&](std::span<const double> pressure) {
+    auto gradient = system.gradient(pressure);
+    for_each_entry(nu, [&](std::size_t i) {
+      gradient[i] = momentum_diagonal[i] > 0.0F ? gradient[i] / momentum_diagonal[i] : 0.0;
     });
+    return gradient;
+  };
+  const auto solve_pressure = [&](std::span<const double> right_hand_side) {
+    std::vector<float> rhs(np);
+    for_each_entry(
+        np, [&](std::size_t i) { rhs[i] = held[i] * static_cast<float>(right_hand_side[i]); });
+    const auto result = conjugate_gradient(
+        [&](std::span<const double> input, std::vector<double>& output) {
+          output = system.divergence(scaled_gradient(input));
+          for_each_entry(np, [&](std::size_t i) { output[i] = -output[i]; });
+        },
+        rhs, commutator.diagonal, parameters.inner_relative_tolerance,
+        parameters.max_inner_iterations, "resolved-flow pressure",
+        [&](std::span<const double> input, std::vector<double>& output) {
+          output.resize(input.size());
+          multigrid.apply(input, output);
+        });
+    inner_iterations += result.iterations;
+    return result.solution;
+  };
+  ops.precondition = [&](const Vector& input, Vector& output) {
+    const auto residual = std::span<const double>(input).subspan(nu);
+    const auto first = solve_pressure(residual);
+    Vector carried;
+    system.apply_momentum(scaled_gradient(first), carried);
+    for_each_entry(nu, [&](std::size_t i) {
+      carried[i] = momentum_diagonal[i] > 0.0F ? carried[i] / momentum_diagonal[i] : 0.0;
+    });
+    const auto second = solve_pressure(system.divergence(carried));
+    Vector pressure(np, 0.0);
+    for_each_entry(np, [&](std::size_t i) {
+      const auto free = commutator.free_diagonal[i];
+      pressure[i] = -(second[i] + (free > 0.0F ? residual[i] / free : 0.0)) / continuity_scale;
+    });
+    const auto gradient = system.gradient(pressure);
+    Vector reduced(nu);
+    for_each_entry(nu, [&](std::size_t i) { reduced[i] = input[i] - gradient[i]; });
+    const auto u = solve_momentum(reduced);
+    std::copy(u.begin(), u.end(), output.begin());
+    std::copy(pressure.begin(), pressure.end(), output.begin() + static_cast<std::ptrdiff_t>(nu));
   };
   auto rhs = ops.make_zero();
   std::copy(system.force().begin(), system.force().end(), rhs.begin());
+  std::copy(system.continuity().begin(), system.continuity().end(),
+            rhs.begin() + static_cast<std::ptrdiff_t>(nu));
   const auto solution = detail::flexible_gmres(ops, rhs, parameters.relative_tolerance,
                                                parameters.max_outer_iterations);
   Vector velocity(solution.solution.begin(),
@@ -454,8 +643,13 @@ namespace {
   std::vector<float> unscaled(velocity.size());
   std::transform(velocity.begin(), velocity.end(), unscaled.begin(),
                  [](double value) { return static_cast<float>(value); });
+  std::vector<float> pressure(np);
+  std::transform(solution.solution.begin() + static_cast<std::ptrdiff_t>(nu),
+                 solution.solution.end(), pressure.begin(),
+                 [](double value) { return static_cast<float>(value); });
   return {
       .velocity = std::move(unscaled),
+      .pressure = std::move(pressure),
       .outer_iterations = solution.iterations,
       .inner_iterations = inner_iterations,
       .relative_residual = static_cast<float>(solution.relative_residual),
@@ -476,6 +670,20 @@ ResolvedPortFlowResult solve_resolved_port_flow_cpu(const SignalGridSpec& spec,
                                                     std::span<const float> drag,
                                                     const ResolvedPortFlowParameters& parameters) {
   return detail::solve_resolved_port_flow(spec, ports, drag, parameters, solve_resolved_system);
+}
+
+InertialFlowResult advance_inertial_flow_cpu(const SignalGridSpec& spec,
+                                             std::span<const FlowPort> ports,
+                                             std::span<const float> drag, const FlowState& state,
+                                             const InertialFlowParameters& parameters) {
+  return detail::advance_inertial_port_flow(
+      spec, ports, drag, state, parameters, solve_resolved_system,
+      [](const detail::ResolvedFlowSystem& system, std::span<const float> velocity) {
+        const std::vector<double> field(velocity.begin(), velocity.end());
+        std::vector<double> carried;
+        system.convection(field, carried);
+        return std::vector<float>(carried.begin(), carried.end());
+      });
 }
 
 }  // namespace microsimulator

@@ -58,6 +58,19 @@ pub fn build() -> ModelBuilder {
             .walls_block_signals(true)
             .y_flow_faces(true),
     )
+        .with_fluid(Fluid::default().viscosity(0.001).density(0.0))
+        .with_surface(
+            Surface::default()
+                .friction(0.0)
+                .adhesion(Adhesion::default()
+                    .strength(0.0)
+                    .stiffness(100.0)
+                    .reach(0.05)
+                    .binding_rate(0.0)
+                    .unbinding_rate(0.0)
+                    .force_scale(0.0)
+                    .sites(1)),
+        )
         .flowing(20.0)
         .carrying(
             &nutrient,
@@ -73,6 +86,7 @@ pub fn build() -> ModelBuilder {
                 .relative_tolerance(0.00001),
         );
     model("pillar channel")
+        .time_unit(TimeUnit::Min)
         .inside(device)
         .inoculate(&biofilm, [
             Founder::default()
@@ -99,10 +113,9 @@ pub fn build() -> ModelBuilder {
         ])
         .mechanics(
             Mechanics::default()
-                .drag(1.0)
                 .contact_stiffness(10000.0)
-                .wall_stiffness(1000000.0)
-                .flow_drift(true),
+                .wall_stiffness(20000.0)
+                .axial_stiffness(1000000.0),
         )
         .contact(
             Contact::default()
@@ -120,11 +133,10 @@ pub fn build() -> ModelBuilder {
         .resolving_flow_every(
             100,
             FlowFeedback::default()
-                .drag(100.0)
-                .max_volume_fraction(0.9)
                 .averaging_radius(4.0)
-                .moving_biomass(false)
-                .fixed_cells_only(true),
+                .hindrance(10.0)
+                .max_volume_fraction(0.9)
+                .coupling_tolerance(0.0),
         )
         .solving_flow_to(0.000001, 50000)
         .refreshing_degradation_every(1, 4.0)

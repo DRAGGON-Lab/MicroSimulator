@@ -813,8 +813,8 @@ class MetalBackend final : public ComputeBackend {
       run_contact_steps(plan.data, parameters.max_iterations, first_step_length);
     }
     const auto state = *static_cast<const MetalContactState*>(contact_state_.contents);
-    result.report =
-        detail::device_contact_solve_report(state.iterations, state.residual, parameters.tolerance);
+    result.report = detail::device_contact_solve_report(
+        state.iterations, state.residual, std::max(parameters.tolerance, state.floor));
     const auto* multipliers =
         static_cast<const float*>(contact_multipliers_[state.iterations % 2].contents);
     result.multipliers.assign(multipliers, multipliers + row_count);
@@ -846,22 +846,21 @@ class MetalBackend final : public ComputeBackend {
     return flow_solver_->solve_resolved_ports(spec, ports, drag, parameters);
   }
 
+  [[nodiscard]] InertialFlowResult advance_inertial_flow(
+      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
+      const FlowState& state, const InertialFlowParameters& parameters) override {
+    return flow_solver_->advance_inertial(spec, ports, drag, state, parameters);
+  }
+
+  [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec,
+                                                     float viscosity) override {
+    return flow_solver_->wall_shear_stress(spec, viscosity);
+  }
+
   [[nodiscard]] BiomassDeposit deposit_biomass(
       const SignalGridSpec& spec, const DepositCells& cells,
       const BiomassDepositParameters& parameters) override {
     return cell_kernels_->deposit(spec, cells, parameters);
-  }
-
-  [[nodiscard]] ShallowFlowCoupling shallow_flow_coupling(
-      const SignalGridSpec& spec, std::span<const float> base, const BiomassDeposit& deposit,
-      const BiomassDragParameters& parameters) override {
-    return cell_kernels_->shallow_flow_coupling(spec, base, deposit, parameters);
-  }
-
-  [[nodiscard]] std::vector<float> brinkman_drag(const SignalGridSpec& spec,
-                                                 const BiomassDeposit& deposit,
-                                                 const BiomassDragParameters& parameters) override {
-    return cell_kernels_->brinkman_drag(spec, deposit, parameters);
   }
 
  private:
@@ -1529,7 +1528,7 @@ class MetalBackend final : public ComputeBackend {
         contact_multipliers_[index] =
             allocate_shared_buffer(device_, capacity * sizeof(float), "contact multipliers");
         contact_gaps_[index] =
-            allocate_shared_buffer(device_, capacity * sizeof(float), "contact gaps");
+            allocate_shared_buffer(device_, 2 * capacity * sizeof(float), "contact gaps");
         contact_reduce_[index] =
             allocate_shared_buffer(device_, partials * sizeof(MetalFloat4), "contact partial sums");
       }

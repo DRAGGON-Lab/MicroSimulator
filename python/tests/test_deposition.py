@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 
 import deposition_reference as reference
@@ -8,13 +7,7 @@ import numpy as np
 import pytest
 from flow_reference import duct_grid
 from microsimulator import BackendKind, SignalGridSpec, Vec3, backend_available
-from native_flow import (
-    colony_drag,
-    colony_flow_coupling,
-    colony_mobility,
-    colony_species_density,
-    colony_volume_fraction,
-)
+from native_flow import colony_species_density, colony_volume_fraction
 from numpy.typing import NDArray
 
 
@@ -37,16 +30,17 @@ def _device() -> tuple[SignalGridSpec, NDArray[np.uint8]]:
     return spec, solid
 
 
-def _colony(solid: NDArray[np.uint8], count: int, seed: int) -> list[tuple[Rod, Vec3]]:
+def _colony(solid: NDArray[np.uint8], count: int, seed: int) -> list[Rod]:
     rng = np.random.default_rng(seed)
-    cells: list[tuple[Rod, Vec3]] = []
+    cells: list[Rod] = []
     while len(cells) < count:
         x, y = rng.uniform(-11.5, 11.5), rng.uniform(-15.5, 15.5)
         z = rng.uniform(0.0, 2.0)
         if solid[round(x + 11.5), round(y + 15.5), round(z)]:
             continue
-        rod = Rod(Vec3(x, y, z), float(rng.uniform(1.0, 4.0)), species=[float(rng.uniform())])
-        cells.append((rod, Vec3(float(rng.normal()), float(rng.normal()), 0.0)))
+        cells.append(
+            Rod(Vec3(x, y, z), float(rng.uniform(1.0, 4.0)), species=[float(rng.uniform())])
+        )
     return cells
 
 
@@ -58,8 +52,7 @@ def _relative(native: object, expected: object) -> float:
 
 def test_native_deposition_matches_the_float64_reference() -> None:
     spec, solid = _device()
-    pairs = _colony(solid, 400, seed=7)
-    rods = [rod for rod, _ in pairs]
+    rods = _colony(solid, 400, seed=7)
     assert (
         _relative(colony_volume_fraction(spec, rods), reference.colony_volume_fraction(spec, rods))
         < 1e-5
@@ -71,32 +64,6 @@ def test_native_deposition_matches_the_float64_reference() -> None:
         )
         < 1e-5
     )
-    base = (1.0 - solid.astype(np.float64)).ravel().tolist()
-    mobility, force = colony_flow_coupling(
-        spec, pairs, base=base, drag_coefficient=2.0, max_volume_fraction=0.5
-    )
-    expected_mobility, expected_force = reference.colony_flow_coupling(
-        spec, pairs, base=base, drag_coefficient=2.0, max_volume_fraction=0.5
-    )
-    assert _relative(mobility, expected_mobility) < 1e-5
-    assert _relative(force, expected_force) < 1e-5
-    assert (
-        _relative(
-            colony_mobility(spec, rods, base=0.5, drag_coefficient=2.0),
-            reference.colony_mobility(spec, rods, base=0.5, drag_coefficient=2.0),
-        )
-        < 1e-5
-    )
-
-
-def test_native_brinkman_drag_matches_its_formula() -> None:
-    spec, solid = _device()
-    rods = [rod for rod, _ in _colony(solid, 300, seed=3)]
-    drag = np.asarray(colony_drag(spec, rods, drag_coefficient=5.0, max_volume_fraction=0.6))
-    fraction = np.minimum(reference.colony_volume_fraction(spec, rods), 0.6).ravel()
-    expected = 5.0 * fraction**2 / (1.0 - fraction) ** 3
-    expected[solid.ravel() != 0] = 0.0
-    assert _relative(drag, expected) < 1e-5
 
 
 @pytest.mark.parametrize("backend", [BackendKind.METAL, BackendKind.CUDA])
@@ -104,25 +71,12 @@ def test_device_deposition_matches_the_cpu(backend: BackendKind) -> None:
     if not backend_available(backend):
         pytest.skip(f"{backend.name} backend is unavailable")
     spec, solid = _device()
-    pairs = _colony(solid, 500, seed=11)
-    rods = [rod for rod, _ in pairs]
-    base = (0.5 * (1.0 - solid.astype(np.float64))).ravel().tolist()
+    rods = _colony(solid, 500, seed=11)
 
     def run(selected: BackendKind) -> tuple[object, ...]:
-        mobility, force = colony_flow_coupling(
-            spec,
-            pairs,
-            base=base,
-            drag_coefficient=2.0,
-            max_volume_fraction=0.5,
-            backend=selected,
-        )
         return (
             colony_volume_fraction(spec, rods, backend=selected).tolist(),
             colony_species_density(spec, rods, species=0, backend=selected),
-            mobility,
-            force,
-            colony_drag(spec, rods, drag_coefficient=5.0, backend=selected),
         )
 
     device = run(backend)
@@ -140,7 +94,3 @@ def test_deposition_of_no_cells_is_empty() -> None:
     density = colony_volume_fraction(spec, [])
     assert density.shape == (24, 32, 3)
     assert float(density.sum()) == 0.0
-    mobility, force = colony_flow_coupling(spec, [], base=1.0)
-    assert all(value in (0.0, 1.0) for value in mobility)
-    assert all(entry == (0.0, 0.0) for entry in force)
-    assert math.isclose(sum(mobility), float(24 * 32 * 3 - 4 * 4 * 3 - 20 * 3))

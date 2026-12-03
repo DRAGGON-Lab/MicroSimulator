@@ -41,11 +41,15 @@ struct Founder {
 [[nodiscard]] GrowthLoadResponse exponential_load(float sensitivity);
 
 // How cells push on each other and on the walls while they grow. Loads are
-// forces in units of `drag` times length squared per time.
+// forces in pN. The device's fluid and the surfaces a cell touches resist its
+// motion, as the environment states them.
 struct Mechanics {
-  float drag{1.0F};
   float contact_stiffness{1.0e4F};
-  float wall_stiffness{1.0e6F};
+  float wall_stiffness{2.0e4F};
+  // The axial load that would press a cell's length to nothing if its length
+  // went on yielding in proportion, in pN. A cell under an axial load F is
+  // shorter than its length at rest by the fraction F over this.
+  float axial_stiffness{1.0e6F};
   float overlap_tolerance{1.0e-3F};
   float candidate_margin{0.1F};
   float max_overlap_recovery{0.05F};
@@ -53,8 +57,6 @@ struct Mechanics {
   std::uint32_t max_iterations{20000};
   std::uint32_t max_refinements{10};
   std::uint32_t max_step_halvings{12};
-  // Carries the cells with the device's flow inside the contact solve.
-  bool flow_drift{false};
   // How a cell's elongation responds to the axial load its contacts put on it.
   GrowthLoadResponse load{};
   float contact_parallel_sine_threshold{0.1F};
@@ -64,16 +66,21 @@ struct Mechanics {
 
 // How the colony feeds back on the device's flow each time it is re-solved.
 struct FlowFeedback {
-  // The empirical drag of packed biomass and the volume fraction it is
-  // capped at.
-  float drag{100.0F};
-  float max_volume_fraction{0.9F};
-  // The radius each cell's biomass is spread over, in length units.
+  // The radius each cell's drag and force are spread over, in length units.
   float averaging_radius{4.0F};
-  // Biomass drags the fluid toward its own velocity, not toward rest.
-  bool moving_biomass{false};
-  // Only fixed cells resist the flow.
-  bool fixed_cells_only{false};
+  // How crowding raises the fluid's drag on a cell: a sphere's by the factor
+  // 1 + hindrance f / (1 - f)^3 at the volume fraction f of cells around it.
+  // Ten is the drag on one sphere of a packed bed over that on a sphere
+  // alone, by the Kozeny-Carman relation. A rod takes the addition on the
+  // sphere of its own volume, raised along its axis and across it as beds of
+  // rods raise it. Zero leaves crowding out.
+  float hindrance{10.0F};
+  // The volume fraction the crowding factor is capped at.
+  float max_volume_fraction{0.9F};
+  // The flow is solved again once what the cells exert on it has changed by
+  // this share since it was last solved. Zero solves it only at the
+  // interval.
+  float coupling_tolerance{0.0F};
   float tolerance{1.0e-6F};
   std::uint32_t max_iterations{50'000};
 };
@@ -130,6 +137,21 @@ struct StepReport {
   std::size_t removals{0};
   std::size_t transitions{0};
   bool flow_resolved{false};
+  // The sum of the forces the fluid exerted on the cells over the step's
+  // last contact substep, in pN. Zero for a model without mechanics.
+  Vec3 fluid_force{};
+  // How far the force the fluid received in the last solve of the flow is
+  // from the opposite of the force it exerted on the cells, as a share of
+  // that force. It falls toward zero as the cells and the flow settle.
+  float flow_coupling_residual{0.0F};
+  // What the device's flow carries through each port of a layout, in the
+  // order of its ports, after the flow was last solved by this model.
+  // Pressures are in Pa. Empty for a device without ports and for a model
+  // restored from a checkpoint, until its flow is next solved.
+  std::vector<FlowPortState> ports;
+  // The concentration of every signal in each reservoir of the environment
+  // after the step, in the order of its reservoirs and signals.
+  std::vector<std::vector<float>> reservoirs;
   std::optional<ContactDynamicsReport> contacts;
   std::optional<SignalSolveReport> signals;
 };
@@ -240,6 +262,9 @@ struct ResourceMetadata {
 // The physical duration of one unit of model time.
 enum class TimeUnit : std::uint8_t { second, minute, hour };
 
+// The seconds one unit of model time lasts.
+[[nodiscard]] double seconds_per(TimeUnit unit) noexcept;
+
 // What a reference says something about.
 enum class ReferenceSubject : std::uint8_t { model, strain, signal, species, property };
 
@@ -281,8 +306,9 @@ struct ModelDefinition {
   // What a model document says about the model besides what it computes.
   ResourceMetadata metadata;
   std::string description;
-  // Absent when a unit of model time has no stated physical duration.
-  std::optional<TimeUnit> time_unit;
+  // What one unit of model time lasts. Rates, speeds, and time steps are per
+  // this unit.
+  TimeUnit time_unit{TimeUnit::minute};
   // Authors, license, citations, and dates, as the `about` member of a model
   // document.
   JsonValue about{JsonValue::object({})};
@@ -508,6 +534,6 @@ struct DocumentIssue {
 [[nodiscard]] std::string resource_name_from(std::string_view title);
 
 inline constexpr std::string_view model_controller_kind = "microsimulator-model";
-inline constexpr std::uint32_t model_controller_version = 2;
+inline constexpr std::uint32_t model_controller_version = 5;
 
 }  // namespace microsimulator
