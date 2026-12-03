@@ -387,12 +387,18 @@ std::vector<float> wall_shear_stress_cpu(const SignalGridSpec& spec, float visco
     throw std::invalid_argument("wall shear stress needs a velocity field");
   }
   const detail::FlowGridLayout layout(spec);
-  const auto& field = *spec.velocity_field;
-  const std::array<std::span<const float>, 3> faces{field.x_faces, field.y_faces, field.z_faces};
+  const auto inputs = detail::wall_shear_inputs(spec, layout);
+  const std::span<const float> velocity(inputs.velocity);
+  const auto offsets = layout.face_offsets();
+  const auto counts = layout.face_counts();
+  const std::array<std::span<const float>, 3> faces{velocity.subspan(offsets[0], counts[0]),
+                                                    velocity.subspan(offsets[1], counts[1]),
+                                                    velocity.subspan(offsets[2], counts[2])};
   std::vector<float> shear(layout.site_count(), 0.0F);
   detail::parallel_for(shear.size(), detail::flow_grain, [&](std::size_t begin, std::size_t end) {
     for (std::size_t site = begin; site < end; ++site) {
-      shear[site] = detail::site_wall_shear(spec, layout, faces, site, viscosity);
+      shear[site] =
+          detail::site_wall_shear(spec, layout, faces, site, viscosity, inputs.reach[site]);
     }
   });
   return shear;
@@ -459,6 +465,7 @@ struct PreparedOperator {
         active(system.active()),
         exists(system.exists()),
         face_drag(system.face_drag()),
+        flux_weight(system.flux_weight()),
         commutator(detail::pressure_preconditioner(system)),
         pressure(detail::make_pressure_levels(system, commutator.held)),
         momentum(make_momentum(system)) {
@@ -467,7 +474,7 @@ struct PreparedOperator {
   [[nodiscard]] bool serves(const detail::ResolvedFlowSystem& system) const {
     return dimensions == system.layout().dimensions() && spacing == system.layout().spacing() &&
            fluid == system.fluid() && active == system.active() && exists == system.exists() &&
-           face_drag == system.face_drag();
+           face_drag == system.face_drag() && flux_weight == system.flux_weight();
   }
 
   [[nodiscard]] static std::array<PressureMultigrid, 3> make_momentum(
@@ -483,6 +490,7 @@ struct PreparedOperator {
   std::vector<std::uint8_t> active;
   std::vector<std::uint8_t> exists;
   std::vector<float> face_drag;
+  std::vector<float> flux_weight;
   detail::PressurePreconditioner commutator;
   PressureMultigrid pressure;
   std::array<PressureMultigrid, 3> momentum;

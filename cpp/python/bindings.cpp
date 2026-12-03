@@ -457,6 +457,7 @@ NB_MODULE(_core, module) {
       .def_rw("advection", &microsimulator::SignalGridSpec::advection)
       .def_rw("reaction", &microsimulator::SignalGridSpec::reaction)
       .def_rw("obstacles", &microsimulator::SignalGridSpec::obstacles)
+      .def_rw("wall_distance", &microsimulator::SignalGridSpec::wall_distance)
       .def_rw("velocity_field", &microsimulator::SignalGridSpec::velocity_field)
       .def_rw("integration", &microsimulator::SignalGridSpec::integration)
       .def_rw("advection_scheme", &microsimulator::SignalGridSpec::advection_scheme)

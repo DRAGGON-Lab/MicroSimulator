@@ -20,6 +20,7 @@ References:
   solution of the unsteady Stokes equation between plates.
 - Lid-driven cavity: O. Botella and R. Peyret, Computers & Fluids 27, 421
   (1998).
+- Round pipe: the Hagen-Poiseuille law, as in White, ch. 3.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ import math
 
 import numpy as np
 from microsimulator import (
+    FlowAxis,
     FlowDrag,
     FlowPort,
     FlowPortKind,
@@ -39,6 +41,8 @@ from microsimulator import (
     GridShape,
     InertialFlowParameters,
     InertialFlowResult,
+    ResolvedFlowParameters,
+    ResolvedFlowResult,
     SignalGridSpec,
     Simulation,
     Vec3,
@@ -296,3 +300,82 @@ def womersley_response(simulation: Simulation, nx: int) -> tuple[complex, comple
     last = np.asarray(history[4 * steps :])
     measured = complex(2 * np.mean(last * np.exp(-1j * frequency * times)))
     return measured, exact
+
+
+# A grid whose solid sites are those `distance` is not positive at, and which
+# states that distance from its walls or leaves them on the faces between
+# sites.
+def stated_walls(
+    spec: SignalGridSpec, distance: _Profile, *, stated: bool = True
+) -> SignalGridSpec:
+    spec.obstacles = [int(value <= 0.0) for value in distance.ravel()]
+    spec.wall_distance = [float(value) for value in distance.ravel()] if stated else []
+    return spec
+
+
+# A plane channel along y whose two walls fall between sites, with the
+# distance from them and the volume it carries per unit pressure gradient at
+# unit viscosity, H^3 / 12 for each unit of depth.
+def offset_channel(n: int) -> tuple[SignalGridSpec, _Profile, float]:
+    low, high = 0.137, 0.871
+    spec = duct_grid(n, 6, 1, (1.0 / n, 0.25, 1.0))
+    x = (np.arange(n) + 0.5) / n
+    distance = np.minimum(x - low, high - x)[:, None, None] * np.ones((n, 6, 1))
+    return spec, distance, (high - low) ** 3 / 12.0
+
+
+# A round pipe along y off the grid's center, with the distance from its wall
+# and the volume Hagen and Poiseuille give it per unit pressure gradient at
+# unit viscosity, pi R^4 / 8.
+def round_pipe(n: int) -> tuple[SignalGridSpec, _Profile, float]:
+    radius, center_x, center_z = 0.41, 0.507, 0.492
+    spec = duct_grid(n, 6, n, (1.0 / n, 0.25, 1.0 / n))
+    x = (np.arange(n) + 0.5) / n
+    reach = np.hypot(x[:, None] - center_x, x[None, :] - center_z)
+    distance = (radius - reach)[:, None, :] * np.ones((n, 6, n))
+    return spec, distance, math.pi * radius**4 / 8.0
+
+
+# A round pillar off the center of a plane channel along y, twice as long as
+# it is wide, with the distance from the pillar.
+def round_pillar(n: int) -> tuple[SignalGridSpec, _Profile]:
+    spec = duct_grid(n, 2 * n, 1, (1.0 / n, 1.0 / n, 1.0))
+    x = (np.arange(n) + 0.5) / n
+    y = (np.arange(2 * n) + 0.5) / n
+    return spec, (np.hypot(x[:, None] - 0.5137, y[None, :] - 1.0211) - 0.2)[:, :, None]
+
+
+def solve_along_y(simulation: Simulation, spec: SignalGridSpec) -> ResolvedFlowResult:
+    parameters = ResolvedFlowParameters()
+    parameters.mean_inlet_speed = 1.0
+    parameters.axis = FlowAxis.Y
+    parameters.viscosity = 1.0
+    return simulation.solve_resolved_flow(spec, [], parameters)
+
+
+# The error, as a fraction, in the volume a duct along y carries per unit
+# pressure gradient.
+def conductance_error(
+    simulation: Simulation, case: tuple[SignalGridSpec, _Profile, float], *, stated: bool = True
+) -> float:
+    spec, distance, exact = case
+    result = solve_along_y(simulation, stated_walls(spec, distance, stated=stated))
+    nx, ny, nz = spec.shape.x, spec.shape.y, spec.shape.z
+    carried = np.asarray(result.field.y_faces).reshape(nx, ny + 1, nz)[:, ny // 2, :]
+    volume = float(carried.sum()) * spec.spacing.x * (spec.spacing.z if nz > 1 else 1.0)
+    pressure = np.asarray(result.pressure).reshape(nx, ny, nz)
+    fluid = distance > 0.0
+    first = float(pressure[:, 1, :][fluid[:, 1, :]].mean())
+    last = float(pressure[:, ny - 2, :][fluid[:, ny - 2, :]].mean())
+    return abs(volume * (ny - 3) * spec.spacing.y / (first - last) / exact - 1.0)
+
+
+# The pressure a flow of unit mean speed loses past the round pillar, between
+# a quarter and seven quarters of the way along the channel.
+def pillar_pressure_drop(simulation: Simulation, n: int) -> float:
+    spec, distance = round_pillar(n)
+    result = solve_along_y(simulation, stated_walls(spec, distance))
+    pressure = np.asarray(result.pressure).reshape(n, 2 * n)
+    before = 0.5 * (pressure[:, n // 4 - 1].mean() + pressure[:, n // 4].mean())
+    after = 0.5 * (pressure[:, 2 * n - n // 4 - 1].mean() + pressure[:, 2 * n - n // 4].mean())
+    return float(before - after)

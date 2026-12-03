@@ -266,8 +266,9 @@ inline void coarsen_levels(std::vector<PressureLevel>& levels, std::vector<doubl
         if (system.active()[face] == 0 || system.diagonal()[face] <= 0.0F) {
           continue;
         }
-        const auto weight = 1.0 / (static_cast<double>(system.diagonal()[face]) *
-                                   layout.spacing()[axis] * layout.spacing()[axis]);
+        const auto weight = static_cast<double>(system.flux_weight()[face]) /
+                            (static_cast<double>(system.diagonal()[face]) * layout.spacing()[axis] *
+                             layout.spacing()[axis]);
         diagonal += weight;
         if (layout.neighbor_site(site, axis, side == 0 ? -1 : 1).has_value()) {
           (side == 0 ? level.lower : level.upper)[axis * count + site] = static_cast<float>(weight);
@@ -308,7 +309,8 @@ inline void coarsen_levels(std::vector<PressureLevel>& levels, std::vector<doubl
       if (system.active()[index] == 0) {
         continue;
       }
-      mass[local] = static_cast<double>(system.face_drag()[index]);
+      mass[local] = static_cast<double>(system.face_drag()[index]) -
+                    static_cast<double>(system.wall_drag(index));
       double diagonal = mass[local];
       for (std::size_t axis = 0; axis < 3; ++axis) {
         if (layout.dimensions()[axis] == 1) {
@@ -324,15 +326,9 @@ inline void coarsen_levels(std::vector<PressureLevel>& levels, std::vector<doubl
             diagonal += weight;
             continue;
           }
-          // Along its own axis a face meets a face that carries no flow as a
-          // held zero, and the grid's end as its own value. Across it, a face
-          // that exists holds zero, and a wall holds the opposite value.
-          auto held = 0.0;
-          if (axis == component) {
-            held = neighbor.has_value() ? weight : 0.0;
-          } else {
-            held = neighbor.has_value() && system.exists()[*neighbor] != 0 ? weight : 2.0 * weight;
-          }
+          // A face that carries no flow holds the wall's zero at the wall's
+          // distance.
+          const auto held = system.wall_hold(index, axis, side) * weight;
           boundary[axis * count + local] += held;
           diagonal += held;
         }

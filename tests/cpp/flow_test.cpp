@@ -116,6 +116,88 @@ int main() {
     assert(dot(u, au) > 0);
   }
   {
+    // A grid that states its distance from two walls between its sites, one
+    // 0.2 of a spacing from the nearest face that carries flow and the other
+    // 0.4. Each face beside a wall reaches it at that distance and carries
+    // what a linear profile from the wall gives it; the momentum operator
+    // stays symmetric and positive; and the divergence of velocities is that
+    // of the volumes the faces carry.
+    auto spec = duct(8, 6, 1);
+    spec.obstacles.assign(spec.site_count(), 0);
+    spec.wall_distance.assign(spec.site_count(), 0.0F);
+    for (std::uint32_t x = 0; x < 8; ++x) {
+      for (std::uint32_t y = 0; y < 6; ++y) {
+        const auto site = static_cast<std::size_t>(x) * 6 + y;
+        const auto distance = std::min(static_cast<float>(x) - 0.8F, 6.4F - static_cast<float>(x));
+        spec.obstacles[site] = distance > 0.0F ? 0 : 1;
+        spec.wall_distance[site] = distance;
+      }
+    }
+    spec.validate();
+    const microsimulator::detail::FlowGridLayout layout(spec);
+    const microsimulator::detail::WallGeometry walls(spec, layout);
+    assert(walls.stated());
+    const auto first = layout.face_index(1, 1, 3, 0);
+    const auto last = layout.face_index(1, 6, 3, 0);
+    const auto middle = layout.face_index(1, 3, 3, 0);
+    assert(std::abs(*walls.reach(first, 0, -1) - 0.2) < 1e-6);
+    assert(std::abs(*walls.reach(last, 0, 1) - 0.4) < 1e-6);
+    assert(!walls.reach(first, 0, 1).has_value());
+    assert(!walls.reach(middle, 0, -1).has_value());
+    assert(std::abs(walls.flux_weight(first) - (0.7 * 0.7 / 0.4)) < 1e-6);
+    assert(std::abs(walls.flux_weight(last) - (0.9 * 0.9 / 0.8)) < 1e-6);
+    assert(walls.flux_weight(middle) == 1.0);
+
+    const microsimulator::detail::ResolvedFlowSystem system(spec, {},
+                                                            microsimulator::FlowAxis::y);
+    assert(std::abs(system.wall_hold(first, 0, -1) - 5.0) < 1e-5);
+    // The wall half a spacing away, where the faces between sites put it,
+    // holds twice the face's value.
+    assert(std::abs(system.wall_drag(first) - 3.0F) < 1e-5F);
+    assert(system.wall_drag(middle) == 0.0F);
+    std::vector<double> u(system.active().size()), v(u.size());
+    std::vector<float> point(u.size());
+    for (std::size_t i = 0; i < u.size(); ++i) {
+      u[i] = system.active()[i] ? std::sin(static_cast<double>(i)) : 0;
+      v[i] = system.active()[i] ? std::cos(static_cast<double>(i) * 0.7) : 0;
+      point[i] = static_cast<float>(u[i]);
+    }
+    const auto dot = [](const auto& a, const auto& b) {
+      double sum = 0;
+      for (std::size_t i = 0; i < a.size(); ++i) sum += a[i] * b[i];
+      return sum;
+    };
+    std::vector<double> au, av;
+    system.apply_momentum(u, au);
+    system.apply_momentum(v, av);
+    assert(std::abs(dot(u, av) - dot(au, v)) < 1e-10);
+    assert(dot(u, au) > 0);
+    const auto carried = system.flux(point);
+    const auto returned = system.point_velocity(carried);
+    const std::vector<double> volumes(carried.begin(), carried.end());
+    const std::vector<double> rounded(point.begin(), point.end());
+    const auto of_velocity = system.divergence(rounded);
+    const auto of_volume = system.flux_divergence(volumes);
+    for (std::size_t site = 0; site < of_velocity.size(); ++site) {
+      assert(std::abs(of_velocity[site] - of_volume[site]) < 1e-5);
+    }
+    for (std::size_t i = 0; i < point.size(); ++i) {
+      assert(std::abs(returned[i] - point[i]) < 1e-6F);
+    }
+
+    // A solve through the selected backend carries the same volume through
+    // every section, and a grid that states no distance has unit weights.
+    microsimulator::Simulation simulation;
+    const auto solved = simulation.solve_resolved_flow(spec, {}, {.mean_inlet_speed = 1.0F});
+    assert(largest_divergence(spec, solved.field) < 1e-4F);
+    auto between = spec;
+    between.wall_distance.clear();
+    const microsimulator::detail::ResolvedFlowSystem plain(between, {},
+                                                           microsimulator::FlowAxis::y);
+    assert(std::ranges::all_of(plain.flux_weight(), [](float weight) { return weight == 1.0F; }));
+    assert(plain.wall_drag(first) == 0.0F);
+  }
+  {
     // The pressure hierarchy: its finest level is -D M^-1 G over the sites an
     // open face holds, its coarsest is inverted outright, and a cycle is a
     // symmetric positive map that leaves a pocket no face opens untouched.

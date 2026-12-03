@@ -593,6 +593,7 @@ class SignalGridSpec:
     advection: list[Vec3]
     reaction: SignalGridAffineReaction | None
     obstacles: list[int]
+    wall_distance: list[float]
     velocity_field: SignalGridVelocityField | None
     integration: SignalIntegrationKind
     advection_scheme: SignalAdvectionKind

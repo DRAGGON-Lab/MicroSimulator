@@ -451,6 +451,7 @@ struct ResolvedFlowState::Impl {
           active_mask(system.active()),
           exists_mask(system.exists()),
           face_drag_values(system.face_drag()),
+          flux_weight_values(system.flux_weight()),
           grid(grid),
           total(checked_count(static_cast<std::size_t>(grid.total_face_count) + grid.site_count,
                               "CUDA block system size")),
@@ -459,6 +460,7 @@ struct ResolvedFlowState::Impl {
           active(grid.total_face_count, "CUDA active face mask"),
           exists(grid.total_face_count, "CUDA face existence mask"),
           face_drag(grid.total_face_count, "CUDA face drag"),
+          flux_weight(grid.total_face_count, "CUDA face flux weight"),
           face_diagonal(grid.total_face_count, "CUDA momentum diagonal"),
           held(grid.site_count, "CUDA held pressure mask"),
           free_diagonal(grid.site_count, "CUDA free pressure diagonal"),
@@ -488,6 +490,8 @@ struct ResolvedFlowState::Impl {
              "failed to upload CUDA face existence mask");
       upload(face_drag, std::span<const float>(system.face_drag()), stream,
              "failed to upload CUDA face drag");
+      upload(flux_weight, std::span<const float>(system.flux_weight()), stream,
+             "failed to upload CUDA face flux weight");
       upload(face_diagonal, std::span<const float>(system.diagonal()), stream,
              "failed to upload CUDA momentum diagonal");
       upload(held, std::span<const float>(commutator.held), stream,
@@ -516,11 +520,12 @@ struct ResolvedFlowState::Impl {
     std::vector<std::uint8_t> active_mask;
     std::vector<std::uint8_t> exists_mask;
     std::vector<float> face_drag_values;
+    std::vector<float> flux_weight_values;
     FlowGridParameters grid;
     std::uint32_t total;
     float continuity_scale;
     DeviceBuffer<std::uint8_t> fluid, active, exists;
-    DeviceBuffer<float> face_drag, face_diagonal, held, free_diagonal;
+    DeviceBuffer<float> face_drag, flux_weight, face_diagonal, held, free_diagonal;
     // Face and site scratch, and what the operator makes of a direction.
     DeviceBuffer<float> gradient, scaled, sought, first, second, work;
     // The block partials of a dot product, those of a residual's dot with
@@ -550,7 +555,8 @@ struct ResolvedFlowState::Impl {
     if (prepared != nullptr && std::memcmp(&prepared->grid, &grid, sizeof(grid)) == 0 &&
         prepared->fluid_mask == system.fluid() && prepared->active_mask == system.active() &&
         prepared->exists_mask == system.exists() &&
-        prepared->face_drag_values == system.face_drag()) {
+        prepared->face_drag_values == system.face_drag() &&
+        prepared->flux_weight_values == system.flux_weight()) {
       return *prepared;
     }
     prepared.reset();
@@ -782,8 +788,8 @@ void launch_precondition(Prepared& system, const float* input, float* output, fl
                                 system.face_drag.data(), system.gradient.data(), grid, stream);
   check_launch("CUDA preconditioner commutator");
   divide(system.gradient.data(), system.face_diagonal.data(), system.scaled.data(), faces, stream);
-  launch_resolved_flow_divergence(system.scaled.data(), system.fluid.data(), system.second.data(),
-                                  grid, stream);
+  launch_resolved_flow_divergence(system.scaled.data(), system.flux_weight.data(),
+                                  system.fluid.data(), system.second.data(), grid, stream);
   check_launch("CUDA preconditioner divergence");
   divide(system.second.data(), system.held.data(), system.sought.data(), sites, stream);
   solve_pressure(system.sought.data(), system.second.data(), system.pressure_second);
@@ -818,8 +824,9 @@ void launch_precondition(Prepared& system, const float* input, float* output, fl
 void launch_block_operator(Prepared& system, const float* input, float* output,
                            cudaStream_t stream) {
   launch_resolved_flow_block_operator(input, system.active.data(), system.exists.data(),
-                                      system.face_drag.data(), system.fluid.data(), output,
-                                      system.continuity_scale, system.grid, stream);
+                                      system.face_drag.data(), system.flux_weight.data(),
+                                      system.fluid.data(), output, system.continuity_scale,
+                                      system.grid, stream);
   check_launch("CUDA resolved-flow operator");
 }
 
@@ -1075,12 +1082,7 @@ std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity
   }
   const detail::FlowGridLayout layout(spec);
   const auto grid = make_grid_parameters(layout);
-  const auto& field = *spec.velocity_field;
-  std::vector<float> faces;
-  faces.reserve(layout.total_face_count());
-  faces.insert(faces.end(), field.x_faces.begin(), field.x_faces.end());
-  faces.insert(faces.end(), field.y_faces.begin(), field.y_faces.end());
-  faces.insert(faces.end(), field.z_faces.begin(), field.z_faces.end());
+  const auto inputs = detail::wall_shear_inputs(spec, layout);
   std::vector<std::uint8_t> fluid(layout.site_count());
   for (std::size_t site = 0; site < fluid.size(); ++site) {
     fluid[site] = spec.solid_site(site) ? 0 : 1;
@@ -1096,13 +1098,16 @@ std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity
                                       "failed to allocate CUDA wall shear velocity");
   DeviceBuffer<std::uint8_t> fluid_buffer(grid.site_count,
                                           "failed to allocate CUDA wall shear fluid mask");
+  DeviceBuffer<float> reach_buffer(grid.site_count, "failed to allocate CUDA wall shear reach");
   DeviceBuffer<float> shear_buffer(grid.site_count, "failed to allocate CUDA wall shear");
-  upload(velocity_buffer, std::span<const float>(faces), stream,
+  upload(velocity_buffer, std::span<const float>(inputs.velocity), stream,
          "failed to upload CUDA wall shear velocity");
+  upload(reach_buffer, std::span<const float>(inputs.reach), stream,
+         "failed to upload CUDA wall shear reach");
   upload(fluid_buffer, std::span<const std::uint8_t>(fluid), stream,
          "failed to upload CUDA wall shear fluid mask");
-  launch_resolved_flow_wall_shear(velocity_buffer.data(), fluid_buffer.data(), shear_buffer.data(),
-                                  grid, parameters, stream);
+  launch_resolved_flow_wall_shear(velocity_buffer.data(), fluid_buffer.data(), reach_buffer.data(),
+                                  shear_buffer.data(), grid, parameters, stream);
   check_launch("failed to launch CUDA wall shear stress");
   return download(shear_buffer, stream, "failed to download CUDA wall shear");
 }

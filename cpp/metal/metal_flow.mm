@@ -681,6 +681,7 @@ struct FlowSolver::Impl {
     std::vector<std::uint8_t> active_mask;
     std::vector<std::uint8_t> exists_mask;
     std::vector<float> face_drag_values;
+    std::vector<float> flux_weight_values;
     MetalFlowGridParameters grid;
     std::uint32_t total{0};
     float continuity_scale{1.0F};
@@ -688,6 +689,7 @@ struct FlowSolver::Impl {
     id<MTLBuffer> active;
     id<MTLBuffer> exists;
     id<MTLBuffer> face_drag;
+    id<MTLBuffer> flux_weight;
     id<MTLBuffer> face_diagonal;
     id<MTLBuffer> held;
     id<MTLBuffer> free_diagonal;
@@ -741,7 +743,8 @@ struct FlowSolver::Impl {
     if (prepared.has_value() && std::memcmp(&prepared->grid, &grid, sizeof(grid)) == 0 &&
         prepared->fluid_mask == system.fluid() && prepared->active_mask == system.active() &&
         prepared->exists_mask == system.exists() &&
-        prepared->face_drag_values == system.face_drag()) {
+        prepared->face_drag_values == system.face_drag() &&
+        prepared->flux_weight_values == system.flux_weight()) {
       return *prepared;
     }
     prepared.reset();
@@ -754,6 +757,7 @@ struct FlowSolver::Impl {
         .active_mask = system.active(),
         .exists_mask = system.exists(),
         .face_drag_values = system.face_drag(),
+        .flux_weight_values = system.flux_weight(),
         .grid = grid,
         .total = total,
         .continuity_scale = static_cast<float>(system.continuity_scale()),
@@ -761,6 +765,7 @@ struct FlowSolver::Impl {
         .active = upload<std::uint8_t>(system.active(), "active face mask"),
         .exists = upload<std::uint8_t>(system.exists(), "face existence mask"),
         .face_drag = upload<float>(system.face_drag(), "face drag"),
+        .flux_weight = upload<float>(system.flux_weight(), "face flux weight"),
         .face_diagonal = upload<float>(system.diagonal(), "momentum diagonal"),
         .held = upload<float>(commutator.held, "held pressure mask"),
         .free_diagonal = upload<float>(commutator.free_diagonal, "free pressure diagonal"),
@@ -876,6 +881,7 @@ struct FlowSolver::Impl {
       [bound setBuffer:system.fluid offset:0 atIndex:1];
       bind(bound, output, 2);
       [bound setBytes:&system.grid length:sizeof(system.grid) atIndex:3];
+      [bound setBuffer:system.flux_weight offset:0 atIndex:4];
     });
   }
 
@@ -1215,6 +1221,7 @@ struct FlowSolver::Impl {
       [bound setBuffer:output offset:0 atIndex:5];
       [bound setBytes:&system.grid length:sizeof(system.grid) atIndex:6];
       [bound setBytes:&system.continuity_scale length:sizeof(system.continuity_scale) atIndex:7];
+      [bound setBuffer:system.flux_weight offset:0 atIndex:8];
     });
   }
 
@@ -1570,12 +1577,7 @@ std::vector<float> FlowSolver::wall_shear_stress(const SignalGridSpec& spec, flo
   }
   const detail::FlowGridLayout layout(spec);
   const auto grid = make_grid_parameters(layout);
-  const auto& field = *spec.velocity_field;
-  std::vector<float> faces;
-  faces.reserve(layout.total_face_count());
-  faces.insert(faces.end(), field.x_faces.begin(), field.x_faces.end());
-  faces.insert(faces.end(), field.y_faces.begin(), field.y_faces.end());
-  faces.insert(faces.end(), field.z_faces.begin(), field.z_faces.end());
+  const auto inputs = detail::wall_shear_inputs(spec, layout);
   std::vector<std::uint8_t> fluid(layout.site_count());
   for (std::size_t site = 0; site < fluid.size(); ++site) {
     fluid[site] = spec.solid_site(site) ? 0 : 1;
@@ -1587,7 +1589,8 @@ std::vector<float> FlowSolver::wall_shear_stress(const SignalGridSpec& spec, flo
                                    .periodic_y = periodic(spec.y_lower),
                                    .periodic_z = periodic(spec.z_lower),
                                    .viscosity = viscosity};
-  const auto velocity_buffer = impl_->upload<float>(faces, "wall shear velocity");
+  const auto velocity_buffer = impl_->upload<float>(inputs.velocity, "wall shear velocity");
+  const auto reach_buffer = impl_->upload<float>(inputs.reach, "wall shear reach");
   const auto fluid_buffer = impl_->upload<std::uint8_t>(fluid, "wall shear fluid mask");
   const auto shear_buffer = impl_->float_buffer(grid.site_count, "wall shear");
   impl_->dispatch(impl_->wall_shear, grid.site_count, "Metal wall shear stress failed",
@@ -1597,6 +1600,7 @@ std::vector<float> FlowSolver::wall_shear_stress(const SignalGridSpec& spec, flo
                     [encoder setBuffer:shear_buffer offset:0 atIndex:2];
                     [encoder setBytes:&grid length:sizeof(grid) atIndex:3];
                     [encoder setBytes:&data length:sizeof(data) atIndex:4];
+                    [encoder setBuffer:reach_buffer offset:0 atIndex:5];
                   });
   const auto* values = static_cast<const float*>(shear_buffer.contents);
   return {values, values + grid.site_count};

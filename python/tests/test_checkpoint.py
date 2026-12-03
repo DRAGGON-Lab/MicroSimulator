@@ -253,6 +253,31 @@ def test_grid_obstacles_round_trip_exactly(tmp_path: Path) -> None:
     assert restored.signal_levels == [2.0, 0.0, 0.5]
 
 
+def test_a_grid_keeps_the_distance_it_states_from_its_walls(tmp_path: Path) -> None:
+    simulation = Simulation()
+    shape = GridShape()
+    shape.x = 3
+    grid = SignalGridSpec()
+    grid.signal_count = 1
+    grid.shape = shape
+    grid.diffusion = [0.5]
+    grid.advection = [Vec3()]
+    grid.obstacles = [0, 1, 0]
+    grid.wall_distance = [0.25, -0.75, 0.5]
+    simulation.configure_signal_grid(grid, [2.0, 0.0, 0.5])
+    path = tmp_path / "walled.json"
+    save_checkpoint(simulation, path)
+
+    assert _document(path)["simulation"]["signal_grid"]["spec"]["wall_distance"] == [
+        0.25,
+        -0.75,
+        0.5,
+    ]
+    checkpoint = load_checkpoint(path)._checkpoint()
+    assert checkpoint.signal_grid is not None
+    assert list(checkpoint.signal_grid.spec.wall_distance) == [0.25, -0.75, 0.5]
+
+
 def test_affine_grid_reaction_round_trips_exactly(tmp_path: Path) -> None:
     simulation = Simulation()
     shape = GridShape()

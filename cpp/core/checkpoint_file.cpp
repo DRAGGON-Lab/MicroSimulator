@@ -117,6 +117,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
            {"reaction", std::move(reaction)},
            {"obstacles",
             array_json(spec.obstacles, [](std::uint8_t solid) { return unsigned_json(solid); })},
+           {"wall_distance", floats_to_json(spec.wall_distance)},
            {"velocity_field", std::move(velocity_field)},
            {"integration", name_json(signal_integration_kind_name(spec.integration))},
            {"advection_scheme", name_json(signal_advection_kind_name(spec.advection_scheme))},
@@ -323,10 +324,10 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   expect_object(value, path, {"spec", "levels"});
   const auto& spec_value = *value.find("spec");
   const auto spec_path = path["spec"];
-  expect_object(
-      spec_value, spec_path,
-      {"signal_count", "shape", "origin", "spacing", "diffusion", "advection", "reaction",
-       "obstacles", "velocity_field", "integration", "advection_scheme", "solver", "boundaries"});
+  expect_object(spec_value, spec_path,
+                {"signal_count", "shape", "origin", "spacing", "diffusion", "advection", "reaction",
+                 "obstacles", "wall_distance", "velocity_field", "integration", "advection_scheme",
+                 "solver", "boundaries"});
 
   SignalGridCheckpoint grid;
   auto& spec = grid.spec;
@@ -363,6 +364,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                    [](const JsonValue& item, const JsonPath& item_path) {
                      return static_cast<std::uint8_t>(expect_unsigned(item, item_path, 0, 1));
                    });
+  spec.wall_distance = expect_floats(*spec_value.find("wall_distance"), spec_path["wall_distance"]);
   const auto& field = *spec_value.find("velocity_field");
   if (!field.is_null()) {
     const auto field_path = spec_path["velocity_field"];

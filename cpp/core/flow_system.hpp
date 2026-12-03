@@ -829,6 +829,142 @@ class DepthAveragedFlowSystem {
   std::vector<float> face_pressure_;
 };
 
+// The nearest a wall is taken to stand to a face's center, and the farthest a
+// face reaches for one, in spacings.
+inline constexpr double wall_reach_floor = 0.1;
+inline constexpr double wall_reach_limit = 1.5;
+
+// Where the walls of a grid stand between its sites, for a grid that states
+// its distance from them. A face of the staggered grid meets a wall wherever
+// the next face along an axis carries no flow, and the wall stands where the
+// distance, interpolated between the centers of sites, falls to zero.
+class WallGeometry {
+ public:
+  WallGeometry(const SignalGridSpec& spec, const FlowGridLayout& layout)
+      : spec_(&spec), layout_(&layout) {
+  }
+
+  [[nodiscard]] bool stated() const noexcept {
+    return !spec_->wall_distance.empty();
+  }
+
+  // Whether fluid stands on every side a face has within the grid.
+  [[nodiscard]] bool carries(std::size_t index) const {
+    const auto [component, face] = layout_->face_coordinates(index);
+    const auto lower = layout_->adjacent_site(component, face, -1);
+    const auto upper = layout_->adjacent_site(component, face, 1);
+    return (!lower.has_value() || !spec_->solid_site(*lower)) &&
+           (!upper.has_value() || !spec_->solid_site(*upper));
+  }
+
+  // The distance from a face's center to the wall that stands toward the next
+  // face along `axis`, in spacings of that axis. Empty where the grid states
+  // no distance, where that face carries flow, and at the edge of the grid.
+  [[nodiscard]] std::optional<double> reach(std::size_t index, std::size_t axis, int side) const {
+    if (!stated() || layout_->dimensions()[axis] == 1) {
+      return std::nullopt;
+    }
+    const auto neighbor = layout_->neighbor_face(index, axis, side);
+    if (!neighbor.has_value() || carries(*neighbor)) {
+      return std::nullopt;
+    }
+    const auto [component, face] = layout_->face_coordinates(index);
+    std::array<double, 3> at{static_cast<double>(face[0]), static_cast<double>(face[1]),
+                             static_cast<double>(face[2])};
+    at[component] -= 0.5;
+    const auto here = distance(at);
+    if (!(here > 0.0)) {
+      return wall_reach_floor;
+    }
+    at[axis] += side;
+    const auto next = distance(at);
+    if (next < 0.0) {
+      return std::max(here / (here - next), wall_reach_floor);
+    }
+    at[axis] += side;
+    const auto beyond = distance(at);
+    if (beyond < 0.0) {
+      return std::min(1.0 + (next / (next - beyond)), wall_reach_limit);
+    }
+    return wall_reach_limit;
+  }
+
+  // What a face's velocity is multiplied by to give the volume it carries
+  // through a whole face of the grid. Between a face's center and a wall the
+  // velocity falls linearly to zero, and between two walls it is a parabola;
+  // the face carries what that profile carries from the wall to halfway
+  // toward the next face that carries flow. One for a face no wall stands
+  // beside, and for a wall half a spacing away.
+  [[nodiscard]] double flux_weight(std::size_t index) const {
+    if (!stated()) {
+      return 1.0;
+    }
+    const auto component = layout_->face_coordinates(index).first;
+    double weight = 1.0;
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      if (axis == component || layout_->dimensions()[axis] == 1) {
+        continue;
+      }
+      const auto lower = across(index, axis, -1);
+      const auto upper = across(index, axis, 1);
+      if (lower.has_value() && upper.has_value()) {
+        const auto span = *lower + *upper;
+        weight *= span * span * span / (6.0 * *lower * *upper);
+      } else if (lower.has_value() || upper.has_value()) {
+        const auto wall = lower.has_value() ? *lower : *upper;
+        weight *= (wall + 0.5) * (wall + 0.5) / (2.0 * wall);
+      }
+    }
+    return weight;
+  }
+
+  // The stated distance at a point given in site coordinates, where a site's
+  // center has whole coordinates: linear between centers and level beyond the
+  // outermost.
+  [[nodiscard]] double distance(const std::array<double, 3>& at) const {
+    const auto dimensions = layout_->dimensions();
+    std::array<std::uint32_t, 3> base{};
+    std::array<double, 3> part{};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      const auto last = static_cast<double>(dimensions[axis] - 1);
+      const auto clamped = std::clamp(at[axis], 0.0, last);
+      base[axis] =
+          static_cast<std::uint32_t>(std::min(std::floor(clamped), std::max(last - 1.0, 0.0)));
+      part[axis] = clamped - static_cast<double>(base[axis]);
+    }
+    double value = 0.0;
+    for (std::uint32_t corner = 0; corner < 8; ++corner) {
+      std::array<std::uint32_t, 3> site = base;
+      double share = 1.0;
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        const auto high = ((corner >> axis) & 1U) != 0;
+        share *= high ? part[axis] : 1.0 - part[axis];
+        if (high) {
+          ++site[axis];
+        }
+      }
+      if (share != 0.0) {
+        value += share * static_cast<double>(
+                             spec_->wall_distance[layout_->site_index(site[0], site[1], site[2])]);
+      }
+    }
+    return value;
+  }
+
+ private:
+  const SignalGridSpec* spec_;
+  const FlowGridLayout* layout_;
+
+  // The distance to the wall across a face, with the edge of the grid a wall
+  // half a spacing away.
+  [[nodiscard]] std::optional<double> across(std::size_t index, std::size_t axis, int side) const {
+    if (!layout_->neighbor_face(index, axis, side).has_value()) {
+      return 0.5;
+    }
+    return reach(index, axis, side);
+  }
+};
+
 // The Stokes-Brinkman block system on a staggered grid: one velocity per face
 // and one pressure per site. An exterior face is an unknown where the system's
 // FlowBoundary opens it onto fluid, with the boundary's pressure held one
@@ -887,7 +1023,8 @@ class ResolvedFlowSystem {
         exists_(layout_.total_face_count()),
         face_drag_(layout_.total_face_count()),
         diagonal_(layout_.total_face_count()),
-        force_(layout_.total_face_count()) {
+        force_(layout_.total_face_count()),
+        flux_weight_(layout_.total_face_count(), 1.0F) {
     if (!std::isfinite(inertia) || inertia < 0.0F) {
       throw std::invalid_argument("resolved-flow inertia must be finite and non-negative");
     }
@@ -921,6 +1058,7 @@ class ResolvedFlowSystem {
       }
     }
 
+    const WallGeometry walls(spec_, layout_);
     for (std::size_t index = 0; index < layout_.total_face_count(); ++index) {
       const auto [component, face] = layout_.face_coordinates(index);
       const auto lower = layout_.adjacent_site(component, face, -1);
@@ -964,6 +1102,7 @@ class ResolvedFlowSystem {
       };
       force_[index] = static_cast<float>(-(known(upper) - known(lower)) /
                                          static_cast<double>(layout_.spacing()[component]));
+      flux_weight_[index] = static_cast<float>(walls.flux_weight(index));
       // The force of the cells beside a face is the mean of that at its
       // fluid sites, as its drag is.
       if (!cells.source.empty()) {
@@ -977,6 +1116,82 @@ class ResolvedFlowSystem {
         force_[index] += pushed / count;
       }
     }
+    if (!walls.stated()) {
+      return;
+    }
+    // The momentum operator holds a wall half a spacing or a whole one from a
+    // face. Where the grid states the wall's distance, the difference joins
+    // the face's drag, and the diagonal is the operator's own.
+    wall_drag_.assign(layout_.total_face_count(), 0.0F);
+    for (std::size_t index = 0; index < layout_.total_face_count(); ++index) {
+      if (active_[index] == 0) {
+        continue;
+      }
+      const auto component = layout_.face_coordinates(index).first;
+      double moved = 0.0;
+      double held = 0.0;
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        if (layout_.dimensions()[axis] == 1) {
+          continue;
+        }
+        const auto weight =
+            1.0 / (static_cast<double>(layout_.spacing()[axis]) * layout_.spacing()[axis]);
+        for (const auto side : {-1, 1}) {
+          const auto neighbor = layout_.neighbor_face(index, axis, side);
+          if (neighbor.has_value() && active_[*neighbor] != 0) {
+            held += weight;
+            continue;
+          }
+          const auto faces = face_hold(index, component, axis, side);
+          const auto stands = wall_hold(index, axis, side);
+          moved += (stands - faces) * weight;
+          held += stands * weight;
+        }
+      }
+      wall_drag_[index] = static_cast<float>(moved);
+      diagonal_[index] = static_cast<float>(static_cast<double>(face_drag_[index]) + held);
+      face_drag_[index] += wall_drag_[index];
+    }
+  }
+
+  // What a face that carries no flow adds to the diagonal of the face beside
+  // it along `axis`, as a multiple of the inverse square of that axis's
+  // spacing: the inverse of the wall's distance in spacings.
+  [[nodiscard]] double wall_hold(std::size_t index, std::size_t axis, int side) const {
+    const auto reach = WallGeometry(spec_, layout_).reach(index, axis, side);
+    return reach.has_value() ? 1.0 / *reach
+                             : face_hold(index, layout_.face_coordinates(index).first, axis, side);
+  }
+
+  // The part of a face's drag that places its walls where the grid states
+  // them. Zero for a grid that states no distance.
+  [[nodiscard]] float wall_drag(std::size_t index) const noexcept {
+    return wall_drag_.empty() ? 0.0F : wall_drag_[index];
+  }
+
+  // What multiplies each face's velocity in the divergence: the volume the
+  // face carries through a whole face of the grid, per unit velocity.
+  [[nodiscard]] const std::vector<float>& flux_weight() const noexcept {
+    return flux_weight_;
+  }
+
+  // The volume each face carries through a whole face of the grid, from the
+  // velocity at its center.
+  [[nodiscard]] std::vector<float> flux(std::span<const float> velocity) const {
+    std::vector<float> result(velocity.begin(), velocity.end());
+    for (std::size_t index = 0; index < result.size(); ++index) {
+      result[index] *= flux_weight_[index];
+    }
+    return result;
+  }
+
+  // The velocity at each face's center, from the volume the face carries.
+  [[nodiscard]] std::vector<float> point_velocity(std::span<const float> flux) const {
+    std::vector<float> result(flux.begin(), flux.end());
+    for (std::size_t index = 0; index < result.size(); ++index) {
+      result[index] /= flux_weight_[index];
+    }
+    return result;
   }
 
   [[nodiscard]] const FlowGridLayout& layout() const noexcept {
@@ -1058,7 +1273,42 @@ class ResolvedFlowSystem {
     return result;
   }
 
+  // The divergence of the volume the faces carry, from the velocities at
+  // their centers.
   [[nodiscard]] std::vector<double> divergence(std::span<const double> velocity) const {
+    return weighted_divergence(velocity, true);
+  }
+
+  // The divergence of volumes carried through whole faces of the grid.
+  [[nodiscard]] std::vector<double> flux_divergence(std::span<const double> flux) const {
+    return weighted_divergence(flux, false);
+  }
+
+  [[nodiscard]] std::vector<float> pressure_diagonal() const {
+    std::vector<float> result(layout_.site_count(), 0.0F);
+    for (std::size_t site = 0; site < result.size(); ++site) {
+      if (fluid_[site] != 0) {
+        const auto coordinates = layout_.site_coordinates(site);
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+          auto upper = coordinates;
+          ++upper[axis];
+          for (const auto face :
+               {layout_.face_index(axis, coordinates[0], coordinates[1], coordinates[2]),
+                layout_.face_index(axis, upper[0], upper[1], upper[2])}) {
+            if (active_[face] && diagonal_[face] > 0.0F) {
+              result[site] += flux_weight_[face] /
+                              (diagonal_[face] * layout_.spacing()[axis] * layout_.spacing()[axis]);
+            }
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+ private:
+  [[nodiscard]] std::vector<double> weighted_divergence(std::span<const double> velocity,
+                                                        bool weighted) const {
     if (velocity.size() != layout_.total_face_count()) {
       throw std::invalid_argument("resolved-flow velocity vector has the wrong size");
     }
@@ -1075,36 +1325,32 @@ class ResolvedFlowSystem {
           const auto upper_face = layout_.face_index(component, upper[0], upper[1], upper[2]);
           const auto lower_face =
               layout_.face_index(component, coordinates[0], coordinates[1], coordinates[2]);
+          const auto upper_weight = weighted ? static_cast<double>(flux_weight_[upper_face]) : 1.0;
+          const auto lower_weight = weighted ? static_cast<double>(flux_weight_[lower_face]) : 1.0;
           result[site] +=
-              (velocity[upper_face] - velocity[lower_face]) / layout_.spacing()[component];
+              ((upper_weight * velocity[upper_face]) - (lower_weight * velocity[lower_face])) /
+              layout_.spacing()[component];
         }
       }
     });
     return result;
   }
 
-  [[nodiscard]] std::vector<float> pressure_diagonal() const {
-    std::vector<float> result(layout_.site_count(), 0.0F);
-    for (std::size_t site = 0; site < result.size(); ++site) {
-      if (fluid_[site] != 0) {
-        const auto coordinates = layout_.site_coordinates(site);
-        for (std::size_t axis = 0; axis < 3; ++axis) {
-          auto upper = coordinates;
-          ++upper[axis];
-          for (const auto face :
-               {layout_.face_index(axis, coordinates[0], coordinates[1], coordinates[2]),
-                layout_.face_index(axis, upper[0], upper[1], upper[2])}) {
-            if (active_[face] && diagonal_[face] > 0.0F) {
-              result[site] +=
-                  1.0F / (diagonal_[face] * layout_.spacing()[axis] * layout_.spacing()[axis]);
-            }
-          }
-        }
-      }
+  // What a face that carries no flow adds to the diagonal of the face beside
+  // it where walls follow the faces between solid and fluid sites. Along its
+  // own axis a face meets such a face as a held zero, and the grid's end as
+  // its own value. Across it, a face that exists holds zero, and a wall holds
+  // the opposite value.
+  [[nodiscard]] double face_hold(std::size_t index, std::size_t component, std::size_t axis,
+                                 int side) const {
+    const auto neighbor = layout_.neighbor_face(index, axis, side);
+    if (axis == component) {
+      return neighbor.has_value() ? 1.0 : 0.0;
     }
-    return result;
+    return neighbor.has_value() && exists_[*neighbor] != 0 ? 1.0 : 2.0;
   }
 
+ public:
   // What the divergence of the velocity, times the scale that balances the
   // block system, is to equal at every site. Empty where that is zero, as it
   // is for every flow, and held only by the system of a correction.
@@ -1314,6 +1560,8 @@ class ResolvedFlowSystem {
   std::vector<float> face_drag_;
   std::vector<float> diagonal_;
   std::vector<float> force_;
+  std::vector<float> flux_weight_;
+  std::vector<float> wall_drag_;
   std::vector<float> continuity_;
   std::optional<std::size_t> flow_axis_;
 
@@ -1409,16 +1657,67 @@ class ResolvedFlowSystem {
   return field;
 }
 
+// What the wall shear of a grid's velocity field is measured from: the
+// velocity at the center of every face, and for every site the distance of
+// its center from a solid wall beside it. The distance is zero where no solid
+// site stands beside a site and on a grid that states no distance, whose
+// walls stand half a spacing from a site's center.
+struct WallShearInputs {
+  std::vector<float> velocity;
+  std::vector<float> reach;
+};
+
+[[nodiscard]] inline WallShearInputs wall_shear_inputs(const SignalGridSpec& spec,
+                                                       const FlowGridLayout& layout) {
+  const auto& field = *spec.velocity_field;
+  WallShearInputs inputs;
+  inputs.velocity.reserve(layout.total_face_count());
+  inputs.velocity.insert(inputs.velocity.end(), field.x_faces.begin(), field.x_faces.end());
+  inputs.velocity.insert(inputs.velocity.end(), field.y_faces.begin(), field.y_faces.end());
+  inputs.velocity.insert(inputs.velocity.end(), field.z_faces.begin(), field.z_faces.end());
+  inputs.reach.assign(layout.site_count(), 0.0F);
+  const WallGeometry walls(spec, layout);
+  if (!walls.stated()) {
+    return inputs;
+  }
+  // The field holds what each face carries through a whole face of the grid.
+  for (std::size_t index = 0; index < inputs.velocity.size(); ++index) {
+    if (inputs.velocity[index] != 0.0F) {
+      inputs.velocity[index] = static_cast<float>(static_cast<double>(inputs.velocity[index]) /
+                                                  walls.flux_weight(index));
+    }
+  }
+  const auto nearest = wall_reach_floor * static_cast<double>(*std::min_element(
+                                              layout.spacing().begin(), layout.spacing().end()));
+  for (std::size_t site = 0; site < inputs.reach.size(); ++site) {
+    if (spec.solid_site(site)) {
+      continue;
+    }
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      for (const auto offset : {-1, 1}) {
+        const auto neighbor = layout.neighbor_site(site, axis, offset);
+        if (layout.dimensions()[axis] > 1 && neighbor.has_value() && spec.solid_site(*neighbor)) {
+          inputs.reach[site] =
+              static_cast<float>(std::max(static_cast<double>(spec.wall_distance[site]), nearest));
+        }
+      }
+    }
+  }
+  return inputs;
+}
+
 // The largest shear stress a wall exerts on the fluid of one site. A wall is a
 // solid neighbor or an exterior face that carries no flow and is not
 // periodic. The velocity along a wall is the mean of the site's two opposing
 // faces in each tangential direction, and it falls to zero at the wall, half
 // a spacing from the site's center. That slope is the stress the resolved
 // momentum operator exerts through its reflected wall values, so the wall
-// stresses of a solved field balance its pressure forces.
+// stresses of a solved field balance its pressure forces. Where `reach`
+// states how far a solid wall stands from the site's center, the stress is
+// that of the whole velocity falling to zero over that distance.
 [[nodiscard]] inline float site_wall_shear(const SignalGridSpec& spec, const FlowGridLayout& layout,
                                            const std::array<std::span<const float>, 3>& faces,
-                                           std::size_t site, float viscosity) {
+                                           std::size_t site, float viscosity, float reach = 0.0F) {
   if (spec.solid_site(site)) {
     return 0.0F;
   }
@@ -1454,6 +1753,12 @@ class ResolvedFlowSystem {
         wall = faces[normal][layout.local_face_index(normal, face[0], face[1], face[2])] == 0.0F;
       }
       if (!wall) {
+        continue;
+      }
+      if (neighbor.has_value() && reach > 0.0F) {
+        const auto square =
+            (center[0] * center[0]) + (center[1] * center[1]) + (center[2] * center[2]);
+        largest = std::max(largest, viscosity * std::sqrt(square) / reach);
         continue;
       }
       float square = 0.0F;
@@ -2018,8 +2323,9 @@ struct ResolvedSolveControls {
   std::uint32_t max_inner_iterations{50'000};
 };
 
-// One solved resolved system: its velocity on every face, as solved and
-// before any scaling, and how the solve went.
+// One solved resolved system: what every face carries through a whole face of
+// the grid, as solved and before any scaling, and how the solve went. A
+// backend's own solve gives the velocity at each face's center instead.
 struct ResolvedSystemSolve {
   std::vector<float> velocity;
   // The solved pressure at every site: the correction to the system's known
@@ -2125,7 +2431,11 @@ template <typename SolveSystem>
   result.divergence_rms =
       fluid_count == 0 ? 0.0
                        : std::sqrt(continuity_square / static_cast<double>(fluid_count)) / scale;
-  result.velocity.assign(velocity.begin(), velocity.end());
+  result.velocity.resize(face_count);
+  for (std::size_t face = 0; face < face_count; ++face) {
+    result.velocity[face] =
+        static_cast<float>(velocity[face] * static_cast<double>(system.flux_weight()[face]));
+  }
   result.pressure.assign(pressure.begin(), pressure.end());
   return result;
 }
@@ -2378,7 +2688,7 @@ template <typename SolveSystem>
   const ResolvedFlowSystem system(spec, drag, port_flow_boundary(layout, ports, at_rest), {},
                                   dragging);
   const std::vector<double> velocity(solution.velocity.begin(), solution.velocity.end());
-  const auto divergence = system.divergence(velocity);
+  const auto divergence = system.flux_divergence(velocity);
   double square_sum = 0.0;
   std::size_t fluid_count = 0;
   for (std::size_t site = 0; site < divergence.size(); ++site) {
@@ -2549,18 +2859,23 @@ template <typename SolveSystem, typename Convect>
     // What the step inherits, and the flow it drives with every port at zero.
     std::vector<double> inherited(face_count, 0.0);
     if (density > 0.0) {
+      // Inertia and the momentum flux are those of the velocity at each
+      // face's center, which the state holds as the volume the face carries.
+      const auto moving = geometry.point_velocity(velocity);
+      const auto moved_before =
+          second_order ? geometry.point_velocity(previous) : std::vector<float>{};
       if (second_order && previous_carried.empty()) {
-        previous_carried = convect(*stepping, std::span<const float>(previous));
+        previous_carried = convect(*stepping, std::span<const float>(moved_before));
       }
-      carried = convect(*stepping, std::span<const float>(velocity));
+      carried = convect(*stepping, std::span<const float>(moving));
       const auto ratio = density / viscosity;
       for (std::size_t face = 0; face < face_count; ++face) {
         if (second_order) {
-          inherited[face] = rate * (2.0 * velocity[face] - 0.5 * previous[face]) -
+          inherited[face] = rate * (2.0 * moving[face] - 0.5 * moved_before[face]) -
                             ratio * (2.0 * carried[face] -
                                      (previous_carried.empty() ? 0.0 : previous_carried[face]));
         } else {
-          inherited[face] = rate * velocity[face] - ratio * carried[face];
+          inherited[face] = rate * moving[face] - ratio * carried[face];
         }
       }
     }
@@ -2603,7 +2918,7 @@ template <typename SolveSystem, typename Convect>
   }
 
   const std::vector<double> field(velocity.begin(), velocity.end());
-  const auto divergence = geometry.divergence(field);
+  const auto divergence = geometry.flux_divergence(field);
   double square_sum = 0.0;
   std::size_t fluid_count = 0;
   for (std::size_t site = 0; site < divergence.size(); ++site) {

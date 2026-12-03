@@ -14,6 +14,7 @@ These records state the reasoning behind each major interface of the engine at t
 - [Resolved MAC Stokes-Brinkman flow and benchmarks](0023-mac-stokes.md)
 - [Inertia as steps of the resolved block solve](0035-inertial-flow.md)
 - [Momentum exchange between cells and the flow](0036-momentum-exchange.md)
+- [Walls between the sites of the resolved flow](0037-walls-between-sites.md)
 - [Finite-aspect flow drift on cells](0021-flow-drift.md)
 - [Cell removal and washout](0020-cell-removal.md)
 

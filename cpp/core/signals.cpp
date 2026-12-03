@@ -597,6 +597,20 @@ void SignalGridSpec::validate_lattice() const {
   if (!obstacles.empty() && obstacles.size() != site_count()) {
     throw std::invalid_argument("signal grid obstacle mask must cover every site");
   }
+  if (!wall_distance.empty()) {
+    if (wall_distance.size() != site_count()) {
+      throw std::invalid_argument("signal grid wall distance must cover every site");
+    }
+    for (std::size_t site = 0; site < wall_distance.size(); ++site) {
+      if (!std::isfinite(wall_distance[site])) {
+        throw std::invalid_argument("signal grid wall distance must be finite");
+      }
+      if ((wall_distance[site] > 0.0F) == solid_site(site)) {
+        throw std::invalid_argument(
+            "signal grid wall distance must be positive at fluid sites and at no others");
+      }
+    }
+  }
   if (velocity_field.has_value()) {
     const auto& field = *velocity_field;
     if (field.x_faces.size() != x_face_count() || field.y_faces.size() != y_face_count() ||

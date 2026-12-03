@@ -196,9 +196,11 @@ __device__ inline float gradient_value(const float* pressure, const std::uint8_t
   return (upper_value - lower_value) / grid.spacing[component];
 }
 
-// The divergence of `velocity` at one site.
-__device__ inline float divergence_value(const float* velocity, const std::uint8_t* fluid,
-                                         std::uint32_t index, const FlowGridParameters& grid) {
+// The divergence at one site of what the faces carry: each face's velocity
+// times its weight.
+__device__ inline float divergence_value(const float* velocity, const float* weight,
+                                         const std::uint8_t* fluid, std::uint32_t index,
+                                         const FlowGridParameters& grid) {
   if (fluid[index] == 0) {
     return 0.0F;
   }
@@ -207,8 +209,9 @@ __device__ inline float divergence_value(const float* velocity, const std::uint8
   for (std::uint32_t component = 0; component < 3; ++component) {
     auto upper = coordinate;
     ++upper.values[component];
-    result += (velocity[face_index(component, upper, grid)] -
-               velocity[face_index(component, coordinate, grid)]) /
+    const auto above = face_index(component, upper, grid);
+    const auto below = face_index(component, coordinate, grid);
+    result += (weight[above] * velocity[above] - weight[below] * velocity[below]) /
               grid.spacing[component];
   }
   return result;
@@ -253,11 +256,12 @@ __global__ void resolved_flow_gradient(const float* pressure, const std::uint8_t
   }
 }
 
-__global__ void resolved_flow_divergence(const float* velocity, const std::uint8_t* fluid,
-                                         float* divergence, FlowGridParameters grid) {
+__global__ void resolved_flow_divergence(const float* velocity, const float* weight,
+                                         const std::uint8_t* fluid, float* divergence,
+                                         FlowGridParameters grid) {
   const auto index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < grid.site_count) {
-    divergence[index] = divergence_value(velocity, fluid, index, grid);
+    divergence[index] = divergence_value(velocity, weight, fluid, index, grid);
   }
 }
 
@@ -266,15 +270,16 @@ __global__ void resolved_flow_divergence(const float* velocity, const std::uint8
 // divergence at a site.
 __global__ void resolved_flow_block_operator(const float* input, const std::uint8_t* active,
                                              const std::uint8_t* exists, const float* face_drag,
-                                             const std::uint8_t* fluid, float* output,
-                                             float continuity_scale, FlowGridParameters grid) {
+                                             const float* weight, const std::uint8_t* fluid,
+                                             float* output, float continuity_scale,
+                                             FlowGridParameters grid) {
   const auto index = blockIdx.x * blockDim.x + threadIdx.x;
   const auto faces = grid.total_face_count;
   if (index < faces) {
     output[index] = momentum_value(input, active, exists, face_drag, index, grid) +
                     gradient_value(input + faces, fluid, active, index, grid);
   } else if (index < faces + grid.site_count) {
-    output[index] = continuity_scale * divergence_value(input, fluid, index - faces, grid);
+    output[index] = continuity_scale * divergence_value(input, weight, fluid, index - faces, grid);
   }
 }
 
@@ -381,7 +386,7 @@ __global__ void resolved_flow_convection(const float* velocity, const std::uint8
 }
 
 __global__ void resolved_flow_wall_shear(const float* velocity, const std::uint8_t* fluid,
-                                         float* shear, FlowGridParameters grid,
+                                         const float* reach, float* shear, FlowGridParameters grid,
                                          WallShearParameters parameters) {
   const auto index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index >= grid.site_count) {
@@ -420,6 +425,11 @@ __global__ void resolved_flow_wall_shear(const float* velocity, const std::uint8
         wall = velocity[face_index(normal, face, grid)] == 0.0F;
       }
       if (!wall) {
+        continue;
+      }
+      if (inside && reach[index] > 0.0F) {
+        const auto whole = (here[0] * here[0]) + (here[1] * here[1]) + (here[2] * here[2]);
+        largest = fmaxf(largest, parameters.viscosity * sqrtf(whole) / reach[index]);
         continue;
       }
       auto square = 0.0F;
@@ -1196,11 +1206,11 @@ void launch_resolved_flow_gradient(const float* pressure, const std::uint8_t* fl
       pressure, fluid, active, gradient, grid);
 }
 
-void launch_resolved_flow_divergence(const float* velocity, const std::uint8_t* fluid,
-                                     float* divergence, const FlowGridParameters& grid,
-                                     cudaStream_t stream) {
+void launch_resolved_flow_divergence(const float* velocity, const float* weight,
+                                     const std::uint8_t* fluid, float* divergence,
+                                     const FlowGridParameters& grid, cudaStream_t stream) {
   resolved_flow_divergence<<<block_count(grid.site_count), threads_per_block, 0, stream>>>(
-      velocity, fluid, divergence, grid);
+      velocity, weight, fluid, divergence, grid);
 }
 
 void launch_resolved_flow_convection(const float* velocity, const std::uint8_t* active,
@@ -1210,11 +1220,12 @@ void launch_resolved_flow_convection(const float* velocity, const std::uint8_t* 
       velocity, active, exists, output, grid);
 }
 
-void launch_resolved_flow_wall_shear(const float* velocity, const std::uint8_t* fluid, float* shear,
+void launch_resolved_flow_wall_shear(const float* velocity, const std::uint8_t* fluid,
+                                     const float* reach, float* shear,
                                      const FlowGridParameters& grid,
                                      const WallShearParameters& parameters, cudaStream_t stream) {
   resolved_flow_wall_shear<<<block_count(grid.site_count), threads_per_block, 0, stream>>>(
-      velocity, fluid, shear, grid, parameters);
+      velocity, fluid, reach, shear, grid, parameters);
 }
 
 void launch_resolved_flow_momentum_dot(const float* input, const std::uint8_t* active,
@@ -1228,12 +1239,12 @@ void launch_resolved_flow_momentum_dot(const float* input, const std::uint8_t* a
 
 void launch_resolved_flow_block_operator(const float* input, const std::uint8_t* active,
                                          const std::uint8_t* exists, const float* face_drag,
-                                         const std::uint8_t* fluid, float* output,
-                                         float continuity_scale, const FlowGridParameters& grid,
-                                         cudaStream_t stream) {
+                                         const float* weight, const std::uint8_t* fluid,
+                                         float* output, float continuity_scale,
+                                         const FlowGridParameters& grid, cudaStream_t stream) {
   resolved_flow_block_operator<<<block_count(grid.total_face_count + grid.site_count),
                                  threads_per_block, 0, stream>>>(
-      input, active, exists, face_drag, fluid, output, continuity_scale, grid);
+      input, active, exists, face_drag, weight, fluid, output, continuity_scale, grid);
 }
 
 void launch_flow_pcg_initialize(const float* right_hand_side, float* solution, float* residual,

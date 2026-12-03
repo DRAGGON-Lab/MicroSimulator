@@ -132,6 +132,11 @@ struct SignalGridSpec {
   std::vector<Vec3> advection;
   std::optional<SignalGridAffineReaction> reaction;
   std::vector<std::uint8_t> obstacles;
+  // The distance of each site's center from the nearest wall, in the grid's
+  // units of length: positive in fluid and not positive in solid. Empty for
+  // walls that follow the faces between solid and fluid sites. Resolved flow
+  // places its walls by it, within a spacing of those faces.
+  std::vector<float> wall_distance;
   std::optional<SignalGridVelocityField> velocity_field;
   SignalIntegrationKind integration{SignalIntegrationKind::forward_euler};
   SignalAdvectionKind advection_scheme{SignalAdvectionKind::upwind};

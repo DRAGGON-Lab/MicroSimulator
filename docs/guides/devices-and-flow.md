@@ -59,7 +59,7 @@ return ms.Chamber(
 
 ## Flow
 
-A device's flow is steady and free of inertia, and the engine solves it numerically. The default solver is the shallow one. It treats the device as a thin gap, solves one pressure for each column of fluid, and lets the local height set how easily fluid passes. It suits traps and channels whose fluid stands on a common floor, and it routes flux around obstacles correctly, but it does not resolve the velocity profile between floor and roof. The resolved Stokes solver does, at higher cost, and it is the one to use for fully three-dimensional obstructions or when wall shear matters. The [flow chapter](../engine/flow.md#choosing-a-solver) compares the two.
+A device's flow is steady and free of inertia, and the engine solves it numerically. The default solver is the shallow one. It treats the device as a thin gap, solves one pressure for each column of fluid, and lets the local height set how easily fluid passes. It suits traps and channels whose fluid stands on a common floor, and it routes flux around obstacles correctly, but it does not resolve the velocity profile between floor and roof. The resolved Stokes solver does, at higher cost, and it is the one to use for fully three-dimensional obstructions or when wall shear matters. In a `Layout` with `resolved_flow=True` it also places each wall where the layout's boxes draw it, so a channel resists by its drawn width even when that width is not a whole number of lattice spacings. The [flow chapter](../engine/flow.md#choosing-a-solver) compares the two.
 
 The flow is solved once when the model is built. A growing colony changes it, and `resolving_flow_every` solves it again at a fixed cadence, with a `FlowFeedback` that says how the cells and the fluid act on each other:
 

@@ -46,8 +46,12 @@ from flow_reference import (
     SQUARE_DUCT_PEAK_TO_MEAN,
     cavity_extrema,
     centerline_value,
+    conductance_error,
     duct_grid,
+    offset_channel,
+    pillar_pressure_drop,
     plane_poiseuille,
+    round_pipe,
     site_index,
     startup_error,
     two_layer_brinkman,
@@ -295,6 +299,66 @@ def bench_cross_solver_consistency(scale: int, simulation: Simulation) -> Result
     )
 
 
+def bench_stated_walls(scale: int, simulation: Simulation) -> list[Result]:
+    """Walls that stand between sites, on grids that state their distance from them."""
+    results: list[Result] = []
+
+    def measured(
+        benchmark: str, metric: str, value: float, reference: float, tolerance: float, start: float
+    ) -> None:
+        results.append(
+            Result(
+                "stokes",
+                benchmark,
+                metric,
+                value,
+                reference,
+                tolerance,
+                time.perf_counter() - start,
+            )
+        )
+
+    start = time.perf_counter()
+    coarse = conductance_error(simulation, offset_channel(16 * scale))
+    fine = conductance_error(simulation, offset_channel(32 * scale))
+    measured(
+        f"channel between sites n={32 * scale}", "conductance error", fine, 0.0, 0.004, start
+    )
+    measured(
+        "channel between sites refinement",
+        "observed convergence order",
+        math.log2(coarse / fine),
+        2.0,
+        0.3,
+        start,
+    )
+    start = time.perf_counter()
+    coarse = conductance_error(simulation, round_pipe(16 * scale))
+    fine = conductance_error(simulation, round_pipe(32 * scale))
+    measured(f"round pipe n={32 * scale}", "conductance error", fine, 0.0, 0.006, start)
+    measured(
+        "round pipe refinement",
+        "observed convergence order",
+        math.log2(coarse / fine),
+        2.0,
+        0.3,
+        start,
+    )
+    start = time.perf_counter()
+    reference = pillar_pressure_drop(simulation, 128 * scale)
+    coarse = abs(pillar_pressure_drop(simulation, 16 * scale) / reference - 1.0)
+    fine = abs(pillar_pressure_drop(simulation, 32 * scale) / reference - 1.0)
+    measured(
+        "round pillar refinement",
+        "observed convergence order",
+        math.log2(coarse / fine),
+        2.0,
+        0.3,
+        start,
+    )
+    return results
+
+
 def bench_inertial_flow(scale: int, simulation: Simulation) -> list[Result]:
     """Flow with inertia against its closed-form and spectral references."""
     results: list[Result] = []
@@ -400,6 +464,7 @@ def main() -> int:
     results.append(bench_hele_shaw_duct(scale, simulation))
     results.append(bench_hele_shaw_mobility_split(scale, simulation))
     results.append(bench_cross_solver_consistency(scale, simulation))
+    results.extend(bench_stated_walls(scale, simulation))
     results.extend(bench_inertial_flow(scale, simulation))
 
     width = max(len(r.benchmark) for r in results)

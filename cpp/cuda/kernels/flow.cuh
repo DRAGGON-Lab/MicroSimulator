@@ -138,9 +138,11 @@ void launch_resolved_flow_momentum(const float* input, const std::uint8_t* activ
 void launch_resolved_flow_gradient(const float* pressure, const std::uint8_t* fluid,
                                    const std::uint8_t* active, float* gradient,
                                    const FlowGridParameters& grid, cudaStream_t stream);
-void launch_resolved_flow_divergence(const float* velocity, const std::uint8_t* fluid,
-                                     float* divergence, const FlowGridParameters& grid,
-                                     cudaStream_t stream);
+// The divergence of what the faces carry: each face's velocity times its
+// weight.
+void launch_resolved_flow_divergence(const float* velocity, const float* weight,
+                                     const std::uint8_t* fluid, float* divergence,
+                                     const FlowGridParameters& grid, cudaStream_t stream);
 // The divergence of the flux of momentum, div(u u), at every face that
 // carries flow.
 void launch_resolved_flow_convection(const float* velocity, const std::uint8_t* active,
@@ -153,8 +155,11 @@ struct WallShearParameters {
 };
 // The largest shear stress a wall exerts on the fluid of each site. A wall is
 // a solid neighbor or an exterior face that carries no flow and is not
-// periodic, and it stands half a spacing from the site's center.
-void launch_resolved_flow_wall_shear(const float* velocity, const std::uint8_t* fluid, float* shear,
+// periodic, and it stands half a spacing from the site's center. Where
+// `reach` is positive it is the distance of a solid wall from the site's
+// center, over which the whole velocity falls to zero.
+void launch_resolved_flow_wall_shear(const float* velocity, const std::uint8_t* fluid,
+                                     const float* reach, float* shear,
                                      const FlowGridParameters& grid,
                                      const WallShearParameters& parameters, cudaStream_t stream);
 // The momentum operator, and with it the block partials of the dot of what
@@ -168,9 +173,9 @@ void launch_resolved_flow_momentum_dot(const float* input, const std::uint8_t* a
 // divergence at a site.
 void launch_resolved_flow_block_operator(const float* input, const std::uint8_t* active,
                                          const std::uint8_t* exists, const float* face_drag,
-                                         const std::uint8_t* fluid, float* output,
-                                         float continuity_scale, const FlowGridParameters& grid,
-                                         cudaStream_t stream);
+                                         const float* weight, const std::uint8_t* fluid,
+                                         float* output, float continuity_scale,
+                                         const FlowGridParameters& grid, cudaStream_t stream);
 // Starts a solve from a solution of zero, where the residual is the
 // right-hand side, and leaves the block partials of that residual's dot with
 // itself.

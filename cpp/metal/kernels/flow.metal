@@ -72,8 +72,10 @@ inline float gradient_value(device const float* pressure, device const uchar* fl
   return (upper_value - lower_value) / grid.spacing[component];
 }
 
-// The divergence of `velocity` at one site.
-inline float divergence_value(device const float* velocity, device const uchar* fluid, uint index,
+// The divergence at one site of what the faces carry: each face's velocity
+// times its weight.
+inline float divergence_value(device const float* velocity, device const float* weight,
+                              device const uchar* fluid, uint index,
                               constant FlowGridParameters& grid) {
   if (fluid[index] == 0) {
     return 0.0f;
@@ -83,8 +85,9 @@ inline float divergence_value(device const float* velocity, device const uchar* 
   for (uint component = 0; component < 3; ++component) {
     uint3 upper = coordinate;
     upper[component] += 1;
-    result += (velocity[face_index(component, upper, grid)] -
-               velocity[face_index(component, coordinate, grid)]) /
+    const uint above = face_index(component, upper, grid);
+    const uint below = face_index(component, coordinate, grid);
+    result += (weight[above] * velocity[above] - weight[below] * velocity[below]) /
               grid.spacing[component];
   }
   return result;
@@ -140,9 +143,10 @@ kernel void resolved_flow_divergence(device const float* velocity [[buffer(0)]],
                                      device const uchar* fluid [[buffer(1)]],
                                      device float* divergence [[buffer(2)]],
                                      constant FlowGridParameters& grid [[buffer(3)]],
+                                     device const float* weight [[buffer(4)]],
                                      uint index [[thread_position_in_grid]]) {
   if (index < grid.site_count) {
-    divergence[index] = divergence_value(velocity, fluid, index, grid);
+    divergence[index] = divergence_value(velocity, weight, fluid, index, grid);
   }
 }
 
@@ -154,13 +158,13 @@ kernel void resolved_flow_block_operator(
     device const uchar* exists [[buffer(2)]], device const float* face_drag [[buffer(3)]],
     device const uchar* fluid [[buffer(4)]], device float* output [[buffer(5)]],
     constant FlowGridParameters& grid [[buffer(6)]], constant float& continuity_scale [[buffer(7)]],
-    uint index [[thread_position_in_grid]]) {
+    device const float* weight [[buffer(8)]], uint index [[thread_position_in_grid]]) {
   const uint faces = grid.total_face_count;
   if (index < faces) {
     output[index] = momentum_value(input, active, exists, face_drag, index, grid) +
                     gradient_value(input + faces, fluid, active, index, grid);
   } else if (index < faces + grid.site_count) {
-    output[index] = continuity_scale * divergence_value(input, fluid, index - faces, grid);
+    output[index] = continuity_scale * divergence_value(input, weight, fluid, index - faces, grid);
   }
 }
 
@@ -892,12 +896,15 @@ inline float3 site_center_velocity(device const float* velocity, uint3 at,
 
 // The largest shear stress a wall exerts on the fluid of each site. A wall is
 // a solid neighbor or an exterior face that carries no flow and is not
-// periodic, and it stands half a spacing from the site's center.
+// periodic, and it stands half a spacing from the site's center. Where
+// `reach` is positive it is the distance of a solid wall from the site's
+// center, over which the whole velocity falls to zero.
 kernel void resolved_flow_wall_shear(device const float* velocity [[buffer(0)]],
                                      device const uchar* fluid [[buffer(1)]],
                                      device float* shear [[buffer(2)]],
                                      constant FlowGridParameters& grid [[buffer(3)]],
                                      constant WallShearData& data [[buffer(4)]],
+                                     device const float* reach [[buffer(5)]],
                                      uint index [[thread_position_in_grid]]) {
   if (index >= grid.site_count) {
     return;
@@ -929,6 +936,10 @@ kernel void resolved_flow_wall_shear(device const float* velocity [[buffer(0)]],
         wall = velocity[face_index(normal, face, grid)] == 0.0f;
       }
       if (!wall) {
+        continue;
+      }
+      if (inside && reach[index] > 0.0f) {
+        largest = max(largest, data.viscosity * sqrt(dot(here, here)) / reach[index]);
         continue;
       }
       float square = 0.0f;
