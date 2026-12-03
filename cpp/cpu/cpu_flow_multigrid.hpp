@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include "core/pressure_multigrid.hpp"
+#include "core/flow_multigrid.hpp"
 
 namespace microsimulator {
 

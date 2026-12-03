@@ -7,9 +7,9 @@
 #include <stdexcept>
 #include <vector>
 
-#include "../../cpp/core/flow_system.hpp"
-#include "../../cpp/core/pressure_multigrid.hpp"
-#include "../../cpp/cpu/cpu_pressure_multigrid.hpp"
+#include "../../cpp/core/flow_multigrid.hpp"
+#include "../../cpp/core/flow_resolved_system.hpp"
+#include "../../cpp/cpu/cpu_flow_multigrid.hpp"
 #include "microsimulator/simulation.hpp"
 
 namespace {

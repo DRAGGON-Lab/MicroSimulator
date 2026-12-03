@@ -14,8 +14,9 @@
 
 #include "core/conjugate_gradient.hpp"
 #include "core/flexible_gmres.hpp"
-#include "core/flow_system.hpp"
-#include "cpu/cpu_pressure_multigrid.hpp"
+#include "core/flow_depth_system.hpp"
+#include "core/flow_resolved_system.hpp"
+#include "cpu/cpu_flow_multigrid.hpp"
 #include "microsimulator/flow.hpp"
 
 namespace microsimulator {

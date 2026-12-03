@@ -11,7 +11,7 @@
 #include <tuple>
 #include <unordered_set>
 
-#include "core/flow_system.hpp"
+#include "core/flow_grid.hpp"
 #include "core/model_documents.hpp"
 #include "core/random.hpp"
 #include "microsimulator/checkpoint_file.hpp"

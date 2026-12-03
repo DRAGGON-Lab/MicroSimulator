@@ -23,7 +23,9 @@ set(MICROSIMULATOR_HOST_COMPUTE
   # The CPU backend's signal transport.
   "cpp/core/signals.cpp"
   # Flow-system assembly and the reduction of shallow flow, before a solve.
-  "cpp/core/flow_system.hpp"
+  "cpp/core/flow_grid.hpp"
+  "cpp/core/flow_depth_system.hpp"
+  "cpp/core/flow_resolved_system.hpp"
   # The thread pool itself.
   "cpp/core/parallel.hpp"
   "cpp/core/parallel.cpp"

@@ -17,10 +17,12 @@
 
 #include "core/conjugate_gradient.hpp"
 #include "core/flexible_gmres.hpp"
-#include "core/flow_system.hpp"
-#include "core/pressure_multigrid.hpp"
+#include "core/flow_depth_system.hpp"
+#include "core/flow_multigrid.hpp"
+#include "core/flow_resolved_system.hpp"
 #include "cuda_flow.cuh"
 #include "kernels/flow.cuh"
+#include "kernels/flow_depth.cuh"
 
 namespace microsimulator::cuda {
 namespace {

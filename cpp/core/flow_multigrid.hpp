@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "core/flow_system.hpp"
+#include "core/flow_resolved_system.hpp"
 
 namespace microsimulator::detail {
 
