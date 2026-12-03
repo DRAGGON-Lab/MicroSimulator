@@ -953,7 +953,7 @@ class GrowthLoadResponse:
 class ContactDynamicsParameters:
     surface_friction: float
     viscosity: float
-    drag_scale: list[float]
+    crowding: list[float]
     contact_stiffness: float
     wall_stiffness: float
     overlap_tolerance: float

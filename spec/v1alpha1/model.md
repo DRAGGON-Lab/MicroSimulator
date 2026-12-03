@@ -271,7 +271,7 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `device` | [device](#devices) | `{"type": "Chamber"}` | Where the cells live. |
-| `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C; and `density`, not negative, in kg/m³, `0` by default, which leaves inertia out of the flow. A fluid with density flows with inertia: it takes time to follow its ports, and the momentum it carries shapes its flow. That needs a `Layout` with ports and `resolvedFlow`, and `numerics.flow.resolveInterval` at zero. |
+| `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C; and `density`, not negative, in kg/m³, `0` by default, which leaves inertia out of the flow. A fluid with density flows with inertia: it takes time to follow its ports, and the momentum it carries shapes its flow. That needs a `Layout` with ports and `resolvedFlow`. |
 | `surface` | object | its members' defaults | What the device's walls, floor, and roof are to a cell they press on: `friction`, not negative, `0` by default. A wall presses on a cell that overlaps it, as a floor and a roof closer together than a cell is wide do, and rubs it with a force per unit speed of `friction` times the cell's length and the force it presses with. Zero is a surface that only keeps cells out. And `adhesion`, how the poles of cells stick to the surface: see [adhesion](#adhesion). |
 | `flowSpeed` | real | `0` | The mean speed of the media through the device. |
 | `reservoirs` | list of [reservoirs](#reservoirs) | `[]` | Well-mixed volumes of liquid behind the device's ports. Each name appears once. |
@@ -426,7 +426,7 @@ How the cells and the device's flow act on each other each time the flow is re-s
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `hindrance` | real | `10` | Not negative. How crowding raises the fluid's drag on a cell: by the factor 1 + `hindrance` f / (1 - f)³ at the volume fraction f of cells around it. Zero leaves crowding out. |
+| `hindrance` | real | `10` | Not negative. How crowding raises the fluid's drag on a cell: a sphere's by the factor 1 + `hindrance` f / (1 - f)³ at the volume fraction f of cells around it, and a rod's by that addition on the sphere of its own volume, times up to 1.13 along its axis and 1.72 across it. Zero leaves crowding out. |
 | `maxVolumeFraction` | real | `0.9` | Between zero and one. The volume fraction the crowding factor is capped at. |
 | `averagingRadius` | real | `4` | Positive. The radius each cell's drag and force are spread over. |
 | `couplingTolerance` | real | `0` | Not negative. The flow is solved again once what the cells exert on it has changed by this share since it was last solved. Zero solves it only at the interval. |

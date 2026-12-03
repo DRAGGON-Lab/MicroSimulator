@@ -212,6 +212,33 @@ inline float4 step_spheroid_drag(float half_length, float radius, float viscosit
   return float4{translate * along, translate * across, rotate * spin, rotate * tumble};
 }
 
+// The drag of a cell among others: that of open fluid and what a bed adds.
+// `crowding` is what a bed adds to the drag of a sphere, over the drag of
+// that sphere alone. A rod takes it on the sphere of its own volume, raised
+// along its axis and across it by the factors Sanjeevi and Padding fitted to
+// beds of spherocylinders four widths long, 1.13 and 1.72, which a shorter
+// rod reaches in proportion to how far it is from a sphere. The torques rise
+// as the forces do: the spin about the axis with the drag along it, and the
+// tumble across it with the drag across it.
+inline float4 step_crowded_drag(float4 open, float crowding, float total_length, float radius,
+                                float viscosity) {
+  float shaft = total_length - 2.0f * radius;
+  float equal = std::pow(radius * radius * (0.75f * shaft + radius), 1.0f / 3.0f);
+  float slender = (0.5f * total_length / radius - 1.0f) / 3.0f;
+  if (slender < 0.0f) {
+    slender = 0.0f;
+  }
+  if (slender > 1.0f) {
+    slender = 1.0f;
+  }
+  float bed = 18.849556f * viscosity * equal * crowding;
+  // A cell that nothing crowds keeps the drag of open fluid to the last bit.
+  float along = (1.0f + 0.13f * slender) * bed;
+  float across = (1.0f + 0.72f * slender) * bed;
+  return float4{open.x + along, open.y + across, open.z + open.z * along / open.x,
+                open.w + open.w * across / open.y};
+}
+
 // The mobilities of a cell that the fluid drags with `fluid` and surfaces
 // rub with `friction`, a force per unit speed, and the velocity it has
 // without contact, from the fluid velocity `body` holds as its drift. A
@@ -276,10 +303,7 @@ inline void step_bodies(uint cell, const ContactStepBindings& b, ContactStepPara
   float radius = axis.w;
   float total_length = center.w + 2.0f * radius;
   float4 open_fluid = step_spheroid_drag(0.5f * total_length, radius, p.viscosity);
-  // What the crowding around this cell adds to the drag of open fluid.
-  float scale = b.drag_scale[cell];
-  float4 fluid = float4{scale * open_fluid.x, scale * open_fluid.y, scale * open_fluid.z,
-                        scale * open_fluid.w};
+  float4 fluid = step_crowded_drag(open_fluid, b.crowding[cell], total_length, radius, p.viscosity);
   b.fluid_drag[cell] = fluid;
   if (b.fixed_cells[cell] == 0u) {
     body = step_resisted(body, fluid, 0.0f, total_length, radius);

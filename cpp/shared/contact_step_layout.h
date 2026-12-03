@@ -23,7 +23,7 @@
   X(ids, ulong)                          \
   X(bodies, ContactBodyData)             \
   X(fluid_drag, float4)                  \
-  X(drag_scale, float)                   \
+  X(crowding, float)                     \
   X(fluid_given, float4)                 \
   X(hydro, float4)                       \
   X(drift, float)                        \

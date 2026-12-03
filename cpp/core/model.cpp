@@ -810,10 +810,6 @@ void Model::Impl::compile() {
           "and resolved flow",
           ".environment.fluid.density");
     }
-    if (definition.flow_resolve_interval != 0) {
-      throw ModelError("the flow of a fluid with density is not solved again as cells move",
-                       ".numerics.flow.resolveInterval");
-    }
     inertial = true;
   }
   if (definition.flow_resolve_interval != 0) {
@@ -1169,7 +1165,7 @@ void Model::Impl::sample_surroundings() {
   const auto& spec = simulation->signal_grid()->spec();
   auto cells = deposit_cells();
   const auto count = cells.size();
-  dynamics->drag_scale.assign(count, 1.0F);
+  dynamics->crowding.assign(count, 0.0F);
   dynamics->fluid_velocity.clear();
   if (count == 0) {
     return;
@@ -1223,7 +1219,7 @@ void Model::Impl::sample_surroundings() {
     }
     const auto fraction = std::min(deposit.channels[site], feedback.max_volume_fraction);
     const auto open = 1.0F - fraction;
-    dynamics->drag_scale[cell] = 1.0F + (feedback.hindrance * fraction / (open * open * open));
+    dynamics->crowding[cell] = feedback.hindrance * fraction / (open * open * open);
   }
 }
 
@@ -1251,7 +1247,16 @@ void Model::Impl::solve_flow(const FlowDrag& cells) {
 
 void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
   if (inertial) {
-    advance_fluid(spec, 0.0F, true);
+    solved_drag = cells;
+    if (fluid_state.velocity.empty()) {
+      advance_fluid(spec, 0.0F, true);
+    } else {
+      // A fluid in motion keeps its momentum, and meets what the cells now
+      // exert on it over the steps that come.
+      fluid_steady = false;
+      spec.velocity_field =
+          detail::make_velocity_field(spec, detail::FlowGridLayout(spec), fluid_state.velocity);
+    }
     return;
   }
   const auto& feedback = definition.flow_feedback;
@@ -1292,8 +1297,8 @@ void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
 }
 
 void Model::Impl::advance_fluid(SignalGridSpec& spec, float dt, bool settle) {
-  // A fluid at rest behind ports that drive nothing stays at rest.
-  if (fluid_state.velocity.empty() && !ports_drive(ports)) {
+  // A fluid at rest that neither a port nor a cell drives stays at rest.
+  if (fluid_state.velocity.empty() && !ports_drive(ports) && solved_drag.source.empty()) {
     return;
   }
   const auto& layout = std::get<Layout>(definition.environment.device());
@@ -1306,7 +1311,8 @@ void Model::Impl::advance_fluid(SignalGridSpec& spec, float dt, bool settle) {
        // The flow counts as steady once a whole step would change it by
        // less than a hundred times the tolerance of its solves.
        .steady_tolerance = settle ? 0.0F : 100.0F * layout.flow_tolerance / dt,
-       .relative_tolerance = layout.flow_tolerance});
+       .relative_tolerance = layout.flow_tolerance,
+       .cells = solved_drag});
   const auto time = fluid_state.time + (settle ? 0.0 : static_cast<double>(dt));
   fluid_state = std::move(advanced.state);
   fluid_state.time = time;

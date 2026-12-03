@@ -172,14 +172,14 @@ class ResidentStep {
     upload(StepBuffer::ids, cells.ids);
     upload(StepBuffer::cell_rates, rates);
     upload(StepBuffer::fixed_cells, fixed);
-    std::vector<float> drag_scale(rates.size(), 1.0F);
-    if (!parameters.drag_scale.empty()) {
-      if (parameters.drag_scale.size() != cell_count_) {
-        throw std::invalid_argument("the drag scale must hold one value per cell slot");
+    std::vector<float> crowding(rates.size(), 0.0F);
+    if (!parameters.crowding.empty()) {
+      if (parameters.crowding.size() != cell_count_) {
+        throw std::invalid_argument("the crowding must hold one value per cell slot");
       }
-      std::copy(parameters.drag_scale.begin(), parameters.drag_scale.end(), drag_scale.begin());
+      std::copy(parameters.crowding.begin(), parameters.crowding.end(), crowding.begin());
     }
-    upload(StepBuffer::drag_scale, drag_scale);
+    upload(StepBuffer::crowding, crowding);
     std::vector<device::float4> fluid_given(rates.size());
     if (!parameters.fluid_velocity.empty()) {
       if (parameters.fluid_velocity.size() != cell_count_ || drift.grid == nullptr) {
@@ -534,7 +534,7 @@ class ResidentStep {
     reserve<std::uint64_t>(StepBuffer::ids, cells);
     reserve<device::ContactBodyData>(StepBuffer::bodies, cells);
     reserve<device::float4>(StepBuffer::fluid_drag, cells);
-    reserve<float>(StepBuffer::drag_scale, cells);
+    reserve<float>(StepBuffer::crowding, cells);
     reserve<device::float4>(StepBuffer::fluid_given, cells);
     reserve<device::float4>(StepBuffer::hydro, cells);
     reserve<float>(StepBuffer::drift, 6 * cells);
@@ -662,8 +662,9 @@ void validate_contact_dynamics_parameters(const ContactDynamicsParameters& param
   if (!positive(parameters.viscosity)) {
     throw std::invalid_argument("contact dynamics viscosity must be finite and positive");
   }
-  if (!std::ranges::all_of(parameters.drag_scale, positive)) {
-    throw std::invalid_argument("what scales the fluid's drag must be finite and positive");
+  if (!std::ranges::all_of(parameters.crowding,
+                           [](float value) { return std::isfinite(value) && value >= 0.0F; })) {
+    throw std::invalid_argument("the crowding of a cell must be finite and not negative");
   }
   if (!(parameters.axial_stiffness > 0.0F)) {
     throw std::invalid_argument("the axial stiffness of a cell must be positive");

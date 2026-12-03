@@ -872,7 +872,7 @@ export interface ModelSpec {
    */
   flowFeedback?: {
     /**
-     * How crowding raises the fluid's drag on a cell: by the factor 1 + hindrance f / (1 - f)^3 at the volume fraction f of cells around it. Zero leaves crowding out.
+     * How crowding raises the fluid's drag on a cell: a sphere's by the factor 1 + hindrance f / (1 - f)^3 at the volume fraction f of cells around it, and a rod's by that addition on the sphere of its own volume, times up to 1.13 along its axis and 1.72 across it. Zero leaves crowding out.
      * @default 10
      */
     hindrance?: number;

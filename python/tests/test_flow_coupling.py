@@ -128,6 +128,7 @@ def _bed(
     fixed: bool = True,
     steps: int = 6,
     interval: int = 1,
+    fluid: ms.Fluid | None = None,
 ) -> tuple[ms.Model, list[ms.StepReport]]:
     """A straight channel with a bed of cells across its whole width."""
     width, length, height = 12.0, 40.0, 2.0
@@ -146,6 +147,8 @@ def _bed(
         .carrying(ms.Signal("dye"))
         .resolved_at((1.0, 1.0, 1.0))
     )
+    if fluid is not None:
+        environment = environment.with_fluid(fluid)
     strain = ms.Strain("cell").with_radius(0.4)
     founders = [
         ms.Founder(position=(x + 0.5, y, 1.0), length=1.2, fixed=fixed, direction=(1.0, 0.0, 0.0))
@@ -213,6 +216,27 @@ def test_a_fixed_bed_resists_a_resolved_flow(backend: ms.BackendKind) -> None:
     # The walls carry part of what the bed's wake changes, so the pressure
     # rise answers for most of the force on the bed and not all of it.
     assert 0.6 * last.fluid_force.y < rise * 12.0 * 2.0 < 1.4 * last.fluid_force.y
+
+
+@pytest.mark.parametrize("backend", _BACKENDS)
+def test_a_fluid_with_inertia_settles_on_the_flow_a_fixed_bed_gives_one_without(
+    backend: ms.BackendKind,
+) -> None:
+    # Momentum crosses the channel's height in microseconds, so each step of
+    # ten milliseconds ends at the steady flow, and at this speed the fluid's
+    # inertia carries nothing: the flow is the one without it.
+    water = ms.Fluid(viscosity=1.0e-3, density=1000.0)
+    still = ms.Fluid(viscosity=1.0e-3, density=0.0)
+    _, plain = _bed(backend=backend, cells=True, resolved=True, fluid=still)
+    _, empty = _bed(backend=backend, cells=False, resolved=True, fluid=water)
+    _, dense = _bed(backend=backend, cells=True, resolved=True, fluid=water)
+    last = dense[-1]
+    assert last.flow_resolved
+    assert last.fluid_force.y > 0.0
+    assert math.isclose(last.fluid_force.y, plain[-1].fluid_force.y, rel_tol=1e-3)
+    assert math.isclose(last.ports[0].pressure, plain[-1].ports[0].pressure, rel_tol=1e-3)
+    assert last.ports[0].pressure > 1.05 * empty[-1].ports[0].pressure
+    assert math.isclose(last.ports[0].mean_speed, 30.0, rel_tol=1e-3)
 
 
 @pytest.mark.parametrize("backend", _BACKENDS)

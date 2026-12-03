@@ -68,10 +68,12 @@ struct Mechanics {
 struct FlowFeedback {
   // The radius each cell's drag and force are spread over, in length units.
   float averaging_radius{4.0F};
-  // How crowding raises the fluid's drag on a cell: by the factor
+  // How crowding raises the fluid's drag on a cell: a sphere's by the factor
   // 1 + hindrance f / (1 - f)^3 at the volume fraction f of cells around it.
   // Ten is the drag on one sphere of a packed bed over that on a sphere
-  // alone, by the Kozeny-Carman relation. Zero leaves crowding out.
+  // alone, by the Kozeny-Carman relation. A rod takes the addition on the
+  // sphere of its own volume, raised along its axis and across it as beds of
+  // rods raise it. Zero leaves crowding out.
   float hindrance{10.0F};
   // The volume fraction the crowding factor is capped at.
   float max_volume_fraction{0.9F};

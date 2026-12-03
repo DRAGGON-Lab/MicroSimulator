@@ -734,6 +734,42 @@ def test_a_held_rod_feels_the_drag_of_its_spheroid(backend: BackendKind, aspect:
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize("aspect", [1.0, 2.5, 4.0, 8.0])
+def test_a_bed_adds_more_drag_across_a_rod_than_along_it(
+    backend: BackendKind, aspect: float
+) -> None:
+    radius, speed, crowding = 0.25, 0.5, 6.0
+    half = aspect * radius
+    parameters = ContactDynamicsParameters()
+    parameters.crowding = [crowding]
+    along, across, _, _ = spheroid_drag(half, radius, parameters.viscosity)
+    # A bed adds its drag on the sphere of the rod's volume, raised by 1.13
+    # along a rod four widths long and by 1.72 across it (Sanjeevi and
+    # Padding), and a shorter rod is raised in proportion from a sphere.
+    shaft = 2.0 * (half - radius)
+    equal = (radius * radius * (0.75 * shaft + radius)) ** (1.0 / 3.0)
+    bed = 6.0 * math.pi * parameters.viscosity * equal * crowding
+    slender = min(1.0, (aspect - 1.0) / 3.0)
+    for direction, open_fluid, raised in (
+        ((1.0, 0.0), along, 1.0 + 0.13 * slender),
+        ((0.0, 1.0), across, 1.0 + 0.72 * slender),
+    ):
+        simulation = _uniform_flow(backend, speed)
+        cell = CellInit()
+        cell.position = Vec3(4.0, 0.0, 0.0)
+        cell.direction = Vec3(direction[0], direction[1], 0.0)
+        cell.length, cell.radius = shaft, radius
+        cell.growth_rate, cell.fixed = 0.0, True
+        simulation.add_cell(cell)
+        force = simulation.step(0.1, parameters).hydrodynamic_forces[0]
+        assert math.isclose(force.x, (open_fluid + raised * bed) * speed, rel_tol=2e-4)
+    if aspect == 1.0:
+        # A sphere among others has the drag of open fluid times one more
+        # than its crowding.
+        assert math.isclose(force.x, (1.0 + crowding) * across * speed, rel_tol=2e-4)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
 def test_surfaces_that_press_on_a_cell_hold_it_back_in_a_flow(backend: BackendKind) -> None:
     simulation = _uniform_flow(backend, 0.5)
     _squeeze(simulation, 0.25)

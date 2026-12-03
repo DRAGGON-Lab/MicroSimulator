@@ -91,10 +91,11 @@ struct ContactDynamicsParameters {
   // in pN it is in pN·T/µm² for model time T. The default is water at 20 °C
   // with time in minutes.
   float viscosity{1.0e-3F / 60.0F};
-  // What multiplies the fluid's drag on each cell, by slot: one
-  // where it is empty. Crowding raises the drag on a cell above that on one
-  // alone in the fluid.
-  std::vector<float> drag_scale;
+  // What the cells around each cell add to the fluid's drag on a sphere,
+  // over the drag of that sphere alone, by slot: nothing where it is empty.
+  // A rod takes it on the sphere of its own volume, raised along its axis
+  // and across it as beds of rods raise it.
+  std::vector<float> crowding;
   // The fluid's velocity at each cell, by slot, where the caller has averaged
   // it as it spreads the cells' forces on the fluid. Where it is empty each
   // cell reads the velocity field at its center.
