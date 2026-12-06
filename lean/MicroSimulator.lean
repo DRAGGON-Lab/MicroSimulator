@@ -2,6 +2,11 @@ module
 
 public import MicroSimulator.Notation
 public import MicroSimulator.Model.Calculus
+public import MicroSimulator.Model.Cells.Rod
+public import MicroSimulator.Model.Cells.Division
+public import MicroSimulator.Model.Growth.Monod
+public import MicroSimulator.Model.Growth.LoadResponse
+public import MicroSimulator.Model.Growth.YieldingLength
 
 /-!
 # MicroSimulator
