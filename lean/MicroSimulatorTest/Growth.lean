@@ -1,0 +1,61 @@
+import MicroSimulator
+
+/-!
+# Growth
+
+The Monod rate and the load responses, used from outside the library.
+-/
+
+open MicroSimulator
+
+/-- With the trap study's coefficients, the Monod rate at the inlet concentration is `2/3`. -/
+example : monod 1 5 10 = 2 / 3 := by
+  norm_num [monod]
+
+/-- A linear response with stall load `200` stops elongation at a load of `250`. -/
+example : LoadResponse.linear 0 200 (by norm_num) 250 = 0 :=
+  (LoadResponse.linear_eq_zero_iff _).mpr (by norm_num)
+
+/-- A response is applied to a load as `f F`, and lies between zero and one. -/
+example (f : LoadResponse) (F : ℝ) (F_nonneg : 0 ≤ F) : 0 ≤ f F ∧ f F ≤ 1 :=
+  ⟨f.nonneg F F_nonneg, f.le_one F F_nonneg⟩
+
+/-- A contact problem whose rows are all contacts is solved by the classical conditions. -/
+example {ι ν κ : Type*} [Fintype ι] [Fintype ν] [Fintype κ] [DecidableEq ν]
+    (problem : ContactProblem ι ν κ) (g : ι → ℝ)
+    (contacts : ∀ j, problem.lower j = 0 ∧ problem.upper j = ⊤) (solution : problem.IsSolution g)
+    (j : ι) : g j * problem.gap g j = 0 :=
+  ((ContactProblem.isSolution_iff_classical contacts).mp solution).2.2 j
+
+/-- Where every row is a spring and the responses are continuous, a contact problem has exactly
+one solution. -/
+example {ι ν κ : Type*} [Fintype ι] [Fintype ν] [Fintype κ] [DecidableEq ν]
+    (problem : ContactProblem ι ν κ)
+    (continuous : ∀ i, ContinuousOn (problem.f i) (Set.Ici 0))
+    (springs : ∀ j, 0 < problem.c j) : ∃! g, problem.IsSolution g :=
+  ContactProblem.existsUnique_isSolution continuous springs
+
+/-- A row at its lower bound with a positive gap has no residual. -/
+example : contactRowResidual 0 3 0 ⊤ = 0 := by
+  norm_num [contactRowResidual]
+
+/-- A row that carries force across an open gap has the gap as its residual. -/
+example : contactRowResidual 2 3 0 ⊤ = 3 := by
+  norm_num [contactRowResidual]
+
+/-- A rod at rest between two walls carries its stall load, here `4`. -/
+example :
+    (twoWalls 1 1 2 4 (by norm_num) (by norm_num) (by norm_num) (by norm_num)).IsSolution
+      (fun _ => 4) :=
+  twoWalls_isSolution
+
+/-- A group of ten links of strength `520` carries up to `5200`. -/
+example :
+    (LinkGroup.mk 10 1000 520 (by norm_num) (by norm_num) (by norm_num)).capacity = 5200 := by
+  norm_num [LinkGroup.capacity]
+
+/-- A link that lets go at rate `k` survives two steps with the product of the chances of
+surviving each. -/
+example (k : ℝ) :
+    1 - stepProbability k (1 + 2) = (1 - stepProbability k 1) * (1 - stepProbability k 2) :=
+  one_sub_stepProbability_add

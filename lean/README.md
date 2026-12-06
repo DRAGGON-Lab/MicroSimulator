@@ -1,0 +1,140 @@
+# The mathematics of MicroSimulator in Lean
+
+A Lean 4 library that states the mathematics of the engine: the flow through a device, the transport of solutes, the growth of rod-shaped cells, the contact between them, and what each of these passes to the others. It is built on [Mathlib](https://github.com/leanprover-community/mathlib4).
+
+The engine's chapters on [flow](../docs/engine/flow.md), [transport](../docs/engine/transport.md), [mechanics](../docs/engine/mechanics.md), and [growth](../docs/engine/growth.md) explain the model in prose. This library states the same model as definitions and proves properties the engine relies on, so that each has one exact statement to refer to.
+
+## An excerpt
+
+The engine measures a cell by its biomass, the volume of a cylinder as long as the whole rod, and not by the volume the rod displaces.
+
+```lean
+/-- **Biomass**, `B = πr²(l + 2r)`: the volume of a cylinder as long as the whole rod. -/
+noncomputable def B : ℝ :=
+  π * rod.r ^ 2 * (rod.l + 2 * rod.r)
+```
+
+The reason is division. Two daughters keep their parent's outer tips, and their two new caps take `2r` from its centerline, which a fraction `α` then shares:
+
+```lean
+/-- **The first daughter**, with `l₁ = α(l - 2r)`, whose lower tip is the parent's. -/
+noncomputable def first : Rod where
+  x := parent.lowerTip + ((division.α * (parent.l - 2 * parent.r) + 2 * parent.r) / 2) • parent.p
+  p := parent.p
+  l := division.α * (parent.l - 2 * parent.r)
+  r := parent.r
+  ...
+```
+
+With that definition, biomass is conserved for every fraction, and the capsule volume is not:
+
+```lean
+/-- **Division conserves biomass**, `B₁ + B₂ = B`, for every fraction `α`. -/
+theorem B_first_add_B_second : division.first.B + division.second.B = parent.B
+
+/-- **Division does not conserve capsule volume.** The daughters displace `(2/3)πr³` less than
+their parent. -/
+theorem capsuleVolume_first_add_second :
+    division.first.capsuleVolume + division.second.capsuleVolume =
+      parent.capsuleVolume - 2 / 3 * π * parent.r ^ 3
+```
+
+This is why the balance of nutrient against growth closes through any number of divisions.
+
+## Contents
+
+The root module [`MicroSimulator.lean`](MicroSimulator.lean) imports every module in reading order. Each module starts with a docstring that explains its mathematics, so the modules can be read in order as a short set of notes.
+
+Modules under [`Model/`](MicroSimulator/Model/) state what is modeled.
+
+**Cells.** A [rod](MicroSimulator/Model/Cells/Rod.lean) is a cylinder closed by two hemispheres, with a full length, a biomass, and two tips. [Division](MicroSimulator/Model/Cells/Division.lean) replaces a rod with two daughters end to end.
+
+**Growth.** The [Monod rate](MicroSimulator/Model/Growth/Monod.lean) is the nominal growth rate at a nutrient concentration. A [load response](MicroSimulator/Model/Growth/LoadResponse.lean) is the factor by which an axial load lowers it, with the linear response that stalls and the exponential response that never does. A cell's [length yields](MicroSimulator/Model/Growth/YieldingLength.lean) to its load.
+
+**Contact.** The [contact problem](MicroSimulator/Model/Contact/Complementarity.lean) of one substep joins growth and contact: multipliers within bounds, the gap they predict, the conditions that make a multiplier a solution, and the convex energy whose minimizers are the solutions. [A rod between two walls](MicroSimulator/Model/Contact/Examples/TwoWalls.lean) is the problem in closed form: at rest it carries its stall load. [Links](MicroSimulator/Model/Contact/Links.lean) hold the poles of cells to surfaces: Bell's law for letting go, the probability of an event within a step, and a pole's links as one bounded spring.
+
+**Flow.** A [device](MicroSimulator/Model/Flow/Device.lean) is a region with walls and ports. Its flow is [Stokes-Brinkman](MicroSimulator/Model/Flow/StokesBrinkman.lean) where the depth is resolved, [shallow](MicroSimulator/Model/Flow/Shallow.lean) where it is averaged, and [Navier-Stokes](MicroSimulator/Model/Flow/Inertial.lean) where the fluid has density. The [velocity by volume](MicroSimulator/Model/Flow/MixtureVelocity.lean) of fluid and cells together has no divergence. A rod turns in the flow by [Jeffery's equation](MicroSimulator/Model/Flow/Jeffery.lean) and moves at the velocity that [balances drag, friction, and contact](MicroSimulator/Model/Flow/Drag.lean). The [shallow equation is derived](MicroSimulator/Model/Flow/Lubrication.lean) from the Stokes equations as the condition that the roof of a thin gap is closed. Three exact solutions are the answers the flow benchmarks are held to: flow [between two plates](MicroSimulator/Model/Flow/Examples/PlanePoiseuille.lean), whose flux is where the shallow mobility comes from, flow [in a round pipe](MicroSimulator/Model/Flow/Examples/PipePoiseuille.lean), and flow between plates [through a bed of cells](MicroSimulator/Model/Flow/Examples/BrinkmanChannel.lean). The plate profiles are shown to solve the equations [as fields in space](MicroSimulator/Model/Flow/Examples/ChannelFields.lean), and the shallow solver's drag closure is [compared with the exact profile](MicroSimulator/Model/Flow/Examples/BrinkmanClosure.lean). The [calculus of fields](MicroSimulator/Model/Calculus.lean) these rest on, including that the divergence of a gradient is the Laplacian, has its own module.
+
+**Transport and coupling.** A solute obeys an [advection-diffusion-reaction equation](MicroSimulator/Model/Transport.lean). The [coupled model](MicroSimulator/Model/Coupling.lean) joins the calculations: the flow carries the solute, the solute sets the nominal growth, the load sets the growth that happens, that growth sets the uptake, and the cells drag on the flow.
+
+Modules under [`Scheme/`](MicroSimulator/Scheme/) state what the engine computes on its grid, as the three backends compute it.
+
+**Transport.** A [transport grid](MicroSimulator/Scheme/Transport/FaceFlux.lean) gives each face between two sites one flux, so transport conserves the solute. The [time steps](MicroSimulator/Scheme/Transport/TimeStep.lean) keep a concentration from going negative: forward Euler under its stability bound, and backward Euler at any step length. The [van Leer increment](MicroSimulator/Scheme/Transport/VanLeer.lean) is the limited correction to an upwind face. A [reservoir](MicroSimulator/Scheme/Transport/Reservoir.lean) takes what the ports carried and keeps the balance.
+
+**Exchange.** Cells [read and spread](MicroSimulator/Scheme/Exchange.lean) through the same weights, so the two are transposes and an exchange conserves.
+
+**Flow.** The resolved solver's [block system](MicroSimulator/Scheme/Flow/StaggeredGrid.lean) on a staggered grid has one velocity for every forcing, which minimizes the dissipation, and its ports are reciprocal; that it [has a solution](MicroSimulator/Scheme/Flow/Solvability.lean) is proved through its Schur complement. [Steps in time and passes of refinement](MicroSimulator/Scheme/Flow/Stepping.lean) state the order of the time difference and the contraction of a refined solve. The shallow solver's [pressure system](MicroSimulator/Scheme/Flow/PressureGrid.lean) is symmetric, positive, and obeys a maximum principle, with harmonic conductances and a reconstruction that closes the roof. [Flow between plates on the grid](MicroSimulator/Scheme/Flow/DiscretePoiseuille.lean) is solved in closed form. A face beside a wall between sites carries its velocity times a [weight](MicroSimulator/Scheme/Flow/WallWeight.lean), the volume of a linear or parabolic profile.
+
+**The lattice.** The engine's [lattice](MicroSimulator/Scheme/Lattice.lean) of sites, with a mask of solid sites, is an instance of the transport grid and the pressure grid.
+
+**Contact.** The [projected step and row residual](MicroSimulator/Scheme/Contact/ProjectedStep.lean) are the two functions of a row that carry the contact solve.
+
+## What is proved
+
+| Statement | Module |
+| --- | --- |
+| Division conserves biomass, moves no outer tip, and leaves the daughters touching | `Division` |
+| The Monod rate is increasing, below its maximum, and half of it at `K` | `Monod` |
+| The linear response is zero exactly at and beyond the stall load; the exponential response is never zero; the potential of a response is concave | `LoadResponse` |
+| For contact rows, a solution is `g ≥ 0`, `gap ≥ 0`, `g · gap = 0` | `Complementarity` |
+| The contact energy is convex, and its minimizers over the bounds are exactly the solutions | `Complementarity` |
+| Where every row is a spring, the contact problem has exactly one solution | `Complementarity` |
+| A rod at rest between two walls carries its stall load, and no other state solves its problem | `TwoWalls` |
+| A link under more force lets go faster; steps compose; within a group's bounds no link exceeds its strength; fewer links let go faster; Hooke's force closes a group's gap | `Links` |
+| A multiplier solves the contact problem exactly when every row's residual is zero, and exactly when the projected step leaves it in place | `ProjectedStep` |
+| Stokes-Brinkman flows of one device superpose, and their inflows through a port add; in a regular device no net volume crosses the boundary | `StokesBrinkman` |
+| The divergence of a gradient is the Laplacian | `Calculus` |
+| Plane Poiseuille flow and the Brinkman profile solve the Stokes-Brinkman equations as fields on `ℝ³` | `ChannelFields` |
+| The roof of a thin gap is closed exactly when `(H³p')' = 0` | `Lubrication` |
+| The shallow solver's series closure never carries less than the exact Brinkman profile | `BrinkmanClosure` |
+| In a regular device the amount of a solute changes only through the boundary, reactions, and cells | `Transport` |
+| Conductance goes as the cube of the gap, and drag only lowers the mobility | `Shallow` |
+| Plane Poiseuille flow balances momentum, its flux is `H m G` for the shallow mobility `m`, its peak is 3/2 of its mean, and its wall shear is `6μū/H` | `PlanePoiseuille` |
+| Hagen-Poiseuille flow balances momentum and carries `πGR⁴/(8μ)` | `PipePoiseuille` |
+| The Brinkman profile between plates balances momentum, lies between zero and the Darcy plug, and has a closed-form flux | `BrinkmanChannel` |
+| A fluid of zero density takes the Stokes-Brinkman flow | `Inertial` |
+| The velocity by volume has no divergence | `MixtureVelocity` |
+| Jeffery's rate is perpendicular to a unit axis | `Jeffery` |
+| The balance of forces on a cell has exactly one velocity; a free cell moves with the fluid | `Drag` |
+| The nutrient removed is the biomass gained over the yield; a stalled cell removes none | `Coupling` |
+| An antisymmetric flux sums to zero, so transport changes the total only by reactions and sources | `FaceFlux` |
+| Forward Euler keeps a concentration non-negative while no site loses more than it holds; backward Euler does at any step length; a matrix with non-positive off-diagonal entries and positive column sums keeps signs | `TimeStep` |
+| A reservoir that is not overdrawn stays non-negative, and without overflow gains exactly what the grid lost | `Reservoir` |
+| Reading and spreading are transposes, and normalized weights conserve what is spread | `Exchange` |
+| The wall weights are what a linear and a parabolic profile carry, and the one-wall weight is least, at one, for a wall half a spacing away | `WallWeight` |
+| The block system of the resolved solver has exactly one velocity for every forcing; its pressure is unique up to what the gradient annihilates; the flow is the one minimizer of the dissipation among fields with no divergence | `StaggeredGrid`, `Solvability` |
+| Port conductances are symmetric and positive semidefinite; inertia keeps the momentum operator positive definite | `StaggeredGrid` |
+| The two-step time difference is exact on quadratics; `n` passes of refinement leave at most `ρⁿ` of the residual | `Stepping` |
+| The pressure operator of the shallow solver conserves volume, is symmetric and positive, vanishes only on uniform pressures of a connected grid, and puts the greatest pressure at a port | `PressureGrid` |
+| The roof of a rebuilt column is closed exactly when the column balances | `PressureGrid` |
+| Between plates on `N` sites the solver's field is the exact profile plus `Gh²/(8μ)`, its wall stress is exact, and its mean is `GH²/(12μ)·(1 + 2h²/H²)` | `DiscretePoiseuille` |
+| A fixed boundary is a loss and a source, so a grid with boundaries keeps every theorem of the closed grid, with a ledger of what crossed | `FaceFlux` |
+| The van Leer increment is the limited slope, is zero at an extremum, and gives a face value between its two sites and at most twice the upwind one | `VanLeer` |
+
+Every theorem in the library is proved. One property is assumed where it is used and not proved: that the divergence theorem holds for a device (`Device.IsRegular`), which Mathlib has for a box and not for a general region.
+
+## Building
+
+```console
+cd lean
+lake exe cache get
+lake build
+lake lint
+lake test
+```
+
+`lake exe cache get` fetches Mathlib's build. The library is pinned to the Lean and Mathlib versions in [`lean-toolchain`](lean-toolchain) and [`lakefile.toml`](lakefile.toml). [`STYLE.md`](STYLE.md) gives the conventions every module follows.
+
+## Sources
+
+- G. I. Bell, *Models for the specific adhesion of cells to cells*, 1978. The rate at which a link lets go under force.
+- H. C. Brinkman, *A calculation of the viscous force exerted by a flowing fluid on a dense swarm of particles*, 1949. The drag term of the flow.
+- D. A. Hammer and S. M. Apte, *Simulation of cell rolling and adhesion on surfaces in shear flow*, 1992. Links that bind and let go at random.
+- G. B. Jeffery, *The motion of ellipsoidal particles immersed in a viscous fluid*, 1922. The rotation of a rod in a flow.
+- S. Kim and S. J. Karrila, *Microhydrodynamics*, 1991. The drag of a spheroid.
+- J. Monod, *The growth of bacterial cultures*, 1949. The nominal growth rate.
+- T. M. Squires and S. R. Quake, *Microfluidics: fluid physics at the nanoliter scale*, 2005. Shallow flow.
+- H. H. Tuson and colleagues, *Measuring the stiffness of bacterial cells from growth rates in hydrogels of tunable elasticity*, 2012. A length that yields to load.
+- B. van Leer, *Towards the ultimate conservative difference scheme II*, 1974. The limiter.
+- S. Weady, B. Palmer, A. Lamson, T. Kim, R. Farhadifar, and M. J. Shelley, *Mechanics and morphology of proliferating cell collectives with self-inhibiting growth*, 2024. Growth that responds to load.
+- W. Yan, H. Zhang, and M. J. Shelley, *Computing collision stress in assemblies of active spherocylinders*, 2019. Contact as a complementarity problem.
