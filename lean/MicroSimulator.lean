@@ -23,7 +23,14 @@ public import MicroSimulator.Model.Flow.Inertial
 public import MicroSimulator.Model.Flow.MixtureVelocity
 public import MicroSimulator.Model.Flow.Jeffery
 public import MicroSimulator.Model.Flow.Drag
+public import MicroSimulator.Model.Transport
+public import MicroSimulator.Model.Coupling
 public import MicroSimulator.Scheme.Contact.ProjectedStep
+public import MicroSimulator.Scheme.Transport.FaceFlux
+public import MicroSimulator.Scheme.Transport.TimeStep
+public import MicroSimulator.Scheme.Transport.VanLeer
+public import MicroSimulator.Scheme.Transport.Reservoir
+public import MicroSimulator.Scheme.Exchange
 
 /-!
 # MicroSimulator
