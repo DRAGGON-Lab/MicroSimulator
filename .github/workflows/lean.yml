@@ -1,0 +1,41 @@
+name: Lean
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/lean.yml
+      - lean/**
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lean-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          clean: true
+          persist-credentials: false
+
+      # Builds the library, runs the Batteries environment linters, and builds
+      # the test library. Mathlib comes from its build cache.
+      - name: Build, lint, and test
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: true
+          lint: true
+          test: true
+          use-mathlib-cache: true

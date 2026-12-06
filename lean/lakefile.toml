@@ -1,0 +1,27 @@
+name = "microsimulator"
+version = "0.1.0"
+keywords = ["math", "fluid-dynamics", "biophysics"]
+defaultTargets = ["MicroSimulator"]
+testDriver = "MicroSimulatorTest"
+lintDriver = "batteries/runLinter"
+lintDriverArgs = ["MicroSimulator"]
+
+[leanOptions]
+pp.unicode.fun = true # pretty-prints `fun a ↦ b`
+autoImplicit = false
+maxSynthPendingDepth = 3
+weak.linter.mathlibStandardSet = true
+weak.linter.style.header = false # the header linter wants Mathlib's copyright block on every file
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.35.0"
+
+# The root module `MicroSimulator.lean` imports every module of the library.
+[[lean_lib]]
+name = "MicroSimulator"
+
+[[lean_lib]]
+name = "MicroSimulatorTest"
+globs = ["MicroSimulatorTest.+"]
