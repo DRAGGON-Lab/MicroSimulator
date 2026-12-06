@@ -7,6 +7,10 @@ public import MicroSimulator.Model.Cells.Division
 public import MicroSimulator.Model.Growth.Monod
 public import MicroSimulator.Model.Growth.LoadResponse
 public import MicroSimulator.Model.Growth.YieldingLength
+public import MicroSimulator.Model.Contact.Complementarity
+public import MicroSimulator.Model.Contact.Examples.TwoWalls
+public import MicroSimulator.Model.Contact.Links
+public import MicroSimulator.Scheme.Contact.ProjectedStep
 
 /-!
 # MicroSimulator
