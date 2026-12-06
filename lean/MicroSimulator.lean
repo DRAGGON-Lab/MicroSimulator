@@ -10,6 +10,19 @@ public import MicroSimulator.Model.Growth.YieldingLength
 public import MicroSimulator.Model.Contact.Complementarity
 public import MicroSimulator.Model.Contact.Examples.TwoWalls
 public import MicroSimulator.Model.Contact.Links
+public import MicroSimulator.Model.Flow.Device
+public import MicroSimulator.Model.Flow.StokesBrinkman
+public import MicroSimulator.Model.Flow.Shallow
+public import MicroSimulator.Model.Flow.Examples.PlanePoiseuille
+public import MicroSimulator.Model.Flow.Examples.PipePoiseuille
+public import MicroSimulator.Model.Flow.Examples.BrinkmanChannel
+public import MicroSimulator.Model.Flow.Examples.BrinkmanClosure
+public import MicroSimulator.Model.Flow.Lubrication
+public import MicroSimulator.Model.Flow.Examples.ChannelFields
+public import MicroSimulator.Model.Flow.Inertial
+public import MicroSimulator.Model.Flow.MixtureVelocity
+public import MicroSimulator.Model.Flow.Jeffery
+public import MicroSimulator.Model.Flow.Drag
 public import MicroSimulator.Scheme.Contact.ProjectedStep
 
 /-!
