@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Model.Contact.Complementarity /- ContactProblem, IsSolution -/
+public import MicroSimulator.Model.Contact.Complementarity /- ContactProblem, ofResistance -/
 public import Mathlib.Algebra.Order.Star.Real /- the order of ℝ, for PosDef.one -/
 
 /-!
@@ -12,7 +12,9 @@ the linear load response elongation stops at the stall load `F_stall`. This modu
 state the rod comes to rest in, and shows that it is a solution of the contact problem and the
 only one.
 
-The problem has two rows, one for each wall, and one cell.
+The problem has two rows, one for each wall, and one cell. It is stated as the engine's
+documentation states it, with a matrix `J` and a resistance, through
+`ContactProblem.ofResistance`; the rod does not yield.
 
 * Each wall presses on a cap along the axis, so each row has the lever `1/2`, and the axial load
   is `F = (g₀ + g₁) / 2`.
@@ -41,24 +43,14 @@ namespace MicroSimulator
 /-- **A rod at rest between two walls.** The contact problem of a rod of nominal elongation rate
 `ρ` whose caps overlap two walls of stiffness `k` by `F_stall / k` each, over a substep `h`. -/
 noncomputable def twoWalls (h ρ k stall : ℝ) (h_pos : 0 < h) (ρ_nonneg : 0 ≤ ρ) (k_pos : 0 < k)
-    (stall_pos : 0 < stall) : ContactProblem (Fin 2) (Fin 1) Unit where
-  h := h
-  φ _ := -stall / k
-  J := !![1, -1]
-  M := 1
-  Λ _ _ := 1 / 2
-  ρ _ := ρ
-  f _ := LoadResponse.linear 0 stall stall_pos
-  c _ := 1 / k
-  lower _ := 0
-  upper _ := ⊤
-  h_pos := h_pos
-  posDef_M := PosDef.one
-  Λ_nonneg _ _ := by norm_num
-  ρ_nonneg _ := ρ_nonneg
-  c_nonneg _ := by positivity
-  within_bounds := ⟨fun _ => 0, fun _ => ⟨le_rfl, le_top⟩⟩
-  pushes _ _ _ := le_rfl
+    (stall_pos : 0 < stall) : ContactProblem (Fin 2) Unit :=
+  ContactProblem.ofResistance (ν := Fin 1) (h := h) (φ := fun _ => -stall / k)
+    (J := !![1, -1]) (M := 1) (Λ := fun _ _ => 1 / 2) (ρ := fun _ => ρ)
+    (f := fun _ => LoadResponse.linear 0 stall stall_pos) (c := fun _ => 1 / k)
+    (lower := fun _ => 0) (upper := fun _ => ⊤) (h_pos := h_pos) (posDef_M := PosDef.one)
+    (Λ_nonneg := fun _ _ => by norm_num) (ρ_nonneg := fun _ => ρ_nonneg)
+    (c_nonneg := fun _ => by positivity)
+    (within_bounds := ⟨fun _ => 0, fun _ => ⟨le_rfl, le_top⟩⟩) (pushes := fun _ _ _ => le_rfl)
 
 variable {h ρ k stall : ℝ} {h_pos : 0 < h} {ρ_nonneg : 0 ≤ ρ} {k_pos : 0 < k}
   {stall_pos : 0 < stall}
@@ -66,7 +58,8 @@ variable {h ρ k stall : ℝ} {h_pos : 0 < h} {ρ_nonneg : 0 ≤ ρ} {k_pos : 0 
 /-- **The load at rest is the stall load.** -/
 theorem twoWalls_load :
     (twoWalls h ρ k stall h_pos ρ_nonneg k_pos stall_pos).load (fun _ => stall) () = stall := by
-  simp only [ContactProblem.load, twoWalls, mulVec, dotProduct, Fin.sum_univ_two]
+  change ∑ j : Fin 2, (1 / 2 : ℝ) * stall = stall
+  rw [Fin.sum_univ_two]
   ring
 
 /-- **The rod at rest does not elongate.** -/
@@ -91,6 +84,12 @@ theorem twoWalls_separation :
     (fun _ => stall) = 0
   rw [← mulVec_mulVec, balanced, mulVec_zero]
 
+/-- **The rod does not yield**: the problem is that of a resistance. -/
+theorem twoWalls_yieldRate (g : Fin 2 → ℝ) :
+    (twoWalls h ρ k stall h_pos ρ_nonneg k_pos stall_pos).yieldRate g = 0 := by
+  funext i
+  exact zero_mul _
+
 /-- **Every gap at rest is zero.** Each spring carries exactly its overlap. -/
 theorem twoWalls_gap (j : Fin 2) :
     (twoWalls h ρ k stall h_pos ρ_nonneg k_pos stall_pos).gap (fun _ => stall) j = 0 := by
@@ -99,8 +98,8 @@ theorem twoWalls_gap (j : Fin 2) :
   have elongation := twoWalls_elongation (h_pos := h_pos) (ρ_nonneg := ρ_nonneg)
     (k_pos := k_pos) (stall_pos := stall_pos)
   unfold ContactProblem.gap
-  rw [separation, elongation, mulVec_zero]
-  change -stall / k + h * 0 - h * 0 + 1 / k * stall = 0
+  rw [separation, elongation, twoWalls_yieldRate, mulVec_zero]
+  change -stall / k + h * 0 - h * 0 + h * 0 + 1 / k * stall = 0
   field_simp
   ring
 

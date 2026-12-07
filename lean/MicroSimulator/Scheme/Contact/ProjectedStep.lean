@@ -169,8 +169,7 @@ theorem contactProjected_eq_self_iff (length_pos : 0 < length) (bounds : lower �
 
 namespace ContactProblem
 
-variable {ι ν κ : Type*} [Fintype ι] [Fintype ν] [Fintype κ] [DecidableEq ν]
-  {problem : ContactProblem ι ν κ} {g : ι → ℝ}
+variable {ι κ : Type*} [Fintype ι] [Fintype κ] {problem : ContactProblem ι κ} {g : ι → ℝ}
 
 /-- The bounds of every row are in order. -/
 theorem lower_le_upper (j : ι) : problem.lower j ≤ problem.upper j := by

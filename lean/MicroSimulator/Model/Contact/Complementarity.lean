@@ -4,7 +4,7 @@ public import MicroSimulator.Model.Growth.LoadResponse /- LoadResponse, W -/
 public import Mathlib.Analysis.Convex.Function /- ConvexOn -/
 public import Mathlib.Data.EReal.Basic /- EReal -/
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse /- M⁻¹ -/
-public import Mathlib.LinearAlgebra.Matrix.PosDef /- Matrix.PosDef -/
+public import Mathlib.LinearAlgebra.Matrix.PosDef /- Matrix.PosSemidef, Matrix.PosDef -/
 public import Mathlib.Order.Filter.Extr /- IsMinOn -/
 public import Mathlib.Topology.Instances.EReal.Lemmas /- continuity of ℝ → EReal -/
 
@@ -22,19 +22,34 @@ Each candidate contact is a *row* `j` with a *multiplier* `g_j`, the magnitude o
 its normal. The data are
 
 * `φ`, the signed gaps as the substep begins;
-* `J`, which turns multipliers into forces and torques on the cells, and `M`, what resists each
-  motion, so that the cells move at `M⁻¹ J g`;
+* `A`, the *separation*: under the multipliers `g` the rows open at the rate `A g`. It is
+  symmetric and positive semidefinite, which says that forces never bring the cells closer
+  together;
 * `Λ`, the *levers*: row `j` adds `Λ_ij g_j` to the axial load of cell `i`, with a lever of one
   half for a contact on a cap along the axis and zero for a contact on the side;
 * `ρ`, the nominal elongation rate of each cell, and `f`, its load response;
+* `e`, the rate at which the length of each cell *yields* per unit of its axial load, and the
+  load `held` that its compression carries as the substep begins;
 * `c`, the compliance of each row, the inverse of its stiffness.
 
-The *axial load* on the cells is `Λ g`, and the gap predicted at the end of the substep is
+The *axial load* on the cells is `F = Λ g`. The length of a cell changes at the rate
+`ρ f(F) - e (F - held)`, and the gap predicted at the end of the substep is
 
-  `gap(g) = φ + h Jᵀ M⁻¹ J g - h Λᵀ (ρ ∘ f(Λ g)) + c ∘ g`.
+  `gap(g) = φ + h A g - h Λᵀ (ρ ∘ f(Λ g)) + h Λᵀ (e ∘ (Λ g - held)) + c ∘ g`.
 
 The second term is the separation the forces produce, the third is the gap that growth closes,
-and the fourth is the overlap a spring of stiffness `1/c` allows under force `g`.
+the fourth is the gap that the yield of the cells opens, and the fifth is the overlap a spring of
+stiffness `1/c` allows under force `g`.
+
+## The separation
+
+The engine's documentation writes the separation as `Jᵀ M⁻¹ J`, for `J`, which turns multipliers
+into forces and torques on the cells, and `M`, what resists each motion, so that the cells move
+at `M⁻¹ J g`. The problem is stated over `A` because the theorems use only that it is symmetric
+and positive semidefinite, and because the engine holds the mobility `M⁻¹` and not `M`: a cell
+that is fixed has no mobility, and a mobility that vanishes is the inverse of no resistance.
+`ContactProblem.ofResistance` is the problem of the documentation, with `A = Jᵀ M⁻¹ J` for a
+positive definite `M` and cells that do not yield, so every theorem of the module holds for it.
 
 ## The conditions
 
@@ -57,13 +72,15 @@ a force acts only where a gap is closed, and forces only push.
 Because a load response never increases, its potential `W` is concave, and the conditions are
 those for a minimum, over the bounds, of the convex *energy*
 
-  `E(g) = φ · g + (h/2) gᵀ Jᵀ M⁻¹ J g - h Σ_i ρ_i W_i((Λ g)_i) + ½ Σ_j c_j g_j²`,
+  `E(g) = φ · g + (h/2) gᵀ A g - h Σ_i ρ_i W_i((Λ g)_i) + (h/2) Σ_i e_i ((Λ g)_i - held_i)²`
+    `+ ½ Σ_j c_j g_j²`,
 
-whose gradient is `gap(g)`. The module proves this in four steps.
+whose gradient is `gap(g)`. The yield of a cell is a spring in series with its contacts, and it
+adds to the energy what that spring stores. The module proves this in four steps.
 
 1. *The energy lies above its tangents*: `E(g) + gap(g) · (g' - g) ≤ E(g')` for multipliers
    within the bounds, with what the separation and the springs add on the left. This uses that a
-   potential lies below its own tangents.
+   potential lies below its own tangents, and that the yield adds a square that is not negative.
 2. *The energy is convex*, because a function above each of its tangents is convex.
 3. *Solutions are the minimizers.* A solution's gap does no negative work toward any multiplier
    within the bounds, so by step 1 a solution is a minimizer. Conversely, moving one row of a
@@ -75,9 +92,10 @@ whose gradient is `gap(g)`. The module proves this in four steps.
    store in their difference, so that difference is zero.
 
 So the problem has a solution however full the space is, and the solve of every backend is after
-the same one. The convexity rests on facts the structure records: the levers are not negative,
-the elongation rates are not negative, and a row with a lever has a lower bound that is not
-negative, so that every load is one a response is defined for.
+the same one. The convexity rests on facts the structure records: the separation is positive
+semidefinite, the levers, the elongation rates, and the rates of yield are not negative, and a
+row with a lever has a lower bound that is not negative, so that every load is one a response is
+defined for.
 -/
 
 @[expose] public section
@@ -87,23 +105,24 @@ open Matrix
 namespace MicroSimulator
 
 /-- **The contact problem of one substep** (Yan, Zhang, and Shelley 2019; Weady et al. 2024).
-Rows are indexed by `ι`, the motions of the cells by `ν`, and the cells by `κ`. -/
-structure ContactProblem (ι ν κ : Type*) [Fintype ι] [Fintype ν] [Fintype κ]
-    [DecidableEq ν] where
+Rows are indexed by `ι` and the cells by `κ`. -/
+structure ContactProblem (ι κ : Type*) [Fintype ι] [Fintype κ] where
   /-- `h`, the length of the substep -/
   h : ℝ
   /-- `φ`, the signed gap of each row as the substep begins -/
   φ : ι → ℝ
-  /-- `J`, which turns multipliers into forces and torques on the cells -/
-  J : Matrix ν ι ℝ
-  /-- `M`, what resists each motion of the cells -/
-  M : Matrix ν ν ℝ
+  /-- `A`, the separation: the rate at which the rows open per unit multiplier -/
+  A : Matrix ι ι ℝ
   /-- `Λ`, the levers: row `j` adds `Λ i j * g j` to the axial load of cell `i` -/
   Λ : Matrix κ ι ℝ
   /-- `ρ`, the nominal elongation rate of each cell -/
   ρ : κ → ℝ
   /-- `f`, the load response of each cell -/
   f : κ → LoadResponse
+  /-- `e`, the rate at which the length of each cell yields per unit of its axial load -/
+  elastic : κ → ℝ
+  /-- the axial load the compression of each cell holds as the substep begins -/
+  held : κ → ℝ
   /-- `c`, the compliance of each row -/
   c : ι → ℝ
   /-- the least each multiplier may be: `0` for a contact -/
@@ -112,12 +131,14 @@ structure ContactProblem (ι ν κ : Type*) [Fintype ι] [Fintype ν] [Fintype �
   upper : ι → EReal
   /-- the substep has a length -/
   h_pos : 0 < h
-  /-- every motion is resisted -/
-  posDef_M : M.PosDef
+  /-- the separation is symmetric, and forces never bring the cells closer together -/
+  posSemidef_A : A.PosSemidef
   /-- a row never lowers a load -/
   Λ_nonneg : ∀ i j, 0 ≤ Λ i j
   /-- cells elongate; a cell that shrinks is not a row of this problem -/
   ρ_nonneg : ∀ i, 0 ≤ ρ i
+  /-- a load never lengthens a cell: the yield is that of a spring -/
+  elastic_nonneg : ∀ i, 0 ≤ elastic i
   /-- a row is a spring or a rigid constraint -/
   c_nonneg : ∀ j, 0 ≤ c j
   /-- some multiplier lies within the bounds of every row -/
@@ -127,25 +148,27 @@ structure ContactProblem (ι ν κ : Type*) [Fintype ι] [Fintype ν] [Fintype �
 
 namespace ContactProblem
 
-variable {ι ν κ : Type*} [Fintype ι] [Fintype ν] [Fintype κ] [DecidableEq ν]
-  (problem : ContactProblem ι ν κ) (g : ι → ℝ)
+variable {ι κ : Type*} [Fintype ι] [Fintype κ] (problem : ContactProblem ι κ) (g : ι → ℝ)
 
 /-- **The axial load** on each cell, `Λ g`. -/
 def load : κ → ℝ :=
   problem.Λ *ᵥ g
 
-/-- **The separation per unit multiplier**, `Jᵀ M⁻¹ J`. -/
-noncomputable def A : Matrix ι ι ℝ :=
-  problem.Jᵀ * problem.M⁻¹ * problem.J
-
 /-- **The elongation rate under load** of each cell, `ρ ∘ f(Λ g)`. -/
 def elongation : κ → ℝ :=
   fun i => problem.ρ i * problem.f i (problem.load g i)
 
-/-- **The predicted gap**, `gap(g) = φ + h Jᵀ M⁻¹ J g - h Λᵀ (ρ ∘ f(Λ g)) + c ∘ g`. -/
-noncomputable def gap : ι → ℝ :=
+/-- **The rate of yield** of each cell, `e ∘ (Λ g - held)`: how fast its length gives way to the
+load it carries beyond the load its compression holds. -/
+def yieldRate : κ → ℝ :=
+  fun i => problem.elastic i * (problem.load g i - problem.held i)
+
+/-- **The predicted gap**,
+`gap(g) = φ + h A g - h Λᵀ (ρ ∘ f(Λ g)) + h Λᵀ (e ∘ (Λ g - held)) + c ∘ g`. -/
+def gap : ι → ℝ :=
   fun j => problem.φ j + problem.h * (problem.A *ᵥ g) j
-    - problem.h * (problem.Λᵀ *ᵥ problem.elongation g) j + problem.c j * g j
+    - problem.h * (problem.Λᵀ *ᵥ problem.elongation g) j
+    + problem.h * (problem.Λᵀ *ᵥ problem.yieldRate g) j + problem.c j * g j
 
 /-- **The multipliers within their bounds.** -/
 def feasible : Set (ι → ℝ) :=
@@ -161,11 +184,12 @@ structure IsSolution : Prop where
   /-- a gap is at most zero unless its row is at its lower bound -/
   gap_nonpos : ∀ j, problem.lower j < g j → problem.gap g j ≤ 0
 
-/-- **The energy**,
-`E(g) = φ · g + (h/2) gᵀ Jᵀ M⁻¹ J g - h Σ_i ρ_i W_i((Λ g)_i) + ½ Σ_j c_j g_j²`. -/
+/-- **The energy**, `E(g) = φ · g + (h/2) gᵀ A g - h Σ_i ρ_i W_i((Λ g)_i)`
+`+ (h/2) Σ_i e_i ((Λ g)_i - held_i)² + ½ Σ_j c_j g_j²`. -/
 noncomputable def energy : ℝ :=
   problem.φ ⬝ᵥ g + problem.h / 2 * (g ⬝ᵥ problem.A *ᵥ g)
     - problem.h * ∑ i, problem.ρ i * (problem.f i).W (problem.load g i)
+    + problem.h / 2 * ∑ i, problem.elastic i * (problem.load g i - problem.held i) ^ 2
     + 1 / 2 * ∑ j, problem.c j * g j ^ 2
 
 variable {problem g}
@@ -225,11 +249,8 @@ theorem load_nonneg (within : g ∈ problem.feasible) (i : κ) : 0 ≤ problem.l
 
 /-- The separation matrix is symmetric. -/
 theorem transpose_A : problem.Aᵀ = problem.A := by
-  have symmetric_M : problem.Mᵀ = problem.M := by
-    have hermitian := problem.posDef_M.isHermitian
-    rwa [IsHermitian, conjTranspose_eq_transpose_of_trivial] at hermitian
-  simp only [A, transpose_mul, transpose_transpose, transpose_nonsing_inv, symmetric_M,
-    Matrix.mul_assoc]
+  have hermitian := problem.posSemidef_A.isHermitian
+  rwa [IsHermitian, conjTranspose_eq_transpose_of_trivial] at hermitian
 
 /-- The separation matrix acts symmetrically, `x · A y = y · A x`. -/
 theorem dotProduct_A_comm (x y : ι → ℝ) : x ⬝ᵥ problem.A *ᵥ y = y ⬝ᵥ problem.A *ᵥ x := by
@@ -237,15 +258,14 @@ theorem dotProduct_A_comm (x y : ι → ℝ) : x ⬝ᵥ problem.A *ᵥ y = y ⬝
 
 /-- Forces never bring the cells closer together, `0 ≤ x · A x`. -/
 theorem dotProduct_A_nonneg (x : ι → ℝ) : 0 ≤ x ⬝ᵥ problem.A *ᵥ x := by
-  have semidefinite :=
-    (problem.posDef_M.posSemidef.inv).conjTranspose_mul_mul_same problem.J
-  have nonneg := semidefinite.dotProduct_mulVec_nonneg x
-  simpa only [A, conjTranspose_eq_transpose_of_trivial, star_trivial] using nonneg
+  have nonneg := problem.posSemidef_A.dotProduct_mulVec_nonneg x
+  simpa only [star_trivial] using nonneg
 
 /-- The gap as one expression in vectors. -/
 theorem gap_eq :
     problem.gap g = problem.φ + problem.h • problem.A *ᵥ g
-      - problem.h • problem.Λᵀ *ᵥ problem.elongation g + problem.c * g := by
+      - problem.h • problem.Λᵀ *ᵥ problem.elongation g
+      + problem.h • problem.Λᵀ *ᵥ problem.yieldRate g + problem.c * g := by
   funext j
   simp [gap]
 
@@ -254,6 +274,15 @@ of load. -/
 theorem growth_work (g' : ι → ℝ) :
     (problem.Λᵀ *ᵥ problem.elongation g) ⬝ᵥ (g' - g) =
       ∑ i, problem.ρ i * problem.f i (problem.load g i) *
+        (problem.load g' i - problem.load g i) := by
+  rw [mulVec_transpose, ← dotProduct_mulVec, mulVec_sub]
+  rfl
+
+/-- The work of the yield term over a change of multipliers is the rate of yield times the change
+of load. -/
+theorem yield_work (g' : ι → ℝ) :
+    (problem.Λᵀ *ᵥ problem.yieldRate g) ⬝ᵥ (g' - g) =
+      ∑ i, problem.elastic i * (problem.load g i - problem.held i) *
         (problem.load g' i - problem.load g i) := by
   rw [mulVec_transpose, ← dotProduct_mulVec, mulVec_sub]
   rfl
@@ -294,9 +323,23 @@ theorem energy_tangent_le {g' : ι → ℝ} (within : g ∈ problem.feasible)
     have scaled := mul_le_mul_of_nonneg_left tangent (problem.ρ_nonneg i)
     linarith
   have scaled_potentials := mul_le_mul_of_nonneg_left potentials h_pos.le
+  -- the quadratic term of the yield, whose square is not negative
+  have yielding : ∑ i, problem.elastic i * (problem.load g' i - problem.held i) ^ 2 =
+      ∑ i, problem.elastic i * (problem.load g i - problem.held i) ^ 2
+        + 2 * ((problem.Λᵀ *ᵥ problem.yieldRate g) ⬝ᵥ (g' - g))
+        + ∑ i, problem.elastic i * (problem.load g' i - problem.load g i) ^ 2 := by
+    rw [yield_work, Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+  have stretch_nonneg :
+      0 ≤ problem.h / 2 * ∑ i, problem.elastic i * (problem.load g' i - problem.load g i) ^ 2 :=
+    mul_nonneg (by linarith) (Finset.sum_nonneg fun i _ =>
+      mul_nonneg (problem.elastic_nonneg i) (sq_nonneg _))
   have work : problem.gap g ⬝ᵥ (g' - g) =
       problem.φ ⬝ᵥ (g' - g) + problem.h * ((problem.A *ᵥ g) ⬝ᵥ (g' - g))
         - problem.h * ((problem.Λᵀ *ᵥ problem.elongation g) ⬝ᵥ (g' - g))
+        + problem.h * ((problem.Λᵀ *ᵥ problem.yieldRate g) ⬝ᵥ (g' - g))
         + (problem.c * g) ⬝ᵥ (g' - g) := by
     rw [gap_eq]
     simp only [add_dotProduct, sub_dotProduct, smul_dotProduct, smul_eq_mul]
@@ -304,7 +347,7 @@ theorem energy_tangent_le {g' : ι → ℝ} (within : g ∈ problem.feasible)
     rw [dotProduct_sub]
     ring
   unfold energy
-  rw [work, separation, springs, linear]
+  rw [work, separation, springs, linear, yielding]
   linarith
 
 /-- A solution's gap does no negative work toward any multiplier within the bounds. -/
@@ -446,9 +489,13 @@ theorem continuousOn_gap (continuous : ∀ i, ContinuousOn (problem.f i) (Set.Ic
     unfold mulVec dotProduct elongation
     exact continuousOn_finsetSum _ fun i _ =>
       continuousOn_const.mul (continuousOn_const.mul (response i))
+  have yielding : Continuous fun g : ι → ℝ => (problem.Λᵀ *ᵥ problem.yieldRate g) j := by
+    unfold mulVec dotProduct yieldRate
+    exact continuous_finsetSum _ fun i _ =>
+      continuous_const.mul (continuous_const.mul ((continuous_load i).sub continuous_const))
   unfold gap
-  exact ((continuousOn_const.add (continuousOn_const.mul separation.continuousOn)).sub
-    (continuousOn_const.mul growth)).add
+  exact (((continuousOn_const.add (continuousOn_const.mul separation.continuousOn)).sub
+    (continuousOn_const.mul growth)).add (continuousOn_const.mul yielding.continuousOn)).add
     (continuousOn_const.mul (continuous_apply j).continuousOn)
 
 /-- At a minimizer, the gap of a row does not point along any direction in which the row can
@@ -565,15 +612,20 @@ theorem continuousOn_energy : ContinuousOn problem.energy problem.feasible := by
   have separation : Continuous fun g : ι → ℝ => g ⬝ᵥ problem.A *ᵥ g := by
     unfold mulVec dotProduct
     fun_prop
+  have yielding : Continuous fun g : ι → ℝ =>
+      ∑ i, problem.elastic i * (problem.load g i - problem.held i) ^ 2 :=
+    continuous_finsetSum _ fun i _ =>
+      continuous_const.mul (((continuous_load i).sub continuous_const).pow 2)
   have springs : Continuous fun g : ι → ℝ => ∑ j, problem.c j * g j ^ 2 := by
     fun_prop
   unfold energy
-  exact (((linear.continuousOn).add (continuousOn_const.mul separation.continuousOn)).sub
-    (continuousOn_const.mul potentials)).add (continuousOn_const.mul springs.continuousOn)
+  exact ((((linear.continuousOn).add (continuousOn_const.mul separation.continuousOn)).sub
+    (continuousOn_const.mul potentials)).add (continuousOn_const.mul yielding.continuousOn)).add
+    (continuousOn_const.mul springs.continuousOn)
 
 /-- **The energy grows with the multipliers.** Within the bounds it is at least a quadratic in
 each row, `Σ_j (b_j g_j + ½ c_j g_j²)` with `b = φ - h Λᵀ ρ`, because a potential is at most its
-load and forces never bring the cells together. -/
+load, forces never bring the cells together, and what the yield stores is not negative. -/
 theorem quadratic_le_energy (within : g ∈ problem.feasible) :
     ∑ j, ((problem.φ j - problem.h * (problem.Λᵀ *ᵥ problem.ρ) j) * g j
       + 1 / 2 * (problem.c j * g j ^ 2)) ≤ problem.energy g := by
@@ -588,6 +640,10 @@ theorem quadratic_le_energy (within : g ∈ problem.feasible) :
   have separation_nonneg := problem.dotProduct_A_nonneg g
   have scaled_nonneg : 0 ≤ problem.h / 2 * (g ⬝ᵥ problem.A *ᵥ g) :=
     mul_nonneg (by linarith [problem.h_pos]) separation_nonneg
+  have yield_nonneg :
+      0 ≤ problem.h / 2 * ∑ i, problem.elastic i * (problem.load g i - problem.held i) ^ 2 :=
+    mul_nonneg (by linarith [problem.h_pos]) (Finset.sum_nonneg fun i _ =>
+      mul_nonneg (problem.elastic_nonneg i) (sq_nonneg _))
   have regrouped : ∑ j, ((problem.φ j - problem.h * (problem.Λᵀ *ᵥ problem.ρ) j) * g j
       + 1 / 2 * (problem.c j * g j ^ 2)) =
       problem.φ ⬝ᵥ g - problem.h * ((problem.Λᵀ *ᵥ problem.ρ) ⬝ᵥ g)
@@ -675,6 +731,72 @@ theorem existsUnique_isSolution
     ∃! g, problem.IsSolution g := by
   obtain ⟨g, solution⟩ := exists_isSolution continuous springs
   exact ⟨g, solution, fun g' solution' => IsSolution.eq_of_springs springs solution' solution⟩
+
+/-! ## The problem of a resistance -/
+
+section Resistance
+
+variable {ν : Type*} [Fintype ν] [DecidableEq ν] (h : ℝ) (φ : ι → ℝ) (J : Matrix ν ι ℝ)
+  (M : Matrix ν ν ℝ) (Λ : Matrix κ ι ℝ) (ρ : κ → ℝ) (f : κ → LoadResponse) (c : ι → ℝ)
+  (lower upper : ι → EReal) (h_pos : 0 < h) (posDef_M : M.PosDef) (Λ_nonneg : ∀ i j, 0 ≤ Λ i j)
+  (ρ_nonneg : ∀ i, 0 ≤ ρ i) (c_nonneg : ∀ j, 0 ≤ c j)
+  (within_bounds : ∃ g : ι → ℝ, ∀ j, lower j ≤ g j ∧ g j ≤ upper j)
+  (pushes : ∀ i j, Λ i j ≠ 0 → 0 ≤ lower j)
+
+/-- **The contact problem of a resistance** (Yan, Zhang, and Shelley 2019; Weady et al. 2024):
+the problem of the engine's documentation. `J` turns multipliers into forces and torques on the
+cells, whose motions are indexed by `ν`, and `M`, which is positive definite, is what resists each
+motion, so that the separation is `Jᵀ M⁻¹ J`. The cells do not yield. -/
+noncomputable def ofResistance : ContactProblem ι κ where
+  h := h
+  φ := φ
+  A := Jᵀ * M⁻¹ * J
+  Λ := Λ
+  ρ := ρ
+  f := f
+  elastic _ := 0
+  held _ := 0
+  c := c
+  lower := lower
+  upper := upper
+  h_pos := h_pos
+  posSemidef_A := by
+    have semidefinite := (posDef_M.posSemidef.inv).conjTranspose_mul_mul_same J
+    rwa [conjTranspose_eq_transpose_of_trivial] at semidefinite
+  Λ_nonneg := Λ_nonneg
+  ρ_nonneg := ρ_nonneg
+  elastic_nonneg _ := le_rfl
+  c_nonneg := c_nonneg
+  within_bounds := within_bounds
+  pushes := pushes
+
+/-- **The gap of the documented problem**,
+`gap(g) = φ + h Jᵀ M⁻¹ J g - h Λᵀ (ρ ∘ f(Λ g)) + c ∘ g`. -/
+theorem gap_ofResistance :
+    (ofResistance h φ J M Λ ρ f c lower upper h_pos posDef_M Λ_nonneg ρ_nonneg c_nonneg
+      within_bounds pushes).gap g =
+      φ + h • (Jᵀ * M⁻¹ * J) *ᵥ g - h • Λᵀ *ᵥ (fun i => ρ i * f i ((Λ *ᵥ g) i)) + c * g := by
+  have unyielding : (ofResistance h φ J M Λ ρ f c lower upper h_pos posDef_M Λ_nonneg ρ_nonneg
+      c_nonneg within_bounds pushes).yieldRate g = 0 := by
+    funext i
+    exact zero_mul _
+  rw [gap_eq, unyielding, mulVec_zero, smul_zero, add_zero]
+  rfl
+
+/-- **The energy of the documented problem**,
+`E(g) = φ · g + (h/2) gᵀ Jᵀ M⁻¹ J g - h Σ_i ρ_i W_i((Λ g)_i) + ½ Σ_j c_j g_j²`. -/
+theorem energy_ofResistance :
+    (ofResistance h φ J M Λ ρ f c lower upper h_pos posDef_M Λ_nonneg ρ_nonneg c_nonneg
+      within_bounds pushes).energy g =
+      φ ⬝ᵥ g + h / 2 * (g ⬝ᵥ (Jᵀ * M⁻¹ * J) *ᵥ g) - h * ∑ i, ρ i * (f i).W ((Λ *ᵥ g) i)
+        + 1 / 2 * ∑ j, c j * g j ^ 2 := by
+  have unyielding : ∑ i : κ, (0 : ℝ) * ((Λ *ᵥ g) i - 0) ^ 2 = 0 :=
+    Finset.sum_eq_zero fun i _ => zero_mul _
+  change φ ⬝ᵥ g + h / 2 * (g ⬝ᵥ (Jᵀ * M⁻¹ * J) *ᵥ g) - h * ∑ i, ρ i * (f i).W ((Λ *ᵥ g) i)
+    + h / 2 * ∑ i : κ, (0 : ℝ) * ((Λ *ᵥ g) i - 0) ^ 2 + 1 / 2 * ∑ j, c j * g j ^ 2 = _
+  rw [unyielding, mul_zero, add_zero]
+
+end Resistance
 
 end ContactProblem
 
