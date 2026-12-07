@@ -31,7 +31,8 @@ equation's operator `D W A⁻¹ Dᵀ` is not symmetric, but its transpose annihi
 gradient annihilates, and the right side is a divergence. For `W = 1` the form always is
 positive, because `A⁻¹` is positive definite. For other
 weights `W A⁻¹` is not symmetric, and the condition is a property of the grid: it holds for
-weights near one, and nothing proved here says how far from one they may go. The engine bounds
+weights within `α / β` of one, where `α` and `β` bound the momentum operator below and above,
+the reciprocal of its condition number. That bound is sufficient and not sharp. The engine bounds
 the weights by holding a wall no nearer than a tenth of a spacing and reaching for it no farther
 than one and a half.
 -/
@@ -186,6 +187,79 @@ theorem existsUnique_weighted_velocity
   exact ⟨u, ⟨p, flow⟩, fun u' ⟨_, flow'⟩ => flow'.u_unique definite flow⟩
 
 end Existence
+
+/-! ## Weights near one -/
+
+section NearOne
+
+variable [DecidableEq φ] {α β ε : ℝ}
+
+/-- **Weights near one keep the form positive.** Let the momentum operator be bounded below by
+`α` and above by `β`, so that `α |z|² ≤ z · A z` and `|A z| ≤ β |z|`, and let every weight be
+within `ε` of one. If `ε β < α`, the weighted form `y · W A⁻¹ y` is positive on every field that
+does not vanish. The weights may depart from one by less than `α / β`, the reciprocal of the
+operator's condition number. -/
+theorem weighted_form_pos_of_near_one (β_nonneg : 0 ≤ β)
+    (coercive : ∀ z : φ → ℝ, α * (z ⬝ᵥ z) ≤ z ⬝ᵥ grid.A *ᵥ z)
+    (bounded : ∀ z : φ → ℝ, (grid.A *ᵥ z) ⬝ᵥ (grid.A *ᵥ z) ≤ β ^ 2 * (z ⬝ᵥ z))
+    (near : ∀ i, |W i - 1| ≤ ε) (small : ε * β < α) {y : φ → ℝ} (y_ne_zero : y ≠ 0) :
+    0 < y ⬝ᵥ (W * (grid.A⁻¹ *ᵥ y)) := by
+  have invertible : IsUnit grid.A.det := isUnit_iff_ne_zero.mpr grid.posDef_A.det_pos.ne'
+  have back : grid.A *ᵥ (grid.A⁻¹ *ᵥ y) = y := by
+    rw [mulVec_mulVec, mul_nonsing_inv _ invertible, one_mulVec]
+  generalize grid.A⁻¹ *ᵥ y = z at back ⊢
+  have z_ne_zero : z ≠ 0 := fun vanishes => y_ne_zero (by rw [← back, vanishes, mulVec_zero])
+  obtain ⟨i₀, _⟩ := Function.ne_iff.mp z_ne_zero
+  have ε_nonneg : 0 ≤ ε := (abs_nonneg _).trans (near i₀)
+  have size_nonneg : 0 ≤ z ⬝ᵥ z := Finset.sum_nonneg fun i _ => mul_self_nonneg (z i)
+  have size_pos : 0 < z ⬝ᵥ z :=
+    lt_of_le_of_ne size_nonneg fun vanishes => z_ne_zero (dotProduct_self_eq_zero.mp vanishes.symm)
+  -- the form splits into the unweighted one and what the weights add
+  have split : y ⬝ᵥ (W * z) = z ⬝ᵥ grid.A *ᵥ z + ∑ i, (W i - 1) * (y i * z i) := by
+    have unweighted : z ⬝ᵥ grid.A *ᵥ z = ∑ i, y i * z i := by
+      rw [back, dotProduct_comm]
+      rfl
+    rw [unweighted, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun i _ => by
+      rw [Pi.mul_apply]
+      ring
+  -- what the weights add is small
+  have added : |∑ i, (W i - 1) * (y i * z i)| ≤ ε * ∑ i, |y i| * |z i| := by
+    rw [Finset.mul_sum]
+    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ => ?_)
+    rw [abs_mul, abs_mul]
+    exact mul_le_mul_of_nonneg_right (near i) (by positivity)
+  have schwarz : (∑ i, |y i| * |z i|) ^ 2 ≤ (β * (z ⬝ᵥ z)) ^ 2 := by
+    have cauchy := Finset.sum_mul_sq_le_sq_mul_sq Finset.univ (fun i => |y i|) (fun i => |z i|)
+    have y_size : ∑ i, |y i| ^ 2 = y ⬝ᵥ y :=
+      Finset.sum_congr rfl fun i _ => by rw [sq_abs, pow_two]
+    have z_size : ∑ i, |z i| ^ 2 = z ⬝ᵥ z :=
+      Finset.sum_congr rfl fun i _ => by rw [sq_abs, pow_two]
+    have y_bound := bounded z
+    rw [back] at y_bound
+    rw [y_size, z_size] at cauchy
+    nlinarith
+  have cross_le : ∑ i, |y i| * |z i| ≤ β * (z ⬝ᵥ z) :=
+    le_of_sq_le_sq schwarz (mul_nonneg β_nonneg size_nonneg)
+  have lower := coercive z
+  have added_ge := (abs_le.mp added).1
+  have scaled := mul_le_mul_of_nonneg_left cross_le ε_nonneg
+  have margin : 0 < (α - ε * β) * (z ⬝ᵥ z) := mul_pos (by linarith) size_pos
+  rw [split]
+  nlinarith
+
+omit [DecidableEq φ] in
+/-- **With weights near one the weighted system has exactly one velocity for every forcing.** -/
+theorem existsUnique_weighted_velocity_of_near_one (β_nonneg : 0 ≤ β)
+    (coercive : ∀ z : φ → ℝ, α * (z ⬝ᵥ z) ≤ z ⬝ᵥ grid.A *ᵥ z)
+    (bounded : ∀ z : φ → ℝ, (grid.A *ᵥ z) ⬝ᵥ (grid.A *ᵥ z) ≤ β ^ 2 * (z ⬝ᵥ z))
+    (near : ∀ i, |W i - 1| ≤ ε) (small : ε * β < α) (f : φ → ℝ) :
+    ∃! u, ∃ p, grid.IsWeightedFlow W f u p := by
+  classical
+  exact existsUnique_weighted_velocity
+    (fun _ nonzero => weighted_form_pos_of_near_one β_nonneg coercive bounded near small nonzero) f
+
+end NearOne
 
 end StaggeredGrid
 
