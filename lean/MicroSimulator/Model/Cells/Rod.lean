@@ -91,7 +91,7 @@ theorem L_pos : 0 < rod.L := by
   unfold L
   linarith
 
-/-- **Biomass exceeds capsule volume** by `(2/3)πr³`, a third of the volume of the two caps. -/
+/-- **Biomass exceeds capsule volume** by `(2/3)πr³`, half the volume of the two caps. -/
 theorem B_sub_capsuleVolume : rod.B - rod.capsuleVolume = 2 / 3 * π * rod.r ^ 3 := by
   unfold B capsuleVolume
   ring
