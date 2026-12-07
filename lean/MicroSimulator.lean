@@ -30,6 +30,7 @@ public import MicroSimulator.Model.Coupling
 public import MicroSimulator.Scheme.Contact.ProjectedStep
 public import MicroSimulator.Scheme.Contact.ClosestPoints
 public import MicroSimulator.Scheme.Contact.SurfaceDistance
+public import MicroSimulator.Scheme.Contact.ParallelContacts
 public import MicroSimulator.Scheme.Contact.Drag
 public import MicroSimulator.Scheme.Transport.FaceFlux
 public import MicroSimulator.Scheme.Transport.TimeStep
