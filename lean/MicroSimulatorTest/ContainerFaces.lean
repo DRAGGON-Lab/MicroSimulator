@@ -29,12 +29,12 @@ example (axis : Fin 3) (side : Fin 2) : ‖faceNormal axis side‖ = 1 :=
 /-- A face's separation is the distance to its plane, less the radius. -/
 example (extent r : ℝ) (δ : ℝ³) (axis : Fin 3) (side : Fin 2) :
     faceSeparation extent (δ axis) r side =
-      -planeDistance (facePoint extent axis side) (faceNormal axis side) δ - r :=
+      -planeDistance (wallPoint extent axis side) (faceNormal axis side) δ - r :=
   faceSeparation_eq_planeDistance extent r δ axis side
 
 /-- No point of a face's plane is nearer than the separation plus the radius. -/
 example (extent r : ℝ) (δ y : ℝ³) (axis : Fin 3) (side : Fin 2)
-    (on_face : planeDistance (facePoint extent axis side) (faceNormal axis side) y = 0) :
+    (on_face : planeDistance (wallPoint extent axis side) (faceNormal axis side) y = 0) :
     faceSeparation extent (δ axis) r side + r ≤ ‖δ - y‖ :=
   faceSeparation_add_le on_face
 

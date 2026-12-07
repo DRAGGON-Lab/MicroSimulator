@@ -34,6 +34,7 @@ public import MicroSimulator.Scheme.Contact.SurfaceDistance
 public import MicroSimulator.Scheme.Contact.ParallelContacts
 public import MicroSimulator.Scheme.Contact.ContactNormal
 public import MicroSimulator.Scheme.Contact.Rows
+public import MicroSimulator.Scheme.Contact.ContainerFaces
 public import MicroSimulator.Scheme.Contact.Drag
 public import MicroSimulator.Scheme.Contact.SpheroidDrag
 public import MicroSimulator.Scheme.Contact.SpheroidSeries

@@ -26,6 +26,8 @@ lake exe runLinter MicroSimulator.Scheme.Drift              # the environment li
 
 `lake build` reports style problems as warnings; a package is done with none. The test library takes every file under `MicroSimulatorTest/`, so an acceptance file needs no registration. It imports the package's module by name, not the root `MicroSimulator`, because the root is extended only when a package is integrated.
 
+A new module is not in the root, so the build does not show a name it shares with another module. Before finishing, check a scratch file outside the repository that holds `import MicroSimulator` and an import of the new module, with `lake env lean`; it fails on a clash.
+
 Read the engine source the package names before proving anything. The CPU kernels are under `cpp/cpu/kernels/` and `cpp/core/`, the CUDA kernels under `cpp/cuda/kernels/`, and the Metal kernels under `cpp/metal/kernels/`; a function does not always have the same name on all three, so find it with `grep -rn` and name what is there. Each `Scheme` definition mirrors one function, with its branches in the kernel's order, and the three backends are compared: where they differ, that is a finding to report.
 
 ## What a report says

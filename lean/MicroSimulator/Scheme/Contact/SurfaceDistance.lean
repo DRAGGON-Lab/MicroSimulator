@@ -29,8 +29,9 @@ distances as they are computed and proves that each is the distance it claims to
 
 The kernels also return an outward direction and guard against a point that lies on a center or
 an axis, where no direction is defined; this module is about the distances. A cell held *inside*
-a box or a cylinder is not confined through these distances: the contact step gives it one row
-for every face, each with that face's own separation, and this module does not state those.
+a box or a cylinder is not confined through these distances: the contact step gives each of its
+two ends a row for every face it is near, with that face's own separation, which
+`ContainerFaces` states.
 
 The engine computes these in `external_surface`, in `cpp/cpu/kernels/external_contacts.hpp`,
 `cpp/cuda/kernels/external_contacts.cuh`, and `cpp/metal/kernels/external_contacts.metal`.

@@ -101,7 +101,7 @@ noncomputable def faceNormal (axis : Fin 3) (side : Fin 2) : ℝ³ :=
 
 /-- **The point where a face meets its axis**, in the offset from the container's center. The
 engine does not compute it; the face is the plane through it with the face's normal. -/
-noncomputable def facePoint (extent : ℝ) (axis : Fin 3) (side : Fin 2) : ℝ³ :=
+noncomputable def wallPoint (extent : ℝ) (axis : Fin 3) (side : Fin 2) : ℝ³ :=
   EuclideanSpace.single axis (faceSign side * extent)
 
 /-- The sign of a face squares to one. -/
@@ -128,11 +128,11 @@ theorem norm_faceNormal (axis : Fin 3) (side : Fin 2) : ‖faceNormal axis side�
 of `planeDistance` is taken along the normal out of the container, so it is negative inside. -/
 theorem faceSeparation_eq_planeDistance (extent r : ℝ) (δ : ℝ³) (axis : Fin 3) (side : Fin 2) :
     faceSeparation extent (δ axis) r side =
-      -planeDistance (facePoint extent axis side) (faceNormal axis side) δ - r := by
+      -planeDistance (wallPoint extent axis side) (faceNormal axis side) δ - r := by
   have square := faceSign_mul_self side
-  have along : planeDistance (facePoint extent axis side) (faceNormal axis side) δ =
+  have along : planeDistance (wallPoint extent axis side) (faceNormal axis side) δ =
       faceSign side * (δ axis - faceSign side * extent) := by
-    unfold planeDistance facePoint faceNormal
+    unfold planeDistance wallPoint faceNormal
     rw [EuclideanSpace.inner_single_right]
     simp
   rw [along]
@@ -141,10 +141,10 @@ theorem faceSeparation_eq_planeDistance (extent r : ℝ) (δ : ℝ³) (axis : Fi
 
 /-- **No point of a face's plane is nearer than the separation plus the radius.** -/
 theorem faceSeparation_add_le
-    (on_face : planeDistance (facePoint extent axis side) (faceNormal axis side) y = 0) :
+    (on_face : planeDistance (wallPoint extent axis side) (faceNormal axis side) y = 0) :
     faceSeparation extent (δ axis) r side + r ≤ ‖δ - y‖ := by
   have nearest := abs_planeDistance_le (x := δ) (norm_faceNormal axis side) on_face
-  have size := neg_le_abs (planeDistance (facePoint extent axis side) (faceNormal axis side) δ)
+  have size := neg_le_abs (planeDistance (wallPoint extent axis side) (faceNormal axis side) δ)
   rw [faceSeparation_eq_planeDistance]
   linarith
 
