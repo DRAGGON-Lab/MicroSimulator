@@ -60,3 +60,19 @@ example (G μ H : ℝ) (μ_ne_zero : μ ≠ 0) :
 /-- A passage of twice the gap carries eight ninths of the flux of the pair. -/
 example : (2 : ℝ) ^ 3 * 1 / (2 ^ 3 * 1 + 1 ^ 3 * 1) = 8 / 9 := by
   norm_num
+
+/-- A solution of Jeffery's equation that starts as a unit vector stays one. -/
+example (a : ℝ) (G : EuclideanSpace ℝ (Fin 3) →L[ℝ] EuclideanSpace ℝ (Fin 3))
+    (p : ℝ → EuclideanSpace ℝ (Fin 3)) (solves : ∀ t, HasDerivAt p (jefferyRate a G (p t)) t)
+    (unit_start : ‖p 0‖ = 1) : ‖p 5‖ = 1 :=
+  norm_eq_one_of_jeffery solves unit_start 5 ⟨by norm_num, le_rfl⟩
+
+/-- The divergence theorem holds for the unit box, with no ports. -/
+example : (Device.box (σ := Empty) 0 1 (fun i => i.elim) (fun i => i.elim)).IsRegular :=
+  Device.isRegular_box (fun _ => by norm_num) _ _
+
+/-- In a box, the velocity of a flow carries no net volume through the boundary. -/
+example (a b : Fin 3 → ℝ) (ordered : ∀ i, a i < b i)
+    (flow : StokesBrinkmanFlow (Device.box (σ := Empty) a b (fun i => i.elim) (fun i => i.elim))) :
+    ∫ x, inner ℝ (flow.u x) (boxNormal a b x) ∂boxArea a b = 0 :=
+  flow.integral_boundary_eq_zero (Device.isRegular_box ordered _ _)

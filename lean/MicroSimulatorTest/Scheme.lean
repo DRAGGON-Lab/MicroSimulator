@@ -59,3 +59,35 @@ example : (∑ j ∈ Finset.range 4, discretePoiseuille 1 1 (1 / 4) 4 j) / (4 : 
 /-- Two equal columns conduct as either of them. -/
 example : harmonicMean 3 3 = 3 := by
   norm_num [harmonicMean]
+
+/-- The engine's kind of momentum stencil gives a flow system with exactly one velocity. -/
+example {φ ι : Type*} [Fintype φ] [Fintype ι] [DecidableEq φ] (faces : PressureGrid φ)
+    (e : φ → ℝ) (D : Matrix ι φ ℝ) (connected : faces.IsConnected) (e_nonneg : ∀ i, 0 ≤ e i)
+    (held : ∃ i, 0 < e i) (f : φ → ℝ) :
+    ∃! u, ∃ p, (PressureGrid.staggeredGrid D connected e_nonneg held).IsFlow f u p :=
+  StaggeredGrid.existsUnique_velocity f
+
+/-- With a step that carries the fastest fluid across three sites, a sweep contracts by 3/4. -/
+example : (1 : ℝ) * 3 / (1 + 1 * 3) = 3 / 4 := by
+  norm_num
+
+/-- A wall a quarter of a spacing away adds four times the neighbor's coefficient. -/
+example : wallCoefficient (1 / 4) 1 = 4 := by
+  norm_num [wallCoefficient]
+
+/-- Two perpendicular segments that cross at their starts are closest there. -/
+example : closestParameters 1 0 0 1 0 = (0, 0) := by
+  norm_num [closestParameters, secondGuess, firstGuess, clamp01]
+
+/-- The closest-points algorithm returns the closest points of any two segments. -/
+example (p₁ p₂ d₁ d₂ : EuclideanSpace ℝ (Fin 3)) :
+    let found := closestParameters (inner ℝ d₁ d₁) (inner ℝ d₁ d₂) (inner ℝ d₁ (p₁ - p₂))
+      (inner ℝ d₂ d₂) (inner ℝ d₂ (p₁ - p₂))
+    ‖(p₁ + found.1 • d₁) - (p₂ + found.2 • d₂)‖ ≤ ‖(p₁ + (1 / 2 : ℝ) • d₁) - (p₂ + (1 : ℝ) • d₂)‖ :=
+  closestParameters_closest d₁ d₂ p₁ p₂ (by norm_num) (by norm_num) (by norm_num) le_rfl
+
+/-- The momentum kernel is the stencil, on a field that vanishes where no flow is carried. -/
+example {nx ny nz : ℕ} (faces : FaceLattice nx ny nz) (x : Lattice nx ny nz → ℝ)
+    (vanishes : ∀ j, ¬ faces.active j → x j = 0) (i : Lattice nx ny nz) :
+    faces.momentumValue x i = (faces.pressureGrid.stencil faces.e *ᵥ x) i :=
+  FaceLattice.momentumValue_eq_stencil vanishes i

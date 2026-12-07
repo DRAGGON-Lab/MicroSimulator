@@ -59,3 +59,7 @@ surviving each. -/
 example (k : ℝ) :
     1 - stepProbability k (1 + 2) = (1 - stepProbability k 1) * (1 - stepProbability k 2) :=
   one_sub_stepProbability_add
+
+/-- A cell that doubles its biomass halves a concentration that nothing replenishes. -/
+example : dilute 6 1 2 = 3 := by
+  norm_num [dilute]
