@@ -23,7 +23,9 @@ length, do not overlap, and lie below the total.
 The counts are natural numbers and nothing here is rounded. The engine's counts are 32-bit and
 its hosts check a total against the capacity of the list it indexes; overflow is not modeled.
 
-Three algorithms compute the scan.
+Three algorithms that compute the scan are stated here. A fourth is not: in the contact step
+the Metal and CUDA backends scan within one group of threads, each thread summing a run of the
+input and the runs' totals scanned by doubling.
 
 * *In order.* The CPU backend calls `std::inclusive_scan`, in `inclusive_scan` of
   `cpp/cpu/cpu_scan.hpp` and in `scan` of `cpp/cpu/cpu_contact_step.cpp`. This is

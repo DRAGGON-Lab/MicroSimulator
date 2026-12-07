@@ -73,6 +73,11 @@ The kernels sum in a fixed order with compensation (Kahan 1965), so that a resul
 depend on the order in which a device runs its threads. Compensation is a statement about
 rounding, which the library does not model: every sum here is the exact one.
 
+The definitions are the kernels' for a cell of positive radius and a direction that is not
+zero, which the solver requires of its input. For a radius of zero or a zero direction a kernel
+divides by zero and its cell covers nothing, where these definitions, in which a division by
+zero is zero, say otherwise; the theorems about a cell assume a positive radius and a direction.
+
 The engine computes these in the kernels named `occupancy_…` of
 `cpp/metal/kernels/occupancy.metal` and `cpp/cuda/kernels/occupancy.cu`, which the host
 `cpp/core/occupancy.cpp` drives. There is no CPU backend: the host refuses one.
