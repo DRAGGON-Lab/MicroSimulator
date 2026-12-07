@@ -21,7 +21,7 @@ The projected step of the contact solve, with the row residual that stops it: `c
 * `cpp/cuda/kernels/contact_solve.cuh`
 * `cpp/metal/kernels/contact_solve.metal`
 
-and its CPU counterpart in `cpp/core/contact_solver.hpp`, whose name is to be found with `grep -n "projected" cpp/core/contact_solver.hpp` and given in the module docstring. The engine's solve also carries momentum between steps; this package is about the plain step, and its docstring says so.
+and its CPU counterpart in `cpp/core/contact_solver.hpp`, whose name is to be found with `grep -n "projected" cpp/core/contact_solver.hpp` and given in the module docstring. The engine's solve chooses the length of each step by the Barzilai-Borwein rule, from the last change in the multipliers and the gaps; this package is about a step of fixed length, and its docstring says so.
 
 ## Statement
 
@@ -182,4 +182,4 @@ example (a_nonneg : 0 ≤ a)
 
 ## Risk
 
-Low for the proofs. Report what the solve does between projected steps, since the rate proved here is that of the plain step.
+Low for the proofs. Report how the solve chooses and safeguards its step length, since the rate proved here is that of a fixed length.
