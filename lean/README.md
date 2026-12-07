@@ -69,7 +69,7 @@ Modules under [`Scheme/`](MicroSimulator/Scheme/) state what the engine computes
 
 **Contact.** The [projected step and row residual](MicroSimulator/Scheme/Contact/ProjectedStep.lean) are the two functions of a row that carry the contact solve. The [closest points of two segments](MicroSimulator/Scheme/Contact/ClosestPoints.lean), which the narrow phase finds for every pair of rods, are proved to be the closest. The [two contacts](MicroSimulator/Scheme/Contact/ParallelContacts.lean) placed on rods that lie side by side are closest pairs, and the last fallback of a [contact normal](MicroSimulator/Scheme/Contact/ContactNormal.lean) never vanishes. The [distances to planes, spheres, boxes, and cylinders](MicroSimulator/Scheme/Contact/SurfaceDistance.lean) that confine the cells are shown to be distances, and the [drag](MicroSimulator/Scheme/Contact/Drag.lean) the step gives each cell, in a crowd and free, is stated as computed, with the [resistances of a spheroid](MicroSimulator/Scheme/Contact/SpheroidDrag.lean) in open fluid shown positive.
 
-**Cells and the grid.** A cell reads and writes the grid through a [tent kernel](MicroSimulator/Scheme/Deposition.lean) whose voxel weights are exact integrals and sum to one at any spacing.
+**Cells and the grid.** A cell reads and writes the grid through a [tent kernel](MicroSimulator/Scheme/Deposition.lean) whose voxel weights are exact integrals and sum to one at any spacing. A drifting cell [samples the flow](MicroSimulator/Scheme/Interpolation.lean) as an average of the sites around it, and the [growth step](MicroSimulator/Scheme/GrowthStep.lean) lies between two exponentials.
 
 **Solves.** The [steps of the linear solves](MicroSimulator/Scheme/Solve/Descent.lean) descend: an exact step never raises the energy, and a damped step contracts the error.
 
@@ -94,6 +94,8 @@ Modules under [`Scheme/`](MicroSimulator/Scheme/) state what the engine computes
 | The roof of a thin gap is closed exactly when `(H³p')' = 0` along a channel, and `div (H³∇p) = 0` over the plane | `Lubrication` |
 | The shallow solver's series closure never carries less than the exact Brinkman profile, and exceeds it by at most `a⁵ (1 + 2a²) / (15 (3 + a²))` for `a = kH/2` | `BrinkmanClosure` |
 | Regular pieces that share their interface make a regular whole | `Glue` |
+| `n` growth steps multiply a length by `(1 + gΔt)ⁿ`, between `exp(gnΔt / (1 + gΔt))` and `exp(gnΔt)` | `GrowthStep` |
+| The eight interpolation weights are not negative and sum to one, so a sampled value lies between the least and greatest of its sites | `Interpolation` |
 | In a regular device the amount of a solute changes only through the boundary, reactions, and cells | `Transport` |
 | Conductance goes as the cube of the gap, and drag only lowers the mobility | `Shallow` |
 | Plane Poiseuille flow balances momentum, its flux is `H m G` for the shallow mobility `m`, its peak is 3/2 of its mean, and its wall shear is `6μū/H` | `PlanePoiseuille` |
