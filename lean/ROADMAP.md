@@ -12,7 +12,6 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | --- | --- | --- | --- |
 | occupancy-grid-balances | For the occupancy solver over a whole grid: the remap conserves the total, the residuals sum to the ledger, a solution of the step is not negative, and the labels settle on the least index of each region | large | not specified |
 | deposited-volume-fraction | The volume fraction that crowding and the flow's drag take, from the deposited biomass, and its cap | medium | not specified |
-| [contact-rows](roadmap/contact-rows.md) | The rows the contact step assembles, stated against `ContactProblem` | medium | taken |
 | container-faces | The rows that hold a cell inside a box or a cylinder: one for every face, each with that face's separation, which is the path the contact step takes in place of the signed distances of `SurfaceDistance` | medium | not specified |
 | resisted-motion | What `step_resisted` and `step_surface` give a cell: its four mobilities, the friction of the surfaces that press on it, and the crowded rotational drags | medium | not specified |
 | contact-solve-step-lengths | The contact solve as it runs: step lengths by the Barzilai-Borwein rule, then a fixed length with Nesterov extrapolation and restarts; that a point it leaves where it is, is a solution, and what can be said of its convergence | large | not specified |
@@ -32,6 +31,9 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | --- | --- | --- | --- |
 | [momentum-kernel-on-every-grid](roadmap/momentum-kernel-on-every-grid.md) | `MomentumKernel` made true of the kernel on grids one site deep along an axis and on grids that state wall distances | medium | taken |
 | ports-with-weights | The port theorems for the weighted system, whose port fluxes are of weighted velocities | medium | not specified |
+| contact-problem-as-assembled | `ContactProblem` restated over a symmetric positive semidefinite operator with a yield term, so that the engine's rows give one, with existence, uniqueness, and the energy carried over | large | not specified |
+| contact-gap-monotone | The engine's gap is strongly monotone within the bounds, with the compliance as its constant, which gives uniqueness and the rate of `ProjectedDescent` | medium | not specified |
+| surface-friction-across-rounds | What the friction of a wall counts in the rounds after the first, where an appended row stands beside the row of the same contact | small | not specified |
 | layout-boxes-share-faces | Two boxes that meet along a rectangle satisfy the hypotheses of `Device.IsRegular.glue`, so a device drawn as boxes is regular | large | not specified |
 | port-forcing | A port's forcing as the gradient of its indicator, and that the unit flows of all the ports of a device sum to zero | medium | not specified |
 | roof-on-the-lattice | `roof_closed` for the engine's columns of sites | medium | not specified |
