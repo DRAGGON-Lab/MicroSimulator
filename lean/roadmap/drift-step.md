@@ -12,7 +12,7 @@ This package states the pieces of that kernel and proves what each is relied on 
 
 `drift_normalized`, `drift_derivative`, `drift_shape_factor`, `flow_drift_rates_cell`, and `flow_drift_advance_cell`, in
 
-* `cpp/core/flow_drift_plan.cpp`
+* `cpp/cpu/kernels/flow_drift.hpp`
 * `cpp/cuda/kernels/flow_drift.cuh`
 * `cpp/metal/kernels/flow_drift.metal`
 

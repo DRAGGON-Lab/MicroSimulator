@@ -26,7 +26,7 @@ lake exe runLinter MicroSimulator.Scheme.Drift              # the environment li
 
 `lake build` reports style problems as warnings; a package is done with none. The test library takes every file under `MicroSimulatorTest/`, so an acceptance file needs no registration. It imports the package's module by name, not the root `MicroSimulator`, because the root is extended only when a package is integrated.
 
-Read the engine source the package names before proving anything. Each `Scheme` definition mirrors one function, with its branches in the kernel's order, and the three backends are compared: where they differ, that is a finding to report.
+Read the engine source the package names before proving anything. The CPU kernels are under `cpp/cpu/kernels/` and `cpp/core/`, the CUDA kernels under `cpp/cuda/kernels/`, and the Metal kernels under `cpp/metal/kernels/`; a function does not always have the same name on all three, so find it with `grep -rn` and name what is there. Each `Scheme` definition mirrors one function, with its branches in the kernel's order, and the three backends are compared: where they differ, that is a finding to report.
 
 ## What a report says
 
@@ -39,7 +39,7 @@ Read the engine source the package names before proving anything. Each `Scheme` 
 The integrator checks a finished package before it joins the library:
 
 1. the acceptance file is identical to the package's;
-2. with the module added to `MicroSimulator.lean`, `lake build`, `lake lint`, and `lake test` pass, and `scripts/check_root_imports.sh` finds every module imported;
+2. with the module added to `MicroSimulator.lean`, `lake build`, `lake lint`, and `lake test` pass, `scripts/check_root_imports.sh` finds every module imported, and `scripts/check_engine_sources.py` finds every engine file a docstring names, holding the function it names;
 3. the new files hold no `sorry`, `axiom`, `native_decide`, or `set_option`, and `#print axioms` on each main theorem shows `propext`, `Classical.choice`, and `Quot.sound` at most;
 4. the definitions mean what the package says. A proof is checked by Lean and a definition is not, so each `Scheme` definition is read against its kernel a second time, by a reader who has not seen the proof;
 5. the result gains a row in the README, and the package's file and its row in the roadmap are removed.

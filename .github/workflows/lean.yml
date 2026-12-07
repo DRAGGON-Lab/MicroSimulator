@@ -31,6 +31,9 @@ jobs:
       - name: Check that the root module imports every module
         run: lean/scripts/check_root_imports.sh
 
+      - name: Check that the engine sources the library names exist
+        run: python3 lean/scripts/check_engine_sources.py
+
       # Builds the library, runs the Batteries environment linters, and builds
       # the test library. Mathlib comes from its build cache.
       - name: Build, lint, and test

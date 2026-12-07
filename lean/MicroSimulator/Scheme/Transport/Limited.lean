@@ -28,8 +28,9 @@ Two properties of the first-order scheme have to survive the change.
 
   the first-order condition with the advective part doubled.
 
-The engine computes the correction in `van_leer_correction`, in `cpp/core/signals.cpp`,
-`cpp/cuda/kernels/signals.cuh`, and `cpp/metal/kernels/grid_transport.metal`.
+The engine computes the correction in `van_leer_correction`, in `cpp/cuda/kernels/signals.cuh`
+and `cpp/metal/kernels/grid_transport.metal`, and from `van_leer_increment` in
+`cpp/core/signals.cpp`.
 -/
 
 @[expose] public section

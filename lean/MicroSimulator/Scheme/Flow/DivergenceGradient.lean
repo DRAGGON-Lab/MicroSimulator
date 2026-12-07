@@ -36,8 +36,8 @@ relation then joins the pressure to the *volume* a face carries, not to its velo
 system of `WeightedContinuity`.
 
 The engine computes these as `divergence_value` and `gradient_value`, in
-`cpp/metal/kernels/flow.metal`, `cpp/cuda/kernels/flow.cuh`, and
-`cpp/core/flow_resolved_system.hpp`.
+`cpp/metal/kernels/flow.metal` and `cpp/cuda/kernels/flow.cu`, and as `flux_divergence` and
+`gradient` in `cpp/core/flow_resolved_system.hpp`.
 -/
 
 @[expose] public section

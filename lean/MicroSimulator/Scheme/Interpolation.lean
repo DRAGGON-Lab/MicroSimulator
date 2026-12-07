@@ -25,7 +25,7 @@ of what is left. The weights that remain are again not negative and sum to one, 
 bounds hold.
 
 The engine computes this in `drift_axis` and `drift_velocity`, in
-`cpp/core/flow_drift_plan.cpp`, `cpp/cuda/kernels/flow_drift.cuh`, and
+`cpp/cpu/kernels/flow_drift.hpp`, `cpp/cuda/kernels/flow_drift.cuh`, and
 `cpp/metal/kernels/flow_drift.metal`.
 -/
 

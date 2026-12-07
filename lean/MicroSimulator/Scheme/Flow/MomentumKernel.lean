@@ -144,8 +144,8 @@ def neighborValue (x : Lattice nx ny nz → ℝ) (i : Lattice nx ny nz)
 
 /-- **The momentum kernel.** On a face that carries flow, the drag times the velocity less the
 centered second difference along each axis; zero on any other face. The engine computes it as
-`momentum_value`, in `cpp/metal/kernels/flow.metal`, `cpp/cuda/kernels/flow.cuh`, and
-`cpp/core/flow_resolved_system.hpp`. -/
+`momentum_value`, in `cpp/metal/kernels/flow.metal` and `cpp/cuda/kernels/flow.cu`, and as
+`apply_momentum` in `cpp/core/flow_resolved_system.hpp`. -/
 noncomputable def momentumValue (x : Lattice nx ny nz → ℝ) (i : Lattice nx ny nz) : ℝ :=
   if faces.active i then
     faces.drag i * x i - ∑ d : Direction, (faces.neighborValue x i d - x i) / faces.h d.1 ^ 2
