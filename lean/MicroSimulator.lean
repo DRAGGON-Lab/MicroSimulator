@@ -13,6 +13,7 @@ public import MicroSimulator.Model.Contact.Examples.TwoWalls
 public import MicroSimulator.Model.Contact.Links
 public import MicroSimulator.Model.Flow.Device
 public import MicroSimulator.Model.Flow.Box
+public import MicroSimulator.Model.Flow.Glue
 public import MicroSimulator.Model.Flow.StokesBrinkman
 public import MicroSimulator.Model.Flow.Shallow
 public import MicroSimulator.Model.Flow.Examples.PlanePoiseuille

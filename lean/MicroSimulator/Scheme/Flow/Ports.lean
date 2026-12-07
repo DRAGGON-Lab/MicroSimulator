@@ -24,8 +24,8 @@ For each port `k` let `b_k` be the forcing of that port held alone at unit press
 
     `Σ_j Σ_k x_j C_jk x_k = w · A w`,   `w = Σ_k x_k u_k`,
 
-  so `C` is positive definite exactly when the unit flows of those ports are linearly
-  independent, and then there is exactly one set of pressures for every set of fluxes.
+  so `C` is positive definite when the unit flows of those ports are linearly independent, and
+  then there is exactly one set of pressures for every set of fluxes.
 
 The independence is what the rule "one port holds a pressure" buys. With every port held at one
 pressure nothing flows, so the unit flows of *all* the ports of a device sum to zero and are
