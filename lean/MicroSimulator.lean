@@ -7,6 +7,7 @@ public import MicroSimulator.Model.Cells.Division
 public import MicroSimulator.Model.Growth.Monod
 public import MicroSimulator.Model.Growth.LoadResponse
 public import MicroSimulator.Model.Growth.YieldingLength
+public import MicroSimulator.Model.Growth.Species
 public import MicroSimulator.Model.Contact.Complementarity
 public import MicroSimulator.Model.Contact.Examples.TwoWalls
 public import MicroSimulator.Model.Contact.Links
@@ -29,9 +30,11 @@ public import MicroSimulator.Model.Coupling
 public import MicroSimulator.Scheme.Contact.ProjectedStep
 public import MicroSimulator.Scheme.Transport.FaceFlux
 public import MicroSimulator.Scheme.Transport.TimeStep
+public import MicroSimulator.Scheme.Transport.Jacobi
 public import MicroSimulator.Scheme.Transport.VanLeer
 public import MicroSimulator.Scheme.Transport.Reservoir
 public import MicroSimulator.Scheme.Exchange
+public import MicroSimulator.Scheme.Uptake
 public import MicroSimulator.Scheme.Flow.WallWeight
 public import MicroSimulator.Scheme.Flow.StaggeredGrid
 public import MicroSimulator.Scheme.Flow.Solvability

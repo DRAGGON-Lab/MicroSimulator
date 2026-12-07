@@ -201,6 +201,36 @@ theorem IsBackwardEuler.sum_eq (step : grid.IsBackwardEuler Δt c s c') :
     ← Finset.sum_add_distrib, mul_neg, sub_neg_eq_add]
   exact Finset.sum_congr rfl fun i _ => by ring
 
+/-- **A theta step.** New concentrations with the share `θ` of the transport and the loss taken
+from the new field and the rest from the old: `θ = 1` is backward Euler and `θ = 1/2` is
+Crank-Nicolson. -/
+def IsThetaStep (θ Δt : ℝ) (c s c' : ι → ℝ) : Prop :=
+  ∀ i, c' i - θ * Δt * grid.rate c' 0 i = c i + (1 - θ) * Δt * grid.rate c 0 i + Δt * s i
+
+/-- **The balance of a theta step.** Summed over the grid, the new and old concentrations differ
+by the sources and by the loss of each, in the shares `θ` and `1 - θ`. A Crank-Nicolson step
+conserves the solute as a backward Euler step does, though it does not promise a concentration
+that is not negative. -/
+theorem IsThetaStep.sum_eq {θ : ℝ} (step : grid.IsThetaStep θ Δt c s c') :
+    ∑ i, (1 + θ * Δt * grid.lam i) * c' i =
+      ∑ i, ((1 - (1 - θ) * Δt * grid.lam i) * c i + Δt * s i) := by
+  have summed : ∑ i, (c' i - θ * Δt * grid.rate c' 0 i) =
+      ∑ i, (c i + (1 - θ) * Δt * grid.rate c 0 i + Δt * s i) :=
+    Finset.sum_congr rfl fun i _ => step i
+  simp only [Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.mul_sum,
+    grid.sum_rate] at summed
+  simp only [Pi.zero_apply, Finset.sum_const_zero, zero_sub, mul_neg, sub_neg_eq_add] at summed
+  have new_side : ∑ i, (1 + θ * Δt * grid.lam i) * c' i =
+      ∑ i, c' i + θ * Δt * ∑ i, grid.lam i * c' i := by
+    rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun i _ => by ring
+  have old_side : ∑ i, ((1 - (1 - θ) * Δt * grid.lam i) * c i + Δt * s i) =
+      ∑ i, c i - (1 - θ) * Δt * ∑ i, grid.lam i * c i + Δt * ∑ i, s i := by
+    rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun i _ => by ring
+  rw [new_side, old_side]
+  linarith
+
 end TransportGrid
 
 end MicroSimulator
