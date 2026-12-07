@@ -24,13 +24,15 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | limited-implicit-sweeps | The implicit solve of the limited scheme: half-relaxed sweeps with the limited rate of the current iterate, and whether they converge | research | not specified |
 | step-acceptance | What the engine checks before and after a transport step: the grid-wide stability bound, the stopping rule of the sweeps, the levels it sets to zero, and the steps it refuses | medium | not specified |
 | reservoir-guards | The dead band of a reservoir's overflow and the guard on what its ports may draw in a step, and whether the guard implies the update is not negative | medium | not specified |
+| inertial-advance-loop | The loop of an advance as it runs: the step recomputed before each step, its exit when what remains is a millionth of the duration, and the switch to the two-step difference | small | not specified |
 | contact-step-scan | The scan of the contact step on Metal and CUDA: runs summed by each thread, their totals scanned by doubling, and that the result is the prefix sum | small | not specified |
-| inertial-momentum-flux | The momentum-flux kernel as a limited flux on the control volume of each face, and that it conserves momentum | medium | not specified |
 
 ## Gaps in what is stated
 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
+| momentum-flux-on-masked-grids | Conservation of the momentum flux summed over a grid with inactive faces, where a side between an active and an inactive face that is not a wall feeds one control volume | medium | not specified |
+| momentum-flux-weighted-divergence | That a uniform stream is not accelerated where the solver enforces the weighted divergence | small | not specified |
 | ports-with-weights | The port theorems for the weighted system, whose port fluxes are of weighted velocities | medium | not specified |
 | approximate-contact-solutions | A bound on the distance from the solution to multipliers within the bounds whose row residuals are at most a tolerance, in terms of the least compliance | medium | not specified |
 | contact-gap-monotone | The engine's gap is strongly monotone within the bounds, with the compliance as its constant, which gives uniqueness and the rate of `ProjectedDescent` | medium | not specified |
@@ -62,7 +64,9 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | conjugate-directions | That the directions of conjugate gradients are conjugate, so that the iteration ends in as many steps as there are unknowns | medium | not specified |
 | iterated-preconditioner | The coupled flow solve with a preconditioner that is itself a loosely stopped iteration, as the engine's flexible outer solve uses | research | not specified |
 | refinement-fraction | A solver for which a refinement pass leaves a stated fraction of its residual | medium | not specified |
-| two-step-difference-stability | That velocities stepped with the two-step difference stay close to a solution over many steps | research | not specified |
+| stepping-stability-beside-walls | The energy bound of `SteppingStability` where walls stand between sites: whether `0 ≤ (W x) · A x` holds for the engine's weights, since continuity is weighted and the gradient is not | research | not specified |
+| stepping-stability-across-step-lengths | A bound on velocities when the step length changes during an advance, where each change restarts with a first-order step | medium | not specified |
+| stepping-with-momentum-flux | Stability of a step with its extrapolated momentum flux, and convergence of the stepped velocities to a solution | research | not specified |
 | conjugate-gradient-rate | The bound `2 ((√κ - 1) / (√κ + 1))^k` on the energy norm of the error | large | not specified |
 | wall-weight-range | Whether the weighted form of `WeightedContinuity` is positive for the weights the engine allows: a proof on a model channel, or a grid on which it fails | research | not specified |
 | two-grid-contraction | That one cycle of smoothing and coarse correction contracts, on the model problem in one dimension | research | not specified |

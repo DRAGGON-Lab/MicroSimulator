@@ -185,7 +185,8 @@ theorem two_pow_mul_inertialStep (duration limit : ℝ) :
   field_simp
 
 /-- **The steps tile the duration**, as a sum: `2ᵏ` steps of the chosen length add up to the
-duration. It is what lets a caller count on the fluid's time matching its own after an advance. -/
+duration. It holds for one choice of the count. The engine chooses the count again before every
+step, and the fluid's time reaches the caller's through the cut of the last step. -/
 theorem sum_inertialStep (duration limit : ℝ) :
     ∑ _i ∈ Finset.range (2 ^ inertialHalvings duration limit), inertialStep duration limit
       = duration := by

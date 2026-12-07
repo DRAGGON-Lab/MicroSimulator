@@ -1,7 +1,6 @@
 module
 
 public import MicroSimulator.Scheme.Flow.Ports /- isFlow_sum, existsUnique_port_pressures -/
-public import MicroSimulator.Scheme.Flow.Stepping /- backwardDifference, extrapolation -/
 public import Mathlib.Topology.Algebra.Order.Field /- continuity of a line on ℝ -/
 public import Mathlib.Topology.Order.OrderClosed /- closed intervals are closed -/
 
@@ -40,8 +39,8 @@ A listed time counts as reached at the time itself, so the schedule takes `value
 A ramped schedule is the linear interpolant on each closed interval between two listed times.
 It lies between the two values there, and it is continuous from the first listed time onward.
 Before the first listed time it holds `initial`, and at that time it takes `values 0`, so it is
-continuous at every time exactly where the two agree; a schedule that does not list the port's
-stated value first jumps there, ramped or not.
+continuous at every time where the two agree. That a schedule which begins elsewhere jumps there
+is not proved.
 
 The arithmetic is over `ℝ`. The kernel takes the time in binary64 and the lists in binary32, and
 returns binary32.
@@ -70,9 +69,11 @@ the operator is unchanged, and a new drag means new unit flows.
 
 ## Reversal
 
-The engine gives a port the entering medium where its flux into the device is positive and the
-leaving medium otherwise. A port with a flux of exactly zero therefore carries the leaving
-medium.
+For a signal a port does not name, the engine gives the port the entering medium where its flux
+into the device is positive and the leaving medium otherwise. A port with a flux of exactly zero
+therefore carries the leaving medium. A signal the port names in its own media keeps the stated
+level whichever way the port flows, and a port joined to a reservoir takes the reservoir's
+levels. Neither of those is stated here.
 
 Without the cells' forcing, the fluxes are linear in the port values. Multiplying every value by
 a negative number multiplies every port's flux by it, so a port that carried the entering medium
@@ -88,13 +89,12 @@ right-hand side,
   `A u + σ u + G p = r + Σ_k π_k b_k`,   `D u = 0`.
 
 The inherited `r` holds velocities already known, so the step is linear in the port pressures
-and everything above applies to the stepped grid: the unit flows are solved once for each `σ`,
-which is once for every step of one length, and each step adds one solve for `r` with the ports
-at zero. With `rate = ρ / (μ Δt)` and `ratio = ρ / μ`, the engine's `σ` and `r` are, face by
-face, the backward difference of `Stepping` for the velocity and its extrapolation for the
-momentum flux:
-
-  `σ u - r = ratio (backwardDifference + extrapolated flux)`.
+and the superposition and the port pressures above apply to the stepped grid: the unit flows
+are solved once for each `σ`, which a step's length and the order of its time difference fix,
+and each step adds one solve for `r` with the ports at zero. Reversal does not carry over,
+because a step inherits `r`. The engine's `σ` and `r` are `stepInertia` and `inherited` of
+`MicroSimulator.Scheme.Flow.SteppingStability`, which shows them to be the backward difference of
+`Stepping` for the velocity and its extrapolation for the momentum flux.
 
 The momentum flux itself, and the step lengths the engine chooses, are not stated here.
 
@@ -301,8 +301,7 @@ theorem continuousOn_scheduled_ramp_Ici (increasing : StrictMonoOn times (Set.Ii
   have joined := (up_to (n - 1) (by omega)).union_of_isClosed after isClosed_Icc isClosed_Ici
   rwa [Set.Icc_union_Ici_eq_Ici (ordered 0 (n - 1) (Nat.zero_le _) (by omega))] at joined
 
-/-- **A ramped schedule that lists the stated value first is continuous at every time.** A
-schedule that begins elsewhere jumps at its first listed time. -/
+/-- **A ramped schedule that lists the stated value first is continuous at every time.** -/
 theorem continuous_scheduled_ramp (increasing : StrictMonoOn times (Set.Iio n)) (n_pos : 0 < n)
     (begins_at_initial : values 0 = initial) :
     Continuous (scheduled initial n times values true) := by
@@ -360,7 +359,8 @@ theorem portMedium_mul_eq_entering_iff (a_neg : a < 0) :
   exact ⟨fun positive => by nlinarith, fun negative => mul_pos_of_neg_of_neg a_neg negative⟩
 
 /-- **A port that carries flow switches its medium when its flux is multiplied by a negative
-number.** A port that reverses carries the medium of the way it flows. -/
+number.** For a signal the port does not name, a port that reverses carries the medium of the
+way it flows. -/
 theorem portMedium_mul_ne (a_neg : a < 0) (carries : flux ≠ 0) :
     portMedium (a * flux) ≠ portMedium flux := by
   rcases lt_or_gt_of_ne carries with outward | inward
@@ -532,47 +532,5 @@ theorem existsUnique_inertial_speed_port_pressures (σ_nonneg : 0 ≤ σ)
     (fun k => (isInertialStep_iff_isFlow_withInertia σ_nonneg).mp (steps k)) independent w q
 
 end StaggeredGrid
-
-/-- **The inertia a step adds to every face**: `rate = ρ / (μ Δt)` times the weight its time
-difference gives the new velocity, `3/2` for a step that differences over two steps and `1` for
-one that differences over one. It mirrors `advance_inertial_port_flow` of
-`cpp/core/flow_resolved_system.hpp`. -/
-noncomputable def stepInertia (rate : ℝ) (secondOrder : Bool) : ℝ :=
-  (if secondOrder then 3 / 2 else 1) * rate
-
-/-- **What a step inherits on one face**, from the velocity `moving` before it and the momentum
-flux `carried` of that velocity, and in a step that differences over two steps also the velocity
-`before` and the flux `previousCarried` of the step before that, with `ratio = ρ / μ`. It
-mirrors `advance_inertial_port_flow` of `cpp/core/flow_resolved_system.hpp`. -/
-noncomputable def stepInherited (rate ratio : ℝ) (secondOrder : Bool)
-    (moving before carried previousCarried : ℝ) : ℝ :=
-  if secondOrder then rate * (2 * moving - 1 / 2 * before) - ratio * (2 * carried - previousCarried)
-  else rate * moving - ratio * carried
-
-variable {ratio step new moving before carried previousCarried : ℝ}
-
-/-- **A step over two steps is the backward difference with the extrapolated flux.** What the
-inertia takes from the new velocity, less what the step inherits, is `ρ / μ` times the backward
-difference of `Stepping` and the momentum flux extrapolated to the new time. -/
-theorem stepInertia_mul_sub_stepInherited_secondOrder (step_ne_zero : step ≠ 0) :
-    stepInertia (ratio / step) true * new -
-        stepInherited (ratio / step) ratio true moving before carried previousCarried =
-      ratio *
-        (backwardDifference step before moving new + extrapolation previousCarried carried) := by
-  unfold stepInertia stepInherited backwardDifference extrapolation
-  simp only [ite_true]
-  field_simp
-  ring
-
-/-- **A first step is the backward difference over one step with the flux of the start**,
-`ρ / μ` times `(new - moving) / Δt + carried`. -/
-theorem stepInertia_mul_sub_stepInherited_firstOrder (step_ne_zero : step ≠ 0) :
-    stepInertia (ratio / step) false * new -
-        stepInherited (ratio / step) ratio false moving before carried previousCarried =
-      ratio * ((new - moving) / step + carried) := by
-  unfold stepInertia stepInherited
-  simp only [Bool.false_eq_true, ite_false]
-  field_simp
-  ring
 
 end MicroSimulator

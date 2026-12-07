@@ -68,6 +68,10 @@ public import MicroSimulator.Scheme.Flow.DiscretePoiseuille
 public import MicroSimulator.Scheme.Flow.Stencil
 public import MicroSimulator.Scheme.Lattice
 public import MicroSimulator.Scheme.Flow.MomentumKernel
+public import MicroSimulator.Scheme.Flow.MomentumFlux
+public import MicroSimulator.Scheme.Flow.SteppingStability
+public import MicroSimulator.Scheme.Flow.InertialAdvance
+public import MicroSimulator.Scheme.Flow.PortSchedule
 
 /-!
 # MicroSimulator

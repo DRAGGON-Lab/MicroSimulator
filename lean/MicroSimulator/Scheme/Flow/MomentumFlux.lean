@@ -52,7 +52,8 @@ and on every other face zero.
   first.
 * *A uniform stream is not accelerated.* Where the velocity of a face equals that of its
   neighbors of the same component, every side carries `a u`, and the kernel returns `u` times
-  the divergence of the advecting velocities. In the interior of the fluid that divergence is
+  the divergence of the advecting velocities. In the interior of the fluid, on a grid more than
+  one site deep along every axis, that divergence is
   the mean of the divergences of the two sites beside the face, so the kernel returns zero
   where the field has no divergence.
 
@@ -484,7 +485,9 @@ theorem lowerFlux_stepUp (inside : face axis + 1 < grid.faceCount component axis
 
 /-- **The momentum flux telescopes.** Over a run of faces of a row, the differences of the
 fluxes through the upper and lower sides sum to the flux through the two sides that bound the
-run: the sides between its faces cancel. It is the conservation of momentum by the flux. -/
+run: the sides between its faces cancel. The sum is over the flux differences themselves. The
+kernel's caller returns zero on a face that carries no flow, so on a grid with such faces this
+is not a statement about the sum of what the kernel returns. -/
 theorem sum_Ico_fluxDifference {first last : ℕ} (ordered : first ≤ last)
     (inside : last < grid.faceCount component axis) :
     ∑ i ∈ Finset.Ico first (last + 1),

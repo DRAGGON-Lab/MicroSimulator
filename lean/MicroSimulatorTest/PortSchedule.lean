@@ -173,17 +173,4 @@ example (σ_nonneg : 0 ≤ σ) (steps : ∀ k, grid.IsInertialStep σ (b k) (us 
     ∃! π : κ → ℝ, ∀ m, b m ⬝ᵥ (w + ∑ k, π k • us k) = q m :=
   existsUnique_inertial_speed_port_pressures σ_nonneg steps independent w q
 
-example {ratio step new moving before carried previousCarried : ℝ} (step_ne_zero : step ≠ 0) :
-    stepInertia (ratio / step) true * new -
-        stepInherited (ratio / step) ratio true moving before carried previousCarried =
-      ratio *
-        (backwardDifference step before moving new + extrapolation previousCarried carried) :=
-  stepInertia_mul_sub_stepInherited_secondOrder step_ne_zero
-
-example {ratio step new moving before carried previousCarried : ℝ} (step_ne_zero : step ≠ 0) :
-    stepInertia (ratio / step) false * new -
-        stepInherited (ratio / step) ratio false moving before carried previousCarried =
-      ratio * ((new - moving) / step + carried) :=
-  stepInertia_mul_sub_stepInherited_firstOrder step_ne_zero
-
 end Inertia

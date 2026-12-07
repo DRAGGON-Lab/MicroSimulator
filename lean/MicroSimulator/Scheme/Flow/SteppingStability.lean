@@ -448,9 +448,9 @@ theorem dotProduct_self_le_first_energy (W_nonneg : ∀ i, 0 ≤ W i)
   (weighted_dotProduct_self_le_twoStepEnergy W_nonneg).trans
     (twoStepEnergy_le_first W_nonneg dissipates rate_pos steps n)
 
-/-- **A run from a state stays within twice its first square**, `|uⁿ|² ≤ 2 |u⁰|²`. This is the
-run the engine makes: a first step from the state, and then steps over two of the same length.
--/
+/-- **A run from a state stays within twice its first square**, `|uⁿ|² ≤ 2 |u⁰|²`, for a first
+step from the state and then steps over two of the same length, with no forcing from ports or
+cells. The engine's run is this one only while its step length does not change. -/
 theorem dotProduct_self_le_two_mul_initial (W_nonneg : ∀ i, 0 ≤ W i)
     (dissipates : ∀ x, 0 ≤ (W * x) ⬝ᵥ grid.A *ᵥ x) (rate_pos : 0 < rate) {p₁ : ι → ℝ}
     {before₀ : φ → ℝ}
