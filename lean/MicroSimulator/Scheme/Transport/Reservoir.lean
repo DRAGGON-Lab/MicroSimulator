@@ -18,7 +18,9 @@ of its feed, and `Q_o` the flow of its overflow, its concentration becomes
 The first factor adds what the feed brought and removes what the ports took. The second is the
 *overflow*, which carries off, at the reservoir's own composition, whatever the feed and the
 ports bring in beyond its volume, so the volume holds. The overflow is `Q_o = Q_f - Q_p`, where
-`Q_p` is the volume the ports draw per unit time.
+`Q_p` is the volume the ports draw per unit time. The engine takes the overflow as zero where
+that surplus is within one part in ten thousand of the flows it is the difference of, and
+refuses a step whose surplus is more negative than that.
 
 Three things follow. A reservoir whose ports take no more than it holds and is fed keeps a
 concentration that is not negative. An overflow only lowers a concentration. And a reservoir

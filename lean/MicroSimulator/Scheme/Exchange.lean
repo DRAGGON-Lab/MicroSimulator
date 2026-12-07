@@ -25,9 +25,13 @@ cell deposits lands on the grid, `Σ_i spread(a)_i = Σ_k a_k`, and a cell in a 
 reads that field's value. Beside a wall the engine drops the weights of solid sites and divides
 the rest by their sum, which keeps the sum at one.
 
-The engine exchanges solutes this way with trilinear weights, in `cpp/core/signals.cpp`, and
-momentum with the kernel of `cpp/core/deposition.cpp`, `cpp/cpu/cpu_deposition.cpp`,
-`cpp/metal/kernels/deposition.metal`, and `cpp/cuda/cuda_cell_kernels.cu`.
+The engine exchanges solutes this way with trilinear weights, in `signal_grid_stencil`, in
+`cpp/core/signals.cpp`, and in `sample_signal` and `cell_scatter_weight`, in
+`cpp/cuda/kernels/coupled_rates.cu` and `cpp/metal/kernels/coupled_rates.metal`.
+
+It exchanges momentum and biomass with the tent weights of `Deposition`: the engine computes
+them in `axis_weight`, in `cpp/cpu/cpu_deposition.cpp`, `cpp/cuda/cuda_cell_kernels.cu`, and
+`cpp/metal/kernels/deposition.metal`.
 -/
 
 @[expose] public section

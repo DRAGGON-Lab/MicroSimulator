@@ -47,8 +47,9 @@ of each neighbor's concentration and loses `Σ_j (k_ij + max(u_ij, 0)) + λ_i` o
 coefficient a site receives is at least zero, which is what the positivity of the time steps in
 `TimeStep` rests on.
 
-The engine computes these rates in `cpp/core/signals.cpp`, `cpp/cuda/kernels/signals.cuh`, and
-`cpp/metal/kernels/grid_transport.metal`, over the six neighbors of a site on a lattice. The
+The engine computes these rates in `transport_rates_into`, in `cpp/core/signals.cpp`, and in
+`transport_point`, in `cpp/cuda/kernels/signals.cu` and `cpp/metal/kernels/signals.metal`, over
+the six neighbors of a site on a lattice. The
 statement here is over any finite set of sites, so that no theorem depends on the shape of the
 lattice.
 -/

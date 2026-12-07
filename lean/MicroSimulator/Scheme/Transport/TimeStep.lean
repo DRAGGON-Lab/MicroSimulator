@@ -21,7 +21,9 @@ no site loses more than it holds:
 
   `Δt · loss_i ≤ 1`,   where `loss_i = Σ_j (k_ij + max(u_ij, 0)) + λ_i`.
 
-This is the stability bound the engine checks before an explicit step.
+The engine checks a stricter bound before an explicit step, one number for the whole grid:
+`Δt (2 D Σ_a 1/h_a² + Σ_a |u_a| / h_a + the greatest outflow + the greatest loss) ≤ 1`, with the
+advective part doubled for the limited scheme. It implies this bound at every site.
 
 ## Backward Euler
 

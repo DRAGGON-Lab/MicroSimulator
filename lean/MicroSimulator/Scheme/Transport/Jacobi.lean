@@ -31,6 +31,14 @@ converge to the step from any start, the error falling by the factor `ρ` each s
 The factor says when the iteration is slow: `ρ` nears one as `Δt L` grows, which is a step that
 carries the fastest fluid across many sites. The contraction rests on conservation, like the
 positivity of the step, and it does not need the velocity field to have no divergence.
+
+This is the iteration of the first-order scheme. For the limited scheme the engine sweeps with
+the limited rate of the current iterate and takes half of each change, a map that is not linear,
+and nothing here says that it converges.
+
+The engine sweeps in `signal_crank_nicolson_jacobi`, in `cpp/cuda/kernels/signals.cu`, in
+`crank_nicolson_jacobi`, in `cpp/metal/kernels/signals.metal`, and in
+`signal_grid_crank_nicolson_candidate`, in `cpp/core/signals.cpp`.
 -/
 
 @[expose] public section

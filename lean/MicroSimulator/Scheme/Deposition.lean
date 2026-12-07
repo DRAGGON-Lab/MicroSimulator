@@ -24,9 +24,10 @@ The weight of a voxel with edges `lower ≤ upper` is `tentCdf(upper) - tentCdf(
 
 Because each weight is a difference of the cumulative integral at two edges, the weights of a
 row of voxels telescope: they sum to the cumulative integral at the last edge less that at the
-first, and to one as soon as the row covers the tent. So before any wall is taken into account
-the kernel is already normalized, whatever the grid spacing, and where the engine drops the
-weights of solid voxels and divides by what is left, it divides by a number that is at most one.
+first, and to one as soon as the row covers the tent. So a cell whose tent lies
+within the grid has weights that are already normalized, whatever the grid spacing. The engine
+clips the row at the edge of the grid and drops the weights of solid voxels, and always divides
+by what is left, a number that is at most one.
 
 The engine computes the weights in `tent_cdf` and `axis_weight`, in `cpp/cpu/cpu_deposition.cpp`,
 `cpp/cuda/cuda_cell_kernels.cu`, and `cpp/metal/kernels/deposition.metal`.

@@ -21,6 +21,9 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | wall-geometry | How a stated wall distance becomes a reach and a flux weight: the interpolation, the floor and the limit, and how the weights of two axes combine | medium | not specified |
 | growth-under-load | The length of a cell as the contact step advances it: the nominal rate, the factor the load applies, and the elastic term | medium | not specified |
 | drift-sampling-beside-obstacles | The region of sites the drift kernel keeps beside obstacles, and its value beyond the end site centers | small | not specified |
+| limited-implicit-sweeps | The implicit solve of the limited scheme: half-relaxed sweeps with the limited rate of the current iterate, and whether they converge | research | not specified |
+| step-acceptance | What the engine checks before and after a transport step: the grid-wide stability bound, the stopping rule of the sweeps, the levels it sets to zero, and the steps it refuses | medium | not specified |
+| reservoir-guards | The dead band of a reservoir's overflow and the guard on what its ports may draw in a step, and whether the guard implies the update is not negative | medium | not specified |
 | inertial-momentum-flux | The momentum-flux kernel as a limited flux on the control volume of each face, and that it conserves momentum | medium | not specified |
 
 ## Gaps in what is stated
