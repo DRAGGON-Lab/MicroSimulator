@@ -12,7 +12,7 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | --- | --- | --- | --- |
 | occupancy-grid-balances | For the occupancy solver over a whole grid: the remap conserves the total, the residuals sum to the ledger, a solution of the step is not negative, and the labels settle on the least index of each region | large | not specified |
 | deposited-volume-fraction | The volume fraction that crowding and the flow's drag take, from the deposited biomass, and its cap | medium | not specified |
-| container-faces | The rows that hold a cell inside a box or a cylinder: one for every face, each with that face's separation, which is the path the contact step takes in place of the signed distances of `SurfaceDistance` | medium | not specified |
+| [container-faces](roadmap/container-faces.md) | The rows that hold a cell inside a box or a cylinder: one for every face, each with that face's separation, which is the path the contact step takes in place of the signed distances of `SurfaceDistance` | medium | taken |
 | resisted-motion | What `step_resisted` and `step_surface` give a cell: its four mobilities, the friction of the surfaces that press on it, and the crowded rotational drags | medium | not specified |
 | contact-solve-step-lengths | The contact solve as it runs: step lengths by the Barzilai-Borwein rule, then a fixed length with Nesterov extrapolation and restarts; that a point it leaves where it is, is a solution, and what can be said of its convergence | large | not specified |
 | contact-selection | When the narrow phase places one contact and when two, and the weight of a contact whose partner falls outside the margin | small | not specified |
@@ -31,7 +31,7 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
 | ports-with-weights | The port theorems for the weighted system, whose port fluxes are of weighted velocities | medium | not specified |
-| contact-problem-as-assembled | `ContactProblem` restated over a symmetric positive semidefinite operator with a yield term, so that the engine's rows give one, with existence, uniqueness, and the energy carried over | large | not specified |
+| [contact-problem-as-assembled](roadmap/contact-problem-as-assembled.md) | `ContactProblem` restated over a symmetric positive semidefinite operator with a yield term, so that the engine's rows give one, with existence, uniqueness, and the energy carried over | large | taken |
 | contact-gap-monotone | The engine's gap is strongly monotone within the bounds, with the compliance as its constant, which gives uniqueness and the rate of `ProjectedDescent` | medium | not specified |
 | surface-friction-across-rounds | What the friction of a wall counts in the rounds after the first, where an appended row stands beside the row of the same contact | small | not specified |
 | layout-boxes-share-faces | Two boxes that meet along a rectangle satisfy the hypotheses of `Device.IsRegular.glue`, so a device drawn as boxes is regular | large | not specified |
@@ -46,7 +46,7 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
-| preconditioned-conjugate-gradients | The kernels' iteration with a preconditioner: that `r · z = p · r` at every step, so each step is the exact one of `Descent`, and the energy falls | medium | not specified |
+| [preconditioned-conjugate-gradients](roadmap/preconditioned-conjugate-gradients.md) | The kernels' iteration with a preconditioner: that `r · z = p · r` at every step, so each step is the exact one of `Descent`, and the energy falls | medium | taken |
 | jacobi-smoother | Contraction of the multigrid smoother as built: the residual over the diagonal, damped by `0.8` | medium | not specified |
 | conjugate-gradient-rate | The bound `2 ((√κ - 1) / (√κ + 1))^k` on the energy norm of the error | large | not specified |
 | wall-weight-range | Whether the weighted form of `WeightedContinuity` is positive for the weights the engine allows: a proof on a model channel, or a grid on which it fails | research | not specified |
