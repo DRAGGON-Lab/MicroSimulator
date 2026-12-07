@@ -39,6 +39,10 @@ public import MicroSimulator.Scheme.Contact.AssembledProblem
 public import MicroSimulator.Scheme.Contact.Drag
 public import MicroSimulator.Scheme.Contact.SpheroidDrag
 public import MicroSimulator.Scheme.Contact.SpheroidSeries
+public import MicroSimulator.Scheme.Contact.DragOrdering
+public import MicroSimulator.Scheme.Contact.ResistedMotion
+public import MicroSimulator.Scheme.Contact.GrowthUnderLoad
+public import MicroSimulator.Scheme.Contact.LinkBreaking
 public import MicroSimulator.Scheme.Transport.FaceFlux
 public import MicroSimulator.Scheme.Transport.TimeStep
 public import MicroSimulator.Scheme.Transport.Jacobi

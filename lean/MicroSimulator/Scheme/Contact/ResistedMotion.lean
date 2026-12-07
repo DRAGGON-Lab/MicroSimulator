@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Scheme.Contact.Drag /- crowdedAlong, crowdedAcross -/
+public import MicroSimulator.Scheme.Contact.DragOrdering /- stepCrowdedDrag -/
 public import MicroSimulator.Scheme.Contact.Rows /- stepResisted, stepSurface, stepPressed -/
 public import Mathlib.Topology.Algebra.Order.Field /- Tendsto.div_atTop -/
 
@@ -65,8 +65,8 @@ A force never moves a cell against itself, and with more friction it moves the c
 ## A cell in a flow
 
 With no contact force a pressed cell moves at `Z u / (s + Z)`, component by component: with the
-fluid where nothing presses, never faster than the fluid, and ever slower as the load grows. The
-fluid then exerts on it the force `s v`, exactly what the friction resists.
+fluid where nothing presses, never faster than the fluid, and its velocity goes to zero as the
+load grows. The fluid then exerts on it the force `s v`, exactly what the friction resists.
 
 ## The rounds after the first
 
@@ -77,10 +77,11 @@ presses, which cannot follow a round where something did, because rows are appen
 removed.
 
 The pressing force of a later round is summed over all rows of the round, the appended ones
-included. An appended row stands beside the row of the same contact, so the friction counts a
-contact once for each of its rows. The offset of an appended row is the separation at the moved
-cells lowered by the closing the last solve gave it. Where that is the offset the contact began
-with, and the compliance is the same, the row adds the load of the first row a second time:
+included. Where the contact already had a row the appended row stands beside it, and the
+friction counts the contact once for each of its rows with a negative offset. The offset of an
+appended row is the separation at the moved cells lowered by the closing the last solve gave
+it. Where that is the offset the contact began with, and the compliance is the same, the row
+adds the load of the first row a second time:
 `wallLoad_stepAppend_of_predicted`. In general the appended load depends on the last solve, so
 the friction of a later round is not a function of the starting overlaps alone.
 
@@ -103,76 +104,65 @@ open scoped RealInnerProductSpace
 
 namespace MicroSimulator
 
-/-! ## The crowded drags -/
-
-/-- **The drag of a cell among others.** `free` is the drag of open fluid on the cell, of
-centerline `l` and radius `r`. The forces rise as `crowdedAlong` and `crowdedAcross`, the torque
-about the axis in the ratio of the force along it, and the torque across the axis in the ratio of
-the force across it. The engine computes it as `step_crowded_drag`. -/
-noncomputable def stepCrowdedDrag (free : FluidDrag) (μ l r crowding : ℝ) : FluidDrag where
-  along := crowdedAlong free.along μ l r crowding
-  across := crowdedAcross free.across μ l r crowding
-  spin := free.spin
-    + free.spin * ((1 + 0.13 * slenderness (l + 2 * r) r) * bedDrag μ l r crowding) / free.along
-  tumble := free.tumble
-    + free.tumble * ((1 + 0.72 * slenderness (l + 2 * r) r) * bedDrag μ l r crowding)
-      / free.across
+/-! ## The crowded drags of rotation -/
 
 section Crowded
 
-variable {free : FluidDrag} {μ l r crowding : ℝ}
+variable {free : FluidDrag} {μ L r crowding : ℝ}
 
 /-- **A crowd raises the torque about the axis as it raises the drag along it.** It is what
 keeps the ratio of spin to translation that of the cell's shape. -/
 theorem stepCrowdedDrag_spin (along_ne : free.along ≠ 0) :
-    (stepCrowdedDrag free μ l r crowding).spin =
-      free.spin * ((stepCrowdedDrag free μ l r crowding).along / free.along) := by
-  change free.spin + free.spin * ((1 + 0.13 * slenderness (l + 2 * r) r) * bedDrag μ l r crowding)
+    (stepCrowdedDrag free crowding L r μ).spin =
+      free.spin * ((stepCrowdedDrag free crowding L r μ).along / free.along) := by
+  change free.spin + free.spin * ((1 + 0.13 * slenderness L r) * bedDrag μ (L - 2 * r) r crowding)
       / free.along
-    = free.spin * ((free.along + (1 + 0.13 * slenderness (l + 2 * r) r) * bedDrag μ l r crowding)
+    = free.spin * ((free.along + (1 + 0.13 * slenderness L r) * bedDrag μ (L - 2 * r) r crowding)
       / free.along)
   field_simp
 
 /-- **A crowd raises the torque across the axis as it raises the drag across it.** -/
 theorem stepCrowdedDrag_tumble (across_ne : free.across ≠ 0) :
-    (stepCrowdedDrag free μ l r crowding).tumble =
-      free.tumble * ((stepCrowdedDrag free μ l r crowding).across / free.across) := by
+    (stepCrowdedDrag free crowding L r μ).tumble =
+      free.tumble * ((stepCrowdedDrag free crowding L r μ).across / free.across) := by
   change free.tumble
-      + free.tumble * ((1 + 0.72 * slenderness (l + 2 * r) r) * bedDrag μ l r crowding)
+      + free.tumble * ((1 + 0.72 * slenderness L r) * bedDrag μ (L - 2 * r) r crowding)
         / free.across
     = free.tumble
-      * ((free.across + (1 + 0.72 * slenderness (l + 2 * r) r) * bedDrag μ l r crowding)
+      * ((free.across + (1 + 0.72 * slenderness L r) * bedDrag μ (L - 2 * r) r crowding)
         / free.across)
   field_simp
 
 /-- **A cell that nothing crowds keeps the torque of open fluid about its axis.** -/
-theorem stepCrowdedDrag_spin_zero : (stepCrowdedDrag free μ l r 0).spin = free.spin := by
+theorem stepCrowdedDrag_spin_zero : (stepCrowdedDrag free 0 L r μ).spin = free.spin := by
   simp [stepCrowdedDrag, bedDrag]
 
 /-- **A cell that nothing crowds keeps the torque of open fluid across its axis.** -/
-theorem stepCrowdedDrag_tumble_zero : (stepCrowdedDrag free μ l r 0).tumble = free.tumble := by
+theorem stepCrowdedDrag_tumble_zero : (stepCrowdedDrag free 0 L r μ).tumble = free.tumble := by
   simp [stepCrowdedDrag, bedDrag]
 
 /-- **A crowd only adds to the torque about the axis.** With `le_crowdedAlong` it keeps the
 drags of a crowded cell positive, which the mobilities need. -/
 theorem le_stepCrowdedDrag_spin (along_pos : 0 < free.along) (spin_nonneg : 0 ≤ free.spin)
-    (μ_nonneg : 0 ≤ μ) (crowding_nonneg : 0 ≤ crowding) (l_nonneg : 0 ≤ l) (r_nonneg : 0 ≤ r) :
-    free.spin ≤ (stepCrowdedDrag free μ l r crowding).spin := by
-  have bed := bedDrag_nonneg μ_nonneg crowding_nonneg l_nonneg r_nonneg
-  have slender := (slenderness_mem (L := l + 2 * r) (r := r)).1
+    (μ_nonneg : 0 ≤ μ) (crowding_nonneg : 0 ≤ crowding) (shaft_nonneg : 0 ≤ L - 2 * r)
+    (r_nonneg : 0 ≤ r) :
+    free.spin ≤ (stepCrowdedDrag free crowding L r μ).spin := by
+  have bed := bedDrag_nonneg μ_nonneg crowding_nonneg shaft_nonneg r_nonneg
+  have slender := (slenderness_mem (L := L) (r := r)).1
   have added : 0 ≤ free.spin
-      * ((1 + 0.13 * slenderness (l + 2 * r) r) * bedDrag μ l r crowding) / free.along :=
+      * ((1 + 0.13 * slenderness L r) * bedDrag μ (L - 2 * r) r crowding) / free.along :=
     div_nonneg (mul_nonneg spin_nonneg (mul_nonneg (by positivity) bed)) along_pos.le
   exact le_add_of_nonneg_right added
 
 /-- **A crowd only adds to the torque across the axis.** -/
 theorem le_stepCrowdedDrag_tumble (across_pos : 0 < free.across) (tumble_nonneg : 0 ≤ free.tumble)
-    (μ_nonneg : 0 ≤ μ) (crowding_nonneg : 0 ≤ crowding) (l_nonneg : 0 ≤ l) (r_nonneg : 0 ≤ r) :
-    free.tumble ≤ (stepCrowdedDrag free μ l r crowding).tumble := by
-  have bed := bedDrag_nonneg μ_nonneg crowding_nonneg l_nonneg r_nonneg
-  have slender := (slenderness_mem (L := l + 2 * r) (r := r)).1
+    (μ_nonneg : 0 ≤ μ) (crowding_nonneg : 0 ≤ crowding) (shaft_nonneg : 0 ≤ L - 2 * r)
+    (r_nonneg : 0 ≤ r) :
+    free.tumble ≤ (stepCrowdedDrag free crowding L r μ).tumble := by
+  have bed := bedDrag_nonneg μ_nonneg crowding_nonneg shaft_nonneg r_nonneg
+  have slender := (slenderness_mem (L := L) (r := r)).1
   have added : 0 ≤ free.tumble
-      * ((1 + 0.72 * slenderness (l + 2 * r) r) * bedDrag μ l r crowding) / free.across :=
+      * ((1 + 0.72 * slenderness L r) * bedDrag μ (L - 2 * r) r crowding) / free.across :=
     div_nonneg (mul_nonneg tumble_nonneg (mul_nonneg (by positivity) bed)) across_pos.le
   exact le_add_of_nonneg_right added
 
@@ -301,7 +291,7 @@ theorem wallLoad_stepAppend_of_pressing {response : κ → ContactResponse} {dt 
       -(row.offset - dt * contactRowRate row response) / row.compliance :=
   wallLoad_of_pressing (row := stepAppend row response dt) first wall pushes overlaps
 
-/-- **An appended row counts its contact a second time.** `row'` is the row a contact has, and
+/-- **An appended row can count its contact a second time.** `row'` is the row a contact has, and
 `row` the row of the same contact at the moved cells, with the same compliance. Where the move
 changed the separation by what the row's rate predicts, the appended row has the load of the
 first, so the friction of the next round holds that load twice. -/
@@ -589,7 +579,7 @@ private theorem inner_axis_combination {p x : ℝ³} (unit_p : ‖p‖ = 1) (a b
   ring
 
 /-- **The velocity the kernel gives is the velocity of the balance.** It makes every theorem of
-`DragBalance` a theorem about the contact step. -/
+`DragBalance` a theorem about the contact step, for a cell whose axis is a unit vector. -/
 theorem stepResisted_velocity_eq_v (unit_axis : ‖body.axis‖ = 1) (along_pos : 0 < fluid.along)
     (across_pos : 0 < fluid.across) (friction_nonneg : 0 ≤ friction) (F : ℝ³) :
     (stepResisted body fluid friction totalLength radius).velocity F =
@@ -921,7 +911,7 @@ private theorem tendsto_share {k : ℝ} (k_pos : 0 < k) (ζ : ℝ) :
   tendsto_const_nhds.div_atTop
     (tendsto_atTop_add_const_right _ _ (tendsto_id.const_mul_atTop k_pos))
 
-/-- **A flow does not move a cell that walls press hard enough.** As the pressing force grows,
+/-- **A flow moves a cell less and less as walls press harder.** As the pressing force grows,
 the velocity of a cell that nothing else holds goes to zero. -/
 theorem tendsto_stepResisted_driftLinear {surfaceFriction : ℝ}
     (surfaceFriction_pos : 0 < surfaceFriction) (totalLength_pos : 0 < totalLength) :
@@ -937,8 +927,9 @@ theorem tendsto_stepResisted_driftLinear {surfaceFriction : ℝ}
   exact limit
 
 /-- **The fluid's force on a cell that it carries past the walls that press on it**,
-`Z (u - v) = s v`: the friction on the cell's own velocity. It is zero where nothing presses, and
-it is what the step reports as the hydrodynamic force on such a cell. -/
+`Z (u - v) = s v`: the friction on the cell's own velocity. It is zero where nothing presses.
+`step_accept` reports `Z (u - v)` at the accepted velocity, which equals this for a cell whose
+contact forces sum to zero; that kernel is not stated here. -/
 theorem resistedBalance_fluidForce (unit_axis : ‖body.axis‖ = 1) (along_pos : 0 < fluid.along)
     (across_pos : 0 < fluid.across) (friction_nonneg : 0 ≤ friction) :
     (resistedBalance body fluid friction 0 unit_axis along_pos across_pos

@@ -86,7 +86,7 @@ each wall by `c F_stall`, is compressed by `R F_stall / K`, and has the length
 ## What is not stated
 
 The step refuses a move that would leave a length negative or not finite, and tries the substep
-again at half its length. The rounding of binary32 is not modeled.
+again at half its length or less. The rounding of binary32 is not modeled.
 
 The engine computes the factor in `contact_growth_factor` and the rate of change of a length in
 `contact_respond_body`, in `cpp/cpu/kernels/contact_solve.hpp`,
@@ -804,9 +804,9 @@ variable {ι κ : Type*} [Fintype ι] [DecidableEq κ] {cell : StepCell}
 
 /-- **The length the step writes back is the length the contact problem moved.** For the body
 `step_bodies` builds from a cell, the length after the substep is the cell's length advanced at
-the rate the solve's gaps are taken under, so the gap of a row is the gap of the lengths the
-step writes. Surfaces change neither the nominal rate, the rate of yield, nor the held load of a
-body. -/
+the rate the solve's gaps are taken under, so the length term in the gap of a row is that of the
+length the step writes. `step_surface` keeps the nominal rate, the rate of yield, and the held
+load of a body, which this theorem does not prove. -/
 theorem l_step_eq_add_lengthRate (rows : ι → ContactRow κ) (factor : ℝ → ℝ) (g : ι → ℝ)
     (b : κ) :
     ((⟨cell.l, compression⟩ : LoadedLength).step axialCompliance dt (growthRate * restLength)
@@ -824,7 +824,8 @@ end WriteBack
 /-- **The rows of a rod between two walls**: a cell with axis `p` whose two caps touch two walls
 along its axis. Each wall pushes the cell along the axis, toward the other, with the lever one
 half and no torque, and each row has the offset `offset` and the compliance `compliance` of a
-wall. These are the rows `step_make_row` builds for such touches, stated directly. -/
+wall. These are the rows `step_make_row` builds for such touches where the overlap is within the
+recovery limit, stated directly. -/
 noncomputable def twoWallRows (p : ℝ³) (offset compliance : ℝ) : Fin 2 → ContactRow Unit :=
   fun j =>
     { firstLinear := if j = 0 then p else -p
@@ -915,7 +916,8 @@ theorem contactRowGap_twoWallRows (no_drift : body.driftLinear = 0) (factor : �
 
 variable {dt : ℝ}
 
-/-- **A rod at its stall load between two walls is at rest.** With the linear law, a rod that
+/-- **A rod at its stall load between two walls neither translates nor changes length.** With
+the linear law, a rod that
 elongates, that nothing else moves, and whose compression holds the stall load, between walls it
 overlaps by `c F_stall` each: the stall load on both rows solves the contact problem the engine
 assembles. -/

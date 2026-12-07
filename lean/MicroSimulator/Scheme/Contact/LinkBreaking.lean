@@ -97,10 +97,12 @@ expected to hold `j + (M - j) β`, so from `n` links it is expected to hold
 
   `n σ + (M - n σ) β`,
 
-at the tension the step began with. At fixed `σ` and `β` this map has the one fixed point
+at the tension the last accepted substep of the contact step left, for a pole within reach of a
+wall that holds `n ≤ M` links below the tension at which it gives way, if the draws are
+independent and uniform. At fixed `σ` and `β` this map has the one fixed point
 `M β / (1 - σ (1 - β))`.
 
-*A critical force.* The mean number of links of a pole under a constant force `F` follows, in
+*A force that detaches.* The mean number of links of a pole under a constant force `F` follows, in
 the limit of short steps and with the load shared equally, (Bell 1978)
 
   `dm/dt = k_on (M - m) - k₀ e^{F / (m f°)} m`.
@@ -112,10 +114,13 @@ because `eˣ ≥ e x`. Binding supplies at most `k_on M`. So once
   `e k₀ F / f° > k_on M`
 
 the mean number falls at every positive `m` and there is no steady state: the force detaches
-the pole. This is a statement about the mean equation with `m` a real number. The engine has two
-further ways to detach: the count is an integer and can reach zero by chance below the critical
-force, and a group gives way at once at `T ≥ 0.999 n s`, which caps the force on a link, so
-the minimum of the flux at `m = F / f°` is reached only where `f° < 0.999 s`.
+the pole. The condition is sufficient and is not shown to be necessary: it leaves out what
+binding loses to the sites already held, `k_on m`, so `k_on M f° / (e k₀)` is an upper bound on
+the critical force of the equation and not that force itself. This is a statement about the
+mean equation with `m` a real number. The engine has two further ways to detach: the count is an
+integer and can reach zero by chance below this force, and a group gives way at once at
+`T ≥ 0.999 n s`, which caps the force on a link, so the minimum of the flux at `m = F / f°` is
+reached only where `f° < 0.999 s`.
 -/
 
 @[expose] public section
@@ -501,8 +506,10 @@ theorem sum_survivorMass_step_add (n : ℕ) (k Δt Δt' : ℝ) (j : ℕ) :
 
 /-- **The expected number of links after binding**, from `n` links that each survive with
 probability `p` and `M` sites whose free ones each bind with probability `β`, is
-`n p + (M - n p) β`. It is useful as the mean of one step of the engine at the tension the step
-began with. -/
+`n p + (M - n p) β`. It is the mean count after a step of the engine for a pole within reach of
+a wall that holds `n ≤ M` links below the tension at which it gives way, if the draws are
+independent and uniform, at the tension the last accepted substep of the contact step left. The
+theorem takes the mean of the binding, `j + (M - j) β`, as given. -/
 theorem sum_survivorMass_mul_bound (n : ℕ) (p M β : ℝ) :
     ∑ j ∈ range (n + 1), survivorMass n p j * (j + (M - j) * β) =
       n * p + (M - n * p) * β := by
@@ -517,8 +524,9 @@ theorem sum_survivorMass_mul_bound (n : ℕ) (p M β : ℝ) :
 
 /-- **The fixed point of the expected step.** At a fixed survival `σ` and chance of binding `β`,
 the expected count after a step equals the count before it at `M β / (1 - σ (1 - β))` only. It
-is useful for comparing the engine's stationary mean with that of the rate equation,
-`M k_on / (k_on + k₀)`, with which it agrees to first order in the step. -/
+is useful for comparing the fixed point of the engine's expected step with the steady state of
+the rate equation, `M k_on / (k_on + k₀)`, which it approaches as the step shortens. The
+comparison is not proved here, and the two differ at first order in the step. -/
 theorem expected_step_eq_self_iff {survive β M x : ℝ} (turnover : 1 - survive * (1 - β) ≠ 0) :
     x * survive + (M - x * survive) * β = x ↔ x = M * β / (1 - survive * (1 - β)) := by
   rw [eq_div_iff turnover]
@@ -645,9 +653,10 @@ theorem meanRate_zero_eq_zero_iff
   rw [zero_div, bellRate_zero, eq_div_iff turnover.ne']
   constructor <;> intro equal <;> linarith
 
-/-- **Above the critical force the mean number of links falls at every positive count.** Once
-`e k₀ F / f° > k_on M`, letting go outruns binding however many links hold. It is useful as the
-statement of when a steady force detaches a pole whatever its links. -/
+/-- **Under a force large enough the mean number of links falls at every positive count.** Once
+`e k₀ F / f° > k_on M`, letting go outruns binding however many links hold. The force
+`k_on M f° / (e k₀)` is an upper bound on the critical force and not that force itself. It is
+useful as a condition under which a steady force detaches a pole whatever its links. -/
 theorem meanRate_neg (scale_pos : 0 < adhesion.forceScale) (x_pos : 0 < x)
     (critical : adhesion.bindingRate * adhesion.sites <
       exp 1 * adhesion.unbindingRate * F / adhesion.forceScale) :
@@ -657,9 +666,9 @@ theorem meanRate_neg (scale_pos : 0 < adhesion.forceScale) (x_pos : 0 < x)
   unfold meanRate
   linarith
 
-/-- **Above the critical force there is no steady number of links.** It is useful as the
-classical result of Bell for the engine's constants: a steady state exists only below a critical
-force. -/
+/-- **Under a force large enough there is no steady number of links.** It is useful as one half
+of the classical result of Bell for the engine's constants: a steady state exists only where
+`e k₀ F / f° ≤ k_on M`, which bounds the critical force from above. -/
 theorem meanRate_ne_zero (scale_pos : 0 < adhesion.forceScale) (x_pos : 0 < x)
     (critical : adhesion.bindingRate * adhesion.sites <
       exp 1 * adhesion.unbindingRate * F / adhesion.forceScale) :

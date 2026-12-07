@@ -10,15 +10,15 @@ open MicroSimulator Filter Topology
 open scoped RealInnerProductSpace
 
 /-- A crowd raises the torque about the axis as it raises the drag along it. -/
-example (free : FluidDrag) (μ l r crowding : ℝ) (along_ne : free.along ≠ 0) :
-    (stepCrowdedDrag free μ l r crowding).spin =
-      free.spin * ((stepCrowdedDrag free μ l r crowding).along / free.along) :=
+example (free : FluidDrag) (μ totalLength radius crowding : ℝ) (along_ne : free.along ≠ 0) :
+    (stepCrowdedDrag free crowding totalLength radius μ).spin =
+      free.spin * ((stepCrowdedDrag free crowding totalLength radius μ).along / free.along) :=
   stepCrowdedDrag_spin along_ne
 
 /-- A crowd raises the torque across the axis as it raises the drag across it. -/
-example (free : FluidDrag) (μ l r crowding : ℝ) (across_ne : free.across ≠ 0) :
-    (stepCrowdedDrag free μ l r crowding).tumble =
-      free.tumble * ((stepCrowdedDrag free μ l r crowding).across / free.across) :=
+example (free : FluidDrag) (μ totalLength radius crowding : ℝ) (across_ne : free.across ≠ 0) :
+    (stepCrowdedDrag free crowding totalLength radius μ).tumble =
+      free.tumble * ((stepCrowdedDrag free crowding totalLength radius μ).across / free.across) :=
   stepCrowdedDrag_tumble across_ne
 
 /-- The pressing force is the sum of the loads of the rows. -/

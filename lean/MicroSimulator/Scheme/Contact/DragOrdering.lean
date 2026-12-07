@@ -55,7 +55,7 @@ a concave quadratic in `δ`, which is not negative between two values of `δ` wh
 series of the span gives `2e ((2/3) s + (2/15) s²) ≤ δ ≤ 2e ((2/3) s + (1/3) s²)`, and at these
 two values the quadratic is `(16/225) e² s³ (1 - s) (40 - s²)` and
 `(4/9) e² s³ (1 - s) (28 + 6 s - s²)`. It is an equality at the sphere and in the limit of a
-needle. The series close to a sphere satisfy it for `0 ≤ s ≤ 1`.
+needle, which is not proved here. The series close to a sphere satisfy it for `0 ≤ s ≤ 1`.
 
 `stepSpheroidDrag` is the drag the kernel computes, by the series where `s < 0.05` and by the
 closed forms elsewhere, and it is ordered for every cell of positive radius whose half length is
@@ -72,8 +72,8 @@ every bed if and only if
 
 and the second follows from `spin · across ≤ tumble · along` and `0.13 ≤ 0.72`. The factor of the
 spin can exceed that of the tumble: for a spheroid more than about twenty times as long as wide,
-`along / across` is below `1.13 / 1.72`. The order is kept all the same, because the spin of such
-a rod is far below its tumble.
+`along / across` is below `1.13 / 1.72`, which is not proved here. The order is kept all the
+same, because the spin of such a rod is far below its tumble.
 
 ## Friction
 
@@ -258,7 +258,7 @@ theorem IsOrdered.inner_turned_self_nonneg (ordered : body.IsOrdered) (T : ℝ³
 
 /-- **A body is ordered exactly where no force and no torque works against it whatever axis it
 is given.** It shows that the ordering is the weakest condition on the mobilities alone under
-which the separation is positive semidefinite. -/
+which no force and no torque works against the cell for every axis. -/
 theorem isOrdered_iff_forall_axis :
     body.IsOrdered ↔
       ∀ p F T : ℝ³, 0 ≤ ⟪F, { body with axis := p }.moved F⟫
