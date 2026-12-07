@@ -18,7 +18,6 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
-| [drift-step](roadmap/drift-step.md) | The drift kernel's turning rate, shape factor, midpoint substep, and normalization | medium | taken |
 | layout-boxes-share-faces | Two boxes that meet along a rectangle satisfy the hypotheses of `Device.IsRegular.glue`, so a device drawn as boxes is regular | large | not specified |
 | port-forcing | A port's forcing as the gradient of its indicator, and that the unit flows of all the ports of a device sum to zero | medium | not specified |
 | [near-sphere-drag-series](roadmap/near-sphere-drag-series.md) | A bound on the rational series the drag kernel uses close to a sphere against the closed forms of `SpheroidDrag` | large | open |
