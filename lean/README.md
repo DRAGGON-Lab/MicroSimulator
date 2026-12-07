@@ -122,7 +122,7 @@ Modules under [`Scheme/`](MicroSimulator/Scheme/) state what the engine computes
 | The pressure operator of the shallow solver conserves volume, is symmetric and positive, vanishes only on uniform pressures of a connected grid, and puts its greatest and least pressures at ports | `PressureGrid` |
 | The roof of a rebuilt column is closed exactly when the column balances | `PressureGrid` |
 | The momentum stencil is positive definite where every face is joined to one with a wall, drag, or inertia | `Stencil` |
-| The momentum kernel, on fields that vanish where no flow is carried, is that stencil | `MomentumKernel` |
+| The momentum kernel, on fields that vanish where no flow is carried, is that stencil, on grids one site deep along an axis and on grids that state wall distances, where the drag the kernel is handed plus what its reflected walls add is `base + Σ 1 / (reach h²)` | `MomentumKernel` |
 | With weighted continuity a flow exists and its velocity is unique where `y · W A⁻¹ y > 0` on gradients, which holds for unit weights | `WeightedContinuity` |
 | The engine's rows have bounds in order and positive compliance; its gap splits into an offset, a symmetric positive semidefinite separation, a drift, the growth of the cells, and the compliance | `Rows` |
 | The closest-points algorithm returns parameters on the segments at which no two points are closer | `ClosestPoints` |

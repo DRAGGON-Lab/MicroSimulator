@@ -30,7 +30,6 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
-| [momentum-kernel-on-every-grid](roadmap/momentum-kernel-on-every-grid.md) | `MomentumKernel` made true of the kernel on grids one site deep along an axis and on grids that state wall distances | medium | taken |
 | ports-with-weights | The port theorems for the weighted system, whose port fluxes are of weighted velocities | medium | not specified |
 | contact-problem-as-assembled | `ContactProblem` restated over a symmetric positive semidefinite operator with a yield term, so that the engine's rows give one, with existence, uniqueness, and the energy carried over | large | not specified |
 | contact-gap-monotone | The engine's gap is strongly monotone within the bounds, with the compliance as its constant, which gives uniqueness and the rate of `ProjectedDescent` | medium | not specified |
