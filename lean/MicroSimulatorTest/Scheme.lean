@@ -91,3 +91,29 @@ example {nx ny nz : ℕ} (faces : FaceLattice nx ny nz) (x : Lattice nx ny nz �
     (vanishes : ∀ j, ¬ faces.active j → x j = 0) (i : Lattice nx ny nz) :
     faces.momentumValue x i = (faces.pressureGrid.stencil faces.e *ᵥ x) i :=
   FaceLattice.momentumValue_eq_stencil vanishes i
+
+/-- The pressure's work against the divergence is the gradient's against the velocity. -/
+example {n : ℕ} {R : Type*} [Fintype R] (h : ℝ) (fluid : Fin n × R → Prop) [DecidablePred fluid]
+    (active : Fin (n + 1) × R → Prop) [DecidablePred active] (p : Fin n × R → ℝ)
+    (u : Fin (n + 1) × R → ℝ) (vanishes : ∀ f, ¬ active f → u f = 0) :
+    ∑ s, p s * axisDivergence h fluid u s = -∑ f, axisGradient h fluid active p f * u f :=
+  sum_mul_axisDivergence vanishes
+
+/-- A point two above a plane through the origin is two from every point of it. -/
+example (y : EuclideanSpace ℝ (Fin 3)) (n x : EuclideanSpace ℝ (Fin 3)) (unit_n : ‖n‖ = 1)
+    (on_plane : planeDistance 0 n y = 0) : |planeDistance 0 n x| ≤ ‖x - y‖ :=
+  abs_planeDistance_le unit_n on_plane
+
+/-- Four voxels of half the tent's radius cover it, and their weights sum to one. -/
+example : ∑ k ∈ Finset.range 4, axisWeight (-1 + k / 2) (-1 + ((k + 1 : ℕ) : ℝ) / 2) = 1 := by
+  have covered := sum_axisWeight_of_covers (fun k => -1 + (k : ℝ) / 2) 4 (by norm_num)
+    (by norm_num)
+  simpa using covered
+
+/-- The middle of the tent holds half of it. -/
+example : tentCdf 0 = 1 / 2 := by
+  norm_num [tentCdf]
+
+/-- A cell that nothing crowds keeps its open drag. -/
+example (ζ μ l r : ℝ) : crowdedAcross ζ μ l r 0 = ζ :=
+  crowdedAcross_zero
