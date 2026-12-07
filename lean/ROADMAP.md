@@ -34,13 +34,14 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | [contact-problem-as-assembled](roadmap/contact-problem-as-assembled.md) | `ContactProblem` restated over a symmetric positive semidefinite operator with a yield term, so that the engine's rows give one, with existence, uniqueness, and the energy carried over | large | taken |
 | contact-gap-monotone | The engine's gap is strongly monotone within the bounds, with the compliance as its constant, which gives uniqueness and the rate of `ProjectedDescent` | medium | not specified |
 | surface-friction-across-rounds | What the friction of a wall counts in the rounds after the first, where an appended row stands beside the row of the same contact | small | not specified |
+| load-response-in-the-kernel | The growth factor the contact solve applies, in its three laws, as the load response of `LoadResponse` | small | not specified |
+| drag-ordering | That a cell's drag along its axis is at most that across it, and its spin drag at most its tumble, in a crowd and with friction, so that the contact operator is positive semidefinite whatever the length of the axis | medium | not specified |
 | layout-boxes-share-faces | Two boxes that meet along a rectangle satisfy the hypotheses of `Device.IsRegular.glue`, so a device drawn as boxes is regular | large | not specified |
 | port-forcing | A port's forcing as the gradient of its indicator, and that the unit flows of all the ports of a device sum to zero | medium | not specified |
 | roof-on-the-lattice | `roof_closed` for the engine's columns of sites | medium | not specified |
 | closest-points-tolerances | How far the answer of the closest-points kernel can be from closest when its tests use a tolerance | medium | not specified |
 | solute-balance-on-a-box | The integrability and the derivative under the integral that `amount_balance` takes as hypotheses, proved for smooth fields on a box | medium | not specified |
 | link-breaking-process | The survivors of a group of links as independent trials, with their expected number | medium | not specified |
-| [kernel-fidelity](roadmap/kernel-fidelity.md) | A review of every `Scheme` module against its kernel on the three backends | medium | taken |
 
 ## Solver theory
 

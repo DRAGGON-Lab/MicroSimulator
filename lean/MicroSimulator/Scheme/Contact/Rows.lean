@@ -93,7 +93,8 @@ The engine computes the rows in `step_make_row`, `step_compliance`, `step_length
 and `cpp/metal/kernels/contact_step_kernels.metal`; and the gap in `contact_respond_body`,
 `contact_side_rate`, and `contact_row_gap`, in `cpp/cpu/kernels/contact_solve.hpp`,
 `cpp/cuda/kernels/contact_solve.cuh`, and `cpp/metal/kernels/contact_solve.metal`. The host fills
-the data of the link groups in `advance_contact_dynamics` and states what a row and a body must
+the data of the link groups where it prepares a step, and only for links whose strength is
+positive, and states what a row and a body must
 satisfy in `validate_contact_system`, both in `cpp/core/contact_dynamics.cpp`. That validation is
 applied to a system a caller hands to the solve, not to the rows the step builds, so the module
 proves that the step's rows and bodies pass it. The three backends hold the same arithmetic; the
@@ -262,8 +263,9 @@ noncomputable def stepLinkRows {κ : Type*} (link : ContactLink κ) (cells : κ 
   secondAngular := 0
   compliance := link.compliance
 
-/-- **The data of a link group**, as the host fills them in `advance_contact_dynamics`: the
-compliance `1 / (n k)` and the lower bound `-n s`. -/
+/-- **The data of a link group**, as the host fills them where it prepares a step: the
+compliance `1 / (n k)` and the lower bound `-n s`. The host makes no rows for a group of no
+strength. -/
 noncomputable def contactLink {κ : Type*} (group : LinkGroup) (point : ℝ³) (slot : κ)
     (pole : ℝ) : ContactLink κ where
   point := point
@@ -458,7 +460,8 @@ noncomputable def contactRespondBody (rows : ι → ContactRow κ) (body : Conta
 
 /-- **The force with which walls press on cell `b`** as a solve begins: the overlap of each of
 its wall rows over the row's compliance. A wall's row has no second cell and pushes only, which
-sets it apart from a link's. The engine computes it within `step_surface`. -/
+sets it apart from the row of a link of positive strength, the only links that have rows. The
+engine computes it within `step_surface`. -/
 noncomputable def stepPressed (rows : ι → ContactRow κ) (b : κ) : ℝ :=
   open scoped Classical in
   ∑ j, if (rows j).first = b ∧ (rows j).second = none ∧ (rows j).lower = 0 ∧ (rows j).offset < 0
