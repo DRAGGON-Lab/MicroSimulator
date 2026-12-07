@@ -28,7 +28,7 @@ rod is dragged at least as hard across its axis as along it.
 
 Close to a sphere the quotients lose their digits, and the kernel switches to rational series in
 `e²`, which take the sphere's values at `e = 0`. That those series are the expansions of the
-closed forms is not proved here.
+closed forms, to within `e⁶` where the kernel uses them, is proved in `SpheroidSeries`.
 
 The engine computes these in `step_spheroid_drag`, in `cpp/cpu/kernels/contact_step.hpp`,
 `cpp/cuda/kernels/contact_step.cuh`, and `cpp/metal/kernels/contact_step_kernels.metal`.

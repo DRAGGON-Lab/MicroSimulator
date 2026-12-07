@@ -35,6 +35,7 @@ public import MicroSimulator.Scheme.Contact.ParallelContacts
 public import MicroSimulator.Scheme.Contact.ContactNormal
 public import MicroSimulator.Scheme.Contact.Drag
 public import MicroSimulator.Scheme.Contact.SpheroidDrag
+public import MicroSimulator.Scheme.Contact.SpheroidSeries
 public import MicroSimulator.Scheme.Transport.FaceFlux
 public import MicroSimulator.Scheme.Transport.TimeStep
 public import MicroSimulator.Scheme.Transport.Jacobi
