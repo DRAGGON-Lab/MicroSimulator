@@ -20,9 +20,15 @@ a field that varies linearly. In three dimensions the eight weights are not nega
 one, so the sampled value is an average of the eight: it never exceeds the greatest of them nor
 falls below the least. A cell is therefore never carried faster than the fastest fluid near it.
 
-Where the grid has obstacles the kernel drops the weights of solid sites and divides by the sum
-of what is left. The weights that remain are again not negative and sum to one, so the same
-bounds hold.
+The value at a site is the mean of the velocities of its two opposite faces. A point beyond the
+first or last site center takes that site's value, so the sample is exact for a linear field
+only between site centers.
+
+Where the grid has obstacles the kernel keeps fewer sites: it drops the solid ones, takes the
+fluid site of greatest weight, keeps the sites joined to it through faces by sites of positive
+weight, and divides by the sum of the weights kept. The weights that remain are again not
+negative and sum to one, so the same bounds hold. Where no fluid site has weight it returns
+zero.
 
 The engine computes this in `drift_axis` and `drift_velocity`, in
 `cpp/cpu/kernels/flow_drift.hpp`, `cpp/cuda/kernels/flow_drift.cuh`, and

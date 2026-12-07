@@ -20,19 +20,24 @@ where the energy is least and the residual vanishes.
     `E(x + t p) = E(x) - t (p · r) + ½ t² (p · A p)`,
 
   which is least at `t = (p · r) / (p · A p)`, where it has fallen by `(p · r)² / (2 p · A p)`,
-  and there the new residual is perpendicular to `p`. Conjugate gradients takes exactly this
-  step along each of its directions, so its energy falls at every iteration until the residual
-  vanishes, and it cannot diverge.
+  and there the new residual is perpendicular to `p`. The conjugate-gradient kernels compute
+  their step length as `(r · z) / (p · A p)` with `z` the preconditioned residual and
+  `p = z + β p'` the new direction. That is this exact length when `r` is perpendicular to the
+  direction before, `p'`, which the step before leaves it; the induction over the iterations is
+  not stated here.
 
 * *A damped step contracts the error.* If `α |z|² ≤ z · A z` and `|A z| ≤ β |z|`, the step
   `x + ω r` multiplies the squared error by at most `1 - 2 ω α + ω² β²`, which at `ω = α / β²`
-  is `1 - α² / β²`. This is the rate of a damped smoother, slow where the operator is poorly
-  conditioned, which is why the solvers smooth on a hierarchy of grids.
+  is `1 - α² / β²`, slow where the operator is poorly conditioned. This is the plain damped
+  step. The smoother of the multigrid cycle is a different one: it divides the residual by the
+  diagonal and damps by a fixed `0.8`, and this bound says nothing about it at that weight.
 
-How fast conjugate gradients and multigrid converge is not proved here.
+How fast conjugate gradients and multigrid converge is not proved here, and neither is the
+contraction of the smoother the engine uses.
 
-The engine takes these steps in the conjugate-gradient and multigrid kernels of
-`cpp/metal/kernels/flow.metal`, `cpp/cuda/kernels/flow.cuh`, and `cpp/core/flow_multigrid.hpp`.
+The engine takes its conjugate-gradient steps in `flow_pcg_step_length` and `flow_pcg_step`, in
+`cpp/metal/kernels/flow.metal` and `cpp/cuda/kernels/flow.cu`, and in
+`cpp/core/conjugate_gradient.hpp`.
 -/
 
 @[expose] public section

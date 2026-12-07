@@ -19,6 +19,8 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | contact-selection | When the narrow phase places one contact and when two, and the weight of a contact whose partner falls outside the margin | small | not specified |
 | depth-system | The shallow solver's operator as assembled: the boundary term of an open face, the column conductance, and the lift to lattice faces | medium | not specified |
 | wall-geometry | How a stated wall distance becomes a reach and a flux weight: the interpolation, the floor and the limit, and how the weights of two axes combine | medium | not specified |
+| growth-under-load | The length of a cell as the contact step advances it: the nominal rate, the factor the load applies, and the elastic term | medium | not specified |
+| drift-sampling-beside-obstacles | The region of sites the drift kernel keeps beside obstacles, and its value beyond the end site centers | small | not specified |
 | inertial-momentum-flux | The momentum-flux kernel as a limited flux on the control volume of each face, and that it conserves momentum | medium | not specified |
 
 ## Gaps in what is stated
@@ -39,6 +41,8 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
+| preconditioned-conjugate-gradients | The kernels' iteration with a preconditioner: that `r · z = p · r` at every step, so each step is the exact one of `Descent`, and the energy falls | medium | not specified |
+| jacobi-smoother | Contraction of the multigrid smoother as built: the residual over the diagonal, damped by `0.8` | medium | not specified |
 | conjugate-gradient-rate | The bound `2 ((√κ - 1) / (√κ + 1))^k` on the energy norm of the error | large | not specified |
 | wall-weight-range | Whether the weighted form of `WeightedContinuity` is positive for the weights the engine allows: a proof on a model channel, or a grid on which it fails | research | not specified |
 | two-grid-contraction | That one cycle of smoothing and coarse correction contracts, on the model problem in one dimension | research | not specified |

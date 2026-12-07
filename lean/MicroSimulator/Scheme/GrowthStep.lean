@@ -19,7 +19,11 @@ so the stepped length never exceeds the exact one, and the two bounds meet as th
 the exponent of the lower one is the exact exponent over `1 + g Δt`. A cell also keeps a positive
 length under any step with `g Δt > -1`.
 
-The engine computes the step in `advance_growth`, in `cpp/cpu/cpu_backend.cpp`,
+This is the step of a model without contact mechanics. With contact mechanics the length is
+advanced inside the contact step, at a rate that the load on the cell lowers, and this module
+describes it only for a cell that bears no load.
+
+The engine computes the step in `advance_growth`, in `cpp/core/world_state.cpp`,
 `cpp/cuda/kernels/growth.cu`, and `cpp/metal/kernels/growth.metal`.
 -/
 

@@ -73,7 +73,7 @@ Modules under [`Scheme/`](MicroSimulator/Scheme/) state what the engine computes
 
 **Occupancy and scans.** The standalone [occupancy](MicroSimulator/Scheme/Occupancy.lean) solver's kernels are stated: the porosity of a voxel by quadrature, the aperture of a face, the remap of solute out of voxels that close, and the residual and Jacobi step of its transport. The [prefix sums](MicroSimulator/Scheme/Scan.lean) that index and compact the engine's lists are stated in their three forms, in order, by doubling, and by blocks, and each is shown to be the prefix sum.
 
-**Solves.** The [steps of the linear solves](MicroSimulator/Scheme/Solve/Descent.lean) descend: an exact step never raises the energy, and a damped step contracts the error. The [projected step](MicroSimulator/Scheme/Solve/ProjectedDescent.lean) of the contact solve contracts at a fixed length; the engine varies the length and extrapolates, which is not covered.
+**Solves.** The [steps of the linear solves](MicroSimulator/Scheme/Solve/Descent.lean) descend: an exact step never raises the energy, and a plain damped step contracts the error; the preconditioned iteration and the diagonally scaled smoother the engine runs are on the roadmap. The [projected step](MicroSimulator/Scheme/Solve/ProjectedDescent.lean) of the contact solve contracts at a fixed length; the engine varies the length and extrapolates, which is not covered.
 
 ## What is proved
 

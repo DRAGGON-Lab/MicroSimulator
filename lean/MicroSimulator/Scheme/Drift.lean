@@ -62,8 +62,11 @@ axis at exactly `d`,
 
   `(p ⨯ d) ⨯ p = d`.
 
-Jeffery's rate is perpendicular to a unit axis, by `inner_jefferyRate_self`. The cross product is
-Mathlib's, on `Fin 3 → ℝ`, as in `ContactNormal`.
+Jeffery's rate is perpendicular to the unit axis it is evaluated at, by `inner_jefferyRate_self`.
+The kernel crosses the axis at the start of the step with the rate at the midpoint axis, which
+is perpendicular to the midpoint axis and not to the start one, so what it reports turns the
+start axis at the part of `d` across it, `d - ⟪p, d⟫ p`. The cross product is Mathlib's, on
+`Fin 3 → ℝ`, as in `ContactNormal`.
 
 Over `ℝ` the kernel's guards against lengths that are not finite have no counterpart, and
 `driftNormalized` keeps only the test that the length is positive.
