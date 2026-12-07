@@ -32,7 +32,7 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
 | conjugate-gradient-rate | The bound `2 ((√κ - 1) / (√κ + 1))^k` on the energy norm of the error | large | not specified |
-| projected-gradient-rate | Linear convergence of the projected step of the contact solve on a strongly convex energy | medium | not specified |
+| [projected-gradient-rate](roadmap/projected-gradient-rate.md) | Linear convergence of the projected step of the contact solve, for a gap that is strongly monotone and Lipschitz | medium | taken |
 | wall-weight-range | Whether the weighted form of `WeightedContinuity` is positive for the weights the engine allows: a proof on a model channel, or a grid on which it fails | research | not specified |
 | two-grid-contraction | That one cycle of smoothing and coarse correction contracts, on the model problem in one dimension | research | not specified |
 
