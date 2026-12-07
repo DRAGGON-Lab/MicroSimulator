@@ -71,7 +71,7 @@ Modules under [`Scheme/`](MicroSimulator/Scheme/) state what the engine computes
 
 **Cells and the grid.** A cell reads and writes the grid through a [tent kernel](MicroSimulator/Scheme/Deposition.lean) whose voxel weights are exact integrals and sum to one at any spacing. A drifting cell [samples the flow](MicroSimulator/Scheme/Interpolation.lean) as an average of the sites around it and is [carried by midpoint substeps](MicroSimulator/Scheme/Drift.lean) that turn it at Jeffery's rate, and the [growth step](MicroSimulator/Scheme/GrowthStep.lean) lies between two exponentials.
 
-**Solves.** The [steps of the linear solves](MicroSimulator/Scheme/Solve/Descent.lean) descend: an exact step never raises the energy, and a damped step contracts the error.
+**Solves.** The [steps of the linear solves](MicroSimulator/Scheme/Solve/Descent.lean) descend: an exact step never raises the energy, and a damped step contracts the error. The [projected step](MicroSimulator/Scheme/Solve/ProjectedDescent.lean) of the contact solve contracts at a fixed length; the engine varies the length and extrapolates, which is not covered.
 
 ## What is proved
 
@@ -134,6 +134,7 @@ Modules under [`Scheme/`](MicroSimulator/Scheme/) state what the engine computes
 | Unit port flows superpose, and independent ones give exactly one set of pressures for every set of fluxes | `Ports` |
 | Wall weights within `α / β` of one give the weighted system exactly one velocity | `WeightedContinuity` |
 | Jeffery's equation keeps a unit axis in a gradient that changes continuously in time | `Jeffery` |
+| A projected step of fixed length against a strongly monotone, Lipschitz gap multiplies squared distances by at most `1 - 2am + a²L²`, so its iterates converge and its rest point is unique | `ProjectedDescent` |
 | An exact step lowers the energy by `(p · r)² / (2 p · A p)` and no other length does better; a damped step contracts the squared error by `1 - 2ωα + ω²β²` | `Descent` |
 | A sweep of the implicit solve rests exactly at the step and contracts by `ΔtL/(1 + ΔtL)`; a Crank-Nicolson step keeps the balance | `Jacobi`, `TimeStep` |
 | The uptake coefficient is the Monod rate in disguise, and the uptake summed over cells is what the field loss removed | `Uptake` |

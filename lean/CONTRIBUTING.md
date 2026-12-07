@@ -12,7 +12,7 @@ A package's **Statement** section is a Lean module with every definition and eve
 4. **A package creates only the files it owns.** It does not edit `MicroSimulator.lean`, `README.md`, `ROADMAP.md`, the package files, or another module. A lemma that belongs in an existing module goes in the package's own file, with a note in the report.
 5. **Work is committed on the package's own branch and never pushed.** A commit subject is imperative and at most 72 characters, and a commit carries no attribution line.
 
-A *discovery* package has no fixed statement. It delivers a module of definitions that mirror a kernel, with the properties that could be proved, and a report of what else should be stated. A *review* package delivers a list of places where a module and its kernel disagree, and changes nothing.
+A *correction* package changes an existing module that a review found untrue of its kernel; it owns that module, keeps the names of its theorems, and reports every signature it had to change. A *discovery* package has no fixed statement. It delivers a module of definitions that mirror a kernel, with the properties that could be proved, and a report of what else should be stated. A *review* package delivers a list of places where a module and its kernel disagree, and changes nothing.
 
 ## Working on a package
 

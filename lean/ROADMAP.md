@@ -14,14 +14,18 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | [contact-rows](roadmap/contact-rows.md) | The rows the contact step assembles, stated against `ContactProblem` | medium | taken |
 | container-faces | The rows that hold a cell inside a box or a cylinder: one for every face, each with that face's separation, which is the path the contact step takes in place of the signed distances of `SurfaceDistance` | medium | not specified |
 | resisted-motion | What `step_resisted` and `step_surface` give a cell: its four mobilities, the friction of the surfaces that press on it, and the crowded rotational drags | medium | not specified |
-| solve-extrapolation | The extrapolation the contact solve applies after each projected step, and that a point the extrapolated step leaves where it is, is still a solution | medium | not specified |
+| contact-solve-step-lengths | The contact solve as it runs: step lengths by the Barzilai-Borwein rule, then a fixed length with Nesterov extrapolation and restarts; that a point it leaves where it is, is a solution, and what can be said of its convergence | large | not specified |
 | contact-selection | When the narrow phase places one contact and when two, and the weight of a contact whose partner falls outside the margin | small | not specified |
+| depth-system | The shallow solver's operator as assembled: the boundary term of an open face, the column conductance, and the lift to lattice faces | medium | not specified |
+| wall-geometry | How a stated wall distance becomes a reach and a flux weight: the interpolation, the floor and the limit, and how the weights of two axes combine | medium | not specified |
 | inertial-momentum-flux | The momentum-flux kernel as a limited flux on the control volume of each face, and that it conserves momentum | medium | not specified |
 
 ## Gaps in what is stated
 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
+| [momentum-kernel-on-every-grid](roadmap/momentum-kernel-on-every-grid.md) | `MomentumKernel` made true of the kernel on grids one site deep along an axis and on grids that state wall distances | medium | taken |
+| ports-with-weights | The port theorems for the weighted system, whose port fluxes are of weighted velocities | medium | not specified |
 | layout-boxes-share-faces | Two boxes that meet along a rectangle satisfy the hypotheses of `Device.IsRegular.glue`, so a device drawn as boxes is regular | large | not specified |
 | port-forcing | A port's forcing as the gradient of its indicator, and that the unit flows of all the ports of a device sum to zero | medium | not specified |
 | roof-on-the-lattice | `roof_closed` for the engine's columns of sites | medium | not specified |
@@ -35,7 +39,6 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
 | conjugate-gradient-rate | The bound `2 ((√κ - 1) / (√κ + 1))^k` on the energy norm of the error | large | not specified |
-| [projected-gradient-rate](roadmap/projected-gradient-rate.md) | Linear convergence of the projected step of the contact solve, for a gap that is strongly monotone and Lipschitz | medium | taken |
 | wall-weight-range | Whether the weighted form of `WeightedContinuity` is positive for the weights the engine allows: a proof on a model channel, or a grid on which it fails | research | not specified |
 | two-grid-contraction | That one cycle of smoothing and coarse correction contracts, on the model problem in one dimension | research | not specified |
 
