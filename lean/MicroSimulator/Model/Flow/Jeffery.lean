@@ -2,6 +2,8 @@ module
 
 public import MicroSimulator.Notation /- ℝ³ -/
 public import Mathlib.Analysis.InnerProductSpace.Adjoint /- G† -/
+public import Mathlib.Analysis.InnerProductSpace.Calculus /- HasDerivAt.inner -/
+public import Mathlib.Analysis.ODE.Gronwall /- a function that starts at zero and decays stays zero -/
 
 /-!
 # Jeffery's equation
@@ -24,9 +26,14 @@ The first term turns the axis rigidly with the fluid. The second is the part of 
 stretches along. A sphere has `λ = 0` and turns rigidly; a long rod has `λ` near one and tumbles
 in shear.
 
-The rate is perpendicular to a unit axis, so the equation keeps `‖p‖ = 1`. A numerical step
-that normalizes the axis after each substep therefore corrects the error of the step and
-nothing else.
+The rate is perpendicular to a unit axis, and more is true: for any vector `q`,
+
+  `⟪q, dq/dt⟫ = λ ⟪q, E q⟫ (1 - ‖q‖²)`.
+
+So along a solution the defect `1 - ‖p‖²` obeys a linear equation, `v' = -2λ ⟪p, E p⟫ v`, and a
+defect that starts at zero stays at zero: a solution that starts as a unit vector is a unit
+vector at every later time. A numerical step that normalizes the axis after each substep
+therefore corrects the error of the step and nothing else.
 
 In Lean the gradient is a continuous linear map `G : ℝ³ →L[ℝ] ℝ³`, and its transpose is the
 adjoint `G†`.
@@ -80,5 +87,55 @@ theorem inner_jefferyRate_self (unit_p : ‖p‖ = 1) : ⟪p, jefferyRate a G p�
 /-- **A sphere turns rigidly with the fluid.** -/
 theorem jefferyRate_sphere : jefferyRate 1 G p = rotationRate G p := by
   simp [jefferyRate, shapeFactor]
+
+/-- **The rate along any vector**, `⟪q, dq/dt⟫ = λ ⟪q, E q⟫ (1 - ‖q‖²)`. -/
+theorem inner_jefferyRate (q : ℝ³) :
+    ⟪q, jefferyRate a G q⟫ = shapeFactor a * ⟪q, strainRate G q⟫ * (1 - ⟪q, q⟫) := by
+  simp only [jefferyRate, inner_add_right, inner_smul_right, inner_sub_right,
+    inner_rotationRate_self]
+  ring
+
+/-- **Jeffery's equation keeps the axis a unit vector.** A solution that starts as a unit vector
+is one at every later time, in a flow of constant velocity gradient. -/
+theorem norm_eq_one_of_jeffery {p : ℝ → ℝ³} {start stop : ℝ}
+    (solves : ∀ t, HasDerivAt p (jefferyRate a G (p t)) t) (unit_start : ‖p start‖ = 1) :
+    ∀ t ∈ Set.Icc start stop, ‖p t‖ = 1 := by
+  set v : ℝ → ℝ := fun t => 1 - ⟪p t, p t⟫ with v_def
+  set κ : ℝ → ℝ := fun t => 2 * shapeFactor a * ⟪p t, strainRate G (p t)⟫ with κ_def
+  have continuous_p : Continuous p :=
+    continuous_iff_continuousAt.mpr fun t => (solves t).continuousAt
+  -- the defect obeys a linear equation
+  have derivative : ∀ t, HasDerivAt v (-(κ t) * v t) t := by
+    intro t
+    have squared := (solves t).inner ℝ (solves t)
+    have complement := (hasDerivAt_const t (1 : ℝ)).sub squared
+    convert complement using 1
+    simp only [κ_def, v_def, real_inner_comm (p t) (jefferyRate a G (p t)), inner_jefferyRate]
+    ring
+  have continuous_κ : Continuous κ := by
+    simp only [κ_def]
+    fun_prop
+  obtain ⟨K, bound⟩ := isCompact_Icc.exists_bound_of_continuousOn
+    (continuous_κ.continuousOn (s := Set.Icc start stop))
+  have continuous_v : Continuous v := by
+    simp only [v_def]
+    fun_prop
+  have defect_start : v start = 0 := by
+    simp only [v_def, real_inner_self_eq_norm_sq, unit_start]
+    norm_num
+  -- a defect that starts at zero stays at zero
+  have vanishes := eq_zero_of_abs_deriv_le_mul_abs_self_of_eq_zero_right
+    (f := v) (f' := fun t => -(κ t) * v t) (K := K) continuous_v.continuousOn
+    (fun t _ => (derivative t).hasDerivWithinAt) defect_start
+    (fun t t_in => by
+      rw [norm_mul, norm_neg]
+      exact mul_le_mul_of_nonneg_right (bound t ⟨t_in.1, t_in.2.le⟩) (norm_nonneg _))
+  intro t t_in
+  have unit_square : ‖p t‖ ^ 2 = 1 := by
+    have zero := vanishes t t_in
+    simp only [v_def, real_inner_self_eq_norm_sq] at zero
+    linarith
+  have nonneg := norm_nonneg (p t)
+  nlinarith
 
 end MicroSimulator

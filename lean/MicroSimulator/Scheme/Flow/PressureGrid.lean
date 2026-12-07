@@ -35,9 +35,9 @@ The operator `L` is the one conjugate gradients is applied to, and three facts m
 * On a connected grid only a uniform pressure has no outflow anywhere, so holding one pressure
   fixes the solution.
 
-A pressure whose outflow vanishes at every column outside the ports has its greatest and least
-values at ports: nothing inside a device is at a higher or a lower pressure than the ports that
-drive it.
+A pressure whose outflow vanishes at every column outside the ports has its greatest and its
+least value at a port: nothing inside a device is at a higher or a lower pressure than the ports
+that drive it.
 
 ## From column fluxes to a field
 
@@ -181,28 +181,41 @@ theorem sum_mul_outflow_nonneg : 0 ≤ ∑ i, p i * grid.outflow p i := by
       mul_nonneg (grid.w_nonneg i j) (sq_nonneg _)
   linarith
 
-/-- **On a connected grid only a uniform pressure has no outflow.** -/
-theorem eq_of_outflow_eq_zero (connected : grid.IsConnected)
-    (no_outflow : ∀ i, grid.outflow p i = 0) (i j : ι) : p i = p j := by
+/-- **A pressure of no energy is the same across every face that conducts.** -/
+theorem eq_across_of_energy_eq_zero (no_energy : ∑ i, p i * grid.outflow p i = 0) (a b : ι)
+    (conducts : 0 < grid.w a b) : p a = p b := by
   have energy : ∑ i, ∑ j, grid.w i j * (p i - p j) ^ 2 = 0 := by
     have total := grid.sum_mul_outflow (p := p)
-    simp only [no_outflow, mul_zero, Finset.sum_const_zero] at total
     linarith
   have face_nonneg : ∀ i ∈ Finset.univ, ∀ j ∈ Finset.univ, 0 ≤ grid.w i j * (p i - p j) ^ 2 :=
     fun i _ j _ => mul_nonneg (grid.w_nonneg i j) (sq_nonneg _)
   have row_nonneg : ∀ i ∈ Finset.univ, 0 ≤ ∑ j, grid.w i j * (p i - p j) ^ 2 :=
     fun i hi => Finset.sum_nonneg (face_nonneg i hi)
-  have across : ∀ a b, 0 < grid.w a b → p a = p b := by
-    intro a b conducts
-    have row := (Finset.sum_eq_zero_iff_of_nonneg row_nonneg).mp energy a (Finset.mem_univ a)
-    have face := (Finset.sum_eq_zero_iff_of_nonneg (face_nonneg a (Finset.mem_univ a))).mp row b
-      (Finset.mem_univ b)
-    have square_zero : (p a - p b) ^ 2 = 0 := (mul_eq_zero.mp face).resolve_left conducts.ne'
-    have difference_zero : p a - p b = 0 := pow_eq_zero_iff two_ne_zero |>.mp square_zero
-    linarith
+  have row := (Finset.sum_eq_zero_iff_of_nonneg row_nonneg).mp energy a (Finset.mem_univ a)
+  have face := (Finset.sum_eq_zero_iff_of_nonneg (face_nonneg a (Finset.mem_univ a))).mp row b
+    (Finset.mem_univ b)
+  have square_zero : (p a - p b) ^ 2 = 0 := (mul_eq_zero.mp face).resolve_left conducts.ne'
+  have difference_zero : p a - p b = 0 := pow_eq_zero_iff two_ne_zero |>.mp square_zero
+  linarith
+
+/-- **On a connected grid a pressure of no energy is uniform.** -/
+theorem eq_of_energy_eq_zero (connected : grid.IsConnected)
+    (no_energy : ∑ i, p i * grid.outflow p i = 0) (i j : ι) : p i = p j := by
   induction connected i j with
   | refl => rfl
-  | tail _ step same => rw [same, across _ _ step]
+  | tail _ step same => rw [same, grid.eq_across_of_energy_eq_zero no_energy _ _ step]
+
+/-- **On a connected grid only a uniform pressure has no outflow.** -/
+theorem eq_of_outflow_eq_zero (connected : grid.IsConnected)
+    (no_outflow : ∀ i, grid.outflow p i = 0) (i j : ι) : p i = p j := by
+  apply grid.eq_of_energy_eq_zero connected
+  simp only [no_outflow, mul_zero, Finset.sum_const_zero]
+
+/-- The outflow of the negative of a pressure is the negative of its outflow. -/
+theorem outflow_neg (i : ι) : grid.outflow (fun j => -p j) i = -grid.outflow p i := by
+  unfold outflow
+  rw [← Finset.sum_neg_distrib]
+  exact Finset.sum_congr rfl fun j _ => by ring
 
 /-- **The greatest pressure is at a port.** If the outflow vanishes at every column outside a set
 of ports, on a connected grid, then some port is at the greatest pressure of the grid. -/
@@ -237,6 +250,16 @@ theorem exists_port_max (connected : grid.IsConnected) {ports : Set ι} (port : 
   rcases reaches s₀ (connected top s₀) with at_top | ⟨s, s_port, s_top⟩
   · exact ⟨s₀, s₀_port, fun i => at_top ▸ greatest i⟩
   · exact ⟨s, s_port, fun i => s_top ▸ greatest i⟩
+
+/-- **The least pressure is at a port.** If the outflow vanishes at every column outside a set of
+ports, on a connected grid, then some port is at the least pressure of the grid. -/
+theorem exists_port_min (connected : grid.IsConnected) {ports : Set ι} (port : ports.Nonempty)
+    (no_outflow : ∀ i ∉ ports, grid.outflow p i = 0) : ∃ s ∈ ports, ∀ i, p s ≤ p i := by
+  have negated : ∀ i ∉ ports, grid.outflow (fun j => -p j) i = 0 := by
+    intro i i_inside
+    rw [grid.outflow_neg, no_outflow i i_inside, neg_zero]
+  obtain ⟨s, s_port, greatest⟩ := grid.exists_port_max connected port negated
+  exact ⟨s, s_port, fun i => neg_le_neg_iff.mp (greatest i)⟩
 
 end PressureGrid
 

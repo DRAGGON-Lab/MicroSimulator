@@ -16,7 +16,8 @@ which is to say that the differences of their three indices sum to one. Each sit
 neighbors, and the face between two neighbors is the only kind of face there is.
 
 A device marks each site as fluid or solid. The lattice becomes a transport grid by giving the
-face between two neighboring fluid sites the conductance `D / h²` and the flow the velocity field
+face between two neighboring fluid sites the conductance `D / h²`, for the spacing `h` of the
+axis along which they differ, and the flow the velocity field
 states for it, and every other pair of sites nothing: a face with solid on either side is closed.
 The columns of a shallow device become a pressure grid by giving the face between two neighboring
 columns the harmonic mean of their conductances.
@@ -71,6 +72,39 @@ theorem isOpen_comm (fluid : Lattice nx ny nz → Prop) (a b : Lattice nx ny nz)
 end Lattice
 
 open _root_.MicroSimulator.Lattice
+
+/-- **The spacing between two neighbors**: the spacing of the axis along which they differ. -/
+def faceSpacing {nx ny nz : ℕ} (hx hy hz : ℝ) (a b : Lattice nx ny nz) : ℝ :=
+  if a.1 ≠ b.1 then hx else if a.2.1 ≠ b.2.1 then hy else hz
+
+/-- The spacing between two sites does not depend on their order. -/
+theorem faceSpacing_comm {nx ny nz : ℕ} (hx hy hz : ℝ) (a b : Lattice nx ny nz) :
+    faceSpacing hx hy hz a b = faceSpacing hx hy hz b a := by
+  unfold faceSpacing
+  simp only [ne_comm (a := a.1), ne_comm (a := a.2.1)]
+
+/-- **The transport grid of a lattice with a spacing along each axis.** Neighboring fluid sites
+share a face of conductance `D / h²`, for the spacing `h` of the axis along which they differ. -/
+noncomputable def anisotropicTransportGrid {nx ny nz : ℕ} (D hx hy hz : ℝ) (D_nonneg : 0 ≤ D)
+    (fluid : Lattice nx ny nz → Prop) [DecidablePred fluid]
+    (flow : Lattice nx ny nz → Lattice nx ny nz → ℝ) (flow_antisymm : ∀ a b, flow a b = -flow b a)
+    (lam : Lattice nx ny nz → ℝ) (lam_nonneg : ∀ a, 0 ≤ lam a) :
+    TransportGrid (Lattice nx ny nz) where
+  k a b := if IsOpen fluid a b then D / faceSpacing hx hy hz a b ^ 2 else 0
+  u a b := if IsOpen fluid a b then flow a b else 0
+  lam := lam
+  k_symm a b := by
+    simp only [isOpen_comm fluid a b, faceSpacing_comm hx hy hz a b]
+  k_nonneg a b := by
+    split_ifs
+    · positivity
+    · exact le_rfl
+  u_antisymm a b := by
+    simp only [isOpen_comm fluid a b]
+    split_ifs
+    · exact flow_antisymm a b
+    · exact neg_zero.symm
+  lam_nonneg := lam_nonneg
 
 /-- **The transport grid of a lattice.** Neighboring fluid sites share a face of conductance
 `D / h²` that carries the flow the velocity field states; every other face is closed. -/

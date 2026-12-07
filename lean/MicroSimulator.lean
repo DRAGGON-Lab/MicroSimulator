@@ -38,6 +38,7 @@ public import MicroSimulator.Scheme.Flow.Solvability
 public import MicroSimulator.Scheme.Flow.Stepping
 public import MicroSimulator.Scheme.Flow.PressureGrid
 public import MicroSimulator.Scheme.Flow.DiscretePoiseuille
+public import MicroSimulator.Scheme.Flow.Stencil
 public import MicroSimulator.Scheme.Lattice
 
 /-!
