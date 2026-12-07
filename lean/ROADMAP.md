@@ -37,6 +37,16 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | surface-friction-across-rounds | What the friction of a wall counts in the rounds after the first, where an appended row stands beside the row of the same contact | small | not specified |
 | load-response-in-the-kernel | The growth factor the contact solve applies, in its three laws, as the load response of `LoadResponse` | small | not specified |
 | drag-ordering | That a cell's drag along its axis is at most that across it, and its spin drag at most its tumble, in a crowd and with friction, so that the contact operator is positive semidefinite whatever the length of the axis | medium | not specified |
+| flow-system-of-the-kernels | The three velocity components assembled with the kernels' own divergence and gradient into the block system, so that the flow theorems are about the system the kernels apply | medium | not specified |
+| pipe-flow-in-space | The pipe profile as a field on space that solves the Stokes equations | small | not specified |
+| shallow-flow-error | A bound on the shallow flow against Stokes flow, in the thinness and slope of the gap | research | not specified |
+| backward-euler-exists | That a backward Euler step exists, from the contraction of its sweeps | small | not specified |
+| limited-step-bounds | That a limited step makes no new extremum on the grid | medium | not specified |
+| sampled-velocity-bound | The bound on a sampled velocity as a vector: its length is at most the greatest of the sites' | small | not specified |
+| sampled-gradient | The velocity gradient the drift kernel uses, a central difference of samples, and what it is the gradient of | medium | not specified |
+| clipped-tent-weights | The tent's weights where the row is clipped at the edge of the grid, as shares of what is kept | small | not specified |
+| nutrient-balance-in-a-device | The balance of a nutrient over a device together with its cells, for kernels that lie inside the device | medium | not specified |
+| spheroid-drag-from-stokes | That the four resistances of a spheroid are the Stokes drag on it | research | not specified |
 | layout-boxes-share-faces | Two boxes that meet along a rectangle satisfy the hypotheses of `Device.IsRegular.glue`, so a device drawn as boxes is regular | large | not specified |
 | port-forcing | A port's forcing as the gradient of its indicator, and that the unit flows of all the ports of a device sum to zero | medium | not specified |
 | roof-on-the-lattice | `roof_closed` for the engine's columns of sites | medium | not specified |
@@ -49,6 +59,10 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
 | jacobi-smoother | Contraction of the multigrid smoother as built: the residual over the diagonal, damped by `0.8` | medium | not specified |
+| conjugate-directions | That the directions of conjugate gradients are conjugate, so that the iteration ends in as many steps as there are unknowns | medium | not specified |
+| iterated-preconditioner | The coupled flow solve with a preconditioner that is itself a loosely stopped iteration, as the engine's flexible outer solve uses | research | not specified |
+| refinement-fraction | A solver for which a refinement pass leaves a stated fraction of its residual | medium | not specified |
+| two-step-difference-stability | That velocities stepped with the two-step difference stay close to a solution over many steps | research | not specified |
 | conjugate-gradient-rate | The bound `2 ((√κ - 1) / (√κ + 1))^k` on the energy norm of the error | large | not specified |
 | wall-weight-range | Whether the weighted form of `WeightedContinuity` is positive for the weights the engine allows: a proof on a model channel, or a grid on which it fails | research | not specified |
 | two-grid-contraction | That one cycle of smoothing and coarse correction contracts, on the model problem in one dimension | research | not specified |
@@ -57,9 +71,12 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
+| transport-equation-solutions | Existence, uniqueness, and non-negativity for the transport equation in a device | research | not specified |
+| coupled-model-solutions | Existence of a solution of the coupled model | research | not specified |
+| whole-step-error | A step of the whole model: its splitting error, and convergence as the step shortens | research | not specified |
 | stokes-brinkman-weak-solutions | Existence and uniqueness of weak Stokes-Brinkman flow in a regular device | research | not specified |
 | curved-walls | The divergence theorem for a box with a round pillar removed | research | not specified |
 
 ## Arithmetic
 
-Every theorem in the library is about real numbers. What the kernels compute in binary32, and where the three backends round differently, is not on this roadmap.
+Every theorem in the library is about real numbers. What the kernels compute in binary32, and where the three backends round differently, is not on this roadmap. Neither is the overflow of the 32-bit counts the scans add.
