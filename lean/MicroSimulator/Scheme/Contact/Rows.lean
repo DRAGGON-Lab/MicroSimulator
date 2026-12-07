@@ -79,13 +79,13 @@ where `S` is the *separation* `Jᵀ M J`, scatter, mobility, gather. `S` is symm
 mobilities are, and positive semidefinite where each cell's mobilities pass the engine's
 validation and its axis is no longer than a unit vector.
 
-## Where this is not the problem of `Complementarity`
+## How this is a problem of `Complementarity`
 
-The problem of `Complementarity` has a positive definite resistance `M` whose inverse moves the
-cells. The engine holds the mobility itself, which is zero for a fixed cell, so its `M⁻¹` is only
-positive semidefinite and is the inverse of nothing. The engine's gap also has the term
-`h Σ_b Λ_jb e_b (load_b - held_b)`, the yield of a cell's length, which `Complementarity` does
-not have, and it applies the load response only to a cell whose nominal rate is positive.
+The problem of `Complementarity` is stated over a symmetric positive semidefinite operator and
+a yield of each cell's length, which is what the engine has: it holds the mobility itself, zero
+for a fixed cell, and its gap has the term `h Σ_b Λ_jb e_b (load_b - held_b)`. It applies the
+load response only to a cell whose nominal rate is positive; the rate of another cell is a
+constant of the gap. `AssembledProblem` builds the problem of these rows and bodies.
 
 The engine computes the rows in `step_make_row`, `step_compliance`, `step_length_lever`,
 `step_link_rows`, and `step_append`, the mobilities in `step_bodies`, `step_resisted`, and

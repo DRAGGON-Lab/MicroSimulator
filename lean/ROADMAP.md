@@ -32,7 +32,6 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
 | ports-with-weights | The port theorems for the weighted system, whose port fluxes are of weighted velocities | medium | not specified |
-| [contact-problem-as-assembled](roadmap/contact-problem-as-assembled.md) | `ContactProblem` restated over a symmetric positive semidefinite operator with a yield term, so that the engine's rows give one, with existence, uniqueness, and the energy carried over | large | taken |
 | contact-gap-monotone | The engine's gap is strongly monotone within the bounds, with the compliance as its constant, which gives uniqueness and the rate of `ProjectedDescent` | medium | not specified |
 | surface-friction-across-rounds | What the friction of a wall counts in the rounds after the first, where an appended row stands beside the row of the same contact | small | not specified |
 | load-response-in-the-kernel | The growth factor the contact solve applies, in its three laws, as the load response of `LoadResponse` | small | not specified |
