@@ -73,7 +73,7 @@ Modules under [`Scheme/`](MicroSimulator/Scheme/) state what the engine computes
 
 **Occupancy and scans.** The standalone [occupancy](MicroSimulator/Scheme/Occupancy.lean) solver's kernels are stated: the porosity of a voxel by quadrature, the aperture of a face, the remap of solute out of voxels that close, and the residual and Jacobi step of its transport. The [prefix sums](MicroSimulator/Scheme/Scan.lean) that index and compact the engine's lists are stated in their three forms, in order, by doubling, and by blocks, and each is shown to be the prefix sum.
 
-**Solves.** The [steps of the linear solves](MicroSimulator/Scheme/Solve/Descent.lean) descend: an exact step never raises the energy, and a plain damped step contracts the error; the preconditioned iteration and the diagonally scaled smoother the engine runs are on the roadmap. The [projected step](MicroSimulator/Scheme/Solve/ProjectedDescent.lean) of the contact solve contracts at a fixed length; the engine varies the length and extrapolates, which is not covered.
+**Solves.** The [steps of the linear solves](MicroSimulator/Scheme/Solve/Descent.lean) descend: an exact step never raises the energy, and a plain damped step contracts the error. [Preconditioned conjugate gradients](MicroSimulator/Scheme/Solve/PreconditionedGradients.lean), as the kernels run them, take that exact step at every iteration, with any preconditioner. The diagonally scaled smoother the engine runs is on the roadmap. The [projected step](MicroSimulator/Scheme/Solve/ProjectedDescent.lean) of the contact solve contracts at a fixed length; the engine varies the length and extrapolates, which is not covered.
 
 ## What is proved
 
@@ -140,6 +140,7 @@ Modules under [`Scheme/`](MicroSimulator/Scheme/) state what the engine computes
 | Wall weights within `α / β` of one give the weighted system exactly one velocity | `WeightedContinuity` |
 | Jeffery's equation keeps a unit axis in a gradient that changes continuously in time | `Jeffery` |
 | A projected step of fixed length against a strongly monotone, Lipschitz gap multiplies squared distances by at most `1 - 2am + a²L²`, so its iterates converge and its rest point is unique | `ProjectedDescent` |
+| In preconditioned conjugate gradients the carried `ρ = r · z` equals `p · r` at every step, so each step has the exact length and no step raises the energy, whatever the preconditioner | `PreconditionedGradients` |
 | An exact step lowers the energy by `(p · r)² / (2 p · A p)` and no other length does better; a damped step contracts the squared error by `1 - 2ωα + ω²β²` | `Descent` |
 | A sweep of the implicit solve rests exactly at the step and contracts by `ΔtL/(1 + ΔtL)`; a Crank-Nicolson step keeps the balance | `Jacobi`, `TimeStep` |
 | The uptake coefficient is the Monod rate in disguise, and the uptake summed over cells is what the field loss removed | `Uptake` |

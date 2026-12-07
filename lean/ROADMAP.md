@@ -47,7 +47,6 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
-| [preconditioned-conjugate-gradients](roadmap/preconditioned-conjugate-gradients.md) | The kernels' iteration with a preconditioner: that `r · z = p · r` at every step, so each step is the exact one of `Descent`, and the energy falls | medium | taken |
 | jacobi-smoother | Contraction of the multigrid smoother as built: the residual over the diagonal, damped by `0.8` | medium | not specified |
 | conjugate-gradient-rate | The bound `2 ((√κ - 1) / (√κ + 1))^k` on the energy norm of the error | large | not specified |
 | wall-weight-range | Whether the weighted form of `WeightedContinuity` is positive for the weights the engine allows: a proof on a model channel, or a grid on which it fails | research | not specified |

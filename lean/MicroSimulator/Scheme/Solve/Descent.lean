@@ -23,8 +23,8 @@ where the energy is least and the residual vanishes.
   and there the new residual is perpendicular to `p`. The conjugate-gradient kernels compute
   their step length as `(r · z) / (p · A p)` with `z` the preconditioned residual and
   `p = z + β p'` the new direction. That is this exact length when `r` is perpendicular to the
-  direction before, `p'`, which the step before leaves it; the induction over the iterations is
-  not stated here.
+  direction before, `p'`, which the step before leaves it; `PreconditionedGradients` proves it
+  at every step.
 
 * *A damped step contracts the error.* If `α |z|² ≤ z · A z` and `|A z| ≤ β |z|`, the step
   `x + ω r` multiplies the squared error by at most `1 - 2 ω α + ω² β²`, which at `ω = α / β²`

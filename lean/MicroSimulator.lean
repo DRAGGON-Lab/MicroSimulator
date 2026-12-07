@@ -53,6 +53,7 @@ public import MicroSimulator.Scheme.Scan
 public import MicroSimulator.Scheme.Occupancy
 public import MicroSimulator.Scheme.Solve.Descent
 public import MicroSimulator.Scheme.Solve.ProjectedDescent
+public import MicroSimulator.Scheme.Solve.PreconditionedGradients
 public import MicroSimulator.Scheme.Flow.WallWeight
 public import MicroSimulator.Scheme.Flow.StaggeredGrid
 public import MicroSimulator.Scheme.Flow.Solvability
