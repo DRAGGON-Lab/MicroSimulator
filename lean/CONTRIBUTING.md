@@ -42,7 +42,8 @@ The integrator checks a finished package before it joins the library:
 2. with the module added to `MicroSimulator.lean`, `lake build`, `lake lint`, and `lake test` pass, `scripts/check_root_imports.sh` finds every module imported, and `scripts/check_engine_sources.py` finds every engine file a docstring names, holding the function it names;
 3. the new files hold no `sorry`, `axiom`, `native_decide`, or `set_option`, and `#print axioms` on each main theorem shows `propext`, `Classical.choice`, and `Quot.sound` at most;
 4. the definitions mean what the package says. A proof is checked by Lean and a definition is not, so each `Scheme` definition is read against its kernel a second time, by a reader who has not seen the proof;
-5. the result gains a row in the README, and the package's file and its row in the roadmap are removed.
+5. `pre-commit run --all-files` passes with the new files staged, since the hooks skip a file git does not yet track;
+6. the result gains a row in the README, and the package's file and its row in the roadmap are removed.
 
 ## Traps
 
