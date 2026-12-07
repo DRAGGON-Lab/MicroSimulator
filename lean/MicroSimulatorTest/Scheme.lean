@@ -117,3 +117,29 @@ example : tentCdf 0 = 1 / 2 := by
 /-- A cell that nothing crowds keeps its open drag. -/
 example (ζ μ l r : ℝ) : crowdedAcross ζ μ l r 0 = ζ :=
   crowdedAcross_zero
+
+/-- A point on a cylinder's axis, at its middle, is the radius or the half height from the
+surface, whichever is less. -/
+example (R a : ℝ) (δ y : EuclideanSpace ℝ (Fin 3)) (inside_side : radialExcess R δ ≤ 0)
+    (inside_ends : axialExcess a δ ≤ 0) (on_side : ‖planar y‖ = R) :
+    -cylinderDistance R a δ ≤ ‖δ - y‖ :=
+  neg_cylinderDistance_le inside_side inside_ends (Or.inl on_side)
+
+/-- The two contacts of a pair press with the weight of one. -/
+example : (1 / √2) ^ 2 + (1 / √2) ^ 2 = (1 : ℝ) :=
+  two_contact_weights
+
+/-- A spheroid of any eccentricity is dragged at least as hard across its axis as along it. -/
+example : openAlong (1 / 2) ≤ openAcross (1 / 2) :=
+  openAlong_le_openAcross (by norm_num) (by norm_num)
+
+/-- The limited scheme conserves, whatever its face values. -/
+example {ι : Type*} [Fintype ι] (grid : TransportGrid ι) (φ : ι → ι → ℝ) (c : ι → ℝ) :
+    ∑ i, grid.limitedRate φ c 0 i = ∑ i, (0 - grid.lam i * c i) := by
+  simpa using grid.sum_limitedRate (φ := φ) (c := c) (s := 0)
+
+/-- An exact step along the residual never raises the energy. -/
+example {n : Type*} [Fintype n] (A : Matrix n n ℝ) (b x : n → ℝ) (symmetric : Aᵀ = A)
+    (curved : 0 < residual A b x ⬝ᵥ A *ᵥ residual A b x) :
+    energy A b (x + exactStep A b x (residual A b x) • residual A b x) ≤ energy A b x :=
+  energy_exactStep_le symmetric curved
