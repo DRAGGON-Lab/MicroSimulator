@@ -6,8 +6,8 @@ public import Mathlib.Analysis.InnerProductSpace.Basic /- ⟪x, y⟫, the Cauchy
 /-!
 # The distance from a point to a wall
 
-A device confines its cells with *constraints*: planes, spheres, and boxes. For each one the
-contact kernels compute a *signed distance* from a point of a cell's centerline to the
+A device confines its cells with *constraints*: planes, spheres, boxes, and cylinders. For each
+one the contact kernels compute a *signed distance* from a point of a cell's centerline to the
 constraint's surface, and a row of the contact solve is built from it. This module states those
 distances as they are computed and proves that each is the distance it claims to be.
 
@@ -21,6 +21,11 @@ distances as they are computed and proves that each is the distance it claims to
   so the distance of an outside point is the length of what holding it removed. For an inside
   point the kernel takes the *clearance*, the least of `half_i - |δ_i|` over the axes, and no
   point of the box's surface is nearer than that.
+
+* *Cylinder.* With radius `R` and half height `a` about the third axis, and `ρ` the length of
+  the offset across the axis, the excesses are `ρ - R` and `|z| - a`. Beyond both the distance is
+  that to the rim, `√((ρ - R)² + (|z| - a)²)`; beyond one, that excess; inside, the greater of
+  the two. No point of the cylinder is nearer, and inside no point of its surface is.
 
 The kernels also return an outward direction and guard against a point that lies on a center or
 an axis, where no direction is defined; this module is about the distances.
@@ -149,5 +154,139 @@ theorem boxClearance_le {i : Fin 3} (on_face : |y i| = half i) : boxClearance ha
   linarith
 
 end Box
+
+section Attained
+
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {o x : E} {R : ℝ}
+
+/-- **The outward direction of a sphere is a unit vector**, away from the center. -/
+theorem norm_sphere_outward (off_center : x ≠ o) : ‖(‖x - o‖)⁻¹ • (x - o)‖ = 1 := by
+  have positive : 0 < ‖x - o‖ := norm_pos_iff.mpr (sub_ne_zero.mpr off_center)
+  rw [norm_smul, norm_inv, norm_norm, inv_mul_cancel₀ positive.ne']
+
+/-- **Stepping back by the signed distance along the outward direction lands on the sphere.** -/
+theorem norm_sphere_foot (off_center : x ≠ o) (R_nonneg : 0 ≤ R) :
+    ‖x - sphereDistance o R x • ((‖x - o‖)⁻¹ • (x - o)) - o‖ = R := by
+  have positive : 0 < ‖x - o‖ := norm_pos_iff.mpr (sub_ne_zero.mpr off_center)
+  have collapsed : x - sphereDistance o R x • ((‖x - o‖)⁻¹ • (x - o)) - o =
+      (R * (‖x - o‖)⁻¹) • (x - o) := by
+    unfold sphereDistance
+    rw [smul_smul, sub_mul, mul_inv_cancel₀ positive.ne']
+    module
+  rw [collapsed, norm_smul, Real.norm_eq_abs, abs_mul, abs_of_nonneg R_nonneg,
+    abs_of_nonneg (inv_nonneg.mpr positive.le), mul_assoc, inv_mul_cancel₀ positive.ne', mul_one]
+
+/-- **The nearest point of a box is in the box.** -/
+theorem abs_boxNearest_le {half δ : ℝ³} (half_nonneg : ∀ i, 0 ≤ half i) (i : Fin 3) :
+    |boxNearest half δ i| ≤ half i := by
+  have held : boxNearest half δ i = max (-half i) (min (half i) (δ i)) := rfl
+  rw [held, abs_le]
+  exact ⟨le_max_left _ _, max_le (by linarith [half_nonneg i]) (min_le_left _ _)⟩
+
+end Attained
+
+section Cylinder
+
+variable {R a : ℝ} {δ y : ℝ³}
+
+/-- **The part of an offset across a cylinder's axis**, its first two coordinates. -/
+noncomputable def planar (δ : ℝ³) : EuclideanSpace ℝ (Fin 2) :=
+  WithLp.toLp 2 ![δ 0, δ 1]
+
+/-- The part across the axis of a difference is the difference of the parts. -/
+theorem planar_sub (δ y : ℝ³) : planar (δ - y) = planar δ - planar y := by
+  ext i
+  fin_cases i <;> simp [planar]
+
+/-- **An offset splits** into its part across the axis and its part along it. -/
+theorem norm_sq_eq_planar (δ : ℝ³) : ‖δ‖ ^ 2 = ‖planar δ‖ ^ 2 + δ 2 ^ 2 := by
+  rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq, Fin.sum_univ_three, Fin.sum_univ_two]
+  simp [planar, Real.norm_eq_abs, sq_abs]
+
+/-- The part across the axis is no longer than the offset. -/
+theorem norm_planar_le (δ : ℝ³) : ‖planar δ‖ ≤ ‖δ‖ := by
+  have split := norm_sq_eq_planar δ
+  exact le_of_sq_le_sq (by nlinarith [sq_nonneg (δ 2)]) (norm_nonneg δ)
+
+/-- The part along the axis is no longer than the offset. -/
+theorem abs_axial_le (δ : ℝ³) : |δ 2| ≤ ‖δ‖ := by
+  have split := norm_sq_eq_planar δ
+  apply abs_le_of_sq_le_sq _ (norm_nonneg δ)
+  nlinarith [sq_nonneg ‖planar δ‖]
+
+/-- **How far a point lies beyond a cylinder's side**, `ρ - R`. -/
+noncomputable def radialExcess (R : ℝ) (δ : ℝ³) : ℝ :=
+  ‖planar δ‖ - R
+
+/-- **How far a point lies beyond a cylinder's ends**, `|z| - a`. -/
+noncomputable def axialExcess (a : ℝ) (δ : ℝ³) : ℝ :=
+  |δ 2| - a
+
+/-- **The signed distance to a cylinder** of radius `R` and half height `a` about the third
+axis. Beyond both the side and an end it is the distance to the rim; beyond one of them, that
+excess; inside, the greater of the two, which is the negative of the clearance. -/
+noncomputable def cylinderDistance (R a : ℝ) (δ : ℝ³) : ℝ :=
+  if 0 < radialExcess R δ ∧ 0 < axialExcess a δ then
+    √(radialExcess R δ ^ 2 + axialExcess a δ ^ 2)
+  else if 0 < radialExcess R δ then radialExcess R δ
+  else if 0 < axialExcess a δ then axialExcess a δ
+  else max (radialExcess R δ) (axialExcess a δ)
+
+/-- **No point of the cylinder is nearer than the signed distance.** -/
+theorem cylinderDistance_le (within_side : ‖planar y‖ ≤ R) (within_ends : |y 2| ≤ a) :
+    cylinderDistance R a δ ≤ ‖δ - y‖ := by
+  have across : radialExcess R δ ≤ ‖planar (δ - y)‖ := by
+    have triangle := norm_sub_norm_le (planar δ) (planar y)
+    rw [← planar_sub] at triangle
+    unfold radialExcess
+    linarith
+  have along : axialExcess a δ ≤ |(δ - y) 2| := by
+    have triangle := abs_sub_abs_le_abs_sub (δ 2) (y 2)
+    have coordinate : (δ - y) 2 = δ 2 - y 2 := rfl
+    unfold axialExcess
+    rw [coordinate]
+    linarith
+  have across_le := norm_planar_le (δ - y)
+  have along_le := abs_axial_le (δ - y)
+  unfold cylinderDistance
+  split_ifs with rim side beyond_end
+  · have split := norm_sq_eq_planar (δ - y)
+    rw [← Real.sqrt_sq (norm_nonneg (δ - y))]
+    apply Real.sqrt_le_sqrt
+    have across_sq : radialExcess R δ ^ 2 ≤ ‖planar (δ - y)‖ ^ 2 :=
+      pow_le_pow_left₀ rim.1.le across 2
+    have along_sq : axialExcess a δ ^ 2 ≤ (δ - y) 2 ^ 2 := by
+      have bound := pow_le_pow_left₀ rim.2.le along 2
+      rwa [sq_abs] at bound
+    linarith
+  · linarith
+  · linarith
+  · exact max_le (by linarith) (by linarith)
+
+/-- **No point of the cylinder's surface is nearer to an inside point than the clearance.** -/
+theorem neg_cylinderDistance_le (inside_side : radialExcess R δ ≤ 0)
+    (inside_ends : axialExcess a δ ≤ 0) (on_surface : ‖planar y‖ = R ∨ |y 2| = a) :
+    -cylinderDistance R a δ ≤ ‖δ - y‖ := by
+  have not_side : ¬ 0 < radialExcess R δ := not_lt.mpr inside_side
+  have not_end : ¬ 0 < axialExcess a δ := not_lt.mpr inside_ends
+  unfold cylinderDistance
+  simp only [not_side, not_end, false_and, ↓reduceIte]
+  rcases on_surface with on_side | on_end
+  · have triangle := norm_sub_norm_le (planar y) (planar δ)
+    rw [norm_sub_rev, ← planar_sub] at triangle
+    have across_le := norm_planar_le (δ - y)
+    have greater := le_max_left (radialExcess R δ) (axialExcess a δ)
+    unfold radialExcess at greater ⊢
+    linarith
+  · have triangle := abs_sub_abs_le_abs_sub (y 2) (δ 2)
+    have flipped : |y 2 - δ 2| = |(δ - y) 2| := by
+      rw [abs_sub_comm]
+      rfl
+    have along_le := abs_axial_le (δ - y)
+    have greater := le_max_right (radialExcess R δ) (axialExcess a δ)
+    unfold axialExcess at greater ⊢
+    linarith
+
+end Cylinder
 
 end MicroSimulator
