@@ -74,8 +74,8 @@ noncomputable def amount (t : ℝ) : ℝ :=
 /-- **The influx** at time `t`, `∫_{∂Ω} ⟪D ∇c - c u, n⟫ dA`: what enters through the boundary per
 unit time, by diffusion and by flow. -/
 noncomputable def influx (t : ℝ) : ℝ :=
-  ∫ x in frontier device.Ω,
-    ⟪transport.D • ∇ (transport.c t) x - transport.c t x • transport.u t x, device.n x⟫ ∂μH[2]
+  ∫ x, ⟪transport.D • ∇ (transport.c t) x - transport.c t x • transport.u t x, device.n x⟫
+    ∂device.area
 
 /-- **The supply**, `D ∇c - c u`: the negative of the flux of the solute, so that its divergence
 is the rate at which transport adds solute at a point. -/

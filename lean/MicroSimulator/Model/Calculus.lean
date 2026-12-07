@@ -4,11 +4,12 @@ public import MicroSimulator.Notation /- ℝ³, div -/
 public import Mathlib.Analysis.Calculus.ContDiff.Comp /- ContDiffAt.fderiv_right -/
 public import Mathlib.Analysis.Calculus.FDeriv.Add /- fderiv_add -/
 public import Mathlib.Analysis.Calculus.FDeriv.CompCLM /- fderiv_clm_apply -/
+public import Mathlib.Analysis.Calculus.FDeriv.Mul /- HasFDerivAt.smul -/
 public import Mathlib.Analysis.Calculus.Gradient.Basic /- ∇ -/
 public import Mathlib.Analysis.InnerProductSpace.Laplacian /- Δ -/
 
 /-!
-# The calculus of fields on `ℝ³`
+# The calculus of fields on `ℝⁿ`
 
 The identities of vector calculus that the model uses, for the divergence of `Notation` and
 Mathlib's gradient and Laplacian.
@@ -16,6 +17,7 @@ Mathlib's gradient and Laplacian.
 * The divergence is linear: it takes sums to sums, differences to differences, and constant
   multiples to constant multiples.
 * The components of a gradient are the partial derivatives, `(∇f)_i = ∂f/∂x_i`.
+* The divergence obeys a product rule, `div (g(H) F) = g'(H) ⟪∇H, F⟫ + g(H) div F`.
 * The divergence of a gradient is the Laplacian, `div (∇f) = Δf`, for a function that is twice
   continuously differentiable.
 
@@ -30,10 +32,10 @@ open scoped Gradient RealInnerProductSpace
 
 namespace MicroSimulator
 
-variable {u w : ℝ³ → ℝ³} {f : ℝ³ → ℝ} {x : ℝ³}
+variable {n : ℕ} {f : ℝ^n → ℝ} {x : ℝ^n}
 
 /-- The divergence of a sum is the sum of the divergences. -/
-theorem div_add {n : ℕ} {u w : ℝ^n → ℝ^n} {x : ℝ^n} (differentiable_u : DifferentiableAt ℝ u x)
+theorem div_add {u w : ℝ^n → ℝ^n} (differentiable_u : DifferentiableAt ℝ u x)
     (differentiable_w : DifferentiableAt ℝ w x) :
     div (fun y => u y + w y) x = div u x + div w x := by
   unfold div
@@ -41,7 +43,7 @@ theorem div_add {n : ℕ} {u w : ℝ^n → ℝ^n} {x : ℝ^n} (differentiable_u 
   rfl
 
 /-- The divergence of a difference is the difference of the divergences. -/
-theorem div_sub {n : ℕ} {u w : ℝ^n → ℝ^n} {x : ℝ^n} (differentiable_u : DifferentiableAt ℝ u x)
+theorem div_sub {u w : ℝ^n → ℝ^n} (differentiable_u : DifferentiableAt ℝ u x)
     (differentiable_w : DifferentiableAt ℝ w x) :
     div (fun y => u y - w y) x = div u x - div w x := by
   unfold div
@@ -49,7 +51,7 @@ theorem div_sub {n : ℕ} {u w : ℝ^n → ℝ^n} {x : ℝ^n} (differentiable_u 
   rfl
 
 /-- The divergence of a constant multiple is the multiple of the divergence. -/
-theorem div_const_smul {n : ℕ} {u : ℝ^n → ℝ^n} {x : ℝ^n} (a : ℝ)
+theorem div_const_smul {u : ℝ^n → ℝ^n} (a : ℝ)
     (differentiable_u : DifferentiableAt ℝ u x) :
     div (fun y => a • u y) x = a * div u x := by
   unfold div
@@ -57,7 +59,7 @@ theorem div_const_smul {n : ℕ} {u : ℝ^n → ℝ^n} {x : ℝ^n} (a : ℝ)
   rfl
 
 /-- **The components of a gradient are the partial derivatives.** -/
-theorem gradient_apply (y : ℝ³) (i : Fin 3) :
+theorem gradient_apply (y : ℝ^n) (i : Fin n) :
     (∇ f y) i = fderiv ℝ f y (EuclideanSpace.single i 1) := by
   have pairing :
       ⟪∇ f y, EuclideanSpace.single i (1 : ℝ)⟫ = fderiv ℝ f y (EuclideanSpace.single i 1) :=
@@ -69,13 +71,13 @@ theorem gradient_apply (y : ℝ³) (i : Fin 3) :
 theorem differentiableAt_gradient (smooth : ContDiffAt ℝ 2 f x) : DifferentiableAt ℝ (∇ f) x := by
   have differentiable : DifferentiableAt ℝ (fderiv ℝ f) x :=
     (smooth.fderiv_right (m := 1) le_rfl).differentiableAt one_ne_zero
-  exact ((InnerProductSpace.toDual ℝ ℝ³).symm.toContinuousLinearEquiv.differentiableAt).comp x
+  exact ((InnerProductSpace.toDual ℝ (ℝ^n)).symm.toContinuousLinearEquiv.differentiableAt).comp x
     differentiable
 
 /-- **The divergence of a gradient is the Laplacian**, `div (∇f) = Δf`. -/
 theorem div_gradient (smooth : ContDiffAt ℝ 2 f x) : div (∇ f) x = Δ f x := by
   rw [InnerProductSpace.laplacian_eq_iteratedFDeriv_orthonormalBasis _
-    (EuclideanSpace.basisFun (Fin 3) ℝ)]
+    (EuclideanSpace.basisFun (Fin n) ℝ)]
   simp only [iteratedFDeriv_two_apply, Matrix.cons_val_zero, Matrix.cons_val_one,
     EuclideanSpace.basisFun_apply]
   unfold div
@@ -86,14 +88,36 @@ theorem div_gradient (smooth : ContDiffAt ℝ 2 f x) : div (∇ f) x = Δ f x :=
     funext fun y => gradient_apply y i
   have projected : fderiv ℝ (∇ f) x (EuclideanSpace.single i 1) i =
       fderiv ℝ (fun y => (∇ f y) i) x (EuclideanSpace.single i 1) := by
-    have chain := ((EuclideanSpace.proj i : ℝ³ →L[ℝ] ℝ).hasFDerivAt).comp x
+    have chain := ((EuclideanSpace.proj i : ℝ^n →L[ℝ] ℝ).hasFDerivAt).comp x
       (differentiableAt_gradient smooth).hasFDerivAt
     have derivative := chain.fderiv
     simp only [Function.comp_def] at derivative
-    rw [show (fun y => (∇ f y) i) = fun y => (EuclideanSpace.proj i : ℝ³ →L[ℝ] ℝ) (∇ f y)
+    rw [show (fun y => (∇ f y) i) = fun y => (EuclideanSpace.proj i : ℝ^n →L[ℝ] ℝ) (∇ f y)
       from rfl, derivative]
     rfl
   rw [projected, component, fderiv_clm_apply differentiable (differentiableAt_const _)]
   simp
+
+/-- **The product rule for the divergence**, for a scalar that depends on position through a
+function `H`: `div (g(H) F) = g'(H) ⟪∇H, F⟫ + g(H) div F`. -/
+theorem div_comp_smul {g g' : ℝ → ℝ} {H : ℝ^n → ℝ} {F : ℝ^n → ℝ^n}
+    (differentiable_g : HasDerivAt g (g' (H x)) (H x)) (differentiable_H : DifferentiableAt ℝ H x)
+    (differentiable_F : DifferentiableAt ℝ F x) :
+    div (fun y => g (H y) • F y) x = g' (H x) * ⟪∇ H x, F x⟫ + g (H x) * div F x := by
+  have scalar : HasFDerivAt (fun y => g (H y)) (g' (H x) • fderiv ℝ H x) x :=
+    differentiable_g.comp_hasFDerivAt x differentiable_H.hasFDerivAt
+  have product : HasFDerivAt (fun y => g (H y) • F y)
+      (g (H x) • fderiv ℝ F x + (g' (H x) • fderiv ℝ H x).smulRight (F x)) x :=
+    scalar.smul differentiable_F.hasFDerivAt
+  have pairing : ⟪∇ H x, F x⟫ = ∑ i, fderiv ℝ H x (EuclideanSpace.single i 1) * F x i := by
+    rw [PiLp.inner_apply]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [gradient_apply]
+    simp [mul_comm]
+  unfold div
+  rw [product.fderiv, pairing, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  simp
+  ring
 
 end MicroSimulator

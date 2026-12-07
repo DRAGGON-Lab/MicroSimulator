@@ -123,8 +123,8 @@ theorem momentum_add (a b : StokesBrinkmanFlow device) (same_μ : a.μ = b.μ)
 /-- **Inflows add.** The inflow of a sum of flows through a port is the sum of their inflows,
 where each can be integrated over the port. -/
 theorem inflow_add (a b : StokesBrinkmanFlow device) (i : σ)
-    (integrable_a : IntegrableOn (fun x => ⟪a.u x, -device.n x⟫) (device.port i) μH[2])
-    (integrable_b : IntegrableOn (fun x => ⟪b.u x, -device.n x⟫) (device.port i) μH[2]) :
+    (integrable_a : IntegrableOn (fun x => ⟪a.u x, -device.n x⟫) (device.port i) device.area)
+    (integrable_b : IntegrableOn (fun x => ⟪b.u x, -device.n x⟫) (device.port i) device.area) :
     device.inflow i (a.u + b.u) = device.inflow i a.u + device.inflow i b.u := by
   unfold Device.inflow
   rw [← integral_add integrable_a integrable_b]
@@ -133,8 +133,8 @@ theorem inflow_add (a b : StokesBrinkmanFlow device) (i : σ)
 
 /-- **What leaves a device is what entered.** In a regular device the velocity of a flow carries
 no net volume through the boundary. -/
-theorem integral_frontier_eq_zero (flow : StokesBrinkmanFlow device) (regular : device.IsRegular) :
-    ∫ x in frontier device.Ω, ⟪flow.u x, device.n x⟫ ∂μH[2] = 0 := by
+theorem integral_boundary_eq_zero (flow : StokesBrinkmanFlow device) (regular : device.IsRegular) :
+    ∫ x, ⟪flow.u x, device.n x⟫ ∂device.area = 0 := by
   have measurable : MeasurableSet device.Ω := device.open_Ω.measurableSet
   have no_divergence : Set.EqOn (fun x => div flow.u x) (fun _ => (0 : ℝ)) device.Ω :=
     fun x x_in_Ω => flow.incompressible x x_in_Ω
