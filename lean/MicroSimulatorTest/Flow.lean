@@ -65,7 +65,8 @@ example : (2 : ℝ) ^ 3 * 1 / (2 ^ 3 * 1 + 1 ^ 3 * 1) = 8 / 9 := by
 example (a : ℝ) (G : EuclideanSpace ℝ (Fin 3) →L[ℝ] EuclideanSpace ℝ (Fin 3))
     (p : ℝ → EuclideanSpace ℝ (Fin 3)) (solves : ∀ t, HasDerivAt p (jefferyRate a G (p t)) t)
     (unit_start : ‖p 0‖ = 1) : ‖p 5‖ = 1 :=
-  norm_eq_one_of_jeffery solves unit_start 5 ⟨by norm_num, le_rfl⟩
+  norm_eq_one_of_jeffery (G := fun _ => G) continuous_const solves unit_start 5
+    ⟨by norm_num, le_rfl⟩
 
 /-- The divergence theorem holds for the unit box, with no ports. -/
 example : (Device.box (σ := Empty) 0 1 (fun i => i.elim) (fun i => i.elim)).IsRegular :=

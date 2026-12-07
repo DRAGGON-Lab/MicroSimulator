@@ -32,8 +32,9 @@ The rate is perpendicular to a unit axis, and more is true: for any vector `q`,
 
 So along a solution the defect `1 - ‖p‖²` obeys a linear equation, `v' = -2λ ⟪p, E p⟫ v`, and a
 defect that starts at zero stays at zero: a solution that starts as a unit vector is a unit
-vector at every later time. A numerical step that normalizes the axis after each substep
-therefore corrects the error of the step and nothing else.
+vector at every later time. The gradient may change in time, as it does along the path of a
+cell that the flow carries; it need only change continuously. A numerical step that normalizes the
+axis after each substep therefore corrects the error of the step and nothing else.
 
 In Lean the gradient is a continuous linear map `G : ℝ³ →L[ℝ] ℝ³`, and its transpose is the
 adjoint `G†`.
@@ -95,13 +96,22 @@ theorem inner_jefferyRate (q : ℝ³) :
     inner_rotationRate_self]
   ring
 
+/-- The rate of strain depends continuously on the velocity gradient. -/
+theorem continuous_strainRate {G : ℝ → ℝ³ →L[ℝ] ℝ³} (continuous_G : Continuous G) :
+    Continuous fun t => strainRate (G t) := by
+  unfold strainRate
+  exact (continuous_G.add ((adjoint (𝕜 := ℝ) (E := ℝ³) (F := ℝ³)).continuous.comp
+    continuous_G)).const_smul (1 / 2 : ℝ)
+
 /-- **Jeffery's equation keeps the axis a unit vector.** A solution that starts as a unit vector
-is one at every later time, in a flow of constant velocity gradient. -/
-theorem norm_eq_one_of_jeffery {p : ℝ → ℝ³} {start stop : ℝ}
-    (solves : ∀ t, HasDerivAt p (jefferyRate a G (p t)) t) (unit_start : ‖p start‖ = 1) :
+is one at every later time, in a flow whose velocity gradient along the cell's path changes
+continuously in time. -/
+theorem norm_eq_one_of_jeffery {G : ℝ → ℝ³ →L[ℝ] ℝ³} {p : ℝ → ℝ³} {start stop : ℝ}
+    (continuous_G : Continuous G)
+    (solves : ∀ t, HasDerivAt p (jefferyRate a (G t) (p t)) t) (unit_start : ‖p start‖ = 1) :
     ∀ t ∈ Set.Icc start stop, ‖p t‖ = 1 := by
   set v : ℝ → ℝ := fun t => 1 - ⟪p t, p t⟫ with v_def
-  set κ : ℝ → ℝ := fun t => 2 * shapeFactor a * ⟪p t, strainRate G (p t)⟫ with κ_def
+  set κ : ℝ → ℝ := fun t => 2 * shapeFactor a * ⟪p t, strainRate (G t) (p t)⟫ with κ_def
   have continuous_p : Continuous p :=
     continuous_iff_continuousAt.mpr fun t => (solves t).continuousAt
   -- the defect obeys a linear equation
@@ -110,11 +120,13 @@ theorem norm_eq_one_of_jeffery {p : ℝ → ℝ³} {start stop : ℝ}
     have squared := (solves t).inner ℝ (solves t)
     have complement := (hasDerivAt_const t (1 : ℝ)).sub squared
     convert complement using 1
-    simp only [κ_def, v_def, real_inner_comm (p t) (jefferyRate a G (p t)), inner_jefferyRate]
+    simp only [κ_def, v_def, real_inner_comm (p t) (jefferyRate a (G t) (p t)), inner_jefferyRate]
     ring
   have continuous_κ : Continuous κ := by
+    have strained : Continuous fun t => strainRate (G t) (p t) :=
+      (continuous_strainRate continuous_G).clm_apply continuous_p
     simp only [κ_def]
-    fun_prop
+    exact (continuous_const.mul (continuous_p.inner strained))
   obtain ⟨K, bound⟩ := isCompact_Icc.exists_bound_of_continuousOn
     (continuous_κ.continuousOn (s := Set.Icc start stop))
   have continuous_v : Continuous v := by
