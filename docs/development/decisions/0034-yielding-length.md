@@ -22,7 +22,7 @@ Cells under such loads are not rigid along their length. They shorten by a tenth
 ## Consequences
 
 - Stall loads and stiffnesses can be stated in the units they are measured in.
-- A step is exact for a steady load and first order in the growth of a step: the length at rest that a step adds is compressed at the load of the step's end.
+- A step is exact for a steady load and first order in the growth of a step: the length at rest that a substep adds is compressed from the next substep on.
 - Compression is state: a checkpoint stores it, and daughters share their parent's in proportion to their lengths.
 - A cell's width does not yield. Squeezing across the axis is the contact compliance alone.
 - The law by which elongation falls with load is not measured for bacteria. A model states it.

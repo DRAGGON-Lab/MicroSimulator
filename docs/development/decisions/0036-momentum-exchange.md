@@ -23,7 +23,7 @@ Codes that couple a particle solver to a fluid solver commonly solve for the flu
 
 ## Consequences
 
-- Cells that move with the flow leave it unchanged, and a colony held in place raises the pressure by the force on it over the channel's cross-section. Both are tests.
+- Cells that move with the flow leave it unchanged, and a colony held in place raises the pressure by the force on it over the channel's cross-section in the shallow solver, and by that and the change in wall shear in the resolved one. Both are tests.
 - The coupling lags by the interval between solves. Between solves a free cell resists a change in the flow as a held cell would, until the next solve cancels it.
 - A solute is carried at the velocity by volume. Within a moving colony that exceeds the fluid's own flux by the cells' volume fraction times their velocity, which is small beside diffusion at the speeds colonies move.
 - The crowding law extrapolates beyond a volume fraction of 0.5 and beyond rods four widths long. No closure is validated for a dense colony, and a measured permeability is the better guide to `hindrance`.
