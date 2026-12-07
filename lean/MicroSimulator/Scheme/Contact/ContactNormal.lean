@@ -12,7 +12,7 @@ public import Mathlib.Tactic.Linarith /- nlinarith -/
 The normal of a contact is the unit vector from the point on one rod to the point on the other.
 When the two points coincide there is no such vector, and the kernel falls back in turn on the
 normal of the plane of the two axes, on the direction between the centers across the first
-axis, and last, when the rods are collinear and concentric, on
+axis, and last, when the rods lie along one line, on
 
   `a ⨯ e`,
 

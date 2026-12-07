@@ -12,6 +12,10 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | --- | --- | --- | --- |
 | [occupancy-and-scan](roadmap/occupancy-and-scan.md) | The occupancy and prefix-sum kernels, read and stated, with what should be proved about them | small | taken |
 | [contact-rows](roadmap/contact-rows.md) | The rows the contact step assembles, stated against `ContactProblem` | medium | taken |
+| container-faces | The rows that hold a cell inside a box or a cylinder: one for every face, each with that face's separation, which is the path the contact step takes in place of the signed distances of `SurfaceDistance` | medium | not specified |
+| resisted-motion | What `step_resisted` and `step_surface` give a cell: its four mobilities, the friction of the surfaces that press on it, and the crowded rotational drags | medium | not specified |
+| solve-extrapolation | The extrapolation the contact solve applies after each projected step, and that a point the extrapolated step leaves where it is, is still a solution | medium | not specified |
+| contact-selection | When the narrow phase places one contact and when two, and the weight of a contact whose partner falls outside the margin | small | not specified |
 | inertial-momentum-flux | The momentum-flux kernel as a limited flux on the control volume of each face, and that it conserves momentum | medium | not specified |
 
 ## Gaps in what is stated
@@ -20,7 +24,6 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | --- | --- | --- | --- |
 | layout-boxes-share-faces | Two boxes that meet along a rectangle satisfy the hypotheses of `Device.IsRegular.glue`, so a device drawn as boxes is regular | large | not specified |
 | port-forcing | A port's forcing as the gradient of its indicator, and that the unit flows of all the ports of a device sum to zero | medium | not specified |
-| [near-sphere-drag-series](roadmap/near-sphere-drag-series.md) | A bound on the rational series the drag kernel uses close to a sphere against the closed forms of `SpheroidDrag` | large | taken |
 | roof-on-the-lattice | `roof_closed` for the engine's columns of sites | medium | not specified |
 | closest-points-tolerances | How far the answer of the closest-points kernel can be from closest when its tests use a tolerance | medium | not specified |
 | solute-balance-on-a-box | The integrability and the derivative under the integral that `amount_balance` takes as hypotheses, proved for smooth fields on a box | medium | not specified |

@@ -63,22 +63,30 @@ theorem norm_sub_segmentNearest_le (unit_a : ‖a‖ = 1) (on_segment : |t| ≤ 
   unfold segmentNearest
   linarith
 
-/-- **The start of the overlap**, in the first rod's coordinate. -/
-noncomputable def overlapBegin (h₁ h₂ m : ℝ) : ℝ :=
-  max (-h₁) (m - h₂)
+/-- **The start of the overlap**, in the first rod's coordinate, for rods whose axes have the
+inner product `d`. -/
+noncomputable def overlapBegin (h₁ h₂ m d : ℝ) : ℝ :=
+  max (-h₁) (m - h₂ * |d|)
 
-/-- **The end of the overlap**, in the first rod's coordinate. -/
-noncomputable def overlapEnd (h₁ h₂ m : ℝ) : ℝ :=
-  min (m + h₂) h₁
+/-- **The end of the overlap**, in the first rod's coordinate, for rods whose axes have the
+inner product `d`. -/
+noncomputable def overlapEnd (h₁ h₂ m d : ℝ) : ℝ :=
+  min (m + h₂ * |d|) h₁
 
 /-- **A point of the overlap is on the first rod and within the second's projection.** -/
-theorem abs_le_of_mem_overlap (after : overlapBegin h₁ h₂ m ≤ t) (before : t ≤ overlapEnd h₁ h₂ m) :
-    |t| ≤ h₁ ∧ |t - m| ≤ h₂ := by
-  have begin_first := (le_max_left (-h₁) (m - h₂)).trans after
-  have begin_second := (le_max_right (-h₁) (m - h₂)).trans after
-  have end_first := before.trans (min_le_right (m + h₂) h₁)
-  have end_second := before.trans (min_le_left (m + h₂) h₁)
+theorem abs_le_of_mem_overlap {d : ℝ} (after : overlapBegin h₁ h₂ m d ≤ t)
+    (before : t ≤ overlapEnd h₁ h₂ m d) : |t| ≤ h₁ ∧ |t - m| ≤ h₂ * |d| := by
+  have begin_first := (le_max_left (-h₁) (m - h₂ * |d|)).trans after
+  have begin_second := (le_max_right (-h₁) (m - h₂ * |d|)).trans after
+  have end_first := before.trans (min_le_right (m + h₂ * |d|) h₁)
+  have end_second := before.trans (min_le_left (m + h₂ * |d|) h₁)
   exact ⟨abs_le.mpr ⟨begin_first, end_first⟩, abs_le.mpr ⟨by linarith, by linarith⟩⟩
+
+/-- **A point of the overlap is within the second rod's half length of its center's
+coordinate**, since the inner product of two unit axes is at most one in size. -/
+theorem abs_sub_le_of_mem_overlap {d : ℝ} (h₂_nonneg : 0 ≤ h₂) (d_le_one : |d| ≤ 1)
+    (after : overlapBegin h₁ h₂ m d ≤ t) (before : t ≤ overlapEnd h₁ h₂ m d) : |t - m| ≤ h₂ :=
+  (abs_le_of_mem_overlap after before).2.trans (mul_le_of_le_one_right h₂_nonneg d_le_one)
 
 /-- **Each contact of two parallel rods is a closest pair of their lines.** For unit `a`,
 `b = σ a` with `σ² = 1`, and a point `x = c₁ + t a` of the overlap, the point of the second rod
