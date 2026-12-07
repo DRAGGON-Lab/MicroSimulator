@@ -141,24 +141,31 @@ theorem latticeTransportGrid_k_of_solid {nx ny nz : ℕ} {D h : ℝ} {D_nonneg :
   simp only [closed, ↓reduceIte]
 
 /-- **The pressure grid of the columns of a shallow device.** Neighboring columns share a face
-whose conductance is the harmonic mean of theirs. The columns are a lattice one site deep. -/
-noncomputable def columnPressureGrid {nx ny : ℕ} (conductance : Lattice nx ny 1 → ℝ)
+whose conductance is the harmonic mean of theirs over the square of the spacing along the axis
+that joins them. The columns are a lattice one site deep. -/
+noncomputable def columnPressureGrid {nx ny : ℕ} (hx hy : ℝ) (conductance : Lattice nx ny 1 → ℝ)
     (conductance_nonneg : ∀ a, 0 ≤ conductance a) : PressureGrid (Lattice nx ny 1) where
-  w a b := if IsNeighbor a b then harmonicMean (conductance a) (conductance b) else 0
+  w a b :=
+    if IsNeighbor a b then
+      harmonicMean (conductance a) (conductance b) / faceSpacing hx hy 1 a b ^ 2
+    else 0
   w_symm a b := by
-    simp only [isNeighbor_comm a b, harmonicMean_comm (a := conductance a)]
+    simp only [isNeighbor_comm a b, harmonicMean_comm (a := conductance a),
+      faceSpacing_comm hx hy 1 a b]
   w_nonneg a b := by
     split_ifs
-    · exact harmonicMean_nonneg (conductance_nonneg a) (conductance_nonneg b)
+    · exact div_nonneg (harmonicMean_nonneg (conductance_nonneg a) (conductance_nonneg b))
+        (sq_nonneg _)
     · exact le_rfl
 
 /-- **A column of no conductance is closed on every side.** -/
-theorem columnPressureGrid_w_of_closed {nx ny : ℕ} {conductance : Lattice nx ny 1 → ℝ}
-    {conductance_nonneg : ∀ a, 0 ≤ conductance a} {a b : Lattice nx ny 1}
-    (closed : conductance a = 0) :
-    (columnPressureGrid conductance conductance_nonneg).w a b = 0 := by
-  change (if IsNeighbor a b then harmonicMean (conductance a) (conductance b) else 0) = 0
-  rw [closed, harmonicMean_zero_left]
+theorem columnPressureGrid_w_of_closed {nx ny : ℕ} {hx hy : ℝ}
+    {conductance : Lattice nx ny 1 → ℝ} {conductance_nonneg : ∀ a, 0 ≤ conductance a}
+    {a b : Lattice nx ny 1} (closed : conductance a = 0) :
+    (columnPressureGrid hx hy conductance conductance_nonneg).w a b = 0 := by
+  change (if IsNeighbor a b then
+    harmonicMean (conductance a) (conductance b) / faceSpacing hx hy 1 a b ^ 2 else 0) = 0
+  rw [closed, harmonicMean_zero_left, zero_div]
   split_ifs <;> rfl
 
 end MicroSimulator
