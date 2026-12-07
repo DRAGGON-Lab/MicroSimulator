@@ -47,6 +47,7 @@ public import MicroSimulator.Scheme.Flow.StaggeredGrid
 public import MicroSimulator.Scheme.Flow.Solvability
 public import MicroSimulator.Scheme.Flow.WeightedContinuity
 public import MicroSimulator.Scheme.Flow.DivergenceGradient
+public import MicroSimulator.Scheme.Flow.Ports
 public import MicroSimulator.Scheme.Flow.Stepping
 public import MicroSimulator.Scheme.Flow.PressureGrid
 public import MicroSimulator.Scheme.Flow.DiscretePoiseuille
