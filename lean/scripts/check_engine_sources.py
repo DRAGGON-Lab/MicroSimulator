@@ -2,9 +2,10 @@
 """Checks the engine sources that the library names.
 
 A `Scheme` module says in its docstring where the engine computes what it
-states: it names the functions that compute what it states and the files that hold
-them. Every file named anywhere in the library must exist, and every file
-named in a paragraph that says where the engine computes something must hold at least one of the paragraph's functions.
+states: it names the functions and the files that hold them. Every file named
+anywhere in the library must exist, and every file named in a paragraph that
+says where the engine computes something must hold at least one of the
+functions the paragraph names.
 """
 
 import pathlib
