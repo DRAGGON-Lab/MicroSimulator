@@ -32,9 +32,9 @@ Port fluxes are linear in port pressures, and the port solve uses that. It solve
 
 ### Ports that change over time
 
-A port's speed, or its pressure where it states none, can follow a schedule of model times and values, held or ramped between them. The flow has no inertia, so it follows the ports at once, and because it is linear in what the ports hold, any values of them give a combination of flows already solved. A model with a scheduled port solves once for every port held alone at unit pressure, and once more for what its cells drive. At each step it finds the port pressures of that time from a small dense system and adds the stored fields with those weights. No linear system is solved again until the cells' drag changes. Whether a port's medium enters is decided each step from the sign of the port's flux, so a port that reverses carries the medium of the way it flows.
+A port's speed, or its pressure where it states none, can follow a schedule of model times and values, held or ramped between them. A fluid without density has no inertia, so its flow follows the ports at once, and because it is linear in what the ports hold, any values of them give a combination of flows already solved. A model with a scheduled port solves once for every port held alone at unit pressure, and once more for what its cells drive. At each step it finds the port pressures of that time from a small dense system and adds the stored fields with those weights. No linear system is solved again until the cells' drag changes. Whether a port's medium enters is decided each step from the sign of the port's flux, so a port that reverses carries the medium of the way it flows.
 
-The same holds in the resolved solver. The combination agrees with a fresh solve of the same values to the tolerance of the solves it combines.
+The same holds in the resolved solver. The combination agrees with a fresh solve of the same values to the tolerance of the solves it combines. A fluid that has a density does not follow its ports at once, and [flow with inertia](#flow-with-inertia) advances it through them.
 
 Each pressure system is solved by Jacobi-preconditioned conjugate gradient on the selected backend, with a default residual tolerance of $10^{-6}$. The pressure residual is a convergence measure for the linear solve. It is not a bound on the relative error of the flux.
 
@@ -118,7 +118,7 @@ The two solvers take pressure from different balances. The resolved solver balan
 
 ## Choosing a solver
 
-Both solvers compute steady, inertia-free flow, produce the same kind of velocity field, and run natively on CPU, Metal, and CUDA. A model's device takes its flow from one of them unless its fluid has a density. A device uses the shallow solver unless told otherwise; `Layout(resolved_flow=True)` selects the resolved solver for a device with ports. The [devices guide](../guides/devices-and-flow.md) shows both in use.
+Both solvers compute the steady flow of a fluid without inertia, produce the same kind of velocity field, and run natively on CPU, Metal, and CUDA. A model's device takes its flow from one of them unless its fluid has a density, and the resolved solver then advances the fluid in time as [flow with inertia](#flow-with-inertia). A device uses the shallow solver unless told otherwise; `Layout(resolved_flow=True)` selects the resolved solver for a device with ports. The [devices guide](../guides/devices-and-flow.md) shows both in use.
 
 | | Shallow | Resolved |
 | --- | --- | --- |
