@@ -1,0 +1,57 @@
+# Contributing
+
+The library grows one *package* at a time. [ROADMAP.md](ROADMAP.md) lists what is not yet proved, and each open package has a file in [roadmap/](roadmap/) that states it completely: what is claimed, where the engine computes it, the Lean statement, and how to tell that it is done. This page is how a package is taken and finished, by a person or by an agent. [STYLE.md](STYLE.md) is how the Lean is written.
+
+## The contract
+
+A package's **Statement** section is a Lean module with every definition and every main theorem written out. Its **Acceptance** section is a test file of `example : <statement> := <theorem>` lines. The test file builds only if each theorem has exactly the stated type, so the two together fix what is delivered.
+
+1. **The acceptance file is copied from the package verbatim, and it builds.** Definitions and the statements of the main theorems are as the package gives them. Helper lemmas may be added freely.
+2. **A statement that is false, or that cannot be proved as written, is reported and not weakened.** Stop and say what was found: a counterexample, or the exact hypothesis that is missing and why the proof needs it. A definition that does not match the kernel it mirrors is reported the same way.
+3. **No `sorry`, no new `axiom`, no `native_decide`, and no linter turned off.**
+4. **A package creates only the files it owns.** It does not edit `MicroSimulator.lean`, `README.md`, `ROADMAP.md`, the package files, or another module. A lemma that belongs in an existing module goes in the package's own file, with a note in the report.
+5. **Work is committed on the package's own branch and never pushed.** A commit subject is imperative and at most 72 characters, and a commit carries no attribution line.
+
+A *discovery* package has no fixed statement. It delivers a module of definitions that mirror a kernel, with the properties that could be proved, and a report of what else should be stated. A *review* package delivers a list of places where a module and its kernel disagree, and changes nothing.
+
+## Working on a package
+
+A package is worked on in its own git worktree, which already holds a built copy of Mathlib under `lean/.lake`. Nothing is downloaded.
+
+```sh
+cd lean
+lake build MicroSimulator.Scheme.Drift MicroSimulatorTest   # the package's module, and every test
+lake exe runLinter MicroSimulator.Scheme.Drift              # the environment linters, on one module
+```
+
+`lake build` reports style problems as warnings; a package is done with none. The test library takes every file under `MicroSimulatorTest/`, so an acceptance file needs no registration. It imports the package's module by name, not the root `MicroSimulator`, because the root is extended only when a package is integrated.
+
+Read the engine source the package names before proving anything. Each `Scheme` definition mirrors one function, with its branches in the kernel's order, and the three backends are compared: where they differ, that is a finding to report.
+
+## What a report says
+
+* **Done**, with the commit, the files created, and the output of the two commands above; or **blocked**, with what was found.
+* Every helper lemma that would be better placed in an existing module.
+* Anything in the engine source that the package did not expect.
+
+## Integration
+
+The integrator checks a finished package before it joins the library:
+
+1. the acceptance file is identical to the package's;
+2. with the module added to `MicroSimulator.lean`, `lake build`, `lake lint`, and `lake test` pass, and `scripts/check_root_imports.sh` finds every module imported;
+3. the new files hold no `sorry`, `axiom`, `native_decide`, or `set_option`, and `#print axioms` on each main theorem shows `propext`, `Classical.choice`, and `Quot.sound` at most;
+4. the definitions mean what the package says. A proof is checked by Lean and a definition is not, so each `Scheme` definition is read against its kernel a second time, by a reader who has not seen the proof;
+5. the result gains a row in the README, and the package's file and its row in the roadmap are removed.
+
+## Traps
+
+* **Sums of integrals need parentheses.** `∫ x in A, f x + ∫ x in B, g x` puts the second integral inside the first. Write `(∫ x in A, f x) + ∫ x in B, g x`.
+* **Imports are narrow and named.** The library uses Lean's `module` system, and a lemma is unavailable until the Mathlib file that holds it is imported. Find the file with `grep -rn "theorem <name>" .lake/packages/mathlib/Mathlib`.
+* **Names move.** Mathlib deprecates freely: `Finset.sum_div` lives in `Mathlib.Algebra.BigOperators.Field`, `push_neg` is `push Not`, `Set.diff_subset` is `Set.sdiff_subset`. A deprecation warning names the replacement.
+* **Unused section variables are an error of style.** Where a theorem does not use a `[Fintype ι]` or `[DecidableEq ι]` in scope, put `omit [Fintype ι] in` before its docstring, or use `classical` in the proof.
+* **Names of fields and definitions hold no underscore**: `gMax`, `ζAlong`. Theorem names do.
+* **Lines are at most 100 characters**, docstrings included.
+* **`nlinarith` needs the products.** Give it the two or three products the argument turns on as terms; it rarely finds a product of three factors alone.
+* **`simp only` that unfolds a structure-valued definition can crash the compiler.** State the unfolded goal with `change` instead.
+* **`π` is a token once `Real` is open.** A variable needs another letter.

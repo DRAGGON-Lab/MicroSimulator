@@ -143,6 +143,10 @@ Every theorem in the library is proved, and none rests on an assumption that is 
 
 One result is conditional and says so. The uniqueness and existence of the discrete flow are proved for the system whose gradient is the negative transpose of its divergence, which is a grid with walls on the faces between sites. With walls between sites the engine weights the divergence and not the gradient, and existence and uniqueness are then proved under a stated condition on the weights, which holds for weights within the reciprocal of the momentum operator's condition number of one. That bound is sufficient and not sharp, and the engine's weights are not shown to meet it.
 
+## What is not yet proved
+
+[ROADMAP.md](ROADMAP.md) lists what the library does not yet state or prove, as packages of work, and [CONTRIBUTING.md](CONTRIBUTING.md) is how one is taken.
+
 ## Building
 
 ```console

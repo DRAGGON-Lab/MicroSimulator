@@ -1,0 +1,49 @@
+# Roadmap
+
+What the library does not yet state or prove, as packages of work. [README.md](README.md) lists what is proved. [CONTRIBUTING.md](CONTRIBUTING.md) is how a package is taken, finished, and checked.
+
+A package with a link has a file in [roadmap/](roadmap/) that states it completely and can be taken. A package without one is not yet specified: its statement has still to be fixed. A package is *open* until someone takes it, *taken* while it is worked on, and *in review* once it has come back.
+
+Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and *research* may end in a finding instead of a proof.
+
+## Kernels not yet stated
+
+| Package | Delivers | Size | State |
+| --- | --- | --- | --- |
+| [occupancy-and-scan](roadmap/occupancy-and-scan.md) | The occupancy and prefix-sum kernels, read and stated, with what should be proved about them | small | open |
+| contact-rows | The rows the contact step assembles, stated against `ContactProblem` | medium | not specified |
+| inertial-momentum-flux | The momentum-flux kernel as a limited flux on the control volume of each face, and that it conserves momentum | medium | not specified |
+
+## Gaps in what is stated
+
+| Package | Delivers | Size | State |
+| --- | --- | --- | --- |
+| [drift-step](roadmap/drift-step.md) | The drift kernel's turning rate, shape factor, midpoint substep, and normalization | medium | open |
+| layout-boxes-share-faces | Two boxes that meet along a rectangle satisfy the hypotheses of `Device.IsRegular.glue`, so a device drawn as boxes is regular | large | not specified |
+| port-forcing | A port's forcing as the gradient of its indicator, and that the unit flows of all the ports of a device sum to zero | medium | not specified |
+| near-sphere-drag-series | A bound on the rational series the drag kernel uses close to a sphere against the closed forms of `SpheroidDrag` | large | not specified |
+| roof-on-the-lattice | `roof_closed` for the engine's columns of sites | medium | not specified |
+| closest-points-tolerances | How far the answer of the closest-points kernel can be from closest when its tests use a tolerance | medium | not specified |
+| solute-balance-on-a-box | The integrability and the derivative under the integral that `amount_balance` takes as hypotheses, proved for smooth fields on a box | medium | not specified |
+| link-breaking-process | The survivors of a group of links as independent trials, with their expected number | medium | not specified |
+| kernel-fidelity | A review of every `Scheme` module against its kernel on the three backends | medium | not specified |
+
+## Solver theory
+
+| Package | Delivers | Size | State |
+| --- | --- | --- | --- |
+| conjugate-gradient-rate | The bound `2 ((√κ - 1) / (√κ + 1))^k` on the energy norm of the error | large | not specified |
+| projected-gradient-rate | Linear convergence of the projected step of the contact solve on a strongly convex energy | medium | not specified |
+| wall-weight-range | Whether the weighted form of `WeightedContinuity` is positive for the weights the engine allows: a proof on a model channel, or a grid on which it fails | research | not specified |
+| two-grid-contraction | That one cycle of smoothing and coarse correction contracts, on the model problem in one dimension | research | not specified |
+
+## Continuum theory
+
+| Package | Delivers | Size | State |
+| --- | --- | --- | --- |
+| stokes-brinkman-weak-solutions | Existence and uniqueness of weak Stokes-Brinkman flow in a regular device | research | not specified |
+| curved-walls | The divergence theorem for a box with a round pillar removed | research | not specified |
+
+## Arithmetic
+
+Every theorem in the library is about real numbers. What the kernels compute in binary32, and where the three backends round differently, is not on this roadmap.
