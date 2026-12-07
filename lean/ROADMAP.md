@@ -10,7 +10,8 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
-| [occupancy-and-scan](roadmap/occupancy-and-scan.md) | The occupancy and prefix-sum kernels, read and stated, with what should be proved about them | small | taken |
+| occupancy-grid-balances | For the occupancy solver over a whole grid: the remap conserves the total, the residuals sum to the ledger, a solution of the step is not negative, and the labels settle on the least index of each region | large | not specified |
+| deposited-volume-fraction | The volume fraction that crowding and the flow's drag take, from the deposited biomass, and its cap | medium | not specified |
 | [contact-rows](roadmap/contact-rows.md) | The rows the contact step assembles, stated against `ContactProblem` | medium | taken |
 | container-faces | The rows that hold a cell inside a box or a cylinder: one for every face, each with that face's separation, which is the path the contact step takes in place of the signed distances of `SurfaceDistance` | medium | not specified |
 | resisted-motion | What `step_resisted` and `step_surface` give a cell: its four mobilities, the friction of the surfaces that press on it, and the crowded rotational drags | medium | not specified |

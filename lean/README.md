@@ -71,6 +71,8 @@ Modules under [`Scheme/`](MicroSimulator/Scheme/) state what the engine computes
 
 **Cells and the grid.** A cell reads and writes the grid through a [tent kernel](MicroSimulator/Scheme/Deposition.lean) whose voxel weights are exact integrals and sum to one at any spacing. A drifting cell [samples the flow](MicroSimulator/Scheme/Interpolation.lean) as an average of the sites around it and is [carried by midpoint substeps](MicroSimulator/Scheme/Drift.lean) that turn it at Jeffery's rate, and the [growth step](MicroSimulator/Scheme/GrowthStep.lean) lies between two exponentials.
 
+**Occupancy and scans.** The standalone [occupancy](MicroSimulator/Scheme/Occupancy.lean) solver's kernels are stated: the porosity of a voxel by quadrature, the aperture of a face, the remap of solute out of voxels that close, and the residual and Jacobi step of its transport. The [prefix sums](MicroSimulator/Scheme/Scan.lean) that index and compact the engine's lists are stated in their three forms, in order, by doubling, and by blocks, and each is shown to be the prefix sum.
+
 **Solves.** The [steps of the linear solves](MicroSimulator/Scheme/Solve/Descent.lean) descend: an exact step never raises the energy, and a damped step contracts the error. The [projected step](MicroSimulator/Scheme/Solve/ProjectedDescent.lean) of the contact solve contracts at a fixed length; the engine varies the length and extrapolates, which is not covered.
 
 ## What is proved
@@ -95,6 +97,8 @@ Modules under [`Scheme/`](MicroSimulator/Scheme/) state what the engine computes
 | The shallow solver's series closure never carries less than the exact Brinkman profile, and exceeds it by at most `a⁵ (1 + 2a²) / (15 (3 + a²))` for `a = kH/2` | `BrinkmanClosure` |
 | Regular pieces that share their interface make a regular whole | `Glue` |
 | `n` growth steps multiply a length by `(1 + gΔt)ⁿ`, between `exp(gnΔt / (1 + gΔt))` and `exp(gnΔt)` | `GrowthStep` |
+| The doubling scan and the blocked scan both compute the inclusive prefix sum; the slots a scan assigns are disjoint and below the total | `Scan` |
+| The porosity lies in `[0, 1]` and is zero or at least the cutoff; a remap conserves the amount of a region; the occupancy residual is the diagonal times the unknown less the right side, and equals the ledger | `Occupancy` |
 | The drift kernel's turning rate is Jeffery's, its shape factor lies in `[0, 1)`, and a midpoint substep is exact to second order in a flow that varies linearly | `Drift` |
 | The eight interpolation weights are not negative and sum to one, so a sampled value lies between the least and greatest of its sites | `Interpolation` |
 | In a regular device the amount of a solute changes only through the boundary, reactions, and cells | `Transport` |

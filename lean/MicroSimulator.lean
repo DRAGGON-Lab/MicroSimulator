@@ -48,6 +48,8 @@ public import MicroSimulator.Scheme.Deposition
 public import MicroSimulator.Scheme.GrowthStep
 public import MicroSimulator.Scheme.Interpolation
 public import MicroSimulator.Scheme.Drift
+public import MicroSimulator.Scheme.Scan
+public import MicroSimulator.Scheme.Occupancy
 public import MicroSimulator.Scheme.Solve.Descent
 public import MicroSimulator.Scheme.Solve.ProjectedDescent
 public import MicroSimulator.Scheme.Flow.WallWeight
