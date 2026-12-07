@@ -35,6 +35,7 @@ public import MicroSimulator.Scheme.Contact.Drag
 public import MicroSimulator.Scheme.Transport.FaceFlux
 public import MicroSimulator.Scheme.Transport.TimeStep
 public import MicroSimulator.Scheme.Transport.Jacobi
+public import MicroSimulator.Scheme.Transport.Limited
 public import MicroSimulator.Scheme.Transport.VanLeer
 public import MicroSimulator.Scheme.Transport.Reservoir
 public import MicroSimulator.Scheme.Exchange
