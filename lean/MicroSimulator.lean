@@ -43,6 +43,7 @@ public import MicroSimulator.Scheme.Transport.Reservoir
 public import MicroSimulator.Scheme.Exchange
 public import MicroSimulator.Scheme.Uptake
 public import MicroSimulator.Scheme.Deposition
+public import MicroSimulator.Scheme.Solve.Descent
 public import MicroSimulator.Scheme.Flow.WallWeight
 public import MicroSimulator.Scheme.Flow.StaggeredGrid
 public import MicroSimulator.Scheme.Flow.Solvability
