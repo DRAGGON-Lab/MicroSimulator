@@ -113,7 +113,7 @@ Modules under [`Scheme/`](MicroSimulator/Scheme/) state what the engine computes
 | The roof of a rebuilt column is closed exactly when the column balances | `PressureGrid` |
 | The momentum stencil is positive definite where every face is joined to one with a wall, drag, or inertia | `Stencil` |
 | The momentum kernel, on fields that vanish where no flow is carried, is that stencil | `MomentumKernel` |
-| With weighted continuity the velocity is unique where `y · W A⁻¹ y > 0` on gradients, which holds for unit weights | `WeightedContinuity` |
+| With weighted continuity a flow exists and its velocity is unique where `y · W A⁻¹ y > 0` on gradients, which holds for unit weights | `WeightedContinuity` |
 | The closest-points algorithm returns parameters on the segments at which no two points are closer | `ClosestPoints` |
 | The gradient kernel is the negative transpose of the divergence kernel, along an axis and on the lattice, with no boundary term | `DivergenceGradient` |
 | No point of a plane, sphere, or box is nearer than the signed distance the contact kernels compute | `SurfaceDistance` |
@@ -127,7 +127,7 @@ Modules under [`Scheme/`](MicroSimulator/Scheme/) state what the engine computes
 
 Every theorem in the library is proved, and none rests on an assumption that is not itself proved for a box. The balances over a whole device are stated for any device for which the divergence theorem holds, and a box is shown to be one. Devices of other shapes, such as a union of boxes or a chamber with a round pillar, are not yet shown to be.
 
-One result is conditional and says so. The uniqueness and existence of the discrete flow are proved for the system whose gradient is the negative transpose of its divergence, which is a grid with walls on the faces between sites. With walls between sites the engine weights the divergence and not the gradient, and uniqueness is then proved only under a stated condition on the weights.
+One result is conditional and says so. The uniqueness and existence of the discrete flow are proved for the system whose gradient is the negative transpose of its divergence, which is a grid with walls on the faces between sites. With walls between sites the engine weights the divergence and not the gradient, and existence and uniqueness are then proved only under a stated condition on the weights.
 
 ## Building
 
