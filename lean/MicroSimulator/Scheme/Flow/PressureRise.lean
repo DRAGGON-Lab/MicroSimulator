@@ -267,8 +267,8 @@ end Gradient
 
 /-- **The force of the fluid on the cells of a set of faces**, over the viscosity and the volume
 of a site: the cells' drag on the fluid's velocity less their source, `Σ_S (c_i u_i - s_i)`. The
-engine reports the force summed over the cells as `fluid_force`, a field of `StepReport` in
-`cpp/include/microsimulator/model.hpp`. -/
+engine reports a force summed over its cells as `fluid_force`, a field of `StepReport` in
+`cpp/include/microsimulator/model.hpp`. That the two agree is not proved. -/
 def fluidForce {φ : Type*} (c s u : φ → ℝ) (S : Finset φ) : ℝ :=
   ∑ i ∈ S, (c i * u i - s i)
 
@@ -403,8 +403,8 @@ theorem slab_pressure_rise (a_le_b : a ≤ b) (vanishes : ∀ j, ¬ faces.active
 
 /-- **The rise in pressure times the cross-section is the force on the cells** where the cells
 leave the summed wall shear of the slab and its exchange through its surface as they are without
-them. It is the claim the engine's test of the momentum exchange rests on, with the two
-hypotheses that make it exact. -/
+them. These are the two hypotheses that make the claim exact. A bed between plates does not meet
+the first, by `planePoiseuille_wallShear_le_brinkmanWallShear`. -/
 theorem slab_pressure_rise_eq_fluidForce (a_le_b : a ≤ b)
     (vanishes : ∀ j, ¬ faces.active j → u j = 0) (vanishes₀ : ∀ j, ¬ faces.active j → u₀ j = 0)
     (carries : ∀ j ∈ slabFaces a b, ∀ r ∈ T, faces.active (j, r))
@@ -622,8 +622,9 @@ gap, with cells of drag `d` and force `f`, against the empty run that carries th
 through every cross-section: the rise in the fall of the pressure, summed over the rows, is the
 spacing times the sum over the faces of the flux times the mean added resistance of its two
 columns, less the mean force of their cells. The floor and the roof resist the two flows alike,
-however the cells spread the flux across the channel, so the rise times the cross-section is the
-force of the fluid on the cells exactly. -/
+however the cells spread the flux across the channel, so the rise is what the cells' drag and
+force give on the faces of the run, with the two end columns at half weight. That this sum is the
+force the engine reports over its cells is not proved. -/
 theorem shallow_pressure_rise (h_ne_zero : h ≠ 0) (c₀_pos : 0 < c₀) (a_le_b : a ≤ b)
     (d_nonneg : ∀ i r, 0 ≤ d' i r)
     (same_flux : ∀ i ∈ Finset.Ico a b,

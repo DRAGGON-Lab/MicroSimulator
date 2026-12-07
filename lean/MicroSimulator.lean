@@ -72,6 +72,10 @@ public import MicroSimulator.Scheme.Flow.MomentumFlux
 public import MicroSimulator.Scheme.Flow.SteppingStability
 public import MicroSimulator.Scheme.Flow.InertialAdvance
 public import MicroSimulator.Scheme.Flow.PortSchedule
+public import MicroSimulator.Scheme.VolumeFraction
+public import MicroSimulator.Scheme.Flow.ShallowForce
+public import MicroSimulator.Scheme.Flow.PressureRise
+public import MicroSimulator.Scheme.MomentumExchange
 
 /-!
 # MicroSimulator

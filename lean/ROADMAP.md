@@ -11,7 +11,6 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
 | occupancy-grid-balances | For the occupancy solver over a whole grid: the remap conserves the total, the residuals sum to the ledger, a solution of the step is not negative, and the labels settle on the least index of each region | large | not specified |
-| deposited-volume-fraction | The volume fraction that crowding and the flow's drag take, from the deposited biomass, and its cap | medium | not specified |
 | constraints-kept-outside | The path for a cell kept outside a body: the slab test, the search along the centerline for the nearest point, and the rows it gives, with what the ternary search does guarantee | medium | not specified |
 | capsule-held-by-its-ends | That rows at the two ends of a cell confine the whole capsule in a box and in a cylinder, and that each face's row is valid | small | not specified |
 | resisted-motion | What `step_resisted` and `step_surface` give a cell: its four mobilities, the friction of the surfaces that press on it, and the crowded rotational drags | medium | not specified |
@@ -33,6 +32,11 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | --- | --- | --- | --- |
 | momentum-flux-on-masked-grids | Conservation of the momentum flux summed over a grid with inactive faces, where a side between an active and an inactive face that is not a wall feeds one control volume | medium | not specified |
 | momentum-flux-weighted-divergence | That a uniform stream is not accelerated where the solver enforces the weighted divergence | small | not specified |
+| exchange-on-faces | The exchange as the solver holds it: the drag and source of a site shared between its faces, an open boundary face, and a face beside a wall, and what the coupling residual then measures | medium | not specified |
+| exchange-of-rods | The exchange with a rod's drag along and across its axis in place of their mean, for a rod at an angle to the flow | medium | not specified |
+| exchange-with-inertia | The contraction of an exchange for a fluid with density, and in the shallow solver | medium | not specified |
+| reported-fluid-force | That the force on the cells summed on the faces of a slab is the `fluid_force` the engine reports over its cells | medium | not specified |
+| pressure-rise-wall-shear | A bound on what a bed adds to the wall shear of a resolved channel, so that the rise in pressure is the force on the cells within a stated share | research | not specified |
 | ports-with-weights | The port theorems for the weighted system, whose port fluxes are of weighted velocities | medium | not specified |
 | approximate-contact-solutions | A bound on the distance from the solution to multipliers within the bounds whose row residuals are at most a tolerance, in terms of the least compliance | medium | not specified |
 | contact-gap-monotone | The engine's gap is strongly monotone within the bounds, with the compliance as its constant, which gives uniqueness and the rate of `ProjectedDescent` | medium | not specified |

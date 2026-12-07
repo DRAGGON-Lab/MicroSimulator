@@ -36,7 +36,7 @@ the capsule volumes of the cells inside the grid, `sum_volume_mul_volumeFraction
 
 Nothing keeps `ϕ_i` below one. Each cell adds `w_ki V_k / V` to it whatever the others add,
 `mul_capsuleVolume_div_le_volumeFraction`, so cells that overlap, or weights that a wall has
-gathered on few sites, raise it without limit.
+gathered on few sites, raise it, and no bound on it is proved.
 
 ## The cap and the crowding
 
@@ -69,9 +69,9 @@ solutes do not use it.
 The engine computes the volume per unit of biomass, the nearest site, the cap, and the crowding
 in `sample_surroundings`, in `cpp/core/model.cpp`.
 
-The engine computes the deposit in `cell_weights` and `deposit_sites`, in
-`cpp/cpu/cpu_deposition.cpp`, where `deposit_biomass_cpu` sums over the sites,
-`cpp/cuda/cuda_cell_kernels.cu`, and `cpp/metal/kernels/deposition.metal`.
+The engine computes the deposit in `cell_weights` and `deposit_biomass_cpu`, in
+`cpp/cpu/cpu_deposition.cpp`, and in `deposit_sites`, in `cpp/cuda/cuda_cell_kernels.cu` and
+`cpp/metal/kernels/deposition.metal`.
 -/
 
 @[expose] public section

@@ -577,8 +577,7 @@ theorem eq_of_apply_eq (connected : system.grid.IsConnected) (held : system.IsHe
   linarith
 
 /-- **The forced system has exactly one solution**, on a connected grid with a held pressure,
-whatever the force. It is what makes the pressure the engine's conjugate gradients converge to
-the pressure of the device. -/
+whatever the force. A solve that converges can therefore converge to one pressure only. -/
 theorem existsUnique_isSolution (connected : system.grid.IsConnected) (held : system.IsHeld) :
     ∃! p, system.IsSolution p := by
   let A : (ι → ℝ) →ₗ[ℝ] (ι → ℝ) :=
@@ -703,7 +702,8 @@ theorem runFlux_mul_resistance (c_pos : ∀ i ≤ n, 0 < c i) (Δ_pos : 0 < Δ)
 
 /-- **With the ports at one pressure, a force along the run drives a flux along it.** Where the
 forces of the columns sum to a positive number and every column balances, every face carries a
-positive flux: cells that push the fluid drive a flow, in the direction they push. -/
+positive flux: cells that push the fluid drive a flow, in the direction they push. Where a port
+states a speed the flux is fixed, and the force changes the pressure instead. -/
 theorem runFlux_pos (c_pos : ∀ i ≤ n, 0 < c i) (Δ_pos : 0 < Δ)
     (balances : ∀ i ≤ n, runFlux c force p pLower pLower Δ n i =
       runFlux c force p pLower pLower Δ n (i + 1))
@@ -786,8 +786,9 @@ theorem columnMean_mul_card (i : ι) :
 fluid sites with weights `W` that sum to one, and the source at a site is what it receives over
 the viscosity and the volume `area · Δz` of a voxel. Then the force on a unit volume of each
 column, `μ s` in pascals per length, times the column's gap and area, sums over the columns to
-the total the cells deposited. It is what makes the shallow solver return to the fluid the
-momentum the cells took from it. -/
+the total the cells deposited. The engine drops the source of a column that conducts nothing,
+the component across the gap, and the forced flux of a closed face, none of which is stated
+here. -/
 theorem sum_columnForce_mul_volume {W : κ → σ → ℝ} {a : κ → ℝ} {μ Hmax Δz area : ℝ}
     (normalized : ∀ k, ∑ x, W k x = 1) (μ_ne_zero : μ ≠ 0) (Hmax_ne_zero : Hmax ≠ 0)
     (Δz_ne_zero : Δz ≠ 0) (area_ne_zero : area ≠ 0) :

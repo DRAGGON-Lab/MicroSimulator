@@ -108,6 +108,10 @@ without bound in `ζ`.
 
 ## What is idealized
 
+* One set of weights reads and spreads. The engine reads at the positions the cells hold before
+  a step and spreads at the positions they hold after it.
+* Every cell lies inside the grid. A cell outside it has no weights, and the engine still counts
+  its force in what the fluid exerted.
 * The drag is one coefficient per cell in `MomentumExchange`. The engine's rod has the pair
   along and across its axis, deposits their mean, and leaves the difference in the source. Along
   one of its principal directions the response of a rod is `ζ̄ - s ζ / (s + ζ)`, which
@@ -708,7 +712,8 @@ theorem le_one_mul (c : κ) : cells.ζ c ≤ 1 * (cells.s c + cells.ζ c) := by
 /-- **One exchange contracts by the fluid's share of the cells' resistance.** Where
 `ζ_c ≤ θ (s_c + ζ_c)` for every cell, two exchanges of one forcing end within `θ² N` of each
 other in energy, for the drag's part `N` of the energy of where they began. It is the
-documentation's claim that the splitting is stable however hard the cells drag. -/
+documentation's claim that the splitting is stable however hard the cells drag, for one drag
+coefficient to a cell and weights that do not change and that fall on the solver's unknowns. -/
 theorem IsStep.energy_sub_le {θ : ℝ} (step : cells.IsStep grid f uOld uNew p)
     (step' : cells.IsStep grid f uOld' uNew' p')
     (held : ∀ c, cells.ζ c ≤ θ * (cells.s c + cells.ζ c)) :
