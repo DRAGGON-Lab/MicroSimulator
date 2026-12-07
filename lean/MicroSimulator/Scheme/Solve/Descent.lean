@@ -37,7 +37,7 @@ contraction of the smoother the engine uses.
 
 The engine takes its conjugate-gradient steps in `flow_pcg_step_length` and `flow_pcg_step`, in
 `cpp/metal/kernels/flow.metal` and `cpp/cuda/kernels/flow.cu`, and in
-`cpp/core/conjugate_gradient.hpp`.
+`preconditioned_conjugate_gradient`, in `cpp/core/conjugate_gradient.hpp`.
 -/
 
 @[expose] public section

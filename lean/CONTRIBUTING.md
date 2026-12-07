@@ -45,6 +45,8 @@ The integrator checks a finished package before it joins the library:
 5. `pre-commit run --all-files` passes with the new files staged, since the hooks skip a file git does not yet track;
 6. the result gains a row in the README, and the package's file and its row in the roadmap are removed.
 
+A check that fails stops the integration. The checks are run so that a failure cannot be passed over: each one's exit status decides, not a reading of its output.
+
 ## Traps
 
 * **Sums of integrals need parentheses.** `∫ x in A, f x + ∫ x in B, g x` puts the second integral inside the first. Write `(∫ x in A, f x) + ∫ x in B, g x`.
