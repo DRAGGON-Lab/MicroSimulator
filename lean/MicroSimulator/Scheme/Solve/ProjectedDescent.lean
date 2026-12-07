@@ -44,9 +44,9 @@ So the step multiplies the squared distance between any two points by at most
 `1 - 2 a m + a² L²`, which is below one for `0 < a` and `a L² < 2 m`. The iterates therefore
 approach a point the step leaves where it is by that factor at every step, and there is at
 most one such point. This is the classical rate of the projection method for a strongly
-monotone variational inequality (Facchinei and Pang 2003). For a contact problem with springs
-the gap is affine in the multipliers, `m` is the least compliance, and `L` is the size of the
-operator.
+monotone variational inequality (Facchinei and Pang 2003). That the gap of a
+contact problem with springs is strongly monotone, with the least compliance for `m`, is not
+proved here.
 
 A row whose bound is infinite is a row that bound never holds, and the same argument covers it.
 The bounds here are real numbers, where `ProjectedStep` states the engine's step with `EReal`
