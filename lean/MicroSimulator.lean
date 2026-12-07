@@ -28,6 +28,7 @@ public import MicroSimulator.Model.Flow.Drag
 public import MicroSimulator.Model.Transport
 public import MicroSimulator.Model.Coupling
 public import MicroSimulator.Scheme.Contact.ProjectedStep
+public import MicroSimulator.Scheme.Contact.ClosestPoints
 public import MicroSimulator.Scheme.Transport.FaceFlux
 public import MicroSimulator.Scheme.Transport.TimeStep
 public import MicroSimulator.Scheme.Transport.Jacobi
@@ -38,11 +39,13 @@ public import MicroSimulator.Scheme.Uptake
 public import MicroSimulator.Scheme.Flow.WallWeight
 public import MicroSimulator.Scheme.Flow.StaggeredGrid
 public import MicroSimulator.Scheme.Flow.Solvability
+public import MicroSimulator.Scheme.Flow.WeightedContinuity
 public import MicroSimulator.Scheme.Flow.Stepping
 public import MicroSimulator.Scheme.Flow.PressureGrid
 public import MicroSimulator.Scheme.Flow.DiscretePoiseuille
 public import MicroSimulator.Scheme.Flow.Stencil
 public import MicroSimulator.Scheme.Lattice
+public import MicroSimulator.Scheme.Flow.MomentumKernel
 
 /-!
 # MicroSimulator
