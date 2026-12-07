@@ -32,6 +32,7 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 | Package | Delivers | Size | State |
 | --- | --- | --- | --- |
 | ports-with-weights | The port theorems for the weighted system, whose port fluxes are of weighted velocities | medium | not specified |
+| approximate-contact-solutions | A bound on the distance from the solution to multipliers within the bounds whose row residuals are at most a tolerance, in terms of the least compliance | medium | not specified |
 | contact-gap-monotone | The engine's gap is strongly monotone within the bounds, with the compliance as its constant, which gives uniqueness and the rate of `ProjectedDescent` | medium | not specified |
 | surface-friction-across-rounds | What the friction of a wall counts in the rounds after the first, where an appended row stands beside the row of the same contact | small | not specified |
 | load-response-in-the-kernel | The growth factor the contact solve applies, in its three laws, as the load response of `LoadResponse` | small | not specified |

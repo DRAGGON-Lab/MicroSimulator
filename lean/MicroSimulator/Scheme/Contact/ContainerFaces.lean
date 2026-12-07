@@ -45,7 +45,8 @@ no point of the centerline is nearer a face than the nearer of the two ends is, 
 ends tests the cell.
 
 A cell kept *outside* a sphere, a box, or a cylinder goes the other way. The kernel finds the
-point of the centerline nearest the body and makes its rows from the signed distance there.
+point of the centerline nearest the body. Where that point is an end, each end that is near
+enough gets a row of its own; otherwise one row is made from the signed distance there.
 For a sphere that point is found exactly: with `Δ` from the start of the centerline to its end
 and `w` from the center of the sphere to the start, it is at the parameter
 
