@@ -2,7 +2,8 @@
 // preview.
 
 const site = "MicroSimulator";
-const origin = "https://microsimulator.org";
+// The host Vercel serves; the bare domain redirects to it.
+const origin = "https://www.microsimulator.org";
 
 // The picture a link preview shows, in the 1.91:1 shape that Slack, X, and
 // LinkedIn draw at full width. Previews fetch it from another server, so its
