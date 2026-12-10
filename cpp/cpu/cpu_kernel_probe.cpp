@@ -17,6 +17,12 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
                             probe.floats("face_drag"), probe.input("input"), output);
     return {{"output", output}};
   }
+  if (probe.kernel == "resolved_flow_convection") {
+    std::vector<double> output;
+    apply_resolved_convection(layout, probe.mask("active"), probe.mask("exists"),
+                              widen(probe.floats("velocity")), output);
+    return {{"output", output}};
+  }
   throw unknown_probe_kernel("CPU", probe.kernel);
 }
 

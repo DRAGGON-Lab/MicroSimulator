@@ -1632,6 +1632,22 @@ detail::ProbeOutputs FlowSolver::probe(const detail::KernelProbe& probe) {
     const auto* values = static_cast<const float*>(output.contents);
     return {{"output", std::vector<double>(values, values + faces)}};
   }
+  if (probe.kernel == "resolved_flow_convection") {
+    const auto velocity = impl_->upload<float>(probe.floats("velocity"), "probe velocity");
+    const auto active = impl_->upload<std::uint8_t>(probe.mask("active"), "probe active mask");
+    const auto exists = impl_->upload<std::uint8_t>(probe.mask("exists"), "probe face mask");
+    const auto output = impl_->float_buffer(faces, "probe output");
+    impl_->dispatch(impl_->convection, faces, "Metal resolved convection probe failed",
+                    [&](id<MTLComputeCommandEncoder> encoder) {
+                      [encoder setBuffer:velocity offset:0 atIndex:0];
+                      [encoder setBuffer:active offset:0 atIndex:1];
+                      [encoder setBuffer:exists offset:0 atIndex:2];
+                      [encoder setBuffer:output offset:0 atIndex:3];
+                      [encoder setBytes:&grid length:sizeof(grid) atIndex:4];
+                    });
+    const auto* values = static_cast<const float*>(output.contents);
+    return {{"output", std::vector<double>(values, values + faces)}};
+  }
   throw detail::unknown_probe_kernel("Metal", probe.kernel);
 }
 
