@@ -4,6 +4,7 @@ import Oracle.Flow.Convection
 import Oracle.Flow.BlockOperator
 import Oracle.Flow.Momentum
 import Oracle.Flow.WallShear
+import Oracle.Drift.Rates
 
 /-!
 # The oracle
@@ -26,7 +27,8 @@ def fixtures : List Fixture := [
   divergenceFixture,
   convectionFixture,
   wallShearFixture,
-  blockOperatorFixture]
+  blockOperatorFixture,
+  ratesFixture]
 
 end Oracle
 
