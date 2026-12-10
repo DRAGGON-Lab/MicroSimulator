@@ -117,7 +117,7 @@ def settings : PortSettings K where
 
 end PortFlowBuffers
 
-/-- A function of an index, as a buffer of `n` values. -/
+/-- **A function of an index as a buffer** of `n` values. -/
 def indexBuffer {K : Type*} (n : ℕ) (f : ℕ → K) : Array K :=
   Array.ofFn fun k : Fin n => f k
 
@@ -192,11 +192,11 @@ namespace PortFlowBuffers
 
 variable (s : Shape) (buffers : PortFlowBuffers ℚ)
 
-/-- The velocity the cells drive at a face, or zero. -/
+/-- **The velocity the cells drive** at a face, or zero. -/
 def drivenVelocityAt (face : ℕ) : ℚ :=
   if buffers.cells then buffers.drivenVelocity[face]! else 0
 
-/-- The pressure the cells drive at a site, or zero. -/
+/-- **The pressure the cells drive** at a site, or zero. -/
 def drivenPressureAt (site : ℕ) : ℚ :=
   if buffers.cells then buffers.drivenPressure[site]! else 0
 
