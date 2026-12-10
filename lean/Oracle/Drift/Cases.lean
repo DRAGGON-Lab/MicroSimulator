@@ -89,6 +89,14 @@ def shear (s c w : ℚ) : Fin 3 → ℕ → ℕ → ℕ → ℚ :=
     | 1 => c
     | 2 => w
 
+/-- A shear along `x` of the `y` velocity, `u_y = s x` at the site centers, with a uniform drift
+`c` along `x` and `w` along `z`. -/
+def crossShear (s c w : ℚ) : Fin 3 → ℕ → ℕ → ℕ → ℚ :=
+  fun component x _ _ => match component with
+    | 0 => c
+    | 1 => s * x
+    | 2 => w
+
 /-- The cases of the drift kernels.
 
 * An open box with no step, of anisotropic spacing and an origin off zero, its field scattered:
@@ -97,13 +105,17 @@ def shear (s c w : ℚ) : Fin 3 → ℕ → ℕ → ℕ → ℚ :=
   grid states no obstacles, and solid sites the kernel must not read.
 * A channel with obstacles and no step: points whose corners are partly solid, wholly solid, and
   split from the seed by a solid corner, so that the kept weights are divided by sums that are
-  not powers of two.
+  not powers of two, and a point whose two open corners, split by solid ones, weigh the same, so
+  that the first is the seed.
 * A shear with a step, `u_x = ¾ y` with a drift of `½` along `y`, one site deep along `z`: a
   sphere whose axis turns at the start so that the axis at the midpoint has a rational length,
   rods that start where the gradient vanishes, beyond the first site, and are carried into the
   shear, and rods beyond the last site.
 * The same shear with obstacles: spheres and a rod carried next to a solid site, so that the
-  samples at the midpoint are divided by the weights kept. -/
+  samples at the midpoint are divided by the weights kept.
+* A shear across, `u_y = 15/32 x` with drifts of `½` along `x` and `¼` along `z`, with a step: a
+  rod along `x` whose spin and strain turn it the same way, so that its rate at the start, shape
+  factor included, moves its axis at the midpoint to `(4/5, 3/5, 0)`. -/
 def driftCases : List DriftCase := [
   { name := "open box, no step"
     shape := ⟨4, 3, 3⟩
@@ -131,7 +143,8 @@ def driftCases : List DriftCase := [
     spacing := ![1 / 2, 1 / 2, 1]
     origin := ![0, 0, 1 / 2]
     obstacles := true
-    solid := fun x y z => (x == 2 && (y == 1 || y == 2)) || (x == 4 && y == 3 && z == 1)
+    solid := fun x y z => (x == 2 && (y == 1 || y == 2)) || (x == 4 && y == 3 && z == 1) ||
+      (x == 1 && y == 3 && z == 1)
     velocity := scattered 5
     dt := 0
     cells := [
@@ -143,6 +156,8 @@ def driftCases : List DriftCase := [
       { position := ![1 / 4, 1 / 4, 1], length := 3, direction := ![-3 / 8, 0, 1 / 2],
         radius := 1 / 2 },
       { position := ![9 / 8, 1, 3 / 2], length := 1, direction := ![0, -1, 0], radius := 1 / 4 },
+      { position := ![3 / 4, 5 / 4, 3 / 2], length := 1, direction := ![0, 0, 1],
+        radius := 1 / 4 },
       { fixed := true, position := ![1, 1, 1], length := 1, direction := ![1, 0, 0],
         radius := 1 / 2 }] },
   { name := "shear with a step"
@@ -177,6 +192,17 @@ def driftCases : List DriftCase := [
       { position := ![2, -1 / 2, 0], length := 3 / 2, direction := ![1, 0, 0],
         radius := 1 / 4 },
       { position := ![3 / 4, 3 / 2, 0], length := 0, direction := ![0, 1, 0],
+        radius := 1 / 2 }] },
+  { name := "cross shear with a step"
+    shape := ⟨6, 8, 1⟩
+    spacing := ![1, 1 / 2, 2]
+    origin := ![0, 0, 0]
+    obstacles := false
+    solid := fun x y _ => x == 2 && y == 3
+    velocity := crossShear (15 / 32) (1 / 2) (1 / 4)
+    dt := 4
+    cells := [
+      { position := ![3 / 2, 1 / 2, 0], length := 1, direction := ![1, 0, 0],
         radius := 1 / 2 }] }]
 
 end Oracle
