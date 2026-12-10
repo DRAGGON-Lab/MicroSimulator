@@ -17,6 +17,10 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
                             probe.floats("face_drag"), probe.input("input"), output);
     return {{"output", output}};
   }
+  if (probe.kernel == "resolved_flow_gradient") {
+    return {{"gradient", resolved_gradient(layout, probe.mask("fluid"), probe.mask("active"),
+                                           probe.input("pressure"))}};
+  }
   throw unknown_probe_kernel("CPU", probe.kernel);
 }
 

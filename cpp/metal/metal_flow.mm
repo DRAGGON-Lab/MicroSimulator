@@ -1632,6 +1632,22 @@ detail::ProbeOutputs FlowSolver::probe(const detail::KernelProbe& probe) {
     const auto* values = static_cast<const float*>(output.contents);
     return {{"output", std::vector<double>(values, values + faces)}};
   }
+  if (probe.kernel == "resolved_flow_gradient") {
+    const auto pressure = impl_->upload<float>(probe.floats("pressure"), "probe pressure");
+    const auto fluid = impl_->upload<std::uint8_t>(probe.mask("fluid"), "probe fluid mask");
+    const auto active = impl_->upload<std::uint8_t>(probe.mask("active"), "probe active mask");
+    const auto gradient = impl_->float_buffer(faces, "probe gradient");
+    impl_->dispatch(impl_->gradient, faces, "Metal resolved gradient probe failed",
+                    [&](id<MTLComputeCommandEncoder> encoder) {
+                      [encoder setBuffer:pressure offset:0 atIndex:0];
+                      [encoder setBuffer:fluid offset:0 atIndex:1];
+                      [encoder setBuffer:active offset:0 atIndex:2];
+                      [encoder setBuffer:gradient offset:0 atIndex:3];
+                      [encoder setBytes:&grid length:sizeof(grid) atIndex:4];
+                    });
+    const auto* values = static_cast<const float*>(gradient.contents);
+    return {{"gradient", std::vector<double>(values, values + faces)}};
+  }
   throw detail::unknown_probe_kernel("Metal", probe.kernel);
 }
 

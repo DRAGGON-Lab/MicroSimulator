@@ -1145,6 +1145,16 @@ detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
     check_launch("failed to launch the CUDA resolved momentum probe");
     return {{"output", detail::widen(download(output, stream, "CUDA probe output"))}};
   }
+  if (probe.kernel == "resolved_flow_gradient") {
+    const auto pressure = uploaded(probe.floats("pressure"), "CUDA probe pressure");
+    const auto fluid = uploaded(probe.mask("fluid"), "CUDA probe fluid mask");
+    const auto active = uploaded(probe.mask("active"), "CUDA probe active mask");
+    DeviceBuffer<float> gradient(faces, "CUDA probe gradient");
+    launch_resolved_flow_gradient(pressure->data(), fluid->data(), active->data(), gradient.data(),
+                                  grid, stream);
+    check_launch("failed to launch the CUDA resolved gradient probe");
+    return {{"gradient", detail::widen(download(gradient, stream, "CUDA probe gradient"))}};
+  }
   throw detail::unknown_probe_kernel("CUDA", probe.kernel);
 }
 
