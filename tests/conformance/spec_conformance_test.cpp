@@ -14,6 +14,12 @@
 // the precision the contract states for the backend. A contract of host code
 // that every backend shares names only the CPU's function, and only the CPU
 // runs it.
+//
+// The exact value is held as an unevaluated sum hi + lo of two binary64
+// numbers, within about 2^-106 of it in relative terms, so that a value
+// computed in binary64 is compared with the exact value and not with its
+// rounding. The bound only scales the tolerance, and is read as the binary64
+// number nearest it.
 
 #include <algorithm>
 #include <cmath>
@@ -71,46 +77,89 @@ std::size_t count(const JsonValue& value) {
   return static_cast<std::size_t>(std::stoull(value.as_integer_token()));
 }
 
-// An exact rational "p" or "p/q", or an integer, as the nearest long double.
-long double rational(const JsonValue& value) {
-  if (value.is_integer()) {
-    return static_cast<long double>(std::stoll(value.as_integer_token()));
+// An exact rational as the unevaluated sum hi + lo of two binary64 numbers:
+// hi the quotient rounded to nearest, and lo the remainder over the
+// denominator, rounded. The remainder p - hi q of a correctly rounded quotient
+// is a binary64 number, which a fused multiply-add computes exactly, so lo is
+// within 2^-53 of the exact rest and hi + lo within about 2^-106 of p / q.
+struct Exact {
+  double hi{0.0};
+  double lo{0.0};
+};
+
+// The largest magnitude of a numerator or denominator that binary64 holds
+// exactly, 2^53.
+constexpr std::int64_t exact_integer_limit = std::int64_t{1} << 53;
+
+std::int64_t integer_part(const std::string& digits, const std::string& text) {
+  std::size_t used = 0;
+  std::int64_t value = 0;
+  try {
+    value = std::stoll(digits, &used);
+  } catch (const std::out_of_range&) {
+    used = 0;
   }
-  const auto& text = value.as_string();
-  const auto slash = text.find('/');
-  if (slash == std::string::npos) {
-    return static_cast<long double>(std::stoll(text));
+  if (used != digits.size() || value > exact_integer_limit || value < -exact_integer_limit) {
+    throw std::runtime_error("the fixture holds the rational " + text +
+                             ", whose numerator or denominator is not an integer of magnitude at "
+                             "most 2^53, which this test reads exactly");
   }
-  return static_cast<long double>(std::stoll(text.substr(0, slash))) /
-         static_cast<long double>(std::stoll(text.substr(slash + 1)));
+  return value;
 }
 
-std::vector<long double> rationals(const JsonValue& values) {
-  std::vector<long double> result;
+// An exact rational "p" or "p/q", or an integer.
+Exact rational(const JsonValue& value) {
+  const auto& text = value.is_integer() ? value.as_integer_token() : value.as_string();
+  const auto slash = text.find('/');
+  const auto numerator = static_cast<double>(integer_part(text.substr(0, slash), text));
+  const auto denominator = slash == std::string::npos
+                               ? 1.0
+                               : static_cast<double>(integer_part(text.substr(slash + 1), text));
+  if (!(denominator > 0.0)) {
+    throw std::runtime_error("the fixture holds the rational " + text +
+                             ", whose denominator is not positive");
+  }
+  const double hi = numerator / denominator;
+  const double remainder = std::fma(-hi, denominator, numerator);
+  return {.hi = hi, .lo = remainder / denominator};
+}
+
+std::vector<Exact> rationals(const JsonValue& values) {
+  std::vector<Exact> result;
   for (const auto& value : values.as_array()) {
     result.push_back(rational(value));
   }
   return result;
 }
 
+// The binary64 numbers nearest each of a buffer of rationals.
+std::vector<double> nearest(const JsonValue& values) {
+  std::vector<double> result;
+  for (const auto& value : rationals(values)) {
+    result.push_back(value.hi);
+  }
+  return result;
+}
+
 // An input buffer, each value checked to be exact in the element type the
-// kernel reads.
+// kernel reads: a rational is a binary64 number exactly when its rest is
+// zero.
 std::vector<double> input_values(const JsonValue& values, const std::string& element) {
   std::vector<double> result;
   const auto exact = values.is_array() ? rationals(values) : std::vector{rational(values)};
   for (const auto value : exact) {
-    const auto held =
-        element == "f32"   ? static_cast<long double>(static_cast<float>(value))
-        : element == "f64" ? static_cast<long double>(static_cast<double>(value))
-        : element == "u8"  ? (value == 0.0L || value == 1.0L ? value : -1.0L)
-        : element == "u32"
-            ? (value >= 0.0L && value <= 4294967295.0L && value == std::floor(value) ? value
-                                                                                       : -1.0L)
-            : throw std::runtime_error("unknown element " + element);
-    if (held != value) {
+    const double held = value.hi;
+    const bool exact_held =
+        value.lo == 0.0 &&
+        (element == "f32"   ? static_cast<double>(static_cast<float>(held)) == held
+         : element == "f64" ? true
+         : element == "u8"  ? held == 0.0 || held == 1.0
+         : element == "u32" ? held >= 0.0 && held <= 4294967295.0 && held == std::floor(held)
+                            : throw std::runtime_error("unknown element " + element));
+    if (!exact_held) {
       throw std::runtime_error("a fixture input is not exact as " + element);
     }
-    result.push_back(static_cast<double>(value));
+    result.push_back(held);
   }
   return result;
 }
@@ -230,36 +279,50 @@ ProbeOutputs run_probe(const std::string& subsystem, BackendKind backend,
   throw std::logic_error("a backend device is enumerated that this test was not built for");
 }
 
-long double gamma_bound(std::size_t roundings, std::size_t precision) {
-  const auto scaled = static_cast<long double>(roundings) * std::ldexp(1.0L, -static_cast<int>(precision));
-  return scaled / (1.0L - scaled);
+double gamma_bound(std::size_t roundings, std::size_t precision) {
+  const double scaled =
+      static_cast<double>(roundings) * std::ldexp(1.0, -static_cast<int>(precision));
+  return scaled / (1.0 - scaled);
+}
+
+// The error |computed - (hi + lo)| of a computed value. The difference
+// computed - hi is split exactly into a sum s + e (Knuth's TwoSum), so the
+// error is |s + (e - lo)| with two roundings of its own: the result is within
+// a few units in its last place of the exact error, plus about 2^-106 of the
+// exact value.
+double error_of(double computed, const Exact& exact) {
+  const double negated = -exact.hi;
+  const double sum = computed + negated;
+  const double virtual_negated = sum - computed;
+  const double virtual_computed = sum - virtual_negated;
+  const double rest = (computed - virtual_computed) + (negated - virtual_negated);
+  return std::abs(sum + (rest - exact.lo));
 }
 
 struct Comparison {
   std::size_t values{0};
   std::size_t failures{0};
-  long double worst_share{0.0L};
+  double worst_share{0.0};
 };
 
-Comparison compare(const std::vector<double>& computed, const std::vector<long double>& exact,
-                   const std::vector<long double>& bound, long double scale) {
+Comparison compare(const std::vector<double>& computed, const std::vector<Exact>& exact,
+                   const std::vector<double>& bound, double scale) {
   if (computed.size() != exact.size() || bound.size() != exact.size()) {
     throw std::runtime_error("a backend returned " + std::to_string(computed.size()) +
                              " values where the fixture has " + std::to_string(exact.size()));
   }
   Comparison result;
   for (std::size_t index = 0; index < exact.size(); ++index) {
-    const auto error = std::abs(static_cast<long double>(computed[index]) - exact[index]);
-    const auto tolerance = scale * bound[index];
+    const double error = error_of(computed[index], exact[index]);
+    const double tolerance = scale * bound[index];
     ++result.values;
     if (!(error <= tolerance)) {
       ++result.failures;
       if (result.failures <= 5) {
         std::cerr << "    value " << index << ": computed " << computed[index] << ", exact "
-                  << static_cast<double>(exact[index]) << ", tolerance "
-                  << static_cast<double>(tolerance) << '\n';
+                  << exact[index].hi << ", error " << error << ", tolerance " << tolerance << '\n';
       }
-    } else if (tolerance > 0.0L) {
+    } else if (tolerance > 0.0) {
       result.worst_share = std::max(result.worst_share, error / tolerance);
     }
   }
@@ -315,12 +378,12 @@ bool run_fixture(const std::filesystem::path& root, const std::filesystem::path&
         }
         const auto comparison =
             compare(computed->second, rationals(member(expected, "exact")),
-                    rationals(member(expected, "bound")),
+                    nearest(member(expected, "bound")),
                     gamma_bound(count(member(output, "roundings")), stated->second));
-        std::cout << kernel << '.' << output_name << ", " << name << ", "
-                  << backend_name(backend) << ' ' << device_index << ": " << comparison.values
-                  << " values, " << comparison.failures << " outside the tolerance, largest error "
-                  << static_cast<double>(comparison.worst_share) << " of it\n";
+        std::cout << kernel << '.' << output_name << ", " << name << ", " << backend_name(backend)
+                  << ' ' << device_index << ": " << comparison.values << " values, "
+                  << comparison.failures << " outside the tolerance, largest error "
+                  << comparison.worst_share << " of it\n";
         passed = passed && comparison.failures == 0;
       }
     });
