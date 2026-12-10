@@ -37,6 +37,7 @@ def domainJson : Domain → Json
   | .sites => "sites"
   | .facesThenSites => "faces then sites"
   | .scalar => "scalar"
+  | .cells width => Json.str s!"cells of {width}"
 
 /-- An element type as JSON. -/
 def elementJson : Element → Json
@@ -44,8 +45,8 @@ def elementJson : Element → Json
   | .f64 => "f64"
   | .u8 => "u8"
 
-/-- **A case of a fixture**: its name, the grid, the kernel's inputs by argument name, and each
-output's exact values and bounds by output name. -/
+/-- **A case of a fixture**: its name, the grid, the number of cells of a kernel of cells, the
+kernel's inputs by argument name, and each output's exact values and bounds by output name. -/
 structure Case where
   /-- the name of the case -/
   name : String
@@ -53,6 +54,8 @@ structure Case where
   shape : Shape
   /-- the spacing of each axis -/
   spacing : Fin 3 → ℚ
+  /-- the number of cells, for a kernel that reads buffers of cells, and zero otherwise -/
+  cells : ℕ := 0
   /-- each input, by the name of its argument -/
   inputs : List (String × Json)
   /-- each output's exact values and bounds, by the name of the output -/
@@ -69,15 +72,17 @@ def caseJson (contract : KernelContract) (fixtureCase : Case) : Except String Js
   unless givenOutputs == wantedOutputs do
     throw s!"case '{fixtureCase.name}' gives outputs {givenOutputs}, and the contract has \
       {wantedOutputs}"
-  return Json.mkObj [
+  let cells : List (String × Json) :=
+    if fixtureCase.cells = 0 then [] else [("cells", Json.num fixtureCase.cells)]
+  return Json.mkObj ([
     ("name", Json.str fixtureCase.name),
     ("shape", Json.arr #[Json.num fixtureCase.shape.nx, Json.num fixtureCase.shape.ny,
       Json.num fixtureCase.shape.nz]),
     ("spacing", Json.arr #[rational (fixtureCase.spacing 0), rational (fixtureCase.spacing 1),
-      rational (fixtureCase.spacing 2)]),
+      rational (fixtureCase.spacing 2)])] ++ cells ++ [
     ("inputs", Json.mkObj fixtureCase.inputs),
     ("outputs", Json.mkObj (fixtureCase.outputs.map fun (name, exact, bound) =>
-      (name, Json.mkObj [("exact", rationals exact), ("bound", rationals bound)])))]
+      (name, Json.mkObj [("exact", rationals exact), ("bound", rationals bound)])))])
 
 /-- **A fixture**: the file it is written to, under `tests/spec`, its contract, and its cases,
 or the reason a case could not be made. -/

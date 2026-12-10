@@ -41,6 +41,8 @@ inductive Domain where
   | facesThenSites
   /-- one value -/
   | scalar
+  /-- `width` values a cell, the cells in order -/
+  | cells (width : Nat)
 deriving DecidableEq, Repr
 
 /-- **What a buffer holds.** -/

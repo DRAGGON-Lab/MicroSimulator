@@ -1,11 +1,15 @@
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "core/drift_probe.hpp"
 #include "core/flow_grid.hpp"
 #include "core/flow_resolved_system.hpp"
 #include "core/kernel_probe.hpp"
+#include "cpu/kernels/flow_drift.hpp"
 
 namespace microsimulator::detail {
 
@@ -75,6 +79,27 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
                                   probe.floats("weight"), probe.scalar("continuity_scale"),
                                   probe.input("input"), output);
     return {{"output", output}};
+  }
+  throw unknown_probe_kernel("CPU", probe.kernel);
+}
+
+// Each drift kernel the CPU computes, by the name the GPU backends give it,
+// through the function of one cell its drift calls for every cell.
+ProbeOutputs probe_cpu_drift_kernel(const KernelProbe& probe) {
+  if (probe.kernel == "drift_rates") {
+    SignalGridVelocityField field;
+    const auto plan = drift_probe_plan(probe, field);
+    const auto cells = static_cast<std::size_t>(plan.data.cell_count);
+    DriftRatesProbe outputs;
+    outputs.rates.assign(6 * cells, 0.0F);
+    outputs.status.assign(cells, 0);
+    for (std::size_t cell = 0; cell < cells; ++cell) {
+      outputs.status[cell] = device::flow_drift_rates_cell(
+          static_cast<std::uint32_t>(cell), plan.data, plan.centers.data(), plan.axes.data(),
+          plan.fixed.data(), plan.solid.data(), field.x_faces.data(), field.y_faces.data(),
+          field.z_faces.data(), outputs.rates.data());
+    }
+    return drift_rates_outputs(outputs);
   }
   throw unknown_probe_kernel("CPU", probe.kernel);
 }

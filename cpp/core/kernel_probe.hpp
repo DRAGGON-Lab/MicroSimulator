@@ -72,4 +72,7 @@ template <typename Value>
 // The CPU's flow kernels, in the binary64 arithmetic its solver uses.
 [[nodiscard]] ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe);
 
+// The CPU's drift kernels, in the binary32 arithmetic its drift uses.
+[[nodiscard]] ProbeOutputs probe_cpu_drift_kernel(const KernelProbe& probe);
+
 }  // namespace microsimulator::detail

@@ -25,6 +25,11 @@ PROBES = {
         "metal": "cpp/metal/metal_flow.mm",
         "cuda": "cpp/cuda/cuda_flow.cu",
     },
+    "drift": {
+        "cpu": "cpp/cpu/cpu_kernel_probe.cpp",
+        "metal": "cpp/metal/metal_cell_kernels.mm",
+        "cuda": "cpp/cuda/cuda_cell_kernels.cu",
+    },
 }
 PATH = re.compile(r"`((?:cpp|docs)/[A-Za-z0-9_./-]+\.[a-z]+)`")
 NAME = re.compile(r"`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`")

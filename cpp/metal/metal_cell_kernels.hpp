@@ -5,6 +5,7 @@
 #include <memory>
 #include <vector>
 
+#include "core/kernel_probe.hpp"
 #include "microsimulator/constraints.hpp"
 #include "microsimulator/contact_graph.hpp"
 #include "microsimulator/deposition.hpp"
@@ -36,6 +37,10 @@ class CellKernels {
                                                                    float dt);
   void advance_flow_drift(WorldState& state, const SignalGrid& grid, float dt,
                           const FlowDriftParameters& parameters);
+
+  // A drift kernel run by its name on the inputs of `probe`, as the
+  // conformance tests hold it to its specification.
+  [[nodiscard]] detail::ProbeOutputs probe(const detail::KernelProbe& probe);
 
  private:
   struct Impl;
