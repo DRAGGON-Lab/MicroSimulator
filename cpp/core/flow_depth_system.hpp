@@ -364,6 +364,41 @@ struct ActiveDepthSystem {
   }
 };
 
+// The operator of a depth-averaged system on a vector over its active sites:
+// at each, its boundary conductance times its value, plus, for each of its six
+// slots that names a neighbor, the slot's conductance over the square of the
+// spacing along its axis times the difference of the two values.
+inline void apply_depth_operator(const FlowGridLayout& layout,
+                                 std::span<const std::uint32_t> neighbors,
+                                 std::span<const float> slot_conductance,
+                                 std::span<const float> boundary_conductance,
+                                 std::span<const double> input, std::vector<double>& output) {
+  if (input.size() != boundary_conductance.size()) {
+    throw std::invalid_argument("depth-averaged flow vector has the wrong size");
+  }
+  output.resize(input.size());
+  std::array<double, 3> inverse_square{};
+  for (std::size_t component = 0; component < 3; ++component) {
+    inverse_square[component] =
+        1.0 / (static_cast<double>(layout.spacing()[component]) * layout.spacing()[component]);
+  }
+  parallel_for(input.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t index = begin; index < end; ++index) {
+      double result = static_cast<double>(boundary_conductance[index]) * input[index];
+      for (std::size_t slot = 0; slot < 6; ++slot) {
+        const auto neighbor = neighbors[(6 * index) + slot];
+        if (neighbor == ActiveDepthSystem::no_neighbor) {
+          continue;
+        }
+        const auto conductance =
+            static_cast<double>(slot_conductance[(6 * index) + slot]) * inverse_square[slot / 2];
+        result += conductance * (input[index] - input[neighbor]);
+      }
+      output[index] = result;
+    }
+  });
+}
+
 class DepthAveragedFlowSystem {
  public:
   DepthAveragedFlowSystem(const SignalGridSpec& spec, std::span<const float> mobility,
@@ -515,30 +550,8 @@ class DepthAveragedFlowSystem {
 
   // The operator on a vector over the active sites.
   void apply(std::span<const double> input, std::vector<double>& output) const {
-    if (input.size() != active_.size()) {
-      throw std::invalid_argument("depth-averaged flow vector has the wrong size");
-    }
-    output.resize(input.size());
-    std::array<double, 3> inverse_square{};
-    for (std::size_t component = 0; component < 3; ++component) {
-      inverse_square[component] =
-          1.0 / (static_cast<double>(layout_.spacing()[component]) * layout_.spacing()[component]);
-    }
-    parallel_for(input.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
-      for (std::size_t index = begin; index < end; ++index) {
-        double result = static_cast<double>(active_.boundary_conductance[index]) * input[index];
-        for (std::size_t slot = 0; slot < 6; ++slot) {
-          const auto neighbor = active_.neighbors[(6 * index) + slot];
-          if (neighbor == ActiveDepthSystem::no_neighbor) {
-            continue;
-          }
-          const auto conductance = static_cast<double>(active_.conductance[(6 * index) + slot]) *
-                                   inverse_square[slot / 2];
-          result += conductance * (input[index] - input[neighbor]);
-        }
-        output[index] = result;
-      }
-    });
+    apply_depth_operator(layout_, active_.neighbors, active_.conductance,
+                         active_.boundary_conductance, input, output);
   }
 
   // The pressure at every site of the grid, from the pressures of the active
