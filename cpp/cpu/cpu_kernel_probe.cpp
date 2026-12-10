@@ -17,6 +17,14 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
                             probe.floats("face_drag"), probe.input("input"), output);
     return {{"output", output}};
   }
+  if (probe.kernel == "resolved_flow_block_operator") {
+    std::vector<double> output;
+    apply_resolved_block_operator(layout, probe.mask("active"), probe.mask("exists"),
+                                  probe.floats("face_drag"), probe.mask("fluid"),
+                                  probe.floats("weight"), probe.scalar("continuity_scale"),
+                                  probe.input("input"), output);
+    return {{"output", output}};
+  }
   throw unknown_probe_kernel("CPU", probe.kernel);
 }
 
