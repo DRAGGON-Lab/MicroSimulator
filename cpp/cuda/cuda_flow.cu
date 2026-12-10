@@ -1145,6 +1145,16 @@ detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
     check_launch("failed to launch the CUDA resolved momentum probe");
     return {{"output", detail::widen(download(output, stream, "CUDA probe output"))}};
   }
+  if (probe.kernel == "resolved_flow_divergence") {
+    const auto velocity = uploaded(probe.floats("velocity"), "CUDA probe velocity");
+    const auto fluid = uploaded(probe.mask("fluid"), "CUDA probe fluid mask");
+    const auto weight = uploaded(probe.floats("weight"), "CUDA probe face weight");
+    DeviceBuffer<float> divergence(layout.site_count(), "CUDA probe divergence");
+    launch_resolved_flow_divergence(velocity->data(), weight->data(), fluid->data(),
+                                    divergence.data(), grid, stream);
+    check_launch("failed to launch the CUDA resolved divergence probe");
+    return {{"divergence", detail::widen(download(divergence, stream, "CUDA probe divergence"))}};
+  }
   throw detail::unknown_probe_kernel("CUDA", probe.kernel);
 }
 
