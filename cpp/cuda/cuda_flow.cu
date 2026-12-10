@@ -46,6 +46,17 @@ std::uint32_t checked_count(std::size_t count, const char* description) {
   return static_cast<std::uint32_t>(count);
 }
 
+// The inverse square spacing of each axis, computed in binary64 and handed to
+// the depth-averaged kernels.
+DepthFlowScales depth_flow_scales(const detail::FlowGridLayout& layout) {
+  const auto spacing = layout.spacing();
+  DepthFlowScales scales{};
+  for (std::size_t axis = 0; axis < 3; ++axis) {
+    scales.inverse_square[axis] = 1.0 / (static_cast<double>(spacing[axis]) * spacing[axis]);
+  }
+  return scales;
+}
+
 FlowGridParameters make_grid_parameters(const detail::FlowGridLayout& layout) {
   const auto site_count = checked_count(layout.site_count(), "site count");
   const auto face_count = checked_count(layout.total_face_count(), "face count");
@@ -296,11 +307,7 @@ detail::DepthSystemSolve solve_depth_system(const detail::DepthAveragedFlowSyste
   const std::vector<double> rhs(active.right_hand_side.begin(), active.right_hand_side.end());
   upload(rhs_buffer, std::span<const double>(rhs), stream,
          "failed to upload CUDA depth right-hand side");
-  const auto spacing = system.layout().spacing();
-  DepthFlowScales scales{};
-  for (std::size_t axis = 0; axis < 3; ++axis) {
-    scales.inverse_square[axis] = 1.0 / (static_cast<double>(spacing[axis]) * spacing[axis]);
-  }
+  const auto scales = depth_flow_scales(system.layout());
   DepthPcgWorkspace workspace(count);
   report =
       solve_depth_pcg(rhs_buffer.data(), diagonal_buffer.data(), neighbor_buffer.data(),
@@ -1203,6 +1210,44 @@ detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
                                         probe.scalar("continuity_scale"), grid, stream);
     check_launch("failed to launch the CUDA resolved block operator probe");
     return {{"output", detail::widen(download(output, stream, "CUDA probe output"))}};
+  }
+  if (probe.kernel == "depth_flow_operator") {
+    const auto count = checked_count(probe.input("input").size(), "depth probe active site count");
+    const auto input = uploaded(probe.input("input"), "CUDA probe input");
+    const auto neighbors = uploaded(probe.indices("neighbors"), "CUDA probe neighbors");
+    const auto conductance = uploaded(probe.floats("conductance"), "CUDA probe conductance");
+    const auto boundary =
+        uploaded(probe.floats("boundary_conductance"), "CUDA probe boundary conductance");
+    DeviceBuffer<double> output(count, "CUDA probe output");
+    launch_depth_flow_operator_double(input->data(), neighbors->data(), conductance->data(),
+                                      boundary->data(), output.data(), depth_flow_scales(layout),
+                                      count, stream);
+    check_launch("failed to launch the CUDA depth-averaged operator probe");
+    return {{"output", download(output, stream, "CUDA probe output")}};
+  }
+  if (probe.kernel == "depth_flow_scatter") {
+    const auto count = checked_count(probe.input("active").size(), "depth probe active site count");
+    const auto active = uploaded(probe.input("active"), "CUDA probe active pressure");
+    const auto sites = uploaded(probe.indices("sites"), "CUDA probe active sites");
+    // The scatter writes the active sites alone, into a buffer the solve clears.
+    DeviceBuffer<double> pressure(grid.site_count, "CUDA probe pressure");
+    check_cuda(cudaMemsetAsync(pressure.data(), 0, grid.site_count * sizeof(double), stream),
+               "failed to clear the CUDA probe pressure");
+    launch_depth_flow_scatter(active->data(), sites->data(), pressure.data(), count, stream);
+    check_launch("failed to launch the CUDA depth pressure scatter probe");
+    return {{"pressure", download(pressure, stream, "CUDA probe pressure")}};
+  }
+  if (probe.kernel == "depth_flow_velocity") {
+    const auto pressure = uploaded(probe.input("pressure"), "CUDA probe pressure");
+    const auto mobility = uploaded(probe.floats("mobility"), "CUDA probe mobility");
+    const auto face_conductance =
+        uploaded(probe.floats("face_conductance"), "CUDA probe face conductance");
+    const auto face_pressure = uploaded(probe.floats("face_pressure"), "CUDA probe face pressure");
+    DeviceBuffer<float> velocity(faces, "CUDA probe velocity");
+    launch_depth_flow_velocity_double(pressure->data(), mobility->data(), face_conductance->data(),
+                                      face_pressure->data(), velocity.data(), grid, stream);
+    check_launch("failed to launch the CUDA depth-averaged velocity probe");
+    return {{"velocity", detail::widen(download(velocity, stream, "CUDA probe velocity"))}};
   }
   throw detail::unknown_probe_kernel("CUDA", probe.kernel);
 }

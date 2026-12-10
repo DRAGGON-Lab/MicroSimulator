@@ -364,6 +364,92 @@ struct ActiveDepthSystem {
   }
 };
 
+// The operator of a depth-averaged system on a vector over its active sites:
+// at each, its boundary conductance times its value, plus, for each of its six
+// slots that names a neighbor, the slot's conductance over the square of the
+// spacing along its axis times the difference of the two values.
+inline void apply_depth_operator(const FlowGridLayout& layout,
+                                 std::span<const std::uint32_t> neighbors,
+                                 std::span<const float> slot_conductance,
+                                 std::span<const float> boundary_conductance,
+                                 std::span<const double> input, std::vector<double>& output) {
+  if (input.size() != boundary_conductance.size()) {
+    throw std::invalid_argument("depth-averaged flow vector has the wrong size");
+  }
+  output.resize(input.size());
+  std::array<double, 3> inverse_square{};
+  for (std::size_t component = 0; component < 3; ++component) {
+    inverse_square[component] =
+        1.0 / (static_cast<double>(layout.spacing()[component]) * layout.spacing()[component]);
+  }
+  parallel_for(input.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t index = begin; index < end; ++index) {
+      double result = static_cast<double>(boundary_conductance[index]) * input[index];
+      for (std::size_t slot = 0; slot < 6; ++slot) {
+        const auto neighbor = neighbors[(6 * index) + slot];
+        if (neighbor == ActiveDepthSystem::no_neighbor) {
+          continue;
+        }
+        const auto conductance =
+            static_cast<double>(slot_conductance[(6 * index) + slot]) * inverse_square[slot / 2];
+        result += conductance * (input[index] - input[neighbor]);
+      }
+      output[index] = result;
+    }
+  });
+}
+
+// The pressure at every site of a grid, from the pressures of a system's
+// active sites, each written to the site it names; it is zero elsewhere.
+[[nodiscard]] inline std::vector<double> scatter_depth_pressure(
+    const FlowGridLayout& layout, std::span<const std::uint32_t> sites,
+    std::span<const double> pressure) {
+  if (pressure.size() != sites.size()) {
+    throw std::invalid_argument("depth-averaged pressure vector has the wrong size");
+  }
+  std::vector<double> result(layout.site_count(), 0.0);
+  for (std::size_t index = 0; index < pressure.size(); ++index) {
+    result[sites[index]] = pressure[index];
+  }
+  return result;
+}
+
+// The depth-averaged velocity on every face of a grid, from the pressure and
+// the mobility at every site: between two sites, the harmonic mean of their
+// mobilities times the fall of the pressure over the spacing; on a face of
+// the grid's boundary, the face's conductance times the pressure beyond it
+// less the pressure of its site.
+[[nodiscard]] inline std::vector<float> depth_velocity(const FlowGridLayout& layout,
+                                                       std::span<const float> mobility,
+                                                       std::span<const float> face_conductance,
+                                                       std::span<const float> face_pressure,
+                                                       std::span<const double> pressure) {
+  if (pressure.size() != layout.site_count()) {
+    throw std::invalid_argument("depth-averaged pressure vector has the wrong size");
+  }
+  std::vector<float> result(layout.total_face_count(), 0.0F);
+  parallel_for(result.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t face_index = begin; face_index < end; ++face_index) {
+      const auto [component, face] = layout.face_coordinates(face_index);
+      const auto lower = layout.adjacent_site(component, face, -1);
+      const auto upper = layout.adjacent_site(component, face, 1);
+      const auto spacing = static_cast<double>(layout.spacing()[component]);
+      double value = 0.0;
+      if (lower.has_value() && upper.has_value()) {
+        const auto face_mobility = harmonic_mean(mobility[*lower], mobility[*upper]);
+        value =
+            -static_cast<double>(face_mobility) * (pressure[*upper] - pressure[*lower]) / spacing;
+      } else {
+        const auto site = upper.has_value() ? *upper : *lower;
+        value = static_cast<double>(face_conductance[face_index]) *
+                (static_cast<double>(face_pressure[face_index]) - pressure[site]);
+      }
+      result[face_index] = static_cast<float>(value);
+    }
+  });
+  return result;
+}
+
 class DepthAveragedFlowSystem {
  public:
   DepthAveragedFlowSystem(const SignalGridSpec& spec, std::span<const float> mobility,
@@ -515,71 +601,19 @@ class DepthAveragedFlowSystem {
 
   // The operator on a vector over the active sites.
   void apply(std::span<const double> input, std::vector<double>& output) const {
-    if (input.size() != active_.size()) {
-      throw std::invalid_argument("depth-averaged flow vector has the wrong size");
-    }
-    output.resize(input.size());
-    std::array<double, 3> inverse_square{};
-    for (std::size_t component = 0; component < 3; ++component) {
-      inverse_square[component] =
-          1.0 / (static_cast<double>(layout_.spacing()[component]) * layout_.spacing()[component]);
-    }
-    parallel_for(input.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
-      for (std::size_t index = begin; index < end; ++index) {
-        double result = static_cast<double>(active_.boundary_conductance[index]) * input[index];
-        for (std::size_t slot = 0; slot < 6; ++slot) {
-          const auto neighbor = active_.neighbors[(6 * index) + slot];
-          if (neighbor == ActiveDepthSystem::no_neighbor) {
-            continue;
-          }
-          const auto conductance = static_cast<double>(active_.conductance[(6 * index) + slot]) *
-                                   inverse_square[slot / 2];
-          result += conductance * (input[index] - input[neighbor]);
-        }
-        output[index] = result;
-      }
-    });
+    apply_depth_operator(layout_, active_.neighbors, active_.conductance,
+                         active_.boundary_conductance, input, output);
   }
 
   // The pressure at every site of the grid, from the pressures of the active
   // sites; it is zero elsewhere.
   [[nodiscard]] std::vector<double> scatter(std::span<const double> pressure) const {
-    if (pressure.size() != active_.size()) {
-      throw std::invalid_argument("depth-averaged pressure vector has the wrong size");
-    }
-    std::vector<double> result(layout_.site_count(), 0.0);
-    for (std::size_t index = 0; index < pressure.size(); ++index) {
-      result[active_.sites[index]] = pressure[index];
-    }
-    return result;
+    return scatter_depth_pressure(layout_, active_.sites, pressure);
   }
 
   // The velocity on every face of the grid, from the pressure at every site.
   [[nodiscard]] std::vector<float> velocity(std::span<const double> pressure) const {
-    if (pressure.size() != layout_.site_count()) {
-      throw std::invalid_argument("depth-averaged pressure vector has the wrong size");
-    }
-    std::vector<float> result(layout_.total_face_count(), 0.0F);
-    parallel_for(result.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
-      for (std::size_t face_index = begin; face_index < end; ++face_index) {
-        const auto [component, face] = layout_.face_coordinates(face_index);
-        const auto lower = layout_.adjacent_site(component, face, -1);
-        const auto upper = layout_.adjacent_site(component, face, 1);
-        const auto spacing = static_cast<double>(layout_.spacing()[component]);
-        double value = 0.0;
-        if (lower.has_value() && upper.has_value()) {
-          const auto face_mobility = harmonic_mean(mobility_[*lower], mobility_[*upper]);
-          value =
-              -static_cast<double>(face_mobility) * (pressure[*upper] - pressure[*lower]) / spacing;
-        } else {
-          const auto site = upper.has_value() ? *upper : *lower;
-          value = static_cast<double>(face_conductance_[face_index]) *
-                  (static_cast<double>(face_pressure_[face_index]) - pressure[site]);
-        }
-        result[face_index] = static_cast<float>(value);
-      }
-    });
-    return result;
+    return depth_velocity(layout_, mobility_, face_conductance_, face_pressure_, pressure);
   }
 
  private:

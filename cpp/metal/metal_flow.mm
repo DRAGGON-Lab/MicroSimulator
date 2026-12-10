@@ -51,6 +51,54 @@ MetalFloatPair split(double value) {
   return {high, static_cast<float>(value - static_cast<double>(high))};
 }
 
+// Binary64 values as pairs of binary32 words, each value exact as its pair.
+std::vector<MetalFloatPair> pairs_of(const std::vector<double>& values, const char* description) {
+  std::vector<MetalFloatPair> pairs;
+  pairs.reserve(values.size());
+  for (const auto value : values) {
+    pairs.push_back(split(value));
+    if (static_cast<double>(pairs.back().high) + static_cast<double>(pairs.back().low) != value) {
+      throw std::invalid_argument(std::string(description) + " is not exact as a pair");
+    }
+  }
+  return pairs;
+}
+
+// Pairs of binary32 words read as the binary64 sum of their words.
+std::vector<double> sums_of(const MetalFloatPair* pairs, std::size_t count) {
+  std::vector<double> result(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    result[index] = static_cast<double>(pairs[index].high) + static_cast<double>(pairs[index].low);
+  }
+  return result;
+}
+
+// The pressure at every site of a grid, from the pressures of a system's
+// active sites, each written to the site it names, into a buffer that is
+// zero elsewhere.
+void scatter_depth_pressure(std::span<const std::uint32_t> sites, const MetalFloatPair* solved,
+                            MetalFloatPair* pressure) {
+  for (std::size_t index = 0; index < sites.size(); ++index) {
+    pressure[sites[index]] = solved[index];
+  }
+}
+
+// The inverse square spacing of each axis, computed in binary64 and handed to
+// the depth-averaged kernels as a pair of binary32 words.
+MetalDepthFlowScales depth_flow_scales(const MetalFloat4& spacing) {
+  const std::array inverse_square{
+      split(1.0 / (static_cast<double>(spacing.x) * spacing.x)),
+      split(1.0 / (static_cast<double>(spacing.y) * spacing.y)),
+      split(1.0 / (static_cast<double>(spacing.z) * spacing.z)),
+  };
+  return {
+      .inverse_square_high = {inverse_square[0].high, inverse_square[1].high,
+                              inverse_square[2].high, 0.0F},
+      .inverse_square_low = {inverse_square[0].low, inverse_square[1].low, inverse_square[2].low,
+                             0.0F},
+  };
+}
+
 [[noreturn]] void throw_metal_error(const char* operation, NSError* error) {
   const char* detail = error == nil ? "unknown Metal error" : error.localizedDescription.UTF8String;
   throw std::runtime_error(std::string(operation) + ": " + detail);
@@ -430,10 +478,8 @@ struct FlowSolver::Impl {
     // buffer is zero, which is the pressure of a site that is not active.
     const auto pressure_buffer = pair_buffer(grid.site_count, "depth pressure");
     const auto* solved = static_cast<const MetalFloatPair*>(solution_buffer.contents);
-    auto* pressure = static_cast<MetalFloatPair*>(pressure_buffer.contents);
-    for (std::uint32_t index = 0; index < count; ++index) {
-      pressure[active.sites[index]] = solved[index];
-    }
+    scatter_depth_pressure(active.sites, solved,
+                           static_cast<MetalFloatPair*>(pressure_buffer.contents));
     dispatch(depth_velocity, grid.total_face_count,
              "Metal depth-averaged velocity reconstruction failed",
              [&](id<MTLComputeCommandEncoder> encoder) {
@@ -463,17 +509,7 @@ struct FlowSolver::Impl {
                             id<MTLBuffer> boundary_conductance, id<MTLBuffer> solution,
                             std::uint32_t count, const MetalFloat4& spacing, float tolerance,
                             std::uint32_t max_iterations) const {
-    const std::array inverse_square{
-        split(1.0 / (static_cast<double>(spacing.x) * spacing.x)),
-        split(1.0 / (static_cast<double>(spacing.y) * spacing.y)),
-        split(1.0 / (static_cast<double>(spacing.z) * spacing.z)),
-    };
-    const MetalDepthFlowScales scales{
-        .inverse_square_high = {inverse_square[0].high, inverse_square[1].high,
-                                inverse_square[2].high, 0.0F},
-        .inverse_square_low = {inverse_square[0].low, inverse_square[1].low, inverse_square[2].low,
-                               0.0F},
-    };
+    const auto scales = depth_flow_scales(spacing);
     // A system of up to this many sites is solved in one threadgroup, every
     // iteration in one command.
     const auto in_one_group = count <= depth_group_sites;
@@ -1607,8 +1643,8 @@ std::vector<float> FlowSolver::wall_shear_stress(const SignalGridSpec& spec, flo
   return {values, values + grid.site_count};
 }
 
-// Each flow kernel Metal computes, by name. A kernel joins this table with
-// its contract in lean/MicroSimulator/Contract/.
+// Each flow kernel Metal computes, by its name across the engine. A kernel
+// joins this table with its contract in lean/MicroSimulator/Contract/.
 detail::ProbeOutputs FlowSolver::probe(const detail::KernelProbe& probe) {
   probe.spec.validate();
   const detail::FlowGridLayout layout(probe.spec);
@@ -1729,6 +1765,79 @@ detail::ProbeOutputs FlowSolver::probe(const detail::KernelProbe& probe) {
                     });
     const auto* values = static_cast<const float*>(output.contents);
     return {{"output", std::vector<double>(values, values + total)}};
+  }
+  if (probe.kernel == "depth_flow_operator") {
+    // The vector is handed as pairs of binary32 words, each value exact in the
+    // leading word.
+    const auto& values = probe.input("input");
+    std::vector<MetalFloatPair> pairs;
+    pairs.reserve(values.size());
+    for (const auto value : values) {
+      pairs.push_back(split(value));
+      if (static_cast<double>(pairs.back().high) != value) {
+        throw std::invalid_argument("a depth operator probe input is not exact in binary32");
+      }
+    }
+    const auto count = static_cast<std::uint32_t>(pairs.size());
+    const auto scales = depth_flow_scales(grid.spacing);
+    const auto input = impl_->upload<MetalFloatPair>(pairs, "probe input");
+    const auto neighbors =
+        impl_->upload<std::uint32_t>(probe.indices("neighbors"), "probe neighbors");
+    const auto conductance = impl_->upload<float>(probe.floats("conductance"), "probe conductance");
+    const auto boundary =
+        impl_->upload<float>(probe.floats("boundary_conductance"), "probe boundary conductance");
+    const auto output = impl_->pair_buffer(count, "probe output");
+    impl_->dispatch(impl_->depth_operator, count, "Metal depth-averaged operator probe failed",
+                    [&](id<MTLComputeCommandEncoder> encoder) {
+                      [encoder setBuffer:input offset:0 atIndex:0];
+                      [encoder setBuffer:neighbors offset:0 atIndex:1];
+                      [encoder setBuffer:conductance offset:0 atIndex:2];
+                      [encoder setBuffer:output offset:0 atIndex:3];
+                      [encoder setBytes:&count length:sizeof(count) atIndex:4];
+                      [encoder setBytes:&scales length:sizeof(scales) atIndex:5];
+                      [encoder setBuffer:boundary offset:0 atIndex:6];
+                    });
+    // A pair is read as the binary64 sum of its words.
+    const auto* computed = static_cast<const MetalFloatPair*>(output.contents);
+    std::vector<double> result(count);
+    for (std::uint32_t index = 0; index < count; ++index) {
+      result[index] =
+          static_cast<double>(computed[index].high) + static_cast<double>(computed[index].low);
+    }
+    return {{"output", result}};
+  }
+  if (probe.kernel == "depth_flow_scatter") {
+    const auto active = pairs_of(probe.input("active"), "a depth scatter probe input");
+    const auto sites = probe.indices("sites");
+    if (sites.size() != active.size()) {
+      throw std::invalid_argument("a depth scatter probe names the wrong number of sites");
+    }
+    // The solve scatters into a new buffer, which Metal fills with zeros.
+    const auto pressure = impl_->pair_buffer(grid.site_count, "probe pressure");
+    scatter_depth_pressure(sites, active.data(), static_cast<MetalFloatPair*>(pressure.contents));
+    return {{"pressure",
+             sums_of(static_cast<const MetalFloatPair*>(pressure.contents), grid.site_count)}};
+  }
+  if (probe.kernel == "depth_flow_velocity") {
+    const auto pressure_pairs = pairs_of(probe.input("pressure"), "a depth velocity probe input");
+    const auto pressure = impl_->upload<MetalFloatPair>(pressure_pairs, "probe pressure");
+    const auto mobility = impl_->upload<float>(probe.floats("mobility"), "probe mobility");
+    const auto face_conductance =
+        impl_->upload<float>(probe.floats("face_conductance"), "probe face conductance");
+    const auto face_pressure =
+        impl_->upload<float>(probe.floats("face_pressure"), "probe face pressure");
+    const auto velocity = impl_->float_buffer(faces, "probe velocity");
+    impl_->dispatch(impl_->depth_velocity, faces, "Metal depth-averaged velocity probe failed",
+                    [&](id<MTLComputeCommandEncoder> encoder) {
+                      [encoder setBuffer:pressure offset:0 atIndex:0];
+                      [encoder setBuffer:mobility offset:0 atIndex:1];
+                      [encoder setBuffer:velocity offset:0 atIndex:2];
+                      [encoder setBytes:&grid length:sizeof(grid) atIndex:3];
+                      [encoder setBuffer:face_conductance offset:0 atIndex:4];
+                      [encoder setBuffer:face_pressure offset:0 atIndex:5];
+                    });
+    const auto* values = static_cast<const float*>(velocity.contents);
+    return {{"velocity", std::vector<double>(values, values + faces)}};
   }
   throw detail::unknown_probe_kernel("Metal", probe.kernel);
 }

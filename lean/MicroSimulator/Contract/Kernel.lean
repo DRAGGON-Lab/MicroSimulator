@@ -18,7 +18,8 @@ and requires, at every output,
   `|computed - exact| ≤ γ_k B`,   `γ_k = k u / (1 - k u)`,
 
 for the output's number of roundings `k` and the backend's unit roundoff `u = 2⁻ᵖ`: `p = 24` in
-binary32 and `p = 53` in binary64. This is the standard bound on a sum of computed terms
+binary32 and `p = 53` in binary64. A backend that computes in pairs of binary32 words states the
+precision its contract derives for them. This is the standard bound on a sum of computed terms
 (Higham 2002, chapters 3 and 4). It holds whatever the order of the sum and whether or not a
 multiply and an add are fused, so the backends are not required to agree with each other in the
 last bit, only with the specification within the bound. An output whose bound is zero must be
@@ -43,6 +44,12 @@ inductive Domain where
   | scalar
   /-- as many values as the case gives, such as the entries of a schedule or one value a port -/
   | list
+  /-- one value an active site of a system that holds unknowns at some sites alone, in ascending
+  order of the site -/
+  | activeSites
+  /-- six values an active site, one a slot: along `x`, `y`, and `z` in turn, down and then
+  up -/
+  | activeSlots
 deriving DecidableEq, Repr
 
 /-- **What a buffer holds.** -/
@@ -53,6 +60,8 @@ inductive Element where
   | f64
   /-- a mask, zero or one -/
   | u8
+  /-- an unsigned 32-bit index -/
+  | u32
 deriving DecidableEq, Repr
 
 /-- **An argument of a kernel**: its name in the kernel, what it is indexed by, and what it
@@ -90,7 +99,8 @@ structure Source where
 specification it must agree with, its arguments and outputs in the kernel's order, and the
 roundings each output's tolerance allows. -/
 structure KernelContract where
-  /-- the name of the kernel, as the GPU backends name it -/
+  /-- the name of the kernel across the engine, by which each backend's probe runs it; each
+  source names the backend's own function -/
   kernel : String
   /-- the definition of the specification, by its Lean name -/
   specification : String

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "core/flow_depth_system.hpp"
 #include "core/flow_grid.hpp"
 #include "core/flow_resolved_system.hpp"
 #include "core/kernel_probe.hpp"
@@ -13,8 +14,8 @@
 
 namespace microsimulator::detail {
 
-// Each flow kernel the CPU computes, by the name the GPU backends give it. A
-// kernel joins this table with its contract in lean/MicroSimulator/Contract/.
+// Each flow kernel the CPU computes, by its name across the engine. A kernel
+// joins this table with its contract in lean/MicroSimulator/Contract/.
 ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
   const FlowGridLayout layout(probe.spec);
   if (probe.kernel == "resolved_flow_momentum") {
@@ -181,6 +182,21 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
             {"port_pressure", port_pressure},
             {"port_flux", port_flux},
             {"port_mean_speed", port_mean_speed}};
+  }
+  if (probe.kernel == "depth_flow_operator") {
+    std::vector<double> output;
+    apply_depth_operator(layout, probe.indices("neighbors"), probe.floats("conductance"),
+                         probe.floats("boundary_conductance"), probe.input("input"), output);
+    return {{"output", output}};
+  }
+  if (probe.kernel == "depth_flow_scatter") {
+    return {{"pressure",
+             scatter_depth_pressure(layout, probe.indices("sites"), probe.input("active"))}};
+  }
+  if (probe.kernel == "depth_flow_velocity") {
+    return {{"velocity", widen(depth_velocity(
+                             layout, probe.floats("mobility"), probe.floats("face_conductance"),
+                             probe.floats("face_pressure"), probe.input("pressure")))}};
   }
   throw unknown_probe_kernel("CPU", probe.kernel);
 }
