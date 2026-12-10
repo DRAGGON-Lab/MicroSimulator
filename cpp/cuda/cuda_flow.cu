@@ -1145,6 +1145,21 @@ detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
     check_launch("failed to launch the CUDA resolved momentum probe");
     return {{"output", detail::widen(download(output, stream, "CUDA probe output"))}};
   }
+  if (probe.kernel == "resolved_flow_wall_shear") {
+    const auto flag = [&](const char* name) { return probe.scalar(name) != 0.0F ? 1U : 0U; };
+    const WallShearParameters parameters{
+        .periodic = {flag("periodic_x"), flag("periodic_y"), flag("periodic_z")},
+        .viscosity = probe.scalar("viscosity"),
+    };
+    const auto velocity = uploaded(probe.floats("velocity"), "CUDA probe velocity");
+    const auto fluid = uploaded(probe.mask("fluid"), "CUDA probe fluid mask");
+    const auto reach = uploaded(probe.floats("reach"), "CUDA probe reach");
+    DeviceBuffer<float> shear(grid.site_count, "CUDA probe shear");
+    launch_resolved_flow_wall_shear(velocity->data(), fluid->data(), reach->data(), shear.data(),
+                                    grid, parameters, stream);
+    check_launch("failed to launch the CUDA wall shear probe");
+    return {{"shear", detail::widen(download(shear, stream, "CUDA probe shear"))}};
+  }
   throw detail::unknown_probe_kernel("CUDA", probe.kernel);
 }
 
