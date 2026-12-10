@@ -1165,6 +1165,16 @@ detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
     check_launch("failed to launch the CUDA resolved divergence probe");
     return {{"divergence", detail::widen(download(divergence, stream, "CUDA probe divergence"))}};
   }
+  if (probe.kernel == "resolved_flow_convection") {
+    const auto velocity = uploaded(probe.floats("velocity"), "CUDA probe velocity");
+    const auto active = uploaded(probe.mask("active"), "CUDA probe active mask");
+    const auto exists = uploaded(probe.mask("exists"), "CUDA probe face mask");
+    DeviceBuffer<float> output(faces, "CUDA probe output");
+    launch_resolved_flow_convection(velocity->data(), active->data(), exists->data(), output.data(),
+                                    grid, stream);
+    check_launch("failed to launch the CUDA resolved convection probe");
+    return {{"output", detail::widen(download(output, stream, "CUDA probe output"))}};
+  }
   throw detail::unknown_probe_kernel("CUDA", probe.kernel);
 }
 
