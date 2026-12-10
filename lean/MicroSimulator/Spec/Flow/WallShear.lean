@@ -50,20 +50,6 @@ namespace Spec.Flow
 
 open _root_.MicroSimulator.Lattice
 
-/-- A coordinate of a site, moved one face up where `up` holds along the component's axis, is a
-coordinate of a face of that component. -/
-theorem siteFace_lt {n : ℕ} (k : Fin n) (up : Bool) (along : Prop) [Decidable along] :
-    k.val + (if up = true ∧ along then 1 else 0) < n + if along then 1 else 0 := by
-  have := k.isLt
-  split_ifs <;> simp_all; omega
-
-/-- **The face of a site** of one velocity component: the face below the site along the
-component's axis, or above it where `up` holds, as `face_index` of the site's coordinate or of
-the coordinate one higher. -/
-def siteFace (s : Shape) (component : Fin 3) (i : s.Sites) (up : Bool) : s.Faces component :=
-  (⟨_, siteFace_lt i.1 up (0 = component)⟩, ⟨_, siteFace_lt i.2.1 up (1 = component)⟩,
-    ⟨_, siteFace_lt i.2.2 up (2 = component)⟩)
-
 variable {K : Type*} [Add K] [Mul K] [Div K] [Zero K] [One K] [Max K] [LT K] [DecidableEq K]
   [DecidableRel (α := K) (· < ·)]
 
@@ -77,13 +63,13 @@ def half : K := 1 / (1 + 1)
 /-- **The velocity at a site's center** along one component: the mean of the face below the site
 and the face above it, `½ (u⁻ + u⁺)`. -/
 def center (i : grid.shape.Sites) (component : Fin 3) : K :=
-  half * (velocity component (siteFace grid.shape component i false) +
-    velocity component (siteFace grid.shape component i true))
+  half * (velocity component (grid.shape.lowerFace component i) +
+    velocity component (grid.shape.upperFace component i))
 
 /-- **The square of the tangential velocity** at a site, for a wall along `normal`: the sum of
 the squares of the other components, in the order of the components, from zero. -/
 def tangentialSquare (i : grid.shape.Sites) (normal : Fin 3) : K :=
-  ([0, 1, 2] : List (Fin 3)).foldl (fun square tangent =>
+  axes.foldl (fun square tangent =>
     if tangent = normal then square
     else square + center grid velocity i tangent * center grid velocity i tangent) 0
 
@@ -98,7 +84,7 @@ neighbor, the axis is not periodic, and the exterior face carries no velocity. -
 def isWall (i : grid.shape.Sites) (d : Direction) : Bool :=
   match shift i d.1 d.2 with
   | some j => !fluid j
-  | none => !periodic d.1 && decide (velocity d.1 (siteFace grid.shape d.1 i d.2) = 0)
+  | none => !periodic d.1 && decide (velocity d.1 (grid.shape.siteFace d.1 i d.2) = 0)
 
 /-- **The stress of a wall** beside a site in a direction: `μ √(c²) / reach` where the wall is a
 solid neighbor and `reach` is positive, and `2 μ √(c_t²) / h` of the tangential velocity

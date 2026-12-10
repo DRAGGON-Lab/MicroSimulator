@@ -37,11 +37,6 @@ namespace Theory.Flow
 
 open Spec.Flow _root_.MicroSimulator.Lattice
 
-/-- Every direction is among the kernels' six. -/
-theorem mem_directions (d : Direction) : d ∈ directions := by
-  revert d
-  decide
-
 section Largest
 
 variable {K : Type*} [LinearOrder K] {β : Type*} (p : β → Prop) [DecidablePred p] (g : β → K)
@@ -190,7 +185,7 @@ theorem wallShear_eq_zero_of_center
   · exact zero
   · rw [value]
     have tangential : tangentialSquare grid velocity i d.1 = 0 := by
-      simp [tangentialSquare, rest]
+      simp [tangentialSquare, axes, rest]
     have whole : wholeSquare grid velocity i = 0 := by
       simp [wholeSquare, rest]
     unfold wallStress
@@ -207,7 +202,7 @@ theorem center_mul (c : ℝ) (component : Fin 3) :
 theorem tangentialSquare_mul (c : ℝ) (normal : Fin 3) :
     tangentialSquare grid (fun k f => c * velocity k f) i normal =
       (c * c) * tangentialSquare grid velocity i normal := by
-  simp only [tangentialSquare, List.foldl_cons, List.foldl_nil, center_mul]
+  simp only [tangentialSquare, axes, List.foldl_cons, List.foldl_nil, center_mul]
   split_ifs <;> ring
 
 /-- The square of the whole velocity scales as `c²`. -/
@@ -316,7 +311,7 @@ theorem center_ratCast (component : Fin 3) :
 theorem tangentialSquare_ratCast (normal : Fin 3) :
     ((tangentialSquare grid velocity i normal : ℚ) : ℝ) =
       tangentialSquare (realGrid grid) (fun k f => (velocity k f : ℝ)) i normal := by
-  simp only [tangentialSquare, List.foldl_cons, List.foldl_nil, ← center_ratCast]
+  simp only [tangentialSquare, axes, List.foldl_cons, List.foldl_nil, ← center_ratCast]
   split_ifs <;> push_cast <;> rfl
 
 /-- The square of the whole velocity over `ℚ`, cast, is the one over `ℝ`. -/

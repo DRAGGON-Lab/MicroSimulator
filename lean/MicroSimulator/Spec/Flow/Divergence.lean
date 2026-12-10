@@ -42,20 +42,7 @@ namespace MicroSimulator
 
 namespace Spec.Flow
 
-variable (s : Shape)
-
-/-- **The lower face of a site** along an axis: the face of that axis's lattice with the site's
-own coordinates, as `face_index(component, coordinate)`. -/
-def lowerFace (component : Fin 3) (i : s.Sites) : s.Faces component :=
-  (⟨i.1.val, Nat.lt_add_right _ i.1.isLt⟩, ⟨i.2.1.val, Nat.lt_add_right _ i.2.1.isLt⟩,
-    ⟨i.2.2.val, Nat.lt_add_right _ i.2.2.isLt⟩)
-
-/-- **The upper face of a site** along an axis: one more along the axis than the lower face, as
-`face_index(component, upper)` with `upper[component] += 1`. -/
-def upperFace (component : Fin 3) (i : s.Sites) : s.Faces component :=
-  (⟨i.1.val + (if (0 : Fin 3) = component then 1 else 0), Nat.add_lt_add_right i.1.isLt _⟩,
-    ⟨i.2.1.val + (if (1 : Fin 3) = component then 1 else 0), Nat.add_lt_add_right i.2.1.isLt _⟩,
-    ⟨i.2.2.val + (if (2 : Fin 3) = component then 1 else 0), Nat.add_lt_add_right i.2.2.isLt _⟩)
+open _root_.MicroSimulator.Lattice
 
 variable {K : Type*} [Add K] [Sub K] [Mul K] [Div K] [Zero K]
 
@@ -65,13 +52,10 @@ variable (grid : Grid K) (velocity weight : FaceField grid.shape K)
 /-- **What one axis adds** to the running value at a site: the difference of what its upper and
 lower faces along the axis carry, each a weight times a value, over the axis's spacing. -/
 def divergenceStep (i : grid.shape.Sites) (value : K) (component : Fin 3) : K :=
-  value + (weight component (upperFace grid.shape component i) *
-      velocity component (upperFace grid.shape component i) -
-    weight component (lowerFace grid.shape component i) *
-      velocity component (lowerFace grid.shape component i)) / grid.spacing component
-
-/-- **The axes in the kernels' order**: `x`, then `y`, then `z`. -/
-def axes : List (Fin 3) := [0, 1, 2]
+  value + (weight component (grid.shape.upperFace component i) *
+      velocity component (grid.shape.upperFace component i) -
+    weight component (grid.shape.lowerFace component i) *
+      velocity component (grid.shape.lowerFace component i)) / grid.spacing component
 
 /-- **The divergence at a site.** At a fluid site, what each axis adds to zero in the kernels'
 order; zero at a solid site. -/

@@ -11,9 +11,10 @@ what the kernel that evaluates it must return at each face, from what it is hand
 velocities, which faces carry flow, which faces exist, and the grid.
 
 The kernel names faces by their coordinates and steps between them, as the engine does with
-`face_index`. A *place* is three coordinates, and the field is read at a place of a component's
-lattice, `readFace`. Every place the kernel reads lies in the lattice; outside it the field reads
-a default the kernel never sees.
+`face_index`. A *place* is three coordinates, `coordinate` of a face, stepped with `stepUp` and
+`stepDown` of `Layout`, and the field is read at a place of a component's lattice, `readFace`.
+Every place the kernel reads lies in the lattice; outside it the field reads a default the kernel
+never sees.
 
 Each face has a *control volume*, the grid's shifted half a site along its own axis, and the
 control volumes of two neighbors along an axis share a *side*. Through the side above the face
@@ -59,19 +60,7 @@ namespace MicroSimulator
 
 namespace Spec.Flow
 
-/-- **The place of a face**: its three coordinates in its component's lattice. -/
-def faceCoordinate {nx ny nz : ℕ} (i : Lattice nx ny nz) : Fin 3 → ℕ
-  | 0 => i.1.val
-  | 1 => i.2.1.val
-  | 2 => i.2.2.val
-
-/-- **The place one up** along an axis. -/
-def placeUp (place : Fin 3 → ℕ) (axis : Fin 3) : Fin 3 → ℕ :=
-  Function.update place axis (place axis + 1)
-
-/-- **The place one down** along an axis. -/
-def placeDown (place : Fin 3 → ℕ) (axis : Fin 3) : Fin 3 → ℕ :=
-  Function.update place axis (place axis - 1)
+open _root_.MicroSimulator.Lattice
 
 /-- **A field on the faces read at a place** of a component's lattice, and a default outside the
 lattice. -/
@@ -84,11 +73,11 @@ def readFace {α : Type*} {s : Shape} (field : FaceField s α) (outside : α) (c
 
 /-- A field read at the place of a face is its value at the face. -/
 @[simp]
-theorem readFace_faceCoordinate {α : Type*} {s : Shape} (field : FaceField s α) (outside : α)
+theorem readFace_coordinate {α : Type*} {s : Shape} (field : FaceField s α) (outside : α)
     (component : Fin 3) (i : s.Faces component) :
-    readFace field outside component (faceCoordinate i) = field component i := by
+    readFace field outside component (coordinate i) = field component i := by
   obtain ⟨⟨a, a_lt⟩, ⟨b, b_lt⟩, ⟨c, c_lt⟩⟩ := i
-  unfold readFace faceCoordinate
+  unfold readFace coordinate
   simp only [a_lt, b_lt, c_lt, and_self, ↓reduceDIte]
 
 variable {K : Type*} [Add K] [Sub K] [Mul K] [Div K] [Zero K] [One K] [OfNat K 2] [LE K] [LT K]
@@ -103,15 +92,15 @@ of the faces above the sites beside the face, summed from zero, over their count
 def sideCarrier (component : Fin 3) (place : Fin 3 → ℕ) (axis : Fin 3) : K :=
   if axis = component then
     1 / 2 * (readFace velocity 0 component place +
-      readFace velocity 0 component (placeUp place axis))
+      readFace velocity 0 component (stepUp place axis))
   else
     let below := decide (0 < place component)
     let above := decide (place component < grid.shape.dim component)
     let sum : K :=
-      if below then 0 + readFace velocity 0 axis (placeUp (placeDown place component) axis)
+      if below then 0 + readFace velocity 0 axis (stepUp (stepDown place component) axis)
       else 0
     let count : K := if below then 0 + 1 else 0
-    let sum : K := if above then sum + readFace velocity 0 axis (placeUp place axis) else sum
+    let sum : K := if above then sum + readFace velocity 0 axis (stepUp place axis) else sum
     let count : K := if above then count + 1 else count
     sum / count
 
@@ -119,12 +108,12 @@ def sideCarrier (component : Fin 3) (place : Fin 3 → ℕ) (axis : Fin 3) : K :
 negative, and the upper face's otherwise. -/
 def sideUpwind (component : Fin 3) (place : Fin 3 → ℕ) (axis : Fin 3) : K :=
   if 0 ≤ sideCarrier grid velocity component place axis then readFace velocity 0 component place
-  else readFace velocity 0 component (placeUp place axis)
+  else readFace velocity 0 component (stepUp place axis)
 
 /-- **The downwind velocity** of the side. -/
 def sideDownwind (component : Fin 3) (place : Fin 3 → ℕ) (axis : Fin 3) : K :=
   if 0 ≤ sideCarrier grid velocity component place axis then
-    readFace velocity 0 component (placeUp place axis)
+    readFace velocity 0 component (stepUp place axis)
   else readFace velocity 0 component place
 
 /-- **The velocity beyond the upwind face**, one further against the advecting velocity, where
@@ -133,14 +122,14 @@ otherwise. -/
 def sideFar (component : Fin 3) (place : Fin 3 → ℕ) (axis : Fin 3) : K :=
   if 0 ≤ sideCarrier grid velocity component place axis then
     if 0 < place axis ∧
-        (axis = component ∨ readFace present false component (placeDown place axis) = true) then
-      readFace velocity 0 component (placeDown place axis)
+        (axis = component ∨ readFace present false component (stepDown place axis) = true) then
+      readFace velocity 0 component (stepDown place axis)
     else sideUpwind grid velocity component place axis
   else
     if place axis + 1 + 1 < grid.shape.faceDim component axis ∧
         (axis = component ∨
-          readFace present false component (placeUp (placeUp place axis) axis) = true) then
-      readFace velocity 0 component (placeUp (placeUp place axis) axis)
+          readFace present false component (stepUp (stepUp place axis) axis) = true) then
+      readFace velocity 0 component (stepUp (stepUp place axis) axis)
     else sideUpwind grid velocity component place axis
 
 /-- **The limited increment** of a side, from its upwind, downwind, and far velocities:
@@ -157,7 +146,7 @@ exist. -/
 def sideOnWall (component : Fin 3) (place : Fin 3 → ℕ) (axis : Fin 3) : Bool :=
   decide (axis ≠ component) &&
     (!readFace present false component place ||
-      !readFace present false component (placeUp place axis))
+      !readFace present false component (stepUp place axis))
 
 /-- **The momentum flux** through the side above a place along an axis: nothing on a wall, and
 otherwise the advecting velocity times the upwind velocity with its increment. -/
@@ -185,7 +174,7 @@ def upperFlux (component : Fin 3) (place : Fin 3 → ℕ) (axis : Fin 3) : K :=
 
 /-- **The flux through the lower side** of the control volume at a place, or the end's. -/
 def lowerFlux (component : Fin 3) (place : Fin 3 → ℕ) (axis : Fin 3) : K :=
-  if 0 < place axis then sideFlux grid velocity present component (placeDown place axis) axis
+  if 0 < place axis then sideFlux grid velocity present component (stepDown place axis) axis
   else endFlux grid velocity component place axis
 
 /-- **What an axis adds** to the divergence at a place: the difference of the fluxes through the
@@ -204,7 +193,7 @@ def convectionStep (component : Fin 3) (place : Fin 3 → ℕ) (result : K) (axi
 from zero in the kernels' order; zero on any other face. -/
 def convection (component : Fin 3) (i : grid.shape.Faces component) : K :=
   if active component i then
-    [0, 1, 2].foldl (convectionStep grid velocity present component (faceCoordinate i)) 0
+    axes.foldl (convectionStep grid velocity present component (coordinate i)) 0
   else 0
 
 end Spec.Flow

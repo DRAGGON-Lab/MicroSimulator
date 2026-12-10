@@ -44,7 +44,7 @@ namespace MicroSimulator
 
 namespace Contract
 
-open Spec.Flow
+open Spec.Flow _root_.MicroSimulator.Lattice
 
 /-- **The buffers of the convective term**, as `resolved_flow_convection` is handed them: the
 velocities, which faces carry flow, and which exist, one value a face in the layout of
@@ -104,7 +104,7 @@ def upperFluxBound (component : Fin 3) (place : Fin 3 → ℕ) (axis : Fin 3) : 
 
 /-- **The bound of the flux through the lower side**, or of the end's, `x²`. -/
 def lowerFluxBound (component : Fin 3) (place : Fin 3 → ℕ) (axis : Fin 3) : ℚ :=
-  if 0 < place axis then sideFluxBound grid velocity present component (placeDown place axis) axis
+  if 0 < place axis then sideFluxBound grid velocity present component (stepDown place axis) axis
   else |endFlux grid velocity component place axis|
 
 /-- **The bound of the convective term at a face**, `B = Σ_axis (b_upper + b_lower) / |h|` over
@@ -112,10 +112,10 @@ the axes along which the grid is more than one site deep, and zero on a face tha
 flow. -/
 def convectionBound (component : Fin 3) (i : grid.shape.Faces component) : ℚ :=
   if active component i then
-    [0, 1, 2].foldl (fun total axis =>
+    axes.foldl (fun total axis =>
         if grid.shape.dim axis = 1 then total
-        else total + (upperFluxBound grid velocity present component (faceCoordinate i) axis +
-          lowerFluxBound grid velocity present component (faceCoordinate i) axis) /
+        else total + (upperFluxBound grid velocity present component (coordinate i) axis +
+          lowerFluxBound grid velocity present component (coordinate i) axis) /
           |grid.spacing axis|)
       0
   else 0

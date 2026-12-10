@@ -1,6 +1,8 @@
 module
 
 public import Mathlib.Data.Fintype.Prod /- Fintype (Fin 3 × Bool) -/
+public import Mathlib.Logic.Equiv.Defs /- ≃ -/
+public import Mathlib.Logic.Function.Basic /- Function.update -/
 public import Mathlib.Tactic.FinCases /- fin_cases -/
 
 /-!
@@ -22,7 +24,15 @@ compute it in `cpp/metal/kernels/flow_grid.metal` and `cpp/cuda/kernels/flow_gri
 read back to the face, so that a flat buffer and a field on the faces are the same data.
 
 A *step* on a lattice goes one site up or down along an axis, where there is a site to step to.
-Steps can be retraced, which is why the operators built from them are symmetric.
+Steps can be retraced, which is why the operators built from them are symmetric. The kernels
+also name a site or a face by its three coordinates, and step between coordinates with no regard
+to the lattice, as `stepUp` and `stepDown`; a coordinate read back to a site, `siteOf`, is a
+site only inside the grid.
+
+A face of the component along an axis stands between two sites along that axis: the site below
+it, one coordinate lower, and the site above it, at the face's own coordinates, as `lowerSite`
+and `upperSite`. Read from the site, the face at its own coordinates is its lower face along the
+axis, and the face one higher its upper face, as `lowerFace` and `upperFace`.
 
 Every definition here can be evaluated, so the oracle that runs the specification uses the same
 layout as the proofs about it.
@@ -99,6 +109,20 @@ abbrev Direction : Type := Fin 3 × Bool
 def directions : List Direction :=
   [(0, false), (0, true), (1, false), (1, true), (2, false), (2, true)]
 
+/-- Every direction is among the kernels' six. -/
+theorem mem_directions (d : Direction) : d ∈ directions := by
+  revert d
+  decide
+
+/-- **The three axes in the kernels' order**: `x`, then `y`, then `z`. -/
+def axes : List (Fin 3) := [0, 1, 2]
+
+/-- **The coordinates of a point** of a lattice, along each axis. -/
+def coordinate {nx ny nz : ℕ} (i : Lattice nx ny nz) : Fin 3 → ℕ
+  | 0 => i.1.val
+  | 1 => i.2.1.val
+  | 2 => i.2.2.val
+
 /-- **The sites of the grid along an axis**, for the lattice of the faces of one velocity
 component: one fewer than the faces along the component's own axis, and as many as the faces
 across it. -/
@@ -110,6 +134,68 @@ def siteCount (nx ny nz : ℕ) (component axis : Fin 3) : ℕ :=
   if axis = component then faceCount - 1 else faceCount
 
 end Lattice
+
+/-- **A step up** from a face or a site, to the next along an axis. -/
+def stepUp (face : Fin 3 → ℕ) (axis : Fin 3) : Fin 3 → ℕ :=
+  Function.update face axis (face axis + 1)
+
+/-- **A step down** from a face or a site, to the one before it along an axis. -/
+def stepDown (face : Fin 3 → ℕ) (axis : Fin 3) : Fin 3 → ℕ :=
+  Function.update face axis (face axis - 1)
+
+section Steps
+
+variable (face : Fin 3 → ℕ) (axis : Fin 3)
+
+/-- A step up raises the coordinate of its axis by one. -/
+@[simp]
+theorem stepUp_apply_self : stepUp face axis axis = face axis + 1 := by
+  simp [stepUp]
+
+/-- A step leaves the coordinates of the other axes alone. -/
+@[simp]
+theorem stepUp_apply_of_ne {other : Fin 3} (differ : other ≠ axis) :
+    stepUp face axis other = face other := by
+  simp [stepUp, differ]
+
+/-- A step down lowers the coordinate of its axis by one. -/
+@[simp]
+theorem stepDown_apply_self : stepDown face axis axis = face axis - 1 := by
+  simp [stepDown]
+
+/-- A step leaves the coordinates of the other axes alone. -/
+@[simp]
+theorem stepDown_apply_of_ne {other : Fin 3} (differ : other ≠ axis) :
+    stepDown face axis other = face other := by
+  simp [stepDown, differ]
+
+/-- A step up is undone by a step down. -/
+@[simp]
+theorem stepDown_stepUp : stepDown (stepUp face axis) axis = face := by
+  simp [stepUp, stepDown]
+
+variable {face axis} in
+/-- A step down is undone by a step up, where there is a face below. -/
+theorem stepUp_stepDown (below : 0 < face axis) : stepUp (stepDown face axis) axis = face := by
+  simp [stepUp, stepDown, Nat.sub_add_cancel below]
+
+variable {face axis} in
+/-- Steps along two axes commute: down one, down another and up the first is down the other. -/
+theorem stepUp_stepDown_stepDown {other : Fin 3} (differ : axis ≠ other) (below : 0 < face axis) :
+    stepUp (stepDown (stepDown face axis) other) axis = stepDown face other := by
+  funext k
+  by_cases at_axis : k = axis
+  · subst at_axis
+    rw [stepUp_apply_self, stepDown_apply_of_ne _ _ differ, stepDown_apply_self,
+      stepDown_apply_of_ne _ _ differ, Nat.sub_add_cancel below]
+  · rw [stepUp_apply_of_ne _ _ at_axis]
+    by_cases at_other : k = other
+    · subst at_other
+      rw [stepDown_apply_self, stepDown_apply_self, stepDown_apply_of_ne _ _ at_axis]
+    · rw [stepDown_apply_of_ne _ _ at_other, stepDown_apply_of_ne _ _ at_other,
+        stepDown_apply_of_ne _ _ at_axis]
+
+end Steps
 
 /-- **The shape of a grid**: its number of sites along each axis, as `dimensions` in
 `FlowGridParameters`. -/
@@ -320,6 +406,122 @@ theorem siteCount_faceDim (component axis : Fin 3) :
     Lattice.siteCount (s.faceDim component 0) (s.faceDim component 1) (s.faceDim component 2)
       component axis = s.dim axis := by
   fin_cases component <;> fin_cases axis <;> simp [Lattice.siteCount, faceDim, dim]
+
+
+/-- **The site at three coordinates**, if they lie in the grid. -/
+def siteOf (coordinate : Fin 3 → ℕ) : Option s.Sites :=
+  if inX : coordinate 0 < s.nx then
+    if inY : coordinate 1 < s.ny then
+      if inZ : coordinate 2 < s.nz then some (⟨_, inX⟩, ⟨_, inY⟩, ⟨_, inZ⟩) else none
+    else none
+  else none
+
+/-- **The site below a face**, one coordinate lower along the face's own axis, as `has_lower`
+and `lower_coordinate`; none at the lower end of the grid. -/
+def lowerSite (component : Fin 3) (i : s.Faces component) : Option s.Sites :=
+  if 0 < Lattice.coordinate i component then
+    s.siteOf fun axis =>
+      if axis = component then Lattice.coordinate i axis - 1 else Lattice.coordinate i axis
+  else none
+
+/-- **The site above a face**, at the face's own coordinates, as `has_upper`; none at the upper
+end of the grid. -/
+def upperSite (component : Fin 3) (i : s.Faces component) : Option s.Sites :=
+  if Lattice.coordinate i component < s.dim component then s.siteOf (Lattice.coordinate i)
+  else none
+
+/-- **The lower face of a site** along an axis: the face of that axis's lattice with the site's
+own coordinates, as `face_index(component, coordinate)`. -/
+def lowerFace (component : Fin 3) (i : s.Sites) : s.Faces component :=
+  (⟨i.1.val, Nat.lt_add_right _ i.1.isLt⟩, ⟨i.2.1.val, Nat.lt_add_right _ i.2.1.isLt⟩,
+    ⟨i.2.2.val, Nat.lt_add_right _ i.2.2.isLt⟩)
+
+/-- **The upper face of a site** along an axis: one more along the axis than the lower face, as
+`face_index(component, upper)` with `upper[component] += 1`. -/
+def upperFace (component : Fin 3) (i : s.Sites) : s.Faces component :=
+  (⟨i.1.val + (if (0 : Fin 3) = component then 1 else 0), Nat.add_lt_add_right i.1.isLt _⟩,
+    ⟨i.2.1.val + (if (1 : Fin 3) = component then 1 else 0), Nat.add_lt_add_right i.2.1.isLt _⟩,
+    ⟨i.2.2.val + (if (2 : Fin 3) = component then 1 else 0), Nat.add_lt_add_right i.2.2.isLt _⟩)
+
+/-- **The face of a site** along an axis: its upper face where `up` holds, and its lower face
+otherwise. -/
+def siteFace (component : Fin 3) (i : s.Sites) (up : Bool) : s.Faces component :=
+  if up then s.upperFace component i else s.lowerFace component i
+
+section Faces
+
+variable {s} (x : Fin s.nx) (y : Fin s.ny) (z : Fin s.nz)
+
+/-- The lower `x` face of a site has the site's coordinates. -/
+theorem lowerFace_zero : s.lowerFace 0 (x, y, z) = ((x.castSucc, y, z) : s.Faces 0) := by
+  refine Prod.ext (Fin.ext ?_) (Prod.ext (Fin.ext ?_) (Fin.ext ?_)) <;> simp [lowerFace]
+
+/-- The upper `x` face of a site is one more along `x`. -/
+theorem upperFace_zero : s.upperFace 0 (x, y, z) = ((x.succ, y, z) : s.Faces 0) := by
+  refine Prod.ext (Fin.ext ?_) (Prod.ext (Fin.ext ?_) (Fin.ext ?_)) <;> simp [upperFace]
+
+/-- The lower `y` face of a site has the site's coordinates. -/
+theorem lowerFace_one : s.lowerFace 1 (x, y, z) = ((x, y.castSucc, z) : s.Faces 1) := by
+  refine Prod.ext (Fin.ext ?_) (Prod.ext (Fin.ext ?_) (Fin.ext ?_)) <;> simp [lowerFace]
+
+/-- The upper `y` face of a site is one more along `y`. -/
+theorem upperFace_one : s.upperFace 1 (x, y, z) = ((x, y.succ, z) : s.Faces 1) := by
+  refine Prod.ext (Fin.ext ?_) (Prod.ext (Fin.ext ?_) (Fin.ext ?_)) <;> simp [upperFace]
+
+/-- The lower `z` face of a site has the site's coordinates. -/
+theorem lowerFace_two : s.lowerFace 2 (x, y, z) = ((x, y, z.castSucc) : s.Faces 2) := by
+  refine Prod.ext (Fin.ext ?_) (Prod.ext (Fin.ext ?_) (Fin.ext ?_)) <;> simp [lowerFace]
+
+/-- The upper `z` face of a site is one more along `z`. -/
+theorem upperFace_two : s.upperFace 2 (x, y, z) = ((x, y, z.succ) : s.Faces 2) := by
+  refine Prod.ext (Fin.ext ?_) (Prod.ext (Fin.ext ?_) (Fin.ext ?_)) <;> simp [upperFace]
+
+end Faces
+
+/-- **The faces of the `x` component**, indexed with their place along `x` first. -/
+def facesX : s.Faces 0 ≃ Fin (s.nx + 1) × (Fin s.ny × Fin s.nz) where
+  toFun i := (Fin.cast (by simp [faceDim, dim]) i.1, Fin.cast (by simp [faceDim, dim]) i.2.1,
+    Fin.cast (by simp [faceDim, dim]) i.2.2)
+  invFun f := (Fin.cast (by simp [faceDim, dim]) f.1, Fin.cast (by simp [faceDim, dim]) f.2.1,
+    Fin.cast (by simp [faceDim, dim]) f.2.2)
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+/-- **The faces of the `y` component**, indexed with their place along `y` first. -/
+def facesY : s.Faces 1 ≃ Fin (s.ny + 1) × (Fin s.nx × Fin s.nz) where
+  toFun i := (Fin.cast (by simp [faceDim, dim]) i.2.1, Fin.cast (by simp [faceDim, dim]) i.1,
+    Fin.cast (by simp [faceDim, dim]) i.2.2)
+  invFun f := (Fin.cast (by simp [faceDim, dim]) f.2.1, Fin.cast (by simp [faceDim, dim]) f.1,
+    Fin.cast (by simp [faceDim, dim]) f.2.2)
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+/-- **The faces of the `z` component**, indexed with their place along `z` first. -/
+def facesZ : s.Faces 2 ≃ Fin (s.nz + 1) × (Fin s.nx × Fin s.ny) where
+  toFun i := (Fin.cast (by simp [faceDim, dim]) i.2.2, Fin.cast (by simp [faceDim, dim]) i.1,
+    Fin.cast (by simp [faceDim, dim]) i.2.1)
+  invFun f := (Fin.cast (by simp [faceDim, dim]) f.2.1, Fin.cast (by simp [faceDim, dim]) f.2.2,
+    Fin.cast (by simp [faceDim, dim]) f.1)
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+/-- An `x` face read from its place along `x` first is the face at the same coordinates. -/
+@[simp]
+theorem facesX_symm_apply (f : Fin (s.nx + 1) × (Fin s.ny × Fin s.nz)) :
+    s.facesX.symm f = ((f.1, f.2.1, f.2.2) : s.Faces 0) :=
+  rfl
+
+/-- A `y` face read from its place along `y` first is the face at the same coordinates. -/
+@[simp]
+theorem facesY_symm_apply (f : Fin (s.ny + 1) × (Fin s.nx × Fin s.nz)) :
+    s.facesY.symm f = ((f.2.1, f.1, f.2.2) : s.Faces 1) :=
+  rfl
+
+/-- A `z` face read from its place along `z` first is the face at the same coordinates. -/
+@[simp]
+theorem facesZ_symm_apply (f : Fin (s.nz + 1) × (Fin s.nx × Fin s.ny)) :
+    s.facesZ.symm f = ((f.2.1, f.2.2, f.1) : s.Faces 2) :=
+  rfl
 
 end Shape
 

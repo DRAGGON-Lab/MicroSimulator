@@ -1,7 +1,6 @@
 module
 
 public import MicroSimulator.Spec.Flow.Grid /- Grid, FaceField, SiteField -/
-public import Mathlib.Data.Fin.VecNotation /- ![x, y, z] -/
 
 /-!
 # The pressure gradient
@@ -36,38 +35,6 @@ specification. The engine computes it as `gradient_value` in `cpp/metal/kernels/
 @[expose] public section
 
 namespace MicroSimulator
-
-namespace Shape
-
-variable (s : Shape)
-
-/-- **The site at three coordinates**, if they lie in the grid. -/
-def siteOf (coordinate : Fin 3 → ℕ) : Option s.Sites :=
-  if inX : coordinate 0 < s.nx then
-    if inY : coordinate 1 < s.ny then
-      if inZ : coordinate 2 < s.nz then some (⟨_, inX⟩, ⟨_, inY⟩, ⟨_, inZ⟩) else none
-    else none
-  else none
-
-/-- **The coordinates of a face** in its component's lattice. -/
-def faceCoordinate {component : Fin 3} (i : s.Faces component) : Fin 3 → ℕ :=
-  ![i.1.val, i.2.1.val, i.2.2.val]
-
-/-- **The site below a face**, one coordinate lower along the face's own axis, as `has_lower`
-and `lower_coordinate`; none at the lower end of the grid. -/
-def lowerSite (component : Fin 3) (i : s.Faces component) : Option s.Sites :=
-  if 0 < s.faceCoordinate i component then
-    s.siteOf fun axis =>
-      if axis = component then s.faceCoordinate i axis - 1 else s.faceCoordinate i axis
-  else none
-
-/-- **The site above a face**, at the face's own coordinates, as `has_upper`; none at the upper
-end of the grid. -/
-def upperSite (component : Fin 3) (i : s.Faces component) : Option s.Sites :=
-  if s.faceCoordinate i component < s.dim component then s.siteOf (s.faceCoordinate i)
-  else none
-
-end Shape
 
 namespace Spec.Flow
 

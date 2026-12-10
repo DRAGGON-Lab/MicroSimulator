@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Core.Layout /- stepUp, stepDown -/
 public import MicroSimulator.Scheme.Transport.VanLeer /- vanLeerFaceValue -/
 public import Mathlib.Algebra.BigOperators.Field /- Finset.sum_div -/
 public import Mathlib.Algebra.BigOperators.Intervals /- Finset.sum_Ico_succ_top -/
@@ -119,70 +120,14 @@ theorem limitedIncrement_eq_vanLeerIncrement (upwind downwind far : ℝ) :
 theorem limitedIncrement_self (upwind far : ℝ) : limitedIncrement upwind upwind far = 0 := by
   simp [limitedIncrement]
 
-/-- **A step up** from a face or a site, to the next along an axis. -/
-def stepUp (face : Fin 3 → ℕ) (axis : Fin 3) : Fin 3 → ℕ :=
-  Function.update face axis (face axis + 1)
-
-/-- **A step down** from a face or a site, to the one before it along an axis. -/
-def stepDown (face : Fin 3 → ℕ) (axis : Fin 3) : Fin 3 → ℕ :=
-  Function.update face axis (face axis - 1)
-
 /-- **The face of a row.** The face that stands at `i` along an axis, in the row through a
 given face. -/
 def rowFace (face : Fin 3 → ℕ) (axis : Fin 3) (i : ℕ) : Fin 3 → ℕ :=
   Function.update face axis i
 
-section Steps
+section Rows
 
 variable (face : Fin 3 → ℕ) (axis : Fin 3)
-
-/-- A step up raises the coordinate of its axis by one. -/
-@[simp]
-theorem stepUp_apply_self : stepUp face axis axis = face axis + 1 := by
-  simp [stepUp]
-
-/-- A step leaves the coordinates of the other axes alone. -/
-@[simp]
-theorem stepUp_apply_of_ne {other : Fin 3} (differ : other ≠ axis) :
-    stepUp face axis other = face other := by
-  simp [stepUp, differ]
-
-/-- A step down lowers the coordinate of its axis by one. -/
-@[simp]
-theorem stepDown_apply_self : stepDown face axis axis = face axis - 1 := by
-  simp [stepDown]
-
-/-- A step leaves the coordinates of the other axes alone. -/
-@[simp]
-theorem stepDown_apply_of_ne {other : Fin 3} (differ : other ≠ axis) :
-    stepDown face axis other = face other := by
-  simp [stepDown, differ]
-
-/-- A step up is undone by a step down. -/
-@[simp]
-theorem stepDown_stepUp : stepDown (stepUp face axis) axis = face := by
-  simp [stepUp, stepDown]
-
-variable {face axis} in
-/-- A step down is undone by a step up, where there is a face below. -/
-theorem stepUp_stepDown (below : 0 < face axis) : stepUp (stepDown face axis) axis = face := by
-  simp [stepUp, stepDown, Nat.sub_add_cancel below]
-
-variable {face axis} in
-/-- Steps along two axes commute: down one, down another and up the first is down the other. -/
-theorem stepUp_stepDown_stepDown {other : Fin 3} (differ : axis ≠ other) (below : 0 < face axis) :
-    stepUp (stepDown (stepDown face axis) other) axis = stepDown face other := by
-  funext k
-  by_cases at_axis : k = axis
-  · subst at_axis
-    rw [stepUp_apply_self, stepDown_apply_of_ne _ _ differ, stepDown_apply_self,
-      stepDown_apply_of_ne _ _ differ, Nat.sub_add_cancel below]
-  · rw [stepUp_apply_of_ne _ _ at_axis]
-    by_cases at_other : k = other
-    · subst at_other
-      rw [stepDown_apply_self, stepDown_apply_self, stepDown_apply_of_ne _ _ at_axis]
-    · rw [stepDown_apply_of_ne _ _ at_other, stepDown_apply_of_ne _ _ at_other,
-        stepDown_apply_of_ne _ _ at_axis]
 
 /-- The face of a row at `i` stands at `i` along the row's axis. -/
 @[simp]
@@ -200,7 +145,7 @@ theorem stepUp_rowFace (i : ℕ) :
 theorem rowFace_self : rowFace face axis (face axis) = face := by
   simp [rowFace]
 
-end Steps
+end Rows
 
 /-- **The velocities of a staggered grid**, as the momentum flux reads them: one velocity for
 each face of each of the three components, with a face named by its component and its three

@@ -31,7 +31,7 @@ namespace MicroSimulator
 
 namespace Theory.Flow
 
-open Spec.Flow
+open Spec.Flow _root_.MicroSimulator.Lattice
 
 variable (grid : Grid ℝ) (velocity : FaceField grid.shape ℝ)
   (active present : FaceField grid.shape Bool)
@@ -72,8 +72,8 @@ theorem sideCarrier_eq :
       (velocityGrid grid velocity active present).carrier component place axis := by
   unfold sideCarrier VelocityGrid.carrier
   by_cases own : axis = component
-  · simp only [own, ↓reduceIte, velocityGrid, placeUp, stepUp]
-  · simp only [own, ↓reduceIte, velocityGrid, placeUp, placeDown, stepUp, stepDown,
+  · simp only [own, ↓reduceIte, velocityGrid, stepUp]
+  · simp only [own, ↓reduceIte, velocityGrid, stepUp, stepDown,
       decide_eq_true_eq]
     by_cases below : 0 < place component <;>
       by_cases above : place component < grid.shape.dim component <;>
@@ -131,7 +131,7 @@ theorem sideFlux_eq :
   by_cases own : axis = component
   · simp [own]
   · simp only [own, ne_eq, not_false_eq_true, decide_true, Bool.true_and, ↓reduceIte,
-      velocityGrid, placeUp, stepUp, Bool.or_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true]
+      velocityGrid, stepUp, Bool.or_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true]
     split_ifs <;> simp_all
 
 /-- **The flux through the upper side** of the specification is that of `MomentumFlux`. -/
@@ -165,21 +165,21 @@ every component, the convective term the kernels are tested against is `convecti
 theorem convection_eq_convectionValue (i : grid.shape.Faces component) :
     convection grid velocity active present component i =
       (velocityGrid grid velocity active present).convectionValue component
-        (faceCoordinate i) := by
+        (coordinate i) := by
   unfold convection VelocityGrid.convectionValue
   have same_active : (velocityGrid grid velocity active present).active component
-      (faceCoordinate i) ↔ active component i = true := by
-    simp only [velocityGrid, readFace_faceCoordinate]
+      (coordinate i) ↔ active component i = true := by
+    simp only [velocityGrid, readFace_coordinate]
   by_cases active_i : active component i = true
   · have grid_active := same_active.mpr active_i
-    simp only [active_i, grid_active, ↓reduceIte, List.foldl_cons, List.foldl_nil,
+    simp only [active_i, grid_active, ↓reduceIte, axes, List.foldl_cons, List.foldl_nil,
       Fin.sum_univ_three, VelocityGrid.axisTerm, convectionStep,
       convectionAxis_eq (active := active), dimensions_velocityGrid, h_velocityGrid]
     by_cases deep0 : grid.shape.dim 0 = 1 <;> by_cases deep1 : grid.shape.dim 1 = 1 <;>
       by_cases deep2 : grid.shape.dim 2 = 1 <;>
       simp only [deep0, deep1, deep2, ↓reduceIte] <;> ring
   · have grid_inactive : ¬ (velocityGrid grid velocity active present).active component
-        (faceCoordinate i) := fun held => active_i (same_active.mp held)
+        (coordinate i) := fun held => active_i (same_active.mp held)
     simp only [active_i, grid_inactive, Bool.false_eq_true, ↓reduceIte]
 
 /-- **The fluxes of the specification telescope.** Over a run of faces of a row along an axis
@@ -212,24 +212,24 @@ a face is interior, holds the velocity of each neighbor of its component, and th
 beside it have no divergence, the specification returns zero. -/
 theorem convection_eq_zero_of_isInterior (i : grid.shape.Faces component)
     (interior : (velocityGrid grid velocity active present).IsInterior component
-      (faceCoordinate i))
-    (uniform_above : ∀ axis, readFace velocity 0 component (placeUp (faceCoordinate i) axis) =
+      (coordinate i))
+    (uniform_above : ∀ axis, readFace velocity 0 component (stepUp (coordinate i) axis) =
       velocity component i)
-    (uniform_below : ∀ axis, readFace velocity 0 component (placeDown (faceCoordinate i) axis) =
+    (uniform_below : ∀ axis, readFace velocity 0 component (stepDown (coordinate i) axis) =
       velocity component i)
     (no_divergence_below : (velocityGrid grid velocity active present).siteDivergence
-      (placeDown (faceCoordinate i) component) = 0)
+      (stepDown (coordinate i) component) = 0)
     (no_divergence_above :
-      (velocityGrid grid velocity active present).siteDivergence (faceCoordinate i) = 0) :
+      (velocityGrid grid velocity active present).siteDivergence (coordinate i) = 0) :
     convection grid velocity active present component i = 0 := by
   rw [convection_eq_convectionValue]
   refine VelocityGrid.convectionValue_eq_zero_of_isInterior interior (fun axis => ?_)
     (fun axis => ?_) no_divergence_below no_divergence_above
   · have uniform := uniform_above axis
-    rw [← readFace_faceCoordinate velocity 0] at uniform
+    rw [← readFace_coordinate velocity 0] at uniform
     exact uniform
   · have uniform := uniform_below axis
-    rw [← readFace_faceCoordinate velocity 0] at uniform
+    rw [← readFace_coordinate velocity 0] at uniform
     exact uniform
 
 end Theory.Flow

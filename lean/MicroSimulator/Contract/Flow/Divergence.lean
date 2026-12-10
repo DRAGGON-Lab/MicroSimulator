@@ -32,7 +32,7 @@ namespace MicroSimulator
 
 namespace Contract
 
-open Spec.Flow
+open Spec.Flow _root_.MicroSimulator.Lattice
 
 /-- **The buffers of the divergence**, as `resolved_flow_divergence` is handed them: the value of
 each face, which sites are fluid, and the weight of each face, in the layout of `Layout`. -/
@@ -71,10 +71,10 @@ def divergenceBound (grid : Grid ℚ) (velocity weight : FaceField grid.shape �
     (fluid : SiteField grid.shape Bool) (i : grid.shape.Sites) : ℚ :=
   if fluid i then
     axes.foldl (fun total component =>
-        total + (|weight component (upperFace grid.shape component i) *
-            velocity component (upperFace grid.shape component i)| +
-          |weight component (lowerFace grid.shape component i) *
-            velocity component (lowerFace grid.shape component i)|) / |grid.spacing component|)
+        total + (|weight component (grid.shape.upperFace component i) *
+            velocity component (grid.shape.upperFace component i)| +
+          |weight component (grid.shape.lowerFace component i) *
+            velocity component (grid.shape.lowerFace component i)|) / |grid.spacing component|)
       0
   else 0
 
