@@ -50,6 +50,8 @@ inductive Domain where
   /-- six values an active site, one a slot: along `x`, `y`, and `z` in turn, down and then
   up -/
   | activeSlots
+  /-- `width` values a cell, the cells in order -/
+  | cells (width : Nat)
 deriving DecidableEq, Repr
 
 /-- **What a buffer holds.** -/

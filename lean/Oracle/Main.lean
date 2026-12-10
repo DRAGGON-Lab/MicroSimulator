@@ -11,6 +11,7 @@ import Oracle.Flow.Ports
 import Oracle.Flow.DepthOperator
 import Oracle.Flow.DepthVelocity
 import Oracle.Flow.DepthScatter
+import Oracle.Drift.Rates
 
 /-!
 # The oracle
@@ -40,7 +41,8 @@ def fixtures : List Fixture := [
   portFlowFixture,
   depthOperatorFixture,
   depthVelocityFixture,
-  depthScatterFixture]
+  depthScatterFixture,
+  ratesFixture]
 
 end Oracle
 

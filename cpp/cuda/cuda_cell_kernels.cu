@@ -6,6 +6,7 @@
 #include <cstring>
 #include <cub/device/device_scan.cuh>
 #include <limits>
+#include <memory>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -14,9 +15,11 @@
 
 #include "core/cell_contact_plan.hpp"
 #include "core/deposition_plan.hpp"
+#include "core/drift_probe.hpp"
 #include "core/external_contact_plan.hpp"
 #include "core/flow_drift_plan.hpp"
 #include "cuda_cell_kernels.cuh"
+#include "cuda_drift_probe.hpp"
 #include "device_types.cuh"
 #include "kernels/cell_contacts.cuh"
 #include "kernels/external_contacts.cuh"
@@ -840,6 +843,38 @@ void advance_flow_drift(WorldState& state, const SignalGrid& grid, float dt,
   const auto axes = moved_axes.download<microsimulator::device::float4>(
       cells, stream, "failed to download CUDA drift axes");
   detail::apply_flow_drift_moves(state, centers, axes);
+}
+
+detail::ProbeOutputs probe_drift_kernel(std::uint32_t device_index,
+                                        const detail::KernelProbe& probe) {
+  if (probe.kernel != "drift_rates") {
+    throw detail::unknown_probe_kernel("CUDA", probe.kernel);
+  }
+  check_cuda(cudaSetDevice(static_cast<int>(device_index)), "failed to select the CUDA device");
+  cudaStream_t stream = nullptr;
+  check_cuda(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking),
+             "failed to create a CUDA probe stream");
+  const std::unique_ptr<CUstream_st, decltype(&cudaStreamDestroy)> owned(stream,
+                                                                         &cudaStreamDestroy);
+  SignalGridVelocityField field;
+  const auto plan = detail::drift_probe_plan(probe, field);
+  const auto cells = plan.data.cell_count;
+  const auto data = as_device<kernels::FlowDriftData>(plan.data);
+  DriftInputs inputs(plan, stream);
+  DeviceArray<float> rates(6 * plan.centers.size(), "failed to allocate CUDA drift rates");
+  if (cells > 0) {
+    drift_rates<<<blocks(cells), block_size, 0, stream>>>(
+        data, inputs.centers.data(), inputs.axes.data(), inputs.fixed.data(), inputs.solid.data(),
+        inputs.x_faces.data(), inputs.y_faces.data(), inputs.z_faces.data(), rates.data(),
+        inputs.status.data());
+    check_launch("failed to launch the CUDA drift-rates probe");
+  }
+  detail::DriftRatesProbe outputs;
+  outputs.status =
+      inputs.status.download<std::uint32_t>(cells, stream, "failed to download CUDA drift status");
+  outputs.rates = rates.download<float>(6 * static_cast<std::size_t>(cells), stream,
+                                        "failed to download CUDA drift rates");
+  return detail::drift_rates_outputs(outputs);
 }
 
 }  // namespace microsimulator::cuda

@@ -34,9 +34,11 @@
 #include "microsimulator/json.hpp"
 
 #if defined(MICROSIMULATOR_HAS_METAL)
+#include "metal/metal_cell_kernels.hpp"
 #include "metal/metal_flow.hpp"
 #endif
 #if defined(MICROSIMULATOR_HAS_CUDA)
+#include "cuda/cuda_drift_probe.hpp"
 #include "cuda/cuda_flow_kernels.hpp"
 #endif
 
@@ -113,11 +115,16 @@ std::vector<double> input_values(const JsonValue& values, const std::string& ele
   return result;
 }
 
-// The length of a buffer over a domain: the grid's faces or sites, one value,
-// or the active sites of a system that holds unknowns at some sites alone, one
-// value or six slots each.
+// The length of a buffer over a domain: the faces, the sites, or both, of the
+// grid; one value; the active sites of a system that holds unknowns at some
+// sites alone, one value or six slots each; or "cells of n", n values for each
+// of the case's cells.
 std::size_t domain_length(const std::string& domain, const microsimulator::SignalGridSpec& spec,
-                          std::size_t active_sites) {
+                          std::size_t active_sites, std::size_t cells) {
+  const std::string per_cell = "cells of ";
+  if (domain.starts_with(per_cell)) {
+    return cells * static_cast<std::size_t>(std::stoull(domain.substr(per_cell.size())));
+  }
   const std::size_t nx = spec.shape.x;
   const std::size_t ny = spec.shape.y;
   const std::size_t nz = spec.shape.z;
@@ -174,6 +181,29 @@ const char* backend_name(BackendKind backend) {
 // subsystem, the directory of its fixture.
 ProbeOutputs run_probe(const std::string& subsystem, BackendKind backend,
                        std::uint32_t device_index, const KernelProbe& probe) {
+  if (subsystem == "drift") {
+    switch (backend) {
+      case BackendKind::cpu:
+        return microsimulator::detail::probe_cpu_drift_kernel(probe);
+      case BackendKind::metal: {
+#if defined(MICROSIMULATOR_HAS_METAL)
+        microsimulator::metal::CellKernels kernels(device_index);
+        return kernels.probe(probe);
+#else
+        break;
+#endif
+      }
+      case BackendKind::cuda: {
+#if defined(MICROSIMULATOR_HAS_CUDA)
+        return microsimulator::cuda::probe_drift_kernel(device_index, probe);
+#else
+        break;
+#endif
+      }
+    }
+    static_cast<void>(device_index);
+    throw std::logic_error("a backend device is enumerated that this test was not built for");
+  }
   if (subsystem != "flow") {
     throw std::runtime_error("no probes for the subsystem " + subsystem);
   }
@@ -250,12 +280,16 @@ bool run_fixture(const std::filesystem::path& root, const std::filesystem::path&
     KernelProbe probe{.kernel = kernel, .spec = grid_spec(fixture_case), .inputs = {}};
     const auto* active = fixture_case.find("active sites");
     const auto active_sites = active == nullptr ? std::size_t{0} : count(*active);
+    // A kernel of cells states how many the case has.
+    const auto* cell_member = fixture_case.find("cells");
+    const std::size_t cells = cell_member == nullptr ? 0 : count(*cell_member);
     for (const auto& argument : member(fixture, "arguments").as_array()) {
       const auto& argument_name = member(argument, "name").as_string();
       auto values = input_values(member(member(fixture_case, "inputs"), argument_name),
                                  member(argument, "element").as_string());
       const auto& domain = member(argument, "domain").as_string();
-      if (domain != "list" && values.size() != domain_length(domain, probe.spec, active_sites)) {
+      if (domain != "list" &&
+          values.size() != domain_length(domain, probe.spec, active_sites, cells)) {
         throw std::runtime_error(kernel + ": input " + argument_name + " has the wrong length");
       }
       probe.inputs.emplace(argument_name, std::move(values));
