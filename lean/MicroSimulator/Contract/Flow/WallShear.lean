@@ -27,17 +27,12 @@ the relative error:
 * the root halves the relative error of its argument, to two and a half or two, and adds one
   rounding of its own, the product by the viscosity one more, and the quotient one more.
 
-So on the CPU and in CUDA, where the root and the quotient are correctly rounded, a stress over
+On every backend the root and the quotient are correctly rounded: CUDA compiles without fast
+math, and Metal compiles the resolved flow library with `safe_math_options()`. So a stress over
 `reach` is within `5.5 u` of its value and a stress over the spacing within `5 u`, with `u` the
-unit roundoff.
-
-Metal compiles the flow kernels with fast math, under which its root and its quotient are not
-correctly rounded. Measured on `2^24` random binary32 arguments, its root is within `1.76 u` and
-its quotient within `2.24 u`, which brings a stress over `reach` to `7.5 u` and a stress over the
-spacing to `7 u`; the whole stress, measured the same way, is within `5.1 u`. The largest of
-computed stresses is within the largest of their errors of the largest stress, so the contract
-allows `k = 8` for every backend. A solid site, and a site with no wall beside it, returns zero,
-and its bound is zero: the kernel must return zero exactly.
+unit roundoff. The largest of computed stresses is within the largest of their errors of the
+largest stress, so the contract allows `k = 6` for every backend. A solid site, and a site with
+no wall beside it, returns zero, and its bound is zero: the kernel must return zero exactly.
 
 The arguments are in the order of the Metal kernel: the three flags of periodic axes and the
 viscosity are the members of `WallShearData`, each a scalar. The CUDA kernel takes `reach`
@@ -109,7 +104,7 @@ def wallShearContract : KernelContract where
     ⟨"velocity", .faces, .f32⟩, ⟨"fluid", .sites, .u8⟩, ⟨"periodic_x", .scalar, .u8⟩,
     ⟨"periodic_y", .scalar, .u8⟩, ⟨"periodic_z", .scalar, .u8⟩, ⟨"viscosity", .scalar, .f32⟩,
     ⟨"reach", .sites, .f32⟩]
-  outputs := [⟨"shear", .sites, 8⟩]
+  outputs := [⟨"shear", .sites, 6⟩]
 
 end Contract
 

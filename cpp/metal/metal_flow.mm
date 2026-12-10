@@ -168,7 +168,7 @@ struct FlowSolver::Impl {
         throw std::runtime_error("failed to create a Metal flow command queue");
       }
       id<MTLLibrary> library =
-          compile_library(device, flow_source, nil, "failed to compile Metal flow");
+          compile_library(device, flow_source, safe_math_options(), "failed to compile Metal flow");
       id<MTLLibrary> depth_library = compile_library(device, depth_flow_source, safe_math_options(),
                                                      "failed to compile Metal depth flow");
       depth_operator = make_pipeline(device, depth_library, @"depth_pair_operator");

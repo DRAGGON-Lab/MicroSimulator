@@ -12,7 +12,7 @@
    "function": "resolved_flow_gradient",
    "file": "cpp/cuda/kernels/flow.cu",
    "backend": "cuda"}],
- "outputs": [{"roundings": 6, "name": "gradient", "domain": "faces"}],
+ "outputs": [{"roundings": 2, "name": "gradient", "domain": "faces"}],
  "kernel": "resolved_flow_gradient",
  "cases":
  [{"spacing": ["3/4", "5/4", "1/2"],

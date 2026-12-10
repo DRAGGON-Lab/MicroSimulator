@@ -12,7 +12,7 @@
    "function": "resolved_flow_wall_shear",
    "file": "cpp/cuda/kernels/flow.cu",
    "backend": "cuda"}],
- "outputs": [{"roundings": 8, "name": "shear", "domain": "sites"}],
+ "outputs": [{"roundings": 6, "name": "shear", "domain": "sites"}],
  "kernel": "resolved_flow_wall_shear",
  "cases":
  [{"spacing": ["3/4", "5/4", "1/2"],
