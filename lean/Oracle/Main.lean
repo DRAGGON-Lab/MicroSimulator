@@ -1,4 +1,5 @@
 import Oracle.Flow.Gradient
+import Oracle.Flow.Divergence
 import Oracle.Flow.Momentum
 
 /-!
@@ -18,7 +19,8 @@ namespace Oracle
 /-- Every fixture. -/
 def fixtures : List Fixture := [
   momentumFixture,
-  gradientFixture]
+  gradientFixture,
+  divergenceFixture]
 
 end Oracle
 

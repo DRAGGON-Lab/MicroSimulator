@@ -21,6 +21,12 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
     return {{"gradient", resolved_gradient(layout, probe.mask("fluid"), probe.mask("active"),
                                            probe.input("pressure"))}};
   }
+  if (probe.kernel == "resolved_flow_divergence") {
+    std::vector<double> divergence;
+    apply_resolved_divergence(layout, probe.mask("fluid"), probe.floats("weight"), true,
+                              probe.input("velocity"), divergence);
+    return {{"divergence", divergence}};
+  }
   throw unknown_probe_kernel("CPU", probe.kernel);
 }
 

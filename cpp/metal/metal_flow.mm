@@ -1648,6 +1648,23 @@ detail::ProbeOutputs FlowSolver::probe(const detail::KernelProbe& probe) {
     const auto* values = static_cast<const float*>(gradient.contents);
     return {{"gradient", std::vector<double>(values, values + faces)}};
   }
+  if (probe.kernel == "resolved_flow_divergence") {
+    const auto sites = grid.site_count;
+    const auto velocity = impl_->upload<float>(probe.floats("velocity"), "probe velocity");
+    const auto fluid = impl_->upload<std::uint8_t>(probe.mask("fluid"), "probe fluid mask");
+    const auto weight = impl_->upload<float>(probe.floats("weight"), "probe face weight");
+    const auto divergence = impl_->float_buffer(sites, "probe divergence");
+    impl_->dispatch(impl_->divergence, sites, "Metal resolved divergence probe failed",
+                    [&](id<MTLComputeCommandEncoder> encoder) {
+                      [encoder setBuffer:velocity offset:0 atIndex:0];
+                      [encoder setBuffer:fluid offset:0 atIndex:1];
+                      [encoder setBuffer:divergence offset:0 atIndex:2];
+                      [encoder setBytes:&grid length:sizeof(grid) atIndex:3];
+                      [encoder setBuffer:weight offset:0 atIndex:4];
+                    });
+    const auto* values = static_cast<const float*>(divergence.contents);
+    return {{"divergence", std::vector<double>(values, values + sites)}};
+  }
   throw detail::unknown_probe_kernel("Metal", probe.kernel);
 }
 
