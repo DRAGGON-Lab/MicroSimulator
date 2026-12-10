@@ -29,6 +29,21 @@ A package is a piece of work that one person or agent can take. Within a section
 
 Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and *research* may end in a finding instead of a proof.
 
+### The specification
+
+The momentum operator of the resolved solver is specified, proved to be the engine's stencil, and held to its fixture on every backend. The other kernels are to follow it, each as a `Spec` definition, a `Theory` bridge to the `Scheme` module that proves things of it, a contract, and cases in the oracle.
+
+| Package | Delivers | Size |
+| --- | --- | --- |
+| spec-gradient-divergence | `resolved_flow_gradient` and `resolved_flow_divergence` specified and held to fixtures, with the transpose theorem of `DivergenceGradient` about them | medium |
+| spec-block-operator | `resolved_flow_block_operator` specified as the three components with their gradient and scaled divergence, and held to a fixture | medium |
+| spec-block-system | The block system the kernels assemble, specified whole, so that `StaggeredGrid` and `Solvability` are about the engine's own system | medium |
+| spec-solve-contract | A solve's contract: the error of an answer bounded by its residual over the operator's least eigenvalue, and a fixture whose exact answer is `DiscretePoiseuille` on the grid | large |
+| spec-convection | `resolved_flow_convection` specified, with the conservation of `MomentumFlux` about it, and held to a fixture | medium |
+| spec-depth-pressure | The shallow solver's `pressure_operator_dot` specified, with the maximum principle of `PressureGrid` about it, and held to a fixture | medium |
+| spec-assembly | The drag, masks, and wall weights the host assembles for the kernels, specified from the device, so that a fixture's inputs are the engine's own | large |
+| spec-rounding | The bound `γ_k B` of each contract proved for the specification's own expression in a model of binary32 rounding | research |
+
 ### Flow
 
 The block system has one velocity and the momentum kernel is its stencil. What is missing is the system the kernels apply taken as a whole, and walls that stand between sites.

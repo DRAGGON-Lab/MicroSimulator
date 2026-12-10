@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Core.Layout /- Lattice -/
 public import MicroSimulator.Scheme.Flow.PressureGrid /- PressureGrid, harmonicMean -/
 public import MicroSimulator.Scheme.Transport.FaceFlux /- TransportGrid -/
 public import Mathlib.Data.Nat.Dist /- Nat.dist -/
@@ -29,10 +30,6 @@ maximum principle of `PressureGrid`, hold for the grids the engine solves on.
 @[expose] public section
 
 namespace MicroSimulator
-
-/-- **The lattice** of `nx × ny × nz` sites. -/
-abbrev Lattice (nx ny nz : ℕ) : Type :=
-  Fin nx × Fin ny × Fin nz
 
 namespace Lattice
 

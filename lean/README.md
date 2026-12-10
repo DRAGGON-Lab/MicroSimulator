@@ -75,10 +75,22 @@ Modules under [`Scheme/`](MicroSimulator/Scheme/) state what the engine computes
 
 **Solves.** The [steps of the linear solves](MicroSimulator/Scheme/Solve/Descent.lean) descend: an exact step never raises the energy, and a plain damped step contracts the error. [Preconditioned conjugate gradients](MicroSimulator/Scheme/Solve/PreconditionedGradients.lean), as the kernels run them, take that exact step at every iteration, with any preconditioner. The diagonally scaled smoother the engine runs is on the roadmap. The [projected step](MicroSimulator/Scheme/Solve/ProjectedDescent.lean) of the contact solve contracts at a fixed length; the engine varies the length and extrapolates, which is not covered.
 
+Modules under [`Core/`](MicroSimulator/Core/), [`Spec/`](MicroSimulator/Spec/), [`Theory/`](MicroSimulator/Theory/), and [`Contract/`](MicroSimulator/Contract/) make the library a specification the kernels are tested against.
+
+**The specification.** The [layout](MicroSimulator/Core/Layout.lean) of the engine's buffers is stated as the kernels index them, and the flat index of a face is shown to name that face alone. The [momentum operator](MicroSimulator/Spec/Flow/Momentum.lean) of the resolved solver is specified over any arithmetic, in the kernels' order of operations, on [the grid as the kernels are handed it](MicroSimulator/Spec/Flow/Grid.lean), and over `ℝ` it is [the stencil of `MomentumKernel`](MicroSimulator/Theory/Flow/Momentum.lean), so the theorems of `Stencil`, `StaggeredGrid`, and `Solvability` are about it. Its [contract](MicroSimulator/Contract/Flow.lean) names the kernel on each backend and the bound its tolerance scales, under the [contracts' rule](MicroSimulator/Contract/Kernel.lean) `|computed - exact| ≤ γ_k B`. The [oracle](Oracle/Main.lean) evaluates the specification exactly over `ℚ` and writes the fixture `tests/spec/flow/resolved_flow_momentum.json`, and `tests/conformance/spec_conformance_test.cpp` holds the CPU, Metal, and CUDA kernels to it:
+
+```sh
+cd lean
+lake env lean --run Oracle/Main.lean ../tests/spec   # rewrite the fixtures
+```
+
 ## What is proved
 
 | Statement | Module |
 | --- | --- |
+| The flat index of a face names that face alone, and lies below the number of faces | `Layout` |
+| Over `ℝ`, the specified momentum operator is the stencil of `MomentumKernel`, positive definite where every face is held | `Theory.Flow.Momentum` |
+| On flat buffers, the momentum operator's contract is the specification at the index of every face | `Contract.Flow` |
 | Division conserves biomass, moves no outer tip, and leaves the daughters touching | `Division` |
 | The Monod rate is increasing, below its maximum, and half of it at `K` | `Monod` |
 | The linear response is zero exactly at and beyond the stall load; the exponential response is never zero; the potential of a response is concave | `LoadResponse` |

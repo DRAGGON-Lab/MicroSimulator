@@ -6,8 +6,12 @@ states: it names the functions and the files that hold them. Every file named
 anywhere in the library must exist, and every file named in a paragraph that
 says where the engine computes something must hold at least one of the
 functions the paragraph names.
+
+A fixture in `tests/spec/` names, for each backend, the file and the function
+that compute its kernel. Each file must exist and hold its function.
 """
 
+import json
 import pathlib
 import re
 import sys
@@ -38,6 +42,14 @@ def main() -> int:
                 held = file.read_text(errors="replace")
                 if not any(name in held for name in names):
                     failures.append(f"{where}: {path} holds none of {', '.join(sorted(names))}")
+    for fixture in sorted((REPO / "tests" / "spec").rglob("*.json")):
+        where = fixture.relative_to(REPO)
+        for source in json.loads(fixture.read_text()).get("sources", []):
+            file = REPO / source["file"]
+            if not file.exists():
+                failures.append(f"{where}: names {source['file']}, which does not exist")
+            elif source["function"] not in file.read_text(errors="replace"):
+                failures.append(f"{where}: {source['file']} does not hold {source['function']}")
     for failure in failures:
         print(failure)
     return 1 if failures else 0

@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Notation
+public import MicroSimulator.Core.Layout
 public import MicroSimulator.Model.Calculus
 public import MicroSimulator.Model.Cells.Rod
 public import MicroSimulator.Model.Cells.Division
@@ -72,6 +73,11 @@ public import MicroSimulator.Scheme.Flow.DiscretePoiseuille
 public import MicroSimulator.Scheme.Flow.Stencil
 public import MicroSimulator.Scheme.Lattice
 public import MicroSimulator.Scheme.Flow.MomentumKernel
+public import MicroSimulator.Spec.Flow.Grid
+public import MicroSimulator.Spec.Flow.Momentum
+public import MicroSimulator.Theory.Flow.Momentum
+public import MicroSimulator.Contract.Kernel
+public import MicroSimulator.Contract.Flow
 public import MicroSimulator.Scheme.Flow.MomentumFlux
 public import MicroSimulator.Scheme.Flow.SteppingStability
 public import MicroSimulator.Scheme.Flow.InertialAdvance
@@ -88,5 +94,8 @@ The mathematics of the engine, imported in reading order: the notation, then rod
 division, growth and its response to load, the contact problem that joins the two, the device and
 the flow through it, the motion of a rod in that flow, the transport of solutes, and the coupled
 model. The modules under `Model` state what is modeled. The modules under `Scheme` state what a
-kernel computes.
+kernel computes. The modules under `Core` state the layout of the engine's buffers, those under
+`Spec` specify a kernel as a definition that can be evaluated, those under `Theory` prove that a
+specification has the properties the `Scheme` modules prove, and those under `Contract` bind a
+specification to the kernels of the three backends.
 -/

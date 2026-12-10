@@ -42,10 +42,11 @@ The integrator checks a finished package before it joins the library:
 
 1. the acceptance file is identical to the package's;
 2. with the module added to `MicroSimulator.lean`, `lake build`, `lake lint`, and `lake test` pass, `scripts/check_root_imports.sh` finds every module imported, and `scripts/check_engine_sources.py` finds every engine file a docstring names, holding the function it names;
-3. the new files hold no `sorry`, `axiom`, `native_decide`, or `set_option`, and `#print axioms` on each main theorem shows `propext`, `Classical.choice`, and `Quot.sound` at most;
-4. the definitions mean what the package says. A proof is checked by Lean and a definition is not, so each `Scheme` definition is read against its kernel a second time, by a reader who has not seen the proof;
-5. `pre-commit run --all-files` passes with the new files staged, since the hooks skip a file git does not yet track;
-6. the result gains a row in the README, and the package's file and its row in the roadmap are removed.
+3. where a `Spec` or `Contract` module changed, `lake env lean --run Oracle/Main.lean ../tests/spec` leaves the committed fixtures unchanged, or the changed fixtures are committed with it and the engine's `spec_conformance` test passes on every backend at hand;
+4. the new files hold no `sorry`, `axiom`, `native_decide`, or `set_option`, and `#print axioms` on each main theorem shows `propext`, `Classical.choice`, and `Quot.sound` at most;
+5. the definitions mean what the package says. A proof is checked by Lean and a definition is not, so each `Scheme` definition is read against its kernel a second time, by a reader who has not seen the proof;
+6. `pre-commit run --all-files` passes with the new files staged, since the hooks skip a file git does not yet track;
+7. the result gains a row in the README, and the package's file and its row in the roadmap are removed.
 
 A check that fails stops the integration. The checks are run so that a failure cannot be passed over: each one's exit status decides, not a reading of its output.
 
