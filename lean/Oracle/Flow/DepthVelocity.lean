@@ -6,8 +6,14 @@ public import Oracle.Flow.Cases
 # The fixture of the depth-averaged velocity
 
 `depth_flow_velocity` on every flow case. The pressure is dyadic at every site, the solid ones
-included. The mobility is a positive dyadic at a fluid site, zero at a solid one, as the assembly
-of `DepthAveragedFlowSystem` makes it, and zero at every thirteenth fluid site besides, a closed
+included: a leading dyadic shared by the sites of flat index `2m` and `2m + 1`, plus a small
+multiple of `2⁻³¹`. It is exact in binary64, and exact on Metal as a pair of binary32 words
+whose trailing word is not zero wherever neither the leading dyadic nor the multiple is. Across
+a face between two sites that share the leading dyadic, the difference of the pressures is the
+small part alone, so the test sees whether the trailing words enter the difference.
+
+The mobility is a positive dyadic at a fluid site, zero at a solid one, as the assembly of
+`DepthAveragedFlowSystem` makes it, and zero at every thirteenth fluid site besides, a closed
 column. So the fixture holds faces between two sites of positive mobility, faces with one side
 closed, and, in the channel, faces between two solid sites, where the face mobility takes its
 branch for a sum that is not positive.
@@ -53,7 +59,8 @@ def faceConductanceAt (component : Fin 3) (i : flowCase.grid.shape.Faces compone
 /-- The buffers of the depth-averaged velocity for the case. -/
 def depthVelocityBuffers : DepthVelocityBuffers ℚ where
   pressure := siteBuffer flowCase.grid.shape fun i =>
-    dyadicAt 4 (flowCase.grid.shape.siteIndex i)
+    let k := flowCase.grid.shape.siteIndex i
+    dyadicAt 4 (k / 2) + dyadicAt 5 k / 2 ^ 28
   mobility := siteBuffer flowCase.grid.shape flowCase.mobilityAt
   faceConductance := faceBuffer flowCase.grid.shape flowCase.faceConductanceAt
   facePressure := faceBuffer flowCase.grid.shape fun component i =>
