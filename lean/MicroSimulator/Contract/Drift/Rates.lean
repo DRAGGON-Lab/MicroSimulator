@@ -69,10 +69,12 @@ above, and halving and doubling exact:
 * the angular velocity `p × ṗ`: a product `973`, and the difference `974`.
 
 So the contract allows `k = 974` for the rates, `γ_k ≈ 5.8 · 10⁻⁵` in binary32. The velocity at
-the midpoint takes at most `24`, and most paths far fewer: the bound the oracle writes is the one
-its own path counts, and the oracle refuses a value whose path counts more than `974`. A fixed
-cell, and a cell whose axis has no direction, return zeros, and their bound is zero: the kernel
-must return zero exactly. The status has bound zero.
+the midpoint takes at most `24`, and most paths far fewer: with each value the oracle writes the
+bound and the count of roundings its own path takes, and the test holds the value to `γ_k B` for
+that count, which the oracle refuses above `974`. A value the counting finds exact has a count of
+zero, and the kernel must return it exactly. A fixed cell, and a cell whose axis has no direction,
+return zeros, and their bound is zero: the kernel must return zero exactly. The status has bound
+zero.
 
 The arguments are in the order of the Metal kernel: the three buffers of faces, `x_faces`,
 `y_faces`, `z_faces`, are one argument `faces` in the layout of `Layout`, and the members of

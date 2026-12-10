@@ -11,7 +11,10 @@
 //   |computed - exact| <= gamma_k * B,  gamma_k = k u / (1 - k u),
 //
 // for the output's number of roundings k and the unit roundoff u = 2^-p of
-// the precision the contract states for the backend. A contract of host code
+// the precision the contract states for the backend. An output of a case may
+// give each value its own count of roundings, "roundings", the count of that
+// value's own path, which the test takes for k in place of the output's,
+// the most of any path. A contract of host code
 // that every backend shares names only the CPU's function, and only the CPU
 // runs it.
 //
@@ -306,15 +309,16 @@ struct Comparison {
 };
 
 Comparison compare(const std::vector<double>& computed, const std::vector<Exact>& exact,
-                   const std::vector<double>& bound, double scale) {
-  if (computed.size() != exact.size() || bound.size() != exact.size()) {
+                   const std::vector<double>& bound, const std::vector<double>& scale) {
+  if (computed.size() != exact.size() || bound.size() != exact.size() ||
+      scale.size() != exact.size()) {
     throw std::runtime_error("a backend returned " + std::to_string(computed.size()) +
                              " values where the fixture has " + std::to_string(exact.size()));
   }
   Comparison result;
   for (std::size_t index = 0; index < exact.size(); ++index) {
     const double error = error_of(computed[index], exact[index]);
-    const double tolerance = scale * bound[index];
+    const double tolerance = scale[index] * bound[index];
     ++result.values;
     if (!(error <= tolerance)) {
       ++result.failures;
@@ -327,6 +331,34 @@ Comparison compare(const std::vector<double>& computed, const std::vector<Exact>
     }
   }
   return result;
+}
+
+// The factor gamma_k of each value of an output: of the count of roundings the
+// case gives the value where it gives one, which may not exceed the output's,
+// and of the output's otherwise.
+std::vector<double> value_scales(const std::string& kernel, const JsonValue& output,
+                                 const JsonValue& expected, std::size_t values,
+                                 std::size_t precision) {
+  const auto most = count(member(output, "roundings"));
+  const auto* own = expected.find("roundings");
+  if (own == nullptr) {
+    return std::vector<double>(values, gamma_bound(most, precision));
+  }
+  const auto& counts = own->as_array();
+  if (counts.size() != values) {
+    throw std::runtime_error(kernel + ": an output gives " + std::to_string(counts.size()) +
+                             " counts of roundings for " + std::to_string(values) + " values");
+  }
+  std::vector<double> scales;
+  for (const auto& value : counts) {
+    const auto roundings = count(value);
+    if (roundings > most) {
+      throw std::runtime_error(kernel + ": a value counts " + std::to_string(roundings) +
+                               " roundings, and the contract allows " + std::to_string(most));
+    }
+    scales.push_back(gamma_bound(roundings, precision));
+  }
+  return scales;
 }
 
 bool run_fixture(const std::filesystem::path& root, const std::filesystem::path& path) {
@@ -376,10 +408,10 @@ bool run_fixture(const std::filesystem::path& root, const std::filesystem::path&
         if (computed == outputs.end()) {
           throw std::runtime_error(kernel + ": the probe returned no output " + output_name);
         }
+        const auto exact = rationals(member(expected, "exact"));
         const auto comparison =
-            compare(computed->second, rationals(member(expected, "exact")),
-                    nearest(member(expected, "bound")),
-                    gamma_bound(count(member(output, "roundings")), stated->second));
+            compare(computed->second, exact, nearest(member(expected, "bound")),
+                    value_scales(kernel, output, expected, exact.size(), stated->second));
         std::cout << kernel << '.' << output_name << ", " << name << ", " << backend_name(backend)
                   << ' ' << device_index << ": " << comparison.values << " values, "
                   << comparison.failures << " outside the tolerance, largest error "

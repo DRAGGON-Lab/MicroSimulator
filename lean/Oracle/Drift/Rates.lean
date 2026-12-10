@@ -6,14 +6,16 @@ public import Oracle.Drift.Cases
 # The fixture of the drift rates
 
 `drift_rates` on every drift case. The exact values are the specification over `ℚ`, with
-`Rat.sqrt` and `Nat.floor`, and the bounds the specification over `Rounded`, which counts the
-roundings of each value's own path.
+`Rat.sqrt` and `Nat.floor`, and the bounds and the counts of roundings the specification over
+`Rounded`, which counts the roundings of each value's own path. Each value of the rates carries
+its own count, which the test uses in place of the contract's `k`.
 
 The oracle refuses a case in which an input is not a binary32 number; in which a point a free
 cell samples has a coordinate or a corner weight that the kernel does not compute exactly, so
 that the kernel's branches could differ from the specification's; in which the counting of a
 value is unsound, a quotient or a root of a value whose error is not relative, or a root that is
-not rational; or in which a value's path takes more roundings than the contract allows.
+not rational; and `caseJson` refuses one in which a value's path takes more roundings than the
+contract allows.
 -/
 
 @[expose] public section
@@ -112,10 +114,6 @@ def inputsExact : Bool :=
     (List.finRange 3).all (fun i => binary32 (buffers.origin i) &&
       binary32 (driftCase.spacing i)) && binary32 buffers.dt
 
-/-- The roundings the contract allows the rates. -/
-def ratesRoundings : ℕ :=
-  (ratesContract.outputs.find? (·.name == "rates")).elim 0 (·.roundings)
-
 /-- The case of the drift rates, or the reason it is refused. -/
 def ratesCase : Except String Case := do
   unless driftCase.inputsExact do
@@ -130,11 +128,6 @@ def ratesCase : Except String Case := do
   let unsound := (List.range rounded.size).filter fun k => !(rounded[k]!).sound
   unless unsound.isEmpty do
     throw s!"case '{driftCase.name}' has values whose count is unsound: {unsound}"
-  let long := (List.range rounded.size).filter fun k =>
-    ratesRoundings < (rounded[k]!).roundings
-  unless long.isEmpty do
-    throw s!"case '{driftCase.name}' has values with more roundings than the contract allows: \
-      {long}"
   unless rounded.map (·.value) == exact do
     throw s!"case '{driftCase.name}': the counting arithmetic and ℚ disagree"
   let buffers := driftCase.ratesBuffers
@@ -150,7 +143,8 @@ def ratesCase : Except String Case := do
       ("origin_x", rational (buffers.origin 0)), ("origin_y", rational (buffers.origin 1)),
       ("origin_z", rational (buffers.origin 2)), ("dt", rational buffers.dt)]
     outputs := [("rates", exact, rounded.map (·.bound)),
-      ("status", driftCase.exactStatus, driftCase.exactStatus.map fun _ => 0)] }
+      ("status", driftCase.exactStatus, driftCase.exactStatus.map fun _ => 0)]
+    roundings := [("rates", rounded.map (·.roundings))] }
 
 end DriftCase
 

@@ -10,10 +10,13 @@ public import Lean.Data.Json
 
 A fixture is a kernel contract and a few cases, written as JSON for the engine's test. A case is
 a grid, the kernel's inputs, and for each output the exact value of the specification and the
-bound its tolerance scales, every number an exact rational written as `p` or `p/q`.
+bound its tolerance scales, every number an exact rational written as `p` or `p/q`. An output may
+also give each value its own count of roundings, the roundings on that value's own path, which
+the test uses in place of the contract's `k`, the most of any path.
 
-`fixtureJson` checks that every case gives exactly the contract's arguments and outputs, in its
-order, so a fixture cannot drift from its contract.
+`caseJson` checks that every case gives exactly the contract's arguments and outputs, in its
+order, and that no value's own count of roundings exceeds its output's `k`, so a fixture cannot
+drift from its contract.
 -/
 
 @[expose] public section
@@ -68,8 +71,9 @@ def elementJson : Element → Json
   | .u32 => "u32"
 
 /-- **A case of a fixture**: its name, the grid, the number of its active sites, the number of
-cells of a kernel of cells, the kernel's inputs by argument name, and each output's exact values
-and bounds by output name. -/
+cells of a kernel of cells, the kernel's inputs by argument name, each output's exact values and
+bounds by output name, and, for the outputs that give them, each value's own count of
+roundings. -/
 structure Case where
   /-- the name of the case -/
   name : String
@@ -85,14 +89,39 @@ structure Case where
   inputs : List (String × Json)
   /-- each output's exact values and bounds, by the name of the output -/
   outputs : List (String × Array ℚ × Array ℚ)
+  /-- each value's own count of roundings, by the name of the output, for the outputs that give
+  them -/
+  roundings : List (String × Array ℕ) := []
 
 /-- Whether a contract has an argument or an output over the active sites. -/
 def overActiveSites (contract : KernelContract) : Bool :=
   let active (domain : Domain) := domain == .activeSites || domain == .activeSlots
   contract.arguments.any (active ·.domain) || contract.outputs.any (active ·.domain)
 
-/-- A case as JSON, after checking it gives the contract's arguments and outputs in order. The
-number of active sites is written for a contract with a buffer over them. -/
+/-- What a case's own counts of roundings fail: a count given for no output, a count for each
+value not given, or a count above the output's `k`. -/
+def roundingsViolations (contract : KernelContract) (fixtureCase : Case) : List String :=
+  fixtureCase.roundings.flatMap fun (name, counts) =>
+    match contract.outputs.find? (·.name == name),
+        fixtureCase.outputs.find? (·.1 == name) with
+    | some output, some (_, exact, _) =>
+      (if counts.size == exact.size then [] else
+        [s!"output '{name}' gives {counts.size} counts of roundings for {exact.size} values"]) ++
+      ((List.range counts.size).filter fun k => output.roundings < counts[k]!).map fun k =>
+        s!"value {k} of output '{name}' counts {counts[k]!} roundings, and the contract allows \
+          {output.roundings}"
+    | _, _ => [s!"counts of roundings are given for '{name}', which is no output"]
+
+/-- An output's exact values, bounds, and any counts of roundings as JSON. -/
+def outputJson (fixtureCase : Case) (name : String) (exact bound : Array ℚ) : Json :=
+  let counts := match fixtureCase.roundings.find? (·.1 == name) with
+    | some (_, counts) => [("roundings", indices counts)]
+    | none => []
+  Json.mkObj ([("exact", rationals exact), ("bound", rationals bound)] ++ counts)
+
+/-- A case as JSON, after checking it gives the contract's arguments and outputs in order and
+that no value's own count of roundings exceeds its output's. The number of active sites is
+written for a contract with a buffer over them. -/
 def caseJson (contract : KernelContract) (fixtureCase : Case) : Except String Json := do
   let given := fixtureCase.inputs.map (·.1)
   let wanted := contract.arguments.map (·.name)
@@ -103,6 +132,9 @@ def caseJson (contract : KernelContract) (fixtureCase : Case) : Except String Js
   unless givenOutputs == wantedOutputs do
     throw s!"case '{fixtureCase.name}' gives outputs {givenOutputs}, and the contract has \
       {wantedOutputs}"
+  let violations := roundingsViolations contract fixtureCase
+  unless violations.isEmpty do
+    throw s!"case '{fixtureCase.name}': {violations}"
   let active := if overActiveSites contract then
       [("active sites", Json.num fixtureCase.activeCount)]
     else []
@@ -116,7 +148,7 @@ def caseJson (contract : KernelContract) (fixtureCase : Case) : Except String Js
       rational (fixtureCase.spacing 2)])] ++ active ++ cells ++ [
     ("inputs", Json.mkObj fixtureCase.inputs),
     ("outputs", Json.mkObj (fixtureCase.outputs.map fun (name, exact, bound) =>
-      (name, Json.mkObj [("exact", rationals exact), ("bound", rationals bound)])))])
+      (name, outputJson fixtureCase name exact bound)))])
 
 /-- **A fixture**: the file it is written to, under `tests/spec`, its contract, and its cases,
 or the reason a case could not be made. -/

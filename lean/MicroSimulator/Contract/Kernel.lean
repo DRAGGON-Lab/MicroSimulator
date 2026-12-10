@@ -18,11 +18,13 @@ and requires, at every output,
   `|computed - exact| ≤ γ_k B`,   `γ_k = k u / (1 - k u)`,
 
 for the output's number of roundings `k` and the backend's unit roundoff `u = 2⁻ᵖ`: `p = 24` in
-binary32 and `p = 53` in binary64. A backend that computes in pairs of binary32 words states the
-precision its contract derives for them. This is the standard bound on a sum of computed terms
-(Higham 2002, chapters 3 and 4). It holds whatever the order of the sum and whether or not a
-multiply and an add are fused, so the backends are not required to agree with each other in the
-last bit, only with the specification within the bound. An output whose bound is zero must be
+binary32 and `p = 53` in binary64. Where the oracle counts the roundings of each value's own path,
+it writes that count with the value, and the test takes it for `k`; the output's `k` is the most of
+any path, and the oracle refuses a count above it. A backend that computes in pairs of binary32
+words states the precision its contract derives for them. This is the standard bound on a sum of
+computed terms (Higham 2002, chapters 3 and 4). It holds whatever the order of the sum and whether
+or not a multiply and an add are fused, so the backends are not required to agree with each other in
+the last bit, only with the specification within the bound. An output whose bound is zero must be
 exact. The library does not yet prove the bound for a kernel's own expression.
 -/
 
@@ -77,7 +79,8 @@ structure Argument where
   element : Element
 
 /-- **An output of a kernel**: its name in the kernel, what it is indexed by, and the most
-roundings on the path from the inputs to one of its values. -/
+roundings on the path from the inputs to one of its values, which bounds the count a fixture may
+give a value of its own. -/
 structure Output where
   /-- the name of the output in the kernel -/
   name : String
