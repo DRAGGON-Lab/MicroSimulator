@@ -37,6 +37,7 @@ def domainJson : Domain → Json
   | .sites => "sites"
   | .facesThenSites => "faces then sites"
   | .scalar => "scalar"
+  | .list => "list"
 
 /-- An element type as JSON. -/
 def elementJson : Element → Json

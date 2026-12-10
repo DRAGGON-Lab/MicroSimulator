@@ -41,6 +41,8 @@ inductive Domain where
   | facesThenSites
   /-- one value -/
   | scalar
+  /-- as many values as the case gives, such as the entries of a schedule or one value a port -/
+  | list
 deriving DecidableEq, Repr
 
 /-- **What a buffer holds.** -/
