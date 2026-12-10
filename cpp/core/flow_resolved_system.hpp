@@ -1360,6 +1360,78 @@ template <typename SolveSystem>
   };
 }
 
+// The length of the next fluid step of an inertial advance over `duration`,
+// with `remaining` of it left. A fluid with density takes `time_step` where it
+// is positive, and otherwise halves the duration until the fastest fluid,
+// whose speed `fastest()` gives, moves at most `courant` times `spacing` in a
+// step. A step that overshoots the rest by more than rounding is cut to it. A
+// fluid without density takes the whole duration.
+template <typename Fastest>
+[[nodiscard]] double inertial_step_length(double density, float time_step, float courant,
+                                          double spacing, Fastest&& fastest, double duration,
+                                          double remaining) {
+  auto step = duration;
+  if (density > 0.0) {
+    if (time_step > 0.0F) {
+      step = static_cast<double>(time_step);
+    } else {
+      const auto speed = fastest();
+      const auto limit = speed > 0.0 ? static_cast<double>(courant) * spacing / speed : duration;
+      while (step > limit) {
+        step *= 0.5;
+      }
+    }
+    // A step that overshoots the rest by more than rounding is cut to it.
+    if (step > remaining * (1.0 + 1.0e-5)) {
+      step = remaining;
+    }
+  }
+  return step;
+}
+
+// The time difference of a fluid step: whether it differences over two steps,
+// which a fluid with density does when the step before it had the same length
+// to within one part in 10^4, the inertia rho / (mu dt) of the step, and the
+// inertia it adds to the momentum operator, that rate times 3/2 over two steps
+// and 1 over one.
+struct InertialWeight {
+  bool second_order{false};
+  double rate{0.0};
+  double inertia{0.0};
+};
+
+[[nodiscard]] inline InertialWeight inertial_weight(double density, double viscosity, double step,
+                                                    bool has_previous, double previous_step) {
+  const auto second_order =
+      density > 0.0 && has_previous && std::abs(previous_step - step) <= 1.0e-4 * step;
+  const auto rate = density / (viscosity * step);
+  const auto inertia = density > 0.0 ? (second_order ? 1.5 : 1.0) * rate : 0.0;
+  return {.second_order = second_order, .rate = rate, .inertia = inertia};
+}
+
+// What a fluid step inherits at every face: the inertia of the velocities
+// before it, `moving` one step back and `moved_before` two, and the momentum
+// flux they carry, `carried` and `previous_carried`. Over two steps the
+// velocities enter the backward difference and the flux is extrapolated to
+// the new time; over one, each is that of the step before.
+inline void inertial_inherited(double density, double viscosity, const InertialWeight& weight,
+                               std::span<const float> moving, std::span<const float> moved_before,
+                               std::span<const float> carried,
+                               std::span<const float> previous_carried,
+                               std::span<double> inherited) {
+  const auto rate = weight.rate;
+  const auto ratio = density / viscosity;
+  for (std::size_t face = 0; face < inherited.size(); ++face) {
+    if (weight.second_order) {
+      inherited[face] =
+          rate * (2.0 * moving[face] - 0.5 * moved_before[face]) -
+          ratio * (2.0 * carried[face] - (previous_carried.empty() ? 0.0 : previous_carried[face]));
+    } else {
+      inherited[face] = rate * moving[face] - ratio * carried[face];
+    }
+  }
+}
+
 // Advances a flow with inertia through ports. Each fluid step solves the
 // block system of the resolved flow with the fluid's inertia added to its
 // drag, and what the step inherits on its right-hand side: the velocities
@@ -1439,27 +1511,11 @@ template <typename SolveSystem, typename Convect>
     if (report.steps >= parameters.max_steps) {
       throw std::runtime_error("inertial flow did not cover its duration within the step limit");
     }
-    auto step = duration;
-    if (density > 0.0) {
-      if (parameters.time_step > 0.0F) {
-        step = static_cast<double>(parameters.time_step);
-      } else {
-        const auto speed = fastest();
-        const auto limit =
-            speed > 0.0 ? static_cast<double>(parameters.courant) * spacing / speed : duration;
-        while (step > limit) {
-          step *= 0.5;
-        }
-      }
-      // A step that overshoots the rest by more than rounding is cut to it.
-      if (step > remaining * (1.0 + 1.0e-5)) {
-        step = remaining;
-      }
-    }
-    const auto second_order =
-        density > 0.0 && !previous.empty() && std::abs(previous_step - step) <= 1.0e-4 * step;
-    const auto rate = density / (viscosity * step);
-    const auto inertia = density > 0.0 ? (second_order ? 1.5 : 1.0) * rate : 0.0;
+    const auto step = inertial_step_length(density, parameters.time_step, parameters.courant,
+                                           spacing, fastest, duration, remaining);
+    const auto weight = inertial_weight(density, viscosity, step, !previous.empty(), previous_step);
+    const auto second_order = weight.second_order;
+    const auto inertia = weight.inertia;
     if (inertia != basis_inertia) {
       std::uint32_t solves = 0;
       basis = port_flow_basis(
@@ -1498,16 +1554,8 @@ template <typename SolveSystem, typename Convect>
         previous_carried = convect(*stepping, std::span<const float>(moved_before));
       }
       carried = convect(*stepping, std::span<const float>(moving));
-      const auto ratio = density / viscosity;
-      for (std::size_t face = 0; face < face_count; ++face) {
-        if (second_order) {
-          inherited[face] = rate * (2.0 * moving[face] - 0.5 * moved_before[face]) -
-                            ratio * (2.0 * carried[face] -
-                                     (previous_carried.empty() ? 0.0 : previous_carried[face]));
-        } else {
-          inherited[face] = rate * moving[face] - ratio * carried[face];
-        }
-      }
+      inertial_inherited(density, viscosity, weight, moving, moved_before, carried,
+                         previous_carried, inherited);
     }
     if (density > 0.0 || !parameters.cells.source.empty()) {
       const auto forced = stepping->forced(inherited);
