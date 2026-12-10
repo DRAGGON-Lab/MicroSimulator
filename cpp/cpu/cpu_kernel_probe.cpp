@@ -76,6 +76,35 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
                                   probe.input("input"), output);
     return {{"output", output}};
   }
+  if (probe.kernel == "inertial_step") {
+    // Host code every backend shares: the step of an inertial advance.
+    const auto speed = static_cast<double>(probe.scalar("speed"));
+    const auto step = inertial_step_length(
+        static_cast<double>(probe.scalar("density")), probe.scalar("time_step"),
+        probe.scalar("courant"), static_cast<double>(probe.scalar("spacing")),
+        [&] { return speed; }, static_cast<double>(probe.scalar("duration")),
+        probe.input("remaining").at(0));
+    return {{"step", {step}}};
+  }
+  if (probe.kernel == "inertial_two_step") {
+    // Host code every backend shares: the time difference of a fluid step and
+    // what the step inherits.
+    const auto density = static_cast<double>(probe.scalar("density"));
+    const auto viscosity = static_cast<double>(probe.scalar("viscosity"));
+    const auto weight =
+        inertial_weight(density, viscosity, probe.input("step").at(0),
+                        probe.scalar("has_previous") != 0.0F, probe.input("previous_step").at(0));
+    const auto moving = probe.floats("moving");
+    const auto before = probe.floats("before");
+    const auto carried = probe.floats("carried");
+    const auto previous_carried = probe.floats("previous_carried");
+    std::vector<double> inherited(layout.total_face_count(), 0.0);
+    inertial_inherited(density, viscosity, weight, moving, before, carried, previous_carried,
+                       inherited);
+    return {{"second_order", {weight.second_order ? 1.0 : 0.0}},
+            {"inertia", {weight.inertia}},
+            {"inherited", inherited}};
+  }
   throw unknown_probe_kernel("CPU", probe.kernel);
 }
 
