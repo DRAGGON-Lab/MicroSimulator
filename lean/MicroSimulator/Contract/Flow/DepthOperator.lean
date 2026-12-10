@@ -22,12 +22,12 @@ slot that names a neighbor,
   `b_i x_i + Σ_d c_{i,d} / h_d² (x_i - x_j)`.
 
 The vector is handed exactly and the conductances are binary32, so the boundary term is one
-product, one rounding. A slot's term takes three: the inverse square spacing, which the host
+product, one rounding. A slot's term takes four: the inverse square spacing, which the host
 computes as `1 / (h h)` with the square exact, since a binary32 spacing squares exactly in
-binary64; the product of the conductance and it; and the product with the difference, which is
-itself one rounding, so the term's path has three. Adding the six slot terms takes six more, so
-the first slot's term passes through `3 + 6 = 9` roundings, and the contract allows `k = 9`
-against the bound
+binary64; the product of the conductance and it; the difference; and the product of the two.
+Adding the six slot terms to the boundary term takes six more, and the first slot's term passes
+through all six, so it takes `4 + 6 = 10` roundings, and the contract allows `k = 10` against the
+bound
 
   `B = |b_i x_i| + Σ_d |c_{i,d}| / h_d² |x_i - x_j|`,
 
@@ -56,8 +56,9 @@ each operation as one rounding, as binary64 counts each of its own. The host han
 inverse square spacing as a pair, the binary64 quotient split into its leading word and the
 binary32 rounding of the rest, `split` in `cpp/metal/metal_flow.mm`; the pair is within
 `2⁻⁵³ + 2⁻⁴⁸` of `1 / (h h)` in relative terms, below `2⁻⁴⁵`, one rounding. So the count is the
-binary64 count, `k = 9`. The published constants leave room: along the longest path they sum to
-less than four roundings of `2⁻⁴⁵`, and the room takes the probe's reading of a pair as the
+binary64 count, `k = 10`. The published constants leave room: along the longest path, the
+spacing, `pair_scale`, `pair_subtract`, `pair_multiply`, and six `pair_add`, they sum to about
+four roundings of `2⁻⁴⁵` of the ten, and the room takes the probe's reading of a pair as the
 binary64 sum of its words, within `2⁻⁵³` of its value. The bounds need round-to-nearest without
 reassociation, a correctly rounded `fma`, and no underflow: the Metal library compiles with safe
 math, and the fixtures' values are far from the binary32 underflow threshold.
@@ -171,7 +172,7 @@ def depthOperatorContract : KernelContract where
   arguments := [
     ⟨"input", .activeSites, .f64⟩, ⟨"neighbors", .activeSlots, .u32⟩,
     ⟨"conductance", .activeSlots, .f32⟩, ⟨"boundary_conductance", .activeSites, .f32⟩]
-  outputs := [⟨"output", .activeSites, 9⟩]
+  outputs := [⟨"output", .activeSites, 10⟩]
 
 end Contract
 

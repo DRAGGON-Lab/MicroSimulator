@@ -12,7 +12,7 @@
    "function": "depth_flow_operator_double",
    "file": "cpp/cuda/kernels/flow_depth.cu",
    "backend": "cuda"}],
- "outputs": [{"roundings": 9, "name": "output", "domain": "active sites"}],
+ "outputs": [{"roundings": 10, "name": "output", "domain": "active sites"}],
  "kernel": "depth_flow_operator",
  "cases":
  [{"spacing": ["3/4", "5/4", "1/2"],
