@@ -97,10 +97,14 @@ std::vector<double> input_values(const JsonValue& values, const std::string& ele
   std::vector<double> result;
   const auto exact = values.is_array() ? rationals(values) : std::vector{rational(values)};
   for (const auto value : exact) {
-    const auto held = element == "f32"   ? static_cast<long double>(static_cast<float>(value))
-                      : element == "f64" ? static_cast<long double>(static_cast<double>(value))
-                      : element == "u8"  ? (value == 0.0L || value == 1.0L ? value : -1.0L)
-                                         : throw std::runtime_error("unknown element " + element);
+    const auto held =
+        element == "f32"   ? static_cast<long double>(static_cast<float>(value))
+        : element == "f64" ? static_cast<long double>(static_cast<double>(value))
+        : element == "u8"  ? (value == 0.0L || value == 1.0L ? value : -1.0L)
+        : element == "u32"
+            ? (value >= 0.0L && value <= 4294967295.0L && value == std::floor(value) ? value
+                                                                                       : -1.0L)
+            : throw std::runtime_error("unknown element " + element);
     if (held != value) {
       throw std::runtime_error("a fixture input is not exact as " + element);
     }
@@ -109,7 +113,11 @@ std::vector<double> input_values(const JsonValue& values, const std::string& ele
   return result;
 }
 
-std::size_t domain_length(const std::string& domain, const microsimulator::SignalGridSpec& spec) {
+// The length of a buffer over a domain: the grid's faces or sites, one value,
+// or the active sites of a system that holds unknowns at some sites alone, one
+// value or six slots each.
+std::size_t domain_length(const std::string& domain, const microsimulator::SignalGridSpec& spec,
+                          std::size_t active_sites) {
   const std::size_t nx = spec.shape.x;
   const std::size_t ny = spec.shape.y;
   const std::size_t nz = spec.shape.z;
@@ -125,6 +133,12 @@ std::size_t domain_length(const std::string& domain, const microsimulator::Signa
   }
   if (domain == "scalar") {
     return 1;
+  }
+  if (domain == "active sites") {
+    return active_sites;
+  }
+  if (domain == "active slots") {
+    return 6 * active_sites;
   }
   throw std::runtime_error("unknown domain " + domain);
 }
@@ -234,11 +248,14 @@ bool run_fixture(const std::filesystem::path& root, const std::filesystem::path&
   for (const auto& fixture_case : member(fixture, "cases").as_array()) {
     const auto& name = member(fixture_case, "name").as_string();
     KernelProbe probe{.kernel = kernel, .spec = grid_spec(fixture_case), .inputs = {}};
+    const auto* active = fixture_case.find("active sites");
+    const auto active_sites = active == nullptr ? std::size_t{0} : count(*active);
     for (const auto& argument : member(fixture, "arguments").as_array()) {
       const auto& argument_name = member(argument, "name").as_string();
       auto values = input_values(member(member(fixture_case, "inputs"), argument_name),
                                  member(argument, "element").as_string());
-      if (values.size() != domain_length(member(argument, "domain").as_string(), probe.spec)) {
+      if (values.size() !=
+          domain_length(member(argument, "domain").as_string(), probe.spec, active_sites)) {
         throw std::runtime_error(kernel + ": input " + argument_name + " has the wrong length");
       }
       probe.inputs.emplace(argument_name, std::move(values));

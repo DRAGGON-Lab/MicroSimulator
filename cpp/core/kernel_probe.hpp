@@ -11,18 +11,20 @@
 
 // One kernel of a backend run on inputs the caller gives, as the conformance
 // tests hold each kernel to its specification in lean/. Each backend has a
-// probe that runs a kernel by its name; the inputs and outputs are buffers by
-// the names the kernel gives its arguments, in the engine's flat layout.
+// probe that runs a kernel by its name across the engine, which it maps to its
+// own function; the inputs and outputs are buffers by the names the kernel
+// gives its arguments, in the engine's flat layout, or over the active sites
+// of a system that holds unknowns at some sites alone.
 namespace microsimulator::detail {
 
 struct KernelProbe {
-  // The kernel, as the GPU backends name it.
+  // The kernel, by its name across the engine.
   std::string kernel;
   // The grid the kernel's buffers are laid out on.
   SignalGridSpec spec;
   // Each input by argument name. A binary32 or binary64 buffer holds values
-  // exact in its type, a mask holds zeros and ones, and a scalar is a buffer
-  // of one value.
+  // exact in its type, a mask holds zeros and ones, an index buffer holds
+  // unsigned 32-bit integers, and a scalar is a buffer of one value.
   std::map<std::string, std::vector<double>> inputs;
 
   [[nodiscard]] const std::vector<double>& input(const std::string& name) const {
@@ -43,6 +45,15 @@ struct KernelProbe {
     result.reserve(input(name).size());
     for (const auto value : input(name)) {
       result.push_back(value != 0.0 ? 1 : 0);
+    }
+    return result;
+  }
+
+  [[nodiscard]] std::vector<std::uint32_t> indices(const std::string& name) const {
+    std::vector<std::uint32_t> result;
+    result.reserve(input(name).size());
+    for (const auto value : input(name)) {
+      result.push_back(static_cast<std::uint32_t>(value));
     }
     return result;
   }

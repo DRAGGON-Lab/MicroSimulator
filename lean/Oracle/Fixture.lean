@@ -31,21 +31,28 @@ def rationals (values : Array ℚ) : Json := Json.arr (values.map rational)
 def mask (values : Array Bool) : Json :=
   Json.arr (values.map fun held => Json.num (if held then 1 else 0))
 
+/-- A buffer of indices as JSON. -/
+def indices (values : Array ℕ) : Json :=
+  Json.arr (values.map fun (k : ℕ) => Json.num (JsonNumber.fromNat k))
+
 /-- A domain as JSON. -/
 def domainJson : Domain → Json
   | .faces => "faces"
   | .sites => "sites"
   | .facesThenSites => "faces then sites"
   | .scalar => "scalar"
+  | .activeSites => "active sites"
+  | .activeSlots => "active slots"
 
 /-- An element type as JSON. -/
 def elementJson : Element → Json
   | .f32 => "f32"
   | .f64 => "f64"
   | .u8 => "u8"
+  | .u32 => "u32"
 
-/-- **A case of a fixture**: its name, the grid, the kernel's inputs by argument name, and each
-output's exact values and bounds by output name. -/
+/-- **A case of a fixture**: its name, the grid, the number of its active sites, the kernel's
+inputs by argument name, and each output's exact values and bounds by output name. -/
 structure Case where
   /-- the name of the case -/
   name : String
@@ -53,12 +60,20 @@ structure Case where
   shape : Shape
   /-- the spacing of each axis -/
   spacing : Fin 3 → ℚ
+  /-- the number of active sites, for a contract with a buffer over them -/
+  activeCount : ℕ := 0
   /-- each input, by the name of its argument -/
   inputs : List (String × Json)
   /-- each output's exact values and bounds, by the name of the output -/
   outputs : List (String × Array ℚ × Array ℚ)
 
-/-- A case as JSON, after checking it gives the contract's arguments and outputs in order. -/
+/-- Whether a contract has an argument or an output over the active sites. -/
+def overActiveSites (contract : KernelContract) : Bool :=
+  let active (domain : Domain) := domain == .activeSites || domain == .activeSlots
+  contract.arguments.any (active ·.domain) || contract.outputs.any (active ·.domain)
+
+/-- A case as JSON, after checking it gives the contract's arguments and outputs in order. The
+number of active sites is written for a contract with a buffer over them. -/
 def caseJson (contract : KernelContract) (fixtureCase : Case) : Except String Json := do
   let given := fixtureCase.inputs.map (·.1)
   let wanted := contract.arguments.map (·.name)
@@ -69,12 +84,15 @@ def caseJson (contract : KernelContract) (fixtureCase : Case) : Except String Js
   unless givenOutputs == wantedOutputs do
     throw s!"case '{fixtureCase.name}' gives outputs {givenOutputs}, and the contract has \
       {wantedOutputs}"
-  return Json.mkObj [
+  let active := if overActiveSites contract then
+      [("active sites", Json.num fixtureCase.activeCount)]
+    else []
+  return Json.mkObj <| [
     ("name", Json.str fixtureCase.name),
     ("shape", Json.arr #[Json.num fixtureCase.shape.nx, Json.num fixtureCase.shape.ny,
       Json.num fixtureCase.shape.nz]),
     ("spacing", Json.arr #[rational (fixtureCase.spacing 0), rational (fixtureCase.spacing 1),
-      rational (fixtureCase.spacing 2)]),
+      rational (fixtureCase.spacing 2)])] ++ active ++ [
     ("inputs", Json.mkObj fixtureCase.inputs),
     ("outputs", Json.mkObj (fixtureCase.outputs.map fun (name, exact, bound) =>
       (name, Json.mkObj [("exact", rationals exact), ("bound", rationals bound)])))]
