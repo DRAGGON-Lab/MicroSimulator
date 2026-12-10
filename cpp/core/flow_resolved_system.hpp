@@ -73,6 +73,37 @@ inline void apply_resolved_momentum(const FlowGridLayout& layout,
   });
 }
 
+// The pressure gradient of the resolved block system at every face: on a face
+// that carries flow, the pressure of the site above it less that of the site
+// below it along its own axis, over that axis's spacing, where a side that is
+// solid or beyond the grid reads zero; zero on any other face.
+[[nodiscard]] inline std::vector<double> resolved_gradient(const FlowGridLayout& layout,
+                                                           std::span<const std::uint8_t> fluid,
+                                                           std::span<const std::uint8_t> active,
+                                                           std::span<const double> pressure) {
+  if (pressure.size() != layout.site_count()) {
+    throw std::invalid_argument("resolved-flow pressure vector has the wrong size");
+  }
+  if (fluid.size() != layout.site_count() || active.size() != layout.total_face_count()) {
+    throw std::invalid_argument("resolved-flow mask has the wrong size");
+  }
+  std::vector<double> result(layout.total_face_count(), 0.0);
+  parallel_for(result.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t index = begin; index < end; ++index) {
+      if (active[index] == 0) {
+        continue;
+      }
+      const auto [component, face] = layout.face_coordinates(index);
+      const auto lower = layout.adjacent_site(component, face, -1);
+      const auto upper = layout.adjacent_site(component, face, 1);
+      const auto lower_value = lower.has_value() && fluid[*lower] != 0 ? pressure[*lower] : 0.0;
+      const auto upper_value = upper.has_value() && fluid[*upper] != 0 ? pressure[*upper] : 0.0;
+      result[index] = (upper_value - lower_value) / layout.spacing()[component];
+    }
+  });
+  return result;
+}
+
 // Where the walls of a grid stand between its sites, for a grid that states
 // its distance from them. A face of the staggered grid meets a wall wherever
 // the next face along an axis carries no flow, and the wall stands where the
@@ -461,24 +492,7 @@ class ResolvedFlowSystem {
   }
 
   [[nodiscard]] std::vector<double> gradient(std::span<const double> pressure) const {
-    if (pressure.size() != layout_.site_count()) {
-      throw std::invalid_argument("resolved-flow pressure vector has the wrong size");
-    }
-    std::vector<double> result(layout_.total_face_count(), 0.0);
-    parallel_for(result.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
-      for (std::size_t index = begin; index < end; ++index) {
-        if (active_[index] == 0) {
-          continue;
-        }
-        const auto [component, face] = layout_.face_coordinates(index);
-        const auto lower = layout_.adjacent_site(component, face, -1);
-        const auto upper = layout_.adjacent_site(component, face, 1);
-        const auto lower_value = lower.has_value() && fluid_[*lower] != 0 ? pressure[*lower] : 0.0;
-        const auto upper_value = upper.has_value() && fluid_[*upper] != 0 ? pressure[*upper] : 0.0;
-        result[index] = (upper_value - lower_value) / layout_.spacing()[component];
-      }
-    });
-    return result;
+    return resolved_gradient(layout_, fluid_, active_, pressure);
   }
 
   // The divergence of the volume the faces carry, from the velocities at
