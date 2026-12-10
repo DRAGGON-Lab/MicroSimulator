@@ -1,6 +1,7 @@
 import Oracle.Flow.Gradient
 import Oracle.Flow.Divergence
 import Oracle.Flow.Convection
+import Oracle.Flow.BlockOperator
 import Oracle.Flow.Momentum
 import Oracle.Flow.WallShear
 
@@ -24,7 +25,8 @@ def fixtures : List Fixture := [
   gradientFixture,
   divergenceFixture,
   convectionFixture,
-  wallShearFixture]
+  wallShearFixture,
+  blockOperatorFixture]
 
 end Oracle
 

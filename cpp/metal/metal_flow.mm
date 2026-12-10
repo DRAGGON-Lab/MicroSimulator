@@ -1703,6 +1703,33 @@ detail::ProbeOutputs FlowSolver::probe(const detail::KernelProbe& probe) {
     const auto* values = static_cast<const float*>(shear.contents);
     return {{"shear", std::vector<double>(values, values + grid.site_count)}};
   }
+  if (probe.kernel == "resolved_flow_block_operator") {
+    const auto total = faces + grid.site_count;
+    const auto input = impl_->upload<float>(probe.floats("input"), "probe input");
+    const auto active = impl_->upload<std::uint8_t>(probe.mask("active"), "probe active mask");
+    const auto exists = impl_->upload<std::uint8_t>(probe.mask("exists"), "probe face mask");
+    const auto drag = impl_->upload<float>(probe.floats("face_drag"), "probe face drag");
+    const auto fluid = impl_->upload<std::uint8_t>(probe.mask("fluid"), "probe fluid mask");
+    const auto weight = impl_->upload<float>(probe.floats("weight"), "probe face weight");
+    const auto continuity_scale = probe.scalar("continuity_scale");
+    const auto output = impl_->float_buffer(total, "probe output");
+    impl_->dispatch(impl_->block_operator, total, "Metal resolved block operator probe failed",
+                    [&](id<MTLComputeCommandEncoder> encoder) {
+                      [encoder setBuffer:input offset:0 atIndex:0];
+                      [encoder setBuffer:active offset:0 atIndex:1];
+                      [encoder setBuffer:exists offset:0 atIndex:2];
+                      [encoder setBuffer:drag offset:0 atIndex:3];
+                      [encoder setBuffer:fluid offset:0 atIndex:4];
+                      [encoder setBuffer:output offset:0 atIndex:5];
+                      [encoder setBytes:&grid length:sizeof(grid) atIndex:6];
+                      [encoder setBytes:&continuity_scale
+                                 length:sizeof(continuity_scale)
+                                atIndex:7];
+                      [encoder setBuffer:weight offset:0 atIndex:8];
+                    });
+    const auto* values = static_cast<const float*>(output.contents);
+    return {{"output", std::vector<double>(values, values + total)}};
+  }
   throw detail::unknown_probe_kernel("Metal", probe.kernel);
 }
 

@@ -250,6 +250,41 @@ inline void apply_resolved_convection(const FlowGridLayout& layout,
   });
 }
 
+// The operator of the resolved block system on a vector that holds the
+// velocity of every face and then the pressure of every site: the momentum
+// operator of the velocity plus the gradient of the pressure at each face, and
+// the scale of the continuity rows times the weighted divergence of the
+// velocity at each site.
+inline void apply_resolved_block_operator(
+    const FlowGridLayout& layout, std::span<const std::uint8_t> active,
+    std::span<const std::uint8_t> exists, std::span<const float> face_drag,
+    std::span<const std::uint8_t> fluid, std::span<const float> weight, double continuity_scale,
+    std::span<const double> input, std::vector<double>& output) {
+  const auto nu = layout.total_face_count();
+  const auto np = layout.site_count();
+  if (input.size() != nu + np) {
+    throw std::invalid_argument("resolved-flow block vector has the wrong size");
+  }
+  const auto u = input.first(nu);
+  const auto p = input.subspan(nu);
+  std::vector<double> momentum;
+  apply_resolved_momentum(layout, active, exists, face_drag, u, momentum);
+  const auto gradient = resolved_gradient(layout, fluid, active, p);
+  std::vector<double> divergence;
+  apply_resolved_divergence(layout, fluid, weight, true, u, divergence);
+  output.resize(nu + np);
+  parallel_for(nu, flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t i = begin; i < end; ++i) {
+      output[i] = momentum[i] + gradient[i];
+    }
+  });
+  parallel_for(np, flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t i = begin; i < end; ++i) {
+      output[nu + i] = continuity_scale * divergence[i];
+    }
+  });
+}
+
 // Where the walls of a grid stand between its sites, for a grid that states
 // its distance from them. A face of the staggered grid meets a wall wherever
 // the next face along an axis carries no flow, and the wall stands where the

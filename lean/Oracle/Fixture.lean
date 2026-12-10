@@ -35,6 +35,7 @@ def mask (values : Array Bool) : Json :=
 def domainJson : Domain → Json
   | .faces => "faces"
   | .sites => "sites"
+  | .facesThenSites => "faces then sites"
   | .scalar => "scalar"
 
 /-- An element type as JSON. -/

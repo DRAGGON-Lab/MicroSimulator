@@ -1190,6 +1190,20 @@ detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
     check_launch("failed to launch the CUDA wall shear probe");
     return {{"shear", detail::widen(download(shear, stream, "CUDA probe shear"))}};
   }
+  if (probe.kernel == "resolved_flow_block_operator") {
+    const auto input = uploaded(probe.floats("input"), "CUDA probe input");
+    const auto active = uploaded(probe.mask("active"), "CUDA probe active mask");
+    const auto exists = uploaded(probe.mask("exists"), "CUDA probe face mask");
+    const auto drag = uploaded(probe.floats("face_drag"), "CUDA probe face drag");
+    const auto weight = uploaded(probe.floats("weight"), "CUDA probe face weight");
+    const auto fluid = uploaded(probe.mask("fluid"), "CUDA probe fluid mask");
+    DeviceBuffer<float> output(faces + layout.site_count(), "CUDA probe output");
+    launch_resolved_flow_block_operator(input->data(), active->data(), exists->data(), drag->data(),
+                                        weight->data(), fluid->data(), output.data(),
+                                        probe.scalar("continuity_scale"), grid, stream);
+    check_launch("failed to launch the CUDA resolved block operator probe");
+    return {{"output", detail::widen(download(output, stream, "CUDA probe output"))}};
+  }
   throw detail::unknown_probe_kernel("CUDA", probe.kernel);
 }
 

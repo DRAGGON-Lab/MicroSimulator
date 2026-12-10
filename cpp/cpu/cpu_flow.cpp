@@ -553,14 +553,9 @@ struct PreparedOperator {
   };
   ops.dot = [](const Vector& a, const Vector& b) { return dot_product(a, b); };
   ops.apply = [&](const Vector& input, Vector& output) {
-    const auto u = std::span<const double>(input).first(nu);
-    const auto p = std::span<const double>(input).subspan(nu);
-    Vector momentum;
-    system.apply_momentum(u, momentum);
-    const auto gradient = system.gradient(p);
-    const auto divergence = system.divergence(u);
-    for_each_entry(nu, [&](std::size_t i) { output[i] = momentum[i] + gradient[i]; });
-    for_each_entry(np, [&](std::size_t i) { output[nu + i] = continuity_scale * divergence[i]; });
+    detail::apply_resolved_block_operator(system.layout(), system.active(), system.exists(),
+                                          system.face_drag(), system.fluid(), system.flux_weight(),
+                                          continuity_scale, input, output);
   };
   // The pressure answers the least-squares commutator, and the velocity then
   // answers that pressure, which makes the preconditioner block triangular.
