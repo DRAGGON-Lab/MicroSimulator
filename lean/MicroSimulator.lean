@@ -73,10 +73,12 @@ public import MicroSimulator.Scheme.Flow.DiscretePoiseuille
 public import MicroSimulator.Scheme.Flow.Stencil
 public import MicroSimulator.Scheme.Lattice
 public import MicroSimulator.Scheme.Flow.MomentumKernel
+public import MicroSimulator.Spec.Arithmetic
 public import MicroSimulator.Spec.Flow.Grid
 public import MicroSimulator.Spec.Flow.Momentum
 public import MicroSimulator.Theory.Flow.Momentum
 public import MicroSimulator.Contract.Kernel
+public import MicroSimulator.Contract.Binary
 public import MicroSimulator.Contract.Buffer
 public import MicroSimulator.Contract.Flow.Momentum
 public import MicroSimulator.Spec.Flow.Gradient
@@ -102,6 +104,30 @@ public import MicroSimulator.Scheme.VolumeFraction
 public import MicroSimulator.Scheme.Flow.ShallowForce
 public import MicroSimulator.Scheme.Flow.PressureRise
 public import MicroSimulator.Scheme.MomentumExchange
+public import MicroSimulator.Spec.Flow.InertialStep
+public import MicroSimulator.Theory.Flow.InertialStep
+public import MicroSimulator.Contract.Flow.InertialStep
+public import MicroSimulator.Spec.Flow.TwoStep
+public import MicroSimulator.Theory.Flow.TwoStep
+public import MicroSimulator.Contract.Flow.TwoStep
+public import MicroSimulator.Spec.Flow.PortSchedule
+public import MicroSimulator.Theory.Flow.PortSchedule
+public import MicroSimulator.Contract.Flow.PortSchedule
+public import MicroSimulator.Spec.Flow.Ports
+public import MicroSimulator.Theory.Flow.Ports
+public import MicroSimulator.Contract.Flow.Ports
+public import MicroSimulator.Spec.Flow.DepthOperator
+public import MicroSimulator.Theory.Flow.DepthOperator
+public import MicroSimulator.Contract.Flow.DepthOperator
+public import MicroSimulator.Spec.Flow.DepthVelocity
+public import MicroSimulator.Theory.Flow.DepthVelocity
+public import MicroSimulator.Contract.Flow.DepthVelocity
+public import MicroSimulator.Spec.Flow.DepthScatter
+public import MicroSimulator.Theory.Flow.DepthScatter
+public import MicroSimulator.Contract.Flow.DepthScatter
+public import MicroSimulator.Spec.Drift.Rates
+public import MicroSimulator.Theory.Drift.Rates
+public import MicroSimulator.Contract.Drift.Rates
 
 /-!
 # MicroSimulator
