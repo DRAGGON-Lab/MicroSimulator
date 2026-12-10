@@ -32,7 +32,12 @@ site only inside the grid.
 A face of the component along an axis stands between two sites along that axis: the site below
 it, one coordinate lower, and the site above it, at the face's own coordinates, as `lowerSite`
 and `upperSite`. Read from the site, the face at its own coordinates is its lower face along the
-axis, and the face one higher its upper face, as `lowerFace` and `upperFace`.
+axis, and the face one higher its upper face, as `lowerFace` and `upperFace`; the site is above
+the one and below the other, and beyond each lies the step from the site along the axis.
+
+A site's six neighbors are kept in the kernels' order of `directions`, along `x`, `y`, and `z` in
+turn, down and then up, as six *slots*, and a step in a direction is retraced by a step in its
+`reverse`.
 
 Every definition here can be evaluated, so the oracle that runs the specification uses the same
 layout as the proofs about it.
@@ -113,6 +118,25 @@ def directions : List Direction :=
 theorem mem_directions (d : Direction) : d ∈ directions := by
   revert d
   decide
+
+/-- **The slot of a direction** among a site's six neighbors: `2 a` along the axis `a`, and one
+more for the direction up, in the kernels' order of `directions`. -/
+def slot (d : Direction) : ℕ :=
+  2 * d.1.val + if d.2 then 1 else 0
+
+/-- The slot of a direction is one of the six. -/
+theorem slot_lt (d : Direction) : slot d < 6 := by
+  revert d
+  decide
+
+/-- **The reverse of a direction**: along the same axis, the other way. A step can be retraced
+by a step in the reverse direction. -/
+def reverse (d : Direction) : Direction :=
+  (d.1, !d.2)
+
+/-- Reversing a direction twice gives it back. -/
+theorem reverse_reverse (d : Direction) : reverse (reverse d) = d := by
+  simp [reverse]
 
 /-- **The three axes in the kernels' order**: `x`, then `y`, then `z`. -/
 def axes : List (Fin 3) := [0, 1, 2]
@@ -477,6 +501,51 @@ theorem upperFace_two : s.upperFace 2 (x, y, z) = ((x, y, z.succ) : s.Faces 2) :
   refine Prod.ext (Fin.ext ?_) (Prod.ext (Fin.ext ?_) (Fin.ext ?_)) <;> simp [upperFace]
 
 end Faces
+
+section SitesOfFaces
+
+variable (component : Fin 3) (t : s.Sites)
+
+/-- **A site is above its lower face.** -/
+theorem upperSite_lowerFace : s.upperSite component (s.lowerFace component t) = some t := by
+  obtain ⟨⟨a, a_lt⟩, ⟨b, b_lt⟩, ⟨e, e_lt⟩⟩ := t
+  fin_cases component <;> simp [upperSite, lowerFace, siteOf, Lattice.coordinate, dim, a_lt, b_lt,
+    e_lt]
+
+/-- **A site is below its upper face.** -/
+theorem lowerSite_upperFace : s.lowerSite component (s.upperFace component t) = some t := by
+  obtain ⟨⟨a, a_lt⟩, ⟨b, b_lt⟩, ⟨e, e_lt⟩⟩ := t
+  fin_cases component <;> simp [lowerSite, upperFace, siteOf, Lattice.coordinate, a_lt, b_lt, e_lt]
+
+/-- **Below a site's lower face is the step down** from the site. -/
+theorem lowerSite_lowerFace :
+    s.lowerSite component (s.lowerFace component t) = Lattice.shift t component false := by
+  obtain ⟨⟨a, a_lt⟩, ⟨b, b_lt⟩, ⟨e, e_lt⟩⟩ := t
+  fin_cases component
+  · by_cases pos : 0 < a
+    · simp [lowerSite, lowerFace, siteOf, Lattice.coordinate, b_lt, e_lt, Lattice.shift, finShift,
+        pos]
+      omega
+    · simp [lowerSite, lowerFace, Lattice.coordinate, Lattice.shift, finShift, pos]
+  · by_cases pos : 0 < b
+    · simp [lowerSite, lowerFace, siteOf, Lattice.coordinate, a_lt, e_lt, Lattice.shift, finShift,
+        pos]
+      omega
+    · simp [lowerSite, lowerFace, Lattice.coordinate, Lattice.shift, finShift, pos]
+  · by_cases pos : 0 < e
+    · simp [lowerSite, lowerFace, siteOf, Lattice.coordinate, a_lt, b_lt, Lattice.shift, finShift,
+        pos]
+      omega
+    · simp [lowerSite, lowerFace, Lattice.coordinate, Lattice.shift, finShift, pos]
+
+/-- **Above a site's upper face is the step up** from the site. -/
+theorem upperSite_upperFace :
+    s.upperSite component (s.upperFace component t) = Lattice.shift t component true := by
+  obtain ⟨⟨a, a_lt⟩, ⟨b, b_lt⟩, ⟨e, e_lt⟩⟩ := t
+  fin_cases component <;> simp [upperSite, upperFace, siteOf, Lattice.coordinate, dim, a_lt, b_lt,
+    e_lt, Lattice.shift, finShift]
+
+end SitesOfFaces
 
 /-- **The faces of the `x` component**, indexed with their place along `x` first. -/
 def facesX : s.Faces 0 ≃ Fin (s.nx + 1) × (Fin s.ny × Fin s.nz) where

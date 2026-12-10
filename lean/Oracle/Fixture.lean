@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Contract.Binary
 public import MicroSimulator.Contract.Kernel
 public import MicroSimulator.Core.Layout
 public import Mathlib.Data.Rat.Defs
@@ -31,9 +32,22 @@ def rationals (values : Array ℚ) : Json := Json.arr (values.map rational)
 def mask (values : Array Bool) : Json :=
   Json.arr (values.map fun held => Json.num (if held then 1 else 0))
 
+/-- A scalar flag as JSON, `1` where it holds. -/
+def flag (held : Bool) : Json := Json.num (if held then 1 else 0)
+
 /-- A buffer of indices as JSON. -/
 def indices (values : Array ℕ) : Json :=
   Json.arr (values.map fun (k : ℕ) => Json.num (JsonNumber.fromNat k))
+
+/-- A dyadic value from an index and a seed, spread over `[-5/2, 5/2]` in steps of `1/8`. -/
+def dyadicAt (seed k : ℕ) : ℚ := (((k * 29 + 7 + seed * 11) % 41 : ℕ) : ℚ) / 8 - 5 / 2
+
+/-- The margin of a decision: the least distance from its threshold, relative to the
+threshold, at which the engine's rounding cannot change it. -/
+def decisionMargin : ℚ := 1 / 2 ^ 40
+
+/-- Whether `x` is clear of the threshold `t` by more than the margin. -/
+def clearOf (x t : ℚ) : Bool := decide (decisionMargin * |t| < |x - t|)
 
 /-- A domain as JSON. -/
 def domainJson : Domain → Json

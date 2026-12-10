@@ -126,7 +126,7 @@ theorem turning_eq (gradient : IsGradient G g) (a : Vec ℝ) (shape : ℝ) :
   rw [driftOrientation, apply_toE gradient a, across]
   ext i
   fin_cases i <;>
-  · simp [turning, vadd, vsub, vscale, dot, Vec.toE, Spec.Flow.half, PiLp.inner_apply,
+  · simp [turning, vadd, vsub, vscale, dot, Vec.toE, Spec.half, PiLp.inner_apply,
       Fin.sum_univ_three]
     ring
 
@@ -152,7 +152,7 @@ theorem midpoint_toE (position : Vec ℝ) (begin : Derivative ℝ) :
     (Spec.Drift.midpoint data position begin).toE =
       position.toE + (data.dt / 2) • begin.velocity.toE := by
   ext i
-  fin_cases i <;> simp [Spec.Drift.midpoint, vadd, vscale, Vec.toE, Spec.Flow.half] <;> ring
+  fin_cases i <;> simp [Spec.Drift.midpoint, vadd, vscale, Vec.toE, Spec.half] <;> ring
 
 /-- **The rates of a free cell whose midpoint axis has a direction.** -/
 theorem rates_of_free (position direction : Vec ℝ) (L r : ℝ)
@@ -226,7 +226,7 @@ theorem angular_eq_cross_jefferyRate (position direction : Vec ℝ) (L r : ℝ)
     rw [midDirection, normalized_eq, ← begin_rate]
     congr 1
     ext i
-    fin_cases i <;> simp [vadd, vscale, Vec.toE, Spec.Flow.half] <;> ring
+    fin_cases i <;> simp [vadd, vscale, Vec.toE, Spec.half] <;> ring
   simp only [cross_get]
   congr 1
   rw [← axis, ← turning_eq_jefferyRate middle_gradient, ← shape]

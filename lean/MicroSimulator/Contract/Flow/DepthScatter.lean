@@ -1,8 +1,9 @@
 module
 
-public import MicroSimulator.Contract.Buffer /- siteBuffer, siteBuffer_siteIndex -/
-public import MicroSimulator.Contract.Flow.DepthOperator /- activeField -/
+public import MicroSimulator.Contract.Buffer /- siteBuffer, siteBuffer_siteIndex, activeField -/
+public import MicroSimulator.Contract.Kernel /- KernelContract -/
 public import MicroSimulator.Spec.Flow.DepthScatter /- Spec.Flow.depthScatter -/
+public import Mathlib.Algebra.Order.Ring.Rat /- |q| on ℚ -/
 
 /-!
 # The contract of the scatter of the depth-averaged pressure

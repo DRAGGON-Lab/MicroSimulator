@@ -1,7 +1,7 @@
 module
 
+public import MicroSimulator.Contract.Buffer /- indexBuffer, indexBuffer_getElem -/
 public import MicroSimulator.Contract.Kernel /- KernelContract -/
-public import MicroSimulator.Core.Layout /- Shape.faceTotal, Shape.siteTotal -/
 public import MicroSimulator.Spec.Flow.Ports /- Spec.Flow.PortBasis -/
 public import Mathlib.Algebra.Order.Ring.Rat /- |q| on ℚ -/
 
@@ -116,16 +116,6 @@ def settings : PortSettings K where
   value port := buffers.value[port]!
 
 end PortFlowBuffers
-
-/-- **A function of an index as a buffer** of `n` values. -/
-def indexBuffer {K : Type*} (n : ℕ) (f : ℕ → K) : Array K :=
-  Array.ofFn fun k : Fin n => f k
-
-/-- **A function is read back from its buffer** at every index below its length. -/
-theorem indexBuffer_getElem {K : Type*} [Inhabited K] {n k : ℕ} (f : ℕ → K) (k_lt : k < n) :
-    (indexBuffer n f)[k]! = f k := by
-  unfold indexBuffer
-  rw [getElem!_pos _ _ (by simpa using k_lt), Array.getElem_ofFn]
 
 section PortFlow
 

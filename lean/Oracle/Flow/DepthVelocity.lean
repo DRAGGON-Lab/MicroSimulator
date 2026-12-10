@@ -68,12 +68,10 @@ def depthVelocityBuffers : DepthVelocityBuffers ℚ where
 
 /-- The conditions of the depth-averaged velocity that the case fails, each named. -/
 def depthVelocityViolations : List String :=
-  let spacing := (axes.filter fun axis => flowCase.grid.spacing axis ≤ 0).map
-    fun axis => s!"spacing {axis}"
   let buffers := flowCase.depthVelocityBuffers
   let mobility := (List.range buffers.mobility.size).filterMap fun k =>
     if buffers.mobility[k]! < 0 then some s!"mobility {k}" else none
-  spacing ++ mobility
+  flowCase.spacingViolations ++ mobility
 
 /-- The case of the depth-averaged velocity, or the conditions it fails. -/
 def depthVelocityCase : Except String Case := do

@@ -106,7 +106,6 @@ def portFlowCase (speed : Array Bool) (value : Array ℚ) (cells : Bool) (scale 
   let s := flowCase.grid.shape
   let (velocityBound, pressureBound, portPressureBound, fluxBound, meanSpeedBound) :=
     portFlowBounds s buffers
-  let flag (held : Bool) : Json := Json.num (if held then 1 else 0)
   return {
     name := flowCase.name
     shape := s

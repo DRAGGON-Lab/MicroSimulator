@@ -48,51 +48,6 @@ conductance is the sum of its boundary coefficients.
 
 namespace MicroSimulator
 
-namespace Shape
-
-variable (s : Shape) (component : Fin 3) (t : s.Sites)
-
-/-- **A site is above its lower face.** -/
-theorem upperSite_lowerFace : s.upperSite component (s.lowerFace component t) = some t := by
-  obtain ⟨⟨a, a_lt⟩, ⟨b, b_lt⟩, ⟨e, e_lt⟩⟩ := t
-  fin_cases component <;> simp [upperSite, lowerFace, siteOf, Lattice.coordinate, dim, a_lt, b_lt,
-    e_lt]
-
-/-- **A site is below its upper face.** -/
-theorem lowerSite_upperFace : s.lowerSite component (s.upperFace component t) = some t := by
-  obtain ⟨⟨a, a_lt⟩, ⟨b, b_lt⟩, ⟨e, e_lt⟩⟩ := t
-  fin_cases component <;> simp [lowerSite, upperFace, siteOf, Lattice.coordinate, a_lt, b_lt, e_lt]
-
-/-- **Below a site's lower face is the step down** from the site. -/
-theorem lowerSite_lowerFace :
-    s.lowerSite component (s.lowerFace component t) = Lattice.shift t component false := by
-  obtain ⟨⟨a, a_lt⟩, ⟨b, b_lt⟩, ⟨e, e_lt⟩⟩ := t
-  fin_cases component
-  · by_cases pos : 0 < a
-    · simp [lowerSite, lowerFace, siteOf, Lattice.coordinate, b_lt, e_lt, Lattice.shift, finShift,
-        pos]
-      omega
-    · simp [lowerSite, lowerFace, Lattice.coordinate, Lattice.shift, finShift, pos]
-  · by_cases pos : 0 < b
-    · simp [lowerSite, lowerFace, siteOf, Lattice.coordinate, a_lt, e_lt, Lattice.shift, finShift,
-        pos]
-      omega
-    · simp [lowerSite, lowerFace, Lattice.coordinate, Lattice.shift, finShift, pos]
-  · by_cases pos : 0 < e
-    · simp [lowerSite, lowerFace, siteOf, Lattice.coordinate, a_lt, b_lt, Lattice.shift, finShift,
-        pos]
-      omega
-    · simp [lowerSite, lowerFace, Lattice.coordinate, Lattice.shift, finShift, pos]
-
-/-- **Above a site's upper face is the step up** from the site. -/
-theorem upperSite_upperFace :
-    s.upperSite component (s.upperFace component t) = Lattice.shift t component true := by
-  obtain ⟨⟨a, a_lt⟩, ⟨b, b_lt⟩, ⟨e, e_lt⟩⟩ := t
-  fin_cases component <;> simp [upperSite, upperFace, siteOf, Lattice.coordinate, dim, a_lt, b_lt,
-    e_lt, Lattice.shift, finShift]
-
-end Shape
-
 namespace Theory.Flow
 
 open Spec.Flow _root_.MicroSimulator.Lattice
@@ -120,42 +75,39 @@ below. -/
 def outwardSign (d : Direction) : ℝ :=
   if d.2 then 1 else -1
 
-/-- **The face of a site in a direction.** -/
-def faceOf (t : grid.shape.Sites) (d : Direction) : grid.shape.Faces d.1 :=
-  grid.shape.siteFace d.1 t d.2
-
 /-- **The outflow of a site**: what the velocity carries out of it through its six faces, each
 over the spacing of its axis. -/
 noncomputable def depthOutflow (t : grid.shape.Sites) : ℝ :=
   ∑ d : Direction, outwardSign d *
-    depthVelocity grid pressure mobility faceConductance facePressure d.1 (faceOf t d) /
-      grid.spacing d.1
+    depthVelocity grid pressure mobility faceConductance facePressure d.1
+      (grid.shape.siteFace d.1 t d.2) / grid.spacing d.1
 
 /-- **The boundary coefficient of a direction** of a site: where the step leaves the grid,
 `-s_d c_d / h_d` for the conductance `c_d` of the face, and zero where it reaches a site. -/
 noncomputable def boundaryCoefficient (t : grid.shape.Sites) (d : Direction) : ℝ :=
   match shift t d.1 d.2 with
   | some _ => 0
-  | none => -outwardSign d * faceConductance d.1 (faceOf t d) / grid.spacing d.1
+  | none =>
+    -outwardSign d * faceConductance d.1 (grid.shape.siteFace d.1 t d.2) / grid.spacing d.1
 
 /-- **What one direction carries out of a site**: across a face to a neighbor, the face mobility
 over the square of the spacing times the fall of the pressure; across a face of the grid's
 boundary, the boundary coefficient times the fall to the pressure beyond it. -/
 theorem outward_depthVelocity (t : grid.shape.Sites) (d : Direction) :
     outwardSign d *
-        depthVelocity grid pressure mobility faceConductance facePressure d.1 (faceOf t d) /
-        grid.spacing d.1 =
+        depthVelocity grid pressure mobility faceConductance facePressure d.1
+          (grid.shape.siteFace d.1 t d.2) / grid.spacing d.1 =
       match shift t d.1 d.2 with
       | some j => harmonicMean (mobility t) (mobility j) * grid.inverseSpacingSquared d.1 *
           (pressure t - pressure j)
       | none => boundaryCoefficient faceConductance t d *
-          (pressure t - facePressure d.1 (faceOf t d)) := by
+          (pressure t - facePressure d.1 (grid.shape.siteFace d.1 t d.2)) := by
   obtain ⟨component, up⟩ := d
   cases up
   · have below := grid.shape.lowerSite_lowerFace component t
     have above := grid.shape.upperSite_lowerFace component t
-    simp only [faceOf, Shape.siteFace, Bool.false_eq_true, ↓reduceIte] at below above ⊢
-    simp only [boundaryCoefficient, faceOf, Shape.siteFace, Bool.false_eq_true, ↓reduceIte]
+    simp only [Shape.siteFace, Bool.false_eq_true, ↓reduceIte] at below above ⊢
+    simp only [boundaryCoefficient, Shape.siteFace, Bool.false_eq_true, ↓reduceIte]
     cases moved : shift t component false with
     | some j =>
       rw [moved] at below
@@ -170,8 +122,8 @@ theorem outward_depthVelocity (t : grid.shape.Sites) (d : Direction) :
       ring
   · have below := grid.shape.lowerSite_upperFace component t
     have above := grid.shape.upperSite_upperFace component t
-    simp only [faceOf, Shape.siteFace, ↓reduceIte] at below above ⊢
-    simp only [boundaryCoefficient, faceOf, Shape.siteFace, ↓reduceIte]
+    simp only [Shape.siteFace, ↓reduceIte] at below above ⊢
+    simp only [boundaryCoefficient, Shape.siteFace, ↓reduceIte]
     cases moved : shift t component true with
     | some j =>
       rw [moved] at above
@@ -241,16 +193,16 @@ theorem depthOutflow_eq {n : ℕ} {site : Fin n → grid.shape.Sites} {input : F
     depthOutflow pressure mobility faceConductance facePressure (site i) =
       depthOperator grid input neighbor conductance boundaryConductance i -
         ∑ d, boundaryCoefficient faceConductance (site i) d *
-          facePressure d.1 (faceOf (site i) d) := by
+          facePressure d.1 (grid.shape.siteFace d.1 (site i) d.2) := by
   have term : ∀ d : Direction,
       outwardSign d *
           depthVelocity grid pressure mobility faceConductance facePressure d.1
-            (faceOf (site i) d) / grid.spacing d.1 =
+            (grid.shape.siteFace d.1 (site i) d.2) / grid.spacing d.1 =
         (match neighbor i d with
           | none => 0
           | some j => conductance i d * grid.inverseSpacingSquared d.1 * (input i - input j)) +
           boundaryCoefficient faceConductance (site i) d *
-            (pressure (site i) - facePressure d.1 (faceOf (site i) d)) := by
+            (pressure (site i) - facePressure d.1 (grid.shape.siteFace d.1 (site i) d.2)) := by
     intro d
     rw [outward_depthVelocity]
     cases named : neighbor i d with

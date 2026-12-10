@@ -50,8 +50,8 @@ theorem twoStepSecondOrder_eq_true_iff :
     twoStepSecondOrder density step hasPrevious previousStep = true ↔
       0 < density ∧ hasPrevious = true ∧ |previousStep - step| ≤ step / 10000 := by
   have tolerance : (1 / 10000 : ℝ) * step = step / 10000 := by ring
-  simp only [twoStepSecondOrder, Bool.and_eq_true, decide_eq_true_eq, ← abs_eq_max_neg,
-    tolerance, and_assoc]
+  simp only [twoStepSecondOrder, Spec.magnitude, Bool.and_eq_true, decide_eq_true_eq,
+    ← abs_eq_max_neg, tolerance, and_assoc]
 
 /-- **The inertia of the specification is `inertialWeight`**, the inertia `InertialAdvance`
 states. -/

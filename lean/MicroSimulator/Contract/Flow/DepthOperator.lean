@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Contract.Buffer /- activeField, slotField, activeBuffer -/
 public import MicroSimulator.Contract.Kernel /- KernelContract -/
 public import MicroSimulator.Spec.Flow.DepthOperator /- Spec.Flow.depthOperator -/
 public import Mathlib.Algebra.Order.Ring.Rat /- |q| on ℚ -/
@@ -76,16 +77,6 @@ open Spec.Flow _root_.MicroSimulator.Lattice
 `ActiveDepthSystem`. -/
 def noNeighbor : ℕ := 4294967295
 
-/-- **A buffer as a field on the active sites**: the value at an active site is the value at its
-place. -/
-def activeField {α : Type*} [Inhabited α] (n : ℕ) (buffer : Array α) : Fin n → α :=
-  fun i => buffer[i.val]!
-
-/-- **A buffer as a field on the slots of the active sites**: the value in a direction at an
-active site is the value at six times its place plus the slot of the direction. -/
-def slotField {α : Type*} [Inhabited α] (n : ℕ) (buffer : Array α) : Fin n → Direction → α :=
-  fun i d => buffer[6 * i.val + slot d]!
-
 /-- **A buffer of neighbors as the neighbor in each direction**: none where the slot holds
 `noNeighbor`, and otherwise the active site at the place it holds. A place beyond the active
 sites, which no buffer the contract admits holds, is read as none. -/
@@ -93,16 +84,6 @@ def neighborField (n : ℕ) (buffer : Array ℕ) : Fin n → Direction → Optio
   fun i d =>
     let k := slotField n buffer i d
     if k = noNeighbor then none else if below : k < n then some ⟨k, below⟩ else none
-
-/-- **A field on the active sites as a buffer**, one value at each place. -/
-def activeBuffer {α : Type*} (n : ℕ) (field : Fin n → α) : Array α :=
-  Array.ofFn field
-
-/-- **A field is read back from its buffer** at the place of every active site. -/
-theorem activeBuffer_index {α : Type*} [Inhabited α] {n : ℕ} (field : Fin n → α) (i : Fin n) :
-    (activeBuffer n field)[i.val]! = field i := by
-  unfold activeBuffer
-  rw [getElem!_pos (Array.ofFn field) i.val (by simp), Array.getElem_ofFn]
 
 /-- **The buffers of the depth-averaged operator**, as `depth_flow_operator` is handed them: the
 vector over the active sites, the neighbor and the conductance of each slot, and the boundary

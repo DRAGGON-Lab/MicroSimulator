@@ -303,7 +303,7 @@ theorem sqrt_ratCast {s : ℚ} (square : IsSquare s) : Real.sqrt (s : ℝ) = (Ra
 theorem center_ratCast (component : Fin 3) :
     ((center grid velocity i component : ℚ) : ℝ) =
       center (realGrid grid) (fun k f => (velocity k f : ℝ)) i component := by
-  simp only [center, half]
+  simp only [center, Spec.half]
   push_cast
   rfl
 

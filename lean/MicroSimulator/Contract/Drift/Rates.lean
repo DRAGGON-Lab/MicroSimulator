@@ -1,6 +1,7 @@
 module
 
-public import MicroSimulator.Contract.Buffer /- faceField, siteField -/
+public import MicroSimulator.Contract.Binary /- binary32, powerOfTwo -/
+public import MicroSimulator.Contract.Buffer /- faceField, siteField, cellBuffer -/
 public import MicroSimulator.Contract.Kernel /- KernelContract -/
 public import MicroSimulator.Spec.Drift.Rates /- Spec.Drift.rates -/
 public import Mathlib.Algebra.Order.Floor.Semiring /- ⌊q⌋₊ -/
@@ -86,20 +87,6 @@ namespace MicroSimulator
 namespace Contract
 
 open Spec.Drift
-
-/-- **Whether a rational is a binary32 number**: zero, or `m 2ᵉ` with an odd `m` below `2²⁴` and
-a magnitude from `2⁻¹²⁶`, the least normal number, to below `2¹²⁷`. -/
-def binary32 (q : ℚ) : Bool :=
-  if q = 0 then true
-  else
-    let n := q.num.natAbs
-    let odd := n / Nat.gcd n (2 ^ Nat.log2 n)
-    q.den = 2 ^ Nat.log2 q.den && Nat.log2 odd < 24 &&
-      decide ((1 : ℚ) / 2 ^ 126 ≤ |q|) && decide (|q| < 2 ^ 127)
-
-/-- **Whether a rational is a power of two**, up to its sign. -/
-def powerOfTwo (q : ℚ) : Bool :=
-  q ≠ 0 && q.num.natAbs = 2 ^ Nat.log2 q.num.natAbs && q.den = 2 ^ Nat.log2 q.den
 
 /-- **A value with its error counted**: the exact value, the bound `B`, and the count `k` of
 roundings such that the kernel's value is within `γ_k B` of the exact one; whether the kernel's
@@ -226,31 +213,6 @@ structure RatesBuffers (K : Type*) where
   origin : Fin 3 → K
   /-- `dt`, the step -/
   dt : K
-
-/-- **A buffer of cells**, `width` values a cell, the cells in order. -/
-def cellBuffer {α : Type*} (cells width : ℕ) (value : ℕ → Fin width → α) :
-    Array α :=
-  Array.ofFn fun k : Fin (cells * width) =>
-    value (k.val / width) ⟨k.val % width, Nat.mod_lt _ (Nat.pos_of_mul_pos_left
-      (Nat.lt_of_le_of_lt (Nat.zero_le _) k.isLt))⟩
-
-/-- **A value is read back from a buffer of cells** at `width` times its cell plus its place. -/
-theorem cellBuffer_index {α : Type*} [Inhabited α] {cells width : ℕ}
-    (value : ℕ → Fin width → α) {cell : ℕ} (below : cell < cells) (place : Fin width) :
-    (cellBuffer cells width value)[cell * width + place.val]! = value cell place := by
-  have width_pos : 0 < width := Nat.lt_of_le_of_lt (Nat.zero_le _) place.isLt
-  have index_lt : cell * width + place.val < cells * width := by
-    calc cell * width + place.val < cell * width + width := by omega
-      _ = (cell + 1) * width := by rw [Nat.succ_mul]
-      _ ≤ cells * width := Nat.mul_le_mul_right _ below
-  unfold cellBuffer
-  rw [getElem!_pos _ _ (by simpa using index_lt), Array.getElem_ofFn]
-  have quotient : (cell * width + place.val) / width = cell := by
-    rw [Nat.add_comm, Nat.add_mul_div_right _ _ width_pos, Nat.div_eq_of_lt place.isLt,
-      Nat.zero_add]
-  have remainder : (cell * width + place.val) % width = place.val := by
-    rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt place.isLt]
-  simp only [quotient, remainder]
 
 section Rates
 

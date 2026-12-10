@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Spec.Flow.Grid /- FaceField, SiteField -/
-public import MicroSimulator.Spec.Flow.WallShear /- Spec.Flow.half -/
+public import MicroSimulator.Spec.Arithmetic /- Spec.half -/
 public import Mathlib.Data.Fin.VecNotation /- ![a, b, c] -/
 
 /-!

@@ -71,9 +71,6 @@ def active : FaceField flowCase.grid.shape Bool :=
     (flowCase.lowerFluid component i && flowCase.upperFluid component i) ||
       (component == 0 && flowCase.exterior component i && flowCase.present component i)
 
-/-- A dyadic value from an index and a seed, spread over `[-5/2, 5/2]`. -/
-def dyadicAt (seed k : ℕ) : ℚ := (((k * 29 + 7 + seed * 11) % 41 : ℕ) : ℚ) / 8 - 5 / 2
-
 /-- The fluid sites. -/
 def fluid : (flowCase.grid.shape.Sites) → Bool :=
   fun i => !flowCase.solid i.1.val i.2.1.val i.2.2.val
@@ -102,6 +99,18 @@ def dragAt (component : Fin 3) (i : flowCase.grid.shape.Faces component) : ℚ :
   let k := flowCase.grid.shape.faceIndex component i
   let base : ℚ := (((k * 13 + 5) % 17 : ℕ) : ℚ) / 4
   if 0 < flowCase.held component i then base - 1 / 4 else base
+
+/-- The sites of the grid in ascending flat order. -/
+def sitesInOrder : List flowCase.grid.shape.Sites :=
+  (List.range flowCase.grid.shape.siteTotal).filterMap flowCase.grid.shape.siteAt
+
+/-- The active sites, the fluid ones, in ascending flat order. -/
+def activeSites : List flowCase.grid.shape.Sites :=
+  flowCase.sitesInOrder.filter flowCase.fluid
+
+/-- The axes whose spacing is not positive, each named. -/
+def spacingViolations : List String :=
+  (axes.filter fun axis => flowCase.grid.spacing axis ≤ 0).map fun axis => s!"spacing {axis}"
 
 end FlowCase
 

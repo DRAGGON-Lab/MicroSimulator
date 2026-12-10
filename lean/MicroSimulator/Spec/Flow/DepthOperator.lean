@@ -46,25 +46,6 @@ namespace Spec.Flow
 
 open _root_.MicroSimulator.Lattice
 
-/-- **The slot of a direction** among a site's six neighbors: `2 a` along the axis `a`, and one
-more for the direction up, in the kernels' order of `directions`. -/
-def slot (d : Direction) : ℕ :=
-  2 * d.1.val + if d.2 then 1 else 0
-
-/-- The slot of a direction is one of the six. -/
-theorem slot_lt (d : Direction) : slot d < 6 := by
-  revert d
-  decide
-
-/-- **The reverse of a direction**: along the same axis, the other way. A step can be retraced
-by a step in the reverse direction. -/
-def reverse (d : Direction) : Direction :=
-  (d.1, !d.2)
-
-/-- Reversing a direction twice gives it back. -/
-theorem reverse_reverse (d : Direction) : reverse (reverse d) = d := by
-  simp [reverse]
-
 variable {K : Type*} [Add K] [Sub K] [Mul K] [Div K] [One K] {n : ℕ}
 
 variable (grid : Grid K) (input : Fin n → K) (neighbor : Fin n → Direction → Option (Fin n))

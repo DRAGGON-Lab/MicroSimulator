@@ -120,9 +120,6 @@ def wallShearViolations : List ℕ :=
             isSquare (tangentialSquare flowCase.grid flowCase.shearVelocity i normal)
         if flowCase.fluid i && !exact then some (flowCase.grid.shape.siteIndex i) else none
 
-/-- A scalar flag as JSON, `1` where it holds. -/
-def flag (held : Bool) : Json := Json.num (if held then 1 else 0)
-
 /-- The case of the wall shear stress, or the sites at which a sum of squares is not a
 square. -/
 def wallShearCase (periodic : Fin 3 → Bool) (viscosity : ℚ) : Except String Case := do

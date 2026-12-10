@@ -94,7 +94,7 @@ def twoStepCase (setting : TwoStepSetting) : Except String Case := do
     spacing := flowCase.grid.spacing
     inputs := [("density", rational buffers.density),
       ("viscosity", rational buffers.viscosity), ("step", rational buffers.step),
-      ("has_previous", Json.num (if buffers.hasPrevious then 1 else 0)),
+      ("has_previous", flag buffers.hasPrevious),
       ("previous_step", rational buffers.previousStep),
       ("moving", rationals buffers.moving), ("before", rationals buffers.before),
       ("carried", rationals buffers.carried),

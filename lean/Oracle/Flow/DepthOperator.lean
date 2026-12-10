@@ -28,14 +28,6 @@ namespace FlowCase
 
 variable (flowCase : FlowCase)
 
-/-- The sites of the grid in ascending flat order. -/
-def sitesInOrder : List flowCase.grid.shape.Sites :=
-  (List.range flowCase.grid.shape.siteTotal).filterMap flowCase.grid.shape.siteAt
-
-/-- The active sites, the fluid ones, in ascending flat order. -/
-def activeSites : List flowCase.grid.shape.Sites :=
-  flowCase.sitesInOrder.filter flowCase.fluid
-
 /-- The place of a site among the active sites, or `noNeighbor` for a site that is not active. -/
 def place (i : flowCase.grid.shape.Sites) : ℕ :=
   if flowCase.fluid i then flowCase.activeSites.idxOf i else noNeighbor
@@ -82,8 +74,6 @@ def depthOperatorViolations : List String :=
   let conductance := slotField n buffers.conductance
   let sizes := if buffers.neighbors.size = 6 * n && buffers.conductance.size = 6 * n &&
       buffers.boundaryConductance.size = n then [] else ["buffer lengths"]
-  let spacing := (axes.filter fun axis => flowCase.grid.spacing axis ≤ 0).map
-    fun axis => s!"spacing {axis}"
   let places := (List.range buffers.neighbors.size).filterMap fun k =>
     let value := buffers.neighbors[k]!
     if value = noNeighbor || value < n then none else some s!"neighbor slot {k}"
@@ -96,7 +86,7 @@ def depthOperatorViolations : List String :=
       let fails := decide (conductance i d < 0) || neighbor j (reverse d) != some i ||
         decide (conductance j (reverse d) ≠ conductance i d)
       if fails then some s!"slot {slot d} of {i}" else none
-  sizes ++ spacing ++ places ++ boundary ++ slots
+  sizes ++ flowCase.spacingViolations ++ places ++ boundary ++ slots
 
 /-- The case of the depth-averaged operator, or the conditions it fails. -/
 def depthOperatorCase : Except String Case := do

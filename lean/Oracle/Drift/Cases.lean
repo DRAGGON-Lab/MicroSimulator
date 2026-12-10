@@ -73,13 +73,10 @@ end DriftCase
 /-- A cell of four values: three components and a fourth. -/
 def quad (v : Fin 3 → ℚ) (w : ℚ) : List ℚ := [v 0, v 1, v 2, w]
 
-/-- A dyadic value from an index and a seed, spread over `[-5/2, 5/2]` in steps of `1/8`. -/
-def driftDyadic (seed k : ℕ) : ℚ := (((k * 29 + 7 + seed * 11) % 41 : ℕ) : ℚ) / 8 - 5 / 2
-
 /-- A field with no step in it: every value of a component its own dyadic, at faces the kernel
 reads and faces it does not, from a seed. -/
 def scattered (seed : ℕ) : Fin 3 → ℕ → ℕ → ℕ → ℚ :=
-  fun component x y z => driftDyadic (seed + component.val) (x * 7 + y * 3 + z * 5)
+  fun component x y z => dyadicAt (seed + component.val) (x * 7 + y * 3 + z * 5)
 
 /-- A shear along `y` of the `x` velocity, `u_x = s y` at the site centers, with a uniform drift
 `c` along `y` and `w` along `z`. -/

@@ -29,9 +29,6 @@ structure ScheduleCase where
   /-- the buffers -/
   buffers : PortScheduleBuffers ℚ
 
-/-- A scalar flag as JSON, `1` where it holds. -/
-def scheduleFlag (held : Bool) : Json := Json.num (if held then 1 else 0)
-
 /-- Whether a list of times is strictly increasing. -/
 def strictlyIncreasing (times : Array ℚ) : Bool :=
   (List.range (times.size - 1)).all fun i => decide (times[i]! < times[i + 1]!)
@@ -48,9 +45,9 @@ def ScheduleCase.fixtureCase (scheduleCase : ScheduleCase) : Except String Case 
     name := scheduleCase.name
     shape := ⟨1, 1, 1⟩
     spacing := fun _ => 1
-    inputs := [("speed", rational buffers.speed), ("has_speed", scheduleFlag buffers.hasSpeed),
+    inputs := [("speed", rational buffers.speed), ("has_speed", flag buffers.hasSpeed),
       ("pressure", rational buffers.pressure), ("times", rationals buffers.times),
-      ("values", rationals buffers.values), ("ramp", scheduleFlag buffers.ramp),
+      ("values", rationals buffers.values), ("ramp", flag buffers.ramp),
       ("time", rationals buffers.queries)]
     outputs := [("value", portScheduleBuffer buffers, portScheduleBoundBuffer buffers)] }
 

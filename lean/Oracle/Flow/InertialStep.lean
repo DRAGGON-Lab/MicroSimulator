@@ -22,18 +22,6 @@ open Lean MicroSimulator MicroSimulator.Spec.Flow MicroSimulator.Contract
 
 namespace Oracle
 
-/-- Whether a rational is exact in binary64, for the magnitudes of the fixtures: a dyadic with
-a numerator of at most 53 bits. -/
-def exactBinary64 (q : ℚ) : Bool :=
-  q.den == 2 ^ (Nat.log2 q.den) && q.num.natAbs < 2 ^ 53
-
-/-- The margin of a decision: the least distance from its threshold, relative to the
-threshold, at which the engine's rounding cannot change it. -/
-def decisionMargin : ℚ := 1 / 2 ^ 40
-
-/-- Whether `x` is clear of the threshold `t` by more than the margin. -/
-def clearOf (x t : ℚ) : Bool := decide (decisionMargin * |t| < |x - t|)
-
 /-- The steps the halving loop visits from the duration, while they exceed the limit, and the
 step it ends on. -/
 def halvings (limit : ℚ) : ℕ → ℚ → List ℚ
@@ -57,7 +45,7 @@ def inertialStepViolations (b : InertialStepBuffers ℚ) : List String :=
       else some "an input the engine validates is negative",
     if !halving || (visited.dropLast.all fun step => clearOf step limit) then none
       else some "a halving is within rounding of the limit",
-    if !halving || clearOf last limit || (last == limit && exactBinary64 limit) then none
+    if !halving || clearOf last limit || (last == limit && binary64 limit) then none
       else some "the step is within rounding of the limit",
     if !(0 < b.density) || clearOf uncut threshold then none
       else some "the step is within rounding of the cut" ].filterMap id

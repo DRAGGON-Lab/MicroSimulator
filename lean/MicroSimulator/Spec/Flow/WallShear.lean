@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Spec.Arithmetic /- Spec.half -/
 public import MicroSimulator.Spec.Flow.Grid /- Grid, FaceField, SiteField -/
 
 /-!
@@ -56,9 +57,6 @@ variable {K : Type*} [Add K] [Mul K] [Div K] [Zero K] [One K] [Max K] [LT K] [De
 variable (grid : Grid K) (root : K → K) (velocity : FaceField grid.shape K)
   (fluid : SiteField grid.shape Bool) (periodic : Fin 3 → Bool) (viscosity : K)
   (reach : SiteField grid.shape K)
-
-/-- **One half**, `0.5` of the kernels, as `1 / (1 + 1)`. -/
-def half : K := 1 / (1 + 1)
 
 /-- **The velocity at a site's center** along one component: the mean of the face below the site
 and the face above it, `½ (u⁻ + u⁺)`. -/

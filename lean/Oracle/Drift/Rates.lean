@@ -58,7 +58,7 @@ def samplePoints (point : Vec Rounded) : List (Vec Rounded) :=
   point :: (List.finRange 3).flatMap fun axis =>
     if data.shape.dim axis = 1 then []
     else
-      let halfStep := data.spacing axis * Spec.Flow.half
+      let halfStep := data.spacing axis * Spec.half
       [vadd point (offset axis halfStep), vsub point (offset axis halfStep)]
 
 /-- Whether the kernel decides a point's branches as the specification does: every coordinate

@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Spec.Arithmetic /- Spec.magnitude -/
 public import Mathlib.Data.Nat.Notation /- ℕ -/
 
 /-!
@@ -84,10 +85,6 @@ structure PortSettings (K : Type*) where
   value : ℕ → K
 
 variable {K φ ι : Type*}
-
-/-- **The magnitude** `max a (-a)`, as `std::abs` returns it. -/
-def magnitude [Max K] [Neg K] (a : K) : K :=
-  max a (-a)
 
 /-- **The flux of a field through a port**: the sum of its velocities on the port's faces, from
 zero in the port's order, times the signed area of one face. -/

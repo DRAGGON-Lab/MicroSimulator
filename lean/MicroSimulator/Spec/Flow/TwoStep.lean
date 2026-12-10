@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Spec.Arithmetic /- Spec.magnitude -/
 public import Mathlib.Data.Nat.Notation /- ℕ -/
 
 /-!
@@ -26,10 +27,11 @@ is, over two steps,
 and over one `rate uⁿ - (ρ/μ) cⁿ`. A step over one reads neither `uⁿ⁻¹` nor `cⁿ⁻¹`. A fluid
 without density has a rate of zero, so it inherits zero.
 
-The definitions follow the engine's order of operations, with `|x|` as the larger of `x` and
-`-x`. `Theory.Flow.TwoStep` proves that, over `ℝ`, they are the inertia and the right-hand side
-of `InertialAdvance` and `SteppingStability`, so the step is the backward difference and the
-extrapolation of `Stepping`, and the energy bounds of `SteppingStability` hold of it. The engine
+The definitions follow the engine's order of operations, with `|x|` as `magnitude`, the larger
+of `x` and `-x`. `Theory.Flow.TwoStep` proves that, over `ℝ`, they are the inertia and the
+right-hand side of `InertialAdvance` and `SteppingStability`, so the step is the backward
+difference and the extrapolation of `Stepping`, and the energy bounds of `SteppingStability` hold
+of it. The engine
 computes them in `inertial_weight` and `inertial_inherited`, in
 `cpp/core/flow_resolved_system.hpp`, which `advance_inertial_port_flow` calls for the three
 backends.
@@ -49,7 +51,7 @@ variable {K : Type*} [Sub K] [Mul K] [Div K] [Neg K] [Zero K] [One K] [OfNat K 2
 it, and that step's length is within one part in `10⁴` of this one's. -/
 def twoStepSecondOrder (density step : K) (hasPrevious : Bool) (previousStep : K) : Bool :=
   decide (0 < density) && hasPrevious &&
-    decide (max (previousStep - step) (-(previousStep - step)) ≤ 1 / 10000 * step)
+    decide (magnitude (previousStep - step) ≤ 1 / 10000 * step)
 
 /-- **The rate of a step**, `ρ / (μ Δt)`. -/
 def twoStepRate (density viscosity step : K) : K :=
