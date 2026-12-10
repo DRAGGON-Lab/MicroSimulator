@@ -69,6 +69,12 @@ theorem twoStepInertia_eq_stepInertia (has_density : 0 < density) (rate : ℝ)
   unfold twoStepInertia stepInertia
   norm_num [has_density]
 
+/-- **The inertia of the specification is not negative** for a rate that is not negative. -/
+theorem twoStepInertia_nonneg (density : ℝ) {rate : ℝ} (rate_nonneg : 0 ≤ rate)
+    (secondOrder : Bool) : 0 ≤ twoStepInertia density rate secondOrder := by
+  unfold twoStepInertia
+  split_ifs <;> positivity
+
 /-- **What the specification inherits is `inherited`**, the right-hand side of
 `SteppingStability`, with the ratio `ρ/μ`, for any inputs. -/
 theorem twoStepInherited_eq_inherited (density viscosity rate : ℝ) (secondOrder : Bool)
@@ -150,8 +156,9 @@ specification's inertia and what the specification inherits with no flux of mome
 `Eⁿ ≤ E¹` for every `n`, at any step length. -/
 theorem twoStepEnergy_le_first_of_twoStep (has_density : 0 < density)
     (rate_pos : 0 < twoStepRate density viscosity step)
-    (steps : ∀ n, (grid.withInertia (stepInertia true (twoStepRate density viscosity step))
-      (stepInertia_nonneg true rate_pos.le)).IsFlow
+    (steps : ∀ n, (grid.withInertia
+      (twoStepInertia density (twoStepRate density viscosity step) true)
+      (twoStepInertia_nonneg density rate_pos.le true)).IsFlow
       (fun i => twoStepInherited density viscosity (twoStepRate density viscosity step) true
         (u n i) (u (n + 1) i) 0 0) (u (n + 2)) (q n)) (n : ℕ) :
     twoStepEnergy 1 (u n) (u (n + 1)) ≤ twoStepEnergy 1 (u 0) (u 1) := by
@@ -163,7 +170,7 @@ theorem twoStepEnergy_le_first_of_twoStep (has_density : 0 < density)
           (u (k + 1)) (u k) 0 0 :=
     fun k => twoStepInherited_field_eq density viscosity _ true (u k) (u (k + 1)) 0 0
   exact StaggeredGrid.twoStepEnergy_le_first_of_isFlow rate_pos
-    (fun k => by simpa only [inherits k] using steps k) n
+    (fun k => by simpa only [inertia, inherits k] using steps k) n
 
 end StaggeredGrid
 

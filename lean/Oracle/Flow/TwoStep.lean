@@ -15,8 +15,8 @@ step over one step is tested on values it must not read.
 
 The oracle refuses a case that fails the conditions the engine validates, a positive viscosity,
 a positive step, and a density that is not negative, or in which the difference of the two steps
-is within `2⁻⁴⁰ Δt` of the tolerance `10⁻⁴ Δt`, where the engine's rounding could take the other
-branch.
+is within `2⁻⁴⁰` of the tolerance `10⁻⁴ Δt`, relative to the tolerance, where the engine's
+rounding could take the other branch.
 -/
 
 @[expose] public section

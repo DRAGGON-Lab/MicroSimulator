@@ -19,11 +19,11 @@ bound is `B = |Δt|`.
 
 The rounded values are in the decisions. The limit `c h / s` takes one rounding, the division:
 `c h` is a product of two binary32 values, exact in binary64. The cut compares against
-`remaining (1 + 10⁻⁵)`, whose constant and product are rounded. A decision taken on a rounded
-value can differ from the specification's only where the exact value is within rounding of the
-threshold, so the oracle refuses a case in which a halving or the cut is within `2⁻⁴⁰` of its
-threshold, relative to the threshold, unless the limit is exact in binary64 and the halving
-meets it exactly.
+`remaining (1 + 10⁻⁵)`, whose constant `10⁻⁵`, sum, and product are rounded. A decision taken
+on a rounded value can differ from the specification's only where the exact value is within
+rounding of the threshold, so the oracle refuses a case in which a halving or the cut is within
+`2⁻⁴⁰` of its threshold, relative to the threshold, unless the limit is exact in binary64 and the
+halving meets it exactly.
 -/
 
 @[expose] public section

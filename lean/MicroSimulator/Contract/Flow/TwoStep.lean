@@ -17,7 +17,7 @@ it are binary64.
 
 * Whether the step differences over two steps is a decision, which must be exact: `k = 0`. The
   difference of the two steps and the tolerance `10⁻⁴ Δt` are rounded, so the oracle refuses a
-  case in which the difference is within `2⁻⁴⁰ Δt` of the tolerance.
+  case in which the difference is within `2⁻⁴⁰` of the tolerance, relative to the tolerance.
 * The rate `ρ / (μ Δt)` takes two roundings, the product and the quotient, and the inertia one
   more for the weight `3/2`. So the inertia allows `k = 3` against `B = |inertia|`.
 * What a step over two steps inherits is
