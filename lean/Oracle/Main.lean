@@ -1,3 +1,4 @@
+import Oracle.Flow.Divergence
 import Oracle.Flow.Momentum
 
 /-!
@@ -16,7 +17,8 @@ namespace Oracle
 
 /-- Every fixture. -/
 def fixtures : List Fixture := [
-  momentumFixture]
+  momentumFixture,
+  divergenceFixture]
 
 end Oracle
 
