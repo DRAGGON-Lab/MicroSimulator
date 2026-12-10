@@ -11,7 +11,9 @@ every value it reads: a wall side reads the existence of its faces, an advecting
 the component's axis reads faces of another component, and the far face of a side is read only
 where it exists. The velocities are dyadic in `[-5/2, 5/2]`, drawn at the square of each
 face's index so that neighbors differ by unequal amounts and the ratio of a limited increment
-is not always one. With them the advecting velocities of the sides take both signs, the
+is not always one. In the channel, a side across the component's axis whose far face does not
+exist, against an advecting velocity of either sign, would take a nonzero increment from that
+face's velocity, so reading it shows. With them the advecting velocities of the sides take both signs, the
 increments both vanish and do not, and every sum and difference the kernel forms is exact in
 binary32, so the kernel takes the branches the specification takes. `Theory.Flow.Convection`
 holds for every input, so the oracle refuses no case.
@@ -30,7 +32,7 @@ variable (flowCase : FlowCase)
 /-- The buffers of the convective term for the case. -/
 def convectionBuffers : ConvectionBuffers ℚ where
   velocity := faceBuffer flowCase.grid.shape fun component i =>
-    dyadicAt 3 (flowCase.grid.shape.faceIndex component i ^ 2)
+    dyadicAt 5 (flowCase.grid.shape.faceIndex component i ^ 2)
   active := faceBuffer flowCase.grid.shape flowCase.active
   present := faceBuffer flowCase.grid.shape flowCase.present
 
