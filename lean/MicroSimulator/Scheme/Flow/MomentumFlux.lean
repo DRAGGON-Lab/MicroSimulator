@@ -75,7 +75,8 @@ the two agree where every weight is one.
 
 The engine computes the flux of a side in `momentum_flux` and the divergence in
 `resolved_flow_convection`, in `cpp/cuda/kernels/flow.cu` and `cpp/metal/kernels/flow.metal`,
-and in `momentum_flux` and `convection` in `cpp/core/flow_resolved_system.hpp`.
+and in `resolved_momentum_flux` and `apply_resolved_convection` in
+`cpp/core/flow_resolved_system.hpp`.
 -/
 
 @[expose] public section
@@ -84,8 +85,8 @@ namespace MicroSimulator
 
 /-- **The kernel's limited increment.** What the momentum flux adds to the upwind velocity at a
 side, formed from the ratio of the two differences. The engine computes it inside
-`momentum_flux`, in `cpp/core/flow_resolved_system.hpp`, `cpp/cuda/kernels/flow.cu`, and
-`cpp/metal/kernels/flow.metal`. -/
+`resolved_momentum_flux` in `cpp/core/flow_resolved_system.hpp`, and inside `momentum_flux` in
+`cpp/cuda/kernels/flow.cu` and `cpp/metal/kernels/flow.metal`. -/
 noncomputable def limitedIncrement (upwind downwind far : ℝ) : ℝ :=
   if downwind - upwind ≠ 0 ∧ 0 < (upwind - far) * (downwind - upwind) then
     1 / 2 * (2 * ((upwind - far) / (downwind - upwind))
@@ -181,8 +182,8 @@ def faceCount : ℕ :=
 the mean of the velocities of the two faces. Across it, the mean of the velocities along the
 crossing axis of the faces that span the side: those above the two sites beside the face, or
 above the one site an exterior face has. The engine computes it as `carrier` inside
-`momentum_flux`, in `cpp/core/flow_resolved_system.hpp`, `cpp/cuda/kernels/flow.cu`, and
-`cpp/metal/kernels/flow.metal`. -/
+`resolved_momentum_flux` in `cpp/core/flow_resolved_system.hpp`, and inside `momentum_flux` in
+`cpp/cuda/kernels/flow.cu` and `cpp/metal/kernels/flow.metal`. -/
 noncomputable def carrier : ℝ :=
   if axis = component then
     1 / 2 * (grid.velocity component face + grid.velocity component (stepUp face axis))
@@ -239,8 +240,8 @@ instance : Decidable (grid.OnWall component face axis) :=
 
 /-- **The momentum flux** through the side that the control volume of a face shares with that
 of the next face along an axis: what the velocity of the component carries of itself. The
-engine computes it as `momentum_flux`, in `cpp/core/flow_resolved_system.hpp`,
-`cpp/cuda/kernels/flow.cu`, and `cpp/metal/kernels/flow.metal`. -/
+engine computes it as `resolved_momentum_flux` in `cpp/core/flow_resolved_system.hpp`, and as
+`momentum_flux` in `cpp/cuda/kernels/flow.cu` and `cpp/metal/kernels/flow.metal`. -/
 noncomputable def momentumFlux : ℝ :=
   if axis = component then
     grid.carrier component face axis * grid.sideValue component face axis
@@ -271,7 +272,7 @@ noncomputable def axisTerm : ℝ :=
 /-- **The divergence of the momentum flux**, `∇·(u u)`, at a face: the sum of what each axis
 adds on a face that carries flow, and zero on any other face. The engine computes it as
 `resolved_flow_convection`, in `cpp/cuda/kernels/flow.cu` and `cpp/metal/kernels/flow.metal`,
-and as `convection`, over the fluxes of `momentum_flux`, in
+and as `apply_resolved_convection`, over the fluxes of `resolved_momentum_flux`, in
 `cpp/core/flow_resolved_system.hpp`. -/
 noncomputable def convectionValue : ℝ :=
   if grid.active component face then ∑ axis : Fin 3, grid.axisTerm component face axis else 0
