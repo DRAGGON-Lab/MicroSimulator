@@ -13,18 +13,28 @@ the value is the difference of two masked pressures over the spacing of the face
 
   `(p_above - p_below) / h`.
 
-Reading a side and masking it is exact. The difference is one rounding and the division one
-more, so the contract allows `k = 2` roundings against the bound
+Reading a side and masking it is exact. The difference is one rounding. The kernels divide by
+the spacing they are handed, `spacing` in `FlowGridParameters` on the GPU and the layout's
+binary32 spacing widened to binary64 on the CPU, not by a quantity the host computes from it, so
+no rounding of the host's enters.
+
+The division is one rounding on the CPU and on CUDA, which compiles without fast math. Metal
+compiles the resolved flow library in `cpp/metal/metal_flow.mm` with the default options, which
+are fast math, and there the Metal Shading Language guarantees a quotient only to 2.5 units in
+the last place, for a divisor between `2⁻¹²⁶` and `2¹²⁶`. A unit in the last place of `q` is at
+most `2u |q|`, so the quotient's error is at most `5u |q|`, the error of five roundings. The
+contract allows the six roundings of the least exact backend,
+
+  `k = 6`,
+
+against the bound
 
   `B = (|p_above| + |p_below|) / |h|`,
 
-the sum of the magnitudes of the two terms `p_above / h` and `p_below / h`. The kernels divide by
-the spacing they are handed, `spacing` in `FlowGridParameters` on the GPU and the layout's
-binary32 spacing widened to binary64 on the CPU, not by a quantity the host computes from it, so
-no rounding of the host's enters. The Metal library is compiled with safe math
-(`cpp/metal/metal_compile_options.hpp`) and the CUDA library without fast math, so each division
-is a single rounding. A face that carries no flow returns zero, and its bound is zero: the kernel
-must return zero exactly; so does a face both of whose sides read zero.
+the sum of the magnitudes of the two terms `p_above / h` and `p_below / h`. Fast math also
+flushes subnormal results to zero, which no fixture value is near. A face that carries no flow
+returns zero, and its bound is zero: the kernel must return zero exactly; so does a face both of
+whose sides read zero.
 -/
 
 @[expose] public section
@@ -96,7 +106,7 @@ def gradientContract : KernelContract where
     ⟨"cuda", "cpp/cuda/kernels/flow.cu", "resolved_flow_gradient", 24⟩]
   arguments := [
     ⟨"pressure", .sites, .f32⟩, ⟨"fluid", .sites, .u8⟩, ⟨"active", .faces, .u8⟩]
-  outputs := [⟨"gradient", .faces, 2⟩]
+  outputs := [⟨"gradient", .faces, 6⟩]
 
 end Contract
 
