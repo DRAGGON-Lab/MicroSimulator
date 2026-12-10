@@ -116,8 +116,12 @@ std::size_t domain_length(const std::string& domain, const microsimulator::Signa
   if (domain == "sites") {
     return nx * ny * nz;
   }
+  const std::size_t faces = (nx + 1) * ny * nz + nx * (ny + 1) * nz + nx * ny * (nz + 1);
   if (domain == "faces") {
-    return (nx + 1) * ny * nz + nx * (ny + 1) * nz + nx * ny * (nz + 1);
+    return faces;
+  }
+  if (domain == "faces then sites") {
+    return faces + nx * ny * nz;
   }
   if (domain == "scalar") {
     return 1;

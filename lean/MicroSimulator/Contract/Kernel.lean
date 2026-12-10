@@ -37,6 +37,8 @@ inductive Domain where
   | faces
   /-- one value a site, in the layout of `Layout` -/
   | sites
+  /-- one value a face and then one value a site, each in the layout of `Layout` -/
+  | facesThenSites
   /-- one value -/
   | scalar
 deriving DecidableEq, Repr
