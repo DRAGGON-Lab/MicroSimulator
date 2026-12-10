@@ -73,6 +73,103 @@ inline void apply_resolved_momentum(const FlowGridLayout& layout,
   });
 }
 
+// The pressure gradient at every face that carries flow: the pressure of the
+// site above the face less that of the site below it, along the face's own
+// axis, over the spacing, a site that is solid or beyond the grid counting as
+// zero. Zero at any other face.
+[[nodiscard]] inline std::vector<double> resolved_gradient(const FlowGridLayout& layout,
+                                                           std::span<const std::uint8_t> active,
+                                                           std::span<const std::uint8_t> fluid,
+                                                           std::span<const double> pressure) {
+  if (pressure.size() != layout.site_count()) {
+    throw std::invalid_argument("resolved-flow pressure vector has the wrong size");
+  }
+  std::vector<double> result(layout.total_face_count(), 0.0);
+  parallel_for(result.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t index = begin; index < end; ++index) {
+      if (active[index] == 0) {
+        continue;
+      }
+      const auto [component, face] = layout.face_coordinates(index);
+      const auto lower = layout.adjacent_site(component, face, -1);
+      const auto upper = layout.adjacent_site(component, face, 1);
+      const auto lower_value = lower.has_value() && fluid[*lower] != 0 ? pressure[*lower] : 0.0;
+      const auto upper_value = upper.has_value() && fluid[*upper] != 0 ? pressure[*upper] : 0.0;
+      result[index] = (upper_value - lower_value) / layout.spacing()[component];
+    }
+  });
+  return result;
+}
+
+// The divergence at every fluid site of what its faces carry: each face's
+// velocity, times its weight where `weighted` holds, the upper face's less the
+// lower face's along each axis over the spacing. Zero at a solid site.
+[[nodiscard]] inline std::vector<double> resolved_divergence(const FlowGridLayout& layout,
+                                                             std::span<const std::uint8_t> fluid,
+                                                             std::span<const float> weight,
+                                                             std::span<const double> velocity,
+                                                             bool weighted) {
+  if (velocity.size() != layout.total_face_count()) {
+    throw std::invalid_argument("resolved-flow velocity vector has the wrong size");
+  }
+  std::vector<double> result(layout.site_count(), 0.0);
+  parallel_for(result.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t site = begin; site < end; ++site) {
+      if (fluid[site] == 0) {
+        continue;
+      }
+      const auto coordinates = layout.site_coordinates(site);
+      for (std::size_t component = 0; component < 3; ++component) {
+        auto upper = coordinates;
+        ++upper[component];
+        const auto upper_face = layout.face_index(component, upper[0], upper[1], upper[2]);
+        const auto lower_face =
+            layout.face_index(component, coordinates[0], coordinates[1], coordinates[2]);
+        const auto upper_weight = weighted ? static_cast<double>(weight[upper_face]) : 1.0;
+        const auto lower_weight = weighted ? static_cast<double>(weight[lower_face]) : 1.0;
+        result[site] +=
+            ((upper_weight * velocity[upper_face]) - (lower_weight * velocity[lower_face])) /
+            layout.spacing()[component];
+      }
+    }
+  });
+  return result;
+}
+
+// The operator of the resolved block system on a vector that holds the
+// velocity of every face and then the pressure of every site: the momentum
+// operator of the velocity plus the gradient of the pressure at each face, and
+// the scale of the continuity rows times the weighted divergence of the
+// velocity at each site.
+inline void apply_resolved_block_operator(
+    const FlowGridLayout& layout, std::span<const std::uint8_t> active,
+    std::span<const std::uint8_t> exists, std::span<const float> face_drag,
+    std::span<const std::uint8_t> fluid, std::span<const float> weight, double continuity_scale,
+    std::span<const double> input, std::vector<double>& output) {
+  const auto nu = layout.total_face_count();
+  const auto np = layout.site_count();
+  if (input.size() != nu + np) {
+    throw std::invalid_argument("resolved-flow block vector has the wrong size");
+  }
+  const auto u = input.first(nu);
+  const auto p = input.subspan(nu);
+  std::vector<double> momentum;
+  apply_resolved_momentum(layout, active, exists, face_drag, u, momentum);
+  const auto gradient = resolved_gradient(layout, active, fluid, p);
+  const auto divergence = resolved_divergence(layout, fluid, weight, u, true);
+  output.resize(nu + np);
+  parallel_for(nu, flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t i = begin; i < end; ++i) {
+      output[i] = momentum[i] + gradient[i];
+    }
+  });
+  parallel_for(np, flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t i = begin; i < end; ++i) {
+      output[nu + i] = continuity_scale * divergence[i];
+    }
+  });
+}
+
 // Where the walls of a grid stand between its sites, for a grid that states
 // its distance from them. A face of the staggered grid meets a wall wherever
 // the next face along an axis carries no flow, and the wall stands where the
@@ -461,35 +558,18 @@ class ResolvedFlowSystem {
   }
 
   [[nodiscard]] std::vector<double> gradient(std::span<const double> pressure) const {
-    if (pressure.size() != layout_.site_count()) {
-      throw std::invalid_argument("resolved-flow pressure vector has the wrong size");
-    }
-    std::vector<double> result(layout_.total_face_count(), 0.0);
-    parallel_for(result.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
-      for (std::size_t index = begin; index < end; ++index) {
-        if (active_[index] == 0) {
-          continue;
-        }
-        const auto [component, face] = layout_.face_coordinates(index);
-        const auto lower = layout_.adjacent_site(component, face, -1);
-        const auto upper = layout_.adjacent_site(component, face, 1);
-        const auto lower_value = lower.has_value() && fluid_[*lower] != 0 ? pressure[*lower] : 0.0;
-        const auto upper_value = upper.has_value() && fluid_[*upper] != 0 ? pressure[*upper] : 0.0;
-        result[index] = (upper_value - lower_value) / layout_.spacing()[component];
-      }
-    });
-    return result;
+    return resolved_gradient(layout_, active_, fluid_, pressure);
   }
 
   // The divergence of the volume the faces carry, from the velocities at
   // their centers.
   [[nodiscard]] std::vector<double> divergence(std::span<const double> velocity) const {
-    return weighted_divergence(velocity, true);
+    return resolved_divergence(layout_, fluid_, flux_weight_, velocity, true);
   }
 
   // The divergence of volumes carried through whole faces of the grid.
   [[nodiscard]] std::vector<double> flux_divergence(std::span<const double> flux) const {
-    return weighted_divergence(flux, false);
+    return resolved_divergence(layout_, fluid_, flux_weight_, flux, false);
   }
 
   [[nodiscard]] std::vector<float> pressure_diagonal() const {
@@ -515,35 +595,6 @@ class ResolvedFlowSystem {
   }
 
  private:
-  [[nodiscard]] std::vector<double> weighted_divergence(std::span<const double> velocity,
-                                                        bool weighted) const {
-    if (velocity.size() != layout_.total_face_count()) {
-      throw std::invalid_argument("resolved-flow velocity vector has the wrong size");
-    }
-    std::vector<double> result(layout_.site_count(), 0.0);
-    parallel_for(result.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
-      for (std::size_t site = begin; site < end; ++site) {
-        if (fluid_[site] == 0) {
-          continue;
-        }
-        const auto coordinates = layout_.site_coordinates(site);
-        for (std::size_t component = 0; component < 3; ++component) {
-          auto upper = coordinates;
-          ++upper[component];
-          const auto upper_face = layout_.face_index(component, upper[0], upper[1], upper[2]);
-          const auto lower_face =
-              layout_.face_index(component, coordinates[0], coordinates[1], coordinates[2]);
-          const auto upper_weight = weighted ? static_cast<double>(flux_weight_[upper_face]) : 1.0;
-          const auto lower_weight = weighted ? static_cast<double>(flux_weight_[lower_face]) : 1.0;
-          result[site] +=
-              ((upper_weight * velocity[upper_face]) - (lower_weight * velocity[lower_face])) /
-              layout_.spacing()[component];
-        }
-      }
-    });
-    return result;
-  }
-
   // What a face that carries no flow adds to the diagonal of the face beside
   // it where walls follow the faces between solid and fluid sites. Along its
   // own axis a face meets such a face as a held zero, and the grid's end as
