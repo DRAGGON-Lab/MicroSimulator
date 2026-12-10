@@ -1,11 +1,15 @@
 #include <array>
+#include <cstddef>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "core/flow_grid.hpp"
 #include "core/flow_resolved_system.hpp"
 #include "core/kernel_probe.hpp"
+#include "microsimulator/environment.hpp"
+#include "microsimulator/flow.hpp"
 
 namespace microsimulator::detail {
 
@@ -75,6 +79,79 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
                                   probe.floats("weight"), probe.scalar("continuity_scale"),
                                   probe.input("input"), output);
     return {{"output", output}};
+  }
+  if (probe.kernel == "port_schedule") {
+    // A port's schedule is evaluated on the host for every backend, at each
+    // of the times the probe lists.
+    LayoutPort port;
+    if (probe.scalar("has_speed") != 0.0F) {
+      port.speed = probe.scalar("speed");
+    }
+    port.pressure = probe.scalar("pressure");
+    port.schedule = {.times = probe.floats("times"),
+                     .values = probe.floats("values"),
+                     .ramp = probe.scalar("ramp") != 0.0F};
+    std::vector<double> value;
+    for (const auto time : probe.input("time")) {
+      value.push_back(port_value(port, time));
+    }
+    return {{"value", value}};
+  }
+  if (probe.kernel == "port_flow_combination") {
+    // The basis is handed port by port: each port's unit fields and the mask
+    // of the faces it carries flow through.
+    const auto faces = layout.total_face_count();
+    const auto sites = layout.site_count();
+    const auto values = probe.floats("value");
+    const auto speed = probe.mask("speed");
+    const auto& signed_areas = probe.input("signed_areas");
+    const auto velocities = probe.floats("velocities");
+    const auto& pressures = probe.input("pressures");
+    const auto port_faces = probe.mask("port_faces");
+    const auto& scale = probe.input("pressure_scale");
+    const auto count = values.size();
+    if (speed.size() != count || signed_areas.size() != count ||
+        velocities.size() != count * faces || pressures.size() != count * sites ||
+        port_faces.size() != count * faces || scale.size() != 1) {
+      throw std::invalid_argument("port flow combination probe has inconsistent sizes");
+    }
+    FlowPortBasis basis;
+    basis.pressure_scale = scale.front();
+    std::vector<FlowPort> ports(count);
+    for (std::size_t port = 0; port < count; ++port) {
+      const auto face_begin = velocities.begin() + static_cast<std::ptrdiff_t>(port * faces);
+      basis.velocities.emplace_back(face_begin, face_begin + static_cast<std::ptrdiff_t>(faces));
+      const auto site_begin = pressures.begin() + static_cast<std::ptrdiff_t>(port * sites);
+      basis.pressures.emplace_back(site_begin, site_begin + static_cast<std::ptrdiff_t>(sites));
+      std::vector<std::size_t> open;
+      for (std::size_t face = 0; face < faces; ++face) {
+        if (port_faces[(port * faces) + face] != 0) {
+          open.push_back(face);
+        }
+      }
+      basis.faces.push_back(std::move(open));
+      basis.signed_areas.push_back(signed_areas[port]);
+      ports[port].kind = speed[port] != 0 ? FlowPortKind::speed : FlowPortKind::pressure;
+      ports[port].value = values[port];
+    }
+    if (probe.scalar("cells") != 0.0F) {
+      basis.driven_velocity = probe.floats("driven_velocity");
+      basis.driven_pressure = probe.input("driven_pressure");
+    }
+    const auto solution = combine_port_flows(basis, ports);
+    std::vector<double> port_pressure;
+    std::vector<double> port_flux;
+    std::vector<double> port_mean_speed;
+    for (const auto& state : solution.ports) {
+      port_pressure.push_back(state.pressure);
+      port_flux.push_back(state.flux);
+      port_mean_speed.push_back(state.mean_speed);
+    }
+    return {{"velocity", widen(solution.velocity)},
+            {"pressure", widen(solution.pressure)},
+            {"port_pressure", port_pressure},
+            {"port_flux", port_flux},
+            {"port_mean_speed", port_mean_speed}};
   }
   throw unknown_probe_kernel("CPU", probe.kernel);
 }
