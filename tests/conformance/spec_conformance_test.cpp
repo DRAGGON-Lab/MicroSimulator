@@ -238,7 +238,8 @@ bool run_fixture(const std::filesystem::path& root, const std::filesystem::path&
       const auto& argument_name = member(argument, "name").as_string();
       auto values = input_values(member(member(fixture_case, "inputs"), argument_name),
                                  member(argument, "element").as_string());
-      if (values.size() != domain_length(member(argument, "domain").as_string(), probe.spec)) {
+      const auto& domain = member(argument, "domain").as_string();
+      if (domain != "list" && values.size() != domain_length(domain, probe.spec)) {
         throw std::runtime_error(kernel + ": input " + argument_name + " has the wrong length");
       }
       probe.inputs.emplace(argument_name, std::move(values));
