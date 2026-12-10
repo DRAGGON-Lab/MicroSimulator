@@ -24,6 +24,55 @@ namespace microsimulator::detail {
 inline constexpr double wall_reach_floor = 0.1;
 inline constexpr double wall_reach_limit = 1.5;
 
+// The momentum operator of the resolved block system at every face: on a face
+// that carries flow, its drag times its velocity less the centered second
+// difference along each axis more than one site deep, and zero on any other
+// face. Along the face's own axis the difference reads the next face, or the
+// face itself at the end of the grid; across it, the next face where that
+// face exists, and otherwise the opposite of the face's own value, which holds
+// a wall's zero half a spacing away.
+inline void apply_resolved_momentum(const FlowGridLayout& layout,
+                                    std::span<const std::uint8_t> active,
+                                    std::span<const std::uint8_t> exists,
+                                    std::span<const float> face_drag, std::span<const double> input,
+                                    std::vector<double>& output) {
+  const auto faces = layout.total_face_count();
+  if (input.size() != faces || active.size() != faces || exists.size() != faces ||
+      face_drag.size() != faces) {
+    throw std::invalid_argument("resolved-flow face vector has the wrong size");
+  }
+  output.assign(input.size(), 0.0);
+  parallel_for(input.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t index = begin; index < end; ++index) {
+      if (active[index] == 0) {
+        continue;
+      }
+      const auto component = layout.face_coordinates(index).first;
+      auto result = static_cast<double>(face_drag[index]) * input[index];
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        if (layout.dimensions()[axis] == 1) {
+          continue;
+        }
+        const auto inverse_square =
+            1.0 / (static_cast<double>(layout.spacing()[axis]) * layout.spacing()[axis]);
+        for (const auto offset : {-1, 1}) {
+          const auto neighbor_index = layout.neighbor_face(index, axis, offset);
+          auto neighbor = 0.0;
+          if (axis == component) {
+            neighbor = neighbor_index.has_value() ? input[*neighbor_index] : input[index];
+          } else if (neighbor_index.has_value() && exists[*neighbor_index] != 0) {
+            neighbor = input[*neighbor_index];
+          } else {
+            neighbor = -input[index];
+          }
+          result -= (neighbor - input[index]) * inverse_square;
+        }
+      }
+      output[index] = result;
+    }
+  });
+}
+
 // Where the walls of a grid stand between its sites, for a grid that states
 // its distance from them. A face of the staggered grid meets a wall wherever
 // the next face along an axis carries no flow, and the wall stands where the
@@ -408,39 +457,7 @@ class ResolvedFlowSystem {
   }
 
   void apply_momentum(std::span<const double> input, std::vector<double>& output) const {
-    if (input.size() != layout_.total_face_count()) {
-      throw std::invalid_argument("resolved-flow face vector has the wrong size");
-    }
-    output.assign(input.size(), 0.0);
-    parallel_for(input.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
-      for (std::size_t index = begin; index < end; ++index) {
-        if (active_[index] == 0) {
-          continue;
-        }
-        const auto component = layout_.face_coordinates(index).first;
-        auto result = static_cast<double>(face_drag_[index]) * input[index];
-        for (std::size_t axis = 0; axis < 3; ++axis) {
-          if (layout_.dimensions()[axis] == 1) {
-            continue;
-          }
-          const auto inverse_square =
-              1.0 / (static_cast<double>(layout_.spacing()[axis]) * layout_.spacing()[axis]);
-          for (const auto offset : {-1, 1}) {
-            const auto neighbor_index = layout_.neighbor_face(index, axis, offset);
-            auto neighbor = 0.0;
-            if (axis == component) {
-              neighbor = neighbor_index.has_value() ? input[*neighbor_index] : input[index];
-            } else if (neighbor_index.has_value() && exists_[*neighbor_index] != 0) {
-              neighbor = input[*neighbor_index];
-            } else {
-              neighbor = -input[index];
-            }
-            result -= (neighbor - input[index]) * inverse_square;
-          }
-        }
-        output[index] = result;
-      }
-    });
+    apply_resolved_momentum(layout_, active_, exists_, face_drag_, input, output);
   }
 
   [[nodiscard]] std::vector<double> gradient(std::span<const double> pressure) const {

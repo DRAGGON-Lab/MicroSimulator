@@ -21,6 +21,7 @@
 #include "core/flow_multigrid.hpp"
 #include "core/flow_resolved_system.hpp"
 #include "cuda_flow.cuh"
+#include "cuda_flow_kernels.hpp"
 #include "kernels/flow.cuh"
 #include "kernels/flow_depth.cuh"
 
@@ -1112,6 +1113,40 @@ std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity
                                   shear_buffer.data(), grid, parameters, stream);
   check_launch("failed to launch CUDA wall shear stress");
   return download(shear_buffer, stream, "failed to download CUDA wall shear");
+}
+
+std::vector<float> apply_resolved_momentum(std::uint32_t device_index, const SignalGridSpec& spec,
+                                           std::span<const float> input,
+                                           std::span<const std::uint8_t> active,
+                                           std::span<const std::uint8_t> exists,
+                                           std::span<const float> face_drag) {
+  spec.validate();
+  const detail::FlowGridLayout layout(spec);
+  const auto grid = make_grid_parameters(layout);
+  const auto faces = layout.total_face_count();
+  if (input.size() != faces || active.size() != faces || exists.size() != faces ||
+      face_drag.size() != faces) {
+    throw std::invalid_argument("resolved-flow face vector has the wrong size");
+  }
+  check_cuda(cudaSetDevice(static_cast<int>(device_index)), "failed to select the CUDA device");
+  cudaStream_t stream = nullptr;
+  check_cuda(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking),
+             "failed to create a CUDA momentum stream");
+  const std::unique_ptr<CUstream_st, decltype(&cudaStreamDestroy)> owned(stream,
+                                                                         &cudaStreamDestroy);
+  DeviceBuffer<float> input_buffer(faces, "failed to allocate CUDA momentum input");
+  DeviceBuffer<std::uint8_t> active_buffer(faces, "failed to allocate CUDA momentum active mask");
+  DeviceBuffer<std::uint8_t> exists_buffer(faces, "failed to allocate CUDA momentum face mask");
+  DeviceBuffer<float> drag_buffer(faces, "failed to allocate CUDA momentum face drag");
+  DeviceBuffer<float> output_buffer(faces, "failed to allocate CUDA momentum output");
+  upload(input_buffer, input, stream, "failed to upload CUDA momentum input");
+  upload(active_buffer, active, stream, "failed to upload CUDA momentum active mask");
+  upload(exists_buffer, exists, stream, "failed to upload CUDA momentum face mask");
+  upload(drag_buffer, face_drag, stream, "failed to upload CUDA momentum face drag");
+  launch_resolved_flow_momentum(input_buffer.data(), active_buffer.data(), exists_buffer.data(),
+                                drag_buffer.data(), output_buffer.data(), grid, stream);
+  check_launch("failed to launch CUDA resolved momentum");
+  return download(output_buffer, stream, "failed to download CUDA resolved momentum");
 }
 
 }  // namespace microsimulator::cuda
