@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/lean.yml
       - lean/**
+      - tests/spec/**
   push:
     branches: [master]
   workflow_dispatch:
@@ -45,3 +46,12 @@ jobs:
           lint: true
           test: true
           use-mathlib-cache: true
+
+      # The fixtures in tests/spec are what the oracle writes from the
+      # specification; a change to either must be committed with the other.
+      - name: Check that the fixtures are the oracle's
+        working-directory: lean
+        run: |
+          lake env lean --run Oracle/Main.lean ../tests/spec
+          git diff --exit-code -- ../tests/spec
+          test -z "$(git status --porcelain -- ../tests/spec)"
