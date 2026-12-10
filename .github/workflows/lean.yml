@@ -52,6 +52,7 @@ jobs:
       - name: Check that the fixtures are the oracle's
         working-directory: lean
         run: |
+          lake build Oracle
           lake env lean --run Oracle/Main.lean ../tests/spec
           git diff --exit-code -- ../tests/spec
           test -z "$(git status --porcelain -- ../tests/spec)"

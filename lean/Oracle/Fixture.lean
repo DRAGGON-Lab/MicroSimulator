@@ -1,0 +1,110 @@
+module
+
+public import MicroSimulator.Contract.Kernel
+public import MicroSimulator.Core.Layout
+public import Mathlib.Data.Rat.Defs
+public import Lean.Data.Json
+/-!
+# Fixtures
+
+A fixture is a kernel contract and a few cases, written as JSON for the engine's test. A case is
+a grid, the kernel's inputs, and for each output the exact value of the specification and the
+bound its tolerance scales, every number an exact rational written as `p` or `p/q`.
+
+`fixtureJson` checks that every case gives exactly the contract's arguments and outputs, in its
+order, so a fixture cannot drift from its contract.
+-/
+
+@[expose] public section
+
+open Lean MicroSimulator MicroSimulator.Contract
+
+namespace Oracle
+
+/-- An exact rational as JSON: `p` or `p/q`. -/
+def rational (q : ℚ) : Json := Json.str (toString q)
+
+/-- A buffer of rationals as JSON. -/
+def rationals (values : Array ℚ) : Json := Json.arr (values.map rational)
+
+/-- A mask as JSON, `1` where it holds. -/
+def mask (values : Array Bool) : Json :=
+  Json.arr (values.map fun held => Json.num (if held then 1 else 0))
+
+/-- A domain as JSON. -/
+def domainJson : Domain → Json
+  | .faces => "faces"
+  | .sites => "sites"
+  | .scalar => "scalar"
+
+/-- An element type as JSON. -/
+def elementJson : Element → Json
+  | .f32 => "f32"
+  | .f64 => "f64"
+  | .u8 => "u8"
+
+/-- **A case of a fixture**: its name, the grid, the kernel's inputs by argument name, and each
+output's exact values and bounds by output name. -/
+structure Case where
+  /-- the name of the case -/
+  name : String
+  /-- the shape of the grid -/
+  shape : Shape
+  /-- the spacing of each axis -/
+  spacing : Fin 3 → ℚ
+  /-- each input, by the name of its argument -/
+  inputs : List (String × Json)
+  /-- each output's exact values and bounds, by the name of the output -/
+  outputs : List (String × Array ℚ × Array ℚ)
+
+/-- A case as JSON, after checking it gives the contract's arguments and outputs in order. -/
+def caseJson (contract : KernelContract) (fixtureCase : Case) : Except String Json := do
+  let given := fixtureCase.inputs.map (·.1)
+  let wanted := contract.arguments.map (·.name)
+  unless given == wanted do
+    throw s!"case '{fixtureCase.name}' gives inputs {given}, and the contract has {wanted}"
+  let givenOutputs := fixtureCase.outputs.map (·.1)
+  let wantedOutputs := contract.outputs.map (·.name)
+  unless givenOutputs == wantedOutputs do
+    throw s!"case '{fixtureCase.name}' gives outputs {givenOutputs}, and the contract has \
+      {wantedOutputs}"
+  return Json.mkObj [
+    ("name", Json.str fixtureCase.name),
+    ("shape", Json.arr #[Json.num fixtureCase.shape.nx, Json.num fixtureCase.shape.ny,
+      Json.num fixtureCase.shape.nz]),
+    ("spacing", Json.arr #[rational (fixtureCase.spacing 0), rational (fixtureCase.spacing 1),
+      rational (fixtureCase.spacing 2)]),
+    ("inputs", Json.mkObj fixtureCase.inputs),
+    ("outputs", Json.mkObj (fixtureCase.outputs.map fun (name, exact, bound) =>
+      (name, Json.mkObj [("exact", rationals exact), ("bound", rationals bound)])))]
+
+/-- **A fixture**: the file it is written to, under `tests/spec`, its contract, and its cases,
+or the reason a case could not be made. -/
+structure Fixture where
+  /-- the file, relative to `tests/spec` -/
+  path : String
+  /-- the contract -/
+  contract : KernelContract
+  /-- the cases -/
+  cases : Except String (List Case)
+
+/-- A fixture as JSON. -/
+def Fixture.json (fixture : Fixture) : Except String Json := do
+  let contract := fixture.contract
+  let cases ← fixture.cases
+  let casesJson ← cases.mapM (caseJson contract)
+  return Json.mkObj [
+    ("kernel", Json.str contract.kernel),
+    ("specification", Json.str contract.specification),
+    ("sources", Json.arr (contract.sources.toArray.map fun source =>
+      Json.mkObj [("backend", Json.str source.backend), ("file", Json.str source.file),
+        ("function", Json.str source.function), ("precision", Json.num source.precision)])),
+    ("arguments", Json.arr (contract.arguments.toArray.map fun argument =>
+      Json.mkObj [("name", Json.str argument.name), ("domain", domainJson argument.domain),
+        ("element", elementJson argument.element)])),
+    ("outputs", Json.arr (contract.outputs.toArray.map fun output =>
+      Json.mkObj [("name", Json.str output.name), ("domain", domainJson output.domain),
+        ("roundings", Json.num output.roundings)])),
+    ("cases", Json.arr casesJson.toArray)]
+
+end Oracle

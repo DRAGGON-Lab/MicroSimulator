@@ -8,7 +8,9 @@ says where the engine computes something must hold at least one of the
 functions the paragraph names.
 
 A fixture in `tests/spec/` names, for each backend, the file and the function
-that compute its kernel. Each file must exist and hold its function.
+that compute its kernel. Each file must exist and hold its function, and the
+probe of each backend for the fixture's subsystem must name the kernel, so
+that the engine's test can run it.
 """
 
 import json
@@ -17,6 +19,13 @@ import re
 import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
+PROBES = {
+    "flow": [
+        "cpp/cpu/cpu_kernel_probe.cpp",
+        "cpp/metal/metal_flow.mm",
+        "cpp/cuda/cuda_flow.cu",
+    ],
+}
 PATH = re.compile(r"`((?:cpp|docs)/[A-Za-z0-9_./-]+\.[a-z]+)`")
 NAME = re.compile(r"`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`")
 
@@ -44,7 +53,14 @@ def main() -> int:
                     failures.append(f"{where}: {path} holds none of {', '.join(sorted(names))}")
     for fixture in sorted((REPO / "tests" / "spec").rglob("*.json")):
         where = fixture.relative_to(REPO)
-        for source in json.loads(fixture.read_text()).get("sources", []):
+        contract = json.loads(fixture.read_text())
+        subsystem = fixture.relative_to(REPO / "tests" / "spec").parts[0]
+        for probe in PROBES.get(subsystem, []):
+            if f'"{contract["kernel"]}"' not in (REPO / probe).read_text(errors="replace"):
+                failures.append(f"{where}: the probe in {probe} does not run {contract['kernel']}")
+        if subsystem not in PROBES:
+            failures.append(f"{where}: no probes are listed for the subsystem {subsystem}")
+        for source in contract.get("sources", []):
             file = REPO / source["file"]
             if not file.exists():
                 failures.append(f"{where}: names {source['file']}, which does not exist")

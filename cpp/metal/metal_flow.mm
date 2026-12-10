@@ -1607,35 +1607,32 @@ std::vector<float> FlowSolver::wall_shear_stress(const SignalGridSpec& spec, flo
   return {values, values + grid.site_count};
 }
 
-std::vector<float> FlowSolver::apply_resolved_momentum(const SignalGridSpec& spec,
-                                                       std::span<const float> input,
-                                                       std::span<const std::uint8_t> active,
-                                                       std::span<const std::uint8_t> exists,
-                                                       std::span<const float> face_drag) {
-  spec.validate();
-  const detail::FlowGridLayout layout(spec);
+// Each flow kernel Metal computes, by name. A kernel joins this table with
+// its contract in lean/MicroSimulator/Contract/.
+detail::ProbeOutputs FlowSolver::probe(const detail::KernelProbe& probe) {
+  probe.spec.validate();
+  const detail::FlowGridLayout layout(probe.spec);
   const auto grid = make_grid_parameters(layout);
-  const auto faces = layout.total_face_count();
-  if (input.size() != faces || active.size() != faces || exists.size() != faces ||
-      face_drag.size() != faces) {
-    throw std::invalid_argument("resolved-flow face vector has the wrong size");
+  const auto faces = grid.total_face_count;
+  if (probe.kernel == "resolved_flow_momentum") {
+    const auto input = impl_->upload<float>(probe.floats("input"), "probe input");
+    const auto active = impl_->upload<std::uint8_t>(probe.mask("active"), "probe active mask");
+    const auto exists = impl_->upload<std::uint8_t>(probe.mask("exists"), "probe face mask");
+    const auto drag = impl_->upload<float>(probe.floats("face_drag"), "probe face drag");
+    const auto output = impl_->float_buffer(faces, "probe output");
+    impl_->dispatch(impl_->momentum, faces, "Metal resolved momentum probe failed",
+                    [&](id<MTLComputeCommandEncoder> encoder) {
+                      [encoder setBuffer:input offset:0 atIndex:0];
+                      [encoder setBuffer:active offset:0 atIndex:1];
+                      [encoder setBuffer:exists offset:0 atIndex:2];
+                      [encoder setBuffer:drag offset:0 atIndex:3];
+                      [encoder setBuffer:output offset:0 atIndex:4];
+                      [encoder setBytes:&grid length:sizeof(grid) atIndex:5];
+                    });
+    const auto* values = static_cast<const float*>(output.contents);
+    return {{"output", std::vector<double>(values, values + faces)}};
   }
-  const auto input_buffer = impl_->upload<float>(input, "momentum input");
-  const auto active_buffer = impl_->upload<std::uint8_t>(active, "momentum active mask");
-  const auto exists_buffer = impl_->upload<std::uint8_t>(exists, "momentum face mask");
-  const auto drag_buffer = impl_->upload<float>(face_drag, "momentum face drag");
-  const auto output_buffer = impl_->float_buffer(grid.total_face_count, "momentum output");
-  impl_->dispatch(impl_->momentum, grid.total_face_count, "Metal resolved momentum failed",
-                  [&](id<MTLComputeCommandEncoder> encoder) {
-                    [encoder setBuffer:input_buffer offset:0 atIndex:0];
-                    [encoder setBuffer:active_buffer offset:0 atIndex:1];
-                    [encoder setBuffer:exists_buffer offset:0 atIndex:2];
-                    [encoder setBuffer:drag_buffer offset:0 atIndex:3];
-                    [encoder setBuffer:output_buffer offset:0 atIndex:4];
-                    [encoder setBytes:&grid length:sizeof(grid) atIndex:5];
-                  });
-  const auto* values = static_cast<const float*>(output_buffer.contents);
-  return {values, values + grid.total_face_count};
+  throw detail::unknown_probe_kernel("Metal", probe.kernel);
 }
 
 }  // namespace microsimulator::metal

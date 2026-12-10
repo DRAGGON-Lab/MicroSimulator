@@ -4,23 +4,25 @@ module
 # Kernel contracts
 
 A *kernel contract* binds a definition of the specification to a kernel of the engine. It names
-the kernel, the files of the three backends that hold it, and the definition it must agree with,
-and it states how closely: the number of roundings on the longest path from the inputs to one
-output.
+the kernel, the function of each backend that computes it, and the definition it must agree
+with. It lists the kernel's arguments and outputs, in the kernel's order, with the buffer each is
+and the type it holds. And it states how closely each output must agree: the number of roundings
+on the longest path from the inputs to that output, and each backend's unit roundoff.
 
 The contract is checked by fixtures. For each contract the oracle, `Oracle/Main.lean`, evaluates
 the specification exactly over `ℚ` on a few inputs and writes, for every output, the exact value
-and a bound `B` on the sum of the magnitudes of the terms that make it. A test of the engine runs
-the kernel of each backend on the same inputs and requires, at every output,
+and a bound `B` on the sum of the magnitudes of the terms that make it. The engine's test,
+`tests/conformance/spec_conformance_test.cpp`, runs the kernel of each backend on the same inputs
+and requires, at every output,
 
   `|computed - exact| ≤ γ_k B`,   `γ_k = k u / (1 - k u)`,
 
-for the unit roundoff `u` of the backend's arithmetic, `2⁻²⁴` in binary32 and `2⁻⁵³` in binary64,
-and `k` the contract's number of roundings. This is the standard bound on a sum of computed terms
-(Higham 2002, chapters 3 and 4). It holds whatever the order of the sum and whether or
-not a multiply and an add are fused, so the backends are not required to agree with each other in
-the last bit, only with the specification within the bound. The library does not yet prove the
-bound for a kernel's own expression.
+for the output's number of roundings `k` and the backend's unit roundoff `u = 2⁻ᵖ`: `p = 24` in
+binary32 and `p = 53` in binary64. This is the standard bound on a sum of computed terms
+(Higham 2002, chapters 3 and 4). It holds whatever the order of the sum and whether or not a
+multiply and an add are fused, so the backends are not required to agree with each other in the
+last bit, only with the specification within the bound. An output whose bound is zero must be
+exact. The library does not yet prove the bound for a kernel's own expression.
 -/
 
 @[expose] public section
@@ -29,7 +31,47 @@ namespace MicroSimulator
 
 namespace Contract
 
-/-- **A backend and its file** that holds a kernel. -/
+/-- **What a buffer is indexed by.** -/
+inductive Domain where
+  /-- one value a face, in the layout of `Layout` -/
+  | faces
+  /-- one value a site, in the layout of `Layout` -/
+  | sites
+  /-- one value -/
+  | scalar
+deriving DecidableEq, Repr
+
+/-- **What a buffer holds.** -/
+inductive Element where
+  /-- binary32, which must hold each input exactly -/
+  | f32
+  /-- binary64, which must hold each input exactly -/
+  | f64
+  /-- a mask, zero or one -/
+  | u8
+deriving DecidableEq, Repr
+
+/-- **An argument of a kernel**: its name in the kernel, what it is indexed by, and what it
+holds. -/
+structure Argument where
+  /-- the name of the argument in the kernel -/
+  name : String
+  /-- what the buffer is indexed by -/
+  domain : Domain
+  /-- what the buffer holds -/
+  element : Element
+
+/-- **An output of a kernel**: its name in the kernel, what it is indexed by, and the most
+roundings on the path from the inputs to one of its values. -/
+structure Output where
+  /-- the name of the output in the kernel -/
+  name : String
+  /-- what the buffer is indexed by -/
+  domain : Domain
+  /-- `k`, the most roundings on the path from the inputs to one value -/
+  roundings : Nat
+
+/-- **A backend and its function** that computes a kernel, with the precision it computes in. -/
 structure Source where
   /-- `cpu`, `metal`, or `cuda` -/
   backend : String
@@ -37,9 +79,12 @@ structure Source where
   file : String
   /-- the function in that file that computes the kernel -/
   function : String
+  /-- `p`, for the unit roundoff `2⁻ᵖ` of the arithmetic the backend computes the kernel in -/
+  precision : Nat
 
 /-- **A kernel contract**: the kernel, where each backend computes it, the definition of the
-specification it must agree with, and the number of roundings its tolerance allows. -/
+specification it must agree with, its arguments and outputs in the kernel's order, and the
+roundings each output's tolerance allows. -/
 structure KernelContract where
   /-- the name of the kernel, as the GPU backends name it -/
   kernel : String
@@ -47,8 +92,10 @@ structure KernelContract where
   specification : String
   /-- where each backend computes it -/
   sources : List Source
-  /-- `k`, the most roundings on the path from the inputs to one output -/
-  roundings : Nat
+  /-- the arguments, in the kernel's order -/
+  arguments : List Argument
+  /-- the outputs, in the kernel's order -/
+  outputs : List Output
 
 end Contract
 

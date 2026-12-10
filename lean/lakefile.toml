@@ -25,3 +25,9 @@ name = "MicroSimulator"
 [[lean_lib]]
 name = "MicroSimulatorTest"
 globs = ["MicroSimulatorTest.+"]
+
+# The oracle that writes the fixtures in tests/spec from the kernel contracts.
+# Run it with `lake build Oracle && lake env lean --run Oracle/Main.lean ../tests/spec`.
+[[lean_lib]]
+name = "Oracle"
+globs = ["Oracle.+"]

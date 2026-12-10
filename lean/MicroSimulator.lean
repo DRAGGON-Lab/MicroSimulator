@@ -77,7 +77,8 @@ public import MicroSimulator.Spec.Flow.Grid
 public import MicroSimulator.Spec.Flow.Momentum
 public import MicroSimulator.Theory.Flow.Momentum
 public import MicroSimulator.Contract.Kernel
-public import MicroSimulator.Contract.Flow
+public import MicroSimulator.Contract.Buffer
+public import MicroSimulator.Contract.Flow.Momentum
 public import MicroSimulator.Scheme.Flow.MomentumFlux
 public import MicroSimulator.Scheme.Flow.SteppingStability
 public import MicroSimulator.Scheme.Flow.InertialAdvance

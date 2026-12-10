@@ -1,4 +1,4 @@
-import MicroSimulator.Contract.Flow
+import MicroSimulator.Contract.Flow.Momentum
 import MicroSimulator.Theory.Flow.Momentum
 
 /-!

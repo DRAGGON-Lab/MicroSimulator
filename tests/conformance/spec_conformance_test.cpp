@@ -1,32 +1,34 @@
 // Holds each backend's kernels to the specification in lean/.
 //
-// A fixture in tests/spec/ is written by the oracle, lean/Oracle/Main.lean,
-// from a kernel contract of the Lean library. It holds cases: the kernel's
-// inputs, and at every output the exact value of the specification and a
-// bound B on the magnitudes of the terms that make it. Every number is an
-// exact rational, "p" or "p/q". A backend passes when, at every output,
+// Every fixture under tests/spec/ is written by the oracle, lean/Oracle/, from
+// a kernel contract of the Lean library. It names the kernel, the function
+// and precision of each backend, the kernel's arguments and outputs, and
+// cases: the inputs, and for every output value the exact value of the
+// specification and a bound B on the magnitudes of the terms that make it.
+// Every number is an exact rational, "p" or "p/q". A backend passes when, at
+// every output value,
 //
 //   |computed - exact| <= gamma_k * B,  gamma_k = k u / (1 - k u),
 //
-// for the contract's number of roundings k and the unit roundoff u of the
-// backend's arithmetic: 2^-53 for the CPU, which computes in binary64, and
-// 2^-24 for the GPU backends, which compute in binary32.
+// for the output's number of roundings k and the unit roundoff u = 2^-p of
+// the precision the contract states for the backend.
 
-#include <cassert>
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "backend_devices.hpp"
-#include "core/flow_grid.hpp"
-#include "core/flow_resolved_system.hpp"
+#include "core/kernel_probe.hpp"
 #include "microsimulator/json.hpp"
 
 #if defined(MICROSIMULATOR_HAS_METAL)
@@ -40,27 +42,36 @@ namespace {
 
 using microsimulator::BackendKind;
 using microsimulator::JsonValue;
+using microsimulator::detail::KernelProbe;
+using microsimulator::detail::ProbeOutputs;
 
-JsonValue read_fixture(const std::string& path) {
+JsonValue read_json(const std::filesystem::path& path) {
   std::ifstream file(path);
   if (!file) {
-    throw std::runtime_error("cannot open the fixture " + path);
+    throw std::runtime_error("cannot open " + path.string());
   }
   std::stringstream text;
   text << file.rdbuf();
   return microsimulator::parse_json(text.str());
 }
 
-const JsonValue& member(const JsonValue& object, const char* key) {
+const JsonValue& member(const JsonValue& object, const std::string& key) {
   const auto* value = object.find(key);
   if (value == nullptr) {
-    throw std::runtime_error(std::string("the fixture has no member ") + key);
+    throw std::runtime_error("the fixture has no member " + key);
   }
   return *value;
 }
 
-// An exact rational "p" or "p/q", as the nearest long double.
+std::size_t count(const JsonValue& value) {
+  return static_cast<std::size_t>(std::stoull(value.as_integer_token()));
+}
+
+// An exact rational "p" or "p/q", or an integer, as the nearest long double.
 long double rational(const JsonValue& value) {
+  if (value.is_integer()) {
+    return static_cast<long double>(std::stoll(value.as_integer_token()));
+  }
   const auto& text = value.as_string();
   const auto slash = text.find('/');
   if (slash == std::string::npos) {
@@ -78,115 +89,53 @@ std::vector<long double> rationals(const JsonValue& values) {
   return result;
 }
 
-// An input of a kernel, which binary32 must hold exactly.
-std::vector<float> exact_floats(const JsonValue& values) {
-  std::vector<float> result;
-  for (const auto value : rationals(values)) {
-    const auto stored = static_cast<float>(value);
-    if (static_cast<long double>(stored) != value) {
-      throw std::runtime_error("a fixture input is not exact in binary32");
+// An input buffer, each value checked to be exact in the element type the
+// kernel reads.
+std::vector<double> input_values(const JsonValue& values, const std::string& element) {
+  std::vector<double> result;
+  const auto exact = values.is_array() ? rationals(values) : std::vector{rational(values)};
+  for (const auto value : exact) {
+    const auto held = element == "f32"   ? static_cast<long double>(static_cast<float>(value))
+                      : element == "f64" ? static_cast<long double>(static_cast<double>(value))
+                      : element == "u8"  ? (value == 0.0L || value == 1.0L ? value : -1.0L)
+                                         : throw std::runtime_error("unknown element " + element);
+    if (held != value) {
+      throw std::runtime_error("a fixture input is not exact as " + element);
     }
-    result.push_back(stored);
+    result.push_back(static_cast<double>(value));
   }
   return result;
 }
 
-std::vector<std::uint8_t> mask(const JsonValue& values) {
-  std::vector<std::uint8_t> result;
-  for (const auto& value : values.as_array()) {
-    result.push_back(value.as_integer_token() == "0" ? 0 : 1);
+std::size_t domain_length(const std::string& domain, const microsimulator::SignalGridSpec& spec) {
+  const std::size_t nx = spec.shape.x;
+  const std::size_t ny = spec.shape.y;
+  const std::size_t nz = spec.shape.z;
+  if (domain == "sites") {
+    return nx * ny * nz;
   }
-  return result;
+  if (domain == "faces") {
+    return (nx + 1) * ny * nz + nx * (ny + 1) * nz + nx * ny * (nz + 1);
+  }
+  if (domain == "scalar") {
+    return 1;
+  }
+  throw std::runtime_error("unknown domain " + domain);
 }
 
-long double gamma_bound(std::size_t roundings, long double unit) {
-  const auto scaled = static_cast<long double>(roundings) * unit;
-  return scaled / (1.0L - scaled);
-}
-
-struct Comparison {
-  std::size_t outputs{0};
-  long double worst_share{0.0L};
-  std::size_t failures{0};
-};
-
-// Compares computed outputs with the exact ones, within gamma_k * B.
-template <typename Value>
-Comparison compare(const std::vector<Value>& computed, const std::vector<long double>& exact,
-                   const std::vector<long double>& bound, long double tolerance_scale) {
-  if (computed.size() != exact.size() || bound.size() != exact.size()) {
-    throw std::runtime_error("a backend returned the wrong number of outputs");
-  }
-  Comparison result;
-  for (std::size_t index = 0; index < exact.size(); ++index) {
-    const auto error = std::abs(static_cast<long double>(computed[index]) - exact[index]);
-    const auto tolerance = tolerance_scale * bound[index];
-    ++result.outputs;
-    if (!(error <= tolerance)) {
-      ++result.failures;
-      if (result.failures <= 5) {
-        std::cerr << "  output " << index << ": computed "
-                  << static_cast<long double>(computed[index]) << ", exact " << exact[index]
-                  << ", tolerance " << tolerance << '\n';
-      }
-    } else if (tolerance > 0.0L) {
-      result.worst_share = std::max(result.worst_share, error / tolerance);
-    }
-  }
-  return result;
-}
-
-microsimulator::SignalGridSpec grid_spec(const JsonValue& flow_case) {
-  const auto& shape = member(flow_case, "shape").as_array();
-  const auto spacing = exact_floats(member(flow_case, "spacing"));
+microsimulator::SignalGridSpec grid_spec(const JsonValue& fixture_case) {
+  const auto& shape = member(fixture_case, "shape").as_array();
+  const auto spacing = input_values(member(fixture_case, "spacing"), "f32");
   microsimulator::SignalGridSpec spec;
   spec.signal_count = 1;
-  spec.shape = {.x = static_cast<std::uint32_t>(std::stoul(shape.at(0).as_integer_token())),
-                .y = static_cast<std::uint32_t>(std::stoul(shape.at(1).as_integer_token())),
-                .z = static_cast<std::uint32_t>(std::stoul(shape.at(2).as_integer_token()))};
-  spec.spacing = {spacing.at(0), spacing.at(1), spacing.at(2)};
+  spec.shape = {.x = static_cast<std::uint32_t>(count(shape.at(0))),
+                .y = static_cast<std::uint32_t>(count(shape.at(1))),
+                .z = static_cast<std::uint32_t>(count(shape.at(2)))};
+  spec.spacing = {static_cast<float>(spacing.at(0)), static_cast<float>(spacing.at(1)),
+                  static_cast<float>(spacing.at(2))};
   spec.diffusion = {0.0F};
   spec.advection = {{0.0F, 0.0F, 0.0F}};
   return spec;
-}
-
-// The kernel resolved_flow_momentum of one backend device on one case.
-std::vector<double> run_momentum(BackendKind backend, std::uint32_t device_index,
-                                 const microsimulator::SignalGridSpec& spec,
-                                 const std::vector<float>& input,
-                                 const std::vector<std::uint8_t>& active,
-                                 const std::vector<std::uint8_t>& exists,
-                                 const std::vector<float>& face_drag) {
-  switch (backend) {
-    case BackendKind::cpu: {
-      const microsimulator::detail::FlowGridLayout layout(spec);
-      const std::vector<double> wide(input.begin(), input.end());
-      std::vector<double> output;
-      microsimulator::detail::apply_resolved_momentum(layout, active, exists, face_drag, wide,
-                                                      output);
-      return output;
-    }
-    case BackendKind::metal: {
-#if defined(MICROSIMULATOR_HAS_METAL)
-      microsimulator::metal::FlowSolver solver(device_index);
-      const auto output = solver.apply_resolved_momentum(spec, input, active, exists, face_drag);
-      return {output.begin(), output.end()};
-#else
-      break;
-#endif
-    }
-    case BackendKind::cuda: {
-#if defined(MICROSIMULATOR_HAS_CUDA)
-      const auto output = microsimulator::cuda::apply_resolved_momentum(device_index, spec, input,
-                                                                        active, exists, face_drag);
-      return {output.begin(), output.end()};
-#else
-      break;
-#endif
-    }
-  }
-  static_cast<void>(device_index);
-  throw std::logic_error("a backend device is enumerated that this test was not built for");
 }
 
 const char* backend_name(BackendKind backend) {
@@ -201,37 +150,119 @@ const char* backend_name(BackendKind backend) {
   return "unknown";
 }
 
-long double unit_roundoff(BackendKind backend) {
-  return backend == BackendKind::cpu ? std::ldexp(1.0L, -53) : std::ldexp(1.0L, -24);
+// A kernel of one backend device, through the probe of the kernel's
+// subsystem, the directory of its fixture.
+ProbeOutputs run_probe(const std::string& subsystem, BackendKind backend,
+                       std::uint32_t device_index, const KernelProbe& probe) {
+  if (subsystem != "flow") {
+    throw std::runtime_error("no probes for the subsystem " + subsystem);
+  }
+  switch (backend) {
+    case BackendKind::cpu:
+      return microsimulator::detail::probe_cpu_flow_kernel(probe);
+    case BackendKind::metal: {
+#if defined(MICROSIMULATOR_HAS_METAL)
+      microsimulator::metal::FlowSolver solver(device_index);
+      return solver.probe(probe);
+#else
+      break;
+#endif
+    }
+    case BackendKind::cuda: {
+#if defined(MICROSIMULATOR_HAS_CUDA)
+      return microsimulator::cuda::probe_flow_kernel(device_index, probe);
+#else
+      break;
+#endif
+    }
+  }
+  static_cast<void>(device_index);
+  throw std::logic_error("a backend device is enumerated that this test was not built for");
 }
 
-bool run_momentum_fixture(const std::string& directory) {
-  const auto fixture = read_fixture(directory + "/flow/resolved_flow_momentum.json");
-  assert(member(fixture, "kernel").as_string() == "resolved_flow_momentum");
-  const auto roundings =
-      static_cast<std::size_t>(std::stoul(member(fixture, "roundings").as_integer_token()));
+long double gamma_bound(std::size_t roundings, std::size_t precision) {
+  const auto scaled = static_cast<long double>(roundings) * std::ldexp(1.0L, -static_cast<int>(precision));
+  return scaled / (1.0L - scaled);
+}
+
+struct Comparison {
+  std::size_t values{0};
+  std::size_t failures{0};
+  long double worst_share{0.0L};
+};
+
+Comparison compare(const std::vector<double>& computed, const std::vector<long double>& exact,
+                   const std::vector<long double>& bound, long double scale) {
+  if (computed.size() != exact.size() || bound.size() != exact.size()) {
+    throw std::runtime_error("a backend returned " + std::to_string(computed.size()) +
+                             " values where the fixture has " + std::to_string(exact.size()));
+  }
+  Comparison result;
+  for (std::size_t index = 0; index < exact.size(); ++index) {
+    const auto error = std::abs(static_cast<long double>(computed[index]) - exact[index]);
+    const auto tolerance = scale * bound[index];
+    ++result.values;
+    if (!(error <= tolerance)) {
+      ++result.failures;
+      if (result.failures <= 5) {
+        std::cerr << "    value " << index << ": computed " << computed[index] << ", exact "
+                  << static_cast<double>(exact[index]) << ", tolerance "
+                  << static_cast<double>(tolerance) << '\n';
+      }
+    } else if (tolerance > 0.0L) {
+      result.worst_share = std::max(result.worst_share, error / tolerance);
+    }
+  }
+  return result;
+}
+
+bool run_fixture(const std::filesystem::path& root, const std::filesystem::path& path) {
+  const auto fixture = read_json(path);
+  const auto subsystem = std::filesystem::relative(path, root).begin()->string();
+  const auto& kernel = member(fixture, "kernel").as_string();
+  std::map<std::string, std::size_t> precision;
+  for (const auto& source : member(fixture, "sources").as_array()) {
+    precision[member(source, "backend").as_string()] = count(member(source, "precision"));
+  }
   bool passed = true;
-  for (const auto& flow_case : member(fixture, "cases").as_array()) {
-    const auto& name = member(flow_case, "name").as_string();
-    const auto spec = grid_spec(flow_case);
-    const auto input = exact_floats(member(flow_case, "input"));
-    const auto active = mask(member(flow_case, "active"));
-    const auto exists = mask(member(flow_case, "exists"));
-    const auto face_drag = exact_floats(member(flow_case, "face_drag"));
-    const auto exact = rationals(member(flow_case, "output"));
-    const auto bound = rationals(member(flow_case, "bound"));
-    microsimulator::test::for_each_backend_device(
-        [&](BackendKind backend, std::uint32_t device_index) {
-          const auto output =
-              run_momentum(backend, device_index, spec, input, active, exists, face_drag);
-          const auto comparison =
-              compare(output, exact, bound, gamma_bound(roundings, unit_roundoff(backend)));
-          std::cout << "resolved_flow_momentum, " << name << ", " << backend_name(backend) << ' '
-                    << device_index << ": " << comparison.outputs << " outputs, "
-                    << comparison.failures << " outside the tolerance, largest error "
-                    << comparison.worst_share << " of it\n";
-          passed = passed && comparison.failures == 0;
-        });
+  for (const auto& fixture_case : member(fixture, "cases").as_array()) {
+    const auto& name = member(fixture_case, "name").as_string();
+    KernelProbe probe{.kernel = kernel, .spec = grid_spec(fixture_case), .inputs = {}};
+    for (const auto& argument : member(fixture, "arguments").as_array()) {
+      const auto& argument_name = member(argument, "name").as_string();
+      auto values = input_values(member(member(fixture_case, "inputs"), argument_name),
+                                 member(argument, "element").as_string());
+      if (values.size() != domain_length(member(argument, "domain").as_string(), probe.spec)) {
+        throw std::runtime_error(kernel + ": input " + argument_name + " has the wrong length");
+      }
+      probe.inputs.emplace(argument_name, std::move(values));
+    }
+    microsimulator::test::for_each_backend_device([&](BackendKind backend,
+                                                      std::uint32_t device_index) {
+      const auto stated = precision.find(backend_name(backend));
+      if (stated == precision.end()) {
+        throw std::runtime_error(kernel + ": the contract states no precision for " +
+                                 backend_name(backend));
+      }
+      const auto outputs = run_probe(subsystem, backend, device_index, probe);
+      for (const auto& output : member(fixture, "outputs").as_array()) {
+        const auto& output_name = member(output, "name").as_string();
+        const auto& expected = member(member(fixture_case, "outputs"), output_name);
+        const auto computed = outputs.find(output_name);
+        if (computed == outputs.end()) {
+          throw std::runtime_error(kernel + ": the probe returned no output " + output_name);
+        }
+        const auto comparison =
+            compare(computed->second, rationals(member(expected, "exact")),
+                    rationals(member(expected, "bound")),
+                    gamma_bound(count(member(output, "roundings")), stated->second));
+        std::cout << kernel << '.' << output_name << ", " << name << ", "
+                  << backend_name(backend) << ' ' << device_index << ": " << comparison.values
+                  << " values, " << comparison.failures << " outside the tolerance, largest error "
+                  << static_cast<double>(comparison.worst_share) << " of it\n";
+        passed = passed && comparison.failures == 0;
+      }
+    });
   }
   return passed;
 }
@@ -244,7 +275,23 @@ int main(int argc, char** argv) {
     return 2;
   }
   try {
-    return run_momentum_fixture(argv[1]) ? EXIT_SUCCESS : EXIT_FAILURE;
+    const std::filesystem::path root(argv[1]);
+    std::vector<std::filesystem::path> fixtures;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
+      if (entry.is_regular_file() && entry.path().extension() == ".json") {
+        fixtures.push_back(entry.path());
+      }
+    }
+    std::sort(fixtures.begin(), fixtures.end());
+    if (fixtures.empty()) {
+      std::cerr << "no fixtures under " << root << '\n';
+      return EXIT_FAILURE;
+    }
+    bool passed = true;
+    for (const auto& fixture : fixtures) {
+      passed = run_fixture(root, fixture) && passed;
+    }
+    return passed ? EXIT_SUCCESS : EXIT_FAILURE;
   } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
     return EXIT_FAILURE;

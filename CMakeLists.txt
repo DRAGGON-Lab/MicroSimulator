@@ -92,6 +92,7 @@ add_library(microsimulator_core STATIC
   cpp/cpu/cpu_deposition.cpp
   cpp/cpu/cpu_flow_drift.cpp
   cpp/cpu/cpu_flow.cpp
+  cpp/cpu/cpu_kernel_probe.cpp
   cpp/cpu/cpu_species.cpp
 )
 add_library(microsimulator::core ALIAS microsimulator_core)

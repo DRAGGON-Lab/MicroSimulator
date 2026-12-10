@@ -5,6 +5,7 @@
 #include <span>
 #include <vector>
 
+#include "core/kernel_probe.hpp"
 #include "microsimulator/flow.hpp"
 
 namespace microsimulator::metal {
@@ -35,14 +36,9 @@ class FlowSolver {
                                                     const FlowState& state,
                                                     const InertialFlowParameters& parameters);
   [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity);
-  // The kernel resolved_flow_momentum on the given buffers, one value a face
-  // of the grid of `spec`: the momentum operator of the resolved block system,
-  // as the conformance tests hold it to its specification.
-  [[nodiscard]] std::vector<float> apply_resolved_momentum(const SignalGridSpec& spec,
-                                                           std::span<const float> input,
-                                                           std::span<const std::uint8_t> active,
-                                                           std::span<const std::uint8_t> exists,
-                                                           std::span<const float> face_drag);
+  // A flow kernel run by its name on the inputs of `probe`, as the
+  // conformance tests hold it to its specification.
+  [[nodiscard]] detail::ProbeOutputs probe(const detail::KernelProbe& probe);
 
  private:
   struct Impl;

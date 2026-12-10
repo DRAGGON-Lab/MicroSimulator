@@ -143,6 +143,45 @@ def siteTotal : ℕ := s.nx * s.ny * s.nz
 def siteIndex (i : s.Sites) : ℕ :=
   (i.1.val * s.ny + i.2.1.val) * s.nz + i.2.2.val
 
+/-- **The site at a flat index**, as `site_coordinate` reads it. -/
+def siteAt (k : ℕ) : Option s.Sites :=
+  let z := k % s.nz
+  let rest := k / s.nz
+  let y := rest % s.ny
+  let x := rest / s.ny
+  if hx : x < s.nx then
+    if hy : y < s.ny then
+      if hz : z < s.nz then some (⟨x, hx⟩, ⟨y, hy⟩, ⟨z, hz⟩) else none
+    else none
+  else none
+
+/-- **A site is read back from its flat index.** -/
+theorem siteAt_siteIndex (i : s.Sites) : s.siteAt (s.siteIndex i) = some i := by
+  obtain ⟨⟨a, a_lt⟩, ⟨b, b_lt⟩, ⟨c, c_lt⟩⟩ := i
+  have z_pos : 0 < s.nz := by omega
+  have y_pos : 0 < s.ny := by omega
+  have div_z : ((a * s.ny + b) * s.nz + c) / s.nz = a * s.ny + b := by
+    rw [Nat.add_comm, Nat.add_mul_div_right _ _ z_pos, Nat.div_eq_of_lt c_lt, Nat.zero_add]
+  have mod_z : ((a * s.ny + b) * s.nz + c) % s.nz = c := by
+    rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt c_lt]
+  have div_y : (a * s.ny + b) / s.ny = a := by
+    rw [Nat.add_comm, Nat.add_mul_div_right _ _ y_pos, Nat.div_eq_of_lt b_lt, Nat.zero_add]
+  have mod_y : (a * s.ny + b) % s.ny = b := by
+    rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt b_lt]
+  simp only [siteAt, siteIndex, div_z, mod_z, div_y, mod_y, a_lt, b_lt, c_lt, ↓reduceDIte]
+
+/-- **The flat index of a site is below the number of sites.** -/
+theorem siteIndex_lt (i : s.Sites) : s.siteIndex i < s.siteTotal := by
+  obtain ⟨⟨a, a_lt⟩, ⟨b, b_lt⟩, ⟨c, c_lt⟩⟩ := i
+  unfold siteIndex siteTotal
+  have row : a * s.ny + b < s.nx * s.ny :=
+    calc a * s.ny + b < a * s.ny + s.ny := by omega
+      _ = (a + 1) * s.ny := by rw [Nat.succ_mul]
+      _ ≤ s.nx * s.ny := Nat.mul_le_mul_right _ a_lt
+  calc (a * s.ny + b) * s.nz + c < (a * s.ny + b) * s.nz + s.nz := by omega
+    _ = (a * s.ny + b + 1) * s.nz := by rw [Nat.succ_mul]
+    _ ≤ s.nx * s.ny * s.nz := Nat.mul_le_mul_right _ row
+
 /-- **The faces along an axis** of the lattice of one velocity component: one more than the
 sites along the component's own axis, and as many as the sites across it. -/
 def faceDim (component axis : Fin 3) : ℕ :=

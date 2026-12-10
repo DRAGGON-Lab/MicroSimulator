@@ -9,7 +9,7 @@ Conventions for every module in the library. The aim is that a statement in Lean
 * `Core/` states the layout of the engine's buffers: the lattice, its steps, and the flat index of a site and of a face.
 * `Spec/` specifies a kernel as a definition that can be evaluated. A definition takes any type `K` with the operations it uses, `[Sub K] [Mul K] …`, never a bundled class, so that over `ℝ` it unfolds to Mathlib's own operations and over `ℚ` and `Float` it runs. It follows the kernel's order of operations, reads the kernel's inputs, and names no rounding.
 * `Theory/` proves that a specification, taken over `ℝ`, is the object a `Scheme` module proves things about, so that those theorems hold of the specification.
-* `Contract/` binds a specification to the kernels of the three backends: where each computes it, the specification on flat buffers, and the bound its tolerance scales. The oracle, `Oracle/Main.lean`, writes a fixture from each contract into `tests/spec/` of the repository.
+* `Contract/` binds a specification to the kernels of the three backends, one module a kernel: where each computes it and in what precision, its arguments and outputs, the specification on flat buffers, and the bound its tolerance scales. The oracle, the library `Oracle/`, writes a fixture from each contract into `tests/spec/` of the repository.
 
 ## Modules
 

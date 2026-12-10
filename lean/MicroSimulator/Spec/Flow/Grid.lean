@@ -18,8 +18,9 @@ Of the computed quantities this module states the one the kernels use as arithme
 square of each spacing, as `1 / (h h)`. The kernels receive it rounded to binary32, and that
 rounding is one of those the tolerance of a kernel's contract allows for.
 
-A field on the faces holds one value for each face of each velocity component. A mask is a field
-of truth values: which faces carry flow, which exist, which sites are fluid.
+A field on the faces holds one value for each face of each velocity component, and a field on
+the sites one value for each site. A mask is a field of truth values: which faces carry flow,
+which exist, which sites are fluid.
 -/
 
 @[expose] public section
@@ -39,6 +40,10 @@ structure Grid (K : Type*) where
 /-- **A field on the faces**: one value for each face of each velocity component. -/
 abbrev FaceField (s : Shape) (α : Type*) : Type _ :=
   (component : Fin 3) → s.Faces component → α
+
+/-- **A field on the sites**: one value for each site. -/
+abbrev SiteField (s : Shape) (α : Type*) : Type _ :=
+  s.Sites → α
 
 namespace Grid
 

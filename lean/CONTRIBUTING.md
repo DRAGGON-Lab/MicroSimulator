@@ -30,6 +30,27 @@ A new module is not in the root, so the build does not show a name it shares wit
 
 Read the engine source the package names before proving anything. The CPU kernels are under `cpp/cpu/kernels/` and `cpp/core/`, the CUDA kernels under `cpp/cuda/kernels/`, and the Metal kernels under `cpp/metal/kernels/`; a function does not always have the same name on all three, so find it with `grep -rn` and name what is there. Each `Scheme` definition mirrors one function, with its branches in the kernel's order, and the three backends are compared: where they differ, that is a finding to report.
 
+## A kernel contract
+
+A *contract* package holds one kernel of the engine to the specification. It owns these files, each new, and edits no other library module:
+
+* `MicroSimulator/Spec/<Area>/<Name>.lean`: the kernel as a definition that can be evaluated. It takes any `K` with the operations it uses, `[Sub K] [Mul K] …`, reads the kernel's own inputs (fields on faces or sites, masks as `Bool` fields, and the `Grid`), and follows the kernel's order of operations, branch for branch. Where the three backends differ beyond rounding, that is a finding to report, not a choice to make.
+* `MicroSimulator/Theory/<Area>/<Name>.lean`: over `ℝ`, the specification is the object of the `Scheme` module that proves things about this kernel, as `Theory.Flow.Momentum` proves of `momentum` and `MomentumKernel`, so those theorems are about the specification. Where no `Scheme` module covers the kernel, the properties the kernel is relied on for are proved here instead.
+* `MicroSimulator/Contract/<Area>/<Name>.lean`: the specification on flat buffers, with a theorem that it is the specification at the index of every face or site (`Contract.Buffer` has the lemmas); the bound `B` of each output, the sum of the magnitudes of the terms that make it; and the `KernelContract`, with the function of each backend, its precision, the arguments and outputs in the kernel's order, and the roundings of each output, counted in the module docstring.
+* `Oracle/<Area>/<Name>.lean`: the fixture, from the shared cases of `Oracle/Flow/Cases.lean`, with inputs that exercise every branch, including values on faces and sites the kernel should not read. It refuses a case that fails the conditions the theorems assume.
+
+It also adds one line to each shared list: the fixture to `fixtures` in `Oracle/Main.lean`, and a branch for the kernel to the probe of each backend, `cpp/cpu/cpu_kernel_probe.cpp`, `cpp/metal/metal_flow.mm` (`FlowSolver::probe`), and `cpp/cuda/cuda_flow.cu` (`probe_flow_kernel`). The CPU branch calls the function the CPU's solver calls; where that is a method that reads the system's own buffers, it becomes a free function the method calls, with nothing else changed. The integrator adds the root imports and the README rows.
+
+A contract package is done when:
+
+1. `lake build`, `lake test`, and `lake build Oracle` pass with no warning, with the new modules imported by a scratch file alongside `import MicroSimulator`;
+2. `lake env lean --run Oracle/Main.lean ../tests/spec` writes the fixture, and `python3 scripts/check_engine_sources.py` passes;
+3. in a Metal build of the engine, `microsimulator_spec_conformance_test tests/spec` passes on the CPU and Metal, and the whole native suite passes;
+4. a deliberate change to the kernel's semantics on one backend, such as a wall's ghost value, makes the test fail, and is reverted;
+5. the report gives the largest error of each backend as a share of its tolerance, and anything in the kernels that the specification had to choose between.
+
+CUDA cannot run on this machine. The integrator compiles it, and `cuda-conformance` runs it on a GPU.
+
 ## What a report says
 
 * **Done**, with the commit, the files created, and the output of the two commands above; or **blocked**, with what was found.
