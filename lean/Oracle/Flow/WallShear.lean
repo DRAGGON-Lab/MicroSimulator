@@ -145,8 +145,8 @@ def wallShearCase (periodic : Fin 3 → Bool) (viscosity : ℚ) : Except String 
 end FlowCase
 
 /-- The axes that are periodic and the viscosity of each flow case, in the order of
-`flowCases`: the channel periodic along `z`, the grid one site deep along `y`, and the cube
-along `x`. -/
+`flowCases`: the channel periodic along `z`, the grid one site deep along `z` periodic along
+`y`, and the cube periodic along `x`. -/
 def wallShearSettings : List ((Fin 3 → Bool) × ℚ) :=
   [(![false, false, true], 7 / 4), (![false, true, false], 3 / 2),
     (![true, false, false], 5 / 8)]
