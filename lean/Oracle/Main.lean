@@ -5,6 +5,8 @@ import Oracle.Flow.BlockOperator
 import Oracle.Flow.Momentum
 import Oracle.Flow.WallShear
 import Oracle.Flow.DepthOperator
+import Oracle.Flow.DepthVelocity
+import Oracle.Flow.DepthScatter
 
 /-!
 # The oracle
@@ -28,7 +30,9 @@ def fixtures : List Fixture := [
   convectionFixture,
   wallShearFixture,
   blockOperatorFixture,
-  depthOperatorFixture]
+  depthOperatorFixture,
+  depthVelocityFixture,
+  depthScatterFixture]
 
 end Oracle
 

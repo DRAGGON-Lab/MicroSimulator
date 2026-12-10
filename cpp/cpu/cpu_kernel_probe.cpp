@@ -83,6 +83,15 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
                          probe.floats("boundary_conductance"), probe.input("input"), output);
     return {{"output", output}};
   }
+  if (probe.kernel == "depth_flow_scatter") {
+    return {{"pressure",
+             scatter_depth_pressure(layout, probe.indices("sites"), probe.input("active"))}};
+  }
+  if (probe.kernel == "depth_flow_velocity") {
+    return {{"velocity", widen(depth_velocity(
+                             layout, probe.floats("mobility"), probe.floats("face_conductance"),
+                             probe.floats("face_pressure"), probe.input("pressure")))}};
+  }
   throw unknown_probe_kernel("CPU", probe.kernel);
 }
 

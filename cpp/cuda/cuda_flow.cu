@@ -1225,6 +1225,30 @@ detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
     check_launch("failed to launch the CUDA depth-averaged operator probe");
     return {{"output", download(output, stream, "CUDA probe output")}};
   }
+  if (probe.kernel == "depth_flow_scatter") {
+    const auto count = checked_count(probe.input("active").size(), "depth probe active site count");
+    const auto active = uploaded(probe.input("active"), "CUDA probe active pressure");
+    const auto sites = uploaded(probe.indices("sites"), "CUDA probe active sites");
+    // The scatter writes the active sites alone, into a buffer the solve clears.
+    DeviceBuffer<double> pressure(grid.site_count, "CUDA probe pressure");
+    check_cuda(cudaMemsetAsync(pressure.data(), 0, grid.site_count * sizeof(double), stream),
+               "failed to clear the CUDA probe pressure");
+    launch_depth_flow_scatter(active->data(), sites->data(), pressure.data(), count, stream);
+    check_launch("failed to launch the CUDA depth pressure scatter probe");
+    return {{"pressure", download(pressure, stream, "CUDA probe pressure")}};
+  }
+  if (probe.kernel == "depth_flow_velocity") {
+    const auto pressure = uploaded(probe.input("pressure"), "CUDA probe pressure");
+    const auto mobility = uploaded(probe.floats("mobility"), "CUDA probe mobility");
+    const auto face_conductance =
+        uploaded(probe.floats("face_conductance"), "CUDA probe face conductance");
+    const auto face_pressure = uploaded(probe.floats("face_pressure"), "CUDA probe face pressure");
+    DeviceBuffer<float> velocity(faces, "CUDA probe velocity");
+    launch_depth_flow_velocity_double(pressure->data(), mobility->data(), face_conductance->data(),
+                                      face_pressure->data(), velocity.data(), grid, stream);
+    check_launch("failed to launch the CUDA depth-averaged velocity probe");
+    return {{"velocity", detail::widen(download(velocity, stream, "CUDA probe velocity"))}};
+  }
   throw detail::unknown_probe_kernel("CUDA", probe.kernel);
 }
 
