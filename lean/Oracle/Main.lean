@@ -1,4 +1,5 @@
 import Oracle.Flow.Momentum
+import Oracle.Flow.WallShear
 
 /-!
 # The oracle
@@ -16,7 +17,8 @@ namespace Oracle
 
 /-- Every fixture. -/
 def fixtures : List Fixture := [
-  momentumFixture]
+  momentumFixture,
+  wallShearFixture]
 
 end Oracle
 
