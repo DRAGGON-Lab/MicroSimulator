@@ -39,6 +39,8 @@ A *contract* package holds one kernel of the engine to the specification. It own
 * `MicroSimulator/Contract/<Area>/<Name>.lean`: the specification on flat buffers, with a theorem that it is the specification at the index of every face or site (`Contract.Buffer` has the lemmas); the bound `B` of each output, the sum of the magnitudes of the terms that make it; and the `KernelContract`, with the function of each backend, its precision, the arguments and outputs in the kernel's order, and the roundings of each output, counted in the module docstring.
 * `Oracle/<Area>/<Name>.lean`: the fixture, from the shared cases of `Oracle/Flow/Cases.lean`, with inputs that exercise every branch, including values on faces and sites the kernel should not read. It refuses a case that fails the conditions the theorems assume.
 
+A contract of host code that every backend shares, such as the length of a time step, names only the CPU's function, and only the CPU's probe runs it.
+
 It also adds one line to each shared list: the fixture to `fixtures` in `Oracle/Main.lean`, and a branch for the kernel to the probe of each backend, `cpp/cpu/cpu_kernel_probe.cpp`, `cpp/metal/metal_flow.mm` (`FlowSolver::probe`), and `cpp/cuda/cuda_flow.cu` (`probe_flow_kernel`). The CPU branch calls the function the CPU's solver calls; where that is a method that reads the system's own buffers, it becomes a free function the method calls, with nothing else changed. The integrator adds the root imports and the README rows.
 
 A contract package is done when:

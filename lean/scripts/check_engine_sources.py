@@ -9,7 +9,7 @@ functions the paragraph names.
 
 A fixture in `tests/spec/` names, for each backend, the file and the function
 that compute its kernel. Each file must exist and hold its function, and the
-probe of each backend for the fixture's subsystem must name the kernel, so
+probe of each backend the fixture names, for its subsystem, must name the kernel, so
 that the engine's test can run it.
 """
 
@@ -20,11 +20,11 @@ import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 PROBES = {
-    "flow": [
-        "cpp/cpu/cpu_kernel_probe.cpp",
-        "cpp/metal/metal_flow.mm",
-        "cpp/cuda/cuda_flow.cu",
-    ],
+    "flow": {
+        "cpu": "cpp/cpu/cpu_kernel_probe.cpp",
+        "metal": "cpp/metal/metal_flow.mm",
+        "cuda": "cpp/cuda/cuda_flow.cu",
+    },
 }
 PATH = re.compile(r"`((?:cpp|docs)/[A-Za-z0-9_./-]+\.[a-z]+)`")
 NAME = re.compile(r"`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`")
@@ -55,7 +55,10 @@ def main() -> int:
         where = fixture.relative_to(REPO)
         contract = json.loads(fixture.read_text())
         subsystem = fixture.relative_to(REPO / "tests" / "spec").parts[0]
-        for probe in PROBES.get(subsystem, []):
+        backends = {source["backend"] for source in contract.get("sources", [])}
+        for backend, probe in PROBES.get(subsystem, {}).items():
+            if backend not in backends:
+                continue
             if f'"{contract["kernel"]}"' not in (REPO / probe).read_text(errors="replace"):
                 failures.append(f"{where}: the probe in {probe} does not run {contract['kernel']}")
         if subsystem not in PROBES:

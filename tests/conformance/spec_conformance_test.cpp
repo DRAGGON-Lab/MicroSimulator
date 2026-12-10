@@ -11,7 +11,9 @@
 //   |computed - exact| <= gamma_k * B,  gamma_k = k u / (1 - k u),
 //
 // for the output's number of roundings k and the unit roundoff u = 2^-p of
-// the precision the contract states for the backend.
+// the precision the contract states for the backend. A contract of host code
+// that every backend shares names only the CPU's function, and only the CPU
+// runs it.
 
 #include <algorithm>
 #include <cmath>
@@ -239,10 +241,14 @@ bool run_fixture(const std::filesystem::path& root, const std::filesystem::path&
     }
     microsimulator::test::for_each_backend_device([&](BackendKind backend,
                                                       std::uint32_t device_index) {
+      // A contract that names no function of a backend is of host code all
+      // backends share, which the CPU's run covers.
       const auto stated = precision.find(backend_name(backend));
       if (stated == precision.end()) {
-        throw std::runtime_error(kernel + ": the contract states no precision for " +
-                                 backend_name(backend));
+        if (precision.find("cpu") == precision.end()) {
+          throw std::runtime_error(kernel + ": the contract names no CPU function");
+        }
+        return;
       }
       const auto outputs = run_probe(subsystem, backend, device_index, probe);
       for (const auto& output : member(fixture, "outputs").as_array()) {
