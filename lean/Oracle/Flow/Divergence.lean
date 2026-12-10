@@ -7,8 +7,9 @@ public import Oracle.Flow.Cases
 
 `resolved_flow_divergence` on every flow case. The values and the weights are given on every
 face, including the faces of solid sites and the faces that carry no flow, so the case tests the
-kernel on every value it reads and shows that a solid site reads none. The weights are dyadic
-and lie between `1/2` and `3/2`, as the engine bounds the volume a face carries. The divergence
+kernel on every value it reads and shows that a solid site reads none. The weights are dyadic,
+lie between `1/2` and `3/2`, and differ from face to face, so a weight read from the wrong face
+or left out changes the value. The divergence
 needs no condition of `Theory.Flow.Divergence`; the oracle refuses a case whose spacing is not
 positive, since the kernel divides by it.
 -/
