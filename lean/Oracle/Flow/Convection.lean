@@ -14,8 +14,8 @@ face's index so that neighbors differ by unequal amounts and the ratio of a limi
 is not always one. In the channel, a side across the component's axis whose far face does not
 exist, against an advecting velocity of either sign, would take a nonzero increment from that
 face's velocity, so reading it shows. With them the advecting velocities of the sides take both
-signs, the increments both vanish and do not, and every sum and difference the kernel forms is exact in
-binary32, so the kernel takes the branches the specification takes. `Theory.Flow.Convection`
+signs, the increments both vanish and do not, and every sum and difference the kernel forms is
+exact in binary32, so the kernel takes the branches the specification takes. `Theory.Flow.Convection`
 holds for every input, so the oracle refuses no case.
 -/
 
