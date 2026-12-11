@@ -55,10 +55,23 @@ when
 staggered grid `blockGrid`, with every weight of a face one, as on a grid that states no wall
 distances.
 
+*The block matrix.* The whole residual is that of one matrix: with
+`M = [[A, -Dᵀ], [c D, 0]]`, `blockMatrix`, the engine's residual is `(f, 0) - M (u, p)`,
+`sumElim_residual_eq`. For a lower bound `σ` of `M`, `σ |x| ≤ |M x|` for every `x`, its least
+singular value or less,
+
+  `|(u, p) - (u*, p*)| ≤ τ |f| / σ`,
+
+`euclid_sub_le_of_stops`, which bounds the error of the velocity and of the pressure at once
+(`euclid_sub_le_of_lower` for any matrix). With `σ` the least singular value the bound is
+attained for some residual, where the bounds in `α`, `Λ`, and `β` are not: on the grids of the
+fixture they exceed it six to eight times for the velocity and 150 to 570 times for the
+pressure. The contract uses `σ`.
+
 *The constants.* Where every face's coefficient, its drag and what its walls add, is at least
 `α`, so is `A`'s least eigenvalue, `coercive_of_le_coefficient`: the drag of a Brinkman medium
 gives a lower bound directly. Without drag the coefficient of a face away from walls is zero, and
-`α`, `Λ`, and `β` are stated for the grid and checked by the oracle.
+the constants are stated for the grid and checked by the oracle.
 
 *The exact answer.* `channelVelocity` is the discrete profile of `DiscretePoiseuille` at unit
 viscosity, `channelVelocity_eq_discretePoiseuille`, and an approximation whose residual vanishes
@@ -135,6 +148,41 @@ theorem mul_le_of_mul_self_le {a e b : ℝ} (e_nonneg : 0 ≤ e) (b_nonneg : 0 �
     exact b_nonneg
   · have shifted : e * (a * e) ≤ e * b := by linarith [mul_comm a (e * e), mul_assoc e a e]
     exact le_of_mul_le_mul_left shifted e_pos
+
+/-- **The length of two stacked vectors**, `|(x, y)|² = |x|² + |y|²`. -/
+theorem euclid_sumElim {κ : Type*} [Fintype κ] (x : ι → ℝ) (y : κ → ℝ) :
+    euclid (Sum.elim x y) = √(x ⬝ᵥ x + y ⬝ᵥ y) := by
+  rw [euclid, sumElim_dotProduct_sumElim]
+
+/-- **A part is no longer than the whole**, `|x| ≤ |(x, y)|`. -/
+theorem euclid_le_euclid_sumElim_left {κ : Type*} [Fintype κ] (x : ι → ℝ) (y : κ → ℝ) :
+    euclid x ≤ euclid (Sum.elim x y) := by
+  rw [euclid_sumElim]
+  exact Real.sqrt_le_sqrt (le_add_of_nonneg_right (dotProduct_self_nonneg' y))
+
+/-- **A part is no longer than the whole**, `|y| ≤ |(x, y)|`. -/
+theorem euclid_le_euclid_sumElim_right {κ : Type*} [Fintype κ] (x : ι → ℝ) (y : κ → ℝ) :
+    euclid y ≤ euclid (Sum.elim x y) := by
+  rw [euclid_sumElim]
+  exact Real.sqrt_le_sqrt (le_add_of_nonneg_left (dotProduct_self_nonneg' x))
+
+/-- **The error is at most the residual over a lower bound of the matrix**: where
+`σ |x| ≤ |M x|` for every `x` and `M x* = b`, `|x - x*| ≤ |b - M x| / σ` for any `x`. With `σ`
+the least singular value of `M` the bound is attained. -/
+theorem euclid_sub_le_of_lower {κ : Type*} [Fintype κ] {M : Matrix κ κ ℝ} {σ : ℝ}
+    (σ_pos : 0 < σ) (lower : ∀ x, σ ^ 2 * (x ⬝ᵥ x) ≤ (M *ᵥ x) ⬝ᵥ (M *ᵥ x)) {b x' : κ → ℝ}
+    (solves : M *ᵥ x' = b) (x : κ → ℝ) :
+    euclid (x - x') ≤ euclid (b - M *ᵥ x) / σ := by
+  have residual : b - M *ᵥ x = -(M *ᵥ (x - x')) := by
+    rw [mulVec_sub, solves]
+    abel
+  have squares := lower (x - x')
+  rw [← euclid_mul_self, ← euclid_mul_self] at squares
+  have bound : σ * euclid (x - x') ≤ euclid (M *ᵥ (x - x')) :=
+    (mul_self_le_mul_self_iff (mul_nonneg σ_pos.le (euclid_nonneg _)) (euclid_nonneg _)).mpr
+      (by nlinarith)
+  rw [residual, euclid_neg, le_div_iff₀ σ_pos]
+  linarith
 
 end Euclid
 
@@ -438,6 +486,24 @@ theorem IsBlockSolution.matrix_flow (scale_ne_zero : continuityScale ≠ 0)
 
 variable {α β Λ τ : ℝ}
 
+/-- **A solve that stops has a small residual**: where the relative residual of the stopping test
+is at most `τ`, the whole residual, both parts stacked, is at most `τ |f|` long, for a forcing
+that is not zero. -/
+theorem euclid_residual_le_of_stops (forcing_ne_zero : faceVector forcing ≠ 0)
+    (stops : relativeResidual grid active present faceDrag fluid continuityScale forcing velocity
+      pressure ≤ τ) :
+    euclid (Sum.elim
+        (faceResidual grid active present faceDrag fluid continuityScale forcing velocity pressure)
+        (siteResidual grid active present faceDrag fluid continuityScale forcing velocity
+          pressure)) ≤
+      τ * euclid (faceVector forcing) := by
+  have force_pos : 0 < faceVector forcing ⬝ᵥ faceVector forcing :=
+    lt_of_le_of_ne (dotProduct_self_nonneg' _)
+      (fun zero => forcing_ne_zero (dotProduct_self_eq_zero.mp zero.symm))
+  rw [euclid_sumElim, euclid, ← div_le_iff₀ (Real.sqrt_pos.mpr force_pos),
+    ← Real.sqrt_div' _ force_pos.le]
+  exact stops
+
 include valid in
 /-- **A solve that stops has small residuals**: where the relative residual of the stopping test
 is at most `τ`, the momentum residual `f - (A u + G p)` and the scaled divergence `c D u` are each
@@ -455,19 +521,11 @@ theorem parts_le_of_stops (forcing_idle : ∀ c i, active c i = false → forcin
         τ * euclid (faceVector forcing) := by
   set r := faceResidual grid active present faceDrag fluid continuityScale forcing velocity pressure
   set s := siteResidual grid active present faceDrag fluid continuityScale forcing velocity pressure
-  have force_pos : 0 < faceVector forcing ⬝ᵥ faceVector forcing :=
-    lt_of_le_of_ne (dotProduct_self_nonneg' _)
-      (fun zero => forcing_ne_zero (dotProduct_self_eq_zero.mp zero.symm))
-  have whole : √(r ⬝ᵥ r + s ⬝ᵥ s) ≤ τ * euclid (faceVector forcing) := by
-    have quotient :
-        √(r ⬝ᵥ r + s ⬝ᵥ s) / √(faceVector forcing ⬝ᵥ faceVector forcing) ≤ τ := by
-      rw [← Real.sqrt_div' _ force_pos.le]
-      exact stops
-    rwa [div_le_iff₀ (Real.sqrt_pos.mpr force_pos)] at quotient
+  have whole := euclid_residual_le_of_stops forcing_ne_zero stops
   have r_small : euclid r ≤ τ * euclid (faceVector forcing) :=
-    le_trans (Real.sqrt_le_sqrt (le_add_of_nonneg_right (dotProduct_self_nonneg' s))) whole
+    le_trans (euclid_le_euclid_sumElim_left r s) whole
   have s_small : euclid s ≤ τ * euclid (faceVector forcing) :=
-    le_trans (Real.sqrt_le_sqrt (le_add_of_nonneg_left (dotProduct_self_nonneg' r))) whole
+    le_trans (euclid_le_euclid_sumElim_right r s) whole
   have r_eq : r = faceVector forcing - (momentumMatrix valid *ᵥ faceVector velocity +
       (-(divergenceMatrix grid active fluid)ᵀ) *ᵥ pressure) :=
     faceResidual_eq valid forcing_idle vanishes
@@ -537,6 +595,68 @@ theorem euclid_pressure_sub_le_of_stops (scale_ne_zero : continuityScale ≠ 0)
   refine le_trans bound (div_le_div_of_nonneg_right ?_ β_pos.le)
   have scaled := mul_le_mul_of_nonneg_left velocity_small Λ_nonneg
   nlinarith
+
+variable (fluid continuityScale) in
+/-- **The block matrix of the engine's system**, `M = [[A, -Dᵀ], [c D, 0]]` on the velocity of
+every face stacked on the pressure of every site, with every weight one: `M (u, p)` is
+`(A u + G p, c D u)`, what the system asks to be `(f, 0)`. -/
+noncomputable def blockMatrix :
+    Matrix (AllFaces grid.shape ⊕ grid.shape.Sites) (AllFaces grid.shape ⊕ grid.shape.Sites) ℝ :=
+  fromBlocks (momentumMatrix valid) (-(divergenceMatrix grid active fluid)ᵀ)
+    (continuityScale • divergenceMatrix grid active fluid) 0
+
+/-- **The block matrix applied**: `M (u, p) = (A u + G p, c D u)`. -/
+theorem blockMatrix_mulVec (velocity : AllFaces grid.shape → ℝ)
+    (pressure : grid.shape.Sites → ℝ) :
+    blockMatrix fluid continuityScale valid *ᵥ Sum.elim velocity pressure =
+      Sum.elim (momentumMatrix valid *ᵥ velocity +
+          (-(divergenceMatrix grid active fluid)ᵀ) *ᵥ pressure)
+        (continuityScale • divergenceMatrix grid active fluid *ᵥ velocity) := by
+  rw [blockMatrix, fromBlocks_mulVec, Sum.elim_comp_inl, Sum.elim_comp_inr, zero_mulVec,
+    add_zero, smul_mulVec]
+
+include valid in
+/-- **The residual the engine measures is that of the block matrix**: `(f, 0) - M (u, p)` is
+the momentum residual stacked on the continuity residual, for a velocity that vanishes on the
+faces that carry no flow and a forcing that does. -/
+theorem sumElim_residual_eq (forcing_idle : ∀ c i, active c i = false → forcing c i = 0)
+    (vanishes : ∀ c i, active c i = false → velocity c i = 0) :
+    Sum.elim
+        (faceResidual grid active present faceDrag fluid continuityScale forcing velocity pressure)
+        (siteResidual grid active present faceDrag fluid continuityScale forcing velocity
+          pressure) =
+      Sum.elim (faceVector forcing) 0 -
+        blockMatrix fluid continuityScale valid *ᵥ Sum.elim (faceVector velocity) pressure := by
+  rw [blockMatrix_mulVec, faceResidual_eq valid forcing_idle vanishes, siteResidual_eq vanishes,
+    ← Sum.elim_sub_sub, zero_sub, neg_smul]
+
+include valid in
+/-- **The error of a solve that stops, from the block matrix.** For the engine's system with
+every weight one and no continuity target, its exact solution `(u*, p*)`, and an approximation
+`(u, p)` whose velocity vanishes on the faces that carry no flow: where the relative residual of
+the stopping test is at most `τ`, `|(u, p) - (u*, p*)| ≤ τ |f| / σ`, for a lower bound `σ` of the
+block matrix, `σ |x| ≤ |M x|`, its least singular value or less. -/
+theorem euclid_sub_le_of_stops (scale_ne_zero : continuityScale ≠ 0)
+    (forcing_idle : ∀ c i, active c i = false → forcing c i = 0)
+    (forcing_ne_zero : faceVector forcing ≠ 0)
+    (solution : IsBlockSolution grid active present faceDrag fluid continuityScale (fun _ _ => 1)
+      forcing 0 velocity' pressure')
+    (vanishes : ∀ c i, active c i = false → velocity c i = 0) {σ : ℝ} (σ_pos : 0 < σ)
+    (lower : ∀ x, σ ^ 2 * (x ⬝ᵥ x) ≤
+      (blockMatrix fluid continuityScale valid *ᵥ x) ⬝ᵥ
+        (blockMatrix fluid continuityScale valid *ᵥ x))
+    (stops : relativeResidual grid active present faceDrag fluid continuityScale forcing velocity
+      pressure ≤ τ) :
+    euclid (Sum.elim (faceVector velocity) pressure - Sum.elim (faceVector velocity') pressure') ≤
+      τ * euclid (faceVector forcing) / σ := by
+  obtain ⟨momentum, incompressible⟩ := solution.matrix_flow valid scale_ne_zero forcing_idle
+  have solves : blockMatrix fluid continuityScale valid *ᵥ
+      Sum.elim (faceVector velocity') pressure' = Sum.elim (faceVector forcing) 0 := by
+    rw [blockMatrix_mulVec, momentum, incompressible, smul_zero]
+  have bound := euclid_sub_le_of_lower σ_pos lower solves (Sum.elim (faceVector velocity) pressure)
+  rw [← sumElim_residual_eq valid forcing_idle vanishes] at bound
+  exact le_trans bound
+    (div_le_div_of_nonneg_right (euclid_residual_le_of_stops forcing_ne_zero stops) σ_pos.le)
 
 include valid in
 /-- **A lower bound of the momentum matrix from the coefficients of its faces**: where every

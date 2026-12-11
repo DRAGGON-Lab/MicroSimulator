@@ -21,12 +21,13 @@ fails it:
   site, exactly over `ℚ`, and the velocity vanishes on the faces that carry no flow, so it is the
   solution, `isBlockSolution_of_residual_eq_zero`; the spacings, the tolerance, and the forcing
   `1 / ((n + 1) h)` and its denominator are binary32 numbers, so the engine's system is this one;
-* the constants hold: the momentum matrix on the faces that carry flow, less `α`, is positive
-  definite, and `α < 1`, the coefficient of a face that carries no flow, whose row of the matrix is
-  the identity's; `Λ² - A²` is positive definite and `1 < Λ`; and `D Dᵀ - β²` is positive
-  definite, with `0 < β`. Each is tested by elimination without pivoting in exact arithmetic,
-  which finds every pivot positive exactly when a symmetric matrix is positive definite, and each
-  constant is the dyadic number found by bisection that passes;
+* the lower bound `σ` of the block matrix `M = [[A, -Dᵀ], [c D, 0]]` holds: `Mᵀ M - σ²` is
+  positive definite on the faces that carry flow and the sites, and `σ ≤ 1`, since a face
+  that carries no flow has the identity's row and column in `M`: the momentum matrix is
+  symmetric with the identity's row there, and the divergence matrix has no entry in its
+  column. The test is elimination without
+  pivoting in exact arithmetic, which finds every pivot positive exactly when a symmetric matrix
+  is positive definite, and `σ` is the dyadic number found by bisection that passes;
 * the denominator of `residualBound` is positive.
 
 The matrices are built from the specification: a column of the momentum matrix is
@@ -180,32 +181,27 @@ def divergenceRows : Array (Array ℚ) :=
     sites.map fun t => divergence solveCase.grid field (fun _ _ => 1) solveCase.flowCase.fluid t
   matrixTranspose columns sites.size
 
-/-- The largest row sum of the magnitudes of a matrix, an upper bound of its eigenvalues. -/
-def rowBound (matrix : Array (Array ℚ)) : ℚ :=
-  matrix.foldl (fun most row => max most (row.foldl (fun total x => total + |x|) 0)) 0
-
-/-- **The constants of the case's operators**, each found by bisection, or the reason one fails. -/
-def constants : Except String SolveConstants := do
+/-- **The block matrix on the faces that carry flow and the sites**, `[[A, -Dᵀ], [c D, 0]]`. -/
+def blockRows : Array (Array ℚ) :=
   let momentumRows := solveCase.momentumRows
-  let n := momentumRows.size
-  let lowerHolds (c : ℚ) : Bool := c < 1 && positiveDefinite (shiftDiagonal momentumRows (-c))
-  unless positiveDefinite momentumRows do
-    throw "the momentum matrix is not positive definite"
-  let α := largestPassing lowerHolds 0 1 bisectionSteps
-  let square := matrixProduct momentumRows momentumRows
-  let upperHolds (c : ℚ) : Bool :=
-    1 < c && positiveDefinite (shiftDiagonal (square.map (·.map (- ·))) (c * c))
-  let high := rowBound momentumRows + 2
-  unless upperHolds high do
-    throw "no upper bound of the momentum matrix holds"
-  let Λ := smallestPassing upperHolds 1 high bisectionSteps
   let divergenceRows := solveCase.divergenceRows
-  let gradientSquare := matrixProduct divergenceRows (matrixTranspose divergenceRows n)
-  let gradientHolds (c : ℚ) : Bool := positiveDefinite (shiftDiagonal gradientSquare (-(c * c)))
-  let β := largestPassing gradientHolds 0 (rowBound gradientSquare + 1) bisectionSteps
-  unless 0 < α && 0 < β do
-    throw s!"the constants are not positive: α = {α}, β = {β}"
-  return ⟨α, Λ, β⟩
+  let faces := momentumRows.size
+  let sites := divergenceRows.size
+  let gradientRows := (matrixTranspose divergenceRows faces).map (·.map (- ·))
+  let scale := solveCase.flowCase.continuityScale
+  (Array.ofFn fun (k : Fin faces) => momentumRows[k]! ++ gradientRows[k]!) ++
+    Array.ofFn fun (t : Fin sites) =>
+      (divergenceRows[t]!).map (scale * ·) ++ Array.replicate sites 0
+
+/-- **The lower bound `σ` of the block matrix**, found by bisection, or the reason it fails. -/
+def lowerBound : Except String ℚ := do
+  let rows := solveCase.blockRows
+  let square := matrixProduct (matrixTranspose rows rows.size) rows
+  let holds (c : ℚ) : Bool := c ≤ 1 && positiveDefinite (shiftDiagonal square (-(c * c)))
+  let σ := largestPassing holds 0 1 bisectionSteps
+  unless 0 < σ && holds σ do
+    throw s!"the block matrix has no positive lower bound: σ = {σ}"
+  return σ
 
 /-- What the exact answer fails: a face or site at which its residual does not vanish, or a face
 that carries no flow at which its velocity does not. -/
@@ -251,22 +247,19 @@ def solveCaseJson : Except String Case := do
   let exact := solveCase.exactViolations
   unless exact.isEmpty do
     throw s!"case '{flowCase.name}' has no exact answer: {exact}"
-  let constants ← solveCase.constants
+  let σ ← solveCase.lowerBound
   let scale := flowCase.continuityScale
-  let K := constants.velocityFactor scale
-  let K' := constants.pressureFactor scale
   let forceLength := sqrtAbove (solveCase.faces.foldl (fun total x =>
     total + solveCase.forcing x.1 x.2 * solveCase.forcing x.1 x.2) 0)
   let velocityLength := sqrtAbove (solveCase.faces.foldl (fun total x =>
     total + solveCase.velocity x.1 x.2 * solveCase.velocity x.1 x.2) 0)
   let bounds := termBounds 0 scale grid.spacing fun a => grid.shape.dim a != 1
   let entries := grid.shape.faceTotal + grid.shape.siteTotal
-  let some residual := residualBound solveCase.tolerance forceLength velocityLength 0 bounds K K'
+  let some residual := residualBound solveCase.tolerance forceLength velocityLength 0 bounds σ
       entries
     | throw s!"case '{flowCase.name}': the bound of the residual has no positive denominator"
   let outputRounding : ℚ := 1 + 1 / 2 ^ 24
-  let velocityAllowance := dyadicAbove (K * residual * outputRounding)
-  let pressureAllowance := dyadicAbove (K' * residual * outputRounding)
+  let allowance := dyadicAbove (residual / σ * outputRounding)
   let velocity := faceBuffer grid.shape solveCase.velocity
   return {
     name := flowCase.name
@@ -279,8 +272,8 @@ def solveCaseJson : Except String Case := do
       ("pressure", siteBuffer grid.shape fun _ => 0, siteBuffer grid.shape fun _ => 0)]
     allowances := [
       ("velocity", faceBuffer grid.shape fun component i =>
-        if solveCase.active component i then velocityAllowance else 0),
-      ("pressure", siteBuffer grid.shape fun _ => pressureAllowance)] }
+        if solveCase.active component i then allowance else 0),
+      ("pressure", siteBuffer grid.shape fun _ => allowance)] }
 
 end SolveCase
 

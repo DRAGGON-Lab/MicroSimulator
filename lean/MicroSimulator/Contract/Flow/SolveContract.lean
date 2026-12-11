@@ -19,24 +19,25 @@ therefore the same for every backend, whatever the precision of the backend's ow
 
 *The tolerance of an output.* Each value is allowed `γ₁ B + a`: one binary32 rounding against
 `B = |exact|`, and an *allowance* `a` that `Theory.Flow.SolveContract` gives from the residual.
-For the exact answer `(u*, p*)` and a residual `R = √(|r|² + |c D u|²)` of the binary64 answer
-`(u, p)`,
+For the exact answer `(u*, p*)`, a residual `R = √(|r|² + |c D u|²)` of the binary64 answer
+`(u, p)`, and a lower bound `σ` of the block matrix `M = [[A, -Dᵀ], [c D, 0]]`,
+`σ |x| ≤ |M x|`,
 
-  `|u - u*| ≤ K R`,   `K = 1 / α + (1 + Λ / α) / (|c| β)`,
-  `|p - p*| ≤ K' R`,  `K' = (1 + Λ K) / β`,
+  `|(u, p) - (u*, p*)| ≤ R / σ`,
 
-for constants `α`, `Λ`, and `β` of the case's operators, and each value's error is at most the
-length of the whole error. The answer is rounded once to binary32, the velocity after a product
-with a face's flux weight that is exact where the weight is one, so a value of the velocity is
-within `|u - u*| + 2⁻²⁴ (|u*| + |u - u*|)`, and `a = K R (1 + 2⁻²⁴)` with `B = |u*|` and `k = 1`.
-The pressure is the same with `K'`. A face that carries no flow is given no allowance: its value
-must be zero exactly, which the theorem assumes of the answer.
+and each value's error, of the velocity or of the pressure, is at most the length of the whole
+error. The answer is rounded once to binary32, the velocity after a product with a face's flux
+weight that is exact where the weight is one, so a value is within
+`|x - x*| + 2⁻²⁴ (|x*| + |x - x*|)`, and `a = (R / σ) (1 + 2⁻²⁴)` with `B = |x*|` and `k = 1`. A
+face that carries no flow is given no allowance: its value must be zero exactly, which the
+theorem assumes of the answer.
 
 *The residual the test measures.* `solve_refined` computes each entry of the residual in
-binary64: at a face, `f - A u - G p`, from the momentum operator in ten roundings, the gradient
-in two, and two subtractions, twelve on the longest path; at a site, `-c D u`, the divergence in
-five and the scale one more, six. So the measured residual `r̂` is within `γ₁₂` of the bound of
-its terms entry by entry, in binary64, and
+binary64: at a face, `f - A u - G p`, from the momentum operator in ten roundings (the inverse
+square of a spacing two, and a difference, a product, and six subtractions on the longest path),
+the gradient in two, and two subtractions, twelve on the longest path; at a site, `-c D u`, the
+divergence in five and the scale and its product two more, seven. So the measured residual `r̂`
+is within `γ₁₂` of the bound of its terms entry by entry, in binary64, and
 
   `|r - r̂| ≤ γ₁₂ (|f| + (a_A + a_D) |u| + a_G |p|)`,
 
@@ -50,16 +51,16 @@ the first over the axes along which the grid is more than one site deep. The tes
 sums the `N` entries, adds the two sums, divides by the sum of the squares of the forcing, whose
 binary32 values square exactly in binary64, and takes a root; with every rounding counted at the
 unit roundoff of binary64, a test that passes leaves `R̂ ≤ τ |f| (1 + γ_{2N+8})`. With
-`|u| ≤ |u*| + K R` and `|p| ≤ |p*| + K' R`, the residual of the answer itself is at most
+`|u| ≤ |u*| + R / σ` and `|p| ≤ |p*| + R / σ`, the residual of the answer itself is at most
 
   `R ≤ (τ |f| (1 + γ_{2N+8}) + γ₁₂ (|f| + (a_A + a_D) |u*| + a_G |p*|)) /
-    (1 - γ₁₂ ((a_A + a_D) K + a_G K'))`,
+    (1 - γ₁₂ (a_A + a_D + a_G) / σ)`,
 
 `residualBound`, where the denominator is positive.
 
-The oracle states `α`, `Λ`, and `β` for each case and checks each by a factorization in exact
-arithmetic that the matrix it bounds, less the constant, is positive definite. The constants
-`|f|` and `|u*|` enter as rationals at or above the roots.
+The oracle states `σ` for each case and checks it by a factorization in exact arithmetic that
+`Mᵀ M - σ²` is positive definite. The constants `|f|` and `|u*|` enter as rationals at or above
+the roots.
 -/
 
 @[expose] public section
@@ -101,30 +102,6 @@ theorem channelVelocityBuffer_faceIndex (grid : Grid K) (axis across : Fin 3) (c
 
 end Exact
 
-/-- **The constants of a case's operators**: `α`, a lower bound of the momentum operator,
-`Λ`, an upper bound of it, and `β`, a lower bound of the gradient. -/
-structure SolveConstants where
-  /-- `α`, with `α x · x ≤ x · A x` -/
-  α : ℚ
-  /-- `Λ`, with `|A x| ≤ Λ |x|` -/
-  Λ : ℚ
-  /-- `β`, with `β |q| ≤ |Dᵀ q|` -/
-  β : ℚ
-
-namespace SolveConstants
-
-variable (constants : SolveConstants) (scale : ℚ)
-
-/-- **The factor of the velocity's error**, `K = 1 / α + (1 + Λ / α) / (|c| β)`. -/
-def velocityFactor : ℚ :=
-  1 / constants.α + (1 + constants.Λ / constants.α) / (|scale| * constants.β)
-
-/-- **The factor of the pressure's error**, `K' = (1 + Λ K) / β`. -/
-def pressureFactor : ℚ :=
-  (1 + constants.Λ * constants.velocityFactor scale) / constants.β
-
-end SolveConstants
-
 /-- **`γ_k` of a precision**, `k u / (1 - k u)` with `u = 2⁻ᵖ`. -/
 def roundingGamma (precision k : ℕ) : ℚ :=
   (k : ℚ) / 2 ^ precision / (1 - (k : ℚ) / 2 ^ precision)
@@ -143,16 +120,15 @@ def termBounds (largestDrag scale : ℚ) (spacing : Fin 3 → ℚ) (deep : Fin 3
 
 /-- **The bound of the residual of the answer**, `R`: from the tolerance `τ`, an upper bound of
 `|f|`, upper bounds of `|u*|` and `|p*|`, the magnitudes `a_A`, `a_G`, `a_D` of the residual's
-terms, the factors `K` and `K'`, and the number `N` of entries of the residual, or none where
-the denominator is not positive. -/
+terms, the lower bound `σ` of the block matrix, and the number `N` of entries of the residual, or
+none where the denominator is not positive. -/
 def residualBound (tolerance forceLength velocityLength pressureLength : ℚ)
-    (bounds : ℚ × ℚ × ℚ) (velocityFactor pressureFactor : ℚ) (entries : ℕ) : Option ℚ :=
+    (bounds : ℚ × ℚ × ℚ) (σ : ℚ) (entries : ℕ) : Option ℚ :=
   let (momentumTerms, gradientTerms, divergenceTerms) := bounds
   let γ := roundingGamma 53 12
   let measured := tolerance * forceLength * (1 + roundingGamma 53 (2 * entries + 8))
-  let denominator :=
-    1 - γ * ((momentumTerms + divergenceTerms) * velocityFactor + gradientTerms * pressureFactor)
-  if 0 < denominator then
+  let denominator := 1 - γ * (momentumTerms + divergenceTerms + gradientTerms) / σ
+  if 0 < σ ∧ 0 < denominator then
     some ((measured + γ * (forceLength + (momentumTerms + divergenceTerms) * velocityLength +
       gradientTerms * pressureLength)) / denominator)
   else none
