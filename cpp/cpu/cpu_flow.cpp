@@ -28,22 +28,6 @@ struct ConjugateGradientResult {
   double relative_residual{0.0};
 };
 
-[[nodiscard]] double dot_product(std::span<const double> left, std::span<const double> right) {
-  if (left.size() != right.size()) {
-    throw std::logic_error("conjugate-gradient vectors have inconsistent sizes");
-  }
-  return detail::parallel_reduce(
-      left.size(), detail::flow_grain, 0.0,
-      [&](std::size_t begin, std::size_t end) {
-        double piece = 0.0;
-        for (std::size_t index = begin; index < end; ++index) {
-          piece += left[index] * right[index];
-        }
-        return piece;
-      },
-      [](double first, double second) { return first + second; });
-}
-
 // Calls body(index) for every index below `count`.
 template <typename Body>
 void for_each_entry(std::size_t count, const Body& body) {
