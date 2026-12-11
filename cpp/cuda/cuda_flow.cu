@@ -1219,6 +1219,34 @@ detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
       return solve_resolved_system(state, system, controls, stream);
     });
   }
+  if (probe.kernel == "pressure_operator_dot") {
+    // The finest level of a pressure hierarchy over the grid, and the block
+    // partials of the dot added as a solve's step length adds them.
+    const auto sites = checked_count(layout.site_count(), "pressure probe site count");
+    const auto& dimensions = layout.dimensions();
+    PressureLevelParameters level{};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      level.dimensions[axis] = dimensions[axis];
+      level.coarse_dimensions[axis] = 1;
+    }
+    level.site_count = sites;
+    level.weight = detail::pressure_smoothing_weight;
+    const auto input = uploaded(probe.floats("input"), "CUDA probe input");
+    const auto diagonal = uploaded(probe.floats("diagonal"), "CUDA probe diagonal");
+    const auto lower = uploaded(probe.floats("lower"), "CUDA probe lower weights");
+    const auto upper = uploaded(probe.floats("upper"), "CUDA probe upper weights");
+    const std::uint32_t blocks = (sites + flow_reduction_width - 1) / flow_reduction_width;
+    DeviceBuffer<float> output(sites, "CUDA probe output");
+    DeviceBuffer<float> partials(blocks, "CUDA probe partials");
+    DeviceBuffer<float> scalars(1, "CUDA probe dot");
+    launch_pressure_operator_dot(input->data(), output.data(), diagonal->data(), lower->data(),
+                                 upper->data(), partials.data(), level, stream);
+    check_launch("failed to launch the CUDA pressure operator probe");
+    launch_flow_partial_reduce(partials.data(), scalars.data(), blocks, 0, stream);
+    check_launch("failed to launch the CUDA pressure operator probe's reduction");
+    return {{"output", detail::widen(download(output, stream, "CUDA probe output"))},
+            {"dot", detail::widen(download(scalars, stream, "CUDA probe dot"))}};
+  }
   if (probe.kernel == "depth_flow_operator") {
     const auto count = checked_count(probe.input("input").size(), "depth probe active site count");
     const auto input = uploaded(probe.input("input"), "CUDA probe input");

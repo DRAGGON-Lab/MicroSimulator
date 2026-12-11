@@ -1773,6 +1773,59 @@ detail::ProbeOutputs FlowSolver::probe(const detail::KernelProbe& probe) {
       return impl_->solve_resolved_system(system, controls);
     });
   }
+  if (probe.kernel == "pressure_operator_dot") {
+    // The finest level of a pressure hierarchy over the grid, and the block
+    // partials of the dot added as a solve's step length adds them.
+    const auto sites = grid.site_count;
+    const auto& dimensions = layout.dimensions();
+    const device::PressureLevelData level{
+        .dimensions = {dimensions[0], dimensions[1], dimensions[2], 0},
+        .halved = {0, 0, 0, 0},
+        .shift = {0, 0, 0, 0},
+        .coarse_dimensions = {1, 1, 1, 0},
+        .site_count = sites,
+        .weight = detail::pressure_smoothing_weight,
+        .padding0 = 0,
+        .padding1 = 0};
+    const auto input = impl_->upload<float>(probe.floats("input"), "probe input");
+    const auto diagonal = impl_->upload<float>(probe.floats("diagonal"), "probe diagonal");
+    const auto lower = impl_->upload<float>(probe.floats("lower"), "probe lower weights");
+    const auto upper = impl_->upload<float>(probe.floats("upper"), "probe upper weights");
+    const auto output = impl_->float_buffer(sites, "probe output");
+    const std::uint32_t blocks = Impl::block_count_of(sites);
+    const std::uint32_t place = 0;
+    const auto partials = impl_->float_buffer(blocks, "probe partials");
+    const auto scalars = impl_->float_buffer(1, "probe dot");
+    @autoreleasepool {
+      id<MTLCommandBuffer> command = [impl_->queue commandBuffer];
+      id<MTLComputeCommandEncoder> encoder = [command computeCommandEncoder];
+      if (command == nil || encoder == nil) {
+        throw std::runtime_error("Metal pressure operator probe failed to create a command");
+      }
+      Impl::encode_blocks(encoder, impl_->pressure_operator_dot, sites,
+                          [&](id<MTLComputeCommandEncoder> bound) {
+                            [bound setBuffer:input offset:0 atIndex:0];
+                            [bound setBuffer:output offset:0 atIndex:1];
+                            [bound setBuffer:diagonal offset:0 atIndex:2];
+                            [bound setBuffer:lower offset:0 atIndex:3];
+                            [bound setBuffer:upper offset:0 atIndex:4];
+                            [bound setBytes:&level length:sizeof(level) atIndex:5];
+                            [bound setBuffer:partials offset:0 atIndex:6];
+                          });
+      Impl::encode_group(encoder, impl_->partial_reduce, [&](id<MTLComputeCommandEncoder> bound) {
+        [bound setBuffer:partials offset:0 atIndex:0];
+        [bound setBuffer:scalars offset:0 atIndex:1];
+        [bound setBytes:&blocks length:sizeof(blocks) atIndex:2];
+        [bound setBytes:&place length:sizeof(place) atIndex:3];
+      });
+      [encoder endEncoding];
+      wait_for_command(command, "Metal pressure operator probe failed");
+    }
+    const auto* values = static_cast<const float*>(output.contents);
+    const auto dot = static_cast<const float*>(scalars.contents)[0];
+    return {{"output", std::vector<double>(values, values + sites)},
+            {"dot", {static_cast<double>(dot)}}};
+  }
   if (probe.kernel == "depth_flow_operator") {
     // The vector is handed as pairs of binary32 words, each value exact in the
     // leading word.

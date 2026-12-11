@@ -66,6 +66,7 @@ def domainJson : Domain → Json
   | .activeSites => "active sites"
   | .activeSlots => "active slots"
   | .cells width => Json.str s!"cells of {width}"
+  | .sitesByAxis => "sites by axis"
 
 /-- An element type as JSON. -/
 def elementJson : Element → Json

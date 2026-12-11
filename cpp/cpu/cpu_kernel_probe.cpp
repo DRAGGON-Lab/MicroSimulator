@@ -13,6 +13,7 @@
 #include "core/flow_solve_probe.hpp"
 #include "core/kernel_probe.hpp"
 #include "cpu/cpu_resolved_solve.hpp"
+#include "cpu/cpu_flow_multigrid.hpp"
 #include "cpu/kernels/flow_drift.hpp"
 #include "microsimulator/environment.hpp"
 #include "microsimulator/flow.hpp"
@@ -106,6 +107,30 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
   }
   if (probe.kernel == "resolved_flow_solve") {
     return probe_resolved_solve(probe, solve_resolved_system);
+  }
+  if (probe.kernel == "pressure_operator_dot") {
+    // The CPU reads the finest level's stencil in its multigrid, as the
+    // residual b - L x, at the sites whose diagonal is positive, and adds a
+    // solve's dot products with dot_product.
+    PressureLevel level;
+    level.dimensions = layout.dimensions();
+    level.diagonal = probe.floats("diagonal");
+    level.lower = probe.floats("lower");
+    level.upper = probe.floats("upper");
+    const auto& input = probe.input("input");
+    const std::vector<double> zero(input.size(), 0.0);
+    std::vector<double> output(input.size(), 0.0);
+    for (std::uint32_t x = 0; x < level.dimensions[0]; ++x) {
+      for (std::uint32_t y = 0; y < level.dimensions[1]; ++y) {
+        for (std::uint32_t z = 0; z < level.dimensions[2]; ++z) {
+          const auto site = level.site_index(x, y, z);
+          if (level.diagonal[site] > 0.0F) {
+            output[site] = -pressure_residual(level, zero, input, x, y, z);
+          }
+        }
+      }
+    }
+    return {{"output", output}, {"dot", {dot_product(input, output)}}};
   }
   if (probe.kernel == "inertial_step") {
     // Host code every backend shares: the step of an inertial advance.

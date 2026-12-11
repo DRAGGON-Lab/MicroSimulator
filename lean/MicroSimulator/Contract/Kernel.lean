@@ -58,6 +58,9 @@ inductive Domain where
   | activeSlots
   /-- `width` values a cell, the cells in order -/
   | cells (width : Nat)
+  /-- three values a site, one an axis: the value of every site along `x`, then along `y`, then
+  along `z`, each in the layout of `Layout` -/
+  | sitesByAxis
 deriving DecidableEq, Repr
 
 /-- **What a buffer holds.** -/
