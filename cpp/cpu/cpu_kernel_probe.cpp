@@ -222,6 +222,22 @@ ProbeOutputs probe_cpu_drift_kernel(const KernelProbe& probe) {
     }
     return drift_rates_outputs(outputs);
   }
+  if (probe.kernel == "drift_advance") {
+    SignalGridVelocityField field;
+    const auto plan = drift_advance_probe_plan(probe, field);
+    const auto cells = static_cast<std::size_t>(plan.data.cell_count);
+    DriftAdvanceProbe outputs;
+    outputs.moved_centers.assign(cells, {});
+    outputs.moved_axes.assign(cells, {});
+    outputs.status.assign(cells, 0);
+    for (std::size_t cell = 0; cell < cells; ++cell) {
+      outputs.status[cell] = device::flow_drift_advance_cell(
+          static_cast<std::uint32_t>(cell), plan.data, plan.centers.data(), plan.axes.data(),
+          plan.fixed.data(), plan.solid.data(), field.x_faces.data(), field.y_faces.data(),
+          field.z_faces.data(), outputs.moved_centers.data(), outputs.moved_axes.data());
+    }
+    return drift_advance_outputs(outputs);
+  }
   throw unknown_probe_kernel("CPU", probe.kernel);
 }
 
