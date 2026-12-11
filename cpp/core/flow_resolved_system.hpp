@@ -285,6 +285,59 @@ inline void apply_resolved_block_operator(
   });
 }
 
+// The forcing of the resolved block system at every face: on a face that
+// carries flow, the negative gradient of the known pressure, plus the mean
+// force of the cells at its fluid sites where cells push; zero on any other
+// face. The system's pressure gradient takes a missing side as zero, so the
+// forcing is what remains: the gradient of the known pressure, with the
+// boundary's pressure standing on the missing side of an exterior face. An
+// empty known pressure is zero, and empty `source` pushes nothing.
+[[nodiscard]] inline std::vector<float> resolved_force(
+    const FlowGridLayout& layout, std::span<const std::uint8_t> fluid,
+    std::span<const std::uint8_t> active, std::span<const float> boundary_pressure,
+    std::span<const double> known_pressure, std::span<const std::array<float, 3>> source) {
+  const auto faces = layout.total_face_count();
+  if (fluid.size() != layout.site_count() || active.size() != faces ||
+      boundary_pressure.size() != faces) {
+    throw std::invalid_argument("resolved-flow forcing input has the wrong size");
+  }
+  std::vector<float> force(faces, 0.0F);
+  for (std::size_t index = 0; index < faces; ++index) {
+    if (active[index] == 0) {
+      continue;
+    }
+    const auto [component, face] = layout.face_coordinates(index);
+    const auto lower = layout.adjacent_site(component, face, -1);
+    const auto upper = layout.adjacent_site(component, face, 1);
+    const auto known = [&](const std::optional<std::size_t>& site) {
+      if (!site.has_value()) {
+        return static_cast<double>(boundary_pressure[index]);
+      }
+      return known_pressure.empty() ? 0.0 : known_pressure[*site];
+    };
+    force[index] = static_cast<float>(-(known(upper) - known(lower)) /
+                                      static_cast<double>(layout.spacing()[component]));
+    // The force of the cells beside a face is the mean of that at its fluid
+    // sites, as its drag is.
+    if (!source.empty()) {
+      const auto lower_fluid = lower.has_value() && fluid[*lower] != 0;
+      const auto upper_fluid = upper.has_value() && fluid[*upper] != 0;
+      float pushed = 0.0F;
+      float count = 0.0F;
+      if (lower_fluid) {
+        pushed += source[*lower][component];
+        count += 1.0F;
+      }
+      if (upper_fluid) {
+        pushed += source[*upper][component];
+        count += 1.0F;
+      }
+      force[index] += pushed / count;
+    }
+  }
+  return force;
+}
+
 // Where the walls of a grid stand between its sites, for a grid that states
 // its distance from them. A face of the staggered grid meets a wall wherever
 // the next face along an axis carries no flow, and the wall stands where the
@@ -543,31 +596,10 @@ class ResolvedFlowSystem {
               2.0F / (layout_.spacing()[axis_index] * layout_.spacing()[axis_index]);
         }
       }
-      // The system's pressure gradient takes a missing side as zero. The
-      // forcing is what remains: the gradient of the known pressure, with the
-      // boundary's pressure standing on the missing side of an exterior face.
-      const auto known = [&](const std::optional<std::size_t>& site) {
-        if (!site.has_value()) {
-          return static_cast<double>(boundary.pressure[index]);
-        }
-        return known_pressure.empty() ? 0.0 : known_pressure[*site];
-      };
-      force_[index] = static_cast<float>(-(known(upper) - known(lower)) /
-                                         static_cast<double>(layout_.spacing()[component]));
       flux_weight_[index] = static_cast<float>(walls.flux_weight(index));
-      // The force of the cells beside a face is the mean of that at its
-      // fluid sites, as its drag is.
-      if (!cells.source.empty()) {
-        float pushed = 0.0F;
-        if (lower_fluid) {
-          pushed += cells.source[*lower][component];
-        }
-        if (upper_fluid) {
-          pushed += cells.source[*upper][component];
-        }
-        force_[index] += pushed / count;
-      }
     }
+    force_ =
+        resolved_force(layout_, fluid_, active_, boundary.pressure, known_pressure, cells.source);
     if (!walls.stated()) {
       return;
     }
