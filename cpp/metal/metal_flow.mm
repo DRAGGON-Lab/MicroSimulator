@@ -23,6 +23,7 @@
 #include "core/flow_depth_system.hpp"
 #include "core/flow_multigrid.hpp"
 #include "core/flow_resolved_system.hpp"
+#include "core/flow_solve_probe.hpp"
 #include "core/shared_constants.hpp"
 #include "metal_compile_options.hpp"
 #include "metal_flow.hpp"
@@ -1765,6 +1766,12 @@ detail::ProbeOutputs FlowSolver::probe(const detail::KernelProbe& probe) {
                     });
     const auto* values = static_cast<const float*>(output.contents);
     return {{"output", std::vector<double>(values, values + total)}};
+  }
+  if (probe.kernel == "resolved_flow_solve") {
+    return detail::probe_resolved_solve(probe, [&](const detail::ResolvedFlowSystem& system,
+                                                   const detail::ResolvedSolveControls& controls) {
+      return impl_->solve_resolved_system(system, controls);
+    });
   }
   if (probe.kernel == "depth_flow_operator") {
     // The vector is handed as pairs of binary32 words, each value exact in the

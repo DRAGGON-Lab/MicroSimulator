@@ -20,6 +20,7 @@
 #include "core/flow_depth_system.hpp"
 #include "core/flow_multigrid.hpp"
 #include "core/flow_resolved_system.hpp"
+#include "core/flow_solve_probe.hpp"
 #include "cuda_flow.cuh"
 #include "cuda_flow_kernels.hpp"
 #include "kernels/flow.cuh"
@@ -1210,6 +1211,13 @@ detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
                                         probe.scalar("continuity_scale"), grid, stream);
     check_launch("failed to launch the CUDA resolved block operator probe");
     return {{"output", detail::widen(download(output, stream, "CUDA probe output"))}};
+  }
+  if (probe.kernel == "resolved_flow_solve") {
+    ResolvedFlowState state;
+    return detail::probe_resolved_solve(probe, [&](const detail::ResolvedFlowSystem& system,
+                                                   const detail::ResolvedSolveControls& controls) {
+      return solve_resolved_system(state, system, controls, stream);
+    });
   }
   if (probe.kernel == "depth_flow_operator") {
     const auto count = checked_count(probe.input("input").size(), "depth probe active site count");

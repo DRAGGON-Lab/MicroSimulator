@@ -10,7 +10,9 @@
 #include "core/flow_depth_system.hpp"
 #include "core/flow_grid.hpp"
 #include "core/flow_resolved_system.hpp"
+#include "core/flow_solve_probe.hpp"
 #include "core/kernel_probe.hpp"
+#include "cpu/cpu_resolved_solve.hpp"
 #include "cpu/kernels/flow_drift.hpp"
 #include "microsimulator/environment.hpp"
 #include "microsimulator/flow.hpp"
@@ -101,6 +103,9 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
     }
     return {{"force", widen(resolved_force(layout, probe.mask("fluid"), probe.mask("active"),
                                            probe.floats("boundary_pressure"), known, source))}};
+  }
+  if (probe.kernel == "resolved_flow_solve") {
+    return probe_resolved_solve(probe, solve_resolved_system);
   }
   if (probe.kernel == "inertial_step") {
     // Host code every backend shares: the step of an inertial advance.
