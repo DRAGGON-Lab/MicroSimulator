@@ -17,8 +17,9 @@ which it must pass over, some of them beside a solid site.
 
 *Walls between sites*, a channel along `x` whose solid floor and ceiling and a step in its floor
 stand at stated distances, once three sites deep and once one site deep. Their distances take
-every branch of the reach that a valid grid reaches: a wall before the next face, and one so near
-the face that it is held at `1/10`; a wall beyond the next face, and one so far that it is held at
+every branch of the reach that a valid grid reaches: a wall before the next face, one so near
+the face that it is held at `1/10`, and one on the next face, where the ceiling's distance is
+zero at every other site; a wall beyond the next face, and one so far that it is held at
 `3/2`; and no wall within `3/2`. They take a weight between two walls, beside one, and beside the
 end of the grid, and the wall drag along a face's own axis and across it. A face whose
 own center a wall passes, where the reach is `1/10` because the distance there is not positive,
@@ -176,7 +177,7 @@ def wallCase (name : String) (shape : Shape) (spacing : Fin 3 → ℚ) : Except 
   let distance (x y z : ℕ) : ℚ :=
     if solid x y z then
       if y == 0 then -(1 / 4 + ((x + 1) % 3 : ℕ) * 3 / 4) - z / 8
-      else if y == top then -(3 / 16 + (x % 2 : ℕ) * 3 / 2)
+      else if y == top then -((x % 2 : ℕ) * 27 / 16)
       else -(3 / 16 + (x % 2 : ℕ) / 4)
     else if y == 1 then 1 / 16 + (x % 4 : ℕ) / 8 + z / 4
     else if y + 1 == top then 3 / 8 + (x % 3 : ℕ) / 8
