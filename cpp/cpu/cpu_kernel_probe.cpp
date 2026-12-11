@@ -10,7 +10,9 @@
 #include "core/flow_depth_system.hpp"
 #include "core/flow_grid.hpp"
 #include "core/flow_resolved_system.hpp"
+#include "core/flow_solve_probe.hpp"
 #include "core/kernel_probe.hpp"
+#include "cpu/cpu_resolved_solve.hpp"
 #include "cpu/kernels/flow_drift.hpp"
 #include "microsimulator/environment.hpp"
 #include "microsimulator/flow.hpp"
@@ -83,6 +85,27 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
                                   probe.floats("weight"), probe.scalar("continuity_scale"),
                                   probe.input("input"), output);
     return {{"output", output}};
+  }
+  if (probe.kernel == "resolved_flow_force") {
+    // Host code every backend shares: the forcing a block system is
+    // assembled with. The force of the cells is handed one component a
+    // buffer.
+    const auto has_known = probe.scalar("has_known_pressure") != 0.0F;
+    const auto known = has_known ? probe.input("known_pressure") : std::vector<double>{};
+    std::vector<std::array<float, 3>> source;
+    if (probe.scalar("has_cells") != 0.0F) {
+      const std::array<std::vector<float>, 3> components{
+          probe.floats("source_x"), probe.floats("source_y"), probe.floats("source_z")};
+      source.resize(layout.site_count());
+      for (std::size_t site = 0; site < source.size(); ++site) {
+        source[site] = {components[0].at(site), components[1].at(site), components[2].at(site)};
+      }
+    }
+    return {{"force", widen(resolved_force(layout, probe.mask("fluid"), probe.mask("active"),
+                                           probe.floats("boundary_pressure"), known, source))}};
+  }
+  if (probe.kernel == "resolved_flow_solve") {
+    return probe_resolved_solve(probe, solve_resolved_system);
   }
   if (probe.kernel == "inertial_step") {
     // Host code every backend shares: the step of an inertial advance.

@@ -17,6 +17,7 @@
 #include "core/flow_depth_system.hpp"
 #include "core/flow_resolved_system.hpp"
 #include "cpu/cpu_flow_multigrid.hpp"
+#include "cpu/cpu_resolved_solve.hpp"
 #include "microsimulator/flow.hpp"
 
 namespace microsimulator {
@@ -508,8 +509,12 @@ struct PreparedOperator {
   return *held;
 }
 
-[[nodiscard]] detail::ResolvedSystemSolve solve_resolved_system(
-    const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& parameters) {
+}  // namespace
+
+namespace detail {
+
+ResolvedSystemSolve solve_resolved_system(const ResolvedFlowSystem& system,
+                                          const ResolvedSolveControls& parameters) {
   std::uint64_t inner_iterations = 0;
   auto& prepared = prepare(system);
   auto& momentum_multigrid = prepared.momentum;
@@ -653,18 +658,19 @@ struct PreparedOperator {
   };
 }
 
-}  // namespace
+}  // namespace detail
 
 ResolvedFlowResult solve_resolved_flow_cpu(const SignalGridSpec& spec, std::span<const float> drag,
                                            const ResolvedFlowParameters& parameters) {
-  return detail::solve_resolved_axis_flow(spec, drag, parameters, solve_resolved_system);
+  return detail::solve_resolved_axis_flow(spec, drag, parameters, detail::solve_resolved_system);
 }
 
 ResolvedPortFlowResult solve_resolved_port_flow_cpu(const SignalGridSpec& spec,
                                                     std::span<const FlowPort> ports,
                                                     std::span<const float> drag,
                                                     const ResolvedPortFlowParameters& parameters) {
-  return detail::solve_resolved_port_flow(spec, ports, drag, parameters, solve_resolved_system);
+  return detail::solve_resolved_port_flow(spec, ports, drag, parameters,
+                                          detail::solve_resolved_system);
 }
 
 InertialFlowResult advance_inertial_flow_cpu(const SignalGridSpec& spec,
@@ -672,7 +678,7 @@ InertialFlowResult advance_inertial_flow_cpu(const SignalGridSpec& spec,
                                              std::span<const float> drag, const FlowState& state,
                                              const InertialFlowParameters& parameters) {
   return detail::advance_inertial_port_flow(
-      spec, ports, drag, state, parameters, solve_resolved_system,
+      spec, ports, drag, state, parameters, detail::solve_resolved_system,
       [](const detail::ResolvedFlowSystem& system, std::span<const float> velocity) {
         const std::vector<double> field(velocity.begin(), velocity.end());
         std::vector<double> carried;

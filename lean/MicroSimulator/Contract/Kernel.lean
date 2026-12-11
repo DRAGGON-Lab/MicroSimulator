@@ -26,6 +26,10 @@ computed terms (Higham 2002, chapters 3 and 4). It holds whatever the order of t
 or not a multiply and an add are fused, so the backends are not required to agree with each other in
 the last bit, only with the specification within the bound. An output whose bound is zero must be
 exact. The library does not yet prove the bound for a kernel's own expression.
+
+A contract of an iterative solve has outputs that no count of roundings bounds. A case gives each
+value of such an output an *allowance* `a`, the bound its stopping test places on the error of the
+answer, and the test requires `|computed - exact| ≤ γ_k B + a`.
 -/
 
 @[expose] public section
