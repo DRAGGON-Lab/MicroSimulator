@@ -132,6 +132,26 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
     }
     return {{"output", output}, {"dot", {dot_product(input, output)}}};
   }
+  if (probe.kernel == "resolved_flow_assembly") {
+    // Host code every backend shares: the masks, drag, and weights a resolved
+    // flow system assembles from the grid, its walls, its drag, and the faces
+    // a boundary opens.
+    auto spec = probe.spec;
+    spec.obstacles = probe.mask("obstacles");
+    if (probe.scalar("stated") != 0.0F) {
+      spec.wall_distance = probe.floats("wall_distance");
+    }
+    FlowBoundary boundary(layout.total_face_count());
+    boundary.open = probe.mask("open");
+    const ResolvedFlowSystem system(spec, probe.floats("drag"), boundary, {},
+                                    FlowDrag{.drag = probe.floats("cell_drag"), .source = {}},
+                                    probe.scalar("inertia"));
+    return {{"fluid", widen(system.fluid())},
+            {"exists", widen(system.exists())},
+            {"active", widen(system.active())},
+            {"face_drag", widen(system.face_drag())},
+            {"flux_weight", widen(system.flux_weight())}};
+  }
   if (probe.kernel == "inertial_step") {
     // Host code every backend shares: the step of an inertial advance.
     const auto speed = static_cast<double>(probe.scalar("speed"));
