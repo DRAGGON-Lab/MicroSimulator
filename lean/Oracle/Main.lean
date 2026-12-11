@@ -12,6 +12,7 @@ import Oracle.Flow.DepthOperator
 import Oracle.Flow.DepthVelocity
 import Oracle.Flow.DepthScatter
 import Oracle.Drift.Rates
+import Oracle.Drift.DriftAdvance
 
 /-!
 # The oracle
@@ -42,7 +43,8 @@ def fixtures : List Fixture := [
   depthOperatorFixture,
   depthVelocityFixture,
   depthScatterFixture,
-  ratesFixture]
+  ratesFixture,
+  advanceFixture]
 
 end Oracle
 
