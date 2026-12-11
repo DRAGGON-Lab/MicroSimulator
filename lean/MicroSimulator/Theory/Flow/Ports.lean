@@ -25,9 +25,10 @@ is its value times its open area, `portStateFlux_of_single_speed`, wherever the 
 field carries a flux through it. The engine's flux through a port is the sum of the velocities
 on its faces times the signed area of one face, so these hold of the flux the engine reports.
 
-With more than one speed port the weights are found by elimination with partial pivoting; that
-the elimination solves the system is not proved here. `existsUnique_speed_port_pressures` of
-`PortSchedule` proves the system has exactly one solution where the unit flows are independent.
+With more than one speed port the weights are found by Gauss-Jordan elimination with partial
+pivoting, which `Theory.Flow.PortElimination` proves solves the system.
+`existsUnique_speed_port_pressures` of `PortSchedule` proves the system has exactly one solution
+where the unit flows are independent.
 -/
 
 @[expose] public section

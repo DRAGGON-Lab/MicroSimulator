@@ -17,7 +17,7 @@ The library works on the first three. The fourth is the last stage and has no pa
 
 | | Model | Scheme, in the abstract | Scheme, as the engine assembles it | Solve, as the engine runs it |
 | --- | --- | --- | --- | --- |
-| Flow | Stated, with three exact solutions; existence of weak solutions open | One velocity for every forcing; stepped velocities stay bounded without the momentum flux | Each kernel stated; the block system of the kernels not assembled; walls between sites conditional | An exact step descends; no rate, and nothing of the multigrid or the outer solve |
+| Flow | Stated, with three exact solutions; existence of weak solutions open | One velocity for every forcing; stepped velocities stay bounded without the momentum flux | Each kernel and the block system they make stated; walls between sites conditional | An answer at the stopping test is within its residual over a lower bound of the block matrix, on grids without solids or wall distances; no rate, and nothing of the multigrid |
 | Transport | Stated; the balance takes its regularity as hypotheses | Conserves; not negative under the step conditions | The lattice is an instance; the engine's checks around a step not stated | The sweeps of backward Euler converge; those of the limited scheme open |
 | Contact | One solution, the minimizer of a convex energy | The projected step contracts at a fixed length | Rows and bodies make a contact problem with one solution, for an axis of any length | Step lengths and extrapolation not stated; no bound on the error at the stopping tolerance |
 | Links | Bell's law and a group as one bounded spring | Survivors of independent trials | The step as the engine draws it | No probability space |
@@ -31,25 +31,24 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 ### The specification
 
-The operators of the resolved solver (momentum, gradient, divergence, block operator, convection, wall shear), the depth-averaged operator, velocity, and scatter, the inertial step and its two-step difference, the port schedules and the combination of port flows, and the drift rates of cells are specified, bridged to the `Scheme` modules that prove things of them, and held to their fixtures on every backend. The packages below remain.
+The operators of the resolved solver (momentum, gradient, divergence, block operator, convection, wall shear, and the pressure operator of its preconditioner), the block system they make with its forcing, the solve to the stopping test, the host's assembly of masks, drag, and wall weights, the depth-averaged operator, velocity, and scatter, the inertial step and its two-step difference, the port schedules, the combination of port flows and the elimination for several speed ports, and the drift rates and advance of cells are specified, bridged to the `Scheme` modules that prove things of them, and held to their fixtures on every backend. The packages below remain.
 
 | Package | Delivers | Size |
 | --- | --- | --- |
-| spec-block-system | The block system the kernels assemble, specified whole, so that `StaggeredGrid` and `Solvability` are about the engine's own system | medium |
-| spec-solve-contract | A solve's contract: the error of an answer bounded by its residual over the operator's least eigenvalue, and a fixture whose exact answer is `DiscretePoiseuille` on the grid | large |
-| spec-depth-pressure | The shallow solver's `pressure_operator_dot` specified, with the maximum principle of `PressureGrid` about it, and held to a fixture | medium |
-| spec-assembly | The drag, masks, and wall weights the host assembles for the kernels, specified from the device, so that a fixture's inputs are the engine's own | large |
-| spec-drift-advance | `drift_advance` specified, with the substep it chooses taken as an input where its choice compares rounded values, and held to a fixture | medium |
-| spec-port-elimination | The elimination that solves for two or more speed ports, with a bound that a pivot's rounding cannot break, and fixtures with several speed ports | medium |
+| spec-solve-obstacles | The solve's bound on grids with solid sites, by restricting the lower bound of the block matrix to fluid sites, and on grids that state wall distances, once the weighted system has one solution | medium |
+| spec-commutator-operator | That the assembled stencil of the pressure preconditioner's finest level is `-D M⁻¹ G` over `ℝ`, which the CPU applies from face data, and a contract for the CPU's own apply | medium |
+| spec-assembly-from-device | The obstacles and wall distances `device_projection` computes from a device, and the cell drag `make_flow_drag` deposits, so that the assembly's inputs are the device's | large |
+| spec-port-superposition | The port solve that keeps no basis, `superpose_port_flows`, whose weights are rounded to binary32 before they are combined | small |
+| spec-drift-turning | Fixtures for drift advances with several turning substeps, whose exact axes are irrational: an oracle of intervals or of algebraic numbers | medium |
+| spec-backend-roundings | Rounding counts per backend in the harness, so that a reduction whose depth differs between the CPU and the GPUs is not held to the deepest | small |
 | spec-rounding | The bound `γ_k B` of each contract proved for the specification's own expression in a model of binary32 rounding | research |
 
 ### Flow
 
-The block system has one velocity and the momentum kernel is its stencil. What is missing is the system the kernels apply taken as a whole, and walls that stand between sites.
+The block system the kernels apply has one velocity where no wall stands between sites. What is missing is the system with walls between sites, where the continuity is weighted and the system is not symmetric.
 
 | Package | Delivers | Size |
 | --- | --- | --- |
-| flow-system-of-the-kernels | The three velocity components assembled with the kernels' own divergence and gradient into the block system, so that the flow theorems are about the system the kernels apply | medium |
 | wall-weight-range | Whether the weighted form of `WeightedContinuity` is positive for the weights the engine allows: a proof on a model channel, or a grid on which it fails | research |
 | wall-geometry | How a stated wall distance becomes a reach and a flux weight: the interpolation, the floor and the limit, and how the weights of two axes combine | medium |
 | ports-with-weights | The port theorems for the weighted system, whose port fluxes are of weighted velocities | medium |

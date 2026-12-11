@@ -90,6 +90,18 @@ public import MicroSimulator.Contract.Flow.Divergence
 public import MicroSimulator.Spec.Flow.BlockOperator
 public import MicroSimulator.Theory.Flow.BlockOperator
 public import MicroSimulator.Contract.Flow.BlockOperator
+public import MicroSimulator.Spec.Flow.BlockSystem
+public import MicroSimulator.Theory.Flow.BlockSystem
+public import MicroSimulator.Contract.Flow.BlockSystem
+public import MicroSimulator.Spec.Flow.SolveContract
+public import MicroSimulator.Theory.Flow.SolveContract
+public import MicroSimulator.Contract.Flow.SolveContract
+public import MicroSimulator.Spec.Flow.PressureOperator
+public import MicroSimulator.Theory.Flow.PressureOperator
+public import MicroSimulator.Contract.Flow.PressureOperator
+public import MicroSimulator.Spec.Flow.Assembly
+public import MicroSimulator.Theory.Flow.Assembly
+public import MicroSimulator.Contract.Flow.Assembly
 public import MicroSimulator.Scheme.Flow.MomentumFlux
 public import MicroSimulator.Spec.Flow.Convection
 public import MicroSimulator.Theory.Flow.Convection
@@ -116,6 +128,9 @@ public import MicroSimulator.Contract.Flow.PortSchedule
 public import MicroSimulator.Spec.Flow.Ports
 public import MicroSimulator.Theory.Flow.Ports
 public import MicroSimulator.Contract.Flow.Ports
+public import MicroSimulator.Spec.Flow.PortElimination
+public import MicroSimulator.Theory.Flow.PortElimination
+public import MicroSimulator.Contract.Flow.PortElimination
 public import MicroSimulator.Spec.Flow.DepthOperator
 public import MicroSimulator.Theory.Flow.DepthOperator
 public import MicroSimulator.Contract.Flow.DepthOperator
@@ -128,6 +143,9 @@ public import MicroSimulator.Contract.Flow.DepthScatter
 public import MicroSimulator.Spec.Drift.Rates
 public import MicroSimulator.Theory.Drift.Rates
 public import MicroSimulator.Contract.Drift.Rates
+public import MicroSimulator.Spec.Drift.DriftAdvance
+public import MicroSimulator.Theory.Drift.DriftAdvance
+public import MicroSimulator.Contract.Drift.DriftAdvance
 
 /-!
 # MicroSimulator
