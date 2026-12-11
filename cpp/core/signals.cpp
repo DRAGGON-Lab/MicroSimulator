@@ -597,6 +597,20 @@ void SignalGridSpec::validate_lattice() const {
   if (!obstacles.empty() && obstacles.size() != site_count()) {
     throw std::invalid_argument("signal grid obstacle mask must cover every site");
   }
+  if (!wall_distance.empty()) {
+    if (wall_distance.size() != site_count()) {
+      throw std::invalid_argument("signal grid wall distance must cover every site");
+    }
+    for (std::size_t site = 0; site < wall_distance.size(); ++site) {
+      if (!std::isfinite(wall_distance[site])) {
+        throw std::invalid_argument("signal grid wall distance must be finite");
+      }
+      if ((wall_distance[site] > 0.0F) == solid_site(site)) {
+        throw std::invalid_argument(
+            "signal grid wall distance must be positive at fluid sites and at no others");
+      }
+    }
+  }
   if (velocity_field.has_value()) {
     const auto& field = *velocity_field;
     if (field.x_faces.size() != x_face_count() || field.y_faces.size() != y_face_count() ||
@@ -1374,6 +1388,96 @@ SignalSolveResult signal_grid_crank_nicolson_candidate(const SignalGrid& grid, f
   };
   const auto report = detail::solve_signal_jacobi(operations, spec.solver);
   return {.levels = std::move(current), .report = report};
+}
+
+std::array<std::size_t, 6> signal_boundary_region_offsets(const SignalGridSpec& spec) {
+  constexpr std::array<GridFace, 6> faces{GridFace::x_lower, GridFace::x_upper, GridFace::y_lower,
+                                          GridFace::y_upper, GridFace::z_lower, GridFace::z_upper};
+  std::array<std::size_t, 6> offsets{};
+  std::size_t next = 0;
+  for (std::size_t face = 0; face < faces.size(); ++face) {
+    offsets[face] = next;
+    next += 1 + spec.boundary(faces[face]).patches.size();
+  }
+  return offsets;
+}
+
+std::size_t signal_boundary_region_count(const SignalGridSpec& spec) {
+  return signal_boundary_region_offsets(spec)[5] + 1 + spec.z_upper.patches.size();
+}
+
+std::vector<double> signal_boundary_amounts(const SignalGridSpec& spec,
+                                            std::span<const float> before,
+                                            std::span<const float> after, float dt) {
+  if (before.size() != spec.level_count() || after.size() != spec.level_count()) {
+    throw std::invalid_argument("signal boundary amounts need the grid's levels");
+  }
+  constexpr std::array<GridFace, 6> faces{GridFace::x_lower, GridFace::x_upper, GridFace::y_lower,
+                                          GridFace::y_upper, GridFace::z_lower, GridFace::z_upper};
+  const std::size_t signal_count = spec.signal_count;
+  const auto offsets = signal_boundary_region_offsets(spec);
+  std::vector<double> amounts(signal_boundary_region_count(spec) * signal_count, 0.0);
+  // The share of the flux evaluated at the levels after the step.
+  double implicit_weight = 1.0;
+  if (spec.integration == SignalIntegrationKind::forward_euler) {
+    implicit_weight = 0.0;
+  } else if (spec.integration == SignalIntegrationKind::crank_nicolson) {
+    implicit_weight = 0.5;
+  }
+  const std::array<std::uint32_t, 3> dimensions{spec.shape.x, spec.shape.y, spec.shape.z};
+  const std::array<double, 3> spacing{spec.spacing.x, spec.spacing.y, spec.spacing.z};
+  const auto sites = spec.site_count();
+  for (std::size_t face = 0; face < faces.size(); ++face) {
+    const auto& boundary = spec.boundary(faces[face]);
+    const auto axis = face / 2;
+    const auto upper = face % 2 == 1;
+    if (boundary.kind != GridBoundaryKind::fixed || dimensions[axis] == 1) {
+      continue;
+    }
+    const auto first_axis = axis == 0 ? 1U : 0U;
+    const auto second_axis = axis == 2 ? 1U : 2U;
+    const auto area = spacing[first_axis] * spacing[second_axis];
+    const auto extent = spec.face_extent(faces[face]);
+    for (std::uint32_t first = 0; first < extent[0]; ++first) {
+      for (std::uint32_t second = 0; second < extent[1]; ++second) {
+        std::array<std::uint32_t, 3> at{};
+        at[axis] = upper ? dimensions[axis] - 1 : 0;
+        at[first_axis] = first;
+        at[second_axis] = second;
+        if (solid_at(spec, at[0], at[1], at[2])) {
+          continue;
+        }
+        std::size_t region = offsets[face];
+        for (std::size_t patch = boundary.patches.size(); patch-- > 0;) {
+          const auto& held = boundary.patches[patch].region;
+          if (first >= held.begin[0] && first < held.end[0] && second >= held.begin[1] &&
+              second < held.end[1]) {
+            region = offsets[face] + 1 + patch;
+            break;
+          }
+        }
+        const auto outside = boundary.values_at(first, second);
+        const auto site = flat_site(spec.shape, at[0], at[1], at[2]);
+        for (std::size_t signal = 0; signal < signal_count; ++signal) {
+          const auto velocities = face_velocities(spec, signal, at[0], at[1], at[2]);
+          // Positive along the axis: into the grid through a lower face and
+          // out of it through an upper one.
+          const double velocity = upper ? velocities.upper[axis] : velocities.lower[axis];
+          const double reservoir = outside[signal];
+          const auto index = (signal * sites) + site;
+          const double level = ((1.0 - implicit_weight) * static_cast<double>(before[index])) +
+                               (implicit_weight * static_cast<double>(after[index]));
+          const auto inward = upper ? -velocity : velocity;
+          const auto carried = inward >= 0.0 ? inward * reservoir : inward * level;
+          const auto diffused =
+              static_cast<double>(spec.diffusion[signal]) * (reservoir - level) / spacing[axis];
+          amounts[(region * signal_count) + signal] +=
+              static_cast<double>(dt) * area * (diffused + carried);
+        }
+      }
+    }
+  }
+  return amounts;
 }
 
 SignalSolveReport advance_signal_grid_cpu(SignalGrid& grid, float dt) {

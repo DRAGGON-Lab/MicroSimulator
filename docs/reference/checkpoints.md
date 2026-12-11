@@ -9,12 +9,13 @@ A checkpoint is data only. It contains no source text, callback, or pickled obje
 | Part | Contents |
 | --- | --- |
 | Time | The simulation time. |
-| Cells | Every active cell in compact slot order: stable identifier, geometry, attributes, whether mechanics holds it fixed, species levels, and the cell properties daughters inherit. |
+| Cells | Every active cell in compact slot order: stable identifier, geometry, the length its axial load has pressed out of it, attributes, whether mechanics holds it fixed, species levels, and the cell properties daughters inherit. |
 | Lineage | The complete parent map, including ancestors that are no longer active, and the next cell identifier to allocate. |
+| Links | Every group of adhesive links: the cell and pole that hold it, the point it holds the pole's end at, and how many links it stands for. The force a group carried is not stored: the next step solves it. |
 | Constraints | The plane, sphere, box, and cylinder constraints, and the next constraint identifier. |
 | Chemistry | The species rate plan and its outputs, and the coupled cell and grid rate plan when the model has one. |
 | Signal grid | When the model has one: its specification, integration kind and solver parameters, affine source and loss field, obstacle mask, face velocity field, and the full concentration field. |
-| Controller | For a model, the record `{"kind": "microsimulator-model", "version": 2, "completed_steps": N, "definition": {...}}`, whose `definition` is the model's [Run document](model-documents.md) with the Model inline. It is `null` for a bare simulation. |
+| Controller | For a model, the record `{"kind": "microsimulator-model", "version": 5, "completed_steps": N, "reservoirs": [...], "flow": {...}, "definition": {...}}`. Its `definition` is the model's [Run document](model-documents.md) with the Model inline, and `reservoirs` holds the concentration of every signal in each reservoir of the environment, in the order of its reservoirs and signals. `flow` holds the steps since the flow was solved around the cells and what the cells exerted on it then, so a run resumes between solves, and under `fluid` the motion of a fluid with inertia: its velocity on every face of the lattice now and one fluid step earlier, that step, and whether it has become steady. `fluid` also holds, for any layout with ports, what each port last carried and the speed or pressure each port holds at present, so a run resumes with the values its flow was solved for. It is `null` for a bare simulation. |
 | Channel metadata | `channel_metadata` with ordered `species` and `signals` arrays of display names. Each entry is a string or null, and each array is as long as the simulation's channel count. |
 | Provenance | The producer, the backend that wrote the file, and whatever the caller supplied, such as the model file's path and digest. |
 
@@ -24,7 +25,7 @@ Anything a backend can rebuild is left out: device buffers, command queues, comp
 
 ## The file
 
-A checkpoint is UTF-8 JSON whose `format` is `microsimulator-checkpoint` and whose `version` is 12. A reader accepts exactly the version it implements, and a change to the schema takes a new version number.
+A checkpoint is UTF-8 JSON whose `format` is `microsimulator-checkpoint` and whose `version` is 13. A reader accepts exactly the version it implements, and a change to the schema takes a new version number.
 
 The simulation payload, the controller, and the channel metadata each carry a SHA-256 digest under `integrity`. A digest covers the payload's RFC 8785 canonical JSON, with integers written as their exact decimal digits across the signed and unsigned 64-bit ranges. It is computed from the parsed values, so reformatting a file leaves it valid. The digests detect corruption. They are not signatures and say nothing about who wrote a file, so provenance remains untrusted text that a program escapes before showing it.
 
@@ -36,7 +37,7 @@ Loading validates the whole file before any state is used. It rejects:
 
 - text that is not strict JSON, duplicate keys, and non-finite numbers;
 - unknown or missing members;
-- any format version other than 12;
+- any format version other than 13;
 - files larger than 1 GiB;
 - a digest that does not match its payload; and
 - state that fails the engine's domain checks, such as a species array of the wrong length.

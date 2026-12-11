@@ -52,8 +52,9 @@ kernel void contact_respond(device const ContactRowData* rows [[buffer(0)]],
   if (body >= solve.body_count || (project != 0u && state[0].done != 0u)) {
     return;
   }
-  response[body] = contact_respond_body(body, rows, bodies, multipliers, gaps, state[0].step_length,
-                                        project, incidence_offsets, incidence_entries, solve);
+  response[body] =
+      contact_respond_body(body, rows, bodies, multipliers, gaps, contact_solve_move(state[0]),
+                           project, incidence_offsets, incidence_entries, solve);
 }
 
 // The terms of one block of contact_reduction_width rows, summed into
@@ -78,7 +79,7 @@ kernel void contact_step_tree(
     terms = initial != 0u
                 ? contact_row_initial(row, rows, response, multipliers, gaps, solve)
                 : contact_row_step(row, rows, response, multipliers, gaps, next_multipliers,
-                                   next_gaps, state[0].step_length, solve);
+                                   next_gaps, contact_solve_move(state[0]), solve);
   }
   lanes[lane] = terms;
   threadgroup_barrier(mem_flags::mem_threadgroup);
@@ -133,8 +134,9 @@ kernel void contact_record(device const float4* sums [[buffer(0)]],
 float4 solve_group_terms(threadgroup float4* lanes, threadgroup float4* blocks,
                          device const ContactRowData* rows, device const ContactResponse* response,
                          device float* current_multipliers, device float* current_gaps,
-                         device float* next_multipliers, device float* next_gaps, float length,
-                         bool initial, constant ContactSolveData& solve, uint lane, uint threads) {
+                         device float* next_multipliers, device float* next_gaps,
+                         ContactSolveMove move, bool initial, constant ContactSolveData& solve,
+                         uint lane, uint threads) {
   uint per_pass = threads / contact_reduction_width;
   uint block_count = (solve.row_count + contact_reduction_width - 1u) / contact_reduction_width;
   for (uint first = 0u; first < block_count; first += per_pass) {
@@ -145,7 +147,7 @@ float4 solve_group_terms(threadgroup float4* lanes, threadgroup float4* blocks,
       terms = initial ? contact_row_initial(row, rows, response, current_multipliers, current_gaps,
                                             solve)
                       : contact_row_step(row, rows, response, current_multipliers, current_gaps,
-                                         next_multipliers, next_gaps, length, solve);
+                                         next_multipliers, next_gaps, move, solve);
     }
     lanes[lane] = terms;
     threadgroup_barrier(mem_flags::mem_threadgroup);
@@ -187,13 +189,14 @@ kernel void contact_solve(
   device float* multipliers[2] = {multipliers_a, multipliers_b};
   device float* gaps[2] = {gaps_a, gaps_b};
 
+  ContactSolveMove still = {0.0f, 0.0f, 0u, 0u};
   for (uint body = lane; body < solve.body_count; body += threads) {
-    response[body] = contact_respond_body(body, rows, bodies, multipliers_a, gaps_a, 0.0f, 0u,
+    response[body] = contact_respond_body(body, rows, bodies, multipliers_a, gaps_a, still, 0u,
                                           incidence_offsets, incidence_entries, solve);
   }
   threadgroup_barrier(mem_flags::mem_device);
   float4 sums = solve_group_terms(lanes, blocks, rows, response, multipliers_a, gaps_a,
-                                  multipliers_b, gaps_b, 0.0f, true, solve, lane, threads);
+                                  multipliers_b, gaps_b, still, true, solve, lane, threads);
   if (lane == 0u) {
     ContactSolveState value;
     value.done = 0u;
@@ -205,15 +208,14 @@ kernel void contact_solve(
   uint current = 0u;
   while (progress.done == 0u) {
     uint next = 1u - current;
-    float length = progress.step_length;
+    ContactSolveMove move = contact_solve_move(progress);
     for (uint body = lane; body < solve.body_count; body += threads) {
-      response[body] =
-          contact_respond_body(body, rows, bodies, multipliers[current], gaps[current], length, 1u,
-                               incidence_offsets, incidence_entries, solve);
+      response[body] = contact_respond_body(body, rows, bodies, multipliers[current], gaps[current],
+                                            move, 1u, incidence_offsets, incidence_entries, solve);
     }
     threadgroup_barrier(mem_flags::mem_device);
     sums = solve_group_terms(lanes, blocks, rows, response, multipliers[current], gaps[current],
-                             multipliers[next], gaps[next], length, false, solve, lane, threads);
+                             multipliers[next], gaps[next], move, false, solve, lane, threads);
     if (lane == 0u) {
       ContactSolveState value = progress;
       contact_record_step(value, sums, solve, 0u, 0.0f, max_iterations);

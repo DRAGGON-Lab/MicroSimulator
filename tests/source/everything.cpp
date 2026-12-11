@@ -53,6 +53,7 @@ ms::ModelBuilder build() {
         .low = 0.0F,
         .high = 20.0F,
         .speed = 5.0F,
+        .schedule = {.times = {1.0F, 2.0F}, .values = {8.0F, 5.0F}, .ramp = true},
         .media = {{nutrient, 10.0F}}
       },
       {.side = ms::GridFace::x_upper, .low = 5.0F, .high = 15.0F, .pressure = 0.0F}
@@ -60,6 +61,14 @@ ms::ModelBuilder build() {
     .resolved_flow = true,
     .flow_tolerance = 0.00001F
   }
+    .with_fluid({.viscosity = 0.002F})
+    .with_surface({.friction = 0.002F, .adhesion = {
+      .strength = 4.0F,
+      .binding_rate = 2.0F,
+      .unbinding_rate = 0.1F,
+      .force_scale = 4.0F,
+      .sites = 3
+    }})
     .flowing(12.5F)
     .carrying(nutrient, {
       .diffusion = 40.0F,
@@ -116,10 +125,8 @@ ms::ModelBuilder build() {
     })
     .inoculate(other)
     .mechanics({
-      .drag = 2.0F,
       .overlap_tolerance = 0.002F,
       .max_iterations = 100,
-      .flow_drift = true,
       .load = ms::exponential_load(0.01F),
       .contact_parallel_sine_threshold = 0.2F
     })

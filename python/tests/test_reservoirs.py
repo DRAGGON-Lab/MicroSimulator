@@ -1,0 +1,142 @@
+"""Reservoirs of finite volume behind the ports of a layout."""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+import microsimulator as ms
+import pytest
+
+_WIDTH = 20.0
+_LENGTH = 40.0
+_HEIGHT = 4.0
+_SPEED = 30.0
+_AREA = _WIDTH * _HEIGHT
+_FLOW = _SPEED * _AREA
+_DYE = ms.Signal("dye")
+
+
+def _loop(
+    reservoirs: list[ms.Reservoir],
+    *,
+    inlet: str | None = "tank",
+    outlet: str | None = "tank",
+    initial: float = 0.0,
+    decay: float = 0.0,
+) -> ms.Model:
+    """A channel between a port that enters and one that leaves."""
+    environment = ms.Environment(
+        ms.Layout(
+            boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
+            size=(_WIDTH, _LENGTH),
+            ports=[
+                ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, _WIDTH, speed=_SPEED, reservoir=inlet),
+                ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, _WIDTH, reservoir=outlet),
+            ],
+        )
+    ).resolved_at((2.0, 2.0, 2.0))
+    for reservoir in reservoirs:
+        environment = environment.with_reservoir(reservoir)
+    environment = environment.carrying(_DYE, ms.Medium(diffusion=20.0, initial=initial))
+    strain = ms.Strain("sink")
+    if decay > 0.0:
+        strain = strain.degrades(_DYE, decay)
+    builder = ms.Model.builder("loop").inside(environment).time_unit("s").without_mechanics()
+    if decay > 0.0:
+        founders = [
+            ms.Founder(position=(x, 20.0, 2.0), length=2.0, fixed=True) for x in (5.0, 10.0, 15.0)
+        ]
+        builder = builder.inoculate(strain, founders)
+    return builder.build()
+
+
+def _device_amount(model: ms.Model) -> float:
+    grid = model.simulation._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
+    assert grid is not None
+    return math.fsum(model.simulation.signal_levels) * grid.spec.voxel_volume
+
+
+def test_a_loop_through_a_reservoir_keeps_what_it_holds() -> None:
+    volume = 4.0e4
+    model = _loop([ms.Reservoir("tank", volume, initial={_DYE: 2.0})])
+    total = 2.0 * volume
+    for step in range(10_000):
+        model.step(0.01)
+        (levels,) = model.last_step.reservoirs
+        held = levels[0] * volume + _device_amount(model)
+        # What leaves the reservoir is in the device, and what leaves the
+        # device is back in the reservoir.
+        assert math.isclose(held, total, rel_tol=2.0e-5), step
+    (levels,) = model.last_step.reservoirs
+    # The dye spreads until the device holds the reservoir's concentration.
+    assert levels[0] < 2.0
+    device = _WIDTH * (_LENGTH + 4.0) * _HEIGHT
+    assert math.isclose(levels[0], total / (volume + device), rel_tol=2.0e-2)
+
+
+def test_a_feed_and_an_overflow_make_a_chemostat() -> None:
+    # The reservoir feeds the device, which returns nothing to it: the feed
+    # replaces what the port draws, and the reservoir comes to the feed's
+    # concentration at the rate the feed turns its volume over.
+    volume = 2.0e4
+    tank = ms.Reservoir(
+        "tank", volume, initial={_DYE: 0.0}, feed_flow=2.0 * _FLOW, feed={_DYE: 3.0}
+    )
+    model = _loop([tank], outlet=None)
+    time = 0.0
+    for _ in range(300):
+        model.step(0.01)
+        time += 0.01
+        (levels,) = model.last_step.reservoirs
+        expected = 3.0 * (1.0 - math.exp(-2.0 * _FLOW * time / volume))
+        assert math.isclose(levels[0], expected, rel_tol=2.0e-2, abs_tol=2.0e-3)
+    assert model.last_step.reservoirs[0][0] > 1.4
+
+
+def test_cells_deplete_a_reservoir_they_recirculate_through() -> None:
+    volume = 2.0e4
+    model = _loop([ms.Reservoir("tank", volume, initial={_DYE: 1.0})], initial=1.0, decay=40.0)
+    start = volume + _device_amount(model)
+    for _ in range(300):
+        model.step(0.01)
+    (levels,) = model.last_step.reservoirs
+    remaining = levels[0] * volume + _device_amount(model)
+    assert remaining < 0.97 * start
+    assert levels[0] < 1.0
+
+
+def test_a_run_resumes_with_what_its_reservoirs_hold(tmp_path: Path) -> None:
+    model = _loop([ms.Reservoir("tank", 2.0e4, initial={_DYE: 2.0})])
+    for _ in range(40):
+        model.step(0.01)
+    archive = tmp_path / "loop.json"
+    model.save(archive)
+    resumed = ms.Model.load(archive)
+    for _ in range(40):
+        model.step(0.01)
+        resumed.step(0.01)
+    assert resumed.last_step.reservoirs == model.last_step.reservoirs
+    assert resumed.simulation.signal_levels == model.simulation.signal_levels
+
+
+def test_a_reservoir_is_checked_when_the_model_is_built() -> None:
+    with pytest.raises(ValueError, match="positive volume"):
+        ms.Environment().with_reservoir(ms.Reservoir("tank", 0.0))
+    # A supply that nothing depletes is a port that states its media.
+    with pytest.raises(ValueError, match="finite positive volume"):
+        ms.Environment().with_reservoir(ms.Reservoir("tank", math.inf))
+    with pytest.raises(ValueError, match="feed flow"):
+        ms.Environment().with_reservoir(ms.Reservoir("tank", 1.0, feed_flow=-1.0))
+    with pytest.raises(ValueError, match="does not hold"):
+        _loop([], inlet="missing")
+    # A reservoir that only feeds a port has nothing to make up what it gives.
+    drained = _loop([ms.Reservoir("tank", 1.0e4)], outlet=None)
+    with pytest.raises(ValueError, match="draw more liquid"):
+        drained.step(0.01)
+    # A refused step leaves the model where it was.
+    assert (drained.time, drained.completed_steps) == (0.0, 0)
+    small = _loop([ms.Reservoir("tank", 40.0, initial={_DYE: 1.0})])
+    with pytest.raises(ValueError, match="half of what reservoir"):
+        small.step(0.01)
+    assert (small.time, small.completed_steps, small.last_step.reservoirs) == (0.0, 0, [])

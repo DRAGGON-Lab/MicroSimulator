@@ -2,7 +2,8 @@
 // row at a time.
 //
 // A step from multipliers m with gaps g and step length s takes the projected
-// multipliers m' = max(m - s g, 0). Each cell responds to m', each row takes
+// multipliers m' = m - s g, each held to its row's bounds, which are zero and
+// infinity for a contact. Each cell responds to m', each row takes
 // its gap g' under that response, and each row contributes the terms
 // (|m' - m|^2, (m' - m).(g' - g), |g' - g|^2, residual). The terms are summed
 // in a fixed order, so a solve repeats exactly, and the sums set the next
@@ -23,17 +24,47 @@ inline float contact_growth_factor(uint law, float sensitivity, float free_load,
   return 1.0f;
 }
 
+// A multiplier held to its row's bounds.
+inline float contact_bounded(float value, float lower, float upper) {
+  return value > lower ? (value < upper ? value : upper) : lower;
+}
+
 // The multiplier of a row one projected step of length `length` on.
-inline float contact_projected(float multiplier, float gap, float length) {
+inline float contact_projected(float multiplier, float gap, float length, float lower,
+                               float upper) {
   float value = fma(-length, gap, multiplier);
-  return value > 0.0f ? value : 0.0f;
+  return contact_bounded(value, lower, upper);
+}
+
+// How the next step moves from where `state` stands.
+inline ContactSolveMove contact_solve_move(ContactSolveState state) {
+  ContactSolveMove move;
+  move.length = state.step_length;
+  move.extrapolation = state.extrapolation;
+  move.report = state.report;
+  move.padding = 0u;
+  return move;
+}
+
+// Where a row's multiplier goes in a step: from the projected step `iterate`
+// on along its change from the last one.
+inline float contact_extrapolated(float iterate, float last, float extrapolation, float lower,
+                                  float upper) {
+  float value = iterate + extrapolation * (iterate - last);
+  return contact_bounded(value, lower, upper);
 }
 
 // The multiplier of `row` the response is taken at: the multiplier itself, or
-// with `project` the multiplier one projected step on.
+// with `project` the one a step on. `gaps` holds each row's gap and then each
+// row's projected step, `row_count` after it.
 inline float contact_multiplier_at(device const float* multipliers, device const float* gaps,
-                                   float length, uint project, uint row) {
-  return project != 0u ? contact_projected(multipliers[row], gaps[row], length) : multipliers[row];
+                                   ContactSolveMove move, uint project, uint row, uint row_count,
+                                   float lower, float upper) {
+  if (project == 0u) {
+    return multipliers[row];
+  }
+  float iterate = contact_projected(multipliers[row], gaps[row], move.length, lower, upper);
+  return contact_extrapolated(iterate, gaps[row_count + row], move.extrapolation, lower, upper);
 }
 
 // The response of `body` to the multipliers: its velocity and elongation rate
@@ -41,8 +72,8 @@ inline float contact_multiplier_at(device const float* multipliers, device const
 inline ContactResponse contact_respond_body(uint body, device const ContactRowData* rows,
                                             device const ContactBodyData* bodies,
                                             device const float* multipliers,
-                                            device const float* gaps, float length, uint project,
-                                            device const uint* incidence_offsets,
+                                            device const float* gaps, ContactSolveMove move,
+                                            uint project, device const uint* incidence_offsets,
                                             device const uint* incidence_entries,
                                             ContactSolveData solve) {
   float force_x = 0.0f;
@@ -55,7 +86,8 @@ inline ContactResponse contact_respond_body(uint body, device const ContactRowDa
   for (uint offset = incidence_offsets[body]; offset < incidence_offsets[body + 1u]; ++offset) {
     uint entry = incidence_entries[offset];
     uint row = entry >> 1;
-    float multiplier = contact_multiplier_at(multipliers, gaps, length, project, row);
+    float multiplier = contact_multiplier_at(multipliers, gaps, move, project, row, solve.row_count,
+                                             rows[row].lower, rows[row].upper);
     if (multiplier == 0.0f) {
       continue;
     }
@@ -82,10 +114,16 @@ inline ContactResponse contact_respond_body(uint body, device const ContactRowDa
                    ? nominal * contact_growth_factor(solve.law, solve.sensitivity, solve.free_load,
                                                      solve.stall_load, load)
                    : nominal;
+  // A cell's length also yields to its load as a spring's does, from the
+  // load its compression already holds.
+  rate = rate - data.drift_linear.w * (load - data.drift_angular.w);
   ContactResponse result;
-  result.linear_length = float4(fma(force_x, translational, data.drift_linear.x),
-                                fma(force_y, translational, data.drift_linear.y),
-                                fma(force_z, translational, data.drift_linear.z), rate);
+  // A force moves a rod more easily along its axis than across it.
+  float push = data.rates.w * fma(axis.x, force_x, fma(axis.y, force_y, axis.z * force_z));
+  result.linear_length =
+      float4(fma(force_x, translational, fma(axis.x, push, data.drift_linear.x)),
+             fma(force_y, translational, fma(axis.y, push, data.drift_linear.y)),
+             fma(force_z, translational, fma(axis.z, push, data.drift_linear.z)), rate);
   result.rotation =
       float4(fma(torque_x, transverse, fma(axis.x, along, data.drift_angular.x)),
              fma(torque_y, transverse, fma(axis.y, along, data.drift_angular.y)),
@@ -116,15 +154,22 @@ inline float contact_row_gap(uint row, device const ContactRowData* rows,
   return fma(data.second_angular.w, multiplier, fma(solve.dt, rate, data.first_angular.w));
 }
 
-// How far a row is from its complementarity condition: a positive multiplier
-// needs a zero gap and a zero multiplier a non-negative one. Infinite when
-// either is not finite.
-inline float contact_row_residual(float multiplier, float gap) {
+// How far a row is from its complementarity condition: a multiplier between
+// its bounds needs a zero gap, one at its lower bound a gap that is not
+// negative, and one at its upper bound a gap that is not positive. Infinite
+// when either is not finite.
+inline float contact_row_residual(float multiplier, float gap, float lower, float upper) {
   if (!isfinite(gap) || !isfinite(multiplier)) {
     return INFINITY;
   }
-  if (multiplier > 0.0f) {
-    return fabs(gap);
+  if (multiplier > lower) {
+    if (multiplier < upper) {
+      return fabs(gap);
+    }
+    return gap > 0.0f ? gap : 0.0f;
+  }
+  if (!(lower < upper)) {
+    return 0.0f;
   }
   return gap < 0.0f ? -gap : 0.0f;
 }
@@ -138,7 +183,9 @@ inline float4 contact_row_initial(uint row, device const ContactRowData* rows,
   float multiplier = multipliers[row];
   float gap = contact_row_gap(row, rows, response, multiplier, solve);
   gaps[row] = gap;
-  return float4(0.0f, 0.0f, 0.0f, contact_row_residual(multiplier, gap));
+  gaps[solve.row_count + row] = multiplier;
+  return float4(0.0f, 0.0f, 0.0f,
+                contact_row_residual(multiplier, gap, rows[row].lower, rows[row].upper));
 }
 
 // The projected step of `row` into `next_multipliers` and `next_gaps`, and
@@ -147,14 +194,26 @@ inline float4 contact_row_step(uint row, device const ContactRowData* rows,
                                device const ContactResponse* response,
                                device const float* multipliers, device const float* gaps,
                                device float* next_multipliers, device float* next_gaps,
-                               float length, ContactSolveData solve) {
-  float multiplier = contact_projected(multipliers[row], gaps[row], length);
+                               ContactSolveMove move, ContactSolveData solve) {
+  float last = gaps[solve.row_count + row];
+  float lower = rows[row].lower;
+  float upper = rows[row].upper;
+  float iterate = contact_projected(multipliers[row], gaps[row], move.length, lower, upper);
+  float multiplier = contact_extrapolated(iterate, last, move.extrapolation, lower, upper);
   float gap = contact_row_gap(row, rows, response, multiplier, solve);
   next_multipliers[row] = multiplier;
   next_gaps[row] = gap;
+  next_gaps[solve.row_count + row] = iterate;
   float step = multiplier - multipliers[row];
   float change = gap - gaps[row];
-  return float4(step * step, step * change, change * change, contact_row_residual(multiplier, gap));
+  float first = step * step;
+  if (move.report == contact_report_restart) {
+    first = (multipliers[row] - iterate) * (iterate - last);
+  } else if (move.report == contact_report_multipliers) {
+    first = multiplier * multiplier;
+  }
+  return float4(first, step * change, change * change,
+                contact_row_residual(multiplier, gap, rows[row].lower, rows[row].upper));
 }
 
 // Two partial sums of terms: the first three components add and the fourth
@@ -179,19 +238,32 @@ inline float4 contact_reduction_tree(thread float4* values, uint count) {
 }
 
 // What a solve step's summed terms make of its progress: the iteration it
-// counts, the residual it reports, whether the solve is done, and the next
-// step length. The initial evaluation only sets the residual and the first
-// step length. The two Barzilai-Borwein lengths alternate, and a vanishing
-// step . change keeps the current length.
+// counts, the residual it reports, whether the solve is done, and how the
+// next step moves. The initial evaluation only sets the residual and the
+// first step length.
+//
+// The two Barzilai-Borwein lengths alternate at first, and a vanishing
+// step . change keeps the current length. A solve that has not converged by
+// contact_accelerate_after then takes steps of the length its curvature
+// allows with Nesterov's extrapolation, which restarts whenever a step and
+// the change it follows disagree. A solve is done at its tolerance, or at the
+// residual that rounding leaves multipliers of this size with.
 inline void contact_record_step(thread ContactSolveState& state, float4 sums,
                                 ContactSolveData solve, uint initial, float first_step_length,
                                 uint max_iterations) {
-  bool stop = !(sums.w > solve.tolerance) || !isfinite(sums.w);
   if (initial != 0u) {
     state.step_length = first_step_length;
     state.residual = sums.w;
     state.iterations = 0u;
-    state.done = stop || max_iterations == 0u ? 1u : 0u;
+    state.done = !(sums.w > solve.tolerance) || !isfinite(sums.w) || max_iterations == 0u ? 1u : 0u;
+    state.momentum = 1.0f;
+    state.extrapolation = 0.0f;
+    state.curvature = 0.0f;
+    state.roundoff = first_step_length > 0.0f ? contact_roundoff / first_step_length : 0.0f;
+    state.floor = 0.0f;
+    state.report = contact_report_step;
+    state.padding0 = 0u;
+    state.padding1 = 0u;
     return;
   }
   if (state.done != 0u) {
@@ -199,16 +271,42 @@ inline void contact_record_step(thread ContactSolveState& state, float4 sums,
   }
   state.iterations += 1u;
   state.residual = sums.w;
-  if (stop || state.iterations >= max_iterations) {
+  if (state.report == contact_report_multipliers) {
+    state.floor = min(state.roundoff * sqrt(sums.x / (float)solve.row_count),
+                      contact_floor_limit * solve.tolerance);
+  }
+  if (!(sums.w > max(solve.tolerance, state.floor)) || !isfinite(sums.w) ||
+      state.iterations >= max_iterations) {
     state.done = 1u;
     return;
   }
-  if (sums.y > 0.0f && sums.z > 0.0f) {
-    float next = (state.iterations & 1u) != 0u ? sums.x / sums.y : sums.y / sums.z;
-    if (isfinite(next) && next > 0.0f) {
-      state.step_length = next;
-    }
+  bool curved = sums.y > 0.0f && sums.z > 0.0f;
+  // A change that rounding could account for says nothing of the curvature.
+  float rounding = contact_rounding_margin * max(0.1f * solve.tolerance, state.floor);
+  if (curved && state.iterations > contact_measure_after + contact_floor_interval &&
+      sums.z > (float)solve.row_count * rounding * rounding && isfinite(sums.z / sums.y)) {
+    state.curvature = max(state.curvature, sums.z / sums.y);
   }
+  bool measure =
+      state.iterations >= contact_measure_after && state.iterations % contact_floor_interval == 0u;
+  if (state.iterations < contact_accelerate_after || !(state.curvature > 0.0f)) {
+    if (curved && state.report == contact_report_step) {
+      float next = (state.iterations & 1u) != 0u ? sums.x / sums.y : sums.y / sums.z;
+      if (isfinite(next) && next > 0.0f) {
+        state.step_length = next;
+      }
+    }
+    state.report = measure ? contact_report_multipliers : contact_report_step;
+    return;
+  }
+  if (state.report == contact_report_restart && sums.x > 0.0f) {
+    state.momentum = 1.0f;
+  }
+  float momentum = 0.5f * (1.0f + sqrt(1.0f + 4.0f * state.momentum * state.momentum));
+  state.extrapolation = (state.momentum - 1.0f) / momentum;
+  state.momentum = momentum;
+  state.step_length = 1.0f / state.curvature;
+  state.report = measure ? contact_report_multipliers : contact_report_restart;
 }
 
 // A bound on the diagonal of row `row`'s system: dt times what a unit
@@ -221,9 +319,11 @@ inline float contact_side_bound(float4 linear, float4 angular, ContactBodyData b
   float3 axis = float3(body.axis_mobility.x, body.axis_mobility.y, body.axis_mobility.z);
   float3 torque = float3(angular.x, angular.y, angular.z);
   float3 turn = ((torque * transverse) + (axis * ((axial - transverse) * dot(axis, torque))));
+  float along = fma(axis.x, linear.x, fma(axis.y, linear.y, axis.z * linear.z));
   float value = linear.x * (linear.x * translational);
   value += linear.y * (linear.y * translational);
   value += linear.z * (linear.z * translational);
+  value += along * (along * body.rates.w);
   value += angular.x * turn.x;
   value += angular.y * turn.y;
   value += angular.z * turn.z;

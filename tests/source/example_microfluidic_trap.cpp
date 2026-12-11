@@ -15,6 +15,16 @@ ms::ModelBuilder build() {
     .channel_length = 120.0F,
     .wall_thickness = 2.0F
   }
+    .with_fluid({.viscosity = 0.001F, .density = 0.0F})
+    .with_surface({.friction = 0.0F, .adhesion = {
+      .strength = 0.0F,
+      .stiffness = 100.0F,
+      .reach = 0.05F,
+      .binding_rate = 0.0F,
+      .unbinding_rate = 0.0F,
+      .force_scale = 0.0F,
+      .sites = 1
+    }})
     .flowing(20.0F)
     .carrying(
       nutrient,
@@ -30,6 +40,7 @@ ms::ModelBuilder build() {
       .relative_tolerance = 0.00001F
     });
   return ms::Model::builder("microfluidic trap")
+    .time_unit(ms::TimeUnit::minute)
     .inside(device)
     .inoculate(e_coli, {{
       .position = {35.0F, 0.0F, 0.0F},
@@ -40,9 +51,9 @@ ms::ModelBuilder build() {
       .properties = {}
     }})
     .mechanics({
-      .drag = 1.0F,
       .contact_stiffness = 10000.0F,
-      .wall_stiffness = 1000000.0F,
+      .wall_stiffness = 20000.0F,
+      .axial_stiffness = 1000000.0F,
       .overlap_tolerance = 0.001F,
       .candidate_margin = 0.1F,
       .max_overlap_recovery = 0.05F,
@@ -50,18 +61,16 @@ ms::ModelBuilder build() {
       .max_iterations = 20000,
       .max_refinements = 10,
       .max_step_halvings = 12,
-      .flow_drift = true,
       .load = ms::linear_load(200.0F),
       .contact_parallel_sine_threshold = 0.1F,
       .contact_degeneracy_epsilon = 0.000001F,
       .constraint_degeneracy_epsilon = 0.000001F
     })
     .resolving_flow_every(5, {
-      .drag = 2.0F,
-      .max_volume_fraction = 0.5F,
       .averaging_radius = 4.0F,
-      .moving_biomass = true,
-      .fixed_cells_only = false,
+      .hindrance = 10.0F,
+      .max_volume_fraction = 0.5F,
+      .coupling_tolerance = 0.0F,
       .tolerance = 0.000001F,
       .max_iterations = 50000
     })

@@ -20,6 +20,8 @@ struct DepositPlan {
   std::vector<float> radii;
   // Each channel's values over the cells in turn.
   std::vector<float> channels;
+  // Each sampled field's values over the sites in turn.
+  std::vector<float> samples;
   // One flag per site, nonzero where the site is solid.
   std::vector<std::uint8_t> solid;
 
@@ -42,40 +44,5 @@ struct DepositPlan {
 // Throws when a cell's tent reached no fluid site. `status` holds the value
 // deposit_cell_weights returned for each cell.
 void check_deposit_status(std::span<const std::uint32_t> status);
-
-// What every backend's closure kernel reads.
-struct ShallowCouplingPlan {
-  device::ShallowCouplingData data{};
-  std::vector<std::uint8_t> solid;
-  // One value per site, or a single value for every site.
-  std::vector<float> base;
-  // The deposit's two velocity channels, or one zero when it carries none.
-  std::vector<float> velocity;
-
-  [[nodiscard]] std::uint32_t column_count() const noexcept {
-    return data.shape.x * data.shape.y;
-  }
-};
-
-// Validates a closure and lays it out for the kernel.
-[[nodiscard]] ShallowCouplingPlan plan_shallow_flow_coupling(
-    const SignalGridSpec& spec, std::span<const float> base, const BiomassDeposit& deposit,
-    const BiomassDragParameters& parameters);
-
-// What every backend's Brinkman drag kernel reads.
-struct BrinkmanDragPlan {
-  device::BrinkmanDragData data{};
-  std::vector<std::uint8_t> solid;
-};
-
-// Validates a Brinkman drag and lays it out for the kernel.
-[[nodiscard]] BrinkmanDragPlan plan_brinkman_drag(const SignalGridSpec& spec,
-                                                  const BiomassDeposit& deposit,
-                                                  const BiomassDragParameters& parameters);
-
-// The closure's result from the kernel's per-site mobility and the two
-// in-plane force components of each column in turn.
-[[nodiscard]] ShallowFlowCoupling finish_shallow_flow_coupling(std::vector<float> mobility,
-                                                               std::span<const float> force);
 
 }  // namespace microsimulator::detail

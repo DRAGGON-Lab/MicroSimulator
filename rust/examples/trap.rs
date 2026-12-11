@@ -24,9 +24,7 @@ fn main() -> Result<(), microsimulator::Error> {
         .washing_out_beyond(50.0);
 
     let founder = Founder::default().position([35.0, 0.0, 0.0]).length(3.5);
-    let mechanics = Mechanics::default()
-        .flow_drift(true)
-        .load(linear_load(200.0));
+    let mechanics = Mechanics::default().load(linear_load(200.0));
     let run = RunOptions::default()
         .seed(42)
         .time_step(0.02)

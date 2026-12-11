@@ -59,20 +59,20 @@ return ms.Chamber(
 
 ## Flow
 
-A device's flow is steady and free of inertia, and the engine solves it numerically. The default solver is the shallow one. It treats the device as a thin gap, solves one pressure for each column of fluid, and lets the local height set how easily fluid passes. It suits traps and channels whose fluid stands on a common floor, and it routes flux around obstacles correctly, but it does not resolve the velocity profile between floor and roof. The resolved Stokes solver does, at higher cost, and it is the one to use for fully three-dimensional obstructions or when wall shear matters. The [flow chapter](../engine/flow.md#choosing-a-solver) compares the two.
+A device's flow is steady and free of inertia, and the engine solves it numerically. The default solver is the shallow one. It treats the device as a thin gap, solves one pressure for each column of fluid, and lets the local height set how easily fluid passes. It suits traps and channels whose fluid stands on a common floor, and it routes flux around obstacles correctly, but it does not resolve the velocity profile between floor and roof. The resolved Stokes solver does, at higher cost, and it is the one to use for fully three-dimensional obstructions or when wall shear matters. In a `Layout` with `resolved_flow=True` it also places each wall where the layout's boxes draw it, so a channel resists by its drawn width even when that width is not a whole number of lattice spacings. The [flow chapter](../engine/flow.md#choosing-a-solver) compares the two.
 
-The flow is solved once when the model is built. A growing colony changes it, and `resolving_flow_every` solves it again at a fixed cadence, with a `FlowFeedback` that says how the colony resists:
+The flow is solved once when the model is built. A growing colony changes it, and `resolving_flow_every` solves it again at a fixed cadence, with a `FlowFeedback` that says how the cells and the fluid act on each other:
 
 ```python
 .resolving_flow_every(
     RESOLVE_INTERVAL,
-    ms.FlowFeedback(drag=DRAG_COEFFICIENT, max_volume_fraction=MAX_VOLUME_FRACTION, moving_biomass=True),
+    ms.FlowFeedback(max_volume_fraction=MAX_VOLUME_FRACTION),
 )
 ```
 
-With `moving_biomass=True`, as in the trap, every cell contributes, and the drag acts on the difference between the fluid's velocity and the cells' own. A stalled colony resists passing medium, and a colony that moves pushes the medium along with it. With `fixed_cells_only=True`, as in the pillar channel, only attached cells resist, as a stationary porous patch. In both cases each cell's biomass is spread over a fixed physical radius, four micrometers unless `averaging_radius` says otherwise, so the result does not change character when the lattice is refined.
+Every cell then exchanges force with the medium. The fluid drags on a cell that it passes, and the cell pushes back on the fluid with the same force, spread over a fixed physical radius, four micrometers unless `averaging_radius` says otherwise, so the result does not change character when the lattice is refined. A cell that moves with the medium exerts nothing on it, a colony held in a trap resists the passing medium, and a colony that moves pushes the medium along with it. Crowding raises the drag on each cell by an amount that `hindrance` scales, and raises it more across a rod than along it. The same forces hold in the shallow solver, the resolved one, and a layout with ports.
 
-The drag law is empirical. Its coefficient and its averaging radius need calibrating against the system being modeled, and the interval between solves needs checking by halving it.
+The drag on a cell in open fluid is known, and what a colony adds to it is not: `hindrance` and the averaging radius need calibrating against the system being modeled, and the interval between solves needs checking by halving it. `last_step.fluid_force` is the total force on the cells, and `last_step.flow_coupling_residual` says how closely the fluid received its opposite.
 
 ## Changing the inlet medium
 
@@ -89,11 +89,47 @@ chip = (
 
 `ms.pulse(baseline, pulse, start, end)` holds the baseline and replaces it with the pulse value between the two times. `ms.InletSchedule(initial, times, values)` holds `initial` until the first time and `values[i]` from `times[i]` on, and with `ramp=True` it varies linearly between the listed times. The schedule is part of the model's definition, so a resumed run continues on the same composition. A change at the inlet reaches a point downstream after the flow's transit time.
 
+## Changing the flow itself
+
+A port's speed or pressure can change during a run as well. `ms.PortSchedule(times, values, ramp=False)` on a `LayoutPort` changes the speed the port carries, or the pressure it holds where it states no speed:
+
+```python
+ms.LayoutPort(
+    ms.GridFace.Y_LOWER,
+    low=0.0,
+    high=10.0,
+    speed=40.0,
+    schedule=ms.PortSchedule([30.0, 60.0], [10.0, 40.0]),
+)
+```
+
+This port carries 40 until time 30, 10 until time 60, and 40 again afterwards. With `ramp=True` the value moves linearly from each listed value to the next. Schedules on several ports switch a device between its inlets, pulse one of them, or stop the flow. The flow follows the ports at once, and the engine combines flows it has already solved, so a schedule costs no further solve.
+
+## Reservoirs and recirculation
+
+A port names the media just outside it, and that supply never runs out. A `Reservoir` is a finite supply: a well-mixed volume behind one or more ports, which the device can deplete or feed back.
+
+```python
+tank = ms.Reservoir("tank", volume=5.0e7, initial={nutrient: 10.0})
+chip = ms.Layout(
+    boxes=boxes,
+    size=size,
+    ports=[
+        ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, 20.0, speed=30.0, reservoir="tank"),
+        ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, 20.0, reservoir="tank"),
+    ],
+).with_reservoir(tank)
+```
+
+Here the outlet returns to the tank that feeds the inlet, so the colony draws down one fixed stock of nutrient. A reservoir with `feed_flow` and `feed` takes fresh medium at that rate and overflows the excess, which makes it a chemostat. A reservoir's ports must not draw more liquid than its feed and its other ports bring in. `last_step.reservoirs` holds each reservoir's concentrations after a step. Volumes are in cubic micrometers, so a microliter is $10^9$.
+
 ## Cells in the flow
 
-With `ms.Mechanics(flow_drift=True)`, the flow carries every cell that is not fixed. Each cell moves at the fluid velocity sampled at its center and turns as an elongated body turns in shear. That motion enters the contact solve as a known velocity, so cells that the flow presses together or against a wall still do not overlap. The coupling is kinematic. Cells follow the fluid, and the forces that the fluid and a single cell exert on each other are not resolved.
+A model with mechanics lets the device's flow carry every cell that is not fixed. The fluid drags on a cell as on a spheroid of the cell's length and width, so a cell that nothing else resists moves at the fluid velocity at its center and turns as an elongated body turns in shear. Cells that the flow presses together or against a wall still do not overlap, and the contact that holds a cell back carries the drag of the flow past it. A device's `with_surface(ms.Surface(friction=...))` gives its walls friction on the cells they press on, such as the floor and roof of a trap shallower than a cell is wide. A cell they rub follows a smaller share of the flow, and a cell in a deeper channel, which no wall presses on, follows all of it. A step's `hydrodynamic_forces` are the forces the fluid exerted on each cell.
 
-Cells that should stay put are fixed. A `Founder(fixed=True)` never moves, and a strain with `anchoring()` treats the founder's position as its lineage's adhesion site: at each division the daughter nearer that site stays fixed and the other is released into the flow. The pillar channel uses this to keep small attached populations in the wakes of its pillars while their released daughters travel downstream. Anchoring is a prescribed rule and makes no prediction about when real cells detach.
+Cells stick to a device's surfaces where the surface has adhesion: `with_surface(ms.Surface(adhesion=ms.Adhesion(strength=..., binding_rate=..., unbinding_rate=..., force_scale=..., sites=...)))`. A pole that comes within reach of a wall binds links that hold it there, each link lets go sooner the harder the flow pulls on it, and a cell whose links have all let go is carried away. `model.simulation.links()` lists what holds each pole and the force it carried. [Adhesion](../engine/mechanics.md#adhesion) gives the rules.
+
+Cells that should stay put whatever pulls on them are fixed. A `Founder(fixed=True)` never moves, and a strain with `anchoring()` treats the founder's position as its lineage's adhesion site: at each division the daughter nearer that site stays fixed and the other is released into the flow. The pillar channel uses this to keep small attached populations in the wakes of its pillars while their released daughters travel downstream. Anchoring is a prescribed rule and makes no prediction about when real cells detach.
 
 Cells leave the model through removal rules. `washing_out_beyond(distance)` removes cells farther than a distance from the origin along the channel, and `removing_cells_where(condition)` takes any condition over a cell, such as `ms.abs(ms.cell.y) > 50`. A strain's `dies_when(condition)` removes cells of that strain alone. Removal keeps stable identifiers and lineage, so analysis can count washout events and trace the ancestry of cells that are gone, and `model.last_step.removals` counts the removals of the last step.
 
@@ -159,7 +195,9 @@ Reading one drawing unit as one millimeter is an inference that the paper suppor
 
 ## Units and time scales
 
-Lengths are in micrometers. Time is a growth scale: the rate a strain `grows` at is the exponential rate of its length, so a rate of 1 doubles length in about 0.69 time units. Reading that doubling as 30 minutes would make one time unit about 43 minutes, which is an illustration and not a calibration. Concentrations are dimensionless scales set by the inlet values.
+Lengths are in micrometers. A model states what one unit of its time lasts with `time_unit`, as seconds, minutes, or hours, and it is minutes unless the model says otherwise. Every rate, speed, and time step is per that unit: the rate a strain `grows` at is the exponential rate of its length, so a rate of 1 doubles length in about 0.69 time units. Concentrations are dimensionless scales set by the inlet values.
+
+A device carries a fluid, which is water at 20 °C unless `with_fluid` states another. `Fluid(viscosity, density)` takes the viscosity in Pa·s and the density in kg/m³ whatever the model's time unit. A density above zero gives the fluid inertia, in a layout with ports and `resolved_flow=True`: the flow then takes time to follow a port whose schedule changes, and at speeds where the Reynolds number is not small it differs from the Stokes flow. The viscosity leaves the velocity of a flow driven at a stated speed unchanged and sets its pressures: a pressure port states its pressure in pascals, and `last_step.ports` reports the pressure, flux, and mean speed at each port of a layout after its flow is solved.
 
 The examples compress flow relative to growth to keep runs short. A chip flushed at microliters per minute moves its medium at millimeters per second or more, many orders of magnitude above the speeds used here. The biopixel example's nominal Péclet number, $UL/D = 20 \times 100 / 40 = 50$, describes that model only. Comparing a model with an experiment requires measured boundary conditions and material properties, and a sensitivity analysis over the transport and drag parameters.
 

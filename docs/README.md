@@ -57,6 +57,6 @@ The guides take one subject each, with models you can run:
 
 ## What a result means
 
-Lengths are in micrometers. Time is in the model's own unit, which the growth rate sets: a strain that grows at rate 1 doubles its length in $\ln 2 \approx 0.69$ time units. Concentrations are in whatever units the inlet values use. The example models choose these parameters to make a clear and affordable run, and none of them is calibrated to a particular experiment.
+Lengths are in micrometers. Time is in the unit the model states, which is minutes unless it says seconds or hours: a strain that grows at rate 1 doubles its length in $\ln 2 \approx 0.69$ of those units. Pressures are in pascals. Concentrations are in whatever units the inlet values use. The example models choose these parameters to make a clear and affordable run, and none of them is calibrated to a particular experiment.
 
 The numerical methods are checked against analytic solutions and conservation budgets, and the engine chapters say what each check establishes. Comparing a model with a real device is a further step that belongs to the modeler: supply measured geometry, boundary conditions, and rates, then confirm that the quantity of interest holds steady as the grid and the time step are refined. The current status of each backend and the testing policy are in [testing and validation](development/validation.md).

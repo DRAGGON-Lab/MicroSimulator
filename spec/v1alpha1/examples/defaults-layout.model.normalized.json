@@ -35,6 +35,10 @@
         "wallThickness": 10.0
       },
       "flowSpeed": 0.0,
+      "fluid": {
+        "density": 0.0,
+        "viscosity": 0.0010000000474974513
+      },
       "media": [
         {
           "diffusion": 0.0,
@@ -48,27 +52,38 @@
           "outlet": 0.0,
           "signal": "dye"
         }
-      ]
+      ],
+      "reservoirs": [],
+      "surface": {
+        "adhesion": {
+          "bindingRate": 0.0,
+          "forceScale": 0.0,
+          "reach": 0.05000000074505806,
+          "sites": 1,
+          "stiffness": 100.0,
+          "strength": 0.0,
+          "unbindingRate": 0.0
+        },
+        "friction": 0.0
+      }
     },
     "flowFeedback": {
       "averagingRadius": 4.0,
-      "drag": 100.0,
-      "fixedCellsOnly": false,
-      "maxVolumeFraction": 0.8999999761581421,
-      "movingBiomass": false
+      "couplingTolerance": 0.0,
+      "hindrance": 10.0,
+      "maxVolumeFraction": 0.8999999761581421
     },
     "mechanics": {
+      "axialStiffness": 1000000.0,
       "contactStiffness": 10000.0,
-      "drag": 1.0,
       "enabled": true,
-      "flowDrift": false,
       "load": {
         "freeLoad": 0.0,
         "sensitivity": 0.0,
         "stallLoad": 1.0,
         "type": "None"
       },
-      "wallStiffness": 1000000.0
+      "wallStiffness": 20000.0
     },
     "numerics": {
       "contact": {
@@ -106,7 +121,8 @@
     "strains": [],
     "title": "defaults-layout",
     "units": {
-      "length": "um"
+      "length": "um",
+      "time": "min"
     }
   }
 }

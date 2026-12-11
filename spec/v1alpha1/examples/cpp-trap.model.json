@@ -20,6 +20,10 @@
         "wallThickness": 2.0
       },
       "flowSpeed": 20.0,
+      "fluid": {
+        "density": 0.0,
+        "viscosity": 0.0010000000474974513
+      },
       "media": [
         {
           "diffusion": 40.0,
@@ -55,27 +59,38 @@
           50.0
         ],
         "op": "Greater"
+      },
+      "reservoirs": [],
+      "surface": {
+        "adhesion": {
+          "bindingRate": 0.0,
+          "forceScale": 0.0,
+          "reach": 0.05000000074505806,
+          "sites": 1,
+          "stiffness": 100.0,
+          "strength": 0.0,
+          "unbindingRate": 0.0
+        },
+        "friction": 0.0
       }
     },
     "flowFeedback": {
       "averagingRadius": 4.0,
-      "drag": 2.0,
-      "fixedCellsOnly": false,
-      "maxVolumeFraction": 0.5,
-      "movingBiomass": true
+      "couplingTolerance": 0.0,
+      "hindrance": 10.0,
+      "maxVolumeFraction": 0.5
     },
     "mechanics": {
+      "axialStiffness": 1000000.0,
       "contactStiffness": 10000.0,
-      "drag": 1.0,
       "enabled": true,
-      "flowDrift": true,
       "load": {
         "freeLoad": 0.0,
         "sensitivity": 0.0,
         "stallLoad": 200.0,
         "type": "Linear"
       },
-      "wallStiffness": 1000000.0
+      "wallStiffness": 20000.0
     },
     "numerics": {
       "contact": {
@@ -206,7 +221,8 @@
     ],
     "title": "trap",
     "units": {
-      "length": "um"
+      "length": "um",
+      "time": "min"
     }
   }
 }

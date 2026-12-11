@@ -25,14 +25,11 @@ from microsimulator import (
     backend_available,
 )
 from native_flow import (
-    colony_flow_coupling,
-    colony_mobility,
     colony_species_density,
     gap_mobility,
     solve_flow_field,
     solve_port_flow_field,
 )
-from numpy.typing import NDArray
 
 
 def _duct(nx: int = 4, ny: int = 8, nz: int = 3) -> SignalGridSpec:
@@ -128,7 +125,7 @@ def test_a_pillar_routes_flow_around_itself_conservatively() -> None:
     spec.validate()
 
 
-def test_brinkman_drag_diverts_flux_from_a_porous_region() -> None:
+def test_low_mobility_diverts_flux_from_a_porous_region() -> None:
     spec = _duct(nx=2, ny=6, nz=1)
     mobility = [1.0] * (2 * 6)
     for y in (2, 3):
@@ -177,102 +174,6 @@ def test_ill_posed_problems_are_rejected() -> None:
     dead_end.obstacles = obstacles
     with pytest.raises(RuntimeError, match="no through-flow"):
         solve_flow_field(dead_end, mean_inlet_speed=1.0)
-
-
-@dataclass(frozen=True)
-class _Rod:
-    position: Vec3
-    length: float = 3.0
-    radius: float = 0.5
-
-
-@pytest.mark.parametrize("backend", list(BackendKind))
-def test_relative_drag_in_a_uniform_duct(backend: BackendKind) -> None:
-    if not backend_available(backend):
-        pytest.skip(f"{backend.name} backend is unavailable")
-    spec = _duct(nx=7, ny=9, nz=1)
-    rod = _Rod(Vec3(3, 4, 0))
-
-    def solve(
-        vx: float, vy: float, inlet: float
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-        mobility, force = colony_flow_coupling(
-            spec,
-            [(rod, Vec3(vx, vy, 0))],
-            base=1.0,
-            drag_coefficient=2.0,
-            max_volume_fraction=0.5,
-            averaging_radius=1.8,
-        )
-        field, _ = solve_flow_field(
-            spec, mobility=mobility, body_force=force, mean_inlet_speed=inlet, backend=backend
-        )
-        x = np.array(field.x_faces).reshape(8, 9)
-        y = np.array(field.y_faces).reshape(7, 10)
-        np.testing.assert_allclose(y.mean(axis=0), inlet, atol=2e-5)
-        np.testing.assert_allclose(np.diff(x, axis=0) + np.diff(y, axis=1), 0, atol=5e-5)
-        assert np.all(x[[0, -1], :] == 0.0)
-        return x, y
-
-    # A stationary rod diverts flow to its sides. At the plug speed relative
-    # drag vanishes everywhere, even across discontinuities in mobility.
-    _, slow = solve(0, 0, 2)
-    assert slow[3, 4] < 1.5 and slow[1, 4] > 2
-    x, matched = solve(0, 2, 2)
-    np.testing.assert_allclose(matched, 2, atol=4e-5)
-    np.testing.assert_allclose(x, 0, atol=4e-5)
-
-    # Relative motion can accelerate the medium or drive a transverse flow
-    # with zero imposed throughput. Changing its sign reverses the field.
-    _, fast = solve(0, 4, 2)
-    np.testing.assert_allclose(fast - matched, matched - slow, atol=5e-5)
-    x, y = solve(3, 0, 0)
-    assert x[3, 4] > 1
-    reverse_x, reverse_y = solve(-3, 0, 0)
-    np.testing.assert_allclose(reverse_x, -x, atol=1e-5)
-    np.testing.assert_allclose(reverse_y, -y, atol=1e-5)
-
-
-def test_shallow_body_force_requires_a_finite_vector_per_column() -> None:
-    spec = _duct(nx=2, ny=3, nz=2)
-    with pytest.raises(ValueError, match="per column"):
-        solve_flow_field(spec, mean_inlet_speed=1, body_force=[(0, 0)] * 12)
-    with pytest.raises(ValueError, match="must be finite"):
-        solve_flow_field(spec, mean_inlet_speed=1, body_force=[(math.nan, 0)] * 6)
-
-
-def test_colony_mobility_adds_drag_where_cells_pack() -> None:
-    spec = _duct(nx=3, ny=3, nz=1)
-    spec.spacing = Vec3(4.0, 4.0, 4.0)
-    obstacles = [0] * 9
-    obstacles[_site(spec, 2, 2, 0)] = 1
-    spec.obstacles = obstacles
-    # Site centers sit at multiples of the spacing: voxel (0,0,0) is centered
-    # on the origin and voxel (1,1,0) on (4, 4, 0).
-    crowd = [_Rod(Vec3(0.0, 0.0, 0.0)) for _ in range(40)]
-    lone = [_Rod(Vec3(4.0, 4.0, 0.0))]
-    outside = [_Rod(Vec3(-10.0, 0.0, 0.0))]
-    mobility = colony_mobility(spec, crowd + lone + outside, base=1.0, drag_coefficient=100.0)
-    packed = mobility[_site(spec, 0, 0, 0)]
-    sparse = mobility[_site(spec, 1, 1, 0)]
-    empty = mobility[_site(spec, 0, 2, 0)]
-    assert mobility[_site(spec, 2, 2, 0)] == 0.0
-    assert packed < sparse < empty <= 1.0
-    # Packed voxels hit the volume-fraction cap rather than shrinking without bound.
-    capped = 1.0 / (1.0 + 100.0 * 0.9**2 / (1.0 - 0.9) ** 3)
-    assert math.isclose(packed, capped, rel_tol=2.0e-6)
-
-    # A per-site base composes with the colony drag; zero-drag recovery is exact.
-    layered = colony_mobility(spec, [], base=[0.5] * 9, drag_coefficient=100.0)
-    assert layered[_site(spec, 1, 1, 0)] == 0.5
-    assert layered[_site(spec, 2, 2, 0)] == 0.0
-
-    with pytest.raises(ValueError, match="finite and positive"):
-        colony_mobility(spec, [], base=0.0)
-    with pytest.raises(ValueError, match="one value per grid site"):
-        colony_mobility(spec, [], base=[1.0, 1.0])
-    with pytest.raises(ValueError, match="strictly between"):
-        colony_mobility(spec, [], max_volume_fraction=1.0)
 
 
 def test_gap_mobility_scales_with_the_squared_gap_height() -> None:

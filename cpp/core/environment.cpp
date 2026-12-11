@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
@@ -28,9 +29,14 @@ void InletSchedule::validate() const {
   }
 }
 
-float InletSchedule::at(double time) const {
+namespace {
+
+// The value of a schedule at a time: `initial` until the first listed time,
+// then each listed value from its time, joined by lines where it ramps.
+[[nodiscard]] float scheduled(float initial, std::span<const float> times,
+                              std::span<const float> values, bool ramp, double time) {
   if (!std::isfinite(time)) {
-    throw std::invalid_argument("inlet schedule time must be finite");
+    throw std::invalid_argument("schedule time must be finite");
   }
   const auto passed = static_cast<std::size_t>(
       std::ranges::upper_bound(
@@ -50,6 +56,26 @@ float InletSchedule::at(double time) const {
   return static_cast<float>(static_cast<double>(current) +
                             (static_cast<double>(values[passed]) - static_cast<double>(current)) *
                                 fraction);
+}
+
+}  // namespace
+
+float InletSchedule::at(double time) const {
+  return scheduled(initial, times, values, ramp, time);
+}
+
+void PortSchedule::validate() const {
+  if (times.size() != values.size()) {
+    throw ModelError("a port schedule needs one value per time");
+  }
+  for (std::size_t index = 0; index < times.size(); ++index) {
+    if (!std::isfinite(times[index]) || (index != 0 && times[index] <= times[index - 1])) {
+      throw ModelError("port schedule times must be finite and strictly increasing");
+    }
+    if (!std::isfinite(values[index])) {
+      throw ModelError("port schedule values must be finite");
+    }
+  }
 }
 
 InletSchedule pulse(float baseline, float pulse, float start, float end) {
@@ -78,6 +104,76 @@ Environment& Environment::flowing(float mean_speed) {
   flow_speed_ = mean_speed;
   return *this;
 }
+
+Environment& Environment::with_surface(Surface surface) {
+  if (!std::isfinite(surface.friction) || surface.friction < 0.0F) {
+    throw ModelError("a surface needs a finite, non-negative friction");
+  }
+  try {
+    validate_adhesion(surface.adhesion);
+  } catch (const std::invalid_argument& error) {
+    throw ModelError(error.what());
+  }
+  surface_ = surface;
+  return *this;
+}
+
+Environment& Environment::with_fluid(Fluid fluid) {
+  if (!std::isfinite(fluid.viscosity) || fluid.viscosity <= 0.0F) {
+    throw ModelError("a fluid needs a finite, positive viscosity");
+  }
+  if (!std::isfinite(fluid.density) || fluid.density < 0.0F) {
+    throw ModelError("a fluid needs a finite, non-negative density");
+  }
+  fluid_ = fluid;
+  return *this;
+}
+
+Environment& Environment::with_reservoir(Reservoir reservoir) {
+  if (reservoir.name.empty()) {
+    throw ModelError("a reservoir needs a name");
+  }
+  if (!std::isfinite(reservoir.volume) || reservoir.volume <= 0.0F) {
+    throw ModelError("reservoir '" + reservoir.name + "' needs a finite positive volume");
+  }
+  if (!std::isfinite(reservoir.feed_flow) || reservoir.feed_flow < 0.0F) {
+    throw ModelError("reservoir '" + reservoir.name + "' needs a finite, non-negative feed flow");
+  }
+  for (const auto* levels : {&reservoir.initial, &reservoir.feed}) {
+    for (const auto& [signal, level] : *levels) {
+      if (!std::isfinite(level) || level < 0.0F) {
+        throw ModelError("reservoir '" + reservoir.name +
+                         "' needs finite, non-negative concentrations");
+      }
+    }
+  }
+  for (auto& held : reservoirs_) {
+    if (held.name == reservoir.name) {
+      held = std::move(reservoir);
+      return *this;
+    }
+  }
+  reservoirs_.push_back(std::move(reservoir));
+  return *this;
+}
+
+namespace detail {
+
+float port_value(const LayoutPort& port, double time) {
+  return scheduled(port.speed.value_or(port.pressure), port.schedule.times, port.schedule.values,
+                   port.schedule.ramp, time);
+}
+
+FluidUnits fluid_units(const Fluid& fluid, double seconds_per_time) {
+  // One Pa·s is one pN·s/µm², and one kg/m³ is 1e-12 pN·s²/µm⁴.
+  return {
+      .viscosity = static_cast<float>(static_cast<double>(fluid.viscosity) / seconds_per_time),
+      .density = static_cast<float>(1.0e-12 * static_cast<double>(fluid.density) /
+                                    (seconds_per_time * seconds_per_time)),
+  };
+}
+
+}  // namespace detail
 
 Environment& Environment::carrying(const Signal& signal, Medium medium) {
   if (signal.name.empty()) {
@@ -150,6 +246,15 @@ Environment& Environment::solving(SignalSolveParameters parameters) {
   }                                                                         \
   Environment Device::resolved_at(Vec3 spacing) const {                     \
     return Environment(*this).resolved_at(spacing);                         \
+  }                                                                         \
+  Environment Device::with_fluid(Fluid fluid) const {                       \
+    return Environment(*this).with_fluid(fluid);                            \
+  }                                                                         \
+  Environment Device::with_surface(Surface surface) const {                 \
+    return Environment(*this).with_surface(surface);                        \
+  }                                                                         \
+  Environment Device::with_reservoir(Reservoir reservoir) const {           \
+    return Environment(*this).with_reservoir(std::move(reservoir));         \
   }
 
 MICROSIMULATOR_ENVIRONMENT_VERBS(TrapChannel)

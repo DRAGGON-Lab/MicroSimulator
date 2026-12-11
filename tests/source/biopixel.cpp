@@ -30,6 +30,7 @@ ms::ModelBuilder build() {
     .starting_with(target, ms::uniform(3.2F, 3.8F))
     .becomes(recipient, ms::when(plasmids == 0.0F));
   auto device = ms::BiopixelTrap{}
+    .with_surface({.friction = 0.002F})
     .flowing(20.0F)
     .carrying(ahl, {.diffusion = 100.0F});
   return ms::Model::builder("biopixel-donors")
@@ -42,8 +43,6 @@ ms::ModelBuilder build() {
       donor,
       {{.position = {40.0F, -5.0F, 0.8F}, .properties = {{plasmids, 4.0F}}}}
     )
-    .mechanics(
-      {.drag = 2.0F, .contact_stiffness = 5000.0F, .load = ms::linear_load(8.0F, 1.0F)}
-    )
+    .mechanics({.contact_stiffness = 5000.0F, .load = ms::linear_load(8.0F, 1.0F)})
     .refreshing_degradation_every(5, 3.0F);
 }

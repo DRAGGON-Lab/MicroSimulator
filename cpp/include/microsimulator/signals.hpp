@@ -58,6 +58,10 @@ struct SignalSolveReport {
   bool converged{true};
   std::uint32_t iterations{0};
   float residual_rms{0.0F};
+  // The amount of each signal that entered the grid over the step through
+  // each region of its boundaries, at [region * signal count + signal]. See
+  // signal_boundary_amounts.
+  std::vector<double> boundary_amounts;
 };
 
 struct SignalSolveResult {
@@ -128,6 +132,11 @@ struct SignalGridSpec {
   std::vector<Vec3> advection;
   std::optional<SignalGridAffineReaction> reaction;
   std::vector<std::uint8_t> obstacles;
+  // The distance of each site's center from the nearest wall, in the grid's
+  // units of length: positive in fluid and not positive in solid. Empty for
+  // walls that follow the faces between solid and fluid sites. Resolved flow
+  // places its walls by it, within a spacing of those faces.
+  std::vector<float> wall_distance;
   std::optional<SignalGridVelocityField> velocity_field;
   SignalIntegrationKind integration{SignalIntegrationKind::forward_euler};
   SignalAdvectionKind advection_scheme{SignalAdvectionKind::upwind};
@@ -290,6 +299,25 @@ void validate_signal_levels(const SignalGridSpec& spec, std::span<const float> l
 void settle_step_levels(const SignalGridSpec& spec, std::vector<float>& levels);
 
 [[nodiscard]] SignalSolveReport advance_signal_grid_cpu(SignalGrid& grid, float dt);
+
+// The regions of a grid's boundaries that hold their own concentrations: for
+// each face in GridFace order, the face outside its patches and then each of
+// its patches in order. The result is where each face's regions begin among
+// all of them.
+[[nodiscard]] std::array<std::size_t, 6> signal_boundary_region_offsets(const SignalGridSpec& spec);
+[[nodiscard]] std::size_t signal_boundary_region_count(const SignalGridSpec& spec);
+
+// The amount of each signal that entered the grid through each region of its
+// fixed boundaries over a step of `dt` that took the levels from `before` to
+// `after`, at [region * signal count + signal]. An amount is a concentration
+// times a volume, and it is negative where the signal left. Each exterior
+// face carries the diffusive and advective flux that the step's integration
+// gave it: at the levels before the step for forward Euler, after it for
+// backward Euler, and at the mean of the two for Crank-Nicolson. A boundary
+// site in a patch counts toward the last patch that holds it.
+[[nodiscard]] std::vector<double> signal_boundary_amounts(const SignalGridSpec& spec,
+                                                          std::span<const float> before,
+                                                          std::span<const float> after, float dt);
 [[nodiscard]] std::vector<float> signal_grid_forward_euler_candidate(const SignalGrid& grid,
                                                                      float dt);
 [[nodiscard]] std::vector<float> signal_grid_transport_rates(const SignalGrid& grid,

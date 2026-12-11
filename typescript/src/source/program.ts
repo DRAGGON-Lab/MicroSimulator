@@ -149,9 +149,9 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["ramp", "bool"],
   ],
   mechanics: [
-    ["drag", "num"],
     ["contact_stiffness", "num"],
     ["wall_stiffness", "num"],
+    ["axial_stiffness", "num"],
     ["overlap_tolerance", "num"],
     ["candidate_margin", "num"],
     ["max_overlap_recovery", "num"],
@@ -159,20 +159,35 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["max_iterations", "int"],
     ["max_refinements", "int"],
     ["max_step_halvings", "int"],
-    ["flow_drift", "bool"],
     ["load", { record: "load" }],
     ["parallel_sine_threshold", "num"],
     ["contact_degeneracy_epsilon", "num"],
     ["constraint_degeneracy_epsilon", "num"],
   ],
   flow_feedback: [
-    ["drag", "num"],
-    ["max_volume_fraction", "num"],
     ["averaging_radius", "num"],
-    ["moving_biomass", "bool"],
-    ["fixed_cells_only", "bool"],
+    ["hindrance", "num"],
+    ["max_volume_fraction", "num"],
+    ["coupling_tolerance", "num"],
     ["tolerance", "num"],
     ["max_iterations", "int"],
+  ],
+  fluid: [
+    ["viscosity", "num"],
+    ["density", "num"],
+  ],
+  surface: [
+    ["friction", "num"],
+    ["adhesion", { record: "adhesion" }],
+  ],
+  adhesion: [
+    ["strength", "num"],
+    ["stiffness", "num"],
+    ["reach", "num"],
+    ["binding_rate", "num"],
+    ["unbinding_rate", "num"],
+    ["force_scale", "num"],
+    ["sites", "int"],
   ],
   solver: [
     ["max_iterations", "int"],
@@ -227,7 +242,21 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["high", "num"],
     ["speed", "num"],
     ["pressure", "num"],
+    ["schedule", { record: "port_schedule" }],
+    ["reservoir", "str"],
     ["media", { map: "signal" }],
+  ],
+  reservoir: [
+    ["name", "str"],
+    ["volume", "num"],
+    ["initial", { map: "signal" }],
+    ["feed_flow", "num"],
+    ["feed", { map: "signal" }],
+  ],
+  port_schedule: [
+    ["times", { list: "num" }],
+    ["values", { list: "num" }],
+    ["ramp", "bool"],
   ],
   plane: [
     ["point", vec3],
@@ -352,6 +381,9 @@ export const verbs: Record<string, Record<string, Signature>> = {
     integrating: fn([{ enum: "integration" }], "env"),
     advecting: fn([{ enum: "advection" }], "env"),
     solving: fn([{ record: "solver" }], "env"),
+    with_fluid: fn([{ record: "fluid" }], "env"),
+    with_surface: fn([{ record: "surface" }], "env"),
+    with_reservoir: fn([{ record: "reservoir" }], "env"),
   },
   model: {
     resource_name: fn(["str"], "model"),
@@ -584,6 +616,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
       if (kind === "bool") {
         return { k: "bool", v: stated as boolean };
       }
+      if (kind === "str") {
+        return str(stated as string);
+      }
       if (typeof kind !== "object") {
         throw new ModelError(`a record holds no ${kind}`);
       }
@@ -761,6 +796,15 @@ export function programOf(document: documents.Model | documents.Run): Program {
     const state = (name: string, ...args: Node[]) => {
       node = verb(node, name, ...args);
     };
+    if (held.fluid !== undefined) {
+      state("with_fluid", record("fluid", held.fluid));
+    }
+    if (held.surface !== undefined) {
+      state("with_surface", record("surface", held.surface));
+    }
+    for (const reservoir of held.reservoirs ?? []) {
+      state("with_reservoir", record("reservoir", reservoir));
+    }
     if (held.flowSpeed !== undefined) {
       state("flowing", num(held.flowSpeed));
     }

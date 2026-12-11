@@ -11,11 +11,12 @@ already there.
 
 The trap is a monolayer that a few hundred cells fill. Growth and contact are
 solved together: cells push each other toward the trap mouth with contact
-forces, and a cell elongates more slowly the larger the axial load those forces
-put on it. The cells deep in the trap carry the load of everything between them
-and the mouth, so they slow and stall, while the cells at the mouth keep
-growing, spill into the channel, and are carried to the outlet. The population
-settles at a steady turnover.
+forces. The trap is half again as deep as a cell is wide, so its floor and
+roof do not press on the cells, and only the medium resists their motion. The
+cells at the mouth spill into the channel and are carried to the outlet, and
+the population settles at a steady turnover. A cell elongates more slowly the
+larger the axial load its contacts put on it, which matters where cells are
+held: here the loads stay far below the load that stalls growth.
 """
 
 from __future__ import annotations
@@ -44,19 +45,18 @@ NUTRIENT_K = 5.0
 # The value is illustrative; penetration and growth require refinement checks.
 NUTRIENT_YIELD = 0.5
 # Growth slows under load: elongation falls linearly with the axial load on a
-# cell and stops at this load. Loads are forces in units of drag times length
-# squared per time, and the load on a cell at the back of the full trap is a
-# few hundred. The value is a model choice, not a measured mechanical response.
+# cell and stops at this load, in piconewtons. The value is a model choice,
+# not a measured mechanical response.
 GROWTH_STALL_LOAD = 200.0
 # Cells carried this far along the channel from the trap leave the model, ten
 # micrometers short of the channel's ends.
 WASHOUT_Y = CHANNEL_LENGTH * 0.5 - 10.0
 
 # At a time step of 0.02, medium at the mean channel speed travels one lattice
-# spacing between solves. The empirical drag and density cap set the strength
-# of the coupling, and the biomass drags the fluid toward its own velocity.
+# spacing between solves. Each cell and the medium exert equal and opposite
+# forces on each other, and crowding raises the drag on a cell up to the
+# volume fraction capped here.
 RESOLVE_INTERVAL = 5
-DRAG_COEFFICIENT = 2.0
 MAX_VOLUME_FRACTION = 0.5
 
 
@@ -88,14 +88,10 @@ def build(context: ms.ModelContext) -> ms.Model:
         .seed(context.seed)
         .inside(chip)
         .inoculate(ecoli, [founder])
-        .mechanics(ms.Mechanics(flow_drift=True, load=ms.linear_load(GROWTH_STALL_LOAD)))
+        .mechanics(ms.Mechanics(load=ms.linear_load(GROWTH_STALL_LOAD)))
         .resolving_flow_every(
             RESOLVE_INTERVAL,
-            ms.FlowFeedback(
-                drag=DRAG_COEFFICIENT,
-                max_volume_fraction=MAX_VOLUME_FRACTION,
-                moving_biomass=True,
-            ),
+            ms.FlowFeedback(max_volume_fraction=MAX_VOLUME_FRACTION),
         )
         .reserving(2_000)
         .build()

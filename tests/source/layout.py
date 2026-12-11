@@ -28,6 +28,5 @@ def build(context: ms.ModelContext) -> ms.Model:
         .seed(context.seed)
         .inside(device)
         .inoculate(cell_, [ms.Founder(position=(50, 30, 0.8), fixed=True)])
-        .mechanics(ms.Mechanics(flow_drift=True))
         .build()
     )

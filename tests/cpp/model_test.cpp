@@ -42,8 +42,8 @@ ms::Model make_trap(ms::Backend backend = {}) {
       .seed(42)
       .inside(chip)
       .inoculate(ecoli, {{.position = {35, 0, 0}, .length = 3.5F}})
-      .mechanics({.flow_drift = true, .load = ms::linear_load(200.0F)})
-      .resolving_flow_every(5, {.drag = 2.0F, .max_volume_fraction = 0.5F, .moving_biomass = true})
+      .mechanics({.load = ms::linear_load(200.0F)})
+      .resolving_flow_every(5, {.max_volume_fraction = 0.5F})
       .build();
 }
 
@@ -486,7 +486,7 @@ void test_definition_json_round_trip() {
              "metadata": {"name": "r"}, "spec": {"modelRef": {"name": "absent"}}},
             {"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
              "metadata": {"name": "m"},
-             "spec": {"mechanics": {"drag": -1}, "strains": [{"name": "a"}]}}]})");
+             "spec": {"mechanics": {"contactStiffness": -1}, "strains": [{"name": "a"}]}}]})");
   assert(in_list.size() == 2);
   assert(in_list[0].path == "$.items[1].spec.mechanics");
   assert(in_list[1].path == "$.items[0].spec.modelRef.name");

@@ -34,16 +34,37 @@ struct ContactRowData {
   float4 second_angular;
   uint first_slot;
   uint second_slot;
-  uint padding0;
-  uint padding1;
+  // The bounds of the row's multiplier. A contact pushes and never pulls, so
+  // its multiplier lies between zero and infinity.
+  float lower;
+  float upper;
+};
+
+// A group of links that hold one pole of a cell where it bound to a surface.
+struct ContactLinkData {
+  // Where the links hold the end of the cell's centerline.
+  float4 point;
+  uint slot;
+  // Minus one for the pole at the negative end of the cell's axis, one for
+  // the pole at its positive end.
+  float pole;
+  // The stretch per unit of tension, and the most tension the group
+  // carries along an axis, as the lower bound of its rows' multipliers.
+  float compliance;
+  float lower;
 };
 
 struct ContactBodyData {
-  // Cell axis; w is the translational mobility.
+  // Cell axis; w is the translational mobility across the axis.
   float4 axis_mobility;
-  // Transverse mobility, axial mobility, and nominal elongation rate.
+  // Transverse and axial rotational mobility, the nominal elongation rate,
+  // and what the translational mobility along the axis adds to that across
+  // it.
   float4 rates;
-  // Velocity and angular velocity the cell has without contact.
+  // Velocity and angular velocity the cell has without contact. The w of
+  // the first is how fast the cell's length yields per unit of its axial
+  // load, and the w of the second the load its compression holds as the
+  // substep begins.
   float4 drift_linear;
   float4 drift_angular;
 };
@@ -61,11 +82,34 @@ struct ContactSolveData {
 
 // Progress of the projected-gradient iteration, kept on the device so that a
 // batch of steps runs without returning to the host.
+// How a step of the contact solve moves from where it stands: the length of
+// the projected step, how far past it the multipliers carry on along their
+// last change, and which sums the rows report.
+struct ContactSolveMove {
+  float length;
+  float extrapolation;
+  uint report;
+  uint padding;
+};
+
 struct ContactSolveState {
   float step_length;
   float residual;
   uint iterations;
   uint done;
+  // The acceleration's momentum, and the extrapolation it gives the next step.
+  float momentum;
+  float extrapolation;
+  // The largest curvature of the contact energy the steps have met.
+  float curvature;
+  // The residual that rounding leaves a unit multiplier with, and the one it
+  // leaves the multipliers with. No solve reaches a smaller one.
+  float roundoff;
+  float floor;
+  // Which sums the rows report in the next step.
+  uint report;
+  uint padding0;
+  uint padding1;
 };
 
 struct ExternalConstraint {
@@ -111,6 +155,29 @@ struct FlowGridParameters {
   uint padding1;
 };
 
+// One level of a hierarchy that preconditions a seven-point operator of a
+// resolved block system: its lattice, which axes the next level halves and
+// the shift of an index before it is halved, and that level's lattice.
+struct PressureLevelData {
+  uint4 dimensions;
+  uint4 halved;
+  uint4 shift;
+  uint4 coarse_dimensions;
+  uint site_count;
+  float weight;
+  uint padding0;
+  uint padding1;
+};
+
+// What the wall shear stress of a velocity field needs besides its grid:
+// which axes are periodic, and so have no exterior walls, and the viscosity.
+struct WallShearData {
+  uint periodic_x;
+  uint periodic_y;
+  uint periodic_z;
+  float viscosity;
+};
+
 // 1 / spacing^2 per axis as a double-word value.
 struct DepthFlowScales {
   float4 inverse_square_high;
@@ -133,7 +200,8 @@ struct DepositGrid {
   uint cell_count;
   uint channel_count;
   uint has_obstacles;
-  uint padding;
+  // The fields each cell samples with the weights it deposits with.
+  uint sample_count;
 };
 
 // The sites one cell deposits over: the box from `lower` spanning `extent`.
@@ -142,28 +210,6 @@ struct DepositGrid {
 struct DepositBox {
   uint4 lower;
   uint4 extent;
-};
-
-// The closure of shallow flow over a deposit, one column at a time.
-struct ShallowCouplingData {
-  // Site counts along x, y, and z; w is the site count.
-  uint4 shape;
-  float drag_coefficient;
-  float max_volume_fraction;
-  // One when a single base mobility holds at every site.
-  uint uniform_base;
-  // One when the deposit carries the in-plane velocity of its biomass.
-  uint has_velocity;
-};
-
-// The resolved-flow Brinkman drag of a deposit, one site at a time.
-struct BrinkmanDragData {
-  // Site counts along x, y, and z; w is the site count.
-  uint4 shape;
-  float drag_coefficient;
-  float max_volume_fraction;
-  uint padding0;
-  uint padding1;
 };
 
 // What external contact detection reads besides the cells and constraints.

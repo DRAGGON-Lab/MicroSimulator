@@ -28,6 +28,16 @@ def build(context: ms.ModelContext) -> ms.Model:
             walls_block_signals=False,
             y_flow_faces=False,
         )
+        .with_fluid(ms.Fluid(viscosity=0.001, density=0))
+        .with_surface(ms.Surface(friction=0, adhesion=ms.Adhesion(
+            strength=0,
+            stiffness=100,
+            reach=0.05,
+            binding_rate=0,
+            unbinding_rate=0,
+            force_scale=0,
+            sites=1,
+        )))
         .flowing(0)
         .carrying(signal_, ms.Medium(diffusion=10, inlet=0, outlet=0, initial=0))
         .integrating(ms.SignalIntegrationKind.CRANK_NICOLSON)
@@ -42,6 +52,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Model.builder("signaling single_gene")
         .on(context.on)
         .seed(context.seed)
+        .time_unit("min")
         .inside(device)
         .inoculate(cell_, [ms.Founder(
             position=(0, 0, 0),
@@ -52,9 +63,9 @@ def build(context: ms.ModelContext) -> ms.Model:
             properties={},
         )])
         .mechanics(ms.Mechanics(
-            drag=1,
             contact_stiffness=10000,
-            wall_stiffness=1000000,
+            wall_stiffness=20000,
+            axial_stiffness=1000000,
             overlap_tolerance=0.001,
             candidate_margin=0.1,
             max_overlap_recovery=0.05,
@@ -62,7 +73,6 @@ def build(context: ms.ModelContext) -> ms.Model:
             max_iterations=20000,
             max_refinements=10,
             max_step_halvings=12,
-            flow_drift=False,
             contact_parallel_sine_threshold=0.1,
             contact_degeneracy_epsilon=0.000001,
             constraint_degeneracy_epsilon=0.000001,

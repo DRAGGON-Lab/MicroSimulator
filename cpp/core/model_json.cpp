@@ -594,6 +594,14 @@ struct DecodedStrain {
     members.put("speed", number(*port.speed));
   }
   members.put("pressure", number(port.pressure));
+  members.put("schedule", JsonValue::object({
+                              {"times", detail::floats_to_json(port.schedule.times)},
+                              {"values", detail::floats_to_json(port.schedule.values)},
+                              {"ramp", JsonValue::boolean(port.schedule.ramp)},
+                          }));
+  if (port.reservoir.has_value()) {
+    members.put("reservoir", text(*port.reservoir));
+  }
   members.put("media", named_json(port.media, number));
   return members.done();
 }
@@ -608,6 +616,22 @@ struct DecodedStrain {
     port.speed = expect_float(*speed, reader.at("speed"));
   }
   read_real(reader, "pressure", port.pressure);
+  if (const auto* schedule = reader.find("schedule"); schedule != nullptr) {
+    const auto schedule_path = reader.at("schedule");
+    ObjectReader schedule_reader(*schedule, schedule_path);
+    schedule_reader.read("times", port.schedule.times, detail::expect_floats);
+    schedule_reader.read("values", port.schedule.values, detail::expect_floats);
+    read_flag(schedule_reader, "ramp", port.schedule.ramp);
+    schedule_reader.finish();
+    try {
+      port.schedule.validate();
+    } catch (const ModelError& error) {
+      fail(schedule_path, error.what());
+    }
+  }
+  if (const auto* reservoir = reader.find("reservoir"); reservoir != nullptr) {
+    port.reservoir = expect_string(*reservoir, reader.at("reservoir"));
+  }
   read_named(reader, "media", port.media, expect_float);
   reader.finish();
   return port;
@@ -1069,7 +1093,34 @@ struct Numerics {
 [[nodiscard]] JsonValue environment_json(const Environment& environment) {
   Members members;
   members.put("device", std::visit(DeviceEncoder{}, environment.device()));
+  members.put("fluid", JsonValue::object({
+                           {"viscosity", number(environment.fluid().viscosity)},
+                           {"density", number(environment.fluid().density)},
+                       }));
+  const auto& adhesion = environment.surface().adhesion;
+  members.put("surface",
+              JsonValue::object({
+                  {"friction", number(environment.surface().friction)},
+                  {"adhesion", JsonValue::object({
+                                   {"strength", number(adhesion.strength)},
+                                   {"stiffness", number(adhesion.stiffness)},
+                                   {"reach", number(adhesion.reach)},
+                                   {"bindingRate", number(adhesion.binding_rate)},
+                                   {"unbindingRate", number(adhesion.unbinding_rate)},
+                                   {"forceScale", number(adhesion.force_scale)},
+                                   {"sites", JsonValue::integer(std::int64_t{adhesion.sites})},
+                               })},
+              }));
   members.put("flowSpeed", number(environment.flow_speed()));
+  members.put("reservoirs", array_json(environment.reservoirs(), [](const Reservoir& reservoir) {
+                return JsonValue::object({
+                    {"name", text(reservoir.name)},
+                    {"volume", number(reservoir.volume)},
+                    {"initial", named_json(reservoir.initial, number)},
+                    {"feedFlow", number(reservoir.feed_flow)},
+                    {"feed", named_json(reservoir.feed, number)},
+                });
+              }));
   members.put("media", array_json(environment.media(), medium_json));
   put_expr(members, "removal", environment.removal());
   return members.done();
@@ -1116,6 +1167,60 @@ void at_path(const JsonPath& path, Step&& step) {
     environment = std::visit([](auto held) { return Environment(std::move(held)); },
                              decode_device(*device, reader.at("device"), port_tolerance));
   }
+  if (const auto* fluid = reader.find("fluid"); fluid != nullptr) {
+    const auto fluid_path = reader.at("fluid");
+    ObjectReader fluid_reader(*fluid, fluid_path);
+    Fluid held;
+    read_real(fluid_reader, "viscosity", held.viscosity);
+    read_real(fluid_reader, "density", held.density);
+    fluid_reader.finish();
+    if (held.viscosity <= 0.0F) {
+      fail(fluid_reader.at("viscosity"), "a fluid needs a positive viscosity");
+    }
+    if (held.density < 0.0F) {
+      fail(fluid_reader.at("density"), "a fluid needs a density that is not negative");
+    }
+    at_path(fluid_path, [&] { environment.with_fluid(held); });
+  }
+  if (const auto* surface = reader.find("surface"); surface != nullptr) {
+    const auto surface_path = reader.at("surface");
+    ObjectReader surface_reader(*surface, surface_path);
+    Surface held;
+    read_real(surface_reader, "friction", held.friction);
+    if (const auto* adhesion = surface_reader.find("adhesion"); adhesion != nullptr) {
+      const auto adhesion_path = surface_reader.at("adhesion");
+      ObjectReader adhesion_reader(*adhesion, adhesion_path);
+      read_real(adhesion_reader, "strength", held.adhesion.strength);
+      read_real(adhesion_reader, "stiffness", held.adhesion.stiffness);
+      read_real(adhesion_reader, "reach", held.adhesion.reach);
+      read_real(adhesion_reader, "bindingRate", held.adhesion.binding_rate);
+      read_real(adhesion_reader, "unbindingRate", held.adhesion.unbinding_rate);
+      read_real(adhesion_reader, "forceScale", held.adhesion.force_scale);
+      read_count(adhesion_reader, "sites", held.adhesion.sites, 1, max_adhesion_sites);
+      adhesion_reader.finish();
+      if (held.adhesion.stiffness <= 0.0F) {
+        fail(adhesion_reader.at("stiffness"), "a link's stiffness is positive");
+      }
+      const std::array<std::pair<std::string_view, float>, 5> not_negative{{
+          {"strength", held.adhesion.strength},
+          {"reach", held.adhesion.reach},
+          {"bindingRate", held.adhesion.binding_rate},
+          {"unbindingRate", held.adhesion.unbinding_rate},
+          {"forceScale", held.adhesion.force_scale},
+      }};
+      for (const auto& [name, value] : not_negative) {
+        if (value < 0.0F) {
+          fail(adhesion_reader.at(name),
+               "an adhesion's strength, reach, rates, and force scale are not negative");
+        }
+      }
+    }
+    surface_reader.finish();
+    if (held.friction < 0.0F) {
+      fail(surface_reader.at("friction"), "a surface needs a friction that is not negative");
+    }
+    at_path(surface_path, [&] { environment.with_surface(held); });
+  }
   if (const auto* speed = reader.find("flowSpeed"); speed != nullptr) {
     const auto speed_path = reader.at("flowSpeed");
     const float held = expect_float(*speed, speed_path);
@@ -1142,6 +1247,27 @@ void at_path(const JsonPath& path, Step&& step) {
       at_path(item_path, [&] { environment.carrying(Signal{std::move(name)}, medium); });
     }
   }
+  if (const auto* reservoirs = reader.find("reservoirs"); reservoirs != nullptr) {
+    const auto reservoirs_path = reader.at("reservoirs");
+    const auto& items = expect_array(*reservoirs, reservoirs_path);
+    std::vector<std::string> seen;
+    for (std::size_t index = 0; index < items.size(); ++index) {
+      const auto item_path = reservoirs_path[index];
+      ObjectReader item_reader(items[index], item_path);
+      Reservoir reservoir;
+      reservoir.name = expect_string(item_reader.require("name"), item_reader.at("name"));
+      if (std::ranges::find(seen, reservoir.name) != seen.end()) {
+        fail(item_reader.at("name"), "'" + reservoir.name + "' is named twice");
+      }
+      seen.push_back(reservoir.name);
+      reservoir.volume = expect_float(item_reader.require("volume"), item_reader.at("volume"));
+      read_named(item_reader, "initial", reservoir.initial, expect_float);
+      read_real(item_reader, "feedFlow", reservoir.feed_flow);
+      read_named(item_reader, "feed", reservoir.feed, expect_float);
+      item_reader.finish();
+      at_path(item_path, [&] { environment.with_reservoir(std::move(reservoir)); });
+    }
+  }
   if (const auto* removal = reader.find("removal"); removal != nullptr) {
     environment.removing_cells_where(decode_expr(*removal, reader.at("removal")));
   }
@@ -1155,10 +1281,9 @@ void at_path(const JsonPath& path, Step&& step) {
   const Mechanics held = mechanics.value_or(Mechanics{});
   return JsonValue::object({
       {"enabled", JsonValue::boolean(mechanics.has_value())},
-      {"drag", number(held.drag)},
       {"contactStiffness", number(held.contact_stiffness)},
       {"wallStiffness", number(held.wall_stiffness)},
-      {"flowDrift", JsonValue::boolean(held.flow_drift)},
+      {"axialStiffness", number(held.axial_stiffness)},
       {"load", JsonValue::object({
                    {"type", name_json(load_types[static_cast<std::size_t>(held.load.law)])},
                    {"sensitivity", number(held.load.sensitivity)},
@@ -1178,10 +1303,9 @@ void at_path(const JsonPath& path, Step&& step) {
   ObjectReader reader(*value, path);
   bool enabled = true;
   read_flag(reader, "enabled", enabled);
-  read_real(reader, "drag", mechanics.drag);
   read_real(reader, "contactStiffness", mechanics.contact_stiffness);
   read_real(reader, "wallStiffness", mechanics.wall_stiffness);
-  read_flag(reader, "flowDrift", mechanics.flow_drift);
+  read_real(reader, "axialStiffness", mechanics.axial_stiffness);
   if (const auto* load = reader.find("load"); load != nullptr) {
     ObjectReader load_reader(*load, reader.at("load"));
     load_reader.read("type", mechanics.load.law, [](const JsonValue& law, const JsonPath& at) {
@@ -1457,9 +1581,7 @@ namespace {
   }
   Members units;
   units.put("length", name_json(length_unit));
-  if (definition.time_unit.has_value()) {
-    units.put("time", name_json(detail::time_unit_code(*definition.time_unit)));
-  }
+  units.put("time", name_json(detail::time_unit_code(definition.time_unit)));
   spec.put("units", units.done());
   if (!definition.about.as_object().empty()) {
     spec.put("about", definition.about);
@@ -1486,11 +1608,10 @@ namespace {
   spec.put("mechanics", mechanics_json(definition.mechanics));
   const auto& feedback = definition.flow_feedback;
   spec.put("flowFeedback", JsonValue::object({
-                               {"drag", number(feedback.drag)},
+                               {"hindrance", number(feedback.hindrance)},
                                {"maxVolumeFraction", number(feedback.max_volume_fraction)},
                                {"averagingRadius", number(feedback.averaging_radius)},
-                               {"movingBiomass", JsonValue::boolean(feedback.moving_biomass)},
-                               {"fixedCellsOnly", JsonValue::boolean(feedback.fixed_cells_only)},
+                               {"couplingTolerance", number(feedback.coupling_tolerance)},
                            }));
   spec.put("degradation",
            JsonValue::object({{"averagingRadius", number(definition.degradation_radius)}}));
@@ -1579,11 +1700,10 @@ namespace {
   auto& feedback = definition.flow_feedback;
   if (const auto* held = reader.find("flowFeedback"); held != nullptr) {
     ObjectReader feedback_reader(*held, reader.at("flowFeedback"));
-    read_real(feedback_reader, "drag", feedback.drag);
+    read_real(feedback_reader, "hindrance", feedback.hindrance);
     read_real(feedback_reader, "maxVolumeFraction", feedback.max_volume_fraction);
     read_real(feedback_reader, "averagingRadius", feedback.averaging_radius);
-    read_flag(feedback_reader, "movingBiomass", feedback.moving_biomass);
-    read_flag(feedback_reader, "fixedCellsOnly", feedback.fixed_cells_only);
+    read_real(feedback_reader, "couplingTolerance", feedback.coupling_tolerance);
     feedback_reader.finish();
   }
   feedback.tolerance = numerics.flow_tolerance;

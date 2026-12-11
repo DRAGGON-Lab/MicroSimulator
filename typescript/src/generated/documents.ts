@@ -327,6 +327,29 @@ export interface Port {
   /** @default 0 */
   pressure?: number;
   /**
+   * How the speed the port carries, or the pressure it holds, changes over model time. The port has its stated value until the first time, and each listed value from its time.
+   * @default {}
+   */
+  schedule?: {
+    /**
+     * Strictly increasing.
+     * @default []
+     */
+    times?: number[];
+    /**
+     * One for each time.
+     * @default []
+     */
+    values?: number[];
+    /**
+     * Varies the value linearly from each listed value to the next.
+     * @default false
+     */
+    ramp?: boolean;
+  };
+  /** The reservoir the port opens onto, by name. The media just outside the port are then the reservoir's, and what the port carries enters or leaves the reservoir. */
+  reservoir?: string;
+  /**
    * The concentration of each named signal just outside the port. Names are unique within the list, and their order is kept.
    * @default []
    */
@@ -547,10 +570,108 @@ export interface Environment {
   /** @default {"type":"Chamber"} */
   device?: Device;
   /**
+   * The liquid the device carries.
+   * @default {}
+   */
+  fluid?: {
+    /**
+     * Dynamic viscosity in Pa·s. The default is water at 20 °C.
+     * @default 0.001
+     */
+    viscosity?: number;
+    /**
+     * Density in kg/m³. Zero leaves inertia out of the flow.
+     * @default 0
+     */
+    density?: number;
+  };
+  /**
+   * What the device's walls, floor, and roof are to a cell they press on.
+   * @default {}
+   */
+  surface?: {
+    /**
+     * The friction of a surface on a cell it presses on: a force per unit speed, per unit of the cell's length, and per unit of the force the surface presses with. A wall presses on a cell that overlaps it, as a floor and a roof closer together than a cell is wide do. Zero is a surface that only keeps cells out.
+     * @default 0
+     */
+    friction?: number;
+    /**
+     * How the poles of cells stick to the surface. A pole within reach of a wall binds links to it, and each link lets go at a rate that rises with the force it carries. The links of a pole hold its end where it was when the first of them bound.
+     * @default {}
+     */
+    adhesion?: {
+      /**
+       * The most force one link carries, in pN. A group of links pulled that hard gives way and lets go. Zero is no adhesion.
+       * @default 0
+       */
+      strength?: number;
+      /**
+       * The force of one link per unit of its stretch, in pN per unit length.
+       * @default 100
+       */
+      stiffness?: number;
+      /**
+       * How far the surface of a pole may be from a wall and still bind to it.
+       * @default 0.05
+       */
+      reach?: number;
+      /**
+       * The rate at which a free site of a pole within reach binds, per unit time.
+       * @default 0
+       */
+      bindingRate?: number;
+      /**
+       * The rate at which a link that carries no force lets go, per unit time.
+       * @default 0
+       */
+      unbindingRate?: number;
+      /**
+       * The force that multiplies a link's rate of letting go by e, in pN. Zero is a rate that does not depend on force.
+       * @default 0
+       */
+      forceScale?: number;
+      /**
+       * The links a pole can hold.
+       * @default 1
+       */
+      sites?: number;
+    };
+  };
+  /**
    * The mean speed of the media through the device.
    * @default 0
    */
   flowSpeed?: number;
+  /**
+   * Well-mixed volumes of liquid outside the device, behind its ports. Reservoirs are unique by name.
+   * @default []
+   */
+  reservoirs?: {
+    name: string;
+    /** In cubic micrometers. */
+    volume: number;
+    /**
+     * The concentration of each named signal the reservoir starts with.
+     * @default []
+     */
+    initial?: {
+      name: string;
+      value: number;
+    }[];
+    /**
+     * The volume the feed brings in per unit of time.
+     * @default 0
+     */
+    feedFlow?: number;
+    /**
+     * The concentration of each named signal in the feed.
+     * @default []
+     */
+    feed?: {
+      name: string;
+      value: number;
+    }[];
+  }[];
   /**
    * The signals the medium carries. Signals are unique within the list, and their order is kept.
    * @default []
@@ -568,22 +689,20 @@ export interface Mechanics {
    */
   enabled?: boolean;
   /**
-   * Drag per unit of cell length.
-   * @default 1
-   */
-  drag?: number;
-  /**
    * Contact force per unit of overlap.
    * @default 10000
    */
   contactStiffness?: number;
-  /** @default 1000000 */
+  /**
+   * Force per unit of a cell's overlap with a wall. The default is the stiffness of a cell pressed against a rigid wall, twice that of two cells against each other.
+   * @default 20000
+   */
   wallStiffness?: number;
   /**
-   * Carries the cells with the device's flow.
-   * @default false
+   * The axial load that would press a cell's length to nothing if its length went on yielding in proportion, in pN: the stiffness of the cell's wall times its cross-section. A cell under an axial load F is shorter than its length at rest by the fraction F over this.
+   * @default 1000000
    */
-  flowDrift?: boolean;
+  axialStiffness?: number;
   /**
    * How a cell's elongation responds to the axial load its contacts put on it.
    * @default {}
@@ -726,7 +845,10 @@ export interface ModelSpec {
   units?: {
     /** @default "um" */
     length?: "um";
-    /** The physical duration of one unit of model time. Absent, model time has no stated physical duration. */
+    /**
+     * The physical duration of one unit of model time.
+     * @default "min"
+     */
     time?: "s" | "min" | "h";
   };
   about?: About;
@@ -745,32 +867,30 @@ export interface ModelSpec {
   /** @default {} */
   mechanics?: Mechanics;
   /**
-   * How the colony feeds back on the device's flow each time it is re-solved.
+   * How the cells and the device's flow act on each other each time the flow is re-solved.
    * @default {}
    */
   flowFeedback?: {
     /**
-     * The empirical drag of packed biomass.
-     * @default 100
+     * How crowding raises the fluid's drag on a cell: a sphere's by the factor 1 + hindrance f / (1 - f)^3 at the volume fraction f of cells around it, and a rod's by that addition on the sphere of its own volume, times up to 1.13 along its axis and 1.72 across it. Zero leaves crowding out.
+     * @default 10
      */
-    drag?: number;
-    /** @default 0.9 */
+    hindrance?: number;
+    /**
+     * The volume fraction the crowding factor is capped at.
+     * @default 0.9
+     */
     maxVolumeFraction?: number;
     /**
-     * The radius each cell's biomass is spread over.
+     * The radius each cell's drag and force are spread over.
      * @default 4
      */
     averagingRadius?: number;
     /**
-     * Biomass drags the fluid toward its own velocity.
-     * @default false
+     * The flow is solved again once what the cells exert on it has changed by this share since it was last solved. Zero solves it only at the interval.
+     * @default 0
      */
-    movingBiomass?: boolean;
-    /**
-     * Only fixed cells resist the flow.
-     * @default false
-     */
-    fixedCellsOnly?: boolean;
+    couplingTolerance?: number;
   };
   /** @default {} */
   degradation?: {

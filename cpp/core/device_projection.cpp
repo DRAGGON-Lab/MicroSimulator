@@ -514,6 +514,54 @@ struct Cells {
   return lowest;
 }
 
+// The distance of a point from the nearest wall of a layout along the three
+// axes, positive in fluid and not positive in solid. Every wall of a layout
+// faces along an axis, at the floor, at a ceiling, or at an edge of the
+// height map where fluid meets solid at the point's height. `x_edges` and
+// `y_edges` are the edges of the height map with the ends of the openings in
+// the window's sides, where a port narrower than the fluid behind it ends.
+[[nodiscard]] double wall_distance(const HeightMap& held, const Openings& open,
+                                   const std::vector<double>& x_edges,
+                                   const std::vector<double>& y_edges, double x, double y, double z,
+                                   double step) noexcept {
+  const auto solid = [&](double px, double py) {
+    return z <= 0.0 || z >= gap_height(held, open, px, py);
+  };
+  const auto gap = gap_height(held, open, x, y);
+  const auto inside = z > 0.0 && z < gap;
+  auto nearest = std::numeric_limits<double>::infinity();
+  if (gap > 0.0) {
+    nearest = std::min(std::abs(z), std::abs(gap - z));
+  }
+  // The nearest edge on each side along one axis across which fluid meets
+  // solid. Edges are in rising order, so the first found on a side is the
+  // nearest there.
+  const auto along = [&](const std::vector<double>& edges, double at, bool along_x) {
+    const auto changes = [&](double edge) {
+      const auto before = along_x ? solid(edge - step, y) : solid(x, edge - step);
+      const auto after = along_x ? solid(edge + step, y) : solid(x, edge + step);
+      return before != after;
+    };
+    const auto above = std::ranges::lower_bound(edges, at);
+    for (auto edge = above; edge != edges.end(); ++edge) {
+      if (changes(*edge)) {
+        nearest = std::min(nearest, *edge - at);
+        break;
+      }
+    }
+    for (auto edge = above; edge != edges.begin();) {
+      --edge;
+      if (changes(*edge)) {
+        nearest = std::min(nearest, at - *edge);
+        break;
+      }
+    }
+  };
+  along(x_edges, x, true);
+  along(y_edges, y, false);
+  return inside ? nearest : -nearest;
+}
+
 // A run of cells of one height along x, from cell `first` up to `past`.
 struct Run {
   std::size_t first{0};
@@ -622,7 +670,7 @@ struct Run {
         .patch = {.begin = {static_cast<std::uint32_t>(begin), 0},
                   .end = {static_cast<std::uint32_t>(end), grid.shape.z}},
         .kind = port.speed.has_value() ? FlowPortKind::speed : FlowPortKind::pressure,
-        .value = port.speed.value_or(port.pressure),
+        .value = detail::port_value(port, 0.0),
     });
   }
   return ports;
@@ -658,6 +706,44 @@ struct Run {
       for (std::uint32_t z = 0; z < grid.shape.z; ++z, ++site) {
         const auto pz = center(grid.origin.z, grid.spacing.z, z);
         grid.obstacles[site] = (pz <= 0.0 || pz >= gap) ? std::uint8_t{1} : std::uint8_t{0};
+      }
+    }
+  }
+  // Resolved flow places each wall where the layout draws it, between sites.
+  if (device.resolved_flow) {
+    const auto step =
+        1.0e-4 * static_cast<double>(std::min({grid.spacing.x, grid.spacing.y, grid.spacing.z}));
+    const auto farthest = static_cast<double>(grid.spacing.x) * grid.shape.x +
+                          static_cast<double>(grid.spacing.y) * grid.shape.y +
+                          static_cast<double>(grid.spacing.z) * grid.shape.z;
+    auto x_edges = held.xs;
+    auto y_edges = held.ys;
+    for (std::size_t side = 0; side < sides.size(); ++side) {
+      auto& edges = on_x_side(sides[side]) ? y_edges : x_edges;
+      for (const auto& span : open[side]) {
+        for (const auto end : {span.low, span.high}) {
+          if (std::isfinite(end)) {
+            edges.push_back(end);
+          }
+        }
+      }
+    }
+    for (auto* edges : {&x_edges, &y_edges}) {
+      std::ranges::sort(*edges);
+      const auto repeated = std::ranges::unique(*edges);
+      edges->erase(repeated.begin(), repeated.end());
+    }
+    grid.wall_distance.resize(grid.obstacles.size());
+    site = 0;
+    for (std::uint32_t x = 0; x < grid.shape.x; ++x) {
+      const auto px = center(grid.origin.x, grid.spacing.x, x);
+      for (std::uint32_t y = 0; y < grid.shape.y; ++y) {
+        const auto py = center(grid.origin.y, grid.spacing.y, y);
+        for (std::uint32_t z = 0; z < grid.shape.z; ++z, ++site) {
+          const auto distance = wall_distance(held, open, x_edges, y_edges, px, py,
+                                              center(grid.origin.z, grid.spacing.z, z), step);
+          grid.wall_distance[site] = static_cast<float>(std::clamp(distance, -farthest, farthest));
+        }
       }
     }
   }

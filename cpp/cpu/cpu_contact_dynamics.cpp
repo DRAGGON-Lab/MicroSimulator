@@ -68,8 +68,8 @@ void make_solve(OwnedSolve& owned, const ContactSystem& system, std::span<const 
   owned.response.resize(std::max<std::size_t>(owned.plan.data.body_count, 1));
   owned.multipliers[0] = owned.plan.multipliers;
   owned.multipliers[1].resize(rows);
-  owned.gaps[0].resize(rows);
-  owned.gaps[1].resize(rows);
+  owned.gaps[0].resize(2 * rows);
+  owned.gaps[1].resize(2 * rows);
   auto& view = owned.view;
   view.data = owned.plan.data;
   view.rows = owned.plan.rows.data();
@@ -88,8 +88,8 @@ void respond_range(HostSolve& solve, std::size_t begin, std::size_t end, std::si
   for (std::size_t body = begin; body < end; ++body) {
     solve.response[body] = device::contact_respond_body(
         static_cast<std::uint32_t>(body), solve.rows, solve.bodies, solve.multipliers[current],
-        solve.gaps[current], solve.state.step_length, project, solve.incidence_offsets,
-        solve.incidence_entries, solve.data);
+        solve.gaps[current], device::contact_solve_move(solve.state), project,
+        solve.incidence_offsets, solve.incidence_entries, solve.data);
   }
 }
 
@@ -206,11 +206,11 @@ void run_solve(HostSolve& solve, float first_step_length, std::uint32_t max_iter
           const auto next = 1 - current;
           respond_range(solve, body_begin, body_end, current, 1);
           barrier.arrive_and_wait();
-          const auto length = solve.state.step_length;
+          const auto move = device::contact_solve_move(solve.state);
           sum_chunks(solve, chunk_begin, chunk_end, [&](std::uint32_t row) {
             return device::contact_row_step(
                 row, solve.rows, solve.response, solve.multipliers[current], solve.gaps[current],
-                solve.multipliers[next], solve.gaps[next], length, solve.data);
+                solve.multipliers[next], solve.gaps[next], move, solve.data);
           });
           barrier.arrive_and_wait();
           if (member == 0) {
@@ -282,8 +282,9 @@ ContactSolveResult solve_contact_system_cpu(const ContactSystem& system,
   }
   run_solve(solve, 1.0F / bound, parameters.max_iterations);
   const auto current = solve.state.iterations % 2;
-  result.report = detail::device_contact_solve_report(solve.state.iterations, solve.state.residual,
-                                                      parameters.tolerance);
+  result.report =
+      detail::device_contact_solve_report(solve.state.iterations, solve.state.residual,
+                                          std::max(parameters.tolerance, solve.state.floor));
   result.multipliers.assign(
       owned.multipliers[current].begin(),
       owned.multipliers[current].begin() + static_cast<std::ptrdiff_t>(solve.row_count()));

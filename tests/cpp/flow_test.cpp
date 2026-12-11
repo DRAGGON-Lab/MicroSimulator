@@ -3,10 +3,13 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
-#include "../../cpp/core/flow_system.hpp"
+#include "../../cpp/core/flow_multigrid.hpp"
+#include "../../cpp/core/flow_resolved_system.hpp"
+#include "../../cpp/cpu/cpu_flow_multigrid.hpp"
 #include "microsimulator/simulation.hpp"
 
 namespace {
@@ -111,6 +114,213 @@ int main() {
     system.apply_momentum(v, av);
     assert(std::abs(dot(u, av) - dot(au, v)) < 1e-10);
     assert(dot(u, au) > 0);
+  }
+  {
+    // A grid that states its distance from two walls between its sites, one
+    // 0.2 of a spacing from the nearest face that carries flow and the other
+    // 0.4. Each face beside a wall reaches it at that distance and carries
+    // what a linear profile from the wall gives it; the momentum operator
+    // stays symmetric and positive; and the divergence of velocities is that
+    // of the volumes the faces carry.
+    auto spec = duct(8, 6, 1);
+    spec.obstacles.assign(spec.site_count(), 0);
+    spec.wall_distance.assign(spec.site_count(), 0.0F);
+    for (std::uint32_t x = 0; x < 8; ++x) {
+      for (std::uint32_t y = 0; y < 6; ++y) {
+        const auto site = static_cast<std::size_t>(x) * 6 + y;
+        const auto distance = std::min(static_cast<float>(x) - 0.8F, 6.4F - static_cast<float>(x));
+        spec.obstacles[site] = distance > 0.0F ? 0 : 1;
+        spec.wall_distance[site] = distance;
+      }
+    }
+    spec.validate();
+    const microsimulator::detail::FlowGridLayout layout(spec);
+    const microsimulator::detail::WallGeometry walls(spec, layout);
+    assert(walls.stated());
+    const auto first = layout.face_index(1, 1, 3, 0);
+    const auto last = layout.face_index(1, 6, 3, 0);
+    const auto middle = layout.face_index(1, 3, 3, 0);
+    assert(std::abs(*walls.reach(first, 0, -1) - 0.2) < 1e-6);
+    assert(std::abs(*walls.reach(last, 0, 1) - 0.4) < 1e-6);
+    assert(!walls.reach(first, 0, 1).has_value());
+    assert(!walls.reach(middle, 0, -1).has_value());
+    assert(std::abs(walls.flux_weight(first) - (0.7 * 0.7 / 0.4)) < 1e-6);
+    assert(std::abs(walls.flux_weight(last) - (0.9 * 0.9 / 0.8)) < 1e-6);
+    assert(walls.flux_weight(middle) == 1.0);
+
+    const microsimulator::detail::ResolvedFlowSystem system(spec, {},
+                                                            microsimulator::FlowAxis::y);
+    assert(std::abs(system.wall_hold(first, 0, -1) - 5.0) < 1e-5);
+    // The wall half a spacing away, where the faces between sites put it,
+    // holds twice the face's value.
+    assert(std::abs(system.wall_drag(first) - 3.0F) < 1e-5F);
+    assert(system.wall_drag(middle) == 0.0F);
+    std::vector<double> u(system.active().size()), v(u.size());
+    std::vector<float> point(u.size());
+    for (std::size_t i = 0; i < u.size(); ++i) {
+      u[i] = system.active()[i] ? std::sin(static_cast<double>(i)) : 0;
+      v[i] = system.active()[i] ? std::cos(static_cast<double>(i) * 0.7) : 0;
+      point[i] = static_cast<float>(u[i]);
+    }
+    const auto dot = [](const auto& a, const auto& b) {
+      double sum = 0;
+      for (std::size_t i = 0; i < a.size(); ++i) sum += a[i] * b[i];
+      return sum;
+    };
+    std::vector<double> au, av;
+    system.apply_momentum(u, au);
+    system.apply_momentum(v, av);
+    assert(std::abs(dot(u, av) - dot(au, v)) < 1e-10);
+    assert(dot(u, au) > 0);
+    const auto carried = system.flux(point);
+    const auto returned = system.point_velocity(carried);
+    const std::vector<double> volumes(carried.begin(), carried.end());
+    const std::vector<double> rounded(point.begin(), point.end());
+    const auto of_velocity = system.divergence(rounded);
+    const auto of_volume = system.flux_divergence(volumes);
+    for (std::size_t site = 0; site < of_velocity.size(); ++site) {
+      assert(std::abs(of_velocity[site] - of_volume[site]) < 1e-5);
+    }
+    for (std::size_t i = 0; i < point.size(); ++i) {
+      assert(std::abs(returned[i] - point[i]) < 1e-6F);
+    }
+
+    // A solve through the selected backend carries the same volume through
+    // every section, and a grid that states no distance has unit weights.
+    microsimulator::Simulation simulation;
+    const auto solved = simulation.solve_resolved_flow(spec, {}, {.mean_inlet_speed = 1.0F});
+    assert(largest_divergence(spec, solved.field) < 1e-4F);
+    auto between = spec;
+    between.wall_distance.clear();
+    const microsimulator::detail::ResolvedFlowSystem plain(between, {},
+                                                           microsimulator::FlowAxis::y);
+    assert(std::ranges::all_of(plain.flux_weight(), [](float weight) { return weight == 1.0F; }));
+    assert(plain.wall_drag(first) == 0.0F);
+  }
+  {
+    // The pressure hierarchy: its finest level is -D M^-1 G over the sites an
+    // open face holds, its coarsest is inverted outright, and a cycle is a
+    // symmetric positive map that leaves a pocket no face opens untouched.
+    auto spec = duct(10, 24, 3, {0.7F, 1.1F, 0.9F});
+    spec.obstacles.assign(spec.site_count(), 0);
+    const auto at = [&](std::uint32_t x, std::uint32_t y, std::uint32_t z) {
+      return (static_cast<std::size_t>(x) * spec.shape.y + y) * spec.shape.z + z;
+    };
+    // A box of walls around the fluid site (2, 5, 1), and a pillar.
+    for (std::uint32_t x = 1; x <= 3; ++x) {
+      for (std::uint32_t y = 4; y <= 6; ++y) {
+        for (std::uint32_t z = 0; z <= 2; ++z) {
+          spec.obstacles[at(x, y, z)] = (x == 2 && y == 5 && z == 1) ? 0 : 1;
+        }
+      }
+    }
+    spec.obstacles[at(0, 9, 0)] = 1;
+    std::vector<float> drag(spec.site_count(), 0.3F);
+    const microsimulator::detail::ResolvedFlowSystem system(spec, drag,
+                                                            microsimulator::FlowAxis::y);
+    const auto commutator = microsimulator::detail::pressure_preconditioner(system);
+    const auto pocket = at(2, 5, 1);
+    assert(commutator.held[pocket] == 0.0F);
+    assert(commutator.held[at(0, 0, 0)] == 1.0F);
+    assert(commutator.free_diagonal[at(0, 0, 0)] == 0.0F);
+    const auto levels = microsimulator::detail::make_pressure_levels(system, commutator.held);
+    assert(levels.back().site_count() <= microsimulator::detail::pressure_coarsest_points);
+    assert(levels.back().inverse.size() ==
+           levels.back().site_count() * levels.back().site_count());
+    assert(levels.size() > 1 && levels.front().inverse.empty());
+
+    const auto count = spec.site_count();
+    std::vector<double> p(count), q(count);
+    for (std::size_t i = 0; i < count; ++i) {
+      p[i] = commutator.held[i] * std::sin(static_cast<double>(i) * 0.3);
+      q[i] = commutator.held[i] * std::cos(static_cast<double>(i) * 0.7);
+    }
+    auto scaled = system.gradient(p);
+    for (std::size_t face = 0; face < scaled.size(); ++face) {
+      scaled[face] = system.diagonal()[face] > 0.0F ? scaled[face] / system.diagonal()[face] : 0.0;
+    }
+    const auto exact = system.divergence(scaled);
+    const auto& finest = levels.front();
+    for (std::size_t site = 0; site < count; ++site) {
+      if (commutator.held[site] == 0.0F) {
+        assert(finest.diagonal[site] == 0.0F);
+        continue;
+      }
+      const auto coordinates = system.layout().site_coordinates(site);
+      double value = finest.diagonal[site] * p[site];
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        for (const auto offset : {-1, 1}) {
+          const auto weight = (offset < 0 ? finest.lower : finest.upper)[axis * count + site];
+          if (weight > 0.0F) {
+            auto next = coordinates;
+            next[axis] = static_cast<std::uint32_t>(static_cast<int>(next[axis]) + offset);
+            value -= weight * p[at(next[0], next[1], next[2])];
+          }
+        }
+      }
+      assert(std::abs(value + exact[site]) < 1e-5 * (1.0 + std::abs(value)));
+    }
+
+    microsimulator::PressureMultigrid multigrid(
+        microsimulator::detail::make_pressure_levels(system, commutator.held));
+    std::vector<double> mp(count), mq(count);
+    multigrid.apply(p, mp);
+    multigrid.apply(q, mq);
+    const auto dot = [](const auto& a, const auto& b) {
+      double sum = 0;
+      for (std::size_t i = 0; i < a.size(); ++i) sum += a[i] * b[i];
+      return sum;
+    };
+    assert(std::abs(dot(p, mq) - dot(mp, q)) < 1e-10 * (1.0 + std::abs(dot(p, mq))));
+    assert(dot(p, mp) > 0);
+    assert(mp[pocket] == 0.0);
+
+    // The momentum hierarchy: the finest level of each component is the
+    // momentum operator over that component's faces, and a cycle is a
+    // symmetric positive map.
+    const auto momentum = microsimulator::detail::make_momentum_levels(system);
+    const auto& layout = system.layout();
+    std::vector<double> u(layout.total_face_count(), 0.0), v(u.size(), 0.0);
+    for (std::size_t face = 0; face < u.size(); ++face) {
+      if (system.active()[face] != 0) {
+        u[face] = std::sin(static_cast<double>(face) * 0.37);
+        v[face] = std::cos(static_cast<double>(face) * 0.11);
+      }
+    }
+    std::vector<double> applied;
+    system.apply_momentum(u, applied);
+    for (std::size_t component = 0; component < 3; ++component) {
+      const auto& finest = momentum[component].front();
+      const auto offset = layout.face_offsets()[component];
+      const auto faces = layout.face_count(component);
+      assert(finest.site_count() == faces);
+      for (std::size_t local = 0; local < faces; ++local) {
+        const auto index = offset + local;
+        if (system.active()[index] == 0) {
+          assert(finest.diagonal[local] == 0.0F);
+          continue;
+        }
+        double value = finest.diagonal[local] * u[index];
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+          for (const auto side : {-1, 1}) {
+            const auto weight = (side < 0 ? finest.lower : finest.upper)[axis * faces + local];
+            if (weight > 0.0F) {
+              value -= weight * u[*layout.neighbor_face(index, axis, side)];
+            }
+          }
+        }
+        assert(std::abs(value - applied[index]) < 1e-5 * (1.0 + std::abs(value)));
+      }
+      microsimulator::PressureMultigrid cycle(momentum[component]);
+      std::vector<double> mu(faces), mv(faces);
+      const auto first = std::span<const double>(u).subspan(offset, faces);
+      const auto second = std::span<const double>(v).subspan(offset, faces);
+      cycle.apply(first, mu);
+      cycle.apply(second, mv);
+      assert(std::abs(dot(first, mv) - dot(mu, second)) <
+             1e-9 * (1.0 + std::abs(dot(first, mv))));
+      assert(dot(first, mu) > 0);
+    }
   }
   {
     const auto spec = duct(4, 8, 3);
@@ -264,18 +474,80 @@ int main() {
   }
 
   {
-    // Pressure ports alone drive the flow their difference draws. With unit
-    // mobility a duct of length L carries the speed (p_in - p_out) / L.
+    // Plane Poiseuille flow in physical units. With the walls half a spacing
+    // h beyond the outermost sites of a gap H, the discrete profile carries
+    // the mean speed G (H^2 / 12 + h^2 / 6) / viscosity under the pressure
+    // gradient G, and the walls carry the stress G H / 2 that balances it.
+    constexpr std::uint32_t nx = 16;
+    constexpr std::uint32_t ny = 6;
+    constexpr float viscosity = 2.5F;
+    constexpr float mean_speed = 3.0F;
+    const float h = 1.0F / static_cast<float>(nx);
+    const auto spec = duct(nx, ny, 1, {h, 0.25F, 1.0F});
+    microsimulator::Simulation simulation;
+    const auto result = simulation.solve_resolved_flow(
+        spec, {},
+        {.mean_inlet_speed = mean_speed,
+         .axis = microsimulator::FlowAxis::y,
+         .viscosity = viscosity});
+    const float gradient = viscosity * mean_speed / ((1.0F / 12.0F) + (h * h / 6.0F));
+    assert(result.pressure.size() == spec.site_count());
+    for (std::uint32_t x = 0; x < nx; ++x) {
+      for (std::uint32_t y = 0; y + 1 < ny; ++y) {
+        const auto here = result.pressure[(static_cast<std::size_t>(x) * ny) + y];
+        const auto next = result.pressure[(static_cast<std::size_t>(x) * ny) + y + 1];
+        assert(std::abs(((here - next) / 0.25F) - gradient) <= 2.0e-3F * gradient);
+      }
+    }
+    // The analytic gradient 12 viscosity u / H^2 is within the 2 h^2 / H^2
+    // of the discrete one.
+    assert(std::abs(gradient - (12.0F * viscosity * mean_speed)) <=
+           0.01F * 12.0F * viscosity * mean_speed);
+
+    auto solved = spec;
+    solved.velocity_field = result.field;
+    const auto shear = simulation.wall_shear_stress(solved, viscosity);
+    assert(shear.size() == spec.site_count());
+    for (std::uint32_t x = 0; x < nx; ++x) {
+      for (std::uint32_t y = 0; y < ny; ++y) {
+        const auto value = shear[(static_cast<std::size_t>(x) * ny) + y];
+        if (x == 0 || x + 1 == nx) {
+          assert(std::abs(value - (0.5F * gradient)) <= 2.0e-3F * gradient);
+        } else {
+          assert(value == 0.0F);
+        }
+      }
+    }
+}
+
+  {
+    // Pressure ports alone drive the flow their difference draws. A gap of
+    // height H and length L carries the mean speed H^2 (p_in - p_out) /
+    // (12 viscosity L), and the pressure falls linearly between the ports.
     const auto spec = duct(3, 5, 1, {1.0F, 0.5F, 1.0F});
     const std::vector<microsimulator::FlowPort> ports{
-        port(GridFace::y_lower, 0, 3, 1, FlowPortKind::pressure, 3.0F),
-        port(GridFace::y_upper, 0, 3, 1, FlowPortKind::pressure, 1.0F),
+        port(GridFace::y_lower, 0, 3, 1, FlowPortKind::pressure, 36.0F),
+        port(GridFace::y_upper, 0, 3, 1, FlowPortKind::pressure, 12.0F),
     };
     const auto result = microsimulator::solve_depth_averaged_port_flow_cpu(spec, ports, {});
     assert(result.report.solves == 1);
     assert(std::ranges::all_of(result.field.y_faces,
                                [](float value) { return std::abs(value - 0.8F) <= 1.0e-5F; }));
-    assert(result.ports[0].pressure == 3.0F && result.ports[1].pressure == 1.0F);
+    assert(result.ports[0].pressure == 36.0F && result.ports[1].pressure == 12.0F);
+    assert(result.pressure.size() == spec.site_count());
+    for (std::size_t site = 0; site < result.pressure.size(); ++site) {
+      const auto along = static_cast<float>(site % 5);
+      assert(std::abs(result.pressure[site] - (36.0F - (24.0F * (along + 0.5F) / 5.0F))) <=
+             1.0e-4F);
+    }
+
+    // The same pressures across a fluid three times as viscous draw a third
+    // of the speed.
+    const auto thick = microsimulator::solve_depth_averaged_port_flow_cpu(spec, ports, {},
+                                                                          {.viscosity = 3.0F});
+    assert(std::ranges::all_of(thick.field.y_faces, [](float value) {
+      return std::abs(value - (0.8F / 3.0F)) <= 1.0e-5F;
+    }));
     assert(std::abs(result.ports[0].mean_speed - 0.8F) <= 1.0e-5F);
     assert(std::abs(result.ports[1].mean_speed + 0.8F) <= 1.0e-5F);
   }

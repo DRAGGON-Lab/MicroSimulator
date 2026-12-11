@@ -66,6 +66,19 @@ export function build() {
     wallsBlockSignals: true,
     yFlowFaces: true,
   })
+    .withFluid({ viscosity: 0.001, density: 0 })
+    .withSurface({
+      friction: 0,
+      adhesion: {
+        strength: 0,
+        stiffness: 100,
+        reach: 0.05,
+        bindingRate: 0,
+        unbindingRate: 0,
+        forceScale: 0,
+        sites: 1,
+      },
+    })
     .flowing(20)
     .carrying(nutrient, { diffusion: 40, inlet: 10, outlet: 0, initial: 10 })
     .washingOutBeyond(110)
@@ -75,6 +88,7 @@ export function build() {
       { maxIterations: 10000, absoluteTolerance: 1e-7, relativeTolerance: 0.00001 },
     );
   return model("pillar channel")
+    .timeUnit("min")
     .inside(device)
     .inoculate(biofilm, [
       {
@@ -103,9 +117,9 @@ export function build() {
       },
     ])
     .mechanics({
-      drag: 1,
       contactStiffness: 10000,
-      wallStiffness: 1000000,
+      wallStiffness: 20000,
+      axialStiffness: 1000000,
       overlapTolerance: 0.001,
       candidateMargin: 0.1,
       maxOverlapRecovery: 0.05,
@@ -113,17 +127,15 @@ export function build() {
       maxIterations: 20000,
       maxRefinements: 10,
       maxStepHalvings: 12,
-      flowDrift: true,
       parallelSineThreshold: 0.1,
       contactDegeneracyEpsilon: 0.000001,
       constraintDegeneracyEpsilon: 0.000001,
     })
     .resolvingFlowEvery(100, {
-      drag: 100,
-      maxVolumeFraction: 0.9,
       averagingRadius: 4,
-      movingBiomass: false,
-      fixedCellsOnly: true,
+      hindrance: 10,
+      maxVolumeFraction: 0.9,
+      couplingTolerance: 0,
       tolerance: 0.000001,
       maxIterations: 50000,
     })

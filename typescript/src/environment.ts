@@ -27,6 +27,18 @@ type Signals = NonNullable<documents.Numerics["signals"]>;
 export type SignalIntegration = NonNullable<Signals["integration"]>;
 export type SignalAdvection = NonNullable<Signals["advection"]>;
 export type SignalSolver = NonNullable<Signals["solver"]>;
+/** A well-mixed volume of liquid behind ports of a layout. */
+export type Reservoir = NonNullable<
+  documents.Environment["reservoirs"]
+>[number];
+/** The liquid a device carries: `viscosity` in Pa·s and `density` in kg/m³. */
+export type Fluid = NonNullable<documents.Environment["fluid"]>;
+/**
+ * What a device's walls are to a cell they press on: `friction`, a force per
+ * unit speed, per unit of the cell's length, and per unit of the force a wall
+ * presses with.
+ */
+export type Surface = NonNullable<documents.Environment["surface"]>;
 export type Face = NonNullable<documents.Port["side"]>;
 
 // An opening in one side of a layout. `media` gives the concentration of each
@@ -67,6 +79,9 @@ export class Environment {
   readonly #media: documents.Medium[] = [];
   readonly #portTolerance: number | undefined;
   #flowSpeed: number | undefined;
+  #fluid: Fluid | undefined;
+  #surface: Surface | undefined;
+  readonly #reservoirs: Reservoir[] = [];
   #removal: Expr | undefined;
   #spacing: documents.Vec3 | undefined;
   #integration: SignalIntegration | undefined;
@@ -148,11 +163,68 @@ export class Environment {
     return this;
   }
 
+  // The liquid the device carries.
+  withFluid(fluid: Fluid): this {
+    const { viscosity, density } = fluid;
+    if (
+      viscosity !== undefined &&
+      !(Number.isFinite(viscosity) && viscosity > 0)
+    ) {
+      throw new ModelError("a fluid needs a finite, positive viscosity");
+    }
+    if (density !== undefined && !(Number.isFinite(density) && density >= 0)) {
+      throw new ModelError("a fluid needs a finite, non-negative density");
+    }
+    this.#fluid = fluid;
+    return this;
+  }
+
+  // What the device's walls are to a cell they press on.
+  withSurface(surface: Surface): this {
+    const { friction } = surface;
+    if (
+      friction !== undefined &&
+      !(Number.isFinite(friction) && friction >= 0)
+    ) {
+      throw new ModelError("a surface needs a finite, non-negative friction");
+    }
+    this.#surface = surface;
+    return this;
+  }
+
+  // A reservoir that ports of the device may open onto. A reservoir of a name
+  // already held replaces it.
+  withReservoir(reservoir: Reservoir): this {
+    if (!(reservoir.volume > 0)) {
+      throw new ModelError(
+        `reservoir '${reservoir.name}' needs a positive volume`,
+      );
+    }
+    const at = this.#reservoirs.findIndex(
+      (held) => held.name === reservoir.name,
+    );
+    if (at === -1) {
+      this.#reservoirs.push(reservoir);
+    } else {
+      this.#reservoirs[at] = reservoir;
+    }
+    return this;
+  }
+
   // The environment as a document holds it.
   toJSON(): documents.Environment {
     const held: documents.Environment = {};
     if (this.#device !== undefined) {
       held.device = this.#device;
+    }
+    if (this.#reservoirs.length > 0) {
+      held.reservoirs = this.#reservoirs;
+    }
+    if (this.#fluid !== undefined) {
+      held.fluid = this.#fluid;
+    }
+    if (this.#surface !== undefined) {
+      held.surface = this.#surface;
     }
     if (this.#flowSpeed !== undefined) {
       held.flowSpeed = this.#flowSpeed;

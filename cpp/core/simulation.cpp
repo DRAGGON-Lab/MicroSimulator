@@ -7,6 +7,7 @@
 #include <tuple>
 
 #include "core/contact_stepper.hpp"
+#include "core/links.hpp"
 
 namespace microsimulator {
 namespace {
@@ -320,14 +321,16 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
           {geometry.direction_x[slot], geometry.direction_y[slot], geometry.direction_z[slot]});
     }
   }
+  const std::vector<Link> saved_links(state_.links().begin(), state_.links().end());
+  const std::vector<float> saved_compressions(state_.compressions().begin(),
+                                              state_.compressions().end());
   ContactDynamicsResult result;
   try {
     if (dynamics != nullptr) {
       detail::ContactDrift drift;
-      if (dynamics->dynamics.flow_drift) {
-        if (!signal_grid_.has_value() || !signal_grid_->spec().velocity_field.has_value()) {
-          throw std::logic_error("flow drift requires a signal grid with a velocity field");
-        }
+      // Where the grid holds a velocity field, its fluid carries the cells.
+      // Elsewhere the fluid is at rest.
+      if (signal_grid_.has_value() && signal_grid_->spec().velocity_field.has_value()) {
         const auto spacing = signal_grid_->spec().spacing;
         drift.grid = &*signal_grid_;
         drift.travel_limit = 0.25F * std::min({spacing.x, spacing.y, spacing.z});
@@ -335,6 +338,16 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
       result =
           detail::advance_contact_dynamics(state_, constraints_, *backend_, dt, dynamics->dynamics,
                                            dynamics->contacts, dynamics->constraints, drift);
+      const auto& adhesion = dynamics->dynamics.adhesion;
+      // A step of no length moves nothing and leaves every link as it is.
+      if (adhesion.strength > 0.0F && dt > 0.0F) {
+        state_.set_link_tensions(result.link_tensions);
+        auto within_reach = dynamics->constraints;
+        within_reach.activation_margin = adhesion.reach;
+        detail::advance_links(state_,
+                              backend_->find_external_contacts(state_, constraints_, within_reach),
+                              adhesion, dt, time_);
+      }
     } else {
       backend_->advance_growth(state_, dt);
     }
@@ -355,6 +368,10 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
         last_signal_solve_report_ = backend_->advance_signal_grid(*signal_grid_, dt);
       }
     }
+    if (last_signal_solve_report_.has_value()) {
+      last_signal_solve_report_->boundary_amounts =
+          signal_boundary_amounts(signal_grid_->spec(), saved_levels, signal_grid_->levels(), dt);
+    }
   } catch (...) {
     std::ranges::copy(previous_lengths, state_.growth_state().lengths.begin());
     for (std::size_t slot = 0; slot < saved_positions.size(); ++slot) {
@@ -362,6 +379,8 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
                                saved_directions[slot], previous_lengths[slot]);
     }
     std::ranges::copy(saved_species, state_.species_state().levels.begin());
+    state_.set_links(saved_links);
+    state_.set_compressions(saved_compressions);
     if (signal_grid_.has_value()) signal_grid_->set_levels(saved_levels);
     last_signal_solve_report_ = saved_report;
     throw;
@@ -413,22 +432,21 @@ ResolvedPortFlowResult Simulation::solve_resolved_port_flow(
   return backend_->solve_resolved_port_flow(spec, ports, drag, parameters);
 }
 
+InertialFlowResult Simulation::advance_inertial_flow(const SignalGridSpec& spec,
+                                                     std::span<const FlowPort> ports,
+                                                     std::span<const float> drag,
+                                                     const FlowState& state,
+                                                     const InertialFlowParameters& parameters) {
+  return backend_->advance_inertial_flow(spec, ports, drag, state, parameters);
+}
+
+std::vector<float> Simulation::wall_shear_stress(const SignalGridSpec& spec, float viscosity) {
+  return backend_->wall_shear_stress(spec, viscosity);
+}
+
 BiomassDeposit Simulation::deposit_biomass(const SignalGridSpec& spec, const DepositCells& cells,
                                            const BiomassDepositParameters& parameters) {
   return backend_->deposit_biomass(spec, cells, parameters);
-}
-
-ShallowFlowCoupling Simulation::shallow_flow_coupling(const SignalGridSpec& spec,
-                                                      std::span<const float> base,
-                                                      const BiomassDeposit& deposit,
-                                                      const BiomassDragParameters& parameters) {
-  return backend_->shallow_flow_coupling(spec, base, deposit, parameters);
-}
-
-std::vector<float> Simulation::brinkman_drag(const SignalGridSpec& spec,
-                                             const BiomassDeposit& deposit,
-                                             const BiomassDragParameters& parameters) {
-  return backend_->brinkman_drag(spec, deposit, parameters);
 }
 
 const WorldState& Simulation::world() const noexcept {
@@ -449,6 +467,15 @@ CellSnapshot Simulation::cell(CellId id) const {
 
 std::vector<CellSnapshot> Simulation::cells() const {
   return state_.cells();
+}
+
+std::vector<Link> Simulation::links() const {
+  const auto held = state_.links();
+  return {held.begin(), held.end()};
+}
+
+void Simulation::set_links(std::vector<Link> links) {
+  state_.set_links(std::move(links));
 }
 
 std::optional<CellId> Simulation::lineage_parent(CellId id) const noexcept {

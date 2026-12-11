@@ -113,7 +113,7 @@
         "args": [{ "cell": "Y" }, 50]
       }
     },
-    "flowFeedback": { "drag": 250, "maxVolumeFraction": 0.8, "averagingRadius": 3, "fixedCellsOnly": true },
+    "flowFeedback": { "hindrance": 25, "maxVolumeFraction": 0.8, "averagingRadius": 3 },
     "numerics": {
       "timeStep": 0.02,
       "flow": { "resolveInterval": 20, "tolerance": 1e-5, "maxIterations": 20000 },

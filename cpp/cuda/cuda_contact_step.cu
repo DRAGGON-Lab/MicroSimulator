@@ -141,7 +141,7 @@ __device__ float4 sum_levels(float4* lanes, float4* partials, unsigned int base,
 
 __device__ float4 group_terms(float4* lanes, const kernels::ContactStepBindings& b,
                               const kernels::ContactSolveData& solve, unsigned int current,
-                              float length, bool initial) {
+                              kernels::ContactSolveMove move, bool initial) {
   float* multipliers[2] = {b.multipliers, b.multipliers_next};
   float* gaps[2] = {b.gaps, b.gaps_next};
   const unsigned int next = 1 - current;
@@ -157,7 +157,7 @@ __device__ float4 group_terms(float4* lanes, const kernels::ContactStepBindings&
                                                      gaps[current], solve)
                       : kernels::contact_row_step(row, b.rows, b.response, multipliers[current],
                                                   gaps[current], multipliers[next], gaps[next],
-                                                  length, solve);
+                                                  move, solve);
     }
     lanes[lane] = terms;
     __syncthreads();
@@ -185,19 +185,23 @@ __global__ void __launch_bounds__(group_threads)
   float* gaps[2] = {b.gaps, b.gaps_next};
   const unsigned int lane = threadIdx.x;
   const unsigned int threads = blockDim.x;
+  const kernels::ContactSolveMove still{0.0F, 0.0F, 0, 0};
   for (unsigned int body = lane; body < solve.body_count; body += threads) {
     b.response[body] =
-        kernels::contact_respond_body(body, b.rows, b.bodies, b.multipliers, b.gaps, 0.0F, 0,
+        kernels::contact_respond_body(body, b.rows, b.bodies, b.multipliers, b.gaps, still, 0,
                                       b.incidence_offsets, b.incidence_entries, solve);
   }
   __syncthreads();
   if (solve.row_count == 0) {
     if (lane == 0) {
-      b.solve_state[0] = {first_step_length, 0.0F, 0, 1};
+      kernels::ContactSolveState value{};
+      kernels::contact_record_step(value, make_float4(0.0F, 0.0F, 0.0F, 0.0F), solve, 1,
+                                   first_step_length, 0);
+      b.solve_state[0] = value;
     }
     return;
   }
-  auto sums = group_terms(lanes, b, solve, 0, 0.0F, true);
+  auto sums = group_terms(lanes, b, solve, 0, still, true);
   if (lane == 0) {
     kernels::ContactSolveState value{};
     kernels::contact_record_step(value, sums, solve, 1, first_step_length, max_iterations);
@@ -206,14 +210,14 @@ __global__ void __launch_bounds__(group_threads)
   __syncthreads();
   unsigned int current = 0;
   while (progress.done == 0) {
-    const float length = progress.step_length;
+    const auto move = kernels::contact_solve_move(progress);
     for (unsigned int body = lane; body < solve.body_count; body += threads) {
       b.response[body] =
           kernels::contact_respond_body(body, b.rows, b.bodies, multipliers[current], gaps[current],
-                                        length, 1, b.incidence_offsets, b.incidence_entries, solve);
+                                        move, 1, b.incidence_offsets, b.incidence_entries, solve);
     }
     __syncthreads();
-    sums = group_terms(lanes, b, solve, current, length, false);
+    sums = group_terms(lanes, b, solve, current, move, false);
     if (lane == 0) {
       kernels::ContactSolveState value = progress;
       kernels::contact_record_step(value, sums, solve, 0, 0.0F, max_iterations);
@@ -237,9 +241,9 @@ __global__ void step_solve_respond_kernel(kernels::ContactStepBindings b,
   }
   float* multipliers = p.output == 0 ? b.multipliers : b.multipliers_next;
   float* gaps = p.output == 0 ? b.gaps : b.gaps_next;
-  b.response[body] = kernels::contact_respond_body(body, b.rows, b.bodies, multipliers, gaps,
-                                                   b.solve_state[0].step_length, p.project,
-                                                   b.incidence_offsets, b.incidence_entries, solve);
+  b.response[body] = kernels::contact_respond_body(
+      body, b.rows, b.bodies, multipliers, gaps, kernels::contact_solve_move(b.solve_state[0]),
+      p.project, b.incidence_offsets, b.incidence_entries, solve);
 }
 
 __global__ void step_solve_rows_kernel(kernels::ContactStepBindings b,
@@ -262,7 +266,7 @@ __global__ void step_solve_rows_kernel(kernels::ContactStepBindings b,
                                                gaps[current], solve)
                 : kernels::contact_row_step(row, b.rows, b.response, multipliers[current],
                                             gaps[current], multipliers[next], gaps[next],
-                                            b.solve_state[0].step_length, solve);
+                                            kernels::contact_solve_move(b.solve_state[0]), solve);
   }
   lanes[lane] = terms;
   __syncthreads();

@@ -131,11 +131,23 @@ export function checkStated(spec: ModelSpec, path: string): void {
   });
   const device = environment.device;
   if (device?.type === "Layout") {
+    const reservoirs = (environment.reservoirs ?? []).map(
+      (reservoir) => reservoir.name,
+    );
     (device.ports ?? []).forEach((port, index) => {
-      uniqueNames(
-        port.media,
-        `${itemPath(`${path}.environment.device.ports`, index)}.media`,
-      );
+      const at = itemPath(`${path}.environment.device.ports`, index);
+      uniqueNames(port.media, `${at}.media`);
+      if (port.reservoir !== undefined) {
+        if (!reservoirs.includes(port.reservoir)) {
+          fail(
+            `${at}.reservoir`,
+            `a port opens onto reservoir '${port.reservoir}', which the environment does not hold`,
+          );
+        }
+        if ((port.media ?? []).length > 0) {
+          fail(at, "a port onto a reservoir carries the reservoir's media");
+        }
+      }
     });
   }
 
@@ -224,17 +236,23 @@ function flowsAlongAnAxis(spec: ModelSpec, symbols: Symbols): boolean {
   }
 }
 
-function mechanics(spec: ModelSpec, symbols: Symbols, path: string): void {
+function mechanics(spec: ModelSpec, path: string): void {
   const held = spec.mechanics ?? {};
   if (held.enabled === false) {
+    if ((spec.environment?.surface?.adhesion?.strength ?? 0) > 0) {
+      fail(
+        `${path}.environment.surface.adhesion`,
+        "adhesion needs mechanics, which solve the forces its links carry",
+      );
+    }
     return;
   }
   const contact = spec.numerics?.contact ?? {};
   const at = `${path}.mechanics`;
   const positive = (value: number | undefined) =>
     value === undefined || value > 0;
-  if (!positive(held.drag)) {
-    fail(at, "drag must be positive");
+  if (!positive(held.axialStiffness)) {
+    fail(at, "the axial stiffness of a cell must be positive");
   }
   if (!positive(held.contactStiffness) || !positive(held.wallStiffness)) {
     fail(at, "contact and wall stiffness must be positive");
@@ -264,18 +282,6 @@ function mechanics(spec: ModelSpec, symbols: Symbols, path: string): void {
       at,
       "the growth stall load must exceed a free load that is not negative",
     );
-  }
-  if (held.flowDrift === true) {
-    const device = spec.environment?.device;
-    const ported = device?.type === "Layout" && (device.ports ?? []).length > 0;
-    const still =
-      symbols.signals.length === 0 || (spec.environment?.flowSpeed ?? 0) === 0;
-    if (still && (symbols.signals.length === 0 || !ported)) {
-      fail(
-        path,
-        "mechanics carries cells with the flow, but the device has no flow; give it a flow speed and a medium",
-      );
-    }
   }
 }
 
@@ -496,24 +502,40 @@ export function checkModel(spec: ModelSpec, path: string): void {
     }
   });
 
-  mechanics(spec, symbols, path);
-  if ((spec.numerics?.flow?.resolveInterval ?? 0) !== 0) {
-    if (
-      !flowsAlongAnAxis(spec, symbols) ||
-      (spec.environment?.flowSpeed ?? 0) === 0
-    ) {
+  mechanics(spec, path);
+  if ((spec.environment?.fluid?.density ?? 0) > 0) {
+    const device = spec.environment?.device;
+    const resolved =
+      device?.type === "Layout" &&
+      (device.ports ?? []).length > 0 &&
+      device.resolvedFlow === true &&
+      symbols.signals.length > 0;
+    if (!resolved) {
       fail(
-        `${path}.numerics.flow.resolveInterval`,
-        "the flow can be re-solved only in a device that media flows through from one face to the opposite one",
+        `${path}.environment.fluid.density`,
+        "a fluid with density flows with inertia, which needs a layout with ports and resolved flow",
       );
     }
-    if (
-      spec.flowFeedback?.movingBiomass === true &&
-      spec.mechanics?.enabled === false
-    ) {
+  }
+  if ((spec.numerics?.flow?.resolveInterval ?? 0) !== 0) {
+    const device = spec.environment?.device;
+    const ported =
+      device?.type === "Layout" &&
+      (device.ports ?? []).length > 0 &&
+      symbols.signals.length > 0;
+    const along =
+      flowsAlongAnAxis(spec, symbols) &&
+      (spec.environment?.flowSpeed ?? 0) !== 0;
+    if (!ported && !along) {
       fail(
-        `${path}.flowFeedback.movingBiomass`,
-        "flow feedback from moving biomass needs mechanics",
+        `${path}.numerics.flow.resolveInterval`,
+        "the flow can be re-solved only in a device that media flows through",
+      );
+    }
+    if (spec.mechanics?.enabled === false) {
+      fail(
+        `${path}.numerics.flow.resolveInterval`,
+        "re-solving the flow needs mechanics, which give the force of the fluid on each cell",
       );
     }
   }

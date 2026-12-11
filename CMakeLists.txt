@@ -54,6 +54,7 @@ add_library(microsimulator_core STATIC
   cpp/core/deposition.cpp
   cpp/core/design.cpp
   cpp/core/environment.cpp
+  cpp/core/links.cpp
   cpp/core/device_projection.cpp
   cpp/core/expression.cpp
   cpp/core/external_contact_plan.cpp
@@ -162,7 +163,7 @@ if(MICROSIMULATOR_ENABLE_METAL)
     cpp/metal/kernels/grid_transport.metal cpp/metal/kernels/coupled_rates.metal)
   microsimulator_embed_metal_source(flow cpp/metal/kernels/flow_grid.metal cpp/metal/kernels/flow.metal)
   microsimulator_embed_metal_source(depth_flow
-    cpp/metal/kernels/flow_grid.metal cpp/metal/kernels/depth_flow.metal)
+    cpp/metal/kernels/flow_grid.metal cpp/metal/kernels/flow_depth.metal)
   microsimulator_embed_metal_source(cell_kernels
     cpp/metal/kernels/scan.metal cpp/metal/kernels/deposition.metal
     cpp/metal/kernels/external_contacts.metal cpp/metal/kernels/cell_contacts.metal
@@ -223,6 +224,7 @@ if(MICROSIMULATOR_ENABLE_CUDA)
     cpp/cuda/kernels/coupled_rates.cu
     cpp/cuda/kernels/growth.cu
     cpp/cuda/kernels/flow.cu
+    cpp/cuda/kernels/flow_depth.cu
     cpp/cuda/kernels/signals.cu
     cpp/cuda/kernels/species.cu
   )
