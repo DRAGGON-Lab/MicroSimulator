@@ -2,6 +2,7 @@ import Oracle.Flow.Gradient
 import Oracle.Flow.Divergence
 import Oracle.Flow.Convection
 import Oracle.Flow.BlockOperator
+import Oracle.Flow.BlockSystem
 import Oracle.Flow.Momentum
 import Oracle.Flow.WallShear
 import Oracle.Flow.InertialStep
@@ -35,6 +36,7 @@ def fixtures : List Fixture := [
   convectionFixture,
   wallShearFixture,
   blockOperatorFixture,
+  forceFixture,
   inertialStepFixture,
   twoStepFixture,
   portScheduleFixture,
