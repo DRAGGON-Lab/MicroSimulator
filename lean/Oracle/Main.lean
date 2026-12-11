@@ -16,6 +16,7 @@ import Oracle.Flow.DepthScatter
 import Oracle.Flow.PressureOperator
 import Oracle.Flow.Assembly
 import Oracle.Drift.Rates
+import Oracle.Drift.DriftAdvance
 
 /-!
 # The oracle
@@ -50,7 +51,8 @@ def fixtures : List Fixture := [
   depthScatterFixture,
   pressureOperatorFixture,
   assemblyFixture,
-  ratesFixture]
+  ratesFixture,
+  advanceFixture]
 
 end Oracle
 

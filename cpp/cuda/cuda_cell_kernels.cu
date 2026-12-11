@@ -847,7 +847,7 @@ void advance_flow_drift(WorldState& state, const SignalGrid& grid, float dt,
 
 detail::ProbeOutputs probe_drift_kernel(std::uint32_t device_index,
                                         const detail::KernelProbe& probe) {
-  if (probe.kernel != "drift_rates") {
+  if (probe.kernel != "drift_rates" && probe.kernel != "drift_advance") {
     throw detail::unknown_probe_kernel("CUDA", probe.kernel);
   }
   check_cuda(cudaSetDevice(static_cast<int>(device_index)), "failed to select the CUDA device");
@@ -856,6 +856,30 @@ detail::ProbeOutputs probe_drift_kernel(std::uint32_t device_index,
              "failed to create a CUDA probe stream");
   const std::unique_ptr<CUstream_st, decltype(&cudaStreamDestroy)> owned(stream,
                                                                          &cudaStreamDestroy);
+  if (probe.kernel == "drift_advance") {
+    SignalGridVelocityField field;
+    const auto plan = detail::drift_advance_probe_plan(probe, field);
+    const auto cells = plan.data.cell_count;
+    const auto data = as_device<kernels::FlowDriftData>(plan.data);
+    DriftInputs inputs(plan, stream);
+    DeviceArray<float4> moved_centers(plan.centers.size(), "failed to allocate CUDA drift centers");
+    DeviceArray<float4> moved_axes(plan.axes.size(), "failed to allocate CUDA drift axes");
+    if (cells > 0) {
+      drift_advance<<<blocks(cells), block_size, 0, stream>>>(
+          data, inputs.centers.data(), inputs.axes.data(), inputs.fixed.data(), inputs.solid.data(),
+          inputs.x_faces.data(), inputs.y_faces.data(), inputs.z_faces.data(), moved_centers.data(),
+          moved_axes.data(), inputs.status.data());
+      check_launch("failed to launch the CUDA drift-advance probe");
+    }
+    detail::DriftAdvanceProbe outputs;
+    outputs.status = inputs.status.download<std::uint32_t>(cells, stream,
+                                                           "failed to download CUDA drift status");
+    outputs.moved_centers = moved_centers.download<microsimulator::device::float4>(
+        cells, stream, "failed to download CUDA drift centers");
+    outputs.moved_axes = moved_axes.download<microsimulator::device::float4>(
+        cells, stream, "failed to download CUDA drift axes");
+    return detail::drift_advance_outputs(outputs);
+  }
   SignalGridVelocityField field;
   const auto plan = detail::drift_probe_plan(probe, field);
   const auto cells = plan.data.cell_count;

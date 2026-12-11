@@ -43,6 +43,9 @@ class CellKernels {
   [[nodiscard]] detail::ProbeOutputs probe(const detail::KernelProbe& probe);
 
  private:
+  // The advance kernel run on the inputs of `probe`.
+  [[nodiscard]] detail::ProbeOutputs probe_advance(const detail::KernelProbe& probe);
+
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

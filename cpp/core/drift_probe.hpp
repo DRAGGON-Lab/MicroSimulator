@@ -22,6 +22,14 @@ struct DriftRatesProbe {
   std::vector<std::uint32_t> status;
 };
 
+// The advance kernel's outputs: the new center and length, and the new axis
+// and radius, of each cell, then one status per cell.
+struct DriftAdvanceProbe {
+  std::vector<device::float4> moved_centers;
+  std::vector<device::float4> moved_axes;
+  std::vector<std::uint32_t> status;
+};
+
 // A drift plan from the probe's inputs: the cells' centers and axes, four
 // floats each, which cells are fixed, which sites are solid, the velocity of
 // every face in the layout of FlowGridLayout, whether the grid has obstacles,
@@ -76,10 +84,36 @@ struct DriftRatesProbe {
   return plan;
 }
 
+// A drift plan for the advance kernel: that of drift_probe_plan, with the
+// largest turn of one substep from the probe's input "max_rotation", as
+// plan_flow_drift takes it from the drift's parameters.
+[[nodiscard]] inline FlowDriftPlan drift_advance_probe_plan(const KernelProbe& probe,
+                                                            SignalGridVelocityField& field) {
+  auto plan = drift_probe_plan(probe, field);
+  plan.data.origin.w = probe.scalar("max_rotation");
+  return plan;
+}
+
 // The rates kernel's outputs as the probe's outputs, by the names of the
 // kernel's arguments.
 [[nodiscard]] inline ProbeOutputs drift_rates_outputs(const DriftRatesProbe& outputs) {
   return {{"rates", widen(outputs.rates)}, {"status", widen(outputs.status)}};
+}
+
+// The advance kernel's outputs as the probe's outputs, by the names of the
+// kernel's arguments, four values a cell for the centers and the axes.
+[[nodiscard]] inline ProbeOutputs drift_advance_outputs(const DriftAdvanceProbe& outputs) {
+  const auto flatten = [](const std::vector<device::float4>& values) {
+    std::vector<double> flat;
+    flat.reserve(4 * values.size());
+    for (const auto& value : values) {
+      flat.insert(flat.end(), {value.x, value.y, value.z, value.w});
+    }
+    return flat;
+  };
+  return {{"moved_centers", flatten(outputs.moved_centers)},
+          {"moved_axes", flatten(outputs.moved_axes)},
+          {"status", widen(outputs.status)}};
 }
 
 }  // namespace microsimulator::detail
