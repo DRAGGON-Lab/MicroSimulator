@@ -1,6 +1,6 @@
 # Roadmap
 
-Where the library is going, where it stands, and the work between the two, as packages. [README.md](README.md) lists what is proved. [CONTRIBUTING.md](CONTRIBUTING.md) is how a package is taken, finished, and checked.
+Where the library is going, and the work between it and there, as packages. [README.md](README.md) says where it stands. [CONTRIBUTING.md](CONTRIBUTING.md) is how a package is taken, finished, and checked.
 
 ## The destination
 
@@ -11,17 +11,7 @@ A reader of a simulation can trust it for stated reasons when four things hold o
 3. **Every solve arrives.** The iteration the engine runs converges to that solution, and the answer it stops at is within a stated distance of it.
 4. **The arithmetic is covered.** What holds over the real numbers holds, within stated bounds, of what the kernels compute in binary32.
 
-The library works on the first three. The fourth is the last stage and has no packages yet.
-
-## Where the library stands
-
-| | Model | Scheme, in the abstract | Scheme, as the engine assembles it | Solve, as the engine runs it |
-| --- | --- | --- | --- | --- |
-| Flow | Stated, with three exact solutions; existence of weak solutions open | One velocity for every forcing; stepped velocities stay bounded without the momentum flux | Each kernel and the block system they make stated; walls between sites conditional | An answer at the stopping test is within its residual over a lower bound of the block matrix, on grids without solids or wall distances; no rate, and nothing of the multigrid |
-| Transport | Stated; the balance takes its regularity as hypotheses | Conserves; not negative under the step conditions | The lattice is an instance; the engine's checks around a step not stated | The sweeps of backward Euler converge; those of the limited scheme open |
-| Contact | One solution, the minimizer of a convex energy | The projected step contracts at a fixed length | Rows and bodies make a contact problem with one solution, for an axis of any length | Step lengths and extrapolation not stated; no bound on the error at the stopping tolerance |
-| Links | Bell's law and a group as one bounded spring | Survivors of independent trials | The step as the engine draws it | No probability space |
-| Cells and fluid | The coupled model stated; existence open | An exchange conserves and never expands an error | Stated for one drag to a cell and weights on the unknowns, not on faces | The lagged exchange contracts; that it has a limit open |
+The library works on the first three. The fourth is the last stage, and `spec-rounding` begins it.
 
 ## Packages
 
@@ -41,6 +31,7 @@ The operators of the resolved solver (momentum, gradient, divergence, block oper
 | spec-port-superposition | The port solve that keeps no basis, `superpose_port_flows`, whose weights are rounded to binary32 before they are combined | small |
 | spec-drift-turning | Fixtures for drift advances with several turning substeps, whose exact axes are irrational: an oracle of intervals or of algebraic numbers | medium |
 | spec-backend-roundings | Rounding counts per backend in the harness, so that a reduction whose depth differs between the CPU and the GPUs is not held to the deepest | small |
+| scheme-kernel-overlap | `MomentumKernel`, `DivergenceGradient`, and `MomentumFlux` mirror kernels over `ℝ` that now have specifications: their theorems restated of the `Scheme` operators they are about, with what mirrors a kernel left to the bridges | medium |
 | spec-rounding | The bound `γ_k B` of each contract proved for the specification's own expression in a model of binary32 rounding | research |
 
 ### Flow
