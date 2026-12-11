@@ -130,9 +130,10 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
     }
     return {{"value", value}};
   }
-  if (probe.kernel == "port_flow_combination") {
+  if (probe.kernel == "port_flow_combination" || probe.kernel == "port_elimination") {
     // The basis is handed port by port: each port's unit fields and the mask
-    // of the faces it carries flow through.
+    // of the faces it carries flow through. The elimination of the speed
+    // ports is held to its contract through the pressures of the ports.
     const auto faces = layout.total_face_count();
     const auto sites = layout.site_count();
     const auto values = probe.floats("value");

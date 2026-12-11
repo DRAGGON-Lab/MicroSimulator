@@ -8,6 +8,7 @@ import Oracle.Flow.InertialStep
 import Oracle.Flow.TwoStep
 import Oracle.Flow.PortSchedule
 import Oracle.Flow.Ports
+import Oracle.Flow.PortElimination
 import Oracle.Flow.DepthOperator
 import Oracle.Flow.DepthVelocity
 import Oracle.Flow.DepthScatter
@@ -39,6 +40,7 @@ def fixtures : List Fixture := [
   twoStepFixture,
   portScheduleFixture,
   portFlowFixture,
+  portEliminationFixture,
   depthOperatorFixture,
   depthVelocityFixture,
   depthScatterFixture,
