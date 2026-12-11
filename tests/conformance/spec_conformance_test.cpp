@@ -168,9 +168,9 @@ std::vector<double> input_values(const JsonValue& values, const std::string& ele
 }
 
 // The length of a buffer over a domain: the faces, the sites, or both, of the
-// grid; three values a site, one an axis; one value; the active sites of a system that holds unknowns at some
-// sites alone, one value or six slots each; or "cells of n", n values for each
-// of the case's cells.
+// grid; three values a site, one an axis; one value; the active sites of a
+// system that holds unknowns at some sites alone, one value or six slots each;
+// or "cells of n", n values for each of the case's cells.
 std::size_t domain_length(const std::string& domain, const microsimulator::SignalGridSpec& spec,
                           std::size_t active_sites, std::size_t cells) {
   const std::string per_cell = "cells of ";
