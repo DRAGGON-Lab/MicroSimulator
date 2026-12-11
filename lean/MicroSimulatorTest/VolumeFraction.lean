@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.VolumeFraction
+import MicroSimulator.Coupling.Scheme.VolumeFraction
 
 /-!
 # Use of the volume fraction
@@ -6,7 +6,7 @@ import MicroSimulator.Scheme.VolumeFraction
 Each statement about the deposited volume fraction, its cap, and the crowding it gives.
 -/
 
-open MicroSimulator
+open MicroSimulator Numerics
 
 example (rod : Rod) : rod.B * volumePerBiomass rod.l rod.r = rod.capsuleVolume :=
   rod.B_mul_volumePerBiomass

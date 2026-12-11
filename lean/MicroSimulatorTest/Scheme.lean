@@ -1,3 +1,4 @@
+import Numerics
 import MicroSimulator
 
 /-!
@@ -6,7 +7,7 @@ import MicroSimulator
 The schemes of transport and flow, used from outside the library.
 -/
 
-open MicroSimulator Matrix
+open MicroSimulator Numerics Matrix
 
 /-- A backward Euler step of any length keeps a concentration from going negative. -/
 example {ι : Type*} [Fintype ι] (grid : TransportGrid ι) (Δt : ℝ) (c s c' : ι → ℝ)

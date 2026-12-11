@@ -1645,7 +1645,8 @@ std::vector<float> FlowSolver::wall_shear_stress(const SignalGridSpec& spec, flo
 }
 
 // Each flow kernel Metal computes, by its name across the engine. A kernel
-// joins this table with its contract in lean/MicroSimulator/Contract/.
+// joins this table with its contract in a Contract module under
+// lean/MicroSimulator/Flow/Kernels/.
 detail::ProbeOutputs FlowSolver::probe(const detail::KernelProbe& probe) {
   probe.spec.validate();
   const detail::FlowGridLayout layout(probe.spec);

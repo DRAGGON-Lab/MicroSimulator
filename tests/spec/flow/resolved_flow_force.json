@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.force",
+{"specification": "MicroSimulator.Flow.Kernels.force",
  "sources":
  [{"precision": 24,
    "function": "resolved_force",

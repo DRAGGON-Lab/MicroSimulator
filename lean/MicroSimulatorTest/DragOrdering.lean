@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Contact.DragOrdering
+import MicroSimulator.Mechanics.Scheme.Drag.DragOrdering
 
 /-!
 # Use of the ordering of a cell's drags
@@ -6,7 +6,7 @@ import MicroSimulator.Scheme.Contact.DragOrdering
 Each statement about the ordering, used from outside the library.
 -/
 
-open MicroSimulator Matrix
+open MicroSimulator Numerics Matrix
 open scoped RealInnerProductSpace
 
 /-- The form of an axial tensor is not negative exactly where its two eigenvalues are not. -/

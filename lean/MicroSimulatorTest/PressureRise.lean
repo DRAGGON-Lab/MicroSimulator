@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Flow.PressureRise
+import MicroSimulator.Coupling.Scheme.PressureRise
 
 /-!
 # The rise in pressure across a colony
@@ -7,7 +7,7 @@ The momentum balance of a slab of a channel, in the resolved solver, in the exac
 channel and in the shallow solver, used from outside the library.
 -/
 
-open MicroSimulator Matrix Real
+open MicroSimulator Numerics Matrix Real
 
 /-- The momentum operator summed over a set of faces is its own coefficients and its exchange. -/
 example {φ : Type*} [Fintype φ] [DecidableEq φ] (faces : PressureGrid φ) (e x : φ → ℝ)

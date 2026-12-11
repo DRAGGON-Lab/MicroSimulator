@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Contact.LinkBreaking
+import MicroSimulator.Mechanics.Scheme.LinkBreaking
 
 /-!
 # Links that let go and bind

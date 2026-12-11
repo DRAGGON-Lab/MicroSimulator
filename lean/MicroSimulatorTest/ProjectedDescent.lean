@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Solve.ProjectedDescent
+import Numerics.Solve.ProjectedDescent
 
 /-!
 # Use of the projected step
@@ -6,7 +6,7 @@ import MicroSimulator.Scheme.Solve.ProjectedDescent
 Each statement about the projected step, at the type the roadmap gave it.
 -/
 
-open MicroSimulator Matrix
+open Numerics Matrix
 
 variable {ι : Type*} [Fintype ι] {lower upper : ι → ℝ} {F : (ι → ℝ) → ι → ℝ} {a m L : ℝ}
 

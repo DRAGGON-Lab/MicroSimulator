@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Scan
+import Numerics.Scan
 
 /-!
 # Prefix sums
@@ -6,7 +6,7 @@ import MicroSimulator.Scheme.Scan
 The scan of counts as the three backends compute it, used from outside the library.
 -/
 
-open MicroSimulator
+open Numerics
 
 /-- The first entry of a scan is the first count. -/
 example (values : ℕ → ℕ) : inclusiveScan values 0 = values 0 :=

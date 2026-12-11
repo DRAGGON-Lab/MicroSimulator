@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.inertialStepLength",
+{"specification": "MicroSimulator.Flow.Kernels.inertialStepLength",
  "sources":
  [{"precision": 53,
    "function": "inertial_step_length",

@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Flow.PortSchedule
+import MicroSimulator.Flow.Scheme.Ports.PortSchedule
 
 /-!
 # Use of the port schedule

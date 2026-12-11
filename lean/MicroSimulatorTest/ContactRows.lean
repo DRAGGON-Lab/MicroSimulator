@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Contact.Rows
+import MicroSimulator.Mechanics.Scheme.Contact.Rows
 
 /-!
 # The rows of the contact step
@@ -6,7 +6,7 @@ import MicroSimulator.Scheme.Contact.Rows
 The rows the contact step assembles and the gap it computes, used from outside the library.
 -/
 
-open MicroSimulator
+open MicroSimulator Numerics
 open scoped RealInnerProductSpace
 
 /-- A lever is not negative. -/

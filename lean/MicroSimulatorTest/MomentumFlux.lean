@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Flow.MomentumFlux
+import MicroSimulator.Flow.Scheme.Resolved.MomentumFlux
 
 /-!
 # The momentum flux
@@ -6,7 +6,7 @@ import MicroSimulator.Scheme.Flow.MomentumFlux
 The momentum flux of a flow with inertia, used from outside the library.
 -/
 
-open MicroSimulator VelocityGrid
+open MicroSimulator Numerics VelocityGrid
 
 /-- The kernel's increment is the van Leer increment. -/
 example (upwind downwind far : ℝ) :

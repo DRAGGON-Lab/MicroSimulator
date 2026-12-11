@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.Assembly",
+{"specification": "MicroSimulator.Flow.Kernels.Assembly",
  "sources":
  [{"precision": 24,
    "function": "ResolvedFlowSystem",

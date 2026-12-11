@@ -1,3 +1,4 @@
+import Numerics
 import MicroSimulator
 
 /-!
@@ -6,7 +7,7 @@ import MicroSimulator
 The Monod rate and the load responses, used from outside the library.
 -/
 
-open MicroSimulator Matrix
+open MicroSimulator Numerics Matrix
 
 /-- With the trap study's coefficients, the Monod rate at the inlet concentration is `2/3`. -/
 example : monod 1 5 10 = 2 / 3 := by

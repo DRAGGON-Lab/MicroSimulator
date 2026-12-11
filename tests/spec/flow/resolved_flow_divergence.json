@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.divergence",
+{"specification": "MicroSimulator.Flow.Kernels.divergence",
  "sources":
  [{"precision": 53,
    "function": "apply_resolved_divergence",

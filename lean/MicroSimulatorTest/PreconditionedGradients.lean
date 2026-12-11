@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Solve.PreconditionedGradients
+import Numerics.Solve.PreconditionedGradients
 
 /-!
 # Use of preconditioned conjugate gradients
@@ -6,7 +6,7 @@ import MicroSimulator.Scheme.Solve.PreconditionedGradients
 Each statement about the iteration, at the type the roadmap gave it.
 -/
 
-open MicroSimulator Matrix
+open Numerics Matrix
 
 variable {n : Type*} [Fintype n] {A : Matrix n n ℝ} {b : n → ℝ}
   {precondition : (n → ℝ) → n → ℝ} {s : PcgState n}

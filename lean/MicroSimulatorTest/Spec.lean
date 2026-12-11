@@ -1,5 +1,5 @@
-import MicroSimulator.Contract.Flow.Momentum
-import MicroSimulator.Theory.Flow.Momentum
+import MicroSimulator.Flow.Kernels.Resolved.Momentum.Contract
+import MicroSimulator.Flow.Kernels.Resolved.Momentum.Bridge
 
 /-!
 # The specification
@@ -8,7 +8,7 @@ The statements that bind the specification of the momentum operator to the engin
 to the theorems of `MomentumKernel`, used from outside the library.
 -/
 
-open MicroSimulator Spec.Flow Theory.Flow Contract Matrix
+open MicroSimulator Flow.Kernels Engine Matrix
 
 /-- A face is read back from its flat index. -/
 example (s : Shape) (component : Fin 3) (i : s.Faces component) :

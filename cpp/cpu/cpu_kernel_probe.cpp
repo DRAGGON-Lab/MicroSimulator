@@ -21,7 +21,8 @@
 namespace microsimulator::detail {
 
 // Each flow kernel the CPU computes, by its name across the engine. A kernel
-// joins this table with its contract in lean/MicroSimulator/Contract/.
+// joins this table with its contract in a Contract module under
+// lean/MicroSimulator/Flow/Kernels/.
 ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
   const FlowGridLayout layout(probe.spec);
   if (probe.kernel == "resolved_flow_momentum") {

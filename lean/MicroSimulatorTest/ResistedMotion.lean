@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Contact.ResistedMotion
+import MicroSimulator.Mechanics.Scheme.Drag.ResistedMotion
 
 /-!
 # The motion of a cell that fluid drags and surfaces rub
@@ -6,7 +6,7 @@ import MicroSimulator.Scheme.Contact.ResistedMotion
 The friction, the mobilities, and the balance of the contact step, used from outside the library.
 -/
 
-open MicroSimulator Filter Topology
+open MicroSimulator Numerics Filter Topology
 open scoped RealInnerProductSpace
 
 /-- A crowd raises the torque about the axis as it raises the drag along it. -/

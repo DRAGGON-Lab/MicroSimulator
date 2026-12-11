@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Spec.Flow.Grid
+public import MicroSimulator.Engine.Grid
 public import Oracle.Fixture
 public import Mathlib.Data.Fin.VecNotation
 /-!
@@ -17,7 +17,7 @@ and an open cube. Every flow kernel's fixture uses them.
 
 @[expose] public section
 
-open MicroSimulator MicroSimulator.Spec.Flow
+open MicroSimulator Numerics MicroSimulator.Engine
 open _root_.MicroSimulator.Lattice
 
 namespace Oracle

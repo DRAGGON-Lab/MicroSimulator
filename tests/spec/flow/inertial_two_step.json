@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.twoStepInherited",
+{"specification": "MicroSimulator.Flow.Kernels.twoStepInherited",
  "sources":
  [{"precision": 53,
    "function": "inertial_inherited",

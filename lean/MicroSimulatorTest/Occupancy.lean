@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Occupancy
+import MicroSimulator.Transport.Scheme.Occupancy
 
 /-!
 # Cell-occupied volume
@@ -6,7 +6,7 @@ import MicroSimulator.Scheme.Occupancy
 The kernels of the occupancy solver, used from outside the library.
 -/
 
-open MicroSimulator Occupancy
+open MicroSimulator Numerics Occupancy
 
 /-- The kernel's axis is the direction over its length. -/
 example (direction : ℝ³) (nonzero : direction ≠ 0) :

@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.MomentumExchange
+import MicroSimulator.Coupling.Scheme.MomentumExchange
 
 /-!
 # The exchange of momentum between cells and the flow
@@ -7,7 +7,7 @@ What the fluid receives from the cells, the coupling residual, and the contracti
 exchange, used from outside the library.
 -/
 
-open MicroSimulator Matrix MomentumExchange
+open MicroSimulator Numerics Matrix MomentumExchange
 
 /-- The engine recovers the velocity a cell read from its velocity and the force on it. -/
 example (balance : DragBalance) :

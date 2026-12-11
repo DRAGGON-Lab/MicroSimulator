@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.PortBasis.portPressureAlong",
+{"specification": "MicroSimulator.Flow.Kernels.PortBasis.portPressureAlong",
  "sources":
  [{"precision": 24,
    "function": "combine_port_flows",

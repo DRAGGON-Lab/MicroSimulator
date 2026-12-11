@@ -1,10 +1,10 @@
 name = "microsimulator"
 version = "0.1.0"
 keywords = ["math", "fluid-dynamics", "biophysics"]
-defaultTargets = ["MicroSimulator"]
+defaultTargets = ["Numerics", "MicroSimulator"]
 testDriver = "MicroSimulatorTest"
 lintDriver = "batteries/runLinter"
-lintDriverArgs = ["MicroSimulator"]
+lintDriverArgs = ["Numerics", "MicroSimulator"]
 
 [leanOptions]
 pp.unicode.fun = true # pretty-prints `fun a ↦ b`
@@ -18,7 +18,11 @@ name = "mathlib"
 scope = "leanprover-community"
 rev = "v4.35.0"
 
-# The root module `MicroSimulator.lean` imports every module of the library.
+# Mathematics that knows nothing of the engine. Its modules import Mathlib and one another only.
+[[lean_lib]]
+name = "Numerics"
+
+# The engine's mathematics, one subsystem a module of the root `MicroSimulator.lean`.
 [[lean_lib]]
 name = "MicroSimulator"
 
@@ -26,8 +30,12 @@ name = "MicroSimulator"
 name = "MicroSimulatorTest"
 globs = ["MicroSimulatorTest.+"]
 
-# The oracle that writes the fixtures in tests/spec from the kernel contracts.
-# Run it with `lake build Oracle && lake env lean --run Oracle/Main.lean ../tests/spec`.
+# The oracle, which evaluates the kernels' specifications exactly and writes the fixtures in
+# tests/spec: `lake exe oracle ../tests/spec`.
 [[lean_lib]]
 name = "Oracle"
 globs = ["Oracle.+"]
+
+[[lean_exe]]
+name = "oracle"
+root = "Oracle.Main"

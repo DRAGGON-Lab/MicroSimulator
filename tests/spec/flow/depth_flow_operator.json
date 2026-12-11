@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.depthOperator",
+{"specification": "MicroSimulator.Flow.Kernels.depthOperator",
  "sources":
  [{"precision": 53,
    "function": "apply_depth_operator",

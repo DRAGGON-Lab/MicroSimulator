@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Drift
+import MicroSimulator.Flow.Scheme.Drift
 
 /-!
 # Use of the drift step
@@ -6,7 +6,7 @@ import MicroSimulator.Scheme.Drift
 Each statement about the drift kernel, at the type the roadmap gave it.
 -/
 
-open MicroSimulator Matrix
+open MicroSimulator Numerics Matrix
 open scoped RealInnerProductSpace
 
 example (a : ℝ) (G : EuclideanSpace ℝ (Fin 3) →L[ℝ] EuclideanSpace ℝ (Fin 3))

@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.depthVelocity",
+{"specification": "MicroSimulator.Flow.Kernels.depthVelocity",
  "sources":
  [{"precision": 24,
    "function": "depth_velocity",

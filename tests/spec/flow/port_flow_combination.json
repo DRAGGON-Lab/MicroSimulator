@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.PortBasis.combinedVelocity",
+{"specification": "MicroSimulator.Flow.Kernels.PortBasis.combinedVelocity",
  "sources":
  [{"precision": 24,
    "function": "combine_port_flows",

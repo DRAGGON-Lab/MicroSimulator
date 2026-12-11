@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Flow.ShallowForce
+import MicroSimulator.Coupling.Scheme.ShallowForce
 
 /-!
 # The force of cells on the shallow solver
@@ -7,7 +7,7 @@ The column's flux under a force, the forced pressure system, a run of columns, a
 cells return, used from outside the library.
 -/
 
-open MicroSimulator Real
+open MicroSimulator Numerics Real
 
 /-- The column's conductance is that of the shallow closure, in units of the pressure scale. -/
 example {μ H Hmax d : ℝ} (μ_ne_zero : μ ≠ 0) (Hmax_ne_zero : Hmax ≠ 0) :

@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Contact.SpheroidSeries
+import MicroSimulator.Mechanics.Scheme.Drag.SpheroidSeries
 
 /-!
 # Use of the drag series close to a sphere

@@ -1,8 +1,8 @@
 module
 
-public import MicroSimulator.Contract.Binary
-public import MicroSimulator.Contract.Kernel
-public import MicroSimulator.Core.Layout
+public import Numerics.FloatingPoint.Binary
+public import MicroSimulator.Engine.Contract
+public import MicroSimulator.Engine.Layout
 public import Mathlib.Data.Rat.Defs
 public import Lean.Data.Json
 /-!
@@ -25,7 +25,7 @@ its contract.
 
 @[expose] public section
 
-open Lean MicroSimulator MicroSimulator.Contract
+open Lean MicroSimulator Numerics MicroSimulator.Engine
 
 namespace Oracle
 
@@ -192,7 +192,7 @@ def Fixture.json (fixture : Fixture) : Except String Json := do
   let casesJson ← cases.mapM (caseJson contract)
   return Json.mkObj [
     ("kernel", Json.str contract.kernel),
-    ("specification", Json.str contract.specification),
+    ("specification", Json.str contract.specification.toString),
     ("sources", Json.arr (contract.sources.toArray.map fun source =>
       Json.mkObj [("backend", Json.str source.backend), ("file", Json.str source.file),
         ("function", Json.str source.function), ("precision", Json.num source.precision)])),

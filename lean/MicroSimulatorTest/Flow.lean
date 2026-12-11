@@ -1,3 +1,4 @@
+import Numerics
 import MicroSimulator
 
 /-!
@@ -7,11 +8,11 @@ The flow structures, the motion of a rod in a flow, and the van Leer scheme, use
 the library.
 -/
 
-open MicroSimulator
+open MicroSimulator Numerics
 
 /-- A flow of a device has a velocity with no divergence in the fluid. -/
 example {σ : Type*} {device : Device σ} (flow : StokesBrinkmanFlow device)
-    (x : EuclideanSpace ℝ (Fin 3)) (x_in_Ω : x ∈ device.Ω) : MicroSimulator.div flow.u x = 0 :=
+    (x : EuclideanSpace ℝ (Fin 3)) (x_in_Ω : x ∈ device.Ω) : Numerics.div flow.u x = 0 :=
   flow.incompressible x x_in_Ω
 
 /-- A cell that nothing holds and nothing rubs moves with the fluid. -/

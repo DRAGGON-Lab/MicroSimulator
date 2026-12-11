@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.gradient",
+{"specification": "MicroSimulator.Flow.Kernels.gradient",
  "sources":
  [{"precision": 53,
    "function": "resolved_gradient",

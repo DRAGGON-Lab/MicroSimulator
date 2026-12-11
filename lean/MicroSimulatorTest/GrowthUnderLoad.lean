@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Contact.GrowthUnderLoad
+import MicroSimulator.Mechanics.Scheme.GrowthUnderLoad
 
 /-!
 # Growth under load
@@ -7,7 +7,7 @@ The growth factor of the contact solve as a load response, and the length, the l
 and the compression an accepted substep writes back, used from outside the library.
 -/
 
-open MicroSimulator Matrix
+open MicroSimulator Numerics Matrix
 open scoped RealInnerProductSpace
 
 /-- The factor is not negative, under every law and at every load. -/

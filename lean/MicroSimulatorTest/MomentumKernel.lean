@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Flow.MomentumKernel
+import MicroSimulator.Flow.Scheme.Resolved.MomentumKernel
 
 /-!
 # The momentum kernel

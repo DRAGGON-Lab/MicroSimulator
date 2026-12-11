@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Flow.SteppingStability
+import MicroSimulator.Flow.Scheme.Inertial.SteppingStability
 
 /-!
 # Steps in time stay bounded
@@ -6,7 +6,7 @@ import MicroSimulator.Scheme.Flow.SteppingStability
 The stability of the fluid's steps in time, used from outside the library.
 -/
 
-open MicroSimulator Matrix StaggeredGrid
+open MicroSimulator Numerics Matrix StaggeredGrid
 
 /-- A later step is the backward difference over two steps and the extrapolated flux. -/
 example {rate ratio Δt new last before carried carriedBefore : ℝ} (Δt_ne_zero : Δt ≠ 0) :

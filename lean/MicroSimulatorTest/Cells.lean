@@ -1,3 +1,4 @@
+import Numerics
 import MicroSimulator
 
 /-!
@@ -7,7 +8,7 @@ The definitions of rods and division, used from outside the library the way a do
 would use them.
 -/
 
-open MicroSimulator
+open MicroSimulator Numerics
 
 /-- A rod has a full length, a biomass, and two tips. -/
 noncomputable example (rod : Rod) : ℝ × ℝ × EuclideanSpace ℝ (Fin 3) × EuclideanSpace ℝ (Fin 3) :=

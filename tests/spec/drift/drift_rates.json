@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Drift.rates",
+{"specification": "MicroSimulator.Flow.Kernels.rates",
  "sources":
  [{"precision": 24,
    "function": "flow_drift_rates_cell",

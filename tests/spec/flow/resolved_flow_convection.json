@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.convection",
+{"specification": "MicroSimulator.Flow.Kernels.convection",
  "sources":
  [{"precision": 53,
    "function": "apply_resolved_convection",

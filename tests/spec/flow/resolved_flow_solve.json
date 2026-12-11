@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.channelVelocity",
+{"specification": "MicroSimulator.Flow.Kernels.channelVelocity",
  "sources":
  [{"precision": 24,
    "function": "solve_resolved_system",

@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Contact.ContainerFaces
+import MicroSimulator.Mechanics.Scheme.Contact.ContainerFaces
 
 /-!
 # The faces that hold a cell in
@@ -7,7 +7,7 @@ The faces of a box and of a cylinder, the touches they give a cell, and the sear
 centerline, used from outside the library.
 -/
 
-open MicroSimulator
+open MicroSimulator Numerics
 open scoped RealInnerProductSpace
 
 /-- The sign of a face squares to one. -/

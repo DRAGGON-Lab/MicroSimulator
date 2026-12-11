@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.portValue",
+{"specification": "MicroSimulator.Flow.Kernels.portValue",
  "sources":
  [{"precision": 24,
    "function": "port_value",

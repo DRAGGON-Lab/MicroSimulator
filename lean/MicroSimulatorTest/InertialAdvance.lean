@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Flow.InertialAdvance
+import MicroSimulator.Flow.Scheme.Inertial.InertialAdvance
 
 /-!
 # Use of the step of a flow with inertia
@@ -6,7 +6,7 @@ import MicroSimulator.Scheme.Flow.InertialAdvance
 Each statement about the length of a step, the steady test, and a fluid without density.
 -/
 
-open MicroSimulator
+open MicroSimulator Numerics
 
 example (duration limit : ℝ) :
     2 ^ inertialHalvings duration limit * inertialStep duration limit = duration :=

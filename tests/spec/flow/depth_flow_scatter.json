@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.depthScatter",
+{"specification": "MicroSimulator.Flow.Kernels.depthScatter",
  "sources":
  [{"precision": 53,
    "function": "scatter_depth_pressure",

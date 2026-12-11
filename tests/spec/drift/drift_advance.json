@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Drift.advance",
+{"specification": "MicroSimulator.Flow.Kernels.advance",
  "sources":
  [{"precision": 24,
    "function": "flow_drift_advance_cell",

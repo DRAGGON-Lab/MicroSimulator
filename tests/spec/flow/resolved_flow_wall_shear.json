@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.wallShear",
+{"specification": "MicroSimulator.Flow.Kernels.wallShear",
  "sources":
  [{"precision": 24,
    "function": "site_wall_shear",

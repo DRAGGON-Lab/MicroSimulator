@@ -1,4 +1,4 @@
-import MicroSimulator.Scheme.Contact.AssembledProblem
+import MicroSimulator.Mechanics.Scheme.Contact.AssembledProblem
 
 /-!
 # The contact problem the engine assembles
@@ -6,7 +6,7 @@ import MicroSimulator.Scheme.Contact.AssembledProblem
 The contact problem of the rows and bodies of a solve, used from outside the library.
 -/
 
-open MicroSimulator Matrix
+open MicroSimulator Numerics Matrix
 open scoped RealInnerProductSpace
 
 /-- No response is continuous. -/

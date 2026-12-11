@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.pressureOperator",
+{"specification": "MicroSimulator.Flow.Kernels.pressureOperator",
  "sources":
  [{"precision": 53,
    "function": "pressure_residual",

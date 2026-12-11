@@ -1124,7 +1124,8 @@ std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity
 }
 
 // Each flow kernel CUDA computes, by name. A kernel joins this table with its
-// contract in lean/MicroSimulator/Contract/.
+// contract in a Contract module under
+// lean/MicroSimulator/Flow/Kernels/.
 detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
                                        const detail::KernelProbe& probe) {
   probe.spec.validate();

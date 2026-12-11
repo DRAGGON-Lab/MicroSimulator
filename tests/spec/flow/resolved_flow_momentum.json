@@ -1,4 +1,4 @@
-{"specification": "MicroSimulator.Spec.Flow.momentum",
+{"specification": "MicroSimulator.Flow.Kernels.momentum",
  "sources":
  [{"precision": 53,
    "function": "apply_resolved_momentum",
