@@ -1,7 +1,7 @@
 module
 
-public import MicroSimulator.Spec.Flow.BlockSystem /- blockRightHandSide, blockResidual -/
-public import MicroSimulator.Theory.Flow.BlockOperator /- sum_mul_divergence_eq_neg_sum_gradient_mul -/
+public import MicroSimulator.Spec.Flow.BlockSystem /- force, blockRightHandSide, blockResidual -/
+public import MicroSimulator.Theory.Flow.BlockOperator /- summation by parts -/
 public import MicroSimulator.Scheme.Flow.WeightedContinuity /- IsWeightedFlow -/
 public import Mathlib.Data.Matrix.Block /- blockDiagonal' -/
 
@@ -44,7 +44,9 @@ flow, as the engine's forcing does:
 
 * with every weight one and no continuity target, the engine's solutions are exactly the flows of
   the staggered grid `blockGrid`, `isBlockSolution_iff_isFlow`. So the engine's system has exactly
-  one velocity, `existsUnique_isBlockSolution`; its solution minimizes the dissipation among the
+  one velocity, `existsUnique_isBlockSolution`, and with the engine's own forcing
+  `Spec.Flow.force`, which vanishes on the faces that carry no flow, `force_eq_zero_of_idle`,
+  `existsUnique_isBlockSolution_force`; its solution minimizes the dissipation among the
   fields with no divergence, `IsBlockSolution.isMinOn_dissipation`; and the fluxes of two forcings
   through each other's ports are equal, `IsBlockSolution.conductance_symm`;
 * with any weights, the engine's solutions are the weighted flows of `WeightedContinuity` on the
@@ -481,6 +483,31 @@ theorem existsUnique_isBlockSolution (scale_ne_zero : continuityScale ≠ 0)
     ⟨q, (isBlockSolution_iff_isFlow valid held scale_ne_zero forcing_idle).mp solution⟩
   rw [← same]
   rfl
+
+/-- **The engine's forcing vanishes on the faces that carry no flow**, whatever the fluid mask,
+pressures, and force of the cells it is formed from. -/
+theorem force_eq_zero_of_idle (forceFluid : SiteField grid.shape Bool)
+    (boundaryPressure : FaceField grid.shape ℝ) (hasKnown : Bool)
+    (knownPressure : SiteField grid.shape ℝ) (hasCells : Bool)
+    (source : Fin 3 → SiteField grid.shape ℝ) (c : Fin 3) (i : grid.shape.Faces c)
+    (idle : active c i = false) :
+    force grid active forceFluid boundaryPressure hasKnown knownPressure hasCells source c i = 0 :=
+  by simp [force, idle]
+
+include valid held in
+/-- **The engine's block system has exactly one velocity for the engine's forcing**, with every
+weight one: the forcing `Spec.Flow.force` meets the condition of
+`existsUnique_isBlockSolution` for any inputs. -/
+theorem existsUnique_isBlockSolution_force (scale_ne_zero : continuityScale ≠ 0)
+    (forceFluid : SiteField grid.shape Bool) (boundaryPressure : FaceField grid.shape ℝ)
+    (hasKnown : Bool) (knownPressure : SiteField grid.shape ℝ) (hasCells : Bool)
+    (source : Fin 3 → SiteField grid.shape ℝ) :
+    ∃! velocity : FaceField grid.shape ℝ, ∃ pressure,
+      IsBlockSolution grid active present faceDrag fluid continuityScale (fun _ _ => 1)
+        (force grid active forceFluid boundaryPressure hasKnown knownPressure hasCells source) 0
+        velocity pressure :=
+  existsUnique_isBlockSolution valid held scale_ne_zero
+    (force_eq_zero_of_idle forceFluid boundaryPressure hasKnown knownPressure hasCells source)
 
 include valid held in
 /-- **The engine's weighted block system has exactly one velocity** for every forcing that
