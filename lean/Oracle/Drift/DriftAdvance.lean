@@ -26,10 +26,11 @@ component of the vector exact or its enclosure clear of zero.
 
 The oracle also refuses a case in which an input is not a binary32 number; in which a point the
 kernel samples, at the start of a substep or at the midpoint of a trial, has a coordinate or a
-corner weight that the kernel does not compute exactly; in which the counting of a value is
-unsound, a quotient or a root of a value whose error is not relative, or a root that is not
-rational; in which a cell's schedule needs more than `driftScheduleFuel` substeps or halvings;
-and `caseJson` refuses one in which a value's path takes more roundings than the contract allows.
+corner weight that the kernel does not compute exactly; in which the counting of an output, or
+of a value a comparison of the schedule reads, is unsound, a quotient or a root of a value whose
+error is not relative, or a root that is not rational; in which a cell's schedule needs more than
+`driftScheduleFuel` substeps or halvings; and `caseJson` refuses one in which a value's path
+takes more roundings than the contract allows.
 -/
 
 @[expose] public section
@@ -98,8 +99,15 @@ def le (a b : Span) : Option Bool :=
 
 end Span
 
-/-- The enclosure of the length of a vector, the root of its dot product. -/
-def lengthSpan (v : Vec Rounded) : Span := (Span.of (dot v v)).root
+/-- The enclosure of a counted value, or the reason it is refused: a value whose counting is
+unsound has no enclosure. -/
+def spanOf (what : String) (a : Rounded) : Except String Span :=
+  if a.sound then .ok (Span.of a) else .error s!"the counting of {what} is unsound"
+
+/-- The enclosure of the length of a vector, the root of its dot product, or the reason it is
+refused. -/
+def lengthSpan (what : String) (v : Vec Rounded) : Except String Span :=
+  return (← spanOf what (dot v v)).root
 
 /-- The components of a vector. -/
 def components {K : Type*} (v : Vec K) : List K := [v.x, v.y, v.z]
@@ -182,10 +190,11 @@ def pieces (shape : Rounded) : Pieces :=
 def chooseLimit (state : Carried Rounded) (begin : Derivative Rounded) :
     Except String (Limit × Span) := do
   let limits := advanceCase.roundedLimits
-  let remaining := Span.of state.remaining
+  let remaining ← spanOf "what remains" state.remaining
   let still ← decided "whether the speed is positive" (isZero begin.velocity)
   let first ← if still then pure (Limit.remaining, remaining) else
-    match Span.div (Span.of limits.distance) (lengthSpan begin.velocity) with
+    match Span.div (← spanOf "the furthest move" limits.distance)
+        (← lengthSpan "the speed" begin.velocity) with
     | none => throw "the speed's enclosure is not positive"
     | some quotient =>
       if ← decided "the furthest move" (Span.lt quotient remaining) then
@@ -193,7 +202,8 @@ def chooseLimit (state : Carried Rounded) (begin : Derivative Rounded) :
       else pure (Limit.remaining, remaining)
   let resting ← decided "whether the turning is positive" (isZero begin.orientation)
   if resting then return first
-  match Span.div (Span.of limits.rotation) (lengthSpan begin.orientation) with
+  match Span.div (← spanOf "the largest turn" limits.rotation)
+      (← lengthSpan "the turning" begin.orientation) with
   | none => throw "the turning's enclosure is not positive"
   | some quotient =>
     if ← decided "the largest turn" (Span.lt quotient first.2) then
@@ -204,14 +214,15 @@ def chooseLimit (state : Carried Rounded) (begin : Derivative Rounded) :
 def chooseAccept (step : Rounded) (middle : Derivative Rounded) : Except String Bool := do
   let limits := advanceCase.roundedLimits
   let tolerance : Span := ⟨driftTolerance, driftTolerance⟩
+  let length ← spanOf "a length" step
   let moved ← decided "the test of the move" (Span.le
-    (Span.mul (Span.of step) (lengthSpan middle.velocity))
-    (Span.mul (Span.of limits.distance) tolerance))
+    (Span.mul length (← lengthSpan "the speed at a midpoint" middle.velocity))
+    (Span.mul (← spanOf "the furthest move" limits.distance) tolerance))
   if !moved then return false
   if !limits.rotates then return true
   decided "the test of the turn" (Span.le
-    (Span.mul (Span.of step) (lengthSpan middle.orientation))
-    (Span.mul (Span.of limits.rotation) tolerance))
+    (Span.mul length (← lengthSpan "the turning at a midpoint" middle.orientation))
+    (Span.mul (← spanOf "the largest turn" limits.rotation) tolerance))
 
 /-- The checks of a trial of a length: its midpoint is decided, and whether its axis has a
 direction is known. Returns whether it has none. -/
