@@ -53,6 +53,17 @@ A contract package is done when:
 
 CUDA cannot run on this machine. The integrator compiles it, and `cuda-conformance` runs it on a GPU.
 
+## A solve contract
+
+An iterative solve is held to the specification as a kernel is, with one difference: no count of roundings bounds an iterate, and what bounds the answer is the solve's stopping test. A *solve contract* owns the same four files and adds a branch to the same probes, and differs in what it states:
+
+* the `Spec` module states the system the solve is handed, the residual its stopping test measures, and an exact answer for the cases of its fixture, such as `DiscretePoiseuille` on the grid;
+* the `Theory` module proves that an answer whose residual passes the stopping test is within a stated bound of the exact one, for the residual and the norm the engine's test uses. The bound is in constants of the operators, such as the least eigenvalue of the momentum operator, which the theorem takes as hypotheses;
+* the `Contract` module counts the roundings of the stopping test itself and of the answer's last rounding, and gives each output's *allowance*: the theorem's bound at the tolerance the case asks for, widened by those roundings;
+* the oracle checks the hypotheses on each case: that the exact answer's residual vanishes, exactly over `ℚ`, and that each constant holds, by a factorization in exact arithmetic of the matrix it bounds. It refuses a case that fails one, and writes the allowance with each value.
+
+A case's output may give an allowance for each value, `allowances` of `Case`, and the engine's test then requires `|computed - exact| ≤ γ_k B + a`. The probe runs the engine's own solve, refinement and stopping test included, with the backend's own inner solve; host code that every backend shares, such as a probe that assembles the system, goes in a header of `cpp/core/` that each backend's probe calls. Point 4 of the definition of done is met by a change to the backend's solve or to an operator it applies that its stopping test does not undo: a change that the refinement corrects leaves the answer within its allowance, and the report says so.
+
 ## What a report says
 
 * **Done**, with the commit, the files created, and the output of the two commands above; or **blocked**, with what was found.

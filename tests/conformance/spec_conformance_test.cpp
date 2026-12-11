@@ -14,7 +14,10 @@
 // the precision the contract states for the backend. An output of a case may
 // give each value its own count of roundings, "roundings", the count of that
 // value's own path, which the test takes for k in place of the output's,
-// the most of any path. A contract of host code
+// the most of any path. An output of a case may also give each value an
+// allowance, "allowance", which the test adds to the tolerance: the bound an
+// iterative solve's stopping test places on the error of its answer, which no
+// count of roundings gives. A contract of host code
 // that every backend shares names only the CPU's function, and only the CPU
 // runs it.
 //
@@ -309,16 +312,17 @@ struct Comparison {
 };
 
 Comparison compare(const std::vector<double>& computed, const std::vector<Exact>& exact,
-                   const std::vector<double>& bound, const std::vector<double>& scale) {
+                   const std::vector<double>& bound, const std::vector<double>& scale,
+                   const std::vector<double>& allowance) {
   if (computed.size() != exact.size() || bound.size() != exact.size() ||
-      scale.size() != exact.size()) {
+      scale.size() != exact.size() || allowance.size() != exact.size()) {
     throw std::runtime_error("a backend returned " + std::to_string(computed.size()) +
                              " values where the fixture has " + std::to_string(exact.size()));
   }
   Comparison result;
   for (std::size_t index = 0; index < exact.size(); ++index) {
     const double error = error_of(computed[index], exact[index]);
-    const double tolerance = scale[index] * bound[index];
+    const double tolerance = (scale[index] * bound[index]) + allowance[index];
     ++result.values;
     if (!(error <= tolerance)) {
       ++result.failures;
@@ -359,6 +363,29 @@ std::vector<double> value_scales(const std::string& kernel, const JsonValue& out
     scales.push_back(gamma_bound(roundings, precision));
   }
   return scales;
+}
+
+// The allowance of each value of an output: what the case gives, each read as
+// the binary64 number at or above it, and zero where it gives none.
+std::vector<double> value_allowances(const std::string& kernel, const JsonValue& expected,
+                                     std::size_t values) {
+  const auto* given = expected.find("allowance");
+  if (given == nullptr) {
+    return std::vector<double>(values, 0.0);
+  }
+  const auto exact = rationals(*given);
+  if (exact.size() != values) {
+    throw std::runtime_error(kernel + ": an output gives " + std::to_string(exact.size()) +
+                             " allowances for " + std::to_string(values) + " values");
+  }
+  std::vector<double> result;
+  for (const auto& value : exact) {
+    if (value.hi < 0.0) {
+      throw std::runtime_error(kernel + ": an output gives a negative allowance");
+    }
+    result.push_back(value.lo > 0.0 ? std::nextafter(value.hi, HUGE_VAL) : value.hi);
+  }
+  return result;
 }
 
 bool run_fixture(const std::filesystem::path& root, const std::filesystem::path& path) {
@@ -411,7 +438,8 @@ bool run_fixture(const std::filesystem::path& root, const std::filesystem::path&
         const auto exact = rationals(member(expected, "exact"));
         const auto comparison =
             compare(computed->second, exact, nearest(member(expected, "bound")),
-                    value_scales(kernel, output, expected, exact.size(), stated->second));
+                    value_scales(kernel, output, expected, exact.size(), stated->second),
+                    value_allowances(kernel, expected, exact.size()));
         std::cout << kernel << '.' << output_name << ", " << name << ", " << backend_name(backend)
                   << ' ' << device_index << ": " << comparison.values << " values, "
                   << comparison.failures << " outside the tolerance, largest error "
