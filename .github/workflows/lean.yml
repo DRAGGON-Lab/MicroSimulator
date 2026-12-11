@@ -32,6 +32,9 @@ jobs:
       - name: Check that the root module imports every module
         run: lean/scripts/check_root_imports.sh
 
+      - name: Check that every import goes down the library's layers
+        run: python3 lean/scripts/check_layering.py
+
       - name: Check that the engine sources the library names exist
         run: python3 lean/scripts/check_engine_sources.py
 
@@ -52,7 +55,6 @@ jobs:
       - name: Check that the fixtures are the oracle's
         working-directory: lean
         run: |
-          lake build Oracle
-          lake env lean --run Oracle/Main.lean ../tests/spec
+          lake exe oracle ../tests/spec
           git diff --exit-code -- ../tests/spec
           test -z "$(git status --porcelain -- ../tests/spec)"
