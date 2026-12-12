@@ -123,3 +123,27 @@ example (x : ℝ) (x_pos : 0 < x) : pole.meanRate 1 x < 0 := by
   have e_gt := Real.add_one_lt_exp one_ne_zero
   norm_num [pole]
   linarith
+
+/-! ## Cells under flow -/
+
+/-- One cell that reads one unknown of the flow, held by friction and pushed by a contact. -/
+def oneCell : MomentumExchange Unit Unit where
+  w _ _ := 1
+  V := 1
+  μ := 1
+  ζ _ := 1
+  s _ := 1
+  contact _ := 1
+  V_pos := one_pos
+  μ_pos := one_pos
+  ζ_pos _ := one_pos
+  s_nonneg _ := zero_le_one
+  w_nonneg _ _ := zero_le_one
+  sum_w_le_one _ := by simp
+
+/-- Every velocity it reads leads to a next one. -/
+example {ι : Type*} [Fintype ι] (grid : StaggeredGrid Unit ι) (f uOld : Unit → ℝ) :
+    ∃ uNew p, oneCell.IsStep grid f uOld uNew p := by
+  obtain ⟨u, ⟨p, flow⟩, -⟩ := StaggeredGrid.existsUnique_velocity
+    (grid := grid.withDrag oneCell.d oneCell.d_nonneg) (f + oneCell.source uOld)
+  exact ⟨u, p, flow⟩

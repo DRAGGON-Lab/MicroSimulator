@@ -10,6 +10,7 @@ public import MicroSimulator.Growth
 public import MicroSimulator.Transport
 public import MicroSimulator.Flow
 public import MicroSimulator.Mechanics
+public import MicroSimulator.Coupling
 
 /-!
 # MicroSimulator
