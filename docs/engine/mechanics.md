@@ -57,7 +57,7 @@ $$
 
 rotation about its axis with $s r^2/2$, and rotation across its axis with $s (L^2 + 3r^2)/12$. The friction is a force per unit speed, per unit of the cell's length, and per unit of pressing force, so its unit is T/µm² for model time T. A cell that rests against a wall without overlapping it is not rubbed, and neither is a cell in open fluid: a cell that leaves a shallow trap for a deeper channel is carried by the flow. The friction is zero unless a model states it, and no measurement of it for a single cell is known, so a model that states it calibrates it against the system it describes.
 
-The pressing forces are those of the overlaps a substep begins with, so the friction of a substep does not depend on its own solution.
+The pressing forces are those of the overlaps a substep begins with, and of the overlaps predicted for the rows a later round of its solve adds.
 
 With fluid drag $Z$, a tensor with the two translational coefficients, friction $s$, fluid velocity $\mathbf u$ at the cell, and the force $\mathbf F$ of its contacts, a cell moves at the velocity $\mathbf v$ that balances
 
@@ -137,9 +137,9 @@ $$
 k_{\text{off}}(f) = k_0\, e^{f / f^\circ} ,
 $$
 
-with the `unbinding_rate` $k_0$ and the `force_scale` $f^\circ$. A force scale of zero leaves the rate independent of force. A link carries at most the `strength`: a group's rows are bounded at $n$ times that along each axis, and a group that pulls as hard as its links can carry lets go of them all at the end of the step. Links that let go one at a time leave the rest to carry more, which is how a pole peels off under a steady load.
+with the `unbinding_rate` $k_0$ and the `force_scale` $f^\circ$. A force scale of zero leaves the rate independent of force. A link carries at most the `strength`: a group's rows are bounded at $n$ times that along each axis, and a group whose pull reaches that in magnitude lets go of them all at the end of the step. Links that let go one at a time leave the rest to carry more, which is how a pole peels off under a steady load.
 
-Binding and letting go are drawn from the model's seed, the cell, and the time of the step, so a run repeats exactly and resumes exactly. At division each daughter keeps the links of the parent's pole that became its own, and the two poles the division made hold none until they bind. A removed cell's links go with it. `Simulation.links()` lists the groups with the force each carried over the last step.
+Binding and letting go are drawn from the model's seed, the cell, and the time of the step, so a run repeats exactly and resumes exactly. At division each daughter keeps the links of the parent's pole that became its own, and the two poles the division made hold none until they bind. A removed cell's links go with it. `Simulation.links()` lists the groups with the force each carried as the last step ended.
 
 Links form and let go once per step, at the geometry the step leaves. A step much longer than $1/k_0$ or $1/k_{\text{on}}$ therefore resolves neither the order of events within it nor the redistribution of load among links as they let go. The rates of bacterial links are not established by measurement and are fitted to the system being modeled.
 
