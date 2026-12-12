@@ -306,6 +306,25 @@ void test_condition_transition_death_and_inlet_schedule() {
   assert(dying.cell_count() == 1);
 }
 
+// A port holds what it states until its schedule begins and the last listed
+// value after it ends. Between two listed times it keeps the first value, or
+// follows the straight line to the second.
+void test_port_schedule() {
+  ms::LayoutPort port;
+  port.speed = 5.0F;
+  port.pressure = 9.0F;
+  const auto at = [&](double time) { return ms::detail::port_value(port, time); };
+  assert(at(1.0) == 5.0F);
+  port.schedule = {.times = {1.0F, 2.0F, 4.0F}, .values = {10.0F, -2.0F, 6.0F}};
+  assert(at(0.999) == 5.0F && at(1.0) == 10.0F && at(1.999) == 10.0F);
+  assert(at(2.0) == -2.0F && at(3.0) == -2.0F && at(4.0) == 6.0F && at(100.0) == 6.0F);
+  port.schedule.ramp = true;
+  assert(at(0.999) == 5.0F && at(1.0) == 10.0F && at(1.25) == 7.0F);
+  assert(at(2.0) == -2.0F && at(2.5) == 0.0F && at(4.0) == 6.0F && at(100.0) == 6.0F);
+  port.speed.reset();
+  assert(at(0.0) == 9.0F);
+}
+
 void test_anchored_lineage_stays_and_releases_its_daughters() {
   auto biofilm = ms::Strain{"biofilm"}.grows(1.0F).divides_at(ms::uniform(3.2F, 3.6F)).anchoring();
   auto model = ms::Model::builder("anchor")
@@ -544,6 +563,7 @@ int main() {
   test_species_inheritance_reports_and_degradation();
   test_strains_change_on_contact_and_partition_counts();
   test_condition_transition_death_and_inlet_schedule();
+  test_port_schedule();
   test_anchored_lineage_stays_and_releases_its_daughters();
   test_declaration_errors_name_what_was_written();
   test_definition_json_round_trip();

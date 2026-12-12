@@ -5,12 +5,59 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
+#include "core/flow_grid.hpp"
 #include "core/flow_multigrid.hpp"
+#include "core/parallel.hpp"
 
 namespace microsimulator {
+
+// b - L x at one site of a level.
+[[nodiscard]] inline double pressure_residual(const detail::PressureLevel& level,
+                                              std::span<const double> sought,
+                                              std::span<const double> correction, std::uint32_t x,
+                                              std::uint32_t y, std::uint32_t z) {
+  const auto count = level.site_count();
+  const auto site = level.site_index(x, y, z);
+  auto value = sought[site] - level.diagonal[site] * correction[site];
+  const std::array<std::uint32_t, 3> at{x, y, z};
+  for (std::size_t axis = 0; axis < 3; ++axis) {
+    const auto entry = axis * count + site;
+    if (level.lower[entry] > 0.0F) {
+      auto next = at;
+      --next[axis];
+      value += level.lower[entry] * correction[level.site_index(next[0], next[1], next[2])];
+    }
+    if (level.upper[entry] > 0.0F) {
+      auto next = at;
+      ++next[axis];
+      value += level.upper[entry] * correction[level.site_index(next[0], next[1], next[2])];
+    }
+  }
+  return value;
+}
+
+// The dot product of two of the CPU's Krylov vectors, added in pieces of
+// detail::flow_grain entries and the pieces in order.
+[[nodiscard]] inline double dot_product(std::span<const double> left,
+                                        std::span<const double> right) {
+  if (left.size() != right.size()) {
+    throw std::logic_error("conjugate-gradient vectors have inconsistent sizes");
+  }
+  return detail::parallel_reduce(
+      left.size(), detail::flow_grain, 0.0,
+      [&](std::size_t begin, std::size_t end) {
+        double piece = 0.0;
+        for (std::size_t index = begin; index < end; ++index) {
+          piece += left[index] * right[index];
+        }
+        return piece;
+      },
+      [](double first, double second) { return first + second; });
+}
 
 // The CPU backend's vectors and stencils for a cycle over the levels of an
 // operator.
@@ -61,31 +108,6 @@ class PressureMultigrid {
     return std::max<std::size_t>(1, detail::flow_grain / plane);
   }
 
-  // b - L x at one site of a level.
-  [[nodiscard]] static double residual(const detail::PressureLevel& level,
-                                       std::span<const double> sought,
-                                       std::span<const double> correction, std::uint32_t x,
-                                       std::uint32_t y, std::uint32_t z) {
-    const auto count = level.site_count();
-    const auto site = level.site_index(x, y, z);
-    auto value = sought[site] - level.diagonal[site] * correction[site];
-    const std::array<std::uint32_t, 3> at{x, y, z};
-    for (std::size_t axis = 0; axis < 3; ++axis) {
-      const auto entry = axis * count + site;
-      if (level.lower[entry] > 0.0F) {
-        auto next = at;
-        --next[axis];
-        value += level.lower[entry] * correction[level.site_index(next[0], next[1], next[2])];
-      }
-      if (level.upper[entry] > 0.0F) {
-        auto next = at;
-        ++next[axis];
-        value += level.upper[entry] * correction[level.site_index(next[0], next[1], next[2])];
-      }
-    }
-    return value;
-  }
-
   void smooth(std::size_t index) {
     const auto& level = levels_[index];
     auto& correction = correction_[index];
@@ -95,12 +117,12 @@ class PressureMultigrid {
         for (std::uint32_t y = 0; y < level.dimensions[1]; ++y) {
           for (std::uint32_t z = 0; z < level.dimensions[2]; ++z) {
             const auto site = level.site_index(x, y, z);
-            next[site] =
-                level.diagonal[site] > 0.0F
-                    ? correction[site] + detail::pressure_smoothing_weight *
-                                             residual(level, sought_[index], correction, x, y, z) /
-                                             level.diagonal[site]
-                    : 0.0;
+            next[site] = level.diagonal[site] > 0.0F
+                             ? correction[site] + detail::pressure_smoothing_weight *
+                                                      pressure_residual(level, sought_[index],
+                                                                        correction, x, y, z) /
+                                                      level.diagonal[site]
+                             : 0.0;
           }
         }
       }
@@ -133,8 +155,8 @@ class PressureMultigrid {
                       if (child[0] < fine.dimensions[0] && child[1] < fine.dimensions[1] &&
                           child[2] < fine.dimensions[2] &&
                           fine.diagonal[fine.site_index(child[0], child[1], child[2])] > 0.0F) {
-                        sum += residual(fine, sought_[index], correction_[index], child[0],
-                                        child[1], child[2]);
+                        sum += pressure_residual(fine, sought_[index], correction_[index], child[0],
+                                                 child[1], child[2]);
                       }
                     }
                   }
