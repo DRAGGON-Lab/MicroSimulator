@@ -42,6 +42,16 @@ Every test-enabled build runs the shared scenarios against every enumerated devi
 
 `trajectory_conformance` composes coupled rates and transport, contact and constraint geometry, fixed-cell mechanics, integration, and division over three steps. It catches cross-feature errors that isolated one-step tests cannot expose. The exact scenarios, problem sizes, and numerical tolerances are maintained in the [conformance test reference](../../tests/conformance/README.md).
 
+## Worked examples
+
+`worked_examples` compares the kernels of the flow solvers with exact values from the [Lean library](../../lean/README.md), and not with the CPU, so it can find an error that every backend shares. It reads the files under `tests/examples/` and allows each backend only the error that rounding can explain. It runs in every test-enabled build and needs no Lean toolchain:
+
+```console
+ctest --test-dir build -R worked_examples --output-on-failure
+```
+
+[Changing an engine kernel](../../lean/CONTRIBUTING.md#changing-an-engine-kernel) describes what a change to one of these kernels has to bring with it, and [the Lean formalization](../engine/formalization.md) introduces the library. The examples are also a convenient way to develop a kernel, because the test prints the first wrong values beside the exact ones. They check the kernels on chosen inputs; [proving the kernels correct](decisions/0039-lean-mathematics.md#verifying-the-kernels) is future work.
+
 ## CPU and Metal
 
 CPU and Metal use both a native C++ test run and an application-level test run.

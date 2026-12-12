@@ -1,0 +1,88 @@
+# The mathematics of MicroSimulator in Lean
+
+A Lean 4 library, built on [Mathlib](https://github.com/leanprover-community/mathlib4), of the mathematics that the engine rests on: what the quantities of the model are, what is true of them, and what they come to in small cases worked out exactly. Most of it is about flow. The rest covers transport, the growth and division of cells, and the contact and links between them.
+
+Each quantity is defined once, in a file named for its topic, and the file holds everything the library says about it. [`Flow/Resolved/Momentum.lean`](MicroSimulator/Flow/Resolved/Momentum.lean) shows the pattern. It begins by explaining in prose how viscosity, walls, and drag act on the faces of a grid, and then defines the momentum operator as the sum of those three parts:
+
+```lean
+/-- **The momentum operator**, `A = L + diag(hold) + diag(drag)`. -/
+def A (drag : g.shape.Face → K) : Matrix g.shape.Face g.shape.Face K :=
+  WeightedGraph.laplacian g.w + diagonal g.hold + diagonal (g.dragOn drag)
+```
+
+The definition takes any field `K`. A theorem takes `K` to be the real numbers. The main one here is that the operator is positive definite when every face is joined to one that a wall or drag holds, which is why a flow has a single velocity:
+
+```lean
+theorem posDef_A (nonneg : ∀ x, 0 ≤ g.hold x + g.dragOn drag x) (held : g.IsHeld drag) :
+    (g.A drag).PosDef
+```
+
+A *worked example* takes `K` to be the rational numbers, where the same definition can be evaluated without rounding. `momentumExamples`, at the end of the file, applies `A` to a velocity on three small grids. The answers are written to [`tests/examples/momentum.json`](../tests/examples/momentum.json), and the engine's tests run the kernels of each backend on the same inputs and compare.
+
+## What this says about the engine
+
+The library contains no copy of the engine's code and does not mention it. The proofs are about the equations, and nothing here proves anything about the C++, Metal, or CUDA source. What connects the two is the test: a kernel that computes a different quantity from the one the theorems are about gives a different answer on the worked examples, provided that the difference affects one of them. That is evidence from those inputs alone, and the examples are chosen to reach walls, obstacles, open edges, and layers one site deep, where mistakes are most likely.
+
+This makes the examples a good tool for developing a kernel, since the test shows within seconds which values are wrong and what they should be. They are not a substitute for a proof. The library establishes the mathematics first, and we hope to verify the kernels against it in the future: its definitions are what such proofs would be stated against. [The decision record](../docs/development/decisions/0039-lean-mathematics.md#verifying-the-kernels) describes what that would take and the tools that exist for it.
+
+The test's own file, [`worked_examples_test.cpp`](../tests/conformance/worked_examples_test.cpp), holds everything that belongs to the engine: which kernel computes which quantity, which argument is which input, and how much rounding to allow. [The conformance guide](../tests/conformance/README.md#worked-examples) describes it.
+
+## Layout
+
+```text
+MicroSimulator/
+  Calculus.lean        fields on space, and their divergence
+  WeightedGraph.lean   the Laplacian of a graph, and when it is positive definite
+  Example.lean         what a worked example holds
+  Grid/                the sites and faces of a grid, and the grids of the examples
+  Device/              a device, its boundary, and the divergence theorem
+  Cells/               a rod, and its division
+  Growth/              the nominal rate, the response to load, a length that yields
+  Transport/           the equation, the fluxes between sites, the limiter, the time steps
+  Flow/                Stokes/ Resolved/ Shallow/ Inertial/ Ports/ Drift/, and the drag on a cell
+  Mechanics/           Contact/ Drag/, and the links that hold a cell to a surface
+  Coupling/            what cells and fluid pass to each other
+MicroSimulatorTest/    cases that satisfy the hypotheses of the main theorems
+WriteExamples.lean     writes the worked examples as JSON
+```
+
+The directories of `MicroSimulator` are listed in an order in which each imports only those before it, which [`scripts/check_layering.py`](scripts/check_layering.py) checks. Each has a root, such as [`MicroSimulator/Flow.lean`](MicroSimulator/Flow.lean), that imports its modules and says how they fit together.
+
+## What is proved, and what is not
+
+**Flow.** The discrete Stokes-Brinkman equations have exactly one velocity for every force, as long as a wall, drag, or inertia holds the fluid. An answer whose residual passes the solver's stopping test is within a stated distance of that velocity. The flows driven by the ports of a device add up, and prescribed fluxes fix the pressures of the ports that drive them. For a fluid with inertia, velocities stay bounded at any step length, but only in runs with one step length, no forcing, and no flux of momentum. Where a grid states the distances to its walls, the equation for continuity is weighted, and existence is proved only under a condition on the weights that the engine's weights are not shown to meet. Nothing is proved about the multigrid preconditioner or about how fast a solve converges.
+
+**Transport.** The scheme conserves what the equation conserves, and it keeps concentrations from going negative under conditions on the time step. The backward Euler step exists, and the sweeps that compute it converge. Convergence is not proved for the limited scheme.
+
+**Mechanics.** The contacts and links of a colony make a problem that, where each is a spring, has exactly one solution, the minimum of a convex energy. The iteration that looks for it rests only at that solution. Nothing is proved about how fast it gets there, or about how far the point where it stops is from the solution.
+
+**Coupling.** Cells and fluid exert opposite forces on each other, and spreading a quantity over the grid conserves it. That the coupled model has a solution is open.
+
+Every theorem is about real numbers, so none accounts for rounding. [ROADMAP.md](ROADMAP.md) lists open work, and [CONTRIBUTING.md](CONTRIBUTING.md) explains how to add to the library. The engine's chapters on [flow](../docs/engine/flow.md), [transport](../docs/engine/transport.md), [mechanics](../docs/engine/mechanics.md), and [growth](../docs/engine/growth.md) explain the same model without Lean, and [the Lean formalization](../docs/engine/formalization.md) is an introduction for readers new to it.
+
+## Building
+
+```console
+cd lean
+lake exe cache get                             # Mathlib's build
+lake build                                     # the library
+lake lint
+lake test
+lake exe write_examples ../tests/examples      # rewrite the worked examples
+```
+
+The library is pinned to the Lean and Mathlib versions in [`lean-toolchain`](lean-toolchain) and [`lakefile.toml`](lakefile.toml). Building and testing the engine needs no Lean, because the worked examples are committed.
+
+## Sources
+
+- G. I. Bell, *Models for the specific adhesion of cells to cells*, 1978. The rate at which a link lets go under force.
+- H. C. Brinkman, *A calculation of the viscous force exerted by a flowing fluid on a dense swarm of particles*, 1949. The drag term of the flow.
+- D. A. Hammer and S. M. Apte, *Simulation of cell rolling and adhesion on surfaces in shear flow*, 1992. Links that bind and let go at random.
+- G. B. Jeffery, *The motion of ellipsoidal particles immersed in a viscous fluid*, 1922. The rotation of a rod in a flow.
+- S. Kim and S. J. Karrila, *Microhydrodynamics*, 1991. The drag of a spheroid.
+- J. Monod, *The growth of bacterial cultures*, 1949. The nominal growth rate.
+- T. M. Squires and S. R. Quake, *Microfluidics: fluid physics at the nanoliter scale*, 2005. Shallow flow.
+- H. H. Tuson and colleagues, *Measuring the stiffness of bacterial cells from growth rates in hydrogels of tunable elasticity*, 2012. A length that yields to load.
+- B. van Leer, *Towards the ultimate conservative difference scheme II*, 1974. The limiter.
+- S. Weady, B. Palmer, A. Lamson, T. Kim, R. Farhadifar, and M. J. Shelley, *Mechanics and morphology of proliferating cell collectives with self-inhibiting growth*, 2024. Growth that responds to load.
+- W. Yan, H. Zhang, and M. J. Shelley, *Computing collision stress in assemblies of active spherocylinders*, 2019. Contact as a complementarity problem.
