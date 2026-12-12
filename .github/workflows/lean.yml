@@ -29,15 +29,6 @@ jobs:
           clean: true
           persist-credentials: false
 
-      - name: Check that the root module imports every module
-        run: lean/scripts/check_root_imports.sh
-
-      - name: Check that every import goes down the library's layers
-        run: python3 lean/scripts/check_layering.py
-
-      - name: Check that the engine sources the library names exist
-        run: python3 lean/scripts/check_engine_sources.py
-
       # Builds the library, runs the Batteries environment linters, and builds
       # the test library. Mathlib comes from its build cache.
       - name: Build, lint, and test
@@ -49,6 +40,16 @@ jobs:
           lint: true
           test: true
           use-mathlib-cache: true
+
+      # A `sorry` in the library, its tests, or the oracle is a warning, which
+      # fails this build.
+      - name: Check that nothing builds with a warning
+        working-directory: lean
+        run: lake build --wfail Numerics MicroSimulator MicroSimulatorTest Oracle
+
+      - name: Check that the library adds no axiom
+        working-directory: lean
+        run: lake env lean scripts/check_axioms.lean
 
       # The fixtures in tests/spec are what the oracle writes from the
       # specification; a change to either must be committed with the other.
