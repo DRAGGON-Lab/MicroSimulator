@@ -23,11 +23,16 @@ public import MicroSimulator.Flow.Shallow.Layers
 public import MicroSimulator.Flow.Shallow.Lubrication
 public import MicroSimulator.Flow.Shallow.PlanePoiseuille
 public import MicroSimulator.Flow.Shallow.System
+public import MicroSimulator.Flow.Inertial.Equation
+public import MicroSimulator.Flow.Inertial.Stability
+public import MicroSimulator.Flow.Inertial.StepLength
+public import MicroSimulator.Flow.Inertial.TwoStep
 
 /-!
 # Flow
 
 The flow of fluid through a device. `Stokes` states the equations of slow flow and its exact
 solutions in channels, and `Resolved` the same balance on a grid of faces and sites. `Shallow` is
-the flow of a thin gap, averaged over its height.
+the flow of a thin gap, averaged over its height, and `Inertial` the flow of a fluid with density
+through time.
 -/
