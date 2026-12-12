@@ -44,6 +44,7 @@ import {
 import { capsuleGeometries, CapsuleTransform } from "./capsule.ts";
 import { FlowLayer } from "./flow-layer.ts";
 import type { FlowSlice, VectorDisplay } from "./flow-field.ts";
+import { openBoxBounds } from "./open-box.ts";
 import type { SignalSlice } from "./grid.ts";
 import {
   DatasetReferenceGrid,
@@ -166,6 +167,7 @@ export class ColonyViewer {
   private pointerOrigin: Vector2 | null = null;
   private signalTexture: DataTexture | null = null;
   private selectedCellId: string | null = null;
+  private readonly cellBounds = new Box3();
   private sceneBounds = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
   private cameraTransition: CameraTransition | null = null;
 
@@ -299,7 +301,7 @@ export class ColonyViewer {
     this.scene.add(grid);
 
     if (this.constraints !== null) {
-      this.buildDevice(this.constraints, new Box3());
+      this.buildDevice(this.constraints, this.cellBounds.clone());
     }
     const selected = this.cells.find((cell) => cell.id === this.selectedCellId);
     if (selected !== undefined) {
@@ -323,6 +325,7 @@ export class ColonyViewer {
     disposeGroup(this.highlight);
     this.highlight.visible = false;
 
+    this.cellBounds.makeEmpty();
     if (frame.cells.length === 0) {
       this.selectedCellId = null;
       this.onSelection(null);
@@ -381,6 +384,7 @@ export class ColonyViewer {
     secondCaps.computeBoundingSphere();
     this.cellMeshes = [cylinders, firstCaps, secondCaps];
     this.colony.add(...this.cellMeshes);
+    this.cellBounds.copy(bounds);
     this.buildDevice(frame.constraints, bounds);
     this.sceneBounds = bounds;
     const selectedIndex = frame.cells.findIndex(
@@ -845,17 +849,24 @@ export class ColonyViewer {
     }
 
     if (constraints.planes.length > 0) {
-      const focus = bounds.isEmpty()
-        ? new Vector3()
-        : bounds.getCenter(new Vector3());
+      const box = openBoxBounds(constraints.planes, bounds.max.z);
+      if (box) bounds.union(box);
+      const focus = (box ?? bounds).getCenter(new Vector3());
       const extent = bounds.isEmpty()
         ? 20
         : Math.max(bounds.getSize(new Vector3()).length() * 1.2, 10);
+      const size =
+        box?.getSize(new Vector3()) ?? new Vector3(extent, extent, extent);
       for (const plane of constraints.planes) {
         const point = new Vector3().fromArray(plane.point);
         const normal = new Vector3().fromArray(plane.inwardNormal).normalize();
         const mesh = new Mesh(
-          new PlaneGeometry(extent, extent),
+          // Rotating the local XY plane onto an X or Y wall maps
+          // its corresponding local dimension to the vertical axis.
+          new PlaneGeometry(
+            normal.x ? size.z : size.x,
+            normal.y ? size.z : size.y,
+          ),
           translucent(wallColor, 0.07),
         );
         mesh.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), normal);
