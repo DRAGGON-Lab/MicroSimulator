@@ -8,6 +8,7 @@ public import MicroSimulator.Device
 public import MicroSimulator.Cells
 public import MicroSimulator.Growth
 public import MicroSimulator.Transport
+public import MicroSimulator.Flow
 
 /-!
 # MicroSimulator

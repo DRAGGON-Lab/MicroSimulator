@@ -43,3 +43,12 @@ example : twoSites.IsBackwardEuler 1 (fun i => if i then 1 else 0) 0
     (fun i => if i then 2 / 3 else 1 / 3) := by
   intro i
   cases i <;> norm_num [twoSites, TransportGrid.rate, TransportGrid.upwindFlux]
+
+/-! ## Flow -/
+
+/-- Any grid whose faces are dragged has one flow for every forcing, whatever its walls. -/
+example (g : FluidGrid ℝ) (f : g.shape.Face → ℝ) :
+    ∃! u, ∃ p, g.A 1 *ᵥ u + g.G *ᵥ p = f ∧ g.D *ᵥ u = 0 :=
+  FluidGrid.existsUnique_flow
+    (fun x => add_nonneg (FluidGrid.hold_nonneg x) (by unfold FluidGrid.dragOn; split_ifs <;> simp))
+    (FluidGrid.isHeld_of_drag_pos fun _ => one_pos) f
