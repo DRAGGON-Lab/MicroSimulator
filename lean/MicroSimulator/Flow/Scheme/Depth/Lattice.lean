@@ -9,8 +9,10 @@ public import MicroSimulator.Flow.Scheme.PressureGrid /- PressureGrid, harmonicM
 `PressureGrid` is stated over any finite set of sites. The columns of a shallow device are a
 lattice one site deep, and they become a pressure grid by giving the face between two neighboring
 columns the harmonic mean of their conductances over the square of the spacing between them. So
-the symmetry and maximum principle of `PressureGrid` hold for the grids the depth-averaged solver
-solves on.
+the symmetry and maximum principle of `PressureGrid` hold between the columns of the grids the
+depth-averaged solver solves on. The boundary is not part of this grid: an open end of a column
+enters the solver's system through its boundary conductance, which
+`Flow.Kernels.Depth.Operator.Bridge` covers.
 -/
 
 @[expose] public section

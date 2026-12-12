@@ -27,9 +27,10 @@ For each port `k` let `b_k` be the forcing of that port held alone at unit press
   so `C` is positive definite when the unit flows of those ports are linearly independent, and
   then there is exactly one set of pressures for every set of fluxes.
 
-The independence is what the rule "one port holds a pressure" buys. With every port held at one
+The independence is what the rule "one port holds a pressure" is for. With every port held at one
 pressure nothing flows, so the unit flows of *all* the ports of a device sum to zero and are
-dependent; the ports that remain once one is held are the ones the system is solved for.
+dependent; the ports that remain once one is held are the ones the system is solved for. That the
+rule gives the independence is not proved here: the theorems take it as a hypothesis.
 
 The engine solves the unit flows in `port_flow_basis` and combines them in `combine_port_flows`,
 in `cpp/core/flow_grid.hpp`.

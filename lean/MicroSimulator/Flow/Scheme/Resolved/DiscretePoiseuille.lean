@@ -7,7 +7,8 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic /- ℝ as an
 # Flow between two plates, on the grid
 
 `PlanePoiseuille` gives the flow between two plates a distance `H` apart exactly. This module
-gives what the resolved solver computes for it, also exactly, and so how far the two are apart.
+gives the exact solution of the resolved solver's equations for it, and so how far the two are
+apart.
 
 Across the gap the grid has `N` sites of spacing `h`, with `H = N h`, and the velocity along the
 channel is held at their centers, `y_j = (j + ½) h`. The momentum balance of a site is the

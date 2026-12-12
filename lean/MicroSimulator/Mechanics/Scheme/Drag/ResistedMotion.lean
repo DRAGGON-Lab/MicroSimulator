@@ -7,7 +7,7 @@ public import Mathlib.Topology.Algebra.Order.Field /- Tendsto.div_atTop -/
 /-!
 # The motion of a cell that fluid drags and surfaces rub
 
-`Model/Flow/Drag` states the balance of forces on a cell, and `Rows` the body the contact step
+`Flow.Model.Drag` states the balance of forces on a cell, and `Rows` the body the contact step
 gives each cell. This module states what that body is: four mobilities, each the reciprocal of
 the fluid's drag plus the friction of the surfaces that press on the cell, and it proves that the
 velocity and the angular velocity the kernels compute from them are the solutions of the balance.

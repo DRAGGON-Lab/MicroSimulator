@@ -38,10 +38,11 @@ the depth-averaged operator at the site less the part of the right side the boun
 give. The velocity reconstructed from a pressure that solves the system therefore carries out of
 each site exactly the source the right side states: it conserves volume where the solve does.
 
-The conditions are what the assembly guarantees: the input is the pressure at each active site's
-site; a slot names the active site a step away, with the harmonic mean of the two mobilities; a
-step to a site that is not active crosses a face of no mobility; and each active site's boundary
-conductance is the sum of its boundary coefficients.
+The conditions are what the assembly computes, in exact arithmetic; the conductances it hands the
+solver are rounded to binary32, so the engine meets the two that fix them up to rounding. The
+input is the pressure at each active site's site; a slot names the active site a step away, with
+the harmonic mean of the two mobilities; a step to a site that is not active crosses a face of no
+mobility; and each active site's boundary conductance is the sum of its boundary coefficients.
 -/
 
 @[expose] public section

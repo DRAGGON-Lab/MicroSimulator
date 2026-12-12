@@ -143,8 +143,10 @@ theorem posDef_stencil (connected : faces.IsConnected) (e_nonneg : ∀ i, 0 ≤ 
   obtain ⟨k, k_held⟩ := held
   exact posDef_stencil_of_reaches e_nonneg fun i => ⟨k, connected i k, k_held⟩
 
-/-- **The flow system of a stencil.** The engine's momentum operator, with any divergence, is a
-staggered grid, so its system has exactly one velocity for every forcing. -/
+/-- **The flow system of a stencil.** A stencil whose faces are all joined, with any divergence, is
+a staggered grid, so its system has exactly one velocity for every forcing. The engine's operator
+joins the faces of one component at a time, and only those that flow can reach from one another;
+`Flow.Kernels.blockGrid` is the staggered grid of the engine's own. -/
 def staggeredGrid {ι : Type*} [Fintype ι] (D : Matrix ι φ ℝ) (connected : faces.IsConnected)
     (e_nonneg : ∀ i, 0 ≤ e i) (held : ∃ i, 0 < e i) : StaggeredGrid φ ι where
   A := faces.stencil e

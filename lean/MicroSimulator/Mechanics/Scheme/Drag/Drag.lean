@@ -9,7 +9,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real /- x ^ (1/3) -/
 
 Before each contact solve, a kernel sets what resists the motion of every cell: the drag of open
 fluid on its shape, what a crowd of other cells adds, and the friction of the surfaces that press
-on it. `Model/Flow/Drag` states the balance these enter. This module states the numbers as the
+on it. `Flow.Model.Drag` states the balance these enter. This module states the numbers as the
 kernel computes them.
 
 ## A cell among others

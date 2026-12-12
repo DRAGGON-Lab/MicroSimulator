@@ -23,7 +23,8 @@ no site loses more than it holds:
 
 The engine checks a stricter bound before an explicit step, one number for the whole grid:
 `Δt (2 D Σ_a 1/h_a² + Σ_a |u_a| / h_a + the greatest outflow + the greatest loss) ≤ 1`, with the
-advective part doubled for the limited scheme. It implies this bound at every site.
+advective part doubled for the limited scheme. That the engine's number implies the bound at every
+site is not proved here.
 
 ## Backward Euler
 

@@ -69,8 +69,9 @@ noncomputable def appliedWeight (diagonal : s.Sites → ℝ) (weight : s.Sites �
     (i : s.Sites) (d : Direction) : ℝ :=
   if 0 < diagonal i then (if 0 < weight i d then weight i d else 0) else 0
 
-/-- **The conditions of the pressure operator**: what the engine's assembly guarantees of the
-diagonal and the weights it hands the operator. -/
+/-- **The conditions of the pressure operator** on the diagonal and the weights it is handed. The
+engine's assembly meets the first two exactly. It meets the last of the sums it takes in binary64,
+and the binary32 diagonal it hands the operator may fall short of the weights by a rounding. -/
 structure IsPressureInput (diagonal : s.Sites → ℝ) (weight : s.Sites → Direction → ℝ) :
     Prop where
   /-- a site of the level has no positive weight toward an end of the lattice -/

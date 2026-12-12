@@ -7,7 +7,7 @@ public import Mathlib.Analysis.InnerProductSpace.PiL2 /- EuclideanSpace -/
 # Notation
 
 General notation used throughout the library, so that statements read as they do on paper. It is
-scoped to the `MicroSimulator` namespace: `open scoped Numerics` turns it on.
+scoped to the `Numerics` namespace: `open Numerics` turns it on.
 
 * `ℝ^n`, Euclidean space of dimension `n`
 * `ℝ²`, the plane of a shallow device, and `ℝ³`, the space a device occupies
