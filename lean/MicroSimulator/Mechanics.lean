@@ -6,6 +6,7 @@ public import MicroSimulator.Mechanics.Contact.ProjectedStep
 public import MicroSimulator.Mechanics.Contact.SurfaceDistance
 public import MicroSimulator.Mechanics.Contact.ParallelContacts
 public import MicroSimulator.Mechanics.Contact.Normal
+public import MicroSimulator.Mechanics.Contact.Rows
 public import MicroSimulator.Mechanics.Drag.Crowded
 public import MicroSimulator.Mechanics.Drag.Mobility
 public import MicroSimulator.Mechanics.Drag.Spheroid

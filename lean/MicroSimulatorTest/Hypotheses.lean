@@ -52,3 +52,57 @@ example (g : FluidGrid ℝ) (f : g.shape.Face → ℝ) :
   FluidGrid.existsUnique_flow
     (fun x => add_nonneg (FluidGrid.hold_nonneg x) (by unfold FluidGrid.dragOn; split_ifs <;> simp))
     (FluidGrid.isHeld_of_drag_pos fun _ => one_pos) f
+
+/-! ## Contact -/
+
+/-- What resists a cell along the first axis, with no surface on it. -/
+noncomputable def dragged : Resistance where
+  p := EuclideanSpace.single 0 1
+  ζAlong := 1
+  ζAcross := 2
+  ζSpin := 1
+  ζTumble := 2
+  s := 0
+  L := 6
+  r := 1
+  unit_p := by simp
+  ζAlong_pos := one_pos
+  ζAcross_pos := two_pos
+  ζSpin_pos := one_pos
+  ζTumble_pos := two_pos
+  s_nonneg := le_rfl
+
+/-- A wall that pushes its cap along the axis with a spring. -/
+noncomputable def wall : ContactRow Unit where
+  force _ := -dragged.p
+  torque _ := 0
+  lever _ := 1 / 2
+  offset := -1
+  compliance := 1
+  lower := 0
+  upper := ⊤
+  lever_nonneg _ := by norm_num
+  compliance_nonneg := zero_le_one
+  lower_nonpos := le_rfl
+  upper_nonneg := le_top
+  pushes _ _ := le_rfl
+
+/-- The cell grows against the wall and stops growing at the load `1`. -/
+noncomputable def againstWall : Colony Unit Unit where
+  h := 1
+  row _ := wall
+  resistance _ := dragged
+  V _ := 0
+  Ω _ := 0
+  ρ _ := 1
+  f _ := LoadResponse.linear 0 1 one_pos
+  elastic _ := 1
+  held _ := 0
+  h_pos := one_pos
+  ρ_nonneg _ := zero_le_one
+  elastic_nonneg _ := zero_le_one
+
+/-- It has one motion. -/
+example : ∃! g, againstWall.problem.IsSolution g :=
+  againstWall.existsUnique_isSolution (fun _ => one_pos)
+    fun _ => (LoadResponse.continuous_linear one_pos).continuousOn
