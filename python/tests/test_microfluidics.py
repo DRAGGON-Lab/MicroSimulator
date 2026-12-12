@@ -141,6 +141,21 @@ def test_trap_example_builds_its_initial_flow_on_the_selected_backend(
 
 def test_biopixel_example_confines_a_monolayer_under_flow() -> None:
     model = _example("tutorials/biopixel_trap.py", 5)
+    # At x = 0 the upstream part of the mouth admits fluid and the downstream
+    # part returns it. The middle of the tall channel is above the trap roof.
+    grid = _grid(model)
+    assert grid.velocity_field is not None
+    nx, ny, nz = grid.shape.x, grid.shape.y, grid.shape.z
+    mouth = round(0.5 - grid.origin.x / grid.spacing.x)
+    ux = np.asarray(grid.velocity_field.x_faces).reshape(nx + 1, ny, nz)[mouth]
+    z = grid.origin.z + np.arange(nz) * grid.spacing.z
+    layers = np.flatnonzero((z > 0) & (z < 1.65))
+    assert layers.size == 2
+    for layer in layers:
+        assert ux[: ny // 2, layer].max() > 0.1
+        assert ux[ny // 2 :, layer].min() < -0.1
+    assert np.all(ux[:, nz // 2] == 0)
+
     # 110 steps crosses the model's flow re-solve cadence at step 100, so the
     # run exercises the colony-drag solve and the runtime field swap.
     resolved = 0
