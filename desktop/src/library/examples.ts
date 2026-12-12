@@ -110,8 +110,24 @@ export const examples: Example[] = [
     0.01,
     biophysics("box"),
   ),
-  entry("One cell, no mechanics", "Growth and mechanics", 0.05, batchModel()),
-  entry("Growth, division, removal", "Growth and mechanics", 0.2, replayDemo()),
+  entry(
+    "One cell, no mechanics",
+    "Growth and mechanics",
+    0.05,
+    batchModel().describing(
+      "Measure growth in isolation\n" +
+        "Select the cell and take one step at a time. At the default time step its length increases by 1% per step. The cell stays in place and has no division rule, so the count stays at one.",
+    ),
+  ),
+  entry(
+    "Growth, division, removal",
+    "Growth and mechanics",
+    0.2,
+    replayDemo().describing(
+      "Follow one division and removal\n" +
+        "Take three single steps at the default time step. The founder grows past length 4.2 on step 1 and divides on step 2. On step 3 the daughter with x below −1 leaves, bringing the count back to one.",
+    ),
+  ),
 
   entry(
     "Constitutive expression",
