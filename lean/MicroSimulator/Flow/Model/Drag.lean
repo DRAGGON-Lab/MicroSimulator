@@ -83,6 +83,18 @@ on a relative velocity `w`. -/
 noncomputable def Z (w : ℝ³) : ℝ³ :=
   balance.ζAlong • balance.along w + balance.ζAcross • balance.across w
 
+/-- **The mean drag**, a third of the trace of the fluid's drag, `(ζAlong + 2 ζAcross) / 3`: the
+drag of the fluid on the cell averaged over the directions of the relative velocity. -/
+noncomputable def meanDrag : ℝ :=
+  (balance.ζAlong + 2 * balance.ζAcross) / 3
+
+/-- **The mean drag is positive.** -/
+theorem meanDrag_pos : 0 < balance.meanDrag := by
+  have along := balance.ζAlong_pos
+  have across := balance.ζAcross_pos
+  unfold meanDrag
+  positivity
+
 /-- **The velocity of the cell**, the solution `v` of `s v + Z (v - u) = F`. -/
 noncomputable def v : ℝ³ :=
   (1 / (balance.s + balance.ζAlong)) • balance.along (balance.Z balance.u + balance.F) +
