@@ -164,30 +164,33 @@ theorem energy_pcgStep_le (symmetric : Aᵀ = A) (curved : 0 < s.p ⬝ᵥ A *ᵥ
   rw [pcgStep_length_eq_exactStep consistent]
   exact energy_exactStep_le symmetric curved
 
-/-- **Every state along the iteration is one it can be in**, while the curvature does not
-vanish. -/
-theorem iterate_pcgStep_isConsistent
-    (curved : ∀ k, ((pcgStep A precondition)^[k] s).p ⬝ᵥ
-      A *ᵥ ((pcgStep A precondition)^[k] s).p ≠ 0)
-    (consistent : s.IsConsistent A b) (k : ℕ) :
+/-- **Every state along the iteration is one it can be in**, while the curvature along the
+directions taken so far does not vanish. -/
+theorem iterate_pcgStep_isConsistent (consistent : s.IsConsistent A b) (k : ℕ)
+    (curved : ∀ j < k, ((pcgStep A precondition)^[j] s).p ⬝ᵥ
+      A *ᵥ ((pcgStep A precondition)^[j] s).p ≠ 0) :
     ((pcgStep A precondition)^[k] s).IsConsistent A b := by
   induction k with
   | zero => exact consistent
   | succ k so_far =>
     rw [Function.iterate_succ_apply']
-    exact pcgStep_isConsistent (curved k) so_far
+    exact pcgStep_isConsistent (curved k (Nat.lt_succ_self k))
+      (so_far fun j j_lt => curved j (Nat.lt_succ_of_lt j_lt))
 
-/-- **No energy rises along the iteration.** -/
-theorem energy_iterate_pcgStep_le (symmetric : Aᵀ = A)
-    (curved : ∀ k, 0 < ((pcgStep A precondition)^[k] s).p ⬝ᵥ
-      A *ᵥ ((pcgStep A precondition)^[k] s).p)
-    (consistent : s.IsConsistent A b) (k : ℕ) :
+/-- **No energy rises along the iteration** while the curvature along the directions taken so far
+is positive, which the engine checks before it takes a step. Nothing is asked of the directions
+after them: the iteration of a system it has solved has no direction left to take. -/
+theorem energy_iterate_pcgStep_le (symmetric : Aᵀ = A) (consistent : s.IsConsistent A b) (k : ℕ)
+    (curved : ∀ j < k, 0 < ((pcgStep A precondition)^[j] s).p ⬝ᵥ
+      A *ᵥ ((pcgStep A precondition)^[j] s).p) :
     energy A b ((pcgStep A precondition)^[k] s).x ≤ energy A b s.x := by
   induction k with
   | zero => exact le_rfl
   | succ k so_far =>
-    have consistent_at_k := iterate_pcgStep_isConsistent (fun j => (curved j).ne') consistent k
+    have consistent_at_k := iterate_pcgStep_isConsistent consistent k
+      fun j j_lt => (curved j (Nat.lt_succ_of_lt j_lt)).ne'
     rw [Function.iterate_succ_apply']
-    exact (energy_pcgStep_le symmetric (curved k) consistent_at_k).trans so_far
+    exact (energy_pcgStep_le symmetric (curved k (Nat.lt_succ_self k)) consistent_at_k).trans
+      (so_far fun j j_lt => curved j (Nat.lt_succ_of_lt j_lt))
 
 end Numerics

@@ -31,9 +31,8 @@ example (symmetric : Aᵀ = A) (curved : 0 < s.p ⬝ᵥ A *ᵥ s.p)
     energy A b (pcgStep A precondition s).x ≤ energy A b s.x :=
   energy_pcgStep_le symmetric curved consistent
 
-example (symmetric : Aᵀ = A)
-    (curved : ∀ k, 0 < ((pcgStep A precondition)^[k] s).p ⬝ᵥ
-      A *ᵥ ((pcgStep A precondition)^[k] s).p)
-    (consistent : s.IsConsistent A b) (k : ℕ) :
+example (symmetric : Aᵀ = A) (consistent : s.IsConsistent A b) (k : ℕ)
+    (curved : ∀ j < k, 0 < ((pcgStep A precondition)^[j] s).p ⬝ᵥ
+      A *ᵥ ((pcgStep A precondition)^[j] s).p) :
     energy A b ((pcgStep A precondition)^[k] s).x ≤ energy A b s.x :=
-  energy_iterate_pcgStep_le symmetric curved consistent k
+  energy_iterate_pcgStep_le symmetric consistent k curved
