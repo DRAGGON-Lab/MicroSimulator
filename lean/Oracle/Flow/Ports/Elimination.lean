@@ -11,7 +11,9 @@ speed ports at its inlet and its outlet and a pressure port on its lower `y` sid
 drive nothing, so that the buffers of their field hold values that must not be read; the grid
 one site deep has all three ports carrying a speed, and the cells drive a field; the cube has
 speed ports at its inlet and on its lower `y` side, a pressure port at its outlet, and a field the
-cells drive.
+cells drive. A second case of the cube has speed ports at its inlet and its outlet, and a unit flow
+of the inlet that carries nothing through it, so that an elimination that takes its pivots from the
+diagonal divides by zero.
 
 The pivots are those `pivotRow` chooses from the exact stages of the elimination. The oracle
 refuses a case with fewer than two speed ports, a port with no faces, a scale of pressure that
@@ -68,21 +70,19 @@ def eliminationViolation (buffers : PortFlowBuffers ℚ) (pivots : ℕ → ℕ) 
   else none
 
 /-- The case of the elimination, or the condition of its theorems it fails. -/
-def portEliminationCase (speed : Array Bool) (value : Array ℚ) (cells : Bool) (scale : ℚ) :
-    Except String Case := do
-  let buffers := flowCase.portFlowBuffers speed value cells scale
+def portEliminationCase (name : String) (buffers : PortFlowBuffers ℚ) : Except String Case := do
   let s := flowCase.grid.shape
   let n := (PortBasis.speedPorts buffers.settings).length
   let chosen := chosenPivots n ((buffers.basis s).portSystem buffers.settings)
   let pivots := fun c => chosen[c]!
   if let some violation := flowCase.eliminationViolation buffers pivots then
-    throw s!"case '{flowCase.name}': {violation}"
+    throw s!"case '{name}': {violation}"
   let exact := portPressureAlongBuffer s buffers pivots
   let bound := portEliminationBounds s buffers pivots
   unless (exact ++ bound).all readable do
-    throw s!"case '{flowCase.name}': a pressure or its bound is not read exactly"
+    throw s!"case '{name}': a pressure or its bound is not read exactly"
   return {
-    name := flowCase.name
+    name := name
     shape := s
     spacing := flowCase.grid.spacing
     inputs := [("velocities", rationals buffers.velocities),
@@ -107,8 +107,16 @@ def portEliminationSettings : List (Array Bool × Array ℚ × Bool × ℚ) := [
 def portEliminationFixture : Fixture where
   path := "flow/port_elimination.json"
   contract := portEliminationContract
-  cases := (flowCases.zip portEliminationSettings).mapM
-    fun (flowCase, speed, value, cells, scale) =>
-      flowCase.portEliminationCase speed value cells scale
+  cases := do
+    let cases ← (flowCases.zip portEliminationSettings).mapM
+      fun (flowCase, speed, value, cells, scale) =>
+        flowCase.portEliminationCase flowCase.name
+          (flowCase.portFlowBuffers speed value cells scale)
+    let [_, _, cube] := flowCases
+      | throw "the flow cases are not three"
+    return cases ++ [
+      ← cube.portEliminationCase "open cube, the first pivot in the second row"
+        (cube.withoutOwnFlux
+          (cube.portFlowBuffers #[true, true, false] #[1, -1 / 2, 3 / 4] false (1 / 2)))]
 
 end Oracle

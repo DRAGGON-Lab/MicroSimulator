@@ -17,7 +17,9 @@ asks for and to what it makes of them. The cases are
 * the grid one site deep with all three ports carrying a speed and a field the cells drive;
 * the cube with a speed port at its outlet, two pressure ports, a field the cells drive, and a
   scale of pressure that is not a power of two;
-* the cube with three pressure ports, one of them at zero, where the function eliminates nothing.
+* the cube with three pressure ports, one of them at zero, where the function eliminates nothing;
+* the cube with two speed ports, the unit flow of the first carrying nothing through it, so that an
+  elimination that takes its pivots from the diagonal divides by zero.
 
 The oracle refuses a case that fails a condition of the elimination, but for the number of speed
 ports: lists that differ in length, a scale of pressure that is not positive, a port with no faces,
@@ -67,9 +69,8 @@ def superpositionViolation (buffers : PortFlowBuffers ℚ) (pivots : ℕ → ℕ
   else none
 
 /-- The case of the superposition, or the condition of its theorems it fails. -/
-def portSuperpositionCase (name : String) (speed : Array Bool) (value : Array ℚ) (cells : Bool)
-    (scale : ℚ) : Except String Case := do
-  let buffers := flowCase.portFlowBuffers speed value cells scale
+def portSuperpositionCase (name : String) (buffers : PortFlowBuffers ℚ) :
+    Except String Case := do
   let s := flowCase.grid.shape
   let n := (PortBasis.speedPorts buffers.settings).length
   let chosen := chosenPivots n ((buffers.basis s).portSystem buffers.settings)
@@ -99,8 +100,7 @@ def portSuperpositionCase (name : String) (speed : Array Bool) (value : Array �
 
 end FlowCase
 
-/-- The fixture of the superposition of port flows: for each case its flow case, its name, which
-ports carry a speed, their values, whether the cells drive a field, and the scale of pressure. -/
+/-- The fixture of the superposition of port flows. -/
 def portSuperpositionFixture : Fixture where
   path := "flow/port_superposition.json"
   contract := portSuperpositionContract
@@ -108,11 +108,16 @@ def portSuperpositionFixture : Fixture where
     let [channel, slab, cube] := flowCases
       | throw "the flow cases are not three"
     return [
-      ← channel.portSuperpositionCase channel.name #[true, true, false] #[3 / 2, -5 / 4, 1 / 2]
-        false (1 / 4),
-      ← slab.portSuperpositionCase slab.name #[true, true, true] #[1, -1 / 2, 3 / 4] true 2,
-      ← cube.portSuperpositionCase cube.name #[false, true, false] #[9 / 4, -3 / 4, 3 / 2] true 3,
-      ← cube.portSuperpositionCase "open cube, every port at a pressure" #[false, false, false]
-        #[2, 0, -1 / 2] true (1 / 2)]
+      ← channel.portSuperpositionCase channel.name
+        (channel.portFlowBuffers #[true, true, false] #[3 / 2, -5 / 4, 1 / 2] false (1 / 4)),
+      ← slab.portSuperpositionCase slab.name
+        (slab.portFlowBuffers #[true, true, true] #[1, -1 / 2, 3 / 4] true 2),
+      ← cube.portSuperpositionCase cube.name
+        (cube.portFlowBuffers #[false, true, false] #[9 / 4, -3 / 4, 3 / 2] true 3),
+      ← cube.portSuperpositionCase "open cube, every port at a pressure"
+        (cube.portFlowBuffers #[false, false, false] #[2, 0, -1 / 2] true (1 / 2)),
+      ← cube.portSuperpositionCase "open cube, the first pivot in the second row"
+        (cube.withoutOwnFlux
+          (cube.portFlowBuffers #[true, true, false] #[1, -1 / 2, 3 / 4] false (1 / 2)))]
 
 end Oracle

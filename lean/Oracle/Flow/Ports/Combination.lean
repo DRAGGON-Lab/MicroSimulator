@@ -79,6 +79,14 @@ def portFlowBuffers (speed : Array Bool) (value : Array ℚ) (cells : Bool) (sca
   speed := speed
   value := value
 
+/-- **The buffers with the first port's unit flow stopped at its own faces**, so that it carries
+nothing through itself. The first entry of the system of the speed ports is then zero, and the
+elimination has to take its pivot from another row. -/
+def withoutOwnFlux (buffers : PortFlowBuffers ℚ) : PortFlowBuffers ℚ :=
+  { buffers with
+    velocities := buffers.velocities.mapIdx fun face value =>
+      if face < flowCase.grid.shape.faceTotal && buffers.portFaces[face]! then 0 else value }
+
 /-- Why the combination's bounds do not hold for the buffers, if they do not. -/
 def portFlowViolation (buffers : PortFlowBuffers ℚ) : Option String :=
   let s := flowCase.grid.shape
