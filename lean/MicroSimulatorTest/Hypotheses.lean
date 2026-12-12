@@ -106,3 +106,20 @@ noncomputable def againstWall : Colony Unit Unit where
 example : ∃! g, againstWall.problem.IsSolution g :=
   againstWall.existsUnique_isSolution (fun _ => one_pos)
     fun _ => (LoadResponse.continuous_linear one_pos).continuousOn
+
+/-- A pole that a force detaches: letting go at `e` outruns binding at most at `2`. -/
+def pole : Adhesion where
+  bindingRate := 1
+  unbindingRate := 1
+  forceScale := 1
+  sites := 2
+  bindingRate_nonneg := zero_le_one
+  unbindingRate_nonneg := zero_le_one
+  forceScale_pos := one_pos
+
+/-- Its mean number of links falls at every count. -/
+example (x : ℝ) (x_pos : 0 < x) : pole.meanRate 1 x < 0 := by
+  apply pole.meanRate_neg x_pos
+  have e_gt := Real.add_one_lt_exp one_ne_zero
+  norm_num [pole]
+  linarith

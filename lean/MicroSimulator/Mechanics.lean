@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.Mechanics.Contact.Complementarity
 public import MicroSimulator.Mechanics.Contact.TwoWalls
+public import MicroSimulator.Mechanics.Links
 public import MicroSimulator.Mechanics.Contact.ProjectedStep
 public import MicroSimulator.Mechanics.Contact.SurfaceDistance
 public import MicroSimulator.Mechanics.Contact.ParallelContacts
@@ -15,5 +16,5 @@ public import MicroSimulator.Mechanics.Drag.Spheroid
 # Mechanics
 
 The mechanics of cells in contact: the drag on a cell and the motion a force gives it, the contact
-problem of a colony and its solution, and the walls that confine it.
+problem of a colony and its solution, the walls that confine it, and the links that hold it.
 -/
