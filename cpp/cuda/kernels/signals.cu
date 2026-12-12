@@ -16,11 +16,11 @@ __device__ TransportPoint transport_point(
     const float* x_faces, const float* y_faces, const float* z_faces,
     std::uint32_t has_velocity_field, SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape,
     float4 spacing, std::uint32_t signal_count, std::uint32_t index) {
-  const auto signal = index / shape.sites;
+  const auto signal = signal_count == 1 ? 0U : index / shape.sites;
   const auto site = index - signal * shape.sites;
-  const auto x = site / (shape.y * shape.z);
+  const auto x = shape.y * shape.z == 1 ? site : site / (shape.y * shape.z);
   const auto yz = site - x * shape.y * shape.z;
-  const auto y = yz / shape.z;
+  const auto y = shape.z == 1 ? yz : yz / shape.z;
   const auto z = yz - y * shape.z;
   if (obstacles[site] != 0) {
     return {.rate = 0.0F, .diagonal = 0.0F};
@@ -38,25 +38,28 @@ __device__ TransportPoint transport_point(
                                   y * shape.z + z, signal, signal_count, current,
                                   grid_level(levels, shape, signal, 0, y, z))
                  : grid_level(levels, shape, signal, x + 1, y, z);
-  lower[1] = y == 0 ? exterior_value(boundaries.y_lower, fixed_values, 2, boundaries.offsets[2],
-                                     x * shape.z + z, signal, signal_count, current,
-                                     grid_level(levels, shape, signal, x, shape.y - 1, z))
-                    : grid_level(levels, shape, signal, x, y - 1, z);
-  upper[1] = y + 1 == shape.y
-                 ? exterior_value(boundaries.y_upper, fixed_values, 3, boundaries.offsets[3],
-                                  x * shape.z + z, signal, signal_count, current,
-                                  grid_level(levels, shape, signal, x, 0, z))
-                 : grid_level(levels, shape, signal, x, y + 1, z);
-  lower[2] = z == 0 ? exterior_value(boundaries.z_lower, fixed_values, 4, boundaries.offsets[4],
-                                     x * shape.y + y, signal, signal_count, current,
-                                     grid_level(levels, shape, signal, x, y, shape.z - 1))
-                    : grid_level(levels, shape, signal, x, y, z - 1);
-  upper[2] = z + 1 == shape.z
-                 ? exterior_value(boundaries.z_upper, fixed_values, 5, boundaries.offsets[5],
-                                  x * shape.y + y, signal, signal_count, current,
-                                  grid_level(levels, shape, signal, x, y, 0))
-                 : grid_level(levels, shape, signal, x, y, z + 1);
-
+  if (shape.y > 1) {
+    lower[1] = y == 0 ? exterior_value(boundaries.y_lower, fixed_values, 2, boundaries.offsets[2],
+                                       x * shape.z + z, signal, signal_count, current,
+                                       grid_level(levels, shape, signal, x, shape.y - 1, z))
+                      : grid_level(levels, shape, signal, x, y - 1, z);
+    upper[1] = y + 1 == shape.y
+                   ? exterior_value(boundaries.y_upper, fixed_values, 3, boundaries.offsets[3],
+                                    x * shape.z + z, signal, signal_count, current,
+                                    grid_level(levels, shape, signal, x, 0, z))
+                   : grid_level(levels, shape, signal, x, y + 1, z);
+  }
+  if (shape.z > 1) {
+    lower[2] = z == 0 ? exterior_value(boundaries.z_lower, fixed_values, 4, boundaries.offsets[4],
+                                       x * shape.y + y, signal, signal_count, current,
+                                       grid_level(levels, shape, signal, x, y, shape.z - 1))
+                      : grid_level(levels, shape, signal, x, y, z - 1);
+    upper[2] = z + 1 == shape.z
+                   ? exterior_value(boundaries.z_upper, fixed_values, 5, boundaries.offsets[5],
+                                    x * shape.y + y, signal, signal_count, current,
+                                    grid_level(levels, shape, signal, x, y, 0))
+                   : grid_level(levels, shape, signal, x, y, z + 1);
+  }
   const std::uint32_t dimensions[3]{shape.x, shape.y, shape.z};
   const auto faces = grid_face_state(shape, boundaries, obstacles, x_faces, y_faces, z_faces,
                                      has_velocity_field, advection[signal], x, y, z);
@@ -157,18 +160,14 @@ __global__ void signal_square_terms(const float* input, float* terms, std::uint3
   }
 }
 
-__global__ void signal_crank_nicolson_jacobi(
+__device__ void signal_crank_nicolson_jacobi_at(
     const float* current, float* output, const float* right_hand_side, const float* diffusion,
     const float4* advection, const float* fixed_values, const float* reaction_source,
     const float* reaction_loss, const std::uint8_t* obstacles, const float* x_faces,
     const float* y_faces, const float* z_faces, std::uint32_t has_velocity_field,
     std::uint32_t* error, SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape,
     float4 spacing, float half_dt, std::uint32_t signal_count, SignalFluidGpu fluid,
-    const std::uint32_t* gate) {
-  const auto entry = (blockIdx.x * blockDim.x) + threadIdx.x;
-  if (entry >= signal_count * fluid.count || (gate != nullptr && *gate != 0U)) {
-    return;
-  }
+    std::uint32_t entry) {
   const auto index = fluid_level(fluid, shape.sites, entry);
   const auto transport =
       transport_point(current, diffusion, advection, fixed_values, reaction_source, reaction_loss,
@@ -185,6 +184,82 @@ __global__ void signal_crank_nicolson_jacobi(
   }
 }
 
+__global__ void signal_crank_nicolson_jacobi(
+    const float* current, float* output, const float* right_hand_side, const float* diffusion,
+    const float4* advection, const float* fixed_values, const float* reaction_source,
+    const float* reaction_loss, const std::uint8_t* obstacles, const float* x_faces,
+    const float* y_faces, const float* z_faces, std::uint32_t has_velocity_field,
+    std::uint32_t* error, SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape,
+    float4 spacing, float half_dt, std::uint32_t signal_count, SignalFluidGpu fluid,
+    const std::uint32_t* gate) {
+  const auto entry = (blockIdx.x * blockDim.x) + threadIdx.x;
+  if (entry >= signal_count * fluid.count || (gate != nullptr && *gate != 0U)) {
+    return;
+  }
+  signal_crank_nicolson_jacobi_at(current, output, right_hand_side, diffusion, advection,
+                                  fixed_values, reaction_source, reaction_loss, obstacles, x_faces,
+                                  y_faces, z_faces, has_velocity_field, error, boundaries, shape,
+                                  spacing, half_dt, signal_count, fluid, entry);
+}
+
+__device__ void signal_crank_nicolson_residual_terms_at(
+    const float* current, const float* right_hand_side, float* terms, const float* diffusion,
+    const float4* advection, const float* fixed_values, const float* reaction_source,
+    const float* reaction_loss, const std::uint8_t* obstacles, const float* x_faces,
+    const float* y_faces, const float* z_faces, std::uint32_t has_velocity_field,
+    SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape, float4 spacing, float half_dt,
+    std::uint32_t signal_count, SignalFluidGpu fluid, std::uint32_t entry) {
+  const auto index = fluid_level(fluid, shape.sites, entry);
+  const auto transport =
+      transport_point(current, diffusion, advection, fixed_values, reaction_source, reaction_loss,
+                      obstacles, x_faces, y_faces, z_faces, has_velocity_field, boundaries, shape,
+                      spacing, signal_count, index);
+  const auto residual = right_hand_side[index] - current[index] + half_dt * transport.rate;
+  *terms = residual * residual;
+}
+
+// Ascending shuffle distances reproduce adjacent-pair sums. Do not add
+// padding to an odd tail, even on the last partial warp.
+__device__ float warp_pairs(float value, unsigned index, unsigned count) {
+#pragma unroll
+  for (unsigned stride = 1; stride < 32; stride *= 2) {
+    const float other = __shfl_down_sync(0xffffffffU, value, stride);
+    if (index + stride < count) value += other;
+  }
+  return value;
+}
+
+__device__ void reduce_tile(float* terms, unsigned count) {
+  static_assert(signal_tile == 256);
+  __shared__ float sums[signal_tile / 32];
+  const unsigned lane = threadIdx.x % 32;
+  const unsigned warp = threadIdx.x / 32;
+  __syncthreads();
+  const float value = threadIdx.x < count ? terms[threadIdx.x] : 0.0F;
+  const float sum = warp_pairs(value, threadIdx.x, count);
+  if (!lane) sums[warp] = sum;
+  __syncthreads();
+  if (warp == 0) {
+    const unsigned warps = (count + 31) / 32;
+    const float total = warp_pairs(lane < warps ? sums[lane] : 0.0F, lane, warps);
+    if (!lane) terms[0] = total;
+  }
+  __syncthreads();
+}
+
+// Each level combines exactly the adjacent pairs of the previous level.
+// Leave an unpaired tail in place, including at a partial tile boundary.
+__device__ void reduce_group(float* terms, std::uint32_t count) {
+  __syncthreads();
+  for (unsigned stride = 1; stride < count; stride *= 2) {
+    for (unsigned i = threadIdx.x * (2 * stride); i + stride < count;
+         i += blockDim.x * (2 * stride)) {
+      terms[i] += terms[i + stride];
+    }
+    __syncthreads();
+  }
+}
+
 __global__ void signal_crank_nicolson_residual_terms(
     const float* current, const float* right_hand_side, float* terms, const float* diffusion,
     const float4* advection, const float* fixed_values, const float* reaction_source,
@@ -192,36 +267,35 @@ __global__ void signal_crank_nicolson_residual_terms(
     const float* y_faces, const float* z_faces, std::uint32_t has_velocity_field,
     SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape, float4 spacing, float half_dt,
     std::uint32_t signal_count, SignalFluidGpu fluid, const std::uint32_t* gate) {
-  const auto entry = (blockIdx.x * blockDim.x) + threadIdx.x;
-  if (entry >= signal_count * fluid.count || (gate != nullptr && *gate != 0U)) {
-    return;
+  if (gate && *gate) return;
+  __shared__ float tile[signal_tile];
+  const unsigned base = blockIdx.x * signal_tile;
+  const unsigned size = min(signal_count * fluid.count - base, signal_tile);
+  if (threadIdx.x < size) {
+    signal_crank_nicolson_residual_terms_at(
+        current, right_hand_side, tile + threadIdx.x, diffusion, advection, fixed_values,
+        reaction_source, reaction_loss, obstacles, x_faces, y_faces, z_faces, has_velocity_field,
+        boundaries, shape, spacing, half_dt, signal_count, fluid, base + threadIdx.x);
   }
-  const auto index = fluid_level(fluid, shape.sites, entry);
-  const auto transport =
-      transport_point(current, diffusion, advection, fixed_values, reaction_source, reaction_loss,
-                      obstacles, x_faces, y_faces, z_faces, has_velocity_field, boundaries, shape,
-                      spacing, signal_count, index);
-  const auto residual = right_hand_side[index] - current[index] + half_dt * transport.rate;
-  terms[entry] = residual * residual;
+  reduce_tile(tile, size);
+  if (!threadIdx.x) terms[blockIdx.x] = tile[0];
 }
 
-__global__ void reduce_sum_pairs(const float* input, float* output, std::uint32_t element_count,
+__global__ void reduce_sum_pairs(const float* input, float* output, std::uint32_t count,
                                  const std::uint32_t* gate) {
-  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
-  const auto first = index * 2;
-  if (first >= element_count || (gate != nullptr && *gate != 0U)) {
-    return;
-  }
-  auto value = input[first];
-  if (first + 1 < element_count) {
-    value += input[first + 1];
-  }
-  output[index] = value;
+  if (gate && *gate) return;
+  __shared__ float terms[signal_tile];
+  const auto base = blockIdx.x * signal_tile;
+  const auto size = min(count - base, signal_tile);
+  if (threadIdx.x < size) terms[threadIdx.x] = input[base + threadIdx.x];
+  reduce_tile(terms, size);
+  if (threadIdx.x == 0) output[blockIdx.x] = terms[0];
 }
 
-__global__ void signal_sweep_check(const float* reduction, const std::uint32_t* error,
-                                   SignalSweepStateGpu* state, float threshold,
-                                   std::uint32_t level_count, std::uint32_t fluid_level_count) {
+__device__ void finish_signal_sweep_check(const float* reduction, const std::uint32_t* error,
+                                          SignalSweepStateGpu* state, float threshold,
+                                          std::uint32_t level_count,
+                                          std::uint32_t fluid_level_count) {
   if (blockIdx.x * blockDim.x + threadIdx.x != 0 || state->done != 0U) {
     return;
   }
@@ -237,7 +311,53 @@ __global__ void signal_sweep_check(const float* reduction, const std::uint32_t* 
   }
 }
 
-constexpr std::uint32_t threads_per_block = 256;
+__global__ void signal_sweep_check(const float* reduction, unsigned partial_count,
+                                   const std::uint32_t* error, SignalSweepStateGpu* state,
+                                   std::uint32_t level_count, std::uint32_t fluid_level_count) {
+  if (__syncthreads_or(state->done)) return;
+  __shared__ float terms[signal_tile];
+  if (threadIdx.x < partial_count) terms[threadIdx.x] = reduction[threadIdx.x];
+  reduce_tile(terms, partial_count);
+  finish_signal_sweep_check(terms, error, state, state->threshold, level_count, fluid_level_count);
+}
+
+__global__ void signal_grouped(const float* current, float* first, float* second,
+                               const float* right_hand_side, const float* diffusion,
+                               const float4* advection, const float* fixed_values,
+                               const float* reaction_source, const float* reaction_loss,
+                               const std::uint8_t* obstacles, const float* x_faces,
+                               const float* y_faces, const float* z_faces,
+                               std::uint32_t has_velocity_field, std::uint32_t* error,
+                               SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape,
+                               float4 spacing, float half_dt, std::uint32_t signal_count,
+                               SignalFluidGpu fluid, SignalSweepStateGpu* state, float threshold,
+                               std::uint32_t level_count, std::uint32_t sweeps) {
+  extern __shared__ float terms[];
+  const auto count = signal_count * fluid.count;
+  for (unsigned sweep = 0; sweep < sweeps; ++sweep) {
+    auto* output = sweep % 2 ? second : first;
+    for (auto entry = threadIdx.x; entry < count; entry += blockDim.x) {
+      signal_crank_nicolson_jacobi_at(
+          current, output, right_hand_side, diffusion, advection, fixed_values, reaction_source,
+          reaction_loss, obstacles, x_faces, y_faces, z_faces, has_velocity_field, error,
+          boundaries, shape, spacing, half_dt, signal_count, fluid, entry);
+    }
+    __syncthreads();
+    for (auto entry = threadIdx.x; entry < count; entry += blockDim.x) {
+      signal_crank_nicolson_residual_terms_at(
+          output, right_hand_side, terms + entry, diffusion, advection, fixed_values,
+          reaction_source, reaction_loss, obstacles, x_faces, y_faces, z_faces, has_velocity_field,
+          boundaries, shape, spacing, half_dt, signal_count, fluid, entry);
+    }
+    reduce_group(terms, count);
+    finish_signal_sweep_check(terms, error, state, threshold, level_count, count);
+    __syncthreads();
+    if (state->done) return;
+    current = output;
+  }
+}
+
+constexpr std::uint32_t threads_per_block = signal_tile;
 
 // How many blocks give every fluid level of every signal a thread.
 std::uint32_t fluid_blocks(std::uint32_t signal_count, SignalFluidGpu fluid) {
@@ -311,20 +431,36 @@ void launch_signal_crank_nicolson_residual_terms(
       spacing, half_dt, signal_count, fluid, gate);
 }
 
-void launch_reduce_sum_pairs(const float* input, float* output, std::uint32_t element_count,
-                             cudaStream_t stream, const std::uint32_t* gate) {
-  const auto output_count = (element_count + 1) / 2;
-  const auto block_count = ((output_count - 1) / threads_per_block) + 1;
-  reduce_sum_pairs<<<block_count, threads_per_block, 0, stream>>>(input, output, element_count,
-                                                                  gate);
+void launch_signal_grouped(const float* current, float* first, float* second,
+                           const float* right_hand_side, const float* diffusion,
+                           const float4* advection, const float* fixed_values,
+                           const float* reaction_source, const float* reaction_loss,
+                           const std::uint8_t* obstacles, const float* x_faces,
+                           const float* y_faces, const float* z_faces,
+                           std::uint32_t has_velocity_field, std::uint32_t* error,
+                           SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape,
+                           float4 spacing, float half_dt, std::uint32_t signal_count,
+                           SignalFluidGpu fluid, SignalSweepStateGpu* state, float threshold,
+                           std::uint32_t level_count, std::uint32_t sweeps, cudaStream_t stream) {
+  signal_grouped<<<1, threads_per_block, signal_count * fluid.count * sizeof(float), stream>>>(
+      current, first, second, right_hand_side, diffusion, advection, fixed_values, reaction_source,
+      reaction_loss, obstacles, x_faces, y_faces, z_faces, has_velocity_field, error, boundaries,
+      shape, spacing, half_dt, signal_count, fluid, state, threshold, level_count, sweeps);
 }
 
-void launch_signal_sweep_check(const float* reduction, const std::uint32_t* error,
-                               SignalSweepStateGpu* state, float threshold,
+void launch_reduce_sum_pairs(const float* input, float* output, std::uint32_t element_count,
+                             cudaStream_t stream, const std::uint32_t* gate) {
+  const auto block_count = signal_tiles(element_count);
+  if (!block_count) return;
+  reduce_sum_pairs<<<block_count, signal_tile, 0, stream>>>(input, output, element_count, gate);
+}
+
+void launch_signal_sweep_check(const float* reduction, unsigned partial_count,
+                               const std::uint32_t* error, SignalSweepStateGpu* state,
                                std::uint32_t level_count, std::uint32_t fluid_level_count,
                                cudaStream_t stream) {
-  signal_sweep_check<<<1, 1, 0, stream>>>(reduction, error, state, threshold, level_count,
-                                          fluid_level_count);
+  signal_sweep_check<<<1, signal_tile, 0, stream>>>(reduction, partial_count, error, state,
+                                                    level_count, fluid_level_count);
 }
 
 }  // namespace microsimulator::cuda

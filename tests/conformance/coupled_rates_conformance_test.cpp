@@ -222,6 +222,35 @@ void run_case(microsimulator::SignalIntegrationKind integration, float dt, bool 
   run_case(make_reference(integration, masked), dt);
 }
 
+void run_scan_boundaries(microsimulator::BackendKind backend, std::uint32_t device_index) {
+  using namespace microsimulator;
+  SignalGridSpec grid;
+  grid.signal_count = 1;
+  grid.diffusion = {0.0F};
+  grid.advection = {{}};
+  grid.spacing = {1.0F, 1.0F, 1.0F};
+  for (const std::uint32_t sites : {1, 255, 256, 257}) {
+    Simulation simulation({.backend = {.kind = backend, .device_index = device_index}});
+    grid.shape = {.x = sites, .y = 1, .z = 1};
+    simulation.configure_signal_grid(grid, std::vector<float>(sites, 0.0F));
+    simulation.set_coupled_rate_plan(
+        CoupledRatePlan(0, 1, {operation(RateOp::constant, 0, 0, 1.0F)}, {}, {0}));
+    simulation.step(0.25F);
+    assert(simulation.signal_levels() == std::vector<float>(sites, 0.0F));
+    CellInit cell;
+    cell.position = grid.origin;
+    simulation.add_cell(cell);
+    simulation.step(0.25F);
+    for (std::size_t index = 0; index < 256; ++index) {
+      simulation.add_cell(cell);
+    }
+    simulation.step(0.25F);
+    auto expected = std::vector<float>(sites, 0.0F);
+    expected[0] = 258 * 0.25F;
+    assert(simulation.signal_levels() == expected);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -237,5 +266,6 @@ int main() {
            0.01F);
   run_case(make_reference(microsimulator::SignalIntegrationKind::backward_euler, true, van_leer),
            0.5F);
+  microsimulator::test::for_each_backend_device(run_scan_boundaries);
   return 0;
 }

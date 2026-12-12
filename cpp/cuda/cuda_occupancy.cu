@@ -3,6 +3,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "core/occupancy_device.hpp"
 #include "kernels/occupancy.cuh"
@@ -75,6 +76,7 @@ class CudaOccupancyDevice final : public OccupancyDevice {
                           cudaMemcpyDeviceToHost, stream_),
           "read CUDA occupancy buffer");
     check(cudaStreamSynchronize(stream_), "finish CUDA occupancy read");
+    pending_.clear();
   }
   void dispatch(OccupancyKernel kernel, const OccupancyParameters& p,
                 std::initializer_list<OccupancyBufferPtr> buffers) override {
@@ -84,12 +86,13 @@ class CudaOccupancyDevice final : public OccupancyDevice {
     std::size_t i = 0;
     for (const auto& buffer : buffers)
       pointers[i++] = static_cast<CudaOccupancyBuffer&>(*buffer).value;
+    pending_.insert(pending_.end(), buffers.begin(), buffers.end());
     cuda::launch_occupancy(kernel, p, pointers.data(), stream_);
     check(cudaGetLastError(), "launch CUDA occupancy kernel");
-    check(cudaStreamSynchronize(stream_), "execute CUDA occupancy kernel");
   }
 
  private:
+  std::vector<OccupancyBufferPtr> pending_;
   int index_;
   cudaStream_t stream_{};
 };
