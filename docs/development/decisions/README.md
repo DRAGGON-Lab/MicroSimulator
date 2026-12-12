@@ -38,6 +38,7 @@ These records state the reasoning behind each major interface of the engine at t
 ## Execution, data, and presentation
 
 - [Independent native Metal and CUDA backends](0001-native-backends.md)
+- [The mathematics stated and proved in Lean](0039-lean-mathematics.md)
 - [Provider interfaces](0030-provider-interfaces.md)
 - [Contact dynamics steps held on the device](0031-resident-contact-steps.md)
 - [Models declared as data and run natively](0032-native-model.md)

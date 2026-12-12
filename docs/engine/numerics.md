@@ -1,33 +1,31 @@
 # Numerical guarantees
 
-Three backends run the same model, and a run can stop on one and continue on another. This page states what is guaranteed to be identical when that happens, what agrees only within a tolerance, and what a run repeated with the same seed reproduces. It closes with what the engine's verification does and does not establish, which matters when deciding how far to trust a result.
+If the same model is run on a CPU and then on a GPU, the two colonies will agree closely but not exactly. Floating-point addition rounds its result, so the sum of the forces on a cell depends slightly on the order in which they are added, and a GPU adding many numbers at once uses a different order from a CPU. These small differences are expected. This page explains when two runs should agree exactly, how far they may differ otherwise, and how to judge whether a result is accurate enough to use.
 
-## Exact and approximate agreement
+## Repeating a run
 
-The engine separates what a model's state means from the floating-point values that state holds. The meaning is exact on every backend. The values are compared within tolerances.
+On the CPU, running a model again with the same seed gives the same result, down to the last bit. The number of threads makes no difference. The engine divides each calculation into pieces of a fixed size and combines the pieces in a fixed order, regardless of which thread computed them, as [How the engine is built](architecture.md) describes. A GPU also repeats its own results exactly, as long as the device and the toolchain are the same. A different model of GPU may round differently.
 
-Structure is exact. Every backend assigns the same stable identifiers to the same cells and records the same parent for every daughter. In a deterministic scenario, each backend performs the same number of divisions, removals, and strain changes. Array shapes, cell counts, and format versions match. Failures are part of this contract too: every backend rejects invalid state, a capacity that is exceeded, and a capability it does not have, and none of them substitutes a default and carries on.
+Random events, such as the small turn given to each daughter at division, do not disturb this. Many simulators draw random numbers from one sequence, so that the number a cell receives depends on how many were drawn before it. Here each draw is calculated from the seed, the permanent identifier of the cell, the step, and the purpose of the draw. A cell therefore receives the same random numbers whatever order the cells are visited in. This is also why a run can stop at a checkpoint and continue without a change in its random events: the seed is all that has to be saved.
 
-Values agree within tolerances. Positions, orientations, lengths, contact points and forces, solver residuals, and the levels of species and signals are floating-point results of operations that each backend orders in its own way. Every conformance scenario declares an absolute and a relative tolerance for each field it compares, and the [conformance reference](../../tests/conformance/README.md) lists them. A tolerance is a statement about the numerical method, and it is never widened to make a backend pass.
+## Comparing backends
 
-This distinction shapes how to compare two runs. Compare cell counts and lineages for equality. Compare positions and concentrations within a tolerance. For a long run of a chaotic system such as a dense growing colony, compare statistics over an ensemble of seeds, because small differences in rounding grow until individual trajectories diverge.
+When a model moves from one backend to another, its discrete structure is preserved exactly. Cells keep their identifiers, daughters keep their record of their parent, and the random draws are the same. Continuous quantities, such as positions, forces, and concentrations, agree within a tolerance. The engine's tests run common scenarios on each backend and state a tolerance for every quantity they compare, which the [conformance reference](../../tests/conformance/README.md) lists.
 
-## Reproducibility
-
-Every random draw in a model is computed from the model's seed and the identity of what the draw is for, such as a cell's stable identifier. No generator state is advanced as cells are visited. The order of visiting therefore does not affect any draw, and a checkpoint needs to store nothing about the generator beyond the seed.
-
-On the CPU, results do not depend on the number of threads. Loops are divided into pieces of a fixed size, whatever the thread count, and reductions combine those pieces in index order. A run with one thread and a run with sixteen produce the same bits. [How the engine is built](architecture.md) describes the thread pool.
-
-On a GPU, a run with the same seed repeats exactly on the same device and toolchain. Different GPU architectures may round differently, so bitwise identity across them is not promised, and results there agree within the tolerances above.
+Over a short run, this means that cell counts and lineages should be identical and positions should be close. Over a long run of a dense colony, the positions eventually separate. Cells that push on one another amplify small displacements, and after enough time a difference in the last digit can change which way a cell is squeezed or the step at which it divides. Neither trajectory is then more correct than the other. The meaningful comparison is between statistics, such as the distribution of colony sizes over many seeds.
 
 ## Precision
 
-The engine computes in IEEE 754 binary32 on every backend, and that is the precision the tolerances are stated for. Single precision has consequences that a model can run into. A residual tolerance cannot usefully be set below the rounding noise of the field it is measured against. The biopixel example, with nutrient at concentration 10 on a fine lattice, relaxes its absolute tolerance from $10^{-6}$ to $10^{-5}$ for this reason.
+The engine stores the state of a model in single precision, which carries about seven decimal digits. Most calculations use the same precision, because it is fast on every GPU and the remaining errors are usually much larger. Solving for the [flow](flow.md) is an exception. Small rounding errors can accumulate over the many iterations of a flow solve, so those solvers use higher precision where they need it and round the final velocities to single precision.
 
-Some reference implementations used in verification compute in binary64 on the CPU. They exist to separate rounding error from discretization error in tests, and they are not a mode for running models.
+Single precision limits how small a solver tolerance can usefully be. A concentration near 10 can only be represented to within about $10^{-6}$, so asking a solver to reduce its error below that level asks for digits that cannot be stored. The biopixel example, which has nutrient at this concentration on a fine grid, uses an absolute tolerance of $10^{-5}$ for this reason. If a flow or transport solve fails to reach its tolerance, the engine reports an error and does not continue with the unfinished result.
 
-## What verification establishes
+## Judging accuracy
 
-Each numerical method is checked at three levels. A method is first compared with an analytic solution or a conservation law on the CPU. A shared scenario with declared tolerances then runs on every backend, on that backend's own hardware. Finally the method is exercised inside whole models, through checkpointing, resuming, and analysis export. The engine chapters describe the specific checks for [flow](flow.md), [transport](transport.md), [mechanics](mechanics.md), and [growth](growth.md), and [testing and validation](../development/validation.md) defines the policy.
+Agreement between backends shows that they perform the same calculation, but all of them could share the same error. The numerical methods are therefore also compared with problems whose exact answers are known, and with quantities that must be conserved. The chapters on [flow](flow.md), [transport](transport.md), [mechanics](mechanics.md), and [growth](growth.md) describe these comparisons.
 
-These checks establish that the engine solves its equations correctly and consistently. They do not establish that the equations, with a given set of parameters, describe a particular experiment. The drag law that couples biomass to flow is empirical, the examples' rates are illustrative, and model time is not calibrated to minutes. A quantitative claim about a real device needs measured inputs and its own convergence study: the quantity of interest should hold steady as the lattice spacing, the time step, and the interval between flow solves are each halved.
+A particular model still has errors of its own, because it divides space into a grid and time into steps. Their size depends on the model, and the way to measure it is to refine: halve the grid spacing, the time step, and the interval between flow solves, each in turn, and see whether the quantity of interest changes. If it does, the original run was too coarse.
+
+Refinement shows that the equations have been solved accurately. Whether they describe an experiment is a separate question, which depends on measured geometry, rates, and boundary conditions. The rates in the examples are illustrative, and the law relating the density of cells to their resistance to flow is empirical.
+
+The properties of the equations themselves, such as whether a flow has exactly one solution, are the subject of [the Lean formalization](formalization.md).

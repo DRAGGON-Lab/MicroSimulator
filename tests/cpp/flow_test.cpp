@@ -700,4 +700,55 @@ int main() {
     assert_throws<std::runtime_error>(
         [&] { static_cast<void>(microsimulator::solve_resolved_flow_cpu(spec, {})); });
   }
+
+  {
+    // A fluid step halves the duration until the fastest fluid moves at most
+    // the Courant number of spacings, and is cut to what remains.
+    const auto step_length = [](double density, float stated, double speed, double remaining) {
+      return microsimulator::detail::inertial_step_length(
+          density, stated, 0.5F, 2.0, [&] { return speed; }, 8.0, remaining);
+    };
+    assert(step_length(1.0, 0.0F, 0.0, 8.0) == 8.0);
+    // The limits 0.5 * 2 / speed are 1, just under it, and 0.3.
+    assert(step_length(1.0, 0.0F, 1.0, 8.0) == 1.0);
+    assert(step_length(1.0, 0.0F, 1.001, 8.0) == 0.5);
+    assert(step_length(1.0, 0.0F, 1.0 / 0.3, 8.0) == 0.25);
+    assert(step_length(1.0, 0.0F, 1.0, 0.75) == 0.75);
+    assert(step_length(1.0, 3.0F, 1.0, 8.0) == 3.0);
+    assert(step_length(1.0, 3.0F, 1.0, 2.0) == 2.0);
+    // An overshoot within rounding is not cut.
+    assert(step_length(1.0, 3.0F, 1.0, 3.0 - 1.0e-6) == 3.0);
+    assert(step_length(0.0, 3.0F, 1.0, 2.0) == 8.0);
+  }
+
+  {
+    // Two ports drive opposite velocities on a face that is not their own, at
+    // pressures so near one third that binary32 hardly tells them apart. Their
+    // difference is the velocity there, so the pressures have to enter the
+    // field as they were solved.
+    const float nearly_three = 3.0F * (1.0F + 0x1p-20F);
+    const std::vector<microsimulator::detail::PortFaces> faces{{.faces = {0}, .signed_area = 1.0},
+                                                               {.faces = {1}, .signed_area = 1.0}};
+    const std::vector<microsimulator::FlowPort> ports{
+        {.face = GridFace::x_lower, .patch = {}, .kind = FlowPortKind::speed, .value = 1.0F},
+        {.face = GridFace::y_lower, .patch = {}, .kind = FlowPortKind::speed, .value = 1.0F}};
+    const auto solution = microsimulator::detail::superpose_port_flows(
+        ports, faces, 1.0, [&](std::span<const float> held) {
+          return microsimulator::detail::PortFlowSolve{
+              .velocity = {3.0F * held[0], nearly_three * held[1], held[0] - held[1]},
+              .pressure = {0.0}};
+        });
+    const double expected = (1.0 / 3.0) - (1.0 / static_cast<double>(nearly_three));
+    assert(std::abs(solution.velocity[2] - expected) <= 1.0e-6 * expected);
+  }
+
+  {
+    // Each pressure of a shallow solve goes to the site it was solved for.
+    const auto spec = duct(2, 3, 1);
+    const std::vector<std::uint32_t> sites{4, 0, 3};
+    const std::vector<double> solved{1.5, -2.0, 0.25};
+    const auto pressure = microsimulator::detail::scatter_depth_pressure(
+        microsimulator::detail::FlowGridLayout(spec), sites, solved);
+    assert((pressure == std::vector<double>{-2.0, 0.0, 0.0, 0.25, 1.5, 0.0}));
+  }
 }

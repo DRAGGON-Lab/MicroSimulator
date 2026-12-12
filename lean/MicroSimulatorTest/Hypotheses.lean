@@ -1,0 +1,155 @@
+import MicroSimulator
+
+/-!
+# The hypotheses can be met
+
+A theorem whose hypotheses no case satisfies is true and says nothing. Each example here builds a
+case that satisfies those of a main theorem.
+-/
+
+open MicroSimulator Matrix
+
+/-! ## Cells and transport -/
+
+/-- A rod along the first axis, four radii long. -/
+noncomputable def rod : Rod where
+  x := 0
+  p := EuclideanSpace.single 0 1
+  l := 4
+  r := 1
+  unit_p := by simp
+  l_nonneg := by norm_num
+  r_pos := one_pos
+
+/-- It has room to divide in the middle. -/
+noncomputable example : Division rod where
+  α := 1 / 2
+  α_pos := by norm_num
+  α_lt_one := by norm_num
+  long_enough := by norm_num [rod]
+
+/-- Two sites that share a face, with no flow and no loss. -/
+def twoSites : TransportGrid Bool where
+  k i j := if i = j then 0 else 1
+  u _ _ := 0
+  lam _ := 0
+  k_symm i j := by simp [eq_comm]
+  k_nonneg i j := by split_ifs <;> norm_num
+  u_antisymm _ _ := neg_zero.symm
+  lam_nonneg _ := le_rfl
+
+/-- A backward Euler step of it: a third of what one site holds crosses to the other. -/
+example : twoSites.IsBackwardEuler 1 (fun i => if i then 1 else 0) 0
+    (fun i => if i then 2 / 3 else 1 / 3) := by
+  intro i
+  cases i <;> norm_num [twoSites, TransportGrid.rate, TransportGrid.upwindFlux]
+
+/-! ## Flow -/
+
+/-- Any grid whose faces are dragged has one flow for every forcing, whatever its walls. -/
+example (g : FluidGrid ℝ) (f : g.shape.Face → ℝ) :
+    ∃! u, ∃ p, g.A 1 *ᵥ u + g.G *ᵥ p = f ∧ g.D *ᵥ u = 0 :=
+  FluidGrid.existsUnique_flow
+    (fun x => add_nonneg (FluidGrid.hold_nonneg x) (by unfold FluidGrid.dragOn; split_ifs <;> simp))
+    (FluidGrid.isHeld_of_drag_pos fun _ => one_pos) f
+
+/-- One column between two ports at one pressure, with cells that push: it carries a flux. -/
+example : CarriesFlux 1 (fun _ => 1) (fun _ => 0) (fun _ => 1) 0 0 0 1 where
+  first := by norm_num
+  between := by simp
+  last := by norm_num
+
+/-! ## Contact -/
+
+/-- What resists a cell along the first axis, with no surface on it. -/
+noncomputable def dragged : Resistance where
+  p := EuclideanSpace.single 0 1
+  ζAlong := 1
+  ζAcross := 2
+  ζSpin := 1
+  ζTumble := 2
+  s := 0
+  L := 6
+  r := 1
+  unit_p := by simp
+  ζAlong_pos := one_pos
+  ζAcross_pos := two_pos
+  ζSpin_pos := one_pos
+  ζTumble_pos := two_pos
+  s_nonneg := le_rfl
+
+/-- A wall that pushes its cap along the axis with a spring. -/
+noncomputable def wall : ContactRow Unit where
+  force _ := -dragged.p
+  torque _ := 0
+  lever _ := 1 / 2
+  offset := -1
+  compliance := 1
+  lower := 0
+  upper := ⊤
+  lever_nonneg _ := by norm_num
+  compliance_nonneg := zero_le_one
+  lower_nonpos := le_rfl
+  upper_nonneg := le_top
+  pushes _ _ := le_rfl
+
+/-- The cell grows against the wall and stops growing at the load `1`. -/
+noncomputable def againstWall : Colony Unit Unit where
+  h := 1
+  row _ := wall
+  resistance _ := dragged
+  V _ := 0
+  Ω _ := 0
+  ρ _ := 1
+  f _ := LoadResponse.linear 0 1 one_pos
+  elastic _ := 1
+  held _ := 0
+  h_pos := one_pos
+  ρ_nonneg _ := zero_le_one
+  elastic_nonneg _ := zero_le_one
+
+/-- It has one motion. -/
+example : ∃! g, againstWall.problem.IsSolution g :=
+  againstWall.existsUnique_isSolution (fun _ => one_pos)
+    fun _ => (LoadResponse.continuous_linear one_pos).continuousOn
+
+/-- A pole that a force detaches: letting go at `e` outruns binding at most at `2`. -/
+def pole : Adhesion where
+  bindingRate := 1
+  unbindingRate := 1
+  forceScale := 1
+  sites := 2
+  bindingRate_nonneg := zero_le_one
+  unbindingRate_nonneg := zero_le_one
+  forceScale_pos := one_pos
+
+/-- Its mean number of links falls at every count. -/
+example (x : ℝ) (x_pos : 0 < x) : pole.meanRate 1 x < 0 := by
+  apply pole.meanRate_neg x_pos
+  have e_gt := Real.add_one_lt_exp one_ne_zero
+  norm_num [pole]
+  linarith
+
+/-! ## Cells under flow -/
+
+/-- One cell that reads one unknown of the flow, held by friction and pushed by a contact. -/
+def oneCell : MomentumExchange Unit Unit where
+  w _ _ := 1
+  V := 1
+  μ := 1
+  ζ _ := 1
+  s _ := 1
+  contact _ := 1
+  V_pos := one_pos
+  μ_pos := one_pos
+  ζ_pos _ := one_pos
+  s_nonneg _ := zero_le_one
+  w_nonneg _ _ := zero_le_one
+  sum_w_le_one _ := by simp
+
+/-- Every velocity it reads leads to a next one. -/
+example {ι : Type*} [Fintype ι] (grid : StaggeredGrid Unit ι) (f uOld : Unit → ℝ) :
+    ∃ uNew p, oneCell.IsStep grid f uOld uNew p := by
+  obtain ⟨u, ⟨p, flow⟩, -⟩ := StaggeredGrid.existsUnique_velocity
+    (grid := grid.withDrag oneCell.d oneCell.d_nonneg) (f + oneCell.source uOld)
+  exact ⟨u, p, flow⟩

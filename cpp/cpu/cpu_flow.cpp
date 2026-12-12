@@ -17,6 +17,7 @@
 #include "core/flow_depth_system.hpp"
 #include "core/flow_resolved_system.hpp"
 #include "cpu/cpu_flow_multigrid.hpp"
+#include "cpu/cpu_resolved_solve.hpp"
 #include "microsimulator/flow.hpp"
 
 namespace microsimulator {
@@ -27,22 +28,6 @@ struct ConjugateGradientResult {
   std::uint32_t iterations{0};
   double relative_residual{0.0};
 };
-
-[[nodiscard]] double dot_product(std::span<const double> left, std::span<const double> right) {
-  if (left.size() != right.size()) {
-    throw std::logic_error("conjugate-gradient vectors have inconsistent sizes");
-  }
-  return detail::parallel_reduce(
-      left.size(), detail::flow_grain, 0.0,
-      [&](std::size_t begin, std::size_t end) {
-        double piece = 0.0;
-        for (std::size_t index = begin; index < end; ++index) {
-          piece += left[index] * right[index];
-        }
-        return piece;
-      },
-      [](double first, double second) { return first + second; });
-}
 
 // Calls body(index) for every index below `count`.
 template <typename Body>
@@ -508,8 +493,12 @@ struct PreparedOperator {
   return *held;
 }
 
-[[nodiscard]] detail::ResolvedSystemSolve solve_resolved_system(
-    const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& parameters) {
+}  // namespace
+
+namespace detail {
+
+ResolvedSystemSolve solve_resolved_system(const ResolvedFlowSystem& system,
+                                          const ResolvedSolveControls& parameters) {
   std::uint64_t inner_iterations = 0;
   auto& prepared = prepare(system);
   auto& momentum_multigrid = prepared.momentum;
@@ -553,14 +542,9 @@ struct PreparedOperator {
   };
   ops.dot = [](const Vector& a, const Vector& b) { return dot_product(a, b); };
   ops.apply = [&](const Vector& input, Vector& output) {
-    const auto u = std::span<const double>(input).first(nu);
-    const auto p = std::span<const double>(input).subspan(nu);
-    Vector momentum;
-    system.apply_momentum(u, momentum);
-    const auto gradient = system.gradient(p);
-    const auto divergence = system.divergence(u);
-    for_each_entry(nu, [&](std::size_t i) { output[i] = momentum[i] + gradient[i]; });
-    for_each_entry(np, [&](std::size_t i) { output[nu + i] = continuity_scale * divergence[i]; });
+    detail::apply_resolved_block_operator(system.layout(), system.active(), system.exists(),
+                                          system.face_drag(), system.fluid(), system.flux_weight(),
+                                          continuity_scale, input, output);
   };
   // The pressure answers the least-squares commutator, and the velocity then
   // answers that pressure, which makes the preconditioner block triangular.
@@ -658,18 +642,19 @@ struct PreparedOperator {
   };
 }
 
-}  // namespace
+}  // namespace detail
 
 ResolvedFlowResult solve_resolved_flow_cpu(const SignalGridSpec& spec, std::span<const float> drag,
                                            const ResolvedFlowParameters& parameters) {
-  return detail::solve_resolved_axis_flow(spec, drag, parameters, solve_resolved_system);
+  return detail::solve_resolved_axis_flow(spec, drag, parameters, detail::solve_resolved_system);
 }
 
 ResolvedPortFlowResult solve_resolved_port_flow_cpu(const SignalGridSpec& spec,
                                                     std::span<const FlowPort> ports,
                                                     std::span<const float> drag,
                                                     const ResolvedPortFlowParameters& parameters) {
-  return detail::solve_resolved_port_flow(spec, ports, drag, parameters, solve_resolved_system);
+  return detail::solve_resolved_port_flow(spec, ports, drag, parameters,
+                                          detail::solve_resolved_system);
 }
 
 InertialFlowResult advance_inertial_flow_cpu(const SignalGridSpec& spec,
@@ -677,7 +662,7 @@ InertialFlowResult advance_inertial_flow_cpu(const SignalGridSpec& spec,
                                              std::span<const float> drag, const FlowState& state,
                                              const InertialFlowParameters& parameters) {
   return detail::advance_inertial_port_flow(
-      spec, ports, drag, state, parameters, solve_resolved_system,
+      spec, ports, drag, state, parameters, detail::solve_resolved_system,
       [](const detail::ResolvedFlowSystem& system, std::span<const float> velocity) {
         const std::vector<double> field(velocity.begin(), velocity.end());
         std::vector<double> carried;

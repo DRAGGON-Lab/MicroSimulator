@@ -575,6 +575,56 @@ void test_drift_moves_free_cells(const DriftReference& reference) {
   }
 }
 
+// In fluid that turns as a rigid body at one radian a unit of time, a cell goes
+// around with it and its axis turns by the same angle, whatever its shape. A
+// midpoint step through the angle a turns the axis by a (1 + a^2 / 24) and takes
+// the cell around by a (1 + a^2 / 6). At the greatest angle of one step these
+// are 3 and 13 parts in ten thousand too far.
+void test_drift_turns_with_rotating_fluid(BackendKind backend, std::uint32_t device_index,
+                                          const std::string& label) {
+  auto spec = box(12, 12, 1);
+  const microsimulator::GridBoundary open{.kind = microsimulator::GridBoundaryKind::fixed,
+                                          .values = {0.0F}};
+  spec.x_lower = spec.x_upper = spec.y_lower = spec.y_upper = open;
+  microsimulator::SignalGridVelocityField field;
+  field.x_faces.resize(spec.x_face_count());
+  field.y_faces.resize(spec.y_face_count());
+  field.z_faces.assign(spec.z_face_count(), 0.0F);
+  for (std::uint32_t along = 0; along <= 12; ++along) {
+    for (std::uint32_t across = 0; across < 12; ++across) {
+      const auto offset = static_cast<float>(across) - 5.5F;
+      field.x_faces[(static_cast<std::size_t>(along) * 12) + across] = -offset;
+      field.y_faces[(static_cast<std::size_t>(across) * 13) + along] = offset;
+    }
+  }
+  spec.velocity_field = std::move(field);
+  std::optional<microsimulator::SignalGrid> grid;
+  grid.emplace(spec);
+  microsimulator::WorldState state(3);
+  state.add_cell({.position = {0, 0, 0}, .direction = {1, 0, 0}, .length = 3.0F, .radius = 0.5F});
+  state.add_cell({.position = {2, 0, 0}, .direction = {0, 1, 0}, .length = 0.0F, .radius = 0.5F});
+  state.add_cell({.position = {2, 0, 0},
+                  .direction = {1, 0, 0},
+                  .length = 1.0F,
+                  .radius = 0.5F,
+                  .fixed = true});
+  const float turn = 1.0F;
+  microsimulator::make_compute_backend(backend, device_index)
+      ->advance_flow_drift(state, *grid, turn, {});
+  const auto cells = state.cells();
+  const auto expect = [&](double actual, double expected, const std::string& what,
+                          double tolerance = 5.0e-4) {
+    require_close(actual, expected, tolerance, label + ": in rotating fluid, " + what);
+  };
+  expect(std::atan2(cells[0].direction.y, cells[0].direction.x), turn, "a rod turns");
+  expect(std::atan2(-cells[1].direction.x, cells[1].direction.y), turn, "a sphere turns");
+  expect(cells[0].position.x, 0.0, "a cell at the center stays");
+  expect(cells[1].position.x / 2.0, std::cos(turn), "a cell goes around, along x", 1.5e-3);
+  expect(cells[1].position.y / 2.0, std::sin(turn), "a cell goes around, along y", 1.5e-3);
+  expect(cells[2].position.x, 2.0, "a fixed cell stays");
+  expect(cells[2].direction.x, 1.0, "a fixed cell does not turn");
+}
+
 }  // namespace
 
 // Colonies that exercise the cell contact detection: random cells in a slab,
@@ -871,6 +921,7 @@ int main() {
             label + ": contacts differ on a second run");
     require_close_contacts(device_contacts.nearest, contacts.nearest, label + " nearest-face");
     require_close_contacts(device_contacts.faces, contacts.faces, label + " every-face");
+    test_drift_turns_with_rotating_fluid(backend, index, label);
     const auto device_drift = run_drift(backend, index);
     require(same_drift(device_drift, run_drift(backend, index)),
             label + ": flow drift differs on a second run");
