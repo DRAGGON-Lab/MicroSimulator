@@ -5,6 +5,8 @@ public import MicroSimulator.Grid
 public import MicroSimulator.WeightedGraph
 public import MicroSimulator.Example
 public import MicroSimulator.Device
+public import MicroSimulator.Cells
+public import MicroSimulator.Growth
 
 /-!
 # MicroSimulator

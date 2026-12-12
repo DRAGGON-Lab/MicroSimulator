@@ -2,6 +2,7 @@ name = "microsimulator"
 version = "0.1.0"
 keywords = ["math", "fluid-dynamics", "biophysics"]
 defaultTargets = ["MicroSimulator"]
+testDriver = "MicroSimulatorTest"
 lintDriver = "batteries/runLinter"
 lintDriverArgs = ["MicroSimulator"]
 
@@ -20,3 +21,7 @@ rev = "v4.35.0"
 # The mathematics of MicroSimulator, one subsystem a module of the root `MicroSimulator.lean`.
 [[lean_lib]]
 name = "MicroSimulator"
+
+[[lean_lib]]
+name = "MicroSimulatorTest"
+globs = ["MicroSimulatorTest.+"]

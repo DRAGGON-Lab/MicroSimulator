@@ -28,22 +28,23 @@ jobs:
           clean: true
           persist-credentials: false
 
-      # Builds the library, runs the Batteries environment linters. Mathlib comes from its build cache.
-      - name: Build and lint
+      # Builds the library, runs the Batteries environment linters, and builds
+      # the test library. Mathlib comes from its build cache.
+      - name: Build, lint, and test
         uses: leanprover/lean-action@v1
         with:
           lake-package-directory: lean
           auto-config: false
           build: true
           lint: true
-          test: false
+          test: true
           use-mathlib-cache: true
 
-      # A `sorry` in the library is a warning, which fails this
+      # A `sorry` in the library or its tests is a warning, which fails this
       # build.
       - name: Check that nothing builds with a warning
         working-directory: lean
-        run: lake build --wfail MicroSimulator
+        run: lake build --wfail MicroSimulator MicroSimulatorTest
 
       - name: Check that the library adds no axiom
         working-directory: lean
