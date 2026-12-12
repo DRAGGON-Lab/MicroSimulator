@@ -22,7 +22,7 @@ Each backend implements every kernel on its own ([ADR 0001](0001-native-backends
 ## Consequences
 
 - A change to what a contracted kernel computes starts with its specification and reaches all three backends. A change to how it computes it changes the contract only if it adds roundings or renames a function. The [contributing guide](../../../lean/CONTRIBUTING.md#changing-a-kernel-that-has-a-contract) gives the cases.
-- The proofs are about the specification, and the code is tied to it on the fixtures' inputs alone. [Verification](../../engine/verification.md#what-this-leaves-out) states the limits for readers.
+- The proofs are about the specification, and the code is tied to it on the fixtures' inputs alone. [The library's README](../../../lean/README.md#where-it-stands) states the limits.
 - A fixture tests only what its inputs exercise, so a new contract is tried against deliberate errors in the kernel.
 - Contributors who change a specification need a Lean toolchain. Everyone else does not.
 - CUDA and Metal results need runs on their hardware, as every conformance claim does.

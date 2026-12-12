@@ -50,7 +50,7 @@ Every test-enabled build runs the shared scenarios against every enumerated devi
 ctest --test-dir build -R spec_conformance --output-on-failure
 ```
 
-[Changing a kernel that has a contract](../../lean/CONTRIBUTING.md#changing-a-kernel-that-has-a-contract) describes what a change to one of these kernels has to bring with it, and [verification](../engine/verification.md) what the contracts establish.
+[Changing a kernel that has a contract](../../lean/CONTRIBUTING.md#changing-a-kernel-that-has-a-contract) describes what a change to one of these kernels has to bring with it, and [the Lean formalization](../engine/formalization.md) introduces the library.
 
 ## CPU and Metal
 

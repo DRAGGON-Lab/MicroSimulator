@@ -47,6 +47,7 @@ const languages: BundledLanguage[] = [
   "console",
   "cpp",
   "json",
+  "lean",
   "powershell",
   "python",
   "rust",

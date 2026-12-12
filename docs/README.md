@@ -53,7 +53,7 @@ The guides take one subject each, with models you can run:
 - [Analysis](guides/analysis.md): from checkpoints to tables and fields you can measure.
 - [Models in C++](guides/cpp.md): the same models from a program that links the library.
 
-**How it works** explains the engine for readers who need to trust or extend it, beginning with [how the engine is built](engine/architecture.md) and continuing through [flow](engine/flow.md), [transport and signals](engine/transport.md), [cell mechanics](engine/mechanics.md), [growth and chemistry](engine/growth.md), [numerical guarantees](engine/numerics.md), and [verification](engine/verification.md), which describes the proofs and the kernel specifications of the [Lean library](../lean/README.md). **Reference** specifies the [command line](reference/command-line.md) and the formats a model is stored and exchanged in.
+**How it works** explains the engine for readers who need to trust or extend it, beginning with [how the engine is built](engine/architecture.md) and continuing through [flow](engine/flow.md), [transport and signals](engine/transport.md), [cell mechanics](engine/mechanics.md), [growth and chemistry](engine/growth.md), [numerical guarantees](engine/numerics.md), and [the Lean formalization](engine/formalization.md) of the mathematics. **Reference** specifies the [command line](reference/command-line.md) and the formats a model is stored and exchanged in.
 
 ## What a result means
 

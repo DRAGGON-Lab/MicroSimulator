@@ -48,7 +48,7 @@ const verification = [
   {
     name: "Specified",
     detail:
-      "Twenty-one kernels of the flow solvers, each as a definition that Lean evaluates exactly.",
+      "Kernels of the flow solvers, each as a definition that Lean evaluates exactly.",
   },
   {
     name: "Tested",
@@ -233,10 +233,10 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               tested against them.
             </p>
             <Link
-              to="/docs/engine/verification"
+              to="/docs/engine/formalization"
               className={`${buttonClass({ size: "lg" })} mt-7`}
             >
-              How it is verified
+              About the formalization
             </Link>
           </div>
           <dl className="divide-y divide-line border-y border-line">
