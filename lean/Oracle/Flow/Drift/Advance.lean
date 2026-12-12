@@ -360,7 +360,20 @@ def speedingFlow (κ : ℚ) : Fin 3 → ℕ → ℕ → ℕ → ℚ :=
     | 0 => κ * (2 * (x : ℚ) - 1) / 2
     | _ => 0
 
-/-- The cases of the drift advance. -/
+/-- A shear that grows along `z` and carries along it: at the site centers `u_x = 16 k B y` and
+`u_y = 16 k A x` on the layer `k`, for a grid whose `x` and `y` begin at `-2` with spacings of
+one, and `u_z = 1/4`. -/
+def growingShear (A B : ℚ) : Fin 3 → ℕ → ℕ → ℕ → ℚ :=
+  fun component x y z => match component with
+    | 0 => 16 * z * B * (y - 2)
+    | 1 => 16 * z * A * (x - 2)
+    | 2 => 1 / 4
+
+/-- The cases of the drift advance. A rod that turns from the start of a substep normalizes its
+axis twice, and the count of its path, above `19000`, allows an error of `7 · 10⁻³`. The cells of
+"rod turned at the midpoint alone" start where there is no shear, so the axis at the midpoint is
+the start's, exactly, and only the turn itself is rounded: that case holds the length of a turn
+and the rate it is taken at to within `10⁻⁵`. -/
 def advanceCases : List AdvanceCase := [
   { maxRotation := 1 / 4
     drift := {
@@ -410,6 +423,20 @@ def advanceCases : List AdvanceCase := [
       cells := [
         { position := ![0, 0, 0], length := 1 / 8, direction := ![1, 0, 0], radius := 1 / 8 },
         { position := ![0, 1 / 64, 0], length := 1 / 8, direction := ![1, 0, 0],
+          radius := 1 / 8 }] } },
+  { maxRotation := 1
+    drift := {
+      name := "rod turned at the midpoint alone"
+      shape := ⟨5, 5, 2⟩
+      spacing := ![1, 1, 1]
+      origin := ![-2, -2, 0]
+      obstacles := false
+      solid := fun _ _ _ => false
+      velocity := growingShear (5 / 2) (3 / 4)
+      dt := 1 / 2
+      cells := [
+        { position := ![0, 0, 0], length := 1 / 8, direction := ![1, 0, 0], radius := 1 / 8 },
+        { position := ![0, 0, 0], length := 1 / 8, direction := ![-1, 0, 0],
           radius := 1 / 8 }] } },
   { maxRotation := 0
     drift := {
