@@ -17,11 +17,16 @@ iterate; what bounds the answer is the stopping test, which `solve_refined` comp
 in binary64, from the residual of the binary64 sum of the backend's corrections. The contract is
 therefore the same for every backend, whatever the precision of the backend's own solve.
 
+*The exact answer* of a case is the flow between two plates, `Flow.Kernels.channelVelocity`, or,
+where there is no closed form, the solution of the block system over `ℚ`. What every case holds
+the solve to is the system itself, `Flow.Kernels.blockResidual` with no residual, so that is the
+specification the contract names.
+
 *The tolerance of an output.* Each value is allowed `γ₁ B + a`: one binary32 rounding against
 `B = |exact|`, and an *allowance* `a` that `Flow.Kernels.Resolved.Solve.Bridge` gives from the
 residual. For the exact answer `(u*, p*)`, a residual `R = √(|r|² + |c D u|²)` of the binary64
-answer `(u, p)`, and a lower bound `σ` of the block matrix `M = [[A, -Dᵀ], [c D, 0]]`,
-`σ |x| ≤ |M x|`,
+answer `(u, p)`, and a lower bound `σ` of the block matrix `M = [[A, -Dᵀ], [c D, 0]]` on the
+vectors that vanish at the faces that carry no flow and at the solid sites, `σ |x| ≤ |M x|`,
 
   `|(u, p) - (u*, p*)| ≤ R / σ`,
 
@@ -29,8 +34,8 @@ and each value's error, of the velocity or of the pressure, is at most the lengt
 error. The answer is rounded once to binary32, the velocity after a product with a face's flux
 weight that is exact where the weight is one, so a value is within
 `|x - x*| + 2⁻²⁴ (|x*| + |x - x*|)`, and `a = (R / σ) (1 + 2⁻²⁴)` with `B = |x*|` and `k = 1`. A
-face that carries no flow is given no allowance: its value must be zero exactly, which the
-theorem assumes of the answer.
+face that carries no flow and a solid site are given no allowance: their values must be zero
+exactly, which the theorem assumes of the answer.
 
 *The residual the test measures.* `solve_refined` computes each entry of the residual in
 binary64: at a face, `f - A u - G p`, from the momentum operator in ten roundings (the inverse
@@ -140,7 +145,7 @@ def residualBound (tolerance forceLength velocityLength pressureLength : ℚ)
 rounded once to binary32. -/
 def solveContract : KernelContract where
   kernel := "resolved_flow_solve"
-  specification := ``MicroSimulator.Flow.Kernels.channelVelocity
+  specification := ``MicroSimulator.Flow.Kernels.blockResidual
   sources := [
     ⟨"cpu", "cpp/cpu/cpu_flow.cpp", "solve_resolved_system", 24⟩,
     ⟨"metal", "cpp/metal/metal_flow.mm", "solve_resolved_system", 24⟩,
