@@ -25,8 +25,10 @@ strain = (
     .grows(1.0)
     .divides_at(ms.uniform(3.5, 4.0), ms.Jitter.XY)
 )
-builder.inoculate(strain, [ms.Founder(length=3.5)])
+builder.inoculate(strain, [ms.Founder(position=(0.0, 0.0, 0.625), length=3.5)])
 ```
+
+In **One strain growing**, the founder sits halfway between a floor at $z = 0$ and a ceiling at $z = 1.25$ µm. A cell is 1 µm across, so it can tilt but cannot pile into a second layer. The model uses an illustrative viscosity of 0.1 Pa·s and a linear response that stalls elongation at 2 pN of axial load. This makes the effect of resistance visible in a small colony. These values have no experimental calibration.
 
 Every cell has a stable ID that it keeps for life. Division replaces the parent with two daughters that carry new IDs and record the parent's, which is the lineage that analysis later follows.
 

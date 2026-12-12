@@ -11,6 +11,8 @@ import {
   type Strain,
 } from "../../src/index.ts";
 
+import { midplane, monolayer } from "./monolayer.ts";
+
 export type Scenario =
   "basics" | "two_types" | "short_cells" | "competition" | "box";
 
@@ -81,8 +83,8 @@ export function build(scenario: Scenario = "basics"): ModelBuilder {
           { position: [0, 0, 0.5], length: 3.5 },
         ]);
     case "basics":
-      return builder.inoculate(grower("cell", 1, [3.5, 4.0], "XY"), [
-        { length: 3.5 },
+      return monolayer(builder).inoculate(grower("cell", 1, [3.5, 4.0], "XY"), [
+        { position: [0, 0, midplane], length: 3.5 },
       ]);
   }
 }

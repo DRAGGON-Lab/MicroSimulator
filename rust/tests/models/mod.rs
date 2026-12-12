@@ -113,12 +113,29 @@ pub fn culture_dish() -> ModelBuilder {
         .inoculate(&ecoli, founders)
 }
 
+fn monolayer(title: &str, grower: &Strain, length: f64) -> ModelBuilder {
+    let plane = |z: f64, normal: f64| {
+        ChamberDevicePlane::default()
+            .point([0.0, 0.0, z])
+            .inward_normal([0.0, 0.0, normal])
+            .coefficient(1.0)
+    };
+    let device = ChamberDevice::default().planes([plane(0.0, 1.0), plane(1.25, -1.0)]);
+    let founder = Founder::default()
+        .position([0.0, 0.0, 0.625])
+        .length(length);
+    model(title)
+        .inside(chamber(device).with_fluid(Fluid::default().viscosity(0.1)))
+        .mechanics(Mechanics::default().load(linear_load(2.0)))
+        .inoculate(grower, [founder])
+}
+
 pub fn biophysics() -> ModelBuilder {
     let grower = strain("cell")
         .with_radius(0.5)
         .grows(1.0)
         .divides_at(uniform(3.5, 4.0), Jitter::Xy);
-    model("biophysics basics").inoculate(&grower, [Founder::default().length(3.5)])
+    monolayer("biophysics basics", &grower, 3.5)
 }
 
 pub fn conjugation() -> ModelBuilder {

@@ -14,6 +14,7 @@ from microsimulator.checkpoint import JSONValue
 
 _SCENARIOS = frozenset({"basics", "two_types", "short_cells", "competition", "box"})
 CELL_RADIUS = 0.5
+GAP = 1.25
 # The competing types of the ``competition`` scenario: the range each divides
 # in and its elongation rate. Short cells grow fast and long cells slowly.
 _COMPETITORS = (((1.0, 1.5), 2.0), ((2.0, 2.5), 1.1), ((3.5, 4.0), 0.8))
@@ -35,6 +36,17 @@ def _strain(
         .grows(growth_rate)
         .divides_at(ms.uniform(*division), jitter)
     )
+
+
+def _monolayer(builder: ms.ModelBuilder) -> None:
+    # The gap leaves room to tilt, but no room for a second layer.
+    planes = [
+        ms.PlaneConstraintInit(point=(0, 0, 0), inward_normal=(0, 0, 1)),
+        ms.PlaneConstraintInit(point=(0, 0, GAP), inward_normal=(0, 0, -1)),
+    ]
+    # Illustrative viscosity (Pa s) and axial stall load (pN).
+    builder.inside(ms.Chamber(planes=planes).with_fluid(ms.Fluid(viscosity=0.1)))
+    builder.mechanics(ms.Mechanics(load=ms.linear_load(2.0)))
 
 
 def _open_box() -> ms.Chamber:
@@ -88,5 +100,6 @@ def build(context: ms.ModelContext) -> ms.Model:
         builder.inoculate(strain, [ms.Founder(position=(0.0, 0.0, 0.5), length=3.5)])
     else:
         strain = _strain("cell", 1.0, (3.5, 4.0), ms.Jitter.XY)
-        builder.inoculate(strain, [ms.Founder(length=3.5)])
+        _monolayer(builder)
+        builder.inoculate(strain, [ms.Founder(position=(0.0, 0.0, GAP / 2), length=3.5)])
     return builder.build()
