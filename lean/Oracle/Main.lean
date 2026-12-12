@@ -71,6 +71,6 @@ def main (arguments : List String) : IO UInt32 := do
     | .ok json =>
       let path : System.FilePath := directory / fixture.path
       if let some parent := path.parent then IO.FS.createDirAll parent
-      IO.FS.writeFile path (json.pretty 100 ++ "\n")
+      IO.FS.writeFile path (Oracle.render json ++ "\n")
       IO.println s!"wrote {path}"
   return 0

@@ -1,113 +1,218 @@
-{"specification": "MicroSimulator.Flow.Kernels.inertialStepLength",
- "sources":
- [{"precision": 53,
-   "function": "inertial_step_length",
-   "file": "cpp/core/flow_resolved_system.hpp",
-   "backend": "cpu"}],
- "outputs": [{"roundings": 0, "name": "step", "domain": "scalar"}],
- "kernel": "inertial_step",
- "cases":
- [{"spacing": ["1", "1", "1"],
-   "shape": [1, 1, 1],
-   "outputs": {"step": {"exact": ["1"], "bound": ["1"]}},
-   "name": "without density",
-   "inputs":
-   {"time_step": "1/4",
-    "speed": "3",
-    "spacing": "1/4",
-    "remaining": "1/8",
-    "duration": "1",
-    "density": "0",
-    "courant": "1/2"}},
-  {"spacing": ["1", "1", "1"],
-   "shape": [1, 1, 1],
-   "outputs": {"step": {"exact": ["1/8"], "bound": ["1/8"]}},
-   "name": "a stated step",
-   "inputs":
-   {"time_step": "1/8",
-    "speed": "3",
-    "spacing": "1/4",
-    "remaining": "1",
-    "duration": "1",
-    "density": "1",
-    "courant": "1/2"}},
-  {"spacing": ["1", "1", "1"],
-   "shape": [1, 1, 1],
-   "outputs": {"step": {"exact": ["1/4"], "bound": ["1/4"]}},
-   "name": "a stated step cut to the remainder",
-   "inputs":
-   {"time_step": "1/2",
-    "speed": "3",
-    "spacing": "1/4",
-    "remaining": "1/4",
-    "duration": "1",
-    "density": "1",
-    "courant": "1/2"}},
-  {"spacing": ["1", "1", "1"],
-   "shape": [1, 1, 1],
-   "outputs": {"step": {"exact": ["1/8"], "bound": ["1/8"]}},
-   "name": "halved to a limit it meets",
-   "inputs":
-   {"time_step": "0",
-    "speed": "1",
-    "spacing": "1/4",
-    "remaining": "1",
-    "duration": "1",
-    "density": "1",
-    "courant": "1/2"}},
-  {"spacing": ["1", "1", "1"],
-   "shape": [1, 1, 1],
-   "outputs": {"step": {"exact": ["1/8"], "bound": ["1/8"]}},
-   "name": "halved to a rounded limit",
-   "inputs":
-   {"time_step": "0",
-    "speed": "3",
-    "spacing": "1",
-    "remaining": "1",
-    "duration": "1",
-    "density": "3/2",
-    "courant": "1/2"}},
-  {"spacing": ["1", "1", "1"],
-   "shape": [1, 1, 1],
-   "outputs": {"step": {"exact": ["3/1024"], "bound": ["3/1024"]}},
-   "name": "halved ten times",
-   "inputs":
-   {"time_step": "0",
-    "speed": "5/2",
-    "spacing": "1/64",
-    "remaining": "3",
-    "duration": "3",
-    "density": "1",
-    "courant": "1/2"}},
-  {"spacing": ["1", "1", "1"],
-   "shape": [1, 1, 1],
-   "outputs": {"step": {"exact": ["3/8"], "bound": ["3/8"]}},
-   "name": "at rest and cut to the remainder",
-   "inputs":
-   {"time_step": "0",
-    "speed": "0",
-    "spacing": "1/4",
-    "remaining": "3/8",
-    "duration": "1",
-    "density": "1",
-    "courant": "1/2"}},
-  {"spacing": ["1", "1", "1"],
-   "shape": [1, 1, 1],
-   "outputs": {"step": {"exact": ["1/8"], "bound": ["1/8"]}},
-   "name": "past the remainder by rounding",
-   "inputs":
-   {"time_step": "0",
-    "speed": "1",
-    "spacing": "1/4",
-    "remaining": "134217727/1073741824",
-    "duration": "1",
-    "density": "1",
-    "courant": "1/2"}}],
- "arguments":
- [{"name": "density", "element": "f32", "domain": "scalar"},
-  {"name": "time_step", "element": "f32", "domain": "scalar"},
-  {"name": "courant", "element": "f32", "domain": "scalar"},
-  {"name": "spacing", "element": "f32", "domain": "scalar"},
-  {"name": "speed", "element": "f32", "domain": "scalar"},
-  {"name": "duration", "element": "f32", "domain": "scalar"},
-  {"name": "remaining", "element": "f64", "domain": "scalar"}]}
+{
+  "arguments": [
+    {
+      "domain": "scalar",
+      "element": "f32",
+      "name": "density"
+    },
+    {
+      "domain": "scalar",
+      "element": "f32",
+      "name": "time_step"
+    },
+    {
+      "domain": "scalar",
+      "element": "f32",
+      "name": "courant"
+    },
+    {
+      "domain": "scalar",
+      "element": "f32",
+      "name": "spacing"
+    },
+    {
+      "domain": "scalar",
+      "element": "f32",
+      "name": "speed"
+    },
+    {
+      "domain": "scalar",
+      "element": "f32",
+      "name": "duration"
+    },
+    {
+      "domain": "scalar",
+      "element": "f64",
+      "name": "remaining"
+    }
+  ],
+  "cases": [
+    {
+      "inputs": {
+        "courant": "1/2",
+        "density": "0",
+        "duration": "1",
+        "remaining": "1/8",
+        "spacing": "1/4",
+        "speed": "3",
+        "time_step": "1/4"
+      },
+      "name": "without density",
+      "outputs": {
+        "step": {
+          "bound": ["1"],
+          "exact": ["1"]
+        }
+      },
+      "shape": [1, 1, 1],
+      "spacing": ["1", "1", "1"]
+    },
+    {
+      "inputs": {
+        "courant": "1/2",
+        "density": "1",
+        "duration": "1",
+        "remaining": "1",
+        "spacing": "1/4",
+        "speed": "3",
+        "time_step": "1/8"
+      },
+      "name": "a stated step",
+      "outputs": {
+        "step": {
+          "bound": ["1/8"],
+          "exact": ["1/8"]
+        }
+      },
+      "shape": [1, 1, 1],
+      "spacing": ["1", "1", "1"]
+    },
+    {
+      "inputs": {
+        "courant": "1/2",
+        "density": "1",
+        "duration": "1",
+        "remaining": "1/4",
+        "spacing": "1/4",
+        "speed": "3",
+        "time_step": "1/2"
+      },
+      "name": "a stated step cut to the remainder",
+      "outputs": {
+        "step": {
+          "bound": ["1/4"],
+          "exact": ["1/4"]
+        }
+      },
+      "shape": [1, 1, 1],
+      "spacing": ["1", "1", "1"]
+    },
+    {
+      "inputs": {
+        "courant": "1/2",
+        "density": "1",
+        "duration": "1",
+        "remaining": "1",
+        "spacing": "1/4",
+        "speed": "1",
+        "time_step": "0"
+      },
+      "name": "halved to a limit it meets",
+      "outputs": {
+        "step": {
+          "bound": ["1/8"],
+          "exact": ["1/8"]
+        }
+      },
+      "shape": [1, 1, 1],
+      "spacing": ["1", "1", "1"]
+    },
+    {
+      "inputs": {
+        "courant": "1/2",
+        "density": "3/2",
+        "duration": "1",
+        "remaining": "1",
+        "spacing": "1",
+        "speed": "3",
+        "time_step": "0"
+      },
+      "name": "halved to a rounded limit",
+      "outputs": {
+        "step": {
+          "bound": ["1/8"],
+          "exact": ["1/8"]
+        }
+      },
+      "shape": [1, 1, 1],
+      "spacing": ["1", "1", "1"]
+    },
+    {
+      "inputs": {
+        "courant": "1/2",
+        "density": "1",
+        "duration": "3",
+        "remaining": "3",
+        "spacing": "1/64",
+        "speed": "5/2",
+        "time_step": "0"
+      },
+      "name": "halved ten times",
+      "outputs": {
+        "step": {
+          "bound": ["3/1024"],
+          "exact": ["3/1024"]
+        }
+      },
+      "shape": [1, 1, 1],
+      "spacing": ["1", "1", "1"]
+    },
+    {
+      "inputs": {
+        "courant": "1/2",
+        "density": "1",
+        "duration": "1",
+        "remaining": "3/8",
+        "spacing": "1/4",
+        "speed": "0",
+        "time_step": "0"
+      },
+      "name": "at rest and cut to the remainder",
+      "outputs": {
+        "step": {
+          "bound": ["3/8"],
+          "exact": ["3/8"]
+        }
+      },
+      "shape": [1, 1, 1],
+      "spacing": ["1", "1", "1"]
+    },
+    {
+      "inputs": {
+        "courant": "1/2",
+        "density": "1",
+        "duration": "1",
+        "remaining": "134217727/1073741824",
+        "spacing": "1/4",
+        "speed": "1",
+        "time_step": "0"
+      },
+      "name": "past the remainder by rounding",
+      "outputs": {
+        "step": {
+          "bound": ["1/8"],
+          "exact": ["1/8"]
+        }
+      },
+      "shape": [1, 1, 1],
+      "spacing": ["1", "1", "1"]
+    }
+  ],
+  "kernel": "inertial_step",
+  "outputs": [
+    {
+      "domain": "scalar",
+      "name": "step",
+      "roundings": 0
+    }
+  ],
+  "sources": [
+    {
+      "backend": "cpu",
+      "file": "cpp/core/flow_resolved_system.hpp",
+      "function": "inertial_step_length",
+      "precision": 53
+    }
+  ],
+  "specification": "MicroSimulator.Flow.Kernels.inertialStepLength"
+}

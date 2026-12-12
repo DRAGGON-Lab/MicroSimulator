@@ -204,4 +204,27 @@ def Fixture.json (fixture : Fixture) : Except String Json := do
         ("roundings", Json.num output.roundings)])),
     ("cases", Json.arr casesJson.toArray)]
 
+/-- Whether a JSON value holds no other value. -/
+def isLeaf : Json → Bool
+  | .arr _ | .obj _ => false
+  | _ => true
+
+/-- **A fixture as text.** Each member of an object and each element of an array begins a line,
+but an array of numbers or strings, which is a buffer or a shape, is one line however long it is.
+So a fixture has as many lines as it has buffers, and a change to a buffer is a change to its
+line. -/
+partial def render (json : Json) (indent : String := "") : String :=
+  let inner := indent ++ "  "
+  let block (opening closing : String) (entries : List String) : String :=
+    if entries.isEmpty then opening ++ closing else
+      opening ++ "\n" ++ ",\n".intercalate (entries.map (inner ++ ·)) ++ "\n" ++ indent ++ closing
+  match json with
+  | .arr values =>
+    if values.all isLeaf then "[" ++ ", ".intercalate (values.toList.map Json.compress) ++ "]"
+    else block "[" "]" (values.toList.map (render · inner))
+  | .obj members =>
+    block "{" "}" (members.toList.map fun (name, value) =>
+      (Json.str name).compress ++ ": " ++ render value inner)
+  | leaf => leaf.compress
+
 end Oracle
