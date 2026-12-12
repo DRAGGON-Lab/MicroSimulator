@@ -52,8 +52,8 @@ structure Transport {σ : Type*} (device : Device σ) where
   lam : ℝ → ℝ³ → ℝ
   /-- `s`, the rate at which cells add the solute, negative where they remove it -/
   s : ℝ → ℝ³ → ℝ
-  /-- the solute diffuses -/
-  D_pos : 0 < D
+  /-- the solute spreads and never gathers; one that does not diffuse has `D = 0` -/
+  D_nonneg : 0 ≤ D
   /-- a source adds -/
   b_nonneg : ∀ t x, 0 ≤ b t x
   /-- a loss removes -/

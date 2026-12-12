@@ -134,6 +134,13 @@ example : (1 / √2) ^ 2 + (1 / √2) ^ 2 = (1 : ℝ) :=
 example : openAlong (1 / 2) ≤ openAcross (1 / 2) :=
   openAlong_le_openAcross (by norm_num) (by norm_num)
 
+/-- The sweeps find the backward Euler step from a field of zeros. -/
+example {ι : Type*} [Fintype ι] (grid : TransportGrid ι) (c s c' : ι → ℝ)
+    (step : grid.IsBackwardEuler 10 c s c') :
+    Filter.Tendsto (fun n => (grid.sweep 10 fun i => c i + 10 * s i)^[n] 0) Filter.atTop
+      (nhds c') :=
+  TransportGrid.tendsto_iterate_sweep (by norm_num) step
+
 /-- The limited scheme conserves, whatever its face values. -/
 example {ι : Type*} [Fintype ι] (grid : TransportGrid ι) (φ : ι → ι → ℝ) (c : ι → ℝ) :
     ∑ i, grid.limitedRate φ c 0 i = ∑ i, (0 - grid.lam i * c i) := by

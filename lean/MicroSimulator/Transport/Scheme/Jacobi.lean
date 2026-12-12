@@ -1,6 +1,9 @@
 module
 
 public import MicroSimulator.Transport.Scheme.TimeStep /- IsBackwardEuler, gain, loss -/
+public import Mathlib.Analysis.SpecificLimits.Basic /- a power of a factor below one vanishes -/
+public import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas /- an injective square map is onto -/
+public import Mathlib.LinearAlgebra.Matrix.ToLin /- Matrix.mulVecLin -/
 
 /-!
 # The sweep that solves an implicit step
@@ -25,8 +28,14 @@ site `j` loses to them, `Σ_i gain_ij = loss_j - λ_j`, so
 
   `‖sweep(c) - sweep(c')‖ ≤ Δt Σ_j (loss_j - λ_j) |c_j - c'_j| ≤ ρ ‖c - c'‖`,
 
-with `ρ = Δt L / (1 + Δt L) < 1` for any `L` that bounds the loss of every site. So the sweeps
-converge to the step from any start, the error falling by the factor `ρ` each sweep.
+with `ρ = Δt L / (1 + Δt L) < 1` for any `L` that bounds the loss of every site.
+
+The step exists and there is only one, `existsUnique_isBackwardEuler`: the step matrix of
+`TimeStep` keeps signs, so a field it sends to zero is neither positive nor negative anywhere, and
+a square matrix that sends no other field to zero can be solved for every right side. It is the
+field a sweep leaves alone, so after `n` sweeps from any start the error is at most `ρⁿ` times
+what it was, `weightedSize_iterate_sweep_sub_le`, and the sweeps converge to the step,
+`tendsto_iterate_sweep`.
 
 The factor says when the iteration is slow: `ρ` nears one as `Δt L` grows, which is a step that
 carries the fastest fluid across many sites. The contraction rests on conservation, like the
@@ -42,6 +51,8 @@ The engine sweeps in `signal_crank_nicolson_jacobi`, in `cpp/cuda/kernels/signal
 -/
 
 @[expose] public section
+
+open Filter Matrix Topology
 
 namespace MicroSimulator
 
@@ -158,6 +169,85 @@ theorem contraction_lt_one (Δt_nonneg : 0 ≤ Δt) {L : ℝ} (L_nonneg : 0 ≤ 
   have scaled := mul_nonneg Δt_nonneg L_nonneg
   rw [div_lt_one (by linarith)]
   linarith
+
+/-- **There is exactly one backward Euler step**, at any step length and any loss rate. -/
+theorem existsUnique_isBackwardEuler (Δt_nonneg : 0 ≤ Δt) (c s : ι → ℝ) :
+    ∃! c', grid.IsBackwardEuler Δt c s c' := by
+  classical
+  -- a field the step matrix sends to zero is zero, because the matrix keeps signs
+  have keeps : ∀ v : ι → ℝ, grid.stepMatrix Δt *ᵥ v = 0 → ∀ i, 0 ≤ v i := fun v sent =>
+    nonneg_of_mulVec_nonneg (fun i j i_ne_j => stepMatrix_off_diagonal Δt_nonneg i j i_ne_j)
+      (fun j => by
+        rw [sum_stepMatrix]
+        have lost := mul_nonneg Δt_nonneg (grid.lam_nonneg j)
+        linarith)
+      fun i => (congrFun sent i).ge
+  have injective : Function.Injective (grid.stepMatrix Δt).mulVecLin := by
+    rw [← LinearMap.ker_eq_bot, LinearMap.ker_eq_bot']
+    intro v sent
+    have sent : grid.stepMatrix Δt *ᵥ v = 0 := sent
+    have sent_neg : grid.stepMatrix Δt *ᵥ (-v) = 0 := by rw [mulVec_neg, sent, neg_zero]
+    funext i
+    have above := keeps v sent i
+    have below := keeps (-v) sent_neg i
+    exact le_antisymm (neg_nonneg.mp below) above
+  have step_iff : ∀ v, grid.IsBackwardEuler Δt c s v ↔
+      (grid.stepMatrix Δt).mulVecLin v = fun i => c i + Δt * s i := by
+    intro v
+    rw [funext_iff]
+    exact forall_congr' fun i => by rw [mulVecLin_apply, stepMatrix_mulVec]
+  obtain ⟨c', solves⟩ := LinearMap.injective_iff_surjective.mp injective fun i => c i + Δt * s i
+  exact ⟨c', (step_iff c').mpr solves, fun v v_steps =>
+    injective (((step_iff v).mp v_steps).trans solves.symm)⟩
+
+/-- **The error after `n` sweeps** is at most `ρⁿ` times the error of the start, in the weighted
+size. -/
+theorem weightedSize_iterate_sweep_sub_le (Δt_nonneg : 0 ≤ Δt) {L : ℝ} (L_nonneg : 0 ≤ L)
+    (bounded : ∀ i, grid.loss i ≤ L) (rests : grid.sweep Δt rhs c' = c') (n : ℕ) :
+    grid.weightedSize Δt (fun i => (grid.sweep Δt rhs)^[n] c i - c' i) ≤
+      (Δt * L / (1 + Δt * L)) ^ n * grid.weightedSize Δt (fun i => c i - c' i) := by
+  induction n with
+  | zero => simp
+  | succ n so_far =>
+    have factor_nonneg : 0 ≤ Δt * L / (1 + Δt * L) := by positivity
+    have step := weightedSize_sweep_sub_le_mul (rhs := rhs) (c := (grid.sweep Δt rhs)^[n] c)
+      (c' := c') Δt_nonneg bounded
+    rw [rests] at step
+    rw [Function.iterate_succ_apply', pow_succ', mul_assoc]
+    exact step.trans (mul_le_mul_of_nonneg_left so_far factor_nonneg)
+
+/-- **The sweeps converge to the backward Euler step** from any start. -/
+theorem tendsto_iterate_sweep (Δt_nonneg : 0 ≤ Δt) {c₀ s start : ι → ℝ}
+    (step : grid.IsBackwardEuler Δt c₀ s c') :
+    Tendsto (fun n => (grid.sweep Δt fun i => c₀ i + Δt * s i)^[n] start) atTop (𝓝 c') := by
+  have rests : grid.sweep Δt (fun i => c₀ i + Δt * s i) c' = c' :=
+    (sweep_eq_self_iff Δt_nonneg).mpr step
+  -- the sum of the losses bounds each of them
+  set L := ∑ i, grid.loss i
+  have L_nonneg : 0 ≤ L := Finset.sum_nonneg fun i _ => grid.loss_nonneg i
+  have bounded : ∀ i, grid.loss i ≤ L := fun i =>
+    Finset.single_le_sum (fun j _ => grid.loss_nonneg j) (Finset.mem_univ i)
+  set ρ := Δt * L / (1 + Δt * L)
+  have ρ_nonneg : 0 ≤ ρ := by positivity
+  have vanishes : Tendsto
+      (fun n => ρ ^ n * grid.weightedSize Δt fun i => start i - c' i) atTop (𝓝 0) := by
+    simpa using (tendsto_pow_atTop_nhds_zero_of_lt_one ρ_nonneg
+      (contraction_lt_one Δt_nonneg L_nonneg)).mul_const
+        (grid.weightedSize Δt fun i => start i - c' i)
+  rw [tendsto_pi_nhds]
+  intro i
+  rw [tendsto_iff_dist_tendsto_zero]
+  refine squeeze_zero (fun _ => dist_nonneg) (fun n => ?_) vanishes
+  refine le_trans ?_ (weightedSize_iterate_sweep_sub_le Δt_nonneg L_nonneg bounded rests n)
+  -- the error at one site is at most its weighted size, as each weight is at least one
+  have weight : ∀ j, 1 ≤ 1 + Δt * grid.loss j := fun j => by
+    have lost := mul_nonneg Δt_nonneg (grid.loss_nonneg j)
+    linarith
+  rw [Real.dist_eq]
+  refine le_trans (le_mul_of_one_le_left (abs_nonneg _) (weight i)) ?_
+  exact Finset.single_le_sum (f := fun j => (1 + Δt * grid.loss j) *
+      |(grid.sweep Δt fun i => c₀ i + Δt * s i)^[n] start j - c' j|)
+    (fun j _ => mul_nonneg (zero_le_one.trans (weight j)) (abs_nonneg _)) (Finset.mem_univ i)
 
 end TransportGrid
 
