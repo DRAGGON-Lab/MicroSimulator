@@ -1,5 +1,8 @@
 module
 
+public import MicroSimulator.Flow.Stokes.ChannelFields
+public import MicroSimulator.Flow.Stokes.Equation
+public import MicroSimulator.Flow.Stokes.PipePoiseuille
 public import MicroSimulator.Flow.Resolved.Convection
 public import MicroSimulator.Flow.Resolved.DiscretePoiseuille
 public import MicroSimulator.Flow.Resolved.Divergence
@@ -24,6 +27,7 @@ public import MicroSimulator.Flow.Shallow.System
 /-!
 # Flow
 
-The flow of fluid through a device. `Resolved` is the balance of viscosity, drag, and pressure on a
-grid of faces and sites. `Shallow` is the flow of a thin gap, averaged over its height.
+The flow of fluid through a device. `Stokes` states the equations of slow flow and its exact
+solutions in channels, and `Resolved` the same balance on a grid of faces and sites. `Shallow` is
+the flow of a thin gap, averaged over its height.
 -/
