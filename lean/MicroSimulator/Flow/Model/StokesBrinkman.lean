@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.Device.Basic /- Device, wall, Meets -/
 public import Mathlib.Analysis.Calculus.Gradient.Basic /- ∇ -/
+public import Mathlib.Analysis.Calculus.MeanValue /- a field of no gradient is constant -/
 public import Mathlib.Analysis.InnerProductSpace.Laplacian /- Δ -/
 
 /-!
@@ -18,8 +19,11 @@ inverse length squared, and `s` is the *source*, the force the cells exert besid
 volume and per unit viscosity. With no cells, `d = 0` and `s = 0`, and these are the Stokes
 equations.
 
-At a wall the fluid does not slip, `u = 0`. Each port meets the condition it states: a mean
-speed or a pressure.
+At a wall the fluid does not slip, `u = 0`. Through a port the fluid crosses along the normal, and
+the pressure is the same over the port: the one it states, or the one that delivers the mean speed
+it states. The pressure of a port is the limit of the fluid's own, so ports at different pressures
+drive a flow: in a connected device a fluid at rest that no cell pushes is at one pressure at every
+port, `pressure_eq_of_rest`.
 
 The equations are linear in `u`, `p`, and `s`. Two flows of one device with the same viscosity
 and drag therefore add to a flow, with the sources and the inflows added. This is what lets the
@@ -31,7 +35,7 @@ A flow here is a classical solution: `u` is twice and `p` once continuously diff
 
 @[expose] public section
 
-open Laplacian MeasureTheory
+open Filter Laplacian MeasureTheory Topology
 open scoped Gradient RealInnerProductSpace
 
 namespace MicroSimulator
@@ -145,6 +149,52 @@ theorem integral_boundary_eq_zero (flow : StokesBrinkmanFlow device) (regular : 
   have theorem_ := regular flow.u (flow.smooth_u.of_le (by norm_num)) flow.continuous_u integrable
   rw [← theorem_, setIntegral_congr_fun measurable no_divergence]
   simp
+
+/-- The limits of the pressure at two ports agree where the gradient of the pressure vanishes. -/
+private theorem atPressure_unique {p : ℝ³ → ℝ} (connected : IsPreconnected device.Ω)
+    (smooth : DifferentiableOn ℝ p device.Ω) (flat : ∀ x ∈ device.Ω, ∇ p x = 0) {i j : σ}
+    {P Q : ℝ} (at_i : device.AtPressure i p P) (at_j : device.AtPressure j p Q)
+    (open_i : (device.port i).Nonempty) (open_j : (device.port j).Nonempty) : P = Q := by
+  have derivative : Set.EqOn (fderiv ℝ p) 0 device.Ω := by
+    intro x x_in_Ω
+    have gradient := ((smooth x x_in_Ω).differentiableAt
+      (device.open_Ω.mem_nhds x_in_Ω)).hasGradientAt
+    rw [flat x x_in_Ω, hasGradientAt_iff_hasFDerivAt, map_zero] at gradient
+    exact gradient.fderiv
+  obtain ⟨a, constant⟩ :=
+    device.open_Ω.exists_is_const_of_fderiv_eq_zero connected smooth derivative
+  have limit : ∀ {k : σ} {R : ℝ}, device.AtPressure k p R → (device.port k).Nonempty →
+      R = a := by
+    intro k R at_k ⟨x, x_in_port⟩
+    have touches : x ∈ closure device.Ω := frontier_subset_closure (device.port_subset k x_in_port)
+    have near : (𝓝[device.Ω] x).NeBot := mem_closure_iff_nhdsWithin_neBot.mp touches
+    refine tendsto_nhds_unique (at_k x x_in_port) (tendsto_const_nhds.congr' ?_)
+    exact eventually_nhdsWithin_of_forall fun y y_in_Ω => (constant y y_in_Ω).symm
+  rw [limit at_i open_i, limit at_j open_j]
+
+/-- **A fluid at rest is at one pressure at every port.** In a connected device, where the fluid
+does not move and no cell pushes on it, two ports with stated pressures state the same one. Ports
+at different pressures therefore drive a flow. -/
+theorem pressure_eq_of_rest (flow : StokesBrinkmanFlow device)
+    (connected : IsPreconnected device.Ω) (rest : ∀ x ∈ device.Ω, flow.u x = 0)
+    (no_push : ∀ x ∈ device.Ω, flow.s x = 0) {i j : σ} {P Q : ℝ}
+    (holds_i : flow.condition i = .pressure P) (holds_j : flow.condition j = .pressure Q)
+    (open_i : (device.port i).Nonempty) (open_j : (device.port j).Nonempty) : P = Q := by
+  have at_i := (flow.at_port i).2
+  have at_j := (flow.at_port j).2
+  rw [holds_i] at at_i
+  rw [holds_j] at at_j
+  refine atPressure_unique connected (flow.smooth_p.differentiableOn one_ne_zero) ?_ at_i at_j
+    open_i open_j
+  intro x x_in_Ω
+  have near : flow.u =ᶠ[𝓝 x] fun _ => (0 : ℝ³) :=
+    eventually_of_mem (device.open_Ω.mem_nhds x_in_Ω) rest
+  have no_laplacian : Δ flow.u x = 0 := by
+    rw [(InnerProductSpace.laplacian_congr_nhds near).eq_of_nhds]
+    simp
+  have balance := flow.momentum x x_in_Ω
+  rw [no_laplacian, rest x x_in_Ω, no_push x x_in_Ω] at balance
+  simpa using balance
 
 end StokesBrinkmanFlow
 

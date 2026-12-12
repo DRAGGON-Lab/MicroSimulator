@@ -15,6 +15,14 @@ example {σ : Type*} {device : Device σ} (flow : StokesBrinkmanFlow device)
     (x : EuclideanSpace ℝ (Fin 3)) (x_in_Ω : x ∈ device.Ω) : Numerics.div flow.u x = 0 :=
   flow.incompressible x x_in_Ω
 
+/-- No fluid at rest in a connected device stands between ports at two pressures. -/
+example {device : Device Bool} (flow : StokesBrinkmanFlow device)
+    (connected : IsPreconnected device.Ω) (no_push : ∀ x ∈ device.Ω, flow.s x = 0)
+    (inlet : flow.condition true = .pressure 1) (outlet : flow.condition false = .pressure 0)
+    (open_ports : ∀ i, (device.port i).Nonempty) : ¬ ∀ x ∈ device.Ω, flow.u x = 0 := fun rest =>
+  one_ne_zero (flow.pressure_eq_of_rest connected rest no_push inlet outlet (open_ports _)
+    (open_ports _))
+
 /-- A cell that nothing holds and nothing rubs moves with the fluid. -/
 example (balance : DragBalance) (no_force : balance.F = 0) (no_friction : balance.s = 0) :
     balance.v = balance.u :=

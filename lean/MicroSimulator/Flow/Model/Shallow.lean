@@ -25,9 +25,17 @@ the mobility falls to
 
   `m = (H² / (12μ)) / (1 + H² d / 12)`.
 
+What the cells exert besides their drag, the source `s` of `StokesBrinkman` averaged over the
+depth, drives the fluid beside the gradient of the pressure, and the flux is
+
+  `q = -H m (∇p - μ s)`.
+
 This is a lubrication closure (Squires and Quake 2005). It averages across the gap and leaves out
 the viscous stresses within the plane, so it describes devices that are shallow and whose
 geometry varies slowly.
+
+A flow here is a classical solution: the pressure and the flux are differentiable over the plane the
+fluid covers, so the gradient and the divergence are those of the fields.
 -/
 
 @[expose] public section
@@ -43,8 +51,13 @@ averaged over the depth: `m = (H² / (12μ)) / (1 + H² d / 12)`. -/
 noncomputable def shallowMobility (μ H d : ℝ) : ℝ :=
   H ^ 2 / (12 * μ) / (1 + H ^ 2 * d / 12)
 
+/-- **The flux through the depth**, `-H m (∇p - μ s)`, of a gap of height `H` with drag density `d`
+and source `s` under the pressure `p`. -/
+noncomputable def shallowFlux (μ : ℝ) (H d : ℝ² → ℝ) (s : ℝ² → ℝ²) (p : ℝ² → ℝ) (x : ℝ²) : ℝ² :=
+  -(H x * shallowMobility μ (H x) (d x)) • (∇ p x - μ • s x)
+
 /-- **Shallow flow** (Squires and Quake 2005). One pressure `p` for each point of the plane, in a
-gap of height `H`, with flux `q = -H m ∇p` and `div q = 0`. -/
+gap of height `H`, with flux `q = -H m (∇p - μ s)` and `div q = 0`. -/
 structure ShallowFlow where
   /-- `Ω`, the part of the plane the fluid covers -/
   Ω : Set ℝ²
@@ -54,6 +67,9 @@ structure ShallowFlow where
   H : ℝ² → ℝ
   /-- `d`, the drag density of the cells, averaged over the depth -/
   d : ℝ² → ℝ
+  /-- `s`, the force the cells exert besides, per unit volume and viscosity, averaged over the
+  depth -/
+  s : ℝ² → ℝ²
   /-- `p`, the pressure -/
   p : ℝ² → ℝ
   /-- `Ω` is open -/
@@ -64,8 +80,12 @@ structure ShallowFlow where
   H_pos : ∀ x ∈ Ω, 0 < H x
   /-- drag resists the flow -/
   d_nonneg : ∀ x, 0 ≤ d x
-  /-- volume is conserved, `div q = 0` for `q = -H m ∇p` -/
-  conserves : ∀ x ∈ Ω, div (fun y => -(H y * shallowMobility μ (H y) (d y)) • ∇ p y) x = 0
+  /-- `p` is differentiable in `Ω` -/
+  differentiable_p : DifferentiableOn ℝ p Ω
+  /-- `q` is differentiable in `Ω` -/
+  differentiable_q : DifferentiableOn ℝ (shallowFlux μ H d s p) Ω
+  /-- volume is conserved, `div q = 0` -/
+  conserves : ∀ x ∈ Ω, div (shallowFlux μ H d s p) x = 0
 
 namespace ShallowFlow
 
@@ -75,9 +95,14 @@ variable (flow : ShallowFlow)
 noncomputable def m (x : ℝ²) : ℝ :=
   shallowMobility flow.μ (flow.H x) (flow.d x)
 
-/-- **The flux** through the depth at each point, `q = -H m ∇p`. -/
-noncomputable def q (x : ℝ²) : ℝ² :=
-  -(flow.H x * flow.m x) • ∇ flow.p x
+/-- **The flux** through the depth at each point, `q = -H m (∇p - μ s)`. -/
+noncomputable def q : ℝ² → ℝ² :=
+  shallowFlux flow.μ flow.H flow.d flow.s flow.p
+
+/-- **Without a push of the cells the flux follows the pressure**, `q = -H m ∇p`. -/
+theorem q_eq_of_no_push {x : ℝ²} (no_push : flow.s x = 0) :
+    flow.q x = -(flow.H x * flow.m x) • ∇ flow.p x := by
+  simp [q, shallowFlux, m, no_push]
 
 end ShallowFlow
 
