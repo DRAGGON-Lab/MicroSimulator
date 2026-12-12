@@ -42,6 +42,16 @@ Every test-enabled build runs the shared scenarios against every enumerated devi
 
 `trajectory_conformance` composes coupled rates and transport, contact and constraint geometry, fixed-cell mechanics, integration, and division over three steps. It catches cross-feature errors that isolated one-step tests cannot expose. The exact scenarios, problem sizes, and numerical tolerances are maintained in the [conformance test reference](../../tests/conformance/README.md).
 
+## Kernel specifications
+
+`spec_conformance` holds the contracted kernels of the flow solvers to the [Lean library](../../lean/README.md), and not to the CPU. It reads the fixtures under `tests/spec/`, which hold exact values, and allows each backend only the error its rounding can make. It runs in every test-enabled build and needs no Lean toolchain:
+
+```console
+ctest --test-dir build -R spec_conformance --output-on-failure
+```
+
+[Changing a kernel that has a contract](../../lean/CONTRIBUTING.md#changing-a-kernel-that-has-a-contract) describes what a change to one of these kernels has to bring with it, and [the Lean formalization](../engine/formalization.md) introduces the library.
+
 ## CPU and Metal
 
 CPU and Metal use both a native C++ test run and an application-level test run.

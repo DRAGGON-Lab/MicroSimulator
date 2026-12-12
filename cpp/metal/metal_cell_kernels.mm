@@ -17,6 +17,7 @@
 #include "core/cell_contact_plan.hpp"
 #include "core/deposition_plan.hpp"
 #include "core/device_types.hpp"
+#include "core/drift_probe.hpp"
 #include "core/external_contact_plan.hpp"
 #include "core/flow_drift_plan.hpp"
 #include "microsimulator/metal/cell_kernels_source.hpp"
@@ -684,6 +685,80 @@ void CellKernels::advance_flow_drift(WorldState& state, const SignalGrid& grid, 
   const auto centers = impl.drift_moved_centers.read<device::float4>(cells);
   const auto axes = impl.drift_moved_axes.read<device::float4>(cells);
   detail::apply_flow_drift_moves(state, centers, axes);
+}
+
+detail::ProbeOutputs CellKernels::probe(const detail::KernelProbe& probe) {
+  if (probe.kernel == "drift_advance") {
+    return probe_advance(probe);
+  }
+  if (probe.kernel != "drift_rates") {
+    throw detail::unknown_probe_kernel("Metal", probe.kernel);
+  }
+  SignalGridVelocityField field;
+  const auto plan = detail::drift_probe_plan(probe, field);
+  const auto cells = plan.data.cell_count;
+  auto& impl = *impl_;
+  detail::DriftRatesProbe outputs;
+  @autoreleasepool {
+    impl.drift_loaded = false;
+    impl.load_drift(plan);
+    impl.drift_output.reserve(impl.device, 6 * plan.centers.size() * sizeof(float), "drift rates");
+    id<MTLCommandBuffer> command = [impl.queue commandBuffer];
+    id<MTLComputeCommandEncoder> encoder = [command computeCommandEncoder];
+    if (command == nil || encoder == nil) {
+      throw std::runtime_error("failed to create a Metal drift command");
+    }
+    impl.bind_drift_inputs(encoder);
+    [encoder setBuffer:impl.drift_output.get() offset:0 atIndex:7];
+    [encoder setBuffer:impl.drift_status.get() offset:0 atIndex:8];
+    [encoder setBytes:&plan.data length:sizeof(plan.data) atIndex:9];
+    dispatch(encoder, impl.drift_rates, cells);
+    [encoder endEncoding];
+    [command commit];
+    [command waitUntilCompleted];
+    if (command.status == MTLCommandBufferStatusError) {
+      throw_metal_error("Metal drift command failed", command.error);
+    }
+  }
+  outputs.status = impl.drift_status.read<std::uint32_t>(cells);
+  outputs.rates = impl.drift_output.read<float>(6 * static_cast<std::size_t>(cells));
+  return detail::drift_rates_outputs(outputs);
+}
+
+detail::ProbeOutputs CellKernels::probe_advance(const detail::KernelProbe& probe) {
+  SignalGridVelocityField field;
+  const auto plan = detail::drift_advance_probe_plan(probe, field);
+  const auto cells = plan.data.cell_count;
+  auto& impl = *impl_;
+  detail::DriftAdvanceProbe outputs;
+  @autoreleasepool {
+    impl.drift_loaded = false;
+    impl.load_drift(plan);
+    const auto bytes = plan.centers.size() * sizeof(device::float4);
+    impl.drift_moved_centers.reserve(impl.device, bytes, "drift moved centers");
+    impl.drift_moved_axes.reserve(impl.device, bytes, "drift moved axes");
+    id<MTLCommandBuffer> command = [impl.queue commandBuffer];
+    id<MTLComputeCommandEncoder> encoder = [command computeCommandEncoder];
+    if (command == nil || encoder == nil) {
+      throw std::runtime_error("failed to create a Metal drift command");
+    }
+    impl.bind_drift_inputs(encoder);
+    [encoder setBuffer:impl.drift_moved_centers.get() offset:0 atIndex:7];
+    [encoder setBuffer:impl.drift_moved_axes.get() offset:0 atIndex:8];
+    [encoder setBuffer:impl.drift_status.get() offset:0 atIndex:9];
+    [encoder setBytes:&plan.data length:sizeof(plan.data) atIndex:10];
+    dispatch(encoder, impl.drift_advance, cells);
+    [encoder endEncoding];
+    [command commit];
+    [command waitUntilCompleted];
+    if (command.status == MTLCommandBufferStatusError) {
+      throw_metal_error("Metal drift command failed", command.error);
+    }
+  }
+  outputs.status = impl.drift_status.read<std::uint32_t>(cells);
+  outputs.moved_centers = impl.drift_moved_centers.read<device::float4>(cells);
+  outputs.moved_axes = impl.drift_moved_axes.read<device::float4>(cells);
+  return detail::drift_advance_outputs(outputs);
 }
 
 }  // namespace microsimulator::metal

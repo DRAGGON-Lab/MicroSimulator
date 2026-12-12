@@ -39,6 +39,7 @@ export const navigation: readonly NavSection[] = [
       "docs/engine/mechanics.md",
       "docs/engine/growth.md",
       "docs/engine/numerics.md",
+      "docs/engine/formalization.md",
     ],
   },
   {

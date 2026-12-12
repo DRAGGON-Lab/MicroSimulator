@@ -1,0 +1,61 @@
+name: Lean
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/lean.yml
+      - lean/**
+      - tests/spec/**
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lean-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          clean: true
+          persist-credentials: false
+
+      # Builds the library, runs the Batteries environment linters, and builds
+      # the test library. Mathlib comes from its build cache.
+      - name: Build, lint, and test
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: true
+          lint: true
+          test: true
+          use-mathlib-cache: true
+
+      # A `sorry` in the library, its tests, or the oracle is a warning, which
+      # fails this build.
+      - name: Check that nothing builds with a warning
+        working-directory: lean
+        run: lake build --wfail Numerics MicroSimulator MicroSimulatorTest Oracle
+
+      - name: Check that the library adds no axiom
+        working-directory: lean
+        run: lake env lean scripts/check_axioms.lean
+
+      # The fixtures in tests/spec are what the oracle writes from the
+      # specification; a change to either must be committed with the other.
+      - name: Check that the fixtures are the oracle's
+        working-directory: lean
+        run: |
+          lake exe oracle ../tests/spec
+          git diff --exit-code -- ../tests/spec
+          test -z "$(git status --porcelain -- ../tests/spec)"

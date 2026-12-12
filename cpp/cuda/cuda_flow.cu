@@ -20,7 +20,9 @@
 #include "core/flow_depth_system.hpp"
 #include "core/flow_multigrid.hpp"
 #include "core/flow_resolved_system.hpp"
+#include "core/flow_solve_probe.hpp"
 #include "cuda_flow.cuh"
+#include "cuda_flow_kernels.hpp"
 #include "kernels/flow.cuh"
 #include "kernels/flow_depth.cuh"
 
@@ -43,6 +45,17 @@ std::uint32_t checked_count(std::size_t count, const char* description) {
                               " must fit the nonzero uint32 index space");
   }
   return static_cast<std::uint32_t>(count);
+}
+
+// The inverse square spacing of each axis, computed in binary64 and handed to
+// the depth-averaged kernels.
+DepthFlowScales depth_flow_scales(const detail::FlowGridLayout& layout) {
+  const auto spacing = layout.spacing();
+  DepthFlowScales scales{};
+  for (std::size_t axis = 0; axis < 3; ++axis) {
+    scales.inverse_square[axis] = 1.0 / (static_cast<double>(spacing[axis]) * spacing[axis]);
+  }
+  return scales;
 }
 
 FlowGridParameters make_grid_parameters(const detail::FlowGridLayout& layout) {
@@ -295,11 +308,7 @@ detail::DepthSystemSolve solve_depth_system(const detail::DepthAveragedFlowSyste
   const std::vector<double> rhs(active.right_hand_side.begin(), active.right_hand_side.end());
   upload(rhs_buffer, std::span<const double>(rhs), stream,
          "failed to upload CUDA depth right-hand side");
-  const auto spacing = system.layout().spacing();
-  DepthFlowScales scales{};
-  for (std::size_t axis = 0; axis < 3; ++axis) {
-    scales.inverse_square[axis] = 1.0 / (static_cast<double>(spacing[axis]) * spacing[axis]);
-  }
+  const auto scales = depth_flow_scales(system.layout());
   DepthPcgWorkspace workspace(count);
   report =
       solve_depth_pcg(rhs_buffer.data(), diagonal_buffer.data(), neighbor_buffer.data(),
@@ -1112,6 +1121,172 @@ std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity
                                   shear_buffer.data(), grid, parameters, stream);
   check_launch("failed to launch CUDA wall shear stress");
   return download(shear_buffer, stream, "failed to download CUDA wall shear");
+}
+
+// Each flow kernel CUDA computes, by name. A kernel joins this table with its
+// contract in a Contract module under
+// lean/MicroSimulator/Flow/Kernels/.
+detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
+                                       const detail::KernelProbe& probe) {
+  probe.spec.validate();
+  const detail::FlowGridLayout layout(probe.spec);
+  const auto grid = make_grid_parameters(layout);
+  const auto faces = layout.total_face_count();
+  check_cuda(cudaSetDevice(static_cast<int>(device_index)), "failed to select the CUDA device");
+  cudaStream_t stream = nullptr;
+  check_cuda(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking),
+             "failed to create a CUDA probe stream");
+  const std::unique_ptr<CUstream_st, decltype(&cudaStreamDestroy)> owned(stream,
+                                                                         &cudaStreamDestroy);
+  const auto uploaded = [&]<typename T>(const std::vector<T>& values, const char* description) {
+    auto buffer = std::make_unique<DeviceBuffer<T>>(values.size(), description);
+    upload(*buffer, std::span<const T>(values), stream, description);
+    return buffer;
+  };
+  if (probe.kernel == "resolved_flow_momentum") {
+    const auto input = uploaded(probe.floats("input"), "CUDA probe input");
+    const auto active = uploaded(probe.mask("active"), "CUDA probe active mask");
+    const auto exists = uploaded(probe.mask("exists"), "CUDA probe face mask");
+    const auto drag = uploaded(probe.floats("face_drag"), "CUDA probe face drag");
+    DeviceBuffer<float> output(faces, "CUDA probe output");
+    launch_resolved_flow_momentum(input->data(), active->data(), exists->data(), drag->data(),
+                                  output.data(), grid, stream);
+    check_launch("failed to launch the CUDA resolved momentum probe");
+    return {{"output", detail::widen(download(output, stream, "CUDA probe output"))}};
+  }
+  if (probe.kernel == "resolved_flow_gradient") {
+    const auto pressure = uploaded(probe.floats("pressure"), "CUDA probe pressure");
+    const auto fluid = uploaded(probe.mask("fluid"), "CUDA probe fluid mask");
+    const auto active = uploaded(probe.mask("active"), "CUDA probe active mask");
+    DeviceBuffer<float> gradient(faces, "CUDA probe gradient");
+    launch_resolved_flow_gradient(pressure->data(), fluid->data(), active->data(), gradient.data(),
+                                  grid, stream);
+    check_launch("failed to launch the CUDA resolved gradient probe");
+    return {{"gradient", detail::widen(download(gradient, stream, "CUDA probe gradient"))}};
+  }
+  if (probe.kernel == "resolved_flow_divergence") {
+    const auto velocity = uploaded(probe.floats("velocity"), "CUDA probe velocity");
+    const auto fluid = uploaded(probe.mask("fluid"), "CUDA probe fluid mask");
+    const auto weight = uploaded(probe.floats("weight"), "CUDA probe face weight");
+    DeviceBuffer<float> divergence(layout.site_count(), "CUDA probe divergence");
+    launch_resolved_flow_divergence(velocity->data(), weight->data(), fluid->data(),
+                                    divergence.data(), grid, stream);
+    check_launch("failed to launch the CUDA resolved divergence probe");
+    return {{"divergence", detail::widen(download(divergence, stream, "CUDA probe divergence"))}};
+  }
+  if (probe.kernel == "resolved_flow_convection") {
+    const auto velocity = uploaded(probe.floats("velocity"), "CUDA probe velocity");
+    const auto active = uploaded(probe.mask("active"), "CUDA probe active mask");
+    const auto exists = uploaded(probe.mask("exists"), "CUDA probe face mask");
+    DeviceBuffer<float> output(faces, "CUDA probe output");
+    launch_resolved_flow_convection(velocity->data(), active->data(), exists->data(), output.data(),
+                                    grid, stream);
+    check_launch("failed to launch the CUDA resolved convection probe");
+    return {{"output", detail::widen(download(output, stream, "CUDA probe output"))}};
+  }
+  if (probe.kernel == "resolved_flow_wall_shear") {
+    const auto flag = [&](const char* name) { return probe.scalar(name) != 0.0F ? 1U : 0U; };
+    const WallShearParameters parameters{
+        .periodic = {flag("periodic_x"), flag("periodic_y"), flag("periodic_z")},
+        .viscosity = probe.scalar("viscosity"),
+    };
+    const auto velocity = uploaded(probe.floats("velocity"), "CUDA probe velocity");
+    const auto fluid = uploaded(probe.mask("fluid"), "CUDA probe fluid mask");
+    const auto reach = uploaded(probe.floats("reach"), "CUDA probe reach");
+    DeviceBuffer<float> shear(grid.site_count, "CUDA probe shear");
+    launch_resolved_flow_wall_shear(velocity->data(), fluid->data(), reach->data(), shear.data(),
+                                    grid, parameters, stream);
+    check_launch("failed to launch the CUDA wall shear probe");
+    return {{"shear", detail::widen(download(shear, stream, "CUDA probe shear"))}};
+  }
+  if (probe.kernel == "resolved_flow_block_operator") {
+    const auto input = uploaded(probe.floats("input"), "CUDA probe input");
+    const auto active = uploaded(probe.mask("active"), "CUDA probe active mask");
+    const auto exists = uploaded(probe.mask("exists"), "CUDA probe face mask");
+    const auto drag = uploaded(probe.floats("face_drag"), "CUDA probe face drag");
+    const auto weight = uploaded(probe.floats("weight"), "CUDA probe face weight");
+    const auto fluid = uploaded(probe.mask("fluid"), "CUDA probe fluid mask");
+    DeviceBuffer<float> output(faces + layout.site_count(), "CUDA probe output");
+    launch_resolved_flow_block_operator(input->data(), active->data(), exists->data(), drag->data(),
+                                        weight->data(), fluid->data(), output.data(),
+                                        probe.scalar("continuity_scale"), grid, stream);
+    check_launch("failed to launch the CUDA resolved block operator probe");
+    return {{"output", detail::widen(download(output, stream, "CUDA probe output"))}};
+  }
+  if (probe.kernel == "resolved_flow_solve") {
+    ResolvedFlowState state;
+    return detail::probe_resolved_solve(probe, [&](const detail::ResolvedFlowSystem& system,
+                                                   const detail::ResolvedSolveControls& controls) {
+      return solve_resolved_system(state, system, controls, stream);
+    });
+  }
+  if (probe.kernel == "pressure_operator_dot") {
+    // The finest level of a pressure hierarchy over the grid, and the block
+    // partials of the dot added as a solve's step length adds them.
+    const auto sites = checked_count(layout.site_count(), "pressure probe site count");
+    const auto& dimensions = layout.dimensions();
+    PressureLevelParameters level{};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      level.dimensions[axis] = dimensions[axis];
+      level.coarse_dimensions[axis] = 1;
+    }
+    level.site_count = sites;
+    level.weight = detail::pressure_smoothing_weight;
+    const auto input = uploaded(probe.floats("input"), "CUDA probe input");
+    const auto diagonal = uploaded(probe.floats("diagonal"), "CUDA probe diagonal");
+    const auto lower = uploaded(probe.floats("lower"), "CUDA probe lower weights");
+    const auto upper = uploaded(probe.floats("upper"), "CUDA probe upper weights");
+    const std::uint32_t blocks = (sites + flow_reduction_width - 1) / flow_reduction_width;
+    DeviceBuffer<float> output(sites, "CUDA probe output");
+    DeviceBuffer<float> partials(blocks, "CUDA probe partials");
+    DeviceBuffer<float> scalars(1, "CUDA probe dot");
+    launch_pressure_operator_dot(input->data(), output.data(), diagonal->data(), lower->data(),
+                                 upper->data(), partials.data(), level, stream);
+    check_launch("failed to launch the CUDA pressure operator probe");
+    launch_flow_partial_reduce(partials.data(), scalars.data(), blocks, 0, stream);
+    check_launch("failed to launch the CUDA pressure operator probe's reduction");
+    return {{"output", detail::widen(download(output, stream, "CUDA probe output"))},
+            {"dot", detail::widen(download(scalars, stream, "CUDA probe dot"))}};
+  }
+  if (probe.kernel == "depth_flow_operator") {
+    const auto count = checked_count(probe.input("input").size(), "depth probe active site count");
+    const auto input = uploaded(probe.input("input"), "CUDA probe input");
+    const auto neighbors = uploaded(probe.indices("neighbors"), "CUDA probe neighbors");
+    const auto conductance = uploaded(probe.floats("conductance"), "CUDA probe conductance");
+    const auto boundary =
+        uploaded(probe.floats("boundary_conductance"), "CUDA probe boundary conductance");
+    DeviceBuffer<double> output(count, "CUDA probe output");
+    launch_depth_flow_operator_double(input->data(), neighbors->data(), conductance->data(),
+                                      boundary->data(), output.data(), depth_flow_scales(layout),
+                                      count, stream);
+    check_launch("failed to launch the CUDA depth-averaged operator probe");
+    return {{"output", download(output, stream, "CUDA probe output")}};
+  }
+  if (probe.kernel == "depth_flow_scatter") {
+    const auto count = checked_count(probe.input("active").size(), "depth probe active site count");
+    const auto active = uploaded(probe.input("active"), "CUDA probe active pressure");
+    const auto sites = uploaded(probe.indices("sites"), "CUDA probe active sites");
+    // The scatter writes the active sites alone, into a buffer the solve clears.
+    DeviceBuffer<double> pressure(grid.site_count, "CUDA probe pressure");
+    check_cuda(cudaMemsetAsync(pressure.data(), 0, grid.site_count * sizeof(double), stream),
+               "failed to clear the CUDA probe pressure");
+    launch_depth_flow_scatter(active->data(), sites->data(), pressure.data(), count, stream);
+    check_launch("failed to launch the CUDA depth pressure scatter probe");
+    return {{"pressure", download(pressure, stream, "CUDA probe pressure")}};
+  }
+  if (probe.kernel == "depth_flow_velocity") {
+    const auto pressure = uploaded(probe.input("pressure"), "CUDA probe pressure");
+    const auto mobility = uploaded(probe.floats("mobility"), "CUDA probe mobility");
+    const auto face_conductance =
+        uploaded(probe.floats("face_conductance"), "CUDA probe face conductance");
+    const auto face_pressure = uploaded(probe.floats("face_pressure"), "CUDA probe face pressure");
+    DeviceBuffer<float> velocity(faces, "CUDA probe velocity");
+    launch_depth_flow_velocity_double(pressure->data(), mobility->data(), face_conductance->data(),
+                                      face_pressure->data(), velocity.data(), grid, stream);
+    check_launch("failed to launch the CUDA depth-averaged velocity probe");
+    return {{"velocity", detail::widen(download(velocity, stream, "CUDA probe velocity"))}};
+  }
+  throw detail::unknown_probe_kernel("CUDA", probe.kernel);
 }
 
 }  // namespace microsimulator::cuda

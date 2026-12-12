@@ -1,0 +1,41 @@
+name = "microsimulator"
+version = "0.1.0"
+keywords = ["math", "fluid-dynamics", "biophysics"]
+defaultTargets = ["Numerics", "MicroSimulator"]
+testDriver = "MicroSimulatorTest"
+lintDriver = "batteries/runLinter"
+lintDriverArgs = ["Numerics", "MicroSimulator"]
+
+[leanOptions]
+pp.unicode.fun = true # pretty-prints `fun a ↦ b`
+autoImplicit = false
+maxSynthPendingDepth = 3
+weak.linter.mathlibStandardSet = true
+weak.linter.style.header = false # the header linter wants Mathlib's copyright block on every file
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.35.0"
+
+# Mathematics that knows nothing of the engine. Its modules import Mathlib and one another only.
+[[lean_lib]]
+name = "Numerics"
+
+# The engine's mathematics, one subsystem a module of the root `MicroSimulator.lean`.
+[[lean_lib]]
+name = "MicroSimulator"
+
+[[lean_lib]]
+name = "MicroSimulatorTest"
+globs = ["MicroSimulatorTest.+"]
+
+# The oracle, which evaluates the kernels' specifications exactly and writes the fixtures in
+# tests/spec: `lake exe oracle ../tests/spec`.
+[[lean_lib]]
+name = "Oracle"
+globs = ["Oracle.+"]
+
+[[lean_exe]]
+name = "oracle"
+root = "Oracle.Main"

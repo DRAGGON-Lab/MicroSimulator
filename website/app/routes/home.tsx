@@ -39,6 +39,24 @@ const backends = [
   { name: "NVIDIA CUDA", role: "Native on NVIDIA GPUs", ready: false },
 ] as const;
 
+const verification = [
+  {
+    name: "Proved",
+    detail:
+      "Properties of the discrete equations, such as that a flow has one solution and that transport keeps concentrations from falling below zero, under stated conditions.",
+  },
+  {
+    name: "Specified",
+    detail:
+      "Kernels of the flow solvers, each as a definition that Lean evaluates exactly.",
+  },
+  {
+    name: "Tested",
+    detail:
+      "The engine's own kernels, against those exact values. The only difference allowed is what rounding, or the tolerance of a solve, can account for.",
+  },
+] as const;
+
 const heading =
   "font-display text-[30px] leading-[1.15] font-semibold tracking-[-0.02em] sm:text-[36px]";
 
@@ -202,6 +220,38 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               </li>
             ))}
           </ul>
+        </div>
+      </section>
+
+      <section className="border-t border-line">
+        <div className="mx-auto grid max-w-[76rem] items-start gap-x-14 gap-y-10 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:py-24">
+          <div>
+            <h2 className={heading}>Mathematics you can check</h2>
+            <p className="mt-4 leading-[1.65] text-muted">
+              The equations behind the engine are written in Lean, a language
+              whose compiler checks proofs, and the code of the flow solvers is
+              tested against them.
+            </p>
+            <Link
+              to="/docs/engine/formalization"
+              className={`${buttonClass({ size: "lg" })} mt-7`}
+            >
+              About the formalization
+            </Link>
+          </div>
+          <dl className="divide-y divide-line border-y border-line">
+            {verification.map((item) => (
+              <div
+                key={item.name}
+                className="grid gap-x-6 gap-y-1 py-5 sm:grid-cols-[10rem_minmax(0,1fr)]"
+              >
+                <dt className="font-display text-[17px] font-semibold">
+                  {item.name}
+                </dt>
+                <dd className="leading-[1.65] text-muted">{item.detail}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
     </>

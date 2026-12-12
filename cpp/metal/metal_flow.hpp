@@ -5,6 +5,7 @@
 #include <span>
 #include <vector>
 
+#include "core/kernel_probe.hpp"
 #include "microsimulator/flow.hpp"
 
 namespace microsimulator::metal {
@@ -35,6 +36,9 @@ class FlowSolver {
                                                     const FlowState& state,
                                                     const InertialFlowParameters& parameters);
   [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity);
+  // A flow kernel run by its name on the inputs of `probe`, as the
+  // conformance tests hold it to its specification.
+  [[nodiscard]] detail::ProbeOutputs probe(const detail::KernelProbe& probe);
 
  private:
   struct Impl;

@@ -92,6 +92,7 @@ add_library(microsimulator_core STATIC
   cpp/cpu/cpu_deposition.cpp
   cpp/cpu/cpu_flow_drift.cpp
   cpp/cpu/cpu_flow.cpp
+  cpp/cpu/cpu_kernel_probe.cpp
   cpp/cpu/cpu_species.cpp
 )
 add_library(microsimulator::core ALIAS microsimulator_core)
@@ -623,6 +624,22 @@ if(MICROSIMULATOR_BUILD_TESTS)
   set_tests_properties(flow_conformance PROPERTIES LABELS conformance)
   add_test(NAME flow_resolved_conformance COMMAND microsimulator_flow_conformance_test resolved)
   set_tests_properties(flow_resolved_conformance PROPERTIES LABELS conformance)
+
+  # Holds each backend's kernels to the fixtures the Lean oracle writes.
+  add_executable(microsimulator_spec_conformance_test
+    tests/conformance/spec_conformance_test.cpp
+  )
+  target_link_libraries(microsimulator_spec_conformance_test PRIVATE microsimulator::core)
+  target_include_directories(microsimulator_spec_conformance_test PRIVATE cpp tests/conformance)
+  if(MICROSIMULATOR_ENABLE_METAL)
+    target_compile_definitions(microsimulator_spec_conformance_test PRIVATE MICROSIMULATOR_HAS_METAL=1)
+  endif()
+  if(MICROSIMULATOR_ENABLE_CUDA)
+    target_compile_definitions(microsimulator_spec_conformance_test PRIVATE MICROSIMULATOR_HAS_CUDA=1)
+  endif()
+  add_test(NAME spec_conformance
+    COMMAND microsimulator_spec_conformance_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/spec")
+  set_tests_properties(spec_conformance PROPERTIES LABELS conformance)
 
   add_executable(microsimulator_lifecycle_conformance_test
     tests/conformance/lifecycle_conformance_test.cpp
