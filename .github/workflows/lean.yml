@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/lean.yml
       - lean/**
+      - tests/examples/**
   push:
     branches: [master]
   workflow_dispatch:
@@ -44,8 +45,16 @@ jobs:
       # build.
       - name: Check that nothing builds with a warning
         working-directory: lean
-        run: lake build --wfail MicroSimulator MicroSimulatorTest
+        run: lake build --wfail MicroSimulator MicroSimulatorTest write_examples
 
       - name: Check that the library adds no axiom
         working-directory: lean
         run: lake env lean scripts/check_axioms.lean
+
+      # The files in tests/examples are what the library evaluates to; a change
+      # to either must be committed with the other.
+      - name: Check that the worked examples are the library's
+        working-directory: lean
+        run: |
+          lake exe write_examples ../tests/examples
+          test -z "$(git status --porcelain -- ../tests/examples)"

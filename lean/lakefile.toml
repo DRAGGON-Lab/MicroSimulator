@@ -25,3 +25,9 @@ name = "MicroSimulator"
 [[lean_lib]]
 name = "MicroSimulatorTest"
 globs = ["MicroSimulatorTest.+"]
+
+# Evaluates the worked examples and writes them for the engine's tests:
+# `lake exe write_examples ../tests/examples`.
+[[lean_exe]]
+name = "write_examples"
+root = "WriteExamples"
