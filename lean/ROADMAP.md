@@ -1,6 +1,6 @@
 # Roadmap
 
-Where the library is going, and the work between it and there, as packages. [README.md](README.md) says where it stands. [CONTRIBUTING.md](CONTRIBUTING.md) is how a package is taken, finished, and checked.
+Where the library is going, and the work between it and there, as packages. [README.md](README.md) says where it stands. [CONTRIBUTING.md](CONTRIBUTING.md) says how the work is done and checked.
 
 ## The destination
 
@@ -15,7 +15,7 @@ The library works on the first three. The fourth is the last stage, and `spec-ro
 
 ## Packages
 
-A package is a piece of work that one person or agent can take. Within a section the packages stand in the order they matter to trusting a simulation, the first most. A package whose name links to a file in `roadmap/` is stated completely and can be taken as it is; the others, at present all of them, need their statement fixed first or are taken as discovery.
+A package is a piece of work that one person can take. Within a section the packages stand in the order they matter to trusting a simulation, the first most. Each row says what a package delivers and not its exact statement, which is the first thing to settle.
 
 Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and *research* may end in a finding instead of a proof.
 
@@ -75,7 +75,6 @@ The schemes conserve and keep concentrations from going negative under their ste
 | reservoir-guards | The dead band of a reservoir's overflow and the guard on what its ports may draw in a step, and whether the guard implies the update is not negative | medium |
 | limited-implicit-sweeps | The implicit solve of the limited scheme: half-relaxed sweeps with the limited rate of the current iterate, and whether they converge | research |
 | limited-step-bounds | That a limited step makes no new extremum on the grid | medium |
-| backward-euler-exists | That a backward Euler step exists, from the contraction of its sweeps | small |
 
 ### Contact
 

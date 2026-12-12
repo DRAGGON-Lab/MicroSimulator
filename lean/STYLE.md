@@ -71,12 +71,12 @@ A namespace follows the concept, not the path. `Model` and `Scheme` declarations
 
 ## Notation
 
-* Notation is declared once and is `scoped` to the `MicroSimulator` namespace, in `Notation.lean`.
+* Notation is declared once and is `scoped` to the `Numerics` namespace, in `Numerics/Notation.lean`. A module that uses it opens `Numerics`.
 * A statement uses the notation of the documentation wherever it exists: `ℝ³`, `∇ p`, `Δ u`, `div u`, `⟪p, w⟫`.
 
 ## Statements and proofs
 
-* A module may state a theorem whose proof is `sorry`. The statement is the deliverable until the proof is; it is complete, with every hypothesis the proof will need.
+* Every theorem is proved. A statement whose proof is open is a row of [ROADMAP.md](ROADMAP.md) and not a `sorry`, which the checks refuse.
 * A proof follows the argument of the module docstring step by step, with `have` naming each step, and ends with the tactic that combines them.
 * Helpers used by a single proof are `private`.
 
