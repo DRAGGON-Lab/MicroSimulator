@@ -36,7 +36,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             ms.Strain(name)
             .with_radius(0.5)
             .grows(1.0)
-            .divides_at(ms.uniform(3.5, 4.0))
+            .divides_at(ms.uniform(3.5, 4.0), ms.Jitter.XY)
             .partitioning([a, b])
             .reports(a_fraction, a / copies_per_cell)
             .reports(b_fraction, b / copies_per_cell)

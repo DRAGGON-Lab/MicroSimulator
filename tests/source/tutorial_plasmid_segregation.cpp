@@ -12,7 +12,7 @@ ms::ModelBuilder build() {
     .grows(1.0F)
     .reports(a_fraction, a_copies / 10.0F)
     .reports(b_fraction, b_copies / 10.0F)
-    .divides_at(ms::uniform(3.5F, 4.0F))
+    .divides_at(ms::uniform(3.5F, 4.0F), ms::Jitter::xy)
     .partitioning({a_copies, b_copies})
     .starting_with(a_copies, 5.0F)
     .starting_with(b_copies, 5.0F)
@@ -23,14 +23,14 @@ ms::ModelBuilder build() {
     .grows(1.0F)
     .reports(a_fraction, a_copies / 10.0F)
     .reports(b_fraction, b_copies / 10.0F)
-    .divides_at(ms::uniform(3.5F, 4.0F))
+    .divides_at(ms::uniform(3.5F, 4.0F), ms::Jitter::xy)
     .partitioning({a_copies, b_copies});
   auto b_only = ms::Strain{"B only"}
     .with_radius(0.5F)
     .grows(1.0F)
     .reports(a_fraction, a_copies / 10.0F)
     .reports(b_fraction, b_copies / 10.0F)
-    .divides_at(ms::uniform(3.5F, 4.0F))
+    .divides_at(ms::uniform(3.5F, 4.0F), ms::Jitter::xy)
     .partitioning({a_copies, b_copies});
   auto device = ms::Chamber{
     .planes = {},

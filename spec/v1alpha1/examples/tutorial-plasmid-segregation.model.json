@@ -164,7 +164,7 @@
           }
         ],
         "initialSpecies": [],
-        "jitter": "None",
+        "jitter": "XY",
         "name": "both plasmids",
         "partitions": [
           [
@@ -246,7 +246,7 @@
         "inheritance": [],
         "initialProperties": [],
         "initialSpecies": [],
-        "jitter": "None",
+        "jitter": "XY",
         "name": "A only",
         "partitions": [
           [
@@ -299,7 +299,7 @@
         "inheritance": [],
         "initialProperties": [],
         "initialSpecies": [],
-        "jitter": "None",
+        "jitter": "XY",
         "name": "B only",
         "partitions": [
           [

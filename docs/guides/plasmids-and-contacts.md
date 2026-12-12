@@ -2,6 +2,8 @@
 
 Some biological state is counted in whole numbers, and some events happen only where two cells touch. This guide uses plasmid segregation to show how a model holds integer state that growth must not dilute, and conjugation to show rules that depend on a cell's neighbors. Both models are in the desktop app's library and run with seed 42 at a time step of 0.02.
 
+In both examples, daughters turn slightly in the xy plane at division. Without this turn, the founders and all their descendants can stay aligned along the x axis. A small turn lets the contact forces spread the colony sideways.
+
 ## Plasmid segregation
 
 [`examples/tutorials/plasmid_segregation.py`](../../examples/tutorials/plasmid_segregation.py), **Plasmid segregation** in the app, starts from one cell that carries five copies each of two incompatible plasmids, A and B. Before a cell divides, every copy is duplicated, and the $2N$ copies are dealt at random with exactly $N$ going to each daughter. Each daughter therefore keeps the same total, the copies of each kind are conserved between the two, and their proportions drift from one generation to the next until a lineage holds only one kind.
@@ -17,7 +19,7 @@ def strain(name: str) -> ms.Strain:
         ms.Strain(name)
         .with_radius(0.5)
         .grows(1.0)
-        .divides_at(ms.uniform(3.5, 4.0))
+        .divides_at(ms.uniform(3.5, 4.0), ms.Jitter.XY)
         .partitioning([a, b])
         .reports(a_fraction, a / copies_per_cell)
         .reports(b_fraction, b / copies_per_cell)

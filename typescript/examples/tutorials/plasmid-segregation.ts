@@ -29,7 +29,7 @@ export function build(copiesPerCell = 10): ModelBuilder {
     strain(name)
       .withRadius(0.5)
       .grows(1)
-      .dividesAt(uniform(3.5, 4.0))
+      .dividesAt(uniform(3.5, 4.0), "XY")
       .partitioning([a, b])
       .reports(aFraction, a.over(copiesPerCell))
       .reports(bFraction, b.over(copiesPerCell));

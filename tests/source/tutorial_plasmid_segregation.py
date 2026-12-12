@@ -12,7 +12,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .grows(1)
         .reports(a_fraction, a_copies / 10)
         .reports(b_fraction, b_copies / 10)
-        .divides_at(ms.uniform(3.5, 4))
+        .divides_at(ms.uniform(3.5, 4), ms.Jitter.XY)
         .partitioning([a_copies, b_copies])
         .starting_with(a_copies, 5)
         .starting_with(b_copies, 5)
@@ -25,7 +25,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .grows(1)
         .reports(a_fraction, a_copies / 10)
         .reports(b_fraction, b_copies / 10)
-        .divides_at(ms.uniform(3.5, 4))
+        .divides_at(ms.uniform(3.5, 4), ms.Jitter.XY)
         .partitioning([a_copies, b_copies])
     )
     b_only = (
@@ -34,7 +34,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .grows(1)
         .reports(a_fraction, a_copies / 10)
         .reports(b_fraction, b_copies / 10)
-        .divides_at(ms.uniform(3.5, 4))
+        .divides_at(ms.uniform(3.5, 4), ms.Jitter.XY)
         .partitioning([a_copies, b_copies])
     )
     device = (

@@ -10,7 +10,7 @@ export function build() {
   const recipient = strain("recipient")
     .withRadius(0.4)
     .grows(1)
-    .dividesAfterAdding(normal(1.9, 0.45).atLeast(0.1))
+    .dividesAfterAdding(normal(1.9, 0.45).atLeast(0.1), "XY")
     .becomes(
       strain("transconjugant"),
       onContactWith([strain("donor"), strain("transconjugant")], 0.1),
@@ -18,11 +18,11 @@ export function build() {
   const donor = strain("donor")
     .withRadius(0.4)
     .grows(1)
-    .dividesAfterAdding(normal(1.9, 0.45).atLeast(0.1));
+    .dividesAfterAdding(normal(1.9, 0.45).atLeast(0.1), "XY");
   const transconjugant = strain("transconjugant")
     .withRadius(0.4)
     .grows(1)
-    .dividesAfterAdding(normal(1.9, 0.45).atLeast(0.1));
+    .dividesAfterAdding(normal(1.9, 0.45).atLeast(0.1), "XY");
   const device = chamber({
     planes: [],
     spheres: [],

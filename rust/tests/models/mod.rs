@@ -126,7 +126,7 @@ pub fn conjugation() -> ModelBuilder {
         strain(name)
             .with_radius(0.4)
             .grows(1.0)
-            .divides_after_adding(normal(1.9, 0.45).at_least(0.1), Jitter::None)
+            .divides_after_adding(normal(1.9, 0.45).at_least(0.1), Jitter::Xy)
     };
     let donor = grower("donor");
     let transconjugant = grower("transconjugant");
@@ -151,7 +151,7 @@ pub fn plasmid_segregation() -> ModelBuilder {
         strain(name)
             .with_radius(0.5)
             .grows(1.0)
-            .divides_at(uniform(3.5, 4.0), Jitter::None)
+            .divides_at(uniform(3.5, 4.0), Jitter::Xy)
             .partitioning([&a, &b])
             .reports(&a_fraction, &a / copies)
             .reports(&b_fraction, &b / copies)

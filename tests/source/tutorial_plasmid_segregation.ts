@@ -18,7 +18,7 @@ export function build() {
     .grows(1)
     .reports(aFraction, aCopies.over(10))
     .reports(bFraction, bCopies.over(10))
-    .dividesAt(uniform(3.5, 4))
+    .dividesAt(uniform(3.5, 4), "XY")
     .partitioning([aCopies, bCopies])
     .startingWith(aCopies, 5)
     .startingWith(bCopies, 5)
@@ -29,14 +29,14 @@ export function build() {
     .grows(1)
     .reports(aFraction, aCopies.over(10))
     .reports(bFraction, bCopies.over(10))
-    .dividesAt(uniform(3.5, 4))
+    .dividesAt(uniform(3.5, 4), "XY")
     .partitioning([aCopies, bCopies]);
   const bOnly = strain("B only")
     .withRadius(0.5)
     .grows(1)
     .reports(aFraction, aCopies.over(10))
     .reports(bFraction, bCopies.over(10))
-    .dividesAt(uniform(3.5, 4))
+    .dividesAt(uniform(3.5, 4), "XY")
     .partitioning([aCopies, bCopies]);
   const device = chamber({
     planes: [],

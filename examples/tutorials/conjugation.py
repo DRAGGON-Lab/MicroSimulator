@@ -36,7 +36,7 @@ def _strain(name: str) -> ms.Strain:
         ms.Strain(name)
         .with_radius(0.4)
         .grows(1.0)
-        .divides_after_adding(ms.normal(1.9, 0.45).at_least(0.1))
+        .divides_after_adding(ms.normal(1.9, 0.45).at_least(0.1), ms.Jitter.XY)
     )
 
 

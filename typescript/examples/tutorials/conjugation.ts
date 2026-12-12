@@ -19,7 +19,7 @@ function grower(name: string): Strain {
   return strain(name)
     .withRadius(0.4)
     .grows(1)
-    .dividesAfterAdding(normal(1.9, 0.45).atLeast(0.1));
+    .dividesAfterAdding(normal(1.9, 0.45).atLeast(0.1), "XY");
 }
 
 // `transferProbability` is the chance of transfer per step for each neighbor

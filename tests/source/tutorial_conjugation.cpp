@@ -6,7 +6,7 @@ ms::ModelBuilder build() {
   auto recipient = ms::Strain{"recipient"}
     .with_radius(0.4F)
     .grows(1.0F)
-    .divides_after_adding(ms::normal(1.9F, 0.45F).at_least(0.1F))
+    .divides_after_adding(ms::normal(1.9F, 0.45F).at_least(0.1F), ms::Jitter::xy)
     .becomes(
       ms::Strain{"transconjugant"},
       ms::on_contact_with({ms::Strain{"donor"}, ms::Strain{"transconjugant"}}, 0.1F)
@@ -14,11 +14,11 @@ ms::ModelBuilder build() {
   auto donor = ms::Strain{"donor"}
     .with_radius(0.4F)
     .grows(1.0F)
-    .divides_after_adding(ms::normal(1.9F, 0.45F).at_least(0.1F));
+    .divides_after_adding(ms::normal(1.9F, 0.45F).at_least(0.1F), ms::Jitter::xy);
   auto transconjugant = ms::Strain{"transconjugant"}
     .with_radius(0.4F)
     .grows(1.0F)
-    .divides_after_adding(ms::normal(1.9F, 0.45F).at_least(0.1F));
+    .divides_after_adding(ms::normal(1.9F, 0.45F).at_least(0.1F), ms::Jitter::xy);
   auto device = ms::Chamber{
     .planes = {},
     .spheres = {},
