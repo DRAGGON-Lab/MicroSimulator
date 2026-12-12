@@ -53,6 +53,12 @@ example (g : FluidGrid ℝ) (f : g.shape.Face → ℝ) :
     (fun x => add_nonneg (FluidGrid.hold_nonneg x) (by unfold FluidGrid.dragOn; split_ifs <;> simp))
     (FluidGrid.isHeld_of_drag_pos fun _ => one_pos) f
 
+/-- One column between two ports at one pressure, with cells that push: it carries a flux. -/
+example : CarriesFlux 1 (fun _ => 1) (fun _ => 0) (fun _ => 1) 0 0 0 1 where
+  first := by norm_num
+  between := by simp
+  last := by norm_num
+
 /-! ## Contact -/
 
 /-- What resists a cell along the first axis, with no surface on it. -/
