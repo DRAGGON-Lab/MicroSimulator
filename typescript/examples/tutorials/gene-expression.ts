@@ -10,6 +10,8 @@ import {
   type Strain,
 } from "../../src/index.ts";
 
+import { midplane, monolayer } from "./monolayer.ts";
+
 export type Scenario =
   | "constitutive"
   | "unit_rate_constitutive"
@@ -74,8 +76,8 @@ export function build(scenario: Scenario = "constitutive"): ModelBuilder {
     .withRadius(0.5)
     .grows(growthRate(scenario))
     .dividesAt(division, "XY");
-  return model(`gene expression ${scenario}`).inoculate(
+  return monolayer(model(`gene expression ${scenario}`)).inoculate(
     circuit(grower, scenario),
-    [{ length: 3.5 }],
+    [{ position: [0, 0, midplane], length: 3.5 }],
   );
 }

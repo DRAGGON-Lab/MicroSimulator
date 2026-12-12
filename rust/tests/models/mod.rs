@@ -192,7 +192,7 @@ pub fn gene_expression() -> ModelBuilder {
         .grows(1.0)
         .divides_at(uniform(3.0, 3.5), Jitter::Xy)
         .expresses(&species("protein"), 2.0);
-    model("gene expression constitutive").inoculate(&grower, [Founder::default().length(3.5)])
+    monolayer("gene expression constitutive", &grower, 3.5)
 }
 
 /// A quorum-sensing clock in a trap, after Danino and others.

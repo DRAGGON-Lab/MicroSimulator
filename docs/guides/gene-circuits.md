@@ -19,6 +19,8 @@ Growth matters as much as the rate does. When a cell elongates, the same amount 
 
 The update is explicit, and the engine does not clamp a concentration that goes negative. A rate equation that can overshoot zero needs a time step small enough that it does not.
 
+All four expression lessons use the shallow chamber of [One strain growing](growth-and-mechanics.md#a-cell). The floor and ceiling keep the cells in a single layer. The strain sets the free elongation rate. Viscous drag and contacts can reduce elongation in the crowded interior, so two cells with the same production rule can dilute a reporter at different rates.
+
 ## Four circuits
 
 ### Constitutive production

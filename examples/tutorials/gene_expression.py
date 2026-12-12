@@ -72,11 +72,21 @@ def build(context: ms.ModelContext) -> ms.Model:
         .grows(_growth_rate(scenario))
         .divides_at(_division(scenario), ms.Jitter.XY)
     )
+    # The same shallow layer and illustrative drag as One strain growing.
+    height = 1.25
+    planes = [
+        ms.PlaneConstraintInit(point=(0, 0, 0), inward_normal=(0, 0, 1)),
+        ms.PlaneConstraintInit(point=(0, 0, height), inward_normal=(0, 0, -1)),
+    ]
+    layer = ms.Chamber(planes=planes).with_fluid(ms.Fluid(viscosity=0.1))
+    founder = ms.Founder(position=(0, 0, height / 2), length=3.5)
     return (
         ms.Model.builder(f"gene expression {scenario}")
         .on(context.on)
         .seed(context.seed)
-        .inoculate(_circuit(strain, scenario), [ms.Founder(length=3.5)])
+        .inside(layer)
+        .mechanics(ms.Mechanics(load=ms.linear_load(2.0)))
+        .inoculate(_circuit(strain, scenario), [founder])
         .reserving(100_000)
         .build()
     )
