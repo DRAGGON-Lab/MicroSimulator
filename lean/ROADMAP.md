@@ -21,14 +21,13 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 ### The specification
 
-The operators of the resolved solver (momentum, gradient, divergence, block operator, convection, wall shear, and the pressure operator of its preconditioner), the block system they make with its forcing, the solve to the stopping test, the host's assembly of masks, drag, and wall weights, the depth-averaged operator, velocity, and scatter, the inertial step and its two-step difference, the port schedules, the combination of port flows and the elimination for several speed ports, and the drift rates and advance of cells are specified, bridged to the `Scheme` modules that prove things of them, and held to their fixtures on every backend. The packages below remain.
+The operators of the resolved solver (momentum, gradient, divergence, block operator, convection, wall shear, and the pressure operator of its preconditioner), the block system they make with its forcing, the solve to the stopping test, the host's assembly of masks, drag, and wall weights, the depth-averaged operator, velocity, and scatter, the inertial step and its two-step difference, the port schedules, the combination of port flows, the elimination for several speed ports, the superposition that keeps no basis, and the drift rates and advance of cells are specified, bridged to the `Scheme` modules that prove things of them, and held to their fixtures on every backend. The packages below remain.
 
 | Package | Delivers | Size |
 | --- | --- | --- |
-| spec-solve-obstacles | The solve's bound on grids with solid sites, by restricting the lower bound of the block matrix to fluid sites, and on grids that state wall distances, once the weighted system has one solution | medium |
+| spec-solve-weights | The solve's bound on grids that state wall distances, once the weighted system has one solution | medium |
 | spec-commutator-operator | That the assembled stencil of the pressure preconditioner's finest level is `-D M⁻¹ G` over `ℝ`, which the CPU applies from face data, and a contract for the CPU's own apply | medium |
 | spec-assembly-from-device | The obstacles and wall distances `device_projection` computes from a device, and the cell drag `make_flow_drag` deposits, so that the assembly's inputs are the device's | large |
-| spec-port-superposition | The port solve that keeps no basis, `superpose_port_flows`, whose weights are rounded to binary32 before they are combined | small |
 | spec-drift-turning | Fixtures for drift advances with several turning substeps, whose exact axes are irrational: an oracle of intervals or of algebraic numbers | medium |
 | spec-backend-roundings | Rounding counts per backend in the harness, so that a reduction whose depth differs between the CPU and the GPUs is not held to the deepest | small |
 | scheme-kernel-overlap | `MomentumKernel`, `DivergenceGradient`, and `MomentumFlux` mirror kernels over `ℝ` that now have specifications: their theorems restated of the `Scheme` operators they are about, with what mirrors a kernel left to the bridges | medium |

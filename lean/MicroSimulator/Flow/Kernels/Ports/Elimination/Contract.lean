@@ -474,7 +474,7 @@ structure Encloses (x : Computed u) (a : Approx u) : Prop where
 
 /-- **A rounded result is within its error**: a value within rounding of a result within `e` of
 `t` is within `e (1 + u) + u |t|` of `t`, rounded up. -/
-private theorem within_rounded (u_nonneg : 0 ≤ u) {t e : ℚ} {result : ℝ}
+theorem within_rounded (u_nonneg : 0 ≤ u) {t e : ℚ} {result : ℝ}
     (close : |result - t| ≤ e) {z : ℝ} (z_within : z ∈ Computed.within u result) :
     |z - t| ≤ Approx.rounded u t e := by
   have rounded : ((e * (1 + u) + u * |t| : ℚ) : ℝ) ≤ (Approx.rounded u t e : ℝ) := by
@@ -705,8 +705,8 @@ section Pressure
 
 variable {u : ℚ} {φ ι : Type*}
 
-/-- An exact input encloses itself. -/
-private theorem encloses_exact (q : ℚ) : Encloses (Computed.exact (u := u) q) (Approx.exact q) :=
+/-- **An exact input encloses itself.** -/
+theorem encloses_exact (q : ℚ) : Encloses (Computed.exact (u := u) q) (Approx.exact q) :=
   ⟨⟨q, rfl⟩, fun _ z z_mem => by
     rw [Set.mem_singleton_iff.mp z_mem]
     change |(q : ℝ) - (q : ℝ)| ≤ ((0 : ℚ) : ℝ)

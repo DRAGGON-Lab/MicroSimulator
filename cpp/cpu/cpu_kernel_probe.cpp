@@ -1,9 +1,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/drift_probe.hpp"
@@ -19,6 +21,38 @@
 #include "microsimulator/flow.hpp"
 
 namespace microsimulator::detail {
+
+namespace {
+
+// The flow superpose_port_flows gives where every solve returns the sum of a
+// basis's unit fields, each weighted by the pressure its port is held at.
+PortFlowSolution superpose_unit_flows(const FlowPortBasis& basis, std::span<const FlowPort> ports) {
+  std::vector<PortFaces> faces;
+  for (std::size_t port = 0; port < ports.size(); ++port) {
+    faces.push_back({.faces = basis.faces[port], .signed_area = basis.signed_areas[port]});
+  }
+  const auto solve = [&](std::span<const float> held) {
+    std::vector<double> velocity(basis.velocities.front().size(), 0.0);
+    std::vector<double> pressure(basis.pressures.front().size(), 0.0);
+    for (std::size_t port = 0; port < held.size(); ++port) {
+      for (std::size_t face = 0; face < velocity.size(); ++face) {
+        velocity[face] += static_cast<double>(held[port]) * basis.velocities[port][face];
+      }
+      for (std::size_t site = 0; site < pressure.size(); ++site) {
+        pressure[site] += static_cast<double>(held[port]) * basis.pressures[port][site];
+      }
+    }
+    return PortFlowSolve{.velocity = std::vector<float>(velocity.begin(), velocity.end()),
+                         .pressure = std::move(pressure)};
+  };
+  std::optional<PortFlowSolve> by_cells;
+  if (!basis.driven_velocity.empty()) {
+    by_cells = PortFlowSolve{.velocity = basis.driven_velocity, .pressure = basis.driven_pressure};
+  }
+  return superpose_port_flows(ports, faces, basis.pressure_scale, solve, std::move(by_cells));
+}
+
+}  // namespace
 
 // Each flow kernel the CPU computes, by its name across the engine. A kernel
 // joins this table with its contract in a Contract module under
@@ -199,10 +233,13 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
     }
     return {{"value", value}};
   }
-  if (probe.kernel == "port_flow_combination" || probe.kernel == "port_elimination") {
+  if (probe.kernel == "port_flow_combination" || probe.kernel == "port_elimination" ||
+      probe.kernel == "port_superposition") {
     // The basis is handed port by port: each port's unit fields and the mask
     // of the faces it carries flow through. The elimination of the speed
-    // ports is held to its contract through the pressures of the ports.
+    // ports is held to its contract through the pressures of the ports. The
+    // superposition solves for the fields it adds, and the probe's solver
+    // returns the sum of the unit fields for the pressures it is handed.
     const auto faces = layout.total_face_count();
     const auto sites = layout.site_count();
     const auto values = probe.floats("value");
@@ -241,7 +278,8 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
       basis.driven_velocity = probe.floats("driven_velocity");
       basis.driven_pressure = probe.input("driven_pressure");
     }
-    const auto solution = combine_port_flows(basis, ports);
+    const auto solution = probe.kernel == "port_superposition" ? superpose_unit_flows(basis, ports)
+                                                               : combine_port_flows(basis, ports);
     std::vector<double> port_pressure;
     std::vector<double> port_flux;
     std::vector<double> port_mean_speed;

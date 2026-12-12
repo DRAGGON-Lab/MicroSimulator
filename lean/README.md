@@ -102,7 +102,7 @@ Twenty flow kernels are contracted. The native test suite holds the CPU and Meta
 | Resolved | momentum, gradient, divergence, block operator, the block system's forcing, the solve to its stopping test, the preconditioner's pressure operator, the host's assembly of masks, drag, and wall weights, convection, wall shear |
 | Depth-averaged | operator, velocity, scatter |
 | Inertial | step length, two-step time difference |
-| Ports | schedule, combination of port flows, elimination of speed ports |
+| Ports | schedule, combination of port flows, elimination of speed ports, superposition of port flows |
 | Drift | rates, advance |
 
 **Limits.** Every theorem is proved, with no `sorry` and no axiom beyond Lean's own, and every theorem is about real numbers. The contracts hold the code to the specification within a rounding bound, and that the bound suffices is checked on fixtures, not proved. The existence and uniqueness of the discrete flow are proved where the gradient is the negative transpose of the divergence. With walls between sites the engine weights the divergence, and existence is then proved under a condition on the weights that the engine's weights are not shown to meet. The contact theorems are about the exact problem, and nothing bounds the distance from the multipliers the solve stops at to the solution. A device is shown to satisfy the divergence theorem when it is a box; a chamber with a round pillar is not covered.

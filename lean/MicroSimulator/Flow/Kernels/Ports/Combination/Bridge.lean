@@ -70,8 +70,8 @@ private theorem foldl_skip_eq (l : List ℕ) (w x : ℕ → ℝ) (start : ℝ) :
     · rw [step]
       ring
 
-/-- A sum over `List.range` is the sum over `Finset.range`. -/
-private theorem sum_map_range (n : ℕ) (f : ℕ → ℝ) :
+/-- **A sum over `List.range` is the sum over `Finset.range`.** -/
+theorem sum_map_range (n : ℕ) (f : ℕ → ℝ) :
     ((List.range n).map f).sum = ∑ k ∈ Finset.range n, f k := by
   induction n with
   | zero => simp
@@ -131,16 +131,16 @@ theorem portPressure_of_pressure {port : ℕ} (pressure_port : ports.speed port 
     ↓reduceIte]
   field_simp
 
-/-- The flux of no field through a port is zero. -/
-private theorem portFlux_zero (faces : List φ) (a : ℝ) : portFlux faces a (0 : φ → ℝ) = 0 := by
+/-- **The flux of no field through a port is zero.** -/
+theorem portFlux_zero (faces : List φ) (a : ℝ) : portFlux faces a (0 : φ → ℝ) = 0 := by
   unfold portFlux
   have folded : ∀ start : ℝ,
       faces.foldl (fun sum face => sum + (0 : φ → ℝ) face) start = start := by
     simp
   rw [folded, zero_mul]
 
-/-- The flux through a port is the sum of the velocities on its faces times the signed area. -/
-private theorem portFlux_eq (faces : List φ) (a : ℝ) (v : φ → ℝ) :
+/-- **The flux through a port is the sum of the velocities on its faces times the signed area.** -/
+theorem portFlux_eq (faces : List φ) (a : ℝ) (v : φ → ℝ) :
     portFlux faces a v = (faces.map v).sum * a := by
   have folded : ∀ start : ℝ,
       faces.foldl (fun sum face => sum + v face) start = start + (faces.map v).sum := by
@@ -154,7 +154,7 @@ private theorem portFlux_eq (faces : List φ) (a : ℝ) (v : φ → ℝ) :
 
 /-- **The flux through a port is linear** in the field: of a superposition it is the
 superposition of the fluxes. -/
-private theorem portFlux_superposition (faces : List φ) (a : ℝ) (n : ℕ) (start : φ → ℝ)
+theorem portFlux_superposition (faces : List φ) (a : ℝ) (n : ℕ) (start : φ → ℝ)
     (w : ℕ → ℝ) (u : ℕ → φ → ℝ) :
     portFlux faces a (start + ∑ k : Fin n, w k • u k) =
       portFlux faces a start + ∑ k ∈ Finset.range n, w k * portFlux faces a (u k) := by

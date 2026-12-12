@@ -73,6 +73,9 @@ public import MicroSimulator.Flow.Kernels.Ports.Combination.Contract
 public import MicroSimulator.Flow.Kernels.Ports.Elimination.Spec
 public import MicroSimulator.Flow.Kernels.Ports.Elimination.Bridge
 public import MicroSimulator.Flow.Kernels.Ports.Elimination.Contract
+public import MicroSimulator.Flow.Kernels.Ports.Superposition.Spec
+public import MicroSimulator.Flow.Kernels.Ports.Superposition.Bridge
+public import MicroSimulator.Flow.Kernels.Ports.Superposition.Contract
 public import MicroSimulator.Flow.Kernels.Depth.Operator.Spec
 public import MicroSimulator.Flow.Kernels.Depth.Operator.Bridge
 public import MicroSimulator.Flow.Kernels.Depth.Operator.Contract

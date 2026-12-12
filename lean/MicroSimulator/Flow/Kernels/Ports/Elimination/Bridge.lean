@@ -239,14 +239,6 @@ section Ports
 
 variable {φ ι : Type*} (basis : PortBasis ℝ φ ι) (ports : PortSettings ℝ)
 
-/-- A sum over `List.range` is the sum over `Finset.range`. -/
-private theorem sum_map_range (n : ℕ) (f : ℕ → ℝ) :
-    ((List.range n).map f).sum = ∑ k ∈ Finset.range n, f k := by
-  induction n with
-  | zero => simp
-  | succ n step => rw [List.range_succ, List.map_append, List.sum_append, step,
-      Finset.sum_range_succ, List.map_singleton, List.sum_singleton]
-
 /-- A sum over a list is the sum over the indices of its entries. -/
 private theorem sum_map_eq_sum_range (l : List ℕ) (g : ℕ → ℝ) :
     (l.map g).sum = ∑ j ∈ Finset.range l.length, g l[j]! := by
@@ -256,8 +248,8 @@ private theorem sum_map_eq_sum_range (l : List ℕ) (g : ℕ → ℝ) :
     rw [List.map_cons, List.sum_cons, step, List.length_cons, Finset.sum_range_succ']
     simp [add_comm]
 
-/-- A sum over the entries a filter keeps is the sum of the terms it keeps. -/
-private theorem sum_map_filter (l : List ℕ) (keep : ℕ → Bool) (g : ℕ → ℝ) :
+/-- **A sum over the entries a filter keeps is the sum of the terms it keeps.** -/
+theorem sum_map_filter (l : List ℕ) (keep : ℕ → Bool) (g : ℕ → ℝ) :
     ((l.filter keep).map g).sum = (l.map fun k => if keep k then g k else 0).sum := by
   induction l with
   | nil => simp
@@ -266,42 +258,9 @@ private theorem sum_map_filter (l : List ℕ) (keep : ℕ → Bool) (g : ℕ →
     · simp [kept, step]
     · simp [kept, step]
 
-/-- The flux through a port is the sum of the velocities on its faces times the signed area. -/
-private theorem portFlux_eq (faces : List φ) (a : ℝ) (v : φ → ℝ) :
-    portFlux faces a v = (faces.map v).sum * a := by
-  have folded : ∀ start : ℝ,
-      faces.foldl (fun sum face => sum + v face) start = start + (faces.map v).sum := by
-    induction faces with
-    | nil => simp
-    | cons face faces step =>
-      intro start
-      simp only [List.foldl_cons, List.map_cons, List.sum_cons, step]
-      ring
-  rw [portFlux, folded, zero_add]
-
-/-- The flux of a superposition is the superposition of the fluxes. -/
-private theorem portFlux_superposition (faces : List φ) (a : ℝ) (n : ℕ) (start : φ → ℝ)
-    (w : ℕ → ℝ) (u : ℕ → φ → ℝ) :
-    portFlux faces a (start + ∑ k : Fin n, w k • u k) =
-      portFlux faces a start + ∑ k ∈ Finset.range n, w k * portFlux faces a (u k) := by
-  simp only [portFlux_eq]
-  have inner : ∀ l : List φ, (l.map (start + ∑ k : Fin n, w k • u k)).sum =
-      (l.map start).sum + ∑ k ∈ Finset.range n, w k * (l.map (u k)).sum := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons face l step =>
-      simp only [List.map_cons, List.sum_cons, step, Pi.add_apply, Finset.sum_apply,
-        Pi.smul_apply, smul_eq_mul, mul_add, Finset.sum_add_distrib]
-      rw [← Finset.sum_range (fun k => w k * u k face)]
-      ring
-  rw [inner, add_mul, Finset.sum_mul]
-  congr 1
-  exact Finset.sum_congr rfl fun k _ => by ring
-
-/-- What the cells and the pressure ports carry through a port is the flux of the cells' field
+/-- **What the cells and the pressure ports carry through a port** is the flux of the cells' field
 and the weighted fluxes of the pressure ports' unit fields. -/
-private theorem heldFlux_eq (s : ℕ) :
+theorem heldFlux_eq (s : ℕ) :
     basis.heldFlux ports s =
       portFlux (basis.faces s) (basis.signedArea s) (drivenVelocity basis) +
         ∑ k ∈ Finset.range ports.count, (if ports.speed k then 0
