@@ -1,0 +1,14 @@
+module
+
+public import MicroSimulator.Calculus
+public import MicroSimulator.Grid
+public import MicroSimulator.WeightedGraph
+public import MicroSimulator.Example
+
+/-!
+# MicroSimulator
+
+The mathematics of colonies of cells that grow in a fluid: what the quantities of the model are,
+what is true of them, and worked examples of them. Each subsystem is a module that imports only
+those before it.
+-/

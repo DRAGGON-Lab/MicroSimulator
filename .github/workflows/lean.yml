@@ -1,0 +1,50 @@
+name: Lean
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/lean.yml
+      - lean/**
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lean-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          clean: true
+          persist-credentials: false
+
+      # Builds the library, runs the Batteries environment linters. Mathlib comes from its build cache.
+      - name: Build and lint
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: true
+          lint: true
+          test: false
+          use-mathlib-cache: true
+
+      # A `sorry` in the library is a warning, which fails this
+      # build.
+      - name: Check that nothing builds with a warning
+        working-directory: lean
+        run: lake build --wfail MicroSimulator
+
+      - name: Check that the library adds no axiom
+        working-directory: lean
+        run: lake env lean scripts/check_axioms.lean
