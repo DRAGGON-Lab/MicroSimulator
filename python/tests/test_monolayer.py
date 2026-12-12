@@ -25,3 +25,18 @@ def test_one_strain_grows_in_a_layer_above_the_floor() -> None:
     model.run(steps=125, dt=0.05)
     assert model.cell_count > 50
     _check_layer(model)
+
+
+def test_two_types_meet_in_the_same_layer() -> None:
+    model, _ = ms.build_model(
+        _TUTORIALS / "biophysics.py",
+        ms.ModelContext(ms.BackendKind.CPU, 0, seed=0, parameters={"scenario": "two_types"}),
+    )
+    _check_layer(model)
+    model.run(steps=170, dt=0.02)
+    _check_layer(model)
+    strains = model.strains()
+    assert any(
+        strains[contact.first_slot] != strains[contact.second_slot]
+        for contact in model.simulation.find_cell_contacts().contacts
+    )

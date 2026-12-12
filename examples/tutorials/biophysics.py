@@ -78,10 +78,12 @@ def build(context: ms.ModelContext) -> ms.Model:
     )
 
     if scenario == "two_types":
+        _monolayer(builder)
         # Two types that differ only in name, started twenty apart.
         for index, x in enumerate((-10.0, 10.0)):
             strain = _strain(f"type {index}", 2.0, (2.5, 3.0), ms.Jitter.XY)
-            builder.inoculate(strain, [ms.Founder(position=(x, 0.0, 0.0), length=3.5)])
+            founder = ms.Founder(position=(x, 0.0, GAP / 2), length=3.5)
+            builder.inoculate(strain, [founder])
     elif scenario == "competition":
         for index, x in enumerate((0.0, 6.0, -6.0)):
             division, growth_rate = _COMPETITORS[index]

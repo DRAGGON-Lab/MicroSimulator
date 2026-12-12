@@ -75,7 +75,7 @@ def test_tracing_a_model_does_not_change_its_run() -> None:
     context = ModelContext(BackendKind.CPU, 0, seed=17, parameters={"scenario": "two_types"})
     traced, _ = build_model(model_path, context)
     normal, _ = build_model(model_path, context)
-    trace = DIAGNOSTIC["Trace"](traced.simulation)
+    trace = DIAGNOSTIC["Trace"](traced.simulation, plane_z=0.625)
     for _ in range(30):
         trace.step_model(traced, 0.02)
     normal.run(steps=30, dt=0.02)

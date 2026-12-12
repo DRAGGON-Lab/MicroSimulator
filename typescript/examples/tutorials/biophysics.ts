@@ -54,10 +54,11 @@ export function build(scenario: Scenario = "basics"): ModelBuilder {
   const builder = model(`biophysics ${scenario}`);
   switch (scenario) {
     case "two_types":
+      monolayer(builder);
       // Two types that differ only in name, started twenty apart.
       [-10, 10].forEach((x, index) => {
         builder.inoculate(grower(`type ${index}`, 2, [2.5, 3.0], "XY"), [
-          { position: [x, 0, 0], length: 3.5 },
+          { position: [x, 0, midplane], length: 3.5 },
         ]);
       });
       return builder;

@@ -58,7 +58,7 @@ The second argument of each rule is the jitter, a small random turn applied to e
 
 ## Strains that compete
 
-A cell's type is its strain. `two_types` inoculates two strains that differ only in name, ten micrometers apart. Coloring the cells by **Strain** in the app shows the two lineages meeting and the boundary that forms between them, which isolates the effect of where a lineage started from any difference in rates.
+A cell's type is its strain. `two_types` inoculates two strains that differ only in name. Their founders start 20 µm apart in the same shallow chamber as **One strain growing**. Coloring the cells by **Strain** in the app shows the two lineages meeting and the boundary that forms between them, which isolates the effect of where a lineage started from any difference in rates.
 
 `competition` gives three strains different shapes and speeds:
 
