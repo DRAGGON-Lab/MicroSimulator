@@ -173,7 +173,7 @@ pub fn gene_expression() -> ModelBuilder {
     let grower = strain("cell")
         .with_radius(0.5)
         .grows(1.0)
-        .divides_at(uniform(3.0, 3.5), Jitter::Xy)
+        .divides_at(uniform(2.25, 4.25), Jitter::Xy)
         .expresses(&species("protein"), 2.0);
     model("gene expression constitutive").inoculate(&grower, [Founder::default().length(3.5)])
 }
@@ -339,7 +339,7 @@ pub fn simbol_circuits() -> ModelBuilder {
     let grower = strain("cell")
         .with_radius(0.5)
         .grows(1.0)
-        .divides_at(uniform(3.5, 3.505), Jitter::Xy)
+        .divides_at(uniform(2.5, 4.5), Jitter::Xy)
         .starting_with(&gfp, 1.0)
         .expresses(&gfp, n(1.0) - n(0.05) * &gfp);
     model("simbol bba_0001").inoculate(&grower, [Founder::default().length(3.0)])

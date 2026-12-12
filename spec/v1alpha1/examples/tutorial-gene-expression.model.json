@@ -96,9 +96,9 @@
         "assignment": [],
         "degradation": [],
         "divisionLength": {
-          "lower": 3.0,
+          "lower": 2.25,
           "type": "Uniform",
-          "upper": 3.5
+          "upper": 4.25
         },
         "exchange": [],
         "expression": [
