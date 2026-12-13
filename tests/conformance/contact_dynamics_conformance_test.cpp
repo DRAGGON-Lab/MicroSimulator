@@ -514,6 +514,30 @@ void run_chamber_repeats_and_fills(BackendKind backend, std::uint32_t device_ind
   }
 }
 
+// An increment smaller than the remaining hazard may still round the
+// accumulated clock up to its threshold. Both clocks must fire at that
+// endpoint and leave a valid history for the next step.
+void run_clock_rounding(BackendKind backend, std::uint32_t index) {
+  microsimulator::Simulation simulation({.backend = {.kind = backend, .device_index = index}});
+  const auto id = simulation.add_cell({.length = 2, .growth_rate = 0, .fixed = true});
+  const auto wall = simulation.add_plane_constraint(
+      {.point = {0, 0, -0.5F}, .inward_normal = {0, 0, 1}});
+  const microsimulator::LinkClock clock{.hazard = std::nextafter(1.0F, 0.0F), .threshold = 1};
+  simulation.set_links({{.cell = id, .pole = -1, .count = 0, .surface = wall, .binding = clock},
+                        {.cell = id, .pole = 1, .point = {1, 0, 0}, .surface = wall,
+                         .release = clock}});
+  const microsimulator::ContactDynamicsParameters p{
+      .adhesion = {.strength = 1, .binding_rate = 1, .unbinding_rate = 1}};
+  const float dt = 0.75F * (clock.threshold - clock.hazard);
+  assert(clock.hazard + dt == clock.threshold);
+  const auto result = simulation.step(dt, p);
+  assert(result.report.substeps == 1);
+  const auto active = simulation.links();
+  assert(active.size() == 1 && active[0].pole == -1 && active[0].binding.events == 1);
+  simulation.checkpoint().validate();
+  static_cast<void>(simulation.step(dt, p));
+}
+
 // Compare the solved generalized load with the derivative of the elastic
 // energy under a length perturbation, including an opposing tensile spring.
 void run_surface_work(BackendKind backend, std::uint32_t index) {
@@ -570,6 +594,7 @@ int main() {
         run_stiff_solve(*solver, 40);
         run_stiff_solve(*solver, 400);
         run_empty_and_limited_solves(*solver);
+        run_clock_rounding(backend, device_index);
         run_surface_work(backend, device_index);
         run_closed_chamber(backend, device_index);
         run_free_colony(backend, device_index);

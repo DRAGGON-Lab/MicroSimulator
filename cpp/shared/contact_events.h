@@ -113,7 +113,9 @@ MS_STAGE void step_group_trial(uint i, MS_BIND ContactStepBindings& b, ContactSt
       if (c.w == 0) c.w = group_threshold(b, p, g, false);
       float exponent = p.force_scale > 0 ? 0.5f * (initial + final_force) / p.force_scale : 0;
       float amount = p.dt * float(g.count) * p.unbinding_rate * MS_EXP(exponent);
-      if (amount > 0 && c.w - c.z <= amount * (1.0f + event_tolerance)) {
+      // If the stored hazard would round up to the threshold, commit
+      // the event at this endpoint. A later retry would have zero duration.
+      if (amount > 0 && (c.z + amount >= c.w || c.w - c.z <= amount * (1.0f + event_tolerance))) {
         float fraction = (c.w - c.z) / amount;
         if (fraction < crossing) {
           crossing = fraction;
@@ -133,12 +135,14 @@ MS_STAGE void step_group_trial(uint i, MS_BIND ContactStepBindings& b, ContactSt
       float leave = d > 0 ? a / (a - d) : 1;
       if (c.y == 0) c.y = group_threshold(b, p, g, true);
       float amount = p.dt * float(p.sites - g.count) * p.binding_rate;
-      if (amount > 0 && c.y - c.x <= (leave - enter) * amount * (1.0f + event_tolerance)) {
+      float increment = (leave - enter) * amount;
+      if (increment > 0 &&
+          (c.x + increment >= c.y || c.y - c.x <= increment * (1.0f + event_tolerance))) {
         float fraction = enter + (c.y - c.x) / amount;
         if (fraction < crossing) crossing = fraction;
         recruit = true;
       }
-      c.x += (leave - enter) * amount;
+      c.x += increment;
     }
   }
   // Avoid repeatedly shortening a step for rounding at the endpoint.
