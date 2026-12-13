@@ -19,14 +19,7 @@ ms::ModelBuilder build() {
     .with_radius(0.4F)
     .grows(1.0F)
     .divides_after_adding(ms::normal(1.9F, 0.45F).at_least(0.1F));
-  auto device = ms::Chamber{
-    .planes = {},
-    .spheres = {},
-    .boxes = {},
-    .cylinders = {},
-    .walls_block_signals = false,
-    .y_flow_faces = false
-  }
+  auto device = ms::Substrate{}
     .with_fluid({.viscosity = 0.001F, .density = 0.0F})
     .with_surface({.friction = 0.0F, .adhesion = {
       .strength = 0.0F,

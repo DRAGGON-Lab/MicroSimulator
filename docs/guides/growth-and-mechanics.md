@@ -74,6 +74,8 @@ Short cells grow fast and long cells slowly, and every cell grows at its strain'
 
 Cells and walls push on each other through contact forces that can only repel. Each step solves growth and contact together: every cell tries to elongate, and the solver finds the forces that keep cells from overlapping each other and the walls while they do. No contact table has to be sized in advance, because contacts are found again from the geometry at each step.
 
+Omitting the device gives the colony a substrate at $z = 0$. A horizontal rod of radius 0.5 placed at the origin starts with its center at $z = 0.5$. Cells can grow upward over one another. To let them move freely on either side of zero, use `.inside(ms.Chamber())`.
+
 The `box` scenario confines a colony with five planes, a floor and four sides, in a `Chamber`. Each plane has a point and an inward normal, and cells are permitted on the inward side. The founder starts at $z = 0.5$, so its capsule of radius 0.5 rests on the floor.
 
 The box has no lid, so the colony always has somewhere to go, and growth can ignore load. A closed space is different. Cells that keep elongating at full rate with nowhere to go build up unbounded force, so a model with a closed space states how growth responds to load:

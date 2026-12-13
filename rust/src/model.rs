@@ -68,7 +68,7 @@ pub use crate::documents::{
     NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
     NumericsSignalsIntegration as SignalIntegration, NumericsSignalsSolver as SignalSolver, Port,
     PortSchedule, ReferenceQualifier as Qualifier, Side as Face, StrainJitter as Jitter,
-    TrapChannelDevice,
+    SubstrateDevice, TrapChannelDevice,
 };
 
 /// An expression. A comparison is 1 where it holds and 0 elsewhere, and a
@@ -842,6 +842,11 @@ pub fn layout(device: LayoutDevice) -> Environment {
 
 /// A cylinder about the z axis that holds the cells inside it.
 pub fn dish(device: DishDevice) -> Environment {
+    Environment::of(device)
+}
+
+/// A floor at z = 0 with open space above it.
+pub fn substrate(device: SubstrateDevice) -> Environment {
     Environment::of(device)
 }
 

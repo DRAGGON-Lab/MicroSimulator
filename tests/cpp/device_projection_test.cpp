@@ -8,8 +8,8 @@
 #include <utility>
 #include <vector>
 
-#include "microsimulator/environment.hpp"
 #include "microsimulator/constraints.hpp"
+#include "microsimulator/environment.hpp"
 #include "microsimulator/expression.hpp"
 #include "microsimulator/signals.hpp"
 
@@ -461,6 +461,18 @@ void test_dish() {
          }) == "a dish's radius and height must be positive and finite");
 }
 
+void test_substrate() {
+  const ms::Environment environment;
+  const auto& device = environment.device();
+  assert(std::holds_alternative<ms::Substrate>(device));
+  const auto floor = ms::detail::project_device(device, false, {}, 0);
+  assert(floor.planes.size() == 1);
+  assert(is_plane(floor.planes.front(), 0.0F, 1.0F));
+  assert(ms::detail::project_device(ms::Chamber{}, false, {}, 0).planes.empty());
+  assert(model_error([&] { static_cast<void>(ms::detail::project_device(device, true, {}, 1)); }) ==
+         "a substrate has no signal lattice. Use a chamber with a lattice");
+}
+
 void test_chamber() {
   ms::Chamber chamber;
   chamber.planes = {{.point = {0.0F, 0.0F, 0.0F}, .inward_normal = {0.0F, 0.0F, 1.0F}}};
@@ -549,6 +561,7 @@ int main() {
   test_layout_with_ports();
   test_layout_validation();
   test_dish();
+  test_substrate();
   test_chamber();
   test_gap_mobility();
   return 0;

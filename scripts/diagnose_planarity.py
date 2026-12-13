@@ -19,6 +19,7 @@ from microsimulator import (
     Backend,
     BackendKind,
     CellInit,
+    Chamber,
     ContactDynamicsParameters,
     Founder,
     GridBoundary,
@@ -209,6 +210,7 @@ def division_model(backend, seed, direction) -> Model:
         Model.builder("planarity-diagnostic")
         .on(Backend(backend, 0))
         .seed(seed)
+        .inside(Chamber())
         .inoculate(rod, [Founder(direction=direction, length=4.0)])
         .build()
     )

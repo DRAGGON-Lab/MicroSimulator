@@ -1,9 +1,9 @@
 import {
-  chamber,
   model,
   normal,
   onContactWith,
   strain,
+  substrate,
 } from "@microsimulator/model";
 
 export function build() {
@@ -23,14 +23,7 @@ export function build() {
     .withRadius(0.4)
     .grows(1)
     .dividesAfterAdding(normal(1.9, 0.45).atLeast(0.1));
-  const device = chamber({
-    planes: [],
-    spheres: [],
-    boxes: [],
-    cylinders: [],
-    wallsBlockSignals: false,
-    yFlowFaces: false,
-  })
+  const device = substrate({})
     .withFluid({ viscosity: 0.001, density: 0 })
     .withSurface({
       friction: 0,

@@ -179,6 +179,10 @@ Removal moves the last cell's arrays into the vacated slot, so storage stays den
 
 ## Mechanics is always three-dimensional
 
+A model with no stated device has a substrate at $z = 0$. At inoculation the engine raises a founder if needed so the lower cap clears the floor, using its actual radius, length after the division draw and normalized direction. The contact solver then treats the substrate as a single plane with inward normal $(0,0,1)$. Cells can stack or tilt, and the usual wall compliance applies under load. Disabling mechanics disables wall forces too.
+
+Use an explicit empty `Chamber` for unbounded motion. Existing documents with that device keep their original geometry. Restoring a checkpoint uses the saved positions. The low-level `Simulation` still has only the constraints its caller adds.
+
 No setting makes the mechanics planar. A colony that starts in a plane with `Jitter.XY` often stays there, but the jitter is a perturbation added to an inherited direction, and it constrains nothing. A parent with a small $z$ component passes it to its daughters, and the contact solve and flow drift act in all three dimensions regardless.
 
 Thin devices hold a monolayer through wall contact. A cavity little taller than a cell diameter leaves no room for a second layer, yet cells inside it can still sit at slightly different heights and tilt within the clearance. Walls bound the cells; they do not pin them to a plane.

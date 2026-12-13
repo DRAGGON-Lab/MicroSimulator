@@ -638,6 +638,10 @@ struct DecodedStrain {
 }
 
 struct DeviceEncoder {
+  [[nodiscard]] JsonValue operator()(const Substrate&) const {
+    return JsonValue::object({{"type", name_json("Substrate")}});
+  }
+
   [[nodiscard]] JsonValue operator()(const TrapChannel& device) const {
     Members members;
     members.put("type", name_json("TrapChannel"));
@@ -892,6 +896,8 @@ void read_items(ObjectReader& reader, std::string_view key, std::vector<Item>& t
     device = dish;
   } else if (type == "Layout") {
     device = decode_layout(reader, port_tolerance);
+  } else if (type == "Substrate") {
+    device = Substrate{};
   } else if (type == "Chamber") {
     device = decode_chamber(reader);
   } else {

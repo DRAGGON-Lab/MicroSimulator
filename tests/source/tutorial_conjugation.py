@@ -25,14 +25,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .divides_after_adding(ms.normal(1.9, 0.45).at_least(0.1))
     )
     device = (
-        ms.Chamber(
-            planes=[],
-            spheres=[],
-            boxes=[],
-            cylinders=[],
-            walls_block_signals=False,
-            y_flow_faces=False,
-        )
+        ms.Substrate()
         .with_fluid(ms.Fluid(viscosity=0.001, density=0))
         .with_surface(ms.Surface(friction=0, adhesion=ms.Adhesion(
             strength=0,

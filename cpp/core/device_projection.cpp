@@ -848,6 +848,15 @@ template <typename Wall>
                                                           : !strictly_inside(wall, px, py, pz);
 }
 
+[[nodiscard]] DeviceProjection project(const Substrate&, bool with_grid, Vec3, std::uint32_t) {
+  if (with_grid) {
+    throw ModelError("a substrate has no signal lattice. Use a chamber with a lattice");
+  }
+  DeviceProjection projection;
+  projection.planes.push_back(plane_at(0.0, 1.0F));
+  return projection;
+}
+
 [[nodiscard]] DeviceProjection project(const Chamber& device, bool with_grid, Vec3 /*spacing*/,
                                        std::uint32_t signal_count) {
   DeviceProjection projection;
@@ -926,6 +935,9 @@ namespace detail {
 namespace {
 
 struct DefaultSpacing {
+  [[nodiscard]] Vec3 operator()(const Substrate&) const {
+    return {1.0F, 1.0F, 1.0F};
+  }
   [[nodiscard]] Vec3 operator()(const TrapChannel& device) const {
     const auto across = device.channel_width / 10.0F;
     return {across, across, device.trap.z / 2.0F};

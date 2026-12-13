@@ -30,15 +30,7 @@ pub fn build() -> ModelBuilder {
         .reports(&b_fraction, &b_copies / 10.0)
         .divides_at(uniform(3.5, 4.0), Jitter::None)
         .partitioning([&a_copies, &b_copies]);
-    let device = chamber(
-        ChamberDevice::default()
-            .planes([])
-            .spheres([])
-            .boxes([])
-            .cylinders([])
-            .walls_block_signals(false)
-            .y_flow_faces(false),
-    )
+    let device = substrate(SubstrateDevice::default())
         .with_fluid(Fluid::default().viscosity(0.001).density(0.0))
         .with_surface(
             Surface::default()
