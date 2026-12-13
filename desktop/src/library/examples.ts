@@ -78,7 +78,15 @@ export const examples: Example[] = [
 
   entry("Biopixel trap", "Devices and flow", 0.02, biopixelTrap),
   entry("Pillar channel", "Devices and flow", 0.01, pillarChannel()),
-  entry("Named channels", "Devices and flow", 0.01, namedChannels()),
+  entry(
+    "Named channels",
+    "Devices and flow",
+    0.01,
+    namedChannels().describing(
+      "Compare reporters and signals\n" +
+        "The cell stays still and does not grow. In Display, set Color by to Species level and switch between Green reporter and Red reporter. The square beside the cell is a slice of the surrounding medium. Switch Signal between Nutrient and Extracellular cue to see their levels.",
+    ),
+  ),
 
   entry(
     "One strain growing",

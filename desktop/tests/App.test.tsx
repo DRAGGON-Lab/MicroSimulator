@@ -68,6 +68,18 @@ describe("the app", () => {
     expect(trap.textContent).toContain("Trap and channel, 1 strain, nutrient");
   });
 
+  it("introduces named channels and explains the stationary cell and square in About", async () => {
+    const user = start();
+    const channels = screen.getByRole("button", { name: /Named channels/ });
+    expect(channels.textContent).toContain("Compare reporters and signals");
+    await user.click(channels);
+    await user.click(await screen.findByRole("button", { name: /About/ }));
+    const description =
+      await screen.findByLabelText<HTMLTextAreaElement>("Description");
+    expect(description.value).toContain("does not grow");
+    expect(description.value).toContain("slice of the surrounding medium");
+  });
+
   it("opens a document and runs it", async () => {
     const user = start();
     await openColony(user);
