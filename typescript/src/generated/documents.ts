@@ -634,7 +634,7 @@ export interface Environment {
        */
       forceScale?: number;
       /**
-       * The links a pole can hold.
+       * The links a pole can hold on each supporting surface.
        * @default 1
        */
       sites?: number;

@@ -4,7 +4,7 @@ A cell in MicroSimulator is a rod that elongates, carries dissolved species, and
 
 ## Biomass
 
-The engine uses a biomass measure $B$. In [mechanics version 2](mechanics.md#selecting-a-mechanics-version), use the rest length $l=\ell+c$ where $\ell$ is geometric centerline length and $c$ is reversible compression. The solver accumulates realized growth over accepted substeps. Compression and recoil alone each give zero growth uptake. Contacts, imaging and displaced fluid volume use the deformed geometry. Version 1 uses geometric length for biomass and exchange.
+The engine uses a biomass measure $B$. The [mechanical model](mechanics.md#surface-mechanics) uses the rest length $l=\ell+c$ where $\ell$ is geometric centerline length and $c$ is reversible compression. The solver accumulates realized growth over accepted substeps. Compression and recoil alone each give zero growth uptake. Contacts, imaging and displaced fluid volume use the deformed geometry.
 
 For a rod of radius $r$ with the selected length $l$,
 
@@ -12,9 +12,9 @@ $$
 B = \pi r^2 (l + 2r).
 $$
 
-This is the volume of a cylinder as long as the whole cell, from one tip to the other. It is slightly larger than the geometric volume of the capsule, $\pi r^2 l + \tfrac{4}{3}\pi r^3$, and the difference is deliberate. When a rod divides, two new rounded ends appear, so the summed capsule volume of the daughters differs from the parent's. Biomass is defined so that it does not: the daughters keep the parent's outer tips, their centerline lengths satisfy $l_1 + l_2 = l - 2r$, and therefore $B_1 + B_2 = B$ for any division fraction. The fraction partitions the available cylindrical length, so an unequal division conserves biomass as exactly as an equal one.
+This is the volume of a cylinder as long as the whole cell, from one tip to the other. It is slightly larger than the geometric volume of the capsule, $\pi r^2 \ell + \tfrac{4}{3}\pi r^3$, and the difference is deliberate. When a rod divides, two new rounded ends appear, so the summed capsule volume of the daughters differs from the parent's. Biomass is defined so that it does not: the daughters keep the parent's outer tips, their centerline lengths satisfy $l_1 + l_2 = l - 2r$, and therefore $B_1 + B_2 = B$ for any division fraction. The fraction partitions the available cylindrical length, so an unequal division conserves biomass as exactly as an equal one.
 
-Every process that needs an amount uses $B$. An intracellular concentration $c$ stands for the amount $cB$. The expression terminal `cell.volume` is $B$, and `cell.surface_area` is the matching lateral area $2\pi r(l + 2r)$. The density that cells deposit on the transport grid, for [exchange with signals](transport.md) and for [resistance to flow](flow.md), is a density of $B$. Because one quantity serves all of these, growth, dilution, division and uptake can be balanced against each other without conversion factors.
+Every process that needs an amount uses $B$. An intracellular concentration $c$ stands for the amount $cB$. The expression terminal `cell.volume` is $B$, and `cell.surface_area` is the area $2\pi r(\ell + 2r)$ of the deformed capsule. The density that cells deposit on the transport grid, for [exchange with signals](transport.md) and for [resistance to flow](flow.md), is a density of $B$. Because one quantity serves all of these, growth, dilution, division and uptake can be balanced against each other without conversion factors.
 
 Biomass is a bookkeeping volume. The rod geometry is a coarse picture of a dividing cell with no septum, so capsule volume is not conserved through division even though biomass is. A centerline length used as a division threshold is neither volume; a model that wants division at a given size states a condition on `cell.volume`. The [mechanics chapter](mechanics.md) describes how the daughters are placed.
 

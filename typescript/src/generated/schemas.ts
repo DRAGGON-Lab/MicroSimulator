@@ -1327,7 +1327,7 @@ export const modelSchema: Schema = {
                   "default": 0
                 },
                 "sites": {
-                  "description": "The links a pole can hold.",
+                  "description": "The links a pole can hold on each supporting surface.",
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 65535,

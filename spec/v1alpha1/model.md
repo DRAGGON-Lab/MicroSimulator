@@ -416,7 +416,7 @@ A cylinder about the z axis that holds the cells inside it.
 
 ## Adhesion
 
-Each pole can bind to a wall within `reach`. Version 1 groups the pole's links at its first anchor and samples kinetics at the end of the step. Version 2 groups links per pole and supporting surface. It updates the anchor centroid on recruitment and integrates binding and force-dependent release over accepted mechanical substeps. A declared elastic roof is nonadhesive.
+Each pole can bind to a wall within `reach`. Links form a separate group for each pole and supporting surface. Recruitment updates the anchor centroid. The engine integrates binding and force-dependent release over accepted mechanical substeps. An elastic roof is nonadhesive.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -426,11 +426,11 @@ Each pole can bind to a wall within `reach`. Version 1 groups the pole's links a
 | `bindingRate` | real | `0` | Not negative. The rate at which a free site of a pole within reach binds, per unit time. |
 | `unbindingRate` | real | `0` | Not negative. The rate at which a link that carries no force lets go, per unit time. |
 | `forceScale` | real | `0` | Not negative. The force that multiplies a link's rate of letting go by e, in pN. Zero is a rate that does not depend on force. |
-| `sites` | integer | `1` | From 1 to 65535. The links a pole can hold. |
+| `sites` | integer | `1` | From 1 to 65535. The links a pole can hold on each supporting surface. |
 
 ## Mechanics
 
-The default law is version 1. Its normalized form omits `version`. Version 2 must be enabled explicitly and requires `enabled` to be true. The pair and roof settings below belong only to version 2. This version uses rest length for biomass, signed loads at moving material points, tangent-plane resistance and one attachment history per cell, pole and surface. A manually selected orientation law remains independent. See [cell mechanics](../../docs/engine/mechanics.md#selecting-a-mechanics-version) for the step order and equations.
+The solver uses rest length for biomass, signed loads at moving material points, tangent-plane resistance and one attachment history per cell, pole and surface. The orientation rule is independent. See [cell mechanics](../../docs/engine/mechanics.md#surface-mechanics) for the step order and equations.
 
 How cells push on each other and on the walls while they grow. Forces and loads are in piconewtons. The device's fluid drags on every cell as it does on a spheroid of the cell's length and width, and where the device carries a flow that drag carries the cells. The surfaces that press on a cell rub it as the environment's `surface` states.
 
@@ -439,7 +439,6 @@ How cells push on each other and on the walls while they grow. Forces and loads 
 | `enabled` | boolean | `true` | When false, cells grow and divide without pushing on anything. |
 | `contactStiffness` | real | `10000` | Positive. Contact force per unit of overlap. |
 | `wallStiffness` | real | `20000` | Positive. Force per unit of a cell's overlap with a wall. The default is the stiffness of a cell pressed against a rigid wall, twice that of two cells against each other. |
-| `version` | integer | `1` | Original mechanics (1) or the surface laws of ADR 0040 (2). |
 | `pairResistance` | real | `0` | Nonnegative tangential resistance per loaded pair in pN times model time per µm. |
 | `roofModulus` | real | `0` | Positive Young's modulus in pN/µm² enables an elastic upper plane. Requires exactly one downward horizontal plane and excludes fixed-gap flow. |
 | `roofPoissonRatio` | real | `0.5` | Greater than −1 and at most 0.5. |

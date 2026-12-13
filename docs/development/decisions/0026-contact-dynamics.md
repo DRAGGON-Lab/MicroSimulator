@@ -3,6 +3,8 @@
 - Status: accepted
 - Date: 2026-11-13
 
+[ADR 0040](0040-effective-mechanics.md) revises signed loads and wall friction. The [mechanics chapter](../../engine/mechanics.md) gives the current equations.
+
 ## Context
 
 A contact scheme for growing cells has to keep cells apart in a full space and let a full space stop growing. A regularized least-squares relaxation of the contacts found in [ADR 0002](0002-contact-mechanics.md), applied after growth is committed, does neither: it treats contacts as equalities and minimizes the sum of squared overlaps, so a colony that fills a closed space keeps elongating into itself, pairs pushed past one radius invert and stay inverted, and no weighting suits both a free colony and a jam.

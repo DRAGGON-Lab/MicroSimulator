@@ -12,7 +12,7 @@ uv run pytest python/tests/test_sister_mechanics.py python/tests/test_mechanical
 
 The [tracking comparison](../../scripts/compare_sister_mechanics.py) verifies the [32 source files](https://doi.org/10.7488/ds/2444). Omit `--download` with the files cached. [Cohort selection and replay](sister-mechanics.md) describe the 19 usable transitions and the replay and forecast tables. `build/sister-mechanics/measurement.csv` adds one row per colony, width and interpretation of length.
 
-The [mechanical probes](../../scripts/assess_mechanics.py) write `build/mechanics/response.csv` for all available backends. Specify `--backend cpu`, `--backend metal` or `--backend cuda` to require a particular backend. The last column gives the analytical target under mechanics version 2. The [diagnostic tests](../../python/tests/test_mechanical_response.py) exercise those limits, including the reciprocal roof response, material balance, clock recovery and a rejected step. The [native comparison](../../tests/conformance/contact_dynamics_conformance_test.cpp) checks signed pole work against a finite difference of elastic energy.
+The [mechanical probes](../../scripts/assess_mechanics.py) write `build/mechanics/response.csv` for all available backends. Specify `--backend cpu`, `--backend metal` or `--backend cuda` to require a particular backend. The last column gives the analytical target under the current laws. The [diagnostic tests](../../python/tests/test_mechanical_response.py) exercise those limits, including the reciprocal roof response, material balance, clock recovery and a rejected step. The [native comparison](../../tests/conformance/contact_dynamics_conformance_test.cpp) checks signed pole work against a finite difference of elastic energy.
 
 ## What is identifiable at division?
 
@@ -56,7 +56,7 @@ At width 1 µm the alternative gives a median change in outer span of +0.059 µm
 
 Here the tests concern symmetry, force balance and material accounting. They do not require knowing how strongly real cells adhere. The CPU and Metal runs agreed to the precision shown. The CUDA column of the source audit below identifies the corresponding operations. CUDA hardware was unavailable.
 
-| Controlled case | Before, CPU and Metal | Version 2 CPU | Version 2 Metal | Analytical target |
+| Controlled case | Before, CPU and Metal | CPU | Metal | Analytical target |
 | --- | ---: | ---: | ---: | ---: |
 | Tension at 0° with a 1 pN limit (pN) | 1.000 | 1.000 | 1.000 | 1.000 |
 | Same problem rotated 45° (pN) | 1.414 | 1.000 | 1.000 | 1.000 |
@@ -67,7 +67,7 @@ Here the tests concern symmetry, force balance and material accounting. They do 
 | Medium uptake on elastic release, unit yield | 0.1571 | 0 | 0 | 0 |
 | Medium uptake on compression, unit yield | −0.0783 | 0 | 0 | 0 |
 
-The baseline is revision `a360c9a`. The five probes below explain the original discrepancies. Version 2 also exercises the vector projection with 2,050 springs loaded by growth after placement. The rotated overextended spring alone tests immediate release.
+The baseline is revision `a360c9a`. The five probes below explain the original discrepancies. The test suite also exercises the vector projection with 2,050 springs loaded by growth after placement. The rotated overextended spring alone tests immediate release.
 
 1. A fixed rod pulls with an unconstrained spring force of 2 pN. Clamping Cartesian components independently admits a diagonal vector of length $\sqrt{2}$ pN in the plane. The group is removed after the step in both orientations. The reported force during the step remains direction dependent.
 2. A stationary pole holds one link stretched by 0.25 µm at 2 pN/µm. Three arrivals all take that extension under the original group-anchor rule. Tension grows from 0.5 to 2 pN. Recruitment at zero extension would leave the force unchanged. This distinguishes two physical models. The net-force choice loses the distribution of individual bond energies.
@@ -83,4 +83,4 @@ The baseline is revision `a360c9a`. The five probes below explain the original d
 | Multiplier projection, load and length rate | [contact_solve.hpp](../../cpp/cpu/kernels/contact_solve.hpp) | [contact_solve.cuh](../../cpp/cuda/kernels/contact_solve.cuh) | [contact_solve.metal](../../cpp/metal/kernels/contact_solve.metal) |
 | Volume in exchange and dilution | [cpu_coupled.cpp](../../cpp/cpu/cpu_coupled.cpp) | [coupled_rates.cu](../../cpp/cuda/kernels/coupled_rates.cu) | [coupled_rates.metal](../../cpp/metal/kernels/coupled_rates.metal) |
 
-The original law sets the pole length coefficient to zero, bounds each force component separately, adds scalar wall resistance and advances links at the end of an external step. Version 2 changes the native row builders and the solve. The three backends compile the shared [block projection and roof kernel](../../cpp/shared/contact_blocks.h), [slip stages](../../cpp/shared/contact_surface.h) and [attachment clocks](../../cpp/shared/contact_events.h). [The host](../../cpp/core/contact_dynamics.cpp) selects a shorter trial on a threshold crossing. [The simulation](../../cpp/core/simulation.cpp) passes accepted rest-length increments to chemistry and restores the state on failure. The [founder forecasts](sister-mechanics.md#what-can-we-predict-from-a-founder) assess the remaining discrepancy against observations.
+The original law sets the pole length coefficient to zero, bounds each force component separately, adds scalar wall resistance and advances links at the end of an external step. The correction applies in the native row builders and solver on every run. The three backends compile the shared [block projection and roof kernel](../../cpp/shared/contact_blocks.h), [slip stages](../../cpp/shared/contact_surface.h) and [attachment clocks](../../cpp/shared/contact_events.h). [The host](../../cpp/core/contact_dynamics.cpp) selects a shorter trial on a threshold crossing. [The simulation](../../cpp/core/simulation.cpp) passes accepted rest-length increments to chemistry and restores the state on failure. The [founder forecasts](sister-mechanics.md#what-can-we-predict-from-a-founder) assess the remaining discrepancy against observations.

@@ -3,6 +3,8 @@
 - Status: accepted
 - Date: 2026-12-02
 
+[ADR 0040](0040-effective-mechanics.md) revises attachment groups, forces and event timing. The [mechanics chapter](../../engine/mechanics.md) gives the current equations.
+
 ## Context
 
 Cells in a flow leave a surface when the fluid's force on them exceeds what holds them, and a simulator that is to predict detachment needs both forces in one balance. The fluid's force on each cell is part of the contact solve ([ADR 0026](0026-contact-dynamics.md)). What holds a cell was a flag: a fixed cell never moves, whatever pulls on it.
