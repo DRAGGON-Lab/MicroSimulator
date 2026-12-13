@@ -223,13 +223,21 @@ def replay(pair, case):
             position=(*x[i], height), direction=(*u[i], 0), length=float(lengths[i])
         )
         builder.inoculate(strain, [founder])
-    model = builder.build()
+    model = builder.mechanics(ms.Mechanics(mechanics_version=2)).build()
     if case.stiffness:
+        # Substrate and chamber expose their actual constraint ids. A
+        # manually seeded spring can recruit only at its declared surface.
+        floor = next(
+            plane.id
+            for plane in model.simulation._checkpoint().constraints.planes
+            if plane.inward_normal.z == 1
+        )
         links = []
         for i, cell in enumerate(model.ids()):
             for pole, count in ((1, case.outer), (-1, 20 - case.outer)):
                 if count:
                     link = ms.Link()
+                    link.surface = floor
                     link.cell, link.pole, link.count = int(cell), pole, count
                     link.point = ms.Vec3(*(x[i] + pole * u[i] * lengths[i] / 2), height)
                     links.append(link)
@@ -363,32 +371,6 @@ def compare_delayed(pairs, output):
                     writer.writerow([pair.colony, offset, pair.times[i], case.name, *error])
 
 
-def step_with_new_anchors(sim, dt, parameters):
-    """Stress-free recruitment control for linear springs without unbinding or rupture."""
-    old = {(link.cell, link.pole): link.count for link in sim.links()}
-    sim.step(dt, parameters)
-    links = sim.links()
-    changed = False
-    for link in links:
-        n = old.pop((link.cell, link.pole), 0)
-        if n > link.count:
-            raise ValueError("attachment control requires persistent links")
-        if n == 0 or n == link.count:
-            continue
-        cell = sim.cell(link.cell)
-        position, axis = cell.position, cell.direction
-        center = np.array([position.x, position.y, position.z])
-        tip = center + link.pole * cell.length / 2 * np.array([axis.x, axis.y, axis.z])
-        point = link.point
-        previous = np.array([point.x, point.y, point.z])
-        link.point = ms.Vec3(*(tip + (n / link.count) * (previous - tip)))
-        changed = True
-    if old:
-        raise ValueError("attachment group disappeared")
-    if changed:
-        sim.set_links(links)
-
-
 def history(pair, case, seed, fresh):
     """Grow a mother from an empty surface. Let the native split transfer its links."""
     x, u, lengths, end = placement(pair, case)
@@ -405,7 +387,7 @@ def history(pair, case, seed, fresh):
     rod.growth_rate = math.expm1(math.log(parent_length / rod.length) / steps) / case.dt
     parent = sim.add_cell(rod)
     p = ms.ContactDynamicsParameters()
-    p.mechanics_version = 2
+    p.mechanics_version = 2 if fresh else 1
     if case.stiffness:
         p.adhesion = ms.Adhesion(
             strength=1,
@@ -414,9 +396,8 @@ def history(pair, case, seed, fresh):
             binding_rate=case.binding,
             seed=seed,
         )
-    step = step_with_new_anchors if fresh else ms.Simulation.step
     for _ in range(steps):
-        step(sim, case.dt, p)
+        sim.step(case.dt, p)
     ids = sim.divide(parent, float(lengths[0] / lengths.sum()))
     inherited = sum(link.count for link in sim.links())
     steps = round(pair.times[-1] / case.dt)
@@ -426,7 +407,7 @@ def history(pair, case, seed, fresh):
         direction = ms.Vec3(*(-u[i] if i == 0 else u[i]), 0)
         sim.set_cell_geometry(child, sim.cell(child).position, direction, lengths[i])
     for _ in range(steps):
-        step(sim, case.dt, p)
+        sim.step(case.dt, p)
     cells = [sim.cell(child) for child in ids]
     xy = np.array([[c.position.x, c.position.y] for c in cells])
     axes = np.array([[c.direction.x, c.direction.y] for c in cells])
@@ -460,14 +441,14 @@ def compare_history(pairs, output):
                     case = Case("history", 2e-4, binding=rate, placement=placement_kind)
                     for repeat in range(3 if rate else 1):
                         seed = repeat * 100 + pair.colony
-                        for fresh in (False, True) if rate else (False,):
+                        for fresh in (False, True):
                             held, pred = history(pair, case, seed, fresh)
                             writer.writerow(
                                 [
                                     pair.colony,
                                     seed,
                                     placement_kind,
-                                    "fresh" if fresh else "group",
+                                    "effective" if fresh else "legacy",
                                     rate,
                                     held,
                                     *pred,

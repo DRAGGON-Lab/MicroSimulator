@@ -88,35 +88,6 @@ def test_relative_tip_motion_ignores_slide_drift_and_pole_relabeling() -> None:
     np.testing.assert_allclose(BENCH["relative_tip_motion"](pair), [[0, 0], [0, 2]])
 
 
-def test_new_links_preserve_force_in_the_fresh_reference_control() -> None:
-    from types import SimpleNamespace
-
-    import microsimulator as ms
-
-    link = ms.Link()
-    link.cell, link.pole, link.count = 1, -1, 2
-    link.point = ms.Vec3(1, 0, 0)
-    rod = SimpleNamespace(position=ms.Vec3(4, 0, 0), direction=ms.Vec3(1, 0, 0), length=2)
-
-    class Recruitment:
-        def links(self) -> list[ms.Link]:
-            return [link]
-
-        def step(self, dt: float, parameters: None) -> None:
-            link.count = 5
-
-        def cell(self, cell_id: int) -> SimpleNamespace:
-            return rod
-
-        def set_links(self, links: list[ms.Link]) -> None:
-            assert links == [link]
-
-    sim = Recruitment()
-    BENCH["step_with_new_anchors"](sim, 0.1, None)
-    # The negative pole is at x=3. Two stretched links carry the initial load.
-    np.testing.assert_allclose(5 * (3 - link.point.x), 2 * (3 - 1), atol=1e-6)
-
-
 def test_second_moment_axis_matches_area_quadrature_and_round_trips() -> None:
     # Integrate the rectangle and circular ends in thin vertical slices.
     x = np.linspace(-2, 2, 100001)
