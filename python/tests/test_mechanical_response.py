@@ -281,3 +281,20 @@ def test_model_version_and_physical_parameters_round_trip(tmp_path: Path) -> Non
         ms.Model.builder("legacy").inoculate(ms.Strain("rod"), [ms.Founder()]).mechanics(
             ms.Mechanics(pair_resistance=1)
         ).build()
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+def test_rest_length_does_not_drift_over_small_substeps(backend: ms.BackendKind) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    sim = ms.Simulation(backend)
+    rod = BENCH["rod"]()
+    rod.length, rod.growth_rate = 10, 0.001
+    cell = sim.add_cell(rod)
+    p = ms.ContactDynamicsParameters()
+    p.mechanics_version = 2
+    p.max_growth_fraction = 8e-6
+    result = sim.step(0.1, p)
+    assert result.report.substeps >= 125
+    assert sim.cell(cell).length == pytest.approx(10.001, abs=1e-6)
+    assert sim.cell(cell).compression == 0

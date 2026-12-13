@@ -979,6 +979,15 @@ __device__ inline void step_move(uint cell, const ContactStepBindings& b, Contac
     direction = (turned * (1.0f / magnitude));
   }
   float length = center.w + response.linear_length.w * p.dt;
+  if (p.effective) {
+    // Reconstruct from the initial material length. Adding many small
+    // increments to a long capsule can otherwise create artificial biomass.
+    float4 rates = b.cell_rates[cell];
+    float growth = contact_material_rate(b.bodies[cell].rates.z, response.rotation.w, p.solve);
+    float added = rates.w + p.dt * growth;
+    float compressed = b.bodies[cell].drift_linear.w * p.dt * response.rotation.w;
+    length = (rates.y + added) - compressed;
+  }
   if (!step_finite(position) || !step_finite(direction) || !isfinite(length) || length < 0.0f) {
     b.status[MS_STEP_MOVE_INVALID] = 1u;
     return;
@@ -1099,7 +1108,8 @@ __device__ inline void step_accept(uint index, const ContactStepBindings& b, Con
                             body.drift_linear.w * (moved_by.rotation.w - body.drift_angular.w);
       rest = b.base_centers[index].w + rates.z + p.dt * previous_rate;
     }
-    float compression = rest - b.trial_centers[index].w;
+    float compression = p.effective ? body.drift_linear.w * p.dt * moved_by.rotation.w
+                                    : rest - b.trial_centers[index].w;
     rates.z = compression > 0.0f ? compression : 0.0f;
     b.cell_rates[index] = rates;
     b.base_centers[index] = b.trial_centers[index];

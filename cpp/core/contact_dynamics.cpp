@@ -968,7 +968,8 @@ ContactDynamicsResult advance_contact_dynamics(
   auto proven = 0.0F;
   while (remaining > 0.0) {
     // A final piece within rounding of the remainder takes all of it.
-    if (static_cast<double>(length) >= remaining * (1.0 - 1.0e-6)) {
+    const bool final_piece = static_cast<double>(length) >= remaining * (1.0 - 1.0e-6);
+    if (final_piece) {
       length = static_cast<float>(remaining);
     }
     const auto attempt = step.attempt(length, length > proven);
@@ -995,7 +996,9 @@ ContactDynamicsResult advance_contact_dynamics(
     }
     if (remaining - static_cast<double>(length) == remaining)
       throw std::runtime_error("attachment event time below step resolution");
-    remaining -= static_cast<double>(length);
+    // Rounding a double remainder to the device duration can leave a
+    // positive sliver below one float ulp. It is part of this last solve.
+    remaining = final_piece ? 0.0 : remaining - static_cast<double>(length);
     proven = std::max(proven, length);
     ++result.report.substeps;
     result.report.refinements += attempt.refinements;

@@ -85,6 +85,9 @@ MS_STAGE void step_group_trial(uint i, MS_BIND ContactStepBindings& b, ContactSt
   MS_VEC start = group_tip(b.base_centers[g.slot], b.base_axes[g.slot], g.pole);
   MS_VEC end = group_tip(b.trial_centers[g.slot], b.trial_axes[g.slot], g.pole);
   float4 c = g.clocks;
+  // A localized retry can land just below the threshold from rounding.
+  // Resolve both sides of the endpoint with the same relative tolerance.
+  const float event_tolerance = 1.0e-5f;
   float crossing = 2;
   bool rupture = false;
   bool release = false;
@@ -110,7 +113,7 @@ MS_STAGE void step_group_trial(uint i, MS_BIND ContactStepBindings& b, ContactSt
       if (c.w == 0) c.w = group_threshold(b, p, g, false);
       float exponent = p.force_scale > 0 ? 0.5f * (initial + final_force) / p.force_scale : 0;
       float amount = p.dt * float(g.count) * p.unbinding_rate * MS_EXP(exponent);
-      if (c.z + amount >= c.w) {
+      if (amount > 0 && c.w - c.z <= amount * (1.0f + event_tolerance)) {
         float fraction = (c.w - c.z) / amount;
         if (fraction < crossing) {
           crossing = fraction;
@@ -130,7 +133,7 @@ MS_STAGE void step_group_trial(uint i, MS_BIND ContactStepBindings& b, ContactSt
       float leave = d > 0 ? a / (a - d) : 1;
       if (c.y == 0) c.y = group_threshold(b, p, g, true);
       float amount = p.dt * float(p.sites - g.count) * p.binding_rate;
-      if (c.x + (leave - enter) * amount >= c.y) {
+      if (amount > 0 && c.y - c.x <= (leave - enter) * amount * (1.0f + event_tolerance)) {
         float fraction = enter + (c.y - c.x) / amount;
         if (fraction < crossing) crossing = fraction;
         recruit = true;
@@ -139,7 +142,7 @@ MS_STAGE void step_group_trial(uint i, MS_BIND ContactStepBindings& b, ContactSt
     }
   }
   // Avoid repeatedly shortening a step for rounding at the endpoint.
-  if (crossing < 0.99999f) {
+  if (crossing < 1.0f - event_tolerance) {
     step_raise(b, MS_STEP_EVENT, 1.0f / crossing);
     return;
   }
