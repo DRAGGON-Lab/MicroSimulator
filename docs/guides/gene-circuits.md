@@ -11,8 +11,6 @@ A gene circuit in MicroSimulator is a set of rate equations for the species insi
 
 All four use seed 42. In the app, open **Display** and color the cells by **Species level** to see a species across the colony.
 
-Each cell draws its division length at birth. With equal growth rates and nearly identical thresholds, whole generations used to divide together. The count could stay at 4,096 while the cells lengthened, then jump to 8,192. These examples spread the thresholds over a 2 µm interval centered on 3.25 µm for constitutive expression and the oscillator, and 2.75 µm for dilution and derepression. The seed makes the draws repeatable.
-
 ## Concentrations in a growing cell
 
 A `Species` is a concentration inside each cell. `expresses(species, rate)` gives its rate of change, and a species that no rule expresses has a rate of zero. A rate is an expression over species, signals, numbers, and the cell's own properties.
@@ -94,7 +92,7 @@ uv run microsimulator export-analysis \
 
 ## A library of BioBrick circuits
 
-[`examples/tutorials/simbol_circuits.py`](../../examples/tutorials/simbol_circuits.py) declares six circuits that the SimBOL project generates from SBOL designs. Each circuit adds its own species to a strain with a nominal growth rate of one. The division length is uniform from 2.5 to 4.5 µm so that divisions spread over time. The repression term they share is a fourth-order Hill function, $\operatorname{repress}(r) = 2^4 / (2^4 + r^4)$.
+[`examples/tutorials/simbol_circuits.py`](../../examples/tutorials/simbol_circuits.py) declares six circuits that the SimBOL project generates from SBOL designs. They share one strain that grows at rate one and divides at nearly a single length, which keeps the colony's divisions in step, and each adds its own species. The repression term they share is a fourth-order Hill function, $\operatorname{repress}(r) = 2^4 / (2^4 + r^4)$.
 
 | Circuit | Species, in order | Reporter | Parameter |
 | --- | --- | --- | --- |
@@ -126,7 +124,7 @@ uv run microsimulator run \
   --output results/bba-0004.json
 ```
 
-These models follow the equations and constants of the generated scripts, with a wider spread of division lengths and two differences in the concentration dynamics. The scripts halve each value at division, and here division copies concentrations and growth dilutes them, as everywhere else in MicroSimulator. The scripts also apply an inducer by repeatedly multiplying the repressor level, which makes the effect depend on the number of steps. Here the inducer sets an active fraction of the repressor, and the repressor itself follows its own production and degradation. The constants are dimensionless teaching values and are not fitted to an organism.
+These models follow the equations and constants of the generated scripts, with two differences that change the trajectories. The scripts halve each value at division, and here division copies concentrations and growth dilutes them, as everywhere else in MicroSimulator. The scripts also apply an inducer by repeatedly multiplying the repressor level, which makes the effect depend on the number of steps. Here the inducer sets an active fraction of the repressor, and the repressor itself follows its own production and degradation. The constants are dimensionless teaching values and are not fitted to an organism.
 
 ## Circuits from SBML
 

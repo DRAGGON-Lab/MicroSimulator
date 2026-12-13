@@ -78,9 +78,13 @@ describe("the app", () => {
     // Its founders stand on the stage without being asked for.
     expect((await screen.findByTestId("stage")).textContent).toBe("1 drawn");
     expect(stat("Step")).toBe("0");
+    expect(stat("Cell")).toBe("1");
+    expect(stat("Biomass (µm³)")).toBe("2.3562");
 
     await user.click(screen.getByRole("button", { name: "Take one step" }));
     await waitFor(() => expect(stat("Step")).toBe("1"));
+    expect(stat("Cell")).toBe("1");
+    expect(stat("Biomass (µm³)")).toBe("2.4347");
 
     await user.click(screen.getByRole("button", { name: /Play/ }));
     await waitFor(() => expect(Number(stat("Step"))).toBeGreaterThan(1));

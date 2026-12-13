@@ -152,11 +152,12 @@ export function build(
   circuit: Circuit = "bba_0001",
   options: CircuitOptions = {},
 ): ModelBuilder {
-  // Spread division times across a generation, even for identical growth rates.
+  // Every cell divides at very nearly the same length, so the colony's
+  // divisions stay in step.
   const grower = strain("cell")
     .withRadius(0.5)
     .grows(1)
-    .dividesAt(uniform(2.5, 4.5), "XY");
+    .dividesAt(uniform(3.5, 3.505), "XY");
   const builder = model(`simbol ${circuit}`);
   if (circuit === "bba_0003") {
     builder.inside(signaling(grower, options.precursorConcentration ?? 5));

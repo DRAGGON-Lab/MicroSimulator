@@ -30,8 +30,8 @@ def _growth_rate(scenario: str) -> float:
 
 def _division(scenario: str) -> ms.Distribution:
     if scenario in {"constitutive", "oscillator"}:
-        return ms.uniform(2.25, 4.25)
-    return ms.uniform(1.75, 3.75)
+        return ms.uniform(3.0, 3.5)
+    return ms.uniform(2.5, 3.0)
 
 
 def _circuit(strain: ms.Strain, scenario: str) -> ms.Strain:

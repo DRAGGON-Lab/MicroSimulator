@@ -68,8 +68,8 @@ function circuit(grower: Strain, scenario: Scenario): Strain {
 export function build(scenario: Scenario = "constitutive"): ModelBuilder {
   const division =
     scenario === "constitutive" || scenario === "oscillator"
-      ? uniform(2.25, 4.25)
-      : uniform(1.75, 3.75);
+      ? uniform(3.0, 3.5)
+      : uniform(2.5, 3.0);
   const grower = strain("cell")
     .withRadius(0.5)
     .grows(growthRate(scenario))
