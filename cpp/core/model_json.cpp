@@ -67,7 +67,7 @@ constexpr std::array<std::string_view, 11> server_metadata{
 };
 
 constexpr std::array<std::string_view, 3> distribution_types{"Constant", "Uniform", "Normal"};
-constexpr std::array<std::string_view, 3> jitter_names{"None", "XY", "XYZ"};
+constexpr std::array<std::string_view, 4> jitter_names{"None", "XY", "XYZ", "Automatic"};
 constexpr std::array<std::string_view, 3> load_types{"None", "Exponential", "Linear"};
 constexpr std::array<std::string_view, 3> backend_types{"CPU", "Metal", "CUDA"};
 constexpr std::array<std::string_view, 3> time_units{"s", "min", "h"};

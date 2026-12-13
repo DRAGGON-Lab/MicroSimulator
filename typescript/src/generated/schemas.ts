@@ -574,9 +574,10 @@ export const modelSchema: Schema = {
           "enum": [
             "None",
             "XY",
-            "XYZ"
+            "XYZ",
+            "Automatic"
           ],
-          "default": "None"
+          "default": "Automatic"
         },
         "inheritance": {
           "description": "Each daughter takes the parent's level of a species times a draw. Names are unique within the list, and their order is kept.",

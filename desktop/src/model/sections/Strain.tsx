@@ -118,6 +118,7 @@ function Division({ path, strain }: { path: Path; strain: Strain }) {
             label="Daughters turn"
             hint="The small random turn a daughter's axis takes."
             options={[
+              { value: "Automatic", label: "Small turn on a substrate" },
               { value: "None", label: "Not at all" },
               { value: "XY", label: "In the x/y plane" },
               { value: "XYZ", label: "In all three directions" },

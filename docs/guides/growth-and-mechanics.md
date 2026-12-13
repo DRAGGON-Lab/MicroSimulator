@@ -52,7 +52,7 @@ A strain has one division rule, chosen from three.
 
 One detail of `divides_at` affects founders. A founder that states a length greater than the division length drawn for it starts at the drawn length, so that it does not divide before it has grown. The test is the strict comparison `length > division length`, and a founder at its drawn length therefore divides only after growing. A founder that already satisfies a `divides_when` condition divides on the first step.
 
-The second argument of each rule is the jitter, a small random turn applied to each daughter's axis so that a colony does not grow as a perfectly straight line. `ms.Jitter.XY` turns the axis within the plane, `ms.Jitter.XYZ` in all three directions, and `ms.Jitter.NONE`, the default, not at all.
+With mechanics on a substrate, the default `ms.Jitter.AUTOMATIC` turns each daughter by at most 0.001 radians around the vertical axis. This small, reproducible perturbation breaks perfect symmetry so contact forces can bend a line of cells. Elsewhere Automatic preserves the parent direction. Use `ms.Jitter.NONE` to preserve it everywhere, `ms.Jitter.XY` to perturb the two horizontal components or `ms.Jitter.XYZ` to perturb all three.
 
 ## Strains that compete
 

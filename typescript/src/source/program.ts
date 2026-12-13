@@ -302,7 +302,7 @@ export const devices = [
 
 // The values of each enum, as a document writes them.
 export const enums: Record<string, string[]> = {
-  jitter: ["None", "XY", "XYZ"],
+  jitter: ["None", "XY", "XYZ", "Automatic"],
   face: ["XLower", "XUpper", "YLower", "YUpper", "ZLower", "ZUpper"],
   region: ["Outside", "Inside"],
   integration: ["ForwardEuler", "CrankNicolson", "BackwardEuler"],
@@ -716,7 +716,7 @@ export function programOf(document: documents.Model | documents.Run): Program {
       state("reports", symbol("species", name), expression(value));
     }
     const turn =
-      rules.jitter === undefined || rules.jitter === "None"
+      rules.jitter === undefined || rules.jitter === "Automatic"
         ? []
         : [enumOf("jitter", rules.jitter)];
     if (rules.divisionLength !== undefined) {

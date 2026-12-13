@@ -163,7 +163,9 @@ A parent shorter than $2r$ is rejected. Both daughters copy the parent's radius,
 
 In a model, a strain's `divides_at(length, jitter)` rule draws a division length for each cell from the given distribution and divides the cell equally when it reaches that length. A founder longer than its drawn length starts at that length, so no founder divides on its first step. The draw comes from the model's seed and the cell's identifier, which makes it repeatable.
 
-The second argument is the orientation jitter. `Jitter.NONE`, the default, gives both daughters the parent's direction. `Jitter.XY` adds a perturbation of at most one thousandth to the $x$ and $y$ components of each daughter's direction, and `Jitter.XYZ` perturbs $z$ as well; the direction is then normalized. The purpose is to break symmetry, since a perfectly collinear line of cells is an equilibrium that never buckles.
+The second argument controls orientation at division. The default, `Jitter.AUTOMATIC`, turns each daughter around the substrate normal by an independent seeded angle uniform in $[-0.001, 0.001]$ radians. This numerical perturbation takes its scale from the existing XY perturbation. It has no experimental calibration. A rotation preserves tilt and gives the same turn if the whole colony is rotated about the normal. With mechanics disabled or any other device, Automatic inherits the parent's direction.
+
+`Jitter.NONE` gives both daughters the parent's direction. `Jitter.XY` adds a perturbation of at most one thousandth to the $x$ and $y$ components of each daughter's direction, and `Jitter.XYZ` perturbs $z$ as well; the direction is then normalized. The purpose is to break symmetry, since a perfectly collinear line of cells is an equilibrium that never buckles.
 
 ## Fixed cells
 

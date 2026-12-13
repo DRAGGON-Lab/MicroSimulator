@@ -269,9 +269,9 @@ export interface Strain {
   divisionCondition?: Expression;
   /**
    * The small random turn a daughter's axis takes at division.
-   * @default "None"
+   * @default "Automatic"
    */
-  jitter?: "None" | "XY" | "XYZ";
+  jitter?: "None" | "XY" | "XYZ" | "Automatic";
   /**
    * Each daughter takes the parent's level of a species times a draw. Names are unique within the list, and their order is kept.
    * @default []

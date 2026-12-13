@@ -294,7 +294,10 @@ describe("a program written by hand", () => {
     ).toContain("a trap channel has no member `width`");
     expect(
       at("cpp", written.cpp.replace("ms::Jitter::xy", "ms::Jitter::sideways")),
-    ).toEqual(["one of None, XY, XYZ belongs here", "ms::Jitter::sideways"]);
+    ).toEqual([
+      "one of None, XY, XYZ, Automatic belongs here",
+      "ms::Jitter::sideways",
+    ]);
     expect(
       at("rust", written.rust.replace("uniform(3.2, 3.8)", "uniform(3.2)"))[0],
     ).toBe("`uniform` takes 2 values, and 1 are given");

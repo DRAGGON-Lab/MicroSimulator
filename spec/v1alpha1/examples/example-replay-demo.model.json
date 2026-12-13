@@ -139,7 +139,7 @@
             }
           }
         ],
-        "jitter": "None",
+        "jitter": "Automatic",
         "name": "cell",
         "partitions": [],
         "radius": 0.5,

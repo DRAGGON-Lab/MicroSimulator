@@ -1730,9 +1730,21 @@ void Model::Impl::settle_daughter(CellId id, const CellSnapshot& parent) {
   if (rules.division_length.has_value()) {
     simulation->set_property(id, *division_property, division_target(rules, id, daughter.length));
   }
-  if (rules.jitter != Jitter::none) {
-    auto jitter_key = key;
-    jitter_key.purpose = DrawPurpose::jitter;
+  auto jitter_key = key;
+  jitter_key.purpose = DrawPurpose::jitter;
+  if (rules.jitter == Jitter::automatic) {
+    if (definition.mechanics &&
+        std::holds_alternative<Substrate>(definition.environment.device())) {
+      // A seeded yaw breaks the exact collinear equilibrium without choosing
+      // a preferred horizontal direction or changing a tilted rod's height.
+      const double angle = (2.0 * detail::draw_unit(jitter_key) - 1.0) * 1.0e-3;
+      const auto c = static_cast<float>(std::cos(angle));
+      const auto s = static_cast<float>(std::sin(angle));
+      const auto u = daughter.direction;
+      simulation->set_cell_geometry(id, daughter.position,
+                                    {c * u.x - s * u.y, s * u.x + c * u.y, u.z}, daughter.length);
+    }
+  } else if (rules.jitter != Jitter::none) {
     std::array<float, 3> turn{};
     const std::size_t axes = rules.jitter == Jitter::xyz ? 3 : 2;
     for (std::size_t axis = 0; axis < axes; ++axis) {

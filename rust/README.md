@@ -101,7 +101,7 @@ Each verb has the name it has in Python.
 
 Three things differ from Python:
 
-- A division verb takes its jitter, which Rust cannot leave out: `divides_at(length, Jitter::None)`.
+- A division verb takes its jitter, which Rust cannot leave out: `divides_at(length, Jitter::Automatic)`.
 - The limits of the contact solve and of the flow solve are their own verbs, `contact(...)` and `solving_flow_to(tolerance, max_iterations)`, where Python holds them in `Mechanics` and `FlowFeedback`.
 - The seed, the backend, and the reserved capacity belong to the run, as they do in a `Run` document: `RunOptions::default().seed(42)`.
 
