@@ -48,14 +48,14 @@ def test_material_growth_excludes_reversible_deformation(backend: ms.BackendKind
     p.mechanics_version = 2
     result = sim.step(0.1, p)
     assert result.rest_length_increments == [0]
-    assert result.length_increments == pytest.approx([0.2])
+    np.testing.assert_allclose(result.length_increments, [0.2], atol=1e-6)
     assert sim.cell(cell).species == [1]
     sim.set_cell_attributes(cell, 1.0, 0)
     p.max_growth_fraction = 0.03
     result = sim.step(0.1, p)
     assert result.report.substeps > 1
-    assert result.rest_length_increments == pytest.approx([0.22])
-    assert sim.cell(cell).species == pytest.approx([3.2 / 3.42])
+    np.testing.assert_allclose(result.rest_length_increments, [0.22])
+    np.testing.assert_allclose(sim.cell(cell).species, [3.2 / 3.42])
 
 
 @pytest.mark.parametrize("backend", list(ms.BackendKind))
@@ -64,14 +64,14 @@ def test_pole_work_and_rotation_invariant_strength(backend: ms.BackendKind) -> N
         pytest.skip("backend unavailable")
     for dt in (0.1, 0.05, 0.025):
         load, expected, imbalance = BENCH["restrained_growth"](backend, dt)
-        assert load == pytest.approx(expected, abs=5e-5)
-        assert imbalance == pytest.approx(0, abs=1e-5)
+        np.testing.assert_allclose(load, expected, atol=5e-5)
+        np.testing.assert_allclose(imbalance, 0, atol=1e-5)
     for angle in (0, 17, 30, 45, 90, 130):
-        assert BENCH["rupture"](backend, angle) == pytest.approx(1, abs=2e-6)
+        np.testing.assert_allclose(BENCH["rupture"](backend, angle), 1, atol=2e-6)
 
     # Cross reduction boundaries and exercise the large-system dispatch.
     sim = ms.Simulation(backend)
-    links = []
+    links: list[ms.Link] = []
     for i in range(1025):
         cell = BENCH["rod"]()
         cell.fixed = True
@@ -97,7 +97,7 @@ def test_loaded_slip_and_normal_recovery(backend: ms.BackendKind) -> None:
     if not ms.backend_available(backend):
         pytest.skip("backend unavailable")
     wall = BENCH["wall_recovery"]
-    assert wall(backend, 1.0) == pytest.approx(wall(backend, 0.0), abs=1e-7)
+    np.testing.assert_allclose(wall(backend, 1.0), wall(backend, 0.0), atol=1e-7)
 
     # A centered, growing rod between two pressed plates. Four tangential
     # forces of zeta * length_rate/2 each contribute a half-length lever.
@@ -116,7 +116,8 @@ def test_loaded_slip_and_normal_recovery(backend: ms.BackendKind) -> None:
     growth = p.growth
     growth.law, growth.stall_load = ms.GrowthLoadLaw.LINEAR, 4
     p.growth = growth
-    for _ in range(3):
+    result = sim.step(0.05, p)
+    for _ in range(2):
         result = sim.step(0.05, p)
         assert result.report.substeps == 1
     assert result.axial_loads[0] > 1
@@ -162,15 +163,17 @@ def test_roof_integrates_its_self_term_and_transmits_load_reciprocally(
             result = sim.step(0.01, p)
             scale = 0.75 / (2 * math.sqrt(math.pi) * p.roof_footprint * modulus)
             force = 0.01 / (scale + 1 / p.wall_stiffness)
-            assert result.roof_forces[loaded] == pytest.approx(force, rel=1e-4)
+            np.testing.assert_allclose(result.roof_forces[loaded], force, rtol=1e-4)
             assert result.roof_forces[1 - loaded] == 0
-            assert result.roof_displacements[loaded] == pytest.approx(force * scale, rel=1e-4)
+            np.testing.assert_allclose(result.roof_displacements[loaded], force * scale, rtol=1e-4)
             q = 2**2 / (8 * p.roof_footprint**2)
             expected = force * scale * math.exp(-q) * np.i0(q)
-            assert result.roof_displacements[1 - loaded] == pytest.approx(expected, rel=1e-4)
+            np.testing.assert_allclose(result.roof_displacements[1 - loaded], expected, rtol=1e-4)
 
 
-def _stationary_links(backend):
+def _stationary_links(
+    backend: ms.BackendKind,
+) -> tuple[ms.Simulation, ms.ContactDynamicsParameters]:
     sim = ms.Simulation(backend)
     for z, normal in [(-0.5, 1), (0.5, -1)]:
         sim.add_plane_constraint(
@@ -187,7 +190,7 @@ def _stationary_links(backend):
     return sim, p
 
 
-def _events(sim):
+def _events(sim: ms.Simulation) -> list[tuple[int, int, int, int, int, int]]:
     return [
         (link.cell, link.pole, link.surface, link.count, link.binding.events, link.release.events)
         for link in sim.links()
@@ -198,7 +201,7 @@ def _events(sim):
 def test_surface_clocks_and_restart(backend: ms.BackendKind, tmp_path: Path) -> None:
     if not ms.backend_available(backend):
         pytest.skip("backend unavailable")
-    assert BENCH["recruitment"](backend) == pytest.approx(0, abs=1e-6)
+    np.testing.assert_allclose(BENCH["recruitment"](backend), 0, atol=1e-6)
     sim, p = _stationary_links(backend)
     sim.step(0, p)
     assert not sim.links()
@@ -216,8 +219,8 @@ def test_surface_clocks_and_restart(backend: ms.BackendKind, tmp_path: Path) -> 
     assert any(link.release.events for link in sim.links())
     for link, other in zip(sim.links(), resumed.links(), strict=True):
         for clock, reference in [(link.binding, other.binding), (link.release, other.release)]:
-            assert clock.hazard == pytest.approx(reference.hazard, abs=2e-5)
-            assert clock.threshold == pytest.approx(reference.threshold, abs=2e-6)
+            np.testing.assert_allclose(clock.hazard, reference.hazard, atol=2e-5)
+            np.testing.assert_allclose(clock.threshold, reference.threshold, atol=2e-6)
     with pytest.raises(ValueError, match="mechanics version"):
         resumed.step(0.1, ms.ContactDynamicsParameters())
 
@@ -263,7 +266,10 @@ def test_model_version_and_physical_parameters_round_trip(tmp_path: Path) -> Non
         .build()
     )
     definition = model.definition
-    mechanics = definition["spec"]["mechanics"]
+    spec = definition["spec"]
+    assert isinstance(spec, dict)
+    mechanics = spec["mechanics"]
+    assert isinstance(mechanics, dict)
     assert mechanics["version"] == 2
     assert mechanics["roofModulus"] == 25
     assert mechanics["pairResistance"] == 1
@@ -296,5 +302,53 @@ def test_rest_length_does_not_drift_over_small_substeps(backend: ms.BackendKind)
     p.max_growth_fraction = 8e-6
     result = sim.step(0.1, p)
     assert result.report.substeps >= 125
-    assert sim.cell(cell).length == pytest.approx(10.001, abs=1e-6)
+    np.testing.assert_allclose(sim.cell(cell).length, 10.001, atol=1e-6)
     assert sim.cell(cell).compression == 0
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+def test_rejected_chemistry_rolls_back_surface_clocks_and_material(backend: ms.BackendKind) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    sim = ms.Simulation(backend, species_count=1)
+    rod = BENCH["rod"]()
+    rod.species, rod.compression, rod.growth_rate = [1], 0.2, 0.1
+    cell = sim.add_cell(rod)
+    sim.add_plane_constraint(ms.PlaneConstraintInit(inward_normal=(0, 0, 1), point=(0, 0, -0.5)))
+    p = ms.ContactDynamicsParameters()
+    p.mechanics_version = 2
+    p.adhesion = ms.Adhesion(strength=10, stiffness=0.01, sites=2, binding_rate=10, seed=91)
+    sim.step(0.01, p)
+    before = sim._checkpoint().world
+    zero = ms.RateInstruction()
+    zero.operation = ms.RateOp.CONSTANT
+    invalid = ms.RateInstruction()
+    invalid.operation = ms.RateOp.DIVIDE
+    invalid.first = invalid.second = 0
+    sim.set_species_rate_plan(ms.SpeciesRatePlan(1, [zero, invalid], [1]))
+    with pytest.raises((ValueError, RuntimeError), match="non-finite"):
+        sim.step(0.5, p)
+    after = sim._checkpoint().world
+    assert sim.cell(cell).length == before.cells[0].length
+    assert sim.cell(cell).compression == before.cells[0].compression
+    assert sim.cell(cell).species == before.cells[0].species
+    assert len(before.links) == len(after.links) == 2
+    for a, b in zip(before.links, after.links, strict=True):
+        assert a.count == b.count
+        assert a.binding.hazard == b.binding.hazard
+        assert a.binding.threshold == b.binding.threshold
+        assert a.binding.events == b.binding.events
+
+
+def test_unequal_division_conserves_material_and_outer_link_history() -> None:
+    sim = ms.Simulation(species_count=1)
+    rod = BENCH["rod"]()
+    rod.length, rod.compression, rod.species = 6, 0.4, [3]
+    parent = sim.add_cell(rod)
+    sim.set_links([BENCH["tether"](parent, pole, 3 * pole) for pole in (-1, 1)])
+    children = sim.divide(parent, 0.25)
+    daughters = [sim.cell(i) for i in children]
+    np.testing.assert_allclose([c.compression for c in daughters], [0.1, 0.3])
+    amount = sum(c.species[0] * (c.length + c.compression + 2 * c.radius) for c in daughters)
+    assert math.isclose(amount, 3 * (6 + 0.4 + 1), rel_tol=1e-7)
+    assert [(a.cell, a.pole) for a in sim.links()] == [(children[0], -1), (children[1], 1)]

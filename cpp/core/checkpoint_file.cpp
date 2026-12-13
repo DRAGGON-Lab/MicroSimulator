@@ -649,6 +649,7 @@ void verify_digest(const JsonValue& integrity, std::string_view member, const Js
   static_cast<void>(expect_string(*producer.find("version"), producer_path["version"]));
 
   CheckpointDocument document;
+  document.source_version = static_cast<std::uint32_t>(found_version);
   const auto& backend = *root.find("source_backend");
   const auto backend_path = path["source_backend"];
   expect_object(backend, backend_path, {"kind", "name", "device", "device_index", "native"});
@@ -797,7 +798,8 @@ RestoredCheckpoint restore_checkpoint(const std::filesystem::path& path, Backend
           .controller = std::move(document.controller),
           .provenance = std::move(document.provenance),
           .source_backend = std::move(document.source_backend),
-          .channel_metadata = std::move(document.channel_metadata)};
+          .channel_metadata = std::move(document.channel_metadata),
+          .source_version = document.source_version};
 }
 
 Simulation load_simulation(const std::filesystem::path& path, Backend backend) {

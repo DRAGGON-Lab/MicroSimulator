@@ -561,6 +561,7 @@ NB_MODULE(_core, module) {
       .def_rw("next_id", &microsimulator::WorldStateCheckpoint::next_id)
       .def_rw("cells", &microsimulator::WorldStateCheckpoint::cells)
       .def_rw("lineage", &microsimulator::WorldStateCheckpoint::lineage)
+      .def_rw("mechanics_version", &microsimulator::WorldStateCheckpoint::mechanics_version)
       .def_rw("links", &microsimulator::WorldStateCheckpoint::links)
       .def("validate", &microsimulator::WorldStateCheckpoint::validate);
 

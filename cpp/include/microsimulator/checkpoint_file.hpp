@@ -37,6 +37,7 @@ struct CheckpointDocument {
   JsonValue provenance{JsonValue::object({})};
   BackendInfo source_backend;
   ChannelMetadata channel_metadata;
+  std::uint32_t source_version{checkpoint_format_version};
 };
 
 // Encodes a document as readable JSON text. The simulation state, the
@@ -65,6 +66,7 @@ struct RestoredCheckpoint {
   // The backend that wrote the checkpoint.
   BackendInfo source_backend;
   ChannelMetadata channel_metadata;
+  std::uint32_t source_version{checkpoint_format_version};
 };
 
 // Reads a checkpoint and continues its simulation on the given backend.

@@ -470,7 +470,7 @@ AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::
     const auto& reconstructed = scene.backend;
     frames.append(
         frame_index, scene.time, std::string_view(label), std::string_view(digest),
-        checkpoint_format_version, backend_kind_name(source.kind), std::string_view(source.name),
+        document.source_version, backend_kind_name(source.kind), std::string_view(source.name),
         std::string_view(source.device), source.device_index, source.native,
         backend_kind_name(reconstructed.kind), std::string_view(reconstructed.name),
         std::string_view(reconstructed.device), reconstructed.device_index, reconstructed.native,
@@ -481,7 +481,7 @@ AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::
         {"frame_index", count(index)},
         {"path", JsonValue::string(label)},
         {"sha256", JsonValue::string(digest)},
-        {"checkpoint_version", count(checkpoint_format_version)},
+        {"checkpoint_version", count(document.source_version)},
         {"provenance", document.provenance},
     }));
 

@@ -339,9 +339,8 @@ void bind_checkpoint_files(nb::module_& module) {
                    [](const RestoredCheckpoint& self) { return json_to_python(self.controller); })
       .def_prop_ro("provenance",
                    [](const RestoredCheckpoint& self) { return json_to_python(self.provenance); })
-      .def_prop_ro(
-          "schema_version",
-          [](const RestoredCheckpoint&) { return microsimulator::checkpoint_format_version; })
+      .def_prop_ro("schema_version",
+                   [](const RestoredCheckpoint& self) { return self.source_version; })
       .def_prop_ro("source_backend",
                    [](const RestoredCheckpoint& self) {
                      const auto& source = self.source_backend;

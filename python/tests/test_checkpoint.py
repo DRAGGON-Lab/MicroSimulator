@@ -588,6 +588,7 @@ def test_format_13_resumes_with_legacy_mechanics(tmp_path: Path) -> None:
             del group[key]
     _rewrite_with_state_digest(path, document)
     restored = ms.load_checkpoint(path)
+    assert ms.load_checkpoint_bundle(path).schema_version == 13
     assert restored.links()[0].surface == 0
     p = ms.ContactDynamicsParameters()
     p.mechanics_version = 2

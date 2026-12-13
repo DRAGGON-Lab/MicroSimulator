@@ -183,7 +183,7 @@ def test_placement_records_work_at_inherited_poles() -> None:
         )
         .build()
     )
-    links = []
+    links: list[ms.Link] = []
     for pole in (-1, 1):
         link = ms.Link()
         link.cell, link.pole, link.surface = int(model.ids()[0]), pole, 1
@@ -207,7 +207,7 @@ def test_placement_records_work_at_inherited_poles() -> None:
         arm = spring.pole * 0.75 * np.array(event.placed_directions[i])
         displacement = np.array(event.placed_positions[i]) + arm - spring.anchor
         np.testing.assert_allclose(spring.displacement, displacement, atol=2e-7)
-        assert spring.energy_change == pytest.approx(5 * displacement @ displacement, abs=2e-7)
+        np.testing.assert_allclose(spring.energy_change, 5 * displacement @ displacement, atol=2e-7)
         assert spring.energy_change > 0
     model.step(0.01)
     assert not model.simulation.links()

@@ -699,6 +699,7 @@ class _WorldStateCheckpoint:
     next_id: int
     cells: list[CellSnapshot]
     lineage: list[_LineageEntry]
+    mechanics_version: int
     links: list[Link]
 
     def __init__(self) -> None: ...

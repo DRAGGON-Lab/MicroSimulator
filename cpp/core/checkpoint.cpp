@@ -1,5 +1,6 @@
 #include "microsimulator/checkpoint.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -14,6 +15,16 @@ void SimulationCheckpoint::validate() const {
   }
   world.validate();
   constraints.validate();
+  for (const auto& link : world.links) {
+    if (link.surface == 0) continue;
+    const auto holds = [&](const auto& surfaces) {
+      return std::ranges::binary_search(surfaces, link.surface, {},
+                                        [](const auto& surface) { return surface.id; });
+    };
+    if (!holds(constraints.planes) && !holds(constraints.spheres) && !holds(constraints.boxes) &&
+        !holds(constraints.cylinders))
+      throw std::invalid_argument("checkpoint link names a missing surface");
+  }
   species_rate_plan.validate();
   if (species_rate_plan.species_count() != world.species_count) {
     throw std::invalid_argument("checkpoint rate plan and world species counts disagree");

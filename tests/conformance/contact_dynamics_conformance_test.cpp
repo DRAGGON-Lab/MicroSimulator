@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <numbers>
+#include <limits>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -513,10 +514,44 @@ void run_chamber_repeats_and_fills(BackendKind backend, std::uint32_t device_ind
   }
 }
 
+// Compare the solved generalized load with the derivative of the elastic
+// energy under a length perturbation, including an opposing tensile spring.
+void run_surface_work(BackendKind backend, std::uint32_t index) {
+  for (const float angle : {0.0F, 0.61F, 1.32F}) {
+    microsimulator::Simulation simulation({.backend = {.kind = backend, .device_index = index}});
+    const microsimulator::Vec3 axis{std::cos(angle), std::sin(angle), 0};
+    const microsimulator::Vec3 transverse{-axis.y, axis.x, 0};
+    const auto id =
+        simulation.add_cell({.direction = axis, .length = 2, .growth_rate = 0, .fixed = true});
+    const auto first = axis * -1.2F + transverse * 0.25F;
+    const auto second = axis * 0.5F - transverse * 0.1F;
+    simulation.set_links(
+        {{.cell = id, .pole = -1, .point = first}, {.cell = id, .pole = 1, .point = second}});
+    const microsimulator::ContactDynamicsParameters parameters{
+        .adhesion = {.strength = 10, .stiffness = 4},
+        .axial_stiffness = std::numeric_limits<float>::infinity(),
+        .mechanics_version = 2};
+    const auto result = simulation.step(0.01F, parameters);
+    const auto energy = [&](float length) {
+      const auto a = axis * (-length / 2) - first;
+      const auto b = axis * (length / 2) - second;
+      return 2 * (dot(a, a) + dot(b, b));
+    };
+    const float h = 0.01F;
+    const auto derivative = (energy(2 + h) - energy(2 - h)) / (2 * h);
+    require_close(result.axial_loads[0], derivative, 5.0e-5F, "pole work", 0, "dE/dL");
+    require_close(result.link_tensions[0], 4 * std::hypot(0.2F, 0.25F), 5.0e-5F, "pole work", 0,
+                  "tension");
+    require_close(result.link_tensions[1], 4 * std::hypot(0.5F, 0.1F), 5.0e-5F, "pole work", 1,
+                  "tension");
+  }
+}
+
 int main() {
   microsimulator::test::for_each_backend_device(
       [](BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation solver_host({.backend = {.kind = backend, .device_index = device_index}});
+        microsimulator::Simulation solver_host(
+            {.backend = {.kind = backend, .device_index = device_index}});
         if (!solver_host.supports(microsimulator::BackendFeature::contact_dynamics)) {
           return;
         }
@@ -536,6 +571,7 @@ int main() {
         run_stiff_solve(*solver, 40);
         run_stiff_solve(*solver, 400);
         run_empty_and_limited_solves(*solver);
+        run_surface_work(backend, device_index);
         run_closed_chamber(backend, device_index);
         run_free_colony(backend, device_index);
         run_adhering_colony(backend, device_index);
