@@ -2,8 +2,8 @@
 
 Yang and colleagues (Front. Microbiol. 9:871, 2018) grew E. coli in dead-end
 channels 15 to 200 µm long and about as wide as a cell. The doubling time of
-the cell at the closed end rose in proportion to the channel's length, by 44%
-from 15 to 50 µm, and growth stopped in channels of 100 µm and more. They
+the cell at the closed end increased by 44% from 15 to 50 µm. They observed
+periods of growth arrest and recovery in channels of 100 µm and more. They
 attribute it to friction with the channel's walls that adds up along the
 channel, and estimate the force that stalls growth at 0.1 to 0.4 µN.
 """
@@ -28,8 +28,8 @@ from microsimulator import (
 STALL_LOAD = 2.5e5
 # The floor and roof are this much closer together than a cell is wide.
 SQUEEZE = 0.01
-# The strength of a link, fitted to the rise in doubling time from 15 to 50 µm.
-LINK_STRENGTH = 520.0
+# Fitted only to the 15 to 50 µm ratio, with ten sites per pole on each wall.
+LINK_STRENGTH = 215.0
 
 
 def _plane(simulation: Simulation, point: tuple[float, float, float], normal: Vec3) -> None:
@@ -74,7 +74,8 @@ def _growth_of_the_mother_cell(length: float, strength: float, friction: float) 
         )
 
     mother = min(simulation.cells(), key=lambda held: held.position.x).id
-    loads: list[float] = []
+    factors: list[float] = []
+    dt = 0.5
     for _ in range(600):
         for held in simulation.cells():
             if held.length >= 4.0:
@@ -84,10 +85,14 @@ def _growth_of_the_mother_cell(length: float, strength: float, friction: float) 
         for held in simulation.cells():
             if held.position.x > length:
                 simulation.remove_cell(held.id)
-        result = simulation.step(0.5, parameters)
-        loads.append(result.axial_loads[simulation.cell(mother).slot])
-    settled = loads[len(loads) // 2 :]
-    return 1.0 - sum(settled) / len(settled) / STALL_LOAD
+        before = simulation.cell(mother)
+        nominal = dt * before.growth_rate * (before.length + before.compression)
+        result = simulation.step(dt, parameters)
+        # Attachment events divide the step. Growth integrates the load over
+        # every accepted interval, while axial_loads samples the final interval.
+        factors.append(result.rest_length_increments[before.slot] / nominal)
+    settled = factors[len(factors) // 2 :]
+    return math.fsum(settled) / len(settled)
 
 
 def _require_cpu() -> None:
@@ -108,18 +113,26 @@ def test_walls_that_only_rub_load_the_mother_cell_as_the_square_of_the_channel()
     assert math.isclose(loads[2] / loads[1], 4.0, rel_tol=0.15)
 
 
-def test_links_slow_the_mother_cell_in_proportion_to_the_channel_as_yang_measured() -> None:
+@pytest.fixture(scope="module")
+def channel_growth() -> dict[int, float]:
     _require_cpu()
-    lengths = (15.0, 30.0, 50.0, 75.0, 100.0, 150.0)
-    growth = [_growth_of_the_mother_cell(length, LINK_STRENGTH, 0.2) for length in lengths]
-    # Links hold each cell with a force that does not depend on its speed, so
-    # the load on the mother cell, and with it the fall in its growth, is in
-    # proportion to the channel's length.
-    slope = (growth[0] - growth[4]) / (lengths[4] - lengths[0])
-    for length, factor in zip(lengths[:5], growth[:5], strict=True):
-        assert math.isclose(factor, growth[0] - slope * (length - lengths[0]), abs_tol=0.05)
-    # The doubling time is 44% longer at 50 µm than at 15 µm.
-    assert math.isclose(growth[0] / growth[2], 1.44, rel_tol=0.05)
-    # Growth all but stops in a channel long enough.
-    assert growth[4] < 0.3
-    assert growth[5] < 0.03
+    return {
+        length: _growth_of_the_mother_cell(length, LINK_STRENGTH, 0.2)
+        for length in (15, 30, 50, 75, 100, 150)
+    }
+
+
+def test_short_channel_doubling_time_ratio(channel_growth: dict[int, float]) -> None:
+    # Inverse mean fractional growth is a proxy for the doubling time.
+    assert math.isclose(channel_growth[15] / channel_growth[50], 1.44, rel_tol=0.05)
+
+
+def test_load_slows_growth_in_longer_channels(channel_growth: dict[int, float]) -> None:
+    # Approximate linearity of fractional growth is a property of this
+    # model. The experimental short-channel trend was in doubling time.
+    slope = (channel_growth[15] - channel_growth[100]) / (100 - 15)
+    for length in (30, 50, 75):
+        expected = channel_growth[15] - slope * (length - 15)
+        assert math.isclose(channel_growth[length], expected, abs_tol=0.05)
+    assert channel_growth[100] < 0.3
+    assert channel_growth[150] < 0.03

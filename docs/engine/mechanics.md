@@ -2,11 +2,11 @@
 
 Cells in MicroSimulator are rigid rods that grow, push on each other and on the walls of a device, divide, and sometimes leave. This page explains how one step keeps growing rods apart, how a full space stops growth, and what division, attachment, and removal do to a cell. It matters to anyone who reads a packing density, a growth stall, or a monolayer out of a run, because each of those is a product of the choices described here.
 
-## Selecting a mechanics version
+## Surface mechanics
 
-Existing models and models that omit the version use the original laws, version 1. For the surface mechanics of [ADR 0040](../development/decisions/0040-effective-mechanics.md), set `spec.mechanics.version` to `2` or use `.mechanics(ms.Mechanics(mechanics_version=2))` on the Python builder. The low-level API uses `ContactDynamicsParameters.mechanics_version`. Choose the law before advancing the simulation. The version and the history it needs travel with the [checkpoint](../reference/checkpoints.md).
+[ADR 0040](../development/decisions/0040-effective-mechanics.md) defines one contact law for all models. A force on a moving material point can translate a cell, turn it and oppose or assist elongation. [Material growth](growth.md#biomass) drives exchange. A [checkpoint](../reference/checkpoints.md) preserves compression and attachment history. A model chooses physical coefficients and a division rule. Pair resistance and roof elasticity are zero by default.
 
-Version 2 changes how a rod transmits forces at a moving point, how surface attachments evolve and how [material growth](growth.md#biomass) enters exchange. It leaves the orientation rule explicit. Pair resistance and a deformable roof each default to zero. The following example gives a confined colony a rigid floor and an elastic upper plane. The coefficients illustrate units and are uncalibrated.
+The following example gives a confined colony a rigid floor and an elastic upper plane. The coefficients illustrate units and are uncalibrated.
 
 ```python
 import microsimulator as ms
@@ -19,7 +19,7 @@ model = (
     ms.Model.builder("confined")
     .inside(chamber)
     .mechanics(ms.Mechanics(
-        mechanics_version=2, pair_resistance=0.01,
+        pair_resistance=0.01,
         roof_modulus=100, roof_poisson_ratio=0.5, roof_footprint=0.25,
     ))
     .inoculate(ms.Strain("rod").with_radius(0.5), [ms.Founder(position=(0, 0, 0.5))])
@@ -48,7 +48,7 @@ Growing rods in contact are a hard problem because two requirements pull against
 
 ### The problem of one substep
 
-Each candidate contact is a row with a multiplier $g_i \ge 0$, the magnitude of its contact force along the normal. Collect the multipliers in a vector $g$. Let $\phi$ be the current signed gaps, $J$ the matrix that turns multipliers into forces and torques on cells, $M$ the drag of each cell, and $h$ the length of the substep. The gap predicted at the end of the substep is
+Consider first the normal contacts alone, with no imposed flow or elastic shortening. Each candidate contact is a row with a multiplier $g_i \ge 0$, the magnitude of its contact force along the normal. Collect the multipliers in a vector $g$. Let $\phi$ be the current signed gaps, $J$ the matrix that turns multipliers into forces and torques on cells, $M$ the drag of each cell, and $h$ the length of the substep. The gap predicted at the end of the substep is
 
 $$
 \mathrm{gap}(g) = \phi + h\,J^{\mathsf T} M^{-1} J\,g \;-\; h\,\Lambda^{\mathsf T}\bigl(\rho \circ f(\Lambda g)\bigr) + c \circ g .
@@ -56,9 +56,9 @@ $$
 
 The second term is the separation the contact forces produce: cells move at their force divided by what resists them, which the next section describes.
 
-The third term is the gap that growth closes. $\Lambda g$ is the axial load on each cell; a row contributes its multiplier times a lever, which is one half for a contact on a cap along the axis and zero for a contact on the side. $\rho$ is the nominal elongation rate of each cell, its growth rate times its length at the start of the step, and $f$ is the growth load response, a factor between zero and one. The last term is the compliance $c$ of each row, described below.
+The third term is the gap that growth closes. $\Lambda g$ is the axial load on each cell; a row contributes its multiplier times a lever, which is one half for a contact on a cap along the axis and zero for a contact on the side. $\rho$ is the nominal elongation rate of each cell, its growth rate times its rest length at the start of the step, and $f$ is the growth load response, a factor between zero and one. The last term is the compliance $c$ of each row, described below.
 
-The solution satisfies, for every row,
+Every normal contact satisfies
 
 $$
 g_i \ge 0, \qquad \mathrm{gap}_i \ge 0, \qquad g_i\,\mathrm{gap}_i = 0 .
@@ -75,29 +75,19 @@ Two things resist the motion of a cell, and they add.
 
 The device's fluid drags on a cell as it does on a prolate spheroid of the cell's full length and width, by the resistance functions of [Kim and Karrila](https://doi.org/10.1016/C2013-0-04644-0). For a fluid of viscosity $\mu$ and a spheroid of half-length $a$, the drag is $6\pi\mu a\,X$ along the axis and $6\pi\mu a\,Y$ across it, with $X < Y$ for a rod, so a rod moves more easily along its axis. The torques about and across the axis have the matching forms in $8\pi\mu a^3$. A sphere recovers Stokes's $6\pi\mu r$. This is the same equivalent spheroid whose rotation in shear [flow](flow.md) uses. The drag is that of open fluid. What a nearby wall adds to it is left out: for a rod 10 to 200 nm from one wall that is between about one and ten times the open drag ([Koens and Montenegro-Johnson](https://arxiv.org/abs/2106.13352)), which stays far below the friction of a wall that presses on a cell.
 
-**Version 2.** At a point with center offset $a$ and signed fractional coordinate $x$ along the straight segment, the velocity is $v + \omega \times a + x \dot l u$. The load opposing elongation from force $F$ is $-x(u \cdot F)$. Sum these signed contributions before taking the positive part. The torque is $a \times F$. A pole uses $x=\pm 1/2$.
+At a point with center offset $a$ and signed fractional coordinate $x$ along the straight segment, the velocity is $v + \omega \times a + x \dot l u$. The load opposing elongation from force $F$ is $-x(u \cdot F)$. Sum these signed contributions before taking the positive part. The torque is $a \times F$. A pole uses $x=\pm 1/2$.
 
 Project the relative velocity at the common contact point onto the tangent plane. Two bilateral rows with compliance $h/\zeta$ resist that slip in a substep of duration $h$. A wall uses $\zeta=f L N / 2$ for normal reaction $N$, full length $L$ and friction $f$. A pair shares its declared resistance equally among its loaded contacts. Forces on a pair are equal and opposite and the dissipated power is $\zeta \lVert v_t \rVert^2$. Zero resistance or zero pressure adds no rows. The solver holds resistance fixed during each solve, updates it from the reactions and repeats. Failure to settle triggers subdivision.
 
-**Version 1.** The surfaces that press on a cell rub it. A wall presses on a cell that overlaps it, with the wall stiffness times the overlap, so a floor and a roof closer together than a cell is wide press on every cell between them. Each place a wall presses on a cell rubs half the cell's length. With the environment's surface `friction` $f$, a cell of full length $L$ that walls press on with forces $N_i$ resists translation with
+A wall force acts at the same point as the normal contact. Its resistance couples translation, rotation and elongation. The unit of $f$ is T/µm² for model time T. A resting wall with no reaction contributes no friction. The step reports the force of the fluid on the cell as `hydrodynamic_forces`. This is $Z(\mathbf u - \mathbf v)$ with fluid velocity $\mathbf u$, cell velocity $\mathbf v$ and the spheroid's translational resistance tensor $Z$.
 
-$$
-s = f\,\frac{L}{2}\sum_i N_i ,
-$$
+### Balancing large wall forces
 
-rotation about its axis with $s r^2/2$, and rotation across its axis with $s (L^2 + 3r^2)/12$. The friction is a force per unit speed, per unit of the cell's length, and per unit of pressing force, so its unit is T/µm² for model time T. A cell that rests against a wall without overlapping it is not rubbed, and neither is a cell in open fluid: a cell that leaves a shallow trap for a deeper channel is carried by the flow. The friction is zero unless a model states it, and no measurement of it for a single cell is known, so a model that states it calibrates it against the system it describes.
+Water exerts roughly $10^{-4}$ pN per µm/min on a bacterium. Opposing walls can each exert hundreds of pN. Resolving all the wall forces independently in binary32 and subtracting them can obscure the force that drives motion. For a fixed pressure estimate, the solver eliminates the wall slip equations locally on each cell. It includes the normal equations for rigid walls that already press on the cell. Closing contacts, contacts with other cells and the nonlocal elastic response remain in the global solve.
 
-The pressing forces are those of the overlaps a substep begins with, and of the overlaps predicted for the rows a later round of its solve adds.
+Write $v$ for the six rigid velocities and $e$ for the rate of change of geometric length. A tangential direction contributes a row $\sqrt{\zeta}\,(t^\mathsf{T}v-qe)$, where $t$ includes the moment arm and $q$ is the signed length lever. The [local QR factorization](../../cpp/shared/contact_surface.h) combines these rows with fluid drag and the active wall springs. The quadratic part becomes $(\lVert Rv-y e\rVert^2+b e^2)/2$. For generalized force $F$ including the fluid drive and the initial wall forces, solve $R^\mathsf{T}w=F$ and $Rv=w+y e$. The contribution to axial load is $b e-y^\mathsf{T}w$ in addition to the initial wall load. The [cell response](../../cpp/shared/contact_blocks.h) solves this scalar equation together with the growth and compression laws. For a fixed cell only the axial term remains.
 
-With fluid drag $Z$, a tensor with the two translational coefficients, friction $s$, fluid velocity $\mathbf u$ at the cell, and the force $\mathbf F$ of its contacts, a cell moves at the velocity $\mathbf v$ that balances
-
-$$
-s\,\mathbf v + Z\,(\mathbf v - \mathbf u) = \mathbf F .
-$$
-
-Without contact it moves at $(s + Z)^{-1} Z\,\mathbf u$: with the fluid when only the fluid resists it, and at a share of the fluid's speed when a surface holds it back. Where the device has no flow the fluid is at rest. Each step reports the force $Z(\mathbf u - \mathbf v)$ that the fluid exerted on every cell, as `hydrodynamic_forces`. A cell that moves with the fluid feels none, and a cell held against a flow by a wall or a neighbor feels the drag of the whole flow, which its contacts carry.
-
-Forces are in piconewtons when the viscosity is in pN·T/µm² for model time T, which is how a model passes its fluid's viscosity. Water's drag on a bacterium is small on that scale, about $10^{-4}$ pN for each µm per minute. A colony that fills a closed space with nothing but that drag to resist it is a stiff problem, because its loads rise to the stall load of its growth response while almost nothing resists its motion. The rounding of binary32 then sets the cost: loads are resolved to little better than the drag that has to balance them. The force that plates press with enters the same sums as the loads, so a hard squeeze with little friction costs the most. On the CPU, 170 steps of eight cells filling a chamber whose plates rub them with 0.01 per unit length take about 370,000 solver iterations when the plates press on each end of a cell with 4 pN, twice the stall load, and 6.5 million when they press with 100 pN.
+The solver recovers the normal reactions from the resulting motion, drops unloaded contacts, and repeats if a contact opens, a new contact loads, or resistance changes beyond tolerance. This keeps lift free of tangential resistance. The pair rows remain explicit because they couple two cells.
 
 ### Compliance
 
@@ -136,7 +126,7 @@ A step is divided into substeps so that no cell end elongates by more than `max_
 
 Rows are linearized at the start of a substep, so no cell may turn through more than half a radian within one. A substep that fails to converge, needs more than `max_refinements` rounds, or turns a cell too far is retried at a shorter length. Because a cell's turn is close to proportional to the substep length, the engine plans the retry from the measured turn and aims for 0.4 radians, which can shorten a substep several times at once. A substep that settles in few rounds doubles the next one. After `max_step_halvings` the step throws, and a step that throws leaves the simulation unchanged.
 
-The whole substep runs in the backend's own storage as native kernels on CPU, Metal, and CUDA, and the host reads one status record per round, as [the engine and its backends](architecture.md) describes. The stepping carries no state from one step to the next, so a resumed run repeats an uninterrupted one.
+CPU, Metal and CUDA execute the same stages in [backend storage](architecture.md). The host reads status after pressure updates and contact refinement. A rejected trial discards its tentative motion and event clocks. Accepted compression and attachment history carry over to the next step.
 
 ### Order within a step
 
@@ -155,7 +145,7 @@ A device confines cells with constraints: planes, spheres, axis-aligned boxes, a
 
 Constraints become rows in the same solve as cell contacts, with the wall stiffness. For a region cells live inside, both ends of the capsule are tested, and each face an end is near contributes its own row, which keeps an end in a corner from crossing the second wall. For an obstacle cells live outside, the engine minimizes the signed distance to the obstacle over the whole centerline, so a rod that straddles a thin wall or pillar at mid-span is caught even when both ends are clear. A rod lying against a flat face at a slight angle gets a row at each end, which stops the solve from turning its shallow end further in.
 
-### Elastic upper plane in version 2
+### Elastic upper plane
 
 A positive `roof_modulus` selects the unique downward horizontal plane. This plane accepts no adhesive links. Set `roof_friction` independently of the other walls. The engine rejects fixed-gap flow with this roof. The local `wall_stiffness` represents indentation of the cell. The roof adds the compliance of a small-strain elastic half-space to the normal gap during the solve.
 
@@ -169,19 +159,11 @@ Here $I_0$ is the modified Bessel function. The self term is finite. The recipro
 
 ## Adhesion
 
-### Version 2
-
 Each cell has a distinct group for each pole and supporting surface. A manually supplied `Link.surface` of zero is an isolated tether. To recruit at an existing wall, supply its constraint ID. The group acts through the centerline end. For $n$ equal links of strength $F_b$, the solver projects their three-component force onto the ball of radius $n F_b$ during iteration. With $n$ links at centroid $A$, a new link at tip $x$ moves the centroid to $(n A+x)/(n+1)$. Recruitment at rest leaves total force unchanged. Uniform release leaves the surviving centroid unchanged.
 
-With $S$ sites, total binding rate is $(S-n)k_{\rm on}$ within reach. Total release rate is $n$ times the Bell rate below at the mean force per link. The device integrates hazards against separate exponential thresholds, interpolates the portion of a move within reach and evaluates the force-dependent rate at the mean of the initial and final forces. These are substep approximations. A crossing shortens the trial and the engine solves the remaining interval with the new group. Only accepted motion commits clocks and event counts. The random key uses the seed, stable cell and surface IDs, pole, event type and counter.
+With $S$ sites per pole on each supporting surface, total binding rate is $(S-n)k_{\rm on}$ within reach. Total release rate is $n$ times the Bell rate below at the mean force per link. The device integrates hazards against separate exponential thresholds, interpolates the portion of a move within reach and evaluates the force-dependent rate at the mean of the initial and final forces. These are substep approximations. A crossing shortens the trial and the engine solves the remaining interval with the new group. Only accepted motion commits clocks and event counts. The random key uses the seed, stable cell and surface IDs, pole, event type and counter.
 
 A group releases at its strength. A prescribed turn can already exceed that strength when the next positive substep starts. In that case the pole releases before motion. Zero duration leaves kinetics unchanged. Division transfers the inherited end's centroid and clocks. The new ends start bare. `Simulation.links()` reports occupied groups, while checkpoints also retain waiting times at empty sites.
-
-### Version 1
-
-The poles of cells stick to a device's surfaces through links, which the environment's surface `adhesion` describes. A pole whose surface comes within `reach` of a wall binds links to it: over a step of length $\Delta t$, each of the pole's free `sites` binds with probability $1 - e^{-k_{\text{on}} \Delta t}$ for the `binding_rate` $k_{\text{on}}$. This is the adhesive dynamics of [Hammer and Apte](https://doi.org/10.1016/S0006-3495(92)81577-1), with links at the poles as [Duvernoy and colleagues](https://doi.org/10.1038/s41467-018-03446-y) found them for *E. coli*.
-
-The links of a pole act together as one spring that holds the end of the cell's centerline where it was when the first of them bound. With $n$ links of `stiffness` $k$, the spring's stiffness is $n k$. It is three rows of the contact solve, one along each axis, so a step solves the force it carries together with the contacts and no step is too long for it. The links hold a point and carry no torque, so a cell held by one pole swings into line with a flow, and a cell held by both cannot turn.
 
 Each link lets go at a rate that rises with the force $f$ it carries, the group's force shared among its links, by Bell's law:
 
@@ -189,19 +171,19 @@ $$
 k_{\text{off}}(f) = k_0\, e^{f / f^\circ} ,
 $$
 
-with the `unbinding_rate` $k_0$ and the `force_scale` $f^\circ$. A force scale of zero leaves the rate independent of force. A link carries at most the `strength`: a group's rows are bounded at $n$ times that along each axis, and a group whose pull reaches that in magnitude lets go of them all at the end of the step. Links that let go one at a time leave the rest to carry more, which is how a pole peels off under a steady load.
-
-Binding and letting go are drawn from the model's seed, the cell, and the time of the step, so a run repeats exactly and resumes exactly. At division each daughter keeps the links of the parent's pole that became its own, and the two poles the division made hold none until they bind. A removed cell's links go with it. `Simulation.links()` lists the groups with the force each carried as the last step ended.
-
-Links form and let go once per step, at the geometry the step leaves. A step much longer than $1/k_0$ or $1/k_{\text{on}}$ therefore resolves neither the order of events within it nor the redistribution of load among links as they let go. The rates of bacterial links are not established by measurement and are fitted to the system being modeled.
+where $k_0$ is `unbinding_rate` and $f^\circ$ is `force_scale`. A force scale of zero leaves the rate independent of force. These coefficients require calibration for the surface and preparation being modeled.
 
 ### What a dead-end channel establishes
 
-[Yang and colleagues](https://doi.org/10.3389/fmicb.2018.00871) grew *E. coli* in dead-end channels about as wide as a cell. The doubling time of the cell at the closed end rose in proportion to the channel's length, by 44% from 15 to 50 µm, and growth stopped in channels of 100 µm and more. [`test_mother_machine.py`](../../python/tests/test_mother_machine.py) runs that experiment with a stall load of 0.25 µN, the default axial stiffness, and contacts of $10^6$ pN/µm.
+[Yang and colleagues](https://doi.org/10.3389/fmicb.2018.00871) measured a 44% increase in the doubling time of the cell at the closed end as channel length increased from 15 to 50 µm. In channels of 100 µm or longer they observed periods of growth arrest and recovery following pressure release.
 
-Walls that only rub the cells do not give that result. Each cell passes the walls at a speed in proportion to its distance from the closed end, so friction in proportion to speed adds up to a load on the first cell that goes as the square of the channel's length, which the test confirms. Links do give it: they hold each cell with a force that does not depend on its speed, the load on the first cell rises in proportion to the channel's length, and its growth falls in a straight line. With ten sites at a pole and one parameter fitted, a link strength of 520 pN, the doubling time is 44% longer at 50 µm than at 15 µm, a fifth of the growth is left at 100 µm, and a hundredth at 150 µm. The fitted strength holds a cell with a few nanonewtons, which is the size of the adhesion measured for single *E. coli* on glass.
+[The channel benchmark](../../python/tests/test_mother_machine.py) uses a stall load of 0.25 µN, the default axial stiffness and contact stiffnesses of $10^6$ pN/µm. The friction-only control tests for load proportional to the square of channel length. Under roughly uniform growth, speed increases with distance from the closed end. Adding up drag proportional to speed then gives a quadratic dependence on length.
 
-The fit is to one number, and it rests on the assumption that elongation falls linearly with load. It shows that adhesion to the walls is enough to explain the measurement. It does not show that no other account would.
+For each half-minute step the benchmark divides the accepted increase in rest length by the unloaded increase. It averages this fraction over minutes 150–300 to obtain $G$. This includes every interval between attachment events. The load at the end of the step alone would miss part of the growth history.
+
+With ten sites per pole **on each wall**, fitting the 15–50 µm ratio gives an effective strength of 215 pN per link. The number of sites depends on the number of supporting walls, so a strength fitted with one pool of sites per pole cannot be carried over. For seed 1 the fractions at 15, 30 and 50 µm are 0.880, 0.772 and 0.608. The doubling-time proxy $G(15)/G(50)$ is 1.448. This ratio is the calibration target. The strength is specific to the benchmark.
+
+The longer channels test how the simulated growth fraction falls with length. The paper reports a short-channel trend in doubling time, a different observable. A time average for a single seed cannot establish the timing of growth arrest and recovery or identify a unique mechanism.
 
 ## Division
 
