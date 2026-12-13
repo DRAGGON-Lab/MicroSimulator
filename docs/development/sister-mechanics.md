@@ -4,6 +4,8 @@ The first two cells often grow longer **while their centers get closer**. MicroS
 
 Two discrepancies need separate explanations. The [division benchmark](division-orientation.md#independent-comparison-at-imaging-cadence) finds too little angular spread at the first image of one experiment. Here we ask whether the engine can reproduce **subsequent motion** in a second experiment. A change that fixes one can make the other worse.
 
+[The mechanical assessment](mechanical-response.md) tests the length estimator, division pivot and mechanical response of isolated rods. [ADR 0040](decisions/0040-effective-mechanics.md) records the resulting decisions for CPU, CUDA and Metal.
+
 ## Reproduce the comparison
 
 Run these commands at the repository root. The first command uses `curl` to fetch missing files from the [Edinburgh DataShare archive](https://doi.org/10.7488/ds/2444). The [manifest](../../scripts/colony_tracks.csv) pins all 32 files by name, bitstream ID and SHA-256. Omit `--download` to reuse verified local files in `build/colony-tracks`. The [offline tests](../../python/tests/test_sister_mechanics.py) use synthetic data.

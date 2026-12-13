@@ -21,6 +21,7 @@ These records state the reasoning behind each major interface of the engine at t
 
 ## Cell biology and mechanics
 
+- [Effective mechanics of growing rods on surfaces](0040-effective-mechanics.md)
 - [Typed dynamic contact mechanics](0002-contact-mechanics.md)
 - [Contact dynamics with growth](0026-contact-dynamics.md)
 - [Adhesion as links that hold a pole and are solved with contact](0033-adhesive-links.md)

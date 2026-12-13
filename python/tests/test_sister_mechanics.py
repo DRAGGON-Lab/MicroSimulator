@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import runpy
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -114,3 +115,39 @@ def test_new_links_preserve_force_in_the_fresh_reference_control() -> None:
     BENCH["step_with_new_anchors"](sim, 0.1, None)
     # The negative pole is at x=3. Two stretched links carry the initial load.
     np.testing.assert_allclose(5 * (3 - link.point.x), 2 * (3 - 1), atol=1e-6)
+
+
+def test_second_moment_axis_matches_area_quadrature_and_round_trips() -> None:
+    # Integrate the rectangle and circular ends in thin vertical slices.
+    x = np.linspace(-2, 2, 100001)
+    half_height = np.sqrt(0.25 - np.maximum(np.abs(x) - 1.5, 0) ** 2)
+    expected = 4 * np.sqrt(np.average(x * x, weights=half_height))
+    major = BENCH["ellipse_axis"]
+    np.testing.assert_allclose(major(4, 1), expected, rtol=1e-6)
+    np.testing.assert_allclose(major(1, 1), 1)
+    full = np.array([1.0, 1.1, 3.0, 8.0])
+    np.testing.assert_allclose(BENCH["invert_axis"](major(full, 1), 1), full, atol=1e-10)
+
+
+def test_angle_score_ignores_axis_signs_and_daughter_order() -> None:
+    pairs: list[Any] = []
+    for i, dy in enumerate((0.1, -0.3, 0.5, 0.8)):
+        track = TRACK.copy()
+        track[1, 5] = dy
+        track[2, 5] = 0.2
+        pairs.append(BENCH["pair_window"](i, track))
+    scores = BENCH["angle_scores"](pairs)
+    pairs[0].frames[:, :, 4:] *= -1
+    pairs[1].mother_axis *= -1
+    pairs[2].frames = pairs[2].frames[:, ::-1]
+    np.testing.assert_allclose(BENCH["angle_scores"](pairs), scores, atol=1e-12)
+
+
+def test_pivots_agree_when_collinear_and_diverge_on_a_common_turn() -> None:
+    pair = BENCH["pair_window"](1, TRACK)
+    full = np.array([3.0, 3.0])
+    errors = BENCH["pivot_errors"]
+    np.testing.assert_allclose(errors(pair, full, 1), 0)
+    # A common 60 degree turn moves either endpoint by one on each rod.
+    pair.frames[0, :, 4:] = 3 * np.array([0.5, np.sqrt(0.75)])
+    np.testing.assert_allclose(errors(pair, full, 1), [0, 2, 2])

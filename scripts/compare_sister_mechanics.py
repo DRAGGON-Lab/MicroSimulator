@@ -81,6 +81,7 @@ class Pair:
     reason: str
     mother_minutes: int
     initial_length: float
+    mother_axis: np.ndarray | None
 
     def observed(self):
         return np.array([measure(*geometry(frame)[:2]) for frame in self.frames])
@@ -116,6 +117,7 @@ def pair_window(colony, rows):
         reason,
         int(start - times[0]),
         float(np.linalg.norm(initial[4:])),
+        rows[rows[:, 1] == start - 1][0, 4:].copy() if not reason else None,
     )
 
 
@@ -473,6 +475,115 @@ def compare_history(pairs, output):
                             )
 
 
+def ellipse_axis(full, width):
+    """Major axis of the equal-second-moment ellipse of a uniform planar capsule."""
+    s, r = full - width, width / 2
+    area = width * s + math.pi * r**2
+    moment = width * s**3 / 12 + math.pi * r**2 * (s**2 + r**2) / 4 + 4 * s * r**3 / 3
+    return 4 * np.sqrt(moment / area)
+
+
+def invert_axis(axis, width):
+    if np.any(axis < width):
+        raise ValueError("an ellipse major axis cannot be shorter than the width")
+    lo, hi = np.full_like(axis, width, dtype=float), axis
+    for _ in range(42):
+        mid = (lo + hi) / 2
+        short = ellipse_axis(mid, width) < axis
+        lo, hi = np.where(short, mid, lo), np.where(short, hi, mid)
+    return (lo + hi) / 2
+
+
+def angle_scores(pairs):
+    """Held-out log score gain for two Gaussian variances over a single variance."""
+    modes = []
+    for pair in pairs:
+        u = geometry(pair.frames[0])[1]
+        mother = pair.mother_axis
+        turns = np.arctan2(u[:, 1], u[:, 0]) - math.atan2(mother[1], mother[0])
+        a, b = (turns + math.pi / 2) % math.pi - math.pi / 2
+        modes.append([(a + b) / math.sqrt(2), (a - b) / math.sqrt(2)])
+    squares = np.square(modes)
+    separate = (squares.sum(axis=0) - squares) / (len(pairs) - 1)
+    shared = separate.mean(axis=1, keepdims=True)
+    if np.any(separate <= 0):
+        raise ValueError("degenerate training variance for the angle comparison")
+    return 0.5 * np.sum(np.log(shared / separate) + squares * (1 / shared - 1 / separate), axis=1)
+
+
+def pivot_errors(pair, full, width):
+    """Condition on the observed turns and compare predicted center-to-center vectors."""
+    x, u, _ = geometry(pair.frames[0])
+    measured = x[1] - x[0]
+    axis = unit(pair.mother_axis)
+    if axis @ measured < 0:
+        axis = -axis
+    u *= np.where((u @ axis)[:, None] < 0, -1, 1)
+    straight = full - width
+    center = full.mean() * axis
+    inner = width * axis + straight @ u / 2
+    outer = 2 * center - inner
+    return [np.linalg.norm(v - measured) for v in (center, inner, outer)]
+
+
+def compare_measurement(pairs, output):
+    """Stress-test the length convention without changing the tracked centers or axes."""
+    selected = [p for p in pairs if not p.reason]
+    with (output / "measurement.csv").open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(
+            [
+                "colony",
+                "width",
+                "length_model",
+                "inner_cap_gap",
+                "span_change",
+                "total_length_change",
+                "free_mae",
+                "outer_mae",
+                "angle_score_gain",
+                "center_pivot_error",
+                "inner_pivot_error",
+                "outer_pivot_error",
+            ]
+        )
+        for pair, gain in zip(selected, angle_scores(selected), strict=True):
+            x, u, lengths = geometry(pair.frames[0])
+            u *= np.where(np.sum(x * u, axis=1, keepdims=True) >= 0, 1, -1)
+            for width in (0.8, 1, 1.2):
+                for model in ("direct", "ellipse"):
+                    sample = pair
+                    mother = np.linalg.norm(pair.mother_axis)
+                    full = lengths
+                    if model == "ellipse":
+                        frames = pair.frames.copy()
+                        axes = frames[:, :, 4:]
+                        sizes = np.linalg.norm(axes, axis=2, keepdims=True)
+                        axes *= invert_axis(sizes, width) / sizes
+                        sample = replace(pair, frames=frames)
+                        mother = float(invert_axis(mother, width))
+                        full = geometry(frames[0])[2]
+                    tips = x + u * full[:, None] / 2
+                    span = np.linalg.norm(tips[1] - tips[0])
+                    errors = []
+                    for case in (Case("free", width=width), Case("outer", 2e-4, 18, width=width)):
+                        error = replay(sample, case)[1:, 0] - pair.observed()[1:, 0]
+                        errors.append(np.mean(np.abs(error)))
+                    writer.writerow(
+                        [
+                            pair.colony,
+                            width,
+                            model,
+                            inner_cap_gap(sample, width),
+                            span - mother,
+                            full.sum() - mother,
+                            *errors,
+                            gain,
+                            *pivot_errors(pair, full, width),
+                        ]
+                    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--download", action="store_true", help="fetch missing tracking files")
@@ -507,6 +618,7 @@ def main():
             if not pair.reason:
                 for width in (0.8, 1, 1.2):
                     writer.writerow([pair.colony, width, inner_cap_gap(pair, width)])
+    compare_measurement(pairs, args.output)
     compare(pairs, args.output)
     compare_delayed(pairs, args.output)
     compare_history(pairs, args.output)

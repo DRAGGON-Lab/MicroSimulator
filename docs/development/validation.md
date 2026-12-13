@@ -22,6 +22,8 @@ The [division orientation benchmark](division-orientation.md) checks the sampled
 
 The [sister mechanics comparison](sister-mechanics.md) replays observed two-cell trajectories to test how surface attachment, confinement and division geometry affect sliding and orientation.
 
+The [mechanical assessment](mechanical-response.md) compares alternative interpretations of the tracked geometry and isolates force, friction and material balance on each available backend. [ADR 0040](decisions/0040-effective-mechanics.md) sets the target equations and implementation order.
+
 ## Microfluidic models
 
 Validation of the microfluidic models combines analytic checks of the flow with coupled experiments in a device:
