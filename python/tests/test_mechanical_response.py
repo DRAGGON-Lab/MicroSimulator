@@ -97,30 +97,13 @@ def test_loaded_slip_and_normal_recovery(backend: ms.BackendKind) -> None:
     wall = BENCH["wall_recovery"]
     np.testing.assert_allclose(wall(backend, 1.0), wall(backend, 0.0), atol=1e-7)
 
-    # A centered, growing rod between two pressed plates. Four tangential
-    # forces of zeta * length_rate/2 each contribute a half-length lever.
-    sim = ms.Simulation(backend)
+    # The moving rod slips against a fixed neighbour. No slip row survives a gap.
     rod = BENCH["rod"]()
     rod.growth_rate = 1
-    sim.add_cell(rod)
-    for sign in (-1.0, 1.0):
-        sim.add_plane_constraint(
-            ms.PlaneConstraintInit(point=(0, 0, sign * 0.495), inward_normal=(0, 0, -sign))
-        )
     p = ms.ContactDynamicsParameters()
-    p.surface_friction = 0.01
-    p.wall_stiffness = 1e4
     growth = p.growth
     growth.law, growth.stall_load = ms.GrowthLoadLaw.LINEAR, 4
     p.growth = growth
-    result = sim.step(0.05, p)
-    for _ in range(2):
-        result = sim.step(0.05, p)
-        assert result.report.substeps == 1
-    assert result.axial_loads[0] > 1
-    assert result.axial_loads[0] < 2
-
-    # The moving rod slips against a fixed neighbour. No slip row survives a gap.
     for distance, expected in ((0.99, True), (1.02, False)):
         sim = ms.Simulation(backend)
         fixed = BENCH["rod"]()
@@ -133,6 +116,50 @@ def test_loaded_slip_and_normal_recovery(backend: ms.BackendKind) -> None:
         p.viscosity = 1
         result = sim.step(0.01, p)
         assert (result.axial_loads[1] > 0) == expected
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+@pytest.mark.parametrize("stiffness", [1e4, 1e6])
+@pytest.mark.parametrize("law", [ms.GrowthLoadLaw.LINEAR, ms.GrowthLoadLaw.EXPONENTIAL])
+def test_plate_drag_balances_elongation_and_elastic_strain(
+    backend: ms.BackendKind, stiffness: float, law: ms.GrowthLoadLaw
+) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    # A centered, growing rod between two pressed plates. Four tangential
+    # forces of zeta * length_rate/2 each contribute a half-length lever.
+    sim = ms.Simulation(backend)
+    rod = BENCH["rod"]()
+    rod.growth_rate = 1
+    cell = sim.add_cell(rod)
+    for sign in (-1.0, 1.0):
+        sim.add_plane_constraint(
+            ms.PlaneConstraintInit(point=(0, 0, sign * 0.495), inward_normal=(0, 0, -sign))
+        )
+    p = ms.ContactDynamicsParameters()
+    p.surface_friction = 0.01
+    p.wall_stiffness = stiffness
+    growth = p.growth
+    growth.law, growth.stall_load, growth.sensitivity = law, 4, 0.25
+    p.growth = growth
+    dt = 0.05
+    normal = stiffness * (rod.radius - 0.495)
+    for _ in range(3):
+        before = sim.cell(cell)
+        rest = before.length + before.compression
+        zeta = p.surface_friction * (before.length + 2 * rod.radius) * normal / 2
+        result = sim.step(dt, p)
+        assert result.report.substeps == 1
+        load = result.axial_loads[0]
+        if law == ms.GrowthLoadLaw.LINEAR:
+            factor = max(0.0, 1 - load / growth.stall_load)
+        else:
+            factor = math.exp(-growth.sensitivity * load)
+        material = dt * rest * rod.growth_rate * factor
+        compression = rest * load / p.axial_stiffness
+        extension = material + before.compression - compression
+        np.testing.assert_allclose(result.rest_length_increments[0], material, rtol=2e-5)
+        np.testing.assert_allclose(load, zeta * extension / dt, rtol=2e-5)
 
 
 @pytest.mark.parametrize("backend", list(ms.BackendKind))
@@ -280,7 +307,7 @@ def test_physical_parameters_round_trip(tmp_path: Path) -> None:
         ).build()
     for version in (1, 2):
         mechanics["version"] = version
-        with pytest.raises(ValueError, match="unknown keys.*version"):
+        with pytest.raises(ValueError, match=r"unknown keys.*version"):
             ms.Model.from_definition(definition)
 
 
