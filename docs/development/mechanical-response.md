@@ -10,9 +10,9 @@ uv run python scripts/assess_mechanics.py
 uv run pytest python/tests/test_sister_mechanics.py python/tests/test_mechanical_response.py
 ```
 
-The [tracking comparison](../../scripts/compare_sister_mechanics.py) verifies the [32 source files](https://doi.org/10.7488/ds/2444). Omit `--download` with the files cached. [Cohort selection and replay](sister-mechanics.md) describe the 19 usable transitions and the other nine output tables. `build/sister-mechanics/measurement.csv` adds one row per colony, width and interpretation of length.
+The [tracking comparison](../../scripts/compare_sister_mechanics.py) verifies the [32 source files](https://doi.org/10.7488/ds/2444). Omit `--download` with the files cached. [Cohort selection and replay](sister-mechanics.md) describe the 19 usable transitions and the replay and forecast tables. `build/sister-mechanics/measurement.csv` adds one row per colony, width and interpretation of length.
 
-The [mechanical probes](../../scripts/assess_mechanics.py) need no external data. They write `build/mechanics/response.csv` for all available backends. Specify `--backend cpu`, `--backend metal` or `--backend cuda` to require a particular backend. The last column gives the analytical target under the adopted mechanics. It is independent of fitted biological parameters. Discrepancies in this table describe the engine at revision `a360c9a`, before the changes specified in the decision. The [diagnostic tests](../../python/tests/test_mechanical_response.py) check the reference calculation and compare responses between backends. Passing them does not establish agreement with the target.
+The [mechanical probes](../../scripts/assess_mechanics.py) write `build/mechanics/response.csv` for all available backends. Specify `--backend cpu`, `--backend metal` or `--backend cuda` to require a particular backend. The last column gives the analytical target under mechanics version 2. The [diagnostic tests](../../python/tests/test_mechanical_response.py) exercise those limits, including the reciprocal roof response, material balance, clock recovery and a rejected step. The [native comparison](../../tests/conformance/contact_dynamics_conformance_test.cpp) checks signed pole work against a finite difference of elastic energy.
 
 ## What is identifiable at division?
 
@@ -32,12 +32,12 @@ Invert $D$ by bisection and use $s+2r$ as full length. The transformation leaves
 
 | Width (µm) | Length interpretation | Absolute gap | Free MAE | Linked MAE |
 | ---: | --- | ---: | ---: | ---: |
-| 0.8 | Direct | 0.299 | 1.380 | 0.570 |
-| 0.8 | Ellipse | 0.047 | 1.089 | 0.420 |
-| 1.0 | Direct | 0.334 | 1.528 | 0.617 |
-| 1.0 | Ellipse | 0.071 | 1.246 | 0.471 |
-| 1.2 | Direct | 0.354 | 1.671 | 0.680 |
-| 1.2 | Ellipse | 0.106 | 1.398 | 0.545 |
+| 0.8 | Direct | 0.299 | 1.380 | 0.565 |
+| 0.8 | Ellipse | 0.047 | 1.089 | 0.418 |
+| 1.0 | Direct | 0.334 | 1.528 | 0.611 |
+| 1.0 | Ellipse | 0.071 | 1.246 | 0.466 |
+| 1.2 | Direct | 0.354 | 1.671 | 0.675 |
+| 1.2 | Ellipse | 0.106 | 1.398 | 0.540 |
 
 At width 1 µm the alternative gives a median change in outer span of +0.059 µm and a median change in summed length of +0.180 µm. Sixteen pairs still have negative inner gaps. Neither reconstruction gives an independent contact stiffness. Changing the estimator cannot create the missing angular spread because it preserves the axes.
 
@@ -56,16 +56,18 @@ At width 1 µm the alternative gives a median change in outer span of +0.059 µm
 
 Here the tests concern symmetry, force balance and material accounting. They do not require knowing how strongly real cells adhere. The CPU and Metal runs agreed to the precision shown. The CUDA column of the source audit below identifies the corresponding operations. CUDA hardware was unavailable.
 
-| Controlled case | CPU | Metal | ADR 0040 |
-| --- | ---: | ---: | ---: |
-| Tension at 0° with a 1 pN limit (pN) | 1.000 | 1.000 | 1.000 |
-| Same problem rotated 45° (pN) | 1.414 | 1.414 | 1.000 |
-| Increase on adding three links at rest (pN) | 1.500 | 1.500 | 0 |
-| Growth against two springs, first load (pN) | 0 | 0 | 0.455 |
-| Unbalanced load after stopping growth (pN) | 1.000 | 1.000 | 0 |
-| Normal recoil with surface friction (µm) | 0.002857 | 0.002857 | 0.005000 |
-| Medium uptake on elastic release, unit yield | 0.1571 | 0.1571 | 0 |
-| Medium uptake on compression, unit yield | −0.0783 | −0.0783 | 0 |
+| Controlled case | Before, CPU and Metal | Version 2 CPU | Version 2 Metal | Analytical target |
+| --- | ---: | ---: | ---: | ---: |
+| Tension at 0° with a 1 pN limit (pN) | 1.000 | 1.000 | 1.000 | 1.000 |
+| Same problem rotated 45° (pN) | 1.414 | 1.000 | 1.000 | 1.000 |
+| Increase on adding three links at rest (pN) | 1.500 | 0 | 0 | 0 |
+| Growth against two springs, first load (pN) | 0 | 0.455 | 0.455 | 0.455 |
+| Unbalanced load after stopping growth (pN) | 1.000 | 0 | 0 | 0 |
+| Normal recoil with surface friction (µm) | 0.002857 | 0.005000 | 0.005000 | 0.005000 |
+| Medium uptake on elastic release, unit yield | 0.1571 | 0 | 0 | 0 |
+| Medium uptake on compression, unit yield | −0.0783 | 0 | 0 | 0 |
+
+The baseline is revision `a360c9a`. The five probes below explain the original discrepancies. Version 2 also exercises the vector projection with 2,050 springs loaded by growth after placement. The rotated overextended spring alone tests immediate release.
 
 1. A fixed rod pulls with an unconstrained spring force of 2 pN. Clamping Cartesian components independently admits a diagonal vector of length $\sqrt{2}$ pN in the plane. The group is removed after the step in both orientations. The reported force during the step remains direction dependent.
 2. A stationary pole holds one link stretched by 0.25 µm at 2 pN/µm. Three arrivals all take that extension under the original group-anchor rule. Tension grows from 0.5 to 2 pN. Recruitment at zero extension would leave the force unchanged. This distinguishes two physical models. The net-force choice loses the distribution of individual bond energies.
@@ -81,4 +83,4 @@ Here the tests concern symmetry, force balance and material accounting. They do 
 | Multiplier projection, load and length rate | [contact_solve.hpp](../../cpp/cpu/kernels/contact_solve.hpp) | [contact_solve.cuh](../../cpp/cuda/kernels/contact_solve.cuh) | [contact_solve.metal](../../cpp/metal/kernels/contact_solve.metal) |
 | Volume in exchange and dilution | [cpu_coupled.cpp](../../cpp/cpu/cpu_coupled.cpp) | [coupled_rates.cu](../../cpp/cuda/kernels/coupled_rates.cu) | [coupled_rates.metal](../../cpp/metal/kernels/coupled_rates.metal) |
 
-In each backend `step_link_rows` sets the length coefficient to zero. The solve uses that coefficient in both load and extension rate. It bounds each row separately. `step_resisted` adds the same scalar surface resistance to both translational drag coefficients. [The host](../../cpp/core/simulation.cpp) advances [link kinetics](../../cpp/core/links.cpp) once per external step and supplies previous geometric lengths for exchange. [Row validation](../../cpp/core/contact_dynamics.cpp) also excludes signed length levers on bilateral rows. Changing one kernel alone would leave the other assumptions intact.
+The original law sets the pole length coefficient to zero, bounds each force component separately, adds scalar wall resistance and advances links at the end of an external step. Version 2 changes the native row builders and the solve. The three backends compile the shared [block projection and roof kernel](../../cpp/shared/contact_blocks.h), [slip stages](../../cpp/shared/contact_surface.h) and [attachment clocks](../../cpp/shared/contact_events.h). [The host](../../cpp/core/contact_dynamics.cpp) selects a shorter trial on a threshold crossing. [The simulation](../../cpp/core/simulation.cpp) passes accepted rest-length increments to chemistry and restores the state on failure. The [founder forecasts](sister-mechanics.md#what-can-we-predict-from-a-founder) assess the remaining discrepancy against observations.

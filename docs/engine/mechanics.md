@@ -2,6 +2,32 @@
 
 Cells in MicroSimulator are rigid rods that grow, push on each other and on the walls of a device, divide, and sometimes leave. This page explains how one step keeps growing rods apart, how a full space stops growth, and what division, attachment, and removal do to a cell. It matters to anyone who reads a packing density, a growth stall, or a monolayer out of a run, because each of those is a product of the choices described here.
 
+## Selecting a mechanics version
+
+Existing models and models that omit the version use the original laws, version 1. For the surface mechanics of [ADR 0040](../development/decisions/0040-effective-mechanics.md), set `spec.mechanics.version` to `2` or use `.mechanics(ms.Mechanics(mechanics_version=2))` on the Python builder. The low-level API uses `ContactDynamicsParameters.mechanics_version`. Choose the law before advancing the simulation. The version and the history it needs travel with the [checkpoint](../reference/checkpoints.md).
+
+Version 2 changes how a rod transmits forces at a moving point, how surface attachments evolve and how [material growth](growth.md#biomass) enters exchange. It leaves the orientation rule explicit. Pair resistance and a deformable roof each default to zero. The following example gives a confined colony a rigid floor and an elastic upper plane. The coefficients illustrate units and are uncalibrated.
+
+```python
+import microsimulator as ms
+
+chamber = ms.Chamber(planes=[
+    ms.PlaneConstraintInit(inward_normal=(0, 0, 1)),
+    ms.PlaneConstraintInit(point=(0, 0, 1), inward_normal=(0, 0, -1)),
+])
+model = (
+    ms.Model.builder("confined")
+    .inside(chamber)
+    .mechanics(ms.Mechanics(
+        mechanics_version=2, pair_resistance=0.01,
+        roof_modulus=100, roof_poisson_ratio=0.5, roof_footprint=0.25,
+    ))
+    .inoculate(ms.Strain("rod").with_radius(0.5), [ms.Founder(position=(0, 0, 0.5))])
+    .build()
+)
+model.step(0.01)
+```
+
 ## A cell is a rod with an identity
 
 A cell is a capsule: a cylinder of centerline length $l$ and radius $r$, closed by a hemisphere at each end, with a center and a unit direction in three dimensions. Its full length is $L = l + 2r$. Growth lengthens the cylinder and leaves the radius alone.
@@ -49,7 +75,11 @@ Two things resist the motion of a cell, and they add.
 
 The device's fluid drags on a cell as it does on a prolate spheroid of the cell's full length and width, by the resistance functions of [Kim and Karrila](https://doi.org/10.1016/C2013-0-04644-0). For a fluid of viscosity $\mu$ and a spheroid of half-length $a$, the drag is $6\pi\mu a\,X$ along the axis and $6\pi\mu a\,Y$ across it, with $X < Y$ for a rod, so a rod moves more easily along its axis. The torques about and across the axis have the matching forms in $8\pi\mu a^3$. A sphere recovers Stokes's $6\pi\mu r$. This is the same equivalent spheroid whose rotation in shear [flow](flow.md) uses. The drag is that of open fluid. What a nearby wall adds to it is left out: for a rod 10 to 200 nm from one wall that is between about one and ten times the open drag ([Koens and Montenegro-Johnson](https://arxiv.org/abs/2106.13352)), which stays far below the friction of a wall that presses on a cell.
 
-The surfaces that press on a cell rub it. A wall presses on a cell that overlaps it, with the wall stiffness times the overlap, so a floor and a roof closer together than a cell is wide press on every cell between them. Each place a wall presses on a cell rubs half the cell's length. With the environment's surface `friction` $f$, a cell of full length $L$ that walls press on with forces $N_i$ resists translation with
+**Version 2.** At a point with center offset $a$ and signed fractional coordinate $x$ along the straight segment, the velocity is $v + \omega \times a + x \dot l u$. The load opposing elongation from force $F$ is $-x(u \cdot F)$. Sum these signed contributions before taking the positive part. The torque is $a \times F$. A pole uses $x=\pm 1/2$.
+
+Project the relative velocity at the common contact point onto the tangent plane. Two bilateral rows with compliance $h/\zeta$ resist that slip in a substep of duration $h$. A wall uses $\zeta=f L N / 2$ for normal reaction $N$, full length $L$ and friction $f$. A pair shares its declared resistance equally among its loaded contacts. Forces on a pair are equal and opposite and the dissipated power is $\zeta \lVert v_t \rVert^2$. Zero resistance or zero pressure adds no rows. The solver holds resistance fixed during each solve, updates it from the reactions and repeats. Failure to settle triggers subdivision.
+
+**Version 1.** The surfaces that press on a cell rub it. A wall presses on a cell that overlaps it, with the wall stiffness times the overlap, so a floor and a roof closer together than a cell is wide press on every cell between them. Each place a wall presses on a cell rubs half the cell's length. With the environment's surface `friction` $f$, a cell of full length $L$ that walls press on with forces $N_i$ resists translation with
 
 $$
 s = f\,\frac{L}{2}\sum_i N_i ,
@@ -125,7 +155,29 @@ A device confines cells with constraints: planes, spheres, axis-aligned boxes, a
 
 Constraints become rows in the same solve as cell contacts, with the wall stiffness. For a region cells live inside, both ends of the capsule are tested, and each face an end is near contributes its own row, which keeps an end in a corner from crossing the second wall. For an obstacle cells live outside, the engine minimizes the signed distance to the obstacle over the whole centerline, so a rod that straddles a thin wall or pillar at mid-span is caught even when both ends are clear. A rod lying against a flat face at a slight angle gets a row at each end, which stops the solve from turning its shallow end further in.
 
+### Elastic upper plane in version 2
+
+A positive `roof_modulus` selects the unique downward horizontal plane. This plane accepts no adhesive links. Set `roof_friction` independently of the other walls. The engine rejects fixed-gap flow with this roof. The local `wall_stiffness` represents indentation of the cell. The roof adds the compliance of a small-strain elastic half-space to the normal gap during the solve.
+
+Both load and displacement use a Gaussian footprint of standard deviation $\sigma$. At horizontal separation $d$, with modulus $E$ and Poisson ratio $\nu$, the displacement per unit force is
+
+$$
+C(d) = \frac{1-\nu^2}{2\sqrt{\pi}\sigma E}\exp(-q) I_0(q), \qquad q=\frac{d^2}{8\sigma^2}.
+$$
+
+Here $I_0$ is the modified Bessel function. The self term is finite. The reciprocal kernel is evaluated directly for each pair of roof contacts, so a dense roof costs quadratic work per iteration. Keep the footprint fixed in physical units during refinement. `model.last_step.roof_forces` gives normal force per cell and `roof_displacements` samples the displacement above each cell center in slot order. A finite bonded layer and deformation of a moving fluid boundary are outside this model.
+
 ## Adhesion
+
+### Version 2
+
+Each cell has a distinct group for each pole and supporting surface. A manually supplied `Link.surface` of zero is an isolated tether. To recruit at an existing wall, supply its constraint ID. The group acts through the centerline end. For $n$ equal links of strength $F_b$, the solver projects their three-component force onto the ball of radius $n F_b$ during iteration. With $n$ links at centroid $A$, a new link at tip $x$ moves the centroid to $(n A+x)/(n+1)$. Recruitment at rest leaves total force unchanged. Uniform release leaves the surviving centroid unchanged.
+
+With $S$ sites, total binding rate is $(S-n)k_{\rm on}$ within reach. Total release rate is $n$ times the Bell rate below at the mean force per link. The device integrates hazards against separate exponential thresholds, interpolates the portion of a move within reach and evaluates the force-dependent rate at the mean of the initial and final forces. These are substep approximations. A crossing shortens the trial and the engine solves the remaining interval with the new group. Only accepted motion commits clocks and event counts. The random key uses the seed, stable cell and surface IDs, pole, event type and counter.
+
+A group releases at its strength. A prescribed turn can already exceed that strength when the next positive substep starts. In that case the pole releases before motion. Zero duration leaves kinetics unchanged. Division transfers the inherited end's centroid and clocks. The new ends start bare. `Simulation.links()` reports occupied groups, while checkpoints also retain waiting times at empty sites.
+
+### Version 1
 
 The poles of cells stick to a device's surfaces through links, which the environment's surface `adhesion` describes. A pole whose surface comes within `reach` of a wall binds links to it: over a step of length $\Delta t$, each of the pole's free `sites` binds with probability $1 - e^{-k_{\text{on}} \Delta t}$ for the `binding_rate` $k_{\text{on}}$. This is the adhesive dynamics of [Hammer and Apte](https://doi.org/10.1016/S0006-3495(92)81577-1), with links at the poles as [Duvernoy and colleagues](https://doi.org/10.1038/s41467-018-03446-y) found them for *E. coli*.
 
@@ -177,7 +229,7 @@ This preserves $n \cdot u$. Rotating both the colony and the normal rotates the 
 
 The initial split along the parent axis conserves the total end-to-end length. Rotation about a daughter's center can then move its tips. For a single plane, the engine lifts the center along the inward normal just enough to prevent the turn from adding penetration. The required reach is $r + l_i |n \cdot u'| / 2$. A turn around the plane normal needs no lift. Competing walls and other cells are handled by the ordinary mechanical step.
 
-In Python, `model.last_step.division_events` records the parent ID and axis, both daughter IDs, their axes at placement and their axes at the end of the step. Read the report after each `step` to retain all events. This distinguishes a sampled turn from later mechanical motion. The [division validation](../development/division-orientation.md) compares both with angles at the first observation of a pair.
+In Python, `model.last_step.division_events` records the physical split time, parent pose and length, daughter IDs, and the positions, lengths and directions at placement and after motion. Each `inherited_springs` entry identifies the daughter, pole and surface. It gives the anchor, count, placement displacement of the inherited tip and change in the effective spring energy in pN·µm. An exposure can resolve two rods later than the split.
 
 The optional legacy argument `Jitter.NONE` overrides the model with exact inheritance. `Jitter.XY` adds perturbations of at most one thousandth to the $x$ and $y$ components and `Jitter.XYZ` also perturbs $z$. The result is normalized. A strain can specify either legacy jitter or a division orientation.
 
@@ -209,7 +261,7 @@ Strict planar mechanics, with every center at one height and every axis in the p
 
 ## Limits
 
-Contacts between cells are frictionless, and a surface's friction on a cell rises with the cell's speed and has no threshold to overcome, so a cell that a surface rubs creeps under any force unless links hold it. Cells stick to surfaces and not to each other. Links at the loads of a dead-end channel are solved together with a surface's friction: where only the fluid resists the cells, the solve does not resolve links that hold a tenth of a micronewton. A cell's length yields to its axial load and its width does not, so cells are rigid across their axis apart from the contact compliance. Bending and cell-scale hydrodynamic interactions are outside the model.
+By default contacts between cells are frictionless, and a surface's friction on a cell rises with the cell's speed and has no threshold to overcome, so a cell that a surface rubs creeps under any force unless links hold it. Cells stick to surfaces and not to each other. Links at the loads of a dead-end channel are solved together with a surface's friction: where only the fluid resists the cells, the solve does not resolve links that hold a tenth of a micronewton. A cell's length yields to its axial load and its width does not, so cells are rigid across their axis apart from the contact compliance. Bending and cell-scale hydrodynamic interactions are outside the model.
 
 Contact stiffness trades overlap against cost. In an unconfined colony of 2,000 cells without load response, ten times the stiffness leaves a fifth of the overlap and takes about eight times the iterations. Loads grow with the size of a colony whose growth ignores them, so the stiffness needed to keep overlaps small grows with the colony.
 

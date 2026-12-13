@@ -4,7 +4,9 @@ A cell in MicroSimulator is a rod that elongates, carries dissolved species, and
 
 ## Biomass
 
-The engine measures a cell by one quantity, its biomass $B$. For a rod of radius $r$ whose centerline has length $l$,
+The engine uses a biomass measure $B$. In [mechanics version 2](mechanics.md#selecting-a-mechanics-version), use the rest length $l=\ell+c$ where $\ell$ is geometric centerline length and $c$ is reversible compression. The solver accumulates realized growth over accepted substeps. Compression and recoil alone each give zero growth uptake. Contacts, imaging and displaced fluid volume use the deformed geometry. Version 1 uses geometric length for biomass and exchange.
+
+For a rod of radius $r$ with the selected length $l$,
 
 $$
 B = \pi r^2 (l + 2r).

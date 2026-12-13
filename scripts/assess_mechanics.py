@@ -1,8 +1,8 @@
 """Measure mechanical responses against the limits in ADR 0040.
 
 Run without arguments to exercise every available device kind. Requesting a
-specific unavailable backend is an error. The differences measure model changes
-required by the ADR, not tolerances that current kernels are expected to pass.
+specific unavailable backend is an error. The final column gives the analytical
+targets for the version-two response probes.
 """
 
 from __future__ import annotations

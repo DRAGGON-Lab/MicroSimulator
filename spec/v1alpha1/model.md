@@ -416,7 +416,7 @@ A cylinder about the z axis that holds the cells inside it.
 
 ## Adhesion
 
-How the poles of cells stick to a device's surfaces. A pole whose surface comes within `reach` of a wall binds links to it, one free site at a time. The links of a pole act together as one spring that holds the end of the cell's centerline where it was when the first of them bound, so a cell held by one pole is free to turn about it. Each link lets go at a rate that rises with the force it carries, and a group pulled as hard as its links can carry lets go of them all. A daughter keeps the links of the pole it inherits, and the poles a division makes hold none. Adhesion needs mechanics.
+Each pole can bind to a wall within `reach`. Version 1 groups the pole's links at its first anchor and samples kinetics at the end of the step. Version 2 groups links per pole and supporting surface. It updates the anchor centroid on recruitment and integrates binding and force-dependent release over accepted mechanical substeps. A declared elastic roof is nonadhesive.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -430,6 +430,8 @@ How the poles of cells stick to a device's surfaces. A pole whose surface comes 
 
 ## Mechanics
 
+The default law is version 1. Its normalized form omits `version`. Version 2 must be enabled explicitly and requires `enabled` to be true. The pair and roof settings below belong only to version 2. This version uses rest length for biomass, signed loads at moving material points, tangent-plane resistance and one attachment history per cell, pole and surface. A manually selected orientation law remains independent. See [cell mechanics](../../docs/engine/mechanics.md#selecting-a-mechanics-version) for the step order and equations.
+
 How cells push on each other and on the walls while they grow. Forces and loads are in piconewtons. The device's fluid drags on every cell as it does on a spheroid of the cell's length and width, and where the device carries a flow that drag carries the cells. The surfaces that press on a cell rub it as the environment's `surface` states.
 
 | Member | Type | Default | Meaning |
@@ -437,6 +439,12 @@ How cells push on each other and on the walls while they grow. Forces and loads 
 | `enabled` | boolean | `true` | When false, cells grow and divide without pushing on anything. |
 | `contactStiffness` | real | `10000` | Positive. Contact force per unit of overlap. |
 | `wallStiffness` | real | `20000` | Positive. Force per unit of a cell's overlap with a wall. The default is the stiffness of a cell pressed against a rigid wall, twice that of two cells against each other. |
+| `version` | integer | `1` | Original mechanics (1) or the surface laws of ADR 0040 (2). |
+| `pairResistance` | real | `0` | Nonnegative tangential resistance per loaded pair in pN times model time per µm. |
+| `roofModulus` | real | `0` | Positive Young's modulus in pN/µm² enables an elastic upper plane. Requires exactly one downward horizontal plane and excludes fixed-gap flow. |
+| `roofPoissonRatio` | real | `0.5` | Greater than −1 and at most 0.5. |
+| `roofFootprint` | real | `0.25` | Positive standard deviation of the Gaussian contact footprint in µm. |
+| `roofFriction` | real | `0` | Nonnegative pressure-scaled friction on the elastic plane. Positive values require a positive modulus. |
 | `axialStiffness` | real | `1000000` | Positive. The axial load, in pN, that would press a cell's length to nothing if its length went on yielding in proportion. A cell under an axial load F is shorter than its length at rest by the fraction F over this, and its length at rest is what grows. |
 | `load` | object | its members' defaults | How a cell's elongation responds to the axial load its contacts put on it. |
 

@@ -13,7 +13,7 @@ The [mechanical assessment](../mechanical-response.md) found a more basic proble
 
 **Keep the growing capsule. Change the mechanics of its moving surface.** Each interaction acts at a material point. Derive its translational force, torque and load on elongation from the work done at that point. A cell owns its material and lineage, a pair owns its interaction and the environment owns confinement, surface properties and external forcing. The measurement of a simulated image belongs in analysis. No force, length correction or random turn depends on the tutorial, archive or the way an equivalent device was declared.
 
-This decision adopts the following design for CPU, CUDA and Metal. It revises the target mechanics in [ADR 0026](0026-contact-dynamics.md), [ADR 0033](0033-adhesive-links.md) and the definition of material volume in [ADR 0024](0024-biomass-accounting.md). It records the implementation direction. The [engine chapter](../../engine/mechanics.md) describes the behavior available today.
+This decision adopts the following design for CPU, CUDA and Metal. It revises the target mechanics in [ADR 0026](0026-contact-dynamics.md), [ADR 0033](0033-adhesive-links.md) and the definition of material volume in [ADR 0024](0024-biomass-accounting.md). The [engine chapter](../../engine/mechanics.md#selecting-a-mechanics-version) describes the opt-in version 2 implementation and the original default. The numerical limits and [founder forecasts](../sister-mechanics.md#what-can-we-predict-from-a-founder) are separate checks. The forecasts do not justify a biological default.
 
 ### 1. Separate growth, deformation and observation
 
