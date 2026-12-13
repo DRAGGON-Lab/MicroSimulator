@@ -150,6 +150,7 @@ struct ContactStepBindings {
 struct ContactStepParams {
   uint cell_count;
   uint constraint_count;
+  uint effective;
   uint bucket_count;
   // Zero for the base geometry, one for the trial geometry.
   uint geometry;
@@ -209,48 +210,49 @@ struct ContactStepParams {
 
 // The kernels over elements, in the order a backend lists them, with the
 // extent of each: X(name, extent).
-#define MS_CONTACT_STEP_KERNELS(X)           \
-  X(substep_begin, MS_STEP_EXTENT_ONE)       \
-  X(round_begin, MS_STEP_EXTENT_ONE)         \
-  X(drift, MS_STEP_EXTENT_CELLS)             \
-  X(begin_bounds, MS_STEP_EXTENT_CELLS)      \
-  X(bodies, MS_STEP_EXTENT_CELLS)            \
-  X(detect_clear, MS_STEP_EXTENT_DISPATCHED) \
-  X(bounds, MS_STEP_EXTENT_CELLS)            \
-  X(width, MS_STEP_EXTENT_CELLS)             \
-  X(place, MS_STEP_EXTENT_CELLS)             \
-  X(grid_fill, MS_STEP_EXTENT_CELLS)         \
-  X(candidate_count, MS_STEP_EXTENT_CELLS)   \
-  X(candidate_fill, MS_STEP_EXTENT_CELLS)    \
-  X(pair_count, MS_STEP_EXTENT_CANDIDATES)   \
-  X(pair_fill, MS_STEP_EXTENT_CANDIDATES)    \
-  X(wall_count, MS_STEP_EXTENT_DISPATCHED)   \
-  X(wall_fill, MS_STEP_EXTENT_DISPATCHED)    \
-  X(touches_total, MS_STEP_EXTENT_ONE)       \
-  X(touches_fill, MS_STEP_EXTENT_DETECTED)   \
-  X(rows_build, MS_STEP_EXTENT_DETECTED)     \
-  X(link_rows, MS_STEP_EXTENT_DISPATCHED)    \
-  X(rows_commit, MS_STEP_EXTENT_ONE)         \
-  X(rows_clear, MS_STEP_EXTENT_DISPATCHED)   \
-  X(keyed_count, MS_STEP_EXTENT_ROWS)        \
-  X(keyed_fill, MS_STEP_EXTENT_ROWS)         \
-  X(keyed_sort, MS_STEP_EXTENT_CELLS)        \
-  X(warm_start, MS_STEP_EXTENT_ROWS)         \
-  X(incidence_count, MS_STEP_EXTENT_ROWS)    \
-  X(incidence_fill, MS_STEP_EXTENT_ROWS)     \
-  X(incidence_sort, MS_STEP_EXTENT_CELLS)    \
-  X(surface, MS_STEP_EXTENT_CELLS)           \
-  X(row_bound, MS_STEP_EXTENT_ROWS)          \
-  X(solve_prepare, MS_STEP_EXTENT_ONE)       \
-  X(solve_finish, MS_STEP_EXTENT_ONE)        \
-  X(solve_copy, MS_STEP_EXTENT_ROWS)         \
-  X(probe_rotation, MS_STEP_EXTENT_CELLS)    \
-  X(probe_decide, MS_STEP_EXTENT_ONE)        \
-  X(move, MS_STEP_EXTENT_CELLS)              \
-  X(move_check, MS_STEP_EXTENT_ONE)          \
-  X(overlap_flags, MS_STEP_EXTENT_FOUND)     \
-  X(append_check, MS_STEP_EXTENT_ONE)        \
-  X(append, MS_STEP_EXTENT_FOUND)            \
-  X(append_commit, MS_STEP_EXTENT_ONE)       \
-  X(accept, MS_STEP_EXTENT_ACCEPT)           \
+#define MS_CONTACT_STEP_KERNELS(X)            \
+  X(substep_begin, MS_STEP_EXTENT_ONE)        \
+  X(round_begin, MS_STEP_EXTENT_ONE)          \
+  X(drift, MS_STEP_EXTENT_CELLS)              \
+  X(begin_bounds, MS_STEP_EXTENT_CELLS)       \
+  X(bodies, MS_STEP_EXTENT_CELLS)             \
+  X(detect_clear, MS_STEP_EXTENT_DISPATCHED)  \
+  X(bounds, MS_STEP_EXTENT_CELLS)             \
+  X(width, MS_STEP_EXTENT_CELLS)              \
+  X(place, MS_STEP_EXTENT_CELLS)              \
+  X(grid_fill, MS_STEP_EXTENT_CELLS)          \
+  X(candidate_count, MS_STEP_EXTENT_CELLS)    \
+  X(candidate_fill, MS_STEP_EXTENT_CELLS)     \
+  X(pair_count, MS_STEP_EXTENT_CANDIDATES)    \
+  X(pair_fill, MS_STEP_EXTENT_CANDIDATES)     \
+  X(wall_count, MS_STEP_EXTENT_DISPATCHED)    \
+  X(wall_fill, MS_STEP_EXTENT_DISPATCHED)     \
+  X(touches_total, MS_STEP_EXTENT_ONE)        \
+  X(touches_fill, MS_STEP_EXTENT_DETECTED)    \
+  X(rows_build, MS_STEP_EXTENT_DETECTED)      \
+  X(link_rows, MS_STEP_EXTENT_DISPATCHED)     \
+  X(rows_commit, MS_STEP_EXTENT_ONE)          \
+  X(rows_clear, MS_STEP_EXTENT_DISPATCHED)    \
+  X(keyed_count, MS_STEP_EXTENT_ROWS)         \
+  X(keyed_fill, MS_STEP_EXTENT_ROWS)          \
+  X(keyed_sort, MS_STEP_EXTENT_CELLS)         \
+  X(warm_start, MS_STEP_EXTENT_ROWS)          \
+  X(project_links, MS_STEP_EXTENT_DISPATCHED) \
+  X(incidence_count, MS_STEP_EXTENT_ROWS)     \
+  X(incidence_fill, MS_STEP_EXTENT_ROWS)      \
+  X(incidence_sort, MS_STEP_EXTENT_CELLS)     \
+  X(surface, MS_STEP_EXTENT_CELLS)            \
+  X(row_bound, MS_STEP_EXTENT_ROWS)           \
+  X(solve_prepare, MS_STEP_EXTENT_ONE)        \
+  X(solve_finish, MS_STEP_EXTENT_ONE)         \
+  X(solve_copy, MS_STEP_EXTENT_ROWS)          \
+  X(probe_rotation, MS_STEP_EXTENT_CELLS)     \
+  X(probe_decide, MS_STEP_EXTENT_ONE)         \
+  X(move, MS_STEP_EXTENT_CELLS)               \
+  X(move_check, MS_STEP_EXTENT_ONE)           \
+  X(overlap_flags, MS_STEP_EXTENT_FOUND)      \
+  X(append_check, MS_STEP_EXTENT_ONE)         \
+  X(append, MS_STEP_EXTENT_FOUND)             \
+  X(append_commit, MS_STEP_EXTENT_ONE)        \
+  X(accept, MS_STEP_EXTENT_ACCEPT)            \
   X(accept_commit, MS_STEP_EXTENT_ONE)

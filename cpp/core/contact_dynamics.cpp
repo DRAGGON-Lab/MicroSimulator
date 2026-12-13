@@ -127,6 +127,7 @@ class ResidentStep {
     rows_hint_ = 4 * cell_count_;
 
     params_.cell_count = cell_count_;
+    params_.effective = parameters.mechanics_version == 2;
     params_.constraint_count = constraint_count_;
     params_.bucket_count = bucket_count_;
     params_.parallel_sine_threshold = contact_parameters.parallel_sine_threshold;
@@ -438,6 +439,7 @@ class ResidentStep {
     run(StepKernel::keyed_sort, cell_count_, p);
     if (warm_start) {
       run(StepKernel::warm_start, row_capacity_, p);
+      if (p.effective && link_count_ > 0) run(StepKernel::project_links, link_count_, p);
     }
     run(StepKernel::incidence_count, row_capacity_, p);
     scan(p, MS_STEP_SCAN_INCIDENCE, 0);
@@ -655,6 +657,9 @@ void validate_adhesion(const Adhesion& adhesion) {
 }
 
 void validate_contact_dynamics_parameters(const ContactDynamicsParameters& parameters) {
+  if (parameters.mechanics_version != 1 && parameters.mechanics_version != 2) {
+    throw std::invalid_argument("unsupported mechanics version");
+  }
   const auto positive = [](float value) { return std::isfinite(value) && value > 0.0F; };
   validate_adhesion(parameters.adhesion);
   if (!std::isfinite(parameters.surface_friction) || parameters.surface_friction < 0.0F) {
@@ -712,12 +717,9 @@ void validate_contact_system(const ContactSystem& system) {
         (row.second_slot != invalid_slot && row.second_slot >= system.bodies.size())) {
       throw std::invalid_argument("contact row slot is out of range");
     }
-    auto valid =
-        std::isfinite(row.offset) && std::isfinite(row.compliance) && row.compliance >= 0.0F &&
-        std::isfinite(row.first_length_lever) && std::isfinite(row.second_length_lever) &&
-        row.first_length_lever >= 0.0F && row.second_length_lever >= 0.0F && row.lower <= 0.0F &&
-        row.upper >= 0.0F &&
-        (row.lower == 0.0F || (row.first_length_lever == 0.0F && row.second_length_lever == 0.0F));
+    auto valid = std::isfinite(row.offset) && std::isfinite(row.compliance) &&
+                 row.compliance >= 0.0F && std::isfinite(row.first_length_lever) &&
+                 std::isfinite(row.second_length_lever) && row.lower <= 0.0F && row.upper >= 0.0F;
     for (std::size_t index = 0; index < row.first_jacobian.size(); ++index) {
       valid = valid && std::isfinite(row.first_jacobian[index]) &&
               std::isfinite(row.second_jacobian[index]);

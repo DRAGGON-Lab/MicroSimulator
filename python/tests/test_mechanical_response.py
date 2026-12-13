@@ -55,3 +55,33 @@ def test_material_growth_excludes_reversible_deformation(backend: ms.BackendKind
     assert result.report.substeps > 1
     assert result.rest_length_increments == pytest.approx([0.22])
     assert sim.cell(cell).species == pytest.approx([3.2 / 3.42])
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+def test_pole_work_and_rotation_invariant_strength(backend: ms.BackendKind) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    for dt in (0.1, 0.05, 0.025):
+        load, expected, imbalance = BENCH["restrained_growth"](backend, dt)
+        assert load == pytest.approx(expected, abs=5e-5)
+        assert imbalance == pytest.approx(0, abs=1e-5)
+    for angle in (0, 17, 30, 45, 90, 130):
+        assert BENCH["rupture"](backend, angle) == pytest.approx(1, abs=2e-6)
+
+    # Cross reduction boundaries and exercise the large-system dispatch.
+    sim = ms.Simulation(backend)
+    links = []
+    for i in range(1025):
+        cell = BENCH["rod"]()
+        cell.fixed = True
+        cell.position = ms.Vec3(0, 5 * (i % 32), 5 * (i // 32))
+        cid = sim.add_cell(cell)
+        for pole in (-1, 1):
+            link = BENCH["tether"](cid, pole, 0)
+            link.point = ms.Vec3(pole, cell.position.y + 1, cell.position.z + 1)
+            links.append(link)
+    sim.set_links(links)
+    p = ms.ContactDynamicsParameters()
+    p.adhesion = ms.Adhesion(stiffness=2, strength=1)
+    result = sim.step(0.1, p)
+    np.testing.assert_allclose(result.link_tensions, np.ones(len(links)), atol=2e-6)

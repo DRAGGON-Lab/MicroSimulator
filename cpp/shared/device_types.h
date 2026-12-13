@@ -23,6 +23,10 @@ struct ContactResponse {
 
 // One row of the contact dynamics solve. The w components carry the row's
 // scalars.
+#define MS_ROW_NORMAL 0u
+#define MS_ROW_LINK 1u
+#define MS_ROW_TANGENT 2u
+#define MS_ROW_ROOF 3u
 struct ContactRowData {
   // Force on the first cell per unit multiplier; w is its length lever.
   float4 first_linear;
@@ -38,6 +42,11 @@ struct ContactRowData {
   // its multiplier lies between zero and infinity.
   float lower;
   float upper;
+  uint kind;
+  // First row of a spring triple or the normal row of a slip constraint.
+  uint block;
+  float first_coordinate;
+  float second_coordinate;
 };
 
 // A group of links that hold one pole of a cell where it bound to a surface.

@@ -953,6 +953,7 @@ class GrowthLoadResponse:
     def factor(self, load: float) -> float: ...
 
 class ContactDynamicsParameters:
+    mechanics_version: int
     surface_friction: float
     viscosity: float
     crowding: list[float]

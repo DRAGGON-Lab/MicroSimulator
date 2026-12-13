@@ -491,7 +491,7 @@ __device__ inline float step_length_lever(float4 center, float4 axis, float3 poi
   float3 position = make_float3(center.x, center.y, center.z);
   float coordinate = dot(direction, (point - position)) / length;
   float lever = fminf(fmaxf(coordinate, -0.5f), 0.5f) * dot(direction, outward);
-  return lever > 0.0f ? lever : 0.0f;
+  return lever;
 }
 
 // The row of a touch at the geometry of `centers` and `axes`. A contact
@@ -506,7 +506,7 @@ __device__ inline ContactRowData step_make_row(ContactTouch touch, const float4*
   float3 normal = make_float3(touch.normal.x, touch.normal.y, touch.normal.z);
   float4 first_center = centers[touch.first];
   float4 first_axis = axes[touch.first];
-  ContactRowData row;
+  ContactRowData row = {};
   row.first_slot = touch.first;
   row.second_slot = touch.second;
   row.lower = 0.0f;
@@ -518,6 +518,7 @@ __device__ inline ContactRowData step_make_row(ContactTouch touch, const float4*
       cross((point - make_float3(first_center.x, first_center.y, first_center.z)), normal);
   float3 first_centerline = (point - (normal * first_axis.w));
   float first_lever = step_length_lever(first_center, first_axis, first_centerline, normal);
+  if (p.effective == 0u && first_lever < 0.0f) first_lever = 0.0f;
   row.first_linear = make_float4(-normal.x, -normal.y, -normal.z, first_lever);
   row.first_angular = make_float4(-first_arm.x, -first_arm.y, -first_arm.z, offset);
   row.second_linear = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -530,6 +531,7 @@ __device__ inline ContactRowData step_make_row(ContactTouch touch, const float4*
     float3 second_centerline = (point + (normal * (separation + second_axis.w)));
     float second_lever =
         step_length_lever(second_center, second_axis, second_centerline, (normal * -1.0f));
+    if (p.effective == 0u && second_lever < 0.0f) second_lever = 0.0f;
     row.second_linear = make_float4(normal.x, normal.y, normal.z, second_lever);
     row.second_angular = make_float4(second_arm.x, second_arm.y, second_arm.z, row_compliance);
   }
@@ -576,12 +578,19 @@ __device__ inline void step_link_rows(uint index, const ContactStepBindings& b,
   float offset = along_x * (link.point.x - (center.x + arm_x)) +
                  along_y * (link.point.y - (center.y + arm_y)) +
                  along_z * (link.point.z - (center.z + arm_z));
-  ContactRowData row;
+  ContactRowData row = {};
   row.first_slot = link.slot;
   row.second_slot = MS_STEP_NO_SECOND;
+  // Unit multiplier applies -e_axis at signed centerline fraction pole / 2.
+  float component = axis == 0u ? direction.x : (axis == 1u ? direction.y : direction.z);
+  float lever = 0.5f * link.pole * component;
+  if (p.effective != 0u) {
+    row.kind = MS_ROW_LINK;
+    row.block = b.status[MS_STEP_TOUCHES] + index - axis;
+  }
   row.lower = link.lower;
   row.upper = -link.lower;
-  row.first_linear = make_float4(-along_x, -along_y, -along_z, 0.0f);
+  row.first_linear = make_float4(-along_x, -along_y, -along_z, p.effective != 0u ? lever : 0.0f);
   row.first_angular =
       make_float4(-(arm_y * along_z - arm_z * along_y), -(arm_z * along_x - arm_x * along_z),
                   -(arm_x * along_y - arm_y * along_x), offset);
@@ -590,6 +599,16 @@ __device__ inline void step_link_rows(uint index, const ContactStepBindings& b,
   uint at = b.status[MS_STEP_TOUCHES] + index;
   b.rows[at] = row;
   b.keys[at] = make_uint4(link.slot, link.pole > 0.0f ? 3u : 2u, axis, 0u);
+}
+
+__device__ inline void step_project_links(uint index, const ContactStepBindings& b,
+                                          ContactStepParams p) {
+  if (index >= p.link_count || step_gated(b)) return;
+  uint first = b.status[MS_STEP_LINK_ROWS] + 3u * index;
+  ContactTriple x;
+  for (uint j = 0; j < 3; ++j) x.v[j] = b.multipliers[first + j];
+  x = contact_project_ball(x, b.rows[first].upper);
+  for (uint j = 0; j < 3; ++j) b.multipliers[first + j] = x.v[j];
 }
 
 __device__ inline void step_rows_commit(uint index, const ContactStepBindings& b,

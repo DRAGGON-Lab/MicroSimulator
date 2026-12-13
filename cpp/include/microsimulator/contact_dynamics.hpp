@@ -125,6 +125,8 @@ struct ContactDynamicsParameters {
   std::uint32_t max_refinements{10};
   std::uint32_t max_step_halvings{12};
   GrowthLoadResponse growth;
+  // Version one preserves historical mechanical laws in saved models.
+  std::uint32_t mechanics_version{2};
 };
 
 void validate_contact_dynamics_parameters(const ContactDynamicsParameters& parameters);
@@ -145,7 +147,7 @@ struct ContactRow {
   float compliance{0.0F};
   // The bounds of the row's multiplier. A contact pushes and never pulls, so
   // its multiplier lies between zero and infinity. A row that also pulls has
-  // a negative lower bound and no length lever.
+  // a negative lower bound. Either length lever may be signed.
   float lower{0.0F};
   float upper{std::numeric_limits<float>::infinity()};
 };
