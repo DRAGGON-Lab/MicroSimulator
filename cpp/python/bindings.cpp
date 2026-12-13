@@ -561,7 +561,6 @@ NB_MODULE(_core, module) {
       .def_rw("next_id", &microsimulator::WorldStateCheckpoint::next_id)
       .def_rw("cells", &microsimulator::WorldStateCheckpoint::cells)
       .def_rw("lineage", &microsimulator::WorldStateCheckpoint::lineage)
-      .def_rw("mechanics_version", &microsimulator::WorldStateCheckpoint::mechanics_version)
       .def_rw("links", &microsimulator::WorldStateCheckpoint::links)
       .def("validate", &microsimulator::WorldStateCheckpoint::validate);
 
@@ -842,7 +841,6 @@ NB_MODULE(_core, module) {
       .def_rw("roof_footprint", &microsimulator::ContactDynamicsParameters::roof_footprint)
       .def_rw("roof_friction", &microsimulator::ContactDynamicsParameters::roof_friction)
       .def_rw("pair_resistance", &microsimulator::ContactDynamicsParameters::pair_resistance)
-      .def_rw("mechanics_version", &microsimulator::ContactDynamicsParameters::mechanics_version)
       .def_rw("surface_friction", &microsimulator::ContactDynamicsParameters::surface_friction)
       .def_rw("viscosity", &microsimulator::ContactDynamicsParameters::viscosity)
       .def_rw("crowding", &microsimulator::ContactDynamicsParameters::crowding)

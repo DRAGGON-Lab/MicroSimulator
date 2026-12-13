@@ -182,17 +182,25 @@ describe("the normalized form", () => {
   });
 });
 
-it("normalizes the surface laws only in mechanics version two", () => {
+it("applies surface defaults without a mechanics selector", () => {
   const model = resolveDocument(fixture("examples", "colony.model.json"));
   expect(model.spec.model!.spec!.mechanics).not.toHaveProperty("version");
-  model.spec.model!.spec!.mechanics = { version: 2, pairResistance: 3 };
+  expect(model.spec.model!.spec!.mechanics!.pairResistance).toBe(0);
+  model.spec.model!.spec!.mechanics = { pairResistance: 3 };
   const effective = resolveDocument(model);
   expect(effective.spec.model!.spec!.mechanics).toMatchObject({
-    version: 2,
     pairResistance: 3,
     roofModulus: 0,
     roofPoissonRatio: 0.5,
     roofFootprint: 0.25,
     roofFriction: 0,
   });
+});
+
+it("rejects retired mechanics selectors", () => {
+  for (const version of [1, 2]) {
+    const run = resolveDocument(fixture("examples", "colony.model.json"));
+    Object.assign(run.spec.model!.spec!, { mechanics: { version } });
+    expect(() => normalizeDocument(run)).toThrow(/version/);
+  }
 });

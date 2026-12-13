@@ -54,10 +54,9 @@ def test_pair_replay_is_invariant_to_endpoint_labels() -> None:
     np.testing.assert_array_equal(BENCH["replay"](a, case), BENCH["replay"](b, case))
     assert BENCH["replay"](a, BENCH["Case"]("free"))[-1, 0] > 3
     unloaded = BENCH["Case"]("control")
-    for fresh in (False, True):
-        held, final = BENCH["history"](a, unloaded, 1, fresh)
-        assert held == 0
-        assert final[0] > 3
+    held, final = BENCH["history"](a, unloaded, 1)
+    assert held == 0
+    assert final[0] > 3
 
 
 def test_selection_does_not_use_the_held_colony() -> None:
@@ -144,7 +143,6 @@ def test_founder_forecast_has_no_access_to_test_endpoints() -> None:
     histories = [
         dict(
             colony=colony,
-            anchor="effective",
             initial_axes="project",
             binding=rate,
             absolute_error_distance=error,

@@ -1348,14 +1348,11 @@ void at_path(const JsonPath& path, Step&& step) {
                           {"freeLoad", number(held.load.free_load)},
                           {"stallLoad", number(held.load.stall_load)},
                       }));
-  if (held.mechanics_version == 2) {
-    members.put("version", count_json(held.mechanics_version));
-    members.put("pairResistance", number(held.pair_resistance));
-    members.put("roofModulus", number(held.roof_modulus));
-    members.put("roofPoissonRatio", number(held.roof_poisson_ratio));
-    members.put("roofFootprint", number(held.roof_footprint));
-    members.put("roofFriction", number(held.roof_friction));
-  }
+  members.put("pairResistance", number(held.pair_resistance));
+  members.put("roofModulus", number(held.roof_modulus));
+  members.put("roofPoissonRatio", number(held.roof_poisson_ratio));
+  members.put("roofFootprint", number(held.roof_footprint));
+  members.put("roofFriction", number(held.roof_friction));
   return members.done();
 }
 
@@ -1369,15 +1366,11 @@ void at_path(const JsonPath& path, Step&& step) {
   ObjectReader reader(*value, path);
   bool enabled = true;
   read_flag(reader, "enabled", enabled);
-  read_count(reader, "version", mechanics.mechanics_version, 1, 2);
-  if (mechanics.mechanics_version == 2) {
-    if (!enabled) fail(path, "mechanics version 2 requires enabled mechanics");
-    read_real(reader, "pairResistance", mechanics.pair_resistance);
-    read_real(reader, "roofModulus", mechanics.roof_modulus);
-    read_real(reader, "roofPoissonRatio", mechanics.roof_poisson_ratio);
-    read_real(reader, "roofFootprint", mechanics.roof_footprint);
-    read_real(reader, "roofFriction", mechanics.roof_friction);
-  }
+  read_real(reader, "pairResistance", mechanics.pair_resistance);
+  read_real(reader, "roofModulus", mechanics.roof_modulus);
+  read_real(reader, "roofPoissonRatio", mechanics.roof_poisson_ratio);
+  read_real(reader, "roofFootprint", mechanics.roof_footprint);
+  read_real(reader, "roofFriction", mechanics.roof_friction);
   read_real(reader, "contactStiffness", mechanics.contact_stiffness);
   read_real(reader, "wallStiffness", mechanics.wall_stiffness);
   read_real(reader, "axialStiffness", mechanics.axial_stiffness);

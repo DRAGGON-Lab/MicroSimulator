@@ -82,8 +82,6 @@ struct WorldStateCheckpoint {
   std::vector<LineageEntry> lineage;
   // Ordered by cell, pole and surface.
   std::vector<Link> links;
-  // Zero until a mechanical law is selected.
-  std::uint32_t mechanics_version{0};
 
   void validate() const;
 };
@@ -182,19 +180,11 @@ class WorldState {
   // The link groups of the world, ordered by cell and then by pole.
   [[nodiscard]] std::span<const Link> links() const noexcept;
   // Replaces the link groups. Each names a cell of the world and a pole, and
-  // no two name the same pole of the same cell.
+  // no two name the same pole and surface of the same cell.
   void set_links(std::vector<Link> links);
-  std::uint32_t mechanics_version() const noexcept {
-    return mechanics_version_;
-  }
-  void set_mechanics_version(std::uint32_t version) {
-    mechanics_version_ = version;
-  }
   float material_length(std::size_t slot) const noexcept {
-    return length_[slot] + (mechanics_version_ == 2 ? compression_[slot] : 0.0F);
+    return length_[slot] + compression_[slot];
   }
-  // Records what each group pulled with, in the order of `links()`.
-  void set_link_tensions(std::span<const float> tensions);
 
   [[nodiscard]] Vec3 direction(CellId id) const;
   [[nodiscard]] CellSnapshot cell(CellId id) const;
@@ -231,7 +221,6 @@ class WorldState {
   std::unordered_map<CellId, Slot> id_to_slot_;
   std::unordered_map<CellId, CellId> lineage_;
   std::vector<Link> links_;
-  std::uint32_t mechanics_version_{0};
 };
 
 }  // namespace microsimulator

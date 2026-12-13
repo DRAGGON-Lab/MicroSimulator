@@ -570,7 +570,7 @@ def test_checkpoint_preserves_negative_zero_and_bounds_nesting(tmp_path: Path) -
     assert load_checkpoint_bundle(tmp_path / "deep.json").controller == nested
 
 
-def test_format_13_resumes_with_legacy_mechanics(tmp_path: Path) -> None:
+def test_checkpoint_without_surface_history_cannot_resume(tmp_path: Path) -> None:
     import microsimulator as ms
 
     sim = ms.Simulation()
@@ -582,16 +582,16 @@ def test_format_13_resumes_with_legacy_mechanics(tmp_path: Path) -> None:
     document = _document(path)
     document["version"] = 13
     world = document["simulation"]["world"]
-    del world["mechanics_version"]
+    assert "mechanics_version" not in world
     for group in world["links"]:
         for key in ("surface", "binding", "release"):
             del group[key]
     _rewrite_with_state_digest(path, document)
-    restored = ms.load_checkpoint(path)
-    assert ms.load_checkpoint_bundle(path).schema_version == 13
-    assert restored.links()[0].surface == 0
-    p = ms.ContactDynamicsParameters()
-    p.mechanics_version = 2
-    with pytest.raises(ValueError, match="mechanics version"):
-        restored.step(0.1, p)
-    restored.step(0.1, ms.ContactDynamicsParameters())
+    with pytest.raises(CheckpointError, match="unsupported checkpoint version 13"):
+        ms.load_checkpoint(path)
+
+    # Changing the header cannot reconstruct missing surface identities or clocks.
+    document["version"] = CHECKPOINT_VERSION
+    _rewrite_with_state_digest(path, document)
+    with pytest.raises(CheckpointError, match="missing keys"):
+        ms.load_checkpoint(path)

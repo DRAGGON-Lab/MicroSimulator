@@ -76,6 +76,11 @@ def build(context: ms.ModelContext) -> ms.Model:
             contact_parallel_sine_threshold=0.1,
             contact_degeneracy_epsilon=0.000001,
             constraint_degeneracy_epsilon=0.000001,
+            pair_resistance=0,
+            roof_modulus=0,
+            roof_poisson_ratio=0.5,
+            roof_footprint=0.25,
+            roof_friction=0,
         ))
         .refreshing_degradation_every(1)
         .build()

@@ -91,6 +91,11 @@
         "stallLoad": 200.0,
         "type": "Linear"
       },
+      "pairResistance": 0.0,
+      "roofFootprint": 0.25,
+      "roofFriction": 0.0,
+      "roofModulus": 0.0,
+      "roofPoissonRatio": 0.5,
       "wallStiffness": 20000.0
     },
     "numerics": {

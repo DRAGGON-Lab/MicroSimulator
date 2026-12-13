@@ -7,7 +7,6 @@
 #include <tuple>
 
 #include "core/contact_stepper.hpp"
-#include "core/links.hpp"
 
 namespace microsimulator {
 namespace {
@@ -64,8 +63,6 @@ Simulation::Simulation(const SimulationOptions& options)
     : state_(options.reserved_capacity, options.species_count, options.property_count),
       backend_(make_compute_backend(options.backend.kind, options.backend.device_index)),
       species_rate_plan_(SpeciesRatePlan::zero(options.species_count)) {
-  if (options.mechanics_version > 2) throw std::invalid_argument("unsupported mechanics version");
-  state_.set_mechanics_version(options.mechanics_version);
 }
 
 Simulation::Simulation(const SimulationCheckpoint& checkpoint, Backend backend)
@@ -323,17 +320,12 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
           {geometry.direction_x[slot], geometry.direction_y[slot], geometry.direction_z[slot]});
     }
   }
-  const auto saved_version = state_.mechanics_version();
   const std::vector<Link> saved_links(state_.links().begin(), state_.links().end());
   const std::vector<float> saved_compressions(state_.compressions().begin(),
                                               state_.compressions().end());
   ContactDynamicsResult result;
   try {
     if (dynamics != nullptr) {
-      const auto version = dynamics->dynamics.mechanics_version;
-      if (saved_version && saved_version != version)
-        throw std::invalid_argument("cannot change mechanics version during a run");
-      if (dt > 0) state_.set_mechanics_version(version);
       detail::ContactDrift drift;
       // Where the grid holds a velocity field, its fluid carries the cells.
       // Elsewhere the fluid is at rest.
@@ -345,16 +337,6 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
       result =
           detail::advance_contact_dynamics(state_, constraints_, *backend_, dt, dynamics->dynamics,
                                            dynamics->contacts, dynamics->constraints, drift);
-      const auto& adhesion = dynamics->dynamics.adhesion;
-      // A step of no length moves nothing and leaves every link as it is.
-      if (version == 1 && adhesion.strength > 0.0F && dt > 0.0F) {
-        state_.set_link_tensions(result.link_tensions);
-        auto within_reach = dynamics->constraints;
-        within_reach.activation_margin = adhesion.reach;
-        detail::advance_links(state_,
-                              backend_->find_external_contacts(state_, constraints_, within_reach),
-                              adhesion, dt, time_);
-      }
     } else {
       backend_->advance_growth(state_, dt);
     }
@@ -363,7 +345,6 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
         })) {
       throw std::runtime_error("growth produced a non-finite or negative cell length");
     }
-    const bool material = !dynamics || dynamics->dynamics.mechanics_version == 2;
     std::vector<float> initial_rest;
     if (coupled_rate_plan_ || state_.species_count() != 0) {
       initial_rest.resize(state_.size());
@@ -371,13 +352,13 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
         result.rest_length_increments.resize(state_.size());
       }
       for (std::size_t i = 0; i < state_.size(); ++i) {
-        initial_rest[i] = previous_lengths[i] + (material ? saved_compressions[i] : 0.0F);
+        initial_rest[i] = previous_lengths[i] + saved_compressions[i];
         if (!dynamics) {
           result.rest_length_increments[i] = geometry.lengths[i] - previous_lengths[i];
         }
       }
     }
-    const auto& increments = material ? result.rest_length_increments : result.length_increments;
+    const auto& increments = result.rest_length_increments;
     last_signal_solve_report_.reset();
     if (coupled_rate_plan_.has_value()) {
       last_signal_solve_report_ = backend_->advance_coupled(
@@ -401,7 +382,6 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
                                saved_directions[slot], previous_lengths[slot]);
     }
     std::ranges::copy(saved_species, state_.species_state().levels.begin());
-    state_.set_mechanics_version(saved_version);
     state_.set_links(saved_links);
     state_.set_compressions(saved_compressions);
     if (signal_grid_.has_value()) signal_grid_->set_levels(saved_levels);

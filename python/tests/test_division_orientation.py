@@ -172,7 +172,6 @@ def test_turn_preserves_capsule_clearance_at_a_floor(axis: Vector) -> None:
 def test_placement_records_work_at_inherited_poles() -> None:
     model = (
         ms.Model.builder("work")
-        .mechanics(ms.Mechanics(mechanics_version=2))
         .inside(
             ms.Substrate().with_surface(ms.Surface(adhesion=ms.Adhesion(strength=1, stiffness=10)))
         )

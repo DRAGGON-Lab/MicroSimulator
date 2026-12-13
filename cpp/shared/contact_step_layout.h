@@ -82,7 +82,6 @@
   X(group_counts, uint)                  \
   X(group_ends, uint)                    \
   X(links, ContactLinkData)              \
-  X(link_tension, float)                 \
   X(status, uint)                        \
   X(solve_state, ContactSolveState)
 
@@ -165,7 +164,6 @@ struct ContactStepBindings {
 struct ContactStepParams {
   uint cell_count;
   uint constraint_count;
-  uint effective;
   uint bucket_count;
   // Zero for the base geometry, one for the trial geometry.
   uint geometry;
@@ -207,7 +205,6 @@ struct ContactStepParams {
   uint slip_iteration;
   uint slip;
   // The link groups that tie cells to surfaces.
-  uint link_count;
   uint group_count;
   ulong link_seed;
   uint sites;
@@ -280,7 +277,6 @@ struct ContactStepParams {
   X(slip_count, MS_STEP_EXTENT_ROWS)          \
   X(slip_build, MS_STEP_EXTENT_ROWS)          \
   X(slip_commit, MS_STEP_EXTENT_ONE)          \
-  X(surface, MS_STEP_EXTENT_CELLS)            \
   X(row_bound, MS_STEP_EXTENT_ROWS)           \
   X(solve_prepare, MS_STEP_EXTENT_ONE)        \
   X(solve_finish, MS_STEP_EXTENT_ONE)         \

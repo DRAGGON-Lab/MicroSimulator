@@ -170,14 +170,8 @@ export const cppTimeUnits: Record<string, string> = {
 
 // The members a language names otherwise than the record does.
 export const memberNames: Record<Language, Record<string, string>> = {
-  python: {
-    parallel_sine_threshold: "contact_parallel_sine_threshold",
-    version: "mechanics_version",
-  },
-  cpp: {
-    parallel_sine_threshold: "contact_parallel_sine_threshold",
-    version: "mechanics_version",
-  },
+  python: { parallel_sine_threshold: "contact_parallel_sine_threshold" },
+  cpp: { parallel_sine_threshold: "contact_parallel_sine_threshold" },
   rust: {},
   typescript: {},
 };

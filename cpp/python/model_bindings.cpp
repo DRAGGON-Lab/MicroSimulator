@@ -735,8 +735,8 @@ void bind_model(nb::module_& module) {
              std::uint32_t max_refinements, std::uint32_t max_step_halvings,
              const ms::GrowthLoadResponse& load, float contact_parallel_sine_threshold,
              float contact_degeneracy_epsilon, float constraint_degeneracy_epsilon,
-             std::uint32_t mechanics_version, float pair_resistance, float roof_modulus,
-             float roof_poisson_ratio, float roof_footprint, float roof_friction) {
+             float pair_resistance, float roof_modulus, float roof_poisson_ratio,
+             float roof_footprint, float roof_friction) {
             new (self) ms::Mechanics{
                 .contact_stiffness = contact_stiffness,
                 .wall_stiffness = wall_stiffness,
@@ -752,13 +752,11 @@ void bind_model(nb::module_& module) {
                 .contact_parallel_sine_threshold = contact_parallel_sine_threshold,
                 .contact_degeneracy_epsilon = contact_degeneracy_epsilon,
                 .constraint_degeneracy_epsilon = constraint_degeneracy_epsilon,
-                .mechanics_version = mechanics_version,
                 .pair_resistance = pair_resistance,
                 .roof_modulus = roof_modulus,
                 .roof_poisson_ratio = roof_poisson_ratio,
                 .roof_footprint = roof_footprint,
                 .roof_friction = roof_friction,
-
             };
           },
           nb::kw_only(), "contact_stiffness"_a = 1.0e4F, "wall_stiffness"_a = 2.0e4F,
@@ -767,9 +765,9 @@ void bind_model(nb::module_& module) {
           "max_growth_fraction"_a = 0.25F, "max_iterations"_a = 20000, "max_refinements"_a = 10,
           "max_step_halvings"_a = 12, "load"_a = ms::GrowthLoadResponse{},
           "contact_parallel_sine_threshold"_a = 0.1F, "contact_degeneracy_epsilon"_a = 1.0e-6F,
-          "constraint_degeneracy_epsilon"_a = 1.0e-6F, "mechanics_version"_a = 1,
-          "pair_resistance"_a = 0.0F, "roof_modulus"_a = 0.0F, "roof_poisson_ratio"_a = 0.5F,
-          "roof_footprint"_a = 0.25F, "roof_friction"_a = 0.0F);
+          "constraint_degeneracy_epsilon"_a = 1.0e-6F, "pair_resistance"_a = 0.0F,
+          "roof_modulus"_a = 0.0F, "roof_poisson_ratio"_a = 0.5F, "roof_footprint"_a = 0.25F,
+          "roof_friction"_a = 0.0F);
 
   nb::class_<ms::FlowFeedback>(module, "FlowFeedback")
       .def(

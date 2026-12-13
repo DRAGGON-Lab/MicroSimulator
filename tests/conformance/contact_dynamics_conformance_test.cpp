@@ -529,8 +529,7 @@ void run_surface_work(BackendKind backend, std::uint32_t index) {
         {{.cell = id, .pole = -1, .point = first}, {.cell = id, .pole = 1, .point = second}});
     const microsimulator::ContactDynamicsParameters parameters{
         .adhesion = {.strength = 10, .stiffness = 4},
-        .axial_stiffness = std::numeric_limits<float>::infinity(),
-        .mechanics_version = 2};
+        .axial_stiffness = std::numeric_limits<float>::infinity()};
     const auto result = simulation.step(0.01F, parameters);
     const auto energy = [&](float length) {
       const auto a = axis * (-length / 2) - first;

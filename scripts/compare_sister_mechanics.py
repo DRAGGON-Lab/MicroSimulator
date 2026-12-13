@@ -223,7 +223,7 @@ def replay(pair, case):
             position=(*x[i], height), direction=(*u[i], 0), length=float(lengths[i])
         )
         builder.inoculate(strain, [founder])
-    model = builder.mechanics(ms.Mechanics(mechanics_version=2)).build()
+    model = builder.build()
     if case.stiffness:
         # Substrate and chamber expose their actual constraint ids. A
         # manually seeded spring can recruit only at its declared surface.
@@ -371,7 +371,7 @@ def compare_delayed(pairs, output):
                     writer.writerow([pair.colony, offset, pair.times[i], case.name, *error])
 
 
-def history(pair, case, seed, fresh):
+def history(pair, case, seed):
     """Grow a mother from an empty surface. Let the native split transfer its links."""
     x, u, lengths, end = placement(pair, case)
     axis = unit(x[1] - x[0])
@@ -387,7 +387,6 @@ def history(pair, case, seed, fresh):
     rod.growth_rate = math.expm1(math.log(parent_length / rod.length) / steps) / case.dt
     parent = sim.add_cell(rod)
     p = ms.ContactDynamicsParameters()
-    p.mechanics_version = 2 if fresh else 1
     if case.stiffness:
         p.adhesion = ms.Adhesion(
             strength=1,
@@ -425,7 +424,6 @@ def compare_history(pairs, output):
                 "colony",
                 "seed",
                 "initial_axes",
-                "anchor",
                 "binding",
                 "inherited",
                 *METRICS,
@@ -441,20 +439,18 @@ def compare_history(pairs, output):
                     case = Case("history", 2e-4, binding=rate, placement=placement_kind)
                     for repeat in range(3 if rate else 1):
                         seed = repeat * 100 + pair.colony
-                        for fresh in (False, True):
-                            held, pred = history(pair, case, seed, fresh)
-                            writer.writerow(
-                                [
-                                    pair.colony,
-                                    seed,
-                                    placement_kind,
-                                    "effective" if fresh else "legacy",
-                                    rate,
-                                    held,
-                                    *pred,
-                                    *np.abs(pred - truth),
-                                ]
-                            )
+                        held, pred = history(pair, case, seed)
+                        writer.writerow(
+                            [
+                                pair.colony,
+                                seed,
+                                placement_kind,
+                                rate,
+                                held,
+                                *pred,
+                                *np.abs(pred - truth),
+                            ]
+                        )
 
 
 def ellipse_axis(full, width):
@@ -604,7 +600,7 @@ def training_parameters(training, histories, estimator):
     distances = {}
     for row in histories:
         colony = int(row["colony"])
-        if colony in ids and row["anchor"] == "effective" and row["initial_axes"] == "project":
+        if colony in ids and row["initial_axes"] == "project":
             by_colony = distances.setdefault(float(row["binding"]), {})
             by_colony.setdefault(colony, []).append(float(row["absolute_error_distance"]))
     if not distances or any(set(group) != ids for group in distances.values()):
@@ -665,7 +661,6 @@ def forecast_founder(initial_length, params, seed, resolution, dt=0.25):
         .time_unit("min")
         .seed(seed)
         .inside(ms.Substrate().with_surface(surface))
-        .mechanics(ms.Mechanics(mechanics_version=2))
         .division_orientation(turn)
         .inoculate(rod, [ms.Founder(length=full - params.width, direction=(1, 0, 0))])
         .build()

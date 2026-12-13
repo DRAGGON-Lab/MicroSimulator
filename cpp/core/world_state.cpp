@@ -203,13 +203,6 @@ void WorldStateCheckpoint::validate() const {
     }
   }
 
-  if (mechanics_version > 2) throw std::invalid_argument("unknown mechanics version");
-  for (const auto& l : links) {
-    if (mechanics_version == 1 &&
-        (l.surface || l.binding.threshold != 0 || l.release.threshold != 0 || l.release.events ||
-         l.binding.events))
-      throw std::invalid_argument("legacy mechanics cannot resume surface link history");
-  }
   auto ordered = links;
   order_links(ordered, [&](CellId id) { return active_ids.contains(id); });
   for (std::size_t index = 0; index < links.size(); ++index) {
@@ -245,7 +238,6 @@ WorldState::WorldState(const WorldStateCheckpoint& checkpoint)
   for (const auto& entry : checkpoint.lineage) {
     lineage_.emplace(entry.child, entry.parent);
   }
-  mechanics_version_ = checkpoint.mechanics_version;
   links_ = checkpoint.links;
   for (auto& link : links_) {
     link.tension = 0.0F;
@@ -260,15 +252,6 @@ std::span<const Link> WorldState::links() const noexcept {
 void WorldState::set_links(std::vector<Link> links) {
   order_links(links, [&](CellId id) { return contains(id); });
   links_ = std::move(links);
-}
-
-void WorldState::set_link_tensions(std::span<const float> tensions) {
-  if (tensions.size() != links_.size()) {
-    throw std::invalid_argument("link tensions must hold one value per link group");
-  }
-  for (std::size_t index = 0; index < links_.size(); ++index) {
-    links_[index].tension = tensions[index];
-  }
 }
 
 std::size_t WorldState::size() const noexcept {
@@ -706,7 +689,6 @@ WorldStateCheckpoint WorldState::checkpoint() const {
       .cells = cells(),
       .lineage = {},
       .links = links_,
-      .mechanics_version = mechanics_version_,
   };
   for (auto& link : result.links) {
     link.tension = 0.0F;

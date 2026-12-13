@@ -1087,42 +1087,40 @@
                                 "maximum": 3.4028234663852886e+38,
                                 "default": 20000.0
                               },
-                              "version": {
-                                "description": "Select the original mechanics (1) or the material and surface laws in ADR 0040 (2).",
-                                "type": "integer",
-                                "minimum": 1,
-                                "maximum": 2,
-                                "format": "int64"
-                              },
                               "pairResistance": {
                                 "description": "Tangential resistance per loaded cell pair, in pN times model time per micrometre.",
                                 "type": "number",
                                 "minimum": -3.4028234663852886e+38,
-                                "maximum": 3.4028234663852886e+38
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 0.0
                               },
                               "roofModulus": {
                                 "description": "Young\u2019s modulus of the upper half-space in pN per square micrometre. Zero disables roof mechanics.",
                                 "type": "number",
                                 "minimum": -3.4028234663852886e+38,
-                                "maximum": 3.4028234663852886e+38
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 0.0
                               },
                               "roofPoissonRatio": {
                                 "description": "Poisson ratio of the upper half-space, greater than -1 and at most 0.5.",
                                 "type": "number",
                                 "minimum": -3.4028234663852886e+38,
-                                "maximum": 3.4028234663852886e+38
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 0.5
                               },
                               "roofFootprint": {
                                 "description": "Gaussian contact footprint standard deviation in micrometres.",
                                 "type": "number",
                                 "minimum": -3.4028234663852886e+38,
-                                "maximum": 3.4028234663852886e+38
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 0.25
                               },
                               "roofFriction": {
                                 "description": "Pressure-dependent tangential friction of the upper plane.",
                                 "type": "number",
                                 "minimum": -3.4028234663852886e+38,
-                                "maximum": 3.4028234663852886e+38
+                                "maximum": 3.4028234663852886e+38,
+                                "default": 0.0
                               },
                               "axialStiffness": {
                                 "description": "The axial load that would press a cell's length to nothing if its length went on yielding in proportion, in pN: the stiffness of the cell's wall times its cross-section. A cell under an axial load F is shorter than its length at rest by the fraction F over this.",

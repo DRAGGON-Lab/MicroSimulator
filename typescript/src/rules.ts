@@ -259,31 +259,6 @@ function flowsAlongAnAxis(spec: ModelSpec, symbols: Symbols): boolean {
 
 function mechanics(spec: ModelSpec, path: string): void {
   const held = spec.mechanics ?? {};
-  if (held.version === 2) {
-    if (held.enabled === false)
-      fail(path, "mechanics version 2 requires enabled mechanics");
-    if ((held.pairResistance ?? 0) < 0)
-      fail(path, "pair resistance must be nonnegative");
-    if (
-      (held.roofModulus ?? 0) < 0 ||
-      (held.roofFriction ?? 0) < 0 ||
-      ((held.roofFriction ?? 0) > 0 && !held.roofModulus) ||
-      (held.roofFootprint ?? 0.25) <= 0 ||
-      (held.roofPoissonRatio ?? 0.5) <= -1 ||
-      (held.roofPoissonRatio ?? 0.5) > 0.5
-    )
-      fail(path, "invalid elastic roof parameters");
-  } else if (
-    [
-      held.pairResistance,
-      held.roofModulus,
-      held.roofFriction,
-      held.roofFootprint,
-      held.roofPoissonRatio,
-    ].some((value) => value !== undefined)
-  ) {
-    fail(path, "surface and pair parameters require mechanics version 2");
-  }
   if (held.enabled === false) {
     if ((spec.environment?.surface?.adhesion?.strength ?? 0) > 0) {
       fail(
@@ -293,6 +268,17 @@ function mechanics(spec: ModelSpec, path: string): void {
     }
     return;
   }
+  if ((held.pairResistance ?? 0) < 0)
+    fail(path, "pair resistance must be nonnegative");
+  if (
+    (held.roofModulus ?? 0) < 0 ||
+    (held.roofFriction ?? 0) < 0 ||
+    ((held.roofFriction ?? 0) > 0 && !held.roofModulus) ||
+    (held.roofFootprint ?? 0.25) <= 0 ||
+    (held.roofPoissonRatio ?? 0.5) <= -1 ||
+    (held.roofPoissonRatio ?? 0.5) > 0.5
+  )
+    fail(path, "invalid elastic roof parameters");
   const contact = spec.numerics?.contact ?? {};
   const at = `${path}.mechanics`;
   const positive = (value: number | undefined) =>

@@ -89,7 +89,12 @@ ms::ModelBuilder build() {
       .max_step_halvings = 12,
       .contact_parallel_sine_threshold = 0.1F,
       .contact_degeneracy_epsilon = 0.000001F,
-      .constraint_degeneracy_epsilon = 0.000001F
+      .constraint_degeneracy_epsilon = 0.000001F,
+      .pair_resistance = 0.0F,
+      .roof_modulus = 0.0F,
+      .roof_poisson_ratio = 0.5F,
+      .roof_footprint = 0.25F,
+      .roof_friction = 0.0F
     })
     .resolving_flow_every(400, {
       .averaging_radius = 4.0F,

@@ -127,13 +127,9 @@ class ResidentStep {
     constraint_count_ = walls.data.constraint_count;
     candidate_capacity_ = grown(candidates_per_cell * cell_count_);
     wall_capacity_ = constraint_count_ == 0 ? 1 : grown(walls_per_cell * cell_count_);
-    row_capacity_ = grown(2 * touch_capacity() + cell_count_ +
-                          3 * static_cast<std::uint32_t>(state.links().size()));
     rows_hint_ = 4 * cell_count_;
 
     params_.cell_count = cell_count_;
-    params_.effective = parameters.mechanics_version == 2;
-    params_.solve.effective = params_.effective;
     params_.constraint_count = constraint_count_;
     params_.bucket_count = bucket_count_;
     params_.parallel_sine_threshold = contact_parameters.parallel_sine_threshold;
@@ -169,9 +165,8 @@ class ResidentStep {
       if (!std::isfinite(params_.roof_self) || !std::isfinite(params_.roof_inverse_width))
         throw std::invalid_argument("roof compliance or footprint is outside numerical range");
     }
-    params_.slip =
-        params_.effective && (parameters.surface_friction > 0 || parameters.pair_resistance > 0 ||
-                              params_.roof_friction > 0);
+    params_.slip = parameters.surface_friction > 0 || parameters.pair_resistance > 0 ||
+                   params_.roof_friction > 0;
     params_.viscosity = parameters.viscosity;
     params_.axial_compliance = 1.0F / parameters.axial_stiffness;
     params_.max_iterations = parameters.max_iterations;
@@ -196,17 +191,17 @@ class ResidentStep {
     initial_lengths_.assign(geometry.lengths.begin(), geometry.lengths.end());
 
     const auto& adhesion = parameters.adhesion;
-    if (params_.effective && adhesion.strength > 0) {
+    if (adhesion.strength > 0) {
       prepare_groups(state, cells.ids, walls.constraints, adhesion);
-      link_count_ = params_.group_count;
-      row_capacity_ = grown(2 * touch_capacity() + cell_count_ + 3 * link_count_);
     } else {
-      // The binding table includes all buffers, even on the legacy path.
+      // All device bindings need storage even when there are no adhesive groups.
       reserve<device::ContactGroup>(StepBuffer::groups, 1);
       reserve<device::ContactGroup>(StepBuffer::trial_groups, 1);
       reserve<std::uint32_t>(StepBuffer::group_counts, 1);
       reserve<std::uint32_t>(StepBuffer::group_ends, 1);
     }
+    row_capacity_ = grown(2 * touch_capacity() + cell_count_ + 3 * params_.group_count);
+    reserve<device::ContactLinkData>(StepBuffer::links, std::max(params_.group_count, 1U));
     reserve_cells();
     reserve_detection();
     reserve_rows(false);
@@ -239,29 +234,6 @@ class ResidentStep {
     }
     upload(StepBuffer::fluid_given, fluid_given);
     upload(StepBuffer::constraints, walls.constraints);
-    // Each link group is a spring whose stiffness and strength are those of
-    // its links together. Links of no strength hold nothing and make no rows.
-    const auto held =
-        !params_.effective && adhesion.strength > 0.0F ? state.links() : std::span<const Link>{};
-    if (!params_.effective) link_count_ = static_cast<std::uint32_t>(held.size());
-    std::vector<device::ContactLinkData> links(std::max<std::size_t>(link_count_, 1));
-    for (std::size_t index = 0; index < held.size(); ++index) {
-      const auto& link = held[index];
-      if (link.surface || link.binding.threshold != 0 || link.release.threshold != 0 ||
-          link.release.events || link.binding.events || !link.count)
-        throw std::invalid_argument("surface link history requires mechanics version 2");
-      const auto count = static_cast<float>(link.count);
-      links[index] = {
-          .point = {link.point.x, link.point.y, link.point.z, 0.0F},
-          .slot = state.cell(link.cell).slot,
-          .pole = static_cast<float>(link.pole),
-          .compliance = 1.0F / (count * parameters.adhesion.stiffness),
-          .lower = -count * parameters.adhesion.strength,
-      };
-    }
-    upload(StepBuffer::links, links);
-    upload(StepBuffer::link_tension, std::vector<float>(links.size(), 0.0F));
-    params_.link_count = link_count_;
     if (drift.grid != nullptr) {
       const auto plan = detail::plan_flow_drift(state, *drift.grid, 0.0F, 0.0F);
       params_.has_drift = 1;
@@ -317,9 +289,9 @@ class ResidentStep {
     for (;;) {
       run(StepKernel::substep_begin, 1, p);
       if (p.group_count) {
-        run(StepKernel::group_prepare, link_count_, p);
+        run(StepKernel::group_prepare, p.group_count, p);
         scan(p, MS_STEP_SCAN_GROUPS, 0);
-        run(StepKernel::group_pack, link_count_, p);
+        run(StepKernel::group_pack, p.group_count, p);
       }
       run(StepKernel::round_begin, 1, p);
       if (p.has_drift != 0) {
@@ -328,7 +300,7 @@ class ResidentStep {
       run(StepKernel::bodies, cell_count_, p);
       detect(p, 0, parameters_.candidate_margin, MS_STEP_STAGE_DETECT_BASE);
       run(StepKernel::rows_build, touch_capacity(), with_capacities(p));
-      run(StepKernel::link_rows, 3 * link_count_, with_capacities(p));
+      run(StepKernel::link_rows, 3 * params_.group_count, with_capacities(p));
       run(StepKernel::rows_commit, 1, p);
       index_rows(p, true);
       if (probing) {
@@ -430,15 +402,7 @@ class ResidentStep {
         result.roof_forces.push_back(sample.y);
       }
     }
-    if (params_.group_count) {
-      finish_groups(state, result);
-      return;
-    }
-    result.link_tensions.assign(link_count_, 0.0F);
-    if (link_count_ != 0) {
-      device_->download(StepBuffer::link_tension, result.link_tensions.data(),
-                        result.link_tensions.size() * sizeof(float));
-    }
+    if (params_.group_count) finish_groups(state, result);
   }
 
  private:
@@ -586,15 +550,12 @@ class ResidentStep {
     run(StepKernel::keyed_sort, cell_count_, p);
     if (warm_start) {
       run(StepKernel::warm_start, row_capacity_, p);
-      if (p.effective && link_count_ > 0) run(StepKernel::project_links, link_count_, p);
+      run(StepKernel::project_links, p.group_count, p);
     }
     run(StepKernel::incidence_count, row_capacity_, p);
     scan(p, MS_STEP_SCAN_INCIDENCE, 0);
     run(StepKernel::incidence_fill, row_capacity_, p);
     run(StepKernel::incidence_sort, cell_count_, p);
-    if (!p.effective && p.surface_friction > 0.0F) {
-      run(StepKernel::surface, cell_count_, p);
-    }
     run(StepKernel::row_bound, row_capacity_, p);
     run(StepKernel::solve_prepare, 1, p);
   }
@@ -639,7 +600,7 @@ class ResidentStep {
       detect(p, 1, 0.0F, MS_STEP_STAGE_DETECT_TRIAL);
       run(StepKernel::overlap_flags, touch_capacity(), p);
       scan(p, MS_STEP_SCAN_FOUND, 0);
-      if (p.group_count) run(StepKernel::group_trial, link_count_, p);
+      run(StepKernel::group_trial, p.group_count, p);
       auto words = read_status();
       check_drift(words);
       if (words[MS_STEP_SOLVE_ERROR] == MS_STEP_SOLVE_NO_DIAGONAL) {
@@ -656,7 +617,7 @@ class ResidentStep {
 
   void accept(const device::ContactStepParams& p) {
     run(StepKernel::accept, std::max(cell_count_ + 1, row_capacity_), p);
-    if (p.group_count) run(StepKernel::group_accept, link_count_, p);
+    run(StepKernel::group_accept, p.group_count, p);
     run(StepKernel::accept_commit, 1, p);
   }
 
@@ -668,8 +629,8 @@ class ResidentStep {
       wall_capacity_ = grown(words[MS_STEP_WALL_CONTACTS]);
     }
     reserve_detection();
-    if (row_capacity_ < touch_capacity() + cell_count_ + 3 * link_count_) {
-      row_capacity_ = grown(touch_capacity() + cell_count_ + 3 * link_count_);
+    if (row_capacity_ < touch_capacity() + cell_count_ + 3 * params_.group_count) {
+      row_capacity_ = grown(touch_capacity() + cell_count_ + 3 * params_.group_count);
       reserve_rows(true);
     }
   }
@@ -782,7 +743,6 @@ class ResidentStep {
   device::ContactStepParams params_{};
   std::vector<float> initial_lengths_;
   std::uint32_t cell_count_{0};
-  std::uint32_t link_count_{0};
   std::vector<Link> groups_;
   std::size_t initial_groups_{0};
   std::uint32_t bucket_count_{0};
@@ -844,17 +804,11 @@ void validate_contact_dynamics_parameters(const ContactDynamicsParameters& param
       !(parameters.roof_poisson_ratio > -1 && parameters.roof_poisson_ratio <= 0.5F) ||
       !(parameters.roof_footprint > 0) || !std::isfinite(parameters.roof_footprint) ||
       !std::isfinite(parameters.roof_friction) || parameters.roof_friction < 0 ||
-      (parameters.roof_friction > 0 && parameters.roof_modulus == 0) ||
-      (parameters.roof_modulus > 0 && parameters.mechanics_version != 2)) {
-    throw std::invalid_argument("invalid elastic roof parameters or mechanics version");
+      (parameters.roof_friction > 0 && parameters.roof_modulus == 0)) {
+    throw std::invalid_argument("invalid elastic roof parameters");
   }
-  if (!std::isfinite(parameters.pair_resistance) || parameters.pair_resistance < 0 ||
-      (parameters.pair_resistance > 0 && parameters.mechanics_version != 2)) {
-    throw std::invalid_argument(
-        "pair resistance requires mechanics version 2 and a finite nonnegative value");
-  }
-  if (parameters.mechanics_version != 1 && parameters.mechanics_version != 2) {
-    throw std::invalid_argument("unsupported mechanics version");
+  if (!std::isfinite(parameters.pair_resistance) || parameters.pair_resistance < 0) {
+    throw std::invalid_argument("pair resistance must be finite and nonnegative");
   }
   const auto positive = [](float value) { return std::isfinite(value) && value > 0.0F; };
   validate_adhesion(parameters.adhesion);

@@ -58,14 +58,12 @@ describe("a model as source text", () => {
     },
   );
 
-  it("preserves the selected mechanics law in all four languages", () => {
+  it("preserves pair resistance in all four languages", () => {
     const document = everything();
-    document.spec!.mechanics = { version: 2, pairResistance: 0.125 };
+    document.spec!.mechanics = { pairResistance: 0.125 };
     for (const language of sourceLanguages) {
       const text = sourceOf(document, language);
-      expect(text).toContain(
-        ["cpp", "python"].includes(language) ? "mechanics_version" : "version",
-      );
+      expect(text).toContain("0.125");
       expect(
         sameDocument(documentFrom(text, language, document), document),
         language,

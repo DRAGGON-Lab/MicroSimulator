@@ -41,12 +41,12 @@ inline constexpr std::uint32_t max_adhesion_sites = 65'535;
 
 // How cells stick to the surfaces they touch. A pole of a cell that comes
 // within reach of a wall binds links to it, one free site at a time, and each
-// link lets go at a rate that rises with the force it carries. The links of a
-// pole act together as one spring that holds the end of the cell's centerline
-// where it was when the first of them bound.
+// link lets go at a rate that rises with the force it carries. Each pole and
+// surface share one spring whose anchor is the centroid of the binding
+// positions. New links add no force when they bind.
 struct Adhesion {
   // The most force one link carries, in pN. A group pulled that hard gives
-  // way, and lets go of all its links at the end of the step. Zero is no
+  // way at the instant its per-link force reaches this limit. Zero is no
   // adhesion.
   float strength{0.0F};
   // The force of one link per unit of its stretch, in pN/µm.
@@ -61,10 +61,9 @@ struct Adhesion {
   // The force that multiplies a link's rate of letting go by e, in pN, as
   // Bell's law has it. Zero is a rate that does not depend on force.
   float force_scale{0.0F};
-  // The links a pole can hold, at most `max_adhesion_sites`.
+  // The links a pole can hold on one surface, at most `max_adhesion_sites`.
   std::uint32_t sites{1};
-  // What the draws of binding and letting go are made from, with the time
-  // of the step and the cell each concerns.
+  // Seed for draws keyed by cell, pole, surface and event counter.
   std::uint64_t seed{0};
 
   [[nodiscard]] bool operator==(const Adhesion&) const = default;
@@ -125,8 +124,6 @@ struct ContactDynamicsParameters {
   std::uint32_t max_refinements{10};
   std::uint32_t max_step_halvings{12};
   GrowthLoadResponse growth;
-  // Version one preserves historical mechanical laws in saved models.
-  std::uint32_t mechanics_version{1};
   // Tangential force per unit relative speed, shared over loaded pair contacts.
   float pair_resistance{0.0F};
   // Optional elastic half-space at the unique downward-facing horizontal

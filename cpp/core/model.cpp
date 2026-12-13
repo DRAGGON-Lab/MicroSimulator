@@ -776,7 +776,6 @@ void Model::Impl::compile() {
         .max_refinements = mechanics.max_refinements,
         .max_step_halvings = mechanics.max_step_halvings,
         .growth = mechanics.load,
-        .mechanics_version = mechanics.mechanics_version,
         .pair_resistance = mechanics.pair_resistance,
         .roof_modulus = mechanics.roof_modulus,
         .roof_poisson_ratio = mechanics.roof_poisson_ratio,
@@ -962,7 +961,6 @@ void Model::Impl::assemble_simulation() {
       .reserved_capacity = definition.reserved_capacity,
       .species_count = symbols.species.size(),
       .property_count = symbols.properties.size(),
-      .mechanics_version = definition.mechanics ? definition.mechanics->mechanics_version : 0,
   });
   if (with_grid) {
     auto& spec = projection.grid;
@@ -1018,9 +1016,6 @@ void Model::Impl::assemble_simulation() {
 }
 
 void Model::Impl::adopt(const SimulationCheckpoint& checkpoint) {
-  if (definition.mechanics &&
-      checkpoint.world.mechanics_version != definition.mechanics->mechanics_version)
-    throw CheckpointError("checkpoint mechanics version does not match the model");
   simulation.emplace(checkpoint, backend);
   const auto signal_count = simulation->signal_count();
   if (simulation->species_count() != symbols.species.size() ||
@@ -1188,10 +1183,8 @@ void Model::Impl::refresh_degradation(std::span<const float> values) {
     }
   }
   cells.lengths.reserve(geometry.size());
-  const auto compression = simulation->world().compressions();
   for (std::size_t i = 0; i < geometry.size(); ++i) {
-    cells.lengths.push_back(geometry.lengths[i] +
-                            (dynamics && dynamics->mechanics_version == 2 ? compression[i] : 0.0F));
+    cells.lengths.push_back(simulation->world().material_length(i));
   }
   cells.radii.assign(geometry.radii.begin(), geometry.radii.end());
   const auto deposit =
@@ -1221,10 +1214,8 @@ DepositCells Model::Impl::deposit_cells() const {
         {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]});
   }
   cells.lengths.reserve(geometry.size());
-  const auto compression = simulation->world().compressions();
   for (std::size_t i = 0; i < geometry.size(); ++i) {
-    cells.lengths.push_back(geometry.lengths[i] +
-                            (dynamics && dynamics->mechanics_version == 2 ? compression[i] : 0.0F));
+    cells.lengths.push_back(simulation->world().material_length(i));
   }
   cells.radii.assign(geometry.radii.begin(), geometry.radii.end());
   return cells;

@@ -76,7 +76,12 @@ pub fn build() -> ModelBuilder {
             Mechanics::default()
                 .contact_stiffness(10000.0)
                 .wall_stiffness(20000.0)
-                .axial_stiffness(1000000.0),
+                .axial_stiffness(1000000.0)
+                .pair_resistance(0.0)
+                .roof_modulus(0.0)
+                .roof_poisson_ratio(0.5)
+                .roof_footprint(0.25)
+                .roof_friction(0.0),
         )
         .contact(
             Contact::default()

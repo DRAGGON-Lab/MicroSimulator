@@ -87,6 +87,11 @@ export function build() {
       parallelSineThreshold: 0.1,
       contactDegeneracyEpsilon: 0.000001,
       constraintDegeneracyEpsilon: 0.000001,
+      pairResistance: 0,
+      roofModulus: 0,
+      roofPoissonRatio: 0.5,
+      roofFootprint: 0.25,
+      roofFriction: 0,
     })
     .refreshingDegradationEvery(1);
 }

@@ -168,7 +168,6 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["parallel_sine_threshold", "num"],
     ["contact_degeneracy_epsilon", "num"],
     ["constraint_degeneracy_epsilon", "num"],
-    ["version", "int"],
     ["pair_resistance", "num"],
     ["roof_modulus", "num"],
     ["roof_poisson_ratio", "num"],

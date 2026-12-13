@@ -63,7 +63,6 @@ struct Mechanics {
   float contact_parallel_sine_threshold{0.1F};
   float contact_degeneracy_epsilon{1.0e-6F};
   float constraint_degeneracy_epsilon{1.0e-6F};
-  std::uint32_t mechanics_version{1};
   float pair_resistance{0.0F};
   float roof_modulus{0.0F};
   float roof_poisson_ratio{0.5F};

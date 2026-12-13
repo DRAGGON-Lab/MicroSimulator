@@ -120,21 +120,12 @@ inline ContactResponse contact_respond_body(uint body, device const ContactRowDa
     bool second = (entry & 1u) != 0u;
     float4 linear = second ? rows[row].second_linear : rows[row].first_linear;
     float4 angular = second ? rows[row].second_angular : rows[row].first_angular;
-    if (solve.effective) {
-      force_x_sum = contact_add(force_x_sum, multiplier * linear.x);
-      force_y_sum = contact_add(force_y_sum, multiplier * linear.y);
-      force_z_sum = contact_add(force_z_sum, multiplier * linear.z);
-      torque_x_sum = contact_add(torque_x_sum, multiplier * angular.x);
-      torque_y_sum = contact_add(torque_y_sum, multiplier * angular.y);
-      torque_z_sum = contact_add(torque_z_sum, multiplier * angular.z);
-    } else {
-      force_x_sum.sum = fma(multiplier, linear.x, force_x_sum.sum);
-      force_y_sum.sum = fma(multiplier, linear.y, force_y_sum.sum);
-      force_z_sum.sum = fma(multiplier, linear.z, force_z_sum.sum);
-      torque_x_sum.sum = fma(multiplier, angular.x, torque_x_sum.sum);
-      torque_y_sum.sum = fma(multiplier, angular.y, torque_y_sum.sum);
-      torque_z_sum.sum = fma(multiplier, angular.z, torque_z_sum.sum);
-    }
+    force_x_sum = contact_add(force_x_sum, multiplier * linear.x);
+    force_y_sum = contact_add(force_y_sum, multiplier * linear.y);
+    force_z_sum = contact_add(force_z_sum, multiplier * linear.z);
+    torque_x_sum = contact_add(torque_x_sum, multiplier * angular.x);
+    torque_y_sum = contact_add(torque_y_sum, multiplier * angular.y);
+    torque_z_sum = contact_add(torque_z_sum, multiplier * angular.z);
     load = fma(multiplier, linear.w, load);
   }
   float force_x = force_x_sum.sum + force_x_sum.correction;

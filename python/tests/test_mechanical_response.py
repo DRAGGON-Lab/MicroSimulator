@@ -45,7 +45,6 @@ def test_material_growth_excludes_reversible_deformation(backend: ms.BackendKind
     rod.species, rod.compression = [1.0], 0.2
     cell = sim.add_cell(rod)
     p = ms.ContactDynamicsParameters()
-    p.mechanics_version = 2
     result = sim.step(0.1, p)
     assert result.rest_length_increments == [0]
     np.testing.assert_allclose(result.length_increments, [0.2], atol=1e-6)
@@ -85,7 +84,6 @@ def test_pole_work_and_rotation_invariant_strength(backend: ms.BackendKind) -> N
             links.append(link)
     sim.set_links(links)
     p = ms.ContactDynamicsParameters()
-    p.mechanics_version = 2
     p.adhesion = ms.Adhesion(stiffness=20, strength=1)
     result = sim.step(0.1, p)
     np.testing.assert_allclose(result.link_tensions, np.ones(len(links)), atol=2e-6)
@@ -110,7 +108,6 @@ def test_loaded_slip_and_normal_recovery(backend: ms.BackendKind) -> None:
             ms.PlaneConstraintInit(point=(0, 0, sign * 0.495), inward_normal=(0, 0, -sign))
         )
     p = ms.ContactDynamicsParameters()
-    p.mechanics_version = 2
     p.surface_friction = 0.01
     p.wall_stiffness = 1e4
     growth = p.growth
@@ -157,7 +154,6 @@ def test_roof_integrates_its_self_term_and_transmits_load_reciprocally(
                 rod.position = ms.Vec3(2 * i, 0, -1.49 if i == loaded else -1.55)
                 sim.add_cell(rod)
             p = ms.ContactDynamicsParameters()
-            p.mechanics_version = 2
             p.axial_stiffness = math.inf
             p.roof_modulus, p.roof_footprint = modulus, 0.25
             result = sim.step(0.01, p)
@@ -183,7 +179,6 @@ def _stationary_links(
     cell.fixed = True
     sim.add_cell(cell)
     p = ms.ContactDynamicsParameters()
-    p.mechanics_version = 2
     p.adhesion = ms.Adhesion(
         sites=3, strength=10, stiffness=10, binding_rate=3, unbinding_rate=1, seed=712
     )
@@ -221,8 +216,6 @@ def test_surface_clocks_and_restart(backend: ms.BackendKind, tmp_path: Path) -> 
         for clock, reference in [(link.binding, other.binding), (link.release, other.release)]:
             np.testing.assert_allclose(clock.hazard, reference.hazard, atol=2e-5)
             np.testing.assert_allclose(clock.threshold, reference.threshold, atol=2e-6)
-    with pytest.raises(ValueError, match="mechanics version"):
-        resumed.step(0.1, ms.ContactDynamicsParameters())
 
 
 @pytest.mark.parametrize("backend", list(ms.BackendKind))
@@ -233,7 +226,6 @@ def test_rupture_precedes_motion_and_has_no_zero_time_side_effects(backend: ms.B
     cell = sim.add_cell(BENCH["rod"]())
     sim.set_links([BENCH["tether"](cell, 1, 2)])
     p = ms.ContactDynamicsParameters()
-    p.mechanics_version = 2
     p.adhesion = ms.Adhesion(stiffness=2, strength=1)
     sim.step(0, p)
     assert len(sim.links()) == 1
@@ -242,7 +234,7 @@ def test_rupture_precedes_motion_and_has_no_zero_time_side_effects(backend: ms.B
     assert sim.cell(cell).position.x == 0
 
 
-def test_model_version_and_physical_parameters_round_trip(tmp_path: Path) -> None:
+def test_physical_parameters_round_trip(tmp_path: Path) -> None:
     chamber = ms.Chamber(
         planes=[
             ms.PlaneConstraintInit(inward_normal=(0, 0, 1)),
@@ -255,7 +247,6 @@ def test_model_version_and_physical_parameters_round_trip(tmp_path: Path) -> Non
         .inoculate(ms.Strain("rod").with_radius(0.5), [ms.Founder(position=(0, 0, 0.5))])
         .mechanics(
             ms.Mechanics(
-                mechanics_version=2,
                 roof_modulus=25,
                 roof_footprint=0.5,
                 roof_poisson_ratio=0.25,
@@ -270,7 +261,7 @@ def test_model_version_and_physical_parameters_round_trip(tmp_path: Path) -> Non
     assert isinstance(spec, dict)
     mechanics = spec["mechanics"]
     assert isinstance(mechanics, dict)
-    assert mechanics["version"] == 2
+    assert "version" not in mechanics
     assert mechanics["roofModulus"] == 25
     assert mechanics["pairResistance"] == 1
     assert ms.Model.from_definition(definition).definition == definition
@@ -281,12 +272,16 @@ def test_model_version_and_physical_parameters_round_trip(tmp_path: Path) -> Non
     resumed.step(0.1)
     with pytest.raises(ms.ModelError, match="downward horizontal plane"):
         ms.Model.builder("floor").inoculate(ms.Strain("rod"), [ms.Founder()]).mechanics(
-            ms.Mechanics(mechanics_version=2, roof_modulus=25)
+            ms.Mechanics(roof_modulus=25)
         ).build()
-    with pytest.raises(ms.ModelError, match="version 2"):
-        ms.Model.builder("legacy").inoculate(ms.Strain("rod"), [ms.Founder()]).mechanics(
-            ms.Mechanics(pair_resistance=1)
+    with pytest.raises(ms.ModelError, match="pair resistance"):
+        ms.Model.builder("pair").inoculate(ms.Strain("rod"), [ms.Founder()]).mechanics(
+            ms.Mechanics(pair_resistance=-1)
         ).build()
+    for version in (1, 2):
+        mechanics["version"] = version
+        with pytest.raises(ms.ModelError, match="version"):
+            ms.Model.from_definition(definition)
 
 
 @pytest.mark.parametrize("backend", list(ms.BackendKind))
@@ -298,7 +293,6 @@ def test_rest_length_does_not_drift_over_small_substeps(backend: ms.BackendKind)
     rod.length, rod.growth_rate = 10, 0.001
     cell = sim.add_cell(rod)
     p = ms.ContactDynamicsParameters()
-    p.mechanics_version = 2
     p.max_growth_fraction = 8e-6
     result = sim.step(0.1, p)
     assert result.report.substeps >= 125
@@ -316,7 +310,6 @@ def test_rejected_chemistry_rolls_back_surface_clocks_and_material(backend: ms.B
     cell = sim.add_cell(rod)
     sim.add_plane_constraint(ms.PlaneConstraintInit(inward_normal=(0, 0, 1), point=(0, 0, -0.5)))
     p = ms.ContactDynamicsParameters()
-    p.mechanics_version = 2
     p.adhesion = ms.Adhesion(strength=10, stiffness=0.01, sites=2, binding_rate=10, seed=91)
     sim.step(0.01, p)
     before = sim._checkpoint().world
