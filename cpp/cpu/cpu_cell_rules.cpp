@@ -80,8 +80,7 @@ std::vector<float> evaluate_cell_rules_cpu(const WorldState& state, const Signal
           .geometry = geometry,
           .attributes = attributes,
           .cell = cell,
-          .volume = effective_cell_volume(geometry.lengths[cell] + state.compressions()[cell],
-                                          geometry.radii[cell]),
+          .volume = effective_cell_volume(state.material_length(cell), geometry.radii[cell]),
           .volume_change_rate = 0.0F,
       };
       for (std::size_t index = 0; index < instructions.size(); ++index) {

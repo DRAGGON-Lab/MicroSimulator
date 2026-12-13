@@ -507,12 +507,20 @@ NB_MODULE(_core, module) {
       .def_rw("species", &microsimulator::CellSnapshot::species)
       .def_rw("properties", &microsimulator::CellSnapshot::properties);
 
+  nb::class_<microsimulator::LinkClock>(module, "LinkClock")
+      .def_ro("hazard", &microsimulator::LinkClock::hazard)
+      .def_ro("threshold", &microsimulator::LinkClock::threshold)
+      .def_ro("events", &microsimulator::LinkClock::events);
+
   nb::class_<microsimulator::Link>(module, "Link")
       .def(nb::init<>())
       .def_rw("cell", &microsimulator::Link::cell)
       .def_rw("pole", &microsimulator::Link::pole)
       .def_rw("point", &microsimulator::Link::point)
       .def_rw("count", &microsimulator::Link::count)
+      .def_rw("surface", &microsimulator::Link::surface)
+      .def_ro("binding", &microsimulator::Link::binding)
+      .def_ro("release", &microsimulator::Link::release)
       .def_rw("tension", &microsimulator::Link::tension);
 
   nb::class_<microsimulator::Adhesion>(module, "Adhesion")

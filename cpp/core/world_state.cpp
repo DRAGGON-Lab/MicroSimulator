@@ -6,6 +6,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <unordered_set>
 
 namespace microsimulator {
@@ -100,7 +101,8 @@ namespace {
 template <typename Holds>
 void order_links(std::vector<Link>& links, Holds&& holds) {
   std::ranges::sort(links, [](const Link& left, const Link& right) {
-    return left.cell != right.cell ? left.cell < right.cell : left.pole < right.pole;
+    return std::tie(left.cell, left.pole, left.surface) <
+           std::tie(right.cell, right.pole, right.surface);
   });
   for (std::size_t index = 0; index < links.size(); ++index) {
     const auto& link = links[index];
@@ -114,11 +116,21 @@ void order_links(std::vector<Link>& links, Holds&& holds) {
         !std::isfinite(link.point.z) || !std::isfinite(link.tension)) {
       throw std::invalid_argument("a link's point and tension must be finite");
     }
-    if (link.count == 0) {
+    for (auto clock : {link.binding, link.release}) {
+      if (!std::isfinite(clock.hazard) || !std::isfinite(clock.threshold) || clock.hazard < 0 ||
+          clock.threshold < 0 ||
+          (clock.threshold == 0 ? clock.hazard != 0 : clock.hazard >= clock.threshold)) {
+        throw std::invalid_argument("invalid link hazard or threshold");
+      }
+    }
+    if (link.count == 0 &&
+        (link.surface == 0 || (link.binding.threshold == 0 && link.release.threshold == 0 &&
+                               !link.release.events && !link.binding.events))) {
       throw std::invalid_argument("a link group holds at least one link");
     }
-    if (index != 0 && links[index - 1].cell == link.cell && links[index - 1].pole == link.pole) {
-      throw std::invalid_argument("a pole of a cell holds at most one link group");
+    if (index != 0 && links[index - 1].cell == link.cell && links[index - 1].pole == link.pole &&
+        links[index - 1].surface == link.surface) {
+      throw std::invalid_argument("a pole of a cell holds at most one link group per surface");
     }
   }
 }
@@ -191,10 +203,17 @@ void WorldStateCheckpoint::validate() const {
     }
   }
 
+  if (mechanics_version > 2) throw std::invalid_argument("unknown mechanics version");
+  for (const auto& l : links) {
+    if (mechanics_version == 1 && (l.surface || l.binding.threshold || l.release.threshold ||
+                                   l.release.events || l.binding.events))
+      throw std::invalid_argument("legacy mechanics cannot resume surface link history");
+  }
   auto ordered = links;
   order_links(ordered, [&](CellId id) { return active_ids.contains(id); });
   for (std::size_t index = 0; index < links.size(); ++index) {
-    if (links[index].cell != ordered[index].cell || links[index].pole != ordered[index].pole) {
+    if (links[index].cell != ordered[index].cell || links[index].pole != ordered[index].pole ||
+        links[index].surface != ordered[index].surface) {
       throw std::invalid_argument("checkpoint links are not ordered by cell and pole");
     }
   }
@@ -225,6 +244,7 @@ WorldState::WorldState(const WorldStateCheckpoint& checkpoint)
   for (const auto& entry : checkpoint.lineage) {
     lineage_.emplace(entry.child, entry.parent);
   }
+  mechanics_version_ = checkpoint.mechanics_version;
   links_ = checkpoint.links;
   for (auto& link : links_) {
     link.tension = 0.0F;
@@ -685,6 +705,7 @@ WorldStateCheckpoint WorldState::checkpoint() const {
       .cells = cells(),
       .lineage = {},
       .links = links_,
+      .mechanics_version = mechanics_version_,
   };
   for (auto& link : result.links) {
     link.tension = 0.0F;

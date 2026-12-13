@@ -139,6 +139,12 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   });
 }
 
+[[nodiscard]] JsonValue clock_json(LinkClock c) {
+  return JsonValue::object({{"hazard", JsonValue::number(c.hazard)},
+                            {"threshold", JsonValue::number(c.threshold)},
+                            {"events", unsigned_json(c.events)}});
+}
+
 [[nodiscard]] JsonValue simulation_json(const SimulationCheckpoint& checkpoint) {
   const auto& constraints = checkpoint.constraints;
   const auto& plan = checkpoint.species_rate_plan;
@@ -156,6 +162,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   return JsonValue::object({
       {"time", JsonValue::number(checkpoint.time)},
       {"world", JsonValue::object({
+                    {"mechanics_version", unsigned_json(checkpoint.world.mechanics_version)},
                     {"species_count", unsigned_json(checkpoint.world.species_count)},
                     {"property_count", unsigned_json(checkpoint.world.property_count)},
                     {"next_id", unsigned_json(checkpoint.world.next_id)},
@@ -175,6 +182,9 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                                                 JsonValue::integer(std::int64_t{link.pole})},
                                                {"point", vec3_to_json(link.point)},
                                                {"count", unsigned_json(link.count)},
+                                               {"surface", unsigned_json(link.surface)},
+                                               {"binding", clock_json(link.binding)},
+                                               {"release", clock_json(link.release)},
                                            });
                                          })},
                 })},
@@ -418,7 +428,15 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   return grid;
 }
 
-[[nodiscard]] SimulationCheckpoint decode_simulation(const JsonValue& value, const JsonPath& path) {
+LinkClock decode_clock(const JsonValue& v, const JsonPath& path) {
+  expect_object(v, path, {"hazard", "threshold", "events"});
+  return {expect_float(*v.find("hazard"), path["hazard"]),
+          expect_float(*v.find("threshold"), path["threshold"]),
+          expect_unsigned(*v.find("events"), path["events"], 0, uint64_max)};
+}
+
+[[nodiscard]] SimulationCheckpoint decode_simulation(const JsonValue& value, const JsonPath& path,
+                                                     bool legacy) {
   expect_object(
       value, path,
       {"time", "world", "constraints", "species_rate_plan", "signal_grid", "coupled_rate_plan"});
@@ -427,8 +445,17 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
 
   const auto& world = *value.find("world");
   const auto world_path = path["world"];
-  expect_object(world, world_path,
-                {"species_count", "property_count", "next_id", "cells", "lineage", "links"});
+  if (!legacy) {
+    expect_object(world, world_path,
+                  {"species_count", "property_count", "next_id", "cells", "lineage", "links",
+                   "mechanics_version"});
+    checkpoint.world.mechanics_version =
+        decode_uint32(*world.find("mechanics_version"), world_path["mechanics_version"]);
+  } else {
+    checkpoint.world.mechanics_version = 1;
+    expect_object(world, world_path,
+                  {"species_count", "property_count", "next_id", "cells", "lineage", "links"});
+  }
   checkpoint.world.species_count = static_cast<std::size_t>(
       expect_unsigned(*world.find("species_count"), world_path["species_count"], 0,
                       std::numeric_limits<std::size_t>::max()));
@@ -446,18 +473,29 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                          .parent = decode_id(*item.find("parent"), item_path["parent"]),
                      };
                    });
-  checkpoint.world.links =
-      decode_array(*world.find("links"), world_path["links"],
-                   [](const JsonValue& item, const JsonPath& item_path) {
-                     expect_object(item, item_path, {"cell", "pole", "point", "count"});
-                     return Link{
-                         .cell = decode_id(*item.find("cell"), item_path["cell"]),
-                         .pole = expect_int32(*item.find("pole"), item_path["pole"]),
-                         .point = expect_vec3(*item.find("point"), item_path["point"]),
-                         .count = decode_uint32(*item.find("count"), item_path["count"]),
-                         .tension = 0.0F,
-                     };
-                   });
+  checkpoint.world.links = decode_array(
+      *world.find("links"), world_path["links"],
+      [legacy](const JsonValue& item, const JsonPath& item_path) {
+        if (legacy)
+          expect_object(item, item_path, {"cell", "pole", "point", "count"});
+        else
+          expect_object(item, item_path,
+                        {"cell", "pole", "point", "count", "surface", "binding", "release"});
+        Link link{
+            .cell = decode_id(*item.find("cell"), item_path["cell"]),
+            .pole = expect_int32(*item.find("pole"), item_path["pole"]),
+            .point = expect_vec3(*item.find("point"), item_path["point"]),
+            .count = decode_uint32(*item.find("count"), item_path["count"]),
+            .tension = 0.0F,
+        };
+        if (!legacy) {
+          link.surface =
+              expect_unsigned(*item.find("surface"), item_path["surface"], 0, uint64_max);
+          link.binding = decode_clock(*item.find("binding"), item_path["binding"]);
+          link.release = decode_clock(*item.find("release"), item_path["release"]);
+        }
+        return link;
+      });
 
   const auto& constraints = *value.find("constraints");
   const auto constraints_path = path["constraints"];
@@ -595,7 +633,7 @@ void verify_digest(const JsonValue& integrity, std::string_view member, const Js
     fail(path, "missing keys ['version']");
   }
   const auto found_version = expect_unsigned(*version, path["version"], 0, uint32_max);
-  if (found_version != checkpoint_format_version) {
+  if (found_version != checkpoint_format_version && found_version != 13) {
     fail(path["version"], "unsupported checkpoint version " + std::to_string(found_version));
   }
   expect_object(root, path,
@@ -646,7 +684,8 @@ void verify_digest(const JsonValue& integrity, std::string_view member, const Js
                 "channel metadata digest does not match");
 
   document.controller = *root.find("controller");
-  document.simulation = decode_simulation(*root.find("simulation"), path["simulation"]);
+  document.simulation =
+      decode_simulation(*root.find("simulation"), path["simulation"], found_version == 13);
   validate_state(document.simulation);
   document.channel_metadata = channel_metadata_from_json(
       *root.find("channel_metadata"), document.simulation.world.species_count,

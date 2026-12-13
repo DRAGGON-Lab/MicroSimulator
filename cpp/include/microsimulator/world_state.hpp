@@ -48,11 +48,14 @@ struct LineageEntry {
   CellId parent{invalid_cell_id};
 };
 
-// A group of adhesive links that hold one pole of a cell where it bound to a
-// surface. The group is a spring between the end of the cell's centerline and
-// the point that end was at when the pole's first link bound. It holds a
-// point, so the cell is free to turn about it. A pole holds at most one
-// group.
+struct LinkClock {
+  float hazard{0};
+  float threshold{0};
+  std::uint64_t events{0};
+};
+
+// One equal-load spring per cell, pole and supporting surface. A dormant
+// surface group preserves its waiting times while it carries no force.
 struct Link {
   CellId cell{invalid_cell_id};
   // Minus one for the pole at the negative end of the cell's axis, one for
@@ -65,6 +68,10 @@ struct Link {
   // What the group pulled with over the last contact step. It is zero until a
   // step has run, and a checkpoint does not hold it.
   float tension{0.0F};
+  // Zero denotes an explicit anchor without a recruiting surface.
+  std::uint64_t surface{0};
+  LinkClock binding{};
+  LinkClock release{};
 };
 
 struct WorldStateCheckpoint {
@@ -73,8 +80,10 @@ struct WorldStateCheckpoint {
   CellId next_id{1};
   std::vector<CellSnapshot> cells;
   std::vector<LineageEntry> lineage;
-  // Ordered by cell and then by pole.
+  // Ordered by cell, pole and surface.
   std::vector<Link> links;
+  // Zero until a mechanical law is selected.
+  std::uint32_t mechanics_version{0};
 
   void validate() const;
 };
@@ -175,6 +184,15 @@ class WorldState {
   // Replaces the link groups. Each names a cell of the world and a pole, and
   // no two name the same pole of the same cell.
   void set_links(std::vector<Link> links);
+  std::uint32_t mechanics_version() const noexcept {
+    return mechanics_version_;
+  }
+  void set_mechanics_version(std::uint32_t version) {
+    mechanics_version_ = version;
+  }
+  float material_length(std::size_t slot) const noexcept {
+    return length_[slot] + (mechanics_version_ == 2 ? compression_[slot] : 0.0F);
+  }
   // Records what each group pulled with, in the order of `links()`.
   void set_link_tensions(std::span<const float> tensions);
 
@@ -213,6 +231,7 @@ class WorldState {
   std::unordered_map<CellId, Slot> id_to_slot_;
   std::unordered_map<CellId, CellId> lineage_;
   std::vector<Link> links_;
+  std::uint32_t mechanics_version_{0};
 };
 
 }  // namespace microsimulator

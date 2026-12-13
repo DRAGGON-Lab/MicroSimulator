@@ -321,12 +321,17 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
           {geometry.direction_x[slot], geometry.direction_y[slot], geometry.direction_z[slot]});
     }
   }
+  const auto saved_version = state_.mechanics_version();
   const std::vector<Link> saved_links(state_.links().begin(), state_.links().end());
   const std::vector<float> saved_compressions(state_.compressions().begin(),
                                               state_.compressions().end());
   ContactDynamicsResult result;
   try {
     if (dynamics != nullptr) {
+      const auto version = dynamics->dynamics.mechanics_version;
+      if (saved_version && saved_version != version)
+        throw std::invalid_argument("cannot change mechanics version during a run");
+      if (dt > 0) state_.set_mechanics_version(version);
       detail::ContactDrift drift;
       // Where the grid holds a velocity field, its fluid carries the cells.
       // Elsewhere the fluid is at rest.
@@ -394,6 +399,7 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
                                saved_directions[slot], previous_lengths[slot]);
     }
     std::ranges::copy(saved_species, state_.species_state().levels.begin());
+    state_.set_mechanics_version(saved_version);
     state_.set_links(saved_links);
     state_.set_compressions(saved_compressions);
     if (signal_grid_.has_value()) signal_grid_->set_levels(saved_levels);
@@ -486,7 +492,10 @@ std::vector<CellSnapshot> Simulation::cells() const {
 
 std::vector<Link> Simulation::links() const {
   const auto held = state_.links();
-  return {held.begin(), held.end()};
+  std::vector<Link> active;
+  for (const auto& link : held)
+    if (link.count) active.push_back(link);
+  return active;
 }
 
 void Simulation::set_links(std::vector<Link> links) {

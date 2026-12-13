@@ -635,7 +635,15 @@ class CellInit:
 
     def __init__(self) -> None: ...
 
+class LinkClock:
+    hazard: float
+    threshold: float
+    events: int
+
 class Link:
+    surface: int
+    binding: LinkClock
+    release: LinkClock
     cell: int
     pole: int
     point: Vec3
