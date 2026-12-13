@@ -25,7 +25,15 @@ Anything a backend can rebuild is left out: device buffers, command queues, comp
 
 ## The file
 
-A checkpoint is UTF-8 JSON with `format` set to `microsimulator-checkpoint`. Readers and writers use format 14. Older files lack surface identities and event clocks. To reproduce a model saved with the earlier format, start a new run from its Model or Run document. A new run uses the current physical laws and may give a different trajectory.
+A checkpoint is UTF-8 JSON with `format` set to `microsimulator-checkpoint`. Readers and writers use format 14. The model controller inside it uses its own schema, currently 5. These numbers describe saved data. The engine uses one mechanical law for every model.
+
+### Starting from an older model
+
+Format 13 lacks the surface IDs and attachment clocks needed to resume. Editing the version number cannot recover that state. Start a **new run** from the original Model or Run document. Existing models receive the corrected mechanics automatically, so trajectories can change. If a model was written with the temporary mechanics selector, remove `spec.mechanics.version` from its Model document or `mechanics_version` from the Python constructor. Draft checkpoints containing that extra field fail strict schema validation even if the header says 14.
+
+Check any adhesion fit that assumed one pool of sites per pole. Each supporting surface now has its own sites. The [channel example](../engine/mechanics.md#what-a-dead-end-channel-establishes) shows the effect on a fitted strength.
+
+### Integrity and writes
 
 The simulation payload, the controller, and the channel metadata each carry a SHA-256 digest under `integrity`. A digest covers the payload's RFC 8785 canonical JSON, with integers written as their exact decimal digits across the signed and unsigned 64-bit ranges. It is computed from the parsed values, so reformatting a file leaves it valid. The digests detect corruption. They are not signatures and say nothing about who wrote a file, so provenance remains untrusted text that a program escapes before showing it.
 
@@ -33,14 +41,14 @@ Files are written to a temporary sibling, flushed, and renamed into place, so a 
 
 ## What loading rejects
 
-Loading validates the whole file before any state is used. It rejects:
+Loading validates the whole file before using its state. Validation fails for any of the following reasons.
 
-- text that is not strict JSON, duplicate keys, and non-finite numbers;
-- unknown or missing members;
-- any format version other than 14,
-- files larger than 1 GiB;
-- a digest that does not match its payload; and
-- state that fails the engine's domain checks, such as a species array of the wrong length.
+- Invalid JSON, duplicate keys or non-finite numbers
+- Unknown or missing members
+- A format version other than 14
+- A file larger than 1 GiB
+- A digest that differs from the digest of its payload
+- State that fails the engine's domain checks, such as a species array of the wrong length
 
 ## Resuming
 
