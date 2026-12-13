@@ -36,7 +36,7 @@ The sweep rebuilds each tutorial from its Run document, varying only the divisio
 | 0.05 | 5.17 | 5.22 | 7.18 | 7.19 |
 | 0.1 | 5.31 | 5.38 | 7.52 | 7.47 |
 
-All 48 exact runs stayed collinear. All 336 runs with nonzero bounds developed lateral spread. The response is not monotone. Reusing the seeds makes these paired comparisons. Conjugation uses a per-step transition probability, so the time-step comparison here concerns geometry alone.
+A single CPU thread and the default thread count produced byte-identical CSV files for the 384 tutorial runs. All 48 exact runs stayed collinear. All 336 runs with nonzero bounds developed lateral spread. The response is not monotone. Reusing the seeds makes these paired comparisons. Conjugation uses a per-step transition probability, so the time-step comparison here concerns geometry alone.
 
 ## Independent comparison at imaging cadence
 
@@ -65,6 +65,38 @@ For the preset at the finer step, the median absolute opening was 0.00058 rad at
 The measured discrepancy survives step refinement and a fiftyfold increase in the bound. Raising the turn to match one image would mix together placement, contact forces, observation timing and tracking error. [Duvernoy et al. (2018)](https://doi.org/10.1038/s41467-018-03446-y) show that polar adhesion can drive rearrangement after placement. These aggregate observations cannot identify the instantaneous angular distribution or its correlation between sisters. No experimental fit or held-out experimental accuracy is claimed.
 
 The [sister mechanics comparison](sister-mechanics.md) uses a separate set of 32 tracked colonies to distinguish sliding after division from angular spread at the first image.
+
+### Can a larger turn explain the observations?
+
+At the finer step of 0.075 min, increasing the uniform bound to 0.15 rad matches the pooled fraction of first-image sister openings between 0.1 and 0.5 rad closely. The two subintervals and the independent alignment measurement expose the discrepancy. We count absolute openings, assigning 0.2 rad to the second interval.
+
+| Rule | 0.1–0.2 rad | 0.2–0.5 rad | Entire 0.1–0.5 band | Mean two-cell alignment |
+| --- | ---: | ---: | ---: | ---: |
+| Experimental observations | ≈15% | ≈21% | ≈36% | 0.74 |
+| Surface preset, ±0.001 rad | 2.60% | 0.14% | 2.74% | 0.99998 |
+| Diagnostic, ±0.15 rad | 28.86% | 6.57% | 35.43% | 0.96523 |
+
+The experimental fractions are approximate areas from [Figure 13d](https://www.aimspress.com/aimspress-data/mbe/2020/6/PDF/mbe-17-06-356.pdf#page=21). Integrate the same digitized trace separately on either side of 0.2 rad. Alignment comes from [Table 5](https://www.aimspress.com/aimspress-data/mbe/2020/6/PDF/mbe-17-06-356.pdf#page=20). Even the paper's four model variants give means of 0.95–0.99.
+
+The wider rule puts too much weight in the smaller angles. At the coarser 0.15 min step its 0.2–0.5 rad fraction is 5.34%, with mean alignment 0.96544. Delaying the preset measurement by six minutes puts 219 of 615 still-visible pairs in the pooled band at the finer step. That changes both the observation time and the cohort. Neither diagnostic determines the turn at division.
+
+Run the following diagnostic with the same seeds as the imaging benchmark. It prints the sample size, the counts in the two subintervals and the mean alignment. The `plus6` rows reuse the two-cell alignment of the original colonies.
+
+```sh
+uv run python - <<'WIDE_DIAG'
+from statistics import mean
+from scripts.validate_division_orientation import colony
+
+for dt in (0.075, 0.15):
+    for bound in (0.001, 0.15):
+        events = []
+        samples = [colony(seed, dt, bound, events) for seed in range(12, 24)]
+        for stage in ("first_image", "plus6"):
+            angles = [abs(e[stage]) for e in events if e[stage] is not None]
+            print(dt, bound, stage, len(angles), sum(0.1 <= x < 0.2 for x in angles),
+                  sum(0.2 <= x <= 0.5 for x in angles), mean(c["d2"] for c in samples))
+WIDE_DIAG
+```
 
 ### Reproduce the figure estimate
 
