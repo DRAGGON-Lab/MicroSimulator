@@ -42,6 +42,7 @@ import {
   type ScalarRangeConfig,
 } from "./scalar-range.ts";
 import { capsuleGeometries, CapsuleTransform } from "./capsule.ts";
+import { updateClipping } from "./clipping.ts";
 import { FlowLayer } from "./flow-layer.ts";
 import type { FlowSlice, VectorDisplay } from "./flow-field.ts";
 import type { SignalSlice } from "./grid.ts";
@@ -257,6 +258,7 @@ export class ColonyViewer {
       if (!this.updateCameraTransition(time)) {
         this.controls.update();
       }
+      updateClipping(this.camera, this.sceneBounds);
       this.renderer.render(this.scene, this.camera);
       this.viewCube.sync(this.camera);
       this.viewCube.render(this.renderer);
@@ -526,9 +528,6 @@ export class ColonyViewer {
     const center = this.sceneBounds.getCenter(new Vector3());
     const size = this.sceneBounds.getSize(new Vector3());
     const radius = Math.max(size.length() / 2, 1);
-    this.camera.near = Math.max(radius / 1000, 0.001);
-    this.camera.far = Math.max(radius * 100, 100);
-    this.camera.updateProjectionMatrix();
     this.moveCamera(
       center,
       targetDirection(DEFAULT_VIEW_TARGET),
