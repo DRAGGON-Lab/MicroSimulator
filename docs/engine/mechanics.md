@@ -209,7 +209,7 @@ $$
 
 This preserves $n \cdot u$. Rotating both the colony and the normal rotates the result by the same amount. With an isotropic turn, the engine chooses a uniform azimuth around $u$ and uses the drawn angle as the deviation from $u$. The distribution of deviations remains a model choice. Both rules use independent draws keyed by the run seed and the daughter's identifier. A normal draw and the azimuth use separate random numbers.
 
-The initial split along the parent axis conserves the total end-to-end length. Rotation about a daughter's center can then move its tips. For a single plane, the engine lifts the center along the inward normal just enough to prevent the turn from adding penetration. The required reach is $r + l_i |n \cdot u'| / 2$. A turn around the plane normal needs no lift. Competing walls and other cells are handled by the ordinary mechanical step.
+The initial split along the parent axis conserves the total end-to-end length. Rotation about a daughter's center can then move its tips. For a single plane, the engine lifts the center along the inward normal just enough to prevent the turn from adding penetration. The required reach is $r + \ell_i |n \cdot u'| / 2$. A turn around the plane normal needs no lift. Competing walls and other cells are handled by the ordinary mechanical step.
 
 In Python, `model.last_step.division_events` records the physical split time, parent pose and length, daughter IDs, and the positions, lengths and directions at placement and after motion. Each `inherited_springs` entry identifies the daughter, pole and surface. It gives the anchor, count, placement displacement of the inherited tip and change in the effective spring energy in pN·µm. An exposure can resolve two rods later than the split.
 

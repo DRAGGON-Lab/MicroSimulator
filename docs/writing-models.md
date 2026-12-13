@@ -9,11 +9,12 @@ import microsimulator as ms
 ## The smallest model
 
 ```python
-colony = ms.Strain("colony").grows(1.0).divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+colony = ms.Strain("colony").grows(1.0).divides_at(ms.uniform(3.2, 3.8))
 
 model = (
     ms.Model.builder("colony")
     .seed(1)
+    .division_orientation(ms.surface_colony_turn())
     .inside(ms.Dish(radius=30.0, height=2.0))
     .inoculate(colony, [ms.Founder(position=(0, 0, 0))])
     .build()
@@ -24,6 +25,8 @@ print(report.cell_count)  # 256
 ```
 
 A `Strain` is a kind of cell. Each verb adds one thing the strain does and returns the strain, so a declaration reads as a sentence: this strain grows at rate 1, and each cell divides at a length drawn for it between 3.2 and 3.8. A `Dish` is a device, here a cylinder that holds the cells. The builder puts the strain in the device with one founder, and `build()` checks the whole declaration before it returns a `Model`.
+
+Daughters inherit the parent's direction exactly unless a rule changes it. Here `surface_colony_turn()` draws a separate angle for each daughter, uniformly between −0.001 and 0.001 radians around the vertical axis. This small numerical perturbation lets a straight line of growing cells bend. It has no experimental calibration. The run seed and the daughters' stable IDs determine the draws.
 
 `run` advances the model, and all of the work happens inside the library. No Python runs for a step or for a cell, so the cost of a model does not depend on how it was written.
 
@@ -104,6 +107,8 @@ Rates and conditions are expressions over three kinds of named symbol.
 
 Symbols combine with numbers and with what a cell knows about itself: `ms.cell.length`, `radius`, `x`, `y`, `z`, `volume`, `surface_area`, `growth_rate`, and `volume_change_rate`. Ordinary arithmetic works on them, along with `ms.min`, `ms.max`, `ms.abs`, `ms.exp`, `ms.log`, `ms.pow`, and `ms.select`.
 
+Use `ms.cell.length` and `ms.cell.surface_area` for the current shape. Use `ms.cell.volume` for [biomass](engine/growth.md#biomass), which depends on the cell's rest length. A rate can read `ms.cell.volume_change_rate` to charge uptake against realized growth over the whole step. A compressed cell that simply springs back has a zero biomass change rate.
+
 ```python
 fed = ms.max(nutrient, 0.0)
 growth = fed / (5.0 + fed)
@@ -161,6 +166,7 @@ recipient = (
 
 model = (
     ms.Model.builder("conjugation")
+    .division_orientation(ms.surface_colony_turn())
     .inoculate(recipient, [ms.Founder(position=(-3, 0, 0))])
     .inoculate(donor, [ms.Founder(position=(3, 0, 0))])
     .inoculate(transconjugant)
@@ -170,7 +176,7 @@ model.run(steps=300, dt=0.02)
 model.count(recipient), model.count(donor), model.count(transconjugant)  # (0, 64, 64)
 ```
 
-A model with no `inside(...)` has no walls, and its cells grow in open space. [Plasmids and contacts](guides/plasmids-and-contacts.md) develops this model.
+With `inside(...)` omitted, the three strains share the default substrate at $z=0$ and the same division rule. [Plasmids and contacts](guides/plasmids-and-contacts.md) develops this model.
 
 ## The verbs
 
@@ -186,6 +192,7 @@ A model with no `inside(...)` has no walls, and its cells grow in open space. [P
 | `divides_at(length, jitter)` | divides on reaching a length drawn for each cell |
 | `divides_after_adding(length, jitter)` | divides after growing by a drawn length |
 | `divides_when(condition, jitter)` | divides when a condition holds |
+| `division_orientation(rule)` | overrides the model’s daughter orientation for this strain |
 | `inheriting(species, factor)` | each daughter takes the parent's level times a draw |
 | `partitioning(counts)` | doubles whole counts and deals them between the daughters |
 | `anchoring()` | a fixed lineage stays where it was fixed and releases its other daughters |
@@ -196,6 +203,24 @@ A model with no `inside(...)` has no walls, and its cells grow in open space. [P
 A draw is `ms.uniform(low, high)`, `ms.normal(mean, deviation)`, or a plain number, and takes `.at_least(bound)` and `.at_most(bound)`.
 
 Two kinds of rule read slightly different things. A rate (`expresses`, `secretes`, `consumes`) may read `ms.cell.volume_change_rate`, which exists only inside a step, and may not read a `Property`. Every other rule may read a `Property` and may not read the volume change rate.
+
+### Daughter orientation
+
+Choose `ms.planar_turn(distribution, normal)` for a turn about a specified axis or `ms.isotropic_turn(distribution)` for a deviation with a uniform azimuth about the parent axis. Angles are in radians. A strain can inherit the model rule by omission or specify `.division_orientation(ms.exact_orientation())` to keep its daughters aligned with their parent. An explicit legacy `jitter` argument also overrides the model rule. Supplying both on one strain is an error. [Daughter orientation](engine/mechanics.md#daughter-orientation) describes placement and the events in `model.last_step.division_events`.
+
+### Mechanical parameters
+
+Models with mechanics use the same contact equations. Set the following physical inputs in `ms.Mechanics(...)`. The [confined colony example](engine/mechanics.md#surface-mechanics) shows where to put them on the builder.
+
+| Parameter | Meaning | Default |
+| --- | --- | ---: |
+| `pair_resistance` | Tangential resistance shared by the loaded contacts of a cell pair, in pN times model time per µm | 0 |
+| `roof_modulus` | Young's modulus in pN/µm² for one horizontal upper plane. Zero keeps the plane rigid | 0 |
+| `roof_poisson_ratio` | Poisson ratio of the elastic material, greater than −1 and at most 0.5 | 0.5 |
+| `roof_footprint` | Standard deviation of the Gaussian contact footprint in µm | 0.25 |
+| `roof_friction` | Friction coefficient on an elastic roof in model time per µm² | 0 |
+
+Set ordinary wall friction on the device with `with_surface`. A positive `roof_friction` requires a positive `roof_modulus`. See [wall friction and attachment](guides/devices-and-flow.md#wall-friction-and-attachment) for the restrictions on flow.
 
 ### Devices
 
@@ -215,6 +240,7 @@ Every device takes the same verbs.
 | Verb | Meaning |
 | --- | --- |
 | `flowing(mean_speed)` | medium flows through the device |
+| `with_surface(ms.Surface(...))` | sets [wall friction and adhesion](guides/devices-and-flow.md#wall-friction-and-attachment) |
 | `carrying(signal, ms.Medium(diffusion, inlet, outlet, initial))` | the medium carries a signal; `inlet` is a number or a schedule such as `ms.pulse(baseline, pulse, start, end)` |
 | `removing_cells_where(condition)`, `washing_out_beyond(distance)` | cells leave the model |
 | `resolved_at(spacing)` | the spacing of the lattice the signals live on |
@@ -227,7 +253,8 @@ Every device takes the same verbs.
 | `seed(n)` | the seed of every random draw |
 | `inside(device)` | where the cells live |
 | `inoculate(strain, founders)` | a strain and the cells of it the model starts with |
-| `mechanics(ms.Mechanics(...))`, `without_mechanics()` | how cells push on each other and the walls |
+| `division_orientation(rule)` | sets the default daughter orientation for all strains |
+| `mechanics(ms.Mechanics(...))`, `without_mechanics()` | sets the physical parameters or disables the contact solve |
 | `resolving_flow_every(steps, ms.FlowFeedback(...))` | solves the flow again around the colony |
 | `reserving(cells)` | room for the colony to grow into |
 | `build()` | checks the declaration and returns the model |

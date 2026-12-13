@@ -125,9 +125,17 @@ Here the outlet returns to the tank that feeds the inlet, so the colony draws do
 
 ## Cells in the flow
 
-A model with mechanics lets the device's flow carry every cell that is not fixed. The fluid drags on a cell as on a spheroid of the cell's length and width, so a cell that nothing else resists moves at the fluid velocity at its center and turns as an elongated body turns in shear. Cells that the flow presses together or against a wall still do not overlap, and the contact that holds a cell back carries the drag of the flow past it. A device's `with_surface(ms.Surface(friction=...))` gives its walls friction on the cells they press on, such as the floor and roof of a trap shallower than a cell is wide. A cell they rub follows a smaller share of the flow, and a cell in a deeper channel, which no wall presses on, follows all of it. A step's `hydrodynamic_forces` are the forces the fluid exerted on each cell.
+The fluid drags on each mobile cell as on a spheroid of the cell's length and width. A free cell follows the fluid velocity at its center and turns in shear. Contacts can slow or redirect it. A step's `hydrodynamic_forces` report the forces the fluid exerted on the cells.
 
-Cells stick to a device's surfaces where the surface has adhesion: `with_surface(ms.Surface(adhesion=ms.Adhesion(strength=..., binding_rate=..., unbinding_rate=..., force_scale=..., sites=...)))`. A pole that comes within reach of a wall binds links that hold it there, each link lets go sooner the harder the flow pulls on it, and a cell whose links have all let go is carried away. `model.simulation.links()` lists what holds each pole and the force it carried. [Adhesion](../engine/mechanics.md#adhesion) gives the rules.
+### Wall friction and attachment
+
+Use `with_surface(ms.Surface(friction=...))` on a device to resist sliding. At each loaded contact the wall opposes the tangential motion of the point on the cell, including motion from growth and rotation. The resistance is $f L N/2$ for friction coefficient $f$, full tip-to-tip length $L$ and normal reaction $N$. A wall that carries no load adds no friction. A cell can recoil away from a wall without friction slowing that normal motion.
+
+For attachment, pass `adhesion=ms.Adhesion(...)` to `ms.Surface`. Each pole has `sites` potential links **on each supporting surface**. A pole within reach of both a rigid floor and a rigid roof has two separate groups, each with its own anchor and binding and release history. Recheck any strength fitted with sites pooled across walls. [Adhesion](../engine/mechanics.md#adhesion) explains recruitment and release. `model.simulation.links()` lists occupied groups.
+
+A positive `roof_modulus` in `ms.Mechanics` makes exactly one horizontal plane with a downward inward normal elastic. That plane cannot bind links and uses `roof_friction` independently of the other walls. A deformable roof changes the gap. The engine rejects combining it with a nonzero flow speed, driven or scheduled flow ports, or a prescribed grid velocity field. See the [elastic upper plane](../engine/mechanics.md#elastic-upper-plane) for the response and its limits.
+
+### Anchoring and removal
 
 Cells that should stay put whatever pulls on them are fixed. A `Founder(fixed=True)` never moves, and a strain with `anchoring()` treats the founder's position as its lineage's adhesion site: at each division the daughter nearer that site stays fixed and the other is released into the flow. The pillar channel uses this to keep small attached populations in the wakes of its pillars while their released daughters travel downstream. Anchoring is a prescribed rule and makes no prediction about when real cells detach.
 
