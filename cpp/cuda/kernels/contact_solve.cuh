@@ -90,12 +90,12 @@ __device__ inline ContactResponse contact_respond_body(
     uint body, const ContactRowData* rows, const ContactBodyData* bodies, const float* multipliers,
     const float* gaps, ContactSolveMove move, uint project, const uint* incidence_offsets,
     const uint* incidence_entries, ContactSolveData solve) {
-  float force_x = 0.0f;
-  float force_y = 0.0f;
-  float force_z = 0.0f;
-  float torque_x = 0.0f;
-  float torque_y = 0.0f;
-  float torque_z = 0.0f;
+  ContactSum force_x_sum = {};
+  ContactSum force_y_sum = {};
+  ContactSum force_z_sum = {};
+  ContactSum torque_x_sum = {};
+  ContactSum torque_y_sum = {};
+  ContactSum torque_z_sum = {};
   float load = 0.0f;
   for (uint offset = incidence_offsets[body]; offset < incidence_offsets[body + 1u]; ++offset) {
     uint entry = incidence_entries[offset];
@@ -116,14 +116,29 @@ __device__ inline ContactResponse contact_respond_body(
     bool second = (entry & 1u) != 0u;
     float4 linear = second ? rows[row].second_linear : rows[row].first_linear;
     float4 angular = second ? rows[row].second_angular : rows[row].first_angular;
-    force_x = fmaf(multiplier, linear.x, force_x);
-    force_y = fmaf(multiplier, linear.y, force_y);
-    force_z = fmaf(multiplier, linear.z, force_z);
-    torque_x = fmaf(multiplier, angular.x, torque_x);
-    torque_y = fmaf(multiplier, angular.y, torque_y);
-    torque_z = fmaf(multiplier, angular.z, torque_z);
+    if (solve.effective) {
+      force_x_sum = contact_add(force_x_sum, multiplier * linear.x);
+      force_y_sum = contact_add(force_y_sum, multiplier * linear.y);
+      force_z_sum = contact_add(force_z_sum, multiplier * linear.z);
+      torque_x_sum = contact_add(torque_x_sum, multiplier * angular.x);
+      torque_y_sum = contact_add(torque_y_sum, multiplier * angular.y);
+      torque_z_sum = contact_add(torque_z_sum, multiplier * angular.z);
+    } else {
+      force_x_sum.sum = fmaf(multiplier, linear.x, force_x_sum.sum);
+      force_y_sum.sum = fmaf(multiplier, linear.y, force_y_sum.sum);
+      force_z_sum.sum = fmaf(multiplier, linear.z, force_z_sum.sum);
+      torque_x_sum.sum = fmaf(multiplier, angular.x, torque_x_sum.sum);
+      torque_y_sum.sum = fmaf(multiplier, angular.y, torque_y_sum.sum);
+      torque_z_sum.sum = fmaf(multiplier, angular.z, torque_z_sum.sum);
+    }
     load = fmaf(multiplier, linear.w, load);
   }
+  float force_x = force_x_sum.sum + force_x_sum.correction;
+  float force_y = force_y_sum.sum + force_y_sum.correction;
+  float force_z = force_z_sum.sum + force_z_sum.correction;
+  float torque_x = torque_x_sum.sum + torque_x_sum.correction;
+  float torque_y = torque_y_sum.sum + torque_y_sum.correction;
+  float torque_z = torque_z_sum.sum + torque_z_sum.correction;
   // Outward traction can relieve compression. Never discard it per row.
   if (load < 0.0f) load = 0.0f;
   ContactBodyData data = bodies[body];

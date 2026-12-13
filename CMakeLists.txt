@@ -173,7 +173,7 @@ if(MICROSIMULATOR_ENABLE_METAL)
     cpp/shared/contact_step_layout.h cpp/metal/kernels/scan.metal cpp/metal/kernels/external_contacts.metal
     cpp/metal/kernels/cell_contacts.metal cpp/shared/contact_blocks.h cpp/metal/kernels/contact_solve.metal
     cpp/metal/kernels/flow_drift.metal cpp/metal/kernels/contact_step_kernels.metal
-    cpp/metal/kernels/contact_step.metal)
+    cpp/shared/contact_surface.h cpp/metal/kernels/contact_step.metal)
 
   set(MICROSIMULATOR_METAL_OCCUPANCY_HEADER "${MICROSIMULATOR_GENERATED_DIR}/microsimulator/metal/occupancy_source.hpp")
   add_custom_command(

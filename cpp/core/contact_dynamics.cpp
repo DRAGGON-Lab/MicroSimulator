@@ -128,6 +128,7 @@ class ResidentStep {
 
     params_.cell_count = cell_count_;
     params_.effective = parameters.mechanics_version == 2;
+    params_.solve.effective = params_.effective;
     params_.constraint_count = constraint_count_;
     params_.bucket_count = bucket_count_;
     params_.parallel_sine_threshold = contact_parameters.parallel_sine_threshold;
@@ -140,6 +141,9 @@ class ResidentStep {
     params_.max_rotation = maximum_substep_rotation;
     params_.step_dt = dt;
     params_.surface_friction = parameters.surface_friction;
+    params_.pair_resistance = parameters.pair_resistance;
+    params_.slip =
+        params_.effective && (parameters.surface_friction > 0 || parameters.pair_resistance > 0);
     params_.viscosity = parameters.viscosity;
     params_.axial_compliance = 1.0F / parameters.axial_stiffness;
     params_.max_iterations = parameters.max_iterations;
@@ -262,7 +266,7 @@ class ResidentStep {
     p.solve.dt = dt;
     p.drift.dt = dt;
     p.round = 0;
-    const auto probing = probe && parameters_.max_iterations > rotation_probe_iterations;
+    const auto probing = !p.slip && probe && parameters_.max_iterations > rotation_probe_iterations;
     std::array<std::uint32_t, MS_STEP_WORDS> words{};
     // A first round that runs out of room runs again whole: nothing it
     // changed is an input to it.
@@ -445,11 +449,38 @@ class ResidentStep {
     scan(p, MS_STEP_SCAN_INCIDENCE, 0);
     run(StepKernel::incidence_fill, row_capacity_, p);
     run(StepKernel::incidence_sort, cell_count_, p);
-    if (p.surface_friction > 0.0F) {
+    if (!p.effective && p.surface_friction > 0.0F) {
       run(StepKernel::surface, cell_count_, p);
     }
     run(StepKernel::row_bound, row_capacity_, p);
     run(StepKernel::solve_prepare, 1, p);
+  }
+
+  // Picard iteration on the resolved normal reactions. Only status crosses
+  // the device boundary. Keep tangent rows in a replaceable suffix.
+  void solve_slip(device::ContactStepParams p) {
+    for (p.slip_iteration = 0;; ++p.slip_iteration) {
+      run(StepKernel::slip_begin, 1, p);
+      run(StepKernel::slip_count, row_capacity_, p);
+      scan(p, MS_STEP_SCAN_SLIP, 0);
+      const auto words = read_status();
+      if (words[MS_STEP_FAILED] || words[MS_STEP_OVERFLOW] || !words[MS_STEP_SLIP_CHANGED]) return;
+      if (p.slip_iteration == parameters_.max_refinements) {
+        const std::uint32_t failure = MS_STEP_FAILED_SOLVE;
+        upload_bytes(StepBuffer::status, &failure, sizeof(failure),
+                     MS_STEP_FAILED * sizeof(failure));
+        return;
+      }
+      const auto needed = words[MS_STEP_PRIMARY] + words[MS_STEP_TANGENTS];
+      if (needed > row_capacity_) {
+        row_capacity_ = grown(needed);
+        reserve_rows(true);
+      }
+      run(StepKernel::slip_build, row_capacity_, p);
+      run(StepKernel::slip_commit, 1, p);
+      index_rows(p, false);
+      solve(p);
+    }
   }
 
   // Solves the round's rows, moves the cells, finds the contacts the move
@@ -458,6 +489,7 @@ class ResidentStep {
   [[nodiscard]] std::array<std::uint32_t, MS_STEP_WORDS> finish_round(
       const device::ContactStepParams& p) {
     solve(p);
+    if (p.slip) solve_slip(p);
     run(StepKernel::move, cell_count_, p);
     run(StepKernel::move_check, 1, p);
     for (;;) {
@@ -583,6 +615,9 @@ class ResidentStep {
     const std::size_t rows = row_capacity_;
     reserve<device::ContactRowData>(StepBuffer::rows, rows, preserve);
     reserve<device::uint4>(StepBuffer::keys, rows, preserve);
+    reserve<device::float4>(StepBuffer::slip_points, params_.slip ? rows : 1, preserve);
+    reserve<std::uint32_t>(StepBuffer::slip_counts, params_.slip ? rows : 1, preserve);
+    reserve<std::uint32_t>(StepBuffer::slip_ends, params_.slip ? rows : 1, preserve);
     reserve<float>(StepBuffer::multipliers, rows, preserve);
     reserve<float>(StepBuffer::multipliers_next, rows);
     // A row's gap, and the projected step it last took.
@@ -657,6 +692,11 @@ void validate_adhesion(const Adhesion& adhesion) {
 }
 
 void validate_contact_dynamics_parameters(const ContactDynamicsParameters& parameters) {
+  if (!std::isfinite(parameters.pair_resistance) || parameters.pair_resistance < 0 ||
+      (parameters.pair_resistance > 0 && parameters.mechanics_version != 2)) {
+    throw std::invalid_argument(
+        "pair resistance requires mechanics version 2 and a finite nonnegative value");
+  }
   if (parameters.mechanics_version != 1 && parameters.mechanics_version != 2) {
     throw std::invalid_argument("unsupported mechanics version");
   }

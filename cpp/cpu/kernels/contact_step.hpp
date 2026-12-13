@@ -164,7 +164,8 @@ inline void step_begin_bounds(uint cell, const ContactStepBindings& b, ContactSt
     return;
   }
   float4 rates = b.cell_rates[cell];
-  float growth = std::fabs(rates.x) * rates.y * 0.5f * p.step_dt / b.base_axes[cell].w;
+  float growth = std::fabs(rates.x) * (p.effective ? rates.y : b.base_centers[cell].w) * 0.5f *
+                 p.step_dt / b.base_axes[cell].w;
   step_raise(b, MS_STEP_GROWTH, std::isfinite(growth) ? growth : INFINITY);
   if (p.has_drift != 0u) {
     const float* rate = b.drift + 6u * cell;
@@ -486,7 +487,7 @@ inline float step_compliance(ContactTouch touch, ContactStepParams p) {
 // The fraction of a cell's elongation that closes a contact whose centerline
 // point is `point` and whose normal points out of the cell. The cylinder
 // stretches uniformly about its center and the caps ride on its ends.
-inline float step_length_lever(float4 center, float4 axis, Vec3f point, Vec3f outward) {
+inline float step_material_coordinate(float4 center, float4 axis, Vec3f point) {
   float length = center.w;
   if (length <= 1.0e-6f) {
     return 0.0f;
@@ -494,8 +495,7 @@ inline float step_length_lever(float4 center, float4 axis, Vec3f point, Vec3f ou
   Vec3f direction = Vec3f{axis.x, axis.y, axis.z};
   Vec3f position = Vec3f{center.x, center.y, center.z};
   float coordinate = dot(direction, (point - position)) / length;
-  float lever = std::clamp(coordinate, -0.5f, 0.5f) * dot(direction, outward);
-  return lever;
+  return std::clamp(coordinate, -0.5f, 0.5f);
 }
 
 // The row of a touch at the geometry of `centers` and `axes`. A contact
@@ -520,7 +520,9 @@ inline ContactRowData step_make_row(ContactTouch touch, const float4* centers, c
       separation < -p.recovery ? compliance * p.recovery / -separation : compliance;
   Vec3f first_arm = cross((point - Vec3f{first_center.x, first_center.y, first_center.z}), normal);
   Vec3f first_centerline = (point - (normal * first_axis.w));
-  float first_lever = step_length_lever(first_center, first_axis, first_centerline, normal);
+  row.first_coordinate = step_material_coordinate(first_center, first_axis, first_centerline);
+  float first_lever = row.first_coordinate *
+                      (first_axis.x * normal.x + first_axis.y * normal.y + first_axis.z * normal.z);
   if (p.effective == 0u && first_lever < 0.0f) first_lever = 0.0f;
   row.first_linear = float4{-normal.x, -normal.y, -normal.z, first_lever};
   row.first_angular = float4{-first_arm.x, -first_arm.y, -first_arm.z, offset};
@@ -532,8 +534,10 @@ inline ContactRowData step_make_row(ContactTouch touch, const float4* centers, c
     Vec3f second_arm =
         cross((point - Vec3f{second_center.x, second_center.y, second_center.z}), normal);
     Vec3f second_centerline = (point + (normal * (separation + second_axis.w)));
+    row.second_coordinate = step_material_coordinate(second_center, second_axis, second_centerline);
     float second_lever =
-        step_length_lever(second_center, second_axis, second_centerline, (normal * -1.0f));
+        -row.second_coordinate *
+        (second_axis.x * normal.x + second_axis.y * normal.y + second_axis.z * normal.z);
     if (p.effective == 0u && second_lever < 0.0f) second_lever = 0.0f;
     row.second_linear = float4{normal.x, normal.y, normal.z, second_lever};
     row.second_angular = float4{second_arm.x, second_arm.y, second_arm.z, row_compliance};
@@ -549,6 +553,7 @@ inline void step_rows_build(uint index, const ContactStepBindings& b, ContactSte
   ContactTouch touch = b.touches[index];
   b.rows[index] = step_make_row(touch, b.base_centers, b.base_axes, p);
   b.keys[index] = step_key(touch);
+  if (p.slip) b.slip_points[index] = touch.point;
   float depth = -touch.point.w;
   if (depth > 0.0f) {
     step_raise(b, MS_STEP_STARTING_OVERLAP, depth);
@@ -1012,6 +1017,7 @@ inline void step_append_check(uint index, const ContactStepBindings& b, ContactS
   if (index != 0u || step_gated(b)) {
     return;
   }
+  if (p.slip) b.status[MS_STEP_ROWS] = b.status[MS_STEP_PRIMARY];
   if (b.status[MS_STEP_ROWS] + b.status[MS_STEP_OVERLAPPING] > p.row_capacity) {
     b.status[MS_STEP_OVERFLOW] = MS_STEP_STAGE_APPEND;
   }
@@ -1036,6 +1042,7 @@ inline void step_append(uint index, const ContactStepBindings& b, ContactStepPar
   data.first_angular.w -= p.dt * rate;
   b.rows[row] = data;
   b.keys[row] = step_key(touch);
+  if (p.slip) b.slip_points[row] = touch.point;
   b.multipliers[row] = 0.0f;
 }
 
@@ -1061,6 +1068,11 @@ inline void step_accept(uint index, const ContactStepBindings& b, ContactStepPar
     // y is the initial rest length. w changes only here, never on trial moves.
     rates.w += p.dt * grown;
     float rest = rates.y + rates.w;
+    if (!p.effective) {
+      float previous_rate = moved_by.linear_length.w +
+                            body.drift_linear.w * (moved_by.rotation.w - body.drift_angular.w);
+      rest = b.base_centers[index].w + rates.z + p.dt * previous_rate;
+    }
     float compression = rest - b.trial_centers[index].w;
     rates.z = compression > 0.0f ? compression : 0.0f;
     b.cell_rates[index] = rates;
@@ -1150,6 +1162,11 @@ inline StepScan step_scan(const ContactStepBindings& b, ContactStepParams p) {
     scan.output = b.found_ends;
     scan.count = b.status[MS_STEP_FOUND];
     scan.total_word = MS_STEP_OVERLAPPING;
+  } else if (p.scan == MS_STEP_SCAN_SLIP) {
+    scan.input = b.slip_counts;
+    scan.output = b.slip_ends;
+    scan.count = b.status[MS_STEP_PRIMARY];
+    scan.total_word = MS_STEP_TANGENTS;
   } else if (p.scan == MS_STEP_SCAN_KEYED) {
     scan.input = b.keyed_counts;
     scan.output = b.keyed_offsets + 1;
@@ -1198,5 +1215,7 @@ inline uint step_live_count(uint extent, const ContactStepBindings& b, ContactSt
   }
   return step_min(live, dispatched);
 }
+
+#include "shared/contact_surface.h"
 
 }  // namespace microsimulator::device

@@ -15,6 +15,21 @@
 #define MS_SQRT std::sqrt
 #endif
 
+// Keep the low part of the resultant. Near force balance a rounding
+// error in a large wall reaction can dominate the small fluid drag.
+struct ContactSum {
+  float sum;
+  float correction;
+};
+MS_BLOCK ContactSum contact_add(ContactSum acc, float x) {
+  float t = acc.sum + x;
+  float a = acc.sum < 0.0f ? -acc.sum : acc.sum;
+  float b = x < 0.0f ? -x : x;
+  acc.correction += a >= b ? (acc.sum - t) + x : (x - t) + acc.sum;
+  acc.sum = t;
+  return acc;
+}
+
 struct ContactTriple {
   float v[3];
 };

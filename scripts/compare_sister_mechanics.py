@@ -405,6 +405,7 @@ def history(pair, case, seed, fresh):
     rod.growth_rate = math.expm1(math.log(parent_length / rod.length) / steps) / case.dt
     parent = sim.add_cell(rod)
     p = ms.ContactDynamicsParameters()
+    p.mechanics_version = 2
     if case.stiffness:
         p.adhesion = ms.Adhesion(
             strength=1,

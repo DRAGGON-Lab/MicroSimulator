@@ -55,6 +55,9 @@
   X(found_flags, uint)                   \
   X(found_ends, uint)                    \
   X(rows, ContactRowData)                \
+  X(slip_points, float4)                 \
+  X(slip_counts, uint)                   \
+  X(slip_ends, uint)                     \
   X(keys, uint4)                         \
   X(multipliers, float)                  \
   X(multipliers_next, float)             \
@@ -117,7 +120,10 @@ struct ContactStepBindings {
 // The first row of the first link group: a group has a row along each axis,
 // and link rows follow the rows of the touches a substep begins with.
 #define MS_STEP_LINK_ROWS 29u
-#define MS_STEP_WORDS 32u
+#define MS_STEP_PRIMARY 30u
+#define MS_STEP_SLIP_CHANGED 31u
+#define MS_STEP_TANGENTS 32u
+#define MS_STEP_WORDS 33u
 
 // Why an attempt at a substep failed: its solve did not converge, a cell
 // turned too far for the attempt to be worth finishing, or the move was not a
@@ -143,6 +149,7 @@ struct ContactStepBindings {
 #define MS_STEP_SCAN_FOUND 4u
 #define MS_STEP_SCAN_KEYED 5u
 #define MS_STEP_SCAN_INCIDENCE 6u
+#define MS_STEP_SCAN_SLIP 7u
 
 #define MS_STEP_NO_SECOND 0xffffffffu
 
@@ -184,6 +191,9 @@ struct ContactStepParams {
   // speed, per unit of the cell's length, and per unit of the force it
   // presses with.
   float surface_friction;
+  float pair_resistance;
+  uint slip_iteration;
+  uint slip;
   // The link groups that tie cells to surfaces.
   uint link_count;
   // The viscosity of the fluid that drags on every cell.
@@ -241,6 +251,10 @@ struct ContactStepParams {
   X(incidence_count, MS_STEP_EXTENT_ROWS)     \
   X(incidence_fill, MS_STEP_EXTENT_ROWS)      \
   X(incidence_sort, MS_STEP_EXTENT_CELLS)     \
+  X(slip_begin, MS_STEP_EXTENT_ONE)           \
+  X(slip_count, MS_STEP_EXTENT_ROWS)          \
+  X(slip_build, MS_STEP_EXTENT_ROWS)          \
+  X(slip_commit, MS_STEP_EXTENT_ONE)          \
   X(surface, MS_STEP_EXTENT_CELLS)            \
   X(row_bound, MS_STEP_EXTENT_ROWS)           \
   X(solve_prepare, MS_STEP_EXTENT_ONE)        \

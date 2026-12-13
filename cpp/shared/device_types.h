@@ -87,6 +87,7 @@ struct ContactSolveData {
   float stall_load;
   uint row_count;
   uint body_count;
+  uint effective;
 };
 
 // Progress of the projected-gradient iteration, kept on the device so that a

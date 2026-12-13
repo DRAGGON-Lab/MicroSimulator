@@ -45,6 +45,7 @@ def test_material_growth_excludes_reversible_deformation(backend: ms.BackendKind
     rod.species, rod.compression = [1.0], 0.2
     cell = sim.add_cell(rod)
     p = ms.ContactDynamicsParameters()
+    p.mechanics_version = 2
     result = sim.step(0.1, p)
     assert result.rest_length_increments == [0]
     assert result.length_increments == pytest.approx([0.2])
@@ -82,6 +83,52 @@ def test_pole_work_and_rotation_invariant_strength(backend: ms.BackendKind) -> N
             links.append(link)
     sim.set_links(links)
     p = ms.ContactDynamicsParameters()
+    p.mechanics_version = 2
     p.adhesion = ms.Adhesion(stiffness=2, strength=1)
     result = sim.step(0.1, p)
     np.testing.assert_allclose(result.link_tensions, np.ones(len(links)), atol=2e-6)
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+def test_loaded_slip_and_normal_recovery(backend: ms.BackendKind) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    wall = BENCH["wall_recovery"]
+    assert wall(backend, 1.0) == pytest.approx(wall(backend, 0.0), abs=1e-7)
+
+    # A centered, growing rod between two pressed plates. Four tangential
+    # forces of zeta * length_rate/2 each contribute a half-length lever.
+    sim = ms.Simulation(backend)
+    rod = BENCH["rod"]()
+    rod.growth_rate = 1
+    sim.add_cell(rod)
+    for sign in (-1.0, 1.0):
+        sim.add_plane_constraint(
+            ms.PlaneConstraintInit(point=(0, 0, sign * 0.495), inward_normal=(0, 0, -sign))
+        )
+    p = ms.ContactDynamicsParameters()
+    p.mechanics_version = 2
+    p.surface_friction = 0.01
+    p.wall_stiffness = 1e4
+    growth = p.growth
+    growth.law, growth.stall_load = ms.GrowthLoadLaw.LINEAR, 4
+    p.growth = growth
+    for _ in range(3):
+        result = sim.step(0.05, p)
+        assert result.report.substeps == 1
+    assert result.axial_loads[0] > 1
+    assert result.axial_loads[0] < 2
+
+    # The moving rod slips against a fixed neighbour. No slip row survives a gap.
+    for distance, expected in ((0.99, True), (1.02, False)):
+        sim = ms.Simulation(backend)
+        fixed = BENCH["rod"]()
+        fixed.fixed = True
+        fixed.position = ms.Vec3(0, distance, 0)
+        sim.add_cell(fixed)
+        sim.add_cell(rod)
+        p.pair_resistance = 1
+        p.surface_friction = 0
+        p.viscosity = 1
+        result = sim.step(0.01, p)
+        assert (result.axial_loads[1] > 0) == expected

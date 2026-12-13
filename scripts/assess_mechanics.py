@@ -38,6 +38,7 @@ def rupture(backend, degrees):
     cid = sim.add_cell(cell)
     sim.set_links([tether(cid, 1, 2 * x, 2 * y)])
     p = ms.ContactDynamicsParameters()
+    p.mechanics_version = 2
     p.adhesion = ms.Adhesion(stiffness=2, strength=1)
     return sim.step(0.1, p).link_tensions[0]
 
@@ -51,6 +52,7 @@ def recruitment(backend):
     cid = sim.add_cell(cell)
     sim.set_links([tether(cid, 1, 1.25)])
     p = ms.ContactDynamicsParameters()
+    p.mechanics_version = 2
     p.adhesion = ms.Adhesion(sites=4, strength=10, stiffness=2, binding_rate=1000)
     before = sim.step(0.1, p).link_tensions[0]
     links = sim.links()
@@ -68,6 +70,7 @@ def restrained_growth(backend, dt):
     cid = sim.add_cell(cell)
     sim.set_links([tether(cid, 1, 1), tether(cid, -1, -1)])
     p = ms.ContactDynamicsParameters()
+    p.mechanics_version = 2
     p.axial_stiffness = 100
     p.adhesion = ms.Adhesion(stiffness=100, strength=1000)
     growth = p.growth
@@ -90,6 +93,7 @@ def wall_recovery(backend, friction):
     sim.add_plane_constraint(ms.PlaneConstraintInit(inward_normal=(0, 0, 1), point=(0, 0, -0.495)))
     cid = sim.add_cell(rod())
     p = ms.ContactDynamicsParameters()
+    p.mechanics_version = 2
     p.surface_friction = friction
     sim.step(0.01, p)
     return sim.cell(cid).position.z
@@ -127,6 +131,7 @@ def elastic_exchange(backend, release):
     ]
     sim.set_coupled_rate_plan(ms.CoupledRatePlan(1, 1, terms, [0], [3]))
     p = ms.ContactDynamicsParameters()
+    p.mechanics_version = 2
     p.axial_stiffness = 100
     sim.step(0.1, p)
     end = sim.cell(cid)

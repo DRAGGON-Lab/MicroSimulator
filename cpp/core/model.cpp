@@ -1165,7 +1165,8 @@ void Model::Impl::refresh_degradation(std::span<const float> values) {
   cells.lengths.reserve(geometry.size());
   const auto compression = simulation->world().compressions();
   for (std::size_t i = 0; i < geometry.size(); ++i) {
-    cells.lengths.push_back(geometry.lengths[i] + compression[i]);
+    cells.lengths.push_back(geometry.lengths[i] +
+                            (dynamics && dynamics->mechanics_version == 2 ? compression[i] : 0.0F));
   }
   cells.radii.assign(geometry.radii.begin(), geometry.radii.end());
   const auto deposit =
@@ -1197,7 +1198,8 @@ DepositCells Model::Impl::deposit_cells() const {
   cells.lengths.reserve(geometry.size());
   const auto compression = simulation->world().compressions();
   for (std::size_t i = 0; i < geometry.size(); ++i) {
-    cells.lengths.push_back(geometry.lengths[i] + compression[i]);
+    cells.lengths.push_back(geometry.lengths[i] +
+                            (dynamics && dynamics->mechanics_version == 2 ? compression[i] : 0.0F));
   }
   cells.radii.assign(geometry.radii.begin(), geometry.radii.end());
   return cells;

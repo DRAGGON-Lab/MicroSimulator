@@ -954,6 +954,7 @@ class GrowthLoadResponse:
 
 class ContactDynamicsParameters:
     mechanics_version: int
+    pair_resistance: float
     surface_friction: float
     viscosity: float
     crowding: list[float]

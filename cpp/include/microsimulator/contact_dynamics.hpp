@@ -126,7 +126,9 @@ struct ContactDynamicsParameters {
   std::uint32_t max_step_halvings{12};
   GrowthLoadResponse growth;
   // Version one preserves historical mechanical laws in saved models.
-  std::uint32_t mechanics_version{2};
+  std::uint32_t mechanics_version{1};
+  // Tangential force per unit relative speed, shared over loaded pair contacts.
+  float pair_resistance{0.0F};
 };
 
 void validate_contact_dynamics_parameters(const ContactDynamicsParameters& parameters);
