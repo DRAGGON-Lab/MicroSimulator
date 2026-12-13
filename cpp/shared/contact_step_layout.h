@@ -25,6 +25,7 @@
   X(fluid_drag, float4)                  \
   X(crowding, float)                     \
   X(fluid_given, float4)                 \
+  X(roof, float2)                        \
   X(hydro, float4)                       \
   X(drift, float)                        \
   X(response, ContactResponse)           \
@@ -192,6 +193,10 @@ struct ContactStepParams {
   // presses with.
   float surface_friction;
   float pair_resistance;
+  ulong roof_id;
+  float roof_friction;
+  float roof_self;
+  float roof_inverse_width;
   uint slip_iteration;
   uint slip;
   // The link groups that tie cells to surfaces.

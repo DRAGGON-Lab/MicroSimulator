@@ -538,6 +538,15 @@ __device__ inline ContactRowData step_make_row(ContactTouch touch, const float4*
     row.second_linear = make_float4(normal.x, normal.y, normal.z, second_lever);
     row.second_angular = make_float4(second_arm.x, second_arm.y, second_arm.z, row_compliance);
   }
+  // A wall has no second body. Keep its footprint in the unused side.
+  if (p.roof_id && touch.second == MS_STEP_NO_SECOND &&
+      (ulong(touch.partner_low) | (ulong(touch.partner_high) << 32)) == p.roof_id) {
+    row.kind = MS_ROW_ROOF;
+    row.second_linear.x = touch.point.x;
+    row.second_linear.y = touch.point.y;
+    row.second_linear.z = p.roof_inverse_width;
+    row.second_linear.w = p.roof_self;
+  }
   return row;
 }
 
@@ -1016,6 +1025,12 @@ __device__ inline void step_overlap_flags(uint index, const ContactStepBindings&
   // size, which no further row would resolve.
   float allowed = step_word_float(b, MS_STEP_SLACK) + force * step_compliance(touch, p) +
                   b.solve_state[0].floor;
+  if (p.roof_id && touch.second == MS_STEP_NO_SECOND &&
+      (ulong(touch.partner_low) | (ulong(touch.partner_high) << 32)) == p.roof_id) {
+    ContactSolveMove still = {};
+    allowed += roof_response(touch.point, b.rows, b.multipliers, b.gaps, still, 0u,
+                             b.status[MS_STEP_ROWS]);
+  }
   b.found_flags[index] = touch.point.w < -allowed ? 1u : 0u;
 }
 
@@ -1088,6 +1103,17 @@ __device__ inline void step_accept(uint index, const ContactStepBindings& b, Con
     b.base_centers[index] = b.trial_centers[index];
     b.base_axes[index] = b.trial_axes[index];
     b.accepted_response[index] = b.response[index];
+    if (p.roof_id) {
+      ContactSolveMove still = {};
+      b.roof[index].x =
+          roof_response(b.trial_centers[index], b.rows, b.multipliers, b.gaps, still, 0u, rows);
+      float reaction = 0.0f;
+      for (uint k = b.keyed_offsets[index]; k < b.keyed_offsets[index + 1u]; ++k) {
+        uint r = b.keyed_rows[k];
+        if (b.rows[r].kind == MS_ROW_ROOF) reaction += b.multipliers[r];
+      }
+      b.roof[index].y = reaction;
+    }
     // The force the fluid exerts on the cell: its drag on the velocity of the
     // fluid past the cell.
     float4 drag = b.fluid_drag[index];

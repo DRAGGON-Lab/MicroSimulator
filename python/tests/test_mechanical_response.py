@@ -132,3 +132,32 @@ def test_loaded_slip_and_normal_recovery(backend: ms.BackendKind) -> None:
         p.viscosity = 1
         result = sim.step(0.01, p)
         assert (result.axial_loads[1] > 0) == expected
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+def test_roof_integrates_its_self_term_and_transmits_load_reciprocally(backend: ms.BackendKind) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    for modulus in (100, math.inf):
+        for loaded in (0, 1):
+            sim = ms.Simulation(backend)
+            sim.add_plane_constraint(ms.PlaneConstraintInit(point=(0, 0, 0), inward_normal=(0, 0, -1)))
+            for i in range(2):
+                rod = BENCH["rod"]()
+                rod.fixed = True
+                rod.direction = ms.Vec3(0, 0, 1)
+                rod.position = ms.Vec3(2 * i, 0, -1.49 if i == loaded else -1.55)
+                sim.add_cell(rod)
+            p = ms.ContactDynamicsParameters()
+            p.mechanics_version = 2
+            p.axial_stiffness = math.inf
+            p.roof_modulus, p.roof_footprint = modulus, 0.25
+            result = sim.step(0.01, p)
+            scale = 0.75 / (2 * math.sqrt(math.pi) * p.roof_footprint * modulus)
+            force = 0.01 / (scale + 1 / p.wall_stiffness)
+            assert result.roof_forces[loaded] == pytest.approx(force, rel=1e-4)
+            assert result.roof_forces[1 - loaded] == 0
+            assert result.roof_displacements[loaded] == pytest.approx(force * scale, rel=1e-4)
+            q = 2**2 / (8 * p.roof_footprint**2)
+            expected = force * scale * math.exp(-q) * np.i0(q)
+            assert result.roof_displacements[1 - loaded] == pytest.approx(expected, rel=1e-4)

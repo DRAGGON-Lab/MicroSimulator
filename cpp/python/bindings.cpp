@@ -828,6 +828,10 @@ NB_MODULE(_core, module) {
 
   nb::class_<microsimulator::ContactDynamicsParameters>(module, "ContactDynamicsParameters")
       .def(nb::init<>())
+      .def_rw("roof_modulus", &microsimulator::ContactDynamicsParameters::roof_modulus)
+      .def_rw("roof_poisson_ratio", &microsimulator::ContactDynamicsParameters::roof_poisson_ratio)
+      .def_rw("roof_footprint", &microsimulator::ContactDynamicsParameters::roof_footprint)
+      .def_rw("roof_friction", &microsimulator::ContactDynamicsParameters::roof_friction)
       .def_rw("pair_resistance", &microsimulator::ContactDynamicsParameters::pair_resistance)
       .def_rw("mechanics_version", &microsimulator::ContactDynamicsParameters::mechanics_version)
       .def_rw("surface_friction", &microsimulator::ContactDynamicsParameters::surface_friction)
@@ -864,6 +868,8 @@ NB_MODULE(_core, module) {
       .def_ro("axial_loads", &microsimulator::ContactDynamicsResult::axial_loads)
       .def_ro("rest_length_increments",
               &microsimulator::ContactDynamicsResult::rest_length_increments)
+      .def_ro("roof_displacements", &microsimulator::ContactDynamicsResult::roof_displacements)
+      .def_ro("roof_forces", &microsimulator::ContactDynamicsResult::roof_forces)
       .def_ro("length_increments", &microsimulator::ContactDynamicsResult::length_increments)
       .def_ro("link_tensions", &microsimulator::ContactDynamicsResult::link_tensions);
 

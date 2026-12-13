@@ -90,6 +90,37 @@ MS_BLOCK float contact_block_error(ContactTriple lambda, ContactTriple gap, floa
   for (uint j = 0; j < 3; ++j) trial.v[j] -= compliance * lambda.v[j];
   return contact_norm(trial);
 }
+// Convolution of 1/d with two identical Gaussian footprints. The
+// normalized kernel is exp(-q) I0(q), q = d^2 / (8 sigma^2). Use its series
+// near the origin (self term exactly one) and the scaled far-field expansion
+// to avoid overflow. No discretization of the physical contact is required.
+MS_BLOCK float roof_kernel(float4 target, float4 source) {
+  float x = target.x - source.x;
+  float y = target.y - source.y;
+  float q = (x * x + y * y) * source.z;
+  if (q >= 12.0f) {
+    float t = 1.0f / q;
+    float series =
+        1.0f +
+        t * (0.125f + t * (0.0703125f + t * (0.0732421875f + t * (0.1121521f + t * 0.227108f))));
+    return source.w * 0.3989422804f * MS_SQRT(t) * series;
+  }
+  float term = 1.0f;
+  float sum = 1.0f;
+  for (uint k = 1; k <= 24; ++k) {
+    term *= q * q / (4.0f * float(k * k));
+    sum += term;
+    if (term <= 1.0e-7f * sum) break;
+  }
+#if defined(__METAL_VERSION__)
+  return source.w * exp(-q) * sum;
+#elif defined(__CUDACC__)
+  return source.w * expf(-q) * sum;
+#else
+  return source.w * std::exp(-q) * sum;
+#endif
+}
+
 #undef MS_BLOCK
 #undef MS_INPUT
 #undef MS_SQRT

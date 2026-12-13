@@ -38,7 +38,7 @@ MS_STAGE void step_slip_count(uint r, MS_BIND ContactStepBindings& b, ContactSte
   float resistance = 0;
   if (n > 0 && row.second_slot == MS_STEP_NO_SECOND) {
     float full = b.base_centers[row.first_slot].w + 2.0f * b.base_axes[row.first_slot].w;
-    resistance = 0.5f * p.surface_friction * full * n;
+    resistance = 0.5f * (row.kind == MS_ROW_ROOF ? p.roof_friction : p.surface_friction) * full * n;
   } else if (n > 0 && p.pair_resistance > 0) {
     uint loaded = 0;
     uint4 key = b.keys[r];

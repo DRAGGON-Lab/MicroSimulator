@@ -73,6 +73,18 @@ inline float contact_multiplier_at(device const float* multipliers, device const
   return contact_extrapolated(iterate, gaps[row_count + row], move.extrapolation, lower, upper);
 }
 
+inline float roof_response(float4 point, device const ContactRowData* rows,
+                           device const float* multipliers, device const float* gaps,
+                           ContactSolveMove move, uint project, uint count) {
+  float displacement = 0;
+  for (uint r = 0; r < count; ++r) {
+    if (rows[r].kind != MS_ROW_ROOF) continue;
+    float force = contact_multiplier_at(multipliers, gaps, move, project, r, count, 0.0f, INFINITY);
+    if (force > 0) displacement += force * roof_kernel(point, rows[r].second_linear);
+  }
+  return displacement;
+}
+
 // The response of `body` to the multipliers: its velocity and elongation rate
 // in `linear_length`, its angular velocity and axial load in `rotation`.
 inline ContactResponse contact_respond_body(uint body, device const ContactRowData* rows,
@@ -222,6 +234,11 @@ inline float4 contact_row_initial(uint row, device const ContactRowData* rows,
                                   ContactSolveData solve) {
   float multiplier = multipliers[row];
   float gap = contact_row_gap(row, rows, response, multiplier, solve);
+  if (rows[row].kind == MS_ROW_ROOF) {
+    ContactSolveMove still = {};
+    gap +=
+        roof_response(rows[row].second_linear, rows, multipliers, gaps, still, 0u, solve.row_count);
+  }
   gaps[row] = gap;
   gaps[solve.row_count + row] = multiplier;
   float residual;
@@ -259,6 +276,9 @@ inline float4 contact_row_step(uint row, device const ContactRowData* rows,
     iterate = contact_projected(multipliers[row], gaps[row], move.length, lower, upper);
     multiplier = contact_extrapolated(iterate, last, move.extrapolation, lower, upper);
     gap = contact_row_gap(row, rows, response, multiplier, solve);
+    if (rows[row].kind == MS_ROW_ROOF)
+      gap += roof_response(rows[row].second_linear, rows, multipliers, gaps, move, 1u,
+                           solve.row_count);
     residual = contact_row_residual(multiplier, gap, lower, upper);
   }
   next_multipliers[row] = multiplier;
@@ -396,5 +416,6 @@ inline float contact_row_bound(uint row, device const ContactRowData* rows,
   if (data.second_slot != 0xffffffffu) {
     entry += contact_side_bound(data.second_linear, data.second_angular, bodies[data.second_slot]);
   }
-  return solve.dt * entry + data.second_angular.w;
+  return solve.dt * entry + data.second_angular.w +
+         (data.kind == MS_ROW_ROOF ? data.second_linear.w : 0.0f);
 }

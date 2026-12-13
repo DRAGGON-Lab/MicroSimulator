@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -142,8 +143,31 @@ class ResidentStep {
     params_.step_dt = dt;
     params_.surface_friction = parameters.surface_friction;
     params_.pair_resistance = parameters.pair_resistance;
+    if (parameters.roof_modulus > 0) {
+      if (drift.grid)
+        throw std::invalid_argument("an elastic roof requires a model without fixed-gap flow");
+      for (const auto& plane : constraints.planes()) {
+        if (plane.inward_normal.z == -1.0F && plane.inward_normal.x == 0 &&
+            plane.inward_normal.y == 0) {
+          if (params_.roof_id)
+            throw std::invalid_argument("an elastic roof requires exactly one upper plane");
+          params_.roof_id = plane.id;
+        }
+      }
+      if (!params_.roof_id)
+        throw std::invalid_argument("an elastic roof requires a downward horizontal plane");
+      const double nu = parameters.roof_poisson_ratio;
+      const double sigma = parameters.roof_footprint;
+      params_.roof_friction = parameters.roof_friction;
+      params_.roof_self = static_cast<float>(
+          (1 - nu * nu) / (2 * std::sqrt(std::numbers::pi) * sigma * parameters.roof_modulus));
+      params_.roof_inverse_width = static_cast<float>(1 / (8 * sigma * sigma));
+      if (!std::isfinite(params_.roof_self) || !std::isfinite(params_.roof_inverse_width))
+        throw std::invalid_argument("roof compliance or footprint is outside numerical range");
+    }
     params_.slip =
-        params_.effective && (parameters.surface_friction > 0 || parameters.pair_resistance > 0);
+        params_.effective && (parameters.surface_friction > 0 || parameters.pair_resistance > 0 ||
+                              params_.roof_friction > 0);
     params_.viscosity = parameters.viscosity;
     params_.axial_compliance = 1.0F / parameters.axial_stiffness;
     params_.max_iterations = parameters.max_iterations;
@@ -366,6 +390,14 @@ class ResidentStep {
       result.rest_length_increments[slot] = rates[slot].w;
     }
     state.set_compressions(compressions);
+    if (params_.roof_id) {
+      std::vector<device::float2> samples(cell_count_);
+      device_->download(StepBuffer::roof, samples.data(), samples.size() * sizeof(samples[0]));
+      for (auto sample : samples) {
+        result.roof_displacements.push_back(sample.x);
+        result.roof_forces.push_back(sample.y);
+      }
+    }
     result.link_tensions.assign(link_count_, 0.0F);
     if (link_count_ != 0) {
       device_->download(StepBuffer::link_tension, result.link_tensions.data(),
@@ -571,6 +603,7 @@ class ResidentStep {
     reserve<device::float4>(StepBuffer::fluid_drag, cells);
     reserve<float>(StepBuffer::crowding, cells);
     reserve<device::float4>(StepBuffer::fluid_given, cells);
+    reserve<device::float2>(StepBuffer::roof, params_.roof_id ? cells : 1);
     reserve<device::float4>(StepBuffer::hydro, cells);
     reserve<float>(StepBuffer::drift, 6 * cells);
     reserve<device::ContactResponse>(StepBuffer::response, cells);
@@ -692,6 +725,14 @@ void validate_adhesion(const Adhesion& adhesion) {
 }
 
 void validate_contact_dynamics_parameters(const ContactDynamicsParameters& parameters) {
+  if (!(parameters.roof_modulus >= 0) ||
+      !(parameters.roof_poisson_ratio > -1 && parameters.roof_poisson_ratio <= 0.5F) ||
+      !(parameters.roof_footprint > 0) || !std::isfinite(parameters.roof_footprint) ||
+      !std::isfinite(parameters.roof_friction) || parameters.roof_friction < 0 ||
+      (parameters.roof_friction > 0 && parameters.roof_modulus == 0) ||
+      (parameters.roof_modulus > 0 && parameters.mechanics_version != 2)) {
+    throw std::invalid_argument("invalid elastic roof parameters or mechanics version");
+  }
   if (!std::isfinite(parameters.pair_resistance) || parameters.pair_resistance < 0 ||
       (parameters.pair_resistance > 0 && parameters.mechanics_version != 2)) {
     throw std::invalid_argument(

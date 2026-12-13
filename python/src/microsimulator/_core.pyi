@@ -954,6 +954,10 @@ class GrowthLoadResponse:
 
 class ContactDynamicsParameters:
     mechanics_version: int
+    roof_modulus: float
+    roof_poisson_ratio: float
+    roof_footprint: float
+    roof_friction: float
     pair_resistance: float
     surface_friction: float
     viscosity: float
@@ -998,6 +1002,10 @@ class ContactDynamicsResult:
     def report(self) -> ContactDynamicsReport: ...
     @property
     def axial_loads(self) -> list[float]: ...
+    @property
+    def roof_displacements(self) -> list[float]: ...
+    @property
+    def roof_forces(self) -> list[float]: ...
     @property
     def length_increments(self) -> list[float]: ...
     @property

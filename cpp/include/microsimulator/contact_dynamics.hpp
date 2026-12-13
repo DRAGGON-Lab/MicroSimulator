@@ -129,6 +129,12 @@ struct ContactDynamicsParameters {
   std::uint32_t mechanics_version{1};
   // Tangential force per unit relative speed, shared over loaded pair contacts.
   float pair_resistance{0.0F};
+  // Optional elastic half-space at the unique downward-facing horizontal
+  // plane. Young's modulus in pN/um^2, Gaussian footprint width in um.
+  float roof_modulus{0.0F};
+  float roof_poisson_ratio{0.5F};
+  float roof_footprint{0.25F};
+  float roof_friction{0.0F};
 };
 
 void validate_contact_dynamics_parameters(const ContactDynamicsParameters& parameters);
@@ -258,6 +264,9 @@ struct ContactDynamicsResult {
   std::vector<float> length_increments;
   // Realized growth over all accepted substeps, excluding elastic deformation.
   std::vector<float> rest_length_increments;
+  // Last substep, sampled above cell centers. Empty without a compliant roof.
+  std::vector<float> roof_displacements;
+  std::vector<float> roof_forces;
   // What each link group pulled with over the last accepted substep, in the
   // order of the world's links as the step began.
   std::vector<float> link_tensions;
