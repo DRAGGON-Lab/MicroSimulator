@@ -905,3 +905,31 @@ def test_live_growth_arrays_follow_the_current_step_and_are_opt_in() -> None:
     assert held == plain
     session.reset()
     assert "growth" not in json.loads(session.frame(growth=True)[0])
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_load_limited_growth_responds_to_drag_without_a_density_rule(backend: BackendKind) -> None:
+    _simulation(backend)
+    # Eleven rods touch end to end. Each half must push the rods ahead of it
+    # through the fluid. A twelfth, isolated rod is a control for viscosity.
+    row = [Founder(position=(3 * i, 0, 0), length=2) for i in range(-5, 6)]
+    isolated = Founder(position=(0, 10, 0), length=2)
+    center_rates: list[float] = []
+    for viscosity in (0.001, 0.1, 1.0):
+        model = (
+            Model.builder("drag")
+            .on(Backend(backend))
+            .inside(Chamber().with_fluid(ms.Fluid(viscosity=viscosity)))
+            .inoculate(Strain("rod").with_radius(0.5).grows(1), [*row, isolated])
+            .mechanics(Mechanics(load=linear_load(200)))
+            .build()
+        )
+        model.step(0.02)
+        loads = model.last_step.axial_loads
+        rates = model.last_step.loaded_growth_rates
+        assert len(rates) == len(loads) == model.cell_count
+        assert loads[-1] == 0 and rates[-1] == 1
+        assert loads[5] > max(loads[0], loads[10]) > 0
+        assert 0 < rates[5] < min(rates[0], rates[10]) <= 1
+        center_rates.append(rates[5])
+    assert center_rates[0] > center_rates[1] > center_rates[2]
