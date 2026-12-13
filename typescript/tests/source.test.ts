@@ -58,6 +58,24 @@ describe("a model as source text", () => {
     },
   );
 
+  it("preserves the selected mechanics law in all four languages", () => {
+    const document = everything();
+    document.spec!.mechanics = { version: 2, pairResistance: 0.125 };
+    for (const language of sourceLanguages) {
+      const text = sourceOf(document, language);
+      expect(text).toContain(
+        ["cpp", "python"].includes(language) ? "mechanics_version" : "version",
+      );
+      expect(
+        sameDocument(documentFrom(text, language, document), document),
+        language,
+      ).toBe(true);
+    }
+    expect(sameDocument(run(sourceOf(document, "typescript")), document)).toBe(
+      true,
+    );
+  });
+
   it("preserves each division rule, including an explicit opt-out, in all languages", () => {
     const document = everything();
     const spec = document.spec!;
