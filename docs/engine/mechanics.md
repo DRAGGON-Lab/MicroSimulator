@@ -1,6 +1,6 @@
 # Cell mechanics
 
-Cells in MicroSimulator are rigid rods that grow, push on each other and on the walls of a device, divide, and sometimes leave. This page explains how one step keeps growing rods apart, how a full space stops growth, and what division, attachment, and removal do to a cell. It matters to anyone who reads a packing density, a growth stall, or a monolayer out of a run, because each of those is a product of the choices described here.
+Cells in MicroSimulator are rods that grow, push on each other and on the walls of a device, divide, and sometimes leave. This page explains how one step keeps growing rods apart, how a full space stops growth, and what division, attachment, and removal do to a cell. It matters to anyone who reads a packing density, a growth stall, or a monolayer out of a run, because each of those is a product of the choices described here.
 
 ## Surface mechanics
 
@@ -30,7 +30,7 @@ model.step(0.01)
 
 ## A cell is a rod with an identity
 
-A cell is a capsule: a cylinder of centerline length $l$ and radius $r$, closed by a hemisphere at each end, with a center and a unit direction in three dimensions. Its full length is $L = l + 2r$. Growth lengthens the cylinder and leaves the radius alone.
+A capsule has a cylindrical segment of length $\ell$ and radius $r$ between two hemispherical caps. Its full length is $L=\ell+2r$. A center and a unit direction locate it in three dimensions. Growth increases its rest length $R$ at constant radius. Compression $c$ reduces the visible centerline length to $\ell=R-c$.
 
 Each cell also has a stable identifier that never changes and is never given to another cell. Kernels work on dense arrays, so a cell's position in those arrays, its slot, moves when other cells divide or leave. The identifier is the only handle that persists, and lineage, contacts, and checkpoints all name cells by it.
 
@@ -75,7 +75,7 @@ Two things resist the motion of a cell, and they add.
 
 The device's fluid drags on a cell as it does on a prolate spheroid of the cell's full length and width, by the resistance functions of [Kim and Karrila](https://doi.org/10.1016/C2013-0-04644-0). For a fluid of viscosity $\mu$ and a spheroid of half-length $a$, the drag is $6\pi\mu a\,X$ along the axis and $6\pi\mu a\,Y$ across it, with $X < Y$ for a rod, so a rod moves more easily along its axis. The torques about and across the axis have the matching forms in $8\pi\mu a^3$. A sphere recovers Stokes's $6\pi\mu r$. This is the same equivalent spheroid whose rotation in shear [flow](flow.md) uses. The drag is that of open fluid. What a nearby wall adds to it is left out: for a rod 10 to 200 nm from one wall that is between about one and ten times the open drag ([Koens and Montenegro-Johnson](https://arxiv.org/abs/2106.13352)), which stays far below the friction of a wall that presses on a cell.
 
-At a point with center offset $a$ and signed fractional coordinate $x$ along the straight segment, the velocity is $v + \omega \times a + x \dot l u$. The load opposing elongation from force $F$ is $-x(u \cdot F)$. Sum these signed contributions before taking the positive part. The torque is $a \times F$. A pole uses $x=\pm 1/2$.
+At a point with center offset $a$ and signed fractional coordinate $x$ along the straight segment, the velocity is $v + \omega \times a + x \dot{\ell} u$. The load opposing elongation from force $F$ is $-x(u \cdot F)$. Sum these signed contributions before taking the positive part. The torque is $a \times F$. A pole uses $x=\pm 1/2$.
 
 Project the relative velocity at the common contact point onto the tangent plane. Two bilateral rows with compliance $h/\zeta$ resist that slip in a substep of duration $h$. A wall uses $\zeta=f L N / 2$ for normal reaction $N$, full length $L$ and friction $f$. A pair shares its declared resistance equally among its loaded contacts. Forces on a pair are equal and opposite and the dissipated power is $\zeta \lVert v_t \rVert^2$. Zero resistance or zero pressure adds no rows. The solver holds resistance fixed during each solve, updates it from the reactions and repeats. Failure to settle triggers subdivision.
 
@@ -99,15 +99,15 @@ A contact that starts a substep deeper than `max_overlap_recovery` (default 0.05
 
 ### A cell's length yields to its load
 
-What grows is a cell's length at rest. Its length is shorter than that by what the load along its axis presses out of it:
+Under a steady axial load, a cell's geometric centerline length satisfies
 
 $$
-L = R\left(1 - \frac{F}{K}\right),
+\ell = R\left(1 - \frac{F}{K}\right),
 $$
 
 for length at rest $R$, axial load $F$, and `axial_stiffness` $K$, the stiffness of the cell's wall times its cross-section. This is the elastic rod of [Tuson and colleagues](https://doi.org/10.1111/j.1365-2958.2012.08063.x), whose fit to *E. coli* growing in gels gives $K$ near 1 µN, the default. The length at rest elongates at the cell's rate times the factor of its load response, so a cell held by a wall keeps a load that its compression carries, and a cell whose load is taken away recovers its length at rest in the step that frees it.
 
-The solve takes the yield as part of each cell's response: the rate at which its length changes falls with its load by $R / (K\,\Delta t)$ per unit of load over a substep $\Delta t$, from the load its compression holds as the substep begins. That is a spring in series with the cell's contacts, so the problem stays convex. It is exact for a load that is steady and accurate to first order in how much a cell grows in one step. A cell's `compression`, $R - L$, is part of its state. Daughters share their parent's in proportion to their lengths.
+The solve takes the yield as part of each cell's response: the rate at which its length changes falls with its load by $R / (K\,\Delta t)$ per unit of load over a substep $\Delta t$, from the load its compression holds as the substep begins. That is a spring in series with the cell's contacts, so the problem stays convex. It is exact for a load that is steady and accurate to first order in how much a cell grows in one step. A cell's `compression`, $R - \ell$, is part of its state. Daughters share their parent's in proportion to their lengths.
 
 With yield, loads of the size bacteria exert can be stated. A cell wall stalls growth near 0.1 to 0.4 µN ([Yang and colleagues](https://doi.org/10.3389/fmicb.2018.00871)), which presses a tenth to four tenths of the length out of a cell of the default stiffness. No measurement gives the law by which the elongation of *E. coli* falls with load, so a linear response with a stall load in that range is an assumption that a model states.
 
@@ -187,10 +187,10 @@ The longer channels test how the simulated growth fraction falls with length. Th
 
 ## Division
 
-Division replaces a parent with two daughters end to end along its axis. The daughters' outer ends sit where the parent's were and their inner caps touch, so the centerline available to them is $l - 2r$. For a fraction $\alpha$ strictly between zero and one, the daughters receive
+Division replaces a parent with two daughters end to end along its axis. The daughters' outer ends sit where the parent's were and their inner caps touch, so the centerline available to them is $\ell - 2r$. For a fraction $\alpha$ strictly between zero and one, the daughters receive
 
 $$
-l_1 = \alpha\,(l - 2r), \qquad l_2 = (1 - \alpha)\,(l - 2r).
+\ell_1 = \alpha\,(\ell - 2r), \qquad \ell_2 = (1 - \alpha)\,(\ell - 2r).
 $$
 
 A parent shorter than $2r$ is rejected. Both daughters copy the parent's radius, direction, growth rate, strain, fixedness, and species concentrations, each receives a new identifier, and the lineage records the parent. The fraction is geometric; how species and plasmids are partitioned is a separate rule covered in [plasmids and contacts](../guides/plasmids-and-contacts.md).

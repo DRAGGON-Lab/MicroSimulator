@@ -4,33 +4,23 @@ A cell in MicroSimulator is a rod that elongates, carries dissolved species, and
 
 ## Biomass
 
-The engine uses a biomass measure $B$. The [mechanical model](mechanics.md#surface-mechanics) uses the rest length $l=\ell+c$ where $\ell$ is geometric centerline length and $c$ is reversible compression. The solver accumulates realized growth over accepted substeps. Compression and recoil alone each give zero growth uptake. Contacts, imaging and displaced fluid volume use the deformed geometry.
-
-For a rod of radius $r$ with the selected length $l$,
+Let $\ell$ be the current centerline length, $c$ the reversible compression and $R=\ell+c$ the centerline length at rest. For a rod of radius $r$ the engine measures biomass as
 
 $$
-B = \pi r^2 (l + 2r).
+B = \pi r^2 (R + 2r).
 $$
 
-This is the volume of a cylinder as long as the whole cell, from one tip to the other. It is slightly larger than the geometric volume of the capsule, $\pi r^2 \ell + \tfrac{4}{3}\pi r^3$, and the difference is deliberate. When a rod divides, two new rounded ends appear, so the summed capsule volume of the daughters differs from the parent's. Biomass is defined so that it does not: the daughters keep the parent's outer tips, their centerline lengths satisfy $l_1 + l_2 = l - 2r$, and therefore $B_1 + B_2 = B$ for any division fraction. The fraction partitions the available cylindrical length, so an unequal division conserves biomass as exactly as an equal one.
+The expression `cell.volume` gives $B$. An intracellular concentration $C$ represents an amount $CB$. The [contact solver](mechanics.md#surface-mechanics), images and fluid displacement use the deformed geometry. Consequently `cell.length` gives $\ell$, `cell.surface_area` gives $2\pi r(\ell+2r)$ and the capsule displaces $\pi r^2\ell + \tfrac{4}{3}\pi r^3$.
 
-Every process that needs an amount uses $B$. An intracellular concentration $c$ stands for the amount $cB$. The expression terminal `cell.volume` is $B$, and `cell.surface_area` is the area $2\pi r(\ell + 2r)$ of the deformed capsule. The density that cells deposit on the transport grid, for [exchange with signals](transport.md) and for [resistance to flow](flow.md), is a density of $B$. Because one quantity serves all of these, growth, dilution, division and uptake can be balanced against each other without conversion factors.
-
-Biomass is a bookkeeping volume. The rod geometry is a coarse picture of a dividing cell with no septum, so capsule volume is not conserved through division even though biomass is. A centerline length used as a division threshold is neither volume; a model that wants division at a given size states a condition on `cell.volume`. The [mechanics chapter](mechanics.md) describes how the daughters are placed.
+At [division](mechanics.md#division) two new caps take up $2r$ of the parent's centerline. The daughters share both the remaining length and the compression in the same proportion. Thus $R_1+R_2=R-2r$ and $B_1+B_2=B$, even for unequal daughters. The sum of the two geometric capsule volumes can change.
 
 ## From a growth rate to a longer cell
 
-A strain's growth rule is an expression that evaluates to a rate $g$ for each cell, for example a Monod function of the local nutrient. The engine applies it as elongation of the centerline,
+A strain's growth rule supplies a rate $g$. At constant radius, unloaded growth obeys $dR/dt=gR$ and $dB/dt=\pi r^2 gR$. The caps contribute to biomass but do not elongate. A mechanical load can slow this growth according to the [load response](mechanics.md#the-problem-of-one-substep).
 
-$$
-\frac{dl}{dt} = g\,l,
-$$
+A step accumulates the realized growth $\Delta R$ over accepted substeps. Its change in geometric length is $\Delta\ell=\Delta R-\Delta c$. For example, if a cell gains 0.02 µm of rest length and its compression increases by 0.03 µm, it shortens by 0.01 µm while gaining biomass. The native step result reports these changes separately as `rest_length_increments` and `length_increments`, by cell slot.
 
-at constant radius. Biomass therefore grows as $dB/dt = \pi r^2 g\,l$, which is a little slower than $gB$ because the end caps do not elongate.
-
-The elongation a cell achieves in a step can be smaller than the rate asks for. Under the [contact solve](mechanics.md), a rod pressed by its neighbors lengthens only as far as its growth load response allows. Resolving overlap moves and turns cells without changing their lengths, so mechanics never creates or destroys biomass.
-
-Uptake is charged against that realized growth. The terminal `cell.volume_change_rate` is $(B_\text{after} - B_\text{before})/\Delta t$ for the current step, and zero when $\Delta t = 0$. A strain that `consumes(nutrient, growth_yield(Y))` takes up `cell.volume_change_rate / Y`, so the nutrient removed from the grid equals the biomass increment divided by the yield $Y$, to rounding. A cell stalled by its neighbors consumes less in the same proportion. Signal levels on the grid must stay finite and non-negative; a step that would break this fails with an error, and the engine never clips a level to hide a balance that does not close.
+The terminal `cell.volume_change_rate` gives $\pi r^2\Delta R/\Delta t$ for a positive step and zero for a step of zero duration. With `consumes(nutrient, growth_yield(Y))`, the uptake over the step is $\pi r^2\Delta R/Y$, to rounding. Reversible compression and recoil alone cause neither uptake nor dilution. A step that would leave a negative or non-finite grid concentration fails.
 
 ## Intracellular species
 
@@ -40,14 +30,14 @@ Rates are data. An expression is built from ordinary arithmetic, elementary func
 
 Each step advances growth and chemistry in a fixed order:
 
-1. Each cell elongates by its realized growth.
+1. Each cell updates its rest length by its realized growth and its geometric length according to the load.
 2. Every concentration is multiplied by $B_\text{old}/B_\text{new}$, so that growth dilutes it while its amount is unchanged.
 3. Every rate is evaluated from the complete diluted state.
-4. All species update together, $c \leftarrow c + \Delta t \cdot \text{rate}$.
+4. All species update together, $C \leftarrow C + \Delta t \cdot \text{rate}$.
 
 Dilution is therefore part of the step and is never written into a rate: a protein with constant production settles where production balances growth. The update is explicit Euler, which is first order in time and can overshoot when a rate is fast compared with the step. A finite negative concentration is kept as computed, since clamping it would change the model's dynamics without notice; a non-finite value fails the step. Choosing a stable time step is the model's responsibility, and halving the step is the direct check.
 
-At division both daughters receive the parent's concentrations. Since their biomasses sum to the parent's, the total amount of every species is conserved. Discrete contents such as plasmid copies are cell properties with their own partitioning rules, described in [plasmids and contacts](../guides/plasmids-and-contacts.md).
+By default both daughters receive the parent's concentrations at division. Since their biomasses sum to the parent's, the total amount of every species is conserved. Discrete contents such as plasmid copies are cell properties with their own partitioning rules, described in [plasmids and contacts](../guides/plasmids-and-contacts.md).
 
 ## Importing SBML
 

@@ -32,13 +32,15 @@ Every cell has a stable ID that it keeps for life. Division replaces the parent 
 
 ## How much cell there is
 
-Three quantities could be called a cell's size, and the model keeps them apart. Length is what division rules usually test. The geometric volume of the capsule is $\pi r^2 \ell + \tfrac{4}{3}\pi r^3$ for centerline length $\ell$ and radius $r$. The quantity the engine conserves is the biomass
+A cell has a geometric centerline length $\ell$ and a radius $r$. The usual division rules test $\ell$. The capsule occupies a volume of $\pi r^2\ell + \tfrac{4}{3}\pi r^3$.
+
+Compression $c$ shortens the visible cell. Its centerline would have length $R=\ell+c$ at rest. The engine uses this rest length to measure biomass,
 
 $$
-B = \pi r^2 (\ell + 2r),
+B = \pi r^2 (R + 2r).
 $$
 
-which is the volume of a cylinder as long as the whole cell. Biomass is what dilutes a concentration as the cell grows, what division splits between the daughters, and what nutrient uptake pays for. In an expression, `ms.cell.volume` is this biomass. [Growth and chemistry](../engine/growth.md) explains why one convention serves all three purposes.
+In an expression, `ms.cell.length` reads $\ell$ and `ms.cell.volume` reads $B$. For example, a cell that recoils after a load is removed can lengthen without gaining biomass. That recoil alone leaves concentrations unchanged and costs no nutrient under `growth_yield`. [Growth and chemistry](../engine/growth.md#biomass) explains how growth, division and uptake use the same measure.
 
 ## When a cell divides
 

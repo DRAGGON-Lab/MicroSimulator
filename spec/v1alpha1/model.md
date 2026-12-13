@@ -269,6 +269,8 @@ A rule is an expression: arithmetic over signals, species, properties, and what 
 
 The cell terminals are `X`, `Y`, `Z` (the position of its center), `Length`, `Radius`, `GrowthRate`, `Type` (the index of its strain in `strains`), `Volume`, `SurfaceArea`, and `VolumeChangeRate`.
 
+`Length` is the current geometric centerline length $\ell$. `SurfaceArea` is the area of the deformed capsule, $2\pi r(\ell+2r)$. `Volume` is the biomass $\pi r^2(R+2r)$, where $R$ is the rest centerline length including reversible compression. `VolumeChangeRate` is the biomass gained over all accepted substeps divided by the step duration, or zero for a zero-duration step. [Growth and chemistry](../../docs/engine/growth.md#biomass) gives the accounting at division.
+
 | Operands | Operations |
 | --- | --- |
 | 1 | `Negate`, `Exponential`, `Logarithm` |
@@ -294,7 +296,7 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | --- | --- | --- | --- |
 | `device` | [device](#devices) | `{"type": "Substrate"}` | Where the cells live. |
 | `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C; and `density`, not negative, in kg/m³, `0` by default, which leaves inertia out of the flow. A fluid with density flows with inertia: it takes time to follow its ports, and the momentum it carries shapes its flow. That needs a `Layout` with ports and `resolvedFlow`. |
-| `surface` | object | its members' defaults | What the device's walls, floor, and roof are to a cell they press on: `friction`, not negative, `0` by default. A wall presses on a cell that overlaps it, as a floor and a roof closer together than a cell is wide do, and rubs it with a force per unit speed of `friction` times the cell's length and the force it presses with. Zero is a surface that only keeps cells out. And `adhesion`, how the poles of cells stick to the surface: see [adhesion](#adhesion). |
+| `surface` | object | its members' defaults | Nonnegative `friction` (default `0`) opposes tangential slip at each loaded wall contact. The [`adhesion`](#adhesion) object controls attachment independently. See [mechanics](#mechanics) for the force law. |
 | `flowSpeed` | real | `0` | The mean speed of the media through the device. |
 | `reservoirs` | list of [reservoirs](#reservoirs) | `[]` | Well-mixed volumes of liquid behind the device's ports. Each name appears once. |
 | `media` | list of [media](#media) | `[]` | The signals the medium carries. Each signal appears once. The order is part of the model. |
@@ -432,7 +434,7 @@ Each pole can bind to a wall within `reach`. Links form a separate group for eac
 
 The solver uses rest length for biomass, signed loads at moving material points, tangent-plane resistance and one attachment history per cell, pole and surface. The orientation rule is independent. See [cell mechanics](../../docs/engine/mechanics.md#surface-mechanics) for the step order and equations.
 
-How cells push on each other and on the walls while they grow. Forces and loads are in piconewtons. The device's fluid drags on every cell as it does on a spheroid of the cell's length and width, and where the device carries a flow that drag carries the cells. The surfaces that press on a cell rub it as the environment's `surface` states.
+At each wall contact the tangential force is $-\zeta v_t$, where $v_t$ is the material velocity relative to the wall projected onto its tangent plane. The resistance is $\zeta=f L N/2$, with full cell length $L=\ell+2r$, resolved normal reaction $N$ in pN and `surface.friction` $f$ in model time per µm². An elastic upper plane uses `roofFriction` in place of `surface.friction`. A contact with zero reaction contributes no friction. A cell pair shares `pairResistance` equally among its loaded contacts.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
