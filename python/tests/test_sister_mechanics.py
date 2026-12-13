@@ -122,3 +122,51 @@ def test_pivots_agree_when_collinear_and_diverge_on_a_common_turn() -> None:
     # A common 60 degree turn moves either endpoint by one on each rod.
     pair.frames[0, :, 4:] = 3 * np.array([0.5, np.sqrt(0.75)])
     np.testing.assert_allclose(errors(pair, full, 1), [0, 2, 2])
+
+
+def test_projection_uses_the_imaged_length_and_a_resolution_gate() -> None:
+    centers = np.array([[0, 0, 1], [2, 0, 2]])
+    axes = np.array([[0.6, 0, 0.8], [-1, 0, 0]])
+    rods = (centers, axes, np.array([5, 3]), 1)
+    project = BENCH["project_rods"]
+    assert project(*rods, "direct", 2.1) is None
+    xy, directions, lengths = project(*rods, "direct", 1)
+    np.testing.assert_allclose(xy, centers[:, :2])
+    np.testing.assert_allclose(directions, [[1, 0], [-1, 0]])
+    np.testing.assert_allclose(lengths, [4, 4])
+    np.testing.assert_allclose(project(*rods, "ellipse", 1)[2], BENCH["ellipse_axis"](lengths, 1))
+
+
+def test_founder_forecast_has_no_access_to_test_endpoints() -> None:
+    pair = BENCH["pair_window"](1, TRACK)
+    pair.initial_length = 4
+    pair.mother_minutes = 13
+    histories = [
+        dict(
+            colony=colony,
+            anchor="effective",
+            initial_axes="project",
+            binding=rate,
+            absolute_error_distance=error,
+        )
+        for colony, rate, error in [(1, 0, 1), (1, 0.1, 0.2), (2, 0, 0), (2, 0.1, 1000)]
+    ]
+    params = BENCH["training_parameters"]([pair], histories, "direct")
+    assert params.binding == 0.1
+    predict = BENCH["forecast_founder"]
+    split, samples = predict(4, params, 2, 1)
+    assert 0 < split < samples[0][0] < samples[-1][0]
+    repeat, frames = predict(4, params, 2, 1)
+    assert repeat == split
+    np.testing.assert_array_equal([s[1] for s in samples], [s[1] for s in frames])
+
+
+def test_joint_angle_score_is_invariant_to_axis_labels_and_sister_order() -> None:
+    axes = BENCH["unit"](np.array([[1.0, -0.1], [1.0, 0.2]]))
+    angles = BENCH["imaging_angles"]
+    target = angles(axes, (1, 0))
+    flipped = angles(axes[::-1] * np.array([[1], [-1]]), (-1, 0))
+    np.testing.assert_allclose(target, flipped)
+    score = BENCH["angular_score"]
+    assert score([target, target], target) == 0
+    assert score([target, 2 * target], target) > 0

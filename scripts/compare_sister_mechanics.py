@@ -566,11 +566,263 @@ def compare_measurement(pairs, output):
                     )
 
 
+def project_rods(centers, axes, lengths, width, estimator, resolution):
+    """Orthographic capsule projection and an explicit center-resolution gate."""
+    if resolution < 0 or estimator not in ("direct", "ellipse"):
+        raise ValueError("invalid observation model")
+    xy = centers[:, :2].astype(float)
+    projected = axes[:, :2].astype(float)
+    scale = np.linalg.norm(projected, axis=1)
+    if np.any(scale == 0) or np.linalg.norm(xy[1] - xy[0]) <= resolution:
+        return None
+    full = lengths * scale + width
+    reported = ellipse_axis(full, width) if estimator == "ellipse" else full
+    return xy, unit(projected), reported
+
+
+def imaging_angles(u, parent):
+    """Common rotation and unsigned opening, invariant to rod labels and order."""
+    delta = np.arctan2(u[:, 1], u[:, 0]) - math.atan2(parent[1], parent[0])
+    common = 0.5 * math.atan2(np.sin(2 * delta).sum(), np.cos(2 * delta).sum())
+    opening = math.acos(min(1.0, abs(u[0] @ u[1])))
+    return np.array([common, opening])
+
+
+@dataclass(frozen=True)
+class Forecast:
+    estimator: str
+    growth: float
+    added: float
+    binding: float
+    spread: float
+    width: float = 1.0
+
+
+def training_parameters(training, histories, estimator):
+    """Estimate rates on other colonies, with equal weight per colony."""
+    ids = {p.colony for p in training}
+    distances = {}
+    for row in histories:
+        colony = int(row["colony"])
+        if colony in ids and row["anchor"] == "effective" and row["initial_axes"] == "project":
+            by_colony = distances.setdefault(float(row["binding"]), {})
+            by_colony.setdefault(colony, []).append(float(row["absolute_error_distance"]))
+    if not distances or any(set(group) != ids for group in distances.values()):
+        raise ValueError("incomplete training histories")
+    errors = {
+        rate: np.mean([np.mean(values) for values in group.values()])
+        for rate, group in distances.items()
+    }
+    added, growth, angle_power = [], [], []
+    for pair in training:
+        sizes = np.array([pair.initial_length, np.linalg.norm(pair.mother_axis)])
+        if estimator == "ellipse":
+            sizes = invert_axis(sizes, 1)
+        initial, final = sizes - 1
+        # The last solitary frame precedes the first paired frame by one minute.
+        if pair.mother_minutes > 1 and final > initial > 0:
+            rate = math.log(final / initial) / (pair.mother_minutes - 1)
+            growth.append(rate)
+            added.append(final * math.exp(0.5 * rate) - initial)
+        u = geometry(pair.frames[0])[1]
+        common, opening = imaging_angles(u, pair.mother_axis)
+        angle_power.append(common**2 + (opening / 2) ** 2)
+    if not growth:
+        raise ValueError("no growing founders in training data")
+    return Forecast(
+        estimator,
+        float(np.median(growth)),
+        float(np.median(added)),
+        min(errors, key=errors.get),
+        math.sqrt(np.mean(angle_power)),
+    )
+
+
+def forecast_founder(initial_length, params, seed, resolution, dt=0.25):
+    """Use only the founder measurement. Stop at the next split in the simulation."""
+    full = initial_length
+    if params.estimator == "ellipse":
+        full = float(invert_axis(full, params.width))
+    rate = math.expm1(params.growth * dt) / dt
+    rod = (
+        ms.Strain("rod")
+        .with_radius(params.width / 2)
+        .grows(rate)
+        .divides_after_adding(params.added)
+    )
+    # The bounded normal is shared by both sisters, with independent draws.
+    sigma = params.spread
+    turn = (
+        ms.planar_turn(ms.normal(0, sigma).at_least(-3 * sigma).at_most(3 * sigma), (0, 0, 1))
+        if sigma
+        else ms.exact_orientation()
+    )
+    surface = ms.Surface(
+        adhesion=ms.Adhesion(strength=1, stiffness=1e-5, sites=20, binding_rate=params.binding)
+    )
+    model = (
+        ms.Model.builder("founder forecast")
+        .time_unit("min")
+        .seed(seed)
+        .inside(ms.Substrate().with_surface(surface))
+        .mechanics(ms.Mechanics(mechanics_version=2))
+        .division_orientation(turn)
+        .inoculate(rod, [ms.Founder(length=full - params.width, direction=(1, 0, 0))])
+        .build()
+    )
+    samples = []
+    split = None
+    # Bound the run independently of the test recording.
+    for step in range(1, round(240 / dt) + 1):
+        model.step(dt)
+        if model.cell_count > 2:
+            break
+        if model.cell_count == 1:
+            continue
+        if split is None:
+            split = model.last_step.division_events[0].split_time
+        pose = project_rods(
+            model.positions(),
+            model.directions(),
+            model.lengths(),
+            params.width,
+            params.estimator,
+            resolution,
+        )
+        if pose is not None:
+            x, u, sizes = pose
+            samples.append((step * dt, measure(x, u), imaging_angles(u, (1, 0)), np.mean(sizes)))
+    else:
+        raise ValueError("no second division within forecast horizon")
+    if split is None:
+        raise ValueError("missing physical split")
+    return split, samples
+
+
+def angular_score(predictions, observation):
+    """Energy score of the joint angular distribution in radians."""
+    samples = np.array(predictions)
+    error = np.linalg.norm(samples - observation, axis=1).mean()
+    spread = np.linalg.norm(samples[:, None] - samples[None, :], axis=2).mean()
+    return error - spread / 2
+
+
+def compare_forecasts(pairs, output, resolution):
+    """Leave out each colony before estimating the founder and link laws."""
+    selected = [p for p in pairs if not p.reason]
+    with (output / "inheritance.csv").open() as file:
+        histories = list(csv.DictReader(file))
+    rows = []
+    with (output / "forecast_frames.csv").open("w", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(
+            [
+                "colony",
+                "estimator",
+                "spread_fraction",
+                "seed",
+                "phase",
+                "split_minute",
+                "image_minute",
+                "mean_length",
+                "common",
+                *METRICS,
+            ]
+        )
+        for held in selected:
+            training = [p for p in selected if p.colony != held.colony]
+            truth = held.observed()
+            for estimator in ("direct", "ellipse"):
+                params = training_parameters(training, histories, estimator)
+                # The archive does not independently identify observation noise.
+                # Profile sensitivity from exact inheritance to the observed RMS.
+                for fraction in (0, 0.5, 1):
+                    trial = replace(params, spread=params.spread * fraction)
+                    early, later, ends, separation, timing = [], [], [], [], []
+                    for seed in range(12):
+                        split, samples = forecast_founder(
+                            held.initial_length, trial, seed, resolution
+                        )
+                        # Integrate over two phases of a one-minute exposure clock.
+                        for phase in (0.25, 0.75):
+                            images = [s for s in samples if s[0] % 1 == phase]
+                            if not images:
+                                continue
+                            first = images[0]
+                            for t, metrics, angles, length in images:
+                                writer.writerow(
+                                    [
+                                        held.colony,
+                                        estimator,
+                                        fraction,
+                                        seed,
+                                        phase,
+                                        split,
+                                        t,
+                                        length,
+                                        angles[0],
+                                        *metrics,
+                                    ]
+                                )
+                            early.append(first[2])
+                            timing.append([split, first[0], images[-1][0] - first[0]])
+                            ends.append(images[-1][1])
+                            separation.append(images[-1][1][0] > first[1][0])
+                            later.extend(s[2] for s in images if s[0] - first[0] == 3)
+                    if not ends:
+                        raise ValueError(f"no resolved pair for colony {held.colony}")
+                    scores = {}
+                    for offset, angular in [(0, early), (3, later)]:
+                        indices = np.flatnonzero(held.times == offset)
+                        score = None
+                        if len(indices) and angular:
+                            axes = geometry(held.frames[indices[0]])[1]
+                            score = angular_score(angular, imaging_angles(axes, held.mother_axis))
+                        scores[f"angular_score_{offset}"] = score
+                    physical, visible, duration = np.mean(timing, axis=0)
+                    rows.append(
+                        dict(
+                            colony=held.colony,
+                            estimator=estimator,
+                            spread_fraction=fraction,
+                            sigma=trial.spread,
+                            binding=trial.binding,
+                            growth=trial.growth,
+                            added=trial.added,
+                            resolution=resolution,
+                            samples=len(ends),
+                            split_time=physical,
+                            first_visible=visible,
+                            duration=duration,
+                            separated=np.mean(separation),
+                            observed_separated=int(truth[-1, 0] > truth[0, 0]),
+                            **scores,
+                            **dict(zip(METRICS, np.mean(ends, axis=0), strict=True)),
+                            **{
+                                "mae_" + key: value
+                                for key, value in zip(
+                                    METRICS, np.mean(np.abs(ends - truth[-1]), axis=0), strict=True
+                                )
+                            },
+                        )
+                    )
+    with (output / "forecasts.csv").open("w", newline="") as file:
+        table = csv.DictWriter(file, fieldnames=rows[0].keys())
+        table.writeheader()
+        table.writerows(rows)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--download", action="store_true", help="fetch missing tracking files")
     parser.add_argument("--tracks", type=Path, default=Path("build/colony-tracks"))
     parser.add_argument("--output", type=Path, default=Path("build/sister-mechanics"))
+    parser.add_argument(
+        "--resolution",
+        type=float,
+        default=1.0,
+        help="minimum resolved center spacing in micrometres",
+    )
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     pairs = [pair_window(k, x) for k, x in tracks(args.tracks, args.download)]
@@ -604,6 +856,7 @@ def main():
     compare(pairs, args.output)
     compare_delayed(pairs, args.output)
     compare_history(pairs, args.output)
+    compare_forecasts(pairs, args.output, args.resolution)
     print(args.output / "summary.csv")
 
 
