@@ -91,6 +91,7 @@ __device__ inline void step_substep_begin(uint index, const ContactStepBindings&
   b.status[MS_STEP_ITERATIONS] = 0u;
   b.status[MS_STEP_PROBE_ITERATIONS] = 0u;
   b.status[MS_STEP_STARTING_OVERLAP] = 0u;
+  b.status[MS_STEP_EVENT] = 0u;
   b.status[MS_STEP_ROWS] = 0u;
 }
 
@@ -573,7 +574,7 @@ __device__ inline void step_rows_build(uint index, const ContactStepBindings& b,
 // they leave the cell free to turn about it.
 __device__ inline void step_link_rows(uint index, const ContactStepBindings& b,
                                       ContactStepParams p) {
-  if (index >= 3u * p.link_count || step_gated(b)) {
+  if (index >= 3u * (p.group_count ? b.status[MS_STEP_ACTIVE] : p.link_count) || step_gated(b)) {
     return;
   }
   uint axis = index % 3u;
@@ -611,12 +612,12 @@ __device__ inline void step_link_rows(uint index, const ContactStepBindings& b,
   row.second_angular = make_float4(0.0f, 0.0f, 0.0f, link.compliance);
   uint at = b.status[MS_STEP_TOUCHES] + index;
   b.rows[at] = row;
-  b.keys[at] = make_uint4(link.slot, link.pole > 0.0f ? 3u : 2u, axis, 0u);
+  b.keys[at] = make_uint4(link.slot, link.pole > 0.0f ? 3u : 2u, axis, link.group);
 }
 
 __device__ inline void step_project_links(uint index, const ContactStepBindings& b,
                                           ContactStepParams p) {
-  if (index >= p.link_count || step_gated(b)) return;
+  if (index >= (p.group_count ? b.status[MS_STEP_ACTIVE] : p.link_count) || step_gated(b)) return;
   uint first = b.status[MS_STEP_LINK_ROWS] + 3u * index;
   ContactTriple x;
   for (uint j = 0; j < 3; ++j) x.v[j] = b.multipliers[first + j];
@@ -630,7 +631,8 @@ __device__ inline void step_rows_commit(uint index, const ContactStepBindings& b
     return;
   }
   b.status[MS_STEP_LINK_ROWS] = b.status[MS_STEP_TOUCHES];
-  b.status[MS_STEP_ROWS] = b.status[MS_STEP_TOUCHES] + 3u * p.link_count;
+  b.status[MS_STEP_ROWS] =
+      b.status[MS_STEP_TOUCHES] + 3u * (p.group_count ? b.status[MS_STEP_ACTIVE] : p.link_count);
 }
 
 // Clears the row indexes before they are rebuilt for the rows a round
@@ -1142,7 +1144,7 @@ __device__ inline void step_accept(uint index, const ContactStepBindings& b, Con
     b.remembered_rows[index] = b.keyed_rows[index];
   }
   // A link group's tension is the size of the force its three rows exert.
-  if (index < p.link_count) {
+  if (!p.group_count && index < p.link_count) {
     uint first = b.status[MS_STEP_LINK_ROWS] + 3u * index;
     float x = b.multipliers[first];
     float y = b.multipliers[first + 1u];
@@ -1199,6 +1201,11 @@ __device__ inline StepScan step_scan(const ContactStepBindings& b, ContactStepPa
     scan.output = b.found_ends;
     scan.count = b.status[MS_STEP_FOUND];
     scan.total_word = MS_STEP_OVERLAPPING;
+  } else if (p.scan == MS_STEP_SCAN_GROUPS) {
+    scan.input = b.group_counts;
+    scan.output = b.group_ends;
+    scan.count = p.group_count;
+    scan.total_word = MS_STEP_ACTIVE;
   } else if (p.scan == MS_STEP_SCAN_SLIP) {
     scan.input = b.slip_counts;
     scan.output = b.slip_ends;

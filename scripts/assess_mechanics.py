@@ -46,11 +46,15 @@ def rupture(backend, degrees):
 def recruitment(backend):
     # One stretched link and three empty sites at the positive pole.
     sim = ms.Simulation(backend)
-    sim.add_plane_constraint(ms.PlaneConstraintInit(inward_normal=(0, 0, 1), point=(0, 0, -0.5)))
+    floor = sim.add_plane_constraint(
+        ms.PlaneConstraintInit(inward_normal=(0, 0, 1), point=(0, 0, -0.5))
+    )
     cell = rod()
     cell.fixed = True
     cid = sim.add_cell(cell)
-    sim.set_links([tether(cid, 1, 1.25)])
+    link = tether(cid, 1, 1.25)
+    link.surface = floor
+    sim.set_links([link])
     p = ms.ContactDynamicsParameters()
     p.mechanics_version = 2
     p.adhesion = ms.Adhesion(sites=4, strength=10, stiffness=2, binding_rate=1000)

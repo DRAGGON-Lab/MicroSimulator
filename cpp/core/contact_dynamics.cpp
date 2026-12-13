@@ -6,11 +6,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <map>
 #include <memory>
 #include <numbers>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "core/cell_contact_plan.hpp"
@@ -95,6 +98,7 @@ using detail::StepKernel;
 // next attempt's length is planned from.
 struct Attempt {
   bool accepted{false};
+  float event_dt{0};
   float rotation{0.0F};
   std::uint32_t refinements{0};
   std::uint32_t rows{0};
@@ -191,6 +195,18 @@ class ResidentStep {
     }
     initial_lengths_.assign(geometry.lengths.begin(), geometry.lengths.end());
 
+    const auto& adhesion = parameters.adhesion;
+    if (params_.effective && adhesion.strength > 0) {
+      prepare_groups(state, cells.ids, walls.constraints, adhesion);
+      link_count_ = params_.group_count;
+      row_capacity_ = grown(2 * touch_capacity() + cell_count_ + 3 * link_count_);
+    } else {
+      // The binding table includes all buffers, even on the legacy path.
+      reserve<device::ContactGroup>(StepBuffer::groups, 1);
+      reserve<device::ContactGroup>(StepBuffer::trial_groups, 1);
+      reserve<std::uint32_t>(StepBuffer::group_counts, 1);
+      reserve<std::uint32_t>(StepBuffer::group_ends, 1);
+    }
     reserve_cells();
     reserve_detection();
     reserve_rows(false);
@@ -225,11 +241,15 @@ class ResidentStep {
     upload(StepBuffer::constraints, walls.constraints);
     // Each link group is a spring whose stiffness and strength are those of
     // its links together. Links of no strength hold nothing and make no rows.
-    const auto held = parameters.adhesion.strength > 0.0F ? state.links() : std::span<const Link>{};
-    link_count_ = static_cast<std::uint32_t>(held.size());
-    std::vector<device::ContactLinkData> links(std::max<std::size_t>(held.size(), 1));
+    const auto held =
+        !params_.effective && adhesion.strength > 0.0F ? state.links() : std::span<const Link>{};
+    if (!params_.effective) link_count_ = static_cast<std::uint32_t>(held.size());
+    std::vector<device::ContactLinkData> links(std::max<std::size_t>(link_count_, 1));
     for (std::size_t index = 0; index < held.size(); ++index) {
       const auto& link = held[index];
+      if (link.surface || link.binding.threshold != 0 || link.release.threshold != 0 ||
+          link.release.events || link.binding.events || !link.count)
+        throw std::invalid_argument("surface link history requires mechanics version 2");
       const auto count = static_cast<float>(link.count);
       links[index] = {
           .point = {link.point.x, link.point.y, link.point.z, 0.0F},
@@ -296,6 +316,11 @@ class ResidentStep {
     // changed is an input to it.
     for (;;) {
       run(StepKernel::substep_begin, 1, p);
+      if (p.group_count) {
+        run(StepKernel::group_prepare, link_count_, p);
+        scan(p, MS_STEP_SCAN_GROUPS, 0);
+        run(StepKernel::group_pack, link_count_, p);
+      }
       run(StepKernel::round_begin, 1, p);
       if (p.has_drift != 0) {
         run(StepKernel::drift, cell_count_, p);
@@ -330,6 +355,13 @@ class ResidentStep {
       }
       rows_hint_ = words[MS_STEP_ROWS];
       if (words[MS_STEP_OVERLAPPING] == 0) {
+        const auto inverse_fraction = word_float(words[MS_STEP_EVENT]);
+        if (inverse_fraction > 1.0F) {
+          result.event_dt = dt / inverse_fraction;
+          if (!(result.event_dt > 0 && result.event_dt < dt))
+            throw std::runtime_error("attachment event time outside numerical range");
+          return result;
+        }
         result.accepted = true;
         result.refinements = refinement;
         result.rows = words[MS_STEP_ROWS];
@@ -398,6 +430,10 @@ class ResidentStep {
         result.roof_forces.push_back(sample.y);
       }
     }
+    if (params_.group_count) {
+      finish_groups(state, result);
+      return;
+    }
     result.link_tensions.assign(link_count_, 0.0F);
     if (link_count_ != 0) {
       device_->download(StepBuffer::link_tension, result.link_tensions.data(),
@@ -422,6 +458,81 @@ class ResidentStep {
     if (count != 0) {
       device_->run(kernel, count, with_capacities(p));
     }
+  }
+
+  // Enumerate possible sites once, then compact just the occupied springs
+  // on the device at each substep. No force, event or geometry readback.
+  void prepare_groups(const WorldState& state, const std::vector<CellId>& ids,
+                      const std::vector<device::ExternalConstraint>& walls, const Adhesion& a) {
+    params_.link_seed = a.seed;
+    params_.link_strength = a.strength;
+    params_.stiffness = a.stiffness;
+    params_.force_scale = a.force_scale;
+    params_.sites = a.sites;
+    params_.reach = a.reach;
+    params_.binding_rate = a.binding_rate;
+    params_.unbinding_rate = a.unbinding_rate;
+    groups_.assign(state.links().begin(), state.links().end());
+    initial_groups_ = groups_.size();
+    std::map<std::uint64_t, std::uint32_t> indices;
+    for (std::uint32_t i = 0; i < constraint_count_; ++i)
+      if (walls[i].id != params_.roof_id) indices.emplace(walls[i].id, i);
+    if (a.binding_rate > 0) {
+      for (std::uint32_t slot = 0; slot < cell_count_; ++slot)
+        for (auto pole : {-1, 1})
+          for (auto [id, wall] : indices) {
+            (void)wall;
+            auto key = [](const Link& l) { return std::tuple{l.cell, l.pole, l.surface}; };
+            if (!std::ranges::binary_search(state.links(), std::tuple{ids[slot], pole, id}, {},
+                                            key))
+              groups_.push_back(Link{.cell = ids[slot], .pole = pole, .count = 0, .surface = id});
+          }
+    }
+    if (groups_.size() >
+        (std::numeric_limits<std::uint32_t>::max() - cell_count_ - 2 * touch_capacity()) / 3)
+      throw std::overflow_error("too many possible attachment groups");
+    params_.group_count = static_cast<std::uint32_t>(groups_.size());
+    const auto size = std::max<std::size_t>(1, groups_.size());
+    std::vector<device::ContactGroup> data(size);
+    for (std::size_t i = 0; i < groups_.size(); ++i) {
+      const auto& l = groups_[i];
+      if (l.surface && !indices.contains(l.surface))
+        throw std::invalid_argument("link requires an existing adhesive surface");
+      if (l.count > a.sites)
+        throw std::invalid_argument("attachment count exceeds available sites");
+      data[i] = {{l.point.x, l.point.y, l.point.z, 0},
+                 {l.binding.hazard, l.binding.threshold, l.release.hazard, l.release.threshold},
+                 l.binding.events,
+                 l.release.events,
+                 state.cell(l.cell).slot,
+                 l.surface ? indices.at(l.surface) : MS_STEP_NO_SECOND,
+                 static_cast<float>(l.pole),
+                 l.count};
+    }
+    upload(StepBuffer::groups, data);
+    reserve<device::ContactGroup>(StepBuffer::trial_groups, size);
+    reserve<std::uint32_t>(StepBuffer::group_counts, size);
+    reserve<std::uint32_t>(StepBuffer::group_ends, size);
+  }
+
+  void finish_groups(WorldState& state, ContactDynamicsResult& result) {
+    std::vector<device::ContactGroup> data(groups_.size());
+    device_->download(StepBuffer::groups, data.data(), data.size() * sizeof(data[0]));
+    for (std::size_t i = 0; i < data.size(); ++i) {
+      auto& l = groups_[i];
+      const auto& g = data[i];
+      if (i < initial_groups_ && l.count) result.link_tensions.push_back(g.point.w);
+      l.point = {g.point.x, g.point.y, g.point.z};
+      l.tension = g.point.w;
+      l.count = g.count;
+      l.binding = {g.clocks.x, g.clocks.y, g.bindings};
+      l.release = {g.clocks.z, g.clocks.w, g.releases};
+    }
+    std::erase_if(groups_, [](const Link& l) {
+      return !l.count && (!l.surface || (l.binding.threshold == 0 && l.release.threshold == 0 &&
+                                         !l.binding.events && !l.release.events));
+    });
+    state.set_links(std::move(groups_));
   }
 
   void scan(device::ContactStepParams p, std::uint32_t kind, std::uint32_t stage) {
@@ -528,6 +639,7 @@ class ResidentStep {
       detect(p, 1, 0.0F, MS_STEP_STAGE_DETECT_TRIAL);
       run(StepKernel::overlap_flags, touch_capacity(), p);
       scan(p, MS_STEP_SCAN_FOUND, 0);
+      if (p.group_count) run(StepKernel::group_trial, link_count_, p);
       auto words = read_status();
       check_drift(words);
       if (words[MS_STEP_SOLVE_ERROR] == MS_STEP_SOLVE_NO_DIAGONAL) {
@@ -544,6 +656,7 @@ class ResidentStep {
 
   void accept(const device::ContactStepParams& p) {
     run(StepKernel::accept, std::max(cell_count_ + 1, row_capacity_), p);
+    if (p.group_count) run(StepKernel::group_accept, link_count_, p);
     run(StepKernel::accept_commit, 1, p);
   }
 
@@ -670,6 +783,8 @@ class ResidentStep {
   std::vector<float> initial_lengths_;
   std::uint32_t cell_count_{0};
   std::uint32_t link_count_{0};
+  std::vector<Link> groups_;
+  std::size_t initial_groups_{0};
   std::uint32_t bucket_count_{0};
   std::uint32_t constraint_count_{0};
   std::uint32_t candidate_capacity_{0};
@@ -858,6 +973,10 @@ ContactDynamicsResult advance_contact_dynamics(
     }
     const auto attempt = step.attempt(length, length > proven);
     result.report.iterations += attempt.iterations;
+    if (attempt.event_dt > 0) {
+      length = attempt.event_dt;
+      continue;
+    }
     if (!attempt.accepted) {
       // Rotation is close to proportional to the length of a substep, so an
       // attempt that turned a cell too far is retried at the length that
@@ -874,6 +993,8 @@ ContactDynamicsResult advance_contact_dynamics(
       }
       continue;
     }
+    if (remaining - static_cast<double>(length) == remaining)
+      throw std::runtime_error("attachment event time below step resolution");
     remaining -= static_cast<double>(length);
     proven = std::max(proven, length);
     ++result.report.substeps;

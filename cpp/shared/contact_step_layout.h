@@ -77,6 +77,10 @@
   X(remembered_multipliers, float)       \
   X(remembered_offsets, uint)            \
   X(remembered_rows, uint)               \
+  X(groups, ContactGroup)                \
+  X(trial_groups, ContactGroup)          \
+  X(group_counts, uint)                  \
+  X(group_ends, uint)                    \
   X(links, ContactLinkData)              \
   X(link_tension, float)                 \
   X(status, uint)                        \
@@ -124,7 +128,9 @@ struct ContactStepBindings {
 #define MS_STEP_PRIMARY 30u
 #define MS_STEP_SLIP_CHANGED 31u
 #define MS_STEP_TANGENTS 32u
-#define MS_STEP_WORDS 33u
+#define MS_STEP_ACTIVE 33u
+#define MS_STEP_EVENT 34u
+#define MS_STEP_WORDS 35u
 
 // Why an attempt at a substep failed: its solve did not converge, a cell
 // turned too far for the attempt to be worth finishing, or the move was not a
@@ -151,6 +157,7 @@ struct ContactStepBindings {
 #define MS_STEP_SCAN_KEYED 5u
 #define MS_STEP_SCAN_INCIDENCE 6u
 #define MS_STEP_SCAN_SLIP 7u
+#define MS_STEP_SCAN_GROUPS 8u
 
 #define MS_STEP_NO_SECOND 0xffffffffu
 
@@ -201,6 +208,15 @@ struct ContactStepParams {
   uint slip;
   // The link groups that tie cells to surfaces.
   uint link_count;
+  uint group_count;
+  ulong link_seed;
+  uint sites;
+  float link_strength;
+  float stiffness;
+  float reach;
+  float binding_rate;
+  float unbinding_rate;
+  float force_scale;
   // The viscosity of the fluid that drags on every cell.
   float viscosity;
   // The strain of a cell's length per unit of its axial load.
@@ -226,6 +242,10 @@ struct ContactStepParams {
 // The kernels over elements, in the order a backend lists them, with the
 // extent of each: X(name, extent).
 #define MS_CONTACT_STEP_KERNELS(X)            \
+  X(group_prepare, MS_STEP_EXTENT_DISPATCHED) \
+  X(group_pack, MS_STEP_EXTENT_DISPATCHED)    \
+  X(group_trial, MS_STEP_EXTENT_DISPATCHED)   \
+  X(group_accept, MS_STEP_EXTENT_DISPATCHED)  \
   X(substep_begin, MS_STEP_EXTENT_ONE)        \
   X(round_begin, MS_STEP_EXTENT_ONE)          \
   X(drift, MS_STEP_EXTENT_CELLS)              \

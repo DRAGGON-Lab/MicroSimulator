@@ -117,7 +117,7 @@ MS_STAGE void step_slip_commit(uint index, MS_BIND ContactStepBindings& b, Conta
   if (index == 0 && !step_gated(b))
     b.status[MS_STEP_ROWS] = b.status[MS_STEP_PRIMARY] + b.status[MS_STEP_TANGENTS];
 }
-#undef MS_STAGE
-#undef MS_BIND
-#undef MS_VEC
-#undef MS_LOCAL
+
+#if !defined(__METAL_VERSION__)
+#include "shared/contact_events.h"
+#endif

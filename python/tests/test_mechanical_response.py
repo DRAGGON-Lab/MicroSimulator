@@ -75,18 +75,21 @@ def test_pole_work_and_rotation_invariant_strength(backend: ms.BackendKind) -> N
     for i in range(1025):
         cell = BENCH["rod"]()
         cell.fixed = True
+        cell.growth_rate = 1
+        cell.direction = ms.Vec3(0.6, 0.8, 0)
         cell.position = ms.Vec3(0, 5 * (i % 32), 5 * (i // 32))
         cid = sim.add_cell(cell)
         for pole in (-1, 1):
             link = BENCH["tether"](cid, pole, 0)
-            link.point = ms.Vec3(pole, cell.position.y + 1, cell.position.z + 1)
+            link.point = ms.Vec3(pole * 0.6, cell.position.y + pole * 0.8, cell.position.z)
             links.append(link)
     sim.set_links(links)
     p = ms.ContactDynamicsParameters()
     p.mechanics_version = 2
-    p.adhesion = ms.Adhesion(stiffness=2, strength=1)
+    p.adhesion = ms.Adhesion(stiffness=20, strength=1)
     result = sim.step(0.1, p)
     np.testing.assert_allclose(result.link_tensions, np.ones(len(links)), atol=2e-6)
+    assert not sim.links()
 
 
 @pytest.mark.parametrize("backend", list(ms.BackendKind))
@@ -135,13 +138,17 @@ def test_loaded_slip_and_normal_recovery(backend: ms.BackendKind) -> None:
 
 
 @pytest.mark.parametrize("backend", list(ms.BackendKind))
-def test_roof_integrates_its_self_term_and_transmits_load_reciprocally(backend: ms.BackendKind) -> None:
+def test_roof_integrates_its_self_term_and_transmits_load_reciprocally(
+    backend: ms.BackendKind,
+) -> None:
     if not ms.backend_available(backend):
         pytest.skip("backend unavailable")
     for modulus in (100, math.inf):
         for loaded in (0, 1):
             sim = ms.Simulation(backend)
-            sim.add_plane_constraint(ms.PlaneConstraintInit(point=(0, 0, 0), inward_normal=(0, 0, -1)))
+            sim.add_plane_constraint(
+                ms.PlaneConstraintInit(point=(0, 0, 0), inward_normal=(0, 0, -1))
+            )
             for i in range(2):
                 rod = BENCH["rod"]()
                 rod.fixed = True
@@ -161,3 +168,72 @@ def test_roof_integrates_its_self_term_and_transmits_load_reciprocally(backend: 
             q = 2**2 / (8 * p.roof_footprint**2)
             expected = force * scale * math.exp(-q) * np.i0(q)
             assert result.roof_displacements[1 - loaded] == pytest.approx(expected, rel=1e-4)
+
+
+def _stationary_links(backend):
+    sim = ms.Simulation(backend)
+    for z, normal in [(-0.5, 1), (0.5, -1)]:
+        sim.add_plane_constraint(
+            ms.PlaneConstraintInit(inward_normal=(0, 0, normal), point=(0, 0, z))
+        )
+    cell = BENCH["rod"]()
+    cell.fixed = True
+    sim.add_cell(cell)
+    p = ms.ContactDynamicsParameters()
+    p.mechanics_version = 2
+    p.adhesion = ms.Adhesion(
+        sites=3, strength=10, stiffness=10, binding_rate=3, unbinding_rate=1, seed=712
+    )
+    return sim, p
+
+
+def _events(sim):
+    return [
+        (l.cell, l.pole, l.surface, l.count, l.binding.events, l.release.events)
+        for l in sim.links()
+    ]
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+def test_surface_clocks_and_restart(backend: ms.BackendKind, tmp_path: Path) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    assert BENCH["recruitment"](backend) == pytest.approx(0, abs=1e-6)
+    sim, p = _stationary_links(backend)
+    sim.step(0, p)
+    assert not sim.links()
+    sim.step(0.01, p)
+    checkpoint = tmp_path / "clocks.json"
+    ms.save_checkpoint(sim, checkpoint)
+    resumed = ms.load_checkpoint(checkpoint, backend=backend)
+    sim.step(0.99, p)
+    for _ in range(9):
+        resumed.step(0.11, p)
+    single, p = _stationary_links(ms.BackendKind.CPU)
+    single.step(1, p)
+    assert _events(sim) == _events(resumed) == _events(single)
+    assert {l.surface for l in sim.links()} == {1, 2}
+    assert any(l.release.events for l in sim.links())
+    for l, other in zip(sim.links(), resumed.links(), strict=True):
+        for clock, reference in [(l.binding, other.binding), (l.release, other.release)]:
+            assert clock.hazard == pytest.approx(reference.hazard, abs=2e-5)
+            assert clock.threshold == pytest.approx(reference.threshold, abs=2e-6)
+    with pytest.raises(ValueError, match="mechanics version"):
+        resumed.step(0.1, ms.ContactDynamicsParameters())
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+def test_rupture_precedes_motion_and_has_no_zero_time_side_effects(backend: ms.BackendKind) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    sim = ms.Simulation(backend)
+    cell = sim.add_cell(BENCH["rod"]())
+    sim.set_links([BENCH["tether"](cell, 1, 2)])
+    p = ms.ContactDynamicsParameters()
+    p.mechanics_version = 2
+    p.adhesion = ms.Adhesion(stiffness=2, strength=1)
+    sim.step(0, p)
+    assert len(sim.links()) == 1
+    sim.step(0.05, p)
+    assert not sim.links()
+    assert sim.cell(cell).position.x == 0

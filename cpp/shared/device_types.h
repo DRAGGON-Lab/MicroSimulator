@@ -50,7 +50,19 @@ struct ContactRowData {
 };
 
 // A group of links that hold one pole of a cell where it bound to a surface.
+struct ContactGroup {
+  float4 point;   // anchor and last tension
+  float4 clocks;  // binding hazard, threshold, release hazard, threshold
+  ulong bindings;
+  ulong releases;
+  uint slot;
+  uint wall;
+  float pole;
+  uint count;
+};
+
 struct ContactLinkData {
+  uint group;
   // Where the links hold the end of the cell's centerline.
   float4 point;
   uint slot;

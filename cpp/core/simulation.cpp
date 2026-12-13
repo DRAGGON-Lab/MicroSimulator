@@ -345,7 +345,7 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
                                            dynamics->contacts, dynamics->constraints, drift);
       const auto& adhesion = dynamics->dynamics.adhesion;
       // A step of no length moves nothing and leaves every link as it is.
-      if (adhesion.strength > 0.0F && dt > 0.0F) {
+      if (version == 1 && adhesion.strength > 0.0F && dt > 0.0F) {
         state_.set_link_tensions(result.link_tensions);
         auto within_reach = dynamics->constraints;
         within_reach.activation_margin = adhesion.reach;

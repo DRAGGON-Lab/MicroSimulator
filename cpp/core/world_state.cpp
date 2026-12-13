@@ -205,8 +205,9 @@ void WorldStateCheckpoint::validate() const {
 
   if (mechanics_version > 2) throw std::invalid_argument("unknown mechanics version");
   for (const auto& l : links) {
-    if (mechanics_version == 1 && (l.surface || l.binding.threshold || l.release.threshold ||
-                                   l.release.events || l.binding.events))
+    if (mechanics_version == 1 &&
+        (l.surface || l.binding.threshold != 0 || l.release.threshold != 0 || l.release.events ||
+         l.binding.events))
       throw std::invalid_argument("legacy mechanics cannot resume surface link history");
   }
   auto ordered = links;
