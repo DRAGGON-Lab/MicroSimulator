@@ -58,6 +58,36 @@ describe("a model as source text", () => {
     },
   );
 
+  it("preserves each division rule, including an explicit opt-out, in all languages", () => {
+    const document = everything();
+    const spec = document.spec!;
+    spec.divisionOrientation = api.isotropicTurn(
+      api.normal(0, 0.01).atMost(0.03),
+    );
+    const [first, second] = spec.strains!;
+    delete first!.jitter;
+    first!.divisionOrientation = api.exactOrientation();
+    second!.divisionOrientation = api.planarTurn(0.02, [1, 2, 3]);
+    for (const language of sourceLanguages) {
+      const text = sourceOf(document, language);
+      expect(
+        sameDocument(documentFrom(text, language, document), document),
+        language,
+      ).toBe(true);
+    }
+    expect(sameDocument(run(sourceOf(document, "typescript")), document)).toBe(
+      true,
+    );
+    expect(() => api.planarTurn(0.1, [0, 0, 0])).toThrow("nonzero");
+    expect(() =>
+      api
+        .strain("a")
+        .dividesAt(4, "None")
+        .divisionOrientation(api.exactOrientation())
+        .toJSON(),
+    ).toThrow("jitter");
+  });
+
   it("states everything a builder can, in every language", () => {
     const document = everything();
     expect(sourceIsWhole(document)).toBe(true);
@@ -294,10 +324,7 @@ describe("a program written by hand", () => {
     ).toContain("a trap channel has no member `width`");
     expect(
       at("cpp", written.cpp.replace("ms::Jitter::xy", "ms::Jitter::sideways")),
-    ).toEqual([
-      "one of None, XY, XYZ, Automatic belongs here",
-      "ms::Jitter::sideways",
-    ]);
+    ).toEqual(["one of None, XY, XYZ belongs here", "ms::Jitter::sideways"]);
     expect(
       at("rust", written.rust.replace("uniform(3.2, 3.8)", "uniform(3.2)"))[0],
     ).toBe("`uniform` takes 2 values, and 1 are given");

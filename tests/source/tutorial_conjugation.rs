@@ -4,7 +4,7 @@ pub fn build() -> ModelBuilder {
     let recipient = strain("recipient")
         .with_radius(0.4)
         .grows(1.0)
-        .divides_after_adding(normal(1.9, 0.45).at_least(0.1), Jitter::Automatic)
+        .divides_after_adding(normal(1.9, 0.45).at_least(0.1), None)
         .becomes(
             &strain("transconjugant"),
             on_contact_with([&strain("donor"), &strain("transconjugant")], 0.1),
@@ -12,11 +12,11 @@ pub fn build() -> ModelBuilder {
     let donor = strain("donor")
         .with_radius(0.4)
         .grows(1.0)
-        .divides_after_adding(normal(1.9, 0.45).at_least(0.1), Jitter::Automatic);
+        .divides_after_adding(normal(1.9, 0.45).at_least(0.1), None);
     let transconjugant = strain("transconjugant")
         .with_radius(0.4)
         .grows(1.0)
-        .divides_after_adding(normal(1.9, 0.45).at_least(0.1), Jitter::Automatic);
+        .divides_after_adding(normal(1.9, 0.45).at_least(0.1), None);
     let device = substrate(SubstrateDevice::default())
         .with_fluid(Fluid::default().viscosity(0.001).density(0.0))
         .with_surface(
@@ -42,6 +42,7 @@ pub fn build() -> ModelBuilder {
         );
     model("conjugation")
         .time_unit(TimeUnit::Min)
+        .division_orientation(planar_turn(uniform(-0.001, 0.001), [0.0, 0.0, 1.0]))
         .inside(device)
         .inoculate(&recipient, [
             Founder::default()

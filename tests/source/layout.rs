@@ -4,7 +4,7 @@ use microsimulator::model::*;
 pub fn build() -> ModelBuilder {
     let cell_ = strain("cell")
         .grows(0.2)
-        .divides_at(4.0, Jitter::Automatic);
+        .divides_at(4.0, None);
     let dye = signal("dye");
     let device = layout(
         LayoutDevice::default()

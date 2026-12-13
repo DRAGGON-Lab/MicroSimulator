@@ -52,7 +52,24 @@ A strain has one division rule, chosen from three.
 
 One detail of `divides_at` affects founders. A founder that states a length greater than the division length drawn for it starts at the drawn length, so that it does not divide before it has grown. The test is the strict comparison `length > division length`, and a founder at its drawn length therefore divides only after growing. A founder that already satisfies a `divides_when` condition divides on the first step.
 
-With mechanics on a substrate, the default `ms.Jitter.AUTOMATIC` turns each daughter by at most 0.001 radians around the vertical axis. This small, reproducible perturbation breaks perfect symmetry so contact forces can bend a line of cells. Elsewhere Automatic preserves the parent direction. Use `ms.Jitter.NONE` to preserve it everywhere, `ms.Jitter.XY` to perturb the two horizontal components or `ms.Jitter.XYZ` to perturb all three.
+### Choosing how daughters turn
+
+Daughters copy the parent's axis by default. A perfectly straight row can then stay straight as it grows. The Conjugation and Plasmid segregation tutorials use a small numerical turn so that contact forces can bend the row. Set it once for all the strains in a model.
+
+```python
+rod = ms.Strain("rod").grows(1.0).divides_at(3.5)
+colony = (
+    ms.Model.builder("surface colony")
+    .seed(42)
+    .division_orientation(ms.surface_colony_turn())
+    .inoculate(rod, [ms.Founder(length=2.0)])
+    .build()
+)
+```
+
+The preset is `ms.planar_turn(ms.uniform(-0.001, 0.001), (0, 0, 1))`. Each daughter draws its own angle in radians about the vertical axis. The model stores the bounds and the axis. This is a numerical choice for these examples. [Measurements of sister angles](../development/division-orientation.md) show why a later image cannot establish the instantaneous turn.
+
+A strain can override the model with `.division_orientation(ms.exact_orientation())` or supply its own distribution. For a free colony with no preferred plane, `ms.isotropic_turn(distribution)` chooses a uniform azimuth around the parent. In the desktop editor, choose **Daughter orientation** under **Mechanics** for the model or under **Division** for a strain. Changing the device leaves the rule alone. See [Daughter orientation](../engine/mechanics.md#daughter-orientation) for geometry and legacy jitter.
 
 ## Strains that compete
 

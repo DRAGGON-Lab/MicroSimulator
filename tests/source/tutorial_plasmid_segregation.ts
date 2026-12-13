@@ -1,5 +1,6 @@
 import {
   model,
+  planarTurn,
   property,
   species,
   strain,
@@ -60,6 +61,7 @@ export function build() {
     );
   return model("plasmid segregation")
     .timeUnit("min")
+    .divisionOrientation(planarTurn(uniform(-0.001, 0.001), [0, 0, 1]))
     .inside(device)
     .inoculate(bothPlasmids, [{
       position: [0, 0, 0],

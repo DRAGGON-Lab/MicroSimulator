@@ -178,6 +178,7 @@ class WorldState {
   // Records what each group pulled with, in the order of `links()`.
   void set_link_tensions(std::span<const float> tensions);
 
+  [[nodiscard]] Vec3 direction(CellId id) const;
   [[nodiscard]] CellSnapshot cell(CellId id) const;
   [[nodiscard]] std::vector<CellSnapshot> cells() const;
   [[nodiscard]] std::optional<CellId> lineage_parent(CellId id) const noexcept;

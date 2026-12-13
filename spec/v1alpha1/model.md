@@ -104,6 +104,7 @@ A reader accepts the members a cluster fills in (`uid`, `resourceVersion`, `gene
 | `extensions` | object | none | Extension data. See [Extensions](#extensions). |
 | `extensionsRequired` | list of strings | none | Extensions a reader must implement. |
 | `strains` | list of [strain](#strains) | `[]` | Strain names are unique. The order of strains is part of the model. |
+| `divisionOrientation` | [division orientation](#division-orientation) | exact inheritance | Default rule for every strain. |
 | `environment` | [environment](#environment) | its members' defaults | Where the cells live. |
 | `mechanics` | [mechanics](#mechanics) | its members' defaults | How cells push on each other and on walls. |
 | `flowFeedback` | [object](#flow-feedback) | its members' defaults | How the colony resists the device's flow. |
@@ -181,7 +182,8 @@ A strain is a kind of cell and what it does.
 | `divisionLength` | [distribution](#distributions) | none | A cell divides in two equal daughters on reaching a length drawn afresh for every cell. |
 | `addsLength` | boolean | `false` | The drawn length is what the cell grows by after its birth. |
 | `divisionCondition` | expression | none | A cell divides when this is not zero. |
-| `jitter` | `Automatic`, `None`, `XY`, `XYZ` | `Automatic` | With mechanics on a substrate, Automatic rotates each daughter about z by a seeded angle uniform in ±0.001 radians. Elsewhere it preserves the parent axis. None always preserves the axis. XY and XYZ perturb the named components. |
+| `divisionOrientation` | [division orientation](#division-orientation) | inherit the model rule | Overrides the model for this strain. |
+| `jitter` | `None`, `XY`, `XYZ` | absent | Legacy alternative. Explicit `None` preserves the axis. `XY` and `XYZ` perturb the named components. |
 | `inheritance` | named distributions | `[]` | Each daughter takes the parent's level of a species times a draw. |
 | `partitions` | list of lists of strings | `[]` | Groups of properties that are whole counts of things a cell copies before dividing. Each is doubled and the copies are dealt at random, so each daughter holds as many in all as its parent did. A group holds at least one property. |
 | `anchors` | boolean | `false` | When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released. Otherwise both daughters of a fixed cell are fixed. |
@@ -192,6 +194,26 @@ A strain is a kind of cell and what it does.
 | `founders` | list | `[]` | See [Founders](#founders). |
 
 A species is an intracellular concentration that growth dilutes. A property is a number each cell carries that only rules change: a daughter inherits it and growth does not dilute it. The property names `division length`, `anchor x`, `anchor y`, and `anchor z` are reserved: a model MAY read them in an expression and MUST NOT name them in `initialProperties`, `partitions`, or a founder's `properties`.
+
+### Division orientation
+
+The rule applies at placement, independent of the device or whether mechanics is enabled. The optional model and strain members have the same form. A strain MUST NOT specify both `jitter` and `divisionOrientation`. An explicit legacy value overrides a model rule. Omission inherits it, including when reading a normalized document.
+
+| `type` | Other required members | Meaning |
+| --- | --- | --- |
+| `Exact` | none | Keep the parent direction. |
+| `Planar` | `angle`, `axis` | Rotate by the signed angle about the finite, nonzero three-vector `axis`, normalized for use. |
+| `Isotropic` | `angle` | Turn away from the parent direction by the drawn angle with an independent uniform azimuth around that direction. |
+
+`angle` is a [distribution](#distributions) in radians. Each daughter draws independently from the Run seed and its own identifier. A uniform deviation with a uniform azimuth generally produces a nonuniform density per unit solid angle. The following rule limits the magnitude of each turn about the vertical axis to 0.001 radians.
+
+```json
+{
+  "type": "Planar",
+  "axis": [0, 0, 1],
+  "angle": { "type": "Uniform", "lower": -0.001, "upper": 0.001 }
+}
+```
 
 ### Founders
 

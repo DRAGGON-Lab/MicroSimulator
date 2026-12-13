@@ -267,11 +267,8 @@ export interface Strain {
   addsLength?: boolean;
   /** A cell divides when this is not zero. */
   divisionCondition?: Expression;
-  /**
-   * The small random turn a daughter's axis takes at division.
-   * @default "Automatic"
-   */
-  jitter?: "None" | "XY" | "XYZ" | "Automatic";
+  /** Legacy component perturbation. Explicit None preserves the parent axis. */
+  jitter?: "None" | "XY" | "XYZ";
   /**
    * Each daughter takes the parent's level of a species times a draw. Names are unique within the list, and their order is kept.
    * @default []
@@ -312,6 +309,7 @@ export interface Strain {
   }[];
   /** @default [] */
   founders?: Founder[];
+  divisionOrientation?: DivisionOrientation;
 }
 
 /** An opening in one side of a layout. */
@@ -904,4 +902,23 @@ export interface ModelSpec {
   };
   /** @default {} */
   numerics?: Numerics;
+  divisionOrientation?: DivisionOrientation;
 }
+
+export interface ExactDivisionOrientation {
+  type: "Exact";
+}
+
+export interface PlanarDivisionOrientation {
+  type: "Planar";
+  angle: Distribution;
+  axis: Vec3;
+}
+
+export interface IsotropicDivisionOrientation {
+  type: "Isotropic";
+  angle: Distribution;
+}
+
+/** The turn at division, in radians. Each daughter draws independently. */
+export type DivisionOrientation = ExactDivisionOrientation | PlanarDivisionOrientation | IsotropicDivisionOrientation;

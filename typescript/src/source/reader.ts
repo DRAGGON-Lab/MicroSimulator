@@ -659,9 +659,15 @@ class Reader {
           : `${describe(kind)} has no verb \`${callee.name}\`: it has ${known.join(", ")}`,
       );
     }
+    // Bare Rust None inherits the model rule. Jitter::None explicitly preserves the axis.
+    const inherits =
+      this.#rust &&
+      verb.startsWith("divides_") &&
+      shape.items.length === 2 &&
+      this.#path(shape.items[1]!.value) === "None";
     const args = this.#args(
       shape,
-      shape.items,
+      inherits ? shape.items.slice(0, 1) : shape.items,
       signature.params,
       signature.required ?? signature.params.length,
       `\`${callee.name}\``,

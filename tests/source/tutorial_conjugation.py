@@ -50,6 +50,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .on(context.on)
         .seed(context.seed)
         .time_unit("min")
+        .division_orientation(ms.planar_turn(ms.uniform(-0.001, 0.001), (0, 0, 1)))
         .inside(device)
         .inoculate(recipient, [ms.Founder(
             position=(-5, 0, 0),

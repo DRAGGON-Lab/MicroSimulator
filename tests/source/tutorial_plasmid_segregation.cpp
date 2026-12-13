@@ -53,6 +53,9 @@ ms::ModelBuilder build() {
     });
   return ms::Model::builder("plasmid segregation")
     .time_unit(ms::TimeUnit::minute)
+    .division_orientation(
+      ms::planar_turn(ms::uniform(-0.001F, 0.001F), {0.0F, 0.0F, 1.0F})
+    )
     .inside(device)
     .inoculate(both_plasmids, {{
       .position = {0.0F, 0.0F, 0.0F},

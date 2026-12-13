@@ -635,6 +635,11 @@ ConstPropertyStateView WorldState::property_state() const noexcept {
   };
 }
 
+Vec3 WorldState::direction(CellId id) const {
+  const auto slot = slot_for(id);
+  return {direction_x_[slot], direction_y_[slot], direction_z_[slot]};
+}
+
 CellSnapshot WorldState::cell(CellId id) const {
   const auto slot = slot_for(id);
   const auto index = static_cast<std::size_t>(slot);

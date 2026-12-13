@@ -67,7 +67,7 @@ constexpr std::array<std::string_view, 11> server_metadata{
 };
 
 constexpr std::array<std::string_view, 3> distribution_types{"Constant", "Uniform", "Normal"};
-constexpr std::array<std::string_view, 4> jitter_names{"None", "XY", "XYZ", "Automatic"};
+constexpr std::array<std::string_view, 3> jitter_names{"None", "XY", "XYZ"};
 constexpr std::array<std::string_view, 3> load_types{"None", "Exponential", "Linear"};
 constexpr std::array<std::string_view, 3> backend_types{"CPU", "Metal", "CUDA"};
 constexpr std::array<std::string_view, 3> time_units{"s", "min", "h"};
@@ -356,6 +356,49 @@ void put_expr(Members& members, std::string_view key, const std::optional<Expr>&
   return result;
 }
 
+constexpr std::array<std::string_view, 3> orientation_names{"Exact", "Planar", "Isotropic"};
+
+void put_orientation(Members& members, const std::optional<DivisionOrientation>& law) {
+  if (!law) {
+    return;
+  }
+  Members value;
+  value.put("type", name_json(orientation_names[static_cast<std::size_t>(law->kind)]));
+  if (law->kind != DivisionOrientation::Kind::exact) {
+    value.put("angle", distribution_json(law->angle));
+  }
+  if (law->kind == DivisionOrientation::Kind::planar) {
+    value.put("axis", vec3_to_json(law->axis));
+  }
+  members.put("divisionOrientation", value.done());
+}
+
+void read_orientation(ObjectReader& reader, std::optional<DivisionOrientation>& law) {
+  const auto* value = reader.find("divisionOrientation");
+  if (value == nullptr) {
+    return;
+  }
+  const auto path = reader.at("divisionOrientation");
+  ObjectReader obj(*value, path);
+  const auto& type = expect_string(obj.require("type"), obj.at("type"));
+  DivisionOrientation result;
+  result.kind = static_cast<DivisionOrientation::Kind>(
+      index_of(orientation_names, type, obj.at("type"), "division orientation"));
+  if (result.kind != DivisionOrientation::Kind::exact) {
+    result.angle = decode_distribution(obj.require("angle"), obj.at("angle"));
+  }
+  if (result.kind == DivisionOrientation::Kind::planar) {
+    result.axis = expect_vec3(obj.require("axis"), obj.at("axis"));
+  }
+  obj.finish();
+  try {
+    result.validate();
+  } catch (const ModelError& error) {
+    fail(path, error.what());
+  }
+  law = result;
+}
+
 // A list of named values, such as each species' rate, as an array of
 // {"name", "value"} objects in declared order.
 template <typename Symbol, typename Value, typename Encode>
@@ -498,7 +541,10 @@ void read_named(ObjectReader& reader, std::string_view key,
   }
   members.put("addsLength", JsonValue::boolean(rules.adds_length));
   put_expr(members, "divisionCondition", rules.division_condition);
-  members.put("jitter", name_json(jitter_names[static_cast<std::size_t>(rules.jitter)]));
+  if (rules.jitter) {
+    members.put("jitter", name_json(jitter_names[static_cast<std::size_t>(*rules.jitter)]));
+  }
+  put_orientation(members, rules.division_orientation);
   members.put("inheritance", named_json(rules.inheritance, distribution_json));
   members.put("partitions", partitions_json(rules.partitions));
   members.put("anchors", JsonValue::boolean(rules.anchors));
@@ -537,9 +583,15 @@ struct DecodedStrain {
   }
   read_flag(reader, "addsLength", rules.adds_length);
   read_expr(reader, "divisionCondition", rules.division_condition);
-  reader.read("jitter", rules.jitter, [](const JsonValue& jitter, const JsonPath& at) {
-    return static_cast<Jitter>(index_of(jitter_names, expect_string(jitter, at), at, "jitter"));
-  });
+  read_orientation(reader, rules.division_orientation);
+  if (const auto* jitter = reader.find("jitter"); jitter != nullptr) {
+    const auto at = reader.at("jitter");
+    if (rules.division_orientation) {
+      fail(at, "choose either divisionOrientation or legacy jitter");
+    }
+    rules.jitter =
+        static_cast<Jitter>(index_of(jitter_names, expect_string(*jitter, at), at, "jitter"));
+  }
   read_named(reader, "inheritance", rules.inheritance, decode_distribution);
   reader.read("partitions", rules.partitions, decode_partitions);
   read_flag(reader, "anchors", rules.anchors);
@@ -1582,6 +1634,7 @@ namespace {
 [[nodiscard]] JsonValue model_spec_json(const ModelDefinition& definition) {
   Members spec;
   spec.put("title", text(definition.name));
+  put_orientation(spec, definition.division_orientation);
   if (!definition.description.empty()) {
     spec.put("description", text(definition.description));
   }
@@ -1639,6 +1692,7 @@ namespace {
   definition.name = metadata.name;
   definition.metadata = std::move(metadata);
   reader.read("title", definition.name, expect_string);
+  read_orientation(reader, definition.division_orientation);
   if (definition.name.empty()) {
     fail(reader.at("title"), "a model needs a title");
   }

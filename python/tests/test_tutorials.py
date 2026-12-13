@@ -143,6 +143,16 @@ def test_mixer_example_builds_the_whole_chip_from_a_design_scene() -> None:
         assert float(levels.min()) >= -1e-4
 
 
+@pytest.mark.parametrize("tutorial", ["conjugation.py", "plasmid_segregation.py"])
+@pytest.mark.parametrize("dt", [0.02, 0.01])
+def test_surface_tutorials_break_the_collinear_equilibrium(tutorial: str, dt: float) -> None:
+    model, _ = _build(tutorial, 42)
+    model.run(steps=round(4.26 / dt), dt=dt)
+    assert model.cell_count > 2
+    assert np.ptp(model.positions()[:, 1]) > 1
+    np.testing.assert_allclose(model.directions()[:, 2], 0, atol=1e-6)
+
+
 def test_plasmid_tutorial_keeps_exact_copy_counts_and_reported_fractions() -> None:
     model, _ = _build("plasmid_segregation.py", 23, {"copies_per_cell": 6})
     model.run(steps=150, dt=0.02)

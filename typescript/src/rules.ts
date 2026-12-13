@@ -4,6 +4,7 @@
 
 import type {
   Distribution,
+  DivisionOrientation,
   Expression,
   ModelSpec,
   Strain,
@@ -55,6 +56,17 @@ function distribution(held: Distribution | undefined, path: string): void {
   }
 }
 
+function checkOrientation(
+  rule: DivisionOrientation | undefined,
+  path: string,
+): void {
+  if (rule === undefined || rule.type === "Exact") return;
+  distribution(rule.angle, path + ".angle");
+  if (rule.type === "Planar" && Math.hypot(...rule.axis) === 0) {
+    fail(path, "a planar division axis must be finite and nonzero");
+  }
+}
+
 function statedStrain(strain: Strain, path: string): void {
   for (const member of [
     "expression",
@@ -64,6 +76,13 @@ function statedStrain(strain: Strain, path: string): void {
   ] as const) {
     uniqueNames(strain[member], `${path}.${member}`);
   }
+  if (strain.divisionOrientation !== undefined && strain.jitter !== undefined) {
+    fail(
+      path + ".jitter",
+      "choose either divisionOrientation or legacy jitter",
+    );
+  }
+  checkOrientation(strain.divisionOrientation, path + ".divisionOrientation");
   distribution(strain.divisionLength, `${path}.divisionLength`);
   for (const member of [
     "inheritance",
@@ -98,6 +117,7 @@ function statedStrain(strain: Strain, path: string): void {
  * that are ordered, a transition with one trigger, tolerances that can be met.
  */
 export function checkStated(spec: ModelSpec, path: string): void {
+  checkOrientation(spec.divisionOrientation, path + ".divisionOrientation");
   (spec.strains ?? []).forEach((strain, index) => {
     statedStrain(strain, itemPath(`${path}.strains`, index));
   });

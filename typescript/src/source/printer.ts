@@ -650,11 +650,13 @@ class Printer {
       if (name === "reference" && (this.#ts || this.#rust)) {
         return `.reference(${this.#subject(args).join(", ")})`;
       }
-      return this.#group(
-        `.${this.#name(name)}(`,
-        args.map((arg, index) => this.node(arg, params[index] ?? "expr")),
-        ")",
+      const values = args.map((arg, index) =>
+        this.node(arg, params[index] ?? "expr"),
       );
+      if (this.#rust && name.startsWith("divides_") && args.length === 1) {
+        values.push("None");
+      }
+      return this.#group(`.${this.#name(name)}(`, values, ")");
     });
     const line = `${head}${texts.join("")}`;
     if (links.length < 2 && !multiline(line) && line.length <= width - 8) {
@@ -900,16 +902,6 @@ function forRust(program: Program): Program {
     }
     if (node.verb === "inoculate" && second === undefined) {
       return { ...node, on, args: [first as Node, { k: "list", items: [] }] };
-    }
-    if (/^divides_/.test(node.verb) && second === undefined) {
-      return {
-        ...node,
-        on,
-        args: [
-          first as Node,
-          { k: "enum", type: "jitter", value: "Automatic" },
-        ],
-      };
     }
     if (node.verb === "reference") {
       return { ...node, on };

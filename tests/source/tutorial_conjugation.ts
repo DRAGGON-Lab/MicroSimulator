@@ -2,8 +2,10 @@ import {
   model,
   normal,
   onContactWith,
+  planarTurn,
   strain,
   substrate,
+  uniform,
 } from "@microsimulator/model";
 
 export function build() {
@@ -45,6 +47,7 @@ export function build() {
     );
   return model("conjugation")
     .timeUnit("min")
+    .divisionOrientation(planarTurn(uniform(-0.001, 0.001), [0, 0, 1]))
     .inside(device)
     .inoculate(recipient, [{
       position: [-5, 0, 0],

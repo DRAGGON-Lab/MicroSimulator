@@ -16,6 +16,10 @@ Backend-affecting work is checked in the following order:
 
 Passing compilation is necessary but not sufficient. GPU conformance always means execution on the corresponding hardware, and a complete application claim additionally requires the Python, checkpoint, viewer, and analysis workflows.
 
+## Division and colony geometry
+
+The [division orientation benchmark](division-orientation.md) checks the sampled angles, measures the response of both tutorials over seeds and time steps, and compares the simulated arrangement and sister angles with published observations.
+
 ## Microfluidic models
 
 Validation of the microfluidic models combines analytic checks of the flow with coupled experiments in a device:

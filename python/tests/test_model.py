@@ -32,9 +32,7 @@ def _trap(seed: int = 42) -> ms.Model:
         .inside(chip)
         .inoculate(ecoli, [ms.Founder(position=(35, 0, 0), length=3.5)])
         .mechanics(ms.Mechanics(load=ms.linear_load(200.0)))
-        .resolving_flow_every(
-            5, ms.FlowFeedback(max_volume_fraction=0.5)
-        )
+        .resolving_flow_every(5, ms.FlowFeedback(max_volume_fraction=0.5))
         .build()
     )
 
@@ -400,13 +398,14 @@ def test_an_explicit_empty_chamber_preserves_free_three_dimensional_motion() -> 
     np.testing.assert_allclose(sorted(free.positions()[:, 2]), [-0.5, 0.5], atol=0.002)
 
 
-def test_automatic_daughter_turn_is_seeded_and_rotates_with_the_parent() -> None:
+def test_planar_daughter_turn_is_seeded_and_rotates_with_the_parent() -> None:
     def daughters(
         direction: tuple[float, float, float], seed: int, device: ms.Chamber | ms.Substrate
     ) -> ms.Model:
         model = (
             ms.Model.builder("turn")
             .inside(device)
+            .division_orientation(ms.surface_colony_turn())
             .seed(seed)
             .inoculate(
                 ms.Strain("rod").divides_when(ms.cell.length >= 3.0),
@@ -429,16 +428,22 @@ def test_automatic_daughter_turn_is_seeded_and_rotates_with_the_parent() -> None
     tilted = daughters((3, 0, 4), 13, ms.Substrate())
     np.testing.assert_allclose(tilted.directions()[:, 2], 0.8, atol=1e-6)
     free = daughters((1, 0, 0), 13, ms.Chamber())
-    np.testing.assert_array_equal(free.directions(), [[1, 0, 0], [1, 0, 0]])
+    np.testing.assert_array_equal(free.directions(), x)
 
 
 def test_exact_inheritance_remains_available_in_a_dividing_colony() -> None:
-    def spread(jitter: ms.Jitter) -> float:
+    def spread(jitter: ms.Jitter | None) -> float:
         strain = ms.Strain("rod").grows(1.0).divides_at(3.5, jitter)
-        model = ms.Model.builder("line").seed(3).inoculate(strain, [ms.Founder()]).build()
+        model = (
+            ms.Model.builder("line")
+            .division_orientation(ms.surface_colony_turn())
+            .seed(3)
+            .inoculate(strain, [ms.Founder()])
+            .build()
+        )
         restored = ms.Model.from_definition(model.definition)
         restored.run(steps=70, dt=0.05)
         return float(np.ptp(restored.positions()[:, 1]))
 
     assert spread(ms.Jitter.NONE) == 0
-    assert spread(ms.Jitter.AUTOMATIC) > 0.1
+    assert spread(None) > 0.1

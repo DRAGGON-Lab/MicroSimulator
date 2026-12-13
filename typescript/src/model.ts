@@ -200,6 +200,7 @@ export class ModelBuilder {
   #description: string | undefined;
   #timeUnit: TimeUnit | undefined;
   #about: About | undefined;
+  #divisionOrientation: documents.DivisionOrientation | undefined;
   #environment: Environment | undefined;
   #mechanics: Mechanics | false | undefined;
   #feedback: FlowFeedback | undefined;
@@ -213,6 +214,11 @@ export class ModelBuilder {
       throw new ModelError("a model needs a title");
     }
     this.#title = title;
+  }
+
+  divisionOrientation(orientation: documents.DivisionOrientation): this {
+    this.#divisionOrientation = structuredClone(orientation);
+    return this;
   }
 
   // The cells live in this environment.
@@ -334,6 +340,9 @@ export class ModelBuilder {
     }));
 
     const numerics: documents.Numerics = this.#environment?.numerics() ?? {};
+    if (this.#divisionOrientation !== undefined) {
+      spec.divisionOrientation = structuredClone(this.#divisionOrientation);
+    }
     if (this.#environment !== undefined) {
       spec.environment = this.#environment.toJSON();
     }

@@ -1,5 +1,6 @@
 // The model's mechanics, how the colony resists flow, and its numerics.
 
+import { DivisionOrientation } from "./DivisionOrientation.tsx";
 import type { Path } from "../../document/document.ts";
 import {
   Group,
@@ -24,6 +25,12 @@ export function MechanicsPage() {
       title="Mechanics"
       about="How cells push on each other and on walls while they grow. Loads are forces in piconewtons."
     >
+      <Group
+        title="Division"
+        about="Each daughter draws a turn at placement. A strain can override this rule."
+      >
+        <DivisionOrientation />
+      </Group>
       <Group title="Contact">
         <SwitchAt
           path={[...mechanics, "enabled"]}

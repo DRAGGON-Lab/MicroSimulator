@@ -9,6 +9,7 @@ import {
   normal,
   onContactWith,
   strain,
+  surfaceColonyTurn,
   type ModelBuilder,
   type Strain,
 } from "../../src/index.ts";
@@ -32,6 +33,7 @@ export function build(transferProbability = 0.1): ModelBuilder {
     onContactWith([donor, transconjugant], transferProbability),
   );
   return model("conjugation")
+    .divisionOrientation(surfaceColonyTurn())
     .inoculate(recipient, [{ position: [-5, 0, 0], length: 1.9 }])
     .inoculate(donor, [{ position: [5, 0, 0], length: 1.9 }])
     .inoculate(transconjugant);

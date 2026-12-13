@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "microsimulator/expression.hpp"
+#include "microsimulator/types.hpp"
 
 namespace microsimulator {
 
@@ -54,10 +55,21 @@ enum class Jitter : std::uint8_t {
   xy,
   // In all three directions.
   xyz,
-  // Break axial symmetry by a small turn around the substrate normal.
-  // In the absence of that surface, inherit the parent direction.
-  automatic,
 };
+
+// A daughter draws one angle in radians. Planar keeps the component along
+// the axis. Isotropic draws an independent azimuth about the parent.
+struct DivisionOrientation {
+  enum class Kind : std::uint8_t { exact, planar, isotropic };
+  Kind kind{Kind::exact};
+  Distribution angle{};
+  Vec3 axis{};
+  void validate() const;
+};
+
+[[nodiscard]] DivisionOrientation exact_orientation();
+[[nodiscard]] DivisionOrientation planar_turn(Distribution angle, Vec3 axis);
+[[nodiscard]] DivisionOrientation isotropic_turn(Distribution angle);
 
 struct MonodParameters {
   // The rate where the signal is plentiful.
@@ -110,7 +122,9 @@ struct StrainRules {
   std::optional<Distribution> division_length;
   bool adds_length{false};
   std::optional<Expr> division_condition;
-  Jitter jitter{Jitter::automatic};
+  // Omission inherits the model rule. Explicit Jitter::none overrides it.
+  std::optional<Jitter> jitter;
+  std::optional<DivisionOrientation> division_orientation;
   // Each daughter takes the parent's level of a species times a draw.
   std::vector<std::pair<Species, Distribution>> inheritance;
   // Counts that are doubled and dealt between the daughters, each daughter
@@ -157,13 +171,15 @@ class Strain {
   // Holds a species at a value in place of a rate.
   Strain& reports(const Species& species, Expr value);
 
+  Strain& division_orientation(DivisionOrientation orientation);
+
   // Divides in two equal daughters on reaching a length drawn afresh for
   // every cell.
-  Strain& divides_at(Distribution length, Jitter jitter = Jitter::automatic);
+  Strain& divides_at(Distribution length, std::optional<Jitter> jitter = std::nullopt);
   // Divides after growing by a length drawn afresh for every cell.
-  Strain& divides_after_adding(Distribution length, Jitter jitter = Jitter::automatic);
+  Strain& divides_after_adding(Distribution length, std::optional<Jitter> jitter = std::nullopt);
   // Divides when the condition is not zero.
-  Strain& divides_when(Expr condition, Jitter jitter = Jitter::automatic);
+  Strain& divides_when(Expr condition, std::optional<Jitter> jitter = std::nullopt);
   // Each daughter's level of these species is the parent's times a draw.
   Strain& inheriting(std::initializer_list<Species> species, Distribution factor);
   // Treats these properties as whole counts of things a cell copies before

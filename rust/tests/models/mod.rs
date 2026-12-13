@@ -69,7 +69,7 @@ pub fn replay_demo() -> ModelBuilder {
     let reporter = species("Reporter");
     let grower = strain("cell")
         .grows(0.5)
-        .divides_when(cell::length().greater_than(4.2), Jitter::Automatic)
+        .divides_when(cell::length().greater_than(4.2), None)
         .dies_when(cell::x().less_than(-1.0))
         .starting_with(&reporter, 0.25);
     model("replay demo")
@@ -126,7 +126,7 @@ pub fn conjugation() -> ModelBuilder {
         strain(name)
             .with_radius(0.4)
             .grows(1.0)
-            .divides_after_adding(normal(1.9, 0.45).at_least(0.1), Jitter::Automatic)
+            .divides_after_adding(normal(1.9, 0.45).at_least(0.1), None)
     };
     let donor = grower("donor");
     let transconjugant = grower("transconjugant");
@@ -136,6 +136,7 @@ pub fn conjugation() -> ModelBuilder {
     );
     let at = |x: f64| [Founder::default().position([x, 0.0, 0.0]).length(1.9)];
     model("conjugation")
+        .division_orientation(planar_turn(uniform(-0.001, 0.001), [0.0, 0.0, 1.0]))
         .inoculate(&recipient, at(-5.0))
         .inoculate(&donor, at(5.0))
         .inoculate(&transconjugant, [])
@@ -151,7 +152,7 @@ pub fn plasmid_segregation() -> ModelBuilder {
         strain(name)
             .with_radius(0.5)
             .grows(1.0)
-            .divides_at(uniform(3.5, 4.0), Jitter::Automatic)
+            .divides_at(uniform(3.5, 4.0), None)
             .partitioning([&a, &b])
             .reports(&a_fraction, &a / copies)
             .reports(&b_fraction, &b / copies)
@@ -164,6 +165,7 @@ pub fn plasmid_segregation() -> ModelBuilder {
         .becomes(&only_a, when(b.equals(0.0)))
         .becomes(&only_b, when(a.equals(0.0)));
     model("plasmid segregation")
+        .division_orientation(planar_turn(uniform(-0.001, 0.001), [0.0, 0.0, 1.0]))
         .inoculate(&mixed, [Founder::default().length(3.5)])
         .inoculate(&only_a, [])
         .inoculate(&only_b, [])

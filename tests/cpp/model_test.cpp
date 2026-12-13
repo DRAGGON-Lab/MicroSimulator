@@ -47,6 +47,33 @@ ms::Model make_trap(ms::Backend backend = {}) {
       .build();
 }
 
+void test_division_turns_are_recorded_before_contact() {
+  const auto inherited = ms::Strain{"inherited"}.divides_when(ms::cell::length > 3.0F);
+  const auto exact = ms::Strain{"exact"}
+                         .division_orientation(ms::exact_orientation())
+                         .divides_when(ms::cell::length > 3.0F);
+  auto model = ms::Model::builder("turn")
+                   .division_orientation(ms::planar_turn(0.25F, {0, 0, 2}))
+                   .inoculate(inherited, {{.length = 4}})
+                   .inoculate(exact, {{.position = {0, 10, 0}, .length = 4}})
+                   .without_mechanics()
+                   .build();
+  model.step(0);
+  const auto& events = model.last_step().division_events;
+  assert(events.size() == 2);
+  assert(events[0].parent_id != events[1].parent_id);
+  for (const auto axis : events[0].placed_directions) {
+    assert(std::abs(axis.x - std::cos(0.25F)) < 1e-6F);
+    assert(std::abs(axis.y - std::sin(0.25F)) < 1e-6F);
+    assert(axis.z == 0.0F);
+  }
+  for (const auto axis : events[1].final_directions) {
+    assert(axis.x == 1.0F && axis.y == 0.0F && axis.z == 0.0F);
+  }
+  model.step(0);
+  assert(model.last_step().division_events.empty());
+}
+
 void test_trap_grows_divides_and_feeds_back() {
   auto model = make_trap();
   assert(model.name() == "trap");
@@ -95,7 +122,8 @@ void test_runs_repeat_and_resume_exactly() {
   const auto half = scratch("half.json");
   const auto resumed = scratch("resumed.json");
   auto reference = make_trap();
-  const auto report = reference.run({.steps = 120, .dt = 0.02F, .output = whole, .overwrite = true});
+  const auto report =
+      reference.run({.steps = 120, .dt = 0.02F, .output = whole, .overwrite = true});
   assert(report.completed_steps == 120);
   assert(report.stop_reason == ms::StopReason::step_limit);
   assert(report.cell_count == reference.cell_count());
@@ -173,8 +201,8 @@ void test_species_inheritance_reports_and_degradation() {
   const ms::Species luxi{"LuxI"};
   const ms::Species shown{"shown"};
   ms::Chamber bath;
-  bath.lattice = ms::Lattice{.origin = {-8, -8, -2}, .shape = {.x = 9, .y = 9, .z = 3},
-                             .spacing = {2, 2, 2}};
+  bath.lattice =
+      ms::Lattice{.origin = {-8, -8, -2}, .shape = {.x = 9, .y = 9, .z = 3}, .spacing = {2, 2, 2}};
   auto clock = ms::Strain{"clock"}
                    .grows(0.5F)
                    .expresses(luxi, 2.0F - luxi)
@@ -227,14 +255,14 @@ void test_strains_change_on_contact_and_partition_counts() {
   const ms::Strain donor = ms::Strain{"donor"}.grows(1.0F).divides_at(ms::uniform(3.4F, 3.6F));
   const ms::Strain transconjugant =
       ms::Strain{"transconjugant"}.grows(1.0F).divides_at(ms::uniform(3.4F, 3.6F));
-  const ms::Strain recipient = ms::Strain{"recipient"}
-                                   .grows(1.0F)
-                                   .divides_at(ms::uniform(3.4F, 3.6F))
-                                   .partitioning({copies_a, copies_b})
-                                   .starting_with(copies_a, 6.0F)
-                                   .starting_with(copies_b, 2.0F)
-                                   .becomes(transconjugant,
-                                            ms::on_contact_with({donor, transconjugant}, 1.0F));
+  const ms::Strain recipient =
+      ms::Strain{"recipient"}
+          .grows(1.0F)
+          .divides_at(ms::uniform(3.4F, 3.6F))
+          .partitioning({copies_a, copies_b})
+          .starting_with(copies_a, 6.0F)
+          .starting_with(copies_b, 2.0F)
+          .becomes(transconjugant, ms::on_contact_with({donor, transconjugant}, 1.0F));
   auto model = ms::Model::builder("conjugation")
                    .inoculate(recipient, {{.position = {-1.9F, 0, 0}, .length = 3.0F}})
                    .inoculate(donor, {{.position = {1.9F, 0, 0}, .length = 3.0F}})
@@ -281,8 +309,8 @@ void test_condition_transition_death_and_inlet_schedule() {
   const ms::Strain induced = ms::Strain{"induced"}.dies_when(ms::cell::length > 100.0F);
   const ms::Strain naive = ms::Strain{"naive"}.becomes(induced, ms::when(inducer > 2.0F));
   ms::Chamber channel;
-  channel.lattice = ms::Lattice{.origin = {-4, -4, -1}, .shape = {.x = 5, .y = 5, .z = 2},
-                                .spacing = {2, 2, 2}};
+  channel.lattice =
+      ms::Lattice{.origin = {-4, -4, -1}, .shape = {.x = 5, .y = 5, .z = 2}, .spacing = {2, 2, 2}};
   channel.y_flow_faces = true;
   auto model = ms::Model::builder("induction")
                    .inside(channel.carrying(
@@ -482,20 +510,17 @@ void test_definition_json_round_trip() {
   const auto issues = [](std::string_view text) {
     return ms::validate_document(ms::parse_json(text));
   };
-  const auto misspelled =
-      issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+  const auto misspelled = issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
                  "metadata": {"name": "x"}, "spec": {"strains": [{"name": "a", "growht": 1}]}})");
   assert(misspelled.size() == 1 && misspelled[0].path == "$.spec.strains[0]" &&
          misspelled[0].message == "unknown keys ['growht']");
-  const auto unfed =
-      issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+  const auto unfed = issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
                  "metadata": {"name": "x"},
                  "spec": {"strains": [{"name": "a"},
                                       {"name": "b", "growth": {"signal": "nutrient"}}]}})");
   assert(unfed.size() == 1 && unfed[0].path == "$.spec.strains[1].growth");
   assert(unfed[0].message.find("which no device carries") != std::string::npos);
-  const auto inline_run =
-      issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
+  const auto inline_run = issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
                  "metadata": {"name": "x"},
                  "spec": {"model": {"spec": {"strains": [{"name": "a"}, {"name": "a"}]}}}})");
   assert(inline_run.size() == 1 && inline_run[0].path == "$.spec.model.spec.strains[1].name");
@@ -556,6 +581,7 @@ void test_run_options_follow_the_run_and_its_overrides() {
 }
 
 int main() {
+  test_division_turns_are_recorded_before_contact();
   test_trap_grows_divides_and_feeds_back();
   test_runs_repeat_and_resume_exactly();
   test_periodic_checkpoints_and_cell_count_stop();

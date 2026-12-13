@@ -163,9 +163,23 @@ A parent shorter than $2r$ is rejected. Both daughters copy the parent's radius,
 
 In a model, a strain's `divides_at(length, jitter)` rule draws a division length for each cell from the given distribution and divides the cell equally when it reaches that length. A founder longer than its drawn length starts at that length, so no founder divides on its first step. The draw comes from the model's seed and the cell's identifier, which makes it repeatable.
 
-The second argument controls orientation at division. The default, `Jitter.AUTOMATIC`, turns each daughter around the substrate normal by an independent seeded angle uniform in $[-0.001, 0.001]$ radians. This numerical perturbation takes its scale from the existing XY perturbation. It has no experimental calibration. A rotation preserves tilt and gives the same turn if the whole colony is rotated about the normal. With mechanics disabled or any other device, Automatic inherits the parent's direction.
+### Daughter orientation
 
-`Jitter.NONE` gives both daughters the parent's direction. `Jitter.XY` adds a perturbation of at most one thousandth to the $x$ and $y$ components of each daughter's direction, and `Jitter.XYZ` perturbs $z$ as well; the direction is then normalized. The purpose is to break symmetry, since a perfectly collinear line of cells is an equilibrium that never buckles.
+A daughter starts with its parent's axis $u$. Perfectly aligned rods can remain end to end indefinitely because the forces have no transverse component. By default the engine preserves this exact solution. A model can declare a turn at division, and any strain can override the model rule. The same rule applies with any device and with mechanics disabled.
+
+A planar turn draws an angle $\theta$ in radians and rotates the axis about the supplied unit normal $n$ by Rodrigues' formula,
+
+$$
+u' = u \cos\theta + (n \times u)\sin\theta + n(n \cdot u)(1-\cos\theta).
+$$
+
+This preserves $n \cdot u$. Rotating both the colony and the normal rotates the result by the same amount. With an isotropic turn, the engine chooses a uniform azimuth around $u$ and uses the drawn angle as the deviation from $u$. The distribution of deviations remains a model choice. Both rules use independent draws keyed by the run seed and the daughter's identifier. A normal draw and the azimuth use separate random numbers.
+
+The initial split along the parent axis conserves the total end-to-end length. Rotation about a daughter's center can then move its tips. For a single plane, the engine lifts the center along the inward normal just enough to prevent the turn from adding penetration. The required reach is $r + l_i |n \cdot u'| / 2$. A turn around the plane normal needs no lift. Competing walls and other cells are handled by the ordinary mechanical step.
+
+In Python, `model.last_step.division_events` records the parent ID and axis, both daughter IDs, their axes at placement and their axes at the end of the step. Read the report after each `step` to retain all events. This distinguishes a sampled turn from later mechanical motion. The [division validation](../development/division-orientation.md) compares both with angles at the first observation of a pair.
+
+The optional legacy argument `Jitter.NONE` overrides the model with exact inheritance. `Jitter.XY` adds perturbations of at most one thousandth to the $x$ and $y$ components and `Jitter.XYZ` also perturbs $z$. The result is normalized. A strain can specify either legacy jitter or a division orientation.
 
 ## Fixed cells
 

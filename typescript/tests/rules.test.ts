@@ -42,6 +42,41 @@ const paths = (document: unknown) =>
 describe("a document that cannot be read", () => {
   it.each<[string, unknown, string]>([
     [
+      "a division rule with a zero rotation axis",
+      model({
+        divisionOrientation: {
+          type: "Planar",
+          axis: [0, 0, 0],
+          angle: constant,
+        },
+      }),
+      "$.spec.divisionOrientation",
+    ],
+    [
+      "a strain with two orientation rules",
+      model({
+        strains: [
+          { ...cell, jitter: "None", divisionOrientation: { type: "Exact" } },
+        ],
+      }),
+      "$.spec.strains[0].jitter",
+    ],
+    [
+      "a division turn with an invalid distribution",
+      model({
+        strains: [
+          {
+            ...cell,
+            divisionOrientation: {
+              type: "Isotropic",
+              angle: { type: "Uniform", lower: 0.1, upper: -0.1 },
+            },
+          },
+        ],
+      }),
+      "$.spec.strains[0].divisionOrientation.angle",
+    ],
+    [
       "a founder that names a species twice",
       model({
         strains: [

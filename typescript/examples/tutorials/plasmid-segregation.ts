@@ -11,6 +11,7 @@ import {
   property,
   species,
   strain,
+  surfaceColonyTurn,
   uniform,
   when,
   type ModelBuilder,
@@ -45,6 +46,7 @@ export function build(copiesPerCell = 10): ModelBuilder {
     .becomes(onlyA, when(b.equals(0)))
     .becomes(onlyB, when(a.equals(0)));
   return model("plasmid segregation")
+    .divisionOrientation(surfaceColonyTurn())
     .inoculate(mixed, [{ length: 3.5 }])
     .inoculate(onlyA)
     .inoculate(onlyB);

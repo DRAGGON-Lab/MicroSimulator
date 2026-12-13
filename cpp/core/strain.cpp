@@ -67,6 +67,32 @@ Distribution noisy(float lower, float upper) {
   return uniform(lower, upper);
 }
 
+void DivisionOrientation::validate() const {
+  if (kind != Kind::exact && kind != Kind::planar && kind != Kind::isotropic) {
+    throw ModelError("unknown division orientation");
+  }
+  angle.validate();
+  if (kind == Kind::planar && (!std::isfinite(norm(axis)) || norm(axis) <= 0.0F)) {
+    throw ModelError("a planar division axis must be finite and nonzero");
+  }
+}
+
+DivisionOrientation exact_orientation() {
+  return {};
+}
+
+DivisionOrientation planar_turn(Distribution angle, Vec3 axis) {
+  DivisionOrientation result{DivisionOrientation::Kind::planar, angle, axis};
+  result.validate();
+  return result;
+}
+
+DivisionOrientation isotropic_turn(Distribution angle) {
+  DivisionOrientation result{DivisionOrientation::Kind::isotropic, angle, {}};
+  result.validate();
+  return result;
+}
+
 Expr monod(const Signal& signal, MonodParameters parameters) {
   if (!std::isfinite(parameters.rate) || !std::isfinite(parameters.half) ||
       parameters.half <= 0.0F) {
@@ -149,7 +175,13 @@ Strain& Strain::reports(const Species& species, Expr value) {
   return *this;
 }
 
-Strain& Strain::divides_at(Distribution length, Jitter jitter) {
+Strain& Strain::division_orientation(DivisionOrientation orientation) {
+  orientation.validate();
+  rules_.division_orientation = orientation;
+  return *this;
+}
+
+Strain& Strain::divides_at(Distribution length, std::optional<Jitter> jitter) {
   length.validate();
   rules_.division_length = length;
   rules_.adds_length = false;
@@ -158,7 +190,7 @@ Strain& Strain::divides_at(Distribution length, Jitter jitter) {
   return *this;
 }
 
-Strain& Strain::divides_after_adding(Distribution length, Jitter jitter) {
+Strain& Strain::divides_after_adding(Distribution length, std::optional<Jitter> jitter) {
   length.validate();
   rules_.division_length = length;
   rules_.adds_length = true;
@@ -167,7 +199,7 @@ Strain& Strain::divides_after_adding(Distribution length, Jitter jitter) {
   return *this;
 }
 
-Strain& Strain::divides_when(Expr condition, Jitter jitter) {
+Strain& Strain::divides_when(Expr condition, std::optional<Jitter> jitter) {
   rules_.division_condition = std::move(condition);
   rules_.division_length.reset();
   rules_.adds_length = false;

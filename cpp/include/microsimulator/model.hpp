@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -131,9 +132,20 @@ struct RunReport {
   std::vector<std::filesystem::path> periodic_checkpoints;
 };
 
+// Axes before division, at placement, and after the step. Identifiers
+// remain meaningful across slot compaction and checkpoint continuation.
+struct DivisionEvent {
+  CellId parent_id{};
+  Vec3 parent_direction{};
+  std::array<CellId, 2> daughter_ids{};
+  std::array<Vec3, 2> placed_directions{};
+  std::array<Vec3, 2> final_directions{};
+};
+
 // What the last step did.
 struct StepReport {
   std::size_t divisions{0};
+  std::vector<DivisionEvent> division_events;
   std::size_t removals{0};
   std::size_t transitions{0};
   bool flow_resolved{false};
@@ -290,6 +302,7 @@ struct ModelDefinition {
   std::uint64_t seed{0};
   Environment environment;
   std::vector<Strain> strains;
+  std::optional<DivisionOrientation> division_orientation;
   // The founders of each strain, in the order of `strains`.
   std::vector<std::vector<Founder>> founders;
   std::optional<Mechanics> mechanics{Mechanics{}};
@@ -363,6 +376,7 @@ class ModelBuilder {
   ModelBuilder& inside(Environment environment);
   // Adds a strain and the cells of it the model starts with.
   ModelBuilder& inoculate(const Strain& strain, std::vector<Founder> founders = {});
+  ModelBuilder& division_orientation(DivisionOrientation orientation);
   ModelBuilder& mechanics(Mechanics mechanics);
   // Cells grow and divide without pushing on anything.
   ModelBuilder& without_mechanics();

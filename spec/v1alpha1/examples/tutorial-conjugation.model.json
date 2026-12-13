@@ -8,6 +8,19 @@
     "degradation": {
       "averagingRadius": 4.0
     },
+    "divisionOrientation": {
+      "angle": {
+        "lower": -0.0010000000474974513,
+        "type": "Uniform",
+        "upper": 0.0010000000474974513
+      },
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "type": "Planar"
+    },
     "environment": {
       "device": {
         "type": "Substrate"
@@ -119,7 +132,6 @@
         "inheritance": [],
         "initialProperties": [],
         "initialSpecies": [],
-        "jitter": "Automatic",
         "name": "recipient",
         "partitions": [],
         "radius": 0.4000000059604645,
@@ -169,7 +181,6 @@
         "inheritance": [],
         "initialProperties": [],
         "initialSpecies": [],
-        "jitter": "Automatic",
         "name": "donor",
         "partitions": [],
         "radius": 0.4000000059604645,
@@ -193,7 +204,6 @@
         "inheritance": [],
         "initialProperties": [],
         "initialSpecies": [],
-        "jitter": "Automatic",
         "name": "transconjugant",
         "partitions": [],
         "radius": 0.4000000059604645,

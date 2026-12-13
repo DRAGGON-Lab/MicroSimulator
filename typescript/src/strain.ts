@@ -12,6 +12,38 @@ import type * as documents from "./generated/documents.ts";
 
 export type Jitter = NonNullable<documents.Strain["jitter"]>;
 
+export type DivisionOrientation = documents.DivisionOrientation;
+
+export function exactOrientation(): DivisionOrientation {
+  return { type: "Exact" };
+}
+
+export function planarTurn(
+  angle: Distribution | number,
+  axis: documents.Vec3,
+): DivisionOrientation {
+  const length = Math.hypot(...axis);
+  if (!Number.isFinite(length) || length === 0) {
+    throw new ModelError("a planar turn requires a finite nonzero axis");
+  }
+  return {
+    type: "Planar",
+    angle: Distribution.of(angle).toJSON(),
+    axis: [...axis],
+  };
+}
+
+/** Small numerical turn about z to break symmetry in surface colony examples. */
+export function surfaceColonyTurn(): DivisionOrientation {
+  return planarTurn(uniform(-0.001, 0.001), [0, 0, 1]);
+}
+
+export function isotropicTurn(
+  angle: Distribution | number,
+): DivisionOrientation {
+  return { type: "Isotropic", angle: Distribution.of(angle).toJSON() };
+}
+
 // A random quantity drawn afresh wherever it is used.
 export class Distribution {
   readonly #held: documents.Distribution;
@@ -183,11 +215,16 @@ export class Strain {
     return this;
   }
 
+  divisionOrientation(orientation: DivisionOrientation): this {
+    this.#rules.divisionOrientation = structuredClone(orientation);
+    return this;
+  }
+
   #divides(
     length: Distribution | number | undefined,
     addsLength: boolean,
     condition: ExprLike | undefined,
-    jitter: Jitter,
+    jitter: Jitter | undefined,
   ): this {
     const rules = this.#rules;
     delete rules.divisionLength;
@@ -199,26 +236,24 @@ export class Strain {
       rules.divisionCondition = Expr.of(condition).toJSON();
     }
     rules.addsLength = addsLength;
-    rules.jitter = jitter;
+    if (jitter === undefined) delete rules.jitter;
+    else rules.jitter = jitter;
     return this;
   }
 
   // Divides in two equal daughters on reaching a length drawn afresh for
   // every cell. `jitter` is the small random turn a daughter's axis takes.
-  dividesAt(length: Distribution | number, jitter: Jitter = "Automatic"): this {
+  dividesAt(length: Distribution | number, jitter?: Jitter): this {
     return this.#divides(length, false, undefined, jitter);
   }
 
   // Divides after growing by a length drawn afresh for every cell.
-  dividesAfterAdding(
-    length: Distribution | number,
-    jitter: Jitter = "Automatic",
-  ): this {
+  dividesAfterAdding(length: Distribution | number, jitter?: Jitter): this {
     return this.#divides(length, true, undefined, jitter);
   }
 
   // Divides when the condition is not zero.
-  dividesWhen(condition: ExprLike, jitter: Jitter = "Automatic"): this {
+  dividesWhen(condition: ExprLike, jitter?: Jitter): this {
     return this.#divides(undefined, false, condition, jitter);
   }
 
@@ -296,6 +331,14 @@ export class Strain {
 
   // The strain as a document holds it, with the rules stated so far.
   toJSON(): documents.Strain {
+    if (
+      this.#rules.jitter !== undefined &&
+      this.#rules.divisionOrientation !== undefined
+    ) {
+      throw new ModelError(
+        "a strain cannot specify both divisionOrientation and jitter",
+      );
+    }
     return structuredClone(this.#rules);
   }
 }

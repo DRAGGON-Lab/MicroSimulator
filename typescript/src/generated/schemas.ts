@@ -569,15 +569,13 @@ export const modelSchema: Schema = {
           "$ref": "#/$defs/expression"
         },
         "jitter": {
-          "description": "The small random turn a daughter's axis takes at division.",
+          "description": "Legacy component perturbation. Explicit None preserves the parent axis.",
           "type": "string",
           "enum": [
             "None",
             "XY",
-            "XYZ",
-            "Automatic"
-          ],
-          "default": "Automatic"
+            "XYZ"
+          ]
         },
         "inheritance": {
           "description": "Each daughter takes the parent's level of a species times a draw. Names are unique within the list, and their order is kept.",
@@ -676,6 +674,9 @@ export const modelSchema: Schema = {
             "$ref": "#/$defs/founder"
           },
           "default": []
+        },
+        "divisionOrientation": {
+          "$ref": "#/$defs/divisionOrientation"
         }
       },
       "required": [
@@ -1909,9 +1910,65 @@ export const modelSchema: Schema = {
         "numerics": {
           "$ref": "#/$defs/numerics",
           "default": {}
+        },
+        "divisionOrientation": {
+          "$ref": "#/$defs/divisionOrientation"
         }
       },
       "additionalProperties": false
+    },
+    "divisionOrientation": {
+      "description": "The turn at division, in radians. Each daughter draws independently.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "Exact"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "Planar"
+            },
+            "angle": {
+              "$ref": "#/$defs/distribution"
+            },
+            "axis": {
+              "$ref": "#/$defs/vec3"
+            }
+          },
+          "required": [
+            "type",
+            "angle",
+            "axis"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "Isotropic"
+            },
+            "angle": {
+              "$ref": "#/$defs/distribution"
+            }
+          },
+          "required": [
+            "type",
+            "angle"
+          ],
+          "additionalProperties": false
+        }
+      ]
     }
   }
 };

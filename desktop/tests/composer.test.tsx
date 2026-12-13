@@ -91,6 +91,42 @@ describe("the composer", () => {
     expect(friction.placeholder).toBe("0");
   });
 
+  it("edits the division law separately from a strain override", async () => {
+    const { user, outline, saved } = await compose();
+    await user.click(outline.getByRole("button", { name: /Mechanics/ }));
+    await user.click(screen.getByLabelText("Daughter orientation"));
+    await user.click(
+      await screen.findByRole("option", { name: "Turn about an axis" }),
+    );
+    await user.click(outline.getByRole("button", { name: /cell/ }));
+    await user.click(screen.getByLabelText("Divides"));
+    await user.click(
+      await screen.findByRole("option", { name: /At a length/ }),
+    );
+    await user.click(screen.getByLabelText("Daughter orientation"));
+    await user.click(
+      await screen.findByRole("option", {
+        name: "XY component jitter (legacy)",
+      }),
+    );
+    await user.click(screen.getByLabelText("Daughter orientation"));
+    await user.click(
+      await screen.findByRole("option", { name: "Copy parent axis" }),
+    );
+    await save(user);
+    await waitFor(() =>
+      expect(saved().spec.strains[0].divisionOrientation).toEqual({
+        type: "Exact",
+      }),
+    );
+    expect(saved().spec.strains[0]).not.toHaveProperty("jitter");
+    expect(saved().spec.divisionOrientation).toEqual({
+      type: "Planar",
+      axis: [0, 0, 1],
+      angle: { type: "Uniform", lower: -0.001, upper: 0.001 },
+    });
+  });
+
   it("writes an edit into the document, and nothing else", async () => {
     const { user, outline, saved } = await compose();
     await user.click(outline.getByRole("button", { name: /Mechanics/ }));

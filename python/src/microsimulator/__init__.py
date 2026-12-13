@@ -43,6 +43,8 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     DepthAveragedPortFlowResult,
     Dish,
     Distribution,
+    DivisionEvent,
+    DivisionOrientation,
     DocumentIssue,
     Environment,
     Expr,
@@ -127,9 +129,11 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     cpu,
     cpu_thread_count,
     cuda,
+    exact_orientation,
     exp,
     exponential_load,
     growth_yield,
+    isotropic_turn,
     linear_load,
     log,
     max,
@@ -140,6 +144,7 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     normal,
     normalize_document,
     on_contact_with,
+    planar_turn,
     pow,
     pulse,
     read_document,
@@ -201,6 +206,12 @@ from .scene import (
     save_scene,
 )
 
+
+def surface_colony_turn() -> DivisionOrientation:
+    """Break axial symmetry with a numerical turn of at most 0.001 rad about z."""
+    return planar_turn(uniform(-0.001, 0.001), (0.0, 0.0, 1.0))
+
+
 __all__ = [
     "API_VERSION",
     "CHECKPOINT_FORMAT",
@@ -247,6 +258,8 @@ __all__ = [
     "DepthAveragedPortFlowResult",
     "Dish",
     "Distribution",
+    "DivisionEvent",
+    "DivisionOrientation",
     "DocumentIssue",
     "Environment",
     "Expr",
@@ -348,9 +361,11 @@ __all__ = [
     "cpu_thread_count",
     "cuda",
     "dumps_scene",
+    "exact_orientation",
     "exp",
     "exponential_load",
     "growth_yield",
+    "isotropic_turn",
     "linear_load",
     "load_checkpoint",
     "load_checkpoint_bundle",
@@ -367,6 +382,7 @@ __all__ = [
     "on_contact_with",
     "parse_sbml",
     "parse_scene",
+    "planar_turn",
     "pow",
     "pulse",
     "read_document",
@@ -377,6 +393,7 @@ __all__ = [
     "set_cpu_thread_count",
     "signal_boundary_region_count",
     "signal_boundary_region_offsets",
+    "surface_colony_turn",
     "uniform",
     "validate_document",
     "when",

@@ -101,7 +101,7 @@ Each verb has the name it has in Python.
 
 Three things differ from Python:
 
-- A division verb takes its jitter, which Rust cannot leave out: `divides_at(length, Jitter::Automatic)`.
+- Use `.divides_at(length, None)` to inherit the model rule, which defaults to exact inheritance. Set `.division_orientation(planar_turn(uniform(-0.001, 0.001), [0.0, 0.0, 1.0]))` on a model or strain to draw independent turns about the vertical axis. Explicit `Jitter::None` preserves the parent axis even if the model specifies a turn.
 - The limits of the contact solve and of the flow solve are their own verbs, `contact(...)` and `solving_flow_to(tolerance, max_iterations)`, where Python holds them in `Mechanics` and `FlowFeedback`.
 - The seed, the backend, and the reserved capacity belong to the run, as they do in a `Run` document: `RunOptions::default().seed(42)`.
 

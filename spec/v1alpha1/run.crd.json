@@ -417,15 +417,13 @@
                                   "description": "A cell divides when this is not zero."
                                 },
                                 "jitter": {
-                                  "description": "The small random turn a daughter's axis takes at division.",
+                                  "description": "Legacy component perturbation. Explicit None preserves the parent axis.",
                                   "type": "string",
                                   "enum": [
                                     "None",
                                     "XY",
-                                    "XYZ",
-                                    "Automatic"
-                                  ],
-                                  "default": "Automatic"
+                                    "XYZ"
+                                  ]
                                 },
                                 "inheritance": {
                                   "description": "Each daughter takes the parent's level of a species times a draw. Names are unique within the list, and their order is kept.",
@@ -725,6 +723,24 @@
                                     }
                                   },
                                   "default": []
+                                },
+                                "divisionOrientation": {
+                                  "description": "The turn at division, in radians. Each daughter draws independently.",
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "Exact",
+                                        "Planar",
+                                        "Isotropic"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "type"
+                                  ],
+                                  "x-kubernetes-preserve-unknown-fields": true
                                 }
                               },
                               "required": [
@@ -1374,6 +1390,24 @@
                               }
                             },
                             "default": {}
+                          },
+                          "divisionOrientation": {
+                            "description": "The turn at division, in radians. Each daughter draws independently.",
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "Exact",
+                                  "Planar",
+                                  "Isotropic"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "type"
+                            ],
+                            "x-kubernetes-preserve-unknown-fields": true
                           }
                         },
                         "default": {}

@@ -287,8 +287,15 @@ void bind_model(nb::module_& module) {
   module.def("normal", &ms::normal, "mean"_a, "deviation"_a);
   module.def("noisy", &ms::noisy, "lower"_a, "upper"_a);
 
+  nb::class_<ms::DivisionOrientation>(module, "DivisionOrientation");
+  module.def("exact_orientation", &ms::exact_orientation);
+  module.def(
+      "planar_turn",
+      [](ms::Distribution angle, const Triple& axis) { return ms::planar_turn(angle, vec3(axis)); },
+      "angle"_a, "axis"_a);
+  module.def("isotropic_turn", &ms::isotropic_turn, "angle"_a);
+
   nb::enum_<ms::Jitter>(module, "Jitter")
-      .value("AUTOMATIC", ms::Jitter::automatic)
       .value("NONE", ms::Jitter::none)
       .value("XY", ms::Jitter::xy)
       .value("XYZ", ms::Jitter::xyz);
@@ -346,24 +353,22 @@ void bind_model(nb::module_& module) {
             return self.reports(what, value);
           },
           "species"_a, "value"_a, verb)
+      .def("division_orientation", &ms::Strain::division_orientation, "orientation"_a, verb)
       .def(
           "divides_at",
-          [](ms::Strain& self, const ms::Distribution& length, ms::Jitter jitter) -> ms::Strain& {
-            return self.divides_at(length, jitter);
-          },
-          "length"_a, "jitter"_a = ms::Jitter::automatic, verb)
+          [](ms::Strain& self, const ms::Distribution& length, std::optional<ms::Jitter> jitter)
+              -> ms::Strain& { return self.divides_at(length, jitter); },
+          "length"_a, "jitter"_a = nb::none(), verb)
       .def(
           "divides_after_adding",
-          [](ms::Strain& self, const ms::Distribution& length, ms::Jitter jitter) -> ms::Strain& {
-            return self.divides_after_adding(length, jitter);
-          },
-          "length"_a, "jitter"_a = ms::Jitter::automatic, verb)
+          [](ms::Strain& self, const ms::Distribution& length, std::optional<ms::Jitter> jitter)
+              -> ms::Strain& { return self.divides_after_adding(length, jitter); },
+          "length"_a, "jitter"_a = nb::none(), verb)
       .def(
           "divides_when",
-          [](ms::Strain& self, const ms::Expr& condition, ms::Jitter jitter) -> ms::Strain& {
-            return self.divides_when(condition, jitter);
-          },
-          "condition"_a, "jitter"_a = ms::Jitter::automatic, verb)
+          [](ms::Strain& self, const ms::Expr& condition, std::optional<ms::Jitter> jitter)
+              -> ms::Strain& { return self.divides_when(condition, jitter); },
+          "condition"_a, "jitter"_a = nb::none(), verb)
       .def(
           "inheriting",
           [](ms::Strain& self, const std::vector<ms::Species>& what,
@@ -785,7 +790,21 @@ void bind_model(nb::module_& module) {
       .def_ro("output", &ms::RunReport::output)
       .def_ro("periodic_checkpoints", &ms::RunReport::periodic_checkpoints);
 
+  nb::class_<ms::DivisionEvent>(module, "DivisionEvent")
+      .def_ro("parent_id", &ms::DivisionEvent::parent_id)
+      .def_prop_ro("parent_direction",
+                   [](const ms::DivisionEvent& e) { return triple(e.parent_direction); })
+      .def_ro("daughter_ids", &ms::DivisionEvent::daughter_ids)
+      .def_prop_ro("placed_directions",
+                   [](const ms::DivisionEvent& e) {
+                     return std::array{triple(e.placed_directions[0]),
+                                       triple(e.placed_directions[1])};
+                   })
+      .def_prop_ro("final_directions", [](const ms::DivisionEvent& e) {
+        return std::array{triple(e.final_directions[0]), triple(e.final_directions[1])};
+      });
   nb::class_<ms::StepReport>(module, "StepReport")
+      .def_ro("division_events", &ms::StepReport::division_events)
       .def_ro("divisions", &ms::StepReport::divisions)
       .def_ro("removals", &ms::StepReport::removals)
       .def_ro("transitions", &ms::StepReport::transitions)
@@ -800,6 +819,8 @@ void bind_model(nb::module_& module) {
   auto builder = nb::class_<ms::ModelBuilder>(module, "ModelBuilder");
   const auto build_verb = nb::rv_policy::reference;
   builder.def(nb::init<std::string>(), "name"_a)
+      .def("division_orientation", &ms::ModelBuilder::division_orientation, "orientation"_a,
+           build_verb)
       .def(
           "on",
           [](ms::ModelBuilder& self, const ms::Backend& backend) -> ms::ModelBuilder& {

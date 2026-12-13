@@ -40,6 +40,9 @@ import {
 import {
   constant,
   Distribution,
+  planarTurn,
+  isotropicTurn,
+  exactOrientation,
   noisy,
   normal,
   onContactWith,
@@ -103,6 +106,7 @@ export type Type =
   | "str"
   | "bool"
   | "expr"
+  | "orientation"
   | "dist"
   | "signal"
   | "species"
@@ -302,7 +306,7 @@ export const devices = [
 
 // The values of each enum, as a document writes them.
 export const enums: Record<string, string[]> = {
-  jitter: ["None", "XY", "XYZ", "Automatic"],
+  jitter: ["None", "XY", "XYZ"],
   face: ["XLower", "XUpper", "YLower", "YUpper", "ZLower", "ZUpper"],
   region: ["Outside", "Inside"],
   integration: ["ForwardEuler", "CrankNicolson", "BackwardEuler"],
@@ -330,6 +334,9 @@ export const functions: Record<string, Signature> = {
   model: fn(["str"], "model"),
   environment: fn([], "env"),
   constant: fn(["num"], "dist"),
+  exact_orientation: fn([], "orientation"),
+  planar_turn: fn(["dist", vec3], "orientation"),
+  isotropic_turn: fn(["dist"], "orientation"),
   uniform: fn(["num", "num"], "dist"),
   normal: fn(["num", "num"], "dist"),
   noisy: fn(["num", "num"], "dist"),
@@ -361,6 +368,7 @@ export const verbs: Record<string, Record<string, Signature>> = {
     consumes: fn(["signal", "expr"], "strain"),
     degrades: fn(["signal", "expr"], "strain"),
     reports: fn(["species", "expr"], "strain"),
+    division_orientation: fn(["orientation"], "strain"),
     divides_at: fn(["dist", jitter], "strain", 1),
     divides_after_adding: fn(["dist", jitter], "strain", 1),
     divides_when: fn(["expr", jitter], "strain", 1),
@@ -389,6 +397,7 @@ export const verbs: Record<string, Record<string, Signature>> = {
     with_reservoir: fn([{ record: "reservoir" }], "env"),
   },
   model: {
+    division_orientation: fn(["orientation"], "model"),
     resource_name: fn(["str"], "model"),
     describing: fn(["str"], "model"),
     time_unit: fn([{ enum: "time_unit" }], "model"),
@@ -602,6 +611,20 @@ export function programOf(document: documents.Model | documents.Run): Program {
     return node;
   };
 
+  const orientation = (held: documents.DivisionOrientation): Node => {
+    switch (held.type) {
+      case "Exact":
+        return call("exact_orientation");
+      case "Planar":
+        return call("planar_turn", distribution(held.angle), {
+          k: "list",
+          items: held.axis.map(num),
+        });
+      case "Isotropic":
+        return call("isotropic_turn", distribution(held.angle));
+    }
+  };
+
   const enumOf = (type: string, value: string): Node => ({
     k: "enum",
     type,
@@ -716,9 +739,10 @@ export function programOf(document: documents.Model | documents.Run): Program {
       state("reports", symbol("species", name), expression(value));
     }
     const turn =
-      rules.jitter === undefined || rules.jitter === "Automatic"
-        ? []
-        : [enumOf("jitter", rules.jitter)];
+      rules.jitter === undefined ? [] : [enumOf("jitter", rules.jitter)];
+    if (rules.divisionOrientation !== undefined) {
+      state("division_orientation", orientation(rules.divisionOrientation));
+    }
     if (rules.divisionLength !== undefined) {
       state(
         rules.addsLength === true ? "divides_after_adding" : "divides_at",
@@ -905,6 +929,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
       str(linked),
     );
   }
+  if (spec.divisionOrientation !== undefined) {
+    state("division_orientation", orientation(spec.divisionOrientation));
+  }
   if (environment !== undefined) {
     state("inside", environment);
   }
@@ -1002,6 +1029,9 @@ const called: Record<string, (...args: never[]) => unknown> = {
   uniform,
   normal,
   noisy,
+  planar_turn: planarTurn,
+  isotropic_turn: isotropicTurn,
+  exact_orientation: exactOrientation,
   on_contact_with: onContactWith,
   when,
   monod: (read: never, rate: never, half: never) => monod(read, { rate, half }),

@@ -61,14 +61,14 @@ use crate::{Backend, Result, RunReport, Session, SessionOptions};
 pub use crate::documents::{
     About, AllowedRegion, Author, BiopixelTrapDevice, ChamberDevice, ChamberDeviceBox,
     ChamberDeviceCylinder, ChamberDeviceLattice, ChamberDevicePlane, ChamberDeviceSphere, Device,
-    DishDevice, Distribution, EnvironmentFluid as Fluid, EnvironmentReservoir as Reservoir,
-    EnvironmentSurface as Surface, EnvironmentSurfaceAdhesion as Adhesion, Founder, LayoutDevice,
-    LayoutDeviceBox, Mechanics, MechanicsLoad, Medium, MediumInlet,
-    ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
-    NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
-    NumericsSignalsIntegration as SignalIntegration, NumericsSignalsSolver as SignalSolver, Port,
-    PortSchedule, ReferenceQualifier as Qualifier, Side as Face, StrainJitter as Jitter,
-    SubstrateDevice, TrapChannelDevice,
+    DishDevice, Distribution, DivisionOrientation, EnvironmentFluid as Fluid,
+    EnvironmentReservoir as Reservoir, EnvironmentSurface as Surface,
+    EnvironmentSurfaceAdhesion as Adhesion, Founder, LayoutDevice, LayoutDeviceBox, Mechanics,
+    MechanicsLoad, Medium, MediumInlet, ModelSpecFlowFeedback as FlowFeedback,
+    ModelSpecUnitsTime as TimeUnit, NumericsContact as Contact,
+    NumericsSignalsAdvection as SignalAdvection, NumericsSignalsIntegration as SignalIntegration,
+    NumericsSignalsSolver as SignalSolver, Port, PortSchedule, ReferenceQualifier as Qualifier,
+    Side as Face, StrainJitter as Jitter, SubstrateDevice, TrapChannelDevice,
 };
 
 /// An expression. A comparison is 1 where it holds and 0 elsewhere, and a
@@ -415,6 +415,28 @@ impl Distribution {
     }
 }
 
+/// Copy the parent's axis exactly at placement.
+pub fn exact_orientation() -> DivisionOrientation {
+    documents::ExactDivisionOrientation::default().into()
+}
+
+/// Rotate about the given normal, drawing an angle in radians per daughter.
+pub fn planar_turn(angle: impl Into<Distribution>, axis: [f64; 3]) -> DivisionOrientation {
+    documents::PlanarDivisionOrientation {
+        angle: angle.into(),
+        axis,
+    }
+    .into()
+}
+
+/// Draw a deviation in radians and a uniform azimuth about the parent axis.
+pub fn isotropic_turn(angle: impl Into<Distribution>) -> DivisionOrientation {
+    documents::IsotropicDivisionOrientation {
+        angle: angle.into(),
+    }
+    .into()
+}
+
 pub fn constant(value: f64) -> Distribution {
     documents::ConstantDistribution::default()
         .value(value)
@@ -574,33 +596,50 @@ impl Strain {
         self
     }
 
+    pub fn division_orientation(mut self, orientation: DivisionOrientation) -> Self {
+        self.rules.division_orientation = Some(orientation);
+        self
+    }
+
     fn divides(
         mut self,
         length: Option<Distribution>,
         adds_length: bool,
         condition: Option<Expr>,
-        jitter: Jitter,
+        jitter: impl Into<Option<Jitter>>,
     ) -> Self {
         self.rules.division_length = length;
         self.rules.division_condition = condition.map(|condition| condition.0);
         self.rules.adds_length = Some(adds_length);
-        self.rules.jitter = Some(jitter);
+        self.rules.jitter = jitter.into();
         self
     }
 
     /// Divides in two equal daughters on reaching a length drawn afresh for
     /// every cell. `jitter` is the small random turn a daughter's axis takes.
-    pub fn divides_at(self, length: impl Into<Distribution>, jitter: Jitter) -> Self {
+    pub fn divides_at(
+        self,
+        length: impl Into<Distribution>,
+        jitter: impl Into<Option<Jitter>>,
+    ) -> Self {
         self.divides(Some(length.into()), false, None, jitter)
     }
 
     /// Divides after growing by a length drawn afresh for every cell.
-    pub fn divides_after_adding(self, length: impl Into<Distribution>, jitter: Jitter) -> Self {
+    pub fn divides_after_adding(
+        self,
+        length: impl Into<Distribution>,
+        jitter: impl Into<Option<Jitter>>,
+    ) -> Self {
         self.divides(Some(length.into()), true, None, jitter)
     }
 
     /// Divides when the condition is not zero.
-    pub fn divides_when(self, condition: impl Into<Expr>, jitter: Jitter) -> Self {
+    pub fn divides_when(
+        self,
+        condition: impl Into<Expr>,
+        jitter: impl Into<Option<Jitter>>,
+    ) -> Self {
         self.divides(None, false, Some(condition.into()), jitter)
     }
 
@@ -1015,6 +1054,11 @@ impl ModelBuilder {
             flow: documents::NumericsFlow::default(),
             degradation: None,
         }
+    }
+
+    pub fn division_orientation(mut self, orientation: DivisionOrientation) -> Self {
+        self.spec.division_orientation = Some(orientation);
+        self
     }
 
     /// The cells live in this environment.

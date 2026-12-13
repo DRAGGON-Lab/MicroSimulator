@@ -5,6 +5,7 @@ import type { Expression, documents } from "@microsimulator/model";
 import { Trash2 } from "lucide-react";
 
 import type { Path } from "../../document/document.ts";
+import { DivisionOrientation } from "./DivisionOrientation.tsx";
 import { rename } from "../../document/rename.ts";
 import { isReserved } from "../../document/reserved.ts";
 import {
@@ -27,7 +28,6 @@ import {
   NamedNumbersAt,
   NumberAt,
   Page,
-  SelectAt,
   SwitchAt,
   useEditor,
   useList,
@@ -113,17 +113,7 @@ function Division({ path, strain }: { path: Path; strain: Strain }) {
       ) : null}
       {mode === "none" ? null : (
         <>
-          <SelectAt
-            path={[...path, "jitter"]}
-            label="Daughters turn"
-            hint="The small random turn a daughter's axis takes."
-            options={[
-              { value: "Automatic", label: "Small turn on a substrate" },
-              { value: "None", label: "Not at all" },
-              { value: "XY", label: "In the x/y plane" },
-              { value: "XYZ", label: "In all three directions" },
-            ]}
-          />
+          <DivisionOrientation strainIndex={path.at(-1) as number} />
           <SwitchAt
             path={[...path, "anchors"]}
             label="A fixed cell keeps one daughter fixed, where its lineage began"

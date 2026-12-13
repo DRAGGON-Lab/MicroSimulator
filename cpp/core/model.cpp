@@ -422,12 +422,22 @@ void Model::Impl::validate_definition() const {
                          "', which this engine does not implement",
                      ".extensionsRequired[0]");
   }
+  if (definition.division_orientation) {
+    definition.division_orientation->validate();
+  }
   const auto reserved = [](const std::string& name) {
     return name == division_length_name ||
            std::ranges::find(anchor_names, std::string_view(name)) != anchor_names.end();
   };
   for (std::size_t index = 0; index < definition.strains.size(); ++index) {
     const auto& rules = definition.strains[index].rules();
+    if (rules.division_orientation) {
+      if (rules.jitter) {
+        throw ModelError("choose either divisionOrientation or legacy jitter",
+                         strain_path(index, "divisionOrientation"));
+      }
+      rules.division_orientation->validate();
+    }
     const auto reject_reserved = [&](const std::string& name, std::string_view member) {
       if (reserved(name)) {
         throw ModelError("strain '" + rules.name + "' sets property '" + name +
@@ -1723,6 +1733,32 @@ void Model::Impl::couple_flow(const ContactDynamicsResult& motion) {
   steps_since_flow = 0;
 }
 
+namespace {
+
+// Draws use separate indices because a normal variate consumes two.
+// A random azimuth in a transverse basis gives no preferred 3D direction.
+[[nodiscard]] std::optional<Vec3> rotated_daughter(Vec3 u, const DivisionOrientation& law,
+                                                   DrawKey key) {
+  const auto angle = detail::draw(law.angle, key);
+  if (angle == 0.0F) {
+    return std::nullopt;
+  }
+  const auto c = std::cos(angle);
+  const auto s = std::sin(angle);
+  if (law.kind == DivisionOrientation::Kind::planar) {
+    const auto n = normalized(law.axis);
+    return u * c + cross(n, u) * s + n * (dot(n, u) * (1.0F - c));
+  }
+  const auto reference = std::abs(u.z) < 0.9F ? Vec3{0, 0, 1} : Vec3{1, 0, 0};
+  const auto first = normalized(cross(u, reference));
+  const auto second = cross(u, first);
+  key.index = 2;
+  const auto azimuth = static_cast<float>(2.0 * std::numbers::pi * detail::draw_unit(key));
+  return u * c + (first * std::cos(azimuth) + second * std::sin(azimuth)) * s;
+}
+
+}  // namespace
+
 void Model::Impl::settle_daughter(CellId id, const CellSnapshot& parent) {
   const auto daughter = simulation->cell(id);
   const auto& rules = strain(static_cast<std::size_t>(daughter.cell_type));
@@ -1732,19 +1768,26 @@ void Model::Impl::settle_daughter(CellId id, const CellSnapshot& parent) {
   }
   auto jitter_key = key;
   jitter_key.purpose = DrawPurpose::jitter;
-  if (rules.jitter == Jitter::automatic) {
-    if (definition.mechanics &&
-        std::holds_alternative<Substrate>(definition.environment.device())) {
-      // A seeded yaw breaks the exact collinear equilibrium without choosing
-      // a preferred horizontal direction or changing a tilted rod's height.
-      const double angle = (2.0 * detail::draw_unit(jitter_key) - 1.0) * 1.0e-3;
-      const auto c = static_cast<float>(std::cos(angle));
-      const auto s = static_cast<float>(std::sin(angle));
-      const auto u = daughter.direction;
-      simulation->set_cell_geometry(id, daughter.position,
-                                    {c * u.x - s * u.y, s * u.x + c * u.y, u.z}, daughter.length);
+  const auto& orientation =
+      rules.division_orientation ? rules.division_orientation : definition.division_orientation;
+  if (!rules.jitter && orientation && orientation->kind != DivisionOrientation::Kind::exact) {
+    if (const auto rotated = rotated_daughter(daughter.direction, *orientation, jitter_key)) {
+      auto center = daughter.position;
+      // A turn out of a single supporting plane can lower one cap. Use the
+      // minimum lift that prevents new penetration, preserving any existing
+      // compression. Multiple competing walls require the contact solve.
+      const auto planes = simulation->constraints().planes();
+      if (planes.size() == 1) {
+        const auto& plane = planes.front();
+        const auto n = plane.inward_normal;
+        const auto clearance = dot(center - plane.point, n) - daughter.radius;
+        const auto old_reach = 0.5F * daughter.length * std::abs(dot(daughter.direction, n));
+        const auto reach = 0.5F * daughter.length * std::abs(dot(normalized(*rotated), n));
+        center = center + n * std::max(0.0F, reach - std::max(old_reach, clearance));
+      }
+      simulation->set_cell_geometry(id, center, *rotated, daughter.length);
     }
-  } else if (rules.jitter != Jitter::none) {
+  } else if (rules.jitter && rules.jitter != Jitter::none) {
     std::array<float, 3> turn{};
     const std::size_t axes = rules.jitter == Jitter::xyz ? 3 : 2;
     for (std::size_t axis = 0; axis < axes; ++axis) {
@@ -1775,6 +1818,12 @@ void Model::Impl::divide(CellId parent_id) {
   const auto [first, second] = simulation->divide_equal(parent_id);
   settle_daughter(first, parent);
   settle_daughter(second, parent);
+  const auto& world = simulation->world();
+  last.division_events.push_back(
+      {.parent_id = parent_id,
+       .parent_direction = parent.direction,
+       .daughter_ids = {first, second},
+       .placed_directions = {world.direction(first), world.direction(second)}});
   if (rules.anchors && parent.fixed) {
     const Vec3 anchor{parent.properties[*anchor_property], parent.properties[*anchor_property + 1],
                       parent.properties[*anchor_property + 2]};
@@ -1961,6 +2010,7 @@ void Model::Impl::step(float dt) {
   }
   std::ranges::sort(dividing);
   std::ranges::sort(leaving);
+  last.division_events.reserve(dividing.size());
   for (const auto id : dividing) {
     divide(id);
   }
@@ -1987,6 +2037,11 @@ void Model::Impl::step(float dt) {
                         static_cast<float>(total[2])};
   } else {
     simulation->step(dt);
+  }
+  for (auto& event : last.division_events) {
+    for (std::size_t i = 0; i < event.daughter_ids.size(); ++i) {
+      event.final_directions[i] = simulation->world().direction(event.daughter_ids[i]);
+    }
   }
   last.signals = simulation->last_signal_solve_report();
   advance_reservoirs(dt, overflows);
@@ -2023,6 +2078,12 @@ ModelBuilder& ModelBuilder::inside(Environment environment) {
 ModelBuilder& ModelBuilder::inoculate(const Strain& strain, std::vector<Founder> founders) {
   definition_.strains.push_back(strain);
   definition_.founders.push_back(std::move(founders));
+  return *this;
+}
+
+ModelBuilder& ModelBuilder::division_orientation(DivisionOrientation orientation) {
+  orientation.validate();
+  definition_.division_orientation = orientation;
   return *this;
 }
 

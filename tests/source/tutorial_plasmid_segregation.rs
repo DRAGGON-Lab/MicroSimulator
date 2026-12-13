@@ -10,7 +10,7 @@ pub fn build() -> ModelBuilder {
         .grows(1.0)
         .reports(&a_fraction, &a_copies / 10.0)
         .reports(&b_fraction, &b_copies / 10.0)
-        .divides_at(uniform(3.5, 4.0), Jitter::Automatic)
+        .divides_at(uniform(3.5, 4.0), None)
         .partitioning([&a_copies, &b_copies])
         .starting_with(&a_copies, 5.0)
         .starting_with(&b_copies, 5.0)
@@ -21,14 +21,14 @@ pub fn build() -> ModelBuilder {
         .grows(1.0)
         .reports(&a_fraction, &a_copies / 10.0)
         .reports(&b_fraction, &b_copies / 10.0)
-        .divides_at(uniform(3.5, 4.0), Jitter::Automatic)
+        .divides_at(uniform(3.5, 4.0), None)
         .partitioning([&a_copies, &b_copies]);
     let b_only = strain("B only")
         .with_radius(0.5)
         .grows(1.0)
         .reports(&a_fraction, &a_copies / 10.0)
         .reports(&b_fraction, &b_copies / 10.0)
-        .divides_at(uniform(3.5, 4.0), Jitter::Automatic)
+        .divides_at(uniform(3.5, 4.0), None)
         .partitioning([&a_copies, &b_copies]);
     let device = substrate(SubstrateDevice::default())
         .with_fluid(Fluid::default().viscosity(0.001).density(0.0))
@@ -55,6 +55,7 @@ pub fn build() -> ModelBuilder {
         );
     model("plasmid segregation")
         .time_unit(TimeUnit::Min)
+        .division_orientation(planar_turn(uniform(-0.001, 0.001), [0.0, 0.0, 1.0]))
         .inside(device)
         .inoculate(&both_plasmids, [
             Founder::default()
