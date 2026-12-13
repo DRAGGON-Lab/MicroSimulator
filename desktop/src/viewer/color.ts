@@ -16,7 +16,13 @@ export type RGB = readonly [number, number, number];
 /** The ground the stage is drawn on, which the window's theme decides. */
 export type Ground = "dark" | "light";
 export type ColorMode =
-  "cell-type" | "species" | "composite" | "growth-rate" | "fixed";
+  | "cell-type"
+  | "species"
+  | "composite"
+  | "growth-rate"
+  | "loaded-growth"
+  | "axial-load"
+  | "fixed";
 
 export interface ColorConfig {
   readonly mode: ColorMode;
@@ -148,8 +154,23 @@ export function mapCellColors(
     case "growth-rate":
       return scalarMapping(
         frame.cells.map((cell) => cell.growthRate),
-        "Growth rate",
+        "Nominal growth rate",
       );
+    case "loaded-growth":
+    case "axial-load": {
+      if (!frame.growth) {
+        return {
+          title: "No mechanical step available",
+          colors: frame.cells.map(() => [0.5, 0.5, 0.5]),
+          minimum: null,
+          maximum: null,
+          range: null,
+        };
+      }
+      return config.mode === "axial-load"
+        ? scalarMapping(frame.growth.axialLoads, "Axial load (pN)")
+        : scalarMapping(frame.growth.loadedRates, "Growth under load");
+    }
     case "species": {
       if (
         config.speciesIndex < 0 ||

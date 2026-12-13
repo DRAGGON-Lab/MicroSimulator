@@ -29,7 +29,7 @@ The stage in the middle draws the model, and the bar beneath it controls the run
 
 The panel on the right has two tabs. **Engine** holds the settings of the run: the seed, the time step, the backend, and the rule for stopping. **Display** decides what the stage shows:
 
-- **Cells** are colored by strain, by growth rate, or by the level of one species or several.
+- **Cells** can show strain, species levels or **Nominal growth rate**. After a live mechanical step, **Axial load (pN)** and **Growth under load** show the force and the resulting rate of growth in resting length during the last solver substep. The selected cell shows all three values. The two rates agree when the model specifies no load response.
 - **Signal** shows a slice of a signal's concentration, across any axis and at any position.
 - **Fluid flow** draws the flow over that slice as streamlines, as a vector field, or as its change since the run began, which shows where the colony has diverted the medium.
 - **Device** shows or hides the walls.

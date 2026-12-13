@@ -160,6 +160,11 @@ export interface SceneFrame {
   readonly speciesCount: number;
   readonly channelMetadata: ChannelMetadata;
   readonly cells: readonly SceneCell[];
+  // Available in live frames after a mechanical step, indexed by cell slot.
+  readonly growth?: {
+    readonly axialLoads: readonly number[];
+    readonly loadedRates: readonly number[];
+  };
   readonly constraints: SceneConstraints;
   readonly signalGrid: SceneSignalGrid | null;
 }

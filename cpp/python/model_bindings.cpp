@@ -788,6 +788,8 @@ void bind_model(nb::module_& module) {
       .def_ro("fluid_force", &ms::StepReport::fluid_force)
       .def_ro("ports", &ms::StepReport::ports)
       .def_ro("reservoirs", &ms::StepReport::reservoirs)
+      .def_ro("axial_loads", &ms::StepReport::axial_loads)
+      .def_ro("loaded_growth_rates", &ms::StepReport::loaded_growth_rates)
       .def_ro("contacts", &ms::StepReport::contacts)
       .def_ro("signals", &ms::StepReport::signals);
 

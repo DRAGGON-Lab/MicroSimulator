@@ -89,7 +89,15 @@ for length at rest $R$, axial load $F$, and `axial_stiffness` $K$, the stiffness
 
 The solve takes the yield as part of each cell's response: the rate at which its length changes falls with its load by $R / (K\,\Delta t)$ per unit of load over a substep $\Delta t$, from the load its compression holds as the substep begins. That is a spring in series with the cell's contacts, so the problem stays convex. It is exact for a load that is steady and accurate to first order in how much a cell grows in one step. A cell's `compression`, $R - L$, is part of its state. Daughters share their parent's in proportion to their lengths.
 
-With yield, loads of the size bacteria exert can be stated. A cell wall stalls growth near 0.1 to 0.4 µN ([Yang and colleagues](https://doi.org/10.3389/fmicb.2018.00871)), which presses a tenth to four tenths of the length out of a cell of the default stiffness. No measurement gives the law by which the elongation of *E. coli* falls with load, so a linear response with a stall load in that range is an assumption that a model states.
+[Yang and colleagues](https://doi.org/10.3389/fmicb.2018.00871) estimated a stall force of 0.1 to 0.4 µN (100,000 to 400,000 pN) from compressed *E. coli* in narrow channels. That estimate depends on cell dimensions and elastic assumptions. A linear law with a stall load in this range is one possible model for those conditions. The illustrative 200 pN in the trap example is on a different force scale.
+
+### Reading growth under load
+
+A positive growth rule gives the specific rate at zero load. For the final accepted substep, `model.last_step.axial_loads` gives each cell's axial load in pN and `model.last_step.loaded_growth_rates` gives its nominal rate times the configured load factor, both indexed by cell slot. The latter measures the rate at which rest length grows. Elastic compression and rebound can make the visible length change more slowly or more quickly. The two arrays are empty until a positive-duration step with mechanics completes, including after loading a checkpoint.
+
+The default response (`None`) keeps the nominal rate under load. To model mechanical inhibition, state a response such as `linear_load(stall_load)` or `exponential_load(sensitivity)` and specify how motion is resisted. Test unloaded cells, confinement and release separately. A substrate with no pressing force can have little surface friction even at high density.
+
+[Figure 2 of the oscillator study](https://doi.org/10.3389/fbioe.2020.00893) reports a radial average from simulations of a confined monolayer growing against viscous resistance. That profile is useful for comparison under similar conditions. An open colony can also relieve stress by growing upwards. The solver uses contact forces to determine load, so local conditions can give two equally crowded cells different rates.
 
 ### Solve and substeps
 
