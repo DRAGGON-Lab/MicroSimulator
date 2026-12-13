@@ -90,6 +90,7 @@ Each verb has the name it has in Python.
 | `ms.Jitter.XY` | `Jitter::Xy` |
 | `ms.on_contact_with`, `ms.when` | `on_contact_with`, `when` |
 | `ms.TrapChannel(trap=..., channel_width=...)` | `trap_channel(TrapChannelDevice::default().trap(...).channel_width(...))` |
+| `ms.Substrate()` | `substrate(SubstrateDevice::default())`, the default floor at z = 0 |
 | `ms.BiopixelTrap`, `ms.Layout`, `ms.Dish`, `ms.Chamber` | `biopixel_trap`, `layout`, `dish`, `chamber`, each with its device |
 | `ms.Medium(diffusion=1)`, `ms.pulse` | `Medium::default().diffusion(1.0)`, `pulse` |
 | `ms.Founder(length=3)` | `Founder::default().length(3.0)` |

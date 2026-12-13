@@ -39,6 +39,7 @@ const regions = [
 
 // What a device is when a person first chooses it.
 const fresh: Record<DeviceType, documents.Device> = {
+  Substrate: { type: "Substrate" },
   Chamber: { type: "Chamber" },
   TrapChannel: { type: "TrapChannel" },
   BiopixelTrap: { type: "BiopixelTrap" },
@@ -51,6 +52,8 @@ const fresh: Record<DeviceType, documents.Device> = {
 };
 
 const about: Record<DeviceType, string> = {
+  Substrate:
+    "A floor at z = 0 with open space above. An empty chamber allows free movement in 3D.",
   Chamber:
     "Walls stated one by one, around an optional lattice for signals. Cells go wherever the walls let them.",
   TrapChannel:
@@ -363,6 +366,8 @@ function Shape({ type }: { type: DeviceType }) {
       );
     case "Layout":
       return <Layout />;
+    case "Substrate":
+      return null;
     case "Chamber":
       return <Chamber />;
   }
@@ -453,7 +458,7 @@ function Media() {
 
 export function EnvironmentPage() {
   const { open, set } = useEditor();
-  const type = open.effective.spec?.environment?.device?.type ?? "Chamber";
+  const type = open.effective.spec?.environment?.device?.type ?? "Substrate";
   return (
     <Page
       title="Environment"

@@ -105,7 +105,7 @@ export function Welcome({ app }: { app: Controller }) {
             <WelcomeAction
               icon={<FilePlus2 />}
               title="New model"
-              description="One strain in an empty chamber"
+              description="One strain on a substrate"
               shortcut="N"
               onClick={app.newDocument}
             />

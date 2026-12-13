@@ -65,7 +65,7 @@ function entry(
     group,
     timeStep,
     document,
-    device: spec.environment?.device?.type ?? "Chamber",
+    device: spec.environment?.device?.type ?? "Substrate",
     strains: spec.strains?.length ?? 0,
     signals: (spec.environment?.media ?? []).map((medium) => medium.signal),
   };

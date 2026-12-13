@@ -17,15 +17,7 @@ pub fn build() -> ModelBuilder {
         .with_radius(0.4)
         .grows(1.0)
         .divides_after_adding(normal(1.9, 0.45).at_least(0.1), Jitter::None);
-    let device = chamber(
-        ChamberDevice::default()
-            .planes([])
-            .spheres([])
-            .boxes([])
-            .cylinders([])
-            .walls_block_signals(false)
-            .y_flow_faces(false),
-    )
+    let device = substrate(SubstrateDevice::default())
         .with_fluid(Fluid::default().viscosity(0.001).density(0.0))
         .with_surface(
             Surface::default()

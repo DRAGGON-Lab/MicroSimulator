@@ -4,6 +4,12 @@
 import type { DeviceType } from "./format.ts";
 
 const drawings: Record<DeviceType, React.ReactNode> = {
+  Substrate: (
+    <>
+      <path d="M3 19H25M5 23L9 19M12 23L16 19M19 23L23 19" />
+      <rect x="7" y="10" width="14" height="6" rx="3" />
+    </>
+  ),
   // Open space, bounded by whatever walls a model states.
   Chamber: (
     <rect x="6" y="6" width="16" height="16" rx="2" strokeDasharray="3 2.5" />

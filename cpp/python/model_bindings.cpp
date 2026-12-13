@@ -495,6 +495,7 @@ void bind_model(nb::module_& module) {
       .def(nb::init_implicit<ms::Layout>())
       .def(nb::init_implicit<ms::Dish>())
       .def(nb::init_implicit<ms::Chamber>())
+      .def(nb::init_implicit<ms::Substrate>())
       .def(
           "flowing",
           [](ms::Environment& self, float speed) -> ms::Environment& {
@@ -559,6 +560,10 @@ void bind_model(nb::module_& module) {
             return self.with_reservoir(reservoir);
           },
           "reservoir"_a, env_verb);
+
+  auto substrate = nb::class_<ms::Substrate>(module, "Substrate");
+  substrate.def(nb::init<>());
+  def_environment_verbs(substrate);
 
   auto trap = nb::class_<ms::TrapChannel>(module, "TrapChannel");
   trap.def(

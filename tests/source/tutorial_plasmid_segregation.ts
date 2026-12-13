@@ -1,9 +1,9 @@
 import {
-  chamber,
   model,
   property,
   species,
   strain,
+  substrate,
   uniform,
   when,
 } from "@microsimulator/model";
@@ -38,14 +38,7 @@ export function build() {
     .reports(bFraction, bCopies.over(10))
     .dividesAt(uniform(3.5, 4))
     .partitioning([aCopies, bCopies]);
-  const device = chamber({
-    planes: [],
-    spheres: [],
-    boxes: [],
-    cylinders: [],
-    wallsBlockSignals: false,
-    yFlowFaces: false,
-  })
+  const device = substrate({})
     .withFluid({ viscosity: 0.001, density: 0 })
     .withSurface({
       friction: 0,

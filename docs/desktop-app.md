@@ -23,6 +23,8 @@ The app also opens what a run saved for viewing alone: a scene file, or the fold
 
 ## Running a model
 
+New models start on a **Substrate**, a floor at z = 0 with open space above. To allow motion in every direction, choose **Chamber** in the environment editor and leave the walls empty.
+
 ![The microfluidic trap playing: the model's outline on the left, the stage in the middle, and the display settings on the right](assets/desktop-app-run.png)
 
 The stage in the middle draws the model, and the bar beneath it controls the run. From left to right, its buttons return to step zero, take one step, play or pause, fill the window with the stage, and save a checkpoint. Space also plays and pauses. Pausing keeps the run where it is, and returning to step zero rebuilds the model as it began. The counters at the top left show the step, the model time, and the number of cells.

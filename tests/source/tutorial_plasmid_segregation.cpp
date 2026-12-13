@@ -32,14 +32,7 @@ ms::ModelBuilder build() {
     .reports(b_fraction, b_copies / 10.0F)
     .divides_at(ms::uniform(3.5F, 4.0F))
     .partitioning({a_copies, b_copies});
-  auto device = ms::Chamber{
-    .planes = {},
-    .spheres = {},
-    .boxes = {},
-    .cylinders = {},
-    .walls_block_signals = false,
-    .y_flow_faces = false
-  }
+  auto device = ms::Substrate{}
     .with_fluid({.viscosity = 0.001F, .density = 0.0F})
     .with_surface({.friction = 0.0F, .adhesion = {
       .strength = 0.0F,

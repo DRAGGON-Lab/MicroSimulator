@@ -199,8 +199,11 @@ Two kinds of rule read slightly different things. A rate (`expresses`, `secretes
 
 ### Devices
 
+A model that omits `.inside(...)` starts on a substrate. A founder that intersects the floor is raised until its lowest cap touches it. Founders above the floor keep their height. Use `.inside(ms.Chamber())` for free three-dimensional motion, including below zero. An explicitly declared device supplies all its own boundaries.
+
 | Device | Geometry |
 | --- | --- |
+| `ms.Substrate()` | a floor at z = 0, open above (default) |
 | `ms.Dish(radius, height)` | a cylinder that holds the cells |
 | `ms.TrapChannel(trap, channel_width, channel_length)` | an open-sided trap beside a straight flow channel |
 | `ms.BiopixelTrap(...)` | a shallow monolayer cavity beside a tall channel |

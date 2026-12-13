@@ -270,7 +270,7 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `device` | [device](#devices) | `{"type": "Chamber"}` | Where the cells live. |
+| `device` | [device](#devices) | `{"type": "Substrate"}` | Where the cells live. |
 | `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C; and `density`, not negative, in kg/m³, `0` by default, which leaves inertia out of the flow. A fluid with density flows with inertia: it takes time to follow its ports, and the momentum it carries shapes its flow. That needs a `Layout` with ports and `resolvedFlow`. |
 | `surface` | object | its members' defaults | What the device's walls, floor, and roof are to a cell they press on: `friction`, not negative, `0` by default. A wall presses on a cell that overlaps it, as a floor and a roof closer together than a cell is wide do, and rubs it with a force per unit speed of `friction` times the cell's length and the force it presses with. Zero is a surface that only keeps cells out. And `adhesion`, how the poles of cells stick to the surface: see [adhesion](#adhesion). |
 | `flowSpeed` | real | `0` | The mean speed of the media through the device. |
@@ -306,7 +306,13 @@ An overflow carries off whatever the feed and the ports bring in beyond the rese
 
 ### Devices
 
-A device is an object whose `type` names one of five shapes.
+A device is an object whose `type` names its shape.
+
+#### `Substrate`
+
+Omitting the device or the entire environment selects a floor at $z = 0$ with no sides or ceiling. The device has no other members. It has no signal lattice. At initialization each founder is raised just enough to clear the floor, if necessary. The minimum center height is $r + L |u_z| / 2$ for radius $r$, initial centerline length $L$ and unit direction $u$. The document retains the requested coordinates. Subsequent motion uses the usual wall contact law when mechanics is enabled.
+
+An explicit `{"type": "Chamber"}` selects free three-dimensional space. Previously normalized documents that specify this chamber retain that behavior.
 
 #### `Chamber`
 
