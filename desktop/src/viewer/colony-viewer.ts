@@ -44,7 +44,7 @@ import {
 import { capsuleGeometries, CapsuleTransform } from "./capsule.ts";
 import { FlowLayer } from "./flow-layer.ts";
 import type { FlowSlice, VectorDisplay } from "./flow-field.ts";
-import { openBoxBounds } from "./open-box.ts";
+import { wallGeometry, wallPrism } from "./wall-prism.ts";
 import type { SignalSlice } from "./grid.ts";
 import {
   DatasetReferenceGrid,
@@ -849,24 +849,26 @@ export class ColonyViewer {
     }
 
     if (constraints.planes.length > 0) {
-      const box = openBoxBounds(constraints.planes, bounds.max.z);
-      if (box) bounds.union(box);
-      const focus = (box ?? bounds).getCenter(new Vector3());
+      const prism = wallPrism(constraints.planes, bounds.max.z);
+      if (prism) {
+        bounds.union(prism.bounds);
+        const mesh = new Mesh(
+          wallGeometry(prism),
+          translucent(wallColor, 0.07),
+        );
+        mesh.renderOrder = 2;
+        this.device.add(mesh);
+        return;
+      }
+      const focus = bounds.getCenter(new Vector3());
       const extent = bounds.isEmpty()
         ? 20
         : Math.max(bounds.getSize(new Vector3()).length() * 1.2, 10);
-      const size =
-        box?.getSize(new Vector3()) ?? new Vector3(extent, extent, extent);
       for (const plane of constraints.planes) {
         const point = new Vector3().fromArray(plane.point);
         const normal = new Vector3().fromArray(plane.inwardNormal).normalize();
         const mesh = new Mesh(
-          // Rotating the local XY plane onto an X or Y wall maps
-          // its corresponding local dimension to the vertical axis.
-          new PlaneGeometry(
-            normal.x ? size.z : size.x,
-            normal.y ? size.z : size.y,
-          ),
+          new PlaneGeometry(extent, extent),
           translucent(wallColor, 0.07),
         );
         mesh.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), normal);

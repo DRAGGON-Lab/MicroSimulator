@@ -1,6 +1,6 @@
 import { Box3, Vector3 } from "three";
 
-import { openBoxBounds } from "./open-box.ts";
+import { wallPrism } from "./wall-prism.ts";
 import type { SceneFrame, Vector3 as SceneVector3 } from "./scene.ts";
 
 export const REFERENCE_GRID_DIVISIONS = 20;
@@ -35,9 +35,9 @@ function initialBounds(frame: SceneFrame): Box3 {
       cylinder.halfHeight,
     ]);
   }
-  // A floor bounded on four sides gives a finite footprint.
-  const footprint = openBoxBounds(frame.constraints.planes, -Infinity);
-  if (footprint) device.union(footprint);
+  // Include the footprint only when the walls actually bound it.
+  const footprint = wallPrism(frame.constraints.planes, -Infinity);
+  if (footprint) device.union(footprint.bounds);
   if (!device.isEmpty()) {
     return device;
   }
