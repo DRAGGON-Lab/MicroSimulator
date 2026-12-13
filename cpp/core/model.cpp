@@ -1162,7 +1162,11 @@ void Model::Impl::refresh_degradation(std::span<const float> values) {
           values[(cell * width) + degradation_outputs[channel].second];
     }
   }
-  cells.lengths.assign(geometry.lengths.begin(), geometry.lengths.end());
+  cells.lengths.reserve(geometry.size());
+  const auto compression = simulation->world().compressions();
+  for (std::size_t i = 0; i < geometry.size(); ++i) {
+    cells.lengths.push_back(geometry.lengths[i] + compression[i]);
+  }
   cells.radii.assign(geometry.radii.begin(), geometry.radii.end());
   const auto deposit =
       simulation->deposit_biomass(spec, cells, {.averaging_radius = definition.degradation_radius});
@@ -1190,7 +1194,11 @@ DepositCells Model::Impl::deposit_cells() const {
     cells.positions.push_back(
         {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]});
   }
-  cells.lengths.assign(geometry.lengths.begin(), geometry.lengths.end());
+  cells.lengths.reserve(geometry.size());
+  const auto compression = simulation->world().compressions();
+  for (std::size_t i = 0; i < geometry.size(); ++i) {
+    cells.lengths.push_back(geometry.lengths[i] + compression[i]);
+  }
   cells.radii.assign(geometry.radii.begin(), geometry.radii.end());
   return cells;
 }
@@ -1224,7 +1232,8 @@ void Model::Impl::sample_surroundings() {
   for (std::size_t cell = 0; cell < count; ++cell) {
     const auto radius = cells.radii[cell];
     cells.channels[cell] =
-        (cells.lengths[cell] + (4.0F * radius / 3.0F)) / (cells.lengths[cell] + (2.0F * radius));
+        (simulation->world().geometry_state().lengths[cell] + (4.0F * radius / 3.0F)) /
+        (cells.lengths[cell] + (2.0F * radius));
   }
   const auto deposit =
       simulation->deposit_biomass(spec, cells, {.averaging_radius = feedback.averaging_radius});

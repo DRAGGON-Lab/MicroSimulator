@@ -358,6 +358,7 @@ class ResidentStep {
     std::vector<float> compressions(cell_count_);
     for (std::size_t slot = 0; slot < cell_count_; ++slot) {
       compressions[slot] = rates[slot].z;
+      result.rest_length_increments[slot] = rates[slot].w;
     }
     state.set_compressions(compressions);
     result.link_tensions.assign(link_count_, 0.0F);
@@ -747,6 +748,7 @@ ContactDynamicsResult advance_contact_dynamics(
   result.fluid_drags.resize(state.size());
   result.axial_loads.assign(state.size(), 0.0F);
   result.length_increments.assign(state.size(), 0.0F);
+  result.rest_length_increments.assign(state.size(), 0.0F);
   if (state.empty() || dt == 0.0F) {
     return result;
   }

@@ -300,7 +300,8 @@ class MetalBackend final : public ComputeBackend {
   }
 
   void advance_species(WorldState& state, const SpeciesRatePlan& plan,
-                       std::span<const float> previous_lengths, float dt) override {
+                       std::span<const float> previous_lengths, std::span<const float> increments,
+                       float dt) override {
     if (!std::isfinite(dt) || dt < 0.0F) {
       throw std::invalid_argument("species time step must be finite and non-negative");
     }
@@ -309,7 +310,7 @@ class MetalBackend final : public ComputeBackend {
     if (plan.species_count() != state.species_count()) {
       throw std::invalid_argument("species rate plan and world state species counts disagree");
     }
-    if (previous_lengths.size() != state.size()) {
+    if (previous_lengths.size() != state.size() || increments.size() != state.size()) {
       throw std::invalid_argument("previous cell lengths and world state cell counts disagree");
     }
     if (state.empty() || state.species_count() == 0) {
@@ -360,7 +361,10 @@ class MetalBackend final : public ComputeBackend {
     for (std::size_t index = 0; index < state.size(); ++index) {
       centers[index] = {geometry.position_x[index], geometry.position_y[index],
                         geometry.position_z[index], 0.0F};
-      shapes[index] = {geometry.lengths[index], geometry.radii[index], 0.0F, 0.0F};
+      const auto balance =
+          material_balance(previous_lengths[index], increments[index], geometry.radii[index]);
+      shapes[index] = {geometry.lengths[index], geometry.radii[index], balance.volume,
+                       balance.added};
     }
     auto* instructions = static_cast<MetalRateInstruction*>(species_instructions_.contents);
     for (std::size_t index = 0; index < plan.instructions().size(); ++index) {
@@ -553,8 +557,12 @@ class MetalBackend final : public ComputeBackend {
 
   SignalSolveReport advance_coupled(WorldState& state, SignalGrid& grid,
                                     const CoupledRatePlan& plan,
-                                    std::span<const float> previous_lengths, float dt) override {
+                                    std::span<const float> previous_lengths,
+                                    std::span<const float> increments, float dt) override {
     validate_coupled_step(state, grid, plan, previous_lengths, dt);
+    if (increments.size() != state.size()) {
+      throw std::invalid_argument("one material increment is required per cell");
+    }
     const auto checked_product = [](std::size_t left, std::size_t right, const char* name) {
       if (right != 0 && left > std::numeric_limits<std::size_t>::max() / right) {
         throw std::overflow_error(std::string("Metal coupled ") + name + " size overflow");
@@ -608,7 +616,10 @@ class MetalBackend final : public ComputeBackend {
     for (std::size_t index = 0; index < cell_count_size; ++index) {
       centers[index] = {geometry.position_x[index], geometry.position_y[index],
                         geometry.position_z[index], 0.0F};
-      cell_geometry[index] = {geometry.lengths[index], geometry.radii[index], 0.0F, 0.0F};
+      const auto balance =
+          material_balance(previous_lengths[index], increments[index], geometry.radii[index]);
+      cell_geometry[index] = {geometry.lengths[index], geometry.radii[index], balance.volume,
+                              balance.added};
     }
     auto* instructions = static_cast<MetalRateInstruction*>(coupled_instructions_.contents);
     for (std::size_t index = 0; index < instruction_count_size; ++index) {

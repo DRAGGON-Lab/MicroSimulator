@@ -32,3 +32,26 @@ def test_mechanics_diagnostics_are_finite_and_comparable(backend: ms.BackendKind
     for key, value in actual.items():
         assert math.isfinite(value)
         np.testing.assert_allclose(value, reference[key], rtol=2e-3, atol=1e-4, err_msg=key)
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+def test_material_growth_excludes_reversible_deformation(backend: ms.BackendKind) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    for release in (False, True):
+        assert BENCH["elastic_exchange"](backend, release) == 0
+    sim = ms.Simulation(backend, species_count=1)
+    rod = BENCH["rod"]()
+    rod.species, rod.compression = [1.0], 0.2
+    cell = sim.add_cell(rod)
+    p = ms.ContactDynamicsParameters()
+    result = sim.step(0.1, p)
+    assert result.rest_length_increments == [0]
+    assert result.length_increments == pytest.approx([0.2])
+    assert sim.cell(cell).species == [1]
+    sim.set_cell_attributes(cell, 1.0, 0)
+    p.max_growth_fraction = 0.03
+    result = sim.step(0.1, p)
+    assert result.report.substeps > 1
+    assert result.rest_length_increments == pytest.approx([0.22])
+    assert sim.cell(cell).species == pytest.approx([3.2 / 3.42])

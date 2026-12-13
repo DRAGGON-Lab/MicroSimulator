@@ -134,7 +134,7 @@ inline void step_begin_bounds(uint cell, constant ContactStepBindings& b, Contac
     return;
   }
   float4 rates = b.cell_rates[cell];
-  float growth = fabs(rates.x) * b.base_centers[cell].w * 0.5f * p.step_dt / b.base_axes[cell].w;
+  float growth = fabs(rates.x) * rates.y * 0.5f * p.step_dt / b.base_axes[cell].w;
   step_raise(b, MS_STEP_GROWTH, isfinite(growth) ? growth : INFINITY);
   if (p.has_drift != 0u) {
     device const float* rate = b.drift + 6u * cell;
@@ -1013,9 +1013,10 @@ inline void step_accept(uint index, constant ContactStepBindings& b, ContactStep
     ContactBodyData body = b.bodies[index];
     ContactResponse moved_by = b.response[index];
     float4 rates = b.cell_rates[index];
-    float grown = moved_by.linear_length.w +
-                  body.drift_linear.w * (moved_by.rotation.w - body.drift_angular.w);
-    float rest = b.base_centers[index].w + rates.z + p.dt * grown;
+    float grown = contact_material_rate(body.rates.z, moved_by.rotation.w, p.solve);
+    // y is the initial rest length. w changes only here, never on trial moves.
+    rates.w += p.dt * grown;
+    float rest = rates.y + rates.w;
     float compression = rest - b.trial_centers[index].w;
     rates.z = compression > 0.0f ? compression : 0.0f;
     b.cell_rates[index] = rates;
