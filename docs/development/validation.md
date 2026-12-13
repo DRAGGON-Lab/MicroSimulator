@@ -20,6 +20,8 @@ Passing compilation is necessary but not sufficient. GPU conformance always mean
 
 The [division orientation benchmark](division-orientation.md) checks the sampled angles, measures the response of both tutorials over seeds and time steps, and compares the simulated arrangement and sister angles with published observations.
 
+The [sister mechanics comparison](sister-mechanics.md) replays observed two-cell trajectories to test how surface attachment, confinement and division geometry affect sliding and orientation.
+
 ## Microfluidic models
 
 Validation of the microfluidic models combines analytic checks of the flow with coupled experiments in a device:

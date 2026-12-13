@@ -64,6 +64,8 @@ For the preset at the finer step, the median absolute opening was 0.00058 rad at
 
 The measured discrepancy survives step refinement and a fiftyfold increase in the bound. Raising the turn to match one image would mix together placement, contact forces, observation timing and tracking error. [Duvernoy et al. (2018)](https://doi.org/10.1038/s41467-018-03446-y) show that polar adhesion can drive rearrangement after placement. These aggregate observations cannot identify the instantaneous angular distribution or its correlation between sisters. No experimental fit or held-out experimental accuracy is claimed.
 
+The [sister mechanics comparison](sister-mechanics.md) uses a separate set of 32 tracked colonies to distinguish sliding after division from angular spread at the first image.
+
 ### Reproduce the figure estimate
 
 Download the linked article as `mechanical.pdf`. With Poppler installed, extract the native panels and supply the last panel to the script.
