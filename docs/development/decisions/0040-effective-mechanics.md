@@ -32,8 +32,8 @@ Record the parent pose, daughter poses at placement and after motion, and the di
 For a point at offset $a$ from the center, let $\xi$ be its signed axial coordinate as a fraction of the straight length, with $\xi=\pm 1/2$ at the two ends. For axis $u$, translation $v$, rotation $\omega$ and force $f$ on the rod, use
 
 $$
-v_p=v+\omega\times a+\xi u\,\dot\ell,\qquad
-\tau=a\times f,\qquad Q=-\xi\,u\cdot f.
+v_p=v+\omega\times a+(\xi\dot\ell)u,\qquad
+\tau=a\times f,\qquad Q=-\xi(u\cdot f).
 $$
 
 Then $f\cdot v_p=f\cdot v+\tau\cdot\omega-Q\dot\ell$. Use this identity to assemble both the gap rate and the force response. Sum signed contributions before taking the positive part for the compressive growth and shortening laws. An outward pull relieves compression. This model has no tensile elongation beyond the rest length.
@@ -42,7 +42,7 @@ Use one three-component spring force per pole and supporting surface. Project th
 
 **New links bind without prestress.** For equal stiffness, move the effective anchor from $A$ to $(nA+mx)/(n+m)$ when $m$ links join at tip position $x$. Keep the surviving reference on uniform release. This preserves the net elastic force at recruitment and treats release as sharing the load equally. Store the count and centroid. At the force limit the group yields and releases, including when a prescribed turn has put it beyond that limit. Report only the energy of the effective spring. Individual rupture forces and the distribution of stored bond energies are outside this approximation.
 
-Keep equal rates at both poles. Transfer surviving groups to the inherited ends and start new ends unbound. Key a group by stable cell, pole and surface identity. Never pool attachments to the floor and roof. Use accumulated hazard over accepted mechanical substeps for binding and load-dependent release. For a group of $n$ out of $S$ sites use total binding rate $(S-n)k_{\rm on}$ within reach and total release rate $n k_{\rm off}$ at the mean force per link, retaining the force dependence in ADR 0033. Integrate each rate up to a unit exponential threshold. Store accumulated hazards, thresholds, event counters and anchors in checkpoints. A rejected trial consumes no randomness. Localize threshold crossings, update the group, then solve the remaining interval. This replaces the once-per-external-step approximation for the new law.
+Keep equal rates at both poles. Transfer surviving groups to the inherited ends and start new ends unbound. Key a group by stable cell, pole and surface identity. Never pool attachments to the floor and roof. Use accumulated hazard over accepted mechanical substeps for binding and load-dependent release. For a group of $n$ out of $S$ sites use total binding rate $(S-n)k_{\mathrm{on}}$ within reach and total release rate $n k_{\mathrm{off}}$ at the mean force per link, retaining the force dependence in ADR 0033. Integrate each rate up to a unit exponential threshold. Store accumulated hazards, thresholds, event counters and anchors in checkpoints. A rejected trial consumes no randomness. Localize threshold crossings, update the group, then solve the remaining interval. This replaces the once-per-external-step approximation for the new law.
 
 ### 3. Give the confining surface its own mechanics
 
