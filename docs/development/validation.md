@@ -16,13 +16,52 @@ Backend-affecting work is checked in the following order:
 
 Passing compilation is necessary but not sufficient. GPU conformance always means execution on the corresponding hardware, and a complete application claim additionally requires the Python, checkpoint, viewer, and analysis workflows.
 
+## Mechanics verification
+
+[ADR 0040](decisions/0040-effective-mechanics.md) specifies one contact law across CPU, CUDA and Metal. The [analytical probes](mechanical-response.md#what-the-engines-actually-compute) check that the solver obeys it. A force limit must survive rotation, recruitment at rest must preserve tension, and reversible strain alone must cause zero growth-linked exchange. A rod held between two plates checks that the axial load balances drag on the growing rod under linear and exponential growth responses at two wall stiffnesses.
+
+The following evidence applies to [revision `755c6c5`](https://github.com/DRAGGON-Lab/MicroSimulator/commit/755c6c5f176d1d041a9f2fe8c9bb5582d38be00e). Each row states what ran on that backend.
+
+| Backend | Evidence | Scope |
+| --- | --- | --- |
+| CPU | Local numerical probes, native conformance and [Linux tests with ThreadSanitizer](https://github.com/DRAGGON-Lab/MicroSimulator/actions/runs/49132408046) | Reference for the channel and colony comparisons below |
+| Metal | Local device execution of the response probes, plate balance, restart checks and CPU–Metal trajectory comparison | The Metal-enabled native suite passed all 54 tests |
+| CUDA | [Native compilation](https://github.com/DRAGGON-Lab/MicroSimulator/actions/runs/49132408063) and [Linux wheel build](https://github.com/DRAGGON-Lab/MicroSimulator/actions/runs/49132408045) | No NVIDIA device was available. Runtime agreement remains unverified |
+
+Run the probes on the available devices and the focused tests from the repository root.
+
+```sh
+uv run python scripts/assess_mechanics.py
+uv run pytest python/tests/test_mechanical_response.py python/tests/test_checkpoint.py
+```
+
+To require a particular device, add `--backend cpu`, `--backend metal` or `--backend cuda` to the probe command. The [CUDA gate](#cuda) describes the full device check.
+
+## Channel calibration
+
+[Yang et al.](https://doi.org/10.3389/fmicb.2018.00871) reported a 44% rise in doubling time at the closed end between channels of length 15 and 50 µm. The [CPU benchmark](../../python/tests/test_mother_machine.py) uses the inverse of the mean growth fraction as a proxy for doubling time. Its effective strength of **215 pN per link** was fitted to that one ratio. The previous 520 pN fit pooled ten sites across all walls at a pole. Each supporting wall now has ten sites at that pole, and recruitment and rupture can occur during a step. This changes how many links carry load and for how long. Neither strength is an engine default.
+
+For each 0.5 min step, divide the accepted rest-length increment by $gR\Delta t$ with growth rate $g$ and initial rest length $R$. Average over the last 300 of 600 steps to obtain $G$. The final substep's axial load alone misses earlier intervals between attachment events. This benchmark uses a linear response to load. The [mechanics chapter](../engine/mechanics.md#what-a-dead-end-channel-establishes) gives the stiffnesses and friction-only control.
+
+| Channel length (µm) | 15 | 30 | 50 | 75 | 100 | 150 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mean fraction of unloaded growth $G$, seed 1 | 0.8801 | 0.7723 | 0.6079 | 0.3968 | 0.1993 | 0.0113 |
+
+The fitted ratio $G(15)/G(50)$ was 1.448 against the target of 1.44. At 30, 50 and 75 µm the largest absolute deviation from the line through $G(15)$ and $G(100)$ was 0.0124. This regression tests approximate linearity of the simulated **growth fraction**. The reported short-channel trend concerns **doubling time**. A single seed and time average cannot establish the timing of growth arrest and recovery in long channels.
+
+```sh
+uv run pytest python/tests/test_mother_machine.py
+```
+
+The 150 µm simulation took about 20 minutes on one local CPU thread. For the table the six lengths ran in separate processes. Both channel tests passed on the combined results. The friction-only control ran separately.
+
 ## Division and colony geometry
 
-The [division orientation benchmark](division-orientation.md) checks the sampled angles, measures the response of both tutorials over seeds and time steps, and compares the simulated arrangement and sister angles with published observations.
+The [division orientation benchmark](division-orientation.md) checks draws at placement and samples simulated colonies at the imaging cadence. All 48 exact-inheritance controls stayed straight. All 336 nonzero-turn cases spread laterally. The tutorial preset still leaves sisters too closely aligned at the first image. [Splitting the observed angle range](division-orientation.md#can-a-larger-turn-explain-the-observations) shows why a larger turn can match one statistic while missing the distribution.
 
-The [sister mechanics comparison](sister-mechanics.md) replays observed two-cell trajectories to test how surface attachment, confinement and division geometry affect sliding and orientation.
+The [sister comparison](sister-mechanics.md#can-the-engine-reproduce-sliding) uses 19 of 32 recorded colonies. The conditional replay supplies later lengths and duration. Stronger attachment at the inherited ends reduces the error in center distance but predicts approach in all 19 pairs, including the two that separated. In the [founder forecasts](sister-mechanics.md#what-can-we-predict-from-a-founder) the omitted colony supplies only its initial length. Both nonzero turn scales miss the two separations. With direct lengths and the half-scale turn, the visible two-cell interval averages 42.5 minutes against 23.7 observed. These are internal cross-validation results. No independent collection established a biological default.
 
-The [mechanical assessment](mechanical-response.md) compares alternative interpretations of the tracked geometry and isolates force, friction and material balance on each available backend. [ADR 0040](decisions/0040-effective-mechanics.md) sets the target equations and implementation order.
+See the [orientation commands](division-orientation.md#reproduce-the-measurements) and [recording and replay commands](sister-mechanics.md#reproduce-the-comparison) to reproduce the two studies.
 
 ## Microfluidic models
 

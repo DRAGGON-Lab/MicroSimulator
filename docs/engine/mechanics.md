@@ -135,7 +135,7 @@ A model step applies its rules and then advances the physics, in this order.
 1. Rules are evaluated for every cell from the state at the start of the step.
 2. Strain changes, divisions, and then removals are applied, in ascending identifier.
 3. Growth and contact are solved together.
-4. Species, coupled, and signal updates run, and see the elongation that happened.
+4. Species, coupled rates and signals update using the accepted rest-length increments for growth-linked exchange and dilution.
 
 Uptake tied to volume change is therefore charged for the growth that contact allowed, which [growth and chemistry](growth.md) builds on. The fluid's share of each cell's motion enters the solve as a known velocity, so contacts resist a flow that presses cells together or into a wall. A model built `without_mechanics()` grows its cells without contact.
 
@@ -181,7 +181,7 @@ where $k_0$ is `unbinding_rate` and $f^\circ$ is `force_scale`. A force scale of
 
 For each half-minute step the benchmark divides the accepted increase in rest length by the unloaded increase. It averages this fraction over minutes 150–300 to obtain $G$. This includes every interval between attachment events. The load at the end of the step alone would miss part of the growth history.
 
-With ten sites per pole **on each wall**, fitting the 15–50 µm ratio gives an effective strength of 215 pN per link. The number of sites depends on the number of supporting walls, so a strength fitted with one pool of sites per pole cannot be carried over. For seed 1 the fractions at 15, 30 and 50 µm are 0.880, 0.772 and 0.608. The doubling-time proxy $G(15)/G(50)$ is 1.448. This ratio is the calibration target. The strength is specific to the benchmark.
+With ten sites per pole **on each wall**, fitting the 15–50 µm ratio gives an effective strength of 215 pN per link. The number of sites depends on the number of supporting walls, so a strength fitted with one pool of sites per pole cannot be carried over. For seed 1 the fractions at 15, 30 and 50 µm are 0.880, 0.772 and 0.608. The doubling-time proxy $G(15)/G(50)$ is 1.448. This ratio is the calibration target. The strength is specific to the benchmark. The [six-channel results](../development/validation.md#channel-calibration) include the longer channels and the reason for refitting.
 
 The longer channels test how the simulated growth fraction falls with length. The paper reports a short-channel trend in doubling time, a different observable. A time average for a single seed cannot establish the timing of growth arrest and recovery or identify a unique mechanism.
 
@@ -243,7 +243,7 @@ Strict planar mechanics, with every center at one height and every axis in the p
 
 ## Limits
 
-By default contacts between cells are frictionless, and a surface's friction on a cell rises with the cell's speed and has no threshold to overcome, so a cell that a surface rubs creeps under any force unless links hold it. Cells stick to surfaces and not to each other. Links at the loads of a dead-end channel are solved together with a surface's friction: where only the fluid resists the cells, the solve does not resolve links that hold a tenth of a micronewton. A cell's length yields to its axial load and its width does not, so cells are rigid across their axis apart from the contact compliance. Bending and cell-scale hydrodynamic interactions are outside the model.
+By default contacts between cells are frictionless. A wall resists tangential slip in proportion to slip speed and normal reaction. There is no static friction threshold. Only surfaces can bind adhesive links. The dead-end channel benchmark combines links with wall friction. With fluid drag alone, the solver has difficulty resolving links that hold a tenth of a micronewton. A cell's length yields to its axial load and its width does not, so cells are rigid across their axis apart from the contact compliance. Bending and cell-scale hydrodynamic interactions are outside the model.
 
 Contact stiffness trades overlap against cost. In an unconfined colony of 2,000 cells without load response, ten times the stiffness leaves a fifth of the overlap and takes about eight times the iterations. Loads grow with the size of a colony whose growth ignores them, so the stiffness needed to keep overlaps small grows with the colony.
 
