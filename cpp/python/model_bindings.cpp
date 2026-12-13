@@ -801,7 +801,33 @@ void bind_model(nb::module_& module) {
       .def_ro("output", &ms::RunReport::output)
       .def_ro("periodic_checkpoints", &ms::RunReport::periodic_checkpoints);
 
+  nb::class_<ms::InheritedSpring>(module, "InheritedSpring")
+      .def_ro("daughter_id", &ms::InheritedSpring::daughter_id)
+      .def_ro("pole", &ms::InheritedSpring::pole)
+      .def_ro("surface", &ms::InheritedSpring::surface)
+      .def_ro("count", &ms::InheritedSpring::count)
+      .def_prop_ro("anchor", [](const ms::InheritedSpring& e) { return triple(e.anchor); })
+      .def_prop_ro("displacement",
+                   [](const ms::InheritedSpring& e) { return triple(e.displacement); })
+      .def_ro("energy_change", &ms::InheritedSpring::energy_change);
   nb::class_<ms::DivisionEvent>(module, "DivisionEvent")
+      .def_ro("split_time", &ms::DivisionEvent::split_time)
+      .def_prop_ro("parent_position",
+                   [](const ms::DivisionEvent& e) { return triple(e.parent_position); })
+      .def_ro("parent_length", &ms::DivisionEvent::parent_length)
+      .def_ro("radius", &ms::DivisionEvent::radius)
+      .def_prop_ro("placed_positions",
+                   [](const ms::DivisionEvent& e) {
+                     return std::array{triple(e.placed_positions[0]),
+                                       triple(e.placed_positions[1])};
+                   })
+      .def_ro("placed_lengths", &ms::DivisionEvent::placed_lengths)
+      .def_prop_ro("final_positions",
+                   [](const ms::DivisionEvent& e) {
+                     return std::array{triple(e.final_positions[0]), triple(e.final_positions[1])};
+                   })
+      .def_ro("final_lengths", &ms::DivisionEvent::final_lengths)
+      .def_ro("inherited_springs", &ms::DivisionEvent::inherited_springs)
       .def_ro("parent_id", &ms::DivisionEvent::parent_id)
       .def_prop_ro("parent_direction",
                    [](const ms::DivisionEvent& e) { return triple(e.parent_direction); })
@@ -815,6 +841,8 @@ void bind_model(nb::module_& module) {
         return std::array{triple(e.final_directions[0]), triple(e.final_directions[1])};
       });
   nb::class_<ms::StepReport>(module, "StepReport")
+      .def_ro("roof_displacements", &ms::StepReport::roof_displacements)
+      .def_ro("roof_forces", &ms::StepReport::roof_forces)
       .def_ro("division_events", &ms::StepReport::division_events)
       .def_ro("divisions", &ms::StepReport::divisions)
       .def_ro("removals", &ms::StepReport::removals)

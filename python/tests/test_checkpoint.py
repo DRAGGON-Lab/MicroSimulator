@@ -568,3 +568,29 @@ def test_checkpoint_preserves_negative_zero_and_bounds_nesting(tmp_path: Path) -
     nested = cast(list[JSONValue], nested)[0]
     save_checkpoint(simulation, tmp_path / "deep.json", controller=nested)
     assert load_checkpoint_bundle(tmp_path / "deep.json").controller == nested
+
+
+def test_format_13_resumes_with_legacy_mechanics(tmp_path: Path) -> None:
+    import microsimulator as ms
+
+    sim = ms.Simulation()
+    link = ms.Link()
+    link.cell = sim.add_cell(ms.CellInit())
+    sim.set_links([link])
+    path = tmp_path / "legacy.json"
+    ms.save_checkpoint(sim, path)
+    document = _document(path)
+    document["version"] = 13
+    world = document["simulation"]["world"]
+    del world["mechanics_version"]
+    for group in world["links"]:
+        for key in ("surface", "binding", "release"):
+            del group[key]
+    _rewrite_with_state_digest(path, document)
+    restored = ms.load_checkpoint(path)
+    assert restored.links()[0].surface == 0
+    p = ms.ContactDynamicsParameters()
+    p.mechanics_version = 2
+    with pytest.raises(ValueError, match="mechanics version"):
+        restored.step(0.1, p)
+    restored.step(0.1, ms.ContactDynamicsParameters())

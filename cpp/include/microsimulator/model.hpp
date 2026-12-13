@@ -138,20 +138,43 @@ struct RunReport {
   std::vector<std::filesystem::path> periodic_checkpoints;
 };
 
-// Axes before division, at placement, and after the step. Identifiers
+// Work of the prescribed placement, before mechanical relaxation. Only
+// the effective spring energy is observable for a centroid of equal links.
+struct InheritedSpring {
+  CellId daughter_id{};
+  std::int32_t pole{};
+  std::uint64_t surface{};
+  std::uint32_t count{};
+  Vec3 anchor{};
+  Vec3 displacement{};
+  double energy_change{};
+};
+
+// Poses before division, at placement, and after the step. Identifiers
 // remain meaningful across slot compaction and checkpoint continuation.
 struct DivisionEvent {
+  double split_time{};
+  Vec3 parent_position{};
+  float parent_length{};
+  float radius{};
   CellId parent_id{};
   Vec3 parent_direction{};
   std::array<CellId, 2> daughter_ids{};
   std::array<Vec3, 2> placed_directions{};
   std::array<Vec3, 2> final_directions{};
+  std::array<Vec3, 2> placed_positions{};
+  std::array<float, 2> placed_lengths{};
+  std::array<Vec3, 2> final_positions{};
+  std::array<float, 2> final_lengths{};
+  std::vector<InheritedSpring> inherited_springs;
 };
 
 // What the last step did.
 struct StepReport {
   std::size_t divisions{0};
   std::vector<DivisionEvent> division_events;
+  std::vector<float> roof_displacements;
+  std::vector<float> roof_forces;
   std::size_t removals{0};
   std::size_t transitions{0};
   bool flow_resolved{false};

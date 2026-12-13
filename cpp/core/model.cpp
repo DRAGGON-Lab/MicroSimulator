@@ -1855,11 +1855,34 @@ void Model::Impl::divide(CellId parent_id) {
   settle_daughter(first, parent);
   settle_daughter(second, parent);
   const auto& world = simulation->world();
-  last.division_events.push_back(
-      {.parent_id = parent_id,
-       .parent_direction = parent.direction,
-       .daughter_ids = {first, second},
-       .placed_directions = {world.direction(first), world.direction(second)}});
+  auto& event = last.division_events.emplace_back();
+  event.split_time = simulation->time();
+  event.parent_id = parent_id;
+  event.parent_position = parent.position;
+  event.parent_direction = parent.direction;
+  event.parent_length = parent.length;
+  event.radius = parent.radius;
+  event.daughter_ids = {first, second};
+  const auto links = world.links();
+  for (std::size_t i = 0; i < event.daughter_ids.size(); ++i) {
+    const auto id = event.daughter_ids[i];
+    const auto cell = simulation->cell(id);
+    event.placed_positions[i] = cell.position;
+    event.placed_directions[i] = cell.direction;
+    event.placed_lengths[i] = cell.length;
+    if (!dynamics || dynamics->adhesion.strength == 0) continue;
+    for (const auto& link : std::ranges::equal_range(links, id, {}, &Link::cell)) {
+      if (!link.count) continue;
+      float lever = 0.5F * static_cast<float>(link.pole);
+      auto before = parent.position + parent.direction * (lever * parent.length);
+      auto after = cell.position + cell.direction * (lever * cell.length);
+      auto a = before - link.point;
+      auto b = after - link.point;
+      event.inherited_springs.push_back(
+          {id, link.pole, link.surface, link.count, link.point, after - before,
+           0.5 * link.count * dynamics->adhesion.stiffness * (dot(b, b) - dot(a, a))});
+    }
+  }
   if (rules.anchors && parent.fixed) {
     const Vec3 anchor{parent.properties[*anchor_property], parent.properties[*anchor_property + 1],
                       parent.properties[*anchor_property + 2]};
@@ -2063,6 +2086,8 @@ void Model::Impl::step(float dt) {
     }
     motion = simulation->step(dt, *dynamics, contact_parameters, constraint_parameters);
     last.contacts = motion.report;
+    last.roof_displacements = std::move(motion.roof_displacements);
+    last.roof_forces = std::move(motion.roof_forces);
     std::array<double, 3> total{};
     for (const auto& force : motion.hydrodynamic_forces) {
       total[0] += force.x;
@@ -2076,7 +2101,10 @@ void Model::Impl::step(float dt) {
   }
   for (auto& event : last.division_events) {
     for (std::size_t i = 0; i < event.daughter_ids.size(); ++i) {
-      event.final_directions[i] = simulation->world().direction(event.daughter_ids[i]);
+      const auto daughter = simulation->cell(event.daughter_ids[i]);
+      event.final_directions[i] = daughter.direction;
+      event.final_positions[i] = daughter.position;
+      event.final_lengths[i] = daughter.length;
     }
   }
   last.signals = simulation->last_signal_solve_report();

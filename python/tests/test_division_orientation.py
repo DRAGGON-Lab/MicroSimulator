@@ -167,3 +167,47 @@ def test_turn_preserves_capsule_clearance_at_a_floor(axis: Vector) -> None:
     np.testing.assert_array_equal(event.parent_direction, parent)
     clearance = m.positions()[:, 2] - m.radii() - 0.5 * m.lengths() * np.abs(m.directions()[:, 2])
     assert np.min(clearance) >= -2e-6
+
+
+def test_placement_records_work_at_inherited_poles() -> None:
+    model = (
+        ms.Model.builder("work")
+        .mechanics(ms.Mechanics(mechanics_version=2))
+        .inside(
+            ms.Substrate().with_surface(ms.Surface(adhesion=ms.Adhesion(strength=1, stiffness=10)))
+        )
+        .division_orientation(ms.planar_turn(0.4, Z))
+        .inoculate(
+            ms.Strain("rod").with_radius(0.5).divides_when(ms.cell.length >= 3),
+            [ms.Founder(length=4, direction=(1, 0, 0))],
+        )
+        .build()
+    )
+    links = []
+    for pole in (-1, 1):
+        link = ms.Link()
+        link.cell, link.pole, link.surface = int(model.ids()[0]), pole, 1
+        link.point = ms.Vec3(2 * pole, 0, 0.5)
+        links.append(link)
+    model.simulation.set_links(links)
+    model.step(0)
+    (event,) = model.last_step.division_events
+    assert event.split_time == 0
+    assert event.parent_length == 4
+    assert event.radius == 0.5
+    np.testing.assert_allclose(event.parent_position, [0, 0, 0.5])
+    np.testing.assert_allclose(event.placed_lengths, [1.5, 1.5])
+    np.testing.assert_allclose(event.final_positions, event.placed_positions)
+    np.testing.assert_allclose(event.final_lengths, event.placed_lengths)
+    assert len(event.inherited_springs) == len(model.simulation.links()) == 2
+    for spring in event.inherited_springs:
+        i = event.daughter_ids.index(spring.daughter_id)
+        assert spring.surface == 1 and spring.count == 1
+        assert spring.pole == (-1, 1)[i]
+        arm = spring.pole * 0.75 * np.array(event.placed_directions[i])
+        displacement = np.array(event.placed_positions[i]) + arm - spring.anchor
+        np.testing.assert_allclose(spring.displacement, displacement, atol=2e-7)
+        assert spring.energy_change == pytest.approx(5 * displacement @ displacement, abs=2e-7)
+        assert spring.energy_change > 0
+    model.step(0.01)
+    assert not model.simulation.links()
