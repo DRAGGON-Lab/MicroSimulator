@@ -64,6 +64,8 @@ Simulation::Simulation(const SimulationOptions& options)
     : state_(options.reserved_capacity, options.species_count, options.property_count),
       backend_(make_compute_backend(options.backend.kind, options.backend.device_index)),
       species_rate_plan_(SpeciesRatePlan::zero(options.species_count)) {
+  if (options.mechanics_version > 2) throw std::invalid_argument("unsupported mechanics version");
+  state_.set_mechanics_version(options.mechanics_version);
 }
 
 Simulation::Simulation(const SimulationCheckpoint& checkpoint, Backend backend)

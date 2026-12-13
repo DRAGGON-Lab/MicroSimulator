@@ -19,6 +19,7 @@ struct SimulationOptions {
   std::size_t reserved_capacity{0};
   std::size_t species_count{0};
   std::size_t property_count{0};
+  std::uint32_t mechanics_version{0};
 };
 
 class Simulation {

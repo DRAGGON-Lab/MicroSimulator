@@ -181,3 +181,18 @@ describe("the normalized form", () => {
     });
   });
 });
+
+it("normalizes the surface laws only in mechanics version two", () => {
+  const model = resolveDocument(fixture("examples", "colony.model.json"));
+  expect(model.spec.model!.spec!.mechanics).not.toHaveProperty("version");
+  model.spec.model!.spec!.mechanics = { version: 2, pairResistance: 3 };
+  const effective = resolveDocument(model);
+  expect(effective.spec.model!.spec!.mechanics).toMatchObject({
+    version: 2,
+    pairResistance: 3,
+    roofModulus: 0,
+    roofPoissonRatio: 0.5,
+    roofFootprint: 0.25,
+    roofFriction: 0,
+  });
+});

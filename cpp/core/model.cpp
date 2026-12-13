@@ -776,7 +776,28 @@ void Model::Impl::compile() {
         .max_refinements = mechanics.max_refinements,
         .max_step_halvings = mechanics.max_step_halvings,
         .growth = mechanics.load,
+        .mechanics_version = mechanics.mechanics_version,
+        .pair_resistance = mechanics.pair_resistance,
+        .roof_modulus = mechanics.roof_modulus,
+        .roof_poisson_ratio = mechanics.roof_poisson_ratio,
+        .roof_footprint = mechanics.roof_footprint,
+        .roof_friction = mechanics.roof_friction,
+
     };
+    if (mechanics.roof_modulus > 0) {
+      if (!std::isfinite(mechanics.roof_modulus) ||
+          std::ranges::count_if(simulation->constraints().planes(), [](const auto& plane) {
+            return plane.inward_normal.z == -1 && plane.inward_normal.x == 0 &&
+                   plane.inward_normal.y == 0;
+          }) != 1)
+        throw ModelError("a finite elastic roof needs exactly one downward horizontal plane",
+                         ".mechanics.roofModulus");
+      if (definition.environment.flow_speed() != 0 ||
+          (flow == DeviceFlow::ports && (scheduled_ports || ports_drive(ports))) ||
+          (simulation->signal_grid() && simulation->signal_grid()->spec().velocity_field))
+        throw ModelError("an elastic roof requires a model without fixed-gap flow",
+                         ".mechanics.roofModulus");
+    }
     dynamics->adhesion.seed = definition.seed;
     try {
       validate_contact_dynamics_parameters(*dynamics);
@@ -941,6 +962,7 @@ void Model::Impl::assemble_simulation() {
       .reserved_capacity = definition.reserved_capacity,
       .species_count = symbols.species.size(),
       .property_count = symbols.properties.size(),
+      .mechanics_version = definition.mechanics ? definition.mechanics->mechanics_version : 0,
   });
   if (with_grid) {
     auto& spec = projection.grid;
@@ -996,6 +1018,9 @@ void Model::Impl::assemble_simulation() {
 }
 
 void Model::Impl::adopt(const SimulationCheckpoint& checkpoint) {
+  if (definition.mechanics &&
+      checkpoint.world.mechanics_version != definition.mechanics->mechanics_version)
+    throw CheckpointError("checkpoint mechanics version does not match the model");
   simulation.emplace(checkpoint, backend);
   const auto signal_count = simulation->signal_count();
   if (simulation->species_count() != symbols.species.size() ||

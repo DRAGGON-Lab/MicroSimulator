@@ -2018,6 +2018,12 @@ class Mechanics:
         contact_parallel_sine_threshold: float = 0.1,
         contact_degeneracy_epsilon: float = 1.0e-6,
         constraint_degeneracy_epsilon: float = 1.0e-6,
+        mechanics_version: int = 1,
+        pair_resistance: float = 0.0,
+        roof_modulus: float = 0.0,
+        roof_poisson_ratio: float = 0.5,
+        roof_footprint: float = 0.25,
+        roof_friction: float = 0.0,
     ) -> None: ...
 
 class FlowFeedback:

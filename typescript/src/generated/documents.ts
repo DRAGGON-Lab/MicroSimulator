@@ -701,6 +701,18 @@ export interface Mechanics {
    * @default 20000
    */
   wallStiffness?: number;
+  /** Select the original mechanics (1) or the material and surface laws in ADR 0040 (2). */
+  version?: number;
+  /** Tangential resistance per loaded cell pair, in pN times model time per micrometre. */
+  pairResistance?: number;
+  /** Young’s modulus of the upper half-space in pN per square micrometre. Zero disables roof mechanics. */
+  roofModulus?: number;
+  /** Poisson ratio of the upper half-space, greater than -1 and at most 0.5. */
+  roofPoissonRatio?: number;
+  /** Gaussian contact footprint standard deviation in micrometres. */
+  roofFootprint?: number;
+  /** Pressure-dependent tangential friction of the upper plane. */
+  roofFriction?: number;
   /**
    * The axial load that would press a cell's length to nothing if its length went on yielding in proportion, in pN: the stiffness of the cell's wall times its cross-section. A cell under an axial load F is shorter than its length at rest by the fraction F over this.
    * @default 1000000

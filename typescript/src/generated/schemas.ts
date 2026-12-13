@@ -1451,6 +1451,32 @@ export const modelSchema: Schema = {
           "$ref": "#/$defs/real",
           "default": 20000
         },
+        "version": {
+          "description": "Select the original mechanics (1) or the material and surface laws in ADR 0040 (2).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "pairResistance": {
+          "description": "Tangential resistance per loaded cell pair, in pN times model time per micrometre.",
+          "$ref": "#/$defs/real"
+        },
+        "roofModulus": {
+          "description": "Young’s modulus of the upper half-space in pN per square micrometre. Zero disables roof mechanics.",
+          "$ref": "#/$defs/real"
+        },
+        "roofPoissonRatio": {
+          "description": "Poisson ratio of the upper half-space, greater than -1 and at most 0.5.",
+          "$ref": "#/$defs/real"
+        },
+        "roofFootprint": {
+          "description": "Gaussian contact footprint standard deviation in micrometres.",
+          "$ref": "#/$defs/real"
+        },
+        "roofFriction": {
+          "description": "Pressure-dependent tangential friction of the upper plane.",
+          "$ref": "#/$defs/real"
+        },
         "axialStiffness": {
           "description": "The axial load that would press a cell's length to nothing if its length went on yielding in proportion, in pN: the stiffness of the cell's wall times its cross-section. A cell under an axial load F is shorter than its length at rest by the fraction F over this.",
           "$ref": "#/$defs/real",

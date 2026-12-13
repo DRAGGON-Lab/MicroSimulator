@@ -90,6 +90,15 @@ function finishModelSpec(spec: JsonObject, name: string): void {
 
   const numerics = spec["numerics"] as JsonObject;
   const mechanics = spec["mechanics"] as JsonObject;
+  if (mechanics["version"] === 2) {
+    mechanics["pairResistance"] ??= 0;
+    mechanics["roofModulus"] ??= 0;
+    mechanics["roofPoissonRatio"] ??= 0.5;
+    mechanics["roofFootprint"] ??= 0.25;
+    mechanics["roofFriction"] ??= 0;
+  } else if (mechanics["version"] === 1) {
+    delete mechanics["version"];
+  }
   if (mechanics["enabled"] === false) {
     spec["mechanics"] = schemas.read(
       modelFile,

@@ -189,8 +189,8 @@ def _stationary_links(backend):
 
 def _events(sim):
     return [
-        (l.cell, l.pole, l.surface, l.count, l.binding.events, l.release.events)
-        for l in sim.links()
+        (link.cell, link.pole, link.surface, link.count, link.binding.events, link.release.events)
+        for link in sim.links()
     ]
 
 
@@ -212,10 +212,10 @@ def test_surface_clocks_and_restart(backend: ms.BackendKind, tmp_path: Path) -> 
     single, p = _stationary_links(ms.BackendKind.CPU)
     single.step(1, p)
     assert _events(sim) == _events(resumed) == _events(single)
-    assert {l.surface for l in sim.links()} == {1, 2}
-    assert any(l.release.events for l in sim.links())
-    for l, other in zip(sim.links(), resumed.links(), strict=True):
-        for clock, reference in [(l.binding, other.binding), (l.release, other.release)]:
+    assert {link.surface for link in sim.links()} == {1, 2}
+    assert any(link.release.events for link in sim.links())
+    for link, other in zip(sim.links(), resumed.links(), strict=True):
+        for clock, reference in [(link.binding, other.binding), (link.release, other.release)]:
             assert clock.hazard == pytest.approx(reference.hazard, abs=2e-5)
             assert clock.threshold == pytest.approx(reference.threshold, abs=2e-6)
     with pytest.raises(ValueError, match="mechanics version"):
@@ -237,3 +237,47 @@ def test_rupture_precedes_motion_and_has_no_zero_time_side_effects(backend: ms.B
     sim.step(0.05, p)
     assert not sim.links()
     assert sim.cell(cell).position.x == 0
+
+
+def test_model_version_and_physical_parameters_round_trip(tmp_path: Path) -> None:
+    chamber = ms.Chamber(
+        planes=[
+            ms.PlaneConstraintInit(inward_normal=(0, 0, 1)),
+            ms.PlaneConstraintInit(inward_normal=(0, 0, -1), point=(0, 0, 1)),
+        ]
+    )
+    model = (
+        ms.Model.builder("elastic")
+        .inside(chamber)
+        .inoculate(ms.Strain("rod").with_radius(0.5), [ms.Founder(position=(0, 0, 0.5))])
+        .mechanics(
+            ms.Mechanics(
+                mechanics_version=2,
+                roof_modulus=25,
+                roof_footprint=0.5,
+                roof_poisson_ratio=0.25,
+                roof_friction=2,
+                pair_resistance=1,
+            )
+        )
+        .build()
+    )
+    definition = model.definition
+    mechanics = definition["spec"]["mechanics"]
+    assert mechanics["version"] == 2
+    assert mechanics["roofModulus"] == 25
+    assert mechanics["pairResistance"] == 1
+    assert ms.Model.from_definition(definition).definition == definition
+    path = tmp_path / "elastic.json"
+    model.save(path)
+    resumed = ms.Model.load(path)
+    assert resumed.definition == definition
+    resumed.step(0.1)
+    with pytest.raises(ms.ModelError, match="downward horizontal plane"):
+        ms.Model.builder("floor").inoculate(ms.Strain("rod"), [ms.Founder()]).mechanics(
+            ms.Mechanics(mechanics_version=2, roof_modulus=25)
+        ).build()
+    with pytest.raises(ms.ModelError, match="version 2"):
+        ms.Model.builder("legacy").inoculate(ms.Strain("rod"), [ms.Founder()]).mechanics(
+            ms.Mechanics(pair_resistance=1)
+        ).build()
