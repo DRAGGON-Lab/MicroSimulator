@@ -278,7 +278,10 @@ def test_cell_between_walls_stalls_and_stops_consuming(backend: BackendKind) -> 
     spec.origin = Vec3(-4.0, -4.0, -4.0)
     spec.spacing = Vec3(8.0, 8.0, 8.0)
     spec.signal_count, spec.diffusion, spec.advection = 1, [0], [Vec3()]
-    simulation.configure_signal_grid(spec, [10.0])
+    # Leave enough substrate for growth while keeping one binary32 ulp
+    # of the concentration small compared with the change in this voxel.
+    initial_level = 1 / 64
+    simulation.configure_signal_grid(spec, [initial_level])
     simulation.set_coupled_rate_plan(_uptake_plan(0.4))
     _between_walls(simulation, 2.0)
     _squeeze(simulation)
@@ -292,10 +295,10 @@ def test_cell_between_walls_stalls_and_stops_consuming(backend: BackendKind) -> 
     for _ in range(200):
         result = simulation.step(0.05, parameters)
         current = simulation.cell(cid)
-        consumed = (10.0 - simulation.signal_levels[0]) * spec.voxel_volume
-        grown = _biomass_volume(current.length, current.radius) - initial
+        consumed = (initial_level - simulation.signal_levels[0]) * spec.voxel_volume
+        grown = _biomass_volume(current.length + current.compression, current.radius) - initial
         # Uptake is charged for the elongation that happened, not the nominal rate.
-        assert math.isclose(0.4 * consumed, grown, abs_tol=2e-4)
+        assert math.isclose(0.4 * consumed, grown, abs_tol=2e-5)
 
     # The walls leave room for a cylinder of length 3.
     filled = simulation.cell(cid)

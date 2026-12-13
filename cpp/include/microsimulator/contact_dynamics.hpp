@@ -35,8 +35,7 @@ void validate_growth_load_response(const GrowthLoadResponse& response);
 // The factor in [0, 1] that scales a cell's positive elongation under `load`.
 [[nodiscard]] float growth_load_factor(const GrowthLoadResponse& response, float load);
 
-// The most links a pole can hold. The draws of a cell's two poles are numbered
-// apart by more than this.
+// The most links a pole can hold on one supporting surface.
 inline constexpr std::uint32_t max_adhesion_sites = 65'535;
 
 // How cells stick to the surfaces they touch. A pole of a cell that comes
@@ -72,14 +71,9 @@ struct Adhesion {
 void validate_adhesion(const Adhesion& adhesion);
 
 struct ContactDynamicsParameters {
-  // The friction of a surface on a cell it presses on: a force per unit
-  // speed, per unit of the cell's length, and per unit of the force the
-  // surface presses with, so its unit is T/µm² for model time T. A wall
-  // presses on a cell that overlaps it, with the wall stiffness times the
-  // overlap, and each place it does rubs half the cell's length. A cell
-  // squeezed between a floor and a roof closer together than its width is
-  // rubbed by both, and resists rotation as a rod rubbed along its length
-  // does. A cell that no wall presses on is resisted by the fluid alone.
+  // Tangential resistance per half-length and normal reaction, in T/µm²
+  // for model time T. Each loaded contact resists motion of its material
+  // point along the surface, including the motion from elongation.
   float surface_friction{0.0F};
   // How cells stick to the surfaces they touch.
   Adhesion adhesion{};

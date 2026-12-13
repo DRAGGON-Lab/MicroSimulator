@@ -123,12 +123,13 @@ def test_links_share_a_load_and_give_way_at_their_strength(backend: BackendKind)
             assert [link.count for link in simulation.links()] == [3]
             assert result.link_tensions[0] < 1.2 * drag
         else:
-            # A group pulled as hard as it can carry pulls no harder, so the
-            # cell moves at what is left of the flow's drag, and the group
-            # lets go.
+            # The group reaches its force limit during the step. For the
+            # remaining interval the released rod travels at the flow speed.
             slot = simulation.cell(cell).slot
             assert math.isclose(result.link_tensions[0], 0.8 * drag, rel_tol=1e-4)
-            assert math.isclose(result.center_velocities[slot].x, 0.1, rel_tol=1e-3)
+            assert result.report.substeps >= 2
+            assert math.isclose(result.center_velocities[slot].x, 0.5, rel_tol=1e-3)
+            assert 2.0 < simulation.cell(cell).position.x < 2.5
             assert simulation.links() == []
 
 

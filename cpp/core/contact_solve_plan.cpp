@@ -88,6 +88,7 @@ ContactSolvePlan plan_contact_solve(const ContactSystem& system,
                   source.axial_translational_mobility},
         .drift_linear = {source.drift[0], source.drift[1], source.drift[2], 0.0F},
         .drift_angular = {source.drift[3], source.drift[4], source.drift[5], 0.0F},
+        .wall = {},
     };
   }
   plan.multipliers.assign(initial_multipliers.begin(), initial_multipliers.end());

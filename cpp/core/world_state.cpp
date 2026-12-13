@@ -96,7 +96,7 @@ WorldState::WorldState(std::size_t reserved_capacity, std::size_t species_count,
 
 namespace {
 
-// Orders link groups by cell and then by pole, and checks each against the
+// Orders link groups by cell, pole and surface, and checks each against the
 // cells `holds` says are in the world.
 template <typename Holds>
 void order_links(std::vector<Link>& links, Holds&& holds) {
@@ -208,7 +208,7 @@ void WorldStateCheckpoint::validate() const {
   for (std::size_t index = 0; index < links.size(); ++index) {
     if (links[index].cell != ordered[index].cell || links[index].pole != ordered[index].pole ||
         links[index].surface != ordered[index].surface) {
-      throw std::invalid_argument("checkpoint links are not ordered by cell and pole");
+      throw std::invalid_argument("checkpoint links are not ordered by cell, pole and surface");
     }
   }
 }

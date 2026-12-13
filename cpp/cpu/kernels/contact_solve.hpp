@@ -150,9 +150,13 @@ inline ContactResponse contact_respond_body(uint body, const ContactRowData* row
   float torque_x = torque_x_sum.sum + torque_x_sum.correction;
   float torque_y = torque_y_sum.sum + torque_y_sum.correction;
   float torque_z = torque_z_sum.sum + torque_z_sum.correction;
+  ContactBodyData data = bodies[body];
+  if (data.wall.active) {
+    return contact_wall_response(data, solve, force_x, force_y, force_z, torque_x, torque_y,
+                                 torque_z, load);
+  }
   // Outward traction can relieve compression. Never discard it per row.
   if (load < 0.0f) load = 0.0f;
-  ContactBodyData data = bodies[body];
   float translational = data.axis_mobility.w;
   float transverse = data.rates.x;
   float axial = data.rates.y;
@@ -288,7 +292,7 @@ inline float4 contact_row_step(uint row, const ContactRowData* rows,
   next_gaps[row] = gap;
   next_gaps[solve.row_count + row] = iterate;
   float step = multiplier - multipliers[row];
-  float change = gap - gaps[row];
+  float change = lower == upper ? 0.0f : gap - gaps[row];
   float first = step * step;
   if (move.report == contact_report_restart) {
     first = (multipliers[row] - iterate) * (iterate - last);

@@ -61,7 +61,7 @@ struct Link {
   // Minus one for the pole at the negative end of the cell's axis, one for
   // the pole at its positive end.
   std::int32_t pole{1};
-  // Where the links hold the end of the cell's centerline.
+  // Centroid of the binding positions of the links in this group.
   Vec3 point{};
   // The links the group stands for.
   std::uint32_t count{1};

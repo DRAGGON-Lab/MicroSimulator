@@ -277,6 +277,7 @@ struct ContactStepParams {
   X(slip_count, MS_STEP_EXTENT_ROWS)          \
   X(slip_build, MS_STEP_EXTENT_ROWS)          \
   X(slip_commit, MS_STEP_EXTENT_ONE)          \
+  X(wall_drag, MS_STEP_EXTENT_CELLS)          \
   X(row_bound, MS_STEP_EXTENT_ROWS)           \
   X(solve_prepare, MS_STEP_EXTENT_ONE)        \
   X(solve_finish, MS_STEP_EXTENT_ONE)         \

@@ -462,7 +462,7 @@ class ResidentStep {
       const auto& l = groups_[i];
       if (l.surface && !indices.contains(l.surface))
         throw std::invalid_argument("link requires an existing adhesive surface");
-      if (l.count > a.sites)
+      if (l.surface && l.count > a.sites)
         throw std::invalid_argument("attachment count exceeds available sites");
       data[i] = {{l.point.x, l.point.y, l.point.z, 0},
                  {l.binding.hazard, l.binding.threshold, l.release.hazard, l.release.threshold},
@@ -568,8 +568,9 @@ class ResidentStep {
       run(StepKernel::slip_count, row_capacity_, p);
       scan(p, MS_STEP_SCAN_SLIP, 0);
       const auto words = read_status();
-      if (words[MS_STEP_FAILED] || words[MS_STEP_OVERFLOW] || !words[MS_STEP_SLIP_CHANGED]) return;
-      if (p.slip_iteration == parameters_.max_refinements) {
+      if (words[MS_STEP_FAILED] || words[MS_STEP_OVERFLOW]) return;
+      if (p.slip_iteration && !words[MS_STEP_SLIP_CHANGED]) return;
+      if (p.slip_iteration && p.slip_iteration >= parameters_.max_refinements) {
         const std::uint32_t failure = MS_STEP_FAILED_SOLVE;
         upload_bytes(StepBuffer::status, &failure, sizeof(failure),
                      MS_STEP_FAILED * sizeof(failure));
@@ -580,6 +581,7 @@ class ResidentStep {
         row_capacity_ = grown(needed);
         reserve_rows(true);
       }
+      run(StepKernel::wall_drag, cell_count_, p);
       run(StepKernel::slip_build, row_capacity_, p);
       run(StepKernel::slip_commit, 1, p);
       index_rows(p, false);
@@ -592,8 +594,11 @@ class ResidentStep {
   // out of room runs again with more.
   [[nodiscard]] std::array<std::uint32_t, MS_STEP_WORDS> finish_round(
       const device::ContactStepParams& p) {
-    solve(p);
-    if (p.slip) solve_slip(p);
+    if (p.slip) {
+      solve_slip(p);
+    } else {
+      solve(p);
+    }
     run(StepKernel::move, cell_count_, p);
     run(StepKernel::move_check, 1, p);
     for (;;) {

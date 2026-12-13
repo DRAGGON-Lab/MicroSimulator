@@ -69,10 +69,21 @@ struct ContactLinkData {
   // Minus one for the pole at the negative end of the cell's axis, one for
   // the pole at its positive end.
   float pole;
-  // The stretch per unit of tension, and the most tension the group
-  // carries along an axis, as the lower bound of its rows' multipliers.
+  // The stretch per unit of tension and the negative radius of the
+  // admissible three-dimensional force ball.
   float compliance;
   float lower;
+};
+
+// A square-root factor for the six rigid velocities and their coupling
+// to elongation. The lower triangle is unused.
+struct WallDrag {
+  float r[6][7];
+  float drive[6];
+  float axial;
+  uint active;
+  uint fixed;
+  float bias;
 };
 
 struct ContactBodyData {
@@ -88,6 +99,7 @@ struct ContactBodyData {
   // substep begins.
   float4 drift_linear;
   float4 drift_angular;
+  WallDrag wall;
 };
 
 struct ContactSolveData {

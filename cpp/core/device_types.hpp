@@ -48,7 +48,7 @@ static_assert(sizeof(uint4) == 16 && alignof(uint4) == 16);
 static_assert(sizeof(RateInstruction) == 20);
 static_assert(sizeof(ContactResponse) == 32);
 static_assert(sizeof(ContactRowData) == 96 && offsetof(ContactRowData, first_slot) == 64);
-static_assert(sizeof(ContactBodyData) == 64);
+static_assert(sizeof(ContactBodyData) == 272);
 static_assert(sizeof(ContactSolveData) == 32);
 static_assert(sizeof(PressureLevelData) == 80);
 static_assert(sizeof(ContactSolveState) == 48);

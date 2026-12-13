@@ -234,7 +234,7 @@ __device__ inline void step_bodies(uint cell, const ContactStepBindings& b, Cont
   float4 center = b.base_centers[cell];
   float4 axis = b.base_axes[cell];
   float4 rates = b.cell_rates[cell];
-  ContactBodyData body;
+  ContactBodyData body = {};
   body.axis_mobility = make_float4(axis.x, axis.y, axis.z, 0.0f);
   body.rates = make_float4(0.0f, 0.0f, rates.x * rates.y, 0.0f);
   body.drift_linear = make_float4(0.0f, 0.0f, 0.0f, 0.0f);

@@ -121,6 +121,60 @@ MS_BLOCK float roof_kernel(float4 target, float4 source) {
 #endif
 }
 
+// The pressure is held fixed during the row solve. Eliminate the wall
+// slip rows exactly, including the coupling to the rate of elongation.
+// If R and y are the triangular factor and its last column, the quadratic
+// drag potential is (|R v - y e|^2 + b e^2)/2. Solving R^T w = F gives
+// v = R^-1 (w + y e), with extra axial load b e - y^T w.
+MS_BLOCK float contact_material_rate(float nominal, float load, ContactSolveData solve);
+
+MS_BLOCK ContactResponse contact_wall_response(ContactBodyData body, ContactSolveData solve,
+                                               float fx, float fy, float fz, float tx, float ty,
+                                               float tz, float load) {
+  float u[6] = {fx, fy, fz, tx, ty, tz};
+  for (uint i = 0; i < 6; ++i) {
+    float f = u[i] + body.wall.drive[i];
+    for (uint j = 0; j < i; ++j) f -= body.wall.r[j][i] * u[j];
+    u[i] = body.wall.fixed ? 0 : f / body.wall.r[i][i];
+    load -= body.wall.r[i][6] * u[i];
+  }
+
+  // Solve Q = max(0, load + b * e(Q)). The linear law has three
+  // affine pieces. The exponential law is monotone with a bounded root.
+  float b = body.wall.axial;
+  float nominal = body.rates.z;
+  float elastic = body.drift_linear.w;
+  float held = body.drift_angular.w;
+  float base = load + body.wall.bias + b * (elastic * held);
+  float slope = 1.0f + b * elastic;
+  float q = (base + b * nominal) / slope;
+  if (nominal > 0 && b > 0 && q > 0) {
+    if (solve.law == growth_load_law_linear && q > solve.free_load) {
+      float k = b * nominal / (solve.stall_load - solve.free_load);
+      q = base >= slope * solve.stall_load ? base / slope
+                                           : (base + k * solve.stall_load) / (slope + k);
+    } else if (solve.law == growth_load_law_exponential && solve.sensitivity > 0) {
+      float lo = 0.0f, hi = q;
+      for (uint j = 0; j < 24; ++j) {
+        q = 0.5f * (lo + hi);
+        if (slope * q < base + b * contact_material_rate(nominal, q, solve))
+          lo = q;
+        else
+          hi = q;
+      }
+    }
+  }
+  q = q < 0 ? 0 : q;
+  float e = contact_material_rate(nominal, q, solve) - elastic * (q - held);
+  for (int i = 5; i >= 0; --i) {
+    float value = u[i] + body.wall.r[i][6] * e;
+    for (int j = i + 1; j < 6; ++j) value -= body.wall.r[i][j] * u[j];
+    u[i] = body.wall.fixed ? 0 : value / body.wall.r[i][i];
+  }
+  ContactResponse result = {{u[0], u[1], u[2], e}, {u[3], u[4], u[5], q}};
+  return result;
+}
+
 #undef MS_BLOCK
 #undef MS_INPUT
 #undef MS_SQRT

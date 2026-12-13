@@ -280,7 +280,7 @@ def test_physical_parameters_round_trip(tmp_path: Path) -> None:
         ).build()
     for version in (1, 2):
         mechanics["version"] = version
-        with pytest.raises(ms.ModelError, match="version"):
+        with pytest.raises(ValueError, match="unknown keys.*version"):
             ms.Model.from_definition(definition)
 
 
