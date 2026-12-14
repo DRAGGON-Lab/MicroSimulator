@@ -189,6 +189,59 @@ def test_a_step_reports_its_divisions_and_removals_together() -> None:
     assert model.ids().tolist() == [2]
 
 
+def _retry_model(backend: ms.BackendKind) -> ms.Model:
+    x = ms.Species("x")
+    strain = (
+        ms.Strain("rod")
+        .grows(ms.cell.length * 0.25)
+        .divides_when(ms.cell.length >= 3)
+        .dies_when(ms.cell.y > 5)
+        .expresses(x, ms.log(x - 0.98))
+        .starting_with(x, 1)
+    )
+    return (
+        ms.Model.builder("retry")
+        .on(ms.Backend(backend))
+        .seed(17)
+        .division_orientation(ms.surface_colony_turn())
+        .inoculate(strain, [ms.Founder(length=4), ms.Founder(position=(0, 9, 0), length=2)])
+        .build()
+    )
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+def test_failed_step_restores_parent_and_retry_matches_clean_step(
+    backend: ms.BackendKind, tmp_path: Path
+) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    model = _retry_model(backend)
+    sim = model.simulation
+    before = tmp_path / "before.json"
+    after = tmp_path / "after.json"
+    model.save(before)
+    # Division and removal happen before dilution takes x outside the log domain.
+    with pytest.raises((ValueError, RuntimeError), match="non-finite"):
+        model.step(0.1)
+    model.save(after)
+    assert before.read_bytes() == after.read_bytes()
+    assert [c.id for c in sim.cells()] == [1, 2]
+    assert model.last_step.division_events == []
+    assert model.last_step.divisions == model.last_step.removals == 0
+
+    model.step(0.01)
+    clean = _retry_model(backend)
+    clean.step(0.01)
+    clean.save(before)
+    model.save(after)
+    assert before.read_bytes() == after.read_bytes()
+    assert model.last_step.divisions == model.last_step.removals == 1
+    (event,) = model.last_step.division_events
+    assert event.parent_id == 1 and event.daughter_ids == [3, 4]
+    assert event.final_lengths == clean.last_step.division_events[0].final_lengths
+    assert [c.id for c in sim.cells()] == [3, 4]
+
+
 def test_division_lengths_are_drawn_within_their_bounds() -> None:
     target = ms.Property("division length")
     founders = [ms.Founder(position=(4.0 * index, 0, 0), length=1.9) for index in range(200)]

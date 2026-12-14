@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -20,6 +21,10 @@ struct SimulationOptions {
   std::size_t species_count{0};
   std::size_t property_count{0};
 };
+
+namespace detail {
+class SimulationStep;
+}
 
 class Simulation {
  public:
@@ -139,8 +144,12 @@ class Simulation {
   void validate() const;
 
  private:
-  struct ContactDynamicsRequest;
-  ContactDynamicsResult advance(float dt, const ContactDynamicsRequest* dynamics);
+  friend class detail::SimulationStep;
+
+  ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics,
+                                const ContactParameters& contacts,
+                                const ConstraintContactParameters& constraints,
+                                std::span<const float> previous_levels);
   // The velocity then angular velocity the flow gives each cell over a move
   // of length `dt`, by slot. Fixed cells do not drift.
   [[nodiscard]] std::vector<std::array<float, 6>> flow_drift_rates(float dt) const;

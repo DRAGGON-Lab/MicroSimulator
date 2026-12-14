@@ -140,3 +140,64 @@ def test_a_reservoir_is_checked_when_the_model_is_built() -> None:
     with pytest.raises(ValueError, match="half of what reservoir"):
         small.step(0.01)
     assert (small.time, small.completed_steps, small.last_step.reservoirs) == (0.0, 0, [])
+
+
+def _reporting_loop(backend: ms.BackendKind) -> ms.Model:
+    inlet = ms.LayoutPort(
+        ms.GridFace.Y_LOWER,
+        0,
+        _WIDTH,
+        speed=5,
+        schedule=ms.PortSchedule([0.005], [10]),
+        reservoir="tank",
+    )
+    outlet = ms.LayoutPort(ms.GridFace.Y_UPPER, 0, _WIDTH, reservoir="tank")
+    environment = (
+        ms.Environment(
+            ms.Layout(
+                boxes=[((0, 0, 0), (_WIDTH, _LENGTH, _HEIGHT))],
+                size=(_WIDTH, _LENGTH),
+                ports=[inlet, outlet],
+            )
+        )
+        .resolved_at((2, 2, 2))
+        .with_reservoir(ms.Reservoir("tank", 1e4, initial={_DYE: 1}))
+        .carrying(_DYE, ms.Medium(diffusion=5))
+    )
+    strain = (
+        ms.Strain("rod").grows(0.25).reports(ms.Species("report"), ms.log(2.008 - ms.cell.length))
+    )
+    return (
+        ms.Model.builder("loop")
+        .on(ms.Backend(backend))
+        .inside(environment)
+        .time_unit("s")
+        .inoculate(strain, [ms.Founder(position=(10, 20, 2), length=2, fixed=True)])
+        .without_mechanics()
+        .build()
+    )
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+def test_late_error_in_run_preserves_last_accepted_step(
+    backend: ms.BackendKind, tmp_path: Path
+) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    model = _reporting_loop(backend)
+    clean = _reporting_loop(backend)
+    clean.step(0.01)
+    # Only the second assignment fails, after the new port speed, transport,
+    # reservoir balance, simulation time and step counter have all advanced.
+    with pytest.raises((ValueError, RuntimeError), match=r"not finite|non-finite"):
+        model.run(steps=2, dt=0.01)
+    assert model.completed_steps == 1
+    for dt in (0, 0.002):
+        if dt:
+            model.step(dt)
+            clean.step(dt)
+        assert model.last_step.reservoirs == clean.last_step.reservoirs
+        assert model.last_step.ports[0].mean_speed == clean.last_step.ports[0].mean_speed
+        clean.save(tmp_path / "clean.json")
+        model.save(tmp_path / "retry.json")
+        assert (tmp_path / "clean.json").read_bytes() == (tmp_path / "retry.json").read_bytes()

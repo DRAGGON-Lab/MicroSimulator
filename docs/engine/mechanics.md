@@ -130,12 +130,15 @@ CPU, Metal and CUDA execute the same stages in [backend storage](architecture.md
 
 ### Order within a step
 
-A model step applies its rules and then advances the physics, in this order.
+A model step first updates scheduled ports, fluid motion and inlet conditions. It then advances the population and its environment together.
 
 1. Rules are evaluated for every cell from the state at the start of the step.
-2. Strain changes, divisions, and then removals are applied, in ascending identifier.
+2. Strain changes take effect. Divisions and then removals run in ascending cell ID order.
 3. Growth and contact are solved together.
 4. Species, coupled rates and signals update using the accepted rest-length increments for growth-linked exchange and dilution.
+5. The controller updates reservoirs and reported quantities and solves the flow again when due.
+
+A failed `Model.step` leaves the model at the last accepted step. The [rollback record](../../cpp/core/step_rollback.hpp) covers the parent cells, next cell ID, lineage, attachments and their clocks, grid, simulation time and solver report. The controller restores its schedules, flow, reservoir levels, step count and `last_step`. Retrying with a smaller step starts from that same state. In `Model.run`, previously completed steps remain accepted.
 
 Uptake tied to volume change is therefore charged for the growth that contact allowed, which [growth and chemistry](growth.md) builds on. The fluid's share of each cell's motion enters the solve as a known velocity, so contacts resist a flow that presses cells together or into a wall. A model built `without_mechanics()` grows its cells without contact.
 
