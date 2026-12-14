@@ -297,9 +297,7 @@ fn a_model_is_run_to_its_end() {
 
 #[test]
 fn an_interrupter_ends_a_run_from_another_thread() {
-    let cell = strain("cell")
-        .grows(0.5)
-        .divides_at(uniform(3.2, 3.8), Jitter::Xy);
+    let cell = strain("cell").grows(0.5).divides_at(uniform(3.2, 3.8));
     let colony = model("colony")
         .inoculate(&cell, [Founder::default()])
         .without_mechanics();

@@ -31,7 +31,7 @@ const ecoli = strain("E. coli")
   .withRadius(0.5)
   .grows(monod(nutrient, { rate: 1, half: 5 }))
   .consumes(nutrient, growthYield(0.5))
-  .dividesAt(uniform(3.2, 3.8), "XY");
+  .dividesAt(uniform(3.2, 3.8));
 const chip = trapChannel({
   trap: [40, 20, 1.5],
   channelWidth: 20,
@@ -118,7 +118,6 @@ Each verb has the name it has in Python, in camel case.
 | `ms.Signal("s")`, `ms.Species("p")`, `ms.Property("n")`                        | `signal("s")`, `species("p")`, `property("n")`                    |
 | `ms.Strain("cell").grows(...)`                                                 | `strain("cell").grows(...)`                                       |
 | `ms.uniform`, `ms.normal`, `ms.noisy`, `.at_least`, `.at_most`                 | `uniform`, `normal`, `noisy`, `.atLeast`, `.atMost`               |
-| `ms.Jitter.XY`                                                                 | `"XY"`                                                            |
 | `ms.on_contact_with`, `ms.when`                                                | `onContactWith`, `when`                                           |
 | `ms.TrapChannel(...)`, `ms.BiopixelTrap`, `ms.Layout`, `ms.Dish`, `ms.Chamber` | `trapChannel({...})`, `biopixelTrap`, `layout`, `dish`, `chamber` |
 | `ms.Medium(diffusion=1)`, `ms.pulse`                                           | `{ diffusion: 1 }`, `pulse`                                       |

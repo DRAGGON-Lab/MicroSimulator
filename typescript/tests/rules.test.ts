@@ -53,15 +53,6 @@ describe("a document that cannot be read", () => {
       "$.spec.divisionOrientation",
     ],
     [
-      "a strain with two orientation rules",
-      model({
-        strains: [
-          { ...cell, jitter: "None", divisionOrientation: { type: "Exact" } },
-        ],
-      }),
-      "$.spec.strains[0].jitter",
-    ],
-    [
       "a division turn with an invalid distribution",
       model({
         strains: [

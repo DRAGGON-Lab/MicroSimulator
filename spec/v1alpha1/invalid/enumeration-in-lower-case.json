@@ -5,11 +5,10 @@
     "name": "invalid"
   },
   "spec": {
-    "strains": [
-      {
-        "name": "cell",
-        "jitter": "xy"
+    "numerics": {
+      "signals": {
+        "integration": "crankNicolson"
       }
-    ]
+    }
   }
 }

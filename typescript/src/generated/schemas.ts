@@ -568,15 +568,6 @@ export const modelSchema: Schema = {
           "description": "A cell divides when this is not zero.",
           "$ref": "#/$defs/expression"
         },
-        "jitter": {
-          "description": "Legacy component perturbation. Explicit None preserves the parent axis.",
-          "type": "string",
-          "enum": [
-            "None",
-            "XY",
-            "XYZ"
-          ]
-        },
         "inheritance": {
           "description": "Each daughter takes the parent's level of a species times a draw. Names are unique within the list, and their order is kept.",
           "type": "array",
@@ -1937,7 +1928,21 @@ export const modelSchema: Schema = {
           "default": {}
         },
         "divisionOrientation": {
-          "$ref": "#/$defs/divisionOrientation"
+          "description": "The turn every strain takes at division unless it states its own.",
+          "$ref": "#/$defs/divisionOrientation",
+          "default": {
+            "type": "Planar",
+            "angle": {
+              "type": "Uniform",
+              "lower": -0.001,
+              "upper": 0.001
+            },
+            "axis": [
+              0,
+              0,
+              1
+            ]
+          }
         }
       },
       "additionalProperties": false

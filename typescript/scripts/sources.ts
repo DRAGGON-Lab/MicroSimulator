@@ -55,7 +55,7 @@ export function everything(): Model {
     .consumes(nutrient, api.growthYield(0.5))
     .degrades(cue, api.abs(api.cell.x.minus(1)))
     .reports(ratio, copies.over(10))
-    .dividesAfterAdding(api.normal(1.9, 0.45).atLeast(0.1).atMost(4), "XYZ")
+    .dividesAfterAdding(api.normal(1.9, 0.45).atLeast(0.1).atMost(4))
     .inheriting([gfp], api.noisy(0.9, 1.1))
     .partitioning([copies])
     .anchoring()

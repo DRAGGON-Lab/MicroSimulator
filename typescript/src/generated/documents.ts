@@ -267,8 +267,6 @@ export interface Strain {
   addsLength?: boolean;
   /** A cell divides when this is not zero. */
   divisionCondition?: Expression;
-  /** Legacy component perturbation. Explicit None preserves the parent axis. */
-  jitter?: "None" | "XY" | "XYZ";
   /**
    * Each daughter takes the parent's level of a species times a draw. Names are unique within the list, and their order is kept.
    * @default []
@@ -927,6 +925,10 @@ export interface ModelSpec {
   };
   /** @default {} */
   numerics?: Numerics;
+  /**
+   * The turn every strain takes at division unless it states its own.
+   * @default {"type":"Planar","angle":{"type":"Uniform","lower":-0.001,"upper":0.001},"axis":[0,0,1]}
+   */
   divisionOrientation?: DivisionOrientation;
 }
 

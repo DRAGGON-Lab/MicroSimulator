@@ -14,7 +14,7 @@
 //! use microsimulator::model::*;
 //!
 //! # fn main() -> Result<(), microsimulator::Error> {
-//! let cell = strain("cell").grows(0.5).divides_at(uniform(3.2, 3.8), Jitter::Xy);
+//! let cell = strain("cell").grows(0.5).divides_at(uniform(3.2, 3.8));
 //! let report = model("colony")
 //!     .inoculate(&cell, [Founder::default().length(2.0)])
 //!     .run(&RunOptions::default().time_step(0.05).steps(400).output("colony.json"))?;

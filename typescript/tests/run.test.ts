@@ -28,7 +28,7 @@ function trap() {
   const ecoli = strain("E. coli")
     .grows(monod(nutrient, { rate: 1, half: 5 }))
     .consumes(nutrient, growthYield(0.5))
-    .dividesAt(uniform(3.2, 3.8), "XY");
+    .dividesAt(uniform(3.2, 3.8));
   const chip = trapChannel({ trap: [40, 20, 1.5], channelWidth: 20 })
     .flowing(20)
     .carrying(nutrient, { diffusion: 40, inlet: 10, initial: 10 })

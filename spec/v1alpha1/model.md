@@ -66,7 +66,7 @@ A member with a default MAY be left out, and then has that default. The defaults
 
 Some members have no default. Left out, such a member has no value: a strain with no `growth` does not grow.
 
-The **compact form** used for saving and generating source omits an optional member when its value equals its schema default. Apply the rule from the leaves outward, using the defaults for the selected device type. Compare real parameters exactly to the declared value or its binary32 representation. Preserve array entries, members with no default, model references and extension data. For example, an empty founder object represents one cell. Explicit `jitter: "None"` overrides a model-wide turn.
+The **compact form** used for saving and generating source omits an optional member when its value equals its schema default. Apply the rule from the leaves outward, using the defaults for the selected device type. Compare real parameters exactly to the declared value or its binary32 representation. Preserve array entries, members with no default, model references and extension data. For example, an empty founder object represents one cell. A default that is an object, such as the model's `divisionOrientation`, matches when it has the same members and each one matches. A strain's explicit `Exact` rule has no default and stays, overriding the model's turn.
 
 For a valid Model, Run or List, normalizing the compact form MUST give the same result as normalizing the original. Compaction MUST be idempotent. Checkpoints store the complete Run with all defaults resolved.
 
@@ -108,7 +108,7 @@ A reader accepts the members a cluster fills in (`uid`, `resourceVersion`, `gene
 | `extensions` | object | none | Extension data. See [Extensions](#extensions). |
 | `extensionsRequired` | list of strings | none | Extensions a reader must implement. |
 | `strains` | list of [strain](#strains) | `[]` | Strain names are unique. The order of strains is part of the model. |
-| `divisionOrientation` | [division orientation](#division-orientation) | exact inheritance | Default rule for every strain. |
+| `divisionOrientation` | [division orientation](#division-orientation) | a planar turn of at most 0.001 rad about z | The rule for every strain that states none. |
 | `environment` | [environment](#environment) | its members' defaults | Where the cells live. |
 | `mechanics` | [mechanics](#mechanics) | its members' defaults | How cells push on each other and on walls. |
 | `flowFeedback` | [object](#flow-feedback) | its members' defaults | How the colony resists the device's flow. |
@@ -187,7 +187,6 @@ A strain is a kind of cell and what it does.
 | `addsLength` | boolean | `false` | The drawn length is what the cell grows by after its birth. |
 | `divisionCondition` | expression | none | A cell divides when this is not zero. |
 | `divisionOrientation` | [division orientation](#division-orientation) | inherit the model rule | Overrides the model for this strain. |
-| `jitter` | `None`, `XY`, `XYZ` | absent | Legacy alternative. Explicit `None` preserves the axis. `XY` and `XYZ` perturb the named components. |
 | `inheritance` | named distributions | `[]` | Each daughter takes the parent's level of a species times a draw. |
 | `partitions` | list of lists of strings | `[]` | Groups of properties that are whole counts of things a cell copies before dividing. Each is doubled and the copies are dealt at random, so each daughter holds as many in all as its parent did. A group holds at least one property. |
 | `anchors` | boolean | `false` | When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released. Otherwise both daughters of a fixed cell are fixed. |
@@ -201,7 +200,7 @@ A species is an intracellular concentration that growth dilutes. A property is a
 
 ### Division orientation
 
-The rule applies at placement, independent of the device or whether mechanics is enabled. The optional model and strain members have the same form. A strain MUST NOT specify both `jitter` and `divisionOrientation`. An explicit legacy value overrides a model rule. Omission inherits it, including when reading a normalized document.
+The rule applies at placement, independent of the device or whether mechanics is enabled. The model and strain members have the same form. A strain that states a rule overrides the model's, and a strain that states none inherits it. A model that states none uses a planar turn drawn uniformly between −0.001 and 0.001 radians about `[0, 0, 1]`. This default is a numerical convention that breaks the symmetry of a straight chain while keeping a colony in its plane. It has no experimental calibration. A model whose cells should leave the plane states `Isotropic`, and one that needs the parent direction kept states `Exact`.
 
 | `type` | Other required members | Meaning |
 | --- | --- | --- |

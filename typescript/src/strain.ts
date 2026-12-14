@@ -10,8 +10,6 @@ import {
 } from "./expr.ts";
 import type * as documents from "./generated/documents.ts";
 
-export type Jitter = NonNullable<documents.Strain["jitter"]>;
-
 export type DivisionOrientation = documents.DivisionOrientation;
 
 export function exactOrientation(): DivisionOrientation {
@@ -33,7 +31,8 @@ export function planarTurn(
   };
 }
 
-/** Small numerical turn about z to break symmetry in surface colony examples. */
+/** The rule of a model that states none: a planar turn about z of at most
+ * 0.001 rad, which breaks the symmetry of a straight chain. */
 export function surfaceColonyTurn(): DivisionOrientation {
   return planarTurn(uniform(-0.001, 0.001), [0, 0, 1]);
 }
@@ -224,7 +223,6 @@ export class Strain {
     length: Distribution | number | undefined,
     addsLength: boolean,
     condition: ExprLike | undefined,
-    jitter: Jitter | undefined,
   ): this {
     const rules = this.#rules;
     delete rules.divisionLength;
@@ -236,25 +234,23 @@ export class Strain {
       rules.divisionCondition = Expr.of(condition).toJSON();
     }
     rules.addsLength = addsLength;
-    if (jitter === undefined) delete rules.jitter;
-    else rules.jitter = jitter;
     return this;
   }
 
   // Divides in two equal daughters on reaching a length drawn afresh for
-  // every cell. `jitter` is the small random turn a daughter's axis takes.
-  dividesAt(length: Distribution | number, jitter?: Jitter): this {
-    return this.#divides(length, false, undefined, jitter);
+  // every cell.
+  dividesAt(length: Distribution | number): this {
+    return this.#divides(length, false, undefined);
   }
 
   // Divides after growing by a length drawn afresh for every cell.
-  dividesAfterAdding(length: Distribution | number, jitter?: Jitter): this {
-    return this.#divides(length, true, undefined, jitter);
+  dividesAfterAdding(length: Distribution | number): this {
+    return this.#divides(length, true, undefined);
   }
 
   // Divides when the condition is not zero.
-  dividesWhen(condition: ExprLike, jitter?: Jitter): this {
-    return this.#divides(undefined, false, condition, jitter);
+  dividesWhen(condition: ExprLike): this {
+    return this.#divides(undefined, false, condition);
   }
 
   // Each daughter takes the parent's level of these species times a draw.
@@ -331,14 +327,6 @@ export class Strain {
 
   // The strain as a document holds it, with the rules stated so far.
   toJSON(): documents.Strain {
-    if (
-      this.#rules.jitter !== undefined &&
-      this.#rules.divisionOrientation !== undefined
-    ) {
-      throw new ModelError(
-        "a strain cannot specify both divisionOrientation and jitter",
-      );
-    }
     return structuredClone(this.#rules);
   }
 }

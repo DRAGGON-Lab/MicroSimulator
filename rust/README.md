@@ -18,7 +18,7 @@ let nutrient = signal("nutrient");
 let ecoli = strain("E. coli")
     .grows(monod(&nutrient, 1.0, 5.0))
     .consumes(&nutrient, growth_yield(0.5))
-    .divides_at(uniform(3.2, 3.8), Jitter::Xy);
+    .divides_at(uniform(3.2, 3.8));
 
 let device = TrapChannelDevice::default().trap([40.0, 20.0, 1.5]).channel_width(20.0);
 let chip = trap_channel(device)
@@ -87,7 +87,6 @@ Each verb has the name it has in Python.
 | `ms.Signal("s")`, `ms.Species("p")`, `ms.Property("n")` | `signal("s")`, `species("p")`, `property("n")` |
 | `ms.Strain("cell").grows(...)` | `strain("cell").grows(...)` |
 | `ms.uniform`, `ms.normal`, `ms.noisy`, `.at_least`, `.at_most` | the same |
-| `ms.Jitter.XY` | `Jitter::Xy` |
 | `ms.on_contact_with`, `ms.when` | `on_contact_with`, `when` |
 | `ms.TrapChannel(trap=..., channel_width=...)` | `trap_channel(TrapChannelDevice::default().trap(...).channel_width(...))` |
 | `ms.Substrate()` | `substrate(SubstrateDevice::default())`, the default floor at z = 0 |
@@ -99,9 +98,8 @@ Each verb has the name it has in Python.
 | `.build()` | `.document()` and `.run_document(&options)` |
 | `model.run(steps=..., dt=..., output=...)` | `model.run(&RunOptions::default().steps(...).time_step(...).output(...))` |
 
-Three things differ from Python:
+Two things differ from Python:
 
-- Use `.divides_at(length, None)` to inherit the model rule, which defaults to exact inheritance. Set `.division_orientation(planar_turn(uniform(-0.001, 0.001), [0.0, 0.0, 1.0]))` on a model or strain to draw independent turns about the vertical axis. Explicit `Jitter::None` preserves the parent axis even if the model specifies a turn.
 - The limits of the contact solve and of the flow solve are their own verbs, `contact(...)` and `solving_flow_to(tolerance, max_iterations)`, where Python holds them in `Mechanics` and `FlowFeedback`.
 - The seed, the backend, and the reserved capacity belong to the run, as they do in a `Run` document: `RunOptions::default().seed(42)`.
 

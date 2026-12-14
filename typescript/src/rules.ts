@@ -76,12 +76,6 @@ function statedStrain(strain: Strain, path: string): void {
   ] as const) {
     uniqueNames(strain[member], `${path}.${member}`);
   }
-  if (strain.divisionOrientation !== undefined && strain.jitter !== undefined) {
-    fail(
-      path + ".jitter",
-      "choose either divisionOrientation or legacy jitter",
-    );
-  }
   checkOrientation(strain.divisionOrientation, path + ".divisionOrientation");
   distribution(strain.divisionLength, `${path}.divisionLength`);
   for (const member of [

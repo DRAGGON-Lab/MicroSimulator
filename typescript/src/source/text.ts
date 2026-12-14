@@ -36,7 +36,7 @@ export type Shape = Span &
   (
     | { s: "num"; v: number }
     | { s: "str"; v: string }
-    // A name, with the names it is reached through: `ms.Jitter.XY`.
+    // A name, with the names it is reached through: `ms.GridFace.XLower`.
     | { s: "name"; path: string[] }
     | { s: "member"; on: Shape; name: string }
     | { s: "call"; callee: Shape; items: Item[]; braces: boolean }

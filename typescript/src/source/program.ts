@@ -311,7 +311,6 @@ export const devices = [
 
 // The values of each enum, as a document writes them.
 export const enums: Record<string, string[]> = {
-  jitter: ["None", "XY", "XYZ"],
   face: ["XLower", "XUpper", "YLower", "YUpper", "ZLower", "ZUpper"],
   region: ["Outside", "Inside"],
   integration: ["ForwardEuler", "CrankNicolson", "BackwardEuler"],
@@ -361,8 +360,6 @@ export const functions: Record<string, Signature> = {
   pulse: fn(["num", "num", "num", "num"], { record: "inlet_schedule" }),
 };
 
-const jitter: Type = { enum: "jitter" };
-
 // The verbs of each kind of value. Every verb gives back the kind it is of.
 export const verbs: Record<string, Record<string, Signature>> = {
   strain: {
@@ -374,9 +371,9 @@ export const verbs: Record<string, Record<string, Signature>> = {
     degrades: fn(["signal", "expr"], "strain"),
     reports: fn(["species", "expr"], "strain"),
     division_orientation: fn(["orientation"], "strain"),
-    divides_at: fn(["dist", jitter], "strain", 1),
-    divides_after_adding: fn(["dist", jitter], "strain", 1),
-    divides_when: fn(["expr", jitter], "strain", 1),
+    divides_at: fn(["dist"], "strain"),
+    divides_after_adding: fn(["dist"], "strain"),
+    divides_when: fn(["expr"], "strain"),
     inheriting: fn([{ list: "species" }, "dist"], "strain"),
     partitioning: fn([{ list: "property" }], "strain"),
     anchoring: fn([], "strain"),
@@ -743,8 +740,6 @@ export function programOf(document: documents.Model | documents.Run): Program {
     for (const { name, value } of rules.assignment ?? []) {
       state("reports", symbol("species", name), expression(value));
     }
-    const turn =
-      rules.jitter === undefined ? [] : [enumOf("jitter", rules.jitter)];
     if (rules.divisionOrientation !== undefined) {
       state("division_orientation", orientation(rules.divisionOrientation));
     }
@@ -752,10 +747,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
       state(
         rules.addsLength === true ? "divides_after_adding" : "divides_at",
         distribution(rules.divisionLength),
-        ...turn,
       );
     } else if (rules.divisionCondition !== undefined) {
-      state("divides_when", expression(rules.divisionCondition), ...turn);
+      state("divides_when", expression(rules.divisionCondition));
     }
     // Species that inherit by the same draw are stated together.
     const inherited: Array<{

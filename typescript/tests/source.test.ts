@@ -101,14 +101,13 @@ describe("a model as source text", () => {
     );
   });
 
-  it("preserves each division rule, including an explicit opt-out, in all languages", () => {
+  it("preserves each division rule in all languages", () => {
     const document = everything();
     const spec = document.spec!;
     spec.divisionOrientation = api.isotropicTurn(
       api.normal(0, 0.01).atMost(0.03),
     );
     const [first, second] = spec.strains!;
-    delete first!.jitter;
     first!.divisionOrientation = api.exactOrientation();
     second!.divisionOrientation = api.planarTurn(0.02, [1, 2, 3]);
     for (const language of sourceLanguages) {
@@ -122,13 +121,6 @@ describe("a model as source text", () => {
       true,
     );
     expect(() => api.planarTurn(0.1, [0, 0, 0])).toThrow("nonzero");
-    expect(() =>
-      api
-        .strain("a")
-        .dividesAt(4, "None")
-        .divisionOrientation(api.exactOrientation())
-        .toJSON(),
-    ).toThrow("jitter");
   });
 
   it("states everything a builder can, in every language", () => {
@@ -215,7 +207,7 @@ ecoli = (
     ms.Strain("E. coli")
     .grows(ms.monod(nutrient, rate=1.0, half=5.0))
     .consumes(nutrient, ms.growth_yield(0.5))
-    .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+    .divides_at(ms.uniform(3.2, 3.8))
 )
 
 chip = (
@@ -245,7 +237,7 @@ int main() {
   auto ecoli = ms::Strain{"E. coli"}
                    .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
                    .consumes(nutrient, ms::growth_yield(0.5F))
-                   .divides_at(ms::uniform(3.2F, 3.8F), ms::Jitter::xy);
+                   .divides_at(ms::uniform(3.2F, 3.8F));
 
   auto chip = ms::TrapChannel{.trap = {40, 20, 1.5F}, .channel_width = 20}
                   .flowing(20.0F)
@@ -270,7 +262,7 @@ fn main() {
     let ecoli = strain("E. coli")
         .grows(monod(&nutrient, 1.0, 5.0))
         .consumes(&nutrient, growth_yield(0.5))
-        .divides_at(uniform(3.2, 3.8), Jitter::Xy);
+        .divides_at(uniform(3.2, 3.8));
 
     let device = TrapChannelDevice::default()
         .trap([40.0, 20.0, 1.5])
@@ -306,7 +298,7 @@ const nutrient = signal("nutrient");
 const ecoli = strain("E. coli")
   .grows(monod(nutrient, { rate: 1, half: 5 }))
   .consumes(nutrient, growthYield(0.5))
-  .dividesAt(uniform(3.2, 3.8), "XY");
+  .dividesAt(uniform(3.2, 3.8));
 
 const chip = trapChannel({ trap: [40, 20, 1.5], channelWidth: 20 })
   .flowing(20)
@@ -366,8 +358,17 @@ describe("a program written by hand", () => {
       at("typescript", written.typescript.replace("channelWidth", "width"))[0],
     ).toContain("a trap channel has no member `width`");
     expect(
-      at("cpp", written.cpp.replace("ms::Jitter::xy", "ms::Jitter::sideways")),
-    ).toEqual(["one of None, XY, XYZ belongs here", "ms::Jitter::sideways"]);
+      at(
+        "cpp",
+        written.cpp.replace(
+          ".washing_out_beyond(50.0F)",
+          ".integrating(ms::SignalIntegrationKind::sideways)",
+        ),
+      ),
+    ).toEqual([
+      "one of ForwardEuler, CrankNicolson, BackwardEuler belongs here",
+      "ms::SignalIntegrationKind::sideways",
+    ]);
     expect(
       at("rust", written.rust.replace("uniform(3.2, 3.8)", "uniform(3.2)"))[0],
     ).toBe("`uniform` takes 2 values, and 1 are given");

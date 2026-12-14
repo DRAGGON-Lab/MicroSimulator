@@ -2,12 +2,7 @@
 
 import type { Model, ModelSpec, Run } from "./generated/documents.ts";
 import { modelSchema, runSchema } from "./generated/schemas.ts";
-import {
-  canonicalJson,
-  isObject,
-  type JsonObject,
-  type JsonValue,
-} from "./json.ts";
+import { isObject, type JsonObject, type JsonValue } from "./json.ts";
 import { checkStated } from "./rules.ts";
 import {
   fail,
@@ -236,10 +231,15 @@ function matchesDefault(value: JsonValue, fallback: JsonValue): boolean {
       value.every((v, i) => matchesDefault(v, fallback[i] as JsonValue))
     );
   }
+  if (!isObject(value) || !isObject(fallback)) return false;
+  const keys = Object.keys(value);
   return (
-    isObject(value) &&
-    isObject(fallback) &&
-    canonicalJson(value) === canonicalJson(fallback)
+    keys.length === Object.keys(fallback).length &&
+    keys.every(
+      (key) =>
+        fallback[key] !== undefined &&
+        matchesDefault(value[key] as JsonValue, fallback[key] as JsonValue),
+    )
   );
 }
 

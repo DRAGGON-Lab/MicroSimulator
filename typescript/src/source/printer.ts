@@ -136,14 +136,12 @@ export const enumNames: Record<
   Record<string, string>
 > = {
   python: {
-    jitter: "ms.Jitter",
     face: "ms.GridFace",
     region: "ms.ConstraintRegion",
     integration: "ms.SignalIntegrationKind",
     advection: "ms.SignalAdvectionKind",
   },
   cpp: {
-    jitter: "ms::Jitter",
     face: "ms::GridFace",
     region: "ms::ConstraintRegion",
     integration: "ms::SignalIntegrationKind",
@@ -152,7 +150,6 @@ export const enumNames: Record<
     subject: "ms::ReferenceSubject",
   },
   rust: {
-    jitter: "Jitter",
     face: "Face",
     region: "AllowedRegion",
     integration: "SignalIntegration",
@@ -653,9 +650,6 @@ class Printer {
       const values = args.map((arg, index) =>
         this.node(arg, params[index] ?? "expr"),
       );
-      if (this.#rust && name.startsWith("divides_") && args.length === 1) {
-        values.push("None");
-      }
       return this.#group(`.${this.#name(name)}(`, values, ")");
     });
     const line = `${head}${texts.join("")}`;

@@ -72,7 +72,7 @@
   {
     "file": "enumeration-in-lower-case.json",
     "reason": "Enumerated values are spelled as the specification spells them.",
-    "path": "$.spec.strains[0].jitter",
+    "path": "$.spec.numerics.signals.integration",
     "schema": "model",
     "schemaRejects": true
   },
