@@ -2,17 +2,16 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <cub/block/block_scan.cuh>
-#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "contact_transfers.hpp"
 #include "core/contact_step_device.hpp"
 #include "cuda_contact_step.cuh"
 #include "cuda_graph.cuh"
@@ -287,44 +286,17 @@ __global__ void step_solve_record_kernel(kernels::ContactStepBindings b,
   }
 }
 
-// The stream owns every staged byte until the next synchronous read. Retain
-// whole pages across reads so growing a batch never moves an in-flight source.
-class TransferState {
-  struct Page {
-    std::byte* data{};
-    std::size_t capacity;
-    explicit Page(std::size_t size) : capacity(size) {
-      check_cuda(cudaMallocHost(reinterpret_cast<void**>(&data), size),
-                 "CUDA contact staging allocation failed");
-    }
-    Page(const Page&) = delete;
-    Page& operator=(const Page&) = delete;
-    ~Page() {
-      static_cast<void>(cudaFreeHost(data));
-    }
-  };
-  std::vector<std::unique_ptr<Page>> pages_;
-  std::size_t page_{}, used_{};
-
- public:
-  const void* stage(const void* source, std::size_t bytes) {
-    auto* dest = allocate(bytes);
-    std::memcpy(dest, source, bytes);
-    return dest;
+struct PinnedPage {
+  std::byte* data{};
+  std::size_t capacity;
+  explicit PinnedPage(std::size_t size) : capacity(size) {
+    check_cuda(cudaMallocHost(reinterpret_cast<void**>(&data), size),
+               "CUDA contact staging allocation failed");
   }
-  std::byte* allocate(std::size_t bytes) {
-    while (page_ < pages_.size() && bytes > pages_[page_]->capacity - used_) {
-      ++page_;
-      used_ = 0;
-    }
-    if (page_ == pages_.size())
-      pages_.push_back(std::make_unique<Page>(std::max<std::size_t>(65536, bytes)));
-    auto* dest = pages_[page_]->data + used_;
-    used_ += bytes;
-    return dest;
-  }
-  void reset() {
-    page_ = used_ = 0;
+  PinnedPage(const PinnedPage&) = delete;
+  PinnedPage& operator=(const PinnedPage&) = delete;
+  ~PinnedPage() {
+    static_cast<void>(cudaFreeHost(data));
   }
 };
 
@@ -350,13 +322,11 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
     if (sizes_[index] >= bytes) {
       return;
     }
-    if (bytes > std::bit_floor(std::numeric_limits<std::size_t>::max()))
-      throw std::overflow_error("CUDA contact capacity overflow");
+    bytes = contact_capacity(bytes);
     flush();
     results_valid_ = false;
     round_graph_.reset();
     cached_[index].clear();
-    bytes = std::bit_ceil(bytes);
     void* replacement = nullptr;
     check_cuda(cudaMalloc(&replacement, bytes), "failed to allocate a CUDA contact step buffer");
     check_cuda(cudaMemsetAsync(replacement, 0, bytes, stream_),
@@ -588,7 +558,7 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
   };
   std::array<Result, detail::step_buffer_count> results_{};
   bool results_valid_{};
-  TransferState transfers_;
+  ContactTransfers<PinnedPage> transfers_;
   std::array<std::vector<std::byte>, detail::step_buffer_count> cached_;
   cudaStream_t stream_;
   std::array<void*, detail::step_buffer_count> buffers_{};
