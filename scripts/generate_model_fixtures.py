@@ -1,8 +1,8 @@
 """Write the Model documents of the example models into the specification's fixtures.
 
 Each source in ``model_fixture_sources.json`` is a model file with the seed
-and parameters to build it with. Its fixture is the model's document, which is
-already in normalized form. ``--check`` reports a fixture that differs from
+and parameters to build it with. Its fixture is the compact document a user
+would save. ``--check`` reports a fixture that differs from
 what its source builds.
 
 The C++ examples state their models in C++. ``--cpp-checkpoints`` takes a
@@ -64,7 +64,7 @@ def main() -> int:
     for name, document in documents.items():
         path = EXAMPLES / name
         if arguments.check:
-            if not path.is_file() or ms.read_document(path) != document:
+            if not path.is_file() or ms.read_document(path) != ms.compact_document(document):
                 stale.append(name)
         else:
             ms.write_document(path, document)

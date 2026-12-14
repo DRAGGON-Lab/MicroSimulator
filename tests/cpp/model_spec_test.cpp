@@ -60,9 +60,15 @@ std::size_t test_valid_documents(const fs::path& examples) {
     const auto document = ms::read_document(file);
     const auto normalized = ms::normalize_document(document);
     const auto expected_file = sibling(file, "normalized");
-    const auto expected = fs::exists(expected_file) ? ms::read_document(expected_file) : document;
-    check(ms::canonical_json(normalized) == ms::canonical_json(expected), file,
-          "the normalized form differs from the expected one");
+    const auto compact = ms::compact_document(normalized);
+    if (fs::exists(expected_file)) {
+      check(ms::canonical_json(normalized) == ms::canonical_json(ms::read_document(expected_file)),
+            file, "the normalized form differs from the expected one");
+    } else {
+      check(ms::canonical_json(compact) == ms::canonical_json(document), file,
+            "the generated model differs from the compact form");
+    }
+    check(ms::normalize_document(compact) == normalized, file, "compact form changes the model");
     check(ms::normalize_document(normalized) == normalized, file,
           "normalizing the normalized form changes it");
     const auto issues = ms::validate_document(document);
@@ -131,7 +137,7 @@ std::size_t test_example_models(const fs::path& checkpoints, const fs::path& exa
     const auto run = ms::Model::load(file).run_definition();
     const auto fixture = examples / (file.stem().string() + ".model.json");
     check(fs::exists(fixture), fixture, "the example's model has no fixture");
-    check(ms::canonical_json(ms::model_definition_to_json(*run.model)) ==
+    check(ms::canonical_json(ms::compact_document(ms::model_definition_to_json(*run.model))) ==
               ms::canonical_json(ms::read_document(fixture)),
           fixture, "the example declares a different model");
     ++checked;

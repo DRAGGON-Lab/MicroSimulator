@@ -19,11 +19,13 @@ describe("a valid document of the specification", () => {
     expect(compactDocument(compact)).toEqual(compact);
     expect(normalizeDocument(compact)).toEqual(normalized);
     const expected = sibling(name, "normalized");
-    expect(canonicalJson(normalized)).toBe(
-      canonicalJson(
-        present.has(expected) ? fixture("examples", expected) : document,
-      ),
-    );
+    if (present.has(expected)) {
+      expect(canonicalJson(normalized)).toBe(
+        canonicalJson(fixture("examples", expected)),
+      );
+    } else {
+      expect(canonicalJson(compact)).toBe(canonicalJson(document));
+    }
     expect(canonicalJson(normalizeDocument(normalized))).toBe(
       canonicalJson(normalized),
     );

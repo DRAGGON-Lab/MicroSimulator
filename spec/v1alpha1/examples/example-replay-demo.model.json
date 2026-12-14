@@ -5,94 +5,11 @@
     "name": "replay-demo"
   },
   "spec": {
-    "degradation": {
-      "averagingRadius": 4.0
-    },
-    "environment": {
-      "device": {
-        "type": "Substrate"
-      },
-      "flowSpeed": 0.0,
-      "fluid": {
-        "density": 0.0,
-        "viscosity": 0.0010000000474974513
-      },
-      "media": [],
-      "reservoirs": [],
-      "surface": {
-        "adhesion": {
-          "bindingRate": 0.0,
-          "forceScale": 0.0,
-          "reach": 0.05000000074505806,
-          "sites": 1,
-          "stiffness": 100.0,
-          "strength": 0.0,
-          "unbindingRate": 0.0
-        },
-        "friction": 0.0
-      }
-    },
-    "flowFeedback": {
-      "averagingRadius": 4.0,
-      "couplingTolerance": 0.0,
-      "hindrance": 10.0,
-      "maxVolumeFraction": 0.8999999761581421
-    },
     "mechanics": {
-      "axialStiffness": 1000000.0,
-      "contactStiffness": 10000.0,
-      "enabled": false,
-      "load": {
-        "freeLoad": 0.0,
-        "sensitivity": 0.0,
-        "stallLoad": 1.0,
-        "type": "None"
-      },
-      "pairResistance": 0.0,
-      "roofFootprint": 0.25,
-      "roofFriction": 0.0,
-      "roofModulus": 0.0,
-      "roofPoissonRatio": 0.5,
-      "wallStiffness": 20000.0
-    },
-    "numerics": {
-      "contact": {
-        "candidateMargin": 0.10000000149011612,
-        "constraintDegeneracyEpsilon": 9.999999974752427e-07,
-        "contactDegeneracyEpsilon": 9.999999974752427e-07,
-        "maxGrowthFraction": 0.25,
-        "maxIterations": 20000,
-        "maxOverlapRecovery": 0.05000000074505806,
-        "maxRefinements": 10,
-        "maxStepHalvings": 12,
-        "overlapTolerance": 0.0010000000474974513,
-        "parallelSineThreshold": 0.10000000149011612
-      },
-      "degradation": {
-        "interval": 1
-      },
-      "flow": {
-        "maxIterations": 50000,
-        "portTolerance": 9.999999974752427e-07,
-        "resolveInterval": 0,
-        "tolerance": 9.999999974752427e-07
-      },
-      "lattice": {},
-      "signals": {
-        "advection": "Upwind",
-        "integration": "BackwardEuler",
-        "solver": {
-          "absoluteTolerance": 1.0000000116860974e-07,
-          "maxIterations": 10000,
-          "relativeTolerance": 9.999999747378752e-06
-        }
-      }
+      "enabled": false
     },
     "strains": [
       {
-        "addsLength": false,
-        "anchors": false,
-        "assignment": [],
         "death": {
           "args": [
             {
@@ -102,7 +19,6 @@
           ],
           "op": "Less"
         },
-        "degradation": [],
         "divisionCondition": {
           "args": [
             {
@@ -112,29 +28,12 @@
           ],
           "op": "Greater"
         },
-        "exchange": [],
-        "expression": [],
         "founders": [
           {
-            "direction": [
-              1.0,
-              0.0,
-              0.0
-            ],
-            "fixed": false,
-            "length": 4.0,
-            "position": [
-              0.0,
-              0.0,
-              0.0
-            ],
-            "properties": [],
-            "species": []
+            "length": 4.0
           }
         ],
         "growth": 0.5,
-        "inheritance": [],
-        "initialProperties": [],
         "initialSpecies": [
           {
             "name": "Reporter",
@@ -144,16 +43,9 @@
             }
           }
         ],
-        "name": "cell",
-        "partitions": [],
-        "radius": 0.5,
-        "transitions": []
+        "name": "cell"
       }
     ],
-    "title": "replay demo",
-    "units": {
-      "length": "um",
-      "time": "min"
-    }
+    "title": "replay demo"
   }
 }

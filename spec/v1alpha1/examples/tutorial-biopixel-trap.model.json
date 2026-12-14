@@ -5,36 +5,18 @@
     "name": "biopixel-trap"
   },
   "spec": {
-    "degradation": {
-      "averagingRadius": 4.0
-    },
     "environment": {
       "device": {
-        "channelHeight": 10.0,
-        "channelLength": 300.0,
-        "channelWidth": 100.0,
-        "trapDepth": 85.0,
-        "trapHeight": 1.649999976158142,
-        "trapWidth": 100.0,
-        "type": "BiopixelTrap",
-        "wallThickness": 10.0
+        "type": "BiopixelTrap"
       },
       "flowSpeed": 20.0,
-      "fluid": {
-        "density": 0.0,
-        "viscosity": 0.0010000000474974513
-      },
       "media": [
         {
           "diffusion": 40.0,
           "initial": 10.0,
           "inlet": {
-            "initial": 10.0,
-            "ramp": false,
-            "times": [],
-            "values": []
+            "initial": 10.0
           },
-          "outlet": 0.0,
           "signal": "nutrient"
         }
       ],
@@ -59,65 +41,11 @@
           140.0
         ],
         "op": "Greater"
-      },
-      "reservoirs": [],
-      "surface": {
-        "adhesion": {
-          "bindingRate": 0.0,
-          "forceScale": 0.0,
-          "reach": 0.05000000074505806,
-          "sites": 1,
-          "stiffness": 100.0,
-          "strength": 0.0,
-          "unbindingRate": 0.0
-        },
-        "friction": 0.0
       }
     },
-    "flowFeedback": {
-      "averagingRadius": 4.0,
-      "couplingTolerance": 0.0,
-      "hindrance": 10.0,
-      "maxVolumeFraction": 0.8999999761581421
-    },
-    "mechanics": {
-      "axialStiffness": 1000000.0,
-      "contactStiffness": 10000.0,
-      "enabled": true,
-      "load": {
-        "freeLoad": 0.0,
-        "sensitivity": 0.0,
-        "stallLoad": 1.0,
-        "type": "None"
-      },
-      "pairResistance": 0.0,
-      "roofFootprint": 0.25,
-      "roofFriction": 0.0,
-      "roofModulus": 0.0,
-      "roofPoissonRatio": 0.5,
-      "wallStiffness": 20000.0
-    },
     "numerics": {
-      "contact": {
-        "candidateMargin": 0.10000000149011612,
-        "constraintDegeneracyEpsilon": 9.999999974752427e-07,
-        "contactDegeneracyEpsilon": 9.999999974752427e-07,
-        "maxGrowthFraction": 0.25,
-        "maxIterations": 20000,
-        "maxOverlapRecovery": 0.05000000074505806,
-        "maxRefinements": 10,
-        "maxStepHalvings": 12,
-        "overlapTolerance": 0.0010000000474974513,
-        "parallelSineThreshold": 0.10000000149011612
-      },
-      "degradation": {
-        "interval": 1
-      },
       "flow": {
-        "maxIterations": 50000,
-        "portTolerance": 9.999999974752427e-07,
-        "resolveInterval": 100,
-        "tolerance": 9.999999974752427e-07
+        "resolveInterval": 100
       },
       "lattice": {
         "spacing": [
@@ -127,21 +55,13 @@
         ]
       },
       "signals": {
-        "advection": "Upwind",
-        "integration": "BackwardEuler",
         "solver": {
-          "absoluteTolerance": 9.999999747378752e-06,
-          "maxIterations": 10000,
-          "relativeTolerance": 9.999999747378752e-06
+          "absoluteTolerance": 9.999999747378752e-06
         }
       }
     },
     "strains": [
       {
-        "addsLength": false,
-        "anchors": false,
-        "assignment": [],
-        "degradation": [],
         "divisionLength": {
           "lower": 3.200000047683716,
           "type": "Uniform",
@@ -166,23 +86,13 @@
             }
           }
         ],
-        "expression": [],
         "founders": [
           {
-            "direction": [
-              1.0,
-              0.0,
-              0.0
-            ],
-            "fixed": false,
-            "length": 3.5,
             "position": [
               42.5,
               0.0,
               0.824999988079071
-            ],
-            "properties": [],
-            "species": []
+            ]
           }
         ],
         "growth": {
@@ -220,20 +130,10 @@
           ],
           "op": "Divide"
         },
-        "inheritance": [],
-        "initialProperties": [],
-        "initialSpecies": [],
         "jitter": "XY",
-        "name": "E. coli",
-        "partitions": [],
-        "radius": 0.5,
-        "transitions": []
+        "name": "E. coli"
       }
     ],
-    "title": "biopixel trap",
-    "units": {
-      "length": "um",
-      "time": "min"
-    }
+    "title": "biopixel trap"
   }
 }

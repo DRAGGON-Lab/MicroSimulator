@@ -64,11 +64,6 @@ def _sibling(document: Path, form: str) -> Path:
     return document.with_name(f"{document.name.removesuffix('.json')}.{form}.json")
 
 
-def _expected(document: Path) -> Json:
-    normalized = _sibling(document, "normalized")
-    return _read(normalized if normalized.exists() else document)
-
-
 def _resources(document: Json) -> list[Json]:
     """The models and runs a document holds: itself, or a list's items."""
     return cast(list[Json], document["items"]) if document["kind"] == "List" else [document]
@@ -85,7 +80,11 @@ def _schema_errors(resource: Json) -> list[str]:
 def test_valid_document_normalizes_builds_and_satisfies_its_schema(path: Path) -> None:
     document = ms.read_document(path)
     normalized = ms.normalize_document(document)
-    assert normalized == _expected(path)
+    expected = _sibling(path, "normalized")
+    if expected.exists():
+        assert normalized == _read(expected)
+    else:
+        assert ms.compact_document(normalized) == document
     assert ms.normalize_document(normalized) == normalized
     for full in (document, normalized):
         compact = ms.compact_document(full)

@@ -5,13 +5,8 @@
     "name": "signaling-single-gene"
   },
   "spec": {
-    "degradation": {
-      "averagingRadius": 4.0
-    },
     "environment": {
       "device": {
-        "boxes": [],
-        "cylinders": [],
         "lattice": {
           "origin": [
             -128.0,
@@ -31,12 +26,6 @@
         },
         "planes": [
           {
-            "coefficient": 1.0,
-            "inwardNormal": [
-              0.0,
-              1.0,
-              0.0
-            ],
             "point": [
               0.0,
               -16.0,
@@ -44,7 +33,6 @@
             ]
           },
           {
-            "coefficient": 1.0,
             "inwardNormal": [
               0.0,
               -1.0,
@@ -57,106 +45,25 @@
             ]
           }
         ],
-        "spheres": [],
-        "type": "Chamber",
-        "wallsBlockSignals": false,
-        "yFlowFaces": false
-      },
-      "flowSpeed": 0.0,
-      "fluid": {
-        "density": 0.0,
-        "viscosity": 0.0010000000474974513
+        "type": "Chamber"
       },
       "media": [
         {
           "diffusion": 10.0,
-          "initial": 0.0,
-          "inlet": {
-            "initial": 0.0,
-            "ramp": false,
-            "times": [],
-            "values": []
-          },
-          "outlet": 0.0,
           "signal": "signal"
         }
-      ],
-      "reservoirs": [],
-      "surface": {
-        "adhesion": {
-          "bindingRate": 0.0,
-          "forceScale": 0.0,
-          "reach": 0.05000000074505806,
-          "sites": 1,
-          "stiffness": 100.0,
-          "strength": 0.0,
-          "unbindingRate": 0.0
-        },
-        "friction": 0.0
-      }
-    },
-    "flowFeedback": {
-      "averagingRadius": 4.0,
-      "couplingTolerance": 0.0,
-      "hindrance": 10.0,
-      "maxVolumeFraction": 0.8999999761581421
-    },
-    "mechanics": {
-      "axialStiffness": 1000000.0,
-      "contactStiffness": 10000.0,
-      "enabled": true,
-      "load": {
-        "freeLoad": 0.0,
-        "sensitivity": 0.0,
-        "stallLoad": 1.0,
-        "type": "None"
-      },
-      "pairResistance": 0.0,
-      "roofFootprint": 0.25,
-      "roofFriction": 0.0,
-      "roofModulus": 0.0,
-      "roofPoissonRatio": 0.5,
-      "wallStiffness": 20000.0
+      ]
     },
     "numerics": {
-      "contact": {
-        "candidateMargin": 0.10000000149011612,
-        "constraintDegeneracyEpsilon": 9.999999974752427e-07,
-        "contactDegeneracyEpsilon": 9.999999974752427e-07,
-        "maxGrowthFraction": 0.25,
-        "maxIterations": 20000,
-        "maxOverlapRecovery": 0.05000000074505806,
-        "maxRefinements": 10,
-        "maxStepHalvings": 12,
-        "overlapTolerance": 0.0010000000474974513,
-        "parallelSineThreshold": 0.10000000149011612
-      },
-      "degradation": {
-        "interval": 1
-      },
-      "flow": {
-        "maxIterations": 50000,
-        "portTolerance": 9.999999974752427e-07,
-        "resolveInterval": 0,
-        "tolerance": 9.999999974752427e-07
-      },
-      "lattice": {},
       "signals": {
-        "advection": "Upwind",
         "integration": "CrankNicolson",
         "solver": {
-          "absoluteTolerance": 9.999999960041972e-13,
-          "maxIterations": 10000,
-          "relativeTolerance": 9.999999747378752e-06
+          "absoluteTolerance": 9.999999960041972e-13
         }
       }
     },
     "strains": [
       {
-        "addsLength": false,
-        "anchors": false,
-        "assignment": [],
-        "degradation": [],
         "divisionLength": {
           "lower": 2.5,
           "type": "Uniform",
@@ -240,38 +147,13 @@
           }
         ],
         "founders": [
-          {
-            "direction": [
-              1.0,
-              0.0,
-              0.0
-            ],
-            "fixed": false,
-            "length": 3.5,
-            "position": [
-              0.0,
-              0.0,
-              0.0
-            ],
-            "properties": [],
-            "species": []
-          }
+          {}
         ],
         "growth": 2.0,
-        "inheritance": [],
-        "initialProperties": [],
-        "initialSpecies": [],
         "jitter": "XY",
-        "name": "cell",
-        "partitions": [],
-        "radius": 0.5,
-        "transitions": []
+        "name": "cell"
       }
     ],
-    "title": "signaling single_gene",
-    "units": {
-      "length": "um",
-      "time": "min"
-    }
+    "title": "signaling single_gene"
   }
 }
