@@ -1056,6 +1056,9 @@ __device__ inline void step_accept(uint index, const ContactStepBindings& b, Con
     b.cell_rates[index] = rates;
     b.base_centers[index] = b.trial_centers[index];
     b.base_axes[index] = b.trial_axes[index];
+    // This trial is committed. Until the next move overwrites every trial slot,
+    // lend the scratch space to the rate kernels in their native layout.
+    b.trial_axes[index] = make_float4(b.base_centers[index].w, b.base_axes[index].w, 0.0f, 0.0f);
     b.accepted_response[index] = b.response[index];
     // The force the fluid exerts on the cell: its drag on the velocity of the
     // fluid past the cell.

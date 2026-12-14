@@ -24,7 +24,8 @@ struct CellContactPlan {
 
 // Validates a detection and lays it out for the kernels.
 [[nodiscard]] CellContactPlan plan_cell_contacts(const WorldState& state,
-                                                 const ContactParameters& parameters);
+                                                 const ContactParameters& parameters,
+                                                 bool pack_geometry = true);
 
 // The candidate pairs the broad phase wrote, ordered by the ids of the first
 // and second cell.

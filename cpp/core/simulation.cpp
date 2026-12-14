@@ -8,6 +8,7 @@
 
 #include "core/contact_stepper.hpp"
 #include "core/links.hpp"
+#include "core/resident_velocity.hpp"
 
 namespace microsimulator {
 namespace {
@@ -104,7 +105,7 @@ std::size_t Simulation::property_count() const noexcept {
 }
 
 std::size_t Simulation::signal_count() const noexcept {
-  return signal_grid_.has_value() ? signal_grid_->spec().signal_count : 0;
+  return signal_grid_.has_value() ? detail::GridAccess::metadata(*signal_grid_).signal_count : 0;
 }
 
 bool Simulation::has_signal_grid() const noexcept {
@@ -271,12 +272,6 @@ std::pair<CellId, CellId> Simulation::divide_equal(CellId parent_id) {
   return state_.divide_equal(parent_id);
 }
 
-struct Simulation::ContactDynamicsRequest {
-  const ContactDynamicsParameters& dynamics;
-  const ContactParameters& contacts;
-  const ConstraintContactParameters& constraints;
-};
-
 void Simulation::step(float dt) {
   std::ignore = advance(dt, nullptr);
 }
@@ -325,13 +320,16 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
   const std::vector<float> saved_compressions(state_.compressions().begin(),
                                               state_.compressions().end());
   ContactDynamicsResult result;
+  bool species_advanced = false;
   try {
     if (dynamics != nullptr) {
       detail::ContactDrift drift;
+      drift.environment_ready = dynamics->environment_ready;
+      drift.forces_only = dynamics->forces_only;
       // Where the grid holds a velocity field, its fluid carries the cells.
       // Elsewhere the fluid is at rest.
-      if (signal_grid_.has_value() && signal_grid_->spec().velocity_field.has_value()) {
-        const auto spacing = signal_grid_->spec().spacing;
+      if (signal_grid_.has_value() && detail::GridAccess::flowing(*signal_grid_)) {
+        const auto spacing = detail::GridAccess::metadata(*signal_grid_).spacing;
         drift.grid = &*signal_grid_;
         drift.travel_limit = 0.25F * std::min({spacing.x, spacing.y, spacing.z});
       }
@@ -349,7 +347,10 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
                               adhesion, dt, time_);
       }
     } else {
-      backend_->advance_growth(state_, dt);
+      species_advanced = !coupled_rate_plan_ && state_.species_count() != 0 &&
+                         backend_->try_advance_growth_and_species(state_, species_rate_plan_,
+                                                                  previous_lengths, dt);
+      if (!species_advanced) backend_->advance_growth(state_, dt);
     }
     if (!std::ranges::all_of(state_.geometry_state().lengths, [](float length) {
           return std::isfinite(length) && length >= 0.0F;
@@ -361,7 +362,7 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
       last_signal_solve_report_ = backend_->advance_coupled(
           state_, *signal_grid_, *coupled_rate_plan_, previous_lengths, dt);
     } else {
-      if (state_.species_count() != 0) {
+      if (!species_advanced && state_.species_count() != 0) {
         backend_->advance_species(state_, species_rate_plan_, previous_lengths, dt);
       }
       if (signal_grid_.has_value()) {
@@ -370,7 +371,7 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
     }
     if (last_signal_solve_report_.has_value()) {
       last_signal_solve_report_->boundary_amounts =
-          signal_boundary_amounts(signal_grid_->spec(), saved_levels, signal_grid_->levels(), dt);
+          detail::GridAccess::boundary_amounts(*signal_grid_, saved_levels, dt);
     }
   } catch (...) {
     std::ranges::copy(previous_lengths, state_.growth_state().lengths.begin());

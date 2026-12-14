@@ -11,7 +11,8 @@
 
 namespace microsimulator::detail {
 
-CellContactPlan plan_cell_contacts(const WorldState& state, const ContactParameters& parameters) {
+CellContactPlan plan_cell_contacts(const WorldState& state, const ContactParameters& parameters,
+                                   bool pack_geometry) {
   validate_contact_parameters(parameters);
   const auto geometry = state.geometry_state();
   // A bucket count of twice the cells, rounded up to a power of two, fits the
@@ -25,9 +26,10 @@ CellContactPlan plan_cell_contacts(const WorldState& state, const ContactParamet
   plan.data.activation_margin = parameters.activation_margin;
   plan.data.parallel_sine_threshold = parameters.parallel_sine_threshold;
   plan.data.degeneracy_epsilon = parameters.degeneracy_epsilon;
+  plan.ids.assign(geometry.ids.begin(), geometry.ids.end());
+  if (!pack_geometry) return plan;
   plan.centers.resize(std::max<std::size_t>(geometry.size(), 1));
   plan.axes.resize(plan.centers.size());
-  plan.ids.assign(geometry.ids.begin(), geometry.ids.end());
   for (std::size_t slot = 0; slot < geometry.size(); ++slot) {
     plan.centers[slot] = {geometry.position_x[slot], geometry.position_y[slot],
                           geometry.position_z[slot], geometry.lengths[slot]};

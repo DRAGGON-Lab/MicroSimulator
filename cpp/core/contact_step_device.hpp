@@ -5,7 +5,19 @@
 
 #include "core/device_types.hpp"
 
+namespace microsimulator {
+class SignalGrid;
+struct CellGeometryView;
+struct DepositCells;
+}  // namespace microsimulator
+
 namespace microsimulator::detail {
+
+struct ContactEnvironmentParameters {
+  float averaging_radius;
+  float hindrance;
+  float max_volume_fraction;
+};
 
 // The buffers of a contact dynamics substep, as shared/contact_step_layout.h
 // names them.
@@ -31,11 +43,28 @@ inline constexpr auto step_kernel_count = static_cast<std::size_t>(StepKernel::c
 // A backend's storage for a substep and its means of running the stages of
 // shared/contact_step_layout.h on it. Work is enqueued in order; a device
 // backend runs it without returning to the host until something is read back.
-// Every method is pure virtual, so a backend that leaves one out does not
+// The required stages are pure virtual, so a backend that leaves one out does not
 // compile.
 class ContactStepDevice {
  public:
   virtual ~ContactStepDevice() = default;
+
+  // Optionally fill crowding, fluid_given and the three face buffers directly.
+  // Success also initializes status. The first bounds read must report any
+  // deferred error before the solver can use the sampled values.
+  virtual bool prepare_environment(const SignalGrid&, const DepositCells&,
+                                   ContactEnvironmentParameters) {
+    return false;
+  }
+
+  // Host validation can throw before the first bounds read.
+  virtual void finish_environment() {
+  }
+
+  // Claim the preceding accepted centers and axes only when every slot matches.
+  virtual bool reuse_geometry(const CellGeometryView&) {
+    return false;
+  }
 
   // Holds at least `bytes` in `buffer`, keeping its first `bytes` of contents
   // with `preserve`.
@@ -49,6 +78,14 @@ class ContactStepDevice {
   // Runs `kernel` for elements 0, ..., count - 1.
   virtual void run(StepKernel kernel, std::uint32_t count,
                    const device::ContactStepParams& params) = 0;
+  // Optionally read the final round status and conditionally accept a
+  // successful trial in one submission. True means status was read, even
+  // when the trial was rejected. Rejected trials must leave the base intact.
+  virtual bool finish_round(const device::ContactStepParams&, std::uint32_t, std::uint32_t*,
+                            bool /*forces_only*/) {
+    return false;
+  }
+
   // Runs the scan `params.scan` names and records its total.
   virtual void scan(const device::ContactStepParams& params) = 0;
   // Solves the substep's rows from `multipliers` into `solve_state`, the

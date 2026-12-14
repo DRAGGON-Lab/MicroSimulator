@@ -4,10 +4,12 @@
 #include <limits>
 #include <stdexcept>
 
+#include "core/resident_velocity.hpp"
+
 namespace microsimulator::detail {
 
 CellRuleLaunch plan_cell_rules(const WorldState& state, const SignalGrid* grid,
-                               const CellRulePlan& plan) {
+                               const CellRulePlan& plan, bool pack_geometry) {
   validate_cell_rules(state, grid, plan);
   const auto samples = plan.reads_signals();
   if (samples) {
@@ -33,7 +35,7 @@ CellRuleLaunch plan_cell_rules(const WorldState& state, const SignalGrid* grid,
   launch.data.shape = {.x = 1, .y = 1, .z = 1, .sites = 1};
   launch.data.spacing = {1.0F, 1.0F, 1.0F, 0.0F};
   if (samples) {
-    const auto& spec = grid->spec();
+    const auto& spec = detail::GridAccess::metadata(*grid);
     launch.data.shape = {
         .x = spec.shape.x,
         .y = spec.shape.y,
@@ -43,20 +45,23 @@ CellRuleLaunch plan_cell_rules(const WorldState& state, const SignalGrid* grid,
     launch.data.origin = {spec.origin.x, spec.origin.y, spec.origin.z, 0.0F};
     launch.data.spacing = {spec.spacing.x, spec.spacing.y, spec.spacing.z, 0.0F};
     launch.levels = grid->levels();
-    launch.solid.assign(spec.site_count(), 0);
     if (spec.has_obstacles()) {
       launch.solid = spec.obstacles;
+    } else {
+      launch.solid.assign(spec.site_count(), 0);
     }
   }
 
   const auto geometry = state.geometry_state();
   const auto attributes = state.cell_attributes();
-  launch.centers.reserve(cell_count);
-  launch.geometry.reserve(cell_count);
-  for (std::size_t cell = 0; cell < cell_count; ++cell) {
-    launch.centers.push_back(
-        {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell], 0.0F});
-    launch.geometry.push_back({geometry.lengths[cell], geometry.radii[cell], 0.0F, 0.0F});
+  if (pack_geometry) {
+    launch.centers.reserve(cell_count);
+    launch.geometry.reserve(cell_count);
+    for (std::size_t cell = 0; cell < cell_count; ++cell) {
+      launch.centers.push_back(
+          {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell], 0.0F});
+      launch.geometry.push_back({geometry.lengths[cell], geometry.radii[cell], 0.0F, 0.0F});
+    }
   }
   launch.growth_rates = attributes.growth_rates;
   launch.cell_types = attributes.cell_types;

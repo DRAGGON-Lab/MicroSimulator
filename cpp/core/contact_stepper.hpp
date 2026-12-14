@@ -15,6 +15,8 @@ namespace microsimulator::detail {
 struct ContactDrift {
   const SignalGrid* grid{nullptr};
   float travel_limit{0.0F};
+  bool environment_ready{};
+  bool forces_only{};
 };
 
 // Advances cell positions, orientations, and lengths over `dt` with growth and

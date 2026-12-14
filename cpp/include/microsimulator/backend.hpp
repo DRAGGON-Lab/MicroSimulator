@@ -101,6 +101,12 @@ class RulesProvider {
 class FlowProvider {
  public:
   virtual ~FlowProvider() = default;
+  // Optional fused model refresh. On success install the velocity field and
+  // return the summed force density in site order.
+  virtual bool refresh_depth_flow(SignalGrid&, std::span<const float>,
+                                  const DepthAveragedFlowParameters&, std::array<double, 3>&) {
+    return false;
+  }
 
   [[nodiscard]] virtual DepthAveragedFlowResult solve_depth_averaged_flow(
       const SignalGridSpec& spec, std::span<const float> mobility,
@@ -147,6 +153,15 @@ class ComputeBackend : public MechanicsProvider,
   // enforce at compile time.
   [[nodiscard]] bool supports(BackendFeature /*feature*/) const noexcept {
     return true;
+  }
+
+ private:
+  friend class Simulation;
+  // Optional single-pass update for steps without contact dynamics or coupled
+  // transport. Returning false leaves both fields untouched.
+  virtual bool try_advance_growth_and_species(WorldState&, const SpeciesRatePlan&,
+                                              std::span<const float>, float) {
+    return false;
   }
 };
 

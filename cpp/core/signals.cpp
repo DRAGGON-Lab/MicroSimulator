@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "core/parallel.hpp"
+#include "core/resident_velocity.hpp"
 #include "core/shared_constants.hpp"
 #include "core/signal_jacobi.hpp"
 
@@ -675,9 +676,15 @@ void SignalGridSpec::validate() const {
     for (std::uint32_t x = 0; x < shape.x; ++x) {
       for (std::uint32_t y = 0; y < shape.y; ++y) {
         for (std::uint32_t z = 0; z < shape.z; ++z) {
-          const auto closure = face_closure(*this, x, y, z);
-          const auto faces = face_velocities(*this, 0, x, y, z);
+          // An interior face touching a solid is checked from the solid
+          // side. Only exterior fluid sites need boundary closure rules.
           const auto solid_here = solid_site(flat_site(shape, x, y, z));
+          if (!solid_here && (shape.x == 1 || (x > 0 && x + 1 < shape.x)) &&
+              (shape.y == 1 || (y > 0 && y + 1 < shape.y)) &&
+              (shape.z == 1 || (z > 0 && z + 1 < shape.z)))
+            continue;
+          const auto closure = solid_here ? FaceClosure{} : face_closure(*this, x, y, z);
+          const auto faces = face_velocities(*this, 0, x, y, z);
           const std::array<std::uint32_t, 3> dimensions{shape.x, shape.y, shape.z};
           for (std::size_t axis = 0; axis < dimensions.size(); ++axis) {
             if (dimensions[axis] == 1) {
@@ -826,7 +833,14 @@ SignalGrid::SignalGrid(const SignalGridCheckpoint& checkpoint)
   validate();
 }
 
-const SignalGridSpec& SignalGrid::spec() const noexcept {
+void detail::GridAccess::install(SignalGrid& grid, std::shared_ptr<const ResidentVelocity> field) {
+  grid.spec_.velocity_field.reset();
+  grid.resident_ = std::move(field);
+  grid.revision_ = next_revision();
+}
+
+const SignalGridSpec& SignalGrid::spec() const {
+  if (resident_ && !spec_.velocity_field) spec_.velocity_field = resident_->download(spec_);
   return spec_;
 }
 
@@ -843,6 +857,7 @@ const SignalGridLayout& SignalGrid::layout() const {
 }
 
 detail::SignalGridCache& SignalGrid::transport_cache() const {
+  (void)spec();
   if (cache_.held == nullptr) {
     cache_.held = std::make_shared<detail::SignalGridCache>();
   }
@@ -935,7 +950,7 @@ std::vector<float> SignalGrid::sample(Vec3 position) const {
 }
 
 Vec3 SignalGrid::sample_velocity(Vec3 position, GridSampleBound bound) const {
-  if (!spec_.velocity_field.has_value()) {
+  if (!spec().velocity_field.has_value()) {
     throw std::logic_error("signal grid does not declare a velocity field");
   }
   const auto stencil = signal_grid_stencil(spec_, position, bound);
@@ -1034,6 +1049,7 @@ void SignalGrid::set_velocity_field(std::optional<SignalGridVelocityField> field
     std::swap(spec_.velocity_field, field);
     throw;
   }
+  resident_.reset();
   revision_ = next_revision();
 }
 
@@ -1067,6 +1083,7 @@ void SignalGrid::set_boundary_patch_values(GridFace face, std::size_t patch,
 }
 
 void SignalGrid::set_reaction(std::optional<SignalGridAffineReaction> reaction) {
+  (void)spec();
   std::swap(spec_.reaction, reaction);
   try {
     spec_.validate();
@@ -1074,6 +1091,7 @@ void SignalGrid::set_reaction(std::optional<SignalGridAffineReaction> reaction) 
     std::swap(spec_.reaction, reaction);
     throw;
   }
+  resident_.reset();
   revision_ = next_revision();
 }
 
@@ -1116,7 +1134,7 @@ void SignalGrid::validate_step(float dt) const {
 }
 
 void SignalGrid::validate() const {
-  spec_.validate();
+  spec().validate();
   validate_signal_levels(spec_, levels_);
 }
 
@@ -1406,9 +1424,10 @@ std::size_t signal_boundary_region_count(const SignalGridSpec& spec) {
   return signal_boundary_region_offsets(spec)[5] + 1 + spec.z_upper.patches.size();
 }
 
-std::vector<double> signal_boundary_amounts(const SignalGridSpec& spec,
-                                            std::span<const float> before,
-                                            std::span<const float> after, float dt) {
+static std::vector<double> boundary_amounts_impl(const detail::ResidentVelocity* resident,
+                                                 const SignalGridSpec& spec,
+                                                 std::span<const float> before,
+                                                 std::span<const float> after, float dt) {
   if (before.size() != spec.level_count() || after.size() != spec.level_count()) {
     throw std::invalid_argument("signal boundary amounts need the grid's levels");
   }
@@ -1459,10 +1478,14 @@ std::vector<double> signal_boundary_amounts(const SignalGridSpec& spec,
         const auto outside = boundary.values_at(first, second);
         const auto site = flat_site(spec.shape, at[0], at[1], at[2]);
         for (std::size_t signal = 0; signal < signal_count; ++signal) {
-          const auto velocities = face_velocities(spec, signal, at[0], at[1], at[2]);
           // Positive along the axis: into the grid through a lower face and
           // out of it through an upper one.
-          const double velocity = upper ? velocities.upper[axis] : velocities.lower[axis];
+          const double velocity = [&]() {
+            if (resident)
+              return resident->boundaries[(upper * extent[0] + first) * extent[1] + second];
+            const auto velocities = face_velocities(spec, signal, at[0], at[1], at[2]);
+            return upper ? velocities.upper[axis] : velocities.lower[axis];
+          }();
           const double reservoir = outside[signal];
           const auto index = (signal * sites) + site;
           const double level = ((1.0 - implicit_weight) * static_cast<double>(before[index])) +
@@ -1478,6 +1501,17 @@ std::vector<double> signal_boundary_amounts(const SignalGridSpec& spec,
     }
   }
   return amounts;
+}
+
+std::vector<double> signal_boundary_amounts(const SignalGridSpec& spec,
+                                            std::span<const float> before,
+                                            std::span<const float> after, float dt) {
+  return boundary_amounts_impl(nullptr, spec, before, after, dt);
+}
+
+std::vector<double> detail::GridAccess::boundary_amounts(const SignalGrid& grid,
+                                                         std::span<const float> before, float dt) {
+  return boundary_amounts_impl(resident(grid), metadata(grid), before, grid.levels(), dt);
 }
 
 SignalSolveReport advance_signal_grid_cpu(SignalGrid& grid, float dt) {

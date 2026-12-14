@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cuda_runtime_api.h>
+#include <cuda_runtime.h>
 
 #include <array>
 #include <memory>
@@ -27,10 +27,30 @@ class CellKernelState {
   std::unique_ptr<Impl> impl_;
 };
 
+// Contact buffers are owned by the same stream as the deposition workspace.
+struct EnvironmentBuffers {
+  const float *x_faces, *y_faces, *z_faces;
+  float4* velocity;
+  float* crowding;
+  float hindrance, max_fraction;
+  unsigned* error;
+  static constexpr unsigned no_support = 1;
+  static constexpr unsigned invalid_crowding = 2;
+};
+
+// The caller owns channels and must finish reading status before the
+// deposition workspace is reused.
+struct DepositTarget {
+  float* channels;
+  const unsigned* status{};
+};
+
 [[nodiscard]] BiomassDeposit deposit_biomass(CellKernelState& storage, const SignalGridSpec& spec,
                                              const DepositCells& cells,
                                              const BiomassDepositParameters& parameters,
-                                             cudaStream_t stream);
+                                             cudaStream_t stream,
+                                             const EnvironmentBuffers* environment = nullptr,
+                                             DepositTarget* target = nullptr);
 
 [[nodiscard]] ContactGraph cell_contacts(CellKernelState& storage, const WorldState& state,
                                          const ContactParameters& parameters, cudaStream_t stream);

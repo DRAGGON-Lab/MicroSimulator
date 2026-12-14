@@ -1,4 +1,5 @@
 #include "core/shared_constants.hpp"
+#include "growth.cuh"
 #include "microsimulator/species.hpp"
 #include "species.cuh"
 
@@ -83,9 +84,9 @@ __device__ float evaluate_instruction(const RateInstructionGpu& instruction, con
   }
 }
 
-__global__ void advance_species(float* levels, const float* previous_lengths, const float4* centers,
-                                const float4* geometry, const float* growth_rates,
-                                const std::int32_t* cell_types,
+__global__ void advance_species(float* levels, float* grown_lengths, const float* previous_lengths,
+                                const float4* centers, const float4* geometry,
+                                const float* growth_rates, const std::int32_t* cell_types,
                                 const RateInstructionGpu* instructions,
                                 const std::uint32_t* outputs, float* workspace,
                                 std::uint32_t* error, float dt, std::uint32_t species_count,
@@ -96,12 +97,32 @@ __global__ void advance_species(float* levels, const float* previous_lengths, co
   }
 
   const auto species_offset = cell * species_count;
-  const auto radius = geometry[cell].y;
-  const auto dilution =
-      effective_volume(previous_lengths[cell], radius) / effective_volume(geometry[cell].x, radius);
+  // Each thread owns both lengths for its cell. In the fused path the
+  // output aliases previous_lengths, so retain the old value for dilution.
+  const float previous = previous_lengths[cell];
+  auto shape = geometry[cell];
+  if (grown_lengths) {
+    shape.x = grown_length(previous, growth_rates[cell], dt);
+    if (!isfinite(shape.x) || shape.x < 0.0F) {
+      atomicOr(error, 2U);
+      return;
+    }
+    grown_lengths[cell] = shape.x;
+  }
+  const auto radius = shape.y;
+  const auto dilution = effective_volume(previous, radius) / effective_volume(shape.x, radius);
   for (std::uint32_t species = 0; species < species_count; ++species) {
     levels[species_offset + species] *= dilution;
   }
+
+  // The separate species kernel rounded the old volume before subtracting
+  // it in the new volume's final multiply-add. Make this explicit: reusing
+  // both rounded volumes from dilution changes the rate for small steps.
+  const float volume_change_rate = dt == 0.0F
+                                       ? 0.0F
+                                       : __fmaf_rn(pi * radius * radius, shape.x + 2.0F * radius,
+                                                   -effective_volume(previous, radius)) /
+                                             dt;
 
   const auto workspace_offset = cell * instruction_count;
   auto* cell_workspace = workspace + workspace_offset;
@@ -109,11 +130,7 @@ __global__ void advance_species(float* levels, const float* previous_lengths, co
   for (std::uint32_t index = 0; index < instruction_count; ++index) {
     const auto value =
         evaluate_instruction(instructions[index], cell_workspace, cell_species, centers[cell],
-                             geometry[cell], growth_rates[cell], cell_types[cell],
-                             dt == 0.0f ? 0.0f
-                                        : (effective_volume(geometry[cell].x, radius) -
-                                           effective_volume(previous_lengths[cell], radius)) /
-                                              dt);
+                             shape, growth_rates[cell], cell_types[cell], volume_change_rate);
     cell_workspace[index] = value;
     if (!isfinite(value)) {
       atomicOr(error, 1U);
@@ -131,16 +148,17 @@ __global__ void advance_species(float* levels, const float* previous_lengths, co
 
 }  // namespace
 
-void launch_advance_species(float* levels, const float* previous_lengths, const float4* centers,
-                            const float4* geometry, const float* growth_rates,
-                            const std::int32_t* cell_types, const RateInstructionGpu* instructions,
-                            const std::uint32_t* outputs, float* workspace, std::uint32_t* error,
-                            float dt, std::uint32_t species_count, std::uint32_t instruction_count,
+void launch_advance_species(float* levels, float* grown_lengths, const float* previous_lengths,
+                            const float4* centers, const float4* geometry,
+                            const float* growth_rates, const std::int32_t* cell_types,
+                            const RateInstructionGpu* instructions, const std::uint32_t* outputs,
+                            float* workspace, std::uint32_t* error, float dt,
+                            std::uint32_t species_count, std::uint32_t instruction_count,
                             std::uint32_t cell_count, cudaStream_t stream) {
   const auto blocks = ((cell_count - 1) / threads_per_block) + 1;
   advance_species<<<blocks, threads_per_block, 0, stream>>>(
-      levels, previous_lengths, centers, geometry, growth_rates, cell_types, instructions, outputs,
-      workspace, error, dt, species_count, instruction_count, cell_count);
+      levels, grown_lengths, previous_lengths, centers, geometry, growth_rates, cell_types,
+      instructions, outputs, workspace, error, dt, species_count, instruction_count, cell_count);
 }
 
 }  // namespace microsimulator::cuda

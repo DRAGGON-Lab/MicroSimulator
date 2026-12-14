@@ -1,3 +1,4 @@
+#include <cfloat>
 #include <cmath>
 
 #include "signals.cuh"
@@ -321,6 +322,24 @@ __global__ void signal_sweep_check(const float* reduction, unsigned partial_coun
   finish_signal_sweep_check(terms, error, state, state->threshold, level_count, fluid_level_count);
 }
 
+// Mirror solve_signal_jacobi, including the float rounding before the
+// relative term is added. Gate every sweep when no iteration is required.
+__global__ void signal_start(const float* sums, const std::uint32_t* error,
+                             SignalSweepStateGpu* state, std::uint32_t levels, float operator_scale,
+                             float absolute, float relative) {
+  const auto initial = __fsqrt_rn(__fdiv_rn(sums[0], float(levels)));
+  const auto rhs = __fsqrt_rn(__fdiv_rn(sums[1], float(levels)));
+  const auto floor = __fmul_rn(__fmul_rn(FLT_EPSILON, rhs), operator_scale);
+  const auto threshold =
+      __fadd_rn(absolute < floor ? floor : absolute, __fmul_rn(relative, initial));
+  *state = {};
+  state->initial_error = *error;
+  state->initial_rms = initial;
+  state->rhs_rms = rhs;
+  state->threshold = threshold;
+  state->done = *error || !isfinite(initial) || !isfinite(threshold) || initial <= threshold;
+}
+
 __global__ void signal_grouped(const float* current, float* first, float* second,
                                const float* right_hand_side, const float* diffusion,
                                const float4* advection, const float* fixed_values,
@@ -330,9 +349,10 @@ __global__ void signal_grouped(const float* current, float* first, float* second
                                std::uint32_t has_velocity_field, std::uint32_t* error,
                                SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape,
                                float4 spacing, float half_dt, std::uint32_t signal_count,
-                               SignalFluidGpu fluid, SignalSweepStateGpu* state, float threshold,
+                               SignalFluidGpu fluid, SignalSweepStateGpu* state,
                                std::uint32_t level_count, std::uint32_t sweeps) {
   extern __shared__ float terms[];
+  if (__syncthreads_or(state->done)) return;
   const auto count = signal_count * fluid.count;
   for (unsigned sweep = 0; sweep < sweeps; ++sweep) {
     auto* output = sweep % 2 ? second : first;
@@ -350,7 +370,7 @@ __global__ void signal_grouped(const float* current, float* first, float* second
           boundaries, shape, spacing, half_dt, signal_count, fluid, entry);
     }
     reduce_group(terms, count);
-    finish_signal_sweep_check(terms, error, state, threshold, level_count, count);
+    finish_signal_sweep_check(terms, error, state, state->threshold, level_count, count);
     __syncthreads();
     if (state->done) return;
     current = output;
@@ -431,6 +451,12 @@ void launch_signal_crank_nicolson_residual_terms(
       spacing, half_dt, signal_count, fluid, gate);
 }
 
+void launch_signal_start(const float* sums, const std::uint32_t* error, SignalSweepStateGpu* state,
+                         std::uint32_t levels, float operator_scale, float absolute, float relative,
+                         cudaStream_t stream) {
+  signal_start<<<1, 1, 0, stream>>>(sums, error, state, levels, operator_scale, absolute, relative);
+}
+
 void launch_signal_grouped(const float* current, float* first, float* second,
                            const float* right_hand_side, const float* diffusion,
                            const float4* advection, const float* fixed_values,
@@ -440,12 +466,12 @@ void launch_signal_grouped(const float* current, float* first, float* second,
                            std::uint32_t has_velocity_field, std::uint32_t* error,
                            SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape,
                            float4 spacing, float half_dt, std::uint32_t signal_count,
-                           SignalFluidGpu fluid, SignalSweepStateGpu* state, float threshold,
+                           SignalFluidGpu fluid, SignalSweepStateGpu* state,
                            std::uint32_t level_count, std::uint32_t sweeps, cudaStream_t stream) {
   signal_grouped<<<1, threads_per_block, signal_count * fluid.count * sizeof(float), stream>>>(
       current, first, second, right_hand_side, diffusion, advection, fixed_values, reaction_source,
       reaction_loss, obstacles, x_faces, y_faces, z_faces, has_velocity_field, error, boundaries,
-      shape, spacing, half_dt, signal_count, fluid, state, threshold, level_count, sweeps);
+      shape, spacing, half_dt, signal_count, fluid, state, level_count, sweeps);
 }
 
 void launch_reduce_sum_pairs(const float* input, float* output, std::uint32_t element_count,

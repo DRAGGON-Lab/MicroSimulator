@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Callable
 from pathlib import Path
@@ -137,6 +138,141 @@ def test_trap_example_builds_its_initial_flow_on_the_selected_backend(
     assert np.allclose(_velocity(model), _velocity(reference), rtol=1e-3, atol=1e-3)
     model.run(steps=10, dt=0.02)
     assert model.last_step.flow_resolved
+
+
+@pytest.mark.parametrize("hindrance", [0.0, 10.0])
+def test_cuda_contact_environment_tracks_replaced_flow(tmp_path: Path, hindrance: float) -> None:
+    cuda = ms.BackendKind.CUDA
+    if not ms.backend_available(cuda):
+        pytest.skip("CUDA is unavailable")
+    model = _example("microfluidic_trap.py", 42, cuda)
+    definition = model.run_definition
+    definition["spec"]["model"]["spec"]["flowFeedback"]["hindrance"] = hindrance
+    backend = ms.Backend(cuda, 0)
+    model = ms.Model.from_definition(definition, backend)
+    # Refresh the flow, then let contact and transport consume the new field.
+    for _ in range(5):
+        model.step(0.01)
+    assert model.last_step.flow_resolved
+    model.step(0.01)
+
+    # Replace a field at the same dimensions. A restored model sees the new
+    # faces without any cached data from the preceding steps.
+    field = _grid(model).velocity_field
+    assert field is not None
+    field.y_faces = [value * 0.5 for value in field.y_faces]
+    model.simulation.set_velocity_field(field)
+    archive = tmp_path / "replaced-flow.json"
+    model.save(archive)
+    fresh = ms.Model.load(archive, backend)
+    for _ in range(6):
+        model.step(0.01)
+        fresh.step(0.01)
+        a, b = model.last_step.fluid_force, fresh.last_step.fluid_force
+        assert (a.x, a.y, a.z) == (b.x, b.y, b.z)
+        assert np.array_equal(model.positions(), fresh.positions())
+        assert model.simulation.signal_levels == fresh.simulation.signal_levels
+    assert _velocity(model) == _velocity(fresh)
+
+
+def test_cuda_flow_deposit_matches_host_assembly_and_survives_field_replacement(
+    tmp_path: Path,
+) -> None:
+    cuda = ms.BackendKind.CUDA
+    if not ms.backend_available(cuda):
+        pytest.skip("CUDA is unavailable")
+    definition = _example("microfluidic_trap.py", 42, cuda).run_definition
+    spec = definition["spec"]["model"]["spec"]
+    spec["numerics"]["flow"]["resolveInterval"] = 1
+    backend = ms.Backend(cuda, 0)
+    resident = ms.Model.from_definition(definition, backend)
+    # With a solve due on every step, enabling the host deposit comparison
+    # changes the implementation but never the refresh schedule.
+    spec["flowFeedback"]["couplingTolerance"] = 1.0e-5
+    reference = ms.Model.from_definition(definition, backend)
+    for _ in range(6):
+        resident.step(0.001)
+        reference.step(0.001)
+        assert resident.last_step.flow_resolved and reference.last_step.flow_resolved
+        assert (
+            resident.last_step.flow_coupling_residual == reference.last_step.flow_coupling_residual
+        )
+        assert resident.simulation.signal_levels == reference.simulation.signal_levels
+        assert np.array_equal(resident.positions(), reference.positions())
+    assert _velocity(resident) == _velocity(reference)
+
+    # The saved deposit belongs to the last solve, independent of which
+    # velocity field is currently installed.
+    for model, name in ((resident, "device"), (reference, "host")):
+        model.simulation.set_velocity_field(None)
+        model.save(tmp_path / f"{name}.json")
+
+    def exerted(name: str) -> list[float]:
+        archive = json.loads((tmp_path / f"{name}.json").read_text())
+        return archive["controller"]["flow"]["exerted"]
+
+    assert any(exerted("host"))
+    assert exerted("device") == exerted("host")
+
+
+def test_cuda_deferred_flow_matches_host_field_across_refreshes(tmp_path: Path) -> None:
+    cuda = ms.BackendKind.CUDA
+    if not ms.backend_available(cuda):
+        pytest.skip("CUDA is unavailable")
+    lazy = _example("microfluidic_trap.py", 42, cuda)
+    eager = ms.Model.from_definition(lazy.run_definition, ms.Backend(cuda, 0))
+    for step in range(1, 17):
+        lazy.step(0.001)
+        eager.step(0.001)
+        if eager.last_step.flow_resolved:
+            # Force host transport setup on the reference model only.
+            field = _grid(eager).velocity_field
+            assert field is not None
+            eager.simulation.set_velocity_field(field)
+        assert lazy.last_step.flow_coupling_residual == eager.last_step.flow_coupling_residual
+        a, b = lazy.last_step.signals, eager.last_step.signals
+        assert a is not None and b is not None
+        assert a.boundary_amounts == b.boundary_amounts
+        assert a.iterations == b.iterations
+        assert lazy.simulation.signal_levels == eager.simulation.signal_levels
+        assert np.array_equal(lazy.positions(), eager.positions())
+        if step == 10:
+            # A refused replacement must leave the pending field usable.
+            with pytest.raises(ValueError, match="every lattice face"):
+                lazy.simulation.set_velocity_field(ms.SignalGridVelocityField())
+        if step == 15:
+            archive = tmp_path / "deferred-flow.json"
+            lazy.save(archive)
+            lazy = ms.Model.load(archive, ms.Backend(cuda, 0))
+    assert _velocity(lazy) == _velocity(eager)
+
+
+def test_cuda_contact_environment_error_rolls_back_and_allows_retry() -> None:
+    cuda = ms.BackendKind.CUDA
+    if not ms.backend_available(cuda):
+        pytest.skip("CUDA is unavailable")
+    definition = _example("microfluidic_trap.py", 42, cuda).run_definition
+    feedback = definition["spec"]["model"]["spec"]["flowFeedback"]
+    # A finite hindrance overflows only at sufficiently high local density.
+    feedback["hindrance"] = 3.0e38
+    feedback["averagingRadius"] = 0.5
+    model = ms.Model.from_definition(definition, ms.Backend(cuda, 0))
+    simulation = model.simulation
+    cell = simulation.cells()[0]
+    site = ms.Vec3(35.0, 1.0, 0.375)
+    simulation.set_cell_geometry(cell.id, site, cell.direction, cell.length)
+    positions = model.positions().copy()
+    levels = simulation.signal_levels
+    with pytest.raises(ValueError, match="crowding of a cell must be finite"):
+        model.step(0.01)
+    assert simulation.time == 0.0
+    assert simulation.cells()[0].length == cell.length
+    assert np.array_equal(model.positions(), positions)
+    assert simulation.signal_levels == levels
+
+    simulation.set_cell_geometry(cell.id, site, cell.direction, 0.5)
+    model.step(0.01)
+    assert simulation.time == pytest.approx(0.01)
 
 
 def test_biopixel_example_confines_a_monolayer_under_flow() -> None:

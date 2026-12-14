@@ -139,7 +139,14 @@ class Simulation {
   void validate() const;
 
  private:
-  struct ContactDynamicsRequest;
+  friend class Model;
+  struct ContactDynamicsRequest {
+    const ContactDynamicsParameters& dynamics;
+    const ContactParameters& contacts;
+    const ConstraintContactParameters& constraints;
+    bool environment_ready{};
+    bool forces_only{};
+  };
   ContactDynamicsResult advance(float dt, const ContactDynamicsRequest* dynamics);
   // The velocity then angular velocity the flow gives each cell over a move
   // of length `dt`, by slot. Fixed cells do not drift.

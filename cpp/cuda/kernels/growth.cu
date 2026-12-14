@@ -9,7 +9,7 @@ __global__ void advance_growth(float* lengths, const float* growth_rates, float 
   if (index >= count) {
     return;
   }
-  lengths[index] += growth_rates[index] * lengths[index] * dt;
+  lengths[index] = grown_length(lengths[index], growth_rates[index], dt);
 }
 
 }  // namespace

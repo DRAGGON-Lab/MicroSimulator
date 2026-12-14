@@ -6,14 +6,25 @@
 #include <span>
 #include <vector>
 
+#include "core/flow_deposit.hpp"
 #include "microsimulator/flow.hpp"
 
 namespace microsimulator::cuda {
+class CellKernelState;
 class DepthFlowState {
  public:
   struct Impl;
   DepthFlowState();
   ~DepthFlowState();
+  // Only return a device view for an exact match to the last reconstructed field.
+  const float* resident_field(const SignalGrid& grid) const;
+  std::shared_ptr<const detail::ResidentDeposit> deposit_and_refresh(
+      SignalGrid& grid, std::span<const float> mobility,
+      const DepthAveragedFlowParameters& parameters, const DepositCells& cells, float radius,
+      std::array<double, 3>& received, CellKernelState& storage, cudaStream_t stream);
+  bool refresh(SignalGrid& grid, std::span<const float> mobility,
+               const DepthAveragedFlowParameters& parameters, std::array<double, 3>& received,
+               cudaStream_t stream);
   Impl& impl() noexcept {
     return *impl_;
   }

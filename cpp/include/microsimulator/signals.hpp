@@ -215,14 +215,16 @@ struct SignalGridLayout {
 
 namespace detail {
 struct SignalGridCache;
-}
+struct GridAccess;
+struct ResidentVelocity;
+}  // namespace detail
 
 class SignalGrid {
  public:
   explicit SignalGrid(const SignalGridSpec& spec, std::vector<float> levels = {});
   explicit SignalGrid(const SignalGridCheckpoint& checkpoint);
 
-  [[nodiscard]] const SignalGridSpec& spec() const noexcept;
+  [[nodiscard]] const SignalGridSpec& spec() const;
   // A number that names the grid's specification: it differs between two
   // grids and changes whenever this grid's specification does, and never when
   // only its levels do. A backend that keeps device copies of the
@@ -272,7 +274,9 @@ class SignalGrid {
     ~CacheSlot() = default;
   };
 
-  SignalGridSpec spec_;
+  friend struct detail::GridAccess;
+  mutable SignalGridSpec spec_;
+  std::shared_ptr<const detail::ResidentVelocity> resident_;
   std::vector<float> levels_;
   std::uint64_t revision_;
   mutable CacheSlot cache_;

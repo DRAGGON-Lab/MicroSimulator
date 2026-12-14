@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 
+#include "core/resident_velocity.hpp"
 #include "microsimulator/signals.hpp"
 #include "microsimulator/world_state.hpp"
 
@@ -156,7 +157,8 @@ void validate_cell_rules(const WorldState& state, const SignalGrid* grid,
   if (plan.property_count() != state.property_count()) {
     throw std::invalid_argument("cell rule plan and world state property counts disagree");
   }
-  const auto signal_count = grid != nullptr ? std::size_t{grid->spec().signal_count} : 0;
+  const auto signal_count =
+      grid != nullptr ? std::size_t{detail::GridAccess::metadata(*grid).signal_count} : 0;
   if (plan.signal_count() != signal_count) {
     throw std::invalid_argument("cell rule plan and signal grid counts disagree");
   }

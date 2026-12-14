@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -47,6 +48,7 @@ class ShallowFlowReduction {
     const auto columns = grid_.site_count();
     grid_.obstacles.assign(columns, 1);
     heights_.assign(columns, 0.0F);
+    layers_.resize(columns);
     conductance_.assign(columns, 0.0F);
     std::uint32_t common_bottom = spec.shape.z;
     float max_height = 0.0F;
@@ -80,6 +82,7 @@ class ShallowFlowReduction {
           }
           started = true;
           heights_[column] += spec.spacing.z;
+          ++layers_[column];
         }
         if (started) {
           grid_.obstacles[column] = 0;
@@ -161,6 +164,15 @@ class ShallowFlowReduction {
   }
   const FlowGridLayout& reduced_layout() const {
     return reduced_layout_;
+  }
+  const std::vector<float>& heights() const {
+    return heights_;
+  }
+  const std::vector<std::uint32_t>& layers() const {
+    return layers_;
+  }
+  std::uint32_t bottom() const {
+    return bottom_;
   }
   const std::vector<float>& conductance() const {
     return conductance_;
@@ -270,41 +282,43 @@ class ShallowFlowReduction {
     if (flux.size() != reduced_layout_.total_face_count())
       throw std::logic_error("shallow flux size mismatch");
     std::vector<float> velocity(original_layout_.total_face_count(), 0.0F);
-    for (std::size_t index = 0; index < velocity.size(); ++index) {
-      const auto [component, face] = original_layout_.face_coordinates(index);
-      if (component == 2) continue;
-      const auto lower = original_layout_.adjacent_site(component, face, -1);
-      const auto upper = original_layout_.adjacent_site(component, face, 1);
-      if ((lower && original_.solid_site(*lower)) || (upper && original_.solid_site(*upper)))
-        continue;
-      // An exterior face has one column; a closed one carries no flux.
-      const auto low_column = lower ? *lower / original_.shape.z : *upper / original_.shape.z;
-      const auto high_column = upper ? *upper / original_.shape.z : low_column;
-      const auto height = std::min(heights_[low_column], heights_[high_column]);
-      if (height > 0.0F)
-        velocity[index] = flux[reduced_layout_.face_index(component, face[0], face[1], 0)] / height;
+    // Each horizontal face of the reduced grid maps to one contiguous
+    // z-run. Both columns start at the common floor, so only their shared
+    // fluid layers carry the flux. An exterior face has just one column.
+    const auto depth = original_.shape.z;
+    for (std::size_t index = 0; index < reduced_layout_.face_offsets()[2]; ++index) {
+      const auto [component, face] = reduced_layout_.face_coordinates(index);
+      const auto lower = reduced_layout_.adjacent_site(component, face, -1);
+      const auto upper = reduced_layout_.adjacent_site(component, face, 1);
+      const auto lo = lower ? *lower : *upper;
+      const auto hi = upper ? *upper : lo;
+      const auto height = std::min(heights_[lo], heights_[hi]);
+      if (height > 0.0F) {
+        std::fill_n(velocity.data() + index * depth + bottom_, std::min(layers_[lo], layers_[hi]),
+                    flux[index] / height);
+      }
     }
+    std::vector<double> horizontal(depth);
     // Integrate horizontal divergence upward, spreading the small column
     // pressure residual uniformly over depth so both floor and roof stay closed.
     for (std::uint32_t x = 0; x < original_.shape.x; ++x) {
       for (std::uint32_t y = 0; y < original_.shape.y; ++y) {
-        std::vector<double> horizontal;
+        const auto layers = layers_[reduced_layout_.site_index(x, y, 0)];
+        if (layers < 2) continue;
         double sum = 0.0;
-        for (std::uint32_t z = bottom_; z < original_.shape.z; ++z) {
-          if (original_.solid_site(original_layout_.site_index(x, y, z))) break;
+        for (std::uint32_t z = bottom_; z < bottom_ + layers; ++z) {
           const double dx = (velocity[original_layout_.face_index(0, x + 1, y, z)] -
                              velocity[original_layout_.face_index(0, x, y, z)]) /
                             original_.spacing.x;
           const double dy = (velocity[original_layout_.face_index(1, x, y + 1, z)] -
                              velocity[original_layout_.face_index(1, x, y, z)]) /
                             original_.spacing.y;
-          horizontal.push_back(dx + dy);
+          horizontal[z - bottom_] = dx + dy;
           sum += dx + dy;
         }
-        if (horizontal.empty()) continue;
-        const double mean = sum / static_cast<double>(horizontal.size());
+        const double mean = sum / static_cast<double>(layers);
         double vertical = 0.0;
-        for (std::size_t k = 0; k + 1 < horizontal.size(); ++k) {
+        for (std::size_t k = 0; k + 1 < layers; ++k) {
           vertical -= original_.spacing.z * (horizontal[k] - mean);
           velocity[original_layout_.face_index(
               2, x, y, bottom_ + static_cast<std::uint32_t>(k) + 1)] = static_cast<float>(vertical);
@@ -317,12 +331,15 @@ class ShallowFlowReduction {
   // The faces of the original grid's lower `axis` face that carry flow.
   std::vector<std::uint8_t> open_inlet_faces(std::size_t axis) const {
     std::vector<std::uint8_t> result(original_layout_.total_face_count(), 0);
-    for (std::size_t index = 0; index < result.size(); ++index) {
-      const auto [component, face] = original_layout_.face_coordinates(index);
-      if (component != axis || face[component] != 0) continue;
-      const auto site = original_layout_.adjacent_site(component, face, 1);
-      if (site && !original_.solid_site(*site) && conductance_[*site / original_.shape.z] > 0.0F)
-        result[index] = 1;
+    const auto dims = original_layout_.face_dimensions(axis);
+    for (std::uint32_t x = 0; x < (axis == 0 ? 1u : dims[0]); ++x) {
+      for (std::uint32_t y = 0; y < (axis == 1 ? 1u : dims[1]); ++y) {
+        const auto column = reduced_layout_.site_index(x, y, 0);
+        if (conductance_[column] > 0.0F) {
+          const auto first = original_layout_.face_index(axis, x, y, bottom_);
+          std::fill_n(result.data() + first, layers_[column], std::uint8_t{1});
+        }
+      }
     }
     return result;
   }
@@ -333,6 +350,7 @@ class ShallowFlowReduction {
   SignalGridSpec grid_;
   FlowGridLayout reduced_layout_;
   std::vector<float> heights_, conductance_;
+  std::vector<std::uint32_t> layers_;
   std::vector<std::array<float, 2>> force_;
   std::uint32_t bottom_{0};
   float max_height_{0.0F};
@@ -495,12 +513,7 @@ class DepthAveragedFlowSystem {
         const auto spacing = layout_.spacing()[component];
         const auto inverse_square = 1.0F / (spacing * spacing);
         if (!body_flux.empty()) {
-          auto upper = coordinates;
-          ++upper[component];
-          const auto lo =
-              layout_.face_index(component, coordinates[0], coordinates[1], coordinates[2]);
-          const auto hi = layout_.face_index(component, upper[0], upper[1], upper[2]);
-          right_hand_side_[site] += (body_flux[lo] - body_flux[hi]) / spacing;
+          right_hand_side_[site] += flux_difference(body_flux, coordinates, component);
         }
         for (const auto offset : {-1, 1}) {
           const auto neighbor = layout_.neighbor_site(site, component, offset);
@@ -568,6 +581,23 @@ class DepthAveragedFlowSystem {
     });
   }
 
+  // The body-driven correction has the same open faces and conductances
+  // as the pressure solve. Only its boundary pressure and forcing change.
+  void drive_by_flux(std::span<const float> flux) {
+    if (flux.size() != layout_.total_face_count())
+      throw std::logic_error("body flux does not match the grid's faces");
+    std::fill(face_pressure_.begin(), face_pressure_.end(), 0.0F);
+    std::fill(right_hand_side_.begin(), right_hand_side_.end(), 0.0F);
+    for (std::size_t i = 0; i < active_.size(); ++i) {
+      const auto site = active_.sites[i];
+      const auto coordinates = layout_.site_coordinates(site);
+      float value = 0.0F;
+      for (std::size_t axis = 0; axis < 3; ++axis)
+        value += flux_difference(flux, coordinates, axis);
+      active_.right_hand_side[i] = right_hand_side_[site] = value;
+    }
+  }
+
   [[nodiscard]] const FlowGridLayout& layout() const noexcept {
     return layout_;
   }
@@ -617,6 +647,14 @@ class DepthAveragedFlowSystem {
   }
 
  private:
+  float flux_difference(std::span<const float> flux, std::array<std::uint32_t, 3> face,
+                        std::size_t axis) const {
+    const auto lo = layout_.face_index(axis, face[0], face[1], face[2]);
+    ++face[axis];
+    const auto hi = layout_.face_index(axis, face[0], face[1], face[2]);
+    return (flux[lo] - flux[hi]) / layout_.spacing()[axis];
+  }
+
   const SignalGridSpec& spec_;
   FlowGridLayout layout_;
   ActiveDepthSystem active_;
@@ -750,38 +788,46 @@ class ShallowPortFlow {
 // For a moving population the flow is affine in the pressure drop. Project
 // the body-driven flux at zero boundary pressure, then adjust only the
 // pressure-driven solution to meet the imposed mean inlet speed.
-template <typename SolveSystem>
+template <typename SolveSystem, typename Reconstruct = std::nullptr_t>
 DepthAveragedFlowResult solve_shallow_axis_flow(const SignalGridSpec& spec,
                                                 std::span<const float> mobility,
                                                 const DepthAveragedFlowParameters& parameters,
-                                                SolveSystem&& solve_system) {
+                                                SolveSystem&& solve_system,
+                                                Reconstruct reconstruct = nullptr) {
   parameters.validate();
   const auto reduction = reduce_shallow_flow(spec, mobility, parameters.axis, parameters.cells);
   const auto axis = static_cast<std::size_t>(parameters.axis);
   auto boundary = axis_flow_boundary(reduction.reduced_layout(), axis);
   DepthAveragedFlowReport report;
-  const DepthAveragedFlowSystem system(reduction.grid(), reduction.conductance(), boundary);
-  const DepthSystemSolve driven_by_pressure = solve_system(system, report);
-  const auto pressure_velocity = reduction.lift(driven_by_pressure.velocity);
-  std::vector<float> driven;
-  std::vector<double> forced_pressure;
+  DepthAveragedFlowSystem system(reduction.grid(), reduction.conductance(), boundary);
+  DepthSystemSolve driven_by_pressure = solve_system(system, report);
+  std::vector<float> flux;
+  DepthSystemSolve correction;
   if (!reduction.column_force().empty()) {
-    auto flux = reduction.body_flux(reduction.column_force(), boundary);
-    std::fill(boundary.pressure.begin(), boundary.pressure.end(), 0.0F);
-    const DepthAveragedFlowSystem forced(reduction.grid(), reduction.conductance(), boundary, flux);
-    const DepthSystemSolve correction = solve_system(forced, report);
-    for (std::size_t i = 0; i < flux.size(); ++i) flux[i] += correction.velocity[i];
-    driven = reduction.lift(flux);
-    forced_pressure = correction.pressure;
+    flux = reduction.body_flux(reduction.column_force(), boundary);
+    system.drive_by_flux(flux);
+    correction = solve_system(system, report);
   }
-  auto scaled =
-      scale_velocity(spec, reduction.original_layout(), pressure_velocity,
-                     reduction.open_inlet_faces(axis), parameters.mean_inlet_speed, driven);
-  auto columns = driven_by_pressure.pressure;
-  for (std::size_t column = 0; column < columns.size(); ++column) {
-    columns[column] = columns[column] * static_cast<double>(scaled.factor) +
-                      (forced_pressure.empty() ? 0.0 : forced_pressure[column]);
-  }
+  auto [scaled, columns] = [&]() {
+    if constexpr (!std::is_same_v<Reconstruct, std::nullptr_t>) {
+      if (!flux.empty()) return reconstruct(reduction, flux);
+    }
+    const auto pressure_velocity = reduction.lift(driven_by_pressure.velocity);
+    std::vector<float> driven;
+    if (!flux.empty()) {
+      for (std::size_t i = 0; i < flux.size(); ++i) flux[i] += correction.velocity[i];
+      driven = reduction.lift(flux);
+    }
+    auto velocity =
+        scale_velocity(spec, reduction.original_layout(), pressure_velocity,
+                       reduction.open_inlet_faces(axis), parameters.mean_inlet_speed, driven);
+    auto pressure = std::move(driven_by_pressure.pressure);
+    for (std::size_t column = 0; column < pressure.size(); ++column) {
+      pressure[column] = pressure[column] * static_cast<double>(velocity.factor) +
+                         (correction.pressure.empty() ? 0.0 : correction.pressure[column]);
+    }
+    return std::pair{std::move(velocity), std::move(pressure)};
+  }();
   const auto lifted = reduction.lift_pressure(columns);
   const auto pressure_scale = reduction.pressure_scale(parameters.viscosity);
   std::vector<float> pressure(lifted.size());

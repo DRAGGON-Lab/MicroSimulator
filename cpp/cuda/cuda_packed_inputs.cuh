@@ -21,8 +21,8 @@ struct DrainOnFailure {
 };
 
 // Cell kernels and depth flow consume several independently aligned arrays. Pack their changing
-// inputs into a single DMA on the backend stream. No operation returns until its result read has
-// completed.
+// inputs into a single DMA on the backend stream. The caller must finish the result read before
+// reusing this staging memory.
 class PackedInputs {
   static void check_cuda(cudaError_t status, const char* operation) {
     if (status != cudaSuccess)
