@@ -73,7 +73,7 @@ The [native model](0032-native-model.md) sets the order of division, mechanics a
 | The device identifies the earliest event in a trial. The host retries with a shorter interval when required. Only accepted intervals advance clocks and event counts. | [Event kernels](../../../cpp/shared/contact_events.h), [host step control](../../../cpp/core/contact_dynamics.cpp) and [restart tests](../../../python/tests/test_checkpoint.py) |
 | A division records the physical split, placement, inherited spring work and subsequent motion. Analysis samples the projected rods at image times. | [Placement tests](../../../python/tests/test_division_orientation.py) and [observation model](../../../scripts/compare_sister_mechanics.py) |
 
-[Checkpoint format 14](0004-checkpoints.md) preserves surface identities and pending event clocks. Restoring a checkpoint with missing history would require guessing the next event. The reader rejects it.
+[Checkpoint format 14](0004-checkpoints.md) preserves surface identities, the low part of each anchor coordinate and pending event clocks. Restoring a checkpoint with missing history would require guessing the next event. The reader rejects it.
 
 [Backend conformance](../validation.md#backend-contract) requires analytical limits on each device, agreement in discrete events and tolerance-bounded continuous values over short runs, then distributions over seeds for colonies. The [verification record](../validation.md#mechanics-verification) distinguishes device execution from compilation.
 

@@ -1869,12 +1869,12 @@ void Model::Impl::divide(CellId parent_id) {
     for (const auto& link : std::ranges::equal_range(links, id, {}, &Link::cell)) {
       if (!link.count) continue;
       float lever = 0.5F * static_cast<float>(link.pole);
-      auto before = parent.position + parent.direction * (lever * parent.length);
-      auto after = cell.position + cell.direction * (lever * cell.length);
-      auto a = before - link.point;
-      auto b = after - link.point;
+      auto a = ((parent.position - link.point) + parent.direction * (lever * parent.length)) -
+               link.point_residual;
+      auto b = ((cell.position - link.point) + cell.direction * (lever * cell.length)) -
+               link.point_residual;
       event.inherited_springs.push_back(
-          {id, link.pole, link.surface, link.face, link.count, link.point, after - before,
+          {id, link.pole, link.surface, link.face, link.count, link.point, b - a,
            0.5 * link.count * dynamics->adhesion.stiffness * (dot(b, b) - dot(a, a))});
     }
   }

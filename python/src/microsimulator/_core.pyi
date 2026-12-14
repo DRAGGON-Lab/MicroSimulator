@@ -641,6 +641,8 @@ class LinkClock:
     events: int
 
 class Link:
+    @property
+    def point_residual(self) -> Vec3: ...
     surface: int
     face: int
     binding: LinkClock

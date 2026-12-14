@@ -65,7 +65,7 @@ static_assert(sizeof(CellContactData) == 32);
 static_assert(sizeof(CellContactRecord) == 48);
 static_assert(sizeof(ContactTouch) == 48);
 static_assert(sizeof(ContactLinkData) == 48);
-static_assert(sizeof(ContactGroup) == 80 && offsetof(ContactGroup, stream) == 64);
+static_assert(sizeof(ContactGroup) == 96 && offsetof(ContactGroup, point_residual) == 80);
 static_assert(sizeof(SignalSweepState) == 16);
 
 }  // namespace microsimulator::device

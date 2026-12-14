@@ -110,7 +110,9 @@ void order_links(std::vector<Link>& links, Holds&& holds) {
       throw std::invalid_argument("a link's pole must be minus one or one");
     }
     if (!std::isfinite(link.point.x) || !std::isfinite(link.point.y) ||
-        !std::isfinite(link.point.z) || !std::isfinite(link.tension)) {
+        !std::isfinite(link.point.z) || !std::isfinite(link.point_residual.x) ||
+        !std::isfinite(link.point_residual.y) || !std::isfinite(link.point_residual.z) ||
+        !std::isfinite(link.tension)) {
       throw std::invalid_argument("a link's point and tension must be finite");
     }
     for (auto clock : {link.binding, link.release}) {

@@ -61,12 +61,13 @@ struct ContactGroup {
   uint count;
   ulong stream;  // one per supporting face in constraint order
   uint face;
+  float4 point_residual;
 };
 
 struct ContactLinkData {
   uint group;
-  // Where the links hold the end of the cell's centerline.
-  float4 point;
+  // Anchor minus current pole, evaluated once for all three rows.
+  float4 offset;
   uint slot;
   // Minus one for the pole at the negative end of the cell's axis, one for
   // the pole at its positive end.

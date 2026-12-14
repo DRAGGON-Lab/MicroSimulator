@@ -489,7 +489,8 @@ class ResidentStep {
                  static_cast<float>(l.pole),
                  l.count,
                  support.stream,
-                 l.face};
+                 l.face,
+                 {l.point_residual.x, l.point_residual.y, l.point_residual.z, 0}};
     }
     upload(StepBuffer::groups, data);
     reserve<device::ContactGroup>(StepBuffer::trial_groups, size);
@@ -505,6 +506,7 @@ class ResidentStep {
       const auto& g = data[i];
       if (i < initial_groups_ && l.count) result.link_tensions.push_back(g.point.w);
       l.point = {g.point.x, g.point.y, g.point.z};
+      l.point_residual = {g.point_residual.x, g.point_residual.y, g.point_residual.z};
       l.tension = g.point.w;
       l.count = g.count;
       l.binding = {g.clocks.x, g.clocks.y, g.bindings};

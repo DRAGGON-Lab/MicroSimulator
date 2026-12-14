@@ -516,7 +516,14 @@ NB_MODULE(_core, module) {
       .def(nb::init<>())
       .def_rw("cell", &microsimulator::Link::cell)
       .def_rw("pole", &microsimulator::Link::pole)
-      .def_rw("point", &microsimulator::Link::point)
+      .def_prop_rw(
+          "point", [](microsimulator::Link& link) -> microsimulator::Vec3& { return link.point; },
+          [](microsimulator::Link& link, microsimulator::Vec3 point) {
+            link.point = point;
+            link.point_residual = {};
+          },
+          nb::rv_policy::reference_internal)
+      .def_ro("point_residual", &microsimulator::Link::point_residual)
       .def_rw("count", &microsimulator::Link::count)
       .def_rw("surface", &microsimulator::Link::surface)
       .def_rw("face", &microsimulator::Link::face)

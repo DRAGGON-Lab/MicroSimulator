@@ -315,6 +315,50 @@ def test_link_face_must_belong_to_its_support() -> None:
 
 
 @pytest.mark.parametrize("backend", list(ms.BackendKind))
+def test_attachment_resolves_small_extensions_far_from_origin(
+    backend: ms.BackendKind, tmp_path: Path
+) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    for x in (0, 2000):
+        sim = ms.Simulation(backend)
+        sim.add_plane_constraint(
+            ms.PlaneConstraintInit(point=(0, 0, -0.5), inward_normal=(0, 0, 1))
+        )
+        rod = BENCH["rod"]()
+        rod.fixed, rod.length, rod.position = True, 2.1, ms.Vec3(x, 0, 0)
+        cell = sim.add_cell(rod)
+        p = ms.ContactDynamicsParameters()
+        p.overlap_tolerance = 1e-7
+        p.adhesion = ms.Adhesion(
+            strength=0.002, stiffness=100, sites=3, binding_rate=20, unbinding_rate=0, seed=17
+        )
+        sim.step(1, p)
+        for group in sim.links():
+            assert (group.binding.events, group.release.events) == (3, 0)
+        assert [(g.count, g.tension) for g in sim.links()] == [(3, 0), (3, 0)]
+
+        path = tmp_path / "anchors.json"
+        ms.save_checkpoint(sim, path)
+        resumed = ms.load_checkpoint(path, backend=backend)
+        p.adhesion = ms.Adhesion(
+            strength=0.002, stiffness=100, sites=3, binding_rate=0, unbinding_rate=0, seed=17
+        )
+        # At x = 2000 both stretches are smaller than the spacing of adjacent
+        # float coordinates. Only the second crosses the per-link strength.
+        for stretch in (0, 1e-5, 3e-5):
+            resumed.set_cell_geometry(cell, rod.position, rod.direction, rod.length + 2 * stretch)
+            resumed.step(0.1, p)
+            if stretch < 2e-5:
+                force = 3 * 100 * (resumed.cell(cell).length - rod.length) / 2
+                np.testing.assert_allclose(
+                    [g.tension for g in resumed.links()], [force, force], atol=1e-6
+                )
+            else:
+                assert resumed.links() == []
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
 def test_surface_clocks_and_restart(backend: ms.BackendKind, tmp_path: Path) -> None:
     if not ms.backend_available(backend):
         pytest.skip("backend unavailable")

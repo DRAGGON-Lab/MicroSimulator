@@ -534,9 +534,7 @@ inline void step_link_rows(uint index, constant ContactStepBindings& b, ContactS
   float along_y = axis == 1u ? 1.0f : 0.0f;
   float along_z = axis == 2u ? 1.0f : 0.0f;
   // How far the point lies from the end of the centerline along the axis.
-  float offset = along_x * (link.point.x - (center.x + arm_x)) +
-                 along_y * (link.point.y - (center.y + arm_y)) +
-                 along_z * (link.point.z - (center.z + arm_z));
+  float offset = axis == 0u ? link.offset.x : (axis == 1u ? link.offset.y : link.offset.z);
   ContactRowData row = {};
   row.first_slot = link.slot;
   row.second_slot = MS_STEP_NO_SECOND;

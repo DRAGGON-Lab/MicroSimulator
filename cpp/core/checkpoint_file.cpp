@@ -173,20 +173,21 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                                                  {"parent", unsigned_json(entry.parent)},
                                              });
                                            })},
-                    {"links", array_json(checkpoint.world.links,
-                                         [](const Link& link) {
-                                           return JsonValue::object({
-                                               {"cell", unsigned_json(link.cell)},
-                                               {"pole",
-                                                JsonValue::integer(std::int64_t{link.pole})},
-                                               {"point", vec3_to_json(link.point)},
-                                               {"count", unsigned_json(link.count)},
-                                               {"surface", unsigned_json(link.surface)},
-                                               {"face", unsigned_json(link.face)},
-                                               {"binding", clock_json(link.binding)},
-                                               {"release", clock_json(link.release)},
-                                           });
-                                         })},
+                    {"links",
+                     array_json(checkpoint.world.links,
+                                [](const Link& link) {
+                                  return JsonValue::object({
+                                      {"cell", unsigned_json(link.cell)},
+                                      {"pole", JsonValue::integer(std::int64_t{link.pole})},
+                                      {"point", vec3_to_json(link.point)},
+                                      {"point_residual", vec3_to_json(link.point_residual)},
+                                      {"count", unsigned_json(link.count)},
+                                      {"surface", unsigned_json(link.surface)},
+                                      {"face", unsigned_json(link.face)},
+                                      {"binding", clock_json(link.binding)},
+                                      {"release", clock_json(link.release)},
+                                  });
+                                })},
                 })},
       {"constraints",
        JsonValue::object({
@@ -467,7 +468,8 @@ LinkClock decode_clock(const JsonValue& v, const JsonPath& path) {
       *world.find("links"), world_path["links"],
       [](const JsonValue& item, const JsonPath& item_path) {
         expect_object(item, item_path,
-                      {"cell", "pole", "point", "count", "surface", "face", "binding", "release"});
+                      {"cell", "pole", "point", "point_residual", "count", "surface", "face",
+                       "binding", "release"});
         return Link{
             .cell = decode_id(*item.find("cell"), item_path["cell"]),
             .pole = expect_int32(*item.find("pole"), item_path["pole"]),
@@ -478,6 +480,8 @@ LinkClock decode_clock(const JsonValue& v, const JsonPath& path) {
             .face = decode_uint32(*item.find("face"), item_path["face"]),
             .binding = decode_clock(*item.find("binding"), item_path["binding"]),
             .release = decode_clock(*item.find("release"), item_path["release"]),
+            .point_residual =
+                expect_vec3(*item.find("point_residual"), item_path["point_residual"]),
         };
       });
 

@@ -32,11 +32,16 @@ MS_STAGE MS_VEC group_tip(float4 center, float4 axis, float pole) {
   return step_xyz(center) + step_xyz(axis) * (0.5f * pole * center.w);
 }
 
-// Subtract the anchor before adding the arm so a large world coordinate
-// does not erase a small extension near rupture.
+// Use the same pole displacement in the solve, rupture and recruitment.
+// Subtract the nearby anchor before adding the arm. Its low part retains
+// extensions smaller than one ulp of the world coordinate.
+MS_STAGE MS_VEC group_displacement(float4 center, float4 axis, ContactGroup g) {
+  MS_VEC arm = step_xyz(axis) * (0.5f * g.pole * center.w);
+  return ((step_xyz(center) - step_xyz(g.point)) + arm) - step_xyz(g.point_residual);
+}
+
 MS_STAGE float group_extension(float4 center, float4 axis, ContactGroup g) {
-  return length((step_xyz(center) - step_xyz(g.point)) +
-                step_xyz(axis) * (0.5f * g.pole * center.w));
+  return length(group_displacement(center, axis, g));
 }
 
 MS_STAGE void step_group_prepare(uint i, MS_BIND ContactStepBindings& b, ContactStepParams p) {
@@ -61,7 +66,10 @@ MS_STAGE void step_group_pack(uint i, MS_BIND ContactStepBindings& b, ContactSte
   ContactGroup g = b.trial_groups[i];
   ContactLinkData link = {};
   link.group = i;
-  link.point = g.point;
+  MS_VEC displacement = group_displacement(b.base_centers[g.slot], b.base_axes[g.slot], g);
+  link.offset.x = -displacement.x;
+  link.offset.y = -displacement.y;
+  link.offset.z = -displacement.z;
   link.slot = g.slot;
   link.pole = g.pole;
   link.compliance = 1.0f / (float(g.count) * p.stiffness);
@@ -177,11 +185,30 @@ MS_STAGE void step_group_trial(uint i, MS_BIND ContactStepBindings& b, ContactSt
   }
   if (recruit) {
     // The added spring has zero extension at the instant of binding.
-    MS_VEC anchor = step_xyz(g.point);
-    anchor = anchor + (end - anchor) * (1.0f / float(g.count + 1u));
-    g.point.x = anchor.x;
-    g.point.y = anchor.y;
-    g.point.z = anchor.z;
+    float4 center = b.trial_centers[g.slot];
+    float4 axis = b.trial_axes[g.slot];
+    MS_VEC low;
+    if (!g.count) {
+      // Capture the rounding of this very tip, even on reattachment
+      // after the old contact has traveled far from the new one.
+      g.point.x = end.x;
+      g.point.y = end.y;
+      g.point.z = end.z;
+      g.point_residual = {};
+      low = group_displacement(center, axis, g);
+    } else {
+      MS_VEC old = step_xyz(g.point);
+      MS_VEC shift = step_xyz(g.point_residual) +
+                     group_displacement(center, axis, g) * (1.0f / float(g.count + 1u));
+      MS_VEC anchor = old + shift;
+      low = (old - anchor) + shift;
+      g.point.x = anchor.x;
+      g.point.y = anchor.y;
+      g.point.z = anchor.z;
+    }
+    g.point_residual.x = low.x;
+    g.point_residual.y = low.y;
+    g.point_residual.z = low.z;
     ++g.count;
     ++g.bindings;
     c.x = c.y = 0;

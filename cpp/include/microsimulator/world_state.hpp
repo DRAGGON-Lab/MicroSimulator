@@ -76,6 +76,9 @@ struct Link {
   std::uint32_t face{0};
   LinkClock binding{};
   LinkClock release{};
+  // The anchor is point + point_residual. Keep the low part when the
+  // spacing of world coordinates exceeds a link's breaking extension.
+  Vec3 point_residual{};
 
   [[nodiscard]] auto key() const noexcept {
     return std::tuple{cell, pole, surface, face};
