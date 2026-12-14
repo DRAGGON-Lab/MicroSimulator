@@ -137,6 +137,7 @@ The programs under [`examples/`](examples) are the Python examples of the same n
 ```ts
 import {
   canonicalJson,
+  compactDocument,
   normalizeDocument,
   parseDocument,
   resolveDocument,
@@ -145,6 +146,7 @@ import {
 
 const document = parseDocument(text); // strict JSON: no key twice, no NaN
 const normalized = normalizeDocument(document); // every default written out
+const saved = JSON.stringify(compactDocument(normalized), null, 2);
 const run = resolveDocument(document); // the one Run a Model, Run, or List describes
 const bytes = canonicalJson(normalized); // RFC 8785, what two implementations compare
 const { signals, species, properties } = symbolsOf(trap.document().spec ?? {});

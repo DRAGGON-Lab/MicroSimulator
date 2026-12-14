@@ -13,11 +13,28 @@ Every model built in C++ or Python can state itself as a document, and a documen
 | Get a model's Model document | `model_definition_to_json(model.definition())` | `model.definition` |
 | Get its Run document | `run_definition_to_json(model.run_definition())` | `model.run_definition` |
 | Build a model from a document | `Model(resolve_document(document))` | `ms.Model.from_definition(document)` |
+| Omit default parameters | `compact_document(document)` | `ms.compact_document(document)` |
 | Write every default out | `normalize_document(document)` | `ms.normalize_document(document)` |
 | Find where a document goes wrong | `validate_document(document)` | `ms.validate_document(document)` |
 | Read and write files | `read_document`, `write_document` | `ms.read_document`, `ms.write_document` |
 
 The [TypeScript package](../../typescript/README.md) states and validates the same documents without the engine, and runs them under Node.js with the [engine package](../../node/README.md). The [Rust crate](../../rust/README.md) states, reads, and runs them with the engine linked in.
+
+## What gets saved
+
+`write_document`, the desktop editor and `export-definition` omit optional parameters equal to their schema defaults. The Python, C++, Rust and TypeScript source generators do the same. For example, setting only `ms.Mechanics(pair_resistance=1)` writes the following mechanics section.
+
+```json
+{
+  "mechanics": {
+    "pairResistance": 1
+  }
+}
+```
+
+A default founder remains `{}` in the founders array. An explicit `jitter: "None"` remains an override of the model's division rule. Both affect which cells appear and how they divide. A compact document takes its omitted values from the defaults for its API version.
+
+Use `normalize_document` to inspect all settings or compare models. The native and Python model definitions and the Run inside a [checkpoint](checkpoints.md) retain resolved parameters. Reading a file returns the fields it contains.
 
 ## On the command line
 

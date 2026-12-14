@@ -66,6 +66,10 @@ A member with a default MAY be left out, and then has that default. The defaults
 
 Some members have no default. Left out, such a member has no value: a strain with no `growth` does not grow.
 
+The **compact form** used for saving and generating source omits an optional member when its value equals its schema default. Apply the rule from the leaves outward, using the defaults for the selected device type. Compare real parameters exactly to the declared value or its binary32 representation. Preserve array entries, members with no default, model references and extension data. For example, an empty founder object represents one cell. Explicit `jitter: "None"` overrides a model-wide turn.
+
+For a valid Model, Run or List, normalizing the compact form MUST give the same result as normalizing the original. Compaction MUST be idempotent. Checkpoints store the complete Run with all defaults resolved.
+
 The **normalized form** of a document is the document with:
 
 - every member that has a default written out;
