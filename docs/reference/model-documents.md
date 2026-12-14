@@ -32,7 +32,7 @@ The [TypeScript package](../../typescript/README.md) states and validates the sa
 }
 ```
 
-A default founder remains `{}` in the founders array. An explicit `jitter: "None"` remains an override of the model's division rule. Both affect which cells appear and how they divide. A compact document takes its omitted values from the defaults for its API version.
+A default founder remains `{}` in the founders array. A strain's explicit `divisionOrientation` of type `Exact` remains an override of the model's division rule. Both affect which cells appear and how they divide. A compact document takes its omitted values from the defaults for its API version.
 
 Use `normalize_document` to inspect all settings or compare models. The native and Python model definitions and the Run inside a [checkpoint](checkpoints.md) retain resolved parameters. Reading a file returns the fields it contains.
 

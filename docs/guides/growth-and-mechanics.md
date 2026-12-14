@@ -23,7 +23,7 @@ strain = (
     ms.Strain("cell")
     .with_radius(0.5)
     .grows(1.0)
-    .divides_at(ms.uniform(3.5, 4.0), ms.Jitter.XY)
+    .divides_at(ms.uniform(3.5, 4.0))
 )
 builder.inoculate(strain, [ms.Founder(length=3.5)])
 ```
@@ -56,22 +56,24 @@ One detail of `divides_at` affects founders. A founder that states a length grea
 
 ### Choosing how daughters turn
 
-Daughters copy the parent's axis by default. A perfectly straight row can then stay straight as it grows. The Conjugation and Plasmid segregation tutorials use a small numerical turn so that contact forces can bend the row. Set it once for all the strains in a model.
+A row of rods lying exactly along one axis pushes only along that axis, so it would stay a straight line however long it grew. Real colonies never do this, and the straight line is fragile even in the simulation: start the founders at any heading that is not a coordinate axis and rounding error alone bends the row within a few generations. Every model therefore turns each daughter slightly at division. Unless you state another rule, the turn is `ms.surface_colony_turn()`, which is `ms.planar_turn(ms.uniform(-0.001, 0.001), (0, 0, 1))`. Each daughter draws its own angle in radians about the vertical axis from the run seed and its own ID.
+
+The size of the turn is a numerical convention. In the Conjugation tutorial a bound a thousand times smaller spreads the colony about as far, because contact forces amplify whatever asymmetry they are given. [Measurements of sister angles](../development/division-orientation.md) show that no bound in this family reproduces the angles seen between sisters in experiments, so treat the default as a way to break a symmetry and not as a model of how cells turn.
+
+Turning about the vertical keeps a flat colony flat. That suits a colony on a surface, and it is also an assumption: nothing in the default lets a daughter leave the plane of its parent. Where cells should pile up or fill a volume, state an isotropic turn for the whole model.
 
 ```python
 rod = ms.Strain("rod").grows(1.0).divides_at(3.5)
-colony = (
-    ms.Model.builder("surface colony")
+pile = (
+    ms.Model.builder("pile")
     .seed(42)
-    .division_orientation(ms.surface_colony_turn())
+    .division_orientation(ms.isotropic_turn(ms.uniform(-0.001, 0.001)))
     .inoculate(rod, [ms.Founder(length=2.0)])
     .build()
 )
 ```
 
-The preset is `ms.planar_turn(ms.uniform(-0.001, 0.001), (0, 0, 1))`. Each daughter draws its own angle in radians about the vertical axis. The model stores the bounds and the axis. This is a numerical choice for these examples. [Measurements of sister angles](../development/division-orientation.md) show why a later image cannot establish the instantaneous turn.
-
-A strain can override the model with `.division_orientation(ms.exact_orientation())` or supply its own distribution. For a free colony with no preferred plane, `ms.isotropic_turn(distribution)` chooses a uniform azimuth around the parent. In the desktop editor, choose **Daughter orientation** under **Mechanics** for the model or under **Division** for a strain. Changing the device leaves the rule alone. See [Daughter orientation](../engine/mechanics.md#daughter-orientation) for geometry and legacy jitter.
+A strain can state its own rule with `.division_orientation(...)`, which replaces the model's for that strain. `ms.exact_orientation()` keeps each daughter on its parent's axis and is meant for controlled comparisons with founders along x or y. In the desktop editor, choose **Daughter orientation** under **Mechanics** for the model or under **Division** for a strain. Changing the device leaves the rule alone. See [Daughter orientation](../engine/mechanics.md#daughter-orientation) for the geometry.
 
 ## Strains that compete
 
@@ -107,7 +109,7 @@ builder.mechanics(ms.Mechanics(load=ms.linear_load(stall_load)))
 
 ## Three dimensions, always
 
-Cell mechanics is three-dimensional in every model. A colony that starts flat with `Jitter.XY` often stays flat, because nothing pushes it out of its plane, but neither the starting positions nor the jitter is a constraint. A shallow flow solve or a signal lattice one site deep does not constrain the cells either.
+Cell mechanics is three-dimensional in every model. A colony that starts flat under the default turn often stays flat, because nothing pushes it out of its plane, but neither the starting positions nor the turn is a constraint. A shallow flow solve or a signal lattice one site deep does not constrain the cells either.
 
 Thin devices hold a monolayer physically. The trap's floor and roof are one and a half cell diameters apart, which leaves no room for a second layer, but a cell between them can still sit slightly high or low and tilt a little. If a study requires every center on one plane and every axis within it, the engine does not provide that, and the [mechanics chapter](../engine/mechanics.md#mechanics-is-always-three-dimensional) lists the ways a flat colony can leave its plane.
 

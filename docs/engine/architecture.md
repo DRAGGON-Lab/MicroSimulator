@@ -21,7 +21,7 @@ A model that needs something the vocabulary cannot say gets a new verb with a na
 1. Inlet compositions are set for the present time.
 2. Each strain's rules are evaluated for every cell.
 3. Growth rates, signal removal by cells, and strain changes are applied.
-4. Cells divide, in ascending cell identifier. Each daughter takes its own drawn division length, orientation jitter, share of inherited species, and partitioned counts.
+4. Cells divide, in ascending cell identifier. Each daughter takes its own drawn division length, turn, share of inherited species, and partitioned counts.
 5. Cells that died or left are removed.
 6. The engine step runs: growth with [contact dynamics](mechanics.md), [species and exchange rates](growth.md), and [signal transport](transport.md).
 7. Reported species are recorded, and the [flow](flow.md) is solved again around the colony when a re-solve is due.

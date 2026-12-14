@@ -1,6 +1,6 @@
 # Daughter orientation and colony geometry
 
-The surface teaching preset breaks a perfectly straight chain in both tutorials. It also leaves the first two cells almost end to end. The measured sister angles at the first three-minute image are substantially narrower than the experimental distribution examined here. These results support using the preset to demonstrate the effect of a broken symmetry. They do not establish a biological default.
+A model that states no division rule turns each daughter about the vertical by at most 0.001 rad. This default breaks a perfectly straight chain in both tutorials. It also leaves the first two cells almost end to end. The measured sister angles at the first three-minute image are substantially narrower than the experimental distribution examined here. These results support the default as a numerical convention that breaks a symmetry. They do not establish a biological distribution of turns.
 
 ## Reproduce the measurements
 
@@ -20,6 +20,25 @@ For each division, the [engine](../engine/mechanics.md#daughter-orientation) rec
 For independent uniform deviations in $[-a,a]$, the opening has a triangular density on $[-2a,2a]$, standard deviation $a\sqrt{2/3}$ and probability $1/4$ of having magnitude greater than $a$. The common rotation has standard deviation $a/\sqrt{6}$. The [placement tests](../../python/tests/test_division_orientation.py) check these predictions over 2,048 divisions before contact. Other tests cover changing the normal and parent together, isotropic azimuth, unchanged tilt under a planar turn, clearance, checkpoint continuation and identical trajectories over equivalent planes.
 
 The choice $a=0.001$ rad has a numerical precedent of comparable scale in the [CellsMD3D input](https://github.com/elifesciences-publications/CellsMD3D/blob/2a3d0827957fb9dfd57b5ed3663a2eeb73f85e6f/run_sim/in1.txt#L6) and [division code](https://github.com/elifesciences-publications/CellsMD3D/blob/2a3d0827957fb9dfd57b5ed3663a2eeb73f85e6f/grow.cpp#L75-L141). Their perturbations share a magnitude and use separate transverse directions. MicroSimulator draws two independent signed planar angles. The two constructions give different sister statistics.
+
+## Why a turn is the default
+
+Exact inheritance looks like the neutral choice, and it is not one. A chain of rods along a single axis is an equilibrium of the contact forces, and an unstable one. Whether a simulated chain keeps it depends on whether its transverse coordinates are exactly zero in binary32, which is a property of the founders' heading and not of the model.
+
+The Conjugation tutorial shows this at 213 steps of 0.02 minutes with seed 0 on the CPU backend, when it holds 35 cells. The sideways span is the range of cell centers measured across the founders' common axis.
+
+| Rule | Founders' heading (rad) | Sideways span (µm) | Height span (µm) |
+| --- | ---: | ---: | ---: |
+| Exact | 0 | 0 | 0 |
+| Exact | 0.3 | 4.09 | 0 |
+| Default, planar ±0.001 rad | 0 | 5.26 | 0 |
+| Default, planar ±0.001 rad | 0.3 | 5.26 | 0 |
+| Planar ±0.000001 rad | 0 | 4.78 | 0 |
+| Isotropic ±0.001 rad | 0 | 4.63 | 0.69 |
+
+Under exact inheritance the same colony is a straight line at one heading and a spread colony at another, and at the second heading the perturbation that seeds the spread is rounding error, which no seed controls. Under the default the span is the same at both headings and the draws come from the run seed. A bound a thousand times smaller changes the span by a tenth, so the magnitude carries little information and 0.001 rad is kept as a convention.
+
+The isotropic row shows what the planar rule assumes. A turn with any component out of the plane lifts cells off the substrate within a few generations. Turning about the vertical preserves each axis's tilt exactly, so a flat colony stays a monolayer by construction. A model that should pile up states the isotropic rule.
 
 ## Tutorial sensitivity
 
@@ -60,7 +79,7 @@ Each split occurs at the beginning of a simulation step. The delay to the first 
 
 Aspect ratio and order describe the final simulated colonies. We estimate the minor-to-major axis ratio from the area covariance of the projected capsule hull using 256 support directions. Local order averages the largest eigenvalue of the neighborhood mean of $u u^T$, including the focal cell and centers within 1.5 of its end-to-end lengths. Both are geometry diagnostics. Direct comparison with the published time courses would require matching the area bins and segmentation convention.
 
-For the preset at the finer step, the median absolute opening was 0.00058 rad at placement, 0.00097 at step end and 0.012 at the first image. At 3, 6 and 12 minutes after that image it reached 0.043, 0.074 and 0.117 rad among 682, 615 and 455 remaining pairs. Substituting a later frame can make agreement appear much better. The first image is the relevant comparison.
+For the default at the finer step, the median absolute opening was 0.00058 rad at placement, 0.00097 at step end and 0.012 at the first image. At 3, 6 and 12 minutes after that image it reached 0.043, 0.074 and 0.117 rad among 682, 615 and 455 remaining pairs. Substituting a later frame can make agreement appear much better. The first image is the relevant comparison.
 
 The measured discrepancy survives step refinement and a fiftyfold increase in the bound. Raising the turn to match one image would mix together placement, contact forces, observation timing and tracking error. [Duvernoy et al. (2018)](https://doi.org/10.1038/s41467-018-03446-y) show that polar adhesion can drive rearrangement after placement. These aggregate observations cannot identify the instantaneous angular distribution or its correlation between sisters. No experimental fit or held-out experimental accuracy is claimed.
 
@@ -73,12 +92,12 @@ At the finer step of 0.075 min, increasing the uniform bound to 0.15 rad matches
 | Rule | 0.1–0.2 rad | 0.2–0.5 rad | Entire 0.1–0.5 band | Mean two-cell alignment |
 | --- | ---: | ---: | ---: | ---: |
 | Experimental observations | ≈15% | ≈21% | ≈36% | 0.74 |
-| Surface preset, ±0.001 rad | 2.60% | 0.14% | 2.74% | 0.99998 |
+| Default, ±0.001 rad | 2.60% | 0.14% | 2.74% | 0.99998 |
 | Diagnostic, ±0.15 rad | 28.86% | 6.57% | 35.43% | 0.96523 |
 
 The experimental fractions are approximate areas from [Figure 13d](https://www.aimspress.com/aimspress-data/mbe/2020/6/PDF/mbe-17-06-356.pdf#page=21). Integrate the same digitized trace separately on either side of 0.2 rad. Alignment comes from [Table 5](https://www.aimspress.com/aimspress-data/mbe/2020/6/PDF/mbe-17-06-356.pdf#page=20). Even the paper's four model variants give means of 0.95–0.99.
 
-The wider rule puts too much weight in the smaller angles. At the coarser 0.15 min step its 0.2–0.5 rad fraction is 5.34%, with mean alignment 0.96544. Delaying the preset measurement by six minutes puts 219 of 615 still-visible pairs in the pooled band at the finer step. That changes both the observation time and the cohort. Neither diagnostic determines the turn at division.
+The wider rule puts too much weight in the smaller angles. At the coarser 0.15 min step its 0.2–0.5 rad fraction is 5.34%, with mean alignment 0.96544. Delaying the default measurement by six minutes puts 219 of 615 still-visible pairs in the pooled band at the finer step. That changes both the observation time and the cohort. Neither diagnostic determines the turn at division.
 
 Run the following diagnostic with the same seeds as the imaging benchmark. It prints the sample size, the counts in the two subintervals and the mean alignment. The `plus6` rows reuse the two-cell alignment of the original colonies.
 

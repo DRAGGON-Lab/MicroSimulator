@@ -25,11 +25,13 @@ Anything a backend can rebuild is left out: device buffers, command queues, comp
 
 ## The file
 
-A checkpoint is UTF-8 JSON with `format` set to `microsimulator-checkpoint`. Readers and writers use format 14. The model controller inside it uses its own schema, currently 5. These numbers describe saved data. The engine uses one mechanical law for every model.
+A checkpoint is UTF-8 JSON with `format` set to `microsimulator-checkpoint`. Readers and writers use format 15. The model controller inside it uses its own schema, currently 5. These numbers describe saved data. The engine uses one mechanical law for every model.
 
 ### Starting from an older model
 
-Format 13 lacks the surface IDs and attachment clocks needed to resume. Editing the version number cannot recover that state. Start a **new run** from the original Model or Run document. Existing models receive the corrected mechanics automatically, so trajectories can change. If a model was written with the temporary mechanics selector, remove `spec.mechanics.version` from its Model document or `mechanics_version` from the Python constructor. Draft checkpoints containing that extra field or missing `face` or `point_residual` on a saved link fail strict schema validation even if the header says 14.
+Format 13 lacks the surface IDs and attachment clocks needed to resume. Editing the version number cannot recover that state. Start a **new run** from the original Model or Run document. Existing models receive the corrected mechanics automatically, so trajectories can change. If a model was written with the temporary mechanics selector, remove `spec.mechanics.version` from its Model document or `mechanics_version` from the Python constructor. Draft checkpoints containing that extra field or missing `face` or `point_residual` on a saved link fail strict schema validation whatever the header says.
+
+Format 14 holds model definitions in which a strain can name a `jitter` and an absent `divisionOrientation` means exact inheritance. In format 15 a strain has no `jitter`, and a model that states no rule turns each daughter about the vertical by at most 0.001 rad. A format 14 file would therefore resume under a different division rule, so it is rejected. Start a new run from the Model document, stating `{"type": "Exact"}` where the earlier run relied on exact inheritance.
 
 Check any adhesion fit that assumed one pool of sites per pole. Each supporting surface now has its own sites. The [channel example](../engine/mechanics.md#what-a-dead-end-channel-establishes) shows the effect on a fitted strength.
 
@@ -45,7 +47,7 @@ Loading validates the whole file before using its state. Validation fails for an
 
 - Invalid JSON, duplicate keys or non-finite numbers
 - Unknown or missing members
-- A format version other than 14
+- A format version other than 15
 - A file larger than 1 GiB
 - A digest that differs from the digest of its payload
 - State that fails the engine's domain checks, such as a species array of the wrong length

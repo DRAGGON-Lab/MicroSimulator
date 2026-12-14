@@ -14,7 +14,6 @@ colony = ms.Strain("colony").grows(1.0).divides_at(ms.uniform(3.2, 3.8))
 model = (
     ms.Model.builder("colony")
     .seed(1)
-    .division_orientation(ms.surface_colony_turn())
     .inside(ms.Dish(radius=30.0, height=2.0))
     .inoculate(colony, [ms.Founder(position=(0, 0, 0))])
     .build()
@@ -26,7 +25,7 @@ print(report.cell_count)  # 256
 
 A `Strain` is a kind of cell. Each verb adds one thing the strain does and returns the strain, so a declaration reads as a sentence: this strain grows at rate 1, and each cell divides at a length drawn for it between 3.2 and 3.8. A `Dish` is a device, here a cylinder that holds the cells. The builder puts the strain in the device with one founder, and `build()` checks the whole declaration before it returns a `Model`.
 
-Daughters inherit the parent's direction exactly unless a rule changes it. Here `surface_colony_turn()` draws a separate angle for each daughter, uniformly between −0.001 and 0.001 radians around the vertical axis. This small numerical perturbation lets a straight line of growing cells bend. It has no experimental calibration. The run seed and the daughters' stable IDs determine the draws.
+A daughter starts along its parent's axis and then turns slightly. Unless the model states another rule, each daughter draws its own angle uniformly between −0.001 and 0.001 radians about the vertical axis. Without a turn, a row of cells lying exactly along x would push only along x and stay a straight line however long it grew. The turn is a numerical convention that removes that symmetry while keeping the colony in its plane. Its size has no experimental calibration, and the shape of the colony barely depends on it. The run seed and the daughters' stable IDs determine the draws.
 
 `run` advances the model, and all of the work happens inside the library. No Python runs for a step or for a cell, so the cost of a model does not depend on how it was written.
 
@@ -41,7 +40,7 @@ ecoli = (
     ms.Strain("E. coli")
     .grows(ms.monod(nutrient, rate=1.0, half=5.0))
     .consumes(nutrient, ms.growth_yield(0.5))
-    .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+    .divides_at(ms.uniform(3.2, 3.8))
 )
 
 chip = (
@@ -166,7 +165,6 @@ recipient = (
 
 model = (
     ms.Model.builder("conjugation")
-    .division_orientation(ms.surface_colony_turn())
     .inoculate(recipient, [ms.Founder(position=(-3, 0, 0))])
     .inoculate(donor, [ms.Founder(position=(3, 0, 0))])
     .inoculate(transconjugant)
@@ -189,9 +187,9 @@ With `inside(...)` omitted, the three strains share the default substrate at $z=
 | `secretes(signal, rate)`, `consumes(signal, rate)` | amount per unit time each cell releases or takes up |
 | `degrades(signal, rate)` | first-order removal of a signal where the cell's biomass is |
 | `reports(species, value)` | holds a species at a value in place of a rate |
-| `divides_at(length, jitter)` | divides on reaching a length drawn for each cell |
-| `divides_after_adding(length, jitter)` | divides after growing by a drawn length |
-| `divides_when(condition, jitter)` | divides when a condition holds |
+| `divides_at(length)` | divides on reaching a length drawn for each cell |
+| `divides_after_adding(length)` | divides after growing by a drawn length |
+| `divides_when(condition)` | divides when a condition holds |
 | `division_orientation(rule)` | overrides the model’s daughter orientation for this strain |
 | `inheriting(species, factor)` | each daughter takes the parent's level times a draw |
 | `partitioning(counts)` | doubles whole counts and deals them between the daughters |
@@ -206,7 +204,7 @@ Two kinds of rule read slightly different things. A rate (`expresses`, `secretes
 
 ### Daughter orientation
 
-Choose `ms.planar_turn(distribution, normal)` for a turn about a specified axis or `ms.isotropic_turn(distribution)` for a deviation with a uniform azimuth about the parent axis. Angles are in radians. A strain can inherit the model rule by omission or specify `.division_orientation(ms.exact_orientation())` to keep its daughters aligned with their parent. An explicit legacy `jitter` argument also overrides the model rule. Supplying both on one strain is an error. [Daughter orientation](engine/mechanics.md#daughter-orientation) describes placement and the events in `model.last_step.division_events`.
+A model that states no rule uses `ms.surface_colony_turn()`, which is `ms.planar_turn(ms.uniform(-0.001, 0.001), (0, 0, 1))`. State `.division_orientation(...)` on the model builder to replace it for every strain, or on a strain to replace it for that strain alone. Choose `ms.planar_turn(distribution, normal)` for a turn about a specified axis or `ms.isotropic_turn(distribution)` for a deviation with a uniform azimuth about the parent axis. Angles are in radians. A planar turn about the vertical keeps a flat colony flat, so a model whose cells should pile up or fill a volume needs the isotropic rule. `ms.exact_orientation()` keeps daughters aligned with their parent. Use it for a controlled comparison and with founders along a coordinate axis, because in any other heading rounding error bends the row within a few generations. [Daughter orientation](engine/mechanics.md#daughter-orientation) describes placement and the events in `model.last_step.division_events`.
 
 ### Mechanical parameters
 

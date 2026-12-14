@@ -26,7 +26,7 @@ Rates and conditions are `Expr` values (`expression.hpp`): arithmetic over named
 1. inlet compositions for the present time;
 2. rule evaluation for every cell;
 3. growth rates, signal removal by the cells, and strain changes;
-4. divisions in ascending cell identifier, each daughter taking its own drawn division length, orientation jitter, share of inherited species, and partitioned counts;
+4. divisions in ascending cell identifier, each daughter taking its own drawn division length, turn, share of inherited species, and partitioned counts;
 5. removals;
 6. the engine step: growth with contact dynamics, species and exchange rates, and signal transport;
 7. reported species, and the flow re-solved around the colony when it is due.

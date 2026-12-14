@@ -202,11 +202,13 @@ $$
 
 A parent shorter than $2r$ is rejected. Both daughters copy the parent's radius, direction, growth rate, strain, fixedness, and species concentrations, each receives a new identifier, and the lineage records the parent. The fraction is geometric; how species and plasmids are partitioned is a separate rule covered in [plasmids and contacts](../guides/plasmids-and-contacts.md).
 
-In a model, a strain's `divides_at(length, jitter)` rule draws a division length for each cell from the given distribution and divides the cell equally when it reaches that length. A founder longer than its drawn length starts at that length, so no founder divides on its first step. The draw comes from the model's seed and the cell's identifier, which makes it repeatable.
+In a model, a strain's `divides_at(length)` rule draws a division length for each cell from the given distribution and divides the cell equally when it reaches that length. A founder longer than its drawn length starts at that length, so no founder divides on its first step. The draw comes from the model's seed and the cell's identifier, which makes it repeatable.
 
 ### Daughter orientation
 
-A daughter starts with its parent's axis $u$. Perfectly aligned rods can remain end to end indefinitely because the forces have no transverse component. By default the engine preserves this exact solution. A model can declare a turn at division, and any strain can override the model rule. The same rule applies with any device and with mechanics disabled.
+A daughter starts with its parent's axis $u$. Rods aligned exactly along one axis exert forces with no transverse component, so a chain of them is an equilibrium that persists indefinitely. The equilibrium is unstable: contact forces amplify any transverse offset until the chain buckles. Whether a simulated chain stays straight then depends on whether its coordinates happen to be exact. Founders along $x$ have transverse components of exactly zero and stay collinear. Founders at a heading of 0.3 rad accumulate rounding error in every placement, and the Conjugation tutorial run that way spreads about 4 µm sideways by the time it holds 35 cells.
+
+The engine therefore turns each daughter at division. A model that states no rule uses a planar turn about $z$ drawn uniformly from $[-0.001, 0.001]$ rad. Its magnitude is a numerical convention with no experimental calibration, and the outcome is insensitive to it: in the same tutorial a bound of $10^{-6}$ rad gives a sideways spread of 4.8 µm against 5.3 µm at $10^{-3}$. A model can state another rule, and any strain can override the model's. The same rule applies with any device and with mechanics disabled.
 
 A planar turn draws an angle $\theta$ in radians and rotates the axis about the supplied unit normal $n$ by Rodrigues' formula,
 
@@ -214,7 +216,7 @@ $$
 u' = u \cos\theta + (n \times u)\sin\theta + n(n \cdot u)(1-\cos\theta).
 $$
 
-This preserves $n \cdot u$. Rotating both the colony and the normal rotates the result by the same amount. With an isotropic turn, the engine chooses a uniform azimuth around $u$ and uses the drawn angle as the deviation from $u$. The distribution of deviations remains a model choice. Both rules use independent draws keyed by the run seed and the daughter's identifier. A normal draw and the azimuth use separate random numbers.
+This preserves $n \cdot u$, so a turn about the vertical never changes how far an axis tilts out of the plane and a flat colony stays flat. The default rule in this way encodes a monolayer. Rotating both the colony and the normal rotates the result by the same amount. With an isotropic turn, the engine chooses a uniform azimuth around $u$ and uses the drawn angle as the deviation from $u$. The distribution of deviations remains a model choice. A uniform deviation with a uniform azimuth concentrates directions near the parent axis and is not uniform per unit solid angle. An exact rule keeps $u$ and draws nothing. The planar and isotropic rules use independent draws keyed by the run seed and the daughter's identifier. A normal draw and the azimuth use separate random numbers.
 
 The initial split along the parent axis conserves the total end-to-end length. Rotation about a daughter's center can then move its tips. For each inward plane, enclosing box face or enclosing cylinder cap, let $c$ be the inward distance from the center to the face minus the radius. A rod of straight length $\ell_i$ reaches $h(u)=\ell_i |n\cdot u|/2$ along the unit normal $n$. For a turn from $u$ to $u'$, the engine chooses the shortest center translation $d$ satisfying every bound
 
@@ -225,8 +227,6 @@ $$
 This prevents extra penetration while allowing existing compression. A floor alone gives the minimum lift. Adding a distant ceiling leaves it unchanged. In a corner the translation can have several components. If no translation fits or the shortest one exceeds the displacement $\ell_i\lVert u'-u\rVert/2$ of a tip under the rotation, the center stays at the split position. This keeps a turn in a narrow wedge from moving a daughter arbitrarily far along the channel. The next mechanical step handles conflicting walls, curved surfaces, finite obstacles and other cells.
 
 In Python, `model.last_step.division_events` records the physical split time, parent pose and length, daughter IDs, and the positions, lengths and directions at placement and after motion. Each `inherited_springs` entry identifies the daughter, pole, surface and face. It gives the anchor, count, placement displacement of the inherited tip and change in the effective spring energy in pN·µm. An exposure can resolve two rods later than the split.
-
-The optional legacy argument `Jitter.NONE` overrides the model with exact inheritance. `Jitter.XY` adds perturbations of at most one thousandth to the $x$ and $y$ components and `Jitter.XYZ` also perturbs $z$. The result is normalized. A strain can specify either legacy jitter or a division orientation.
 
 ## Fixed cells
 
@@ -246,7 +246,7 @@ A model with no stated device has a substrate at $z = 0$. At inoculation the eng
 
 Use an explicit empty `Chamber` for unbounded motion. Existing documents with that device keep their original geometry. Restoring a checkpoint uses the saved positions. The low-level `Simulation` still has only the constraints its caller adds.
 
-No setting makes the mechanics planar. A colony that starts in a plane with `Jitter.XY` often stays there, but the jitter is a perturbation added to an inherited direction, and it constrains nothing. A parent with a small $z$ component passes it to its daughters, and the contact solve and flow drift act in all three dimensions regardless.
+No setting makes the mechanics planar. A colony that starts in a plane under the default planar turn often stays there, but the turn is a rotation of an inherited direction, and it constrains nothing. A parent with a small $z$ component passes it to its daughters, and the contact solve and flow drift act in all three dimensions regardless.
 
 Thin devices hold a monolayer through wall contact. A cavity little taller than a cell diameter leaves no room for a second layer, yet cells inside it can still sit at slightly different heights and tilt within the clearance. Walls bound the cells; they do not pin them to a plane.
 
