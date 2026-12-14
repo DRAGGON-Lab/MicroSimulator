@@ -19,7 +19,6 @@ pub fn build() -> ModelBuilder {
             normal(1.9, 0.45)
                 .at_least(0.1)
                 .at_most(4.0),
-            Jitter::Xyz,
         )
         .inheriting([&gfp], uniform(0.9, 1.1))
         .partitioning([&copies])

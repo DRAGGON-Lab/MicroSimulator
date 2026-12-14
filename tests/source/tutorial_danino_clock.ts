@@ -35,7 +35,7 @@ export function build() {
     .consumes(nutrient, growthYield(0.5))
     .secretes(ahl, Expr.of(200).times(max(luxi, 0)).times(cell.volume))
     .degrades(ahl, Expr.of(25).times(max(aiia, 0)))
-    .dividesAt(uniform(3.2, 3.8), "XY")
+    .dividesAt(uniform(3.2, 3.8))
     .inheriting([luxi, aiia, gfp], uniform(0.9, 1.1))
     .startingWith(luxi, uniform(0, 0.2))
     .startingWith(aiia, uniform(0, 0.2))

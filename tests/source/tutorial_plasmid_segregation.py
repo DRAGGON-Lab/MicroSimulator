@@ -38,7 +38,6 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Model.builder("plasmid segregation")
         .on(context.on)
         .seed(context.seed)
-        .division_orientation(ms.planar_turn(ms.uniform(-0.001, 0.001), (0, 0, 1)))
         .inoculate(both_plasmids, [ms.Founder()])
         .inoculate(a_only)
         .inoculate(b_only)

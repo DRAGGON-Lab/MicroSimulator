@@ -150,7 +150,6 @@
           {}
         ],
         "growth": 2.0,
-        "jitter": "XY",
         "name": "cell"
       }
     ],

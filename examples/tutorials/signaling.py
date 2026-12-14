@@ -28,7 +28,7 @@ def _scenario(parameters: Mapping[str, JSONValue]) -> str:
 
 
 def _strain(name: str, division: tuple[float, float]) -> ms.Strain:
-    return ms.Strain(name).with_radius(0.5).divides_at(ms.uniform(*division), ms.Jitter.XY)
+    return ms.Strain(name).with_radius(0.5).divides_at(ms.uniform(*division))
 
 
 def _transport(environment: ms.Environment) -> ms.Environment:

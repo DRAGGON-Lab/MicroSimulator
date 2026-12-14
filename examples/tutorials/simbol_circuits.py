@@ -145,7 +145,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Strain("cell")
         .with_radius(0.5)
         .grows(1.0)
-        .divides_at(ms.uniform(3.5, 3.505), ms.Jitter.XY)
+        .divides_at(ms.uniform(3.5, 3.505))
     )
     builder = (
         ms.Model.builder(f"simbol {circuit}").on(context.on).seed(context.seed).reserving(10_000)

@@ -33,6 +33,19 @@
       "averagingRadius": 4.0
     },
     "description": "One strain grows on a nutrient that the channel supplies and that the colony depletes.",
+    "divisionOrientation": {
+      "angle": {
+        "lower": -0.0010000000474974513,
+        "type": "Uniform",
+        "upper": 0.0010000000474974513
+      },
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "type": "Planar"
+    },
     "environment": {
       "device": {
         "channelLength": 120.0,
@@ -319,7 +332,6 @@
             }
           }
         ],
-        "jitter": "XY",
         "name": "E. coli",
         "partitions": [],
         "radius": 0.5,

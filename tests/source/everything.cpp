@@ -24,8 +24,7 @@ ms::ModelBuilder build() {
     .divides_after_adding(
       ms::normal(1.9F, 0.45F)
         .at_least(0.1F)
-        .at_most(4.0F),
-      ms::Jitter::xyz
+        .at_most(4.0F)
     )
     .inheriting({gfp}, ms::uniform(0.9F, 1.1F))
     .partitioning({copies})

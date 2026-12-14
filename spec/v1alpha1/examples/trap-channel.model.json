@@ -84,7 +84,6 @@
           }
         ],
         "divisionLength": { "type": "Normal", "mean": 3.5, "deviation": 0.2, "minimum": 3, "maximum": 4 },
-        "jitter": "XY",
         "initialSpecies": [{ "name": "reporter", "value": { "type": "Constant", "value": 0.25 } }],
         "founders": [
           { "position": [10, 0, 0.75] },

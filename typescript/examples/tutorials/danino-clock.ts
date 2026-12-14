@@ -93,7 +93,7 @@ export function build(): ModelBuilder {
         .times(cell.volume),
     )
     .degrades(ahl, n(clockRate * ahlRemoval).times(max(aiia, 0)))
-    .dividesAt(uniform(3.2, 3.8), "XY")
+    .dividesAt(uniform(3.2, 3.8))
     // Each daughter's share of every protein is its parent's level, give or
     // take a tenth.
     .inheriting([luxi, aiia, gfp], noisy(0.9, 1.1))

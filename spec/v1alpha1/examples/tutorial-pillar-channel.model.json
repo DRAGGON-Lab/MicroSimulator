@@ -222,7 +222,6 @@
           ],
           "op": "Divide"
         },
-        "jitter": "XY",
         "name": "biofilm"
       }
     ],

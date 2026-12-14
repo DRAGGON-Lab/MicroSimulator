@@ -70,7 +70,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Strain("cell")
         .with_radius(0.5)
         .grows(_growth_rate(scenario))
-        .divides_at(_division(scenario), ms.Jitter.XY)
+        .divides_at(_division(scenario))
     )
     return (
         ms.Model.builder(f"gene expression {scenario}")

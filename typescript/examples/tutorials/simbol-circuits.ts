@@ -157,7 +157,7 @@ export function build(
   const grower = strain("cell")
     .withRadius(0.5)
     .grows(1)
-    .dividesAt(uniform(3.5, 3.505), "XY");
+    .dividesAt(uniform(3.5, 3.505));
   const builder = model(`simbol ${circuit}`);
   if (circuit === "bba_0003") {
     builder.inside(signaling(grower, options.precursorConcentration ?? 5));

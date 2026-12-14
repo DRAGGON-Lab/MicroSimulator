@@ -6,7 +6,7 @@ pub fn build() -> ModelBuilder {
     let recipient = strain("recipient")
         .with_radius(0.45)
         .grows(0.3)
-        .divides_after_adding(3.5, None)
+        .divides_after_adding(3.5)
         .inheriting([&luxi], uniform(0.9, 1.1))
         .becomes(&strain("donor"), on_contact_with([&strain("donor")], 0.02));
     let ahl = signal("AHL");
@@ -20,7 +20,8 @@ pub fn build() -> ModelBuilder {
         .secretes(&ahl, 0.1 * &luxi)
         .degrades(&ahl, 0.05)
         .reports(&gfp, min(&ahl, 1.0))
-        .divides_when(cell::length().at_least(&target), Jitter::Xyz)
+        .division_orientation(isotropic_turn(uniform(-0.001, 0.001)))
+        .divides_when(cell::length().at_least(&target))
         .partitioning([&plasmids])
         .anchoring()
         .dies_when(plasmids.less_than(1.0))

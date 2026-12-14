@@ -41,7 +41,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Strain("E. coli")
         .with_radius(CELL_RADIUS)
         .grows(1.0)
-        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+        .divides_at(ms.uniform(3.2, 3.8))
     )
     return (
         ms.Model.builder("culture dish")

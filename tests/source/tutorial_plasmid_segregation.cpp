@@ -30,9 +30,6 @@ ms::ModelBuilder build() {
     .divides_at(ms::uniform(3.5F, 4.0F))
     .partitioning({a_copies, b_copies});
   return ms::Model::builder("plasmid segregation")
-    .division_orientation(
-      ms::planar_turn(ms::uniform(-0.001F, 0.001F), {0.0F, 0.0F, 1.0F})
-    )
     .inoculate(both_plasmids, {{}})
     .inoculate(a_only)
     .inoculate(b_only);

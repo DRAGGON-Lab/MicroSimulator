@@ -127,7 +127,6 @@
           ],
           "op": "Divide"
         },
-        "jitter": "XY",
         "name": "E. coli"
       }
     ],

@@ -261,7 +261,6 @@
           "maximum": 4
         },
         "addsLength": true,
-        "jitter": "XYZ",
         "inheritance": [
           {
             "name": "GFP",

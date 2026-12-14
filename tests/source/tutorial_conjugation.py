@@ -28,7 +28,6 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Model.builder("conjugation")
         .on(context.on)
         .seed(context.seed)
-        .division_orientation(ms.planar_turn(ms.uniform(-0.001, 0.001), (0, 0, 1)))
         .inoculate(recipient, [ms.Founder(position=(-5, 0, 0), length=1.9)])
         .inoculate(donor, [ms.Founder(position=(5, 0, 0), length=1.9)])
         .inoculate(transconjugant)

@@ -73,7 +73,7 @@ export function build(scenario: Scenario = "constitutive"): ModelBuilder {
   const grower = strain("cell")
     .withRadius(0.5)
     .grows(growthRate(scenario))
-    .dividesAt(division, "XY");
+    .dividesAt(division);
   return model(`gene expression ${scenario}`).inoculate(
     circuit(grower, scenario),
     [{ length: 3.5 }],

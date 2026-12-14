@@ -30,7 +30,7 @@ const n = Expr.of;
 function divider(name: string, division: readonly [number, number]): Strain {
   return strain(name)
     .withRadius(0.5)
-    .dividesAt(uniform(...division), "XY");
+    .dividesAt(uniform(...division));
 }
 
 function transport(environment: Environment): Environment {

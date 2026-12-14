@@ -27,7 +27,7 @@
         "degradation": [{ "name": "AHL", "value": 0.05 }],
         "assignment": [{ "name": "GFP", "value": { "op": "Minimum", "args": [{ "signal": "AHL" }, 1] } }],
         "divisionCondition": { "op": "GreaterEqual", "args": [{ "cell": "Length" }, { "property": "target" }] },
-        "jitter": "XYZ",
+        "divisionOrientation": { "type": "Isotropic", "angle": { "type": "Uniform", "lower": -0.001, "upper": 0.001 } },
         "partitions": [["plasmids"]],
         "anchors": true,
         "death": { "op": "Less", "args": [{ "property": "plasmids" }, 1] },

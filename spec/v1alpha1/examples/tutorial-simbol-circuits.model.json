@@ -47,7 +47,6 @@
             }
           }
         ],
-        "jitter": "XY",
         "name": "cell"
       }
     ],

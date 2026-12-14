@@ -11,7 +11,7 @@ ecoli = (
     ms.Strain("E. coli")
     .grows(ms.monod(nutrient, rate=1.0, half=5.0))
     .consumes(nutrient, ms.growth_yield(0.5))
-    .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+    .divides_at(ms.uniform(3.2, 3.8))
 )
 
 chip = (
@@ -42,7 +42,7 @@ int main() {
   auto ecoli = ms::Strain{"E. coli"}
                    .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
                    .consumes(nutrient, ms::growth_yield(0.5F))
-                   .divides_at(ms::uniform(3.2F, 3.8F), ms::Jitter::xy);
+                   .divides_at(ms::uniform(3.2F, 3.8F));
 
   auto chip = ms::TrapChannel{.trap = {40, 20, 1.5F}, .channel_width = 20}
                   .flowing(20.0F)
@@ -67,7 +67,7 @@ fn main() -> Result<(), microsimulator::Error> {
     let ecoli = strain("E. coli")
         .grows(monod(&nutrient, 1.0, 5.0))
         .consumes(&nutrient, growth_yield(0.5))
-        .divides_at(uniform(3.2, 3.8), Jitter::Xy);
+        .divides_at(uniform(3.2, 3.8));
 
     let device = TrapChannelDevice::default()
         .trap([40.0, 20.0, 1.5])

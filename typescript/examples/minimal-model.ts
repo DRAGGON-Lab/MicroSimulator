@@ -22,7 +22,7 @@ export function build({
   // one perfectly straight line.
   const grower = strain("cell")
     .grows(0.2)
-    .dividesWhen(cell.length.atLeast(divisionLength), "XY");
+    .dividesWhen(cell.length.atLeast(divisionLength));
   return model("minimal model").inoculate(grower, [
     { position: [x, 0, 0], length: initialLength },
   ]);

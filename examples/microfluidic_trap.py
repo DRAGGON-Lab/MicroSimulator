@@ -67,7 +67,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .with_radius(CELL_RADIUS)
         .grows(ms.monod(nutrient, rate=BASE_GROWTH_RATE, half=NUTRIENT_K))
         .consumes(nutrient, ms.growth_yield(NUTRIENT_YIELD))
-        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+        .divides_at(ms.uniform(3.2, 3.8))
     )
     # The device is loaded flooded with fresh media before flow starts.
     chip = (

@@ -1,6 +1,5 @@
 import {
   model,
-  planarTurn,
   property,
   species,
   strain,
@@ -36,7 +35,6 @@ export function build() {
     .dividesAt(uniform(3.5, 4))
     .partitioning([aCopies, bCopies]);
   return model("plasmid segregation")
-    .divisionOrientation(planarTurn(uniform(-0.001, 0.001), [0, 0, 1]))
     .inoculate(bothPlasmids, [{}])
     .inoculate(aOnly)
     .inoculate(bOnly);

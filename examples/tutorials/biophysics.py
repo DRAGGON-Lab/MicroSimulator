@@ -26,15 +26,22 @@ def _scenario(parameters: Mapping[str, JSONValue]) -> str:
     return value
 
 
-def _strain(
-    name: str, growth_rate: float, division: tuple[float, float], jitter: ms.Jitter
-) -> ms.Strain:
+def _strain(name: str, growth_rate: float, division: tuple[float, float]) -> ms.Strain:
     return (
         ms.Strain(name)
         .with_radius(CELL_RADIUS)
         .grows(growth_rate)
-        .divides_at(ms.uniform(*division), jitter)
+        .divides_at(ms.uniform(*division))
     )
+
+
+def _out_of_plane() -> ms.DivisionOrientation:
+    """A turn of at most 0.001 rad in any direction about the parent's axis.
+
+    It lets daughters leave the plane their parent lies in.
+    """
+
+    return ms.isotropic_turn(ms.uniform(-0.001, 0.001))
 
 
 def _open_box() -> ms.Chamber:
@@ -68,25 +75,27 @@ def build(context: ms.ModelContext) -> ms.Model:
     if scenario == "two_types":
         # Two types that differ only in name, started twenty apart.
         for index, x in enumerate((-10.0, 10.0)):
-            strain = _strain(f"type {index}", 2.0, (2.5, 3.0), ms.Jitter.XY)
+            strain = _strain(f"type {index}", 2.0, (2.5, 3.0))
             builder.inoculate(strain, [ms.Founder(position=(x, 0.0, 0.0), length=3.5)])
     elif scenario == "competition":
         for index, x in enumerate((0.0, 6.0, -6.0)):
             division, growth_rate = _COMPETITORS[index]
-            strain = _strain(f"type {index}", growth_rate, division, ms.Jitter.XY)
+            strain = _strain(f"type {index}", growth_rate, division)
             builder.inoculate(strain, [ms.Founder(position=(x, 0.0, 0.0), length=2.0)])
     elif scenario == "short_cells":
         # Cells that divide this short are nearly spheres, so their axes turn
         # in all three directions.
-        strain = _strain("cell", 2.0, (1.0, 1.5), ms.Jitter.XYZ)
+        strain = _strain("cell", 2.0, (1.0, 1.5))
+        builder.division_orientation(_out_of_plane())
         builder.inoculate(strain, [ms.Founder(length=3.5)])
     elif scenario == "box":
         # The founder rests on the floor, and the colony piles up inside the
         # walls once it has covered it.
-        strain = _strain("cell", 1.0, (3.0, 3.5), ms.Jitter.XYZ)
+        strain = _strain("cell", 1.0, (3.0, 3.5))
+        builder.division_orientation(_out_of_plane())
         builder.inside(_open_box())
         builder.inoculate(strain, [ms.Founder(position=(0.0, 0.0, 0.5), length=3.5)])
     else:
-        strain = _strain("cell", 1.0, (3.5, 4.0), ms.Jitter.XY)
+        strain = _strain("cell", 1.0, (3.5, 4.0))
         builder.inoculate(strain, [ms.Founder(length=3.5)])
     return builder.build()

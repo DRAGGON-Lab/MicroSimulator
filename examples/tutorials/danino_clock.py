@@ -94,7 +94,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .expresses(gfp, activated - CLOCK_RATE * 0.5 * ms.max(gfp, 0.0))
         .secretes(ahl, CLOCK_RATE * 8.0 * ms.max(luxi, 0.0) * ms.cell.volume)
         .degrades(ahl, CLOCK_RATE * AHL_REMOVAL * ms.max(aiia, 0.0))
-        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+        .divides_at(ms.uniform(3.2, 3.8))
         # Each daughter's share of every protein is its parent's level, give
         # or take a tenth.
         .inheriting([luxi, aiia, gfp], ms.noisy(0.9, 1.1))

@@ -20,7 +20,6 @@ def build(context: ms.ModelContext) -> ms.Model:
             ms.normal(1.9, 0.45)
             .at_least(0.1)
             .at_most(4),
-            ms.Jitter.XYZ,
         )
         .inheriting([gfp], ms.uniform(0.9, 1.1))
         .partitioning([copies])

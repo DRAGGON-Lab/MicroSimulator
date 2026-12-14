@@ -46,7 +46,7 @@ export function build(): ModelBuilder {
       monod(nutrient, { rate: baseGrowthRate, half: nutrientHalfSaturation }),
     )
     .consumes(nutrient, growthYield(nutrientYield))
-    .dividesAt(uniform(3.2, 3.8), "XY");
+    .dividesAt(uniform(3.2, 3.8));
   // The device is loaded flooded with fresh media before flow starts.
   const chip = trapChannel({ trap: [...trap], channelWidth, channelLength })
     .flowing(flowSpeed)

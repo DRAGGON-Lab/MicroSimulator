@@ -2,6 +2,7 @@ import {
   biopixelTrap,
   cell,
   Expr,
+  isotropicTurn,
   linearLoad,
   min,
   model,
@@ -33,7 +34,8 @@ export function build() {
     .secretes(ahl, Expr.of(0.1).times(luxi))
     .degrades(ahl, 0.05)
     .reports(gfp, min(ahl, 1))
-    .dividesWhen(cell.length.atLeast(target), "XYZ")
+    .divisionOrientation(isotropicTurn(uniform(-0.001, 0.001)))
+    .dividesWhen(cell.length.atLeast(target))
     .partitioning([plasmids])
     .anchoring()
     .diesWhen(plasmids.lessThan(1))

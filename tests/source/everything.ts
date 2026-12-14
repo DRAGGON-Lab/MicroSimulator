@@ -46,7 +46,6 @@ export function build() {
       normal(1.9, 0.45)
         .atLeast(0.1)
         .atMost(4),
-      "XYZ",
     )
     .inheriting([gfp], uniform(0.9, 1.1))
     .partitioning([copies])

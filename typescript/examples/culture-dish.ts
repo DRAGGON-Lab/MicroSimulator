@@ -44,7 +44,7 @@ export function build({ seed = 0 }: { seed?: number } = {}): ModelBuilder {
   const ecoli = strain("E. coli")
     .withRadius(cellRadius)
     .grows(1)
-    .dividesAt(uniform(3.2, 3.8), "XY");
+    .dividesAt(uniform(3.2, 3.8));
   return model("culture dish")
     .inside(dish({ radius: dishRadius, height: dishHeight }))
     .inoculate(ecoli, founders);

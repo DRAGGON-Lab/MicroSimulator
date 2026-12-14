@@ -25,7 +25,7 @@ ms::ModelBuilder build() {
     .consumes(nutrient, ms::growth_yield(0.5F))
     .secretes(ahl, 200.0F * ms::max(luxi, 0.0F) * ms::cell::volume)
     .degrades(ahl, 25.0F * ms::max(aiia, 0.0F))
-    .divides_at(ms::uniform(3.2F, 3.8F), ms::Jitter::xy)
+    .divides_at(ms::uniform(3.2F, 3.8F))
     .inheriting({luxi, aiia, gfp}, ms::uniform(0.9F, 1.1F))
     .starting_with(luxi, ms::uniform(0.0F, 0.2F))
     .starting_with(aiia, ms::uniform(0.0F, 0.2F))

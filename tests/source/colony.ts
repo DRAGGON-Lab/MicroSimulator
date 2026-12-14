@@ -9,7 +9,7 @@ export function build() {
   const cell_ = strain("cell")
     .withRadius(1)
     .grows(0.5)
-    .dividesAt(uniform(3.2, 3.8), "XY");
+    .dividesAt(uniform(3.2, 3.8));
   const device = dish({ radius: 60 });
   return model("A colony in a dish")
     .resourceName("colony")

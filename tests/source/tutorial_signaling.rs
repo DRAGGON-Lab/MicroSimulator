@@ -10,7 +10,7 @@ pub fn build() -> ModelBuilder {
             1.0 + 0.1 * (&signal_ - &signal_inside) * cell::surface_area() / 64.0,
         )
         .consumes(&signal_, 0.1 * (&signal_ - &signal_inside) * cell::surface_area())
-        .divides_at(uniform(2.5, 3.0), Jitter::Xy);
+        .divides_at(uniform(2.5, 3.0));
     let device = chamber(
         ChamberDevice::default()
             .planes([

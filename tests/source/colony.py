@@ -6,7 +6,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Strain("cell")
         .with_radius(1)
         .grows(0.5)
-        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+        .divides_at(ms.uniform(3.2, 3.8))
     )
     device = ms.Dish(radius=60)
     return (

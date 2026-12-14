@@ -484,7 +484,6 @@
             }
           }
         ],
-        "jitter": "XY",
         "name": "clock"
       }
     ],

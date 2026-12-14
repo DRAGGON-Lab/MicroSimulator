@@ -8,6 +8,19 @@
     "degradation": {
       "averagingRadius": 3.0
     },
+    "divisionOrientation": {
+      "angle": {
+        "lower": -0.0010000000474974513,
+        "type": "Uniform",
+        "upper": 0.0010000000474974513
+      },
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "type": "Planar"
+    },
     "environment": {
       "device": {
         "channelHeight": 10.0,
@@ -223,6 +236,14 @@
           ],
           "op": "GreaterEqual"
         },
+        "divisionOrientation": {
+          "angle": {
+            "lower": -0.0010000000474974513,
+            "type": "Uniform",
+            "upper": 0.0010000000474974513
+          },
+          "type": "Isotropic"
+        },
         "exchange": [
           {
             "name": "AHL",
@@ -294,7 +315,6 @@
             }
           }
         ],
-        "jitter": "XYZ",
         "name": "donor",
         "partitions": [
           [

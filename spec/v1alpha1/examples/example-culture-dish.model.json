@@ -85,7 +85,6 @@
           }
         ],
         "growth": 1.0,
-        "jitter": "XY",
         "name": "E. coli"
       }
     ],

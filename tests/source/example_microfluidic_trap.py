@@ -7,7 +7,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Strain("E. coli")
         .grows(ms.monod(nutrient, rate=1, half=5))
         .consumes(nutrient, ms.growth_yield(0.5))
-        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+        .divides_at(ms.uniform(3.2, 3.8))
     )
     device = (
         ms.TrapChannel(channel_length=120)

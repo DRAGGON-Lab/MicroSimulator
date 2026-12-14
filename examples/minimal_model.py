@@ -30,7 +30,7 @@ def build(context: ms.ModelContext) -> ms.Model:
     # A small turn of each daughter's axis keeps the colony from growing as
     # one perfectly straight line.
     cell = (
-        ms.Strain("cell").grows(0.2).divides_when(ms.cell.length >= division_length, ms.Jitter.XY)
+        ms.Strain("cell").grows(0.2).divides_when(ms.cell.length >= division_length)
     )
     return (
         ms.Model.builder("minimal model")

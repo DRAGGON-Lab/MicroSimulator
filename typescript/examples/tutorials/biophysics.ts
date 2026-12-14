@@ -2,11 +2,11 @@
 
 import {
   chamber,
+  isotropicTurn,
   model,
   strain,
   uniform,
   type Environment,
-  type Jitter,
   type ModelBuilder,
   type Strain,
 } from "../../src/index.ts";
@@ -27,13 +27,16 @@ function grower(
   name: string,
   growthRate: number,
   division: readonly [number, number],
-  jitter: Jitter,
 ): Strain {
   return strain(name)
     .withRadius(cellRadius)
     .grows(growthRate)
-    .dividesAt(uniform(...division), jitter);
+    .dividesAt(uniform(...division));
 }
+
+// A turn of at most 0.001 rad in any direction about the parent's axis,
+// which lets daughters leave the plane their parent lies in.
+const outOfPlane = () => isotropicTurn(uniform(-0.001, 0.001));
 
 // A floor at z = 0 and four walls twenty apart, open above.
 function openBox(): Environment {
@@ -54,14 +57,14 @@ export function build(scenario: Scenario = "basics"): ModelBuilder {
     case "two_types":
       // Two types that differ only in name, started twenty apart.
       [-10, 10].forEach((x, index) => {
-        builder.inoculate(grower(`type ${index}`, 2, [2.5, 3.0], "XY"), [
+        builder.inoculate(grower(`type ${index}`, 2, [2.5, 3.0]), [
           { position: [x, 0, 0], length: 3.5 },
         ]);
       });
       return builder;
     case "competition":
       competitors.forEach(({ division, growthRate, x }, index) => {
-        builder.inoculate(grower(`type ${index}`, growthRate, division, "XY"), [
+        builder.inoculate(grower(`type ${index}`, growthRate, division), [
           { position: [x, 0, 0], length: 2 },
         ]);
       });
@@ -69,19 +72,20 @@ export function build(scenario: Scenario = "basics"): ModelBuilder {
     case "short_cells":
       // Cells that divide this short are nearly spheres, so their axes turn
       // in all three directions.
-      return builder.inoculate(grower("cell", 2, [1.0, 1.5], "XYZ"), [
-        { length: 3.5 },
-      ]);
+      return builder
+        .divisionOrientation(outOfPlane())
+        .inoculate(grower("cell", 2, [1.0, 1.5]), [{ length: 3.5 }]);
     case "box":
       // The founder rests on the floor, and the colony piles up inside the
       // walls once it has covered it.
       return builder
         .inside(openBox())
-        .inoculate(grower("cell", 1, [3.0, 3.5], "XYZ"), [
+        .divisionOrientation(outOfPlane())
+        .inoculate(grower("cell", 1, [3.0, 3.5]), [
           { position: [0, 0, 0.5], length: 3.5 },
         ]);
     case "basics":
-      return builder.inoculate(grower("cell", 1, [3.5, 4.0], "XY"), [
+      return builder.inoculate(grower("cell", 1, [3.5, 4.0]), [
         { length: 3.5 },
       ]);
   }

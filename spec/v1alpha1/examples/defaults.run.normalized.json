@@ -20,6 +20,19 @@
         "degradation": {
           "averagingRadius": 4.0
         },
+        "divisionOrientation": {
+          "angle": {
+            "lower": -0.0010000000474974513,
+            "type": "Uniform",
+            "upper": 0.0010000000474974513
+          },
+          "axis": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "type": "Planar"
+        },
         "environment": {
           "device": {
             "type": "Substrate"

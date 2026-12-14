@@ -23,7 +23,6 @@
           "lower": 3.2,
           "upper": 3.8
         },
-        "jitter": "XY",
         "founders": [
           {},
           {

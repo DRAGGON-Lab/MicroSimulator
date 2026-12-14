@@ -13,7 +13,7 @@ export function build() {
   const biofilm = strain("biofilm")
     .grows(monod(nutrient, { rate: 1, half: 5 }))
     .consumes(nutrient, growthYield(0.5))
-    .dividesAt(uniform(3.2, 3.8), "XY")
+    .dividesAt(uniform(3.2, 3.8))
     .anchoring();
   const device = chamber({
     boxes: [{ halfExtents: [40, 120, 3], allowedRegion: "Inside" }],

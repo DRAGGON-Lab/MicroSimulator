@@ -14,7 +14,7 @@ export function build() {
   const eColi = strain("E. coli")
     .grows(monod(nutrient, { rate: 1, half: 5 }))
     .consumes(nutrient, growthYield(0.5))
-    .dividesAt(uniform(3.2, 3.8), "XY");
+    .dividesAt(uniform(3.2, 3.8));
   const device = trapChannel({ channelLength: 120 })
     .flowing(20)
     .carrying(nutrient, { diffusion: 40, inlet: 10, initial: 10 })

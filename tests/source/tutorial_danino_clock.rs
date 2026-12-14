@@ -23,7 +23,7 @@ pub fn build() -> ModelBuilder {
         .consumes(&nutrient, growth_yield(0.5))
         .secretes(&ahl, 200.0 * max(&luxi, 0.0) * cell::volume())
         .degrades(&ahl, 25.0 * max(&aiia, 0.0))
-        .divides_at(uniform(3.2, 3.8), Jitter::Xy)
+        .divides_at(uniform(3.2, 3.8))
         .inheriting([&luxi, &aiia, &gfp], uniform(0.9, 1.1))
         .starting_with(&luxi, uniform(0.0, 0.2))
         .starting_with(&aiia, uniform(0.0, 0.2))
