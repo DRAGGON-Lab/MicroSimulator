@@ -92,10 +92,11 @@ void launch_resolved_flow_wall_shear(const float* velocity, const std::uint8_t* 
                                      const FlowGridParameters& grid,
                                      const WallShearParameters& parameters, cudaStream_t stream);
 // The momentum operator, and with it the block partials of the dot of what
-// it is given with what it makes.
+// it is given with what it makes. A stopped solve skips the operator.
 void launch_resolved_flow_momentum_dot(const float* input, const std::uint8_t* active,
                                        const std::uint8_t* exists, const float* face_drag,
                                        float* output, float* partials,
+                                       const std::uint32_t* counters,
                                        const FlowGridParameters& grid, cudaStream_t stream);
 // The block operator on a vector that holds the faces and then the sites:
 // the momentum operator and the pressure gradient at a face, and the scaled
@@ -168,6 +169,7 @@ void launch_pressure_dense_solve(const float* sought, const float* inverse, floa
 // and with it the block partials of the dot of the two.
 void launch_pressure_operator_dot(const float* input, float* output, const float* diagonal,
                                   const float* lower, const float* upper, float* partials,
+                                  const std::uint32_t* counters,
                                   const PressureLevelParameters& level, cudaStream_t stream);
 // Two sweeps of damped Jacobi on a level from a correction of zero, into
 // `next`.

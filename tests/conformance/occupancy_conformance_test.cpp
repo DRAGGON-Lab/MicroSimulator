@@ -13,6 +13,13 @@ void near(double actual, double expected, double tolerance = 2e-6) {
 }
 void check(microsimulator::BackendKind backend, std::uint32_t device) {
   microsimulator::OccupancySolver solver(backend, device);
+  if (!solver.accessible_volumes({}, 2.0F).empty())
+    throw std::runtime_error("empty occupancy volumes were populated");
+  auto porosity = std::vector<float>(129, 0.25F);
+  porosity.front() = 0.0F;
+  auto volumes = solver.accessible_volumes(porosity, 2.0F);
+  if (volumes.size() != porosity.size()) throw std::runtime_error("occupancy volume size");
+  for (std::size_t i = 0; i < volumes.size(); ++i) near(volumes[i], porosity[i] * 2.0F, 0.0);
   const std::vector<std::array<float, 3>> centers{{0, 0, 0}, {1, 0, 0}, {2, 0, 0}};
   auto epsilon = solver.geometric_porosity(centers, {1, 1, 1}, {}, 8, {0, 1, 0});
   near(epsilon[0], 1);

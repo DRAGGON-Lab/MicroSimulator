@@ -1,9 +1,10 @@
 #include <cmath>
+#include <cub/device/device_scan.cuh>
 
+#include "contributors.cuh"
 #include "core/shared_constants.hpp"
 #include "coupled_rates.cuh"
 #include "microsimulator/species.hpp"
-#include "scan.cuh"
 
 namespace microsimulator::cuda {
 namespace {
@@ -291,7 +292,7 @@ __global__ void coupled_scatter_sort(const std::uint32_t* ends, std::uint32_t* c
   }
   const auto first = site == 0 ? 0U : ends[site - 1];
   const auto count = ends[site] - first;
-  if (count < 2U) {
+  if (count < 2U || count > run_size) {
     return;
   }
   auto* list = cells + first;
@@ -603,7 +604,7 @@ __global__ void advance_coupled_grid(
 
 cudaError_t launch_coupled_scatter_lists(const float4* centers, uint2* stencils,
                                          std::uint32_t* counts, std::uint32_t* cursors,
-                                         std::uint32_t* scan_a, std::uint32_t* scan_b,
+                                         CudaBuffer<unsigned char>& scan, std::uint32_t* merge,
                                          std::uint32_t* cells, SignalGridShapeGpu shape,
                                          float4 origin, float4 spacing, std::uint32_t cell_count,
                                          cudaStream_t stream, const std::uint32_t** ends) {
@@ -632,29 +633,24 @@ cudaError_t launch_coupled_scatter_lists(const float4* centers, uint2* stencils,
     return status;
   }
 
-  const std::uint32_t* scan_input = counts;
-  auto* scan_output = scan_a;
-  std::uint32_t offset = 1;
-  while (offset < shape.sites) {
-    launch_inclusive_scan_step(scan_input, scan_output, offset, shape.sites, stream);
-    status = cudaGetLastError();
-    if (status != cudaSuccess) {
-      return status;
-    }
-    scan_input = scan_output;
-    scan_output = scan_output == scan_a ? scan_b : scan_a;
-    if (offset > shape.sites / 2) {
-      break;
-    }
-    offset *= 2;
-  }
-  *ends = scan_input;
-
+  std::size_t bytes = 0;
+  status = cub::DeviceScan::InclusiveSum(nullptr, bytes, counts, counts, shape.sites, stream);
+  if (status != cudaSuccess) return status;
+  scan.reserve(bytes, "coupled prefix scan");
+  status = cub::DeviceScan::InclusiveSum(scan.data(), bytes, counts, counts, shape.sites, stream);
+  if (status != cudaSuccess) return status;
+  *ends = counts;
   coupled_scatter_fill<<<cell_blocks, threads_per_block, 0, stream>>>(stencils, cursors, *ends,
                                                                       cells, shape, cell_count);
   status = cudaGetLastError();
   if (status != cudaSuccess) {
     return status;
+  }
+  if (cell_count > run_size) {
+    sort_long_lists<<<std::min(shape.sites, 256U), run_size, 0, stream>>>(*ends, shape.sites, cells,
+                                                                          merge);
+    status = cudaGetLastError();
+    if (status != cudaSuccess) return status;
   }
   coupled_scatter_sort<<<site_blocks, threads_per_block, 0, stream>>>(*ends, cells, shape.sites);
   return cudaGetLastError();

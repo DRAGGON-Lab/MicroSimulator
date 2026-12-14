@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <span>
+#include <stdexcept>
 #include <string_view>
 #include <vector>
 
@@ -155,6 +156,40 @@ void run_ill_conditioned_depth_case(microsimulator::BackendKind backend,
   compare(actual.field.x_faces, expected.field.x_faces, "x");
   compare(actual.field.y_faces, expected.field.y_faces, "y");
   compare(actual.field.z_faces, expected.field.z_faces, "z");
+}
+
+void run_cuda_depth_reduction_boundary(std::uint32_t device_index) {
+  using namespace microsimulator;
+  Simulation simulation({.backend = {.kind = BackendKind::cuda, .device_index = device_index}});
+  DepthAveragedFlowParameters parameters;
+  parameters.mean_inlet_speed = 1.25F;
+  // Cross the single-block limit and the extra fold at 128 partials.
+  for (const auto spec : {duct(128, 4, 1), duct(171, 3, 1), duct(1024, 4, 1), duct(241, 17, 1),
+                          duct(2048, 4, 1), duct(2731, 3, 1)}) {
+    auto limited = parameters;
+    limited.max_iterations = 1;
+    bool exhausted = false;
+    try {
+      static_cast<void>(simulation.solve_depth_averaged_flow(spec, {}, limited));
+    } catch (const std::runtime_error& error) {
+      exhausted = std::string_view(error.what())
+                      .starts_with("CUDA depth-averaged flow conjugate gradient did not converge");
+    }
+    assert(exhausted);
+    const auto result = simulation.solve_depth_averaged_flow(spec, {}, parameters);
+    const auto repeated = simulation.solve_depth_averaged_flow(spec, {}, parameters);
+    assert(result.report.iterations > 0);
+    assert(result.report.relative_residual <= parameters.relative_tolerance);
+    assert(repeated.report.iterations == result.report.iterations);
+    assert(repeated.report.relative_residual == result.report.relative_residual);
+    assert(repeated.field.y_faces == result.field.y_faces);
+    for (const auto value : result.field.y_faces) {
+      assert(close(value, parameters.mean_inlet_speed));
+    }
+    for (const auto value : result.field.z_faces) {
+      assert(value == 0.0F);
+    }
+  }
 }
 
 void run_resolved_case(microsimulator::BackendKind backend, std::uint32_t device_index) {
@@ -378,6 +413,94 @@ void run_resolved_port_case(microsimulator::BackendKind backend, std::uint32_t d
   assert(close(actual.ports[1].mean_speed, 0.6F));
 }
 
+void run_cuda_refinement_retry(std::uint32_t device_index) {
+  using namespace microsimulator;
+  const Backend cuda{.kind = BackendKind::cuda, .device_index = device_index};
+  Simulation candidate({.backend = cuda});
+  Simulation reference;
+  const auto smaller = duct(5, 5, 1, {0.2F, 0.35F, 0.5F});
+  const auto small_solution = candidate.solve_resolved_flow(smaller, {});
+
+  auto spec = duct(9, 11, 2, {0.2F, 0.35F, 0.5F});
+  spec.obstacles.resize(spec.site_count());
+  spec.wall_distance.resize(spec.site_count());
+  for (std::uint32_t x = 0; x < spec.shape.x; ++x) {
+    for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
+      for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
+        const auto site = site_index(spec, x, y, z);
+        spec.obstacles[site] = x == 0;
+        spec.wall_distance[site] = (static_cast<float>(x) - 0.25F) * spec.spacing.x;
+      }
+    }
+  }
+  std::vector<FlowPort> ports{
+      {.face = GridFace::y_lower,
+       .patch = {.begin = {1, 0}, .end = {9, 2}},
+       .kind = FlowPortKind::pressure,
+       .value = 1.0F},
+      {.face = GridFace::y_upper,
+       .patch = {.begin = {1, 0}, .end = {9, 2}},
+       .kind = FlowPortKind::pressure,
+       .value = 0.0F},
+  };
+  candidate.configure_signal_grid(spec, std::vector<float>(spec.site_count(), 0.0F));
+  const auto initial = candidate.solve_resolved_port_flow(spec, ports, {});
+  ports.front().value = 2.0F;
+  ResolvedPortFlowParameters limited;
+  limited.max_outer_iterations = 1;
+  limited.max_inner_iterations = 1;
+  bool exhausted = false;
+  try {
+    static_cast<void>(candidate.solve_resolved_port_flow(spec, ports, {}, limited));
+  } catch (const std::runtime_error& error) {
+    exhausted = std::string_view(error.what()).starts_with("resolved-flow FGMRES did not converge");
+  }
+  assert(exhausted);
+  assert(candidate.time() == 0.0);
+  assert(candidate.signal_levels() == std::vector<float>(spec.site_count(), 0.0F));
+
+  ResolvedPortFlowParameters parameters;
+  // A zero cell force still invokes the separate forced block solve.
+  parameters.cells.source.resize(spec.site_count());
+  const auto expected = reference.solve_resolved_port_flow(spec, ports, {}, parameters);
+  const auto retried = candidate.solve_resolved_port_flow(spec, ports, {}, parameters);
+  const auto repeated = candidate.solve_resolved_port_flow(spec, ports, {}, parameters);
+  compare_fields(retried.field, expected.field, "resolved port retry");
+  compare_values(retried.pressure, expected.pressure, "resolved port retry pressure");
+  assert(retried.report.solves == 2);
+  assert(retried.report.relative_residual <= parameters.relative_tolerance);
+  assert(std::abs(retried.ports[0].flux + retried.ports[1].flux) < 1.0e-5F);
+  assert(close(retried.ports[0].flux, 2.0F * initial.ports[0].flux));
+  assert(repeated.field.x_faces == retried.field.x_faces);
+  assert(repeated.field.y_faces == retried.field.y_faces);
+  assert(repeated.field.z_faces == retried.field.z_faces);
+  assert(repeated.pressure == retried.pressure);
+  assert(repeated.report.outer_iterations == retried.report.outer_iterations);
+  assert(repeated.report.inner_iterations == retried.report.inner_iterations);
+  for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
+    for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
+      assert(retried.pressure[site_index(spec, 0, y, z)] == 0.0F);
+    }
+  }
+
+  InertialFlowParameters inertial;
+  inertial.density = 1.0F;
+  inertial.time_step = 0.015625F;
+  inertial.duration = inertial.time_step;
+  const auto first = candidate.advance_inertial_flow(spec, ports, {}, {}, inertial);
+  const auto continued = candidate.advance_inertial_flow(spec, ports, {}, first.state, inertial);
+  Simulation restarted(candidate.checkpoint(), cuda);
+  const auto resumed = restarted.advance_inertial_flow(spec, ports, {}, first.state, inertial);
+  compare_fields(resumed.field, continued.field, "inertial restart");
+  compare_values(resumed.pressure, continued.pressure, "inertial restart pressure");
+  assert(resumed.state.time == 2.0 * inertial.time_step);
+  assert(resumed.state.previous_velocity == first.state.velocity);
+
+  const auto small_again = candidate.solve_resolved_flow(smaller, {});
+  assert(small_again.field.y_faces == small_solution.field.y_faces);
+  assert(small_again.pressure == small_solution.pressure);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -392,10 +515,16 @@ int main(int argc, char** argv) {
           run_ill_conditioned_depth_case(backend, device_index);
           run_depth_port_case(backend, device_index);
           run_winding_channel_case(backend, device_index);
+          if (backend == microsimulator::BackendKind::cuda) {
+            run_cuda_depth_reduction_boundary(device_index);
+          }
         }
         if (resolved_only) {
           run_resolved_case(backend, device_index);
           run_resolved_port_case(backend, device_index);
+          if (backend == microsimulator::BackendKind::cuda) {
+            run_cuda_refinement_retry(device_index);
+          }
         }
       });
 }

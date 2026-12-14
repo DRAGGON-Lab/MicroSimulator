@@ -81,8 +81,8 @@ __device__ inline float exterior_value(std::uint32_t kind, const float* fixed_va
 // half the limited slope, 0.5 * psi(r) * (downwind - upwind) with
 // r = (upwind - far) / (downwind - upwind) and psi(r) = (r + |r|) / (1 + |r|).
 // It is zero at an extremum, where the two differences disagree in sign.
-__device__ inline float van_leer_increment(float upwind, float downwind, float far) {
-  const auto behind = upwind - far;
+__device__ inline float van_leer_increment(float upwind, float downwind, float upstream) {
+  const auto behind = upwind - upstream;
   const auto ahead = downwind - upwind;
   return behind * ahead > 0.0F ? behind * ahead / (behind + ahead) : 0.0F;
 }
@@ -224,7 +224,7 @@ void launch_signal_crank_nicolson_jacobi(
     std::uint32_t* error, SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape,
     float4 spacing, float half_dt, std::uint32_t signal_count, SignalFluidGpu fluid,
     cudaStream_t stream, const std::uint32_t* gate = nullptr);
-// Writes one squared residual per fluid level.
+// Writes one sum of squared residuals per tile of fluid levels.
 void launch_signal_crank_nicolson_residual_terms(
     const float* current, const float* right_hand_side, float* terms, const float* diffusion,
     const float4* advection, const float* fixed_values, const float* reaction_source,
@@ -234,7 +234,12 @@ void launch_signal_crank_nicolson_residual_terms(
     std::uint32_t signal_count, SignalFluidGpu fluid, cudaStream_t stream,
     const std::uint32_t* gate = nullptr);
 
-// Sums neighboring elements of `input` into `output`, halving the count.
+inline constexpr std::uint32_t signal_tile = 256;
+// With graph replay, multi-block sweeps won from 1,792 active levels.
+inline constexpr std::uint32_t signal_group_limit = 7 * signal_tile - 1;
+inline std::uint32_t signal_tiles(std::uint32_t count) {
+  return count == 0 ? 0 : 1 + (count - 1) / signal_tile;
+}
 void launch_reduce_sum_pairs(const float* input, float* output, std::uint32_t element_count,
                              cudaStream_t stream, const std::uint32_t* gate = nullptr);
 
@@ -245,14 +250,27 @@ struct SignalSweepStateGpu {
   std::uint32_t iterations;
   float residual_rms;
   std::uint32_t invalid;
+  float threshold;
 };
 
-// Records the sweep whose residual terms `reduction` sums, and finishes the
+void launch_signal_grouped(const float* current, float* first, float* second,
+                           const float* right_hand_side, const float* diffusion,
+                           const float4* advection, const float* fixed_values,
+                           const float* reaction_source, const float* reaction_loss,
+                           const std::uint8_t* obstacles, const float* x_faces,
+                           const float* y_faces, const float* z_faces,
+                           std::uint32_t has_velocity_field, std::uint32_t* error,
+                           SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape,
+                           float4 spacing, float half_dt, std::uint32_t signal_count,
+                           SignalFluidGpu fluid, SignalSweepStateGpu* state, float threshold,
+                           std::uint32_t level_count, std::uint32_t sweeps, cudaStream_t stream);
+
+// Reduce up to signal_tile remaining partial sums and finish the
 // batch when its residual RMS is within `threshold`, is not finite, or the
 // sweep was invalid. A Jacobi kernel, residual kernel, or reduction given
 // `&state->done` as its gate does nothing once the batch is finished.
-void launch_signal_sweep_check(const float* reduction, const std::uint32_t* error,
-                               SignalSweepStateGpu* state, float threshold,
+void launch_signal_sweep_check(const float* reduction, unsigned partial_count,
+                               const std::uint32_t* error, SignalSweepStateGpu* state,
                                std::uint32_t level_count, std::uint32_t fluid_level_count,
                                cudaStream_t stream);
 

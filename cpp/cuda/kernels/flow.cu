@@ -116,7 +116,10 @@ __global__ void resolved_flow_momentum(const float* input, const std::uint8_t* a
 __global__ void resolved_flow_momentum_dot(const float* input, const std::uint8_t* active,
                                            const std::uint8_t* exists, const float* face_drag,
                                            float* output, float* partials,
-                                           FlowGridParameters grid) {
+                                           const std::uint32_t* counters, FlowGridParameters grid) {
+  if (counters[flow_stopped] != 0) {
+    return;
+  }
   __shared__ float values[flow_reduction_width];
   const auto index = blockIdx.x * blockDim.x + threadIdx.x;
   auto product = 0.0F;
@@ -440,7 +443,11 @@ __device__ inline float pressure_apply_value(const float* input, const float* di
 // of the two.
 __global__ void pressure_operator_dot(const float* input, float* output, const float* diagonal,
                                       const float* lower, const float* upper, float* partials,
+                                      const std::uint32_t* counters,
                                       PressureLevelParameters level) {
+  if (counters != nullptr && counters[flow_stopped] != 0) {
+    return;
+  }
   __shared__ float values[flow_reduction_width];
   const auto site = blockIdx.x * blockDim.x + threadIdx.x;
   auto product = 0.0F;
@@ -713,6 +720,12 @@ __global__ void flow_pcg_begin(float* scalars, std::uint32_t* counters, float to
 // of no length, which changes nothing. One block of threads.
 __global__ void flow_pcg_step_length(float* scalars, std::uint32_t* counters, const float* partials,
                                      std::uint32_t block_count) {
+  if (counters[flow_stopped] != 0) {
+    if (threadIdx.x == 0) {
+      scalars[flow_alpha] = 0.0F;
+    }
+    return;
+  }
   __shared__ float values[flow_reduction_width];
   values[threadIdx.x] = partial_share(partials, block_count);
   reduce_block(values);
@@ -720,9 +733,6 @@ __global__ void flow_pcg_step_length(float* scalars, std::uint32_t* counters, co
     return;
   }
   scalars[flow_alpha] = 0.0F;
-  if (counters[flow_stopped] != 0) {
-    return;
-  }
   counters[flow_iterations] += 1;
   const float curvature = values[0];
   scalars[flow_curvature] = curvature;
@@ -771,6 +781,9 @@ __global__ void flow_pcg_step(float* solution, float* residual, const float* dir
 __global__ void flow_pcg_step_weight(float* scalars, std::uint32_t* counters,
                                      const float* residual_partials, const float* weighed_partials,
                                      std::uint32_t residual_blocks, std::uint32_t weighed_blocks) {
+  if (counters[flow_stopped] != 0) {
+    return;
+  }
   __shared__ float values[flow_reduction_width];
   values[threadIdx.x] = partial_share(residual_partials, residual_blocks);
   reduce_block(values);
@@ -778,7 +791,7 @@ __global__ void flow_pcg_step_weight(float* scalars, std::uint32_t* counters,
   __syncthreads();
   values[threadIdx.x] = partial_share(weighed_partials, weighed_blocks);
   reduce_block(values);
-  if (threadIdx.x != 0 || counters[flow_stopped] != 0) {
+  if (threadIdx.x != 0) {
     return;
   }
   const float next = values[0];
@@ -902,10 +915,11 @@ void launch_resolved_flow_wall_shear(const float* velocity, const std::uint8_t* 
 void launch_resolved_flow_momentum_dot(const float* input, const std::uint8_t* active,
                                        const std::uint8_t* exists, const float* face_drag,
                                        float* output, float* partials,
+                                       const std::uint32_t* counters,
                                        const FlowGridParameters& grid, cudaStream_t stream) {
   resolved_flow_momentum_dot<<<block_count(grid.total_face_count, flow_reduction_width),
                                flow_reduction_width, 0, stream>>>(input, active, exists, face_drag,
-                                                                  output, partials, grid);
+                                                                  output, partials, counters, grid);
 }
 
 void launch_resolved_flow_block_operator(const float* input, const std::uint8_t* active,
@@ -998,9 +1012,11 @@ void launch_pressure_dense_solve(const float* sought, const float* inverse, floa
 
 void launch_pressure_operator_dot(const float* input, float* output, const float* diagonal,
                                   const float* lower, const float* upper, float* partials,
+                                  const std::uint32_t* counters,
                                   const PressureLevelParameters& level, cudaStream_t stream) {
   pressure_operator_dot<<<block_count(level.site_count, flow_reduction_width), flow_reduction_width,
-                          0, stream>>>(input, output, diagonal, lower, upper, partials, level);
+                          0, stream>>>(input, output, diagonal, lower, upper, partials, counters,
+                                       level);
 }
 
 void launch_pressure_smooth_pair(const float* sought, float* next, const float* diagonal,

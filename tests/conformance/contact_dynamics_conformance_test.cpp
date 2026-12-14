@@ -513,6 +513,42 @@ void run_chamber_repeats_and_fills(BackendKind backend, std::uint32_t device_ind
   }
 }
 
+// The first step estimates four rows per cell. These sparse rows make it
+// possible to cross the staged solve's 4096-row dispatch cutover cheaply.
+void run_cuda_staged_cutover(std::uint32_t device_index) {
+  using namespace microsimulator;
+  const auto run = [](Backend backend, std::uint32_t count) {
+    Simulation simulation({.backend = backend});
+    CellInit cell;
+    cell.length = 1.0F;
+    cell.radius = 0.4F;
+    PlaneConstraintInit floor;
+    floor.point = {0.0F, 0.0F, -0.395F};
+    floor.inward_normal = {0.0F, 0.0F, 1.0F};
+    simulation.add_plane_constraint(floor);
+    for (std::uint32_t index = 0; index < count; ++index) {
+      cell.position = {4.0F * static_cast<float>(index % 32), 4.0F * static_cast<float>(index / 32),
+                       0.0F};
+      simulation.add_cell(cell);
+    }
+    const auto report = simulation.step(0.125F, ContactDynamicsParameters{}).report;
+    assert(report.max_rows >= count);
+    assert(report.max_overlap < 0.01F);
+    return simulation.cells();
+  };
+  const Backend cuda{.kind = BackendKind::cuda, .device_index = device_index};
+  const auto single_group = run(cuda, 1024);
+  const auto staged = run(cuda, 1025);
+  const auto expected = run(Backend::cpu(), 1025);
+  for (std::size_t index = 0; index < staged.size(); ++index) {
+    assert(staged[index].position.z > 0.0F);
+    assert(std::abs(staged[index].position.z - expected[index].position.z) < 1.0e-5F);
+    if (index < single_group.size()) {
+      assert(std::abs(staged[index].position.z - single_group[index].position.z) < 1.0e-5F);
+    }
+  }
+}
+
 int main() {
   microsimulator::test::for_each_backend_device(
       [](BackendKind backend, std::uint32_t device_index) {
@@ -540,6 +576,9 @@ int main() {
         run_free_colony(backend, device_index);
         run_adhering_colony(backend, device_index);
         run_chamber_repeats_and_fills(backend, device_index);
+        if (backend == BackendKind::cuda) {
+          run_cuda_staged_cutover(device_index);
+        }
       });
   return 0;
 }
