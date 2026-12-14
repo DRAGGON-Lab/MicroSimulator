@@ -86,8 +86,8 @@ To isolate inheritance, start an unbound mother at the first recorded length. Gr
 | Binding per site per minute | Mean inherited count | Mean final alignment | Final distance MAE (µm) | Final alignment MAE | Final opening MAE (rad) |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0 | 0 | 0.998 | 4.277 | 0.312 | 0.076 |
-| 0.005 | 8.7 | 0.672 | 1.092 | 0.334 | 0.087 |
-| 0.02 | 23.6 | 0.478 | 0.972 | 0.389 | 0.100 |
+| 0.005 | 8.7 | 0.671 | 1.092 | 0.334 | 0.087 |
+| 0.02 | 23.6 | 0.479 | 0.972 | 0.389 | 0.100 |
 | 0.1 | 38.0 | 0.520 | 0.949 | 0.363 | 0.104 |
 | 1 | 40.0 | 0.779 | 0.895 | 0.272 | 0.093 |
 
@@ -109,10 +109,10 @@ Profile one normal turn scale shared by both sisters with independent draws clip
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Direct | 0 | 0.188 / 0.273 | 5.322 | 0.315 | 0.085 | 19/19 |
 | Direct | 0.062 | 0.118 / 0.218 | 1.050 | 0.445 | 0.082 | 0/19 |
-| Direct | 0.124 | 0.121 / 0.209 | 1.026 | 0.454 | 0.088 | 0/19 |
+| Direct | 0.124 | 0.120 / 0.209 | 1.026 | 0.454 | 0.088 | 0/19 |
 | Ellipse | 0 | 0.188 / 0.273 | 4.429 | 0.315 | 0.085 | 19/19 |
-| Ellipse | 0.062 | 0.119 / 0.231 | 1.059 | 0.450 | 0.083 | 0/19 |
-| Ellipse | 0.124 | 0.123 / 0.223 | 1.039 | 0.461 | 0.089 | 0/19 |
+| Ellipse | 0.062 | 0.118 / 0.231 | 1.059 | 0.450 | 0.083 | 0/19 |
+| Ellipse | 0.124 | 0.122 / 0.223 | 1.039 | 0.461 | 0.089 | 0/19 |
 
 **The forecast fails two important tests.** Both nonzero scales miss separation in colonies 1 and 12 across all sampled seeds and phases. The direct model with the half-scale turn predicts a visible two-cell duration of 42.5 min on average, compared with 23.7 min observed. That duration changes how long the sisters slide. A distance fit obtained by supplying the recorded duration cannot establish the accuracy of the coupled growth, division and adhesion laws.
 

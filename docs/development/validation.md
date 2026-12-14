@@ -24,13 +24,13 @@ The [spring test](../../python/tests/test_mechanical_response.py) repeats recrui
 
 Two tests force a [model step](../engine/mechanics.md#order-within-a-step) to fail. One rejects a [chemistry update after division and removal](../../python/tests/test_model.py). The other rejects a [reported quantity after transport and reservoir exchange](../../python/tests/test_reservoirs.py). Both compare checkpoints before and after rejection, then compare a smaller retry with a clean run.
 
-The following evidence applies to [revision `755c6c5`](https://github.com/DRAGGON-Lab/MicroSimulator/commit/755c6c5f176d1d041a9f2fe8c9bb5582d38be00e). Each row states what ran on that backend.
+The following evidence applies to [revision `5a71e2b`](https://github.com/DRAGGON-Lab/MicroSimulator/commit/5a71e2b9eb65234bc260bfdfd770a982a3274c1f). Each row states what ran on that backend.
 
 | Backend | Evidence | Scope |
 | --- | --- | --- |
-| CPU | Local numerical probes, native conformance and [Linux tests with ThreadSanitizer](https://github.com/DRAGGON-Lab/MicroSimulator/actions/runs/49132408046) | Reference for the channel and colony comparisons below |
+| CPU | Local numerical probes, native conformance and [Linux tests with ThreadSanitizer](https://github.com/DRAGGON-Lab/MicroSimulator/actions/runs/49394832919) | Reference for the channel and colony comparisons below |
 | Metal | Local device execution of the response probes, plate balance, restart checks and CPU–Metal trajectory comparison | The Metal-enabled native suite passed all 54 tests |
-| CUDA | [Native compilation](https://github.com/DRAGGON-Lab/MicroSimulator/actions/runs/49132408063) and [Linux wheel build](https://github.com/DRAGGON-Lab/MicroSimulator/actions/runs/49132408045) | No NVIDIA device was available. Runtime agreement remains unverified |
+| CUDA | [Native compilation](https://github.com/DRAGGON-Lab/MicroSimulator/actions/runs/49394832930) and [Linux wheel build](https://github.com/DRAGGON-Lab/MicroSimulator/actions/runs/49394832981/job/152028470747) | No NVIDIA device was available. Runtime agreement remains unverified |
 
 Run the probes on the available devices and the focused tests from the repository root.
 
@@ -49,9 +49,9 @@ For each 0.5 min step, divide the accepted rest-length increment by $gR\Delta t$
 
 | Channel length (µm) | 15 | 30 | 50 | 75 | 100 | 150 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Mean fraction of unloaded growth $G$, seed 1 | 0.8801 | 0.7723 | 0.6079 | 0.3968 | 0.1993 | 0.0113 |
+| Mean fraction of unloaded growth $G$, seed 1 | 0.8791 | 0.7712 | 0.6048 | 0.3930 | 0.1863 | 0.0113 |
 
-The fitted ratio $G(15)/G(50)$ was 1.448 against the target of 1.44. At 30, 50 and 75 µm the largest absolute deviation from the line through $G(15)$ and $G(100)$ was 0.0124. This regression tests approximate linearity of the simulated **growth fraction**. The reported short-channel trend concerns **doubling time**. A single seed and time average cannot establish the timing of growth arrest and recovery in long channels.
+The fitted ratio $G(15)/G(50)$ was 1.453 against the target of 1.44. At 30, 50 and 75 µm the largest absolute deviation from the line through $G(15)$ and $G(100)$ was 0.0144. This regression tests approximate linearity of the simulated **growth fraction**. The reported short-channel trend concerns **doubling time**. A single seed and time average cannot establish the timing of growth arrest and recovery in long channels.
 
 ```sh
 uv run pytest python/tests/test_mother_machine.py

@@ -37,7 +37,7 @@ Invert $D$ by bisection and use $s+2r$ as full length. The transformation leaves
 | 1.0 | Direct | 0.334 | 1.528 | 0.611 |
 | 1.0 | Ellipse | 0.071 | 1.246 | 0.466 |
 | 1.2 | Direct | 0.354 | 1.671 | 0.675 |
-| 1.2 | Ellipse | 0.106 | 1.398 | 0.540 |
+| 1.2 | Ellipse | 0.106 | 1.399 | 0.540 |
 
 At width 1 µm the alternative gives a median change in outer span of +0.059 µm and a median change in summed length of +0.180 µm. Sixteen pairs still have negative inner gaps. Neither reconstruction gives an independent contact stiffness. Changing the estimator cannot create the missing angular spread because it preserves the axes.
 
