@@ -94,6 +94,8 @@ sdist.include = [
   "/pyproject.toml",
   "/cmake/",
   "/cpp/",
+  "/spec/v1alpha1/model.schema.json",
+  "/spec/v1alpha1/run.schema.json",
   "/python/src/",
 ]
 

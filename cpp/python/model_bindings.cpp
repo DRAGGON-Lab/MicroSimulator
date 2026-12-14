@@ -1239,6 +1239,12 @@ void bind_model(nb::module_& module) {
         return "DocumentIssue(path='" + issue.path + "', message='" + issue.message + "')";
       });
   module.def(
+      "compact_document",
+      [](nb::handle document) {
+        return ms::python::from_json(ms::compact_document(ms::python::to_json(document)));
+      },
+      "document"_a);
+  module.def(
       "normalize_document",
       [](nb::handle document) {
         return ms::python::from_json(ms::normalize_document(ms::python::to_json(document)));

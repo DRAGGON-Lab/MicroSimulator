@@ -346,7 +346,9 @@ def test_a_model_document_says_what_the_builder_stated_and_builds_the_same_model
     assert ms.normalize_document(document) == document
     path = tmp_path / "quorum.model.json"
     ms.write_document(path, document)
-    assert ms.read_document(path) == document
+    saved = ms.read_document(path)
+    assert saved == ms.compact_document(document)
+    assert ms.normalize_document(saved) == document
     assert ms.validate_document(document) == []
     resolved = cast(dict[str, Any], ms.resolve_document(document))
     assert resolved["spec"]["model"]["spec"] == spec

@@ -87,6 +87,10 @@ def test_valid_document_normalizes_builds_and_satisfies_its_schema(path: Path) -
     normalized = ms.normalize_document(document)
     assert normalized == _expected(path)
     assert ms.normalize_document(normalized) == normalized
+    for full in (document, normalized):
+        compact = ms.compact_document(full)
+        assert ms.compact_document(compact) == compact
+        assert ms.normalize_document(compact) == normalized
     assert [(issue.path, issue.message) for issue in ms.validate_document(document)] == []
 
     for resource in (*_resources(_read(path)), *_resources(normalized)):
@@ -98,6 +102,50 @@ def test_valid_document_normalizes_builds_and_satisfies_its_schema(path: Path) -
         assert ms.resolve_document(document) == _read(resolved)
         # A run that names its model resolves to the run that holds it inline.
         assert ms.Model.from_definition(document).run_definition == _read(resolved)
+
+
+def test_saves_omit_defaults_and_preserve_explicit_choices(tmp_path: Path) -> None:
+    model = (
+        ms.Model.builder("defaults")
+        .division_orientation(ms.surface_colony_turn())
+        .mechanics(ms.Mechanics(pair_resistance=1))
+        .inoculate(
+            ms.Strain("rod").divides_at(4.0, ms.Jitter.NONE),
+            [ms.Founder(), ms.Founder(position=(5, 0, 0))],
+        )
+        .build()
+    )
+    path = tmp_path / "defaults.run.json"
+    ms.write_document(path, model.run_definition)
+    saved = _read(path)
+    assert set(saved["spec"]) == {"model"}
+    spec = saved["spec"]["model"]["spec"]
+    assert spec["mechanics"] == {"pairResistance": 1}
+    assert "numerics" not in spec and "environment" not in spec
+    assert spec["strains"][0]["jitter"] == "None"
+    assert spec["strains"][0]["founders"] == [{}, {"position": [5, 0, 0]}]
+    assert ms.Model.from_definition(saved).run_definition == model.run_definition
+
+    checkpoint = tmp_path / "state.json"
+    model.save(checkpoint)
+    definition = _read(checkpoint)["controller"]["definition"]
+    assert definition == model.run_definition
+    assert definition["spec"]["model"]["spec"]["mechanics"]["roofFootprint"] == 0.25
+
+
+def test_compaction_respects_schema_boundaries() -> None:
+    document = _read(_EXAMPLES / "colony.model.json")
+    document["spec"] = {
+        "mechanics": {"enabled": False, "wallStiffness": 20000, "roofPoissonRatio": 0},
+        "environment": {"device": {"type": "Chamber", "planes": [{"point": [0, 0, 0]}]}},
+        "extensions": {"example.org/physics": {"mechanics": {"wallStiffness": 20000}}},
+    }
+    before = copy.deepcopy(document)
+    saved: Json = ms.compact_document(document)
+    assert document == before
+    assert saved["spec"]["mechanics"] == {"enabled": False, "roofPoissonRatio": 0}
+    assert saved["spec"]["environment"]["device"] == {"type": "Chamber", "planes": [{}]}
+    assert saved["spec"]["extensions"] == before["spec"]["extensions"]
 
 
 def test_a_list_and_its_inline_twin_run_the_same_model() -> None:
