@@ -58,6 +58,33 @@ describe("a model as source text", () => {
     },
   );
 
+  it("emits overrides only, even when given a fully resolved model", () => {
+    const model: Model = {
+      apiVersion: api.apiVersion,
+      kind: "Model",
+      metadata: { name: "overrides" },
+      spec: {
+        strains: [{ name: "rod", founders: [{}] }],
+        mechanics: { pairResistance: 0.125 },
+        numerics: { signals: { solver: { maxIterations: 37 } } },
+      },
+    };
+    const resolved = api.normalizeDocument(model) as Model;
+    for (const language of sourceLanguages) {
+      const text = sourceOf(resolved, language);
+      expect(text).toBe(sourceOf(model, language));
+      expect(text).not.toMatch(
+        /roof|wall_?stiffness|contact_?stiffness|with_?radius/i,
+      );
+      expect(text).toContain("0.125");
+      expect(text).toContain("37");
+      expect(
+        sameDocument(documentFrom(text, language, model), model),
+        language,
+      ).toBe(true);
+    }
+  });
+
   it("preserves pair resistance in all four languages", () => {
     const document = everything();
     document.spec!.mechanics = { pairResistance: 0.125 };

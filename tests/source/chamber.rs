@@ -8,9 +8,7 @@ pub fn build() -> ModelBuilder {
     let device = chamber(
         ChamberDevice::default()
             .planes([
-                ChamberDevicePlane::default()
-                    .point([0.0, 0.0, 0.0])
-                    .inward_normal([0.0, 0.0, 1.0]),
+                ChamberDevicePlane::default().inward_normal([0.0, 0.0, 1.0]),
                 ChamberDevicePlane::default()
                     .point([0.0, 0.0, 1.2])
                     .inward_normal([0.0, 0.0, -1.0])
@@ -25,12 +23,7 @@ pub fn build() -> ModelBuilder {
             .boxes([
                 ChamberDeviceBox::default().center([8.0, 0.0, 0.5]).half_extents([1.0, 4.0, 1.0]),
             ])
-            .cylinders([
-                ChamberDeviceCylinder::default()
-                    .center([-8.0, 0.0, 0.5])
-                    .radius(2.0)
-                    .half_height(1.0),
-            ])
+            .cylinders([ChamberDeviceCylinder::default().center([-8.0, 0.0, 0.5]).radius(2.0)])
             .lattice(ChamberDeviceLattice::default()
                 .origin([-16.0, -16.0, 0.0])
                 .shape([16, 16, 1])

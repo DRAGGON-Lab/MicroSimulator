@@ -122,6 +122,24 @@ suite("an open document", () => {
     expect(open.effective.spec?.title).toBe("Untitled model");
   });
 
+  it("saves only overrides and keeps the editor state intact", () => {
+    const model = newModel();
+    model.spec!.mechanics = {
+      pairResistance: 1,
+      roofModulus: 0,
+      wallStiffness: 20000,
+    };
+    const before = structuredClone(model);
+    const reopened = readDocument(documentText(model), null);
+    expect(model).toEqual(before);
+    expect(modelOf(reopened.document).spec?.mechanics).toEqual({
+      pairResistance: 1,
+    });
+    expect(reopened.effective.spec?.mechanics).toMatchObject(
+      before.spec!.mechanics!,
+    );
+  });
+
   it("is written as a file that reads back the same", () => {
     const text = documentText(newModel());
     expect(text.endsWith("}\n")).toBe(true);

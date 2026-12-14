@@ -52,7 +52,7 @@ pub fn build() -> ModelBuilder {
                     .speed(5.0)
                     .schedule(PortSchedule::default().times([1.0, 2.0]).values([8.0, 5.0]).ramp(true))
                     .media([Named::new("nutrient", 10.0)]),
-                Port::default().side(Face::XUpper).low(5.0).high(15.0).pressure(0.0),
+                Port::default().side(Face::XUpper).low(5.0).high(15.0),
             ])
             .resolved_flow(true),
     )
@@ -80,11 +80,7 @@ pub fn build() -> ModelBuilder {
         .carrying(
             &extracellular_cue,
             Medium::default()
-                .inlet(MediumInlet::default()
-                    .initial(0.0)
-                    .times([1.0, 2.0, 3.0])
-                    .values([1.0, 0.5, 0.0])
-                    .ramp(true)),
+                .inlet(MediumInlet::default().times([1.0, 2.0, 3.0]).values([1.0, 0.5, 0.0]).ramp(true)),
         )
         .washing_out_beyond(30.0)
         .removing_cells_where(cell::z().greater_than(1.5))
@@ -95,7 +91,6 @@ pub fn build() -> ModelBuilder {
     model("Everything: a \"model\"")
         .resource_name("everything")
         .describing("States a little of everything.")
-        .time_unit(TimeUnit::Min)
         .about(
             About::default().authors([
                 Author::default().given_name("Ada".to_string()).family_name("Lovelace".to_string()),

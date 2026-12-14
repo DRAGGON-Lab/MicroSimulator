@@ -8,7 +8,7 @@ ms::ModelBuilder build() {
     .divides_when(ms::cell::volume > 3.0F);
   const ms::Signal waste{"waste"};
   auto device = ms::Chamber{
-    .planes = {{.point = {0.0F, 0.0F, 0.0F}, .inward_normal = {0.0F, 0.0F, 1.0F}}, {
+    .planes = {{.inward_normal = {0.0F, 0.0F, 1.0F}}, {
       .point = {0.0F, 0.0F, 1.2F},
       .inward_normal = {0.0F, 0.0F, -1.0F},
       .coefficient = 0.5F
@@ -19,7 +19,7 @@ ms::ModelBuilder build() {
       .allowed_region = ms::ConstraintRegion::inside
     }},
     .boxes = {{.center = {8.0F, 0.0F, 0.5F}, .half_extents = {1.0F, 4.0F, 1.0F}}},
-    .cylinders = {{.center = {-8.0F, 0.0F, 0.5F}, .radius = 2.0F, .half_height = 1.0F}},
+    .cylinders = {{.center = {-8.0F, 0.0F, 0.5F}, .radius = 2.0F}},
     .lattice = ms::Lattice{
       .origin = {-16.0F, -16.0F, 0.0F},
       .shape = {16, 16, 1},

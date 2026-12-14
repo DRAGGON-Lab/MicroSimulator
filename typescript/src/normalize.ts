@@ -2,9 +2,20 @@
 
 import type { Model, ModelSpec, Run } from "./generated/documents.ts";
 import { modelSchema, runSchema } from "./generated/schemas.ts";
-import { isObject, type JsonObject, type JsonValue } from "./json.ts";
+import {
+  canonicalJson,
+  isObject,
+  type JsonObject,
+  type JsonValue,
+} from "./json.ts";
 import { checkStated } from "./rules.ts";
-import { fail, itemPath, memberPath, SchemaReader } from "./schema.ts";
+import {
+  fail,
+  itemPath,
+  memberPath,
+  SchemaReader,
+  type Schema,
+} from "./schema.ts";
 
 export const apiVersion = "microsimulator.org/v1alpha1";
 export const listApiVersion = "v1";
@@ -212,6 +223,67 @@ export function normalizeDocument(document: unknown): Document {
     normalizeAt(item, itemPath("$.items", index)),
   );
   return { apiVersion: listApiVersion, kind: "List", items } as unknown as List;
+}
+
+// Compare both the schema spelling and the exact binary32 value exported by
+// the engine. A nearby non-default number must survive.
+function matchesDefault(value: JsonValue, fallback: JsonValue): boolean {
+  if (value === fallback) return true;
+  if (typeof fallback === "number") return value === Math.fround(fallback);
+  if (Array.isArray(value) && Array.isArray(fallback)) {
+    return (
+      value.length === fallback.length &&
+      value.every((v, i) => matchesDefault(v, fallback[i] as JsonValue))
+    );
+  }
+  return (
+    isObject(value) &&
+    isObject(fallback) &&
+    canonicalJson(value) === canonicalJson(fallback)
+  );
+}
+
+function compactValue(value: JsonValue, node: Schema, from: string): JsonValue {
+  const { schema, file } = schemas.resolve(node, from);
+  if (Array.isArray(value) && schema.items) {
+    const items = schema.items;
+    return value.map((item) => compactValue(item, items, file));
+  }
+  if (!isObject(value)) return value;
+  const properties =
+    schema.properties ??
+    schema.oneOf?.find(
+      (variant) => variant.properties?.["type"]?.const === value["type"],
+    )?.properties;
+  if (!properties) return value;
+  const result = { ...value };
+  for (const [key, field] of Object.entries(properties)) {
+    const held = value[key];
+    if (held === undefined) continue;
+    const child = compactValue(held, field, file);
+    if (field.default !== undefined && matchesDefault(child, field.default)) {
+      delete result[key];
+    } else result[key] = child;
+  }
+  return result;
+}
+
+/** Omit optional schema defaults without normalizing away metadata, extensions
+ * or references. Array entries are never removed, even empty founders. */
+export function compactDocument(document: Model | Run): Model | Run;
+export function compactDocument(document: Document): Document;
+export function compactDocument(document: Document): Document {
+  if (document.kind === "List")
+    return {
+      ...document,
+      items: document.items.map((item) => compactDocument(item)),
+    };
+  const file = document.kind === "Model" ? modelFile : runFile;
+  return compactValue(
+    document as unknown as JsonObject,
+    { $ref: file + "#" },
+    file,
+  ) as unknown as Model | Run;
 }
 
 // A run of a normalized model, named as the model is, with every other member
