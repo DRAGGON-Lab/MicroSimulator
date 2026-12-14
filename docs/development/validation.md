@@ -20,6 +20,8 @@ Passing compilation is necessary but not sufficient. GPU conformance always mean
 
 [ADR 0040](decisions/0040-effective-mechanics.md) specifies one contact law across CPU, CUDA and Metal. The [analytical probes](mechanical-response.md#what-the-engines-actually-compute) check that the solver obeys it. A force limit must survive rotation, recruitment at rest must preserve tension, and reversible strain alone must cause zero growth-linked exchange. A rod held between two plates checks that the axial load balances drag on the growing rod under linear and exponential growth responses at two wall stiffnesses. The [container tests](../../python/tests/test_mechanical_response.py) check a rod whose poles touch both rigid plates. Six planes, a box and a cylinder with distant side walls must give four groups, twelve occupied sites and the same axial load and growth. The [native test](../../tests/conformance/contact_dynamics_conformance_test.cpp) places just one end within reach of a cylinder barrel while both touch the floor.
 
+The [spring test](../../python/tests/test_mechanical_response.py) repeats recruitment at 0 and 2,000 µm. After checkpoint restart, a 0.00001 µm extension must produce the expected force and 0.00003 µm must cause rupture. Both extensions are smaller than the coordinate spacing at 2,000 µm. The [placement tests](../../python/tests/test_division_orientation.py) compare daughter poses at division and after motion with a redundant plane, a distant ceiling, a box floor and a cylinder cap. They also check a corner, a blocked turn and a narrow wedge.
+
 Two tests force a [model step](../engine/mechanics.md#order-within-a-step) to fail. One rejects a [chemistry update after division and removal](../../python/tests/test_model.py). The other rejects a [reported quantity after transport and reservoir exchange](../../python/tests/test_reservoirs.py). Both compare checkpoints before and after rejection, then compare a smaller retry with a clean run.
 
 The following evidence applies to [revision `755c6c5`](https://github.com/DRAGGON-Lab/MicroSimulator/commit/755c6c5f176d1d041a9f2fe8c9bb5582d38be00e). Each row states what ran on that backend.
@@ -34,7 +36,7 @@ Run the probes on the available devices and the focused tests from the repositor
 
 ```sh
 uv run python scripts/assess_mechanics.py
-uv run pytest python/tests/test_mechanical_response.py python/tests/test_checkpoint.py
+uv run pytest python/tests/test_mechanical_response.py python/tests/test_checkpoint.py python/tests/test_division_orientation.py
 ```
 
 To require a particular device, add `--backend cpu`, `--backend metal` or `--backend cuda` to the probe command. The [CUDA gate](#cuda) describes the full device check.

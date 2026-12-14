@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <limits>
 #include <numbers>
+#include <span>
 #include <stdexcept>
 #include <system_error>
 #include <tuple>
@@ -1788,6 +1789,84 @@ namespace {
   return u * c + (first * std::cos(azimuth) + second * std::sin(azimuth)) * s;
 }
 
+// A translation d must satisfy dot(normal, d) >= minimum for every flat
+// boundary. Negative minima are slack that a different wall can consume.
+struct TurnSupport {
+  Vec3 normal;
+  float minimum;
+};
+
+// Project the origin onto the intersection of the half-spaces. When the
+// current minimum violates a new constraint, the new minimum must lie on
+// its boundary. Restrict to that boundary and recheck earlier constraints
+// in one fewer dimension. Recursion stops after at most three restrictions.
+[[nodiscard]] std::optional<Vec3> project_turn(std::span<const TurnSupport> supports,
+                                               float tolerance, Vec3 origin = {},
+                                               std::array<Vec3, 3> basis = {},
+                                               std::size_t rank = 0) {
+  auto shift = origin;
+  for (std::size_t i = 0; i < supports.size(); ++i) {
+    const auto [normal, minimum] = supports[i];
+    if (minimum - dot(normal, shift) <= tolerance) continue;
+    if (rank == basis.size()) return std::nullopt;
+    auto tangent = normal;
+    for (std::size_t j = 0; j < rank; ++j) {
+      tangent = tangent - basis[j] * dot(basis[j], tangent);
+    }
+    const float size = norm(tangent);
+    if (size <= 8 * std::numeric_limits<float>::epsilon()) return std::nullopt;
+    basis[rank] = tangent * (1.0F / size);
+    const auto on_face = origin + basis[rank] * ((minimum - dot(normal, origin)) / size);
+    const auto candidate = project_turn(supports.first(i), tolerance, on_face, basis, rank + 1);
+    if (!candidate) return std::nullopt;
+    shift = *candidate;
+  }
+  return shift;
+}
+
+[[nodiscard]] Vec3 turned_center(const CellSnapshot& daughter, Vec3 direction,
+                                 const ConstraintSet& constraints) {
+  const auto half = 0.5F * daughter.length;
+  const auto center = daughter.position;
+  std::vector<TurnSupport> supports;
+  supports.reserve(constraints.planes().size() + 6 * constraints.boxes().size() +
+                   2 * constraints.cylinders().size());
+  const auto support = [&](Vec3 normal, float distance) {
+    const auto old_reach = half * std::abs(dot(daughter.direction, normal));
+    const auto reach = half * std::abs(dot(direction, normal));
+    // Preserve pre-existing compression without introducing any more.
+    supports.push_back({normal, reach - std::max(old_reach, distance - daughter.radius)});
+  };
+  for (const auto& plane : constraints.planes()) {
+    support(plane.inward_normal, dot(center - plane.point, plane.inward_normal));
+  }
+  // Only an enclosing face defines a half-space. An obstacle ends at its edges.
+  const auto pair = [&](Vec3 normal, float offset, float extent) {
+    support(normal, extent + offset);
+    support(normal * -1.0F, extent - offset);
+  };
+  for (const auto& box : constraints.boxes()) {
+    if (box.allowed_region != ConstraintRegion::inside) continue;
+    const auto delta = center - box.center;
+    pair({1, 0, 0}, delta.x, box.half_extents.x);
+    pair({0, 1, 0}, delta.y, box.half_extents.y);
+    pair({0, 0, 1}, delta.z, box.half_extents.z);
+  }
+  for (const auto& cylinder : constraints.cylinders()) {
+    if (cylinder.allowed_region == ConstraintRegion::inside)
+      pair({0, 0, 1}, center.z - cylinder.center.z, cylinder.half_height);
+  }
+
+  // A narrow wedge can require arbitrarily large translations. Keep a
+  // prescribed turn local to its tip excursion and leave competing walls
+  // to the ordinary mechanical step, without a partial or order-biased lift.
+  const auto tolerance = 8 * std::numeric_limits<float>::epsilon() * half;
+  const auto shift = project_turn(supports, tolerance);
+  const auto excursion = half * norm(direction - daughter.direction);
+  if (!shift || norm(*shift) > excursion + tolerance) return center;
+  return center + *shift;
+}
+
 }  // namespace
 
 void Model::Impl::settle_daughter(CellId id, const CellSnapshot& parent) {
@@ -1803,19 +1882,7 @@ void Model::Impl::settle_daughter(CellId id, const CellSnapshot& parent) {
       rules.division_orientation ? rules.division_orientation : definition.division_orientation;
   if (!rules.jitter && orientation && orientation->kind != DivisionOrientation::Kind::exact) {
     if (const auto rotated = rotated_daughter(daughter.direction, *orientation, jitter_key)) {
-      auto center = daughter.position;
-      // A turn out of a single supporting plane can lower one cap. Use the
-      // minimum lift that prevents new penetration, preserving any existing
-      // compression. Multiple competing walls require the contact solve.
-      const auto planes = simulation->constraints().planes();
-      if (planes.size() == 1) {
-        const auto& plane = planes.front();
-        const auto n = plane.inward_normal;
-        const auto clearance = dot(center - plane.point, n) - daughter.radius;
-        const auto old_reach = 0.5F * daughter.length * std::abs(dot(daughter.direction, n));
-        const auto reach = 0.5F * daughter.length * std::abs(dot(normalized(*rotated), n));
-        center = center + n * std::max(0.0F, reach - std::max(old_reach, clearance));
-      }
+      const auto center = turned_center(daughter, normalized(*rotated), simulation->constraints());
       simulation->set_cell_geometry(id, center, *rotated, daughter.length);
     }
   } else if (rules.jitter && rules.jitter != Jitter::none) {

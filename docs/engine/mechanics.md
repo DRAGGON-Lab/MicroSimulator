@@ -216,7 +216,13 @@ $$
 
 This preserves $n \cdot u$. Rotating both the colony and the normal rotates the result by the same amount. With an isotropic turn, the engine chooses a uniform azimuth around $u$ and uses the drawn angle as the deviation from $u$. The distribution of deviations remains a model choice. Both rules use independent draws keyed by the run seed and the daughter's identifier. A normal draw and the azimuth use separate random numbers.
 
-The initial split along the parent axis conserves the total end-to-end length. Rotation about a daughter's center can then move its tips. For a single plane, the engine lifts the center along the inward normal just enough to prevent the turn from adding penetration. The required reach is $r + \ell_i |n \cdot u'| / 2$. A turn around the plane normal needs no lift. Competing walls and other cells are handled by the ordinary mechanical step.
+The initial split along the parent axis conserves the total end-to-end length. Rotation about a daughter's center can then move its tips. For each inward plane, enclosing box face or enclosing cylinder cap, let $c$ be the inward distance from the center to the face minus the radius. A rod of straight length $\ell_i$ reaches $h(u)=\ell_i |n\cdot u|/2$ along the unit normal $n$. For a turn from $u$ to $u'$, the engine chooses the shortest center translation $d$ satisfying every bound
+
+$$
+n\cdot d \ge h(u')-\max\{h(u),c\}.
+$$
+
+This prevents extra penetration while allowing existing compression. A floor alone gives the minimum lift. Adding a distant ceiling leaves it unchanged. In a corner the translation can have several components. If no translation fits or the shortest one exceeds the displacement $\ell_i\lVert u'-u\rVert/2$ of a tip under the rotation, the center stays at the split position. This keeps a turn in a narrow wedge from moving a daughter arbitrarily far along the channel. The next mechanical step handles conflicting walls, curved surfaces, finite obstacles and other cells.
 
 In Python, `model.last_step.division_events` records the physical split time, parent pose and length, daughter IDs, and the positions, lengths and directions at placement and after motion. Each `inherited_springs` entry identifies the daughter, pole, surface and face. It gives the anchor, count, placement displacement of the inherited tip and change in the effective spring energy in pN·µm. An exposure can resolve two rods later than the split.
 

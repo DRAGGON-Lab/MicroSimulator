@@ -169,6 +169,77 @@ def test_turn_preserves_capsule_clearance_at_a_floor(axis: Vector) -> None:
     assert np.min(clearance) >= -2e-6
 
 
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+@pytest.mark.parametrize("dt", [0.0, 0.05])
+def test_turn_is_invariant_under_equivalent_flat_boundaries(
+    backend: ms.BackendKind, dt: float
+) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    floor = ms.PlaneConstraintInit(inward_normal=Z)
+    lower = ms.PlaneConstraintInit(point=(0, 0, -100), inward_normal=Z)
+    upper = ms.PlaneConstraintInit(point=(0, 0, 100), inward_normal=(0, 0, -1))
+    box = ms.BoxConstraintInit(
+        center=(0, 0, 10), half_extents=(10, 10, 10), allowed_region=ms.ConstraintRegion.INSIDE
+    )
+    tube = ms.CylinderConstraintInit(
+        center=(0, 0, 10), radius=10, half_height=10, allowed_region=ms.ConstraintRegion.INSIDE
+    )
+    builder = (
+        ms.Model.builder("equivalent supports")
+        .on(ms.Backend(backend))
+        .division_orientation(ms.planar_turn(0.35, (0, 1, 0)))
+        .inoculate(
+            ms.Strain("rod").divides_when(ms.cell.length >= 3),
+            [ms.Founder(length=4, position=(0, 0, 0.5))],
+        )
+    )
+    reference = builder.inside(ms.Chamber(planes=[floor])).build()
+    reference.step(dt)
+    for chamber in (
+        ms.Chamber(planes=[floor, lower]),
+        ms.Chamber(planes=[upper, lower, floor]),
+        ms.Chamber(boxes=[box]),
+        ms.Chamber(cylinders=[tube]),
+    ):
+        model = builder.inside(chamber).build()
+        model.step(dt)
+        np.testing.assert_allclose(model.positions(), reference.positions(), atol=1e-6)
+        np.testing.assert_allclose(model.directions(), reference.directions(), atol=1e-6)
+        reach = model.radii() + 0.5 * model.lengths() * np.abs(model.directions()[:, 2])
+        np.testing.assert_allclose(model.positions()[:, 2], reach, atol=1e-6)
+
+
+def test_turn_respects_joint_support_and_leaves_a_blocked_turn_for_relaxation() -> None:
+    floor = ms.PlaneConstraintInit(inward_normal=Z)
+    side = ms.PlaneConstraintInit(inward_normal=(0, 1, 0))
+    ceiling = ms.PlaneConstraintInit(point=(0, 0, 1), inward_normal=(0, 0, -1))
+    builder = (
+        ms.Model.builder("corner")
+        .division_orientation(ms.planar_turn(0.35, (0, -1, 1)))
+        .inoculate(
+            ms.Strain("rod").divides_when(ms.cell.length >= 3),
+            [ms.Founder(length=4, position=(0, 0.5, 0.5))],
+        )
+    )
+    for planes in ([floor, side], [side, floor]):
+        model = builder.inside(ms.Chamber(planes=planes)).build()
+        model.step(0)
+        for axis in (1, 2):
+            reach = model.radii() + 0.5 * model.lengths() * np.abs(model.directions()[:, axis])
+            np.testing.assert_allclose(model.positions()[:, axis], reach, atol=1e-6)
+    # An almost closed wedge has a mathematical solution far outside the
+    # motion of the tips. A turn must not move the daughter down the channel.
+    wedge = ms.PlaneConstraintInit(
+        point=(0, 0.5 - 0.5 * math.sin(0.1), 0.5 + 0.5 * math.cos(0.1)),
+        inward_normal=(0, math.sin(0.1), -math.cos(0.1)),
+    )
+    for planes in ([floor, side, ceiling], [ceiling, floor, side], [wedge, floor], [floor, wedge]):
+        model = builder.inside(ms.Chamber(planes=planes)).build()
+        model.step(0)
+        np.testing.assert_allclose(model.positions()[:, 1:], 0.5, atol=1e-6)
+
+
 def test_placement_records_work_at_inherited_poles() -> None:
     model = (
         ms.Model.builder("work")
