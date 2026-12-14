@@ -1,13 +1,23 @@
-import {
-  surfaceColonyTurn,
-  type documents,
-  type Jitter,
-} from "@microsimulator/model";
+import { type documents } from "@microsimulator/model";
 import { Field, Select } from "@microsimulator/ui";
 
 import { DistributionAt, useEditor, VectorAt } from "../editor.tsx";
 
-type Mode = documents.DivisionOrientation["type"] | Jitter | "Inherit";
+type Mode = documents.DivisionOrientation["type"] | "Inherit";
+
+// The range a turn starts with: that of the rule a model has when it states
+// none.
+const presetAngle: documents.Distribution = {
+  type: "Uniform",
+  lower: -0.001,
+  upper: 0.001,
+};
+
+const labels: Record<documents.DivisionOrientation["type"], string> = {
+  Exact: "Copy parent axis",
+  Planar: "Turn about an axis",
+  Isotropic: "Turn in 3D",
+};
 
 export function DivisionOrientation({ strainIndex }: { strainIndex?: number }) {
   const { open, update } = useEditor();
@@ -18,10 +28,9 @@ export function DivisionOrientation({ strainIndex }: { strainIndex?: number }) {
     strainIndex === undefined
       ? spec?.divisionOrientation
       : strain?.divisionOrientation;
+  const modelMode = spec?.divisionOrientation?.type ?? "Planar";
   const mode: Mode =
-    strain?.jitter ??
-    rule?.type ??
-    (strainIndex === undefined ? "Exact" : "Inherit");
+    rule?.type ?? (strainIndex === undefined ? modelMode : "Inherit");
   const path =
     strainIndex === undefined
       ? ["spec", "divisionOrientation"]
@@ -38,7 +47,6 @@ export function DivisionOrientation({ strainIndex }: { strainIndex?: number }) {
       const angle =
         previous && previous.type !== "Exact" ? previous.angle : undefined;
       delete target.divisionOrientation;
-      if (strain) delete strain.jitter;
       switch (next) {
         case "Inherit":
           break;
@@ -46,18 +54,18 @@ export function DivisionOrientation({ strainIndex }: { strainIndex?: number }) {
           target.divisionOrientation = { type: "Exact" };
           break;
         case "Planar":
-          target.divisionOrientation = angle
-            ? { type: "Planar", angle, axis: [0, 0, 1] }
-            : surfaceColonyTurn();
+          target.divisionOrientation = {
+            type: "Planar",
+            angle: angle ?? presetAngle,
+            axis: [0, 0, 1],
+          };
           break;
         case "Isotropic":
           target.divisionOrientation = {
             type: "Isotropic",
-            angle: angle ?? { type: "Constant", value: 0 },
+            angle: angle ?? presetAngle,
           };
           break;
-        default:
-          if (strain) strain.jitter = next;
       }
     });
   return (
@@ -66,10 +74,12 @@ export function DivisionOrientation({ strainIndex }: { strainIndex?: number }) {
         label="Daughter orientation"
         hint={
           mode === "Planar"
-            ? "Rotate about the axis below. The initial ±0.001 rad range is a numerical preset."
+            ? "Rotate about the axis below. The initial ±0.001 rad range is a numerical convention that keeps a straight chain from staying straight."
             : mode === "Isotropic"
-              ? "Draw the deviation from the parent axis with a uniform azimuth."
-              : undefined
+              ? "Draw the deviation from the parent axis with a uniform azimuth. Daughters can leave the plane of their parent."
+              : mode === "Exact"
+                ? "A chain of cells along x or y stays perfectly straight."
+                : undefined
         }
       >
         <Select<Mode>
@@ -80,29 +90,13 @@ export function DivisionOrientation({ strainIndex }: { strainIndex?: number }) {
               ? [
                   {
                     value: "Inherit" as const,
-                    label:
-                      "Use model setting (" +
-                      (spec?.divisionOrientation?.type ?? "Exact") +
-                      ")",
+                    label: `Use model setting (${labels[modelMode]})`,
                   },
                 ]
               : []),
-            { value: "Exact", label: "Copy parent axis" },
-            { value: "Planar", label: "Turn about an axis" },
-            { value: "Isotropic", label: "Turn in 3D" },
-            ...(strainIndex !== undefined
-              ? [
-                  { value: "None" as const, label: "No jitter (legacy)" },
-                  {
-                    value: "XY" as const,
-                    label: "XY component jitter (legacy)",
-                  },
-                  {
-                    value: "XYZ" as const,
-                    label: "XYZ component jitter (legacy)",
-                  },
-                ]
-              : []),
+            { value: "Planar", label: labels.Planar },
+            { value: "Isotropic", label: labels.Isotropic },
+            { value: "Exact", label: labels.Exact },
           ]}
         />
       </Field>

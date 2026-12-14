@@ -95,9 +95,7 @@ describe("the composer", () => {
     const { user, outline, saved } = await compose();
     await user.click(outline.getByRole("button", { name: /Mechanics/ }));
     await user.click(screen.getByLabelText("Daughter orientation"));
-    await user.click(
-      await screen.findByRole("option", { name: "Turn about an axis" }),
-    );
+    await user.click(await screen.findByRole("option", { name: "Turn in 3D" }));
     await user.click(outline.getByRole("button", { name: /cell/ }));
     await user.click(screen.getByLabelText("Divides"));
     await user.click(
@@ -105,9 +103,7 @@ describe("the composer", () => {
     );
     await user.click(screen.getByLabelText("Daughter orientation"));
     await user.click(
-      await screen.findByRole("option", {
-        name: "XY component jitter (legacy)",
-      }),
+      await screen.findByRole("option", { name: "Turn about an axis" }),
     );
     await user.click(screen.getByLabelText("Daughter orientation"));
     await user.click(
@@ -119,10 +115,8 @@ describe("the composer", () => {
         type: "Exact",
       }),
     );
-    expect(saved().spec.strains[0]).not.toHaveProperty("jitter");
     expect(saved().spec.divisionOrientation).toEqual({
-      type: "Planar",
-      axis: [0, 0, 1],
+      type: "Isotropic",
       angle: { type: "Uniform", lower: -0.001, upper: 0.001 },
     });
   });
