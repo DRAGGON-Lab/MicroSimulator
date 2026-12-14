@@ -6,3 +6,6 @@ examples/** linguist-documentation
 scripts/** linguist-detectable=false
 cpp/third_party/** linguist-vendored
 tests/examples/** linguist-generated
+
+# The session frame is shared byte-for-byte with the desktop tests.
+desktop/tests/fixtures/session-frame.txt text eol=lf
