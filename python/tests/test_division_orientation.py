@@ -19,9 +19,8 @@ def _place(
     direction: Vector = (1, 0, 0),
     count: int = 1,
     override: ms.DivisionOrientation | None = None,
-    jitter: ms.Jitter | None = None,
 ) -> ms.Model:
-    strain = ms.Strain("rod").divides_when(ms.cell.length >= 3, jitter)
+    strain = ms.Strain("rod").divides_when(ms.cell.length >= 3)
     if override is not None:
         strain.division_orientation(override)
     builder = ms.Model.builder("placement").seed(17).inside(ms.Chamber()).without_mechanics()
@@ -36,30 +35,46 @@ def _place(
     return restored
 
 
-def test_exact_default_and_overrides() -> None:
+def test_default_turn_and_overrides() -> None:
     law = ms.planar_turn(0.4, Z)
     direction: Vector = (3, 1, 2)
-    expected = _place(None, direction).directions()
-    np.testing.assert_allclose(expected, np.tile(direction, (2, 1)) / math.sqrt(14))
+    inherited = np.tile(direction, (2, 1)) / math.sqrt(14)
+    # A model that states no rule turns each daughter about z by at most 0.001 rad.
+    default = _place(None, direction).directions()
+    np.testing.assert_array_equal(default, _place(ms.surface_colony_turn(), direction).directions())
+    np.testing.assert_array_equal(default[:, 2], np.float32(inherited[:, 2]))
+    turned = np.linalg.norm(default - inherited, axis=1)
+    assert np.all((turned > 0) & (turned < 0.001))
     for model in (
         _place(ms.exact_orientation(), direction),
         _place(ms.planar_turn(0, Z), direction),
         _place(ms.isotropic_turn(0), direction),
         _place(law, direction, override=ms.exact_orientation()),
-        _place(law, direction, jitter=ms.Jitter.NONE),
     ):
-        np.testing.assert_array_equal(model.directions(), expected)
-    for jitter in (ms.Jitter.XY, ms.Jitter.XYZ):
-        np.testing.assert_array_equal(
-            _place(law, jitter=jitter).directions(), _place(None, jitter=jitter).directions()
-        )
+        np.testing.assert_allclose(model.directions(), inherited, rtol=0, atol=1e-7)
     rotated = _place(ms.exact_orientation(), override=law).directions()
     np.testing.assert_allclose(rotated, [[math.cos(0.4), math.sin(0.4), 0]] * 2, atol=1e-7)
 
 
-def test_reject_ambiguous_or_impossible_rules() -> None:
-    with pytest.raises(ms.ModelError, match="jitter"):
-        _place(None, override=ms.exact_orientation(), jitter=ms.Jitter.NONE)
+def test_default_spread_does_not_depend_on_the_heading_of_the_founders() -> None:
+    def spread(heading: float) -> float:
+        along = (math.cos(heading), math.sin(heading), 0.0)
+        strain = ms.Strain("rod").with_radius(0.4).grows(1.0).divides_at(ms.uniform(3.5, 4.0))
+        model = (
+            ms.Model.builder("heading")
+            .seed(5)
+            .inoculate(strain, [ms.Founder(direction=along, length=3.5)])
+            .build()
+        )
+        model.run(steps=200, dt=0.02)
+        positions = model.positions().astype(float)
+        return float(np.ptp(positions[:, 1] * along[0] - positions[:, 0] * along[1]))
+
+    assert spread(0.0) > 1
+    assert math.isclose(spread(0.3), spread(0.0), rel_tol=0.02)
+
+
+def test_reject_impossible_rules() -> None:
     for axis in ((0, 0, 0), (0, math.inf, 1), (math.nan, 0, 0)):
         with pytest.raises(ms.ModelError, match="axis"):
             ms.planar_turn(0.1, axis)

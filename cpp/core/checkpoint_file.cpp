@@ -161,20 +161,20 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   }
   return JsonValue::object({
       {"time", JsonValue::number(checkpoint.time)},
-      {"world", JsonValue::object({
-                    {"species_count", unsigned_json(checkpoint.world.species_count)},
-                    {"property_count", unsigned_json(checkpoint.world.property_count)},
-                    {"next_id", unsigned_json(checkpoint.world.next_id)},
-                    {"cells", array_json(checkpoint.world.cells, cell_json)},
-                    {"lineage", array_json(checkpoint.world.lineage,
-                                           [](const LineageEntry& entry) {
-                                             return JsonValue::object({
-                                                 {"child", unsigned_json(entry.child)},
-                                                 {"parent", unsigned_json(entry.parent)},
-                                             });
-                                           })},
-                    {"links",
-                     array_json(checkpoint.world.links,
+      {"world",
+       JsonValue::object({
+           {"species_count", unsigned_json(checkpoint.world.species_count)},
+           {"property_count", unsigned_json(checkpoint.world.property_count)},
+           {"next_id", unsigned_json(checkpoint.world.next_id)},
+           {"cells", array_json(checkpoint.world.cells, cell_json)},
+           {"lineage", array_json(checkpoint.world.lineage,
+                                  [](const LineageEntry& entry) {
+                                    return JsonValue::object({
+                                        {"child", unsigned_json(entry.child)},
+                                        {"parent", unsigned_json(entry.parent)},
+                                    });
+                                  })},
+           {"links", array_json(checkpoint.world.links,
                                 [](const Link& link) {
                                   return JsonValue::object({
                                       {"cell", unsigned_json(link.cell)},
@@ -188,7 +188,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                                       {"release", clock_json(link.release)},
                                   });
                                 })},
-                })},
+       })},
       {"constraints",
        JsonValue::object({
            {"next_id", unsigned_json(constraints.next_id)},

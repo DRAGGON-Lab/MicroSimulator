@@ -135,8 +135,7 @@ inline void step_begin_bounds(uint cell, constant ContactStepBindings& b, Contac
     return;
   }
   float4 rates = b.cell_rates[cell];
-  float growth = fabs(rates.x) * rates.y * 0.5f *
-                 p.step_dt / b.base_axes[cell].w;
+  float growth = fabs(rates.x) * rates.y * 0.5f * p.step_dt / b.base_axes[cell].w;
   step_raise(b, MS_STEP_GROWTH, isfinite(growth) ? growth : INFINITY);
   if (p.has_drift != 0u) {
     device const float* rate = b.drift + 6u * cell;

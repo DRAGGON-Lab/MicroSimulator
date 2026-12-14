@@ -51,11 +51,11 @@ def test_three_dimensional_diagnostic_fixtures(backend: BackendKind) -> None:
     inherited = results["inherited_tilt"]
     assert inherited["first_out_of_plane"]["stage"] == "initialization"
     division = inherited["stages"][1]
-    # Each daughter sits along the tilted axis of its parent, and the XY jitter
-    # turns that axis without lifting it further out of the plane.
+    # Each daughter sits along the tilted axis of its parent, and the turn
+    # about z leaves the tilt of that axis as it is.
     assert division["max_center_displacement_from_plane"] > 0.2
     assert division["max_stage_center_change_z"] > 0.2
-    assert 1e-6 < division["max_stage_direction_change_z"] < 1e-3
+    assert division["max_stage_direction_change_z"] < 1e-6
     confined = results["finite_height_constraints"]
     penetrations = confined["wall_penetration_by_step"]
     assert math.isclose(penetrations[0], 0.3, abs_tol=1e-6)

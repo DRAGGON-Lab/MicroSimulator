@@ -93,6 +93,10 @@ DivisionOrientation isotropic_turn(Distribution angle) {
   return result;
 }
 
+DivisionOrientation surface_colony_turn() {
+  return planar_turn(uniform(-0.001F, 0.001F), {0.0F, 0.0F, 1.0F});
+}
+
 Expr monod(const Signal& signal, MonodParameters parameters) {
   if (!std::isfinite(parameters.rate) || !std::isfinite(parameters.half) ||
       parameters.half <= 0.0F) {
@@ -181,29 +185,26 @@ Strain& Strain::division_orientation(DivisionOrientation orientation) {
   return *this;
 }
 
-Strain& Strain::divides_at(Distribution length, std::optional<Jitter> jitter) {
+Strain& Strain::divides_at(Distribution length) {
   length.validate();
   rules_.division_length = length;
   rules_.adds_length = false;
   rules_.division_condition.reset();
-  rules_.jitter = jitter;
   return *this;
 }
 
-Strain& Strain::divides_after_adding(Distribution length, std::optional<Jitter> jitter) {
+Strain& Strain::divides_after_adding(Distribution length) {
   length.validate();
   rules_.division_length = length;
   rules_.adds_length = true;
   rules_.division_condition.reset();
-  rules_.jitter = jitter;
   return *this;
 }
 
-Strain& Strain::divides_when(Expr condition, std::optional<Jitter> jitter) {
+Strain& Strain::divides_when(Expr condition) {
   rules_.division_condition = std::move(condition);
   rules_.division_length.reset();
   rules_.adds_length = false;
-  rules_.jitter = jitter;
   return *this;
 }
 

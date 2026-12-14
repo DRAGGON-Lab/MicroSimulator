@@ -18,7 +18,7 @@ def _trap(seed: int = 42) -> ms.Model:
         ms.Strain("E. coli")
         .grows(ms.monod(nutrient, rate=1.0, half=5.0))
         .consumes(nutrient, ms.growth_yield(0.5))
-        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+        .divides_at(ms.uniform(3.2, 3.8))
     )
     chip = (
         ms.TrapChannel(trap=(40, 20, 1.5), channel_width=20)
@@ -486,19 +486,15 @@ def test_planar_daughter_turn_is_seeded_and_rotates_with_the_parent() -> None:
     np.testing.assert_array_equal(free.directions(), x)
 
 
-def test_exact_inheritance_remains_available_in_a_dividing_colony() -> None:
-    def spread(jitter: ms.Jitter | None) -> float:
-        strain = ms.Strain("rod").grows(1.0).divides_at(3.5, jitter)
-        model = (
-            ms.Model.builder("line")
-            .division_orientation(ms.surface_colony_turn())
-            .seed(3)
-            .inoculate(strain, [ms.Founder()])
-            .build()
-        )
+def test_a_colony_spreads_by_default_and_stays_in_line_under_exact_inheritance() -> None:
+    def spread(exact: bool) -> float:
+        strain = ms.Strain("rod").grows(1.0).divides_at(3.5)
+        if exact:
+            strain.division_orientation(ms.exact_orientation())
+        model = ms.Model.builder("line").seed(3).inoculate(strain, [ms.Founder()]).build()
         restored = ms.Model.from_definition(model.definition)
         restored.run(steps=70, dt=0.05)
         return float(np.ptp(restored.positions()[:, 1]))
 
-    assert spread(ms.Jitter.NONE) == 0
-    assert spread(None) > 0.1
+    assert spread(exact=True) == 0
+    assert spread(exact=False) > 0.1

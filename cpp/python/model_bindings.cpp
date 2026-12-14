@@ -294,11 +294,7 @@ void bind_model(nb::module_& module) {
       [](ms::Distribution angle, const Triple& axis) { return ms::planar_turn(angle, vec3(axis)); },
       "angle"_a, "axis"_a);
   module.def("isotropic_turn", &ms::isotropic_turn, "angle"_a);
-
-  nb::enum_<ms::Jitter>(module, "Jitter")
-      .value("NONE", ms::Jitter::none)
-      .value("XY", ms::Jitter::xy)
-      .value("XYZ", ms::Jitter::xyz);
+  module.def("surface_colony_turn", &ms::surface_colony_turn);
 
   nb::class_<ms::Trigger>(module, "Trigger");
   auto strain = nb::class_<ms::Strain>(module, "Strain");
@@ -356,19 +352,22 @@ void bind_model(nb::module_& module) {
       .def("division_orientation", &ms::Strain::division_orientation, "orientation"_a, verb)
       .def(
           "divides_at",
-          [](ms::Strain& self, const ms::Distribution& length, std::optional<ms::Jitter> jitter)
-              -> ms::Strain& { return self.divides_at(length, jitter); },
-          "length"_a, "jitter"_a = nb::none(), verb)
+          [](ms::Strain& self, const ms::Distribution& length) -> ms::Strain& {
+            return self.divides_at(length);
+          },
+          "length"_a, verb)
       .def(
           "divides_after_adding",
-          [](ms::Strain& self, const ms::Distribution& length, std::optional<ms::Jitter> jitter)
-              -> ms::Strain& { return self.divides_after_adding(length, jitter); },
-          "length"_a, "jitter"_a = nb::none(), verb)
+          [](ms::Strain& self, const ms::Distribution& length) -> ms::Strain& {
+            return self.divides_after_adding(length);
+          },
+          "length"_a, verb)
       .def(
           "divides_when",
-          [](ms::Strain& self, const ms::Expr& condition, std::optional<ms::Jitter> jitter)
-              -> ms::Strain& { return self.divides_when(condition, jitter); },
-          "condition"_a, "jitter"_a = nb::none(), verb)
+          [](ms::Strain& self, const ms::Expr& condition) -> ms::Strain& {
+            return self.divides_when(condition);
+          },
+          "condition"_a, verb)
       .def(
           "inheriting",
           [](ms::Strain& self, const std::vector<ms::Species>& what,

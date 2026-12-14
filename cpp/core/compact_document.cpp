@@ -59,8 +59,16 @@ bool matches(const JsonValue& value, const JsonValue& fallback) {
     const auto stated = detail::expect_number(fallback, {});
     return held == stated || held == static_cast<float>(stated);
   }
-  return value.is_array() && fallback.is_array() &&
-         std::ranges::equal(value.as_array(), fallback.as_array(), matches);
+  if (value.is_array() && fallback.is_array()) {
+    return std::ranges::equal(value.as_array(), fallback.as_array(), matches);
+  }
+  if (!value.is_object() || !fallback.is_object()) return false;
+  const auto& held = value.as_object();
+  const auto& stated = fallback.as_object();
+  return held.size() == stated.size() && std::ranges::all_of(held, [&](const auto& member) {
+           const auto* other = fallback.find(member.key);
+           return other && matches(member.value, *other);
+         });
 }
 
 JsonValue compact(const JsonValue& value, const JsonValue& schema) {

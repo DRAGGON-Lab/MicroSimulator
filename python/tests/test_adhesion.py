@@ -269,7 +269,7 @@ def _adhering_colony(backend: BackendKind) -> ms.Model:
         ms.Strain("cell")
         .with_radius(0.5)
         .grows(1.0)
-        .divides_when(ms.cell.length >= 4.0, ms.Jitter.XY)
+        .divides_when(ms.cell.length >= 4.0)
     )
     return (
         ms.Model.builder("adhering-colony-test")

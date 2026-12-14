@@ -331,7 +331,8 @@ struct ModelDefinition {
   std::uint64_t seed{0};
   Environment environment;
   std::vector<Strain> strains;
-  std::optional<DivisionOrientation> division_orientation;
+  // The turn a daughter takes at division unless its strain states one.
+  DivisionOrientation division_orientation{surface_colony_turn()};
   // The founders of each strain, in the order of `strains`.
   std::vector<std::vector<Founder>> founders;
   std::optional<Mechanics> mechanics{Mechanics{}};

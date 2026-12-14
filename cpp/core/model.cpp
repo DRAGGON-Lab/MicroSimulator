@@ -424,9 +424,7 @@ void Model::Impl::validate_definition() const {
                          "', which this engine does not implement",
                      ".extensionsRequired[0]");
   }
-  if (definition.division_orientation) {
-    definition.division_orientation->validate();
-  }
+  definition.division_orientation.validate();
   const auto reserved = [](const std::string& name) {
     return name == division_length_name ||
            std::ranges::find(anchor_names, std::string_view(name)) != anchor_names.end();
@@ -434,10 +432,6 @@ void Model::Impl::validate_definition() const {
   for (std::size_t index = 0; index < definition.strains.size(); ++index) {
     const auto& rules = definition.strains[index].rules();
     if (rules.division_orientation) {
-      if (rules.jitter) {
-        throw ModelError("choose either divisionOrientation or legacy jitter",
-                         strain_path(index, "divisionOrientation"));
-      }
       rules.division_orientation->validate();
     }
     const auto reject_reserved = [&](const std::string& name, std::string_view member) {
@@ -1876,26 +1870,15 @@ void Model::Impl::settle_daughter(CellId id, const CellSnapshot& parent) {
   if (rules.division_length.has_value()) {
     simulation->set_property(id, *division_property, division_target(rules, id, daughter.length));
   }
-  auto jitter_key = key;
-  jitter_key.purpose = DrawPurpose::jitter;
+  auto turn_key = key;
+  turn_key.purpose = DrawPurpose::division_turn;
   const auto& orientation =
-      rules.division_orientation ? rules.division_orientation : definition.division_orientation;
-  if (!rules.jitter && orientation && orientation->kind != DivisionOrientation::Kind::exact) {
-    if (const auto rotated = rotated_daughter(daughter.direction, *orientation, jitter_key)) {
+      rules.division_orientation ? *rules.division_orientation : definition.division_orientation;
+  if (orientation.kind != DivisionOrientation::Kind::exact) {
+    if (const auto rotated = rotated_daughter(daughter.direction, orientation, turn_key)) {
       const auto center = turned_center(daughter, normalized(*rotated), simulation->constraints());
       simulation->set_cell_geometry(id, center, *rotated, daughter.length);
     }
-  } else if (rules.jitter && rules.jitter != Jitter::none) {
-    std::array<float, 3> turn{};
-    const std::size_t axes = rules.jitter == Jitter::xyz ? 3 : 2;
-    for (std::size_t axis = 0; axis < axes; ++axis) {
-      jitter_key.index = static_cast<std::uint32_t>(axis);
-      turn[axis] = static_cast<float>((detail::draw_unit(jitter_key) * 2.0e-3) - 1.0e-3);
-    }
-    simulation->set_cell_geometry(id, daughter.position,
-                                  {daughter.direction.x + turn[0], daughter.direction.y + turn[1],
-                                   daughter.direction.z + turn[2]},
-                                  daughter.length);
   }
   if (!rules.inheritance.empty()) {
     auto levels = parent.species;

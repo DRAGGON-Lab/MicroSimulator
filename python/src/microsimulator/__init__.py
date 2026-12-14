@@ -74,7 +74,6 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     InertialFlowResult,
     InheritedSpring,
     InletSchedule,
-    Jitter,
     Lattice,
     Layout,
     LayoutPort,
@@ -156,6 +155,7 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     set_cpu_thread_count,
     signal_boundary_region_count,
     signal_boundary_region_offsets,
+    surface_colony_turn,
     uniform,
     validate_document,
     when,
@@ -208,12 +208,6 @@ from .scene import (
     parse_scene,
     save_scene,
 )
-
-
-def surface_colony_turn() -> DivisionOrientation:
-    """Break axial symmetry with a numerical turn of at most 0.001 rad about z."""
-    return planar_turn(uniform(-0.001, 0.001), (0.0, 0.0, 1.0))
-
 
 __all__ = [
     "API_VERSION",
@@ -292,7 +286,6 @@ __all__ = [
     "InertialFlowResult",
     "InheritedSpring",
     "InletSchedule",
-    "Jitter",
     "Lattice",
     "Layout",
     "LayoutPort",

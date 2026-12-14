@@ -109,7 +109,7 @@ def test_saves_omit_defaults_and_preserve_explicit_choices(tmp_path: Path) -> No
         .division_orientation(ms.surface_colony_turn())
         .mechanics(ms.Mechanics(pair_resistance=1))
         .inoculate(
-            ms.Strain("rod").divides_at(4.0, ms.Jitter.NONE),
+            ms.Strain("rod").divides_at(4.0).division_orientation(ms.exact_orientation()),
             [ms.Founder(), ms.Founder(position=(5, 0, 0))],
         )
         .build()
@@ -121,7 +121,8 @@ def test_saves_omit_defaults_and_preserve_explicit_choices(tmp_path: Path) -> No
     spec = saved["spec"]["model"]["spec"]
     assert spec["mechanics"] == {"pairResistance": 1}
     assert "numerics" not in spec and "environment" not in spec
-    assert spec["strains"][0]["jitter"] == "None"
+    assert "divisionOrientation" not in spec
+    assert spec["strains"][0]["divisionOrientation"] == {"type": "Exact"}
     assert spec["strains"][0]["founders"] == [{}, {"position": [5, 0, 0]}]
     assert ms.Model.from_definition(saved).run_definition == model.run_definition
 

@@ -25,7 +25,6 @@ from microsimulator import (
     GridBoundary,
     GridBoundaryKind,
     GridShape,
-    Jitter,
     Model,
     ModelContext,
     PlaneConstraintInit,
@@ -203,9 +202,9 @@ def resolve(trace, dt, tolerance=2e-3, max_steps=60):
 
 
 def division_model(backend, seed, direction) -> Model:
-    """One oversized founder that divides on the model's first step, with XY jitter."""
+    """One oversized founder that divides on the model's first step, turning about z."""
 
-    rod = Strain("rod").with_radius(0.5).divides_when(cell.length >= 3.0, Jitter.XY)
+    rod = Strain("rod").with_radius(0.5).divides_when(cell.length >= 3.0)
     return (
         Model.builder("planarity-diagnostic")
         .on(Backend(backend, 0))
@@ -243,10 +242,10 @@ def fixtures(backend, seed, dt):
         trace = Trace(model.simulation)
         trace.step_model(model, 0.0)
         results[name] = dict(
-            classification="expected inherited geometry and normalized XY jitter",
+            classification="expected inherited geometry and a planar turn about z",
             model_step_dt=0.0,
             division_target=3.0,
-            jitter_z=False,
+            turn_out_of_plane=False,
             mechanics=model.definition["spec"]["mechanics"],
             **trace.report(),
         )

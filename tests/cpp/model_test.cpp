@@ -32,7 +32,7 @@ ms::Model make_trap(ms::Backend backend = {}) {
   auto ecoli = ms::Strain{"E. coli"}
                    .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
                    .consumes(nutrient, ms::growth_yield(0.5F))
-                   .divides_at(ms::uniform(3.2F, 3.8F), ms::Jitter::xy);
+                   .divides_at(ms::uniform(3.2F, 3.8F));
   auto chip = ms::TrapChannel{.trap = {40, 20, 1.5F}, .channel_width = 20}
                   .flowing(20.0F)
                   .carrying(nutrient, {.diffusion = 40, .inlet = 10, .initial = 10})

@@ -24,7 +24,6 @@ from microsimulator import (
     GridShape,
     GrowthLoadLaw,
     GrowthLoadResponse,
-    Jitter,
     Mechanics,
     Model,
     ModelBuilder,
@@ -149,7 +148,7 @@ def _colony_strain(division_length: float, radius: float) -> Strain:
         Strain("cell")
         .with_radius(radius)
         .grows(1.0)
-        .divides_when(ms.cell.length >= division_length, Jitter.XY)
+        .divides_when(ms.cell.length >= division_length)
     )
 
 

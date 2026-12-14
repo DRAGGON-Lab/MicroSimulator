@@ -67,7 +67,6 @@ constexpr std::array<std::string_view, 11> server_metadata{
 };
 
 constexpr std::array<std::string_view, 3> distribution_types{"Constant", "Uniform", "Normal"};
-constexpr std::array<std::string_view, 3> jitter_names{"None", "XY", "XYZ"};
 constexpr std::array<std::string_view, 3> load_types{"None", "Exponential", "Linear"};
 constexpr std::array<std::string_view, 3> backend_types{"CPU", "Metal", "CUDA"};
 constexpr std::array<std::string_view, 3> time_units{"s", "min", "h"};
@@ -541,9 +540,6 @@ void read_named(ObjectReader& reader, std::string_view key,
   }
   members.put("addsLength", JsonValue::boolean(rules.adds_length));
   put_expr(members, "divisionCondition", rules.division_condition);
-  if (rules.jitter) {
-    members.put("jitter", name_json(jitter_names[static_cast<std::size_t>(*rules.jitter)]));
-  }
   put_orientation(members, rules.division_orientation);
   members.put("inheritance", named_json(rules.inheritance, distribution_json));
   members.put("partitions", partitions_json(rules.partitions));
@@ -584,14 +580,6 @@ struct DecodedStrain {
   read_flag(reader, "addsLength", rules.adds_length);
   read_expr(reader, "divisionCondition", rules.division_condition);
   read_orientation(reader, rules.division_orientation);
-  if (const auto* jitter = reader.find("jitter"); jitter != nullptr) {
-    const auto at = reader.at("jitter");
-    if (rules.division_orientation) {
-      fail(at, "choose either divisionOrientation or legacy jitter");
-    }
-    rules.jitter =
-        static_cast<Jitter>(index_of(jitter_names, expect_string(*jitter, at), at, "jitter"));
-  }
   read_named(reader, "inheritance", rules.inheritance, decode_distribution);
   reader.read("partitions", rules.partitions, decode_partitions);
   read_flag(reader, "anchors", rules.anchors);
@@ -1644,7 +1632,7 @@ namespace {
 [[nodiscard]] JsonValue model_spec_json(const ModelDefinition& definition) {
   Members spec;
   spec.put("title", text(definition.name));
-  put_orientation(spec, definition.division_orientation);
+  put_orientation(spec, std::optional{definition.division_orientation});
   if (!definition.description.empty()) {
     spec.put("description", text(definition.description));
   }
@@ -1702,7 +1690,9 @@ namespace {
   definition.name = metadata.name;
   definition.metadata = std::move(metadata);
   reader.read("title", definition.name, expect_string);
-  read_orientation(reader, definition.division_orientation);
+  if (std::optional<DivisionOrientation> stated; read_orientation(reader, stated), stated) {
+    definition.division_orientation = *stated;
+  }
   if (definition.name.empty()) {
     fail(reader.at("title"), "a model needs a title");
   }

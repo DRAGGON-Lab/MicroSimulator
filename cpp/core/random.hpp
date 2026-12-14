@@ -16,7 +16,7 @@ namespace microsimulator::detail {
 
 enum class DrawPurpose : std::uint32_t {
   division_length = 1,
-  jitter = 2,
+  division_turn = 2,
   inheritance = 3,
   partition = 4,
   transition = 5,
