@@ -213,11 +213,24 @@ static void test_session(const char* specification, const char* scratch) {
   assert(holds(&report, "\"completed_steps\":400") &&
          holds(&report, "\"stop_reason\":\"step_limit\""));
   assert(holds(&report, "\"output\":\"results/colony-seed-42.json\""));
+  /* The output path comes from the document. The engine joins the periodic
+   * checkpoint name with the native separator, which JSON escapes on Windows. */
+#if defined(_WIN32)
+  assert(
+      holds(&report, "\"periodic_checkpoints\":[\"results\\\\colony-seed-42.step-00000100.json\""));
+#else
   assert(holds(&report, "\"periodic_checkpoints\":[\"results/colony-seed-42.step-00000100.json\""));
+#endif
   assert(report.size == strlen((const char*)report.data));
   ms_bytes_free(&report);
   state = state_of(session);
   assert(state.stop_reached && state.completed_steps == 400 && state.revision == 5);
+  expect_ok(
+      ms_session_load("results/colony-seed-42.step-00000100.json", &on_cpu, &continued, &error),
+      &error);
+  assert(state_of(continued).completed_steps == 100);
+  ms_session_destroy(continued);
+  continued = NULL;
   expect_ok(ms_session_load("results/colony-seed-42.json", &on_cpu, &continued, &error), &error);
   assert(state_of(continued).completed_steps == state.completed_steps);
   ms_session_destroy(continued);

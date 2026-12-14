@@ -399,6 +399,12 @@ if(MICROSIMULATOR_BUILD_TESTS)
   target_link_libraries(microsimulator_contact_dynamics_test PRIVATE microsimulator::core)
   add_test(NAME contact_dynamics COMMAND microsimulator_contact_dynamics_test)
 
+  # Exercise the CUDA staging allocator with ordinary host memory on every platform.
+  add_executable(microsimulator_cuda_contact_transfers_test tests/cpp/cuda_contact_transfers_test.cpp)
+  target_link_libraries(microsimulator_cuda_contact_transfers_test PRIVATE microsimulator::core)
+  target_include_directories(microsimulator_cuda_contact_transfers_test PRIVATE cpp)
+  add_test(NAME cuda_contact_transfers COMMAND microsimulator_cuda_contact_transfers_test)
+
   add_executable(microsimulator_parallel_test tests/cpp/parallel_test.cpp)
   target_link_libraries(microsimulator_parallel_test PRIVATE microsimulator::core)
   target_include_directories(microsimulator_parallel_test PRIVATE cpp)

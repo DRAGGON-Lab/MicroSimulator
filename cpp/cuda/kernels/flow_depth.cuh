@@ -11,6 +11,17 @@ namespace microsimulator::cuda {
 // Block partials one thread adds when a dot product is folded.
 inline constexpr std::uint32_t depth_fold_width = 64;
 
+// Small systems can iterate in one block without launching the individual
+// PCG stages. Larger systems distribute those stages over the device.
+inline constexpr std::uint32_t depth_group_sites = 512;
+
+// Above this limit the reference reduction adds an extra fold.
+inline constexpr unsigned depth_cooperative_sites = 2 * depth_fold_width * flow_reduction_width;
+inline constexpr unsigned depth_cooperative_threads = 128;
+inline constexpr int depth_cooperative_blocks(unsigned count) {
+  return static_cast<int>((count - 1) / (2 * depth_cooperative_threads) + 1);
+}
+
 // Where the depth-averaged kernels keep a solve's scalars and counters, so
 // that a batch of iterations runs without the host.
 enum DepthScalar : std::uint32_t {
@@ -20,7 +31,8 @@ enum DepthScalar : std::uint32_t {
   depth_next_rho = 3,
   depth_alpha = 4,
   depth_beta = 5,
-  depth_scalar_count = 6,
+  depth_threshold = 6,
+  depth_scalar_count = 7,
 };
 enum DepthCounter : std::uint32_t {
   depth_iterations = 0,
@@ -52,32 +64,39 @@ void launch_depth_flow_velocity_double(const double* pressure, const float* mobi
 void launch_depth_flow_pcg_initialize(const double* right_hand_side, const float* diagonal,
                                       double* solution, double* residual, double* preconditioned,
                                       double* direction, std::uint32_t count, cudaStream_t stream);
-// solution += alpha direction and residual -= alpha transformed, with alpha
-// read from the solve's scalars.
-void launch_depth_flow_pcg_update(double* solution, double* residual, const double* direction,
-                                  const double* transformed, const double* scalars,
-                                  std::uint32_t count, cudaStream_t stream);
-void launch_depth_flow_pcg_precondition(const double* residual, const float* diagonal,
-                                        double* preconditioned, std::uint32_t count,
-                                        cudaStream_t stream);
-// direction = preconditioned + beta direction, with beta read from the solve's
-// scalars.
-void launch_depth_flow_pcg_direction(const double* preconditioned, double* direction,
-                                     const double* scalars, std::uint32_t count,
-                                     cudaStream_t stream);
 // Adds the block partials of a dot product, in groups and then together, and
 // keeps the sum among the solve's scalars at `place`. `folded` holds one value
 // for every `depth_fold_width` partials.
 void launch_depth_flow_sum(const double* partials, double* folded, double* scalars,
                            std::uint32_t partial_count, std::uint32_t place, cudaStream_t stream);
-// Begins an iteration: the step length from the curvature. A solve that has
-// stopped takes a step of no length, which changes nothing.
-void launch_depth_flow_step_length(double* scalars, std::uint32_t* counters, cudaStream_t stream);
-// Ends an iteration: stops the solve if its residual meets the threshold, and
-// otherwise leaves the weight of the next direction.
-void launch_depth_flow_step_weight(double* scalars, std::uint32_t* counters, double threshold,
-                                   cudaStream_t stream);
 void launch_depth_flow_dot_partial(const double* left, const double* right, double* partials,
                                    std::uint32_t count, cudaStream_t stream);
+
+cudaError_t depth_cooperative_capacity(int& capacity);
+
+cudaError_t launch_depth_cooperative(double* solution, double* residual, double* direction,
+                                     const float* diagonal, const unsigned* neighbors,
+                                     const float* conductance, const float* boundary,
+                                     double* scalars, unsigned* counters, DepthFlowScales scales,
+                                     unsigned count, unsigned iterations, double2* partials,
+                                     double threshold, cudaStream_t stream);
+
+void launch_depth_flow_pcg_batch(double* solution, double* residual, double* preconditioned,
+                                 double* direction, double* transformed, const float* diagonal,
+                                 const std::uint32_t* neighbors, const float* conductance,
+                                 const float* boundary_conductance, double* scalars,
+                                 std::uint32_t* counters, DepthFlowScales scales,
+                                 std::uint32_t count, std::uint32_t iterations, double2* partials,
+                                 cudaStream_t stream);
+
+// Iterates in one block from the state left by initialization or a previous
+// batch. Uses the same ordered reductions and stop counters as the grid solve.
+void launch_depth_flow_pcg_group(double* solution, double* residual, double* preconditioned,
+                                 double* direction, double* transformed, const float* diagonal,
+                                 const std::uint32_t* neighbors, const float* conductance,
+                                 const float* boundary_conductance, double* scalars,
+                                 std::uint32_t* counters, DepthFlowScales scales,
+                                 std::uint32_t count, double threshold, std::uint32_t iterations,
+                                 cudaStream_t stream);
 
 }  // namespace microsimulator::cuda

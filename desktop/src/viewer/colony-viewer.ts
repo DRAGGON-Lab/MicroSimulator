@@ -42,8 +42,10 @@ import {
   type ScalarRangeConfig,
 } from "./scalar-range.ts";
 import { capsuleGeometries, CapsuleTransform } from "./capsule.ts";
+import { updateClipping } from "./clipping.ts";
 import { FlowLayer } from "./flow-layer.ts";
 import type { FlowSlice, VectorDisplay } from "./flow-field.ts";
+import { wallGeometry, wallPrism } from "./wall-prism.ts";
 import type { SignalSlice } from "./grid.ts";
 import {
   DatasetReferenceGrid,
@@ -166,6 +168,7 @@ export class ColonyViewer {
   private pointerOrigin: Vector2 | null = null;
   private signalTexture: DataTexture | null = null;
   private selectedCellId: string | null = null;
+  private readonly cellBounds = new Box3();
   private sceneBounds = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
   private cameraTransition: CameraTransition | null = null;
 
@@ -257,6 +260,7 @@ export class ColonyViewer {
       if (!this.updateCameraTransition(time)) {
         this.controls.update();
       }
+      updateClipping(this.camera, this.sceneBounds);
       this.renderer.render(this.scene, this.camera);
       this.viewCube.sync(this.camera);
       this.viewCube.render(this.renderer);
@@ -299,7 +303,7 @@ export class ColonyViewer {
     this.scene.add(grid);
 
     if (this.constraints !== null) {
-      this.buildDevice(this.constraints, new Box3());
+      this.buildDevice(this.constraints, this.cellBounds.clone());
     }
     const selected = this.cells.find((cell) => cell.id === this.selectedCellId);
     if (selected !== undefined) {
@@ -323,6 +327,7 @@ export class ColonyViewer {
     disposeGroup(this.highlight);
     this.highlight.visible = false;
 
+    this.cellBounds.makeEmpty();
     if (frame.cells.length === 0) {
       this.selectedCellId = null;
       this.onSelection(null);
@@ -381,6 +386,7 @@ export class ColonyViewer {
     secondCaps.computeBoundingSphere();
     this.cellMeshes = [cylinders, firstCaps, secondCaps];
     this.colony.add(...this.cellMeshes);
+    this.cellBounds.copy(bounds);
     this.buildDevice(frame.constraints, bounds);
     this.sceneBounds = bounds;
     const selectedIndex = frame.cells.findIndex(
@@ -526,9 +532,6 @@ export class ColonyViewer {
     const center = this.sceneBounds.getCenter(new Vector3());
     const size = this.sceneBounds.getSize(new Vector3());
     const radius = Math.max(size.length() / 2, 1);
-    this.camera.near = Math.max(radius / 1000, 0.001);
-    this.camera.far = Math.max(radius * 100, 100);
-    this.camera.updateProjectionMatrix();
     this.moveCamera(
       center,
       targetDirection(DEFAULT_VIEW_TARGET),
@@ -845,9 +848,18 @@ export class ColonyViewer {
     }
 
     if (constraints.planes.length > 0) {
-      const focus = bounds.isEmpty()
-        ? new Vector3()
-        : bounds.getCenter(new Vector3());
+      const prism = wallPrism(constraints.planes, bounds.max.z);
+      if (prism) {
+        bounds.union(prism.bounds);
+        const mesh = new Mesh(
+          wallGeometry(prism),
+          translucent(wallColor, 0.07),
+        );
+        mesh.renderOrder = 2;
+        this.device.add(mesh);
+        return;
+      }
+      const focus = bounds.getCenter(new Vector3());
       const extent = bounds.isEmpty()
         ? 20
         : Math.max(bounds.getSize(new Vector3()).length() * 1.2, 10);

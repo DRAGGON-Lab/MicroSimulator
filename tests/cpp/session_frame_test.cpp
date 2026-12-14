@@ -30,7 +30,8 @@ struct Frame {
 };
 
 [[nodiscard]] std::string read_text(const fs::path& path) {
-  std::ifstream file(path, std::ios::binary);
+  // Existing Windows checkouts may still have CRLF line endings.
+  std::ifstream file(path);
   assert(file.good());
   std::ostringstream text;
   text << file.rdbuf();

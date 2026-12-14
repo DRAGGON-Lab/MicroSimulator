@@ -9,14 +9,27 @@
 #include "microsimulator/flow.hpp"
 
 namespace microsimulator::cuda {
+class DepthFlowState {
+ public:
+  struct Impl;
+  DepthFlowState();
+  ~DepthFlowState();
+  Impl& impl() noexcept {
+    return *impl_;
+  }
+
+ private:
+  std::unique_ptr<Impl> impl_;
+};
 
 [[nodiscard]] DepthAveragedFlowResult solve_depth_averaged_flow(
-    const SignalGridSpec& spec, std::span<const float> mobility,
+    DepthFlowState& storage, const SignalGridSpec& spec, std::span<const float> mobility,
     const DepthAveragedFlowParameters& parameters, cudaStream_t stream);
 
 [[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
-    const DepthAveragedPortFlowParameters& parameters, cudaStream_t stream);
+    DepthFlowState& storage, const SignalGridSpec& spec, std::span<const FlowPort> ports,
+    std::span<const float> mobility, const DepthAveragedPortFlowParameters& parameters,
+    cudaStream_t stream);
 
 // What the device keeps of a resolved block system between solves: the
 // masks, the hierarchies and the vectors of its solves. Solves of one

@@ -18,10 +18,13 @@
 #include "core/drift_probe.hpp"
 #include "core/external_contact_plan.hpp"
 #include "core/flow_drift_plan.hpp"
+#include "cuda_buffer.cuh"
 #include "cuda_cell_kernels.cuh"
 #include "cuda_drift_probe.hpp"
+#include "cuda_packed_inputs.cuh"
 #include "device_types.cuh"
 #include "kernels/cell_contacts.cuh"
+#include "kernels/contributors.cuh"
 #include "kernels/external_contacts.cuh"
 #include "kernels/flow_drift.cuh"
 
@@ -49,30 +52,27 @@ template <typename Device, typename Host>
 template <typename T>
 class DeviceArray {
  public:
-  DeviceArray(std::size_t count, const char* description)
-      : count_(std::max<std::size_t>(count, 1)) {
-    check_cuda(cudaMalloc(reinterpret_cast<void**>(&data_), count_ * sizeof(T)), description);
+  DeviceArray() = default;
+  DeviceArray(std::size_t count, const char* description) {
+    resize(count, description);
   }
-  DeviceArray(const DeviceArray&) = delete;
-  DeviceArray& operator=(const DeviceArray&) = delete;
-  ~DeviceArray() {
-    static_cast<void>(cudaFree(data_));
+  void resize(std::size_t count, const char* description) {
+    storage_.reserve(std::max<std::size_t>(count, 1), description);
+    count_ = count;
   }
-
-  [[nodiscard]] T* data() noexcept {
-    return data_;
+  T* data() noexcept {
+    return storage_.data();
   }
-
   template <typename Host>
   void upload(const std::vector<Host>& values, cudaStream_t stream, const char* operation) {
     static_assert(sizeof(Host) == sizeof(T));
-    check_cuda(cudaMemcpyAsync(data_, values.data(), values.size() * sizeof(T),
+    check_cuda(cudaMemcpyAsync(data(), values.data(), values.size() * sizeof(T),
                                cudaMemcpyHostToDevice, stream),
                operation);
   }
 
   void zero(cudaStream_t stream, const char* operation) {
-    check_cuda(cudaMemsetAsync(data_, 0, count_ * sizeof(T), stream), operation);
+    check_cuda(cudaMemsetAsync(data(), 0, count_ * sizeof(T), stream), operation);
   }
 
   template <typename Host>
@@ -81,14 +81,14 @@ class DeviceArray {
     static_assert(sizeof(Host) == sizeof(T));
     std::vector<Host> result(count);
     check_cuda(
-        cudaMemcpyAsync(result.data(), data_, count * sizeof(T), cudaMemcpyDeviceToHost, stream),
+        cudaMemcpyAsync(result.data(), data(), count * sizeof(T), cudaMemcpyDeviceToHost, stream),
         operation);
     check_cuda(cudaStreamSynchronize(stream), operation);
     return result;
   }
 
  private:
-  T* data_{nullptr};
+  CudaBuffer<T> storage_;
   std::size_t count_{0};
 };
 
@@ -368,7 +368,7 @@ __global__ void deposit_sites(kernels::DepositGrid grid, const unsigned int* end
   const unsigned int first = site == 0 ? 0 : ends[site - 1];
   const unsigned int count = ends[site] - first;
   unsigned int* list = entries + first;
-  if (count > 1) {
+  if (count > 1 && count <= run_size) {
     for (unsigned int root = count / 2; root > 0; --root) {
       sift_down(list, root - 1, count);
     }
@@ -535,19 +535,18 @@ void check_launch(const char* operation) {
 
 // Replaces the `count` values at `values` with their inclusive prefix sum
 // and returns `values`.
-unsigned int* encode_scan(unsigned int* values, std::uint32_t count, cudaStream_t stream) {
+unsigned int* encode_scan(DeviceArray<unsigned char>& storage, unsigned int* values,
+                          std::uint32_t count, cudaStream_t stream) {
   if (count == 0) {
     return values;
   }
   std::size_t bytes = 0;
-  check_cuda(cub::DeviceScan::InclusiveSum(nullptr, bytes, values, values, static_cast<int>(count),
-                                           stream),
+  check_cuda(cub::DeviceScan::InclusiveSum(nullptr, bytes, values, values, count, stream),
              "failed to size a CUDA scan");
-  DeviceArray<unsigned char> storage(bytes, "failed to allocate CUDA scan storage");
-  check_cuda(cub::DeviceScan::InclusiveSum(storage.data(), bytes, values, values,
-                                           static_cast<int>(count), stream),
+  storage.resize(bytes, "failed to allocate CUDA scan storage");
+  check_cuda(cub::DeviceScan::InclusiveSum(storage.data(), bytes, values, values, count, stream),
              "failed to run a CUDA scan");
-  check_cuda(cudaStreamSynchronize(stream), "failed to finish a CUDA scan");
+
   return values;
 }
 
@@ -563,26 +562,121 @@ unsigned int* encode_scan(unsigned int* values, std::uint32_t count, cudaStream_
 
 }  // namespace
 
-ContactGraph cell_contacts(const WorldState& state, const ContactParameters& parameters,
-                           cudaStream_t stream) {
+namespace {
+// A drift's cells, and its grid's obstacles and velocity field, on the device.
+struct DriftInputs {
+  void prepare(const detail::FlowDriftPlan& plan, cudaStream_t stream) {
+    centers.resize(plan.centers.size(), "failed to allocate CUDA drift centers");
+    axes.resize(plan.axes.size(), "failed to allocate CUDA drift axes");
+    fixed.resize(plan.fixed.size(), "failed to allocate CUDA drift fixed flags");
+    solid.resize(plan.solid.size(), "failed to allocate CUDA drift obstacles");
+    x_faces.resize(plan.field->x_faces.size(), "failed to allocate CUDA drift x faces");
+    y_faces.resize(plan.field->y_faces.size(), "failed to allocate CUDA drift y faces");
+    z_faces.resize(plan.field->z_faces.size(), "failed to allocate CUDA drift z faces");
+    status.resize(plan.centers.size(), "failed to allocate CUDA drift status");
+    centers.upload(plan.centers, stream, "failed to upload CUDA drift centers");
+    axes.upload(plan.axes, stream, "failed to upload CUDA drift axes");
+    fixed.upload(plan.fixed, stream, "failed to upload CUDA drift fixed flags");
+    solid.upload(plan.solid, stream, "failed to upload CUDA drift obstacles");
+    x_faces.upload(plan.field->x_faces, stream, "failed to upload CUDA drift x faces");
+    y_faces.upload(plan.field->y_faces, stream, "failed to upload CUDA drift y faces");
+    z_faces.upload(plan.field->z_faces, stream, "failed to upload CUDA drift z faces");
+    status.zero(stream, "failed to clear CUDA drift status");
+  }
+
+  DeviceArray<float4> centers;
+  DeviceArray<float4> axes;
+  DeviceArray<unsigned char> fixed;
+  DeviceArray<unsigned char> solid;
+  DeviceArray<float> x_faces;
+  DeviceArray<float> y_faces;
+  DeviceArray<float> z_faces;
+  DeviceArray<unsigned int> status;
+};
+
+}  // namespace
+struct CellKernelState::Impl {
+  DriftInputs inputs;
+  DeviceArray<unsigned char> scan;
+  struct ContactsState {
+    DeviceArray<float4> centers;
+    DeviceArray<float4> axes;
+    DeviceArray<unsigned long long> ids;
+    DeviceArray<float4> lower;
+    DeviceArray<float4> upper;
+    DeviceArray<float4> width_a;
+    DeviceArray<float4> width_b;
+    DeviceArray<uint4> coordinates;
+    DeviceArray<unsigned int> bucket_counts;
+    DeviceArray<unsigned int> bucket_cursors;
+    DeviceArray<unsigned int> members;
+    DeviceArray<unsigned int> candidate_counts;
+    DeviceArray<uint2> unused;
+    DeviceArray<uint2> candidates;
+    DeviceArray<unsigned int> pair_counts;
+    DeviceArray<kernels::CellContactRecord> records;
+  } contacts;
+  struct DepositState {
+    PackedInputs inputs;
+    CudaBuffer<std::uint32_t> output;
+    std::vector<std::uint32_t> readback;
+    DeviceArray<kernels::DepositBox> boxes;
+    DeviceArray<float> weights;
+    DeviceArray<unsigned int> counts;
+    DeviceArray<unsigned int> cursors;
+    DeviceArray<unsigned int> entries, merge;
+  } deposit;
+  struct ExternalState {
+    DeviceArray<float4> centers;
+    DeviceArray<float4> axes;
+    DeviceArray<kernels::ExternalConstraint> packed;
+    DeviceArray<unsigned int> counts;
+    DeviceArray<kernels::ExternalContactRecord> records;
+  } external;
+  struct RatesState {
+    DeviceArray<float> rates;
+  } rates;
+  struct MovesState {
+    DeviceArray<float4> moved_centers;
+    DeviceArray<float4> moved_axes;
+  } moves;
+};
+CellKernelState::CellKernelState() : impl_(std::make_unique<Impl>()) {
+}
+CellKernelState::~CellKernelState() = default;
+
+ContactGraph cell_contacts(CellKernelState& storage, const WorldState& state,
+                           const ContactParameters& parameters, cudaStream_t stream) {
   auto plan = detail::plan_cell_contacts(state, parameters);
   const auto cells = plan.data.cell_count;
   if (cells < 2) {
     return detail::finish_cell_contacts(plan, {});
   }
   const auto buckets = plan.data.bucket_count;
-  DeviceArray<float4> centers(cells, "failed to allocate CUDA cell centers");
-  DeviceArray<float4> axes(cells, "failed to allocate CUDA cell axes");
-  DeviceArray<unsigned long long> ids(cells, "failed to allocate CUDA cell ids");
-  DeviceArray<float4> lower(cells, "failed to allocate CUDA cell boxes");
-  DeviceArray<float4> upper(cells, "failed to allocate CUDA cell boxes");
-  DeviceArray<float4> width_a(cells, "failed to allocate CUDA box widths");
-  DeviceArray<float4> width_b(cells, "failed to allocate CUDA box widths");
-  DeviceArray<uint4> coordinates(cells, "failed to allocate CUDA grid boxes");
-  DeviceArray<unsigned int> bucket_counts(buckets, "failed to allocate CUDA bucket counts");
-  DeviceArray<unsigned int> bucket_cursors(buckets, "failed to allocate CUDA bucket cursors");
-  DeviceArray<unsigned int> members(cells, "failed to allocate CUDA grid members");
-  DeviceArray<unsigned int> candidate_counts(cells, "failed to allocate CUDA candidate counts");
+  auto& centers = storage.impl().contacts.centers;
+  centers.resize(cells, "failed to allocate CUDA cell centers");
+  auto& axes = storage.impl().contacts.axes;
+  axes.resize(cells, "failed to allocate CUDA cell axes");
+  auto& ids = storage.impl().contacts.ids;
+  ids.resize(cells, "failed to allocate CUDA cell ids");
+  auto& lower = storage.impl().contacts.lower;
+  lower.resize(cells, "failed to allocate CUDA cell boxes");
+  auto& upper = storage.impl().contacts.upper;
+  upper.resize(cells, "failed to allocate CUDA cell boxes");
+  auto& width_a = storage.impl().contacts.width_a;
+  width_a.resize(cells, "failed to allocate CUDA box widths");
+  auto& width_b = storage.impl().contacts.width_b;
+  width_b.resize(cells, "failed to allocate CUDA box widths");
+  auto& coordinates = storage.impl().contacts.coordinates;
+  coordinates.resize(cells, "failed to allocate CUDA grid boxes");
+  auto& bucket_counts = storage.impl().contacts.bucket_counts;
+  bucket_counts.resize(buckets, "failed to allocate CUDA bucket counts");
+  auto& bucket_cursors = storage.impl().contacts.bucket_cursors;
+  bucket_cursors.resize(buckets, "failed to allocate CUDA bucket cursors");
+  auto& members = storage.impl().contacts.members;
+  members.resize(cells, "failed to allocate CUDA grid members");
+  auto& candidate_counts = storage.impl().contacts.candidate_counts;
+  candidate_counts.resize(cells, "failed to allocate CUDA candidate counts");
   centers.upload(plan.centers, stream, "failed to upload CUDA cell centers");
   axes.upload(plan.axes, stream, "failed to upload CUDA cell axes");
   ids.upload(plan.ids, stream, "failed to upload CUDA cell ids");
@@ -610,39 +704,44 @@ ContactGraph cell_contacts(const WorldState& state, const ContactParameters& par
   cell_grid_place_kernel<<<blocks(cells), block_size, 0, stream>>>(
       data, lower.data(), upper.data(), widest, coordinates.data(), bucket_counts.data());
   check_launch("failed to launch the CUDA grid-place kernel");
-  const auto* bucket_ends = encode_scan(bucket_counts.data(), buckets, stream);
+  const auto* bucket_ends = encode_scan(storage.impl().scan, bucket_counts.data(), buckets, stream);
   cell_grid_fill_kernel<<<blocks(cells), block_size, 0, stream>>>(
       data, coordinates.data(), bucket_ends, bucket_cursors.data(), members.data());
   check_launch("failed to launch the CUDA grid-fill kernel");
 
-  DeviceArray<uint2> unused(1, "failed to allocate CUDA candidates");
+  auto& unused = storage.impl().contacts.unused;
+  unused.resize(1, "failed to allocate CUDA candidates");
   cell_candidate_count_kernel<<<blocks(cells), block_size, 0, stream>>>(
       data, ids.data(), lower.data(), upper.data(), coordinates.data(), bucket_ends, members.data(),
       unused.data(), candidate_counts.data());
   check_launch("failed to launch the CUDA candidate-count kernel");
-  const auto* candidate_ends = encode_scan(candidate_counts.data(), cells, stream);
+  const auto* candidate_ends =
+      encode_scan(storage.impl().scan, candidate_counts.data(), cells, stream);
   const auto candidate_total = last_value(candidate_ends, cells, stream);
   if (candidate_total == 0) {
     return detail::finish_cell_contacts(plan, {});
   }
   plan.data.candidate_capacity = candidate_total;
   data = as_device<kernels::CellContactData>(plan.data);
-  DeviceArray<uint2> candidates(candidate_total, "failed to allocate CUDA candidates");
+  auto& candidates = storage.impl().contacts.candidates;
+  candidates.resize(candidate_total, "failed to allocate CUDA candidates");
   cell_candidate_fill_kernel<<<blocks(cells), block_size, 0, stream>>>(
       data, ids.data(), lower.data(), upper.data(), coordinates.data(), bucket_ends, members.data(),
       candidate_ends, candidates.data());
   check_launch("failed to launch the CUDA candidate-fill kernel");
 
-  DeviceArray<unsigned int> pair_counts(candidate_total, "failed to allocate CUDA contact counts");
+  auto& pair_counts = storage.impl().contacts.pair_counts;
+  pair_counts.resize(candidate_total, "failed to allocate CUDA contact counts");
   cell_pair_count_kernel<<<blocks(candidate_total), block_size, 0, stream>>>(
       data, candidate_total, centers.data(), axes.data(), candidates.data(), pair_counts.data());
   check_launch("failed to launch the CUDA cell-pair-count kernel");
-  const auto* contact_ends = encode_scan(pair_counts.data(), candidate_total, stream);
+  const auto* contact_ends =
+      encode_scan(storage.impl().scan, pair_counts.data(), candidate_total, stream);
   const auto contact_total = last_value(contact_ends, candidate_total, stream);
   plan.data.contact_capacity = contact_total;
   data = as_device<kernels::CellContactData>(plan.data);
-  DeviceArray<kernels::CellContactRecord> records(contact_total,
-                                                  "failed to allocate CUDA cell contacts");
+  auto& records = storage.impl().contacts.records;
+  records.resize(contact_total, "failed to allocate CUDA cell contacts");
   cell_pair_fill_kernel<<<blocks(candidate_total), block_size, 0, stream>>>(
       data, candidate_total, centers.data(), axes.data(), candidates.data(), contact_ends,
       records.data());
@@ -652,7 +751,8 @@ ContactGraph cell_contacts(const WorldState& state, const ContactParameters& par
   return detail::finish_cell_contacts(plan, host_records);
 }
 
-BiomassDeposit deposit_biomass(const SignalGridSpec& spec, const DepositCells& cells,
+BiomassDeposit deposit_biomass(CellKernelState& storage, const SignalGridSpec& spec,
+                               const DepositCells& cells,
                                const BiomassDepositParameters& parameters, cudaStream_t stream) {
   const auto plan = detail::plan_deposit(spec, cells, parameters);
   const auto grid = as_device<kernels::DepositGrid>(plan.grid);
@@ -661,74 +761,91 @@ BiomassDeposit deposit_biomass(const SignalGridSpec& spec, const DepositCells& c
   const auto channel_values = static_cast<std::size_t>(grid.channel_count) * site_count;
   const auto sampled_values = static_cast<std::size_t>(grid.sample_count) * cell_count;
 
-  DeviceArray<float> samples(plan.samples.size(), "failed to allocate CUDA deposit samples");
-  DeviceArray<float> sampled(std::max<std::size_t>(sampled_values, 1),
-                             "failed to allocate CUDA deposit sampled values");
-  DeviceArray<float4> centers(plan.centers.size(), "failed to allocate CUDA deposit centers");
-  DeviceArray<float> radii(plan.radii.size(), "failed to allocate CUDA deposit radii");
-  DeviceArray<float> channels(plan.channels.size(), "failed to allocate CUDA deposit channels");
-  DeviceArray<unsigned char> solid(plan.solid.size(), "failed to allocate CUDA deposit obstacles");
-  DeviceArray<kernels::DepositBox> boxes(plan.centers.size(),
-                                         "failed to allocate CUDA deposit boxes");
-  DeviceArray<float> weights(plan.weight_count(), "failed to allocate CUDA deposit weights");
-  DeviceArray<unsigned int> status(cell_count, "failed to allocate CUDA deposit status");
-  DeviceArray<unsigned int> counts(site_count, "failed to allocate CUDA deposit counts");
-  DeviceArray<unsigned int> cursors(site_count, "failed to allocate CUDA deposit cursors");
+  const DrainOnFailure drain{stream};
+  const auto [centers, radii, channels, samples, solid] =
+      storage.impl().deposit.inputs.upload<float4, float, float, float, unsigned char>(
+          stream, plan.centers, plan.radii, plan.channels, plan.samples, plan.solid);
+  // Status, density, channels and gathered samples share a single readback.
+  // All four arrays contain 32-bit words. Check status before publishing any floats.
+  static_assert(sizeof(float) == sizeof(std::uint32_t));
+  auto& deposit = storage.impl().deposit;
+  const auto base = static_cast<std::size_t>(cell_count) + site_count;
+  if (channel_values > SIZE_MAX - base || sampled_values > SIZE_MAX - base - channel_values)
+    throw std::overflow_error("CUDA deposition output size overflow");
+  const auto words = base + channel_values + sampled_values;
+  deposit.output.reserve(words, "deposit output");
+  deposit.readback.resize(words);
+  auto* status = deposit.output.data();
+  auto* density = reinterpret_cast<float*>(status + cell_count);
+  auto* channel_density = density + site_count;
+  auto* sampled = channel_density + channel_values;
+  auto& boxes = storage.impl().deposit.boxes;
+  boxes.resize(plan.centers.size(), "failed to allocate CUDA deposit boxes");
+  auto& weights = storage.impl().deposit.weights;
+  weights.resize(plan.weight_count(), "failed to allocate CUDA deposit weights");
+  auto& counts = storage.impl().deposit.counts;
+  counts.resize(site_count, "failed to allocate CUDA deposit counts");
+  auto& cursors = storage.impl().deposit.cursors;
+  cursors.resize(site_count, "failed to allocate CUDA deposit cursors");
   // Each cell enters at most every site of its box.
-  DeviceArray<unsigned int> entries(plan.weight_count(), "failed to allocate CUDA deposit entries");
-  DeviceArray<float> density(site_count, "failed to allocate CUDA deposit density");
-  DeviceArray<float> channel_density(channel_values,
-                                     "failed to allocate CUDA deposit channel density");
-
-  centers.upload(plan.centers, stream, "failed to upload CUDA deposit centers");
-  radii.upload(plan.radii, stream, "failed to upload CUDA deposit radii");
-  channels.upload(plan.channels, stream, "failed to upload CUDA deposit channels");
-  samples.upload(plan.samples, stream, "failed to upload CUDA deposit samples");
-  solid.upload(plan.solid, stream, "failed to upload CUDA deposit obstacles");
-  status.zero(stream, "failed to clear CUDA deposit status");
+  auto& entries = storage.impl().deposit.entries;
+  entries.resize(plan.weight_count(), "failed to allocate CUDA deposit entries");
+  check_cuda(cudaMemsetAsync(status, 0, cell_count * sizeof(*status), stream),
+             "failed to clear CUDA deposit status");
   counts.zero(stream, "failed to clear CUDA deposit counts");
   cursors.zero(stream, "failed to clear CUDA deposit cursors");
 
   if (cell_count > 0) {
     deposit_weights<<<blocks(cell_count), block_size, 0, stream>>>(
-        grid, centers.data(), solid.data(), boxes.data(), weights.data(), status.data());
+        grid, centers, solid, boxes.data(), weights.data(), status);
     check_launch("failed to launch the CUDA deposit-weights kernel");
     if (sampled_values != 0) {
       deposit_gather<<<blocks(cell_count), block_size, 0, stream>>>(
-          grid, boxes.data(), weights.data(), samples.data(), sampled.data());
+          grid, boxes.data(), weights.data(), samples, sampled);
       check_launch("failed to launch the CUDA deposit-gather kernel");
     }
     deposit_count<<<blocks(cell_count), block_size, 0, stream>>>(grid, boxes.data(), weights.data(),
                                                                  counts.data());
     check_launch("failed to launch the CUDA deposit-count kernel");
   }
-  unsigned int* ends = encode_scan(counts.data(), site_count, stream);
+  unsigned int* ends = encode_scan(storage.impl().scan, counts.data(), site_count, stream);
   if (cell_count > 0) {
     deposit_fill<<<blocks(cell_count), block_size, 0, stream>>>(
         grid, boxes.data(), weights.data(), ends, cursors.data(), entries.data());
     check_launch("failed to launch the CUDA deposit-fill kernel");
   }
+  if (cell_count > run_size) {
+    auto& merge = storage.impl().deposit.merge;
+    merge.resize(plan.weight_count(), "CUDA deposit merge");
+    sort_long_lists<<<std::min<unsigned>(site_count, 256), run_size, 0, stream>>>(
+        ends, site_count, entries.data(), merge.data());
+    check_launch("failed to sort CUDA deposit contributors");
+  }
   deposit_sites<<<blocks(site_count), block_size, 0, stream>>>(
-      grid, ends, entries.data(), boxes.data(), weights.data(), centers.data(), radii.data(),
-      channels.data(), density.data(), channel_density.data());
+      grid, ends, entries.data(), boxes.data(), weights.data(), centers, radii, channels, density,
+      channel_density);
   check_launch("failed to launch the CUDA deposit-sites kernel");
 
-  detail::check_deposit_status(
-      status.download<std::uint32_t>(cell_count, stream, "failed to download CUDA deposit status"));
+  check_cuda(cudaMemcpyAsync(deposit.readback.data(), status, words * sizeof(*status),
+                             cudaMemcpyDeviceToHost, stream),
+             "failed to read CUDA deposition");
+  check_cuda(cudaStreamSynchronize(stream), "CUDA deposition failed");
+  const auto* data = deposit.readback.data();
+  detail::check_deposit_status({data, cell_count});
   BiomassDeposit result;
-  result.density =
-      density.download<float>(site_count, stream, "failed to download CUDA deposit density");
   result.channel_count = grid.channel_count;
-  result.channels = channel_density.download<float>(
-      channel_values, stream, "failed to download CUDA deposit channel density");
-  if (sampled_values != 0) {
-    result.sampled = sampled.download<float>(sampled_values, stream,
-                                             "failed to download CUDA deposit sampled values");
-  }
+  auto unpack = [&](std::vector<float>& out, std::size_t offset, std::size_t count) {
+    out.resize(count);
+    if (count) std::memcpy(out.data(), data + offset, count * sizeof(float));
+  };
+  unpack(result.density, cell_count, site_count);
+  unpack(result.channels, base, channel_values);
+  unpack(result.sampled, base + channel_values, sampled_values);
   return result;
 }
 
-ExternalContactGraph external_contacts(const WorldState& state, const ConstraintSet& constraints,
+ExternalContactGraph external_contacts(CellKernelState& storage, const WorldState& state,
+                                       const ConstraintSet& constraints,
                                        const ConstraintContactParameters& parameters,
                                        bool every_face, cudaStream_t stream) {
   const auto plan = detail::plan_external_contacts(state, constraints, parameters, every_face);
@@ -738,21 +855,24 @@ ExternalContactGraph external_contacts(const WorldState& state, const Constraint
   }
   const auto data = as_device<kernels::ExternalContactData>(plan.data);
   const auto pair_count = static_cast<std::uint32_t>(pairs);
-  DeviceArray<float4> centers(plan.centers.size(), "failed to allocate CUDA contact centers");
-  DeviceArray<float4> axes(plan.axes.size(), "failed to allocate CUDA contact axes");
-  DeviceArray<kernels::ExternalConstraint> packed(plan.constraints.size(),
-                                                  "failed to allocate CUDA constraints");
-  DeviceArray<unsigned int> counts(pairs, "failed to allocate CUDA contact counts");
+  auto& centers = storage.impl().external.centers;
+  centers.resize(plan.centers.size(), "failed to allocate CUDA contact centers");
+  auto& axes = storage.impl().external.axes;
+  axes.resize(plan.axes.size(), "failed to allocate CUDA contact axes");
+  auto& packed = storage.impl().external.packed;
+  packed.resize(plan.constraints.size(), "failed to allocate CUDA constraints");
+  auto& counts = storage.impl().external.counts;
+  counts.resize(pairs, "failed to allocate CUDA contact counts");
   // A pair makes at most shared::external_pair_capacity contacts.
-  DeviceArray<kernels::ExternalContactRecord> records(pairs * 12,
-                                                      "failed to allocate CUDA contact records");
+  auto& records = storage.impl().external.records;
+  records.resize(pairs * 12, "failed to allocate CUDA contact records");
   centers.upload(plan.centers, stream, "failed to upload CUDA contact centers");
   axes.upload(plan.axes, stream, "failed to upload CUDA contact axes");
   packed.upload(plan.constraints, stream, "failed to upload CUDA constraints");
   external_count<<<blocks(pair_count), block_size, 0, stream>>>(data, centers.data(), axes.data(),
                                                                 packed.data(), counts.data());
   check_launch("failed to launch the CUDA external-count kernel");
-  unsigned int* ends = encode_scan(counts.data(), pair_count, stream);
+  unsigned int* ends = encode_scan(storage.impl().scan, counts.data(), pair_count, stream);
   external_fill<<<blocks(pair_count), block_size, 0, stream>>>(data, centers.data(), axes.data(),
                                                                packed.data(), ends, records.data());
   check_launch("failed to launch the CUDA external-fill kernel");
@@ -765,48 +885,16 @@ ExternalContactGraph external_contacts(const WorldState& state, const Constraint
   return detail::finish_external_contacts(plan, host_records);
 }
 
-namespace {
-
-// A drift's cells, and its grid's obstacles and velocity field, on the device.
-struct DriftInputs {
-  explicit DriftInputs(const detail::FlowDriftPlan& plan, cudaStream_t stream)
-      : centers(plan.centers.size(), "failed to allocate CUDA drift centers"),
-        axes(plan.axes.size(), "failed to allocate CUDA drift axes"),
-        fixed(plan.fixed.size(), "failed to allocate CUDA drift fixed flags"),
-        solid(plan.solid.size(), "failed to allocate CUDA drift obstacles"),
-        x_faces(plan.field->x_faces.size(), "failed to allocate CUDA drift x faces"),
-        y_faces(plan.field->y_faces.size(), "failed to allocate CUDA drift y faces"),
-        z_faces(plan.field->z_faces.size(), "failed to allocate CUDA drift z faces"),
-        status(plan.centers.size(), "failed to allocate CUDA drift status") {
-    centers.upload(plan.centers, stream, "failed to upload CUDA drift centers");
-    axes.upload(plan.axes, stream, "failed to upload CUDA drift axes");
-    fixed.upload(plan.fixed, stream, "failed to upload CUDA drift fixed flags");
-    solid.upload(plan.solid, stream, "failed to upload CUDA drift obstacles");
-    x_faces.upload(plan.field->x_faces, stream, "failed to upload CUDA drift x faces");
-    y_faces.upload(plan.field->y_faces, stream, "failed to upload CUDA drift y faces");
-    z_faces.upload(plan.field->z_faces, stream, "failed to upload CUDA drift z faces");
-    status.zero(stream, "failed to clear CUDA drift status");
-  }
-
-  DeviceArray<float4> centers;
-  DeviceArray<float4> axes;
-  DeviceArray<unsigned char> fixed;
-  DeviceArray<unsigned char> solid;
-  DeviceArray<float> x_faces;
-  DeviceArray<float> y_faces;
-  DeviceArray<float> z_faces;
-  DeviceArray<unsigned int> status;
-};
-
-}  // namespace
-
-std::vector<std::array<float, 6>> flow_drift_rates(const WorldState& state, const SignalGrid& grid,
+std::vector<std::array<float, 6>> flow_drift_rates(CellKernelState& storage,
+                                                   const WorldState& state, const SignalGrid& grid,
                                                    float dt, cudaStream_t stream) {
   const auto plan = detail::plan_flow_drift(state, grid, dt, 0.0F);
   const auto cells = plan.data.cell_count;
   const auto data = as_device<kernels::FlowDriftData>(plan.data);
-  DriftInputs inputs(plan, stream);
-  DeviceArray<float> rates(6 * plan.centers.size(), "failed to allocate CUDA drift rates");
+  auto& inputs = storage.impl().inputs;
+  inputs.prepare(plan, stream);
+  auto& rates = storage.impl().rates.rates;
+  rates.resize(6 * plan.centers.size(), "failed to allocate CUDA drift rates");
   if (cells > 0) {
     drift_rates<<<blocks(cells), block_size, 0, stream>>>(
         data, inputs.centers.data(), inputs.axes.data(), inputs.fixed.data(), inputs.solid.data(),
@@ -821,14 +909,17 @@ std::vector<std::array<float, 6>> flow_drift_rates(const WorldState& state, cons
   return detail::unpack_flow_drift_rates(host_rates, cells);
 }
 
-void advance_flow_drift(WorldState& state, const SignalGrid& grid, float dt,
-                        const FlowDriftParameters& parameters, cudaStream_t stream) {
+void advance_flow_drift(CellKernelState& storage, WorldState& state, const SignalGrid& grid,
+                        float dt, const FlowDriftParameters& parameters, cudaStream_t stream) {
   const auto plan = detail::plan_flow_drift(state, grid, dt, parameters.max_rotation_radians);
   const auto cells = plan.data.cell_count;
   const auto data = as_device<kernels::FlowDriftData>(plan.data);
-  DriftInputs inputs(plan, stream);
-  DeviceArray<float4> moved_centers(plan.centers.size(), "failed to allocate CUDA drift centers");
-  DeviceArray<float4> moved_axes(plan.axes.size(), "failed to allocate CUDA drift axes");
+  auto& inputs = storage.impl().inputs;
+  inputs.prepare(plan, stream);
+  auto& moved_centers = storage.impl().moves.moved_centers;
+  moved_centers.resize(plan.centers.size(), "failed to allocate CUDA drift centers");
+  auto& moved_axes = storage.impl().moves.moved_axes;
+  moved_axes.resize(plan.axes.size(), "failed to allocate CUDA drift axes");
   if (cells > 0) {
     drift_advance<<<blocks(cells), block_size, 0, stream>>>(
         data, inputs.centers.data(), inputs.axes.data(), inputs.fixed.data(), inputs.solid.data(),
@@ -860,7 +951,8 @@ detail::ProbeOutputs probe_drift_kernel(std::uint32_t device_index,
   const auto plan = detail::drift_probe_plan(probe, field);
   const auto cells = plan.data.cell_count;
   const auto data = as_device<kernels::FlowDriftData>(plan.data);
-  DriftInputs inputs(plan, stream);
+  DriftInputs inputs;
+  inputs.prepare(plan, stream);
   DeviceArray<float> rates(6 * plan.centers.size(), "failed to allocate CUDA drift rates");
   if (cells > 0) {
     drift_rates<<<blocks(cells), block_size, 0, stream>>>(
