@@ -578,7 +578,7 @@ void Model::Impl::build() {
   add_founders();
   if (const auto* grid = simulation->signal_grid(); grid != nullptr) {
     try {
-      validate_cell_rule_samples(simulation->world(), *grid);
+      validate_cell_rule_samples(detail::SimulationAccess::read(*simulation), *grid);
     } catch (const std::exception& error) {
       throw ModelError(
           std::string("a founder lies where the device's signals cannot be sampled: ") +
@@ -1117,7 +1117,7 @@ void Model::Impl::apply_assignments() {
     return;
   }
   const auto values = simulation->evaluate_cell_rules(assignments);
-  const auto& world = simulation->world();
+  const auto& world = detail::SimulationAccess::read(*simulation);
   const auto species = world.species_state();
   const std::vector<CellId> ids(world.geometry_state().ids.begin(),
                                 world.geometry_state().ids.end());
@@ -1138,7 +1138,7 @@ void Model::Impl::refresh_degradation(std::span<const float> values) {
   }
   const auto& spec = simulation->signal_grid()->spec();
   const auto site_count = spec.site_count();
-  const auto geometry = simulation->world().geometry_state();
+  const auto geometry = detail::SimulationAccess::read(*simulation).geometry_state();
   const auto cell_count = geometry.size();
   const auto width = rules.outputs().size();
   DepositCells cells;
@@ -1174,7 +1174,7 @@ void Model::Impl::refresh_degradation(std::span<const float> values) {
 }
 
 DepositCells Model::Impl::deposit_cells() const {
-  const auto geometry = simulation->world().geometry_state();
+  const auto geometry = detail::SimulationAccess::read(*simulation).geometry_state();
   DepositCells cells;
   cells.positions.reserve(geometry.size());
   for (std::size_t cell = 0; cell < geometry.size(); ++cell) {
@@ -1658,7 +1658,7 @@ void Model::Impl::couple_flow(const ContactDynamicsResult& motion) {
   }
   cells.channel_count = 4;
   cells.channels.assign(4 * count, 0.0F);
-  const auto directions = simulation->world().geometry_state();
+  const auto directions = detail::SimulationAccess::read(*simulation).geometry_state();
   std::array<double, 3> total{};
   double exerted = 0.0;
   for (std::size_t cell = 0; cell < count; ++cell) {
@@ -1894,7 +1894,9 @@ void Model::Impl::step(float dt) {
   if (width != 0 && cell_count != 0) {
     values = simulation->evaluate_cell_rules(rules);
   }
-  const auto& world = simulation->world();
+  // IDs, attributes and lengths remain current even with a deferred pose.
+  // Do not expose a long-lived world view to read these columns.
+  const auto& world = simulation->state_;
   const std::vector<CellId> ids(world.geometry_state().ids.begin(),
                                 world.geometry_state().ids.end());
   const auto flagged = [&](std::size_t cell, const std::optional<std::size_t>& output) {
@@ -2468,7 +2470,8 @@ std::size_t Model::cell_count(const Strain& strain) const {
   if (index == impl_->strain_names.size()) {
     throw ModelError("the model does not inoculate strain '" + strain.name() + "'");
   }
-  const auto types = impl_->simulation->world().cell_attributes().cell_types;
+  const auto types =
+      detail::SimulationAccess::read(*impl_->simulation).cell_attributes().cell_types;
   return static_cast<std::size_t>(std::ranges::count(types, static_cast<std::int32_t>(index)));
 }
 
@@ -2514,37 +2517,38 @@ float FieldView::operator()(std::uint32_t x, std::uint32_t y, std::uint32_t z) c
 }
 
 CellId CellRef::id() const noexcept {
-  return model_->simulation().world().geometry_state().ids[slot_];
+  return detail::SimulationAccess::read(model_->simulation()).geometry_state().ids[slot_];
 }
 
 Vec3 CellRef::position() const noexcept {
-  const auto geometry = model_->simulation().world().geometry_state();
+  const auto geometry = detail::SimulationAccess::read(model_->simulation()).geometry_state();
   return {geometry.position_x[slot_], geometry.position_y[slot_], geometry.position_z[slot_]};
 }
 
 Vec3 CellRef::direction() const noexcept {
-  const auto geometry = model_->simulation().world().geometry_state();
+  const auto geometry = detail::SimulationAccess::read(model_->simulation()).geometry_state();
   return {geometry.direction_x[slot_], geometry.direction_y[slot_], geometry.direction_z[slot_]};
 }
 
 float CellRef::length() const noexcept {
-  return model_->simulation().world().geometry_state().lengths[slot_];
+  return detail::SimulationAccess::read(model_->simulation()).geometry_state().lengths[slot_];
 }
 
 float CellRef::radius() const noexcept {
-  return model_->simulation().world().geometry_state().radii[slot_];
+  return detail::SimulationAccess::read(model_->simulation()).geometry_state().radii[slot_];
 }
 
 float CellRef::growth_rate() const noexcept {
-  return model_->simulation().world().cell_attributes().growth_rates[slot_];
+  return detail::SimulationAccess::read(model_->simulation()).cell_attributes().growth_rates[slot_];
 }
 
 bool CellRef::fixed() const noexcept {
-  return model_->simulation().world().cell_attributes().fixed[slot_] != 0;
+  return detail::SimulationAccess::read(model_->simulation()).cell_attributes().fixed[slot_] != 0;
 }
 
 const std::string& CellRef::strain() const {
-  const auto type = model_->simulation().world().cell_attributes().cell_types[slot_];
+  const auto type =
+      detail::SimulationAccess::read(model_->simulation()).cell_attributes().cell_types[slot_];
   return model_->impl_->strain_names.at(static_cast<std::size_t>(type));
 }
 
@@ -2554,7 +2558,9 @@ float CellRef::operator[](const Species& species) const {
   if (index == names.size()) {
     throw ModelError("the model holds no species '" + species.name + "'");
   }
-  return model_->simulation().world().species_state().levels[(slot_ * names.size()) + index];
+  return detail::SimulationAccess::read(model_->simulation())
+      .species_state()
+      .levels[(slot_ * names.size()) + index];
 }
 
 float CellRef::operator[](const Property& property) const {
@@ -2563,7 +2569,9 @@ float CellRef::operator[](const Property& property) const {
   if (index == names.size()) {
     throw ModelError("the model holds no property '" + property.name + "'");
   }
-  return model_->simulation().world().property_state().values[(slot_ * names.size()) + index];
+  return detail::SimulationAccess::read(model_->simulation())
+      .property_state()
+      .values[(slot_ * names.size()) + index];
 }
 
 }  // namespace microsimulator

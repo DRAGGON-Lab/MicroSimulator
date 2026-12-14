@@ -256,6 +256,93 @@ def test_contact_geometry_reuse_after_edits_and_slot_changes(tmp_path: Path) -> 
     compare_step()
 
 
+@pytest.mark.parametrize("boundary", ["checkpoint", "edit", "reject"])
+def test_deferred_pose_after_consecutive_moves(tmp_path: Path, boundary: str) -> None:
+    sim, observed = ms.Simulation(CUDA), ms.Simulation(CUDA)
+    for target in (sim, observed):
+        for i in range(8):
+            cell = ms.CellInit()
+            cell.position = ms.Vec3(1.795 * i, 0, 0)
+            cell.direction = ms.Vec3(1, 0, 0)
+            cell.length, cell.radius, cell.growth_rate = 1.0, 0.4, 0.2
+            target.add_cell(cell)
+
+    def snapshot(target: ms.Simulation) -> list[tuple[float, ...]]:
+        return [
+            (
+                c.id,
+                c.position.x,
+                c.position.y,
+                c.position.z,
+                c.direction.x,
+                c.direction.y,
+                c.direction.z,
+                c.length,
+                c.compression,
+            )
+            for c in target.cells()
+        ]
+
+    params = ms.ContactDynamicsParameters()
+    for _ in range(5):
+        sim.step(0.01, params)
+        observed.step(0.01, params)
+        snapshot(observed)
+    assert observed.cells()[0].position.x < 0
+
+    if boundary == "checkpoint":
+        path = tmp_path / "moving.json"
+        ms.save_checkpoint(sim, path)
+        assert snapshot(ms.load_checkpoint(path, backend=CUDA)) == snapshot(observed)
+    elif boundary == "edit":
+        identifier = observed.cells()[-1].id
+        for target in (sim, observed):
+            target.set_cell_geometry(identifier, ms.Vec3(20, 0, 0), ms.Vec3(0, 1, 0), 1.0)
+    else:
+        limited = ms.ContactDynamicsParameters()
+        limited.max_iterations = 1
+        limited.max_step_halvings = 0
+        limited.overlap_tolerance = 1e-7
+        with pytest.raises(RuntimeError, match="did not resolve the contacts"):
+            sim.step(0.1, limited)
+    assert sim.time == observed.time
+    assert snapshot(sim) == snapshot(observed)
+    for target in (sim, observed):
+        target.step(0.01, params)
+    assert snapshot(sim) == snapshot(observed)
+
+
+def test_multiblock_contact_rechecks_convergence_on_replay() -> None:
+    # Keep the same launch dimensions and solve parameters while changing
+    # the first converged iteration. The small solve supplies a reference.
+    small, large = ms.Simulation(CUDA), ms.Simulation(CUDA)
+    cell = ms.CellInit()
+    cell.length, cell.radius, cell.growth_rate = 1.0, 0.4, 0.2
+    cell.direction = ms.Vec3(1, 0, 0)
+    ids = []
+    for sim, count in ((small, 3), (large, 1025)):
+        active = []
+        for i in range(count):
+            cell.position = ms.Vec3(4 * (i % 32), 4 + 4 * (i // 32), 0)
+            identifier = sim.add_cell(cell)
+            if i < 3:
+                active.append(identifier)
+        ids.append(active)
+
+    params = ms.ContactDynamicsParameters()
+    params.max_iterations = 8
+    for expected in (0, 1, 2, 0, 2, 1):
+        states = []
+        for sim, active in zip((small, large), ids, strict=True):
+            for i, identifier in enumerate(active):
+                x = 1.795 * i if i <= expected else 4.0 * i
+                sim.set_cell_geometry(identifier, ms.Vec3(x, 0, 0), cell.direction, 1.0)
+            result = sim.step(0.01, params)
+            assert result.report.iterations == expected
+            states.append([(c.position.x, c.length, c.compression) for c in sim.cells()[:3]])
+        assert states[0] == states[1]
+
+
 def test_multiblock_contact_replay_after_timestep_change(tmp_path: Path) -> None:
     # Above 1024 cells the first row estimate selects the multi-block solver.
     # Walls, neighbours and links produce more rows than that estimate.
@@ -302,6 +389,94 @@ def test_multiblock_contact_replay_after_timestep_change(tmp_path: Path) -> None
         assert result.report.max_overlap == expected.report.max_overlap
         assert result.axial_loads == expected.axial_loads
         assert result.link_tensions == expected.link_tensions
+
+
+def test_contact_transaction_rejects_late_species_error() -> None:
+    params = ms.ContactDynamicsParameters()
+    params.max_growth_fraction = 0.01
+    zero = ms.RateInstruction()
+    zero.operation, zero.value = ms.RateOp.CONSTANT, 0.0
+    invalid = ms.RateInstruction()
+    invalid.operation, invalid.first, invalid.second = ms.RateOp.DIVIDE, 0, 0
+    length = ms.RateInstruction()
+    length.operation = ms.RateOp.CELL_LENGTH
+    valid = ms.SpeciesRatePlan(1, [length], [0])
+
+    def initial() -> ms.Simulation:
+        sim = ms.Simulation(CUDA, species_count=1)
+        cell = ms.CellInit()
+        cell.length, cell.radius, cell.growth_rate = 2.0, 0.4, 0.5
+        cell.direction = ms.Vec3(1, 2, 3)
+        cell.compression = 0.125
+        cell.species = [1.0]
+        sim.add_cell(cell)
+        return sim
+
+    def snapshot(sim: ms.Simulation) -> tuple[float, ...]:
+        cell = sim.cells()[0]
+        p, d = cell.position, cell.direction
+        return (
+            sim.time,
+            p.x,
+            p.y,
+            p.z,
+            d.x,
+            d.y,
+            d.z,
+            cell.length,
+            cell.compression,
+            *cell.species,
+        )
+
+    sim, reference = initial(), initial()
+    for _ in range(2):
+        before = snapshot(sim)
+        sim.set_species_rate_plan(ms.SpeciesRatePlan(1, [zero, invalid], [1]))
+        with pytest.raises(ValueError, match="non-finite"):
+            sim.step(0.1, params)
+        assert snapshot(sim) == before
+        # The retry must use the original lengths for dilution and must not
+        # consume the rejected device geometry, even on a warm replay.
+        for current in (sim, reference):
+            current.set_species_rate_plan(valid)
+            report = current.step(0.1, params).report
+            assert report.substeps > 1
+        assert snapshot(sim) == snapshot(reference)
+
+
+def test_contact_transaction_rejects_coupled_solve() -> None:
+    grid = duct_grid(1, 257, 1, (1, 1, 1))
+    grid.integration = ms.SignalIntegrationKind.CRANK_NICOLSON
+    grid.solver = ms.SignalSolveParameters(max_iterations=1)
+    levels = [float(i % 3) for i in range(grid.site_count)]
+    length = ms.RateInstruction()
+    length.operation = ms.RateOp.CELL_LENGTH
+    plan = ms.CoupledRatePlan(1, 1, [length], [0], [0])
+    params = ms.ContactDynamicsParameters()
+
+    def initial() -> ms.Simulation:
+        sim = ms.Simulation(CUDA, species_count=1)
+        sim.configure_signal_grid(grid, levels)
+        sim.set_coupled_rate_plan(plan)
+        cell = ms.CellInit()
+        cell.species = [1.0]
+        cell.position = ms.Vec3(0.5, 4.5, 0.5)
+        cell.length, cell.compression = 2.0, 0.125
+        sim.add_cell(cell)
+        return sim
+
+    sim, reference = initial(), initial()
+    with pytest.raises(RuntimeError, match="signal solve"):
+        sim.step(0.5, params)
+    assert sim.time == 0.0
+    assert sim.signal_levels == levels
+    cell = sim.cells()[0]
+    assert (cell.length, cell.compression, cell.species) == (2.0, 0.125, [1.0])
+    for current in (sim, reference):
+        current.step(1e-5, params)
+    assert sim.signal_levels == reference.signal_levels
+    assert sim.cells()[0].species == reference.cells()[0].species
+    assert sim.cells()[0].length == reference.cells()[0].length
 
 
 def test_growth_species_preserves_volume_change_rounding() -> None:

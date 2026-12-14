@@ -13,6 +13,7 @@
 
 #include "contact_transfers.hpp"
 #include "core/contact_step_device.hpp"
+#include "core/contact_transaction.hpp"
 #include "core/deposition_plan.hpp"
 #include "core/resident_velocity.hpp"
 #include "cuda_cell_kernels.cuh"
@@ -319,7 +320,11 @@ __global__ void step_solve_record_kernel(kernels::ContactStepBindings b,
     if (threadIdx.x == 0 && p.project == 0) b.solve_state[0].done = 1;
     return;
   }
-  if (p.project != 0 && b.solve_state[0].done != 0) return;
+  if (p.project != 0) {
+    const int done = __syncthreads_or(
+        threadIdx.x == 0 && b.solve_state[0].done != 0);
+    if (done) return;
+  }
   const auto solve = kernels::step_solve_data(b, p);
   const unsigned int count = (solve.row_count + width - 1) / width;
   const auto sums = count ? sum_levels(lanes, b.terms, 0, count) : make_float4(0, 0, 0, 0);
@@ -332,6 +337,119 @@ __global__ void step_solve_record_kernel(kernels::ContactStepBindings b,
   }
 }
 
+#if defined(MICROSIMULATOR_CUDA_EXPERIMENTAL_SOLVE_LOOP)
+// Keep the solve's stopping decision on the stream. The record kernel still
+// checks every iteration, including the initial residual and gated rounds.
+__global__ void step_solve_condition_kernel(kernels::ContactStepBindings b,
+                                            cudaGraphConditionalHandle condition) {
+  cudaGraphSetConditional(condition, b.solve_state[0].done == 0);
+}
+
+// Buffer growth resets both cached loops before any binding changes.
+class SolveLoop {
+ public:
+  SolveLoop() = default;
+  SolveLoop(const SolveLoop&) = delete;
+  SolveLoop& operator=(const SolveLoop&) = delete;
+  ~SolveLoop() {
+    reset();
+  }
+
+  void reset() noexcept {
+    if (exec_) cudaGraphExecDestroy(exec_);
+    exec_ = nullptr;
+  }
+
+  bool run(cudaStream_t stream, kernels::ContactStepBindings b, kernels::ContactStepParams p,
+           unsigned row_blocks) {
+    if (unsupported_) return false;
+    if (exec_ && (rows_ != row_blocks || std::memcmp(&key_, &p, sizeof(p)) != 0)) reset();
+    if (!exec_) {
+      cudaGraph_t graph{};
+      check_cuda(cudaGraphCreate(&graph, 0), "create CUDA solve graph");
+      cudaGraphConditionalHandle condition{};
+      auto status = cudaGraphConditionalHandleCreate(&condition, graph, 0, 0);
+      if (status == cudaSuccess) {
+        status = build(graph, b, p, row_blocks, condition);
+      }
+      if (status == cudaSuccess) status = cudaGraphInstantiate(&exec_, graph, 0);
+      cudaGraphDestroy(graph);
+      if (status == cudaErrorNotSupported || status == cudaErrorCallRequiresNewerDriver) {
+        cudaGetLastError();
+        unsupported_ = true;
+        return false;
+      }
+      check_cuda(status, "instantiate CUDA contact solve loop");
+      key_ = p;
+      rows_ = row_blocks;
+    }
+    check_cuda(cudaGraphLaunch(exec_, stream), "launch CUDA contact solve loop");
+    return true;
+  }
+
+ private:
+  static cudaError_t build(cudaGraph_t graph, kernels::ContactStepBindings b,
+                           kernels::ContactStepParams p, unsigned row_blocks,
+                           cudaGraphConditionalHandle condition) {
+    cudaGraphNode_t last{};
+    auto add = [&](void* kernel, unsigned grid, unsigned threads, void** args) {
+      cudaKernelNodeParams node{};
+      node.func = kernel;
+      node.gridDim = dim3(grid);
+      node.blockDim = dim3(threads);
+      node.kernelParams = args;
+      const auto prev = last;
+      return cudaGraphAddKernelNode(&last, graph, prev ? &prev : nullptr, prev ? 1 : 0, &node);
+    };
+    void* args[] = {&b, &p};
+    void* test[] = {&b, &condition};
+    auto iteration = [&] {
+      auto status = add(reinterpret_cast<void*>(step_solve_respond_kernel),
+                        blocks(std::max(p.cell_count, 1u)), block_size, args);
+      if (status != cudaSuccess) return status;
+      status = add(reinterpret_cast<void*>(step_solve_rows_kernel), row_blocks, width, args);
+      if (status != cudaSuccess) return status;
+      return add(reinterpret_cast<void*>(step_solve_record_kernel), 1, group_threads, args);
+    };
+    p.project = 0;
+    p.output = 0;
+    auto status = iteration();
+    if (status != cudaSuccess) return status;
+    status = add(reinterpret_cast<void*>(step_solve_condition_kernel), 1, 1, test);
+    if (status != cudaSuccess) return status;
+
+    cudaGraphNodeParams loop{};
+    loop.type = cudaGraphNodeTypeConditional;
+    loop.conditional.handle = condition;
+    loop.conditional.type = cudaGraphCondTypeWhile;
+    loop.conditional.size = 1;
+    cudaGraphNode_t node{};
+#if CUDART_VERSION >= 13000
+    status = cudaGraphAddNode(&node, graph, &last, nullptr, 1, &loop);
+#else
+    status = cudaGraphAddNode(&node, graph, &last, 1, &loop);
+#endif
+    if (status != cudaSuccess) return status;
+    graph = loop.conditional.phGraph_out[0];
+    last = nullptr;
+    p.project = 1;
+    // Two iterations keep the ping-pong buffers in phase. The existing
+    // done guards suppress all writes after an odd final iteration.
+    for (unsigned i = 0; i < 2; ++i) {
+      p.output = i;
+      status = iteration();
+      if (status != cudaSuccess) return status;
+    }
+    return add(reinterpret_cast<void*>(step_solve_condition_kernel), 1, 1, test);
+  }
+
+  cudaGraphExec_t exec_{};
+  kernels::ContactStepParams key_{};
+  unsigned rows_{};
+  bool unsupported_{};
+};
+#endif
+// The stream owns every staged byte until the next synchronous read. Retain
 struct PinnedPage {
   std::byte* data{};
   std::size_t capacity;
@@ -356,11 +474,35 @@ class CudaContactStepDevice final : public ContactDevice {
   CudaContactStepDevice& operator=(const CudaContactStepDevice&) = delete;
   ~CudaContactStepDevice() override {
     for (auto& graph : solve_graphs_) graph.reset();
+#if defined(MICROSIMULATOR_CUDA_EXPERIMENTAL_SOLVE_LOOP)
+    for (auto& loop : solve_loops_) loop.reset();
+#endif
     round_graph_.reset();
     for (auto* buffer : buffers_) {
       if (buffer != nullptr) {
         static_cast<void>(cudaFree(buffer));
       }
+    }
+  }
+
+  detail::ContactTransaction* begin_transaction() override {
+    transactional_ = true;
+    return &transaction_;
+  }
+
+  void end_transaction(bool commit) noexcept override {
+    // A locally accepted substep can still fail during chemistry or reporting.
+    // On rejection the next attempt must bind the original host columns again.
+    transactional_ = false;
+    if (commit) {
+      // Preserve the accepted host snapshot until the next step commits.
+      // A rejected trial may already have overwritten its own staging area.
+      if (transaction_.pending()) std::swap(readbacks_, accepted_readbacks_);
+      for (auto& result : results_)
+        if (result.snapshot == Snapshot::candidate) result.snapshot = Snapshot::accepted;
+    } else {
+      results_ = {};
+      results_valid_ = false;
     }
   }
 
@@ -383,20 +525,25 @@ class CudaContactStepDevice final : public ContactDevice {
     const auto a = static_cast<std::size_t>(StepBuffer::base_axes);
     if (!g.size()) return {};
     for (auto key : {c, a}) {
-      if (results_[key].snapshot != Snapshot::accepted ||
+      const auto snapshot = results_[key].snapshot;
+      if ((snapshot != Snapshot::accepted && (directions || snapshot != Snapshot::candidate)) ||
           results_[key].size != g.size() * sizeof(float4))
         return {};
     }
-    for (std::size_t i = 0; i < g.size(); ++i) {
-      const float4 center{g.position_x[i], g.position_y[i], g.position_z[i], g.lengths[i]};
-      const auto offset = i * sizeof(float4);
-      if (std::memcmp(results_[c].data + offset, &center, sizeof(center))) return {};
-      const auto* axis = results_[a].data + offset;
-      if (directions) {
-        const float4 expected{g.direction_x[i], g.direction_y[i], g.direction_z[i], g.radii[i]};
-        if (std::memcmp(axis, &expected, sizeof(expected))) return {};
-      } else if (std::memcmp(axis + offsetof(float4, w), &g.radii[i], sizeof(float)))
-        return {};
+    // During a deferred run, Simulation gates all structural edits and host
+    // geometry reads. Host positions in g still describe an earlier step.
+    if (!transaction_.pending()) {
+      for (std::size_t i = 0; i < g.size(); ++i) {
+        const float4 center{g.position_x[i], g.position_y[i], g.position_z[i], g.lengths[i]};
+        const auto offset = i * sizeof(float4);
+        if (std::memcmp(results_[c].data + offset, &center, sizeof(center))) return {};
+        const auto* axis = results_[a].data + offset;
+        if (directions) {
+          const float4 expected{g.direction_x[i], g.direction_y[i], g.direction_z[i], g.radii[i]};
+          if (std::memcmp(axis, &expected, sizeof(expected))) return {};
+        } else if (std::memcmp(axis + offsetof(float4, w), &g.radii[i], sizeof(float)))
+          return {};
+      }
     }
     return {static_cast<const float4*>(buffers_[c]),
             static_cast<const float4*>(buffers_[static_cast<std::size_t>(StepBuffer::trial_axes)])};
@@ -467,6 +614,9 @@ class CudaContactStepDevice final : public ContactDevice {
     flush();
     results_valid_ = false;
     for (auto& graph : solve_graphs_) graph.reset();
+#if defined(MICROSIMULATOR_CUDA_EXPERIMENTAL_SOLVE_LOOP)
+    for (auto& loop : solve_loops_) loop.reset();
+#endif
     round_graph_.reset();
     cached_[index].clear();
     results_[index] = {};
@@ -520,7 +670,7 @@ class CudaContactStepDevice final : public ContactDevice {
     check_cuda(cudaMemcpyAsync(static_cast<std::byte*>(buffers_[index]) + offset, source, bytes,
                                cudaMemcpyHostToDevice, stream_),
                "failed to upload a CUDA contact step buffer");
-    if (stable) {
+    if (stable || (transactional_ && buffer == StepBuffer::cell_rates)) {
       const auto* begin = static_cast<const std::byte*>(data);
       previous.assign(begin, begin + bytes);
     }
@@ -582,7 +732,12 @@ class CudaContactStepDevice final : public ContactDevice {
       queue(StepBuffer::base_axes, sizeof(float4), axes_changed);
       if (!forces_only)
         queue(StepBuffer::accepted_response, sizeof(microsimulator::device::ContactResponse));
-      queue(StepBuffer::cell_rates, sizeof(float4));
+      if (transactional_) {
+        const auto slot = static_cast<std::size_t>(StepBuffer::cell_rates);
+        results_[slot] = {cached_[slot].data(), cached_[slot].size()};
+      } else {
+        queue(StepBuffer::cell_rates, sizeof(float4));
+      }
     }
     if (!batch || final_cells) {
       check_cuda(cudaMemcpyAsync(data, buffers_[index], bytes, cudaMemcpyDeviceToHost, stream_),
@@ -604,7 +759,16 @@ class CudaContactStepDevice final : public ContactDevice {
       // No result is reusable until the entire batch has succeeded.
       for (const auto key :
            {StepBuffer::base_centers, StepBuffer::base_axes, StepBuffer::cell_rates})
-        results_[static_cast<std::size_t>(key)].snapshot = Snapshot::accepted;
+        results_[static_cast<std::size_t>(key)].snapshot =
+            transactional_ ? Snapshot::candidate : Snapshot::accepted;
+      if (transactional_) {
+        auto bytes_of = [&](StepBuffer key) {
+          const auto& result = results_[static_cast<std::size_t>(key)];
+          return std::span<std::byte>(result.data, result.size);
+        };
+        transaction_.bind(bytes_of(StepBuffer::base_centers), bytes_of(StepBuffer::base_axes),
+                          bytes_of(StepBuffer::cell_rates));
+      }
       results_valid_ = true;
       if (!final_cells) std::memcpy(data, results_[index].data, bytes);
     }
@@ -642,6 +806,9 @@ class CudaContactStepDevice final : public ContactDevice {
     }
     flush();
     const auto row_blocks = (rows_hint + width - 1) / width;
+#if defined(MICROSIMULATOR_CUDA_EXPERIMENTAL_SOLVE_LOOP)
+    if (solve_loops_[p.probe != 0].run(stream_, bindings_, p, row_blocks)) return;
+#endif
     auto step = p;
     const auto launch = [&] {
       step_solve_respond_kernel<<<blocks(std::max<std::uint32_t>(p.cell_count, 1)), block_size, 0,
@@ -750,6 +917,9 @@ class CudaContactStepDevice final : public ContactDevice {
   std::vector<Dispatch> pending_, previous_round_;
   LaunchGraph round_graph_;
   std::array<LaunchGraph, 2> solve_graphs_;
+#if defined(MICROSIMULATOR_CUDA_EXPERIMENTAL_SOLVE_LOOP)
+  std::array<SolveLoop, 2> solve_loops_;
+#endif
   [[nodiscard]] static kernels::ContactStepParams as_cuda(
       const microsimulator::device::ContactStepParams& params) {
     kernels::ContactStepParams result;
@@ -766,17 +936,19 @@ class CudaContactStepDevice final : public ContactDevice {
   }
 
   unsigned geometry_changes_{centers_changed | axes_changed};
-  enum class Snapshot { none, accepted, matched };
+  enum class Snapshot { none, candidate, accepted, matched };
   struct Result {
     std::byte* data{};
     std::size_t size{};
     Snapshot snapshot{};
   };
   std::array<Result, detail::step_buffer_count> results_{};
+  detail::ContactTransaction transaction_;
+  bool transactional_{};
   bool results_valid_{};
   // Upload staging (including flow preparation) must not overwrite the
   // accepted geometry before the next step compares its inputs.
-  ContactTransfers<PinnedPage> transfers_, readbacks_;
+  ContactTransfers<PinnedPage> transfers_, readbacks_, accepted_readbacks_;
   static bool is_face(StepBuffer buffer) {
     return buffer == StepBuffer::x_faces || buffer == StepBuffer::y_faces ||
            buffer == StepBuffer::z_faces;

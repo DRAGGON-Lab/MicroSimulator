@@ -13,6 +13,11 @@
 
 namespace microsimulator {
 
+namespace detail {
+class ContactTransaction;
+struct SimulationAccess;
+}  // namespace detail
+
 struct SimulationOptions {
   Backend backend{};
   // Cells the simulation holds before its storage grows.
@@ -140,6 +145,7 @@ class Simulation {
 
  private:
   friend class Model;
+  friend struct detail::SimulationAccess;
   struct ContactDynamicsRequest {
     const ContactDynamicsParameters& dynamics;
     const ContactParameters& contacts;
@@ -152,7 +158,12 @@ class Simulation {
   // of length `dt`, by slot. Fixed cells do not drift.
   [[nodiscard]] std::vector<std::array<float, 6>> flow_drift_rates(float dt) const;
 
-  WorldState state_;
+  // A caller can keep the WorldState reference and request fresh spans
+  // after a step. Once exposed, keep its columns current.
+  void materialize_geometry() const noexcept;
+  mutable WorldState state_;
+  mutable detail::ContactTransaction* pending_geometry_{};
+  mutable bool world_exposed_{};
   ConstraintSet constraints_;
   std::unique_ptr<ComputeBackend> backend_;
   SpeciesRatePlan species_rate_plan_;
@@ -162,4 +173,16 @@ class Simulation {
   double time_{0.0};
 };
 
+namespace detail {
+
+// For internal consumers that copy values immediately. The reference must
+// not escape the current read operation.
+struct SimulationAccess {
+  static const WorldState& read(const Simulation& simulation) noexcept {
+    simulation.materialize_geometry();
+    return simulation.state_;
+  }
+};
+
+}  // namespace detail
 }  // namespace microsimulator

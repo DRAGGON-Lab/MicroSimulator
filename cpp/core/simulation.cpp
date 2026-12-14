@@ -6,7 +6,9 @@
 #include <stdexcept>
 #include <tuple>
 
+#include "core/contact_step_device.hpp"
 #include "core/contact_stepper.hpp"
+#include "core/contact_transaction.hpp"
 #include "core/links.hpp"
 #include "core/resident_velocity.hpp"
 
@@ -121,14 +123,17 @@ bool Simulation::has_coupled_rate_plan() const noexcept {
 }
 
 CellId Simulation::add_cell(const CellInit& cell) {
+  materialize_geometry();
   return state_.add_cell(cell);
 }
 
 void Simulation::remove_cell(CellId id) {
+  materialize_geometry();
   state_.remove_cell(id);
 }
 
 std::vector<std::array<float, 6>> Simulation::flow_drift_rates(float dt) const {
+  materialize_geometry();
   return backend_->flow_drift_rates(state_, *signal_grid_, dt);
 }
 
@@ -143,6 +148,7 @@ void Simulation::apply_flow_drift(float dt, const FlowDriftParameters& parameter
   if (dt == 0.0F || state_.empty()) {
     return;
   }
+  materialize_geometry();
   backend_->advance_flow_drift(state_, *signal_grid_, dt, parameters);
 }
 
@@ -163,6 +169,7 @@ ConstraintId Simulation::add_cylinder_constraint(const CylinderConstraintInit& c
 }
 
 void Simulation::set_cell_geometry(CellId id, Vec3 position, Vec3 direction, float length) {
+  materialize_geometry();
   state_.set_cell_geometry(id, position, direction, length);
 }
 
@@ -265,10 +272,12 @@ void Simulation::set_signal_boundary_patch_values(GridFace face, std::size_t pat
 }
 
 std::pair<CellId, CellId> Simulation::divide(CellId parent_id, float first_fraction) {
+  materialize_geometry();
   return state_.divide(parent_id, first_fraction);
 }
 
 std::pair<CellId, CellId> Simulation::divide_equal(CellId parent_id) {
+  materialize_geometry();
   return state_.divide_equal(parent_id);
 }
 
@@ -289,8 +298,16 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("time step must be finite and non-negative");
   }
+  // Only identity-preserving mechanics steps can skip the host pose. Other
+  // paths need it for sampling, adhesion, validation or rollback.
+  const bool defer_geometry = dynamics && dt > 0.0F && !world_exposed_ && !signal_grid_ &&
+                              state_.species_count() == 0 && state_.links().empty() &&
+                              dynamics->dynamics.adhesion.strength == 0.0F;
+  if (!defer_geometry) materialize_geometry();
   const auto geometry = state_.geometry_state();
-  const std::vector<float> previous_lengths(geometry.lengths.begin(), geometry.lengths.end());
+  // The old columns stay alive during a transaction, so dilution and rate
+  // calculations can read the original lengths without another copy.
+  const auto previous_lengths = geometry.lengths;
   if (coupled_rate_plan_.has_value()) {
     validate_coupled_step(state_, *signal_grid_, *coupled_rate_plan_, previous_lengths, dt);
   }
@@ -306,7 +323,16 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
   const auto saved_report = last_signal_solve_report_;
   std::vector<Vec3> saved_positions;
   std::vector<Vec3> saved_directions;
-  if (dynamics != nullptr) {
+  const std::vector<Link> saved_links(state_.links().begin(), state_.links().end());
+  auto* device =
+      dynamics && dt > 0.0F && !state_.empty() ? &backend_->contact_step_device() : nullptr;
+  auto* transaction = device ? device->begin_transaction() : nullptr;
+  if (transaction) transaction->allow_deferral(defer_geometry);
+  std::vector<float> saved_lengths;
+  if (!transaction) saved_lengths.assign(previous_lengths.begin(), previous_lengths.end());
+  const auto lengths_before =
+      transaction ? previous_lengths : std::span<const float>(saved_lengths);
+  if (dynamics != nullptr && !transaction) {
     saved_positions.reserve(geometry.size());
     saved_directions.reserve(geometry.size());
     for (std::size_t slot = 0; slot < geometry.size(); ++slot) {
@@ -316,14 +342,15 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
           {geometry.direction_x[slot], geometry.direction_y[slot], geometry.direction_z[slot]});
     }
   }
-  const std::vector<Link> saved_links(state_.links().begin(), state_.links().end());
-  const std::vector<float> saved_compressions(state_.compressions().begin(),
-                                              state_.compressions().end());
+  std::vector<float> saved_compressions;
+  if (!transaction)
+    saved_compressions.assign(state_.compressions().begin(), state_.compressions().end());
   ContactDynamicsResult result;
   bool species_advanced = false;
   try {
     if (dynamics != nullptr) {
       detail::ContactDrift drift;
+      drift.transaction = transaction;
       drift.environment_ready = dynamics->environment_ready;
       drift.forces_only = dynamics->forces_only;
       // Where the grid holds a velocity field, its fluid carries the cells.
@@ -347,9 +374,9 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
                               adhesion, dt, time_);
       }
     } else {
-      species_advanced = !coupled_rate_plan_ && state_.species_count() != 0 &&
-                         backend_->try_advance_growth_and_species(state_, species_rate_plan_,
-                                                                  previous_lengths, dt);
+      species_advanced =
+          !coupled_rate_plan_ && state_.species_count() != 0 &&
+          backend_->try_advance_growth_and_species(state_, species_rate_plan_, lengths_before, dt);
       if (!species_advanced) backend_->advance_growth(state_, dt);
     }
     if (!std::ranges::all_of(state_.geometry_state().lengths, [](float length) {
@@ -359,11 +386,11 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
     }
     last_signal_solve_report_.reset();
     if (coupled_rate_plan_.has_value()) {
-      last_signal_solve_report_ = backend_->advance_coupled(
-          state_, *signal_grid_, *coupled_rate_plan_, previous_lengths, dt);
+      last_signal_solve_report_ =
+          backend_->advance_coupled(state_, *signal_grid_, *coupled_rate_plan_, lengths_before, dt);
     } else {
       if (!species_advanced && state_.species_count() != 0) {
-        backend_->advance_species(state_, species_rate_plan_, previous_lengths, dt);
+        backend_->advance_species(state_, species_rate_plan_, lengths_before, dt);
       }
       if (signal_grid_.has_value()) {
         last_signal_solve_report_ = backend_->advance_signal_grid(*signal_grid_, dt);
@@ -374,17 +401,28 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
           detail::GridAccess::boundary_amounts(*signal_grid_, saved_levels, dt);
     }
   } catch (...) {
-    std::ranges::copy(previous_lengths, state_.growth_state().lengths.begin());
-    for (std::size_t slot = 0; slot < saved_positions.size(); ++slot) {
-      state_.set_cell_geometry(static_cast<Slot>(slot), saved_positions[slot],
-                               saved_directions[slot], previous_lengths[slot]);
+    if (transaction) {
+      transaction->finish(state_, false);
+      pending_geometry_ = nullptr;
+      device->end_transaction(false);
+    } else {
+      std::ranges::copy(saved_lengths, state_.growth_state().lengths.begin());
+      for (std::size_t slot = 0; slot < saved_positions.size(); ++slot) {
+        state_.set_cell_geometry(static_cast<Slot>(slot), saved_positions[slot],
+                                 saved_directions[slot], saved_lengths[slot]);
+      }
+      state_.set_compressions(saved_compressions);
     }
     std::ranges::copy(saved_species, state_.species_state().levels.begin());
     state_.set_links(saved_links);
-    state_.set_compressions(saved_compressions);
     if (signal_grid_.has_value()) signal_grid_->set_levels(saved_levels);
     last_signal_solve_report_ = saved_report;
     throw;
+  }
+  if (transaction) {
+    transaction->finish(state_, true);
+    pending_geometry_ = transaction->pending() ? transaction : nullptr;
+    device->end_transaction(true);
   }
   time_ += static_cast<double>(dt);
   return result;
@@ -395,11 +433,13 @@ std::vector<float> Simulation::evaluate_cell_rules(const CellRulePlan& plan) {
 }
 
 ContactGraph Simulation::find_cell_contacts(const ContactParameters& parameters) {
+  materialize_geometry();
   return backend_->find_cell_contacts(state_, parameters);
 }
 
 ExternalContactGraph Simulation::find_external_contacts(
     const ConstraintContactParameters& parameters) {
+  materialize_geometry();
   return backend_->find_external_contacts(state_, constraints_, parameters);
 }
 
@@ -450,7 +490,16 @@ BiomassDeposit Simulation::deposit_biomass(const SignalGridSpec& spec, const Dep
   return backend_->deposit_biomass(spec, cells, parameters);
 }
 
+void Simulation::materialize_geometry() const noexcept {
+  if (pending_geometry_ && backend_) {
+    pending_geometry_->materialize(state_);
+    pending_geometry_ = nullptr;
+  }
+}
+
 const WorldState& Simulation::world() const noexcept {
+  materialize_geometry();
+  world_exposed_ = true;
   return state_;
 }
 
@@ -463,10 +512,12 @@ const SignalGrid* Simulation::signal_grid() const noexcept {
 }
 
 CellSnapshot Simulation::cell(CellId id) const {
+  materialize_geometry();
   return state_.cell(id);
 }
 
 std::vector<CellSnapshot> Simulation::cells() const {
+  materialize_geometry();
   return state_.cells();
 }
 
@@ -476,6 +527,7 @@ std::vector<Link> Simulation::links() const {
 }
 
 void Simulation::set_links(std::vector<Link> links) {
+  materialize_geometry();
   state_.set_links(std::move(links));
 }
 
@@ -515,6 +567,7 @@ SimulationCheckpoint Simulation::checkpoint() const {
 }
 
 void Simulation::validate() const {
+  materialize_geometry();
   state_.validate();
   constraints_.validate();
   species_rate_plan_.validate();

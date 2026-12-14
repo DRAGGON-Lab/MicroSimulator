@@ -13,6 +13,8 @@ struct DepositCells;
 
 namespace microsimulator::detail {
 
+class ContactTransaction;
+
 struct ContactEnvironmentParameters {
   float averaging_radius;
   float hindrance;
@@ -59,6 +61,14 @@ class ContactStepDevice {
 
   // Host validation can throw before the first bounds read.
   virtual void finish_environment() {
+  }
+
+  // Optional speculative geometry for one Simulation::advance. The caller
+  // commits only after all dependent operations and reports succeed.
+  virtual ContactTransaction* begin_transaction() {
+    return nullptr;
+  }
+  virtual void end_transaction(bool /*commit*/) noexcept {
   }
 
   // Claim the preceding accepted centers and axes only when every slot matches.

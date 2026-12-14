@@ -9,6 +9,8 @@
 
 namespace microsimulator::detail {
 
+class ContactTransaction;
+
 // Motion that cells have without contact: the flow of `grid`'s velocity
 // field, or none when `grid` is null. A substep moves no cell further than
 // `travel_limit` by drift.
@@ -17,6 +19,7 @@ struct ContactDrift {
   float travel_limit{0.0F};
   bool environment_ready{};
   bool forces_only{};
+  ContactTransaction* transaction{};
 };
 
 // Advances cell positions, orientations, and lengths over `dt` with growth and

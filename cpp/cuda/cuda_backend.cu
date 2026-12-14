@@ -230,13 +230,19 @@ class CudaBackend final : public ComputeBackend, public detail::DepositFlowProvi
     auto species_state = state.species_state();
     auto& centers = rate_centers_;
     auto& shapes = rate_shapes_;
-    centers.resize(state.size());
-    shapes.resize(state.size());
-    for (std::size_t index = 0; index < state.size(); ++index) {
-      centers[index] = make_float4(geometry.position_x[index], geometry.position_y[index],
-                                   geometry.position_z[index], 0.0F);
-      shapes[index] =
-          make_float4(grow ? 0.0F : geometry.lengths[index], geometry.radii[index], 0.0F, 0.0F);
+    // A pending contact step already owns the new positions and dimensions.
+    // Fused growth computes new lengths itself and must use its own inputs.
+    const auto resident =
+        !grow && step_device_ ? step_device_->rate_geometry(geometry) : cuda::ContactGeometry{};
+    if (!resident.centers) {
+      centers.resize(state.size());
+      shapes.resize(state.size());
+      for (std::size_t index = 0; index < state.size(); ++index) {
+        centers[index] = make_float4(geometry.position_x[index], geometry.position_y[index],
+                                     geometry.position_z[index], 0.0F);
+        shapes[index] =
+            make_float4(grow ? 0.0F : geometry.lengths[index], geometry.radii[index], 0.0F, 0.0F);
+      }
     }
     auto& instructions = rate_instructions_;
     instructions.clear();
@@ -258,8 +264,10 @@ class CudaBackend final : public ComputeBackend, public detail::DepositFlowProvi
 
     species_levels_.prepare(level_values, stream_);
     lengths_.prepare(previous_values, stream_);
-    upload_cached(species_centers_, centers, "failed to upload CUDA species cell centers");
-    upload_cached(species_geometry_, shapes, "failed to upload CUDA species cell geometry");
+    if (!resident.centers) {
+      upload_cached(species_centers_, centers, "failed to upload CUDA species cell centers");
+      upload_cached(species_geometry_, shapes, "failed to upload CUDA species cell geometry");
+    }
     upload_cached(growth_rates_, growth_values, "failed to upload CUDA species growth rates");
     upload_cached(species_cell_types_, cell_type_values,
                   "failed to upload CUDA species cell types");
@@ -269,14 +277,15 @@ class CudaBackend final : public ComputeBackend, public detail::DepositFlowProvi
     check_cuda(cudaMemsetAsync(species_error_.data(), 0, sizeof(std::uint32_t), stream_),
                "failed to clear the CUDA species error flag");
 
-    cuda::launch_advance_species(species_levels_.data(), grow ? lengths_.data() : nullptr,
-                                 lengths_.data(), species_centers_.data(), species_geometry_.data(),
-                                 growth_rates_.data(), species_cell_types_.data(),
-                                 species_instructions_.data(), species_outputs_.data(),
-                                 species_workspace_.data(), species_error_.data(), dt,
-                                 static_cast<std::uint32_t>(state.species_count()),
-                                 static_cast<std::uint32_t>(plan.instructions().size()),
-                                 static_cast<std::uint32_t>(state.size()), stream_);
+    cuda::launch_advance_species(
+        species_levels_.data(), grow ? lengths_.data() : nullptr, lengths_.data(),
+        resident.centers ? resident.centers : species_centers_.data(),
+        resident.shapes ? resident.shapes : species_geometry_.data(), growth_rates_.data(),
+        species_cell_types_.data(), species_instructions_.data(), species_outputs_.data(),
+        species_workspace_.data(), species_error_.data(), dt,
+        static_cast<std::uint32_t>(state.species_count()),
+        static_cast<std::uint32_t>(plan.instructions().size()),
+        static_cast<std::uint32_t>(state.size()), stream_);
     check_cuda(cudaGetLastError(), "failed to launch the CUDA species kernel");
 
     std::uint32_t error = 0;

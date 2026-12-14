@@ -1075,9 +1075,11 @@ __device__ inline void step_accept(uint index, const ContactStepBindings& b, Con
       past_z += fluid[2];
     }
     float extra = (drag.x - drag.y) * (along.x * past_x + along.y * past_y + along.z * past_z);
+    // The transaction needs just the new compression from cell_rates.
+    // Publish it in the unused force lane, keeping the full rates on device.
     b.hydro[index] =
         make_float4(drag.y * past_x + extra * along.x, drag.y * past_y + extra * along.y,
-                    drag.y * past_z + extra * along.z, 0.0f);
+                    drag.y * past_z + extra * along.z, rates.z);
   }
   if (index <= p.cell_count) {
     b.remembered_offsets[index] = b.keyed_offsets[index];

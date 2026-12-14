@@ -25,6 +25,8 @@ set(MICROSIMULATOR_NODE_API_INCLUDE_DIR "" CACHE PATH
 option(MICROSIMULATOR_BUILD_TESTS "Build C++ tests" ON)
 option(MICROSIMULATOR_BUILD_EXAMPLES "Build the C++ examples" ON)
 option(MICROSIMULATOR_ENABLE_CUDA "Build the native NVIDIA CUDA backend" OFF)
+option(MICROSIMULATOR_CUDA_EXPERIMENTAL_SOLVE_LOOP
+  "Use experimental CUDA conditional graphs for multi-block contact solves (CUDA 12.4+)" OFF)
 option(MICROSIMULATOR_CUDA_STATIC_RUNTIME
   "Link the CUDA runtime statically, so the library loads on a machine without the CUDA Toolkit" OFF)
 
@@ -230,6 +232,19 @@ if(MICROSIMULATOR_ENABLE_CUDA)
     cpp/cuda/kernels/species.cu
   )
   target_compile_definitions(microsimulator_core PRIVATE MICROSIMULATOR_HAS_CUDA=1)
+  if(MICROSIMULATOR_CUDA_EXPERIMENTAL_SOLVE_LOOP)
+    if(CUDAToolkit_VERSION VERSION_LESS 12.4)
+      message(FATAL_ERROR "The experimental contact solve loop requires CUDA 12.4 or newer")
+    endif()
+    set_property(SOURCE cpp/cuda/cuda_contact_step.cu APPEND PROPERTY
+      COMPILE_DEFINITIONS MICROSIMULATOR_CUDA_EXPERIMENTAL_SOLVE_LOOP=1)
+  endif()
+  # CUDA 13 CCCL headers require the conforming MSVC preprocessor.
+  if(MSVC AND CMAKE_CUDA_COMPILER_ID STREQUAL "NVIDIA" AND
+     CMAKE_CUDA_COMPILER_VERSION VERSION_GREATER_EQUAL 13.0)
+    target_compile_options(microsimulator_core PRIVATE
+      "$<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:preprocessor>")
+  endif()
   set_source_files_properties(cpp/cuda/kernels/occupancy.cu PROPERTIES COMPILE_OPTIONS "--fmad=false")
   # With the static runtime, the only NVIDIA library the result needs is the
   # driver's, which the runtime loads on first use. A machine without a driver

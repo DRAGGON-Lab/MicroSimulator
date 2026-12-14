@@ -549,6 +549,31 @@ void run_cuda_staged_cutover(std::uint32_t device_index) {
   }
 }
 
+void run_cuda_world_reference(std::uint32_t device_index) {
+  microsimulator::Simulation sim(
+      {.backend = {.kind = BackendKind::cuda, .device_index = device_index}});
+  microsimulator::CellInit cell;
+  cell.direction = {1.0F, 0.0F, 0.0F};
+  cell.length = 1.0F;
+  cell.radius = 0.4F;
+  cell.growth_rate = 0.2F;
+  for (int i = 0; i < 8; ++i) {
+    cell.position = {1.795F * i, 0.0F, 0.0F};
+    sim.add_cell(cell);
+  }
+  const microsimulator::ContactDynamicsParameters params;
+  for (int i = 0; i < 3; ++i) std::ignore = sim.step(0.01F, params);
+
+  // A caller can retain the world and read it again without asking sim for it.
+  const auto& world = sim.world();
+  const float before = world.geometry_state().position_x.front();
+  assert(before < 0.0F);
+  std::ignore = sim.step(0.01F, params);
+  const float after = world.geometry_state().position_x.front();
+  assert(after < before);
+  assert(after == sim.cells().front().position.x);
+}
+
 int main() {
   microsimulator::test::for_each_backend_device(
       [](BackendKind backend, std::uint32_t device_index) {
@@ -578,6 +603,7 @@ int main() {
         run_chamber_repeats_and_fills(backend, device_index);
         if (backend == BackendKind::cuda) {
           run_cuda_staged_cutover(device_index);
+          run_cuda_world_reference(device_index);
         }
       });
   return 0;
