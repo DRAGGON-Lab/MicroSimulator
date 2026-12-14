@@ -96,14 +96,11 @@ WorldState::WorldState(std::size_t reserved_capacity, std::size_t species_count,
 
 namespace {
 
-// Orders link groups by cell, pole and surface, and checks each against the
+// Orders link groups by cell, pole, surface and face, and checks each against the
 // cells `holds` says are in the world.
 template <typename Holds>
 void order_links(std::vector<Link>& links, Holds&& holds) {
-  std::ranges::sort(links, [](const Link& left, const Link& right) {
-    return std::tie(left.cell, left.pole, left.surface) <
-           std::tie(right.cell, right.pole, right.surface);
-  });
+  std::ranges::sort(links, {}, &Link::key);
   for (std::size_t index = 0; index < links.size(); ++index) {
     const auto& link = links[index];
     if (!holds(link.cell)) {
@@ -123,14 +120,16 @@ void order_links(std::vector<Link>& links, Holds&& holds) {
         throw std::invalid_argument("invalid link hazard or threshold");
       }
     }
+    if (!link.surface && link.face) {
+      throw std::invalid_argument("an isolated tether has no supporting face");
+    }
     if (link.count == 0 &&
         (link.surface == 0 || (link.binding.threshold == 0 && link.release.threshold == 0 &&
                                !link.release.events && !link.binding.events))) {
       throw std::invalid_argument("a link group holds at least one link");
     }
-    if (index != 0 && links[index - 1].cell == link.cell && links[index - 1].pole == link.pole &&
-        links[index - 1].surface == link.surface) {
-      throw std::invalid_argument("a pole of a cell holds at most one link group per surface");
+    if (index != 0 && links[index - 1].key() == link.key()) {
+      throw std::invalid_argument("a pole of a cell holds at most one link group per surface face");
     }
   }
 }
@@ -206,9 +205,9 @@ void WorldStateCheckpoint::validate() const {
   auto ordered = links;
   order_links(ordered, [&](CellId id) { return active_ids.contains(id); });
   for (std::size_t index = 0; index < links.size(); ++index) {
-    if (links[index].cell != ordered[index].cell || links[index].pole != ordered[index].pole ||
-        links[index].surface != ordered[index].surface) {
-      throw std::invalid_argument("checkpoint links are not ordered by cell, pole and surface");
+    if (links[index].key() != ordered[index].key()) {
+      throw std::invalid_argument(
+          "checkpoint links are not ordered by cell, pole, surface and face");
     }
   }
 }

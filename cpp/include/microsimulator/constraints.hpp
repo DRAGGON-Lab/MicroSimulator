@@ -27,6 +27,16 @@ enum class ExternalConstraintKind : std::uint8_t {
   cylinder,
 };
 
+// Match the supporting surfaces of external_container_faces. A solid
+// obstacle presents a single nearest exterior, including at edges.
+constexpr std::uint32_t adhesion_face_count(ExternalConstraintKind kind, ConstraintRegion region) {
+  if (region == ConstraintRegion::inside) {
+    if (kind == ExternalConstraintKind::box) return 6;
+    if (kind == ExternalConstraintKind::cylinder) return 3;
+  }
+  return 1;
+}
+
 enum class RodContactLocation : std::uint8_t {
   negative,
   positive,

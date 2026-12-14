@@ -642,6 +642,7 @@ class LinkClock:
 
 class Link:
     surface: int
+    face: int
     binding: LinkClock
     release: LinkClock
     cell: int
@@ -2062,6 +2063,8 @@ class InheritedSpring:
     def pole(self) -> int: ...
     @property
     def surface(self) -> int: ...
+    @property
+    def face(self) -> int: ...
     @property
     def count(self) -> int: ...
     @property

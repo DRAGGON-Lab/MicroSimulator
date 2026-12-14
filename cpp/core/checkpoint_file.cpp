@@ -182,6 +182,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                                                {"point", vec3_to_json(link.point)},
                                                {"count", unsigned_json(link.count)},
                                                {"surface", unsigned_json(link.surface)},
+                                               {"face", unsigned_json(link.face)},
                                                {"binding", clock_json(link.binding)},
                                                {"release", clock_json(link.release)},
                                            });
@@ -466,7 +467,7 @@ LinkClock decode_clock(const JsonValue& v, const JsonPath& path) {
       *world.find("links"), world_path["links"],
       [](const JsonValue& item, const JsonPath& item_path) {
         expect_object(item, item_path,
-                      {"cell", "pole", "point", "count", "surface", "binding", "release"});
+                      {"cell", "pole", "point", "count", "surface", "face", "binding", "release"});
         return Link{
             .cell = decode_id(*item.find("cell"), item_path["cell"]),
             .pole = expect_int32(*item.find("pole"), item_path["pole"]),
@@ -474,6 +475,7 @@ LinkClock decode_clock(const JsonValue& v, const JsonPath& path) {
             .count = decode_uint32(*item.find("count"), item_path["count"]),
             .tension = 0.0F,
             .surface = expect_unsigned(*item.find("surface"), item_path["surface"], 0, uint64_max),
+            .face = decode_uint32(*item.find("face"), item_path["face"]),
             .binding = decode_clock(*item.find("binding"), item_path["binding"]),
             .release = decode_clock(*item.find("release"), item_path["release"]),
         };

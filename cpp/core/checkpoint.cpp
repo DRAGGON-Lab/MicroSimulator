@@ -17,12 +17,20 @@ void SimulationCheckpoint::validate() const {
   constraints.validate();
   for (const auto& link : world.links) {
     if (link.surface == 0) continue;
-    const auto holds = [&](const auto& surfaces) {
-      return std::ranges::binary_search(surfaces, link.surface, {},
-                                        [](const auto& surface) { return surface.id; });
+    const auto holds = [&](const auto& surfaces, ExternalConstraintKind kind) {
+      auto it = std::ranges::lower_bound(surfaces, link.surface, {},
+                                         [](const auto& surface) { return surface.id; });
+      if (it == surfaces.end() || it->id != link.surface) return false;
+      auto region = ConstraintRegion::outside;
+      if constexpr (requires { it->allowed_region; }) region = it->allowed_region;
+      if (link.face >= adhesion_face_count(kind, region))
+        throw std::invalid_argument("checkpoint link names an invalid surface face");
+      return true;
     };
-    if (!holds(constraints.planes) && !holds(constraints.spheres) && !holds(constraints.boxes) &&
-        !holds(constraints.cylinders))
+    if (!holds(constraints.planes, ExternalConstraintKind::plane) &&
+        !holds(constraints.spheres, ExternalConstraintKind::sphere) &&
+        !holds(constraints.boxes, ExternalConstraintKind::box) &&
+        !holds(constraints.cylinders, ExternalConstraintKind::cylinder))
       throw std::invalid_argument("checkpoint link names a missing surface");
   }
   species_rate_plan.validate();

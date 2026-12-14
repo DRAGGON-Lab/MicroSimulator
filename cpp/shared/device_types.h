@@ -59,6 +59,8 @@ struct ContactGroup {
   uint wall;
   float pole;
   uint count;
+  ulong stream;  // one per supporting face in constraint order
+  uint face;
 };
 
 struct ContactLinkData {

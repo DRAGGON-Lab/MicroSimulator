@@ -143,6 +143,7 @@ struct InheritedSpring {
   CellId daughter_id{};
   std::int32_t pole{};
   std::uint64_t surface{};
+  std::uint32_t face{};
   std::uint32_t count{};
   Vec3 anchor{};
   Vec3 displacement{};

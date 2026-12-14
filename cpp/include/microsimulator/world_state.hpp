@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -70,8 +71,15 @@ struct Link {
   float tension{0.0F};
   // Zero denotes an explicit anchor without a recruiting surface.
   std::uint64_t surface{0};
+  // Interior box: -x,+x,-y,+y,-z,+z. Interior cylinder: barrel,-z,+z.
+  // All other surfaces and isolated tethers have face zero.
+  std::uint32_t face{0};
   LinkClock binding{};
   LinkClock release{};
+
+  [[nodiscard]] auto key() const noexcept {
+    return std::tuple{cell, pole, surface, face};
+  }
 };
 
 struct WorldStateCheckpoint {
@@ -80,7 +88,7 @@ struct WorldStateCheckpoint {
   CellId next_id{1};
   std::vector<CellSnapshot> cells;
   std::vector<LineageEntry> lineage;
-  // Ordered by cell, pole and surface.
+  // Ordered by cell, pole, surface and face.
   std::vector<Link> links;
 
   void validate() const;
@@ -180,7 +188,7 @@ class WorldState {
   // The link groups of the world, ordered by cell and then by pole.
   [[nodiscard]] std::span<const Link> links() const noexcept;
   // Replaces the link groups. Each names a cell of the world and a pole, and
-  // no two name the same pole and surface of the same cell.
+  // no two name the same pole, surface and face of the same cell.
   void set_links(std::vector<Link> links);
   float material_length(std::size_t slot) const noexcept {
     return length_[slot] + compression_[slot];

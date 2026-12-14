@@ -438,18 +438,32 @@ class ResidentStep {
     params_.unbinding_rate = a.unbinding_rate;
     groups_.assign(state.links().begin(), state.links().end());
     initial_groups_ = groups_.size();
-    std::map<std::uint64_t, std::uint32_t> indices;
-    for (std::uint32_t i = 0; i < constraint_count_; ++i)
-      if (walls[i].id != params_.roof_id) indices.emplace(walls[i].id, i);
+    struct Support {
+      std::uint32_t wall;
+      std::uint64_t stream;
+    };
+    std::map<std::pair<ConstraintId, std::uint32_t>, Support> indices;
+    // Constraints are append-only and packed by stable ID. Numbering their
+    // faces in order gives a box the same streams as its six inward planes.
+    std::uint64_t stream = 0;
+    for (std::uint32_t i = 0; i < constraint_count_; ++i) {
+      const auto& w = walls[i];
+      const auto faces = adhesion_face_count(static_cast<ExternalConstraintKind>(w.kind),
+                                             static_cast<ConstraintRegion>(w.allowed_region));
+      for (std::uint32_t face = 0; face < faces; ++face) {
+        ++stream;
+        if (w.id != params_.roof_id) indices.emplace(std::pair{w.id, face}, Support{i, stream});
+      }
+    }
     if (a.binding_rate > 0) {
       for (std::uint32_t slot = 0; slot < cell_count_; ++slot)
         for (auto pole : {-1, 1})
-          for (auto [id, wall] : indices) {
-            (void)wall;
-            auto key = [](const Link& l) { return std::tuple{l.cell, l.pole, l.surface}; };
-            if (!std::ranges::binary_search(state.links(), std::tuple{ids[slot], pole, id}, {},
-                                            key))
-              groups_.push_back(Link{.cell = ids[slot], .pole = pole, .count = 0, .surface = id});
+          for (const auto& [surface, support] : indices) {
+            const auto [id, face] = surface;
+            const Link candidate{
+                .cell = ids[slot], .pole = pole, .count = 0, .surface = id, .face = face};
+            if (!std::ranges::binary_search(state.links(), candidate.key(), {}, &Link::key))
+              groups_.push_back(candidate);
           }
     }
     if (groups_.size() >
@@ -460,8 +474,10 @@ class ResidentStep {
     std::vector<device::ContactGroup> data(size);
     for (std::size_t i = 0; i < groups_.size(); ++i) {
       const auto& l = groups_[i];
-      if (l.surface && !indices.contains(l.surface))
-        throw std::invalid_argument("link requires an existing adhesive surface");
+      const auto it = indices.find({l.surface, l.face});
+      if (l.surface && it == indices.end())
+        throw std::invalid_argument("link requires an existing adhesive surface face");
+      const auto support = l.surface ? it->second : Support{MS_STEP_NO_SECOND, 0};
       if (l.surface && l.count > a.sites)
         throw std::invalid_argument("attachment count exceeds available sites");
       data[i] = {{l.point.x, l.point.y, l.point.z, 0},
@@ -469,9 +485,11 @@ class ResidentStep {
                  l.binding.events,
                  l.release.events,
                  state.cell(l.cell).slot,
-                 l.surface ? indices.at(l.surface) : MS_STEP_NO_SECOND,
+                 support.wall,
                  static_cast<float>(l.pole),
-                 l.count};
+                 l.count,
+                 support.stream,
+                 l.face};
     }
     upload(StepBuffer::groups, data);
     reserve<device::ContactGroup>(StepBuffer::trial_groups, size);

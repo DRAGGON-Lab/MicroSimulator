@@ -519,6 +519,7 @@ NB_MODULE(_core, module) {
       .def_rw("point", &microsimulator::Link::point)
       .def_rw("count", &microsimulator::Link::count)
       .def_rw("surface", &microsimulator::Link::surface)
+      .def_rw("face", &microsimulator::Link::face)
       .def_ro("binding", &microsimulator::Link::binding)
       .def_ro("release", &microsimulator::Link::release)
       .def_rw("tension", &microsimulator::Link::tension);

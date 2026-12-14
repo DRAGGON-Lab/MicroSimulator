@@ -18,7 +18,7 @@ The [checkpoint reference](../../reference/checkpoints.md#what-a-checkpoint-hold
 
 - Simulation time, active cells in compact slot order, stable IDs, geometry, reversible compression, growth rates, fixed flags, species levels and properties.
 - The parent map including inactive ancestors, the next cell ID, typed constraints and the next constraint ID.
-- Each attachment group's cell, pole, surface ID, anchor and link count. Both binding and release store the accumulated hazard, threshold and event counter. An empty group can still have a pending clock. [ADR 0040](0040-effective-mechanics.md) explains why the next event depends on this history.
+- Each attachment group's cell, pole, surface ID, face, anchor and link count. Both binding and release store the accumulated hazard, threshold and event counter. An empty group can still have a pending clock. [ADR 0040](0040-effective-mechanics.md) explains why the next event depends on this history.
 - The species rate plan and outputs, the optional signal grid with its state and solver settings, and the optional coupled rate plan.
 - Ordered species and signal labels, with a string or null for each channel, plus the producer, source backend and caller-supplied provenance.
 

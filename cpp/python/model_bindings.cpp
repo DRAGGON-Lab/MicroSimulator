@@ -803,6 +803,7 @@ void bind_model(nb::module_& module) {
       .def_ro("daughter_id", &ms::InheritedSpring::daughter_id)
       .def_ro("pole", &ms::InheritedSpring::pole)
       .def_ro("surface", &ms::InheritedSpring::surface)
+      .def_ro("face", &ms::InheritedSpring::face)
       .def_ro("count", &ms::InheritedSpring::count)
       .def_prop_ro("anchor", [](const ms::InheritedSpring& e) { return triple(e.anchor); })
       .def_prop_ro("displacement",

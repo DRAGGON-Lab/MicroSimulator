@@ -11,7 +11,7 @@ A checkpoint is data only. It contains no source text, callback, or pickled obje
 | Time | The simulation time. |
 | Cells | Every active cell in compact slot order: stable identifier, geometry, the length its axial load has pressed out of it, attributes, whether mechanics holds it fixed, species levels, and the cell properties daughters inherit. |
 | Lineage | The complete parent map, including ancestors that are no longer active, and the next cell identifier to allocate. |
-| Links | Cell, pole, surface ID, anchor, count and the accumulated hazards, thresholds and event counters for binding and release, including dormant groups. The solver recomputes tension. |
+| Links | Cell, pole, surface ID, supporting face, anchor, count and the accumulated hazards, thresholds and event counters for binding and release, including dormant groups. The solver recomputes tension. |
 | Constraints | The plane, sphere, box, and cylinder constraints, and the next constraint identifier. |
 | Chemistry | The species rate plan and its outputs, and the coupled cell and grid rate plan when the model has one. |
 | Signal grid | When the model has one: its specification, integration kind and solver parameters, affine source and loss field, obstacle mask, face velocity field, and the full concentration field. |
@@ -29,7 +29,7 @@ A checkpoint is UTF-8 JSON with `format` set to `microsimulator-checkpoint`. Rea
 
 ### Starting from an older model
 
-Format 13 lacks the surface IDs and attachment clocks needed to resume. Editing the version number cannot recover that state. Start a **new run** from the original Model or Run document. Existing models receive the corrected mechanics automatically, so trajectories can change. If a model was written with the temporary mechanics selector, remove `spec.mechanics.version` from its Model document or `mechanics_version` from the Python constructor. Draft checkpoints containing that extra field fail strict schema validation even if the header says 14.
+Format 13 lacks the surface IDs and attachment clocks needed to resume. Editing the version number cannot recover that state. Start a **new run** from the original Model or Run document. Existing models receive the corrected mechanics automatically, so trajectories can change. If a model was written with the temporary mechanics selector, remove `spec.mechanics.version` from its Model document or `mechanics_version` from the Python constructor. Draft checkpoints containing that extra field or missing the `face` of a saved link fail strict schema validation even if the header says 14.
 
 Check any adhesion fit that assumed one pool of sites per pole. Each supporting surface now has its own sites. The [channel example](../engine/mechanics.md#what-a-dead-end-channel-establishes) shows the effect on a fitted strength.
 

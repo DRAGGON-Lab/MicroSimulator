@@ -219,6 +219,101 @@ def _events(sim: ms.Simulation) -> list[tuple[int, int, int, int, int, int]]:
     ]
 
 
+def _confined_rod(backend: ms.BackendKind, geometry: str) -> ms.Simulation:
+    sim = ms.Simulation(backend)
+    if geometry == "planes":
+        for axis, extent in enumerate((10.0, 10.0, 0.5)):
+            for sign in (-1, 1):
+                point, inward = [0.0] * 3, [0.0] * 3
+                point[axis] = sign * extent
+                inward[axis] = -sign
+                plane = ms.PlaneConstraintInit()
+                plane.point, plane.inward_normal = ms.Vec3(*point), ms.Vec3(*inward)
+                sim.add_plane_constraint(plane)
+    elif geometry == "box":
+        sim.add_box_constraint(
+            ms.BoxConstraintInit(
+                half_extents=(10, 10, 0.5), allowed_region=ms.ConstraintRegion.INSIDE
+            )
+        )
+    else:
+        sim.add_cylinder_constraint(
+            ms.CylinderConstraintInit(
+                radius=10, half_height=0.5, allowed_region=ms.ConstraintRegion.INSIDE
+            )
+        )
+    rod = BENCH["rod"]()
+    rod.fixed = True
+    sim.add_cell(rod)
+    return sim
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+def test_container_faces_match_separate_supports(backend: ms.BackendKind, tmp_path: Path) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    responses: list[list[float]] = []
+    reference: list[float] = []
+    for geometry, faces in (
+        ("planes", [(5, 0), (6, 0)]),
+        ("box", [(1, 4), (1, 5)]),
+        ("cylinder", [(1, 1), (1, 2)]),
+    ):
+        sim = _confined_rod(backend, geometry)
+        p = ms.ContactDynamicsParameters()
+        p.adhesion = ms.Adhesion(sites=3, strength=10, stiffness=10, binding_rate=10, seed=712)
+        # Each pole sees two supports. Even empty groups have independent clocks.
+        sim.step(1e-5, p)
+        pending = sim._checkpoint().world.links
+        assert [(g.pole, g.surface, g.face) for g in pending] == [
+            (pole, surface, face) for pole in (-1, 1) for surface, face in faces
+        ]
+        draws = [g.binding.threshold for g in pending]
+        assert len(set(draws)) == 4
+        if geometry == "planes":
+            reference = draws
+        elif geometry == "box":
+            assert draws == reference
+        path = tmp_path / "pending.json"
+        ms.save_checkpoint(sim, path)
+        resumed = ms.load_checkpoint(path, backend=backend)
+        assert [g.binding.threshold for g in resumed._checkpoint().world.links] == draws
+        resumed.step(2, p)
+        assert [g.count for g in resumed.links()] == [3] * 4
+        cell = resumed.cells()[0].id
+        resumed.set_cell_attributes(cell, 0.1, 0)
+        growth = p.growth
+        growth.law, growth.stall_load = ms.GrowthLoadLaw.LINEAR, 5
+        p.growth = growth
+        step = resumed.step(0.1, p)
+        responses.append([step.axial_loads[0], step.rest_length_increments[0]])
+        left, right = resumed.divide(cell, 0.5)
+        assert [(g.cell, g.pole, g.surface, g.face) for g in resumed.links()] == [
+            (daughter, pole, surface, face)
+            for daughter, pole in ((left, -1), (right, 1))
+            for surface, face in faces
+        ]
+    assert responses[0][0] > 0
+    for response in responses[1:]:
+        np.testing.assert_allclose(response, responses[0], rtol=1e-4)
+
+
+def test_link_face_must_belong_to_its_support() -> None:
+    sim = _confined_rod(ms.BackendKind.CPU, "box")
+    link = BENCH["tether"](sim.cells()[0].id, 1, 1)
+    link.surface, link.face = 1, 6
+    sim.set_links([link])
+    with pytest.raises(ValueError, match="face"):
+        sim._checkpoint().validate()
+    p = ms.ContactDynamicsParameters()
+    p.adhesion = ms.Adhesion(strength=1)
+    with pytest.raises(ValueError, match="face"):
+        sim.step(0.01, p)
+    link.surface = 0
+    with pytest.raises(ValueError, match="face"):
+        sim.set_links([link])
+
+
 @pytest.mark.parametrize("backend", list(ms.BackendKind))
 def test_surface_clocks_and_restart(backend: ms.BackendKind, tmp_path: Path) -> None:
     if not ms.backend_available(backend):

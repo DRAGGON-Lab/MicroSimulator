@@ -62,7 +62,7 @@ struct Adhesion {
   float force_scale{0.0F};
   // The links a pole can hold on one surface, at most `max_adhesion_sites`.
   std::uint32_t sites{1};
-  // Seed for draws keyed by cell, pole, surface and event counter.
+  // Seed for draws keyed by cell, pole, supporting face and event counter.
   std::uint64_t seed{0};
 
   [[nodiscard]] bool operator==(const Adhesion&) const = default;

@@ -1870,7 +1870,7 @@ void Model::Impl::divide(CellId parent_id) {
       auto a = before - link.point;
       auto b = after - link.point;
       event.inherited_springs.push_back(
-          {id, link.pole, link.surface, link.count, link.point, after - before,
+          {id, link.pole, link.surface, link.face, link.count, link.point, after - before,
            0.5 * link.count * dynamics->adhesion.stiffness * (dot(b, b) - dot(a, a))});
     }
   }

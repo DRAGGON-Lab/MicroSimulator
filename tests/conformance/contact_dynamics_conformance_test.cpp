@@ -514,6 +514,29 @@ void run_chamber_repeats_and_fills(BackendKind backend, std::uint32_t device_ind
   }
 }
 
+// A cap touches the floor and lies within reach of the barrel. The other
+// end can only recruit on the floor. The far cap must never recruit.
+void run_container_faces(BackendKind backend, std::uint32_t index) {
+  microsimulator::Simulation simulation({.backend = {.kind = backend, .device_index = index}});
+  const auto wall = simulation.add_cylinder_constraint(
+      {.radius = 2.52F,
+       .half_height = 1,
+       .allowed_region = microsimulator::ConstraintRegion::inside});
+  const auto cell = simulation.add_cell(
+      {.position = {1, 0, -0.5F}, .length = 2, .growth_rate = 0, .fixed = true});
+  const microsimulator::ContactDynamicsParameters p{
+      .adhesion = {.strength = 1, .reach = 0.05F, .binding_rate = 10}};
+  static_cast<void>(simulation.step(2, p));
+  const auto links = simulation.links();
+  assert(links.size() == 3);
+  for (const auto& link : links) {
+    assert(link.cell == cell && link.surface == wall && link.count == 1);
+  }
+  assert(links[0].pole == -1 && links[0].face == 1);
+  assert(links[1].pole == 1 && links[1].face == 0);
+  assert(links[2].pole == 1 && links[2].face == 1);
+}
+
 // An increment smaller than the remaining hazard may still round the
 // accumulated clock up to its threshold. Both clocks must fire at that
 // endpoint and leave a valid history for the next step.
@@ -594,6 +617,7 @@ int main() {
         run_stiff_solve(*solver, 40);
         run_stiff_solve(*solver, 400);
         run_empty_and_limited_solves(*solver);
+        run_container_faces(backend, device_index);
         run_clock_rounding(backend, device_index);
         run_surface_work(backend, device_index);
         run_closed_chamber(backend, device_index);

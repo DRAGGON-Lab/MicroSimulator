@@ -130,7 +130,7 @@ class Simulation {
   [[nodiscard]] std::vector<CellSnapshot> cells() const;
   // The link groups that tie cells to surfaces, ordered by cell and pole.
   [[nodiscard]] std::vector<Link> links() const;
-  // Replaces the link groups. No pole of a cell holds more than one.
+  // Replaces the link groups. Each pole holds at most one group per supporting face.
   void set_links(std::vector<Link> links);
   [[nodiscard]] std::optional<CellId> lineage_parent(CellId id) const noexcept;
   [[nodiscard]] std::vector<float> signal_levels() const;

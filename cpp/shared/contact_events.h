@@ -22,9 +22,8 @@ MS_STAGE ulong group_mix(ulong x) {
 // even after conversion to a single-precision float.
 MS_STAGE float group_threshold(MS_BIND ContactStepBindings& b, ContactStepParams p, ContactGroup g,
                                bool binding) {
-  ulong surface = g.wall == MS_STEP_NO_SECOND ? 0 : b.constraints[g.wall].id;
   ulong key = group_mix(group_mix(p.link_seed) ^ b.ids[g.slot]);
-  key = group_mix(group_mix(key ^ surface) ^ ulong((g.pole > 0 ? 2u : 0u) + (binding ? 1u : 0u)));
+  key = group_mix(group_mix(key ^ g.stream) ^ ulong((g.pole > 0 ? 2u : 0u) + (binding ? 1u : 0u)));
   ulong draw = group_mix(key ^ (binding ? g.bindings : g.releases));
   return -MS_LOG((float(uint(draw >> 41)) + 0.5f) * (1.0f / 8388608.0f));
 }
@@ -70,7 +69,27 @@ MS_STAGE void step_group_pack(uint i, MS_BIND ContactStepBindings& b, ContactSte
   b.links[b.group_ends[i] - 1u] = link;
 }
 
-MS_STAGE float group_gap(MS_VEC tip, ExternalConstraint wall, float radius, ContactStepParams p) {
+// Interior faces are independent supports, even when another face is
+// nearer. Use the same clearances and order as external_container_faces.
+// Solid obstacles keep their finite nearest-surface distance.
+MS_STAGE float group_gap(MS_VEC tip, ExternalConstraint wall, uint face, float radius,
+                         ContactStepParams p) {
+  if (wall.allowed_region != region_outside) {
+    MS_VEC delta = tip - step_xyz(wall.geometry);
+    if (wall.kind == constraint_box) {
+      float offset = face < 2u ? delta.x : (face < 4u ? delta.y : delta.z);
+      float extent =
+          face < 2u ? wall.parameters.x : (face < 4u ? wall.parameters.y : wall.parameters.z);
+      return extent + (face % 2u == 0u ? offset : -offset) - radius - p.reach;
+    }
+    if (wall.kind == constraint_cylinder) {
+      if (face == 0u) {
+        delta.z = 0;
+        return wall.geometry.w - length(delta) - radius - p.reach;
+      }
+      return wall.parameters.x + (face == 1u ? delta.z : -delta.z) - radius - p.reach;
+    }
+  }
   float d = external_surface(tip, wall, p.constraint_degeneracy).signed_distance;
   return (wall.kind == constraint_plane || wall.allowed_region == region_outside ? d : -d) -
          radius - p.reach;
@@ -128,8 +147,8 @@ MS_STAGE void step_group_trial(uint i, MS_BIND ContactStepBindings& b, ContactSt
   if (g.wall != MS_STEP_NO_SECOND && g.count < p.sites && p.binding_rate > 0) {
     ExternalConstraint wall = b.constraints[g.wall];
     float radius = b.base_axes[g.slot].w;
-    float a = group_gap(start, wall, radius, p);
-    float d = group_gap(end, wall, radius, p);
+    float a = group_gap(start, wall, g.face, radius, p);
+    float d = group_gap(end, wall, g.face, radius, p);
     if (a <= 0 || d <= 0) {
       float enter = a > 0 ? a / (a - d) : 0;
       float leave = d > 0 ? a / (a - d) : 1;
