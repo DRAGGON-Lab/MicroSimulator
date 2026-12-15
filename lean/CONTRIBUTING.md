@@ -12,7 +12,7 @@ ctest --test-dir build -R worked_examples --output-on-failure
 
 The test prints, for each kernel on each backend, its largest error as a share of what is allowed. An error beyond that is larger than rounding explains, and means that the kernel computes a different quantity.
 
-If a kernel is renamed, or its arguments change, update its entry in the table of `tests/conformance/worked_examples_test.cpp` and its branch in each backend's probe. If it adds up its terms in longer chains, the number of roundings in its entry may have to grow. Work that number out from the code and not from the error, because a number raised until the test passes hides whatever the test found.
+If a kernel is renamed, or its arguments change, update its entry in the table of `tests/conformance/worked_examples_test.cpp` and its branch in each backend's probe, and its name in `tests/conformance/kernel_coverage.json`. If it adds up its terms in longer chains, the number of roundings in its entry may have to grow. Work that number out from the code and not from the error, because a number raised until the test passes hides whatever the test found.
 
 If a kernel is meant to compute a different quantity, such as a new stencil or limiter, change the definition in Lean first. The theorems that no longer hold will fail to compile. Then write the examples again and commit them with the change:
 
@@ -40,7 +40,8 @@ A definition can be evaluated if it takes any field `K` and is not `noncomputabl
 1. At the end of the quantity's file, add a list of `Example`s on the grids of [`Grid/Examples.lean`](MicroSimulator/Grid/Examples.lean). Each gives its inputs and its answers by names a reader of the mathematics would use.
 2. Give every answer its *scale*, which is how large rounding errors can be. For a matrix product it is `productScale` of the matrix's parts. For anything else, evaluate the definition on `Rounded` numbers, which keep track of it.
 3. Add the list to `files` in [`WriteExamples.lean`](WriteExamples.lean), and write the files.
-4. Add an entry to the table in `tests/conformance/worked_examples_test.cpp`, and a branch to the probe of each backend that has the kernel: `cpp/cpu/cpu_kernel_probe.cpp`, `cpp/metal/metal_flow.mm`, and `cpp/cuda/cuda_flow.cu`. A probe calls the code that the solver runs.
+4. Add an entry to the table in `tests/conformance/worked_examples_test.cpp`, and a branch to the probe of each backend that has the kernel: `cpp/cpu/cpu_kernel_probe.cpp`, `cpp/metal/metal_flow.mm`, and `cpp/cuda/cuda_flow.cu`. Where the engine runs the kernel through an interface that every backend has, one probe in `tests/conformance/step_probes.cpp` serves them all. A probe calls the code that the solver runs.
+5. Name the kernels under the probe in `tests/conformance/kernel_coverage.json`, and take the quantity off its list of those without examples.
 
 The answer of an iterative solve depends on when it stops, so a solve is tested in another way. Its example gives the equations, and the test puts the computed answer into them and checks that what is left over is within the tolerance the solve was asked for.
 
@@ -58,7 +59,7 @@ python3 scripts/check_layering.py              # every import goes down the list
 lake exe write_examples ../tests/examples      # leaves git clean, or commit what changed
 ```
 
-Continuous integration runs the same checks. `pre-commit run --all-files` covers formatting, and skips files git does not track, so stage new ones first.
+Continuous integration runs the same checks. `pre-commit run --all-files` covers formatting, and the list of kernels, and skips files git does not track, so stage new ones first.
 
 ## Traps
 

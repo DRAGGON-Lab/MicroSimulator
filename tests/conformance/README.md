@@ -78,4 +78,16 @@ An iterative solve has no such bound. Its example gives the equations in place o
 
 Each exact value is held as the unevaluated sum of two binary64 numbers, within about `2⁻¹⁰⁶` of it in relative terms, so a value computed in binary64 is compared with the exact value and not with its rounding. Metal has no binary64. Where the other backends use it, Metal computes with pairs of binary32 numbers (Joldes, Muller, and Popescu 2017), each operation on which is within `2⁻⁴⁵` in relative terms, so its precision there is 45 bits. Work that the host does for every backend runs on the CPU alone.
 
-The probes are `cpp/cpu/cpu_kernel_probe.cpp`, `metal::FlowSolver::probe` and `metal::CellKernels::probe`, and `cuda::probe_flow_kernel` and `cuda::probe_drift_kernel`. A probe calls the code that the solver runs. A file that no entry reads fails the test. The Lean workflow writes the files again on every pull request that touches the library and fails if they differ from the committed ones.
+The probes of the flow solvers and of drift are `cpp/cpu/cpu_kernel_probe.cpp`, `metal::FlowSolver::probe` and `metal::CellKernels::probe`, and `cuda::probe_flow_kernel` and `cuda::probe_drift_kernel`. The probes in `step_probes.cpp` serve every backend, because they go through the interface that a simulation runs a step by: the stages of a contact substep, growth, a step of a signal grid, the binding of links, and dilution. A probe calls the code that the solver runs. A file that no entry reads fails the test. Continuous integration writes the files again and fails if they differ from the committed ones.
+
+The contact substep is evaluated at forces that the example gives, so it tests everything that the solve's answer is made of and not the iteration that finds the forces. The example also gives the drag on each cell, because that of a spheroid is not rational, and the turn of a cell's axis is not compared for the same reason. Its probe runs twice, once with the kernels that solve a small system in one group and once with those that solve a large one step by step.
+
+### Coverage
+
+`kernel_coverage.json` accounts for every kernel of the Metal and CUDA backends. A kernel is under the probe that compares its results with the Lean library, under the quantity it computes if no example covers that quantity, or among the kernels that hold no mathematics, which count, sort, and copy. A kernel that a probe covers in part is under both of the first two. `scripts/check_kernel_coverage.py` fails when a kernel is in none of them, when a name is no longer a kernel, when a probe lacks a kernel on one of the two backends, and when the table, the files, and the Lean library's list of them disagree. It runs with the pre-commit hooks:
+
+```console
+python3 scripts/check_kernel_coverage.py
+```
+
+The check compares names, so it shows which quantities are untested and not whether a test is a good one.
