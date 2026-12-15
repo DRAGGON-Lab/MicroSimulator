@@ -85,7 +85,7 @@ export function StagePane({
             handle={handle}
           />
           <Counters
-            state={session.state}
+            frame={session.frame}
             playing={playing}
             timeStep={app.settings?.timeStep}
           />

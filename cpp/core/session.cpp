@@ -13,6 +13,7 @@
 #include "microsimulator/names.hpp"
 #include "microsimulator/scene.hpp"
 #include "microsimulator/sha256.hpp"
+#include "microsimulator/species.hpp"
 
 namespace microsimulator {
 
@@ -232,12 +233,21 @@ SessionFrame Session::frame(const FrameOptions& options) const {
   }
 
   std::string growth;
-  const auto& last = model_->last_step();
-  if (options.growth && !last.axial_loads.empty()) {
-    growth = R"(,"growth":)" + canonical_json(JsonValue::object({
-                                   {"axial_loads", floats_to_json(last.axial_loads)},
-                                   {"loaded_rates", floats_to_json(last.loaded_growth_rates)},
-                               }));
+  if (options.growth) {
+    // The scene shows the compressed length. Biomass follows the length at rest.
+    const auto compression = model_->simulation().world().compressions();
+    double biomass = 0.0;
+    for (const auto& cell : frame.cells) {
+      biomass += effective_cell_volume(cell.length + compression[cell.slot], cell.radius);
+    }
+    growth = R"(,"biomass":)" + canonical_json(JsonValue::number(biomass));
+    const auto& last = model_->last_step();
+    if (!last.axial_loads.empty()) {
+      growth += R"(,"growth":)" + canonical_json(JsonValue::object({
+                                      {"axial_loads", floats_to_json(last.axial_loads)},
+                                      {"loaded_rates", floats_to_json(last.loaded_growth_rates)},
+                                  }));
+    }
   }
   result.header = R"({"type":"frame","revision":)" + std::to_string(revision_) +
                   R"(,"completed_steps":)" + std::to_string(model_->completed_steps()) +

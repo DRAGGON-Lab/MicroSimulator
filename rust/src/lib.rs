@@ -504,7 +504,7 @@ impl Session {
         self.read_frame(options, false)
     }
 
-    /// Include the final contact substep's load and growth rate per cell when available.
+    /// Include total biomass and, when available, the last substep's load and growth per cell.
     pub fn frame_with_growth(&self, options: FrameOptions) -> Result<Frame> {
         self.read_frame(options, true)
     }

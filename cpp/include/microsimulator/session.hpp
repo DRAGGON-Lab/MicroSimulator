@@ -72,7 +72,7 @@ struct FrameOptions {
   bool checkpoint_enabled{false};
   // Also give the staggered velocity field, when the model has one.
   bool velocity{false};
-  // Include the last substep's per-cell growth and load, when available.
+  // Include total biomass and, when available, the last substep's per-cell growth and load.
   bool growth{false};
 };
 
@@ -81,7 +81,8 @@ struct SessionFrame {
   // The frame header as canonical JSON: `type`, `revision`,
   // `completed_steps`, `playing`, `checkpoint_enabled`, a `scene` document
   // without its signal grid, and `signal_grid`, which describes the grid or
-  // is null when the model has none. Optional `growth` holds two arrays by slot.
+  // is null when the model has none. Optional `biomass` holds the total volume
+  // at rest, and `growth` holds two arrays by slot after a mechanical step.
   std::string header;
   // What the header's `signal_grid` announces: the grid's levels as
   // little-endian binary32, followed by the x, y, and z velocity faces when

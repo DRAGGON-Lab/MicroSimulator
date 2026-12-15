@@ -246,6 +246,7 @@ export async function parseFrame(
     "completed_steps",
     "playing",
     "checkpoint_enabled",
+    ...("biomass" in message ? ["biomass"] : []),
     ...("growth" in message ? ["growth"] : []),
     "scene",
     "signal_grid",
@@ -254,6 +255,17 @@ export async function parseFrame(
     return fail("$.type", "expected a frame");
   }
   let frame = await sessionFrame(message, levels);
+  if ("biomass" in message) {
+    const { biomass } = message;
+    if (
+      typeof biomass !== "number" ||
+      !Number.isFinite(biomass) ||
+      biomass < 0
+    ) {
+      return fail("$.biomass", "expected a finite non-negative volume");
+    }
+    frame = { ...frame, biomass };
+  }
   if ("growth" in message) {
     const growth = record(message.growth, "$.growth");
     exactKeys(growth, "$.growth", ["axial_loads", "loaded_rates"]);

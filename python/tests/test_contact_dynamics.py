@@ -898,6 +898,9 @@ def test_live_growth_arrays_follow_the_current_step_and_are_opt_in() -> None:
     model.run(steps=10, dt=0.01)
     plain = json.loads(session.frame()[0])
     held = json.loads(session.frame(growth=True)[0])
+    rod = model.simulation.cells()[0]
+    expected = math.pi * rod.radius**2 * (rod.length + rod.compression + 2 * rod.radius)
+    assert math.isclose(held.pop("biomass"), expected, rel_tol=1e-6)
     assert held.pop("growth") == {
         "axial_loads": model.last_step.axial_loads,
         "loaded_rates": model.last_step.loaded_growth_rates,

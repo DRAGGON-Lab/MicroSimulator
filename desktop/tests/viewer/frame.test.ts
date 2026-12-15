@@ -105,6 +105,19 @@ describe("a session's frame", () => {
     expect(message.frame.backend.kind).toBe("cpu");
   });
 
+  it("reads total biomass even before a mechanical step", async () => {
+    const { header, bytes } = await gridFrame();
+    header.biomass = 0;
+    const { frame } = await parseFrame(JSON.stringify(header), bytes);
+    expect(frame.biomass).toBe(0);
+    for (const value of [-1, null, "1"]) {
+      header.biomass = value;
+      await expect(parseFrame(JSON.stringify(header), bytes)).rejects.toThrow(
+        "$.biomass",
+      );
+    }
+  });
+
   it("rejects unknown fields and malformed scene data", async () => {
     await expect(
       parseFrame(
@@ -236,7 +249,9 @@ it("joins mechanical measurements by slot and rejects incomplete reports", async
     },
   ]);
   header.growth = { axial_loads: [15], loaded_rates: [0.25] };
+  header.biomass = 2.5;
   const { frame } = await parseFrame(JSON.stringify(header), bytes);
+  expect(frame.biomass).toBe(2.5);
   expect(frame.growth).toEqual({ axialLoads: [15], loadedRates: [0.25] });
   for (const loaded_rates of [[], [1, 2], [null]]) {
     header.growth = { axial_loads: [15], loaded_rates };

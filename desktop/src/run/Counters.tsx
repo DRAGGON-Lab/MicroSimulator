@@ -1,9 +1,9 @@
 // How far the run has come, over the stage's corner.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { formatNumber } from "../app/format.ts";
-import type { SessionState } from "../engine/index.ts";
+import type { Frame } from "../engine/index.ts";
 import { Stat } from "@microsimulator/ui";
 
 // A value that, while it is held, changes a few times a second at most, so
@@ -37,30 +37,40 @@ function timeDigits(timeStep: number | undefined): number | null {
 
 // How far the run has come, over the stage's corner.
 export function Counters({
-  state,
+  frame,
   playing,
   timeStep,
 }: {
-  state: SessionState;
+  frame: Frame;
   playing: boolean;
   timeStep: number | undefined;
 }) {
-  const shown = useSteady(state, playing);
+  // Keep one small snapshot of the counters together, even during playback.
+  const sample = useMemo(
+    () => ({
+      completedSteps: frame.completedSteps,
+      count: frame.scene.cells.length,
+      time: frame.scene.time,
+      biomass: frame.scene.biomass,
+    }),
+    [frame],
+  );
+  const { completedSteps, count, time, biomass } = useSteady(sample, playing);
   const digits = timeDigits(timeStep);
   return (
-    <div className="pointer-events-none absolute top-4 left-4 flex items-start gap-7 rounded-panel bg-stage-raised px-4 py-3 shadow-float backdrop-blur-xl">
+    <div className="pointer-events-none absolute top-4 left-4 flex flex-wrap items-start gap-x-5 gap-y-2 rounded-panel bg-stage-raised px-4 py-3 shadow-float backdrop-blur-xl">
       <Stat
         onStage
         label="Step"
-        value={shown.completedSteps.toLocaleString("en-US")}
+        value={completedSteps.toLocaleString("en-US")}
       />
       <Stat
         onStage
         label="Time"
         value={
           digits === null
-            ? formatNumber(shown.time)
-            : shown.time.toLocaleString("en-US", {
+            ? formatNumber(time)
+            : time.toLocaleString("en-US", {
                 minimumFractionDigits: digits,
                 maximumFractionDigits: digits,
               })
@@ -68,9 +78,12 @@ export function Counters({
       />
       <Stat
         onStage
-        label={shown.cellCount === 1 ? "Cell" : "Cells"}
-        value={shown.cellCount.toLocaleString("en-US")}
+        label={count === 1 ? "Cell" : "Cells"}
+        value={count.toLocaleString("en-US")}
       />
+      {biomass !== undefined && (
+        <Stat onStage label="Biomass (µm³)" value={formatNumber(biomass)} />
+      )}
     </div>
   );
 }
