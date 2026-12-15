@@ -111,3 +111,22 @@ describe("cell color mappings", () => {
     ).toThrow("out of range");
   });
 });
+
+it("keeps nominal growth, loaded growth and force separate", () => {
+  const loaded = {
+    ...frame,
+    growth: { axialLoads: [0, 10, 100], loadedRates: [0.5, 0.75, 0] },
+  };
+  expect(
+    mapCellColors(loaded, { mode: "growth-rate", speciesIndex: 0 }).maximum,
+  ).toBe(1.5);
+  expect(
+    mapCellColors(loaded, { mode: "loaded-growth", speciesIndex: 0 }).maximum,
+  ).toBe(0.75);
+  expect(
+    mapCellColors(loaded, { mode: "axial-load", speciesIndex: 0 }).maximum,
+  ).toBe(100);
+  expect(
+    mapCellColors(frame, { mode: "loaded-growth", speciesIndex: 0 }).range,
+  ).toBeNull();
+});

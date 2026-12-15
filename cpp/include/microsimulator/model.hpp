@@ -152,6 +152,12 @@ struct StepReport {
   // The concentration of every signal in each reservoir of the environment
   // after the step, in the order of its reservoirs and signals.
   std::vector<std::vector<float>> reservoirs;
+  // By cell slot over the final accepted contact substep. Loads are in pN.
+  // The rate is the specific rate of rest-length growth permitted by the
+  // load law, excluding elastic compression or recovery. Empty before a
+  // positive-duration step with mechanics, including after a reload.
+  std::vector<float> axial_loads;
+  std::vector<float> loaded_growth_rates;
   std::optional<ContactDynamicsReport> contacts;
   std::optional<SignalSolveReport> signals;
 };

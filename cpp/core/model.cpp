@@ -1965,6 +1965,17 @@ void Model::Impl::step(float dt) {
     }
     motion = simulation->step(dt, *dynamics, contact_parameters, constraint_parameters);
     last.contacts = motion.report;
+    if (dt > 0.0F) {
+      last.axial_loads = std::move(motion.axial_loads);
+      const auto nominal = simulation->world().cell_attributes().growth_rates;
+      last.loaded_growth_rates.reserve(last.axial_loads.size());
+      for (std::size_t slot = 0; slot < last.axial_loads.size(); ++slot) {
+        const auto rate = nominal[slot];
+        const auto factor =
+            rate > 0.0F ? growth_load_factor(dynamics->growth, last.axial_loads[slot]) : 1.0F;
+        last.loaded_growth_rates.push_back(rate * factor);
+      }
+    }
     std::array<double, 3> total{};
     for (const auto& force : motion.hydrodynamic_forces) {
       total[0] += force.x;

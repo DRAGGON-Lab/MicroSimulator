@@ -73,6 +73,8 @@ It writes a checkpoint every `checkpoint.every` steps and one at the end, at the
 
 `ms_session_frame` fills two outputs. `header_json` is the frame header, and `levels` is the bytes the header announces: the signal grid's levels as little-endian binary32, followed by the velocity faces when `ms_frame_options.velocity` asks for them and the model has a flow. `levels` is empty when the model has no grid. `ms_frame_options.playing` and `checkpoint_enabled` are written into the header as given.
 
+Use `ms_session_frame_with_growth` with the same arguments to request the optional `growth` member of the [live frame header](frames.md). The default call keeps the original header. Both calls return the same embedded scene and grid payload.
+
 The header's `revision` changes once for a batch of steps and once for a reset. A caller can therefore tell from `ms_session_get_state` alone whether a frame it holds is still current.
 
 ## Example

@@ -53,7 +53,7 @@ export function MechanicsPage() {
       {enabled ? (
         <Group
           title="Growth under load"
-          about="How a cell's elongation responds to the axial load its contacts put on it."
+          about="The growth rule sets the unloaded rate. A response reduces it under compression. Choose a force scale for the cell and conditions you are modeling."
         >
           <SelectAt
             path={[...mechanics, "load", "type"]}
@@ -81,12 +81,12 @@ export function MechanicsPage() {
             <>
               <NumberAt
                 path={[...mechanics, "load", "freeLoad"]}
-                label="Free load"
+                label="Free load (pN)"
                 minimum={0}
               />
               <NumberAt
                 path={[...mechanics, "load", "stallLoad"]}
-                label="Stall load"
+                label="Stall load (pN)"
                 minimum={0}
               />
             </>

@@ -501,6 +501,20 @@ impl Session {
 
     /// The model's present state, as a viewer reads it.
     pub fn frame(&self, options: FrameOptions) -> Result<Frame> {
+        self.read_frame(options, false)
+    }
+
+    /// Include the final contact substep's load and growth rate per cell when available.
+    pub fn frame_with_growth(&self, options: FrameOptions) -> Result<Frame> {
+        self.read_frame(options, true)
+    }
+
+    fn read_frame(&self, options: FrameOptions, growth: bool) -> Result<Frame> {
+        let read = if growth {
+            ffi::ms_session_frame_with_growth
+        } else {
+            ffi::ms_session_frame
+        };
         let options = ffi::ms_frame_options {
             playing: options.playing,
             checkpoint_enabled: options.checkpoint_enabled,
@@ -511,7 +525,7 @@ impl Session {
         let mut error = Bytes::new();
         // SAFETY: the session is live, and the outputs are ours.
         let status = unsafe {
-            ffi::ms_session_frame(
+            read(
                 self.raw.as_ptr(),
                 &options,
                 &mut header.0,

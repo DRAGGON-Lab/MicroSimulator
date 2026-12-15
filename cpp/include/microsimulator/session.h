@@ -164,6 +164,11 @@ ms_status ms_session_get_state(const ms_session* session, ms_session_state* stat
 ms_status ms_session_frame(const ms_session* session, const ms_frame_options* options,
                            ms_bytes* header_json, ms_bytes* levels, ms_bytes* error);
 
+/* Like ms_session_frame, requesting the optional per-cell growth and load
+ * arrays in the header when a mechanical step has completed. */
+ms_status ms_session_frame_with_growth(const ms_session* session, const ms_frame_options* options,
+                                       ms_bytes* header_json, ms_bytes* levels, ms_bytes* error);
+
 /* Writes the model to a checkpoint file, from which ms_session_load continues
  * it, creating the folders above it. An existing file is MS_IO_ERROR unless
  * `overwrite` is true. */
