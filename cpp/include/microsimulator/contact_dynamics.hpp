@@ -99,11 +99,11 @@ struct ContactDynamicsParameters {
   // over the drag of that sphere alone, by slot: nothing where it is empty.
   // A rod takes it on the sphere of its own volume, raised along its axis
   // and across it as beds of rods raise it.
-  std::vector<float> crowding;
+  std::vector<float> crowding{};
   // The fluid's velocity at each cell, by slot, where the caller has averaged
   // it as it spreads the cells' forces on the fluid. Where it is empty each
   // cell reads the velocity field at its center.
-  std::vector<Vec3> fluid_velocity;
+  std::vector<Vec3> fluid_velocity{};
   // Contact force per unit overlap. Contacts are unilateral springs solved
   // implicitly, so a resting contact under force f overlaps by f / stiffness.
   float contact_stiffness{1.0e4F};

@@ -69,9 +69,9 @@ float evaluate_instruction(const RateInstruction instruction, device const float
 }
 
 kernel void advance_species(
-    device float* levels [[buffer(0)]],
-    device const float4* centers [[buffer(2)]], device const float4* geometry [[buffer(3)]],
-    device const float* growth_rates [[buffer(4)]], device const int* cell_types [[buffer(5)]],
+    device float* levels [[buffer(0)]], device const float4* centers [[buffer(2)]],
+    device const float4* geometry [[buffer(3)]], device const float* growth_rates [[buffer(4)]],
+    device const int* cell_types [[buffer(5)]],
     device const RateInstruction* instructions [[buffer(6)]],
     device const uint* outputs [[buffer(7)]], device float* workspace [[buffer(8)]],
     device atomic_uint* error [[buffer(9)]], constant float& dt [[buffer(10)]],

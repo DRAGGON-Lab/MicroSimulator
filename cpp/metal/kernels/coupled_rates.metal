@@ -366,9 +366,9 @@ float evaluate_instruction(const RateInstruction instruction, device const float
 }
 
 kernel void advance_coupled_cells(
-    device float* species_levels [[buffer(0)]],
-    device const float4* centers [[buffer(2)]], device const float4* geometry [[buffer(3)]],
-    device const float* growth_rates [[buffer(4)]], device const int* cell_types [[buffer(5)]],
+    device float* species_levels [[buffer(0)]], device const float4* centers [[buffer(2)]],
+    device const float4* geometry [[buffer(3)]], device const float* growth_rates [[buffer(4)]],
+    device const int* cell_types [[buffer(5)]],
     device const RateInstruction* instructions [[buffer(6)]],
     device const uint* species_outputs [[buffer(7)]],
     device const uint* signal_outputs [[buffer(8)]], device float* workspace [[buffer(9)]],

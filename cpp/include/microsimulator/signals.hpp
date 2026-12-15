@@ -216,7 +216,7 @@ struct SignalGridLayout {
 namespace detail {
 struct SignalGridCache;
 class SimulationStep;
-}
+}  // namespace detail
 
 class SignalGrid {
  public:

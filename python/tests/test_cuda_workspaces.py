@@ -1,6 +1,7 @@
 """Exercise CUDA workspace reuse, captured arguments and reduction boundaries."""
 
 import microsimulator as ms
+import numpy as np
 import pytest
 from flow_reference import duct_grid
 
@@ -23,13 +24,12 @@ def test_signal_replay_after_boundary_change_and_failed_batch() -> None:
                     sim.set_signal_boundary_values(ms.GridFace.Y_LOWER, [value])
                 sim.step(dt)
             assert reused.signal_levels == fresh.signal_levels
-        assert (
-            reused.last_signal_solve_report.iterations == fresh.last_signal_solve_report.iterations
-        )
-        assert (
-            reused.last_signal_solve_report.residual_rms
-            == fresh.last_signal_solve_report.residual_rms
-        )
+        reused_report = reused.last_signal_solve_report
+        fresh_report = fresh.last_signal_solve_report
+        assert reused_report is not None
+        assert fresh_report is not None
+        assert reused_report.iterations == fresh_report.iterations
+        assert reused_report.residual_rms == fresh_report.residual_rms
 
     reused = ms.Simulation(CUDA)
     grid = duct_grid(4099, 1, 1, (1, 1, 1))
@@ -77,8 +77,8 @@ def test_crowded_deposition_reuses_sorted_runs() -> None:
         result = sim.deposit_biomass(spec, cells)
         assert result.channels == sim.deposit_biomass(spec, cells).channels
         cpu = ms.Simulation().deposit_biomass(spec, cells)
-        assert result.density == pytest.approx(cpu.density, rel=1e-5)
-        assert result.channels == pytest.approx(cpu.channels, rel=1e-5)
+        np.testing.assert_allclose(result.density, cpu.density, rtol=1e-5)
+        np.testing.assert_allclose(result.channels, cpu.channels, rtol=1e-5)
 
 
 def test_interleaved_device_ownership() -> None:
@@ -151,4 +151,4 @@ def test_coupled_sorted_runs_with_partial_tail() -> None:
 
     result = run(CUDA)
     assert result == run(CUDA)
-    assert result == pytest.approx(run(ms.BackendKind.CPU), rel=1e-5)
+    np.testing.assert_allclose(result, run(ms.BackendKind.CPU), rtol=1e-5)
