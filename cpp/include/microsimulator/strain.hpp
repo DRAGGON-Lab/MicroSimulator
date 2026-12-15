@@ -47,9 +47,7 @@ struct Distribution {
 // of something its parent held.
 [[nodiscard]] Distribution noisy(float lower, float upper);
 
-// The small random turn a daughter's axis takes at division. Daughters that
-// keep their parent's axis exactly can stay in one straight line for good, so
-// a strain that states no turn takes `xy`.
+// The small random turn a daughter's axis takes at division.
 enum class Jitter : std::uint8_t {
   none,
   // In the x/y plane.
