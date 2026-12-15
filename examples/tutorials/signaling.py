@@ -140,12 +140,7 @@ def _mutualism(builder: ms.ModelBuilder) -> None:
 
 def build(context: ms.ModelContext) -> ms.Model:
     scenario = _scenario(context.parameters)
-    builder = (
-        ms.Model.builder(f"signaling {scenario}")
-        .on(context.on)
-        .seed(context.seed)
-        .reserving(10_000)
-    )
+    builder = ms.Model.builder(f"signaling {scenario}").on(context.on).seed(context.seed)
     if scenario == "mutualism":
         _mutualism(builder)
     else:

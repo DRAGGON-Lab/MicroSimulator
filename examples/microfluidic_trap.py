@@ -37,7 +37,6 @@ CHANNEL_LENGTH = 120.0
 SPACING = (2.0, 2.0, 0.75)
 NUTRIENT_DIFFUSION = 40.0
 NUTRIENT_INLET = 10.0
-BASE_GROWTH_RATE = 1.0
 NUTRIENT_K = 5.0
 # Nutrient uses arbitrary concentration units. Each step consumes the actual
 # increase of B = pi*r^2*(length + 2*r), divided by this yield.
@@ -63,7 +62,7 @@ def build(context: ms.ModelContext) -> ms.Model:
     nutrient = ms.Signal("nutrient")
     ecoli = (
         ms.Strain("E. coli")
-        .grows(ms.monod(nutrient, rate=BASE_GROWTH_RATE, half=NUTRIENT_K))
+        .grows(ms.monod(nutrient, half=NUTRIENT_K))
         .consumes(nutrient, ms.growth_yield(NUTRIENT_YIELD))
         .divides_at(ms.uniform(3.2, 3.8))
     )
@@ -91,6 +90,5 @@ def build(context: ms.ModelContext) -> ms.Model:
             RESOLVE_INTERVAL,
             ms.FlowFeedback(max_volume_fraction=MAX_VOLUME_FRACTION),
         )
-        .reserving(2_000)
         .build()
     )

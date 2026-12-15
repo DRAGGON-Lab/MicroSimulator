@@ -47,6 +47,5 @@ def build(context: ms.ModelContext) -> ms.Model:
         .on(context.on)
         .seed(context.seed)
         .inoculate(cell, [ms.Founder(length=3.0)])
-        .reserving(100_000)
         .build()
     )

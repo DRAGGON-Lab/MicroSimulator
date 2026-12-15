@@ -41,7 +41,6 @@ const founderSites = [
 ] as const;
 const nutrientDiffusion = 40;
 const nutrientInlet = 10;
-const baseGrowthRate = 1;
 const nutrientHalfSaturation = 5;
 const nutrientYield = 0.5;
 // Every cell exchanges force with the medium. A cell that moves with the
@@ -55,7 +54,6 @@ function device(): Environment {
   return chamber({
     boxes: [
       {
-        center: [0, 0, 0],
         halfExtents: [channelHalfWidth, channelHalfLength, channelHalfHeight],
         allowedRegion: "Inside",
       },
@@ -84,9 +82,7 @@ export function build(): ModelBuilder {
   // attached and the other is released into the stream, which keeps the
   // attached lineage at its wake.
   const biofilm = strain("biofilm")
-    .grows(
-      monod(nutrient, { rate: baseGrowthRate, half: nutrientHalfSaturation }),
-    )
+    .grows(monod(nutrient, { half: nutrientHalfSaturation }))
     .consumes(nutrient, growthYield(nutrientYield))
     .dividesAt(uniform(3.2, 3.8))
     .anchoring();

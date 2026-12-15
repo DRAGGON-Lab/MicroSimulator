@@ -36,7 +36,7 @@ nutrient = ms.Signal("nutrient")
 
 ecoli = (
     ms.Strain("E. coli")
-    .grows(ms.monod(nutrient, rate=1.0, half=5.0))
+    .grows(ms.monod(nutrient, half=5.0))
     .consumes(nutrient, ms.growth_yield(0.5))
     .divides_at(ms.uniform(3.2, 3.8))
 )
@@ -114,7 +114,7 @@ bright_and_short = (gfp > 1.0) & (ms.cell.length < 3.0)
 upstream_bonus = ms.select(ms.cell.y > 0, 1.0, 0.25) * growth
 ```
 
-A comparison has the value one where it holds and zero elsewhere. Conditions combine with `&`, `|`, and `~`. Python's `and`, `or`, and `not` cannot act on an expression, and using one raises an error that says so. The helpers are expressions too: `ms.monod(nutrient, rate=1.0, half=5.0)` is the `growth` above, and an expression fits anywhere a helper does.
+A comparison has the value one where it holds and zero elsewhere. Conditions combine with `&`, `|`, and `~`. Python's `and`, `or`, and `not` cannot act on an expression, and using one raises an error that says so. The helpers are expressions too: `ms.monod(nutrient, half=5.0)` is the `growth` above, and an expression fits anywhere a helper does.
 
 An expression is data. The builder stores it in the model, a checkpoint keeps it, and each backend evaluates it for every cell. This is why a model file never contains code that runs during a step.
 
