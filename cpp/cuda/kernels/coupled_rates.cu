@@ -12,10 +12,6 @@ namespace {
 using shared::pi;
 constexpr std::uint32_t threads_per_block = 256;
 
-__device__ float effective_volume(float length, float radius) {
-  return pi * radius * radius * (length + 2.0F * radius);
-}
-
 __device__ float effective_surface_area(float length, float radius) {
   return 2.0F * pi * radius * (length + 2.0F * radius);
 }
@@ -377,21 +373,20 @@ __device__ float evaluate_instruction(const RateInstructionGpu& instruction, con
 }
 
 __global__ void advance_coupled_cells(
-    float* species_levels, const float* previous_lengths, const float4* centers,
-    const float4* geometry, const float* growth_rates, const std::int32_t* cell_types,
-    const RateInstructionGpu* instructions, const std::uint32_t* species_outputs,
-    const std::uint32_t* signal_outputs, float* workspace, const float* grid_levels,
-    float* cell_signal_rates, const std::uint8_t* obstacles, std::uint32_t* error,
-    SignalGridShapeGpu shape, float4 origin, float4 spacing, float dt, std::uint32_t species_count,
-    std::uint32_t signal_count, std::uint32_t instruction_count, std::uint32_t cell_count) {
+    float* species_levels, const float4* centers, const float4* geometry, const float* growth_rates,
+    const std::int32_t* cell_types, const RateInstructionGpu* instructions,
+    const std::uint32_t* species_outputs, const std::uint32_t* signal_outputs, float* workspace,
+    const float* grid_levels, float* cell_signal_rates, const std::uint8_t* obstacles,
+    std::uint32_t* error, SignalGridShapeGpu shape, float4 origin, float4 spacing, float dt,
+    std::uint32_t species_count, std::uint32_t signal_count, std::uint32_t instruction_count,
+    std::uint32_t cell_count) {
   const auto cell = (blockIdx.x * blockDim.x) + threadIdx.x;
   if (cell >= cell_count) {
     return;
   }
 
   const auto species_offset = cell * species_count;
-  const auto radius = geometry[cell].y;
-  const auto dilution = effective_volume(previous_lengths[cell], radius) / geometry[cell].z;
+  const auto dilution = centers[cell].w;
   for (std::uint32_t species = 0; species < species_count; ++species) {
     species_levels[species_offset + species] *= dilution;
   }
@@ -653,13 +648,12 @@ cudaError_t launch_coupled_scatter_lists(const float4* centers, uint2* stencils,
 }
 
 cudaError_t launch_advance_coupled(
-    float* species_levels, const float* previous_lengths, const float4* centers,
-    const float4* geometry, const float* growth_rates, const std::int32_t* cell_types,
-    const RateInstructionGpu* instructions, const std::uint32_t* species_outputs,
-    const std::uint32_t* signal_outputs, float* workspace, const float* grid_levels,
-    float* grid_output, const float* diffusion, const float4* advection, const float* fixed_values,
-    const float* reaction_source, const float* reaction_loss, const std::uint8_t* obstacles,
-    const float* x_faces, const float* y_faces, const float* z_faces,
+    float* species_levels, const float4* centers, const float4* geometry, const float* growth_rates,
+    const std::int32_t* cell_types, const RateInstructionGpu* instructions,
+    const std::uint32_t* species_outputs, const std::uint32_t* signal_outputs, float* workspace,
+    const float* grid_levels, float* grid_output, const float* diffusion, const float4* advection,
+    const float* fixed_values, const float* reaction_source, const float* reaction_loss,
+    const std::uint8_t* obstacles, const float* x_faces, const float* y_faces, const float* z_faces,
     std::uint32_t has_velocity_field, float* cell_signal_rates, std::uint32_t* error,
     SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape, float4 origin, float4 spacing,
     float dt, std::uint32_t species_count, std::uint32_t signal_count,
@@ -669,10 +663,9 @@ cudaError_t launch_advance_coupled(
   if (cell_count != 0) {
     const auto cell_blocks = ((cell_count - 1) / threads_per_block) + 1;
     advance_coupled_cells<<<cell_blocks, threads_per_block, 0, stream>>>(
-        species_levels, previous_lengths, centers, geometry, growth_rates, cell_types, instructions,
-        species_outputs, signal_outputs, workspace, grid_levels, cell_signal_rates, obstacles,
-        error, shape, origin, spacing, dt, species_count, signal_count, instruction_count,
-        cell_count);
+        species_levels, centers, geometry, growth_rates, cell_types, instructions, species_outputs,
+        signal_outputs, workspace, grid_levels, cell_signal_rates, obstacles, error, shape, origin,
+        spacing, dt, species_count, signal_count, instruction_count, cell_count);
     const auto cell_error = cudaGetLastError();
     if (cell_error != cudaSuccess) {
       return cell_error;

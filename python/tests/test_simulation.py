@@ -12,6 +12,7 @@ from microsimulator import (
     ConstraintRegion,
     ContactDynamicsParameters,
     ContactParameters,
+    CoupledRatePlan,
     ExternalConstraintKind,
     FlowDriftParameters,
     GridBoundaryKind,
@@ -183,6 +184,38 @@ def test_invalid_time_step_is_rejected() -> None:
     simulation = Simulation()
     with pytest.raises(ValueError, match="time step"):
         simulation.step(-0.1)
+
+
+@pytest.mark.parametrize("backend", list(BackendKind))
+@pytest.mark.parametrize("coupled", [False, True])
+def test_zero_growth_preserves_inert_concentrations(backend: BackendKind, coupled: bool) -> None:
+    if not backend_available(backend):
+        pytest.skip("native backend is not built")
+    sim = Simulation(backend, species_count=1)
+    if coupled:
+        spec = SignalGridSpec()
+        shape = GridShape()
+        shape.x = shape.y = shape.z = 1
+        spec.shape, spec.origin, spec.spacing = shape, Vec3(-2, -2, -2), Vec3(4, 4, 4)
+        spec.signal_count, spec.diffusion, spec.advection = 1, [0.0], [Vec3()]
+        sim.configure_signal_grid(spec, [10.0])
+        zero = rate_instruction(RateOp.CONSTANT)
+        sim.set_coupled_rate_plan(CoupledRatePlan(1, 1, [zero], [0], [0]))
+
+    # Non-binary radii expose rounding differences when the device and host
+    # independently calculate the two volumes of an unchanged cell.
+    for length, radius in ((3.0, 0.65), (2.0, 0.35), (1.5, 0.4), (2.2, 0.45)):
+        cell = CellInit()
+        cell.length, cell.radius, cell.growth_rate = length, radius, 0.0
+        cell.species = [1.0]
+        sim.add_cell(cell)
+    sim.step(0.0)
+    assert all(cell.species == [1.0] for cell in sim.cells())
+    for _ in range(64):
+        sim.step(0.01)
+    assert all(cell.species == [1.0] for cell in sim.cells())
+    if coupled:
+        assert sim.signal_levels == [10.0]
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))

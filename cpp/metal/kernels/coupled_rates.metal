@@ -1,7 +1,3 @@
-float effective_volume(float length, float radius) {
-  return pi * radius * radius * (length + 2.0f * radius);
-}
-
 float effective_surface_area(float length, float radius) {
   return 2.0f * pi * radius * (length + 2.0f * radius);
 }
@@ -370,7 +366,7 @@ float evaluate_instruction(const RateInstruction instruction, device const float
 }
 
 kernel void advance_coupled_cells(
-    device float* species_levels [[buffer(0)]], device const float* previous_lengths [[buffer(1)]],
+    device float* species_levels [[buffer(0)]],
     device const float4* centers [[buffer(2)]], device const float4* geometry [[buffer(3)]],
     device const float* growth_rates [[buffer(4)]], device const int* cell_types [[buffer(5)]],
     device const RateInstruction* instructions [[buffer(6)]],
@@ -388,8 +384,7 @@ kernel void advance_coupled_cells(
   }
 
   uint species_offset = cell * species_count;
-  float radius = geometry[cell].y;
-  float dilution = effective_volume(previous_lengths[cell], radius) / geometry[cell].z;
+  float dilution = centers[cell].w;
   for (uint species = 0; species < species_count; ++species) {
     species_levels[species_offset + species] *= dilution;
   }

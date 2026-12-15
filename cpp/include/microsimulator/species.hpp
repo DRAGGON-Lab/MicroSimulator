@@ -51,6 +51,7 @@ class SpeciesRatePlan {
 struct MaterialBalance {
   float volume;
   float added;
+  float dilution;
 };
 [[nodiscard]] MaterialBalance material_balance(float initial, float increment,
                                                float radius) noexcept;
