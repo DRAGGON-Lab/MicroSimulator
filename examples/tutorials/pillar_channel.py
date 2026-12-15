@@ -33,7 +33,6 @@ FOUNDER_SITES = ((-20.0, -46.0), (20.0, -46.0), (0.0, 14.0))
 
 NUTRIENT_DIFFUSION = 40.0
 NUTRIENT_INLET = 10.0
-BASE_GROWTH_RATE = 1.0
 NUTRIENT_K = 5.0
 # Nutrient uses arbitrary concentration units. Each step consumes the actual
 # increase of B = pi*r^2*(length + 2*r), divided by this yield.
@@ -54,7 +53,6 @@ def _device() -> ms.Chamber:
     """
 
     channel = ms.BoxConstraintInit()
-    channel.center = ms.Vec3(0.0, 0.0, 0.0)
     channel.half_extents = ms.Vec3(CHANNEL_HALF_WIDTH, CHANNEL_HALF_LENGTH, CHANNEL_HALF_HEIGHT)
     channel.allowed_region = ms.ConstraintRegion.INSIDE
 
@@ -84,7 +82,7 @@ def build(context: ms.ModelContext) -> ms.Model:
     # mechanics, so a walking anchor would end up inside a pillar).
     biofilm = (
         ms.Strain("biofilm")
-        .grows(ms.monod(nutrient, rate=BASE_GROWTH_RATE, half=NUTRIENT_K))
+        .grows(ms.monod(nutrient, half=NUTRIENT_K))
         .consumes(nutrient, ms.growth_yield(NUTRIENT_YIELD))
         .divides_at(ms.uniform(3.2, 3.8))
         .anchoring()
@@ -110,6 +108,5 @@ def build(context: ms.ModelContext) -> ms.Model:
         .inside(channel)
         .inoculate(biofilm, founders)
         .resolving_flow_every(RESOLVE_INTERVAL)
-        .reserving(10_000)
         .build()
     )

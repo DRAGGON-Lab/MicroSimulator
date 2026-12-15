@@ -12,7 +12,7 @@ fn main() -> Result<(), microsimulator::Error> {
     let ecoli = strain("E. coli")
         .grows(monod(&nutrient, 1.0, 5.0))
         .consumes(&nutrient, growth_yield(0.5))
-        .divides_at(uniform(3.2, 3.8), Jitter::Xy);
+        .divides_at(uniform(3.2, 3.8));
 
     let device = TrapChannelDevice::default()
         .trap([40.0, 20.0, 1.5])

@@ -9,7 +9,7 @@ nutrient = ms.Signal("nutrient")
 
 ecoli = (
     ms.Strain("E. coli")
-    .grows(ms.monod(nutrient, rate=1.0, half=5.0))
+    .grows(ms.monod(nutrient, half=5.0))
     .consumes(nutrient, ms.growth_yield(0.5))
     .divides_at(ms.uniform(3.2, 3.8))
 )
@@ -40,7 +40,7 @@ int main() {
   const ms::Signal nutrient{"nutrient"};
 
   auto ecoli = ms::Strain{"E. coli"}
-                   .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
+                   .grows(ms::monod(nutrient, {.half = 5.0F}))
                    .consumes(nutrient, ms::growth_yield(0.5F))
                    .divides_at(ms::uniform(3.2F, 3.8F));
 
@@ -67,7 +67,7 @@ fn main() -> Result<(), microsimulator::Error> {
     let ecoli = strain("E. coli")
         .grows(monod(&nutrient, 1.0, 5.0))
         .consumes(&nutrient, growth_yield(0.5))
-        .divides_at(uniform(3.2, 3.8), Jitter::Xy);
+        .divides_at(uniform(3.2, 3.8));
 
     let device = TrapChannelDevice::default()
         .trap([40.0, 20.0, 1.5])
@@ -109,7 +109,7 @@ const typescript = `import {
 const nutrient = signal("nutrient");
 
 const ecoli = strain("E. coli")
-  .grows(monod(nutrient, { rate: 1, half: 5 }))
+  .grows(monod(nutrient, { half: 5 }))
   .consumes(nutrient, growthYield(0.5))
   .dividesAt(uniform(3.2, 3.8));
 

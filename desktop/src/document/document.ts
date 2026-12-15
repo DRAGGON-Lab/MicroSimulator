@@ -2,6 +2,7 @@
 // comes to with every default filled in, and what stops it from running.
 
 import {
+  compactDocument,
   parseDocument,
   resolveDocument,
   symbolsOf,
@@ -193,7 +194,7 @@ export function newModel(): Model {
 
 // The document as the text of a file.
 export function documentText(document: Model | Run): string {
-  return `${JSON.stringify(document, null, 2)}\n`;
+  return `${JSON.stringify(compactDocument(document), null, 2)}\n`;
 }
 
 // The issues at a member or anywhere inside it.

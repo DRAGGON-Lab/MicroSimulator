@@ -779,6 +779,7 @@ function fromRust(node: Node): Node {
     base = base.on;
   }
   const kept: typeof links = [];
+  let turn: Node | undefined;
   const fieldsOf = (value: Node | undefined) =>
     value?.k === "record" ? value.fields : [];
   for (const link of links) {
@@ -821,9 +822,15 @@ function fromRust(node: Node): Node {
           },
         ];
       }
+    } else if (link.verb === "with_jitter") {
+      turn = first;
     } else {
       kept.push({ ...link });
     }
+  }
+  const divides = kept.findLast((link) => /^divides_/.test(link.verb));
+  if (turn !== undefined && divides !== undefined) {
+    divides.args = [divides.args[0] as Node, turn];
   }
   return kept.reduce<Node>((on, link) => ({ ...link, on }), base);
 }

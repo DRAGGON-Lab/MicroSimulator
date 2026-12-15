@@ -29,7 +29,6 @@ const channelLength = 120;
 const spacing = [2, 2, 0.75] as const;
 const nutrientDiffusion = 40;
 const nutrientInlet = 10;
-const baseGrowthRate = 1;
 const nutrientHalfSaturation = 5;
 const nutrientYield = 0.5;
 // Elongation falls linearly with the axial load on a cell and stops here.
@@ -40,9 +39,7 @@ const washoutDistance = channelLength * 0.5 - 10;
 export function build(): ModelBuilder {
   const nutrient = signal("nutrient");
   const ecoli = strain("E. coli")
-    .grows(
-      monod(nutrient, { rate: baseGrowthRate, half: nutrientHalfSaturation }),
-    )
+    .grows(monod(nutrient, { half: nutrientHalfSaturation }))
     .consumes(nutrient, growthYield(nutrientYield))
     .dividesAt(uniform(3.2, 3.8));
   // The device is loaded flooded with fresh media before flow starts.

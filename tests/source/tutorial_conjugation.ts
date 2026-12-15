@@ -3,7 +3,6 @@ import {
   normal,
   onContactWith,
   strain,
-  substrate,
 } from "@microsimulator/model";
 
 export function build() {
@@ -23,60 +22,8 @@ export function build() {
     .withRadius(0.4)
     .grows(1)
     .dividesAfterAdding(normal(1.9, 0.45).atLeast(0.1));
-  const device = substrate({})
-    .withFluid({ viscosity: 0.001, density: 0 })
-    .withSurface({
-      friction: 0,
-      adhesion: {
-        strength: 0,
-        stiffness: 100,
-        reach: 0.05,
-        bindingRate: 0,
-        unbindingRate: 0,
-        forceScale: 0,
-        sites: 1,
-      },
-    })
-    .flowing(0)
-    .integrating("BackwardEuler")
-    .advecting("Upwind")
-    .solving(
-      { maxIterations: 10000, absoluteTolerance: 1e-7, relativeTolerance: 0.00001 },
-    );
   return model("conjugation")
-    .timeUnit("min")
-    .inside(device)
-    .inoculate(recipient, [{
-      position: [-5, 0, 0],
-      direction: [1, 0, 0],
-      length: 1.9,
-      fixed: false,
-      species: {},
-      properties: {},
-    }])
-    .inoculate(donor, [{
-      position: [5, 0, 0],
-      direction: [1, 0, 0],
-      length: 1.9,
-      fixed: false,
-      species: {},
-      properties: {},
-    }])
-    .inoculate(transconjugant)
-    .mechanics({
-      contactStiffness: 10000,
-      wallStiffness: 20000,
-      axialStiffness: 1000000,
-      overlapTolerance: 0.001,
-      candidateMargin: 0.1,
-      maxOverlapRecovery: 0.05,
-      maxGrowthFraction: 0.25,
-      maxIterations: 20000,
-      maxRefinements: 10,
-      maxStepHalvings: 12,
-      parallelSineThreshold: 0.1,
-      contactDegeneracyEpsilon: 0.000001,
-      constraintDegeneracyEpsilon: 0.000001,
-    })
-    .refreshingDegradationEvery(1);
+    .inoculate(recipient, [{ position: [-5, 0, 0], length: 1.9 }])
+    .inoculate(donor, [{ position: [5, 0, 0], length: 1.9 }])
+    .inoculate(transconjugant);
 }

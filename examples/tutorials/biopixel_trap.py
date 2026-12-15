@@ -38,7 +38,7 @@ def _load_prindle_layout() -> tuple[MaskRectangle, ...]:
         layer="Layer-2",
         unit_scale=_MASK_UNIT_SCALE,
     )
-    traps = match_rectangles(rectangles, *_MASK_OUTLINE, tolerance=1.0)
+    traps = match_rectangles(rectangles, *_MASK_OUTLINE)
     if len(traps) != 496:
         raise MaskError(f"expected 496 Prindle layout outlines, found {len(traps)}")
     return traps
@@ -61,7 +61,6 @@ WASHOUT_Y = CHANNEL_LENGTH * 0.5 - 10.0
 
 NUTRIENT_DIFFUSION = 40.0
 NUTRIENT_INLET = 10.0
-BASE_GROWTH_RATE = 1.0
 NUTRIENT_K = 5.0
 # Nutrient uses arbitrary concentration units. Each step consumes the actual
 # increase of B = pi*r^2*(length + 2*r), divided by this yield.
@@ -78,7 +77,7 @@ def build(context: ms.ModelContext) -> ms.Model:
     nutrient = ms.Signal("nutrient")
     ecoli = (
         ms.Strain("E. coli")
-        .grows(ms.monod(nutrient, rate=BASE_GROWTH_RATE, half=NUTRIENT_K))
+        .grows(ms.monod(nutrient, half=NUTRIENT_K))
         .consumes(nutrient, ms.growth_yield(NUTRIENT_YIELD))
         .divides_at(ms.uniform(3.2, 3.8))
     )
@@ -116,6 +115,5 @@ def build(context: ms.ModelContext) -> ms.Model:
         .inside(chip)
         .inoculate(ecoli, [founder])
         .resolving_flow_every(RESOLVE_INTERVAL)
-        .reserving(20_000)
         .build()
     )

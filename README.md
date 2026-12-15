@@ -27,7 +27,7 @@ nutrient = ms.Signal("nutrient")
 
 ecoli = (
     ms.Strain("E. coli")
-    .grows(ms.monod(nutrient, rate=1.0, half=5.0))
+    .grows(ms.monod(nutrient, half=5.0))
     .consumes(nutrient, ms.growth_yield(0.5))
     .divides_at(ms.uniform(3.2, 3.8))
 )

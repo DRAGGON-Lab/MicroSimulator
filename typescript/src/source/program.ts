@@ -783,8 +783,12 @@ export function programOf(document: documents.Model | documents.Run): Program {
   // The environment, when the model states one.
   const numerics = spec.numerics ?? {};
   let environment: Node | undefined;
-  if (spec.environment !== undefined) {
-    const held = spec.environment;
+  if (
+    spec.environment !== undefined ||
+    numerics.lattice?.spacing !== undefined ||
+    numerics.signals !== undefined
+  ) {
+    const held = spec.environment ?? {};
     let node: Node;
     if (held.device === undefined) {
       node = call("environment");

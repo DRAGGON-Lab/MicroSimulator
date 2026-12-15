@@ -60,6 +60,5 @@ def build(context: ms.ModelContext) -> ms.Model:
         .inoculate(mixed, [ms.Founder()])
         .inoculate(only_a)
         .inoculate(only_b)
-        .reserving(100_000)
         .build()
     )

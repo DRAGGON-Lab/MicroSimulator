@@ -53,7 +53,6 @@ AHL_DIFFUSION = 10_000.0
 
 NUTRIENT_DIFFUSION = 20.0
 NUTRIENT_INLET = 10.0
-BASE_GROWTH_RATE = 1.0
 NUTRIENT_K = 5.0
 # Nutrient uses arbitrary concentration units. Each step consumes the actual
 # increase of B = pi*r^2*(length + 2*r), divided by this yield.
@@ -85,7 +84,7 @@ def build(context: ms.ModelContext) -> ms.Model:
 
     clock = (
         ms.Strain("clock")
-        .grows(ms.monod(nutrient, rate=BASE_GROWTH_RATE, half=NUTRIENT_K))
+        .grows(ms.monod(nutrient, half=NUTRIENT_K))
         .consumes(nutrient, ms.growth_yield(NUTRIENT_YIELD))
         .expresses(luxi, activated - CLOCK_RATE * 1.2 * ms.max(luxi, 0.0))
         .expresses(aiia, activated - CLOCK_RATE * 0.3 * ms.max(aiia, 0.0))
@@ -124,6 +123,5 @@ def build(context: ms.ModelContext) -> ms.Model:
         .inoculate(clock, [founder])
         .resolving_flow_every(RESOLVE_INTERVAL)
         .refreshing_degradation_every(REMOVAL_INTERVAL)
-        .reserving(5_000)
         .build()
     )

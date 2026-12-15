@@ -54,6 +54,5 @@ def build(context: ms.ModelContext) -> ms.Model:
         .inoculate(recipient, [ms.Founder(position=(-5.0, 0.0, 0.0), length=1.9)])
         .inoculate(donor, [ms.Founder(position=(5.0, 0.0, 0.0), length=1.9)])
         .inoculate(transconjugant)
-        .reserving(50_000)
         .build()
     )

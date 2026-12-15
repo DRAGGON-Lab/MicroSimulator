@@ -43,6 +43,5 @@ def build(context: ms.ModelContext) -> ms.Model:
         .seed(context.seed)
         .inside(ms.Dish(radius=DISH_RADIUS, height=DISH_HEIGHT))
         .inoculate(ecoli, founders)
-        .reserving(20_000)
         .build()
     )

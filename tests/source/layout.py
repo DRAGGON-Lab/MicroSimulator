@@ -20,7 +20,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             resolved_flow=True,
             flow_tolerance=0.00001,
         )
-        .carrying(dye, ms.Medium(diffusion=400, outlet=0))
+        .carrying(dye, ms.Medium(diffusion=400))
     )
     return (
         ms.Model.builder("two-port-layout")

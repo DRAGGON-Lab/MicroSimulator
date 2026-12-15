@@ -50,7 +50,7 @@ Where Python takes keyword arguments, C++ takes designated initializers: a `Dish
 const ms::Signal nutrient{"nutrient"};
 
 auto ecoli = ms::Strain{"E. coli"}
-                 .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
+                 .grows(ms::monod(nutrient, {.half = 5.0F}))
                  .consumes(nutrient, ms::growth_yield(0.5F))
                  .divides_at(ms::uniform(3.2F, 3.8F));
 

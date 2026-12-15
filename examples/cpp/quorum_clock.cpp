@@ -32,7 +32,7 @@ int main(int argc, char** argv) {
   const ms::Expr on = 25.0F * (0.02F + 8.0F * hill);
 
   auto clock = ms::Strain{"clock"}
-                   .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
+                   .grows(ms::monod(nutrient, {.half = 5.0F}))
                    .consumes(nutrient, ms::growth_yield(0.5F))
                    .expresses(luxi, on - 30.0F * max(luxi, 0.0F))
                    .expresses(aiia, on - 7.5F * max(aiia, 0.0F))
@@ -56,7 +56,6 @@ int main(int argc, char** argv) {
                    .inside(chip)
                    .inoculate(clock, {{.position = {115, 0, 0}}})
                    .refreshing_degradation_every(10)
-                   .reserving(5000)
                    .build();
 
   const auto report =

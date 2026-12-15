@@ -27,7 +27,7 @@ ms::ModelBuilder build() {
     .resolved_flow = true,
     .flow_tolerance = 0.00001F
   }
-    .carrying(dye, {.diffusion = 400.0F, .outlet = 0.0F});
+    .carrying(dye, {.diffusion = 400.0F});
   return ms::Model::builder("two-port-layout")
     .inside(device)
     .inoculate(cell_, {{.position = {50.0F, 30.0F, 0.8F}, .fixed = true}});

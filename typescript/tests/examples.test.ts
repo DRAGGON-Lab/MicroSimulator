@@ -67,7 +67,9 @@ describe("an example", () => {
     const document = build().document();
     expect(validateDocument(document)).toEqual([]);
     expect(canonicalJson(normalizeDocument(document))).toBe(
-      canonicalJson(fixture("examples", `${name}.model.json`)),
+      canonicalJson(
+        normalizeDocument(fixture("examples", `${name}.model.json`)),
+      ),
     );
   });
 
@@ -79,7 +81,9 @@ describe("an example", () => {
       const expected = fixture("examples", `${name}.model.json`);
       expect(
         canonicalJson(withoutPlacement(normalizeDocument(document) as Model)),
-      ).toBe(canonicalJson(withoutPlacement(expected as unknown as Model)));
+      ).toBe(
+        canonicalJson(withoutPlacement(normalizeDocument(expected) as Model)),
+      );
     },
   );
 

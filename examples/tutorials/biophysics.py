@@ -51,12 +51,7 @@ def _open_box() -> ms.Chamber:
 
 def build(context: ms.ModelContext) -> ms.Model:
     scenario = _scenario(context.parameters)
-    builder = (
-        ms.Model.builder(f"biophysics {scenario}")
-        .on(context.on)
-        .seed(context.seed)
-        .reserving(10_000)
-    )
+    builder = ms.Model.builder(f"biophysics {scenario}").on(context.on).seed(context.seed)
 
     if scenario == "two_types":
         # Two types that differ only in name, started twenty apart.

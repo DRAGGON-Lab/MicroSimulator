@@ -51,7 +51,6 @@ const ahlThreshold = 4;
 const ahlDiffusion = 10_000;
 const nutrientDiffusion = 20;
 const nutrientInlet = 10;
-const baseGrowthRate = 1;
 const nutrientHalfSaturation = 5;
 const nutrientYield = 0.5;
 // Every cell exchanges force with the medium. A cell that moves with the
@@ -77,9 +76,7 @@ export function build(): ModelBuilder {
   const decaying = (protein: Expr, rate: number) =>
     activated.minus(n(clockRate * rate).times(max(protein, 0)));
   const clock = strain("clock")
-    .grows(
-      monod(nutrient, { rate: baseGrowthRate, half: nutrientHalfSaturation }),
-    )
+    .grows(monod(nutrient, { half: nutrientHalfSaturation }))
     .consumes(nutrient, growthYield(nutrientYield))
     .expresses(luxi, decaying(luxi, 1.2))
     .expresses(aiia, decaying(aiia, 0.3))

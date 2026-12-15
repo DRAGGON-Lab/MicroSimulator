@@ -72,6 +72,5 @@ def build(context: ms.ModelContext) -> ms.Model:
         .on(context.on)
         .seed(context.seed)
         .inoculate(_circuit(strain, scenario), [ms.Founder()])
-        .reserving(100_000)
         .build()
     )

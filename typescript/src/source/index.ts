@@ -3,7 +3,7 @@
 
 import type * as documents from "../generated/documents.ts";
 import { canonicalJson } from "../json.ts";
-import { normalizeDocument } from "../normalize.ts";
+import { compactDocument, normalizeDocument } from "../normalize.ts";
 import { printProgram, type Language } from "./printer.ts";
 import { modelOf, programOf } from "./program.ts";
 import { readProgram } from "./reader.ts";
@@ -18,7 +18,7 @@ type Document = documents.Model | documents.Run;
  * it with the builders. A Run is written as the model it holds inline.
  */
 export function sourceOf(document: Document, language: Language): string {
-  return printProgram(programOf(document), language);
+  return printProgram(programOf(compactDocument(document)), language);
 }
 
 /**

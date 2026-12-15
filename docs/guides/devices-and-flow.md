@@ -188,7 +188,7 @@ from microsimulator.masks import extract_rectangles, load_mask_polylines, match_
 
 polylines = load_mask_polylines("docs/assets/devices/prindle.dxf")
 rectangles_um = extract_rectangles(polylines, layer="Layer-2", unit_scale=1000.0)
-traps_um = match_rectangles(rectangles_um, 110.0, 100.0, tolerance=1.0)
+traps_um = match_rectangles(rectangles_um, 110.0, 100.0)
 ```
 
 Reading one drawing unit as one millimeter is an inference that the paper supports: the 0.100 outline matches the reported 100 micrometer trap, and the 0.125 pitch matches that plus the reported 25 micrometer spacing. The file's own unit header says inches, which cannot be reconciled with those sizes, so the reader never takes units from the header. The drawing holds 496 outlines where the paper speaks of a nominal 500.
