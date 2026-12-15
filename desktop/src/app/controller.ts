@@ -3,7 +3,7 @@
 
 import type { JsonValue, Model, Run } from "@microsimulator/model";
 import type { ColorMode } from "../viewer/color.ts";
-import type { SliceAxis } from "../viewer/grid.ts";
+import { initialFlowSlice, type SliceAxis } from "../viewer/grid.ts";
 import type { ScalarRangeConfig } from "../viewer/scalar-range.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -336,7 +336,10 @@ export function useController({ engine, files }: Platform): Controller {
         flows: frame.scene.signalGrid?.velocityFaces !== undefined,
       });
       setStale(false);
-      setDisplay(defaultDisplay);
+      setDisplay({
+        ...defaultDisplay,
+        signalSlice: initialFlowSlice(frame.scene),
+      });
     },
     [engine],
   );
