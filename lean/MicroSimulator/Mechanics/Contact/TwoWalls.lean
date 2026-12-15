@@ -47,10 +47,10 @@ noncomputable def twoWalls (h ρ k stall : ℝ) (h_pos : 0 < h) (ρ_nonneg : 0 �
   ContactProblem.ofResistance (ν := Fin 1) (h := h) (φ := fun _ => -stall / k)
     (J := !![1, -1]) (M := 1) (Λ := fun _ _ => 1 / 2) (ρ := fun _ => ρ)
     (f := fun _ => LoadResponse.linear 0 stall stall_pos) (c := fun _ => 1 / k)
-    (lower := fun _ => 0) (upper := fun _ => ⊤) (h_pos := h_pos) (posDef_M := PosDef.one)
-    (Λ_nonneg := fun _ _ => by norm_num) (ρ_nonneg := fun _ => ρ_nonneg)
-    (c_nonneg := fun _ => by positivity)
-    (within_bounds := ⟨fun _ => 0, fun _ => ⟨le_rfl, le_top⟩⟩) (pushes := fun _ _ _ => le_rfl)
+    (allowed := {g | ∀ j, 0 ≤ g j}) (h_pos := h_pos) (posDef_M := PosDef.one)
+    (ρ_nonneg := fun _ => ρ_nonneg) (c_nonneg := fun _ => by positivity)
+    (convex_allowed := convex_Ici 0) (isClosed_allowed := isClosed_Ici)
+    (nonempty_allowed := ⟨0, fun _ => le_rfl⟩)
 
 variable {h ρ k stall : ℝ} {h_pos : 0 < h} {ρ_nonneg : 0 ≤ ρ} {k_pos : 0 < k}
   {stall_pos : 0 < stall}
@@ -58,9 +58,8 @@ variable {h ρ k stall : ℝ} {h_pos : 0 < h} {ρ_nonneg : 0 ≤ ρ} {k_pos : 0 
 /-- **The load at rest is the stall load.** -/
 theorem twoWalls_load :
     (twoWalls h ρ k stall h_pos ρ_nonneg k_pos stall_pos).load (fun _ => stall) () = stall := by
-  change ∑ j : Fin 2, (1 / 2 : ℝ) * stall = stall
-  rw [Fin.sum_univ_two]
-  ring
+  change max (∑ j : Fin 2, (1 / 2 : ℝ) * stall) 0 = stall
+  rw [Fin.sum_univ_two, ← add_mul, add_halves, one_mul, max_eq_left stall_pos.le]
 
 /-- **The rod at rest does not elongate.** -/
 theorem twoWalls_elongation :
@@ -106,7 +105,7 @@ theorem twoWalls_gap (j : Fin 2) :
 /-- **The stall load solves the problem.** -/
 theorem twoWalls_isSolution :
     (twoWalls h ρ k stall h_pos ρ_nonneg k_pos stall_pos).IsSolution (fun _ => stall) := by
-  rw [ContactProblem.isSolution_iff_classical fun _ => ⟨rfl, rfl⟩]
+  rw [ContactProblem.isSolution_iff_classical rfl]
   refine ⟨fun _ => stall_pos.le, fun j => (twoWalls_gap j).ge, fun j => ?_⟩
   rw [twoWalls_gap, mul_zero]
 

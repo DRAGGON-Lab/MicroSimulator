@@ -9,6 +9,11 @@ import MicroSimulator.Flow.Shallow.System
 import MicroSimulator.Flow.Inertial.TwoStep
 import MicroSimulator.Flow.Ports.Combination
 import MicroSimulator.Flow.Drift.Rates
+import MicroSimulator.Growth.GrowthStep
+import MicroSimulator.Growth.Species
+import MicroSimulator.Mechanics.Contact.Substep
+import MicroSimulator.Mechanics.Links
+import MicroSimulator.Transport.LatticeStep
 
 /-!
 # Writing the worked examples
@@ -36,7 +41,12 @@ def files : List (String × List Example) := [
   ("shallow_velocity", FluidGrid.shallowVelocityExamples),
   ("two_step", FluidGrid.twoStepExamples),
   ("ports", FluidGrid.portExamples),
-  ("drift", FluidGrid.driftExamples)]
+  ("drift", FluidGrid.driftExamples),
+  ("contact_substep", Substep.examples),
+  ("link_anchor", anchorExamples),
+  ("growth", growthExamples),
+  ("dilution", dilutionExamples),
+  ("transport", LatticeStep.examples)]
 
 def number (a : ℚ) : Json := toString a
 

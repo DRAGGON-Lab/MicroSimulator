@@ -118,12 +118,12 @@ namespace TransportGrid
 variable {ι : Type*} [Fintype ι] (grid : TransportGrid ι)
 
 /-- **The forward Euler step**, `c' = c + Δt · rate(c)`. -/
-def forwardEuler (Δt : ℝ) (c s : ι → ℝ) : ι → ℝ :=
+noncomputable def forwardEuler (Δt : ℝ) (c s : ι → ℝ) : ι → ℝ :=
   fun i => c i + Δt * grid.rate c s i
 
 /-- **The step matrix** of backward Euler, `B = 1 - Δt · L`, where `L` is the matrix of the
 rate: `B_ii = 1 + Δt (loss_i - gain_ii)` and `B_ij = -Δt · gain_ij`. -/
-def stepMatrix [DecidableEq ι] (Δt : ℝ) : Matrix ι ι ℝ :=
+noncomputable def stepMatrix [DecidableEq ι] (Δt : ℝ) : Matrix ι ι ℝ :=
   fun i j => (if i = j then 1 + Δt * grid.loss i else 0) - Δt * grid.gain i j
 
 /-- **A backward Euler step.** New concentrations `c'` with `c' - Δt · rate(c') = c + Δt · s`,

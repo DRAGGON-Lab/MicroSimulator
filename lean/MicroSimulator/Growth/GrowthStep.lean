@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Example /- Example -/
 public import Mathlib.Analysis.SpecialFunctions.Exp /- Real.exp, 1 + x ≤ exp x -/
 
 /-!
@@ -28,11 +29,11 @@ open Real
 
 namespace MicroSimulator
 
-variable {l g Δt x : ℝ}
-
 /-- **The growth step**, `l + g l Δt`. -/
-def growthStep (g Δt l : ℝ) : ℝ :=
+def growthStep {K : Type*} [Add K] [Mul K] (g Δt l : K) : K :=
   l + g * l * Δt
+
+variable {l g Δt x : ℝ}
 
 /-- The step multiplies the length by `1 + g Δt`. -/
 theorem growthStep_eq : growthStep g Δt l = l * (1 + g * Δt) := by
@@ -86,5 +87,17 @@ theorem le_iterate_growthStep (l_nonneg : 0 ≤ l) (growing : 0 ≤ g * Δt) (n 
     rw [← exp_nat_mul]
     ring_nf
   rwa [collected] at by_step
+
+/-- **The worked example of the growth step**: cells that grow at several rates, one that does not
+grow, one that shrinks, and one that is compressed and starts from its length at rest. -/
+def growthExamples : List Example :=
+  let cells : List (ℚ × ℚ × ℚ) :=
+    [(2, 0, 1 / 2), (3 / 2, 1 / 8, 3 / 4), (5 / 4, 0, 0), (3, 0, -1 / 4), (0, 0, 2)]
+  let rounded : List (Rounded × Rounded × Rounded) := cells.map fun (l, C, g) => (l, C, g)
+  [{ name := "cells at several rates", shape := ⟨1, 1, 1⟩, h := ![1, 1, 1]
+     inputs := [("lengths", .list (cells.map (·.1))), ("compressions", .list (cells.map (·.2.1))),
+      ("growth rates", .list (cells.map (·.2.2))), ("step", .number (3 / 8))]
+     answers := [("lengths after", .ofList (rounded.map fun (l, C, g) =>
+      growthStep g ((3 / 8 : ℚ) : Rounded) (l + C)))] }]
 
 end MicroSimulator

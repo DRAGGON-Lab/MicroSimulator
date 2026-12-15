@@ -655,6 +655,7 @@ if(MICROSIMULATOR_BUILD_TESTS)
 
   # Tests each backend's kernels against the exact worked examples of lean/.
   add_executable(microsimulator_worked_examples_test
+    tests/conformance/step_probes.cpp
     tests/conformance/worked_examples_test.cpp
   )
   target_link_libraries(microsimulator_worked_examples_test PRIVATE microsimulator::core)

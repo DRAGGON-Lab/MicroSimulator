@@ -85,18 +85,17 @@ noncomputable def wall : ContactRow Unit where
   lever _ := 1 / 2
   offset := -1
   compliance := 1
-  lower := 0
-  upper := ⊤
-  lever_nonneg _ := by norm_num
   compliance_nonneg := zero_le_one
-  lower_nonpos := le_rfl
-  upper_nonneg := le_top
-  pushes _ _ := le_rfl
 
-/-- The cell grows against the wall and stops growing at the load `1`. -/
-noncomputable def againstWall : Colony Unit Unit where
+/-- One axis of the links that pull the other pole of the cell outward. -/
+noncomputable def linked (axis : Fin 3) : ContactRow Unit :=
+  linkRow () dragged.p dragged.L (-1) axis 0 1 zero_le_one
+
+/-- The cell grows against the wall, held by a link, and stops growing at the load `1`. -/
+noncomputable def againstWall : Colony Unit Unit Unit where
   h := 1
-  row _ := wall
+  row := Sum.elim (fun _ => wall) fun x => linked x.2
+  capacity _ := 1
   resistance _ := dragged
   V _ := 0
   Ω _ := 0
@@ -107,10 +106,11 @@ noncomputable def againstWall : Colony Unit Unit where
   h_pos := one_pos
   ρ_nonneg _ := zero_le_one
   elastic_nonneg _ := zero_le_one
+  capacity_nonneg _ := zero_le_one
 
 /-- It has one motion. -/
 example : ∃! g, againstWall.problem.IsSolution g :=
-  againstWall.existsUnique_isSolution (fun _ => one_pos)
+  againstWall.existsUnique_isSolution (by rintro (_ | _) <;> exact one_pos)
     fun _ => (LoadResponse.continuous_linear one_pos).continuousOn
 
 /-- A pole that a force detaches: letting go at `e` outruns binding at most at `2`. -/

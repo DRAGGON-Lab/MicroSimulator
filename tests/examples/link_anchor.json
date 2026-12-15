@@ -1,0 +1,65 @@
+[
+{
+  "answers": {
+    "anchor after": {
+      "exact": ["11/16","5/32","3/8"],
+      "scale": ["11/4","5/8","3/2"]
+    },
+    "links": {
+      "exact": "4",
+      "scale": "0"
+    }
+  },
+  "inputs": {
+    "anchor": ["1/2","1/4","0"],
+    "end of the pole": ["3/4","1/8","1/2"],
+    "links added": "3",
+    "links held": "1"
+  },
+  "name": "one link joined by three",
+  "shape": [1,1,1],
+  "spacing": ["1","1","1"]
+},
+{
+  "answers": {
+    "anchor after": {
+      "exact": ["55/28","-3/7","19/28"],
+      "scale": ["55/7","12/7","19/7"]
+    },
+    "links": {
+      "exact": "7",
+      "scale": "0"
+    }
+  },
+  "inputs": {
+    "anchor": ["2","-1/2","3/4"],
+    "end of the pole": ["15/8","-1/4","1/2"],
+    "links added": "2",
+    "links held": "5"
+  },
+  "name": "five links joined by two",
+  "shape": [1,1,1],
+  "spacing": ["1","1","1"]
+},
+{
+  "answers": {
+    "anchor after": {
+      "exact": ["1/4","5/8","-3/2"],
+      "scale": ["1","5/2","6"]
+    },
+    "links": {
+      "exact": "4",
+      "scale": "0"
+    }
+  },
+  "inputs": {
+    "anchor": ["0","0","0"],
+    "end of the pole": ["1/4","5/8","-3/2"],
+    "links added": "4",
+    "links held": "0"
+  },
+  "name": "the first links of a pole",
+  "shape": [1,1,1],
+  "spacing": ["1","1","1"]
+}
+]

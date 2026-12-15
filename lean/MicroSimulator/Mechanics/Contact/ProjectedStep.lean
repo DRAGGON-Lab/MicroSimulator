@@ -1,12 +1,13 @@
 module
 
-public import MicroSimulator.Mechanics.Contact.Complementarity /- ContactProblem, IsSolution, gap -/
+public import Mathlib.Data.EReal.Basic /- EReal -/
 
 /-!
 # The projected step and the residual of a row
 
 The energy of `Complementarity` can be minimized by projected gradient descent. Two functions of
-one row carry the whole method, and this module states them for bounds that may be infinite.
+one row carry the method for a row with bounds of its own, such as a contact, and this module states
+them for bounds that may be infinite.
 
 A multiplier is *held to its bounds* by
 
@@ -24,11 +25,10 @@ The *residual* of a row measures how far it is from the conditions of a solution
 * `max(-gap_j, 0)` for a multiplier at its lower bound, which needs a gap that is not negative;
 * `0` for a row whose bounds coincide, which has no condition to meet.
 
-Two theorems say that these compute what `Complementarity` defines. Within the bounds, a
-multiplier solves the problem exactly when every row's residual is zero, so the largest residual
-is a sound test for stopping. And a multiplier solves the problem exactly when the projected
-step, of any positive length, leaves every row where it is: the iteration rests at solutions and
-nowhere else.
+Within the bounds, the residual vanishes exactly at the conditions of a solution, so the largest
+residual is a sound test for stopping. And the projected step, of any positive length, leaves a row
+where it is exactly under the same conditions, so the iteration rests at solutions and nowhere
+else. `Limits` joins these rows with the groups of links, whose three multipliers are held together.
 -/
 
 @[expose] public section
@@ -160,46 +160,5 @@ theorem contactProjected_eq_self_iff (length_pos : 0 < length) (bounds : lower �
         exact not_lt.mpr (EReal.coe_le_coe_iff.mpr value_lt.le)
       simp only [not_above, ↓reduceIte]
       exact at_lower
-
-namespace ContactProblem
-
-variable {ι κ : Type*} [Fintype ι] [Fintype κ] {problem : ContactProblem ι κ} {g : ι → ℝ}
-
-/-- The bounds of every row are in order. -/
-theorem lower_le_upper (j : ι) : problem.lower j ≤ problem.upper j := by
-  obtain ⟨g₀, within₀⟩ := problem.within_bounds
-  exact (within₀ j).1.trans (within₀ j).2
-
-/-- **Zero residuals are a solution.** Within the bounds, a multiplier solves the problem exactly
-when the residual of every row is zero. -/
-theorem isSolution_iff_residual_eq_zero (within : g ∈ problem.feasible) :
-    problem.IsSolution g ↔
-      ∀ j, contactRowResidual (g j) (problem.gap g j) (problem.lower j) (problem.upper j) = 0 := by
-  constructor
-  · intro solution j
-    exact (contactRowResidual_eq_zero_iff (within j).1).mpr
-      ⟨solution.gap_nonneg j, solution.gap_nonpos j⟩
-  · intro residuals
-    have rows := fun j =>
-      (contactRowResidual_eq_zero_iff (within j).1).mp (residuals j)
-    exact { within := within, gap_nonneg := fun j => (rows j).1, gap_nonpos := fun j => (rows j).2 }
-
-/-- **The projected step rests exactly at solutions.** A multiplier solves the problem exactly
-when the projected step, of any positive length, leaves every row where it is. -/
-theorem isSolution_iff_fixedPoint {length : ℝ} (length_pos : 0 < length) :
-    problem.IsSolution g ↔
-      ∀ j, contactProjected (g j) (problem.gap g j) length (problem.lower j) (problem.upper j) =
-        g j := by
-  constructor
-  · intro solution j
-    exact (contactProjected_eq_self_iff length_pos (lower_le_upper j)).mpr
-      ⟨solution.within j, solution.gap_nonneg j, solution.gap_nonpos j⟩
-  · intro rests
-    have rows := fun j =>
-      (contactProjected_eq_self_iff length_pos (lower_le_upper j)).mp (rests j)
-    exact { within := fun j => (rows j).1, gap_nonneg := fun j => (rows j).2.1,
-            gap_nonpos := fun j => (rows j).2.2 }
-
-end ContactProblem
 
 end MicroSimulator

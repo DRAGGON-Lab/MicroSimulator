@@ -56,14 +56,14 @@ lattice.
 namespace MicroSimulator
 
 /-- **A transport grid.** Sites indexed by `ι`, with the diffusive conductance and the flow of
-each face between two sites, and a loss rate at each site. -/
-structure TransportGrid (ι : Type*) [Fintype ι] where
+each face between two sites, and a loss rate at each site, in numbers `K`. -/
+structure TransportGrid (ι : Type*) [Fintype ι] (K : Type := ℝ) [Field K] [LinearOrder K] where
   /-- `k`, the diffusive conductance of the face between two sites -/
-  k : ι → ι → ℝ
+  k : ι → ι → K
   /-- `u`, the volume the flow carries from the first site to the second -/
-  u : ι → ι → ℝ
+  u : ι → ι → K
   /-- `λ`, the loss rate at each site -/
-  lam : ι → ℝ
+  lam : ι → K
   /-- a face conducts the same in both directions -/
   k_symm : ∀ i j, k i j = k j i
   /-- diffusion never runs uphill -/
@@ -75,27 +75,37 @@ structure TransportGrid (ι : Type*) [Fintype ι] where
 
 namespace TransportGrid
 
-variable {ι : Type*} [Fintype ι] (grid : TransportGrid ι) (c s : ι → ℝ)
+section Definitions
+
+variable {ι : Type*} [Fintype ι] {K : Type} [Field K] [LinearOrder K] (grid : TransportGrid ι K)
+  (c s : ι → K)
 
 /-- **The upwind flux** from site `i` to site `j`,
 `q_ij = max(u_ij, 0) c_i - max(u_ji, 0) c_j`. -/
-def upwindFlux (i j : ι) : ℝ :=
+def upwindFlux (i j : ι) : K :=
   max (grid.u i j) 0 * c i - max (grid.u j i) 0 * c j
 
 /-- **The rate of change** of the concentration at site `i`,
 `Σ_j (k_ij (c_j - c_i) - q_ij) - λ_i c_i + s_i`. -/
-def rate (i : ι) : ℝ :=
+def rate (i : ι) : K :=
   ∑ j, (grid.k i j * (c j - c i) - grid.upwindFlux c i j) - grid.lam i * c i + s i
 
 /-- **What a site receives** of the concentration of another, `k_ij + max(u_ji, 0)`. -/
-def gain (i j : ι) : ℝ :=
+def gain (i j : ι) : K :=
   grid.k i j + max (grid.u j i) 0
 
 /-- **What a site loses** of its own concentration, `Σ_j (k_ij + max(u_ij, 0)) + λ_i`. -/
-def loss (i : ι) : ℝ :=
+def loss (i : ι) : K :=
   ∑ j, (grid.k i j + max (grid.u i j) 0) + grid.lam i
 
-variable {c s}
+/-- **What a boundary feeds a site**, `(kb_i + max(-ub_i, 0)) cb_i`, from a reservoir at
+concentration `cb_i`: a source. -/
+def boundarySource (kb ub cb : ι → K) (i : ι) : K :=
+  (kb i + max (-ub i) 0) * cb i
+
+end Definitions
+
+variable {ι : Type*} [Fintype ι] (grid : TransportGrid ι) {c s : ι → ℝ}
 
 /-- The upwind flux is one flux per face: what leaves one site enters the other. -/
 theorem upwindFlux_antisymm (i j : ι) : grid.upwindFlux c i j = -grid.upwindFlux c j i := by
@@ -165,16 +175,12 @@ theorem sum_gain (j : ι) : ∑ i, grid.gain i j = grid.loss j - grid.lam j := b
 /-- **A grid with fixed boundaries.** Site `i` has a boundary face of diffusive conductance
 `kb_i ≥ 0` that carries the flow `ub_i` out of the grid, onto a reservoir. The face removes
 `kb_i + max(ub_i, 0)` of the site's own concentration, which joins the site's loss rate. -/
-def withBoundary (kb ub : ι → ℝ) (kb_nonneg : ∀ i, 0 ≤ kb i) : TransportGrid ι :=
+def withBoundary {K : Type} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+    (grid : TransportGrid ι K) (kb ub : ι → K) (kb_nonneg : ∀ i, 0 ≤ kb i) : TransportGrid ι K :=
   { grid with
     lam := fun i => grid.lam i + kb i + max (ub i) 0
     lam_nonneg := fun i =>
       add_nonneg (add_nonneg (grid.lam_nonneg i) (kb_nonneg i)) (le_max_right _ _) }
-
-/-- **What a boundary feeds a site**, `(kb_i + max(-ub_i, 0)) cb_i`, from a reservoir at
-concentration `cb_i`: a source. -/
-def boundarySource (kb ub cb : ι → ℝ) (i : ι) : ℝ :=
-  (kb i + max (-ub i) 0) * cb i
 
 /-- **What crosses a boundary face** into the grid,
 `kb_i (cb_i - c_i) + max(-ub_i, 0) cb_i - max(ub_i, 0) c_i`: the diffusive flux toward or from the
