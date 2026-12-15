@@ -1,7 +1,48 @@
-"""Check population and biomass independently of contact forces and rendering."""
+"""Check division timing and the biomass reported alongside the cell count."""
+
+import json
+import math
 
 import microsimulator as ms
 import numpy as np
+
+
+def test_compression_preserves_biomass_without_growth() -> None:
+    walls = [
+        ms.PlaneConstraintInit(inward_normal=(-side, 0, 0), point=(1.4 * side, 0, 0))
+        for side in (-1, 1)
+    ]
+    model = (
+        ms.Model.builder("compression")
+        .inside(ms.Chamber(planes=walls))
+        .mechanics(ms.Mechanics(axial_stiffness=100))
+        .inoculate(ms.Strain("rod").grows(0), [ms.Founder(length=2, radius=0.5)])
+        .build()
+    )
+    session = ms.Session(model.definition, time_step=0.1)
+    before = json.loads(session.frame(growth=True)[0])
+    session.step()
+    after = json.loads(session.frame(growth=True)[0])
+    assert after["scene"]["frame"]["cells"][0]["length"] < 2
+    assert math.isclose(before["biomass"], 0.75 * math.pi, rel_tol=1e-6)
+    assert math.isclose(after["biomass"], before["biomass"], rel_tol=1e-6)
+
+
+def test_division_preserves_biomass_without_mechanics() -> None:
+    strain = ms.Strain("rod").grows(0).divides_when(ms.cell.length >= 3)
+    model = (
+        ms.Model.builder("division")
+        .without_mechanics()
+        .inoculate(strain, [ms.Founder(length=4)])
+        .build()
+    )
+    session = ms.Session(model.definition, time_step=0.1)
+    before = json.loads(session.frame(growth=True)[0])
+    session.step()
+    after = json.loads(session.frame(growth=True)[0])
+    assert session.cell_count == 2
+    assert "growth" not in after
+    assert math.isclose(after["biomass"], before["biomass"], rel_tol=1e-6)
 
 
 def test_growth_continues_between_synchronized_divisions() -> None:

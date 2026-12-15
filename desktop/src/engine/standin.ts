@@ -99,6 +99,12 @@ function sceneOf(colony: Colony, velocity: boolean): SceneFrame {
     speciesCount: 1,
     channelMetadata: { species: ["reporter"], signals: ["signal"] },
     cells: colony.cells,
+    // The stand-in rods elongate freely, without compression.
+    biomass: colony.cells.reduce(
+      (total, { length, radius }) =>
+        total + Math.PI * radius ** 2 * (length + 2 * radius),
+      0,
+    ),
     constraints: { planes: [], spheres: [], boxes: [], cylinders: [] },
     signalGrid: {
       signalCount: 1,

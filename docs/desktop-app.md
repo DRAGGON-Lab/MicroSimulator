@@ -36,7 +36,7 @@ The panel on the right has two tabs. **Engine** holds the settings of the run: t
 - **Fluid flow** draws the flow over that slice as streamlines, as a vector field, or as its change since the run began, which shows where the colony has diverted the medium.
 - **Device** shows or hides the walls.
 
-**Biomass (µm³)** sums $\pi r^2 (L + 2r)$ over the cells in the displayed frame. The measure grows as cells elongate and is conserved when one cell divides into two. Watch it alongside **Cells** and **Step**. If all cells reach their division threshold on the same step, the count can stay fixed during elongation and then double in one step. A coarser time step also groups nearby division times together.
+**Biomass (µm³)** sums $\pi r^2 (R + 2r)$ over the cells in the displayed frame, where $r$ is the radius and $R$ is the visible cylindrical length plus elastic compression. Growth increases biomass. Compression, rebound and division alone leave it unchanged. Watch it alongside **Cells** and **Step**. If all cells reach their division threshold on the same step, the count can stay fixed during elongation and then double in one step. A coarser time step also groups nearby division times together.
 
 A color range follows the values on show unless it is set to a fixed range. Fix it before comparing colors between two moments or two runs. Clicking a cell shows its stable ID, its parent, its geometry, its strain, its growth rate, and the species it holds.
 

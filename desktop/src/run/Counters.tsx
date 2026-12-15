@@ -46,21 +46,15 @@ export function Counters({
   timeStep: number | undefined;
 }) {
   // Keep one small snapshot of the counters together, even during playback.
-  const sample = useMemo(() => {
-    const { cells, time } = frame.scene;
-    // The engine's biomass volume is additive across division.
-    const biomass = cells.reduce(
-      (total, { length, radius }) =>
-        total + Math.PI * radius ** 2 * (length + 2 * radius),
-      0,
-    );
-    return {
+  const sample = useMemo(
+    () => ({
       completedSteps: frame.completedSteps,
-      count: cells.length,
-      time,
-      biomass,
-    };
-  }, [frame]);
+      count: frame.scene.cells.length,
+      time: frame.scene.time,
+      biomass: frame.scene.biomass,
+    }),
+    [frame],
+  );
   const { completedSteps, count, time, biomass } = useSteady(sample, playing);
   const digits = timeDigits(timeStep);
   return (
@@ -87,7 +81,9 @@ export function Counters({
         label={count === 1 ? "Cell" : "Cells"}
         value={count.toLocaleString("en-US")}
       />
-      <Stat onStage label="Biomass (µm³)" value={formatNumber(biomass)} />
+      {biomass !== undefined && (
+        <Stat onStage label="Biomass (µm³)" value={formatNumber(biomass)} />
+      )}
     </div>
   );
 }

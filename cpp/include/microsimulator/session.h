@@ -164,8 +164,8 @@ ms_status ms_session_get_state(const ms_session* session, ms_session_state* stat
 ms_status ms_session_frame(const ms_session* session, const ms_frame_options* options,
                            ms_bytes* header_json, ms_bytes* levels, ms_bytes* error);
 
-/* Like ms_session_frame, requesting the optional per-cell growth and load
- * arrays in the header when a mechanical step has completed. */
+/* Like ms_session_frame, with total biomass in the header and per-cell growth
+ * and load arrays when a mechanical step has completed. */
 ms_status ms_session_frame_with_growth(const ms_session* session, const ms_frame_options* options,
                                        ms_bytes* header_json, ms_bytes* levels, ms_bytes* error);
 

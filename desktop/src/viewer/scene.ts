@@ -160,6 +160,8 @@ export interface SceneFrame {
   readonly speciesCount: number;
   readonly channelMetadata: ChannelMetadata;
   readonly cells: readonly SceneCell[];
+  // Live biomass in µm³ includes the length stored in elastic compression.
+  readonly biomass?: number;
   // Available in live frames after a mechanical step, indexed by cell slot.
   readonly growth?: {
     readonly axialLoads: readonly number[];

@@ -86,6 +86,7 @@ A frame has two parts: a header, which is JSON text, and the bytes the header an
 | `revision` | A count that changes each time the session steps or is reset. |
 | `completed_steps` | The steps the run has taken. |
 | `playing`, `checkpoint_enabled` | What the calling program says it is doing, written as given. |
+| `biomass` | Total biomass volume (µm³) computed from resting lengths. A growth request includes it from the initial frame, even when mechanics is disabled. |
 | `growth` | Optional live measurements requested by the caller. `axial_loads` (pN) and `loaded_rates` (per model time unit) are finite numbers in two arrays, each with one entry per cell in slot order. They refer to the last accepted contact substep and are omitted until a mechanical step has completed. |
 | `scene` | A complete scene document with its integrity value, whose own `signal_grid` is null and whose signal names are empty. |
 | `signal_grid` | A description of the model's signal grid, or null when the model has none. |
