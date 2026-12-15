@@ -145,7 +145,7 @@ $$
 k_{\text{off}}(f) = k_0\, e^{f / f^\circ} ,
 $$
 
-with the `unbinding_rate` $k_0$ and the `force_scale` $f^\circ$. A force scale of zero leaves the rate independent of force. A link carries at most the `strength`: a group's rows are bounded at $n$ times that along each axis, and a group whose pull reaches that in magnitude lets go of them all at the end of the step. Links that let go one at a time leave the rest to carry more, which is how a pole peels off under a steady load.
+with the `unbinding_rate` $k_0$ and the `force_scale` $f^\circ$. A force scale of zero leaves the rate independent of force. The solver limits the magnitude of the three-dimensional force to $n$ times the link `strength` in every direction. The pole moves by half the change in centerline length along its end of the axis. Each link therefore contributes half its inward axial force to the load on elongation. An outward pull relieves compression. Only the total load is clamped at zero. A group that reaches its strength lets go at the end of the step. Links that let go one at a time leave the rest to carry more, which is how a pole peels off under a steady load.
 
 Binding and letting go are drawn from the model's seed, the cell, and the time of the step, so a run repeats exactly and resumes exactly. At division each daughter keeps the links of the parent's pole that became its own, and the two poles the division made hold none until they bind. A removed cell's links go with it. `Simulation.links()` lists the groups with the force each carried as the last step ended.
 

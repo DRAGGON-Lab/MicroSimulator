@@ -438,6 +438,9 @@ class ResidentStep {
     run(StepKernel::keyed_sort, cell_count_, p);
     if (warm_start) {
       run(StepKernel::warm_start, row_capacity_, p);
+      if (link_count_ > 0) {
+        run(StepKernel::limit_links, link_count_, p);
+      }
     }
     run(StepKernel::incidence_count, row_capacity_, p);
     scan(p, MS_STEP_SCAN_INCIDENCE, 0);
@@ -712,12 +715,9 @@ void validate_contact_system(const ContactSystem& system) {
         (row.second_slot != invalid_slot && row.second_slot >= system.bodies.size())) {
       throw std::invalid_argument("contact row slot is out of range");
     }
-    auto valid =
-        std::isfinite(row.offset) && std::isfinite(row.compliance) && row.compliance >= 0.0F &&
-        std::isfinite(row.first_length_lever) && std::isfinite(row.second_length_lever) &&
-        row.first_length_lever >= 0.0F && row.second_length_lever >= 0.0F && row.lower <= 0.0F &&
-        row.upper >= 0.0F &&
-        (row.lower == 0.0F || (row.first_length_lever == 0.0F && row.second_length_lever == 0.0F));
+    auto valid = std::isfinite(row.offset) && std::isfinite(row.compliance) &&
+                 row.compliance >= 0.0F && std::isfinite(row.first_length_lever) &&
+                 std::isfinite(row.second_length_lever) && row.lower <= 0.0F && row.upper >= 0.0F;
     for (std::size_t index = 0; index < row.first_jacobian.size(); ++index) {
       valid = valid && std::isfinite(row.first_jacobian[index]) &&
               std::isfinite(row.second_jacobian[index]);

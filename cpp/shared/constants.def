@@ -44,6 +44,8 @@ MICROSIMULATOR_SHARED_FLOAT(contact_rounding_margin, 4.0)
 // it leaves, and the most of the tolerance that bound may stand for.
 MICROSIMULATOR_SHARED_FLOAT(contact_roundoff, 4.76837158e-7)
 MICROSIMULATOR_SHARED_FLOAT(contact_floor_limit, 4.0)
+// Resolve the 0.1% release margin even at the solver's 4x roundoff floor.
+MICROSIMULATOR_SHARED_FLOAT(contact_link_fraction, 1.0e-4)
 // What the rows report: the sums of the step, the test for a restart, or the
 // sum of the squared multipliers.
 MICROSIMULATOR_SHARED_UINT(contact_report_step, 0)

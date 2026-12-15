@@ -92,8 +92,16 @@ inline ContactResponse contact_respond_body(uint body, device const ContactRowDa
   for (uint offset = incidence_offsets[body]; offset < incidence_offsets[body + 1u]; ++offset) {
     uint entry = incidence_entries[offset];
     uint row = entry >> 1;
-    float multiplier = contact_multiplier_at(multipliers, gaps, move, project, row, solve.row_count,
-                                             rows[row].lower, rows[row].upper);
+    float multiplier;
+    if (project != 0u && rows[row].kind == MS_ROW_LINK) {
+      uint first = rows[row].block;
+      multiplier =
+          contact_block_move(multipliers, gaps, move, first, solve.row_count, rows[row].upper)
+              .next.v[row - first];
+    } else {
+      multiplier = contact_multiplier_at(multipliers, gaps, move, project, row, solve.row_count,
+                                         rows[row].lower, rows[row].upper);
+    }
     if (multiplier == 0.0f) {
       continue;
     }
@@ -108,6 +116,8 @@ inline ContactResponse contact_respond_body(uint body, device const ContactRowDa
     torque_z = fma(multiplier, angular.z, torque_z);
     load = fma(multiplier, linear.w, load);
   }
+  // Outward traction can relieve compression. Never discard it per row.
+  if (load < 0.0f) load = 0.0f;
   ContactBodyData data = bodies[body];
   float translational = data.axis_mobility.w;
   float transverse = data.rates.x;
@@ -177,6 +187,18 @@ inline float contact_row_residual(float multiplier, float gap, float lower, floa
   return gap < 0.0f ? -gap : 0.0f;
 }
 
+inline float contact_link_residual(uint row, device const ContactRowData* rows,
+                                   device const ContactResponse* response, ContactTriple force,
+                                   ContactSolveData solve) {
+  // One lane owns the block residual, including when a triple straddles groups.
+  if (row != rows[row].block) return 0.0f;
+  ContactTriple gap;
+  for (uint j = 0; j < 3; ++j) {
+    gap.v[j] = contact_row_gap(row + j, rows, response, force.v[j], solve);
+  }
+  return contact_block_error(force, gap, rows[row].link_scale, rows[row].upper, solve.tolerance);
+}
+
 // The gap of `row` at the multipliers themselves, stored in `gaps`, and the
 // row's terms: its residual alone.
 inline float4 contact_row_initial(uint row, device const ContactRowData* rows,
@@ -187,8 +209,16 @@ inline float4 contact_row_initial(uint row, device const ContactRowData* rows,
   float gap = contact_row_gap(row, rows, response, multiplier, solve);
   gaps[row] = gap;
   gaps[solve.row_count + row] = multiplier;
-  return float4(0.0f, 0.0f, 0.0f,
-                contact_row_residual(multiplier, gap, rows[row].lower, rows[row].upper));
+  float residual;
+  if (rows[row].kind == MS_ROW_LINK) {
+    uint first = rows[row].block;
+    ContactTriple force;
+    for (uint j = 0; j < 3; ++j) force.v[j] = multipliers[first + j];
+    residual = contact_link_residual(row, rows, response, force, solve);
+  } else {
+    residual = contact_row_residual(multiplier, gap, rows[row].lower, rows[row].upper);
+  }
+  return float4(0.0f, 0.0f, 0.0f, residual);
 }
 
 // The projected step of `row` into `next_multipliers` and `next_gaps`, and
@@ -201,9 +231,21 @@ inline float4 contact_row_step(uint row, device const ContactRowData* rows,
   float last = gaps[solve.row_count + row];
   float lower = rows[row].lower;
   float upper = rows[row].upper;
-  float iterate = contact_projected(multipliers[row], gaps[row], move.length, lower, upper);
-  float multiplier = contact_extrapolated(iterate, last, move.extrapolation, lower, upper);
-  float gap = contact_row_gap(row, rows, response, multiplier, solve);
+  float iterate, multiplier, residual, gap;
+  if (rows[row].kind == MS_ROW_LINK) {
+    uint base = rows[row].block;
+    ContactBlockMove block =
+        contact_block_move(multipliers, gaps, move, base, solve.row_count, upper);
+    iterate = block.iterate.v[row - base];
+    multiplier = block.next.v[row - base];
+    gap = contact_row_gap(row, rows, response, multiplier, solve);
+    residual = contact_link_residual(row, rows, response, block.next, solve);
+  } else {
+    iterate = contact_projected(multipliers[row], gaps[row], move.length, lower, upper);
+    multiplier = contact_extrapolated(iterate, last, move.extrapolation, lower, upper);
+    gap = contact_row_gap(row, rows, response, multiplier, solve);
+    residual = contact_row_residual(multiplier, gap, lower, upper);
+  }
   next_multipliers[row] = multiplier;
   next_gaps[row] = gap;
   next_gaps[solve.row_count + row] = iterate;
@@ -215,8 +257,7 @@ inline float4 contact_row_step(uint row, device const ContactRowData* rows,
   } else if (move.report == contact_report_multipliers) {
     first = multiplier * multiplier;
   }
-  return float4(first, step * change, change * change,
-                contact_row_residual(multiplier, gap, rows[row].lower, rows[row].upper));
+  return float4(first, step * change, change * change, residual);
 }
 
 // Two partial sums of terms: the first three components add and the fourth
