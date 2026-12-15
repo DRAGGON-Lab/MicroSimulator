@@ -1,6 +1,6 @@
 name: Python checks
 
-# ci.yml calls this for every pull request and every push to master.
+# ci.yml calls this where scripts/ci_scope.py says a change can affect it.
 on:
   workflow_call:
   workflow_dispatch:
@@ -9,9 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  # Formatting and linting for every language in the tree, and the Python type
-  # check, as .pre-commit-config.yaml lists them.
-  lint:
+  types:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 
@@ -30,8 +28,8 @@ jobs:
       - name: Install the package and its tools
         run: uv sync --locked --all-extras --python 3.12
 
-      - name: Run every hook
-        run: uvx pre-commit run --all-files --show-diff-on-failure
+      - name: Check types
+        run: uv run --no-sync pyright
 
   # The whole Python suite on the CPU backend.
   test:

@@ -1,6 +1,6 @@
 name: Native CPU tests
 
-# ci.yml calls this for every pull request and every push to master.
+# ci.yml calls this where scripts/ci_scope.py says a change can affect it.
 on:
   workflow_call:
   workflow_dispatch:

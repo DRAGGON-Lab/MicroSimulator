@@ -28,18 +28,27 @@ These checks address numerical behavior under explicit assumptions. The conserva
 
 ## Continuous integration
 
-The [`CI`](../../.github/workflows/ci.yml) workflow runs on every pull request and every push to `master`. All but one of its checks run whatever files changed, because the parts of the repository depend on one another. Its last job, `CI passed`, succeeds only if every other job did.
+The [`CI`](../../.github/workflows/ci.yml) workflow runs on every pull request and every push to `master`, and runs the checks that the change can affect. An edit to a page of the website cannot change what a kernel computes, so it runs the website's checks alone, while an edit to `cpp/core/` runs those of the engine and of everything built on it. Which paths each check reads is written in [`scripts/ci_scope.py`](../../scripts/ci_scope.py), and what a change would run can be asked of it:
+
+```sh
+git diff --name-only --no-renames origin/master | python3 scripts/ci_scope.py
+```
+
+A path that the table does not place runs everything, and the pre-commit hooks fail until it has a place. Changing the workflow or the table also runs everything.
 
 | Job | Checks |
 | --- | --- |
-| `python` | Formatting, linting, types, and [kernel coverage](../../tests/conformance/README.md#coverage) through the pre-commit hooks, and the Python suite on the CPU |
+| `hooks` | Formatting, linting, and [kernel coverage](../../tests/conformance/README.md#coverage), for every change |
+| `python` | The type check, and the Python suite on the CPU |
 | `native` | The C++ build with warnings as errors, and the CTest suite on the CPU |
-| `metal` | The native gate on a hosted macOS runner, and the application gate on some pull requests and every push to `master` |
+| `metal` | The native gate on a hosted macOS runner, and for some changes the application gate |
 | `cuda-compile` | That the CUDA backend compiles and links |
 | `lean` | The proofs, their axioms, the linters, and that the committed worked examples are what the library evaluates to |
 | `rust`, `node`, `typescript`, `desktop`, `website` | The builds and tests of each front end |
 
-The application gate runs the Python suite on Metal, which is slow on a hosted runner. A pull request runs it only when it changes `cpp/metal/`, `cpp/shared/`, the bindings in `cpp/python/`, or the script or workflow that runs the gate. Any other change, including one to the rest of the engine or to a Python test, meets that suite on Metal when it reaches `master`, so a failure there can come from a pull request that was green. The workflow can also be started by hand on a branch.
+The last job, `CI passed`, succeeds when every check in scope did, and fails if one was skipped for any other reason.
+
+The application gate runs the Python suite on Metal, which is slow on a hosted runner. A pull request runs it only when it changes the Metal backend, the kernel code the backends share, or the Python bindings. A change to the rest of the engine or to a Python test meets that suite when it reaches `master`, so a failure there can come from a pull request that was green. The `Metal conformance` workflow can be started by hand on a branch to run it sooner.
 
 No hosted runner has an NVIDIA GPU, so a green run says nothing about the results of the CUDA kernels.
 
