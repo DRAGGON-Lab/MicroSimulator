@@ -1,18 +1,16 @@
 name: Metal conformance
 
+# ci.yml calls this for every pull request and every push to master.
 on:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: metal-conformance-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   conformance:
-    runs-on: [self-hosted, macos, metal]
+    runs-on: macos-26
     timeout-minutes: 60
 
     steps:
@@ -42,4 +40,4 @@ jobs:
             build/metal-conformance-report
             build/metal-application-report
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 30

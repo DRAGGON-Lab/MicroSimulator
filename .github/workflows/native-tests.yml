@@ -1,26 +1,12 @@
 name: Native CPU tests
 
+# ci.yml calls this for every pull request and every push to master.
 on:
-  pull_request:
-    paths:
-      - .gitattributes
-      - .github/workflows/native-tests.yml
-      - CMakeLists.txt
-      - CMakePresets.json
-      - cmake/**
-      - cpp/**
-      - tests/**
-      - desktop/tests/fixtures/**
-  push:
-    branches: [master]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: native-tests-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   cpu:

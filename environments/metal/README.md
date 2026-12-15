@@ -26,7 +26,7 @@ scripts/run_metal_application_conformance.sh
 
 This gate builds the Python extension with Metal enabled, runs the full Python suite on CPU and every Metal device, and exercises resuming a model from its checkpoint, viewer scene semantics, and analysis export with native derived contacts.
 
-The manually dispatched `Metal conformance` workflow runs both gates on a self-hosted macOS runner carrying the `metal` label and always uploads its evidence. It is intentionally not triggered by pull requests.
+The `Metal conformance` workflow runs both gates on a hosted macOS runner, for every pull request and on request, and always uploads its evidence.
 
 ## Implementation notes
 

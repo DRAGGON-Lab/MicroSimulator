@@ -1,28 +1,12 @@
 name: Rust sessions
 
+# ci.yml calls this for every pull request and every push to master.
 on:
-  pull_request:
-    paths:
-      - .github/workflows/rust-session.yml
-      - CMakeLists.txt
-      - Cargo.lock
-      - Cargo.toml
-      - cmake/**
-      - cpp/**
-      - rust/**
-      - rust-toolchain.toml
-      - spec/**
-      - tests/source/**
-  push:
-    branches: [master]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: rust-session-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   cpu:
