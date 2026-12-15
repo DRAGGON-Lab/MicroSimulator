@@ -8,6 +8,7 @@
 
 #include "core/contact_stepper.hpp"
 #include "core/links.hpp"
+#include "core/step_rollback.hpp"
 
 namespace microsimulator {
 namespace {
@@ -271,137 +272,95 @@ std::pair<CellId, CellId> Simulation::divide_equal(CellId parent_id) {
   return state_.divide_equal(parent_id);
 }
 
-struct Simulation::ContactDynamicsRequest {
-  const ContactDynamicsParameters& dynamics;
-  const ContactParameters& contacts;
-  const ConstraintContactParameters& constraints;
-};
-
 void Simulation::step(float dt) {
-  std::ignore = advance(dt, nullptr);
+  detail::SimulationStep step(*this);
+  auto material = step.protect_material();
+  std::ignore = step.advance(dt);
 }
 
 ContactDynamicsResult Simulation::step(float dt,
                                        const ContactDynamicsParameters& dynamics_parameters,
                                        const ContactParameters& contact_parameters,
                                        const ConstraintContactParameters& constraint_parameters) {
-  const ContactDynamicsRequest request{dynamics_parameters, contact_parameters,
-                                       constraint_parameters};
-  return advance(dt, &request);
+  detail::SimulationStep step(*this);
+  auto material = step.protect_material();
+  auto pose = step.protect_pose(true);
+  return step.advance(dt, &dynamics_parameters, contact_parameters, constraint_parameters);
 }
 
-ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest* dynamics) {
+ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParameters* dynamics,
+                                          const ContactParameters& contacts,
+                                          const ConstraintContactParameters& constraints,
+                                          std::span<const float> previous_levels) {
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("time step must be finite and non-negative");
   }
   const auto geometry = state_.geometry_state();
-  const std::vector<float> previous_lengths(geometry.lengths.begin(), geometry.lengths.end());
   if (coupled_rate_plan_.has_value()) {
-    validate_coupled_step(state_, *signal_grid_, *coupled_rate_plan_, previous_lengths, dt);
+    validate_coupled_step(state_, *signal_grid_, *coupled_rate_plan_, geometry.lengths, dt);
   }
   if (signal_grid_.has_value() && !coupled_rate_plan_.has_value()) {
     signal_grid_->validate_step(dt);
   }
-  // Growth, species and coupled updates change lengths, compression and species
-  // levels. Contact dynamics also moves and turns the cells, so its rollback
-  // record holds their positions and directions too.
-  const auto species_levels = state_.species_state().levels;
-  const std::vector<float> saved_species(species_levels.begin(), species_levels.end());
-  const auto saved_levels = signal_grid_.has_value() ? signal_levels() : std::vector<float>{};
-  const auto saved_report = last_signal_solve_report_;
-  std::vector<Vec3> saved_positions;
-  std::vector<Vec3> saved_directions;
-  if (dynamics != nullptr) {
-    saved_positions.reserve(geometry.size());
-    saved_directions.reserve(geometry.size());
-    for (std::size_t slot = 0; slot < geometry.size(); ++slot) {
-      saved_positions.push_back(
-          {geometry.position_x[slot], geometry.position_y[slot], geometry.position_z[slot]});
-      saved_directions.push_back(
-          {geometry.direction_x[slot], geometry.direction_y[slot], geometry.direction_z[slot]});
+  // Division precedes motion. The initial lengths for dilution belong to
+  // the cells about to move, which may differ from the saved population.
+  std::vector<float> initial_rest;
+  if (coupled_rate_plan_ || state_.species_count() != 0) {
+    const auto compression = state_.compressions();
+    initial_rest.resize(state_.size());
+    for (std::size_t i = 0; i < state_.size(); ++i) {
+      initial_rest[i] = geometry.lengths[i] + compression[i];
     }
   }
-  const std::vector<Link> saved_links(state_.links().begin(), state_.links().end());
-  const std::vector<float> saved_compressions(state_.compressions().begin(),
-                                              state_.compressions().end());
   ContactDynamicsResult result;
-  try {
-    if (dynamics != nullptr) {
-      detail::ContactDrift drift;
-      // Where the grid holds a velocity field, its fluid carries the cells.
-      // Elsewhere the fluid is at rest.
-      if (signal_grid_.has_value() && signal_grid_->spec().velocity_field.has_value()) {
-        const auto spacing = signal_grid_->spec().spacing;
-        drift.grid = &*signal_grid_;
-        drift.travel_limit = 0.25F * std::min({spacing.x, spacing.y, spacing.z});
-      }
-      result =
-          detail::advance_contact_dynamics(state_, constraints_, *backend_, dt, dynamics->dynamics,
-                                           dynamics->contacts, dynamics->constraints, drift);
-      const auto& adhesion = dynamics->dynamics.adhesion;
-      // A step of no length moves nothing and leaves every link as it is.
-      if (adhesion.strength > 0.0F && dt > 0.0F) {
-        state_.set_link_tensions(result.link_tensions);
-        auto within_reach = dynamics->constraints;
-        within_reach.activation_margin = adhesion.reach;
-        detail::advance_links(state_,
-                              backend_->find_external_contacts(state_, constraints_, within_reach),
-                              adhesion, dt, time_);
-      }
-    } else {
-      backend_->advance_growth(state_, dt);
+  if (dynamics != nullptr) {
+    detail::ContactDrift drift;
+    if (signal_grid_.has_value() && signal_grid_->spec().velocity_field.has_value()) {
+      const auto spacing = signal_grid_->spec().spacing;
+      drift.grid = &*signal_grid_;
+      drift.travel_limit = 0.25F * std::min({spacing.x, spacing.y, spacing.z});
     }
-    if (!std::ranges::all_of(state_.geometry_state().lengths, [](float length) {
-          return std::isfinite(length) && length >= 0.0F;
-        })) {
-      throw std::runtime_error("growth produced a non-finite or negative cell length");
+    result = detail::advance_contact_dynamics(state_, constraints_, *backend_, dt, *dynamics,
+                                              contacts, constraints, drift);
+    const auto& adhesion = dynamics->adhesion;
+    if (adhesion.strength > 0.0F && dt > 0.0F) {
+      state_.set_link_tensions(result.link_tensions);
+      auto within_reach = constraints;
+      within_reach.activation_margin = adhesion.reach;
+      detail::advance_links(state_,
+                            backend_->find_external_contacts(state_, constraints_, within_reach),
+                            adhesion, dt, time_);
     }
-    std::vector<float> initial_rest;
-    if (coupled_rate_plan_ || state_.species_count() != 0) {
-      initial_rest.resize(state_.size());
-      if (!dynamics) {
-        result.rest_length_increments.resize(state_.size());
-      }
-      const auto growth = state_.cell_attributes().growth_rates;
-      for (std::size_t i = 0; i < state_.size(); ++i) {
-        initial_rest[i] = previous_lengths[i] + saved_compressions[i];
-        if (!dynamics && dt > 0.0F) {
-          // Use the same increment as unloaded growth. Subtracting rounded
-          // lengths can erase it, and the initial rest length includes recoil.
-          result.rest_length_increments[i] = growth[i] * initial_rest[i] * dt;
-        }
-      }
+  } else {
+    backend_->advance_growth(state_, dt);
+    result.rest_length_increments.resize(initial_rest.size());
+    const auto growth = state_.cell_attributes().growth_rates;
+    // Use the same increment as unloaded growth. Subtracting rounded
+    // lengths can erase it, and the initial rest length includes recoil.
+    for (std::size_t i = 0; i < initial_rest.size(); ++i) {
+      result.rest_length_increments[i] = dt > 0.0F ? growth[i] * initial_rest[i] * dt : 0.0F;
     }
-    last_signal_solve_report_.reset();
-    if (coupled_rate_plan_.has_value()) {
-      last_signal_solve_report_ =
-          backend_->advance_coupled(state_, *signal_grid_, *coupled_rate_plan_, initial_rest,
-                                    result.rest_length_increments, dt);
-    } else {
-      if (state_.species_count() != 0) {
-        backend_->advance_species(state_, species_rate_plan_, initial_rest,
-                                  result.rest_length_increments, dt);
-      }
-      if (signal_grid_.has_value()) {
-        last_signal_solve_report_ = backend_->advance_signal_grid(*signal_grid_, dt);
-      }
+  }
+  if (!std::ranges::all_of(state_.geometry_state().lengths,
+                           [](float length) { return std::isfinite(length) && length >= 0.0F; })) {
+    throw std::runtime_error("growth produced a non-finite or negative cell length");
+  }
+  const auto& increments = result.rest_length_increments;
+  last_signal_solve_report_.reset();
+  if (coupled_rate_plan_.has_value()) {
+    last_signal_solve_report_ = backend_->advance_coupled(
+        state_, *signal_grid_, *coupled_rate_plan_, initial_rest, increments, dt);
+  } else {
+    if (state_.species_count() != 0) {
+      backend_->advance_species(state_, species_rate_plan_, initial_rest, increments, dt);
     }
-    if (last_signal_solve_report_.has_value()) {
-      last_signal_solve_report_->boundary_amounts =
-          signal_boundary_amounts(signal_grid_->spec(), saved_levels, signal_grid_->levels(), dt);
+    if (signal_grid_.has_value()) {
+      last_signal_solve_report_ = backend_->advance_signal_grid(*signal_grid_, dt);
     }
-  } catch (...) {
-    std::ranges::copy(previous_lengths, state_.growth_state().lengths.begin());
-    for (std::size_t slot = 0; slot < saved_positions.size(); ++slot) {
-      state_.set_cell_geometry(static_cast<Slot>(slot), saved_positions[slot],
-                               saved_directions[slot], previous_lengths[slot]);
-    }
-    std::ranges::copy(saved_species, state_.species_state().levels.begin());
-    state_.set_links(saved_links);
-    state_.set_compressions(saved_compressions);
-    if (signal_grid_.has_value()) signal_grid_->set_levels(saved_levels);
-    last_signal_solve_report_ = saved_report;
-    throw;
+  }
+  if (last_signal_solve_report_.has_value()) {
+    last_signal_solve_report_->boundary_amounts =
+        signal_boundary_amounts(signal_grid_->spec(), previous_levels, signal_grid_->levels(), dt);
   }
   time_ += static_cast<double>(dt);
   return result;

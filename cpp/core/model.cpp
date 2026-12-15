@@ -9,11 +9,13 @@
 #include <stdexcept>
 #include <system_error>
 #include <tuple>
+#include <type_traits>
 #include <unordered_set>
 
 #include "core/flow_grid.hpp"
 #include "core/model_documents.hpp"
 #include "core/random.hpp"
+#include "core/step_rollback.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 
 namespace microsimulator {
@@ -312,7 +314,7 @@ struct Model::Impl {
   // Sets what the next contact step takes from the grid around each cell:
   // what crowding multiplies the fluid's drag by, and the fluid's velocity,
   // averaged as the cell's force on the fluid is spread.
-  void sample_surroundings();
+  void sample_surroundings(ContactDynamicsParameters& motion);
   // Solves the device's flow with what its cells exert on it.
   void solve_flow(const FlowDrag& cells);
   // The flow through the ports of a layout's grid, with what cells exert.
@@ -344,10 +346,10 @@ struct Model::Impl {
   [[nodiscard]] std::vector<double> reservoir_overflows(float dt) const;
   // Gives each reservoir what its feed and its ports carried over a step of
   // `dt`, and takes what its overflow carried off.
-  void advance_reservoirs(float dt, std::span<const double> overflows);
+  void advance_reservoirs(float dt, std::span<const double> overflows, const StepReport& report);
   // Deposits what the last contact step's cells exert on the fluid, and
   // solves the flow again when it is due.
-  void couple_flow(const ContactDynamicsResult& motion);
+  void couple_flow(const ContactDynamicsResult& motion, StepReport& report);
   void divide(CellId parent_id);
   void settle_daughter(CellId id, const CellSnapshot& parent);
   [[nodiscard]] float division_target(const StrainRules& rules, CellId id, float length) const;
@@ -1183,13 +1185,13 @@ DepositCells Model::Impl::deposit_cells() const {
   return cells;
 }
 
-void Model::Impl::sample_surroundings() {
+void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion) {
   const auto& feedback = definition.flow_feedback;
   const auto& spec = simulation->signal_grid()->spec();
   auto cells = deposit_cells();
   const auto count = cells.size();
-  dynamics->crowding.assign(count, 0.0F);
-  dynamics->fluid_velocity.clear();
+  motion.crowding.assign(count, 0.0F);
+  motion.fluid_velocity.clear();
   if (count == 0) {
     return;
   }
@@ -1218,10 +1220,10 @@ void Model::Impl::sample_surroundings() {
   const auto deposit =
       simulation->deposit_biomass(spec, cells, {.averaging_radius = feedback.averaging_radius});
   if (flowing) {
-    dynamics->fluid_velocity.resize(count);
+    motion.fluid_velocity.resize(count);
     for (std::size_t cell = 0; cell < count; ++cell) {
-      dynamics->fluid_velocity[cell] = {deposit.sampled[cell], deposit.sampled[count + cell],
-                                        deposit.sampled[(2 * count) + cell]};
+      motion.fluid_velocity[cell] = {deposit.sampled[cell], deposit.sampled[count + cell],
+                                     deposit.sampled[(2 * count) + cell]};
     }
   }
   if (feedback.hindrance == 0.0F) {
@@ -1243,7 +1245,7 @@ void Model::Impl::sample_surroundings() {
     }
     const auto fraction = std::min(deposit.channels[site], feedback.max_volume_fraction);
     const auto open = 1.0F - fraction;
-    dynamics->crowding[cell] = feedback.hindrance * fraction / (open * open * open);
+    motion.crowding[cell] = feedback.hindrance * fraction / (open * open * open);
   }
 }
 
@@ -1551,16 +1553,17 @@ std::vector<double> Model::Impl::reservoir_overflows(float dt) const {
   return overflows;
 }
 
-void Model::Impl::advance_reservoirs(float dt, std::span<const double> overflows) {
+void Model::Impl::advance_reservoirs(float dt, std::span<const double> overflows,
+                                     const StepReport& report) {
   const auto& reservoirs = definition.environment.reservoirs();
-  if (reservoirs.empty() || !last.signals.has_value()) {
+  if (reservoirs.empty() || !report.signals.has_value()) {
     return;
   }
   const auto& spec = simulation->signal_grid()->spec();
   const auto& layout = std::get<Layout>(definition.environment.device());
   const auto signal_count = symbols.signals.size();
   const auto offsets = signal_boundary_region_offsets(spec);
-  const auto& amounts = last.signals->boundary_amounts;
+  const auto& amounts = report.signals->boundary_amounts;
   // The amount of every signal each reservoir's ports carried into the device.
   std::vector<std::vector<double>> taken(reservoirs.size(), std::vector<double>(signal_count));
   std::array<std::size_t, 6> patch_of_face{};
@@ -1624,11 +1627,10 @@ void Model::Impl::apply_ports() {
     combine_ports(spec);
   }
   simulation->set_velocity_field(std::move(spec.velocity_field));
-  last.ports = port_states;
   push_boundaries();
 }
 
-void Model::Impl::couple_flow(const ContactDynamicsResult& motion) {
+void Model::Impl::couple_flow(const ContactDynamicsResult& motion, StepReport& report) {
   const auto& feedback = definition.flow_feedback;
   ++steps_since_flow;
   const auto due = steps_since_flow >= definition.flow_resolve_interval;
@@ -1678,7 +1680,7 @@ void Model::Impl::couple_flow(const ContactDynamicsResult& motion) {
     exerted += std::hypot(force.x, force.y, force.z);
   }
   const auto& spec = simulation->signal_grid()->spec();
-  const auto deposit =
+  auto deposit =
       simulation->deposit_biomass(spec, cells, {.averaging_radius = feedback.averaging_radius});
   if (!due) {
     // How far what the cells exert has moved since the flow was solved.
@@ -1698,6 +1700,9 @@ void Model::Impl::couple_flow(const ContactDynamicsResult& motion) {
 
   const auto viscosity = fluid().viscosity;
   const auto drag = detail::make_flow_drag(spec, deposit, viscosity);
+  // This is the last stage of a model step. Only a new port solve can
+  // replace the (potentially large) flow basis and drag.
+  detail::StepRollback previous_flow(flow == DeviceFlow::ports, port_basis, solved_drag);
   solve_flow(drag);
   // What the fluid received from the cells in this solve, against the
   // opposite of what it exerted on them.
@@ -1715,10 +1720,10 @@ void Model::Impl::couple_flow(const ContactDynamicsResult& motion) {
   const auto imbalance =
       std::hypot((scale * received[0]) + total[0], (scale * received[1]) + total[1],
                  (scale * received[2]) + total[2]);
-  last.flow_coupling_residual = exerted > 0.0 ? static_cast<float>(imbalance / exerted) : 0.0F;
-  last.flow_resolved = true;
-  last.ports = port_states;
-  solved_deposit = deposit.channels;
+  report.flow_coupling_residual = exerted > 0.0 ? static_cast<float>(imbalance / exerted) : 0.0F;
+  report.flow_resolved = true;
+  report.ports = port_states;
+  solved_deposit = std::move(deposit.channels);
   steps_since_flow = 0;
 }
 
@@ -1812,35 +1817,35 @@ void Model::Impl::step(float dt) {
   if (completed_steps == std::numeric_limits<std::uint64_t>::max()) {
     throw std::overflow_error("the model's step counter is exhausted");
   }
-  last = {};
-  last.ports = port_states;
+  const bool changes_grid = scheduled_ports || inertial || scheduled_inlets ||
+                            !reservoir_levels.empty() || !degradation_outputs.empty() ||
+                            definition.flow_resolve_interval != 0;
+  detail::SimulationStep step(*simulation, changes_grid);
+  auto material = step.protect_material();
+  const bool may_resize = division_output || removal_output;
+  const bool may_switch = contact_transitions || !condition_transitions.empty();
+  auto growth_before = step.protect_growth(may_resize || growth_output);
+  auto types_before = step.protect_types(may_resize || may_switch);
+  detail::StepRollback controller(true, completed_steps, reservoir_levels, ports, port_states,
+                                  fluid_steady, steps_since_flow);
+  detail::StepRollback fluid(inertial && dt > 0, fluid_state);
+  // Applying a schedule only solves a basis when there is none yet.
+  detail::StepRollback first_basis(scheduled_ports && !inertial && port_basis.empty(), port_basis,
+                                   solved_drag);
+  // Publish the new report only on success. The previous report may hold
+  // large per-cell arrays, so keep it in place throughout the trial.
+  StepReport report;
   apply_ports();
-  std::vector<double> overflows;
   if (inertial && !fluid_steady && dt > 0.0F && simulation->has_signal_grid()) {
     auto spec = simulation->signal_grid()->spec();
-    const auto held_state = fluid_state;
-    const auto held_ports = port_states;
-    const auto held_field = spec.velocity_field;
     advance_fluid(spec, dt, false);
     if (spec.velocity_field.has_value()) {
       simulation->set_velocity_field(std::move(spec.velocity_field));
-      last.ports = port_states;
       push_boundaries();
     }
-    // A step its reservoirs refuse leaves the fluid as it was.
-    try {
-      overflows = reservoir_overflows(dt);
-    } catch (...) {
-      fluid_state = held_state;
-      fluid_steady = false;
-      port_states = held_ports;
-      simulation->set_velocity_field(held_field);
-      push_boundaries();
-      throw;
-    }
-  } else {
-    overflows = reservoir_overflows(dt);
   }
+  report.ports = port_states;
+  const auto overflows = reservoir_overflows(dt);
   apply_inlets();
   if (!reservoir_levels.empty() && simulation->has_signal_grid()) {
     push_boundaries();
@@ -1871,7 +1876,7 @@ void Model::Impl::step(float dt) {
   }
 
   // Every cell's strain is read as it stood before any cell changed.
-  if ((contact_transitions || !condition_transitions.empty()) && cell_count != 0) {
+  if (may_switch && cell_count != 0) {
     const std::vector<std::int32_t> types(world.cell_attributes().cell_types.begin(),
                                           world.cell_attributes().cell_types.end());
     std::size_t widest = 0;
@@ -1925,7 +1930,7 @@ void Model::Impl::step(float dt) {
         if (fires) {
           simulation->set_cell_type(ids[cell],
                                     static_cast<std::int32_t>(index_of(strain_names, target)));
-          ++last.transitions;
+          ++report.transitions;
           break;
         }
       }
@@ -1948,31 +1953,38 @@ void Model::Impl::step(float dt) {
   }
   std::ranges::sort(dividing);
   std::ranges::sort(leaving);
+  const bool changes_cells = !dividing.empty() || !leaving.empty();
+  auto membership = step.protect_membership(changes_cells);
+  auto pose = step.protect_pose(changes_cells || dynamics.has_value());
   for (const auto id : dividing) {
     divide(id);
   }
   for (const auto id : leaving) {
     simulation->remove_cell(id);
   }
-  last.divisions = dividing.size();
-  last.removals = leaving.size();
+  report.divisions = dividing.size();
+  report.removals = leaving.size();
 
   ContactDynamicsResult motion;
   if (dynamics.has_value()) {
+    // Per-cell flow samples belong to this trial's population.
     if (definition.flow_resolve_interval != 0) {
-      sample_surroundings();
+      auto sampled = *dynamics;
+      sample_surroundings(sampled);
+      motion = step.advance(dt, &sampled, contact_parameters, constraint_parameters);
+    } else {
+      motion = step.advance(dt, &*dynamics, contact_parameters, constraint_parameters);
     }
-    motion = simulation->step(dt, *dynamics, contact_parameters, constraint_parameters);
-    last.contacts = motion.report;
+    report.contacts = motion.report;
     if (dt > 0.0F) {
-      last.axial_loads = std::move(motion.axial_loads);
+      report.axial_loads = std::move(motion.axial_loads);
       const auto nominal = simulation->world().cell_attributes().growth_rates;
-      last.loaded_growth_rates.reserve(last.axial_loads.size());
-      for (std::size_t slot = 0; slot < last.axial_loads.size(); ++slot) {
+      report.loaded_growth_rates.reserve(report.axial_loads.size());
+      for (std::size_t slot = 0; slot < report.axial_loads.size(); ++slot) {
         const auto rate = nominal[slot];
         const auto factor =
-            rate > 0.0F ? growth_load_factor(dynamics->growth, last.axial_loads[slot]) : 1.0F;
-        last.loaded_growth_rates.push_back(rate * factor);
+            rate > 0.0F ? growth_load_factor(dynamics->growth, report.axial_loads[slot]) : 1.0F;
+        report.loaded_growth_rates.push_back(rate * factor);
       }
     }
     std::array<double, 3> total{};
@@ -1981,22 +1993,24 @@ void Model::Impl::step(float dt) {
       total[1] += force.y;
       total[2] += force.z;
     }
-    last.fluid_force = {static_cast<float>(total[0]), static_cast<float>(total[1]),
-                        static_cast<float>(total[2])};
+    report.fluid_force = {static_cast<float>(total[0]), static_cast<float>(total[1]),
+                          static_cast<float>(total[2])};
   } else {
-    simulation->step(dt);
+    std::ignore = step.advance(dt);
   }
-  last.signals = simulation->last_signal_solve_report();
-  advance_reservoirs(dt, overflows);
+  report.signals = simulation->last_signal_solve_report();
+  advance_reservoirs(dt, overflows, report);
   for (const auto& levels : reservoir_levels) {
-    last.reservoirs.emplace_back(levels.begin(), levels.end());
+    report.reservoirs.emplace_back(levels.begin(), levels.end());
   }
   ++completed_steps;
 
   apply_assignments();
   if (definition.flow_resolve_interval != 0 && dt > 0.0F) {
-    couple_flow(motion);
+    couple_flow(motion, report);
   }
+  static_assert(std::is_nothrow_move_assignable_v<StepReport>);
+  last = std::move(report);
 }
 
 ModelBuilder::ModelBuilder(std::string name) {

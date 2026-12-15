@@ -108,6 +108,8 @@ The Python and C++ suites exercise more than numerical parity:
 - Scene and frame fixtures, shared with the desktop app's tests, cover strict cross-language decoding, RFC 8785 digests, browser-safe identities, coloring, and signal slicing.
 - Analysis fixtures read generated Parquet and Zarr artifacts back, verify schemas and provenance, and test geometry, species, contact, lineage, and signal recipes at boundary cases.
 
+The [model tests](../../python/tests/test_model.py) force contact and chemistry failures after division and removal. The [reservoir tests](../../python/tests/test_reservoirs.py) reject a reported quantity after transport and reservoir exchange. Both check that a failed [model step](../engine/mechanics.md#order-within-a-step) preserves the last accepted checkpoint byte for byte and that retrying with a smaller step matches a clean run.
+
 ## Backend support policy
 
 Pull requests must not claim backend support when an implementation invokes the CPU reference or transfers full state to the host to complete a device operation. Every hardware runner must use a clean build and retain its machine-readable results. A backend-affecting change invalidates evidence from an earlier commit and requires the corresponding gate to run again.

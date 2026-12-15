@@ -118,12 +118,15 @@ The whole substep runs in the backend's own storage as native kernels on CPU, Me
 
 ### Order within a step
 
-A model step applies its rules and then advances the physics, in this order.
+A model step first updates scheduled ports, fluid motion and inlet conditions. It then advances the population and its environment together.
 
 1. Rules are evaluated for every cell from the state at the start of the step.
-2. Strain changes, divisions, and then removals are applied, in ascending identifier.
+2. Strain changes take effect. Divisions and then removals run in ascending cell ID order.
 3. Growth and contact are solved together.
-4. Species, coupled, and signal updates run, and see the elongation that happened.
+4. Species and signal updates use the material growth from the step.
+5. The controller updates reservoirs and reported quantities and solves the flow again when due.
+
+If any stage fails, [rollback](../../cpp/core/step_rollback.hpp) restores the last accepted state, including cell IDs, lineage, links, signal grid, flow, reservoirs, time, step count and reports. A smaller retry starts from that state. During `Model.run`, any earlier successful steps remain in effect.
 
 Uptake tied to volume change is therefore charged for the growth that contact allowed, which [growth and chemistry](growth.md) builds on. The fluid's share of each cell's motion enters the solve as a known velocity, so contacts resist a flow that presses cells together or into a wall. A model built `without_mechanics()` grows its cells without contact.
 
