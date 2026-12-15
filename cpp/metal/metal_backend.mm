@@ -262,6 +262,11 @@ class MetalBackend final : public ComputeBackend {
     if (!std::isfinite(dt) || dt < 0.0F) {
       throw std::invalid_argument("time step must be finite and non-negative");
     }
+    if (dt == 0.0F) {
+      return;
+    }
+    // Upload the resting lengths so the growth kernel needs no extra buffer.
+    state.release_compression();
     auto view = state.growth_state();
     if (view.lengths.empty()) {
       return;

@@ -302,7 +302,7 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
   if (signal_grid_.has_value() && !coupled_rate_plan_.has_value()) {
     signal_grid_->validate_step(dt);
   }
-  // Growth, species, and coupled updates write only cell lengths and species
+  // Growth, species and coupled updates change lengths, compression and species
   // levels. Contact dynamics also moves and turns the cells, so its rollback
   // record holds their positions and directions too.
   const auto species_levels = state_.species_state().levels;
@@ -362,10 +362,13 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
       if (!dynamics) {
         result.rest_length_increments.resize(state_.size());
       }
+      const auto growth = state_.cell_attributes().growth_rates;
       for (std::size_t i = 0; i < state_.size(); ++i) {
         initial_rest[i] = previous_lengths[i] + saved_compressions[i];
-        if (!dynamics) {
-          result.rest_length_increments[i] = geometry.lengths[i] - previous_lengths[i];
+        if (!dynamics && dt > 0.0F) {
+          // Use the same increment as unloaded growth. Subtracting rounded
+          // lengths can erase it, and the initial rest length includes recoil.
+          result.rest_length_increments[i] = growth[i] * initial_rest[i] * dt;
         }
       }
     }

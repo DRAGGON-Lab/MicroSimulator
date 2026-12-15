@@ -269,12 +269,7 @@ def test_unloaded_cells_grow_exactly_as_without_contact(backend: BackendKind) ->
         assert result.axial_loads == [0.0]
 
 
-@pytest.mark.parametrize("backend", BACKENDS)
-@pytest.mark.parametrize("release", [False, True])
-def test_elastic_deformation_does_not_exchange_or_dilute(
-    backend: BackendKind, release: bool
-) -> None:
-    sim = _simulation(backend, species_count=1)
+def _closed_voxel(sim: Simulation) -> SignalGridSpec:
     spec = SignalGridSpec()
     shape = GridShape()
     shape.x = shape.y = shape.z = 1
@@ -282,6 +277,16 @@ def test_elastic_deformation_does_not_exchange_or_dilute(
     spec.signal_count, spec.diffusion, spec.advection = 1, [0], [Vec3()]
     sim.configure_signal_grid(spec, [10.0])
     sim.set_coupled_rate_plan(_uptake_plan(1.0))
+    return spec
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize("release", [False, True])
+def test_elastic_deformation_does_not_exchange_or_dilute(
+    backend: BackendKind, release: bool
+) -> None:
+    sim = _simulation(backend, species_count=1)
+    _closed_voxel(sim)
     if not release:
         _between_walls(sim, 1.4)
     rod = CellInit()
@@ -983,3 +988,71 @@ def test_load_limited_growth_responds_to_drag_without_a_density_rule(backend: Ba
         assert 0 < rates[5] < min(rates[0], rates[10]) <= 1
         center_rates.append(rates[5])
     assert center_rates[0] > center_rates[1] > center_rates[2]
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize(("rate", "dt"), [(5e-6, 0.01), (0.1, 1e-7), (-5e-6, 0.01)])
+def test_growth_rate_survives_rounding_of_resting_length(
+    backend: BackendKind, rate: float, dt: float
+) -> None:
+    # Record the volume-change rate in a tracer. At this step size the
+    # material increment is smaller than one float spacing at resting length.
+    for mechanics in (False, True):
+        sim = _simulation(backend, species_count=1)
+        rod = CellInit()
+        rod.length, rod.compression, rod.radius = 1.9, 0.3, 0.5
+        rod.growth_rate, rod.species = rate, [0.0]
+        cid = sim.add_cell(rod)
+        change = RateInstruction()
+        change.operation = RateOp.CELL_VOLUME_CHANGE_RATE
+        sim.set_species_rate_plan(ms.SpeciesRatePlan(1, [change], [0]))
+        if mechanics:
+            sim.step(dt, ContactDynamicsParameters())
+        else:
+            sim.step(dt)
+        observed = sim.cell(cid).species[0] / dt
+        assert math.isclose(observed, math.pi * 0.5**2 * 2.2 * rate, rel_tol=2e-6)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize("rate", [0.0, 0.1])
+def test_growth_only_releases_compression(backend: BackendKind, rate: float) -> None:
+    sim = _simulation(backend, species_count=1)
+    rod = CellInit()
+    rod.length, rod.radius, rod.compression = 2.0, 0.5, 0.2
+    rod.growth_rate, rod.species = rate, [1.0]
+    cid = sim.add_cell(rod)
+    sim.step(0.0)
+    assert sim.cell(cid).length == rod.length
+    assert sim.cell(cid).compression == rod.compression
+    assert sim.cell(cid).species == [1.0]
+    sim.step(1.0)
+    seen = sim.cell(cid)
+    assert seen.compression == 0.0
+    assert math.isclose(seen.length, 2.2 * (1 + rate), abs_tol=1e-6)
+    assert math.isclose(seen.species[0], 3.2 / (3.2 + 2.2 * rate), abs_tol=1e-6)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_growth_only_after_contact_and_restart(backend: BackendKind, tmp_path: Path) -> None:
+    sim = _simulation(backend, species_count=1)
+    _between_walls(sim, 1.4)
+    spec = _closed_voxel(sim)
+    rod = CellInit()
+    rod.length, rod.radius, rod.growth_rate, rod.species = 2.0, 0.5, 0.0, [1.0]
+    cid = sim.add_cell(rod)
+    params = ContactDynamicsParameters()
+    params.axial_stiffness = 100
+    sim.step(0.1, params)
+    assert sim.cell(cid).compression > 0.05
+    sim.set_cell_attributes(cid, 0.1, 0)
+    path = tmp_path / "compressed.json"
+    ms.save_checkpoint(sim, path)
+    for run in (sim, ms.load_checkpoint(path, backend=backend)):
+        run.step(1.0)
+        cell = run.cell(cid)
+        assert cell.compression == 0.0
+        assert math.isclose(cell.length, 2.2, abs_tol=1e-6)
+        assert math.isclose(cell.species[0], 3.0 / 3.2, abs_tol=1e-6)
+        uptake = (10 - run.signal_levels[0]) * spec.voxel_volume
+        assert math.isclose(uptake, math.pi * 0.5**2 * 0.2, abs_tol=4e-5)
