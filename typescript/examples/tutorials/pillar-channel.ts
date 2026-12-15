@@ -31,7 +31,6 @@ const pillars = [
   [20, 60],
 ] as const;
 const flowSpeed = 20;
-const cellRadius = 0.5;
 const washoutDistance = channelHalfLength - 10;
 // Adhesion sites in pillar wakes; the anchored cell of each lineage stays
 // within a cell length of its site.
@@ -58,7 +57,6 @@ function device(): Environment {
       {
         center: [0, 0, 0],
         halfExtents: [channelHalfWidth, channelHalfLength, channelHalfHeight],
-        coefficient: 1,
         allowedRegion: "Inside",
       },
     ],
@@ -66,7 +64,6 @@ function device(): Environment {
       center: [x, y, 0],
       radius: pillarRadius,
       halfHeight: channelHalfHeight + 1,
-      coefficient: 1,
       allowedRegion: "Outside",
     })),
     // The lattice reaches one site past the side walls, the floor, and the
@@ -87,12 +84,11 @@ export function build(): ModelBuilder {
   // attached and the other is released into the stream, which keeps the
   // attached lineage at its wake.
   const biofilm = strain("biofilm")
-    .withRadius(cellRadius)
     .grows(
       monod(nutrient, { rate: baseGrowthRate, half: nutrientHalfSaturation }),
     )
     .consumes(nutrient, growthYield(nutrientYield))
-    .dividesAt(uniform(3.2, 3.8), "XY")
+    .dividesAt(uniform(3.2, 3.8))
     .anchoring();
   // The device is loaded flooded with fresh media before flow starts.
   const channel = device()
@@ -110,10 +106,8 @@ export function build(): ModelBuilder {
       founderSites.map(([x, y]) => ({
         position: [x, y, 0],
         direction: [0, 1, 0],
-        length: 3.5,
         fixed: true,
       })),
     )
-    .mechanics({})
     .resolvingFlowEvery(resolveInterval);
 }

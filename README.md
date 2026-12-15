@@ -29,7 +29,7 @@ ecoli = (
     ms.Strain("E. coli")
     .grows(ms.monod(nutrient, rate=1.0, half=5.0))
     .consumes(nutrient, ms.growth_yield(0.5))
-    .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+    .divides_at(ms.uniform(3.2, 3.8))
 )
 
 chip = (
@@ -43,9 +43,9 @@ model = (
     ms.Model.builder("trap")
     .seed(42)
     .inside(chip)
-    .inoculate(ecoli, [ms.Founder(position=(35, 0, 0), length=3.5)])
+    .inoculate(ecoli, [ms.Founder(position=(35, 0, 0))])
     .mechanics(ms.Mechanics(load=ms.linear_load(200.0)))
-    .resolving_flow_every(5, ms.FlowFeedback(moving_biomass=True))
+    .resolving_flow_every(5, ms.FlowFeedback(max_volume_fraction=0.5))
     .build()
 )
 

@@ -28,9 +28,7 @@ const diffusion = 10;
 const n = Expr.of;
 
 function divider(name: string, division: readonly [number, number]): Strain {
-  return strain(name)
-    .withRadius(0.5)
-    .dividesAt(uniform(...division), "XY");
+  return strain(name).dividesAt(uniform(...division));
 }
 
 function transport(environment: Environment): Environment {
@@ -49,8 +47,8 @@ function strip(builder: ModelBuilder, scenario: Scenario): ModelBuilder {
   const uptake = n(0.1).times(carried.minus(inside)).times(cell.surfaceArea);
   const channel = chamber({
     planes: [
-      { point: [0, -16, 0], inwardNormal: [0, 1, 0], coefficient: 1 },
-      { point: [0, 16, 0], inwardNormal: [0, -1, 0], coefficient: 1 },
+      { point: [0, -16, 0], inwardNormal: [0, 1, 0] },
+      { point: [0, 16, 0], inwardNormal: [0, -1, 0] },
     ],
     // Site centers reach one site past each wall, so that a cell pressed
     // against a wall still lies between two rows of sites.
@@ -63,7 +61,7 @@ function strip(builder: ModelBuilder, scenario: Scenario): ModelBuilder {
       .grows(2)
       .expresses(inside, n(1).plus(uptake.over(siteVolume)))
       .consumes(carried, uptake);
-    return builder.inoculate(maker, [{ length: 3.5 }]);
+    return builder.inoculate(maker, [{}]);
   }
   // Senders make the signal; receivers take it up from the medium and answer
   // it with a reporter, half on where the signal inside them is 0.007.
@@ -82,8 +80,8 @@ function strip(builder: ModelBuilder, scenario: Scenario): ModelBuilder {
     )
     .consumes(carried, uptake);
   return builder
-    .inoculate(sender, [{ position: [-10, 0, 0], length: 3.5 }])
-    .inoculate(receiver, [{ position: [10, 0, 0], length: 3.5 }]);
+    .inoculate(sender, [{ position: [-10, 0, 0] }])
+    .inoculate(receiver, [{ position: [10, 0, 0] }]);
 }
 
 // Two strains, each of which grows on what the other makes.
@@ -120,8 +118,8 @@ function mutualism(builder: ModelBuilder): ModelBuilder {
     .consumes(alpha, alphaUptake)
     .consumes(beta, betaUptake);
   return builder
-    .inoculate(alphaMaker, [{ position: [-3, 0, 0], length: 3.5 }])
-    .inoculate(betaMaker, [{ position: [3, 0, 0], length: 3.5 }]);
+    .inoculate(alphaMaker, [{ position: [-3, 0, 0] }])
+    .inoculate(betaMaker, [{ position: [3, 0, 0] }]);
 }
 
 export function build(scenario: Scenario = "single_gene"): ModelBuilder {

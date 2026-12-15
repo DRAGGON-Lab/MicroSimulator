@@ -15,7 +15,6 @@ b = ms.Property("B copies")
 def strain(name: str) -> ms.Strain:
     return (
         ms.Strain(name)
-        .with_radius(0.5)
         .grows(1.0)
         .divides_at(ms.uniform(3.5, 4.0))
         .partitioning([a, b])

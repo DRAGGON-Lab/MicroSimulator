@@ -26,7 +26,7 @@ int main(int argc, char** argv) {
   auto ecoli = ms::Strain{"E. coli"}
                    .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
                    .consumes(nutrient, ms::growth_yield(0.5F))
-                   .divides_at(ms::uniform(3.2F, 3.8F), ms::Jitter::xy);
+                   .divides_at(ms::uniform(3.2F, 3.8F));
 
   // Lengths are micrometers. The device is 1.5 deep, half again a cell's
   // diameter, so the colony is a monolayer.
@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
   auto model = ms::Model::builder("trap")
                    .seed(42)
                    .inside(chip)
-                   .inoculate(ecoli, {{.position = {35, 0, 0}, .length = 3.5F}})
+                   .inoculate(ecoli, {{.position = {35, 0, 0}}})
                    .mechanics({.load = ms::linear_load(200.0F)})
                    .resolving_flow_every(
                        5, {.max_volume_fraction = 0.5F})

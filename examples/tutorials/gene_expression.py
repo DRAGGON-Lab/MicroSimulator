@@ -66,17 +66,12 @@ def _circuit(strain: ms.Strain, scenario: str) -> ms.Strain:
 
 def build(context: ms.ModelContext) -> ms.Model:
     scenario = _scenario(context.parameters)
-    strain = (
-        ms.Strain("cell")
-        .with_radius(0.5)
-        .grows(_growth_rate(scenario))
-        .divides_at(_division(scenario), ms.Jitter.XY)
-    )
+    strain = ms.Strain("cell").grows(_growth_rate(scenario)).divides_at(_division(scenario))
     return (
         ms.Model.builder(f"gene expression {scenario}")
         .on(context.on)
         .seed(context.seed)
-        .inoculate(_circuit(strain, scenario), [ms.Founder(length=3.5)])
+        .inoculate(_circuit(strain, scenario), [ms.Founder()])
         .reserving(100_000)
         .build()
     )

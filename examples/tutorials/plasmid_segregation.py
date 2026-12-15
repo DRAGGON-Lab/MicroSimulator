@@ -34,7 +34,6 @@ def build(context: ms.ModelContext) -> ms.Model:
     def strain(name: str) -> ms.Strain:
         return (
             ms.Strain(name)
-            .with_radius(0.5)
             .grows(1.0)
             .divides_at(ms.uniform(3.5, 4.0))
             .partitioning([a, b])
@@ -58,7 +57,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Model.builder("plasmid segregation")
         .on(context.on)
         .seed(context.seed)
-        .inoculate(mixed, [ms.Founder(length=3.5)])
+        .inoculate(mixed, [ms.Founder()])
         .inoculate(only_a)
         .inoculate(only_b)
         .reserving(100_000)

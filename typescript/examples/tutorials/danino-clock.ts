@@ -32,7 +32,6 @@ const channelLength = 240;
 // Two lattice layers span the trap's six-micrometer depth exactly, so its
 // fluid volume is the device's.
 const spacing = [4, 4, 3] as const;
-const cellRadius = 0.5;
 // Cells leave the analysis region well before the channel's end. Flow here is
 // compressed relative to growth, so a cell swept the full channel length
 // would divide several times on the way out.
@@ -78,7 +77,6 @@ export function build(): ModelBuilder {
   const decaying = (protein: Expr, rate: number) =>
     activated.minus(n(clockRate * rate).times(max(protein, 0)));
   const clock = strain("clock")
-    .withRadius(cellRadius)
     .grows(
       monod(nutrient, { rate: baseGrowthRate, half: nutrientHalfSaturation }),
     )
@@ -93,7 +91,7 @@ export function build(): ModelBuilder {
         .times(cell.volume),
     )
     .degrades(ahl, n(clockRate * ahlRemoval).times(max(aiia, 0)))
-    .dividesAt(uniform(3.2, 3.8), "XY")
+    .dividesAt(uniform(3.2, 3.8))
     // Each daughter's share of every protein is its parent's level, give or
     // take a tenth.
     .inheriting([luxi, aiia, gfp], noisy(0.9, 1.1))
@@ -117,8 +115,7 @@ export function build(): ModelBuilder {
     model("danino clock")
       .inside(chip)
       // The founder sits five micrometers in front of the trap's back wall.
-      .inoculate(clock, [{ position: [trap[0] - 5, 0, 0], length: 3.5 }])
-      .mechanics({})
+      .inoculate(clock, [{ position: [trap[0] - 5, 0, 0] }])
       .resolvingFlowEvery(resolveInterval)
       .refreshingDegradationEvery(removalInterval)
   );

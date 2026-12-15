@@ -141,12 +141,7 @@ def build(context: ms.ModelContext) -> ms.Model:
     circuit = _circuit(context.parameters)
     # Every cell divides at very nearly the same length, so the colony's
     # divisions stay in step.
-    strain = (
-        ms.Strain("cell")
-        .with_radius(0.5)
-        .grows(1.0)
-        .divides_at(ms.uniform(3.5, 3.505), ms.Jitter.XY)
-    )
+    strain = ms.Strain("cell").grows(1.0).divides_at(ms.uniform(3.5, 3.505))
     builder = (
         ms.Model.builder(f"simbol {circuit}").on(context.on).seed(context.seed).reserving(10_000)
     )
