@@ -149,6 +149,8 @@ class WorldState {
   void remove_cell(CellId id);
   std::pair<CellId, CellId> divide(CellId parent_id, float first_fraction);
   std::pair<CellId, CellId> divide_equal(CellId parent_id);
+  // Restore unloaded geometry before a positive growth-only step.
+  void release_compression() noexcept;
   void advance_growth(float dt);
   void set_cell_geometry(Slot slot, Vec3 position, Vec3 direction, float length);
   void set_cell_geometry(CellId id, Vec3 position, Vec3 direction, float length);

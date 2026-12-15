@@ -22,6 +22,8 @@ A strain's growth rule is an expression that evaluates to a rate $g$ for each ce
 
 The [contact solve](mechanics.md) can limit growth under load. Each accepted substep contributes its growth increment to `rest_length_increments`. The visible length change in `length_increments` also includes elastic compression and rebound. Only growth dilutes the cell and contributes to growth-linked exchange.
 
+When a run switches to growth without mechanics, the first positive step releases any remaining compression before elongating the cell from its resting length. This release changes the visible length without consuming nutrient or diluting species. A step of zero duration leaves compression in place.
+
 Uptake is charged against that realized growth. The terminal `cell.volume_change_rate` is $(B_\text{after} - B_\text{before})/\Delta t$ for the current step, and zero when $\Delta t = 0$. A strain that `consumes(nutrient, growth_yield(Y))` takes up `cell.volume_change_rate / Y`, so the nutrient removed from the grid equals the biomass increment divided by the yield $Y$, to rounding. A cell stalled by its neighbors consumes less in the same proportion. Signal levels on the grid must stay finite and non-negative; a step that would break this fails with an error, and the engine never clips a level to hide a balance that does not close.
 
 ## Intracellular species

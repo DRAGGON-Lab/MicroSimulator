@@ -448,12 +448,23 @@ void WorldState::remove_cell(CellId id) {
   id_to_slot_.erase(id);
 }
 
+void WorldState::release_compression() noexcept {
+  for (std::size_t index = 0; index < size(); ++index) {
+    length_[index] += compression_[index];
+    compression_[index] = 0.0F;
+  }
+}
+
 void WorldState::advance_growth(float dt) {
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("time step must be finite and non-negative");
   }
+  if (dt == 0.0F) {
+    return;
+  }
   const auto grown = [&](std::size_t index) {
-    return length_[index] + (growth_rate_[index] * length_[index] * dt);
+    const auto rest = length_[index] + compression_[index];
+    return rest + (growth_rate_[index] * rest * dt);
   };
   for (std::size_t index = 0; index < size(); ++index) {
     const auto candidate = grown(index);
@@ -463,6 +474,7 @@ void WorldState::advance_growth(float dt) {
   }
   for (std::size_t index = 0; index < size(); ++index) {
     length_[index] = grown(index);
+    compression_[index] = 0.0F;
   }
 }
 
