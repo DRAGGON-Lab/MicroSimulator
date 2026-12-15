@@ -1,0 +1,53 @@
+name: Claude review
+
+# Runs /review-pr on every push to a pull request. It posts inline comments on
+# drift between the Lean library, the backends, the spec and the docs, and on
+# overbuilt code, and is not part of `CI passed`. The action takes .claude/
+# from the base branch, so a pull request cannot change its own review. Pull
+# requests from forks get no secrets and are skipped.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Claude review
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      # The review reads these so that it does not repeat itself.
+      - name: Collect existing comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/comments" \
+            --jq '.[] | {path, line, body}' >.review-comments.jsonl
+
+      - name: Review
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: /review-pr ${{ github.event.pull_request.number }} post
+          claude_args: |
+            --model claude-opus-5-5
+            --allowedTools "Agent,Bash(gh pr view:*),Bash(gh pr diff:*),mcp__github_inline_comment__create_inline_comment"
