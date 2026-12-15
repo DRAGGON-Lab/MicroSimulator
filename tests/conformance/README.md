@@ -38,7 +38,7 @@ The lifecycle scenario interleaves growth with two generations of deterministic 
 
 ## Composed trajectory
 
-The trajectory scenario composes coupled intracellular/extracellular rates, growth and contact solved together with cell and plane contacts and a fixed cell, and equal division over three heterogeneous time steps. It compares every intermediate cell and signal state with a fresh CPU trajectory, checks exact lineage identities, and confirms the final contact count. Geometry uses a `2e-3` absolute and relative tolerance, species use `2e-4`, and signal levels use `5e-4`; the wider bounds account for native solver differences feeding subsequent trajectory stages.
+The trajectory scenario composes coupled intracellular/extracellular rates, growth and contact solved together with cell and plane contacts and a fixed cell, and equal division over three heterogeneous time steps. It compares every intermediate cell and signal state with a fresh CPU trajectory, checks exact lineage identities, and confirms the final contact count. Geometry and species use a `2e-4` absolute and relative tolerance, and signal levels use `5e-4`; the bounds account for native solver differences feeding subsequent trajectory stages. The floor's friction is high enough that the trajectory does not amplify those differences.
 
 ## Signal grid
 
