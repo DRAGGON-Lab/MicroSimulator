@@ -326,7 +326,7 @@ float evaluate_instruction(const RateInstruction instruction, device const float
     case rate_op_cell_volume_change_rate:
       return volume_change_rate;
     case rate_op_cell_volume:
-      return effective_volume(geometry.x, geometry.y);
+      return geometry.z;  // Material volume, independent of deformation.
     case rate_op_cell_surface_area:
       return effective_surface_area(geometry.x, geometry.y);
     case rate_op_add:
@@ -389,8 +389,7 @@ kernel void advance_coupled_cells(
 
   uint species_offset = cell * species_count;
   float radius = geometry[cell].y;
-  float dilution =
-      effective_volume(previous_lengths[cell], radius) / effective_volume(geometry[cell].x, radius);
+  float dilution = effective_volume(previous_lengths[cell], radius) / geometry[cell].z;
   for (uint species = 0; species < species_count; ++species) {
     species_levels[species_offset + species] *= dilution;
   }
@@ -409,10 +408,7 @@ kernel void advance_coupled_cells(
     float value =
         evaluate_instruction(instructions[index], cell_workspace, cell_species, cell_signals,
                              centers[cell], geometry[cell], growth_rates[cell], cell_types[cell],
-                             dt == 0.0f ? 0.0f
-                                        : (effective_volume(geometry[cell].x, radius) -
-                                           effective_volume(previous_lengths[cell], radius)) /
-                                              dt);
+                             dt == 0.0f ? 0.0f : geometry[cell].w / dt);
     cell_workspace[index] = value;
     if (!isfinite(value)) {
       atomic_fetch_or_explicit(error, 1u, memory_order_relaxed);

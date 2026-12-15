@@ -252,6 +252,8 @@ struct ContactDynamicsResult {
   std::vector<float> axial_loads;
   // Elongation applied to each cell, by slot, over the whole step.
   std::vector<float> length_increments;
+  // Realized growth over all accepted substeps, excluding elastic deformation.
+  std::vector<float> rest_length_increments;
   // What each link group pulled with over the last accepted substep, in the
   // order of the world's links as the step began.
   std::vector<float> link_tensions;

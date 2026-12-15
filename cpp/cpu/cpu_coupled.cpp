@@ -57,8 +57,12 @@ void validate_coupled_step(const WorldState& state, const SignalGrid& grid,
 
 SignalSolveReport advance_coupled_cpu(WorldState& state, SignalGrid& grid,
                                       const CoupledRatePlan& plan,
-                                      std::span<const float> previous_lengths, float dt) {
+                                      std::span<const float> previous_lengths,
+                                      std::span<const float> increments, float dt) {
   validate_coupled_step(state, grid, plan, previous_lengths, dt);
+  if (increments.size() != state.size()) {
+    throw std::invalid_argument("one material increment is required per cell");
+  }
 
   const auto geometry = state.geometry_state();
   const auto attributes = state.cell_attributes();
@@ -93,9 +97,9 @@ SignalSolveReport advance_coupled_cpu(WorldState& state, SignalGrid& grid,
 
       const auto previous_volume =
           effective_cell_volume(previous_lengths[cell], geometry.radii[cell]);
-      const auto current_volume =
-          effective_cell_volume(geometry.lengths[cell], geometry.radii[cell]);
-      const auto dilution = previous_volume / current_volume;
+      const auto balance =
+          material_balance(previous_lengths[cell], increments[cell], geometry.radii[cell]);
+      const auto dilution = previous_volume / balance.volume;
       const auto cell_species =
           std::span(next_species).subspan(cell * species_count, species_count);
       for (auto& level : cell_species) {
@@ -109,7 +113,8 @@ SignalSolveReport advance_coupled_cpu(WorldState& state, SignalGrid& grid,
           .geometry = geometry,
           .attributes = attributes,
           .cell = cell,
-          .volume_change_rate = dt == 0.0F ? 0.0F : (current_volume - previous_volume) / dt,
+          .volume = balance.volume,
+          .volume_change_rate = dt == 0.0F ? 0.0F : balance.added / dt,
       };
       for (std::size_t index = 0; index < instructions.size(); ++index) {
         workspace[index] =

@@ -333,7 +333,7 @@ __device__ float evaluate_instruction(const RateInstructionGpu& instruction, con
     case RateOp::cell_volume_change_rate:
       return volume_change_rate;
     case RateOp::cell_volume:
-      return effective_volume(geometry.x, geometry.y);
+      return geometry.z;  // Material volume, independent of deformation.
     case RateOp::cell_surface_area:
       return effective_surface_area(geometry.x, geometry.y);
     case RateOp::add:
@@ -391,8 +391,7 @@ __global__ void advance_coupled_cells(
 
   const auto species_offset = cell * species_count;
   const auto radius = geometry[cell].y;
-  const auto dilution =
-      effective_volume(previous_lengths[cell], radius) / effective_volume(geometry[cell].x, radius);
+  const auto dilution = effective_volume(previous_lengths[cell], radius) / geometry[cell].z;
   for (std::uint32_t species = 0; species < species_count; ++species) {
     species_levels[species_offset + species] *= dilution;
   }
@@ -411,10 +410,7 @@ __global__ void advance_coupled_cells(
     const auto value =
         evaluate_instruction(instructions[index], cell_workspace, cell_species, cell_signals,
                              centers[cell], geometry[cell], growth_rates[cell], cell_types[cell],
-                             dt == 0.0f ? 0.0f
-                                        : (effective_volume(geometry[cell].x, radius) -
-                                           effective_volume(previous_lengths[cell], radius)) /
-                                              dt);
+                             dt == 0.0f ? 0.0f : geometry[cell].w / dt);
     cell_workspace[index] = value;
     if (!isfinite(value)) {
       atomicOr(error, 1U);

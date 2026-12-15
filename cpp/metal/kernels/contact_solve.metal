@@ -24,6 +24,12 @@ inline float contact_growth_factor(uint law, float sensitivity, float free_load,
   return 1.0f;
 }
 
+inline float contact_material_rate(float nominal, float load, ContactSolveData solve) {
+  return nominal > 0.0f ? nominal * contact_growth_factor(solve.law, solve.sensitivity,
+                                                          solve.free_load, solve.stall_load, load)
+                        : nominal;
+}
+
 // A multiplier held to its row's bounds.
 inline float contact_bounded(float value, float lower, float upper) {
   return value > lower ? (value < upper ? value : upper) : lower;
@@ -110,10 +116,7 @@ inline ContactResponse contact_respond_body(uint body, device const ContactRowDa
   float4 axis = data.axis_mobility;
   float along =
       (axial - transverse) * fma(axis.x, torque_x, fma(axis.y, torque_y, (axis.z * torque_z)));
-  float rate = nominal > 0.0f
-                   ? nominal * contact_growth_factor(solve.law, solve.sensitivity, solve.free_load,
-                                                     solve.stall_load, load)
-                   : nominal;
+  float rate = contact_material_rate(nominal, load, solve);
   // A cell's length also yields to its load as a spring's does, from the
   // load its compression already holds.
   rate = rate - data.drift_linear.w * (load - data.drift_angular.w);

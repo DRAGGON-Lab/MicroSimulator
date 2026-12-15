@@ -139,6 +139,11 @@ float effective_cell_volume(float length, float radius) noexcept {
   return shared::pi * radius * radius * (length + 2.0F * radius);
 }
 
+MaterialBalance material_balance(float initial, float increment, float radius) noexcept {
+  const float added = shared::pi * radius * radius * increment;
+  return {effective_cell_volume(initial, radius) + added, added};
+}
+
 float effective_cell_surface_area(float length, float radius) noexcept {
   return 2.0F * shared::pi * radius * (length + 2.0F * radius);
 }

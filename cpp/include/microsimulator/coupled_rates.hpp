@@ -45,6 +45,6 @@ void validate_coupled_step(const WorldState& state, const SignalGrid& grid,
 [[nodiscard]] SignalSolveReport advance_coupled_cpu(WorldState& state, SignalGrid& grid,
                                                     const CoupledRatePlan& plan,
                                                     std::span<const float> previous_lengths,
-                                                    float dt);
+                                                    std::span<const float> increments, float dt);
 
 }  // namespace microsimulator

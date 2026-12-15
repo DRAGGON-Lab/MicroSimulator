@@ -21,6 +21,7 @@ struct RateInputs {
   const CellGeometryView& geometry;
   const CellAttributeView& attributes;
   std::size_t cell{0};
+  float volume{0.0F};
   float volume_change_rate{0.0F};
 };
 
@@ -54,7 +55,7 @@ struct RateInputs {
     case RateOp::cell_volume_change_rate:
       return inputs.volume_change_rate;
     case RateOp::cell_volume:
-      return effective_cell_volume(inputs.geometry.lengths[cell], inputs.geometry.radii[cell]);
+      return inputs.volume;
     case RateOp::cell_surface_area:
       return effective_cell_surface_area(inputs.geometry.lengths[cell],
                                          inputs.geometry.radii[cell]);

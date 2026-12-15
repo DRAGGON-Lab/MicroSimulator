@@ -4,29 +4,23 @@ A cell in MicroSimulator is a rod that elongates, carries dissolved species, and
 
 ## Biomass
 
-The engine measures a cell by one quantity, its biomass $B$. For a rod of radius $r$ whose centerline has length $l$,
+A cell of radius $r$ has visible centerline length $l$ and elastic compression $c$. Its resting length is $R=l+c$. Its biomass volume is
 
 $$
-B = \pi r^2 (l + 2r).
+B = \pi r^2 (R + 2r).
 $$
 
-This is the volume of a cylinder as long as the whole cell, from one tip to the other. It is slightly larger than the geometric volume of the capsule, $\pi r^2 l + \tfrac{4}{3}\pi r^3$, and the difference is deliberate. When a rod divides, two new rounded ends appear, so the summed capsule volume of the daughters differs from the parent's. Biomass is defined so that it does not: the daughters keep the parent's outer tips, their centerline lengths satisfy $l_1 + l_2 = l - 2r$, and therefore $B_1 + B_2 = B$ for any division fraction. The fraction partitions the available cylindrical length, so an unequal division conserves biomass as exactly as an equal one.
+The daughters keep the parent's outer tips, so $l_1 + l_2 = l - 2r$. They also share its compression, $c_1+c_2=c$. Together these give $B_1+B_2=B$ even for an unequal division.
 
-Every process that needs an amount uses $B$. An intracellular concentration $c$ stands for the amount $cB$. The expression terminal `cell.volume` is $B$, and `cell.surface_area` is the matching lateral area $2\pi r(l + 2r)$. The density that cells deposit on the transport grid, for [exchange with signals](transport.md) and for [resistance to flow](flow.md), is a density of $B$. Because one quantity serves all of these, growth, dilution, division and uptake can be balanced against each other without conversion factors.
+An intracellular concentration $q$ represents the amount $qB$. The expression terminal `cell.volume` and biomass deposits use $B$. The surface area `cell.surface_area` uses the visible length, $2\pi r(l+2r)$. The volume of fluid displaced by the capsule also follows its geometry, $\pi r^2 l + \tfrac{4}{3}\pi r^3$.
 
 Biomass is a bookkeeping volume. The rod geometry is a coarse picture of a dividing cell with no septum, so capsule volume is not conserved through division even though biomass is. A centerline length used as a division threshold is neither volume; a model that wants division at a given size states a condition on `cell.volume`. The [mechanics chapter](mechanics.md) describes how the daughters are placed.
 
 ## From a growth rate to a longer cell
 
-A strain's growth rule is an expression that evaluates to a rate $g$ for each cell, for example a Monod function of the local nutrient. The engine applies it as elongation of the centerline,
+A strain's growth rule is an expression that evaluates to a rate $g$ for each cell, for example a Monod function of the local nutrient. With no external load the resting length grows at $dR/dt=gR$ and biomass grows at $dB/dt=\pi r^2 gR$.
 
-$$
-\frac{dl}{dt} = g\,l,
-$$
-
-at constant radius. Biomass therefore grows as $dB/dt = \pi r^2 g\,l$, which is a little slower than $gB$ because the end caps do not elongate.
-
-The elongation a cell achieves in a step can be smaller than the rate asks for. Under the [contact solve](mechanics.md), a rod pressed by its neighbors lengthens only as far as its growth load response allows. Resolving overlap moves and turns cells without changing their lengths, so mechanics never creates or destroys biomass.
+The [contact solve](mechanics.md) can limit growth under load. Each accepted substep contributes its growth increment to `rest_length_increments`. The visible length change in `length_increments` also includes elastic compression and rebound. Only growth dilutes the cell and contributes to growth-linked exchange.
 
 Uptake is charged against that realized growth. The terminal `cell.volume_change_rate` is $(B_\text{after} - B_\text{before})/\Delta t$ for the current step, and zero when $\Delta t = 0$. A strain that `consumes(nutrient, growth_yield(Y))` takes up `cell.volume_change_rate / Y`, so the nutrient removed from the grid equals the biomass increment divided by the yield $Y$, to rounding. A cell stalled by its neighbors consumes less in the same proportion. Signal levels on the grid must stay finite and non-negative; a step that would break this fails with an error, and the engine never clips a level to hide a balance that does not close.
 

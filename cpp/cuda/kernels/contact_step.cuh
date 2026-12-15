@@ -1048,6 +1048,8 @@ __device__ inline void step_accept(uint index, const ContactStepBindings& b, Con
     ContactBodyData body = b.bodies[index];
     ContactResponse moved_by = b.response[index];
     float4 rates = b.cell_rates[index];
+    // Accumulate only accepted growth, before any elastic change of length.
+    rates.w += p.dt * contact_material_rate(body.rates.z, moved_by.rotation.w, p.solve);
     float grown = moved_by.linear_length.w +
                   body.drift_linear.w * (moved_by.rotation.w - body.drift_angular.w);
     float rest = b.base_centers[index].w + rates.z + p.dt * grown;
