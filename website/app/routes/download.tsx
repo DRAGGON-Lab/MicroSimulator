@@ -22,7 +22,7 @@ interface Platform {
 }
 
 const platforms: readonly Platform[] = [
-  { name: "macOS", needs: "macOS 14 or newer. Runs models on Apple Metal." },
+  { name: "macOS", needs: "Runs models on the CPU, or on Apple Metal." },
   { name: "Windows", needs: "Runs models on the CPU, or on NVIDIA CUDA." },
   { name: "Linux", needs: "Runs models on the CPU, or on NVIDIA CUDA." },
 ];
