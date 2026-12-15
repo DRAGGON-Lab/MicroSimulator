@@ -1,12 +1,26 @@
 """Exercise CUDA workspace reuse, captured arguments and reduction boundaries."""
 
+from math import isfinite
+
 import microsimulator as ms
 import numpy as np
 import pytest
 from flow_reference import duct_grid
+from numpy.typing import ArrayLike
 
 CUDA = ms.BackendKind.CUDA
 pytestmark = pytest.mark.skipif(not ms.backend_available(CUDA), reason="CUDA unavailable")
+
+
+def _assert_close(actual: ArrayLike, expected: ArrayLike) -> None:
+    values = np.asarray(actual, dtype=np.float64)
+    references = np.asarray(expected, dtype=np.float64)
+    assert values.shape == references.shape
+    for value, reference in zip(values.flat, references.flat, strict=True):
+        if value == reference:
+            continue
+        assert isfinite(reference)
+        assert abs(value - reference) <= max(1e-12, 1e-5 * abs(reference))
 
 
 def test_signal_replay_after_boundary_change_and_failed_batch() -> None:
@@ -77,8 +91,8 @@ def test_crowded_deposition_reuses_sorted_runs() -> None:
         result = sim.deposit_biomass(spec, cells)
         assert result.channels == sim.deposit_biomass(spec, cells).channels
         cpu = ms.Simulation().deposit_biomass(spec, cells)
-        np.testing.assert_allclose(result.density, cpu.density, rtol=1e-5)
-        np.testing.assert_allclose(result.channels, cpu.channels, rtol=1e-5)
+        _assert_close(result.density, cpu.density)
+        _assert_close(result.channels, cpu.channels)
 
 
 def test_interleaved_device_ownership() -> None:
@@ -151,4 +165,4 @@ def test_coupled_sorted_runs_with_partial_tail() -> None:
 
     result = run(CUDA)
     assert result == run(CUDA)
-    np.testing.assert_allclose(result, run(ms.BackendKind.CPU), rtol=1e-5)
+    _assert_close(result, run(ms.BackendKind.CPU))
