@@ -401,6 +401,57 @@ __global__ void deposit_sites(kernels::DepositGrid grid, const unsigned int* end
   }
 }
 
+__device__ unsigned nearest_site(float position, float origin, float spacing, unsigned count) {
+  const float index = roundf((position - origin) / spacing);
+  return static_cast<unsigned>(fminf(fmaxf(index, 0.0F), static_cast<float>(count - 1)));
+}
+
+// Gather in deposit_gather order, rounding each face mean as site_velocity does.
+__global__ void sample_environment(kernels::DepositGrid grid, const kernels::DepositBox* boxes,
+                                   const float* weights, const float4* centers,
+                                   const float* fractions, EnvironmentBuffers env,
+                                   const unsigned* status) {
+  const unsigned cell = element_index();
+  if (cell >= grid.cell_count) return;
+  if (status[cell]) {
+    atomicOr(env.error, EnvironmentBuffers::no_support);
+    env.velocity[cell] = {};
+    env.crowding[cell] = 0.0F;
+    return;
+  }
+  const auto box = boxes[cell];
+  const auto ny = grid.shape.y, nz = grid.shape.z;
+  float4 velocity{};
+  for (unsigned local = 0; local < box.extent.w; ++local) {
+    const float weight = weights[cell * grid.box.w + local];
+    if (!(weight > 0)) continue;
+    const auto site = box_site(grid, box, local);
+    const size_t x = site;
+    const size_t y = x + (site / (ny * nz)) * static_cast<size_t>(nz);
+    const size_t z = x + site / nz;
+    velocity.x += weight * (0.5F * (env.x_faces[x] + env.x_faces[x + ny * nz]));
+    velocity.y += weight * (0.5F * (env.y_faces[y] + env.y_faces[y + nz]));
+    velocity.z += weight * (0.5F * (env.z_faces[z] + env.z_faces[z + 1]));
+  }
+  env.velocity[cell] = velocity;
+  float crowding = 0.0F;
+  if (env.hindrance != 0.0F) {
+    const auto p = centers[cell];
+    const auto i = nearest_site(p.x, grid.origin.x, grid.spacing.x, grid.shape.x);
+    const auto j = nearest_site(p.y, grid.origin.y, grid.spacing.y, ny);
+    const auto k = nearest_site(p.z, grid.origin.z, grid.spacing.z, nz);
+    const float value = fractions[(i * ny + j) * nz + k];
+    const float fraction = env.max_fraction < value ? env.max_fraction : value;
+    const float open = 1.0F - fraction;
+    crowding = env.hindrance * fraction / (open * open * open);
+    if (!isfinite(crowding) || crowding < 0.0F) {
+      atomicOr(env.error, EnvironmentBuffers::invalid_crowding);
+      crowding = 0.0F;
+    }
+  }
+  env.crowding[cell] = crowding;
+}
+
 __global__ void cell_bounds_kernel(kernels::CellContactData data, const float4* centers,
                                    const float4* axes, float4* lower, float4* upper) {
   const auto cell = element_index();
@@ -753,7 +804,8 @@ ContactGraph cell_contacts(CellKernelState& storage, const WorldState& state,
 
 BiomassDeposit deposit_biomass(CellKernelState& storage, const SignalGridSpec& spec,
                                const DepositCells& cells,
-                               const BiomassDepositParameters& parameters, cudaStream_t stream) {
+                               const BiomassDepositParameters& parameters, cudaStream_t stream,
+                               const EnvironmentBuffers* environment, DepositTarget* target) {
   const auto plan = detail::plan_deposit(spec, cells, parameters);
   const auto grid = as_device<kernels::DepositGrid>(plan.grid);
   const auto cell_count = plan.cell_count();
@@ -772,13 +824,13 @@ BiomassDeposit deposit_biomass(CellKernelState& storage, const SignalGridSpec& s
   const auto base = static_cast<std::size_t>(cell_count) + site_count;
   if (channel_values > SIZE_MAX - base || sampled_values > SIZE_MAX - base - channel_values)
     throw std::overflow_error("CUDA deposition output size overflow");
-  const auto words = base + channel_values + sampled_values;
+  const auto words = base + (target ? 0 : channel_values) + sampled_values;
   deposit.output.reserve(words, "deposit output");
-  deposit.readback.resize(words);
+  if (!environment && !target) deposit.readback.resize(words);
   auto* status = deposit.output.data();
   auto* density = reinterpret_cast<float*>(status + cell_count);
-  auto* channel_density = density + site_count;
-  auto* sampled = channel_density + channel_values;
+  auto* channel_density = target ? target->channels : density + site_count;
+  auto* sampled = density + site_count + (target ? 0 : channel_values);
   auto& boxes = storage.impl().deposit.boxes;
   boxes.resize(plan.centers.size(), "failed to allocate CUDA deposit boxes");
   auto& weights = storage.impl().deposit.weights;
@@ -826,6 +878,17 @@ BiomassDeposit deposit_biomass(CellKernelState& storage, const SignalGridSpec& s
       channel_density);
   check_launch("failed to launch the CUDA deposit-sites kernel");
 
+  if (target) {
+    target->status = status;
+    return {};
+  }
+  if (environment) {
+    sample_environment<<<blocks(cell_count), block_size, 0, stream>>>(
+        grid, boxes.data(), weights.data(), centers, channel_density, *environment, status);
+    check_launch("failed to sample the CUDA contact environment");
+    // The contact bounds read on this stream completes the packed upload.
+    return {};
+  }
   check_cuda(cudaMemcpyAsync(deposit.readback.data(), status, words * sizeof(*status),
                              cudaMemcpyDeviceToHost, stream),
              "failed to read CUDA deposition");

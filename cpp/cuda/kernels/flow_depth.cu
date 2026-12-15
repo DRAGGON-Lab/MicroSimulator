@@ -1,4 +1,5 @@
 #include <cooperative_groups.h>
+#include <math_constants.h>
 
 #include <algorithm>
 
@@ -74,10 +75,15 @@ __global__ void depth_flow_velocity_double(const double* pressure, const float* 
 __global__ void depth_flow_pcg_initialize(const double* right_hand_side, const float* diagonal,
                                           double* solution, double* residual,
                                           double* preconditioned, double* direction,
-                                          std::uint32_t count) {
+                                          std::uint32_t count, const unsigned* validation,
+                                          unsigned* counters) {
   const auto index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index >= count) return;
-  const auto value = right_hand_side[index];
+  // A rejected deposit takes the existing zero-RHS exit. Its status travels
+  // with the first progress read, before any pressure is published.
+  const auto invalid = validation ? *validation : 0u;
+  if (!index) counters[depth_validation] = invalid;
+  const auto value = invalid ? 0.0 : right_hand_side[index];
   const auto scaled = diagonal[index] > 0.0F ? value / diagonal[index] : 0.0;
   solution[index] = 0.0;
   residual[index] = value;
@@ -318,11 +324,20 @@ struct DepthSite {
   }
 };
 
+// Mirror batched_conjugate_gradient: round the square root and both
+// products in double precision, including for subsequent batches.
+__device__ double depth_stopping_threshold(double squared_norm, float tolerance) {
+  const double bound = static_cast<double>(tolerance) * __dsqrt_rn(squared_norm);
+  return bound * bound;
+}
+
 __global__ void depth_cooperative(double* solution, double* residual, double* direction,
                                   const float* diagonal, const unsigned* neighbors,
                                   const float* conductance, const float* boundary, double* scalars,
                                   unsigned* counters, DepthFlowScales scales, unsigned count,
-                                  unsigned iterations, double2* partials, double threshold) {
+                                  unsigned iterations, double2* partials, float tolerance) {
+  if (scalars[depth_rhs_squared] == 0.0) return;
+  const double threshold = depth_stopping_threshold(scalars[depth_rhs_squared], tolerance);
   auto grid = cooperative_groups::this_grid();
   const auto tiles = (count - 1) / 64 + 1;
   const unsigned lane = threadIdx.x % 32, tile = grid.thread_rank() / 32;
@@ -414,8 +429,10 @@ __global__ void depth_flow_pcg_group(double* solution, double* residual, double*
                                      const std::uint32_t* neighbors, const float* conductance,
                                      const float* boundary_conductance, double* scalars,
                                      std::uint32_t* counters, DepthFlowScales scales,
-                                     std::uint32_t count, double threshold,
+                                     std::uint32_t count, float tolerance,
                                      std::uint32_t iterations) {
+  if (scalars[depth_rhs_squared] == 0.0) return;
+  const double threshold = depth_stopping_threshold(scalars[depth_rhs_squared], tolerance);
   static_assert(depth_group_sites <= 2 * depth_fold_width * flow_reduction_width);
   __shared__ double2
       partials[(depth_group_sites + flow_reduction_width - 1) / flow_reduction_width];
@@ -490,9 +507,12 @@ void launch_depth_flow_velocity_double(const double* pressure, const float* mobi
 
 void launch_depth_flow_pcg_initialize(const double* right_hand_side, const float* diagonal,
                                       double* solution, double* residual, double* preconditioned,
-                                      double* direction, std::uint32_t count, cudaStream_t stream) {
+                                      double* direction, std::uint32_t count,
+                                      const unsigned* validation, unsigned* counters,
+                                      cudaStream_t stream) {
   depth_flow_pcg_initialize<<<block_count(count), threads_per_block, 0, stream>>>(
-      right_hand_side, diagonal, solution, residual, preconditioned, direction, count);
+      right_hand_side, diagonal, solution, residual, preconditioned, direction, count, validation,
+      counters);
 }
 
 void launch_depth_flow_sum(const double* partials, double* folded, double* scalars,
@@ -541,12 +561,12 @@ cudaError_t launch_depth_cooperative(double* solution, double* residual, double*
                                      const float* conductance, const float* boundary,
                                      double* scalars, unsigned* counters, DepthFlowScales scales,
                                      unsigned count, unsigned iterations, double2* partials,
-                                     double threshold, cudaStream_t stream) {
+                                     float tolerance, cudaStream_t stream) {
   constexpr unsigned threads = depth_cooperative_threads;
   const auto blocks = depth_cooperative_blocks(count);
   void* args[] = {&solution,    &residual,   &direction, &diagonal, &neighbors,
                   &conductance, &boundary,   &scalars,   &counters, &scales,
-                  &count,       &iterations, &partials,  &threshold};
+                  &count,       &iterations, &partials,  &tolerance};
   return cudaLaunchCooperativeKernel(reinterpret_cast<const void*>(depth_cooperative), blocks,
                                      threads, args, 0, stream);
 }
@@ -579,11 +599,333 @@ void launch_depth_flow_pcg_group(double* solution, double* residual, double* pre
                                  const std::uint32_t* neighbors, const float* conductance,
                                  const float* boundary_conductance, double* scalars,
                                  std::uint32_t* counters, DepthFlowScales scales,
-                                 std::uint32_t count, double threshold, std::uint32_t iterations,
+                                 std::uint32_t count, float tolerance, std::uint32_t iterations,
                                  cudaStream_t stream) {
   depth_flow_pcg_group<<<1, threads_per_block, 0, stream>>>(
       solution, residual, preconditioned, direction, transformed, diagonal, neighbors, conductance,
-      boundary_conductance, scalars, counters, scales, count, threshold, iterations);
+      boundary_conductance, scalars, counters, scales, count, tolerance, iterations);
 }
 
+// One pair per face keeps both contributions separate until inlet scaling.
+namespace {
+
+// Preserve make_flow_drag's division before depth averaging. One bit per
+// site lets the final force sum skip empty sites in ascending order.
+__global__ void deposit_loads(DepthAssembly g, const unsigned* status, std::size_t cells) {
+  const unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
+  for (std::size_t cell = i; cell < cells; cell += std::size_t(gridDim.x) * blockDim.x)
+    if (status[cell]) atomicOr(g.invalid, unsigned(depth_no_support));
+  const unsigned sites = g.nx * g.ny * g.nz;
+  float4 load{};
+  if (i < sites) {
+    const unsigned z = i % g.nz;
+    if (z >= g.bottom && z - g.bottom < g.layers[i / g.nz]) {
+      const auto* p = g.channels + i;
+      load = make_float4(__fdiv_rn(p[0], g.viscosity), __fdiv_rn(p[sites], g.viscosity),
+                         __fdiv_rn(p[2ull * sites], g.viscosity),
+                         __fdiv_rn(p[3ull * sites], g.viscosity));
+      if (!isfinite(load.x) || load.x < 0 || !isfinite(load.y) || !isfinite(load.z) ||
+          !isfinite(load.w))
+        atomicOr(g.invalid, unsigned(depth_invalid_operator));
+    }
+    g.loads[i] = load;
+  }
+  const auto mask =
+      __ballot_sync(0xffffffff, load.x != 0 || load.y != 0 || load.z != 0 || load.w != 0);
+  if (i < sites && i % 32 == 0) g.masks[i / 32] = mask;
+}
+
+__global__ void deposit_columns(DepthAssembly g) {
+  const unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
+  if (i >= g.nx * g.ny) return;
+  float m = g.base[i];
+  float2 f{};
+  if (m > 0) {
+    double drag = 0, sx = 0, sy = 0;
+    for (unsigned k = 0; k < g.layers[i]; ++k) {
+      const auto v = g.loads[i * g.nz + g.bottom + k];
+      drag += v.x;
+      sx += v.y;
+      sy += v.z;
+    }
+    const double n = g.layers[i], h = g.heights[i];
+    m = float(double(m) / (1.0 + __dmul_rn(h * h, drag / n) / 12.0));
+    f = make_float2(float(g.force_scale * sx / n), float(g.force_scale * sy / n));
+    // Underflow can close a column and change the active topology.
+    if (!(m > 0) || !isfinite(f.x) || !isfinite(f.y))
+      atomicOr(g.invalid, unsigned(depth_invalid_operator));
+  }
+  g.mobility[i] = m;
+  g.force[i] = f;
+}
+
+// Use one writer per horizontal face. Both neighboring columns subsequently
+// read the same rounded flux when forming the correction right hand side.
+__global__ void deposit_faces(DepthAssembly g) {
+  const unsigned face = blockIdx.x * blockDim.x + threadIdx.x;
+  const unsigned offset = (g.nx + 1) * g.ny;
+  if (face >= offset + g.nx * (g.ny + 1)) return;
+  const bool x = face < offset;
+  const unsigned index = x ? face : face - offset;
+  const unsigned at = x ? index / g.ny : index % (g.ny + 1);
+  const unsigned stride = x ? g.ny : 1;
+  const unsigned hi = x ? index : index - index / (g.ny + 1);
+  float flux = 0, conductance = 0, pressure = 0;
+  if (at && at < (x ? g.nx : g.ny)) {
+    const unsigned lo = hi - stride;
+    const float l = x ? g.force[lo].x : g.force[lo].y;
+    const float r = x ? g.force[hi].x : g.force[hi].y;
+    flux =
+        harmonic_mean(g.mobility[lo], g.mobility[hi]) * (__fmul_rn(0.5f, l) + __fmul_rn(0.5f, r));
+  } else if (g.axis == (x ? 0u : 1u)) {
+    const unsigned site = at ? hi - stride : hi;
+    const float v = g.mobility[site];
+    if (v > 0) {
+      flux = v * (x ? g.force[site].x : g.force[site].y);
+      conductance = __fdiv_rn((at ? -2.0f : 2.0f) * v, x ? g.dx : g.dy);
+      pressure = at ? 0.0f : 1.0f;
+    }
+  }
+  g.flux[face] = flux;
+  g.face_conductance[face] = conductance;
+  g.face_pressure[face] = pressure;
+}
+
+// Mirror DepthAveragedFlowSystem's x-/x+/y-/y+ addition order.
+__global__ void deposit_operator(DepthAssembly g) {
+  const unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
+  if (i >= g.active) return;
+  const unsigned site = g.sites[i];
+  const float m = g.mobility[site];
+  float diagonal = 0, boundary = 0, rhs = 0, correction = 0;
+  for (unsigned a = 0; a < 2; ++a) {
+    const unsigned at = a ? site % g.ny : site / g.ny;
+    const unsigned stride = a ? 1 : g.ny;
+    const unsigned face = a ? (g.nx + 1) * g.ny + site + site / g.ny : site;
+    const float spacing = a ? g.dy : g.dx;
+    correction += __fdiv_rn(g.flux[face] - g.flux[face + stride], spacing);
+    const float inv = __fdiv_rn(1.0f, spacing * spacing);
+    for (unsigned side = 0; side < 2; ++side) {
+      float weight = 0;
+      if (side ? at + 1 < (a ? g.ny : g.nx) : at > 0) {
+        weight = harmonic_mean(m, g.mobility[side ? site + stride : site - stride]);
+        diagonal += __fmul_rn(weight, inv);
+      } else if (a == g.axis) {
+        const float v = __fmul_rn(2.0f * m, inv);
+        diagonal += v;
+        boundary += v;
+        if (!side) rhs += v;
+      }
+      g.weights[6 * i + 2 * a + side] = weight;
+    }
+  }
+  if (!(diagonal > 0) || !isfinite(diagonal)) atomicOr(g.invalid, unsigned(depth_invalid_operator));
+  g.weights[6 * i + 4] = g.weights[6 * i + 5] = 0;
+  g.diagonal[i] = diagonal;
+  g.boundary[i] = boundary;
+  g.rhs[i] = rhs;
+  g.correction[i] = correction;
+}
+
+__global__ void lift_horizontal(DepthLift g, const float* pressure, const float* correction,
+                                const float* body, float2* faces) {
+  const unsigned face = blockIdx.x * blockDim.x + threadIdx.x;
+  if (face >= g.horizontal) return;
+  const unsigned offset = (g.nx + 1) * g.ny;
+  const bool x = face < offset;
+  const unsigned index = x ? face : face - offset;
+  const unsigned axis = x ? index / g.ny : index % (g.ny + 1);
+  const unsigned stride = x ? g.ny : 1;
+  const unsigned site = x ? index : index - index / (g.ny + 1);
+  const unsigned lo = axis ? site - stride : site;
+  const unsigned hi = axis == (x ? g.nx : g.ny) ? lo : site;
+  const float height = fminf(g.heights[lo], g.heights[hi]);
+  const unsigned end = g.bottom + min(g.layers[lo], g.layers[hi]);
+  float2 v{};
+  if (height > 0) {
+    v.x = __fdiv_rn(pressure[face], height);
+    v.y = __fdiv_rn(body[face] + correction[face], height);
+  }
+  for (unsigned z = 0; z < g.nz; ++z)
+    faces[face * g.nz + z] = z >= g.bottom && z < end ? v : float2{};
+}
+
+__global__ void lift_vertical(DepthLift g, float2* faces) {
+  const unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
+  if (i >= g.nx * g.ny) return;
+  const unsigned y = (g.nx + 1) * g.ny + i + i / g.ny;
+  auto* out = faces + g.horizontal * g.nz + i * (g.nz + 1);
+  for (unsigned z = 0; z <= g.nz; ++z) out[z] = {};
+  const unsigned n = g.layers[i];
+  if (n < 2) return;
+  // Repeat the divergence calculation to avoid per-thread scratch.
+  // Accumulate in the same order and precision as ShallowFlowReduction.
+  double2 mean{}, vertical{};
+  for (unsigned pass = 0; pass < 2; ++pass) {
+    for (unsigned k = 0; k < n - pass; ++k) {
+      const unsigned z = g.bottom + k;
+      const auto a = faces[i * g.nz + z], b = faces[(i + g.ny) * g.nz + z];
+      const auto c = faces[y * g.nz + z], d = faces[(y + 1) * g.nz + z];
+      const double dx =
+          static_cast<double>(__fdiv_rn(b.x - a.x, g.dx)) + __fdiv_rn(d.x - c.x, g.dy);
+      const double dy =
+          static_cast<double>(__fdiv_rn(b.y - a.y, g.dx)) + __fdiv_rn(d.y - c.y, g.dy);
+      if (!pass) {
+        mean.x += dx;
+        mean.y += dy;
+      } else {
+        vertical.x -= __dmul_rn(g.dz, dx - mean.x);
+        vertical.y -= __dmul_rn(g.dz, dy - mean.y);
+        out[z + 1] = make_float2(float(vertical.x), float(vertical.y));
+      }
+    }
+    if (!pass) {
+      mean.x /= n;
+      mean.y /= n;
+    }
+  }
+}
+
+// The inlet is a short strip. Preserve the serial double sum over open faces.
+__global__ void inlet_scale(DepthLift g, const float2* faces, DepthScale* scale) {
+  double2 sum{};
+  unsigned count = 0;
+  for (unsigned j = 0; j < (g.axis ? g.nx : g.ny); ++j) {
+    const unsigned site = g.axis ? j * g.ny : j;
+    if (g.mobility[site] <= 0) continue;
+    const unsigned face = g.axis ? (g.nx + 1) * g.ny + j * (g.ny + 1) : j;
+    for (unsigned k = 0; k < g.layers[site]; ++k) {
+      const auto v = faces[face * g.nz + g.bottom + k];
+      sum.x += v.x;
+      sum.y += v.y;
+      ++count;
+    }
+  }
+  *scale = {};
+  scale->count = count;
+  if (count) {
+    scale->mean = float(sum.x / count);
+    if (scale->mean != 0)
+      scale->factor = __fdiv_rn(g.requested - float(sum.y / count), scale->mean);
+  }
+}
+
+__global__ void combine_faces(DepthLift g, const float2* faces, DepthScale* scale, float* output) {
+  const unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
+  float peak = 0;
+  if (i < g.nx * g.ny) g.pressure[i] = __dmul_rn(g.pressure[i], scale->factor) + g.correction[i];
+  if (i < g.total) {
+    const auto v = faces[i];
+    output[i] = __fmul_rn(v.x, scale->factor) + v.y;
+    if (!isfinite(output[i])) atomicExch(&scale->invalid, 1u);
+    peak = isfinite(v.x) ? fabsf(v.x) : CUDART_INF_F;
+  }
+  for (int step = 16; step; step /= 2) peak = fmaxf(peak, __shfl_down_sync(0xffffffff, peak, step));
+  if (!(threadIdx.x % 32)) atomicMax(&scale->peak_bits, __float_as_uint(peak));
+}
+
+// Only the two faces on the flow axis are fixed for this fast path.
+// Match signal_operator_diagonal's float arithmetic and axis order.
+__global__ void depth_transport(DepthLift g, const float* field, float diffusion, float* boundaries,
+                                DepthScale* result) {
+  const unsigned site = blockIdx.x * blockDim.x + threadIdx.x;
+  if (site >= g.nx * g.ny * g.nz) return;
+  const unsigned i = site / g.nz, z = site % g.nz;
+  const unsigned x = i / g.ny, y = i % g.ny;
+  const unsigned at[] = {x, y, z};
+  const unsigned dims[] = {g.nx, g.ny, g.nz};
+  const unsigned stride[] = {g.ny * g.nz, g.nz, 1};
+  const unsigned lo[] = {site, ((g.nx + 1) * g.ny + i + x) * g.nz + z,
+                         g.horizontal * g.nz + site + i};
+  const float spacing[] = {g.dx, g.dy, g.dz};
+  if (!at[g.axis] || at[g.axis] + 1 == dims[g.axis]) {
+    const unsigned width = g.axis ? g.nx : g.ny;
+    const unsigned j = (g.axis ? x : y) * g.nz + z;
+    if (!at[g.axis]) boundaries[j] = field[lo[g.axis]];
+    if (at[g.axis] + 1 == dims[g.axis])
+      boundaries[width * g.nz + j] = field[lo[g.axis] + stride[g.axis]];
+  }
+  if (z < g.bottom || z >= g.bottom + g.layers[i]) return;
+  float diagonal = 0;
+  for (unsigned a = 0; a < 3; ++a) {
+    if (dims[a] == 1) continue;
+    const bool lower =
+        at[a] == 0 ? a != g.axis
+                   : (a == 2 ? z == g.bottom : z >= g.bottom + g.layers[i - (a ? 1 : g.ny)]);
+    const bool upper = at[a] + 1 == dims[a]
+                           ? a != g.axis
+                           : (a == 2 ? z + 1 == g.bottom + g.layers[i]
+                                     : z >= g.bottom + g.layers[i + (a ? 1 : g.ny)]);
+    const auto inv = __fdiv_rn(1.0f, spacing[a]);
+    const auto d = __fmul_rn(diffusion * inv, inv);
+    diagonal -= 2.0f * d;
+    if (lower) diagonal += d;
+    if (upper) diagonal += d;
+    const auto l = field[lo[a]], h = field[lo[a] + stride[a]];
+    if (!upper && h > 0) diagonal -= __fmul_rn(h, inv);
+    if (!lower && l < 0) diagonal += __fmul_rn(l, inv);
+  }
+  if (diagonal < 0) atomicMax(&result->diagonal_bits, __float_as_uint(-diagonal));
+}
+
+// Only sites touched by the deposit contribute. Keep the host's ascending
+// site order and double additions, including for cancellation near balance.
+__global__ void depth_received(DepthLift g, const float* field, const DepthForce* forces,
+                               unsigned count, DepthScale* result) {
+  double sum[3]{};
+  const auto words = g.masks ? 1 + (g.nx * g.ny * g.nz - 1) / 32 : count;
+  for (unsigned k = 0; k < words; ++k) {
+    unsigned mask = g.masks ? g.masks[k] : 1u;
+    while (mask) {
+      DepthForce f;
+      if (g.masks) {
+        const unsigned site = k * 32 + __ffs(mask) - 1;
+        const auto load = g.loads[site];
+        f = {site, load.x, {load.y, load.z, load.w}};
+      } else {
+        f = forces[k];
+      }
+      mask &= mask - 1;
+      const unsigned site = f.site, i = site / g.nz;
+      const unsigned lo[] = {site, ((g.nx + 1) * g.ny + i + i / g.ny) * g.nz + site % g.nz,
+                             g.horizontal * g.nz + site + i};
+      const unsigned stride[] = {g.ny * g.nz, g.nz, 1};
+      for (unsigned a = 0; a < 3; ++a) {
+        const float v = 0.5f * (field[lo[a]] + field[lo[a] + stride[a]]);
+        sum[a] += double(f.source[a]) - __dmul_rn(double(f.drag), double(v));
+      }
+    }
+  }
+  for (unsigned a = 0; a < 3; ++a) result->received[a] = sum[a];
+}
+
+}  // namespace
+
+void launch_depth_assembly(DepthAssembly g, const unsigned* status, std::size_t cells,
+                           cudaStream_t stream) {
+  const unsigned columns = g.nx * g.ny;
+  const unsigned faces = (g.nx + 1) * g.ny + g.nx * (g.ny + 1);
+  deposit_loads<<<1 + (columns * g.nz - 1) / 256, 256, 0, stream>>>(g, status, cells);
+  deposit_columns<<<1 + (columns - 1) / 256, 256, 0, stream>>>(g);
+  deposit_faces<<<1 + (faces - 1) / 256, 256, 0, stream>>>(g);
+  if (g.active) deposit_operator<<<1 + (g.active - 1) / 256, 256, 0, stream>>>(g);
+}
+
+void launch_depth_summary(DepthLift grid, const float* field, float diffusion,
+                          const DepthForce* forces, unsigned count, float* boundaries,
+                          DepthScale* result, cudaStream_t stream) {
+  depth_transport<<<1 + (grid.nx * grid.ny * grid.nz - 1) / 256, 256, 0, stream>>>(
+      grid, field, diffusion, boundaries, result);
+  depth_received<<<1, 1, 0, stream>>>(grid, field, forces, count, result);
+}
+
+void launch_depth_lift(DepthLift g, const float* pressure, const float* correction,
+                       const float* body, float2* faces, DepthScale* scale, float* output,
+                       cudaStream_t stream) {
+  lift_horizontal<<<1 + (g.horizontal - 1) / 256, 256, 0, stream>>>(g, pressure, correction, body,
+                                                                    faces);
+  lift_vertical<<<1 + (g.nx * g.ny - 1) / 256, 256, 0, stream>>>(g, faces);
+  inlet_scale<<<1, 1, 0, stream>>>(g, faces, scale);
+  combine_faces<<<1 + (g.total - 1) / 256, 256, 0, stream>>>(g, faces, scale, output);
+}
 }  // namespace microsimulator::cuda

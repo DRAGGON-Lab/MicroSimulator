@@ -1056,6 +1056,9 @@ __device__ inline void step_accept(uint index, const ContactStepBindings& b, Con
     b.cell_rates[index] = rates;
     b.base_centers[index] = b.trial_centers[index];
     b.base_axes[index] = b.trial_axes[index];
+    // This trial is committed. Until the next move overwrites every trial slot,
+    // lend the scratch space to the rate kernels in their native layout.
+    b.trial_axes[index] = make_float4(b.base_centers[index].w, b.base_axes[index].w, 0.0f, 0.0f);
     b.accepted_response[index] = b.response[index];
     // The force the fluid exerts on the cell: its drag on the velocity of the
     // fluid past the cell.
@@ -1072,9 +1075,11 @@ __device__ inline void step_accept(uint index, const ContactStepBindings& b, Con
       past_z += fluid[2];
     }
     float extra = (drag.x - drag.y) * (along.x * past_x + along.y * past_y + along.z * past_z);
+    // The transaction needs just the new compression from cell_rates.
+    // Publish it in the unused force lane, keeping the full rates on device.
     b.hydro[index] =
         make_float4(drag.y * past_x + extra * along.x, drag.y * past_y + extra * along.y,
-                    drag.y * past_z + extra * along.z, 0.0f);
+                    drag.y * past_z + extra * along.z, rates.z);
   }
   if (index <= p.cell_count) {
     b.remembered_offsets[index] = b.keyed_offsets[index];

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -9,20 +10,25 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "core/conjugate_gradient.hpp"
+#include "core/deposition_plan.hpp"
 #include "core/flexible_gmres.hpp"
 #include "core/flow_depth_system.hpp"
 #include "core/flow_multigrid.hpp"
 #include "core/flow_resolved_system.hpp"
 #include "core/flow_solve_probe.hpp"
+#include "core/resident_velocity.hpp"
 #include "cuda_buffer.cuh"
+#include "cuda_cell_kernels.cuh"
 #include "cuda_flow.cuh"
 #include "cuda_flow_kernels.hpp"
 #include "cuda_graph.cuh"
@@ -172,6 +178,7 @@ struct DepthPcgWorkspace {
   // The solve's scalars and counters, kept on the device so that the host
   // waits once for each batch of iterations.
   DeviceBuffer<DepthProgress> progress;
+  unsigned validation{};
   LaunchGraph initialize;
   int cooperative_capacity{-1};
 };
@@ -199,7 +206,8 @@ PcgReport solve_depth_pcg(LaunchGraph& graph, const double* right_hand_side, con
                           const std::uint32_t* neighbors, const float* conductance,
                           const float* boundary_conductance, double* solution,
                           DepthPcgWorkspace& workspace, DepthFlowScales scales, std::uint32_t count,
-                          float tolerance, std::uint32_t max_iterations, cudaStream_t stream) {
+                          float tolerance, std::uint32_t max_iterations, const unsigned* validation,
+                          cudaStream_t stream) {
   const bool eligible = count > depth_group_sites && count <= depth_cooperative_sites;
   if (eligible && workspace.cooperative_capacity < 0)
     check_cuda(depth_cooperative_capacity(workspace.cooperative_capacity),
@@ -214,7 +222,27 @@ PcgReport solve_depth_pcg(LaunchGraph& graph, const double* right_hand_side, con
                                cudaMemcpyDeviceToHost, stream),
                operation);
     check_cuda(cudaStreamSynchronize(stream), operation);
+    workspace.validation = progress.counters[depth_validation];
     return progress;
+  };
+  const bool resident = count <= depth_group_sites || cooperative;
+  const auto batch = cooperative ? depth_resident_batch : depth_batch;
+  std::optional<DepthProgress> first_batch;
+  const auto launch_resident = [&](std::uint32_t iterations) {
+    if (count <= depth_group_sites) {
+      launch_depth_flow_pcg_group(solution, workspace.residual.data(),
+                                  workspace.preconditioned.data(), workspace.direction.data(),
+                                  workspace.transformed.data(), diagonal, neighbors, conductance,
+                                  boundary_conductance, scalars, counters, scales, count, tolerance,
+                                  iterations, stream);
+      check_launch("failed to launch CUDA grouped depth PCG");
+    } else if (cooperative) {
+      check_cuda(launch_depth_cooperative(
+                     solution, workspace.residual.data(), workspace.direction.data(), diagonal,
+                     neighbors, conductance, boundary_conductance, scalars, counters, scales, count,
+                     iterations, workspace.paired.data(), tolerance, stream),
+                 "failed to launch cooperative depth PCG");
+    }
   };
   const detail::BatchedConjugateGradientOperations operations{
       .initialize =
@@ -227,33 +255,34 @@ PcgReport solve_depth_pcg(LaunchGraph& graph, const double* right_hand_side, con
                       "failed to clear CUDA depth progress");
                   launch_depth_flow_pcg_initialize(
                       right_hand_side, diagonal, solution, workspace.residual.data(),
-                      workspace.preconditioned.data(), workspace.direction.data(), count, stream);
+                      workspace.preconditioned.data(), workspace.direction.data(), count,
+                      validation, counters, stream);
                   check_launch("failed to initialize CUDA depth PCG");
                   launch_depth_dot(workspace.residual.data(), workspace.residual.data(), count,
-                                   workspace, depth_residual_squared, stream);
+                                   workspace, depth_rhs_squared, stream);
                   launch_depth_dot(workspace.residual.data(), workspace.preconditioned.data(),
                                    count, workspace, depth_rho, stream);
                 },
-                count, right_hand_side, diagonal, solution);
-            return read_state("CUDA depth PCG initialization failed")
-                .scalars[depth_residual_squared];
+                count, right_hand_side, diagonal, solution, validation);
+            // The resident kernels can test the initial norm and compute the
+            // stopping threshold themselves. Return their first batch to the
+            // shared driver without a separate initialization round trip.
+            if (resident) {
+              launch_resident(std::min(batch, max_iterations));
+              first_batch = read_state("CUDA depth PCG first batch failed");
+              return first_batch->scalars[depth_rhs_squared];
+            }
+            return read_state("CUDA depth PCG initialization failed").scalars[depth_rhs_squared];
           },
       .iterate =
           [&](std::uint32_t iterations, double threshold) {
-            if (count <= depth_group_sites) {
-              launch_depth_flow_pcg_group(
-                  solution, workspace.residual.data(), workspace.preconditioned.data(),
-                  workspace.direction.data(), workspace.transformed.data(), diagonal, neighbors,
-                  conductance, boundary_conductance, scalars, counters, scales, count, threshold,
-                  iterations, stream);
-              check_launch("failed to launch CUDA grouped depth PCG");
-            } else if (cooperative) {
-              check_cuda(launch_depth_cooperative(solution, workspace.residual.data(),
-                                                  workspace.direction.data(), diagonal, neighbors,
-                                                  conductance, boundary_conductance, scalars,
-                                                  counters, scales, count, iterations,
-                                                  workspace.paired.data(), threshold, stream),
-                         "failed to launch cooperative depth PCG");
+            DepthProgress progress{};
+            if (first_batch) {
+              progress = *first_batch;
+              first_batch.reset();
+            } else if (resident) {
+              launch_resident(iterations);
+              progress = read_state("CUDA depth PCG iteration failed");
             } else {
               check_cuda(cudaMemcpyAsync(scalars + depth_threshold, &threshold, sizeof(threshold),
                                          cudaMemcpyHostToDevice, stream),
@@ -268,10 +297,10 @@ PcgReport solve_depth_pcg(LaunchGraph& graph, const double* right_hand_side, con
                         count, iterations, workspace.paired.data(), stream);
                     check_launch("failed to launch CUDA depth batch");
                   },
-                  count, scales, iterations);
+                  count, scales, iterations, diagonal, conductance, boundary_conductance);
+              progress = read_state("CUDA depth PCG iteration failed");
             }
-            const auto [scalar_values, counter_values] =
-                read_state("CUDA depth PCG iteration failed");
+            const auto& [scalar_values, counter_values] = progress;
             return detail::ConjugateGradientProgress{
                 .iterations = counter_values[depth_iterations],
                 .converged = counter_values[depth_converged] != 0,
@@ -281,21 +310,164 @@ PcgReport solve_depth_pcg(LaunchGraph& graph, const double* right_hand_side, con
             };
           },
   };
-  const auto report = detail::batched_conjugate_gradient(
-      operations, tolerance, max_iterations, cooperative ? depth_resident_batch : depth_batch,
-      "CUDA depth-averaged flow");
+  const auto report = detail::batched_conjugate_gradient(operations, tolerance, max_iterations,
+                                                         batch, "CUDA depth-averaged flow");
   return {.iterations = report.iterations,
           .relative_residual = static_cast<float>(report.relative_residual)};
 }
 
 }  // namespace
+namespace {
+struct CudaVelocity final : detail::ResidentVelocity, detail::ResidentDeposit {
+  CudaBuffer<float> deposit;
+  std::size_t channel_count{};
+  CudaBuffer<float> faces;
+  int device{};
+
+  void read(std::vector<float>& values, const float* source) const {
+    int previous;
+    check_cuda(cudaGetDevice(&previous), "failed to query current CUDA device");
+    if (previous != device) check_cuda(cudaSetDevice(device), "failed to select flow device");
+    const auto status =
+        cudaMemcpy(values.data(), source, values.size() * sizeof(float), cudaMemcpyDeviceToHost);
+    if (previous != device) check_cuda(cudaSetDevice(previous), "failed to restore CUDA device");
+    check_cuda(status, "failed to download model flow data");
+  }
+
+  std::vector<float> channels() const override {
+    std::vector<float> values(channel_count);
+    read(values, deposit.data());
+    return values;
+  }
+
+  SignalGridVelocityField download(const SignalGridSpec& spec) const override {
+    std::vector<float> values(spec.x_face_count() + spec.y_face_count() + spec.z_face_count());
+    read(values, faces.data());
+    return detail::make_velocity_field(spec, detail::FlowGridLayout(spec), values);
+  }
+};
+// The reduced geometry determines the active rows. Drag changes the
+// coefficients but normally leaves the sparsity pattern unchanged.
+struct AxisTopology {
+  SignalGridSpec spec;
+  unsigned axis;
+  detail::DepthAveragedFlowSystem system;
+  std::vector<float> heights;
+  std::vector<unsigned> layers;
+  PackedInputs geometry;
+  std::tuple<float*, float*, unsigned*, unsigned*> device;
+
+  AxisTopology(const detail::ShallowFlowReduction& reduction, unsigned direction,
+               cudaStream_t stream)
+      : spec(reduction.grid()),
+        axis(direction),
+        system(spec, reduction.conductance(),
+               detail::axis_flow_boundary(reduction.reduced_layout(), axis)),
+        heights(reduction.heights()),
+        layers(reduction.layers()) {
+    device = geometry.upload<float, float, unsigned, unsigned>(stream, system.mobility(), heights,
+                                                               layers, system.active().sites);
+  }
+  bool matches(const detail::ShallowFlowReduction& reduction, unsigned direction) const {
+    const auto& other = reduction.grid();
+    return axis == direction && spec.shape.x == other.shape.x && spec.shape.y == other.shape.y &&
+           spec.spacing.x == other.spacing.x && spec.spacing.y == other.spacing.y &&
+           spec.spacing.z == other.spacing.z && system.mobility() == reduction.conductance() &&
+           heights == reduction.heights() && layers == reduction.layers();
+  }
+};
+
+struct DepositWorkspace {
+  std::unique_ptr<AxisTopology> topology;
+  CudaBuffer<float4> loads;
+  CudaBuffer<unsigned> masks, invalid;
+  CudaBuffer<float2> force;
+  CudaBuffer<float> coefficients;
+  CudaBuffer<double> rhs;
+
+  DepthAssembly prepare(const detail::ShallowFlowReduction& reduction, const SignalGridSpec& spec,
+                        unsigned axis, float viscosity, const float* channels,
+                        cudaStream_t stream) {
+    if (!topology || !topology->matches(reduction, axis))
+      topology = std::make_unique<AxisTopology>(reduction, axis, stream);
+    const auto& sites = topology->system.active().sites;
+    const auto n = checked_count(sites.size(), "depth rows");
+    const auto count = checked_count(spec.site_count(), "depth voxels");
+    const std::size_t columns = reduction.layers().size();
+    const auto faces = reduction.reduced_layout().total_face_count();
+    const auto horizontal = reduction.reduced_layout().face_offsets()[2];
+    loads.reserve(count, "depth loads");
+    masks.reserve(1 + (count - 1) / 32, "depth support mask");
+    invalid.reserve(1, "depth deposit status");
+    force.reserve(columns, "depth column forces");
+    coefficients.reserve(columns + 8ull * n + 2 * faces + horizontal, "depth coefficients");
+    rhs.reserve(2ull * n, "depth pressure sources");
+    auto* m = coefficients.data();
+    auto* diagonal = m + columns;
+    auto* boundary = diagonal + n;
+    auto* weights = boundary + n;
+    auto* conductance = weights + 6ull * n;
+    auto* pressure = conductance + faces;
+    const double height = *std::max_element(reduction.heights().begin(), reduction.heights().end());
+    const auto [base, heights, layers, indices] = topology->device;
+    check_cuda(cudaMemsetAsync(invalid.data(), 0, sizeof(unsigned), stream),
+               "failed to clear depth deposit status");
+    // The reduced grid's z faces are closed. Horizontal faces are all
+    // overwritten by deposit_faces.
+    check_cuda(
+        cudaMemsetAsync(conductance + horizontal, 0, (faces - horizontal) * sizeof(float), stream),
+        "failed to clear vertical conductance");
+    check_cuda(
+        cudaMemsetAsync(pressure + horizontal, 0, (faces - horizontal) * sizeof(float), stream),
+        "failed to clear vertical pressure");
+    return {spec.shape.x,
+            spec.shape.y,
+            spec.shape.z,
+            reduction.bottom(),
+            axis,
+            n,
+            spec.spacing.x,
+            spec.spacing.y,
+            viscosity,
+            height * height / 12.0,
+            channels,
+            base,
+            heights,
+            layers,
+            indices,
+            loads.data(),
+            masks.data(),
+            force.data(),
+            m,
+            diagonal,
+            boundary,
+            weights,
+            conductance,
+            pressure,
+            pressure + faces,
+            rhs.data(),
+            rhs.data() + n,
+            invalid.data()};
+  }
+};
+
+}  // namespace
 struct DepthFlowState::Impl {
+  DepositWorkspace deposit;
+  std::shared_ptr<CudaVelocity> pending, current;
+  std::vector<DepthForce> forces;
+  CudaBuffer<float> boundaries;
   DepthPcgWorkspace workspace;
   PackedInputs inputs;
   DeviceBuffer<std::uint32_t> site_buffer, neighbor_buffer;
   DeviceBuffer<double> solution_buffer;
-  DeviceBuffer<double> pressure_buffer;
-  DeviceBuffer<float> velocity_buffer;
+  DeviceBuffer<double> pressure_buffer, correction_pressure;
+  DeviceBuffer<float> velocity_buffer, correction;
+  CudaBuffer<float2> pairs;
+  CudaBuffer<float> field;
+  CudaBuffer<DepthScale> scale;
+  PackedInputs geometry;
+  std::vector<float> snapshot;
   LaunchGraph graph;
   std::vector<std::uint32_t> sites, neighbors;
 };
@@ -303,13 +475,39 @@ DepthFlowState::DepthFlowState() : impl_(std::make_unique<Impl>()) {
 }
 DepthFlowState::~DepthFlowState() = default;
 
+const float* DepthFlowState::resident_field(const SignalGrid& grid) const {
+  if (const auto* active = dynamic_cast<const CudaVelocity*>(detail::GridAccess::resident(grid))) {
+    int device;
+    check_cuda(cudaGetDevice(&device), "failed to query flow device");
+    if (active->device == device) return active->faces.data();
+  }
+  const auto& field = *grid.spec().velocity_field;
+  const auto& snapshot = impl_->snapshot;
+  if (snapshot.empty()) return nullptr;
+  std::size_t offset = 0;
+  for (const auto* faces : {&field.x_faces, &field.y_faces, &field.z_faces}) {
+    if (faces->size() > snapshot.size() - offset || faces->empty() ||
+        std::memcmp(snapshot.data() + offset, faces->data(), faces->size() * sizeof(float)) != 0)
+      return nullptr;
+    offset += faces->size();
+  }
+  return offset == snapshot.size() ? impl_->field.data() : nullptr;
+}
+
 namespace {
+// Only the two solves of one axis-flow request share this binding. The
+// coefficient arrays cannot be resized between them.
+using DepthInputs = std::tuple<float*, float*, float*, float*, float*, float*, double*>;
+
 // Solves one depth-averaged pressure system for the velocity on every face of
 // its grid and the pressure at every site.
 detail::DepthSystemSolve solve_depth_system(DepthFlowState::Impl& buffers,
                                             const detail::DepthAveragedFlowSystem& system,
                                             float tolerance, std::uint32_t max_iterations,
-                                            PcgReport& report, cudaStream_t stream) {
+                                            PcgReport& report, cudaStream_t stream,
+                                            std::optional<DepthInputs>* axis_inputs = nullptr,
+                                            bool lift_on_device = false,
+                                            const DepthAssembly* assembled = nullptr) {
   const auto grid = make_grid_parameters(system.layout());
   const auto& active = system.active();
   const auto count = checked_count(active.size(), "depth active site count");
@@ -324,23 +522,49 @@ detail::DepthSystemSolve solve_depth_system(DepthFlowState::Impl& buffers,
     buffers.neighbors.clear();
   }
   const DrainOnFailure drain{stream};
-  const std::vector<double> rhs(active.right_hand_side.begin(), active.right_hand_side.end());
+  std::vector<double> rhs;
+  if (!assembled) rhs.assign(active.right_hand_side.begin(), active.right_hand_side.end());
+  const bool correction = axis_inputs && axis_inputs->has_value();
+  const auto inputs =
+      assembled
+          ? DepthInputs{assembled->mobility, assembled->diagonal,         assembled->boundary,
+                        assembled->weights,  assembled->face_conductance, assembled->face_pressure,
+                        assembled->rhs}
+      : correction
+          ? **axis_inputs
+          : buffers.inputs.upload<float, float, float, float, float, float, double>(
+                stream, system.mobility(), active.diagonal, active.boundary_conductance,
+                active.conductance, system.face_conductance(), system.face_pressure(), rhs);
   const auto [mobility, diagonal, boundary, conductance, face_conductance, face_pressure, forcing] =
-      buffers.inputs.upload<float, float, float, float, float, float, double>(
-          stream, system.mobility(), active.diagonal, active.boundary_conductance,
-          active.conductance, system.face_conductance(), system.face_pressure(), rhs);
+      inputs;
+  if (correction) {
+    check_cuda(
+        cudaMemsetAsync(face_pressure, 0, system.face_pressure().size() * sizeof(float), stream),
+        "failed to reset CUDA depth boundary pressure");
+    // Keep the captured PCG initialization bound to a single RHS address.
+    if (assembled)
+      check_cuda(cudaMemcpyAsync(forcing, assembled->correction, count * sizeof(double),
+                                 cudaMemcpyDeviceToDevice, stream),
+                 "failed to bind CUDA deposit correction");
+    else
+      check_cuda(cudaMemcpyAsync(forcing, rhs.data(), rhs.size() * sizeof(double),
+                                 cudaMemcpyHostToDevice, stream),
+                 "failed to upload CUDA depth forcing");
+  }
   auto& site_buffer = buffers.site_buffer;
   site_buffer.resize(count, "failed to allocate CUDA depth active sites");
   auto& neighbor_buffer = buffers.neighbor_buffer;
   neighbor_buffer.resize(active.neighbors.size(), "failed to allocate CUDA depth neighbors");
   auto& solution_buffer = buffers.solution_buffer;
   solution_buffer.resize(count, "failed to allocate CUDA depth active pressure");
-  auto& pressure_buffer = buffers.pressure_buffer;
+  auto& pressure_buffer =
+      correction && lift_on_device ? buffers.correction_pressure : buffers.pressure_buffer;
   pressure_buffer.resize(grid.site_count, "failed to allocate CUDA depth pressure");
-  auto& velocity_buffer = buffers.velocity_buffer;
+  auto& velocity_buffer =
+      correction && lift_on_device ? buffers.correction : buffers.velocity_buffer;
   velocity_buffer.resize(grid.total_face_count, "failed to allocate CUDA depth velocity");
   const bool topology_changed =
-      buffers.sites != active.sites || buffers.neighbors != active.neighbors;
+      !correction && (buffers.sites != active.sites || buffers.neighbors != active.neighbors);
   if (topology_changed) {
     buffers.sites.clear();
     buffers.neighbors.clear();
@@ -354,7 +578,8 @@ detail::DepthSystemSolve solve_depth_system(DepthFlowState::Impl& buffers,
   workspace.resize(count);
   report = solve_depth_pcg(buffers.graph, forcing, diagonal, neighbor_buffer.data(), conductance,
                            boundary, solution_buffer.data(), workspace, scales, count, tolerance,
-                           max_iterations, stream);
+                           max_iterations, assembled ? assembled->invalid : nullptr, stream);
+  if (workspace.validation) return {};
   // The velocity kernel reads a pressure at every site of the grid; it is
   // zero at a site that is not active.
   check_cuda(cudaMemsetAsync(pressure_buffer.data(), 0, grid.site_count * sizeof(double), stream),
@@ -366,17 +591,21 @@ detail::DepthSystemSolve solve_depth_system(DepthFlowState::Impl& buffers,
                                     face_pressure, velocity_buffer.data(), grid, stream);
   check_launch("failed to launch CUDA depth-averaged velocity reconstruction");
   detail::DepthSystemSolve result;
-  result.velocity.resize(velocity_buffer.count());
-  result.pressure.resize(pressure_buffer.count());
-  check_cuda(
-      cudaMemcpyAsync(result.velocity.data(), velocity_buffer.data(),
-                      result.velocity.size() * sizeof(float), cudaMemcpyDeviceToHost, stream),
-      "CUDA depth velocity download failed");
-  check_cuda(
-      cudaMemcpyAsync(result.pressure.data(), pressure_buffer.data(),
-                      result.pressure.size() * sizeof(double), cudaMemcpyDeviceToHost, stream),
-      "CUDA depth pressure download failed");
-  check_cuda(cudaStreamSynchronize(stream), "CUDA depth download failed");
+  // The paired solves keep both fields on this stream until inlet scaling.
+  if (!lift_on_device) {
+    result.pressure.resize(pressure_buffer.count());
+    result.velocity.resize(velocity_buffer.count());
+    check_cuda(
+        cudaMemcpyAsync(result.velocity.data(), velocity_buffer.data(),
+                        result.velocity.size() * sizeof(float), cudaMemcpyDeviceToHost, stream),
+        "CUDA depth velocity download failed");
+    check_cuda(
+        cudaMemcpyAsync(result.pressure.data(), pressure_buffer.data(),
+                        result.pressure.size() * sizeof(double), cudaMemcpyDeviceToHost, stream),
+        "CUDA depth pressure download failed");
+    check_cuda(cudaStreamSynchronize(stream), "CUDA depth download failed");
+  }
+  if (axis_inputs) *axis_inputs = inputs;
   if (topology_changed) {
     buffers.neighbors = active.neighbors;
     buffers.sites = active.sites;
@@ -384,7 +613,216 @@ detail::DepthSystemSolve solve_depth_system(DepthFlowState::Impl& buffers,
   return result;
 }
 
+std::pair<detail::ScaledVelocity, std::vector<double>> reconstruct_depth(
+    DepthFlowState::Impl& buffers, const SignalGridSpec& spec,
+    const DepthAveragedFlowParameters& parameters, const detail::ShallowFlowReduction& reduction,
+    const std::vector<float>& flux, const float* mobility, cudaStream_t stream,
+    CudaVelocity* deferred = nullptr, std::array<double, 3>* received = nullptr,
+    const DepthAssembly* assembled = nullptr) {
+  const auto& layout = reduction.original_layout();
+  const auto total = checked_count(layout.total_face_count(), "lifted face count");
+  const auto horizontal =
+      checked_count(reduction.reduced_layout().face_offsets()[2], "horizontal faces");
+  buffers.snapshot.clear();
+  buffers.pairs.reserve(total, "depth face pairs");
+  auto& output = deferred ? deferred->faces : buffers.field;
+  output.reserve(total, "depth field");
+  buffers.scale.reserve(1, "depth inlet scale");
+  std::vector<float> values(deferred ? 0 : total);
+  std::vector<double> pressure(deferred ? 0 : buffers.pressure_buffer.count());
+  DepthScale scale{};
+  const DrainOnFailure drain{stream};
+  const unsigned* layers;
+  const float *heights, *body;
+  const DepthForce* forces = nullptr;
+  if (assembled) {
+    layers = assembled->layers;
+    heights = assembled->heights;
+    body = assembled->flux;
+  } else {
+    std::tie(layers, heights, body, forces) =
+        buffers.geometry.upload<unsigned, float, float, DepthForce>(
+            stream, reduction.layers(), reduction.heights(), std::span(flux).first(horizontal),
+            deferred ? std::span<const DepthForce>(buffers.forces) : std::span<const DepthForce>{});
+  }
+  const DepthLift grid{spec.shape.x,
+                       spec.shape.y,
+                       spec.shape.z,
+                       horizontal,
+                       total,
+                       reduction.bottom(),
+                       static_cast<unsigned>(parameters.axis),
+                       spec.spacing.x,
+                       spec.spacing.y,
+                       spec.spacing.z,
+                       parameters.mean_inlet_speed,
+                       layers,
+                       heights,
+                       mobility,
+                       buffers.pressure_buffer.data(),
+                       buffers.correction_pressure.data(),
+                       assembled ? assembled->loads : nullptr,
+                       assembled ? assembled->masks : nullptr};
+  launch_depth_lift(grid, buffers.velocity_buffer.data(), buffers.correction.data(), body,
+                    buffers.pairs.data(), buffers.scale.data(), output.data(), stream);
+  check_launch("failed to lift CUDA depth flow");
+  if (deferred) {
+    launch_depth_summary(grid, output.data(), spec.diffusion[0], forces,
+                         static_cast<unsigned>(buffers.forces.size()), buffers.boundaries.data(),
+                         buffers.scale.data(), stream);
+    check_launch("failed to summarize CUDA depth flow");
+    check_cuda(cudaMemcpyAsync(deferred->boundaries.data(), buffers.boundaries.data(),
+                               deferred->boundaries.size() * sizeof(float), cudaMemcpyDeviceToHost,
+                               stream),
+               "failed to read CUDA boundary velocities");
+  }
+  check_cuda(
+      cudaMemcpyAsync(&scale, buffers.scale.data(), sizeof(scale), cudaMemcpyDeviceToHost, stream),
+      "failed to read CUDA depth scale");
+  if (!deferred) {
+    check_cuda(cudaMemcpyAsync(values.data(), output.data(), total * sizeof(float),
+                               cudaMemcpyDeviceToHost, stream),
+               "failed to read CUDA depth field");
+    check_cuda(cudaMemcpyAsync(pressure.data(), buffers.pressure_buffer.data(),
+                               pressure.size() * sizeof(double), cudaMemcpyDeviceToHost, stream),
+               "failed to read CUDA combined pressure");
+  }
+  check_cuda(cudaStreamSynchronize(stream), "failed to reconstruct CUDA depth flow");
+  const float peak = std::bit_cast<float>(scale.peak_bits);
+  if (!std::isfinite(peak)) throw std::runtime_error("flow solve produced a non-finite velocity");
+  if (!scale.count) throw std::logic_error("flow solve has no open inlet faces");
+  if (peak == 0.0F || scale.mean <= 1.0e-9F * peak)
+    throw std::runtime_error("the device carries no through-flow: the outlet is unreachable");
+  if (deferred) {
+    if (scale.invalid) throw std::runtime_error("non-finite combined flow velocity");
+    deferred->least_diagonal = -std::bit_cast<float>(scale.diagonal_bits);
+    std::copy_n(scale.received, 3, received->begin());
+    return {};
+  }
+  float maximum = 0;
+  for (const float value : values) {
+    if (!std::isfinite(value)) throw std::runtime_error("non-finite combined flow velocity");
+    maximum = std::max(maximum, std::abs(value));
+  }
+  auto field = detail::make_velocity_field(spec, layout, values);
+  buffers.snapshot = std::move(values);
+  return {detail::ScaledVelocity{std::move(field), scale.mean, maximum, scale.factor},
+          std::move(pressure)};
+}
+
 }  // namespace
+
+namespace {
+bool supports_refresh(const SignalGridSpec& spec, unsigned axis) {
+  if (axis > 1 || spec.signal_count != 1 || spec.reaction ||
+      spec.integration == SignalIntegrationKind::forward_euler || spec.advection[0].x ||
+      spec.advection[0].y || spec.advection[0].z)
+    return false;
+  const GridBoundaryKind kinds[] = {spec.x_lower.kind, spec.x_upper.kind, spec.y_lower.kind,
+                                    spec.y_upper.kind, spec.z_lower.kind, spec.z_upper.kind};
+  for (unsigned side = 0; side < 6; ++side)
+    if (kinds[side] != (side / 2 == axis ? GridBoundaryKind::fixed : GridBoundaryKind::no_flux))
+      return false;
+
+  return true;
+}
+
+std::shared_ptr<CudaVelocity>& prepare_velocity(DepthFlowState::Impl& buffers,
+                                                const SignalGridSpec& spec, unsigned axis) {
+  // Never overwrite the live grid's field or a copy retained by a caller.
+  auto& next = buffers.pending;
+  if (!next || next.use_count() != 1) next = std::make_shared<CudaVelocity>();
+  check_cuda(cudaGetDevice(&next->device), "failed to query flow device");
+  next->boundaries.resize(2 * static_cast<std::size_t>(axis ? spec.shape.x : spec.shape.y) *
+                          spec.shape.z);
+  buffers.boundaries.reserve(next->boundaries.size(), "depth boundary velocities");
+  return next;
+}
+}  // namespace
+
+std::shared_ptr<const detail::ResidentDeposit> DepthFlowState::deposit_and_refresh(
+    SignalGrid& grid, std::span<const float> mobility,
+    const DepthAveragedFlowParameters& parameters, const DepositCells& cells, float radius,
+    std::array<double, 3>& received, CellKernelState& storage, cudaStream_t stream) {
+  const auto& spec = detail::GridAccess::metadata(grid);
+  const auto axis = static_cast<unsigned>(parameters.axis);
+  if (!supports_refresh(spec, axis) || !parameters.mean_inlet_speed || cells.channel_count != 4 ||
+      cells.sample_count || spec.site_count() > std::numeric_limits<unsigned>::max() / 6)
+    return {};
+  parameters.validate();
+  auto& buffers = *impl_;
+  auto& next = prepare_velocity(buffers, spec, axis);
+  next->channel_count = 4 * spec.site_count();
+  next->deposit.reserve(next->channel_count, "flow deposit");
+  auto& work = buffers.deposit;
+  DepositTarget target{next->deposit.data()};
+  const DrainOnFailure drain{stream};
+  (void)deposit_biomass(storage, spec, cells, {.averaging_radius = radius}, stream, nullptr,
+                        &target);
+  const auto reduction = detail::reduce_shallow_flow(spec, mobility, parameters.axis);
+  const auto data =
+      work.prepare(reduction, spec, axis, parameters.viscosity, target.channels, stream);
+  launch_depth_assembly(data, target.status, cells.size(), stream);
+  check_launch("failed to assemble CUDA deposit pressure systems");
+  std::optional<DepthInputs> inputs;
+  for (int pass = 0; pass < 2; ++pass) {
+    PcgReport report;
+    (void)solve_depth_system(buffers, work.topology->system, parameters.relative_tolerance,
+                             parameters.max_iterations, report, stream, &inputs, true, &data);
+    const auto validation = buffers.workspace.validation;
+    if (validation & depth_no_support) detail::check_deposit_status({&validation, 1});
+    // Rebuild on the host if rounding changed the active topology.
+    if (validation & depth_invalid_operator) return {};
+  }
+  (void)reconstruct_depth(buffers, spec, parameters, reduction, {}, data.mobility, stream,
+                          next.get(), &received, &data);
+  detail::GridAccess::install(grid, next);
+  std::swap(buffers.pending, buffers.current);
+  return buffers.current;
+}
+
+bool DepthFlowState::refresh(SignalGrid& grid, std::span<const float> mobility,
+                             const DepthAveragedFlowParameters& parameters,
+                             std::array<double, 3>& received, cudaStream_t stream) {
+  const auto& spec = detail::GridAccess::metadata(grid);
+  const auto axis = static_cast<unsigned>(parameters.axis);
+  if (!supports_refresh(spec, axis) || parameters.cells.source.empty() ||
+      parameters.cells.drag.size() != spec.site_count())
+    return false;
+  parameters.validate();
+  const auto reduction =
+      detail::reduce_shallow_flow(spec, mobility, parameters.axis, parameters.cells);
+  const auto boundary = detail::axis_flow_boundary(reduction.reduced_layout(), axis);
+  detail::DepthAveragedFlowSystem system(reduction.grid(), reduction.conductance(), boundary);
+  auto& buffers = *impl_;
+  auto& next = prepare_velocity(buffers, spec, axis);
+  auto& forces = buffers.forces;
+  forces.clear();
+  const auto& cells = parameters.cells;
+  for (std::size_t i = 0; i < cells.drag.size(); ++i) {
+    const auto& source = cells.source[i];
+    if (cells.drag[i] != 0 || source != std::array<float, 3>{})
+      forces.push_back(
+          {static_cast<unsigned>(i), cells.drag[i], {source[0], source[1], source[2]}});
+  }
+
+  std::optional<DepthInputs> inputs;
+  const DrainOnFailure drain{stream};
+  const auto solve = [&]() {
+    PcgReport report;
+    (void)solve_depth_system(buffers, system, parameters.relative_tolerance,
+                             parameters.max_iterations, report, stream, &inputs, true);
+  };
+  solve();
+  const auto flux = reduction.body_flux(reduction.column_force(), boundary);
+  system.drive_by_flux(flux);
+  solve();
+  (void)reconstruct_depth(buffers, spec, parameters, reduction, flux, std::get<0>(*inputs), stream,
+                          next.get(), &received);
+  detail::GridAccess::install(grid, next);
+  std::swap(buffers.pending, buffers.current);
+  return true;
+}
 
 DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
     DepthFlowState& storage, const SignalGridSpec& spec, std::span<const FlowPort> ports,
@@ -421,15 +859,21 @@ DepthAveragedFlowResult solve_depth_averaged_flow(DepthFlowState& storage,
                                                   std::span<const float> mobility,
                                                   const DepthAveragedFlowParameters& parameters,
                                                   cudaStream_t stream) {
+  std::optional<DepthInputs> axis_inputs;
   return detail::solve_shallow_axis_flow(
       spec, mobility, parameters,
       [&](const detail::DepthAveragedFlowSystem& system, DepthAveragedFlowReport& report) {
         PcgReport solve;
         auto solved = solve_depth_system(storage.impl(), system, parameters.relative_tolerance,
-                                         parameters.max_iterations, solve, stream);
+                                         parameters.max_iterations, solve, stream, &axis_inputs,
+                                         !parameters.cells.source.empty());
         report.iterations += solve.iterations;
         report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
         return solved;
+      },
+      [&](const auto& reduction, const auto& flux) {
+        return reconstruct_depth(storage.impl(), spec, parameters, reduction, flux,
+                                 std::get<0>(*axis_inputs), stream);
       });
 }
 

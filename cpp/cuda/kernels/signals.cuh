@@ -251,7 +251,13 @@ struct SignalSweepStateGpu {
   float residual_rms;
   std::uint32_t invalid;
   float threshold;
+  float initial_rms, rhs_rms;
+  std::uint32_t initial_error;
 };
+
+void launch_signal_start(const float* sums, const std::uint32_t* error, SignalSweepStateGpu* state,
+                         std::uint32_t levels, float operator_scale, float absolute, float relative,
+                         cudaStream_t stream);
 
 void launch_signal_grouped(const float* current, float* first, float* second,
                            const float* right_hand_side, const float* diffusion,
@@ -262,7 +268,7 @@ void launch_signal_grouped(const float* current, float* first, float* second,
                            std::uint32_t has_velocity_field, std::uint32_t* error,
                            SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape,
                            float4 spacing, float half_dt, std::uint32_t signal_count,
-                           SignalFluidGpu fluid, SignalSweepStateGpu* state, float threshold,
+                           SignalFluidGpu fluid, SignalSweepStateGpu* state,
                            std::uint32_t level_count, std::uint32_t sweeps, cudaStream_t stream);
 
 // Reduce up to signal_tile remaining partial sums and finish the

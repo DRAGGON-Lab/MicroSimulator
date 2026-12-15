@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "core/parallel.hpp"
+#include "core/resident_velocity.hpp"
 #include "cpu/rate_interpreter.hpp"
 #include "microsimulator/cell_rules.hpp"
 #include "microsimulator/signals.hpp"
@@ -20,7 +21,7 @@ constexpr std::size_t cell_grain = 256;
 
 void validate_cell_rule_samples(const WorldState& state, const SignalGrid& grid) {
   const auto geometry = state.geometry_state();
-  const auto& spec = grid.spec();
+  const auto& spec = detail::GridAccess::metadata(grid);
   detail::parallel_for(state.size(), cell_grain, [&](std::size_t begin, std::size_t end) {
     for (std::size_t cell = begin; cell < end; ++cell) {
       const auto stencil = signal_grid_stencil(
@@ -55,7 +56,7 @@ std::vector<float> evaluate_cell_rules_cpu(const WorldState& state, const Signal
     std::vector<float> workspace(instructions.size());
     for (std::size_t cell = begin; cell < end; ++cell) {
       if (signal_count != 0) {
-        const auto& spec = grid->spec();
+        const auto& spec = detail::GridAccess::metadata(*grid);
         const auto levels = grid->levels();
         const auto site_count = spec.site_count();
         const auto stencil = signal_grid_stencil(

@@ -5,14 +5,15 @@
 #include <stdexcept>
 
 #include "core/device_types.hpp"
+#include "core/resident_velocity.hpp"
 #include "core/shared_constants.hpp"
 
 namespace microsimulator::detail {
 
 FlowDriftPlan plan_flow_drift(const WorldState& state, const SignalGrid& grid, float dt,
-                              float max_rotation_radians) {
-  const auto& spec = grid.spec();
-  if (!spec.velocity_field.has_value()) {
+                              float max_rotation_radians, bool environment_ready) {
+  const auto& spec = environment_ready ? GridAccess::metadata(grid) : grid.spec();
+  if (!GridAccess::flowing(grid)) {
     throw std::logic_error("flow drift requires a signal grid with a velocity field");
   }
   const auto geometry = state.geometry_state();
@@ -46,7 +47,7 @@ FlowDriftPlan plan_flow_drift(const WorldState& state, const SignalGrid& grid, f
     std::ranges::transform(spec.obstacles, plan.solid.begin(),
                            [](std::uint8_t value) { return value != 0 ? 1 : 0; });
   }
-  plan.field = &*spec.velocity_field;
+  if (!environment_ready) plan.field = &*spec.velocity_field;
   plan.revision = grid.revision();
   return plan;
 }

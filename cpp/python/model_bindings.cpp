@@ -1077,13 +1077,15 @@ void bind_model(nb::module_& module) {
       .def("ids",
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);
-             const auto ids = model.simulation().world().geometry_state().ids;
+             const auto ids =
+                 ms::detail::SimulationAccess::read(model.simulation()).geometry_state().ids;
              return array_of<ms::CellId, 1>(ids, {ids.size()});
            })
       .def("positions",
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);
-             const auto geometry = model.simulation().world().geometry_state();
+             const auto geometry =
+                 ms::detail::SimulationAccess::read(model.simulation()).geometry_state();
              std::vector<float> packed(geometry.size() * 3);
              for (std::size_t cell = 0; cell < geometry.size(); ++cell) {
                packed[cell * 3] = geometry.position_x[cell];
@@ -1095,7 +1097,8 @@ void bind_model(nb::module_& module) {
       .def("directions",
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);
-             const auto geometry = model.simulation().world().geometry_state();
+             const auto geometry =
+                 ms::detail::SimulationAccess::read(model.simulation()).geometry_state();
              std::vector<float> packed(geometry.size() * 3);
              for (std::size_t cell = 0; cell < geometry.size(); ++cell) {
                packed[cell * 3] = geometry.direction_x[cell];
@@ -1106,27 +1109,35 @@ void bind_model(nb::module_& module) {
            })
       .def("lengths",
            [column](const ms::Model& model) {
-             return column(model, model.simulation().world().geometry_state().lengths);
+             return column(
+                 model,
+                 ms::detail::SimulationAccess::read(model.simulation()).geometry_state().lengths);
            })
       .def("radii",
            [column](const ms::Model& model) {
-             return column(model, model.simulation().world().geometry_state().radii);
+             return column(
+                 model,
+                 ms::detail::SimulationAccess::read(model.simulation()).geometry_state().radii);
            })
       .def("growth_rates",
            [column](const ms::Model& model) {
-             return column(model, model.simulation().world().cell_attributes().growth_rates);
+             return column(model, ms::detail::SimulationAccess::read(model.simulation())
+                                      .cell_attributes()
+                                      .growth_rates);
            })
-      .def("strains",
-           [](const ms::Model& model) {
-             BusyObjects::require_idle(&model);
-             const auto types = model.simulation().world().cell_attributes().cell_types;
-             return array_of<std::int32_t, 1>(types, {types.size()});
-           })
+      .def(
+          "strains",
+          [](const ms::Model& model) {
+            BusyObjects::require_idle(&model);
+            const auto types =
+                ms::detail::SimulationAccess::read(model.simulation()).cell_attributes().cell_types;
+            return array_of<std::int32_t, 1>(types, {types.size()});
+          })
       .def(
           "levels",
           [](const ms::Model& model, nb::handle what) {
             BusyObjects::require_idle(&model);
-            const auto& world = model.simulation().world();
+            const auto& world = ms::detail::SimulationAccess::read(model.simulation());
             const auto pick = [&](std::span<const float> table, std::size_t width,
                                   std::size_t index) {
               std::vector<float> values(world.size());

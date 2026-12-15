@@ -27,6 +27,11 @@ struct ExternalContactPlan {
   }
 };
 
+// Contact dynamics already has packed cells. Share constraint packing and
+// pair-count validation without building a second copy of the geometry.
+[[nodiscard]] std::vector<device::ExternalConstraint> pack_constraints(
+    const ConstraintSet& constraints, std::size_t cell_count);
+
 // Validates a detection and lays it out for the kernels. With `every_face`,
 // a cell inside a box or cylinder makes a row for every face it is near.
 [[nodiscard]] ExternalContactPlan plan_external_contacts(

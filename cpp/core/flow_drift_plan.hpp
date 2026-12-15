@@ -30,7 +30,8 @@ struct FlowDriftPlan {
 // field. `max_rotation_radians` is the largest turn of one substep of
 // `advance_flow_drift`; flow_drift_rates turns cells without a limit.
 [[nodiscard]] FlowDriftPlan plan_flow_drift(const WorldState& state, const SignalGrid& grid,
-                                            float dt, float max_rotation_radians);
+                                            float dt, float max_rotation_radians,
+                                            bool environment_ready = false);
 
 // Throws the error a cell's drift status names, if any does.
 void check_flow_drift_status(std::span<const std::uint32_t> status);

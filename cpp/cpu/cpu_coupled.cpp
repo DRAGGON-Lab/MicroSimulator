@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/parallel.hpp"
+#include "core/resident_velocity.hpp"
 #include "cpu/rate_interpreter.hpp"
 #include "microsimulator/coupled_rates.hpp"
 #include "microsimulator/signals.hpp"
@@ -32,7 +33,7 @@ void validate_coupled_step(const WorldState& state, const SignalGrid& grid,
   if (plan.species_count() != state.species_count()) {
     throw std::invalid_argument("coupled rate plan and world state species counts disagree");
   }
-  if (plan.signal_count() != grid.spec().signal_count) {
+  if (plan.signal_count() != detail::GridAccess::metadata(grid).signal_count) {
     throw std::invalid_argument("coupled rate plan and signal grid counts disagree");
   }
   if (previous_lengths.size() != state.size()) {
@@ -46,7 +47,7 @@ void validate_coupled_step(const WorldState& state, const SignalGrid& grid,
   detail::parallel_for(state.size(), cell_grain, [&](std::size_t begin, std::size_t end) {
     for (std::size_t cell = begin; cell < end; ++cell) {
       const auto stencil = signal_grid_stencil(
-          grid.spec(),
+          detail::GridAccess::metadata(grid),
           {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]});
       if (stencil.entirely_solid) {
         throw std::invalid_argument("signal sample position is inside a grid obstacle");

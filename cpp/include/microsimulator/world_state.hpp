@@ -12,6 +12,10 @@
 
 namespace microsimulator {
 
+namespace detail {
+class ContactTransaction;
+}
+
 struct CellInit {
   Vec3 position{};
   Vec3 direction{1.0F, 0.0F, 0.0F};
@@ -186,6 +190,7 @@ class WorldState {
   void validate() const;
 
  private:
+  friend class detail::ContactTransaction;
   [[nodiscard]] CellId allocate_id();
   [[nodiscard]] Slot slot_for(CellId id) const;
   void append(CellId id, const CellInit& cell);

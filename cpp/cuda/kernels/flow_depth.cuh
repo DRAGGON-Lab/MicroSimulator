@@ -32,14 +32,16 @@ enum DepthScalar : std::uint32_t {
   depth_alpha = 4,
   depth_beta = 5,
   depth_threshold = 6,
-  depth_scalar_count = 7,
+  depth_rhs_squared = 7,
+  depth_scalar_count = 8,
 };
 enum DepthCounter : std::uint32_t {
   depth_iterations = 0,
   depth_stopped = 1,
   depth_converged = 2,
   depth_failure = 3,
-  depth_counter_count = 4,
+  depth_validation = 4,
+  depth_counter_count = 5,
 };
 
 // The inverse square spacing along each axis.
@@ -63,7 +65,9 @@ void launch_depth_flow_velocity_double(const double* pressure, const float* mobi
                                        cudaStream_t stream);
 void launch_depth_flow_pcg_initialize(const double* right_hand_side, const float* diagonal,
                                       double* solution, double* residual, double* preconditioned,
-                                      double* direction, std::uint32_t count, cudaStream_t stream);
+                                      double* direction, std::uint32_t count,
+                                      const unsigned* validation, unsigned* counters,
+                                      cudaStream_t stream);
 // Adds the block partials of a dot product, in groups and then together, and
 // keeps the sum among the solve's scalars at `place`. `folded` holds one value
 // for every `depth_fold_width` partials.
@@ -79,7 +83,7 @@ cudaError_t launch_depth_cooperative(double* solution, double* residual, double*
                                      const float* conductance, const float* boundary,
                                      double* scalars, unsigned* counters, DepthFlowScales scales,
                                      unsigned count, unsigned iterations, double2* partials,
-                                     double threshold, cudaStream_t stream);
+                                     float tolerance, cudaStream_t stream);
 
 void launch_depth_flow_pcg_batch(double* solution, double* residual, double* preconditioned,
                                  double* direction, double* transformed, const float* diagonal,
@@ -96,7 +100,60 @@ void launch_depth_flow_pcg_group(double* solution, double* residual, double* pre
                                  const std::uint32_t* neighbors, const float* conductance,
                                  const float* boundary_conductance, double* scalars,
                                  std::uint32_t* counters, DepthFlowScales scales,
-                                 std::uint32_t count, double threshold, std::uint32_t iterations,
+                                 std::uint32_t count, float tolerance, std::uint32_t iterations,
                                  cudaStream_t stream);
+
+// Per-refresh arrays for an axis solve. The base conductance and active
+// site indices describe the grid before cell drag is applied.
+struct DepthAssembly {
+  unsigned nx, ny, nz, bottom, axis, active;
+  float dx, dy, viscosity;
+  double force_scale;
+  const float *channels, *base, *heights;
+  const unsigned *layers, *sites;
+  float4* loads;
+  unsigned* masks;
+  float2* force;
+  float *mobility, *diagonal, *boundary, *weights, *face_conductance, *face_pressure, *flux;
+  double *rhs, *correction;
+  unsigned* invalid;
+};
+
+enum DepthValidation : unsigned { depth_invalid_operator = 1, depth_no_support = 2 };
+void launch_depth_assembly(DepthAssembly data, const unsigned* status, std::size_t cells,
+                           cudaStream_t stream);
+
+struct DepthLift {
+  unsigned nx, ny, nz, horizontal, total, bottom, axis;
+  float dx, dy, dz, requested;
+  const unsigned* layers;
+  const float* heights;
+  const float* mobility;
+  double* pressure;
+  const double* correction;
+  const float4* loads{};
+  const unsigned* masks{};
+};
+
+struct DepthForce {
+  unsigned site;
+  float drag;
+  float source[3];
+};
+
+struct DepthScale {
+  unsigned diagonal_bits, invalid;
+  double received[3];
+  unsigned count, peak_bits;
+  float mean, factor;
+};
+
+void launch_depth_summary(DepthLift grid, const float* field, float diffusion,
+                          const DepthForce* forces, unsigned count, float* boundaries,
+                          DepthScale* result, cudaStream_t stream);
+
+void launch_depth_lift(DepthLift grid, const float* pressure, const float* correction,
+                       const float* body, float2* faces, DepthScale* scale, float* output,
+                       cudaStream_t stream);
 
 }  // namespace microsimulator::cuda

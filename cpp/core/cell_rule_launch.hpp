@@ -44,7 +44,7 @@ struct CellRuleLaunch {
 // Validates a plan against the state and lays out its launch. Throws what
 // the CPU evaluation throws for the same inputs.
 [[nodiscard]] CellRuleLaunch plan_cell_rules(const WorldState& state, const SignalGrid* grid,
-                                             const CellRulePlan& plan);
+                                             const CellRulePlan& plan, bool pack_geometry = true);
 
 // Throws when a device reports that an output was not finite.
 void check_cell_rule_status(std::uint32_t status);

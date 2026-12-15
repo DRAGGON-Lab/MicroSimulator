@@ -117,6 +117,8 @@ struct ContactStepBindings {
 // The first row of the first link group: a group has a row along each axis,
 // and link rows follow the rows of the touches a substep begins with.
 #define MS_STEP_LINK_ROWS 29u
+#define MS_STEP_ENVIRONMENT_ERROR 30u
+#define MS_STEP_GEOMETRY_CHANGED 31u
 #define MS_STEP_WORDS 32u
 
 // Why an attempt at a substep failed: its solve did not converge, a cell
