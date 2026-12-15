@@ -7,6 +7,7 @@ import {
 
 import {
   flatSignalIndex,
+  initialFlowSlice,
   signalSlice,
   sliceDimension,
 } from "../../src/viewer/grid.ts";
@@ -33,6 +34,32 @@ const grid: SceneSignalGrid = {
 };
 
 describe("signal grid slicing", () => {
+  it("opens a flow run at the founders in the shallow biopixel cavity", () => {
+    const signalGrid: SceneSignalGrid = {
+      ...grid,
+      shape: [1, 1, 16],
+      origin: [0, 0, -1.2375],
+      spacing: [5, 5, 0.825],
+      velocityFaces: [
+        new Float32Array(32),
+        new Float32Array(32),
+        new Float32Array(17),
+      ],
+    };
+    const founder = { position: [0, 0, 0.825] as const };
+    expect([2, 3]).toContain(
+      initialFlowSlice({ signalGrid, cells: [founder] }),
+    );
+    expect(initialFlowSlice({ signalGrid, cells: [] })).toBeNull();
+    expect(
+      initialFlowSlice({
+        signalGrid,
+        cells: [founder, { position: [0, 0, 4.54] }],
+      }),
+    ).toBeNull();
+    expect(initialFlowSlice({ signalGrid: grid, cells: [founder] })).toBeNull();
+  });
+
   it("uses the engine's channel-major x-y-z indexing", () => {
     expect(flatSignalIndex(grid, 0, 1, 2, 1)).toBe(11);
     expect(flatSignalIndex(grid, 1, 1, 2, 1)).toBe(23);

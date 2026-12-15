@@ -2,16 +2,19 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <cub/block/block_scan.cuh>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
+#include "contact_transfers.hpp"
 #include "core/contact_step_device.hpp"
 #include "cuda_contact_step.cuh"
+#include "cuda_graph.cuh"
 #include "device_types.cuh"
 #include "kernels/contact_step.cuh"
 
@@ -24,7 +27,7 @@ using detail::StepBuffer;
 using detail::StepKernel;
 
 constexpr unsigned int block_size = 256;
-constexpr unsigned int group_threads = 1024;
+constexpr unsigned int group_threads = 512;
 constexpr unsigned int width = kernels::contact_reduction_width;
 // The most rows the host lets the single-block solve take; above that, the
 // solve runs a step at a time over the device.
@@ -61,32 +64,20 @@ MS_CONTACT_STEP_KERNELS(MS_CUDA_STEP_KERNEL)
 
 // The scan `p.scan` names in one block; see contact_step.metal.
 __global__ void step_scan_kernel(kernels::ContactStepBindings b, kernels::ContactStepParams p) {
-  __shared__ unsigned int totals[group_threads];
-  if (kernels::step_gated(b)) {
-    return;
-  }
+  using Scan = cub::BlockScan<unsigned, block_size>;
+  __shared__ typename Scan::TempStorage scratch;
+  if (kernels::step_gated(b)) return;
   const auto scan = kernels::step_scan(b, p);
-  const unsigned int lane = threadIdx.x;
-  const unsigned int threads = blockDim.x;
-  const unsigned int per = (scan.count + threads - 1) / threads;
-  const unsigned int begin = min(lane * per, scan.count);
-  const unsigned int end = min(begin + per, scan.count);
-  unsigned int sum = 0;
-  for (unsigned int index = begin; index < end; ++index) {
-    sum += scan.input[index];
-  }
-  totals[lane] = sum;
-  __syncthreads();
-  for (unsigned int offset = 1; offset < threads; offset *= 2) {
-    const unsigned int value = lane >= offset ? totals[lane - offset] : 0;
+  const auto lane = threadIdx.x;
+  unsigned carry = 0;
+  for (std::size_t base = 0; base < scan.count; base += block_size) {
+    const auto index = base + lane;
+    const auto value = index < scan.count ? scan.input[index] : 0U;
+    unsigned prefix, total;
+    Scan(scratch).InclusiveSum(value, prefix, total);
+    if (index < scan.count) scan.output[index] = carry + prefix;
+    carry += total;
     __syncthreads();
-    totals[lane] += value;
-    __syncthreads();
-  }
-  unsigned int running = lane == 0 ? 0 : totals[lane - 1];
-  for (unsigned int index = begin; index < end; ++index) {
-    running += scan.input[index];
-    scan.output[index] = running;
   }
   __syncthreads();
   if (lane == 0) {
@@ -295,6 +286,20 @@ __global__ void step_solve_record_kernel(kernels::ContactStepBindings b,
   }
 }
 
+struct PinnedPage {
+  std::byte* data{};
+  std::size_t capacity;
+  explicit PinnedPage(std::size_t size) : capacity(size) {
+    check_cuda(cudaMallocHost(reinterpret_cast<void**>(&data), size),
+               "CUDA contact staging allocation failed");
+  }
+  PinnedPage(const PinnedPage&) = delete;
+  PinnedPage& operator=(const PinnedPage&) = delete;
+  ~PinnedPage() {
+    static_cast<void>(cudaFreeHost(data));
+  }
+};
+
 class CudaContactStepDevice final : public detail::ContactStepDevice {
  public:
   explicit CudaContactStepDevice(cudaStream_t stream) : stream_(stream) {
@@ -303,6 +308,7 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
   CudaContactStepDevice(const CudaContactStepDevice&) = delete;
   CudaContactStepDevice& operator=(const CudaContactStepDevice&) = delete;
   ~CudaContactStepDevice() override {
+    round_graph_.reset();
     for (auto* buffer : buffers_) {
       if (buffer != nullptr) {
         static_cast<void>(cudaFree(buffer));
@@ -316,7 +322,11 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
     if (sizes_[index] >= bytes) {
       return;
     }
-    bytes = std::bit_ceil(bytes);
+    bytes = contact_capacity(bytes);
+    flush();
+    results_valid_ = false;
+    round_graph_.reset();
+    cached_[index].clear();
     void* replacement = nullptr;
     check_cuda(cudaMalloc(&replacement, bytes), "failed to allocate a CUDA contact step buffer");
     check_cuda(cudaMemsetAsync(replacement, 0, bytes, stream_),
@@ -337,13 +347,28 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
 
   void upload(StepBuffer buffer, const void* data, std::size_t bytes, std::size_t offset) override {
     const auto index = static_cast<std::size_t>(buffer);
-    if (offset + bytes > sizes_[index]) {
+    if (offset > sizes_[index] || bytes > sizes_[index] - offset) {
       throw std::out_of_range("contact step upload exceeds its buffer");
     }
-    check_cuda(cudaMemcpyAsync(static_cast<std::byte*>(buffers_[index]) + offset, data, bytes,
+    if (!bytes) return;
+    flush();
+    results_valid_ = false;
+    auto& previous = cached_[index];
+    const bool stable =
+        offset == 0 && (buffer == StepBuffer::constraints || buffer == StepBuffer::solid ||
+                        buffer == StepBuffer::x_faces || buffer == StepBuffer::y_faces ||
+                        buffer == StepBuffer::z_faces);
+    if (stable && previous.size() == bytes && std::memcmp(previous.data(), data, bytes) == 0)
+      return;
+    previous.clear();
+    const auto* source = transfers_.stage(data, bytes);
+    check_cuda(cudaMemcpyAsync(static_cast<std::byte*>(buffers_[index]) + offset, source, bytes,
                                cudaMemcpyHostToDevice, stream_),
                "failed to upload a CUDA contact step buffer");
-    check_cuda(cudaStreamSynchronize(stream_), "CUDA contact step upload failed");
+    if (stable) {
+      const auto* begin = static_cast<const std::byte*>(data);
+      previous.assign(begin, begin + bytes);
+    }
   }
 
   void download(StepBuffer buffer, void* data, std::size_t bytes) override {
@@ -351,9 +376,47 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
     if (bytes > sizes_[index]) {
       throw std::out_of_range("contact step download exceeds its buffer");
     }
-    check_cuda(cudaMemcpyAsync(data, buffers_[index], bytes, cudaMemcpyDeviceToHost, stream_),
-               "failed to download a CUDA contact step buffer");
-    check_cuda(cudaStreamSynchronize(stream_), "CUDA contact step failed");
+    flush();
+    // finish() requests hydro first, then five more arrays of the same cell count.
+    // Stage them together, preserving the synchronous single-buffer interface.
+    if (results_valid_ && results_[index].size == bytes && bytes) {
+      std::memcpy(data, results_[index].data, bytes);
+      return;
+    }
+    results_valid_ = false;
+    const bool batch = buffer == StepBuffer::hydro && bytes && bytes % sizeof(float4) == 0;
+    if (batch) {
+      const auto cells = bytes / sizeof(float4);
+      results_ = {};
+      const auto queue = [&](StepBuffer key, std::size_t element_size) {
+        const auto slot = static_cast<std::size_t>(key);
+        if (cells > sizes_[slot] / element_size) return;
+        const auto size = cells * element_size;
+        auto* dest = transfers_.allocate(size);
+        check_cuda(cudaMemcpyAsync(dest, buffers_[slot], size, cudaMemcpyDeviceToHost, stream_),
+                   "failed to stage CUDA contact results");
+        results_[slot] = {dest, size};
+      };
+      queue(StepBuffer::hydro, sizeof(float4));
+      queue(StepBuffer::fluid_drag, sizeof(float4));
+      queue(StepBuffer::base_centers, sizeof(float4));
+      queue(StepBuffer::base_axes, sizeof(float4));
+      queue(StepBuffer::accepted_response, sizeof(microsimulator::device::ContactResponse));
+      queue(StepBuffer::cell_rates, sizeof(float4));
+    } else {
+      check_cuda(cudaMemcpyAsync(data, buffers_[index], bytes, cudaMemcpyDeviceToHost, stream_),
+                 "failed to download a CUDA contact step buffer");
+    }
+    const auto status = cudaStreamSynchronize(stream_);
+    if (status != cudaSuccess) {
+      for (auto& entry : cached_) entry.clear();
+      check_cuda(status, "CUDA contact step failed");
+    }
+    if (batch) {
+      results_valid_ = true;
+      std::memcpy(data, results_[index].data, bytes);
+    }
+    transfers_.reset();
   }
 
   void run(StepKernel kernel, std::uint32_t count,
@@ -361,31 +424,18 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
     if (count == 0) {
       return;
     }
-    const auto p = as_cuda(params);
-    switch (kernel) {
-#define MS_CUDA_STEP_CASE(name, extent)                                                   \
-  case StepKernel::name:                                                                  \
-    step_##name##_kernel<<<blocks(count), block_size, 0, stream_>>>(bindings_, p, count); \
-    break;
-      MS_CONTACT_STEP_KERNELS(MS_CUDA_STEP_CASE)
-#undef MS_CUDA_STEP_CASE
-      case StepKernel::count:
-        throw std::invalid_argument("contact step kernel is invalid");
-    }
-    check_cuda(cudaGetLastError(), "failed to launch a CUDA contact step kernel");
+    pending_.push_back({Action::kernel, kernel, count, as_cuda(params)});
   }
 
   void scan(const microsimulator::device::ContactStepParams& params) override {
-    step_scan_kernel<<<1, group_threads, 0, stream_>>>(bindings_, as_cuda(params));
-    check_cuda(cudaGetLastError(), "failed to launch the CUDA contact step scan");
+    pending_.push_back({Action::scan, StepKernel::count, 0, as_cuda(params)});
   }
 
   void solve(const microsimulator::device::ContactStepParams& params,
              std::uint32_t rows_hint) override {
     const auto p = as_cuda(params);
     if (rows_hint <= group_rows) {
-      step_solve_group_kernel<<<1, group_threads, 0, stream_>>>(bindings_, p);
-      check_cuda(cudaGetLastError(), "failed to launch the CUDA contact step solve");
+      pending_.push_back({Action::solve, StepKernel::count, 0, p});
       return;
     }
     std::array<std::uint32_t, MS_STEP_WORDS> words{};
@@ -423,6 +473,70 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
   }
 
  private:
+  enum class Action { kernel, scan, solve };
+  struct Dispatch {
+    Action action;
+    StepKernel kernel;
+    std::uint32_t count;
+    kernels::ContactStepParams params;
+    bool operator==(const Dispatch& rhs) const noexcept {
+      return action == rhs.action && kernel == rhs.kernel && count == rhs.count &&
+             std::memcmp(&params, &rhs.params, sizeof(params)) == 0;
+    }
+  };
+
+  void submit(const Dispatch& command) {
+    const auto& [action, kernel, count, p] = command;
+    if (action == Action::solve) {
+      step_solve_group_kernel<<<1, group_threads, 0, stream_>>>(bindings_, p);
+      check_cuda(cudaGetLastError(), "failed to launch CUDA contact solve");
+      return;
+    }
+    if (action == Action::scan) {
+      step_scan_kernel<<<1, block_size, 0, stream_>>>(bindings_, p);
+      check_cuda(cudaGetLastError(), "failed to launch CUDA contact scan");
+      return;
+    }
+    switch (kernel) {
+#define MS_CUDA_STEP_CASE(name, extent)                                                   \
+  case StepKernel::name:                                                                  \
+    step_##name##_kernel<<<blocks(count), block_size, 0, stream_>>>(bindings_, p, count); \
+    break;
+      MS_CONTACT_STEP_KERNELS(MS_CUDA_STEP_CASE)
+#undef MS_CUDA_STEP_CASE
+      case StepKernel::count:
+        throw std::invalid_argument("contact step kernel is invalid");
+    }
+    check_cuda(cudaGetLastError(), "failed to launch a CUDA contact step kernel");
+  }
+
+  // The shared driver supplies a round one dispatch at a time. Defer only
+  // until its next transfer or allocation, then replay identical long rounds.
+  // The first execution of any changed sequence uses ordinary launches.
+  void flush() {
+    if (pending_.empty()) return;
+    results_valid_ = false;
+    const auto launch = [&] {
+      for (const auto& command : pending_) submit(command);
+    };
+    try {
+      if (pending_.size() < 8) {
+        launch();
+      } else if (previous_round_ == pending_) {
+        round_graph_.run(stream_, launch);
+      } else {
+        round_graph_.reset();
+        launch();
+        previous_round_.swap(pending_);
+      }
+    } catch (...) {
+      pending_.clear();
+      throw;
+    }
+    pending_.clear();
+  }
+  std::vector<Dispatch> pending_, previous_round_;
+  LaunchGraph round_graph_;
   [[nodiscard]] static kernels::ContactStepParams as_cuda(
       const microsimulator::device::ContactStepParams& params) {
     kernels::ContactStepParams result;
@@ -430,14 +544,22 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
     return result;
   }
 
-  void bind(){
+  void bind() {
 #define MS_CUDA_STEP_BIND(name, type) \
   bindings_.name =                    \
       static_cast<decltype(bindings_.name)>(buffers_[static_cast<std::size_t>(StepBuffer::name)]);
-      MS_CONTACT_STEP_BUFFERS(MS_CUDA_STEP_BIND)
+    MS_CONTACT_STEP_BUFFERS(MS_CUDA_STEP_BIND)
 #undef MS_CUDA_STEP_BIND
   }
 
+  struct Result {
+    std::byte* data{};
+    std::size_t size{};
+  };
+  std::array<Result, detail::step_buffer_count> results_{};
+  bool results_valid_{};
+  ContactTransfers<PinnedPage> transfers_;
+  std::array<std::vector<std::byte>, detail::step_buffer_count> cached_;
   cudaStream_t stream_;
   std::array<void*, detail::step_buffer_count> buffers_{};
   std::array<std::size_t, detail::step_buffer_count> sizes_{};

@@ -56,7 +56,7 @@ ms::ModelBuilder build() {
         .schedule = {.times = {1.0F, 2.0F}, .values = {8.0F, 5.0F}, .ramp = true},
         .media = {{nutrient, 10.0F}}
       },
-      {.side = ms::GridFace::x_upper, .low = 5.0F, .high = 15.0F, .pressure = 0.0F}
+      {.side = ms::GridFace::x_upper, .low = 5.0F, .high = 15.0F}
     },
     .resolved_flow = true,
     .flow_tolerance = 0.00001F
@@ -89,7 +89,6 @@ ms::ModelBuilder build() {
   return ms::Model::builder("Everything: a \"model\"")
     .resource_name("everything")
     .describing("States a little of everything.")
-    .time_unit(ms::TimeUnit::minute)
     .about(
       ms::parse_json(R"json({"authors":[{"givenName":"Ada","familyName":"Lovelace"}],"license":"CC0-1.0","citations":["https://doi.org/10.1000/example"]})json")
     )

@@ -45,6 +45,19 @@ fn the_engine_states_its_version_and_backends() {
 }
 
 #[test]
+fn a_growth_frame_adds_one_pair_of_measurements_per_cell() {
+    let mut session = Session::create(&fixture("examples", "colony.run.json"), &on_cpu()).unwrap();
+    session.step(40).unwrap();
+    let frame = session.frame_with_growth(FrameOptions::default()).unwrap();
+    let header: Value = serde_json::from_str(&frame.header).unwrap();
+    let count = session.state().cell_count as usize;
+    for key in ["loaded_rates", "axial_loads"] {
+        assert_eq!(header["growth"][key].as_array().unwrap().len(), count);
+    }
+    assert_eq!(header["scene"], scene(&session));
+}
+
+#[test]
 fn a_run_steps_and_reports_where_it_stands() {
     // The run names a time step of 0.025 and stops at 400 steps or 64 cells.
     let mut session =

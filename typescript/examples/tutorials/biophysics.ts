@@ -14,7 +14,6 @@ import {
 export type Scenario =
   "basics" | "two_types" | "short_cells" | "competition" | "box";
 
-const cellRadius = 0.5;
 // The competing types of the `competition` scenario: the range each divides
 // in and its elongation rate. Short cells grow fast and long cells slowly.
 const competitors = [
@@ -27,10 +26,9 @@ function grower(
   name: string,
   growthRate: number,
   division: readonly [number, number],
-  jitter: Jitter,
+  jitter?: Jitter,
 ): Strain {
   return strain(name)
-    .withRadius(cellRadius)
     .grows(growthRate)
     .dividesAt(uniform(...division), jitter);
 }
@@ -39,11 +37,11 @@ function grower(
 function openBox(): Environment {
   return chamber({
     planes: [
-      { point: [0, 0, 0], inwardNormal: [0, 0, 1], coefficient: 1 },
-      { point: [10, 0, 0], inwardNormal: [-1, 0, 0], coefficient: 1 },
-      { point: [-10, 0, 0], inwardNormal: [1, 0, 0], coefficient: 1 },
-      { point: [0, 10, 0], inwardNormal: [0, -1, 0], coefficient: 1 },
-      { point: [0, -10, 0], inwardNormal: [0, 1, 0], coefficient: 1 },
+      { point: [0, 0, 0], inwardNormal: [0, 0, 1] },
+      { point: [10, 0, 0], inwardNormal: [-1, 0, 0] },
+      { point: [-10, 0, 0], inwardNormal: [1, 0, 0] },
+      { point: [0, 10, 0], inwardNormal: [0, -1, 0] },
+      { point: [0, -10, 0], inwardNormal: [0, 1, 0] },
     ],
   });
 }
@@ -54,14 +52,14 @@ export function build(scenario: Scenario = "basics"): ModelBuilder {
     case "two_types":
       // Two types that differ only in name, started twenty apart.
       [-10, 10].forEach((x, index) => {
-        builder.inoculate(grower(`type ${index}`, 2, [2.5, 3.0], "XY"), [
-          { position: [x, 0, 0], length: 3.5 },
+        builder.inoculate(grower(`type ${index}`, 2, [2.5, 3.0]), [
+          { position: [x, 0, 0] },
         ]);
       });
       return builder;
     case "competition":
       competitors.forEach(({ division, growthRate, x }, index) => {
-        builder.inoculate(grower(`type ${index}`, growthRate, division, "XY"), [
+        builder.inoculate(grower(`type ${index}`, growthRate, division), [
           { position: [x, 0, 0], length: 2 },
         ]);
       });
@@ -69,20 +67,16 @@ export function build(scenario: Scenario = "basics"): ModelBuilder {
     case "short_cells":
       // Cells that divide this short are nearly spheres, so their axes turn
       // in all three directions.
-      return builder.inoculate(grower("cell", 2, [1.0, 1.5], "XYZ"), [
-        { length: 3.5 },
-      ]);
+      return builder.inoculate(grower("cell", 2, [1.0, 1.5], "XYZ"), [{}]);
     case "box":
       // The founder rests on the floor, and the colony piles up inside the
       // walls once it has covered it.
       return builder
         .inside(openBox())
         .inoculate(grower("cell", 1, [3.0, 3.5], "XYZ"), [
-          { position: [0, 0, 0.5], length: 3.5 },
+          { position: [0, 0, 0.5] },
         ]);
     case "basics":
-      return builder.inoculate(grower("cell", 1, [3.5, 4.0], "XY"), [
-        { length: 3.5 },
-      ]);
+      return builder.inoculate(grower("cell", 1, [3.5, 4.0]), [{}]);
   }
 }

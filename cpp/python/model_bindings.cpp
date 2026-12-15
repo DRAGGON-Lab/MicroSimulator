@@ -350,19 +350,19 @@ void bind_model(nb::module_& module) {
           [](ms::Strain& self, const ms::Distribution& length, ms::Jitter jitter) -> ms::Strain& {
             return self.divides_at(length, jitter);
           },
-          "length"_a, "jitter"_a = ms::Jitter::none, verb)
+          "length"_a, "jitter"_a = ms::Jitter::xy, verb)
       .def(
           "divides_after_adding",
           [](ms::Strain& self, const ms::Distribution& length, ms::Jitter jitter) -> ms::Strain& {
             return self.divides_after_adding(length, jitter);
           },
-          "length"_a, "jitter"_a = ms::Jitter::none, verb)
+          "length"_a, "jitter"_a = ms::Jitter::xy, verb)
       .def(
           "divides_when",
           [](ms::Strain& self, const ms::Expr& condition, ms::Jitter jitter) -> ms::Strain& {
             return self.divides_when(condition, jitter);
           },
-          "condition"_a, "jitter"_a = ms::Jitter::none, verb)
+          "condition"_a, "jitter"_a = ms::Jitter::xy, verb)
       .def(
           "inheriting",
           [](ms::Strain& self, const std::vector<ms::Species>& what,
@@ -495,6 +495,7 @@ void bind_model(nb::module_& module) {
       .def(nb::init_implicit<ms::Layout>())
       .def(nb::init_implicit<ms::Dish>())
       .def(nb::init_implicit<ms::Chamber>())
+      .def(nb::init_implicit<ms::Substrate>())
       .def(
           "flowing",
           [](ms::Environment& self, float speed) -> ms::Environment& {
@@ -559,6 +560,10 @@ void bind_model(nb::module_& module) {
             return self.with_reservoir(reservoir);
           },
           "reservoir"_a, env_verb);
+
+  auto substrate = nb::class_<ms::Substrate>(module, "Substrate");
+  substrate.def(nb::init<>());
+  def_environment_verbs(substrate);
 
   auto trap = nb::class_<ms::TrapChannel>(module, "TrapChannel");
   trap.def(
@@ -788,6 +793,8 @@ void bind_model(nb::module_& module) {
       .def_ro("fluid_force", &ms::StepReport::fluid_force)
       .def_ro("ports", &ms::StepReport::ports)
       .def_ro("reservoirs", &ms::StepReport::reservoirs)
+      .def_ro("axial_loads", &ms::StepReport::axial_loads)
+      .def_ro("loaded_growth_rates", &ms::StepReport::loaded_growth_rates)
       .def_ro("contacts", &ms::StepReport::contacts)
       .def_ro("signals", &ms::StepReport::signals);
 
@@ -1173,6 +1180,12 @@ void bind_model(nb::module_& module) {
       .def("__repr__", [](const ms::DocumentIssue& issue) {
         return "DocumentIssue(path='" + issue.path + "', message='" + issue.message + "')";
       });
+  module.def(
+      "compact_document",
+      [](nb::handle document) {
+        return ms::python::from_json(ms::compact_document(ms::python::to_json(document)));
+      },
+      "document"_a);
   module.def(
       "normalize_document",
       [](nb::handle document) {

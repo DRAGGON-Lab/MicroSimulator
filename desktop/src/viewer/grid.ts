@@ -1,4 +1,4 @@
-import type { SceneSignalGrid, Vector3 } from "./scene.ts";
+import type { SceneCell, SceneSignalGrid, Vector3 } from "./scene.ts";
 
 export type SliceAxis = "x" | "y" | "z";
 
@@ -41,6 +41,33 @@ function span(dimension: number, spacing: number): number {
 
 export function sliceDimension(grid: SceneSignalGrid, axis: SliceAxis): number {
   return grid.shape[axis === "x" ? 0 : axis === "y" ? 1 : 2];
+}
+
+// A shallow cavity can lie entirely below the middle of its feed channel.
+// Choose a layer through the colony once, when the flow first appears.
+// Keep the midpoint where possible and leave subsequent choices to the user.
+export function initialFlowSlice(scene: {
+  signalGrid: SceneSignalGrid | null;
+  cells: readonly Pick<SceneCell, "position">[];
+}): number | null {
+  const grid = scene.signalGrid;
+  if (!grid?.velocityFaces) return null;
+  const middle = Math.floor((grid.shape[2] - 1) / 2);
+  let nearest: number | null = null;
+  for (const cell of scene.cells) {
+    const layer = Math.round(
+      (cell.position[2] - grid.origin[2]) / grid.spacing[2],
+    );
+    if (layer < 0 || layer >= grid.shape[2]) continue;
+    if (layer === middle) return null;
+    if (
+      nearest === null ||
+      Math.abs(layer - middle) < Math.abs(nearest - middle)
+    ) {
+      nearest = layer;
+    }
+  }
+  return nearest;
 }
 
 export function signalSlice(

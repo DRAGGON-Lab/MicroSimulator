@@ -18,8 +18,9 @@ const FRAME = {
   time: 0,
 };
 
-async function scene(): Promise<Record<string, unknown>> {
-  const canonical = canonicalize(FRAME);
+async function scene(cells: unknown[] = []): Promise<Record<string, unknown>> {
+  const frame = { ...FRAME, cells };
+  const canonical = canonicalize(frame);
   if (canonical === undefined) {
     throw new Error("fixture is not canonicalizable");
   }
@@ -37,7 +38,7 @@ async function scene(): Promise<Record<string, unknown>> {
         .map((byte) => byte.toString(16).padStart(2, "0"))
         .join(""),
     },
-    frame: FRAME,
+    frame,
   };
 }
 
@@ -215,4 +216,32 @@ describe("a session's frame", () => {
       parseFrame(plain.replace('"frame"', '"error"'), bytes),
     ).rejects.toThrow("expected a frame");
   });
+});
+
+it("joins mechanical measurements by slot and rejects incomplete reports", async () => {
+  const { header, bytes } = await gridFrame();
+  header.scene = await scene([
+    {
+      id: "1",
+      parent_id: null,
+      slot: 0,
+      position: [0, 0, 0],
+      direction: [1, 0, 0],
+      length: 2,
+      radius: 0.5,
+      growth_rate: 1,
+      cell_type: 0,
+      fixed: false,
+      species: [],
+    },
+  ]);
+  header.growth = { axial_loads: [15], loaded_rates: [0.25] };
+  const { frame } = await parseFrame(JSON.stringify(header), bytes);
+  expect(frame.growth).toEqual({ axialLoads: [15], loadedRates: [0.25] });
+  for (const loaded_rates of [[], [1, 2], [null]]) {
+    header.growth = { axial_loads: [15], loaded_rates };
+    await expect(parseFrame(JSON.stringify(header), bytes)).rejects.toThrow(
+      "$.growth.loaded_rates",
+    );
+  }
 });

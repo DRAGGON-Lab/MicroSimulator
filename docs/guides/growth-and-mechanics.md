@@ -14,18 +14,17 @@ From the command line, pass the scenario as a parameter: `--parameter scenario='
 
 ## A cell
 
-A cell is a rod with rounded ends, a capsule. Its `length` is the length of its straight centerline, so the cell measures `length + 2 * radius` from end to end. A strain's `with_radius` sets the radius, and `grows(rate)` gives the rate of elongation per unit time as a fraction of length. Left alone, a cell's length grows exponentially.
+A cell is a rod with rounded ends, a capsule. Its `length` is the length of its straight centerline, so the cell measures `length + 2 * radius` from end to end. A strain's `with_radius` sets the radius, which defaults to 0.5, and `grows(rate)` gives the rate of elongation per unit time as a fraction of length. Left alone, a cell's length grows exponentially.
 
-A `Founder` is a cell the model starts with. Its `position` is the capsule's center and defaults to the origin, its `direction` defaults to the x axis, and it takes its strain's radius unless it states one.
+A `Founder` is a cell the model starts with. Its `position` is the capsule's center and defaults to the origin, its `direction` defaults to the x axis, its `length` defaults to 3.5, and it takes its strain's radius unless it states one.
 
 ```python
 strain = (
     ms.Strain("cell")
-    .with_radius(0.5)
     .grows(1.0)
-    .divides_at(ms.uniform(3.5, 4.0), ms.Jitter.XY)
+    .divides_at(ms.uniform(3.5, 4.0))
 )
-builder.inoculate(strain, [ms.Founder(length=3.5)])
+builder.inoculate(strain, [ms.Founder()])
 ```
 
 Every cell has a stable ID that it keeps for life. Division replaces the parent with two daughters that carry new IDs and record the parent's, which is the lineage that analysis later follows.
@@ -52,7 +51,7 @@ A strain has one division rule, chosen from three.
 
 One detail of `divides_at` affects founders. A founder that states a length greater than the division length drawn for it starts at the drawn length, so that it does not divide before it has grown. The test is the strict comparison `length > division length`, and a founder at its drawn length therefore divides only after growing. A founder that already satisfies a `divides_when` condition divides on the first step.
 
-The second argument of each rule is the jitter, a small random turn applied to each daughter's axis so that a colony does not grow as a perfectly straight line. `ms.Jitter.XY` turns the axis within the plane, `ms.Jitter.XYZ` in all three directions, and `ms.Jitter.NONE`, the default, not at all.
+The second argument of each rule is the jitter, a small random turn applied to each daughter's axis so that a colony does not grow as a perfectly straight line. `ms.Jitter.XY`, the default, turns the axis within the plane, `ms.Jitter.XYZ` in all three directions, and `ms.Jitter.NONE` not at all.
 
 ## Strains that compete
 
@@ -73,6 +72,8 @@ Short cells grow fast and long cells slowly, and every cell grows at its strain'
 ## Walls and load
 
 Cells and walls push on each other through contact forces that can only repel. Each step solves growth and contact together: every cell tries to elongate, and the solver finds the forces that keep cells from overlapping each other and the walls while they do. No contact table has to be sized in advance, because contacts are found again from the geometry at each step.
+
+Omitting the device gives the colony a substrate at $z = 0$. A horizontal rod of radius 0.5 placed at the origin starts with its center at $z = 0.5$. Cells can grow upward over one another. To let them move freely on either side of zero, use `.inside(ms.Chamber())`.
 
 The `box` scenario confines a colony with five planes, a floor and four sides, in a `Chamber`. Each plane has a point and an inward normal, and cells are permitted on the inward side. The founder starts at $z = 0.5$, so its capsule of radius 0.5 rests on the floor.
 

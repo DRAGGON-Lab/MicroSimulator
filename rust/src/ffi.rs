@@ -106,6 +106,13 @@ unsafe extern "C" {
         levels: *mut ms_bytes,
         error: *mut ms_bytes,
     ) -> ms_status;
+    pub fn ms_session_frame_with_growth(
+        session: *const ms_session,
+        options: *const ms_frame_options,
+        header_json: *mut ms_bytes,
+        levels: *mut ms_bytes,
+        error: *mut ms_bytes,
+    ) -> ms_status;
     pub fn ms_session_save(
         session: *const ms_session,
         path: *const c_char,

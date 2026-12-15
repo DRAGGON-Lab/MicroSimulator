@@ -11,6 +11,9 @@ import { DeviceGlyph } from "./DeviceGlyph.tsx";
 import { deviceNames, formatCount } from "./format.ts";
 
 function describe(example: Example): string {
+  // A teaching example can introduce its lesson on the first line of About.
+  const introduction = example.document.spec?.description?.split("\n", 1)[0];
+  if (introduction) return introduction;
   return [
     deviceNames[example.device],
     formatCount(example.strains, "strain", "strains"),
@@ -105,7 +108,7 @@ export function Welcome({ app }: { app: Controller }) {
             <WelcomeAction
               icon={<FilePlus2 />}
               title="New model"
-              description="One strain in an empty chamber"
+              description="One strain on a substrate"
               shortcut="N"
               onClick={app.newDocument}
             />

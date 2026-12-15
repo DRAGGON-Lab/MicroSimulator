@@ -89,7 +89,15 @@ for length at rest $R$, axial load $F$, and `axial_stiffness` $K$, the stiffness
 
 The solve takes the yield as part of each cell's response: the rate at which its length changes falls with its load by $R / (K\,\Delta t)$ per unit of load over a substep $\Delta t$, from the load its compression holds as the substep begins. That is a spring in series with the cell's contacts, so the problem stays convex. It is exact for a load that is steady and accurate to first order in how much a cell grows in one step. A cell's `compression`, $R - L$, is part of its state. Daughters share their parent's in proportion to their lengths.
 
-With yield, loads of the size bacteria exert can be stated. A cell wall stalls growth near 0.1 to 0.4 µN ([Yang and colleagues](https://doi.org/10.3389/fmicb.2018.00871)), which presses a tenth to four tenths of the length out of a cell of the default stiffness. No measurement gives the law by which the elongation of *E. coli* falls with load, so a linear response with a stall load in that range is an assumption that a model states.
+[Yang and colleagues](https://doi.org/10.3389/fmicb.2018.00871) estimated a stall force of 0.1 to 0.4 µN (100,000 to 400,000 pN) from compressed *E. coli* in narrow channels. That estimate depends on cell dimensions and elastic assumptions. A linear law with a stall load in this range is one possible model for those conditions. The illustrative 200 pN in the trap example is on a different force scale.
+
+### Reading growth under load
+
+A positive growth rule gives the specific rate at zero load. For the final accepted substep, `model.last_step.axial_loads` gives each cell's axial load in pN and `model.last_step.loaded_growth_rates` gives its nominal rate times the configured load factor, both indexed by cell slot. The latter measures the rate at which rest length grows. Elastic compression and rebound can make the visible length change more slowly or more quickly. The two arrays are empty until a positive-duration step with mechanics completes, including after loading a checkpoint.
+
+The default response (`None`) keeps the nominal rate under load. To model mechanical inhibition, state a response such as `linear_load(stall_load)` or `exponential_load(sensitivity)` and specify how motion is resisted. Test unloaded cells, confinement and release separately. A substrate with no pressing force can have little surface friction even at high density.
+
+[Figure 2 of the oscillator study](https://doi.org/10.3389/fbioe.2020.00893) reports a radial average from simulations of a confined monolayer growing against viscous resistance. That profile is useful for comparison under similar conditions. An open colony can also relieve stress by growing upwards. The solver uses contact forces to determine load, so local conditions can give two equally crowded cells different rates.
 
 ### Solve and substeps
 
@@ -163,7 +171,7 @@ A parent shorter than $2r$ is rejected. Both daughters copy the parent's radius,
 
 In a model, a strain's `divides_at(length, jitter)` rule draws a division length for each cell from the given distribution and divides the cell equally when it reaches that length. A founder longer than its drawn length starts at that length, so no founder divides on its first step. The draw comes from the model's seed and the cell's identifier, which makes it repeatable.
 
-The second argument is the orientation jitter. `Jitter.NONE`, the default, gives both daughters the parent's direction. `Jitter.XY` adds a perturbation of at most one thousandth to the $x$ and $y$ components of each daughter's direction, and `Jitter.XYZ` perturbs $z$ as well; the direction is then normalized. The purpose is to break symmetry, since a perfectly collinear line of cells is an equilibrium that never buckles.
+The second argument is the orientation jitter. `Jitter.XY`, the default, adds a perturbation of at most one thousandth to the $x$ and $y$ components of each daughter's direction, and `Jitter.XYZ` perturbs $z$ as well; the direction is then normalized. `Jitter.NONE` gives both daughters the parent's direction. The purpose is to break symmetry, since a perfectly collinear line of cells is an equilibrium that never buckles. The size of the perturbation is a numerical convention and not a measured property of cells.
 
 ## Fixed cells
 
@@ -178,6 +186,10 @@ Cells leave a model by rule. A strain's `dies_when(condition)` removes a kind of
 Removal moves the last cell's arrays into the vacated slot, so storage stays dense and no kernel needs to know that anything happened. The moved cell keeps its identifier. Identifiers are never reused and the lineage keeps every parent record, so the ancestry of a surviving cell still resolves through ancestors that washed out.
 
 ## Mechanics is always three-dimensional
+
+A model with no stated device has a substrate at $z = 0$. At inoculation the engine raises a founder if needed so the lower cap clears the floor, using its actual radius, length after the division draw and normalized direction. The contact solver then treats the substrate as a single plane with inward normal $(0,0,1)$. Cells can stack or tilt, and the usual wall compliance applies under load. Disabling mechanics disables wall forces too.
+
+Use an explicit empty `Chamber` for unbounded motion. Existing documents with that device keep their original geometry. Restoring a checkpoint uses the saved positions. The low-level `Simulation` still has only the constraints its caller adds.
 
 No setting makes the mechanics planar. A colony that starts in a plane with `Jitter.XY` often stays there, but the jitter is a perturbation added to an inherited direction, and it constrains nothing. A parent with a small $z$ component passes it to its daughters, and the contact solve and flow drift act in all three dimensions regardless.
 

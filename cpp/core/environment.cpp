@@ -82,6 +82,9 @@ InletSchedule pulse(float baseline, float pulse, float start, float end) {
   return {baseline, {start, end}, {pulse, baseline}};
 }
 
+Environment::Environment(Substrate device) : device_(device) {
+}
+
 Environment::Environment(Chamber device) : device_(std::move(device)) {
 }
 
@@ -262,6 +265,7 @@ MICROSIMULATOR_ENVIRONMENT_VERBS(BiopixelTrap)
 MICROSIMULATOR_ENVIRONMENT_VERBS(Layout)
 MICROSIMULATOR_ENVIRONMENT_VERBS(Dish)
 MICROSIMULATOR_ENVIRONMENT_VERBS(Chamber)
+MICROSIMULATOR_ENVIRONMENT_VERBS(Substrate)
 
 #undef MICROSIMULATOR_ENVIRONMENT_VERBS
 

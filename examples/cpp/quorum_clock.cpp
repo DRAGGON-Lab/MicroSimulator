@@ -32,14 +32,14 @@ int main(int argc, char** argv) {
   const ms::Expr on = 25.0F * (0.02F + 8.0F * hill);
 
   auto clock = ms::Strain{"clock"}
-                   .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
+                   .grows(ms::monod(nutrient, {.half = 5.0F}))
                    .consumes(nutrient, ms::growth_yield(0.5F))
                    .expresses(luxi, on - 30.0F * max(luxi, 0.0F))
                    .expresses(aiia, on - 7.5F * max(aiia, 0.0F))
                    .expresses(gfp, on - 12.5F * max(gfp, 0.0F))
                    .secretes(ahl, 200.0F * max(luxi, 0.0F) * ms::cell::volume)
                    .degrades(ahl, 25.0F * max(aiia, 0.0F))
-                   .divides_at(ms::uniform(3.2F, 3.8F), ms::Jitter::xy)
+                   .divides_at(ms::uniform(3.2F, 3.8F))
                    .inheriting({luxi, aiia, gfp}, ms::noisy(0.9F, 1.1F))
                    .starting_with(luxi, ms::uniform(0.0F, 0.2F))
                    .starting_with(aiia, ms::uniform(0.0F, 0.2F));
@@ -54,10 +54,8 @@ int main(int argc, char** argv) {
   auto model = ms::Model::builder("quorum clock")
                    .seed(42)
                    .inside(chip)
-                   .inoculate(clock, {{.position = {115, 0, 0}, .length = 3.5F}})
-                   .mechanics({})
+                   .inoculate(clock, {{.position = {115, 0, 0}}})
                    .refreshing_degradation_every(10)
-                   .reserving(5000)
                    .build();
 
   const auto report =

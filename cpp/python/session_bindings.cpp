@@ -74,13 +74,15 @@ void bind_session(nb::module_& module) {
            })
       .def(
           "frame",
-          [](const ms::Session& session, bool playing, bool checkpoint_enabled, bool velocity) {
+          [](const ms::Session& session, bool playing, bool checkpoint_enabled, bool velocity,
+             bool growth) {
             ms::SessionFrame frame;
             {
               const ReleasedCall call(&session);
               frame = session.frame({.playing = playing,
                                      .checkpoint_enabled = checkpoint_enabled,
-                                     .velocity = velocity});
+                                     .velocity = velocity,
+                                     .growth = growth});
             }
             nb::object levels = nb::none();
             if (!frame.levels.empty()) {
@@ -88,7 +90,8 @@ void bind_session(nb::module_& module) {
             }
             return nb::make_tuple(nb::str(frame.header.data(), frame.header.size()), levels);
           },
-          nb::kw_only(), "playing"_a = false, "checkpoint_enabled"_a = false, "velocity"_a = false)
+          nb::kw_only(), "playing"_a = false, "checkpoint_enabled"_a = false, "velocity"_a = false,
+          "growth"_a = false)
       .def(
           "save",
           [](const ms::Session& session, const std::filesystem::path& path, bool overwrite,

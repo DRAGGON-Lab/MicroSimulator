@@ -26,6 +26,10 @@ export function CellPanel({
       </p>
     );
   }
+  const growth =
+    scene.cells[cell.slot]?.id === cell.id ? scene.growth : undefined;
+  const loaded = growth?.loadedRates[cell.slot];
+  const load = growth?.axialLoads[cell.slot];
   return (
     <>
       <div className="flex items-center justify-between px-4 pt-4">
@@ -45,7 +49,13 @@ export function CellPanel({
             ["Direction", cell.direction.map(formatNumber).join(", ")],
             ["Length", formatNumber(cell.length)],
             ["Radius", formatNumber(cell.radius)],
-            ["Growth rate", formatNumber(cell.growthRate)],
+            ["Nominal growth rate", formatNumber(cell.growthRate)],
+            ...(loaded !== undefined && load !== undefined
+              ? ([
+                  ["Growth under load", formatNumber(loaded)],
+                  ["Axial load (pN)", formatNumber(load)],
+                ] as const)
+              : []),
             ["Fixed", cell.fixed ? "Yes" : "No"],
           ]}
         />

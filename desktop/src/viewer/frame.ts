@@ -56,6 +56,17 @@ function nonnegativeInteger(value: unknown, path: string): number {
   return value;
 }
 
+function cellValues(value: unknown, size: number, path: string): number[] {
+  if (
+    !Array.isArray(value) ||
+    value.length !== size ||
+    !value.every(Number.isFinite)
+  ) {
+    return fail(path, "expected one finite value per cell");
+  }
+  return value as number[];
+}
+
 function boolean(value: unknown, path: string): boolean {
   if (typeof value !== "boolean") {
     return fail(path, "expected a Boolean");
@@ -235,11 +246,29 @@ export async function parseFrame(
     "completed_steps",
     "playing",
     "checkpoint_enabled",
+    ...("growth" in message ? ["growth"] : []),
     "scene",
     "signal_grid",
   ]);
   if (message.type !== "frame") {
     return fail("$.type", "expected a frame");
+  }
+  let frame = await sessionFrame(message, levels);
+  if ("growth" in message) {
+    const growth = record(message.growth, "$.growth");
+    exactKeys(growth, "$.growth", ["axial_loads", "loaded_rates"]);
+    const n = frame.cells.length;
+    frame = {
+      ...frame,
+      growth: {
+        axialLoads: cellValues(growth.axial_loads, n, "$.growth.axial_loads"),
+        loadedRates: cellValues(
+          growth.loaded_rates,
+          n,
+          "$.growth.loaded_rates",
+        ),
+      },
+    };
   }
   return {
     revision: nonnegativeInteger(message.revision, "$.revision"),
@@ -252,6 +281,6 @@ export async function parseFrame(
       message.checkpoint_enabled,
       "$.checkpoint_enabled",
     ),
-    frame: await sessionFrame(message, levels),
+    frame,
   };
 }

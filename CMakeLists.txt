@@ -46,6 +46,7 @@ add_library(microsimulator_core STATIC
   cpp/core/channels.cpp
   cpp/core/checkpoint.cpp
   cpp/core/checkpoint_file.cpp
+  cpp/core/compact_document.cpp
   cpp/core/contact_dynamics.cpp
   cpp/core/contact_graph.cpp
   cpp/core/contact_solve_plan.cpp
@@ -97,12 +98,23 @@ add_library(microsimulator_core STATIC
 )
 add_library(microsimulator::core ALIAS microsimulator_core)
 
+# The document writer uses the specification's defaults even when installed
+# without the source tree. Byte arrays avoid compiler limits on string literals.
+set(MICROSIMULATOR_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+foreach(kind IN ITEMS model run)
+  set(schema "${CMAKE_CURRENT_SOURCE_DIR}/spec/v1alpha1/${kind}.schema.json")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${schema}")
+  file(READ "${schema}" bytes HEX)
+  string(REGEX REPLACE "(..)" "0x\\1," bytes "${bytes}")
+  file(GENERATE OUTPUT "${MICROSIMULATOR_GENERATED_DIR}/${kind}_schema.inc" CONTENT "${bytes}")
+endforeach()
+
 target_compile_features(microsimulator_core PUBLIC cxx_std_23)
 target_include_directories(microsimulator_core
   PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/cpp/include>"
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
-  PRIVATE cpp
+  PRIVATE cpp "${MICROSIMULATOR_GENERATED_DIR}"
 )
 set_target_properties(microsimulator_core PROPERTIES EXPORT_NAME core)
 find_package(Threads REQUIRED)
@@ -123,8 +135,6 @@ if(MICROSIMULATOR_ENABLE_METAL)
   enable_language(OBJCXX)
   find_library(MICROSIMULATOR_FOUNDATION_FRAMEWORK Foundation REQUIRED)
   find_library(MICROSIMULATOR_METAL_FRAMEWORK Metal REQUIRED)
-
-  set(MICROSIMULATOR_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
   # Every shader source opens with the prelude, the shared definition lists it
   # gives meaning to, and the shared structure layouts.
@@ -195,7 +205,6 @@ if(MICROSIMULATOR_ENABLE_METAL)
     cpp/metal/metal_occupancy.mm
     "${MICROSIMULATOR_METAL_OCCUPANCY_HEADER}"
   )
-  target_include_directories(microsimulator_core PRIVATE "${MICROSIMULATOR_GENERATED_DIR}")
   target_compile_definitions(microsimulator_core PRIVATE MICROSIMULATOR_HAS_METAL=1)
   target_compile_options(microsimulator_core PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
   target_link_libraries(microsimulator_core PRIVATE
@@ -399,6 +408,12 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_executable(microsimulator_contact_dynamics_test tests/cpp/contact_dynamics_test.cpp)
   target_link_libraries(microsimulator_contact_dynamics_test PRIVATE microsimulator::core)
   add_test(NAME contact_dynamics COMMAND microsimulator_contact_dynamics_test)
+
+  # Exercise the CUDA staging allocator with ordinary host memory on every platform.
+  add_executable(microsimulator_cuda_contact_transfers_test tests/cpp/cuda_contact_transfers_test.cpp)
+  target_link_libraries(microsimulator_cuda_contact_transfers_test PRIVATE microsimulator::core)
+  target_include_directories(microsimulator_cuda_contact_transfers_test PRIVATE cpp)
+  add_test(NAME cuda_contact_transfers COMMAND microsimulator_cuda_contact_transfers_test)
 
   add_executable(microsimulator_parallel_test tests/cpp/parallel_test.cpp)
   target_link_libraries(microsimulator_parallel_test PRIVATE microsimulator::core)

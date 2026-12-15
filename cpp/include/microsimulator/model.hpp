@@ -152,6 +152,12 @@ struct StepReport {
   // The concentration of every signal in each reservoir of the environment
   // after the step, in the order of its reservoirs and signals.
   std::vector<std::vector<float>> reservoirs;
+  // By cell slot over the final accepted contact substep. Loads are in pN.
+  // The rate is the specific rate of rest-length growth permitted by the
+  // load law, excluding elastic compression or recovery. Empty before a
+  // positive-duration step with mechanics, including after a reload.
+  std::vector<float> axial_loads;
+  std::vector<float> loaded_growth_rates;
   std::optional<ContactDynamicsReport> contacts;
   std::optional<SignalSolveReport> signals;
 };
@@ -482,6 +488,9 @@ inline constexpr std::string_view document_api_version = "microsimulator.org/v1a
 // A model document, a run document, or a list of them, with every default
 // written out and nothing else changed. A reference to a model stays one.
 [[nodiscard]] JsonValue normalize_document(const JsonValue& document);
+// Omit optional fields equal to their schema defaults. Keep identity,
+// references and application-defined data, including explicit overrides.
+[[nodiscard]] JsonValue compact_document(const JsonValue& document);
 // The run a document describes, holding its model inline. A model document
 // gives a run of that model with default settings. A list gives its one run,
 // taking a model the run names from the list. Throws JsonError for a run
@@ -512,7 +521,7 @@ inline constexpr std::size_t max_document_bytes = std::size_t{64} * 1024 * 1024;
 // be read or is larger than `max_document_bytes`, and JsonError for text that
 // is not strict JSON.
 [[nodiscard]] JsonValue read_document(const std::filesystem::path& path);
-// Writes a document as indented text, replacing the destination in one step.
+// Writes a compact document as indented text, replacing the destination in one step.
 void write_document(const std::filesystem::path& path, const JsonValue& document);
 
 // Something that keeps a document from being run.

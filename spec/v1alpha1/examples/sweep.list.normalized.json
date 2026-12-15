@@ -13,13 +13,7 @@
         },
         "environment": {
           "device": {
-            "boxes": [],
-            "cylinders": [],
-            "planes": [],
-            "spheres": [],
-            "type": "Chamber",
-            "wallsBlockSignals": false,
-            "yFlowFaces": false
+            "type": "Substrate"
           },
           "flowSpeed": 0.0,
           "fluid": {
@@ -128,7 +122,7 @@
             "inheritance": [],
             "initialProperties": [],
             "initialSpecies": [],
-            "jitter": "None",
+            "jitter": "XY",
             "name": "cell",
             "partitions": [],
             "radius": 0.5,

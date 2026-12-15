@@ -141,7 +141,7 @@ function signaling(grower: Strain, precursor: number): Environment {
     )
     .secretes(ahl, release);
   return chamber({
-    lattice: { origin: [-40, -40, -1], shape: [80, 80, 3], spacing: [1, 1, 1] },
+    lattice: { origin: [-40, -40, -1], shape: [80, 80, 3] },
   })
     .carrying(ahl, { diffusion: 0.01 })
     .integrating("CrankNicolson")
@@ -154,10 +154,7 @@ export function build(
 ): ModelBuilder {
   // Every cell divides at very nearly the same length, so the colony's
   // divisions stay in step.
-  const grower = strain("cell")
-    .withRadius(0.5)
-    .grows(1)
-    .dividesAt(uniform(3.5, 3.505), "XY");
+  const grower = strain("cell").grows(1).dividesAt(uniform(3.5, 3.505));
   const builder = model(`simbol ${circuit}`);
   if (circuit === "bba_0003") {
     builder.inside(signaling(grower, options.precursorConcentration ?? 5));

@@ -1058,20 +1058,29 @@ void Model::Impl::add_founders() {
       for (const auto& [symbol, value] : founder.properties) {
         properties[index_of(symbols.properties, symbol.name)] = value;
       }
-      if (rules.anchors && founder.fixed) {
-        properties[*anchor_property] = founder.position.x;
-        properties[*anchor_property + 1] = founder.position.y;
-        properties[*anchor_property + 2] = founder.position.z;
-      }
       if (rules.division_length.has_value()) {
         const auto target = division_target(rules, id, founder.length);
         properties[*division_property] = target;
         // A founder longer than the length drawn for it starts at that
         // length, so that it does not divide before it has grown.
         if (!rules.adds_length && founder.length > target) {
-          simulation->set_cell_geometry(id, founder.position, founder.direction,
-                                        std::max(target, 0.0F));
+          cell.length = std::max(target, 0.0F);
         }
+      }
+      // Resolve placement only at inoculation. A tilted rod is supported by
+      // its lower cap, using the actual length after the founder draw.
+      if (std::holds_alternative<Substrate>(definition.environment.device())) {
+        const auto half_height =
+            cell.radius + 0.5F * cell.length * std::abs(normalized(cell.direction).z);
+        cell.position.z = std::max(cell.position.z, half_height);
+      }
+      if (cell.length != founder.length || cell.position.z != founder.position.z) {
+        simulation->set_cell_geometry(id, cell.position, cell.direction, cell.length);
+      }
+      if (rules.anchors && founder.fixed) {
+        properties[*anchor_property] = cell.position.x;
+        properties[*anchor_property + 1] = cell.position.y;
+        properties[*anchor_property + 2] = cell.position.z;
       }
       if (!properties.empty()) {
         simulation->set_properties(id, properties);
@@ -1956,6 +1965,17 @@ void Model::Impl::step(float dt) {
     }
     motion = simulation->step(dt, *dynamics, contact_parameters, constraint_parameters);
     last.contacts = motion.report;
+    if (dt > 0.0F) {
+      last.axial_loads = std::move(motion.axial_loads);
+      const auto nominal = simulation->world().cell_attributes().growth_rates;
+      last.loaded_growth_rates.reserve(last.axial_loads.size());
+      for (std::size_t slot = 0; slot < last.axial_loads.size(); ++slot) {
+        const auto rate = nominal[slot];
+        const auto factor =
+            rate > 0.0F ? growth_load_factor(dynamics->growth, last.axial_loads[slot]) : 1.0F;
+        last.loaded_growth_rates.push_back(rate * factor);
+      }
+    }
     std::array<double, 3> total{};
     for (const auto& force : motion.hydrodynamic_forces) {
       total[0] += force.x;

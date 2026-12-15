@@ -231,12 +231,20 @@ SessionFrame Session::frame(const FrameOptions& options) const {
     frame.channel_metadata.signals.reset();
   }
 
+  std::string growth;
+  const auto& last = model_->last_step();
+  if (options.growth && !last.axial_loads.empty()) {
+    growth = R"(,"growth":)" + canonical_json(JsonValue::object({
+                                   {"axial_loads", floats_to_json(last.axial_loads)},
+                                   {"loaded_rates", floats_to_json(last.loaded_growth_rates)},
+                               }));
+  }
   result.header = R"({"type":"frame","revision":)" + std::to_string(revision_) +
                   R"(,"completed_steps":)" + std::to_string(model_->completed_steps()) +
                   R"(,"playing":)" + (options.playing ? "true" : "false") +
                   R"(,"checkpoint_enabled":)" + (options.checkpoint_enabled ? "true" : "false") +
-                  R"(,"scene":)" + canonical_json(scene_document(frame)) + R"(,"signal_grid":)" +
-                  canonical_json(described) + "}";
+                  growth + R"(,"scene":)" + canonical_json(scene_document(frame)) +
+                  R"(,"signal_grid":)" + canonical_json(described) + "}";
   return result;
 }
 

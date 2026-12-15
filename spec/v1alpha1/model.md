@@ -66,6 +66,10 @@ A member with a default MAY be left out, and then has that default. The defaults
 
 Some members have no default. Left out, such a member has no value: a strain with no `growth` does not grow.
 
+The **compact form** used for saving and generating source omits an optional member when its value equals its schema default. Apply the rule from the leaves outward, using the defaults for the selected device type. Compare real parameters exactly to the declared value or its binary32 representation. Preserve array entries, members with no default, model references and extension data. For example, an empty founder object represents one cell. Explicit `jitter: "None"` is kept, because it differs from the default.
+
+For a valid Model, Run or List, normalizing the compact form MUST give the same result as normalizing the original. Compaction MUST be idempotent. Checkpoints store the complete Run with all defaults resolved.
+
 The **normalized form** of a document is the document with:
 
 - every member that has a default written out;
@@ -181,7 +185,7 @@ A strain is a kind of cell and what it does.
 | `divisionLength` | [distribution](#distributions) | none | A cell divides in two equal daughters on reaching a length drawn afresh for every cell. |
 | `addsLength` | boolean | `false` | The drawn length is what the cell grows by after its birth. |
 | `divisionCondition` | expression | none | A cell divides when this is not zero. |
-| `jitter` | `None`, `XY`, `XYZ` | `None` | The small random turn a daughter's axis takes at division: none, in the x/y plane, or in all three directions. |
+| `jitter` | `None`, `XY`, `XYZ` | `XY` | The small random turn a daughter's axis takes at division: none, in the x/y plane, or in all three directions. |
 | `inheritance` | named distributions | `[]` | Each daughter takes the parent's level of a species times a draw. |
 | `partitions` | list of lists of strings | `[]` | Groups of properties that are whole counts of things a cell copies before dividing. Each is doubled and the copies are dealt at random, so each daughter holds as many in all as its parent did. A group holds at least one property. |
 | `anchors` | boolean | `false` | When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released. Otherwise both daughters of a fixed cell are fixed. |
@@ -270,7 +274,7 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `device` | [device](#devices) | `{"type": "Chamber"}` | Where the cells live. |
+| `device` | [device](#devices) | `{"type": "Substrate"}` | Where the cells live. |
 | `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C; and `density`, not negative, in kg/m³, `0` by default, which leaves inertia out of the flow. A fluid with density flows with inertia: it takes time to follow its ports, and the momentum it carries shapes its flow. That needs a `Layout` with ports and `resolvedFlow`. |
 | `surface` | object | its members' defaults | What the device's walls, floor, and roof are to a cell they press on: `friction`, not negative, `0` by default. A wall presses on a cell that overlaps it, as a floor and a roof closer together than a cell is wide do, and rubs it with a force per unit speed of `friction` times the cell's length and the force it presses with. Zero is a surface that only keeps cells out. And `adhesion`, how the poles of cells stick to the surface: see [adhesion](#adhesion). |
 | `flowSpeed` | real | `0` | The mean speed of the media through the device. |
@@ -306,7 +310,13 @@ An overflow carries off whatever the feed and the ports bring in beyond the rese
 
 ### Devices
 
-A device is an object whose `type` names one of five shapes.
+A device is an object whose `type` names its shape.
+
+#### `Substrate`
+
+Omitting the device or the entire environment selects a floor at $z = 0$ with no sides or ceiling. The device has no other members. It has no signal lattice. At initialization each founder is raised just enough to clear the floor, if necessary. The minimum center height is $r + L |u_z| / 2$ for radius $r$, initial centerline length $L$ and unit direction $u$. The document retains the requested coordinates. Subsequent motion uses the usual wall contact law when mechanics is enabled.
+
+An explicit `{"type": "Chamber"}` selects free three-dimensional space. Previously normalized documents that specify this chamber retain that behavior.
 
 #### `Chamber`
 

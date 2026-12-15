@@ -128,7 +128,7 @@ def _signal(strain: ms.Strain, parameters: Mapping[str, JSONValue]) -> ms.Enviro
 
     solver = ms.SignalSolveParameters()
     solver.absolute_tolerance = 1.0e-12
-    lattice = ms.Lattice(origin=(-40.0, -40.0, -1.0), shape=(80, 80, 3), spacing=(1.0, 1.0, 1.0))
+    lattice = ms.Lattice(origin=(-40.0, -40.0, -1.0), shape=(80, 80, 3))
     return (
         ms.Chamber(lattice=lattice)
         .carrying(ahl, ms.Medium(diffusion=0.01))
@@ -141,15 +141,8 @@ def build(context: ms.ModelContext) -> ms.Model:
     circuit = _circuit(context.parameters)
     # Every cell divides at very nearly the same length, so the colony's
     # divisions stay in step.
-    strain = (
-        ms.Strain("cell")
-        .with_radius(0.5)
-        .grows(1.0)
-        .divides_at(ms.uniform(3.5, 3.505), ms.Jitter.XY)
-    )
-    builder = (
-        ms.Model.builder(f"simbol {circuit}").on(context.on).seed(context.seed).reserving(10_000)
-    )
+    strain = ms.Strain("cell").grows(1.0).divides_at(ms.uniform(3.5, 3.505))
+    builder = ms.Model.builder(f"simbol {circuit}").on(context.on).seed(context.seed)
     if circuit == "bba_0003":
         builder.inside(_signal(strain, context.parameters))
     else:

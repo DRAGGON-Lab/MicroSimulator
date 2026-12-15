@@ -269,7 +269,7 @@ export interface Strain {
   divisionCondition?: Expression;
   /**
    * The small random turn a daughter's axis takes at division.
-   * @default "None"
+   * @default "XY"
    */
   jitter?: "None" | "XY" | "XYZ";
   /**
@@ -520,8 +520,13 @@ export interface DishDevice {
   center?: Vec3;
 }
 
+/** A floor at z = 0 with open space above it. */
+export interface SubstrateDevice {
+  type: "Substrate";
+}
+
 /** Where the cells live. */
-export type Device = ChamberDevice | TrapChannelDevice | BiopixelTrapDevice | LayoutDevice | DishDevice;
+export type Device = ChamberDevice | TrapChannelDevice | BiopixelTrapDevice | LayoutDevice | DishDevice | SubstrateDevice;
 
 /** How the medium carries one signal. */
 export interface Medium {
@@ -567,7 +572,7 @@ export interface Medium {
 }
 
 export interface Environment {
-  /** @default {"type":"Chamber"} */
+  /** @default {"type":"Substrate"} */
   device?: Device;
   /**
    * The liquid the device carries.

@@ -24,7 +24,6 @@ from __future__ import annotations
 import microsimulator as ms
 
 FLOW_SPEED = 20.0
-CELL_RADIUS = 0.5
 # Lengths are micrometers. The device is 1.5 deep, half again a cell's
 # diameter, so the colony is a monolayer, and the trap is 40 long by 20 wide,
 # which a few hundred cells fill. From then on growth pushes cells out of the
@@ -38,7 +37,6 @@ CHANNEL_LENGTH = 120.0
 SPACING = (2.0, 2.0, 0.75)
 NUTRIENT_DIFFUSION = 40.0
 NUTRIENT_INLET = 10.0
-BASE_GROWTH_RATE = 1.0
 NUTRIENT_K = 5.0
 # Nutrient uses arbitrary concentration units. Each step consumes the actual
 # increase of B = pi*r^2*(length + 2*r), divided by this yield.
@@ -64,10 +62,9 @@ def build(context: ms.ModelContext) -> ms.Model:
     nutrient = ms.Signal("nutrient")
     ecoli = (
         ms.Strain("E. coli")
-        .with_radius(CELL_RADIUS)
-        .grows(ms.monod(nutrient, rate=BASE_GROWTH_RATE, half=NUTRIENT_K))
+        .grows(ms.monod(nutrient, half=NUTRIENT_K))
         .consumes(nutrient, ms.growth_yield(NUTRIENT_YIELD))
-        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+        .divides_at(ms.uniform(3.2, 3.8))
     )
     # The device is loaded flooded with fresh media before flow starts.
     chip = (
@@ -81,7 +78,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .resolved_at(SPACING)
     )
     # The founder sits five micrometers in front of the trap's back wall.
-    founder = ms.Founder(position=(TRAP[0] - 5.0, 0.0, 0.0), length=3.5)
+    founder = ms.Founder(position=(TRAP[0] - 5.0, 0.0, 0.0))
     return (
         ms.Model.builder("microfluidic trap")
         .on(context.on)
@@ -93,6 +90,5 @@ def build(context: ms.ModelContext) -> ms.Model:
             RESOLVE_INTERVAL,
             ms.FlowFeedback(max_volume_fraction=MAX_VOLUME_FRACTION),
         )
-        .reserving(2_000)
         .build()
     )

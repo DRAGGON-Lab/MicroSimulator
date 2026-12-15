@@ -232,6 +232,12 @@ struct Layout {
   MICROSIMULATOR_ENVIRONMENT_VERBS
 };
 
+// A substrate at z = 0 with open space above. This is the model default.
+// An explicit empty Chamber instead gives cells unbounded 3D space.
+struct Substrate {
+  MICROSIMULATOR_ENVIRONMENT_VERBS
+};
+
 // A round dish: a cylinder about the z axis that holds the cells inside it.
 struct Dish {
   float radius{30.0F};
@@ -261,13 +267,14 @@ struct Chamber {
 
 #undef MICROSIMULATOR_ENVIRONMENT_VERBS
 
-using Device = std::variant<Chamber, TrapChannel, BiopixelTrap, Layout, Dish>;
+using Device = std::variant<Chamber, TrapChannel, BiopixelTrap, Layout, Dish, Substrate>;
 
 // Where a model's cells live: a device, the media it carries, and how fast
 // the media flows.
 class Environment {
  public:
   Environment() = default;
+  Environment(Substrate device);     // NOLINT(google-explicit-constructor)
   Environment(Chamber device);       // NOLINT(google-explicit-constructor)
   Environment(TrapChannel device);   // NOLINT(google-explicit-constructor)
   Environment(BiopixelTrap device);  // NOLINT(google-explicit-constructor)
@@ -334,7 +341,7 @@ class Environment {
   }
 
  private:
-  Device device_{Chamber{}};
+  Device device_{Substrate{}};
   Fluid fluid_{};
   Surface surface_{};
   std::vector<Reservoir> reservoirs_;

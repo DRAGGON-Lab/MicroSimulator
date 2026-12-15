@@ -219,7 +219,7 @@ function reads(
 
 // Whether media flows through the device from one face to the opposite one.
 function flowsAlongAnAxis(spec: ModelSpec, symbols: Symbols): boolean {
-  const device = spec.environment?.device ?? { type: "Chamber" };
+  const device = spec.environment?.device ?? { type: "Substrate" };
   if (symbols.signals.length === 0) {
     return false;
   }
@@ -231,6 +231,7 @@ function flowsAlongAnAxis(spec: ModelSpec, symbols: Symbols): boolean {
       return (device.ports ?? []).length === 0;
     case "Chamber":
       return device.yFlowFaces === true;
+    case "Substrate":
     case "Dish":
       return false;
   }
@@ -376,13 +377,19 @@ export function checkModel(spec: ModelSpec, path: string): void {
     }
   });
 
-  const device = spec.environment?.device ?? { type: "Chamber" };
+  const device = spec.environment?.device ?? { type: "Substrate" };
   if (
     device.type === "Chamber" &&
     symbols.signals.length > 0 &&
     device.lattice === undefined
   ) {
     fail(path, "a chamber that carries signals needs a lattice");
+  }
+  if (device.type === "Substrate" && symbols.signals.length > 0) {
+    fail(
+      path,
+      "a substrate has no signal lattice. Use a chamber with a lattice",
+    );
   }
   if (device.type === "Layout" && symbols.signals.length > 0) {
     for (const port of device.ports ?? []) {

@@ -18,7 +18,7 @@ let nutrient = signal("nutrient");
 let ecoli = strain("E. coli")
     .grows(monod(&nutrient, 1.0, 5.0))
     .consumes(&nutrient, growth_yield(0.5))
-    .divides_at(uniform(3.2, 3.8), Jitter::Xy);
+    .divides_at(uniform(3.2, 3.8));
 
 let device = TrapChannelDevice::default().trap([40.0, 20.0, 1.5]).channel_width(20.0);
 let chip = trap_channel(device)
@@ -90,6 +90,7 @@ Each verb has the name it has in Python.
 | `ms.Jitter.XY` | `Jitter::Xy` |
 | `ms.on_contact_with`, `ms.when` | `on_contact_with`, `when` |
 | `ms.TrapChannel(trap=..., channel_width=...)` | `trap_channel(TrapChannelDevice::default().trap(...).channel_width(...))` |
+| `ms.Substrate()` | `substrate(SubstrateDevice::default())`, the default floor at z = 0 |
 | `ms.BiopixelTrap`, `ms.Layout`, `ms.Dish`, `ms.Chamber` | `biopixel_trap`, `layout`, `dish`, `chamber`, each with its device |
 | `ms.Medium(diffusion=1)`, `ms.pulse` | `Medium::default().diffusion(1.0)`, `pulse` |
 | `ms.Founder(length=3)` | `Founder::default().length(3.0)` |
@@ -100,7 +101,7 @@ Each verb has the name it has in Python.
 
 Three things differ from Python:
 
-- A division verb takes its jitter, which Rust cannot leave out: `divides_at(length, Jitter::None)`.
+- A daughter's turn is its own verb: `divides_at(length).with_jitter(Jitter::None)`, where Python passes it to the division verb.
 - The limits of the contact solve and of the flow solve are their own verbs, `contact(...)` and `solving_flow_to(tolerance, max_iterations)`, where Python holds them in `Mechanics` and `FlowFeedback`.
 - The seed, the backend, and the reserved capacity belong to the run, as they do in a `Run` document: `RunOptions::default().seed(42)`.
 

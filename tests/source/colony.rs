@@ -4,7 +4,7 @@ pub fn build() -> ModelBuilder {
     let cell_ = strain("cell")
         .with_radius(1.0)
         .grows(0.5)
-        .divides_at(uniform(3.2, 3.8), Jitter::Xy);
+        .divides_at(uniform(3.2, 3.8));
     let device = dish(DishDevice::default().radius(60.0));
     model("A colony in a dish")
         .resource_name("colony")

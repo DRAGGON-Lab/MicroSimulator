@@ -576,7 +576,7 @@ export const modelSchema: Schema = {
             "XY",
             "XYZ"
           ],
-          "default": "None"
+          "default": "XY"
         },
         "inheritance": {
           "description": "Each daughter takes the parent's level of a species times a draw. Names are unique within the list, and their order is kept.",
@@ -1167,6 +1167,19 @@ export const modelSchema: Schema = {
             "type"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "A floor at z = 0 with open space above it.",
+          "properties": {
+            "type": {
+              "const": "Substrate"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -1238,7 +1251,7 @@ export const modelSchema: Schema = {
         "device": {
           "$ref": "#/$defs/device",
           "default": {
-            "type": "Chamber"
+            "type": "Substrate"
           }
         },
         "fluid": {

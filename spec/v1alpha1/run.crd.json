@@ -424,7 +424,7 @@
                                     "XY",
                                     "XYZ"
                                   ],
-                                  "default": "None"
+                                  "default": "XY"
                                 },
                                 "inheritance": {
                                   "description": "Each daughter takes the parent's level of a species times a draw. Names are unique within the list, and their order is kept.",
@@ -742,7 +742,7 @@
                               "device": {
                                 "description": "Where the cells live.",
                                 "default": {
-                                  "type": "Chamber"
+                                  "type": "Substrate"
                                 },
                                 "type": "object",
                                 "properties": {
@@ -753,7 +753,8 @@
                                       "TrapChannel",
                                       "BiopixelTrap",
                                       "Layout",
-                                      "Dish"
+                                      "Dish",
+                                      "Substrate"
                                     ]
                                   }
                                 },

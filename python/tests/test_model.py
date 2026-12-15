@@ -295,7 +295,9 @@ def test_a_model_document_says_what_the_builder_stated_and_builds_the_same_model
     assert ms.normalize_document(document) == document
     path = tmp_path / "quorum.model.json"
     ms.write_document(path, document)
-    assert ms.read_document(path) == document
+    saved = ms.read_document(path)
+    assert saved == ms.compact_document(document)
+    assert ms.normalize_document(saved) == document
     assert ms.validate_document(document) == []
     resolved = cast(dict[str, Any], ms.resolve_document(document))
     assert resolved["spec"]["model"]["spec"] == spec
@@ -328,3 +330,73 @@ def test_a_model_document_says_what_the_builder_stated_and_builds_the_same_model
     ):
         with pytest.raises(ms.ModelError):
             rejected()
+
+
+def test_default_substrate_supports_the_actual_capsule_at_inoculation() -> None:
+    rods = ms.Strain("rods").with_radius(0.75).divides_at(3.0)
+    model = (
+        ms.Model.builder("support")
+        .inoculate(
+            rods,
+            [
+                ms.Founder(position=(1, 2, -1), radius=0.25, fixed=True),
+                ms.Founder(position=(6, 0, 0), direction=(3, 0, -4), length=5),
+                ms.Founder(position=(12, 0, 8), direction=(0, 0, 1), length=2),
+            ],
+        )
+        .build()
+    )
+    # The second founder is shortened to its division target before placement.
+    np.testing.assert_allclose(model.positions(), [[1, 2, 0.25], [6, 0, 1.95], [12, 0, 8]])
+    document = cast(dict[str, Any], model.definition)
+    assert document["spec"]["environment"]["device"] == {"type": "Substrate"}
+    for environment in ({}, {"fluid": {"viscosity": 0.01}}, {"device": {"type": "Substrate"}}):
+        document["spec"]["environment"] = environment
+        np.testing.assert_array_equal(
+            ms.Model.from_definition(document).positions(), model.positions()
+        )
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+def test_floor_contact_recovers_after_resume_and_leaves_room_above(
+    backend: ms.BackendKind, tmp_path: Path
+) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    model = (
+        ms.Model.builder("stack")
+        .on(ms.Backend(backend))
+        .inside(ms.Substrate())
+        .inoculate(ms.Strain("rods").with_radius(0.5), [ms.Founder(), ms.Founder()])
+        .build()
+    )
+    # Coincident rods separate vertically. The lower one must bear against the floor.
+    model.run(steps=30, dt=0.02)
+    np.testing.assert_allclose(sorted(model.positions()[:, 2]), [0.5, 1.5], atol=0.002)
+
+    # Restore a small penetration as saved. Ordinary contact resolves it gradually.
+    i = int(np.argmin(model.positions()[:, 2]))
+    model.simulation.set_cell_geometry(
+        int(model.ids()[i]), ms.Vec3(10, 0, 0.4), ms.Vec3(1, 0, 0), 3.5
+    )
+    path = tmp_path / "floor.json"
+    model.save(path)
+    resumed = ms.Model.load(path, ms.Backend(backend))
+    assert math.isclose(resumed.positions()[i, 2], 0.4, abs_tol=1e-6)
+    resumed.step(0.02)
+    assert math.isclose(resumed.positions()[i, 2], 0.45, abs_tol=0.002)
+    resumed.run(steps=2, dt=0.02)
+    assert math.isclose(resumed.positions()[i, 2], 0.5, abs_tol=0.002)
+
+
+def test_an_explicit_empty_chamber_preserves_free_three_dimensional_motion() -> None:
+    model = (
+        ms.Model.builder("free")
+        .inside(ms.Chamber())
+        .inoculate(ms.Strain("rods").with_radius(0.5), [ms.Founder(), ms.Founder()])
+        .build()
+    )
+    free = ms.Model.from_definition(model.definition)
+    np.testing.assert_array_equal(free.positions()[:, 2], [0, 0])
+    free.run(steps=30, dt=0.02)
+    np.testing.assert_allclose(sorted(free.positions()[:, 2]), [-0.5, 0.5], atol=0.002)

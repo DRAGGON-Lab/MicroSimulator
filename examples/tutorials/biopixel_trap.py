@@ -38,7 +38,7 @@ def _load_prindle_layout() -> tuple[MaskRectangle, ...]:
         layer="Layer-2",
         unit_scale=_MASK_UNIT_SCALE,
     )
-    traps = match_rectangles(rectangles, *_MASK_OUTLINE, tolerance=1.0)
+    traps = match_rectangles(rectangles, *_MASK_OUTLINE)
     if len(traps) != 496:
         raise MaskError(f"expected 496 Prindle layout outlines, found {len(traps)}")
     return traps
@@ -55,14 +55,12 @@ WALL_THICKNESS = 10.0
 # Two lattice layers span the cavity's height exactly; the resulting
 # gap-height mobility ratio belongs to this model geometry.
 SPACING = (5.0, 5.0, 0.825)
-CELL_RADIUS = 0.5
 # Cells carried this far along the channel from the trap leave the model, ten
 # micrometers short of the channel's ends.
 WASHOUT_Y = CHANNEL_LENGTH * 0.5 - 10.0
 
 NUTRIENT_DIFFUSION = 40.0
 NUTRIENT_INLET = 10.0
-BASE_GROWTH_RATE = 1.0
 NUTRIENT_K = 5.0
 # Nutrient uses arbitrary concentration units. Each step consumes the actual
 # increase of B = pi*r^2*(length + 2*r), divided by this yield.
@@ -79,10 +77,9 @@ def build(context: ms.ModelContext) -> ms.Model:
     nutrient = ms.Signal("nutrient")
     ecoli = (
         ms.Strain("E. coli")
-        .with_radius(CELL_RADIUS)
-        .grows(ms.monod(nutrient, rate=BASE_GROWTH_RATE, half=NUTRIENT_K))
+        .grows(ms.monod(nutrient, half=NUTRIENT_K))
         .consumes(nutrient, ms.growth_yield(NUTRIENT_YIELD))
-        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+        .divides_at(ms.uniform(3.2, 3.8))
     )
 
     # Fine depth spacing at concentration 10 gives single-precision residual
@@ -110,17 +107,13 @@ def build(context: ms.ModelContext) -> ms.Model:
         .solving(solver)
     )
     # The founder sits at the middle of the cavity, halfway up it.
-    founder = ms.Founder(position=(TRAP_DEPTH * 0.5, 0.0, TRAP_HEIGHT * 0.5), length=3.5)
+    founder = ms.Founder(position=(TRAP_DEPTH * 0.5, 0.0, TRAP_HEIGHT * 0.5))
     return (
         ms.Model.builder("biopixel trap")
         .on(context.on)
         .seed(context.seed)
         .inside(chip)
         .inoculate(ecoli, [founder])
-        .mechanics(ms.Mechanics())
-        .resolving_flow_every(
-            RESOLVE_INTERVAL, ms.FlowFeedback()
-        )
-        .reserving(20_000)
+        .resolving_flow_every(RESOLVE_INTERVAL)
         .build()
     )

@@ -3,6 +3,7 @@ name: Native CPU tests
 on:
   pull_request:
     paths:
+      - .gitattributes
       - .github/workflows/native-tests.yml
       - CMakeLists.txt
       - CMakePresets.json
@@ -46,6 +47,27 @@ jobs:
 
       - name: Test
         run: ctest --preset cpu-debug
+
+  # Exercise native checkpoint paths and the desktop frame fixture on Windows.
+  windows-sessions:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Configure
+        run: cmake -S . -B build/windows -DMICROSIMULATOR_BUILD_PYTHON=OFF
+
+      - name: Build session tests
+        run: >-
+          cmake --build build/windows --config Release --parallel
+          --target microsimulator_session_test microsimulator_session_frame_test
+
+      - name: Test sessions
+        run: ctest --test-dir build/windows -C Release -R '^(session|session_frame)$' --no-tests=error --output-on-failure
 
   # The thread pool and every loop that runs on it, checked for data races.
   # Four threads are requested whatever the runner has, so the threaded paths

@@ -40,6 +40,7 @@ export const recordNames: Record<Language, Record<string, string>> = {
     trap_channel: "ms.TrapChannel",
     biopixel_trap: "ms.BiopixelTrap",
     layout: "ms.Layout",
+    substrate: "ms.Substrate",
     dish: "ms.Dish",
     chamber: "ms.Chamber",
     port: "ms.LayoutPort",
@@ -64,6 +65,7 @@ export const recordNames: Record<Language, Record<string, string>> = {
     trap_channel: "ms::TrapChannel",
     biopixel_trap: "ms::BiopixelTrap",
     layout: "ms::Layout",
+    substrate: "ms::Substrate",
     dish: "ms::Dish",
     chamber: "ms::Chamber",
     fluid_box: "ms::FluidBox",
@@ -90,6 +92,7 @@ export const recordNames: Record<Language, Record<string, string>> = {
     trap_channel: "TrapChannelDevice",
     biopixel_trap: "BiopixelTrapDevice",
     layout: "LayoutDevice",
+    substrate: "SubstrateDevice",
     dish: "DishDevice",
     chamber: "ChamberDevice",
     fluid_box: "LayoutDeviceBox",
@@ -803,8 +806,9 @@ class Printer {
   }
 }
 
-// What Rust states apart from the records Python gives one verb: the limits
-// of the contact solve, of the flow solve, and of a layout's ports.
+// What Rust states apart from what Python gives one verb: the limits of the
+// contact solve, of the flow solve, and of a layout's ports, and the turn
+// daughters take.
 function forRust(program: Program): Program {
   const rewrite = (node: Node): Node => {
     if (node.k !== "verb") {
@@ -898,12 +902,9 @@ function forRust(program: Program): Program {
     if (node.verb === "inoculate" && second === undefined) {
       return { ...node, on, args: [first as Node, { k: "list", items: [] }] };
     }
-    if (/^divides_/.test(node.verb) && second === undefined) {
-      return {
-        ...node,
-        on,
-        args: [first as Node, { k: "enum", type: "jitter", value: "None" }],
-      };
+    if (/^divides_/.test(node.verb) && second !== undefined) {
+      const divides: Node = { ...node, on, args: [first as Node] };
+      return { k: "verb", on: divides, verb: "with_jitter", args: [second] };
     }
     if (node.verb === "reference") {
       return { ...node, on };
@@ -917,6 +918,10 @@ verbs["model"] = {
   ...verbs["model"],
   contact: { params: [{ record: "contact" }], result: "model" },
   solving_flow_to: { params: ["num", "int"], result: "model" },
+};
+verbs["strain"] = {
+  ...verbs["strain"],
+  with_jitter: { params: [{ enum: "jitter" }], result: "strain" },
 };
 verbs["env"] = {
   ...verbs["env"],

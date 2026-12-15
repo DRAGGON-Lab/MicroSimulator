@@ -226,7 +226,7 @@ impl Engine {
     /// unsigned 32-bit integer, the header, and the levels it announces.
     pub fn frame(&self, request: FrameRequest) -> Result<Vec<u8>> {
         self.with(|session| {
-            let frame = session.frame(FrameOptions {
+            let frame = session.frame_with_growth(FrameOptions {
                 playing: request.playing,
                 checkpoint_enabled: true,
                 velocity: request.velocity,

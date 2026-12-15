@@ -5,6 +5,7 @@
 import {
   chamber,
   biopixelTrap,
+  substrate,
   dish,
   layout,
   trapChannel,
@@ -218,6 +219,7 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["resolved_flow", "bool"],
     ["flow_tolerance", "num"],
   ],
+  substrate: [],
   dish: [
     ["radius", "num"],
     ["height", "num"],
@@ -293,6 +295,7 @@ export const devices = [
   "trap_channel",
   "biopixel_trap",
   "layout",
+  "substrate",
   "dish",
   "chamber",
 ];
@@ -452,7 +455,7 @@ const reserved = new Set(
     "delete dish do double else enum exp export extern false float fn for function if impl import " +
     "in int layout let log loop match max min mod model monod move ms mut new normal not null or " +
     "pow pub pulse ref return select self signal species static strain struct super switch this " +
-    "true type uniform use var void when where while with property chamber environment"
+    "true type uniform use var void when where while with property chamber environment substrate"
   ).split(" "),
 );
 
@@ -713,7 +716,7 @@ export function programOf(document: documents.Model | documents.Run): Program {
       state("reports", symbol("species", name), expression(value));
     }
     const turn =
-      rules.jitter === undefined || rules.jitter === "None"
+      rules.jitter === undefined || rules.jitter === "XY"
         ? []
         : [enumOf("jitter", rules.jitter)];
     if (rules.divisionLength !== undefined) {
@@ -780,8 +783,12 @@ export function programOf(document: documents.Model | documents.Run): Program {
   // The environment, when the model states one.
   const numerics = spec.numerics ?? {};
   let environment: Node | undefined;
-  if (spec.environment !== undefined) {
-    const held = spec.environment;
+  if (
+    spec.environment !== undefined ||
+    numerics.lattice?.spacing !== undefined ||
+    numerics.signals !== undefined
+  ) {
+    const held = spec.environment ?? {};
     let node: Node;
     if (held.device === undefined) {
       node = call("environment");
@@ -1023,6 +1030,7 @@ const made: Record<string, (options: never) => Environment> = {
   trap_channel: trapChannel,
   biopixel_trap: biopixelTrap,
   layout,
+  substrate,
   dish,
   chamber,
 };

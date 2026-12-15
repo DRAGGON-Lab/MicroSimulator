@@ -28,7 +28,7 @@ def _scenario(parameters: Mapping[str, JSONValue]) -> str:
 
 
 def _strain(name: str, division: tuple[float, float]) -> ms.Strain:
-    return ms.Strain(name).with_radius(0.5).divides_at(ms.uniform(*division), ms.Jitter.XY)
+    return ms.Strain(name).divides_at(ms.uniform(*division))
 
 
 def _transport(environment: ms.Environment) -> ms.Environment:
@@ -45,7 +45,6 @@ def _channel(lattice: ms.Lattice) -> ms.Chamber:
         plane = ms.PlaneConstraintInit()
         plane.point = ms.Vec3(0.0, y, 0.0)
         plane.inward_normal = ms.Vec3(0.0, normal_y, 0.0)
-        plane.coefficient = 1.0
         planes.append(plane)
     return ms.Chamber(planes=planes, lattice=lattice)
 
@@ -71,7 +70,7 @@ def _strip(builder: ms.ModelBuilder, scenario: str) -> None:
             .expresses(inside, 1.0 + uptake / SITE_VOLUME)
             .consumes(signal, uptake)
         )
-        builder.inoculate(cell, [ms.Founder(length=3.5)])
+        builder.inoculate(cell, [ms.Founder()])
         return
 
     # Senders make the signal; receivers take it up from the medium and answer
@@ -92,8 +91,8 @@ def _strip(builder: ms.ModelBuilder, scenario: str) -> None:
         .expresses(reporter, inside * inside / (5.0e-5 + inside * inside))
         .consumes(signal, uptake)
     )
-    builder.inoculate(sender, [ms.Founder(position=(-10.0, 0.0, 0.0), length=3.5)])
-    builder.inoculate(receiver, [ms.Founder(position=(10.0, 0.0, 0.0), length=3.5)])
+    builder.inoculate(sender, [ms.Founder(position=(-10.0, 0.0, 0.0))])
+    builder.inoculate(receiver, [ms.Founder(position=(10.0, 0.0, 0.0))])
 
 
 def _mutualism(builder: ms.ModelBuilder) -> None:
@@ -135,18 +134,13 @@ def _mutualism(builder: ms.ModelBuilder) -> None:
         .consumes(alpha, alpha_uptake)
         .consumes(beta, beta_uptake)
     )
-    builder.inoculate(alpha_maker, [ms.Founder(position=(-3.0, 0.0, 0.0), length=3.5)])
-    builder.inoculate(beta_maker, [ms.Founder(position=(3.0, 0.0, 0.0), length=3.5)])
+    builder.inoculate(alpha_maker, [ms.Founder(position=(-3.0, 0.0, 0.0))])
+    builder.inoculate(beta_maker, [ms.Founder(position=(3.0, 0.0, 0.0))])
 
 
 def build(context: ms.ModelContext) -> ms.Model:
     scenario = _scenario(context.parameters)
-    builder = (
-        ms.Model.builder(f"signaling {scenario}")
-        .on(context.on)
-        .seed(context.seed)
-        .reserving(10_000)
-    )
+    builder = ms.Model.builder(f"signaling {scenario}").on(context.on).seed(context.seed)
     if scenario == "mutualism":
         _mutualism(builder)
     else:

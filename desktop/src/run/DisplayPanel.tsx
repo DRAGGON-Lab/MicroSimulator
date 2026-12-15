@@ -38,7 +38,9 @@ import { shownSlice, type FlowLegend, type Legends } from "./Stage.tsx";
 
 const colorModes: ReadonlyArray<{ value: ColorMode; label: string }> = [
   { value: "cell-type", label: "Strain" },
-  { value: "growth-rate", label: "Growth rate" },
+  { value: "growth-rate", label: "Nominal growth rate" },
+  { value: "loaded-growth", label: "Growth under load" },
+  { value: "axial-load", label: "Axial load (pN)" },
   { value: "species", label: "Species level" },
   { value: "composite", label: "Several species, blended" },
   { value: "fixed", label: "Fixed or free" },
@@ -321,8 +323,11 @@ export function DisplayPanel({
             options={colorModes.map((mode) => ({
               ...mode,
               disabled:
-                (mode.value === "species" || mode.value === "composite") &&
-                scene.speciesCount === 0,
+                ((mode.value === "species" || mode.value === "composite") &&
+                  scene.speciesCount === 0) ||
+                ((mode.value === "loaded-growth" ||
+                  mode.value === "axial-load") &&
+                  !scene.growth),
             }))}
             onChange={(colorMode) => changeDisplay({ colorMode })}
           />
@@ -360,9 +365,11 @@ export function DisplayPanel({
             labelOf={(index) => channelLabel(scene, "species", index)}
           />
         ) : null}
-        {display.colorMode === "growth-rate" && legends?.cells.range ? (
+        {["growth-rate", "loaded-growth", "axial-load"].includes(
+          display.colorMode,
+        ) && legends?.cells.range ? (
           <ColorRamp
-            label="Growth rate"
+            label={legends.cells.title}
             minimum={
               legends.cells.minimum === null
                 ? "–"

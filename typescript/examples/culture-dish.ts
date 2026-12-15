@@ -17,7 +17,6 @@ import { between, seeded } from "./placement.ts";
 
 const dishRadius = 30;
 const dishHeight = 2;
-const cellRadius = 0.5;
 const founderCount = 5;
 
 export function build({ seed = 0 }: { seed?: number } = {}): ModelBuilder {
@@ -41,10 +40,7 @@ export function build({ seed = 0 }: { seed?: number } = {}): ModelBuilder {
     });
   }
 
-  const ecoli = strain("E. coli")
-    .withRadius(cellRadius)
-    .grows(1)
-    .dividesAt(uniform(3.2, 3.8), "XY");
+  const ecoli = strain("E. coli").grows(1).dividesAt(uniform(3.2, 3.8));
   return model("culture dish")
     .inside(dish({ radius: dishRadius, height: dishHeight }))
     .inoculate(ecoli, founders);

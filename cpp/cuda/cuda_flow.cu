@@ -12,6 +12,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -21,8 +22,11 @@
 #include "core/flow_multigrid.hpp"
 #include "core/flow_resolved_system.hpp"
 #include "core/flow_solve_probe.hpp"
+#include "cuda_buffer.cuh"
 #include "cuda_flow.cuh"
 #include "cuda_flow_kernels.hpp"
+#include "cuda_graph.cuh"
+#include "cuda_packed_inputs.cuh"
 #include "kernels/flow.cuh"
 #include "kernels/flow_depth.cuh"
 
@@ -88,34 +92,31 @@ FlowGridParameters make_grid_parameters(const detail::FlowGridLayout& layout) {
 template <typename T>
 class DeviceBuffer {
  public:
+  DeviceBuffer() = default;
+  void resize(std::size_t count, const char* description) {
+    reusable_.reserve(count, description);
+    count_ = count;
+  }
   DeviceBuffer(std::size_t count, const char* description) : count_(count) {
     if (count == 0 || count > std::numeric_limits<std::size_t>::max() / sizeof(T)) {
       throw std::overflow_error(std::string("invalid CUDA flow buffer size for ") + description);
     }
-    check_cuda(cudaMalloc(reinterpret_cast<void**>(&data_), count * sizeof(T)), description);
-  }
-
-  DeviceBuffer(const DeviceBuffer&) = delete;
-  DeviceBuffer& operator=(const DeviceBuffer&) = delete;
-
-  ~DeviceBuffer() {
-    if (data_ != nullptr) {
-      static_cast<void>(cudaFree(data_));
-    }
+    // Resolved hierarchies know their final sizes at construction.
+    reusable_.reserve(count, description, true);
   }
 
   [[nodiscard]] T* data() noexcept {
-    return data_;
+    return reusable_.data();
   }
   [[nodiscard]] const T* data() const noexcept {
-    return data_;
+    return reusable_.data();
   }
   [[nodiscard]] std::size_t count() const noexcept {
     return count_;
   }
 
  private:
-  T* data_{nullptr};
+  CudaBuffer<T> reusable_;
   std::size_t count_{0};
 };
 
@@ -145,25 +146,34 @@ struct PcgReport {
   float relative_residual{0.0F};
 };
 
-struct DepthPcgWorkspace {
-  explicit DepthPcgWorkspace(std::uint32_t count)
-      : residual(count, "CUDA depth residual"),
-        preconditioned(count, "CUDA depth preconditioned residual"),
-        direction(count, "CUDA depth direction"),
-        transformed(count, "CUDA depth transformed vector"),
-        partials((count + flow_reduction_width - 1) / flow_reduction_width,
-                 "CUDA depth reduction partials"),
-        folded((partials.count() + depth_fold_width - 1) / depth_fold_width,
-               "CUDA depth folded partials"),
-        scalars(depth_scalar_count, "CUDA depth solve scalars"),
-        counters(depth_counter_count, "CUDA depth solve counters") {
-  }
+struct DepthProgress {
+  double scalars[depth_scalar_count];
+  std::uint32_t counters[depth_counter_count];
+};
 
+struct DepthPcgWorkspace {
+  void resize(std::uint32_t count) {
+    residual.resize(count, "CUDA depth residual");
+    preconditioned.resize(count, "CUDA depth preconditioned residual");
+    direction.resize(count, "CUDA depth direction");
+    transformed.resize(count, "CUDA depth transformed vector");
+    partials.resize((count + flow_reduction_width - 1) / flow_reduction_width,
+                    "CUDA depth reduction partials");
+    // Only a resident grid needs two sets of partials at the same time.
+    const auto extra =
+        count > depth_group_sites && count <= depth_cooperative_sites ? partials.count() : 0;
+    paired.reserve(partials.count() + extra, "depth paired sums");
+    folded.resize((partials.count() + depth_fold_width - 1) / depth_fold_width,
+                  "CUDA depth folded partials");
+    progress.resize(1, "CUDA depth progress");
+  }
+  CudaBuffer<double2> paired;
   DeviceBuffer<double> residual, preconditioned, direction, transformed, partials, folded;
   // The solve's scalars and counters, kept on the device so that the host
   // waits once for each batch of iterations.
-  DeviceBuffer<double> scalars;
-  DeviceBuffer<std::uint32_t> counters;
+  DeviceBuffer<DepthProgress> progress;
+  LaunchGraph initialize;
+  int cooperative_capacity{-1};
 };
 
 // Launches the dot product of two vectors, left among the solve's scalars at
@@ -173,79 +183,92 @@ void launch_depth_dot(const double* left, const double* right, std::uint32_t cou
   launch_depth_flow_dot_partial(left, right, workspace.partials.data(), count, stream);
   check_launch("failed to launch CUDA depth reduction");
   launch_depth_flow_sum(workspace.partials.data(), workspace.folded.data(),
-                        workspace.scalars.data(),
+                        workspace.progress.data()->scalars,
                         static_cast<std::uint32_t>(workspace.partials.count()), place, stream);
   check_launch("failed to launch CUDA depth reduction sum");
 }
 
 // Iterations of the depth-averaged solve launched before the host waits.
 constexpr std::uint32_t depth_batch = 64;
+// Resident blocks can exit on the exact converged iteration without
+// submitting any unused work. Bound each launch on display GPUs.
+constexpr std::uint32_t depth_resident_batch = 512;
 
 // The depth-averaged pressure solve over a system's active sites.
-PcgReport solve_depth_pcg(const double* right_hand_side, const float* diagonal,
+PcgReport solve_depth_pcg(LaunchGraph& graph, const double* right_hand_side, const float* diagonal,
                           const std::uint32_t* neighbors, const float* conductance,
                           const float* boundary_conductance, double* solution,
                           DepthPcgWorkspace& workspace, DepthFlowScales scales, std::uint32_t count,
                           float tolerance, std::uint32_t max_iterations, cudaStream_t stream) {
-  auto* scalars = workspace.scalars.data();
-  auto* counters = workspace.counters.data();
+  const bool eligible = count > depth_group_sites && count <= depth_cooperative_sites;
+  if (eligible && workspace.cooperative_capacity < 0)
+    check_cuda(depth_cooperative_capacity(workspace.cooperative_capacity),
+               "CUDA depth occupancy query failed");
+  const bool cooperative =
+      eligible && depth_cooperative_blocks(count) <= workspace.cooperative_capacity;
+  auto* scalars = workspace.progress.data()->scalars;
+  auto* counters = workspace.progress.data()->counters;
   const auto read_state = [&](const char* operation) {
-    std::array<double, depth_scalar_count> scalar_values{};
-    std::array<std::uint32_t, depth_counter_count> counter_values{};
-    check_cuda(cudaMemcpyAsync(scalar_values.data(), scalars, sizeof(scalar_values),
+    DepthProgress progress{};
+    check_cuda(cudaMemcpyAsync(&progress, workspace.progress.data(), sizeof(progress),
                                cudaMemcpyDeviceToHost, stream),
-               "failed to download CUDA depth solve scalars");
-    check_cuda(cudaMemcpyAsync(counter_values.data(), counters, sizeof(counter_values),
-                               cudaMemcpyDeviceToHost, stream),
-               "failed to download CUDA depth solve counters");
+               operation);
     check_cuda(cudaStreamSynchronize(stream), operation);
-    return std::pair{scalar_values, counter_values};
+    return progress;
   };
   const detail::BatchedConjugateGradientOperations operations{
       .initialize =
           [&] {
-            check_cuda(cudaMemsetAsync(scalars, 0, depth_scalar_count * sizeof(double), stream),
-                       "failed to clear CUDA depth solve scalars");
-            check_cuda(
-                cudaMemsetAsync(counters, 0, depth_counter_count * sizeof(std::uint32_t), stream),
-                "failed to clear CUDA depth solve counters");
-            launch_depth_flow_pcg_initialize(
-                right_hand_side, diagonal, solution, workspace.residual.data(),
-                workspace.preconditioned.data(), workspace.direction.data(), count, stream);
-            check_launch("failed to initialize CUDA depth PCG");
-            launch_depth_dot(workspace.residual.data(), workspace.residual.data(), count, workspace,
-                             depth_residual_squared, stream);
-            launch_depth_dot(workspace.residual.data(), workspace.preconditioned.data(), count,
-                             workspace, depth_rho, stream);
-            return read_state("CUDA depth PCG initialization failed").first[depth_residual_squared];
+            workspace.initialize.run(
+                stream,
+                [&] {
+                  check_cuda(
+                      cudaMemsetAsync(workspace.progress.data(), 0, sizeof(DepthProgress), stream),
+                      "failed to clear CUDA depth progress");
+                  launch_depth_flow_pcg_initialize(
+                      right_hand_side, diagonal, solution, workspace.residual.data(),
+                      workspace.preconditioned.data(), workspace.direction.data(), count, stream);
+                  check_launch("failed to initialize CUDA depth PCG");
+                  launch_depth_dot(workspace.residual.data(), workspace.residual.data(), count,
+                                   workspace, depth_residual_squared, stream);
+                  launch_depth_dot(workspace.residual.data(), workspace.preconditioned.data(),
+                                   count, workspace, depth_rho, stream);
+                },
+                count, right_hand_side, diagonal, solution);
+            return read_state("CUDA depth PCG initialization failed")
+                .scalars[depth_residual_squared];
           },
       .iterate =
           [&](std::uint32_t iterations, double threshold) {
-            for (std::uint32_t iteration = 0; iteration < iterations; ++iteration) {
-              launch_depth_flow_operator_double(workspace.direction.data(), neighbors, conductance,
-                                                boundary_conductance, workspace.transformed.data(),
-                                                scales, count, stream);
-              check_launch("failed to launch CUDA depth operator");
-              launch_depth_dot(workspace.direction.data(), workspace.transformed.data(), count,
-                               workspace, depth_curvature, stream);
-              launch_depth_flow_step_length(scalars, counters, stream);
-              check_launch("failed to launch CUDA depth step length");
-              launch_depth_flow_pcg_update(solution, workspace.residual.data(),
-                                           workspace.direction.data(), workspace.transformed.data(),
-                                           scalars, count, stream);
-              check_launch("failed to update CUDA depth PCG");
-              launch_depth_dot(workspace.residual.data(), workspace.residual.data(), count,
-                               workspace, depth_residual_squared, stream);
-              launch_depth_flow_pcg_precondition(workspace.residual.data(), diagonal,
-                                                 workspace.preconditioned.data(), count, stream);
-              check_launch("failed to precondition CUDA depth residual");
-              launch_depth_dot(workspace.residual.data(), workspace.preconditioned.data(), count,
-                               workspace, depth_next_rho, stream);
-              launch_depth_flow_step_weight(scalars, counters, threshold, stream);
-              check_launch("failed to launch CUDA depth step weight");
-              launch_depth_flow_pcg_direction(workspace.preconditioned.data(),
-                                              workspace.direction.data(), scalars, count, stream);
-              check_launch("failed to update CUDA depth direction");
+            if (count <= depth_group_sites) {
+              launch_depth_flow_pcg_group(
+                  solution, workspace.residual.data(), workspace.preconditioned.data(),
+                  workspace.direction.data(), workspace.transformed.data(), diagonal, neighbors,
+                  conductance, boundary_conductance, scalars, counters, scales, count, threshold,
+                  iterations, stream);
+              check_launch("failed to launch CUDA grouped depth PCG");
+            } else if (cooperative) {
+              check_cuda(launch_depth_cooperative(solution, workspace.residual.data(),
+                                                  workspace.direction.data(), diagonal, neighbors,
+                                                  conductance, boundary_conductance, scalars,
+                                                  counters, scales, count, iterations,
+                                                  workspace.paired.data(), threshold, stream),
+                         "failed to launch cooperative depth PCG");
+            } else {
+              check_cuda(cudaMemcpyAsync(scalars + depth_threshold, &threshold, sizeof(threshold),
+                                         cudaMemcpyHostToDevice, stream),
+                         "CUDA depth threshold upload failed");
+              graph.run(
+                  stream,
+                  [&] {
+                    launch_depth_flow_pcg_batch(
+                        solution, workspace.residual.data(), workspace.preconditioned.data(),
+                        workspace.direction.data(), workspace.transformed.data(), diagonal,
+                        neighbors, conductance, boundary_conductance, scalars, counters, scales,
+                        count, iterations, workspace.paired.data(), stream);
+                    check_launch("failed to launch CUDA depth batch");
+                  },
+                  count, scales, iterations);
             }
             const auto [scalar_values, counter_values] =
                 read_state("CUDA depth PCG iteration failed");
@@ -258,62 +281,80 @@ PcgReport solve_depth_pcg(const double* right_hand_side, const float* diagonal,
             };
           },
   };
-  const auto report = detail::batched_conjugate_gradient(operations, tolerance, max_iterations,
-                                                         depth_batch, "CUDA depth-averaged flow");
+  const auto report = detail::batched_conjugate_gradient(
+      operations, tolerance, max_iterations, cooperative ? depth_resident_batch : depth_batch,
+      "CUDA depth-averaged flow");
   return {.iterations = report.iterations,
           .relative_residual = static_cast<float>(report.relative_residual)};
 }
 
+}  // namespace
+struct DepthFlowState::Impl {
+  DepthPcgWorkspace workspace;
+  PackedInputs inputs;
+  DeviceBuffer<std::uint32_t> site_buffer, neighbor_buffer;
+  DeviceBuffer<double> solution_buffer;
+  DeviceBuffer<double> pressure_buffer;
+  DeviceBuffer<float> velocity_buffer;
+  LaunchGraph graph;
+  std::vector<std::uint32_t> sites, neighbors;
+};
+DepthFlowState::DepthFlowState() : impl_(std::make_unique<Impl>()) {
+}
+DepthFlowState::~DepthFlowState() = default;
+
+namespace {
 // Solves one depth-averaged pressure system for the velocity on every face of
 // its grid and the pressure at every site.
-detail::DepthSystemSolve solve_depth_system(const detail::DepthAveragedFlowSystem& system,
+detail::DepthSystemSolve solve_depth_system(DepthFlowState::Impl& buffers,
+                                            const detail::DepthAveragedFlowSystem& system,
                                             float tolerance, std::uint32_t max_iterations,
                                             PcgReport& report, cudaStream_t stream) {
   const auto grid = make_grid_parameters(system.layout());
   const auto& active = system.active();
   const auto count = checked_count(active.size(), "depth active site count");
-  DeviceBuffer<float> mobility_buffer(grid.site_count, "failed to allocate CUDA depth mobility");
-  DeviceBuffer<float> diagonal_buffer(count, "failed to allocate CUDA depth diagonal");
-  DeviceBuffer<float> boundary_buffer(count, "failed to allocate CUDA depth boundary conductance");
-  DeviceBuffer<std::uint32_t> site_buffer(count, "failed to allocate CUDA depth active sites");
-  DeviceBuffer<std::uint32_t> neighbor_buffer(active.neighbors.size(),
-                                              "failed to allocate CUDA depth neighbors");
-  DeviceBuffer<float> conductance_buffer(active.conductance.size(),
-                                         "failed to allocate CUDA depth conductance");
-  DeviceBuffer<float> face_conductance_buffer(grid.total_face_count,
-                                              "failed to allocate CUDA depth face conductance");
-  DeviceBuffer<float> face_pressure_buffer(grid.total_face_count,
-                                           "failed to allocate CUDA depth face pressure");
-  DeviceBuffer<double> rhs_buffer(count, "failed to allocate CUDA depth right-hand side");
-  DeviceBuffer<double> solution_buffer(count, "failed to allocate CUDA depth active pressure");
-  DeviceBuffer<double> pressure_buffer(grid.site_count, "failed to allocate CUDA depth pressure");
-  DeviceBuffer<float> velocity_buffer(grid.total_face_count,
-                                      "failed to allocate CUDA depth velocity");
-  upload(mobility_buffer, std::span<const float>(system.mobility()), stream,
-         "failed to upload CUDA depth mobility");
-  upload(diagonal_buffer, std::span<const float>(active.diagonal), stream,
-         "failed to upload CUDA depth diagonal");
-  upload(boundary_buffer, std::span<const float>(active.boundary_conductance), stream,
-         "failed to upload CUDA depth boundary conductance");
-  upload(site_buffer, std::span<const std::uint32_t>(active.sites), stream,
-         "failed to upload CUDA depth active sites");
-  upload(neighbor_buffer, std::span<const std::uint32_t>(active.neighbors), stream,
-         "failed to upload CUDA depth neighbors");
-  upload(conductance_buffer, std::span<const float>(active.conductance), stream,
-         "failed to upload CUDA depth conductance");
-  upload(face_conductance_buffer, std::span<const float>(system.face_conductance()), stream,
-         "failed to upload CUDA depth face conductance");
-  upload(face_pressure_buffer, std::span<const float>(system.face_pressure()), stream,
-         "failed to upload CUDA depth face pressure");
+  // The graph reads offsets within the packed input. Rebuild on a layout change.
+  if (count != buffers.solution_buffer.count() ||
+      grid.site_count != buffers.pressure_buffer.count() ||
+      grid.total_face_count != buffers.velocity_buffer.count() ||
+      active.neighbors.size() != buffers.neighbor_buffer.count()) {
+    buffers.graph.reset();
+    buffers.workspace.initialize.reset();
+    buffers.sites.clear();
+    buffers.neighbors.clear();
+  }
+  const DrainOnFailure drain{stream};
   const std::vector<double> rhs(active.right_hand_side.begin(), active.right_hand_side.end());
-  upload(rhs_buffer, std::span<const double>(rhs), stream,
-         "failed to upload CUDA depth right-hand side");
+  const auto [mobility, diagonal, boundary, conductance, face_conductance, face_pressure, forcing] =
+      buffers.inputs.upload<float, float, float, float, float, float, double>(
+          stream, system.mobility(), active.diagonal, active.boundary_conductance,
+          active.conductance, system.face_conductance(), system.face_pressure(), rhs);
+  auto& site_buffer = buffers.site_buffer;
+  site_buffer.resize(count, "failed to allocate CUDA depth active sites");
+  auto& neighbor_buffer = buffers.neighbor_buffer;
+  neighbor_buffer.resize(active.neighbors.size(), "failed to allocate CUDA depth neighbors");
+  auto& solution_buffer = buffers.solution_buffer;
+  solution_buffer.resize(count, "failed to allocate CUDA depth active pressure");
+  auto& pressure_buffer = buffers.pressure_buffer;
+  pressure_buffer.resize(grid.site_count, "failed to allocate CUDA depth pressure");
+  auto& velocity_buffer = buffers.velocity_buffer;
+  velocity_buffer.resize(grid.total_face_count, "failed to allocate CUDA depth velocity");
+  const bool topology_changed =
+      buffers.sites != active.sites || buffers.neighbors != active.neighbors;
+  if (topology_changed) {
+    buffers.sites.clear();
+    buffers.neighbors.clear();
+    upload(site_buffer, std::span<const std::uint32_t>(active.sites), stream,
+           "failed to upload CUDA depth active sites");
+    upload(neighbor_buffer, std::span<const std::uint32_t>(active.neighbors), stream,
+           "failed to upload CUDA depth neighbors");
+  }
   const auto scales = depth_flow_scales(system.layout());
-  DepthPcgWorkspace workspace(count);
-  report =
-      solve_depth_pcg(rhs_buffer.data(), diagonal_buffer.data(), neighbor_buffer.data(),
-                      conductance_buffer.data(), boundary_buffer.data(), solution_buffer.data(),
-                      workspace, scales, count, tolerance, max_iterations, stream);
+  auto& workspace = buffers.workspace;
+  workspace.resize(count);
+  report = solve_depth_pcg(buffers.graph, forcing, diagonal, neighbor_buffer.data(), conductance,
+                           boundary, solution_buffer.data(), workspace, scales, count, tolerance,
+                           max_iterations, stream);
   // The velocity kernel reads a pressure at every site of the grid; it is
   // zero at a site that is not active.
   check_cuda(cudaMemsetAsync(pressure_buffer.data(), 0, grid.site_count * sizeof(double), stream),
@@ -321,21 +362,34 @@ detail::DepthSystemSolve solve_depth_system(const detail::DepthAveragedFlowSyste
   launch_depth_flow_scatter(solution_buffer.data(), site_buffer.data(), pressure_buffer.data(),
                             count, stream);
   check_launch("failed to launch CUDA depth pressure scatter");
-  launch_depth_flow_velocity_double(pressure_buffer.data(), mobility_buffer.data(),
-                                    face_conductance_buffer.data(), face_pressure_buffer.data(),
-                                    velocity_buffer.data(), grid, stream);
+  launch_depth_flow_velocity_double(pressure_buffer.data(), mobility, face_conductance,
+                                    face_pressure, velocity_buffer.data(), grid, stream);
   check_launch("failed to launch CUDA depth-averaged velocity reconstruction");
-  return {
-      .velocity = download(velocity_buffer, stream, "failed to download CUDA depth velocity"),
-      .pressure = download(pressure_buffer, stream, "failed to download CUDA depth pressure"),
-  };
+  detail::DepthSystemSolve result;
+  result.velocity.resize(velocity_buffer.count());
+  result.pressure.resize(pressure_buffer.count());
+  check_cuda(
+      cudaMemcpyAsync(result.velocity.data(), velocity_buffer.data(),
+                      result.velocity.size() * sizeof(float), cudaMemcpyDeviceToHost, stream),
+      "CUDA depth velocity download failed");
+  check_cuda(
+      cudaMemcpyAsync(result.pressure.data(), pressure_buffer.data(),
+                      result.pressure.size() * sizeof(double), cudaMemcpyDeviceToHost, stream),
+      "CUDA depth pressure download failed");
+  check_cuda(cudaStreamSynchronize(stream), "CUDA depth download failed");
+  if (topology_changed) {
+    buffers.neighbors = active.neighbors;
+    buffers.sites = active.sites;
+  }
+  return result;
 }
 
 }  // namespace
 
 DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
-    const DepthAveragedPortFlowParameters& parameters, cudaStream_t stream) {
+    DepthFlowState& storage, const SignalGridSpec& spec, std::span<const FlowPort> ports,
+    std::span<const float> mobility, const DepthAveragedPortFlowParameters& parameters,
+    cudaStream_t stream) {
   parameters.validate();
   const detail::ShallowPortFlow flow(spec, ports, mobility, parameters.cells);
   DepthAveragedPortFlowReport report;
@@ -343,7 +397,7 @@ DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
       parameters.viscosity,
       [&](const detail::DepthAveragedFlowSystem& system) {
         PcgReport solve;
-        auto solved = solve_depth_system(system, parameters.relative_tolerance,
+        auto solved = solve_depth_system(storage.impl(), system, parameters.relative_tolerance,
                                          parameters.max_iterations, solve, stream);
         report.iterations += solve.iterations;
         report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
@@ -362,7 +416,8 @@ DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
   };
 }
 
-DepthAveragedFlowResult solve_depth_averaged_flow(const SignalGridSpec& spec,
+DepthAveragedFlowResult solve_depth_averaged_flow(DepthFlowState& storage,
+                                                  const SignalGridSpec& spec,
                                                   std::span<const float> mobility,
                                                   const DepthAveragedFlowParameters& parameters,
                                                   cudaStream_t stream) {
@@ -370,7 +425,7 @@ DepthAveragedFlowResult solve_depth_averaged_flow(const SignalGridSpec& spec,
       spec, mobility, parameters,
       [&](const detail::DepthAveragedFlowSystem& system, DepthAveragedFlowReport& report) {
         PcgReport solve;
-        auto solved = solve_depth_system(system, parameters.relative_tolerance,
+        auto solved = solve_depth_system(storage.impl(), system, parameters.relative_tolerance,
                                          parameters.max_iterations, solve, stream);
         report.iterations += solve.iterations;
         report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
@@ -445,9 +500,8 @@ struct ResolvedFlowState::Impl {
 
   // Where an Arnoldi step keeps its two passes of projections, the square of
   // the norm of what remains, and that norm's inverse.
-  static constexpr std::uint32_t projection_stride = 64;
-  static constexpr std::uint32_t norm_place = 2 * projection_stride;
-  static constexpr std::uint32_t inverse_place = norm_place + 1;
+  static constexpr std::uint32_t max_basis = 64;
+  static constexpr std::uint32_t max_projections = 2 * max_basis + 2;
   // The three solves of the preconditioner, in the order their scalars and
   // counters stand.
   static constexpr std::uint32_t solve_count = 3;
@@ -484,7 +538,7 @@ struct ResolvedFlowState::Impl {
           partials(blocks_of(total), "CUDA flow reduction partials"),
           // Each velocity component leaves its own blocks.
           weighed(blocks_of(total) + 3, "CUDA flow preconditioned reduction partials"),
-          projections(inverse_place + 1, "CUDA Arnoldi projections"),
+          projections(max_projections, "CUDA Arnoldi projections"),
           scalars(solve_count * flow_scalar_count, "CUDA flow solve scalars"),
           counters(solve_count * flow_counter_count, "CUDA flow solve counters"),
           momentum(grid.total_face_count, 8, scalars.data(), counters.data()),
@@ -552,6 +606,9 @@ struct ResolvedFlowState::Impl {
     std::array<Levels, 3> momentum_levels;
     // Krylov vectors not in use.
     std::vector<std::unique_ptr<DeviceBuffer<float>>> pool;
+    // Krylov buffers return to this operator's pool. Each solution address
+    // identifies one of the two pressure solves or a momentum output.
+    std::unordered_map<float*, LaunchGraph> iterations;
   };
 
   // The blocks a reduction over `count` values leaves partials for.
@@ -713,20 +770,27 @@ void launch_solve(Prepared& system, const float* right_hand_side, float* solutio
                         stream);
   check_launch("CUDA flow solve start");
   turn();
+  auto& graph = system.iterations[solution];
   for (std::uint32_t iteration = 0; iteration < solve.budget; ++iteration) {
-    apply(solve.direction.data(), solve.transformed.data());
-    launch_flow_pcg_step_length(solve.scalars, solve.counters, system.partials.data(), blocks,
-                                stream);
-    check_launch("CUDA flow step length");
-    launch_flow_pcg_step(solution, solve.residual.data(), solve.direction.data(),
-                         solve.transformed.data(), solve.scalars, system.partials.data(), count,
-                         stream);
-    check_launch("CUDA flow step");
-    const std::uint32_t weighed = precondition(solve.residual.data(), solve.preconditioned.data());
-    launch_flow_pcg_step_weight(solve.scalars, solve.counters, system.partials.data(),
-                                system.weighed.data(), blocks, weighed, stream);
-    check_launch("CUDA flow step weight");
-    turn();
+    graph.run(
+        stream,
+        [&] {
+          apply(solve.direction.data(), solve.transformed.data());
+          launch_flow_pcg_step_length(solve.scalars, solve.counters, system.partials.data(), blocks,
+                                      stream);
+          check_launch("CUDA flow step length");
+          launch_flow_pcg_step(solution, solve.residual.data(), solve.direction.data(),
+                               solve.transformed.data(), solve.scalars, system.partials.data(),
+                               count, stream);
+          check_launch("CUDA flow step");
+          const std::uint32_t weighed =
+              precondition(solve.residual.data(), solve.preconditioned.data());
+          launch_flow_pcg_step_weight(solve.scalars, solve.counters, system.partials.data(),
+                                      system.weighed.data(), blocks, weighed, stream);
+          check_launch("CUDA flow step weight");
+          turn();
+        },
+        solve.scalars);
   }
 }
 
@@ -777,8 +841,8 @@ void launch_precondition(Prepared& system, const float* input, float* output, fl
           // L = -D M^-1 G over the sites an open face holds, as the finest
           // level's stencil.
           launch_pressure_operator_dot(x, y, level.diagonal.data(), level.lower.data(),
-                                       level.upper.data(), system.partials.data(), level.data,
-                                       stream);
+                                       level.upper.data(), system.partials.data(), solve.counters,
+                                       level.data, stream);
           check_launch("CUDA pressure operator");
         },
         [&](const float* residual, float* preconditioned) {
@@ -814,8 +878,8 @@ void launch_precondition(Prepared& system, const float* input, float* output, fl
       system, system.scaled.data(), output, system.momentum, tolerance, stream,
       [&](const float* x, float* y) {
         launch_resolved_flow_momentum_dot(x, system.active.data(), system.exists.data(),
-                                          system.face_drag.data(), y, system.partials.data(), grid,
-                                          stream);
+                                          system.face_drag.data(), y, system.partials.data(),
+                                          system.momentum.counters, grid, stream);
         check_launch("CUDA preconditioner momentum");
       },
       [&](const float* residual, float* preconditioned) {
@@ -931,9 +995,9 @@ detail::ResolvedSystemSolve solve_resolved_system(ResolvedFlowState& state,
                         parameters.inner_relative_tolerance, stream);
     settle_all();
   };
-  std::vector<float> projections(Impl::inverse_place + 1);
+  std::array<float, Impl::max_projections> projections{};
   ops.arnoldi = [&](const std::vector<Vector>& basis, Vector& direction, Vector& next) {
-    if (basis.size() > Impl::projection_stride) {
+    if (basis.size() > Impl::max_basis) {
       throw std::logic_error("a Krylov basis outgrew the CUDA projections");
     }
     const auto count = static_cast<std::uint32_t>(basis.size());
@@ -945,9 +1009,8 @@ detail::ResolvedSystemSolve solve_resolved_system(ResolvedFlowState& state,
     // Taking out one projection and reducing the next are one pass over the
     // remainder; the last reduces its norm.
     const auto steps = 2 * count;
-    const auto place_of = [&](std::uint32_t step) {
-      return ((step / count) * Impl::projection_stride) + (step % count);
-    };
+    const auto norm_place = steps;
+    const auto inverse_place = norm_place + 1;
     const auto reduce = [&](std::uint32_t place) {
       launch_flow_partial_reduce(held.partials.data(), held.projections.data(), blocks_of(total),
                                  place, stream);
@@ -957,32 +1020,31 @@ detail::ResolvedSystemSolve solve_resolved_system(ResolvedFlowState& state,
                             stream);
     check_launch("CUDA Arnoldi projection");
     for (std::uint32_t step = 0; step < steps; ++step) {
-      const auto place = place_of(step);
-      reduce(place);
+      reduce(step);
       const float* following =
           step + 1 == steps ? nullptr : basis[(step + 1) % count]->buffer->data();
       launch_flow_vector_project_dot(basis[step % count]->buffer->data(), work, following,
-                                     held.projections.data(), held.partials.data(), place, total,
+                                     held.projections.data(), held.partials.data(), step, total,
                                      stream);
       check_launch("CUDA Arnoldi projection");
     }
-    reduce(Impl::norm_place);
-    launch_flow_scalar_inverse_root(held.projections.data(), Impl::norm_place, Impl::inverse_place,
-                                    stream);
+    reduce(norm_place);
+    launch_flow_scalar_inverse_root(held.projections.data(), norm_place, inverse_place, stream);
     check_launch("CUDA Arnoldi norm");
-    launch_flow_vector_scale(work, next->buffer->data(), held.projections.data(),
-                             Impl::inverse_place, total, stream);
+    launch_flow_vector_scale(work, next->buffer->data(), held.projections.data(), inverse_place,
+                             total, stream);
     check_launch("CUDA Arnoldi vector");
+    // Read the two packed projection passes and the squared norm.
     check_cuda(cudaMemcpyAsync(projections.data(), held.projections.data(),
-                               projections.size() * sizeof(float), cudaMemcpyDeviceToHost, stream),
+                               (norm_place + 1) * sizeof(float), cudaMemcpyDeviceToHost, stream),
                "failed to download CUDA Arnoldi projections");
     settle_all();
     std::vector<double> column(count + 1, 0.0);
     for (std::uint32_t index = 0; index < count; ++index) {
-      column[index] = static_cast<double>(projections[index]) +
-                      static_cast<double>(projections[Impl::projection_stride + index]);
+      column[index] =
+          static_cast<double>(projections[index]) + static_cast<double>(projections[count + index]);
     }
-    column[count] = std::sqrt(std::max(0.0, static_cast<double>(projections[Impl::norm_place])));
+    column[count] = std::sqrt(std::max(0.0, static_cast<double>(projections[norm_place])));
     return column;
   };
   ops.residual = [&](const Vector& solution, const Vector& right, Vector& residual) {
@@ -1239,7 +1301,7 @@ detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
     DeviceBuffer<float> partials(blocks, "CUDA probe partials");
     DeviceBuffer<float> scalars(1, "CUDA probe dot");
     launch_pressure_operator_dot(input->data(), output.data(), diagonal->data(), lower->data(),
-                                 upper->data(), partials.data(), level, stream);
+                                 upper->data(), partials.data(), nullptr, level, stream);
     check_launch("failed to launch the CUDA pressure operator probe");
     launch_flow_partial_reduce(partials.data(), scalars.data(), blocks, 0, stream);
     check_launch("failed to launch the CUDA pressure operator probe's reduction");

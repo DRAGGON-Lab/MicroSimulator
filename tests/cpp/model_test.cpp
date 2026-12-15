@@ -469,10 +469,12 @@ void test_definition_json_round_trip() {
                      "metadata": {"name": "x"}, "spec": {"model": {}, "seed": 7}})",
                  "$.spec.seed"));
 
-  // A document is read from and written to a file as it is.
+  // Saving omits schema defaults. Reading and normalizing restores the full model.
   const auto file = scratch("trap.model.json");
   ms::write_document(file, encoded);
-  assert(ms::read_document(file) == encoded);
+  const auto saved = ms::read_document(file);
+  assert(saved == ms::compact_document(encoded));
+  assert(ms::normalize_document(saved) == encoded);
 
   // Validation reports where a document goes wrong: a member the reader
   // rejects, and a rule the model cannot run.

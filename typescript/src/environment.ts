@@ -313,6 +313,13 @@ export function dish(
   return new Environment({ type: "Dish", ...options });
 }
 
+// A floor at z = 0 with open space above it.
+export function substrate(
+  options: Omit<documents.SubstrateDevice, "type"> = {},
+): Environment {
+  return new Environment({ type: "Substrate", ...options });
+}
+
 // Walls stated one by one, around an optional lattice for signals.
 export function chamber(
   options: Omit<documents.ChamberDevice, "type"> = {},

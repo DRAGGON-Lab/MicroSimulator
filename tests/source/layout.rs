@@ -4,7 +4,7 @@ use microsimulator::model::*;
 pub fn build() -> ModelBuilder {
     let cell_ = strain("cell")
         .grows(0.2)
-        .divides_at(4.0, Jitter::None);
+        .divides_at(4.0);
     let dye = signal("dye");
     let device = layout(
         LayoutDevice::default()
@@ -26,7 +26,7 @@ pub fn build() -> ModelBuilder {
             .resolved_flow(true),
     )
         .solving_ports_to(0.00001)
-        .carrying(&dye, Medium::default().diffusion(400.0).outlet(0.0));
+        .carrying(&dye, Medium::default().diffusion(400.0));
     model("two-port-layout")
         .inside(device)
         .inoculate(&cell_, [Founder::default().position([50.0, 30.0, 0.8]).fixed(true)])

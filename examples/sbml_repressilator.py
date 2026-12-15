@@ -39,7 +39,7 @@ def build(context: ms.ModelContext) -> ms.Model:
     cell = (
         rates.apply(ms.Strain("repressilator"))
         .grows(GROWTH_RATE)
-        .divides_at(ms.uniform(3.0, 3.5), ms.Jitter.XY)
+        .divides_at(ms.uniform(3.0, 3.5))
         .inheriting(list(rates.species), ms.noisy(1.0 - noise, 1.0 + noise))
     )
     return (
@@ -47,6 +47,5 @@ def build(context: ms.ModelContext) -> ms.Model:
         .on(context.on)
         .seed(context.seed)
         .inoculate(cell, [ms.Founder(length=3.0)])
-        .reserving(100_000)
         .build()
     )

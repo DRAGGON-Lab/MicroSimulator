@@ -70,12 +70,9 @@ export function build(scenario: Scenario = "constitutive"): ModelBuilder {
     scenario === "constitutive" || scenario === "oscillator"
       ? uniform(3.0, 3.5)
       : uniform(2.5, 3.0);
-  const grower = strain("cell")
-    .withRadius(0.5)
-    .grows(growthRate(scenario))
-    .dividesAt(division, "XY");
+  const grower = strain("cell").grows(growthRate(scenario)).dividesAt(division);
   return model(`gene expression ${scenario}`).inoculate(
     circuit(grower, scenario),
-    [{ length: 3.5 }],
+    [{}],
   );
 }

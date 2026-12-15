@@ -9,7 +9,7 @@ import microsimulator as ms
 ## The smallest model
 
 ```python
-colony = ms.Strain("colony").grows(1.0).divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+colony = ms.Strain("colony").grows(1.0).divides_at(ms.uniform(3.2, 3.8))
 
 model = (
     ms.Model.builder("colony")
@@ -36,9 +36,9 @@ nutrient = ms.Signal("nutrient")
 
 ecoli = (
     ms.Strain("E. coli")
-    .grows(ms.monod(nutrient, rate=1.0, half=5.0))
+    .grows(ms.monod(nutrient, half=5.0))
     .consumes(nutrient, ms.growth_yield(0.5))
-    .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+    .divides_at(ms.uniform(3.2, 3.8))
 )
 
 chip = (
@@ -52,7 +52,7 @@ model = (
     ms.Model.builder("trap")
     .seed(42)
     .inside(chip)
-    .inoculate(ecoli, [ms.Founder(position=(35, 0, 0), length=3.5)])
+    .inoculate(ecoli, [ms.Founder(position=(35, 0, 0))])
     .mechanics(ms.Mechanics(load=ms.linear_load(200.0)))
     .resolving_flow_every(
         5, ms.FlowFeedback(max_volume_fraction=0.5)
@@ -114,7 +114,7 @@ bright_and_short = (gfp > 1.0) & (ms.cell.length < 3.0)
 upstream_bonus = ms.select(ms.cell.y > 0, 1.0, 0.25) * growth
 ```
 
-A comparison has the value one where it holds and zero elsewhere. Conditions combine with `&`, `|`, and `~`. Python's `and`, `or`, and `not` cannot act on an expression, and using one raises an error that says so. The helpers are expressions too: `ms.monod(nutrient, rate=1.0, half=5.0)` is the `growth` above, and an expression fits anywhere a helper does.
+A comparison has the value one where it holds and zero elsewhere. Conditions combine with `&`, `|`, and `~`. Python's `and`, `or`, and `not` cannot act on an expression, and using one raises an error that says so. The helpers are expressions too: `ms.monod(nutrient, half=5.0)` is the `growth` above, and an expression fits anywhere a helper does.
 
 An expression is data. The builder stores it in the model, a checkpoint keeps it, and each backend evaluates it for every cell. This is why a model file never contains code that runs during a step.
 
@@ -199,8 +199,11 @@ Two kinds of rule read slightly different things. A rate (`expresses`, `secretes
 
 ### Devices
 
+A model that omits `.inside(...)` starts on a substrate. A founder that intersects the floor is raised until its lowest cap touches it. Founders above the floor keep their height. Use `.inside(ms.Chamber())` for free three-dimensional motion, including below zero. An explicitly declared device supplies all its own boundaries.
+
 | Device | Geometry |
 | --- | --- |
+| `ms.Substrate()` | a floor at z = 0, open above (default) |
 | `ms.Dish(radius, height)` | a cylinder that holds the cells |
 | `ms.TrapChannel(trap, channel_width, channel_length)` | an open-sided trap beside a straight flow channel |
 | `ms.BiopixelTrap(...)` | a shallow monolayer cavity beside a tall channel |
