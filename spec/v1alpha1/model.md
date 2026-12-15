@@ -181,7 +181,7 @@ A strain is a kind of cell and what it does.
 | `divisionLength` | [distribution](#distributions) | none | A cell divides in two equal daughters on reaching a length drawn afresh for every cell. |
 | `addsLength` | boolean | `false` | The drawn length is what the cell grows by after its birth. |
 | `divisionCondition` | expression | none | A cell divides when this is not zero. |
-| `jitter` | `None`, `XY`, `XYZ` | `None` | The small random turn a daughter's axis takes at division: none, in the x/y plane, or in all three directions. |
+| `jitter` | `None`, `XY`, `XYZ` | `XY` | The small random turn a daughter's axis takes at division: none, in the x/y plane, or in all three directions. |
 | `inheritance` | named distributions | `[]` | Each daughter takes the parent's level of a species times a draw. |
 | `partitions` | list of lists of strings | `[]` | Groups of properties that are whole counts of things a cell copies before dividing. Each is doubled and the copies are dealt at random, so each daughter holds as many in all as its parent did. A group holds at least one property. |
 | `anchors` | boolean | `false` | When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released. Otherwise both daughters of a fixed cell are fixed. |

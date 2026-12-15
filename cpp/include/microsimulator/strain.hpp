@@ -47,7 +47,9 @@ struct Distribution {
 // of something its parent held.
 [[nodiscard]] Distribution noisy(float lower, float upper);
 
-// The small random turn a daughter's axis takes at division.
+// The small random turn a daughter's axis takes at division. Daughters that
+// keep their parent's axis exactly can stay in one straight line for good, so
+// a strain that states no turn takes `xy`.
 enum class Jitter : std::uint8_t {
   none,
   // In the x/y plane.
@@ -107,7 +109,7 @@ struct StrainRules {
   std::optional<Distribution> division_length;
   bool adds_length{false};
   std::optional<Expr> division_condition;
-  Jitter jitter{Jitter::none};
+  Jitter jitter{Jitter::xy};
   // Each daughter takes the parent's level of a species times a draw.
   std::vector<std::pair<Species, Distribution>> inheritance;
   // Counts that are doubled and dealt between the daughters, each daughter
@@ -156,11 +158,11 @@ class Strain {
 
   // Divides in two equal daughters on reaching a length drawn afresh for
   // every cell.
-  Strain& divides_at(Distribution length, Jitter jitter = Jitter::none);
+  Strain& divides_at(Distribution length, Jitter jitter = Jitter::xy);
   // Divides after growing by a length drawn afresh for every cell.
-  Strain& divides_after_adding(Distribution length, Jitter jitter = Jitter::none);
+  Strain& divides_after_adding(Distribution length, Jitter jitter = Jitter::xy);
   // Divides when the condition is not zero.
-  Strain& divides_when(Expr condition, Jitter jitter = Jitter::none);
+  Strain& divides_when(Expr condition, Jitter jitter = Jitter::xy);
   // Each daughter's level of these species is the parent's times a draw.
   Strain& inheriting(std::initializer_list<Species> species, Distribution factor);
   // Treats these properties as whole counts of things a cell copies before

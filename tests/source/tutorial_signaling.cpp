@@ -13,7 +13,7 @@ ms::ModelBuilder build() {
       1.0F + 0.1F * (signal_ - signal_inside) * ms::cell::surface_area / 64.0F
     )
     .consumes(signal_, 0.1F * (signal_ - signal_inside) * ms::cell::surface_area)
-    .divides_at(ms::uniform(2.5F, 3.0F), ms::Jitter::xy);
+    .divides_at(ms::uniform(2.5F, 3.0F));
   auto device = ms::Chamber{
     .planes = {
       {

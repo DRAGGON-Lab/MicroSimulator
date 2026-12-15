@@ -6,7 +6,7 @@ pub fn build() -> ModelBuilder {
     let recipient = strain("recipient")
         .with_radius(0.45)
         .grows(0.3)
-        .divides_after_adding(3.5, Jitter::None)
+        .divides_after_adding(3.5, Jitter::Xy)
         .inheriting([&luxi], uniform(0.9, 1.1))
         .becomes(&strain("donor"), on_contact_with([&strain("donor")], 0.02));
     let ahl = signal("AHL");

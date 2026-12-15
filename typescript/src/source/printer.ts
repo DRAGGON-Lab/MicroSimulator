@@ -905,7 +905,7 @@ function forRust(program: Program): Program {
       return {
         ...node,
         on,
-        args: [first as Node, { k: "enum", type: "jitter", value: "None" }],
+        args: [first as Node, { k: "enum", type: "jitter", value: "XY" }],
       };
     }
     if (node.verb === "reference") {

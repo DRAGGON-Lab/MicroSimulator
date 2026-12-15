@@ -205,20 +205,20 @@ export class Strain {
 
   // Divides in two equal daughters on reaching a length drawn afresh for
   // every cell. `jitter` is the small random turn a daughter's axis takes.
-  dividesAt(length: Distribution | number, jitter: Jitter = "None"): this {
+  dividesAt(length: Distribution | number, jitter: Jitter = "XY"): this {
     return this.#divides(length, false, undefined, jitter);
   }
 
   // Divides after growing by a length drawn afresh for every cell.
   dividesAfterAdding(
     length: Distribution | number,
-    jitter: Jitter = "None",
+    jitter: Jitter = "XY",
   ): this {
     return this.#divides(length, true, undefined, jitter);
   }
 
   // Divides when the condition is not zero.
-  dividesWhen(condition: ExprLike, jitter: Jitter = "None"): this {
+  dividesWhen(condition: ExprLike, jitter: Jitter = "XY"): this {
     return this.#divides(undefined, false, condition, jitter);
   }
 

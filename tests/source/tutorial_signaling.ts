@@ -23,7 +23,7 @@ export function build() {
       signal_,
       Expr.of(0.1).times(signal_.minus(signalInside)).times(cell.surfaceArea),
     )
-    .dividesAt(uniform(2.5, 3), "XY");
+    .dividesAt(uniform(2.5, 3));
   const device = chamber({
     planes: [
       { point: [0, -16, 0], inwardNormal: [0, 1, 0], coefficient: 1 },

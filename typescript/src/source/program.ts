@@ -716,7 +716,7 @@ export function programOf(document: documents.Model | documents.Run): Program {
       state("reports", symbol("species", name), expression(value));
     }
     const turn =
-      rules.jitter === undefined || rules.jitter === "None"
+      rules.jitter === undefined || rules.jitter === "XY"
         ? []
         : [enumOf("jitter", rules.jitter)];
     if (rules.divisionLength !== undefined) {

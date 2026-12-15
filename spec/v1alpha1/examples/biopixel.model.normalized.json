@@ -162,7 +162,7 @@
         ],
         "initialProperties": [],
         "initialSpecies": [],
-        "jitter": "None",
+        "jitter": "XY",
         "name": "recipient",
         "partitions": [],
         "radius": 0.44999998807907104,

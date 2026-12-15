@@ -143,6 +143,16 @@ def test_mixer_example_builds_the_whole_chip_from_a_design_scene() -> None:
         assert float(levels.min()) >= -1e-4
 
 
+@pytest.mark.parametrize("filename", ["conjugation.py", "plasmid_segregation.py"])
+def test_plasmid_colonies_spread_across_the_founder_axis(filename: str) -> None:
+    model, _ = _build(filename, 0)
+    model.run(steps=213, dt=0.02)
+    # The founders lie on the x axis. Contact moves their descendants sideways
+    # by more than a cell diameter and leaves them in the plane.
+    assert np.ptp(model.positions()[:, 1]) > 1.0
+    assert np.all(model.directions()[:, 2] == 0)
+
+
 def test_plasmid_tutorial_keeps_exact_copy_counts_and_reported_fractions() -> None:
     model, _ = _build("plasmid_segregation.py", 23, {"copies_per_cell": 6})
     model.run(steps=150, dt=0.02)
