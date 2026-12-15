@@ -1,9 +1,10 @@
 name: CI
 
-# Every check, on every pull request and every push to master. None is skipped
-# for the paths a change touches, because the parts of the repository hold one
-# another to account: the engine to the Lean library, the front ends to the
-# engine and its fixtures, and the documents to the code.
+# Every check, on every pull request and every push to master, whatever paths a
+# change touches, because the parts of the repository hold one another to
+# account: the engine to the Lean library, the front ends to the engine and its
+# fixtures, and the documents to the code. The exception is the Python suite on
+# Metal, which metal-conformance.yml runs on a pull request only for some paths.
 on:
   pull_request:
   push:

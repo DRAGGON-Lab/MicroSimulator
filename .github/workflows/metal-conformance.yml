@@ -1,6 +1,8 @@
 name: Metal conformance
 
-# ci.yml calls this for every pull request and every push to master.
+# ci.yml calls this for every pull request and every push to master. The native
+# suite always runs. The Python suite is slow on a hosted runner, so a pull
+# request runs it only for the files that `scope` lists.
 on:
   workflow_call:
   workflow_dispatch:
@@ -9,7 +11,36 @@ permissions:
   contents: read
 
 jobs:
-  conformance:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      application: ${{ steps.files.outputs.application }}
+
+    steps:
+      # A pull request is checked out as its merge into the base, whose first
+      # parent is the base.
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Decide whether the Python suite runs
+        id: files
+        env:
+          # The Metal backend, the kernel code it shares with the others, the
+          # Python bindings, and what runs the suite.
+          PATHS: ^(cpp/(metal|shared|python)/|scripts/run_metal_application_conformance\.sh$|\.github/workflows/metal-conformance\.yml$)
+        run: |
+          application=true
+          if [[ "${GITHUB_EVENT_NAME}" == pull_request ]]; then
+            files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+            grep -E "${PATHS}" <<<"${files}" || application=false
+          fi
+          echo "application=${application}" | tee -a "${GITHUB_OUTPUT}"
+
+  native:
     runs-on: macos-26
     timeout-minutes: 60
 
@@ -23,6 +54,28 @@ jobs:
       - name: Run native Metal conformance
         run: scripts/run_metal_conformance.sh build/metal-conformance-report
 
+      - name: Upload conformance evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: metal-conformance-${{ github.sha }}
+          path: build/metal-conformance-report
+          if-no-files-found: error
+          retention-days: 30
+
+  application:
+    needs: scope
+    if: ${{ needs.scope.outputs.application == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          clean: true
+          persist-credentials: false
+
       - name: Set up uv
         uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
@@ -35,9 +88,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          name: metal-conformance-${{ github.sha }}
-          path: |
-            build/metal-conformance-report
-            build/metal-application-report
+          name: metal-application-${{ github.sha }}
+          path: build/metal-application-report
           if-no-files-found: error
           retention-days: 30

@@ -28,16 +28,18 @@ These checks address numerical behavior under explicit assumptions. The conserva
 
 ## Continuous integration
 
-The [`CI`](../../.github/workflows/ci.yml) workflow runs every hosted check on every pull request and every push to `master`, whatever files changed, because the parts of the repository depend on one another. Its last job, `CI passed`, succeeds only if every other job did.
+The [`CI`](../../.github/workflows/ci.yml) workflow runs on every pull request and every push to `master`. All but one of its checks run whatever files changed, because the parts of the repository depend on one another. Its last job, `CI passed`, succeeds only if every other job did.
 
 | Job | Checks |
 | --- | --- |
 | `python` | Formatting, linting, types, and [kernel coverage](../../tests/conformance/README.md#coverage) through the pre-commit hooks, and the Python suite on the CPU |
 | `native` | The C++ build with warnings as errors, and the CTest suite on the CPU |
-| `metal` | The native and application gates on a hosted macOS runner |
+| `metal` | The native gate on a hosted macOS runner, and the application gate on some pull requests and every push to `master` |
 | `cuda-compile` | That the CUDA backend compiles and links |
 | `lean` | The proofs, their axioms, the linters, and that the committed worked examples are what the library evaluates to |
 | `rust`, `node`, `typescript`, `desktop`, `website` | The builds and tests of each front end |
+
+The application gate runs the Python suite on Metal, which is slow on a hosted runner. A pull request runs it only when it changes `cpp/metal/`, `cpp/shared/`, the bindings in `cpp/python/`, or the script or workflow that runs the gate. Any other change, including one to the rest of the engine or to a Python test, meets that suite on Metal when it reaches `master`, so a failure there can come from a pull request that was green. The workflow can also be started by hand on a branch.
 
 No hosted runner has an NVIDIA GPU, so a green run says nothing about the results of the CUDA kernels.
 
@@ -91,7 +93,7 @@ Together, these gates cover:
 - scene capture and validation;
 - Parquet/Zarr analysis export, native contact derivation, and verified Polars recipes.
 
-Each runner requires a clean source tree and writes a checksummed test record containing the exact commit, device and toolchain inventory, configure/build logs, JUnit results, and final status. The `Metal conformance` workflow runs the same commands on a hosted macOS runner, for every pull request and on request.
+Each runner requires a clean source tree and writes a checksummed test record containing the exact commit, device and toolchain inventory, configure/build logs, JUnit results, and final status. The `Metal conformance` workflow runs the same commands on a hosted macOS runner, as [continuous integration](#continuous-integration) describes.
 
 ## CUDA
 
