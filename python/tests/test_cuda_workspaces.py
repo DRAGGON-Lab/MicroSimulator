@@ -1,11 +1,26 @@
 """Exercise CUDA workspace reuse, captured arguments and reduction boundaries."""
 
+from math import isfinite
+
 import microsimulator as ms
+import numpy as np
 import pytest
 from flow_reference import duct_grid
+from numpy.typing import ArrayLike
 
 CUDA = ms.BackendKind.CUDA
 pytestmark = pytest.mark.skipif(not ms.backend_available(CUDA), reason="CUDA unavailable")
+
+
+def _assert_close(actual: ArrayLike, expected: ArrayLike) -> None:
+    values = np.asarray(actual, dtype=np.float64)
+    references = np.asarray(expected, dtype=np.float64)
+    assert values.shape == references.shape
+    for value, reference in zip(values.flat, references.flat, strict=True):
+        if value == reference:
+            continue
+        assert isfinite(reference)
+        assert abs(value - reference) <= max(1e-12, 1e-5 * abs(reference))
 
 
 def test_signal_replay_after_boundary_change_and_failed_batch() -> None:
@@ -23,13 +38,12 @@ def test_signal_replay_after_boundary_change_and_failed_batch() -> None:
                     sim.set_signal_boundary_values(ms.GridFace.Y_LOWER, [value])
                 sim.step(dt)
             assert reused.signal_levels == fresh.signal_levels
-        assert (
-            reused.last_signal_solve_report.iterations == fresh.last_signal_solve_report.iterations
-        )
-        assert (
-            reused.last_signal_solve_report.residual_rms
-            == fresh.last_signal_solve_report.residual_rms
-        )
+        reused_report = reused.last_signal_solve_report
+        fresh_report = fresh.last_signal_solve_report
+        assert reused_report is not None
+        assert fresh_report is not None
+        assert reused_report.iterations == fresh_report.iterations
+        assert reused_report.residual_rms == fresh_report.residual_rms
 
     reused = ms.Simulation(CUDA)
     grid = duct_grid(4099, 1, 1, (1, 1, 1))
@@ -77,8 +91,8 @@ def test_crowded_deposition_reuses_sorted_runs() -> None:
         result = sim.deposit_biomass(spec, cells)
         assert result.channels == sim.deposit_biomass(spec, cells).channels
         cpu = ms.Simulation().deposit_biomass(spec, cells)
-        assert result.density == pytest.approx(cpu.density, rel=1e-5)
-        assert result.channels == pytest.approx(cpu.channels, rel=1e-5)
+        _assert_close(result.density, cpu.density)
+        _assert_close(result.channels, cpu.channels)
 
 
 def test_interleaved_device_ownership() -> None:
@@ -151,4 +165,4 @@ def test_coupled_sorted_runs_with_partial_tail() -> None:
 
     result = run(CUDA)
     assert result == run(CUDA)
-    assert result == pytest.approx(run(ms.BackendKind.CPU), rel=1e-5)
+    _assert_close(result, run(ms.BackendKind.CPU))
