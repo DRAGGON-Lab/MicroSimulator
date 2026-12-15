@@ -76,7 +76,7 @@ export function build() {
         schedule: { times: [1, 2], values: [8, 5], ramp: true },
         media: { nutrient: 10 },
       },
-      { side: "XUpper", low: 5, high: 15, pressure: 0 },
+      { side: "XUpper", low: 5, high: 15 },
     ],
     resolvedFlow: true,
     flowTolerance: 0.00001,
@@ -93,7 +93,7 @@ export function build() {
     )
     .carrying(
       extracellularCue,
-      { inlet: { initial: 0, times: [1, 2, 3], values: [1, 0.5, 0], ramp: true } },
+      { inlet: { times: [1, 2, 3], values: [1, 0.5, 0], ramp: true } },
     )
     .washingOutBeyond(30)
     .removingCellsWhere(cell.z.greaterThan(1.5))
@@ -104,7 +104,6 @@ export function build() {
   return model("Everything: a \"model\"")
     .resourceName("everything")
     .describing("States a little of everything.")
-    .timeUnit("min")
     .about({
       authors: [{givenName: "Ada", familyName: "Lovelace"}],
       license: "CC0-1.0",

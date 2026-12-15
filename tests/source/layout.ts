@@ -24,7 +24,7 @@ export function build() {
     resolvedFlow: true,
     flowTolerance: 0.00001,
   })
-    .carrying(dye, { diffusion: 400, outlet: 0 });
+    .carrying(dye, { diffusion: 400 });
   return model("two-port-layout")
     .inside(device)
     .inoculate(cell_, [{ position: [50, 30, 0.8], fixed: true }]);

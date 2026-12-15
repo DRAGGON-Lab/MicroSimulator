@@ -24,65 +24,12 @@ def build(context: ms.ModelContext) -> ms.Model:
         .grows(1)
         .divides_after_adding(ms.normal(1.9, 0.45).at_least(0.1))
     )
-    device = (
-        ms.Substrate()
-        .with_fluid(ms.Fluid(viscosity=0.001, density=0))
-        .with_surface(ms.Surface(friction=0, adhesion=ms.Adhesion(
-            strength=0,
-            stiffness=100,
-            reach=0.05,
-            binding_rate=0,
-            unbinding_rate=0,
-            force_scale=0,
-            sites=1,
-        )))
-        .flowing(0)
-        .integrating(ms.SignalIntegrationKind.BACKWARD_EULER)
-        .advecting(ms.SignalAdvectionKind.UPWIND)
-        .solving(ms.SignalSolveParameters(
-            max_iterations=10000,
-            absolute_tolerance=1e-7,
-            relative_tolerance=0.00001,
-        ))
-    )
     return (
         ms.Model.builder("conjugation")
         .on(context.on)
         .seed(context.seed)
-        .time_unit("min")
-        .inside(device)
-        .inoculate(recipient, [ms.Founder(
-            position=(-5, 0, 0),
-            direction=(1, 0, 0),
-            length=1.9,
-            fixed=False,
-            species={},
-            properties={},
-        )])
-        .inoculate(donor, [ms.Founder(
-            position=(5, 0, 0),
-            direction=(1, 0, 0),
-            length=1.9,
-            fixed=False,
-            species={},
-            properties={},
-        )])
+        .inoculate(recipient, [ms.Founder(position=(-5, 0, 0), length=1.9)])
+        .inoculate(donor, [ms.Founder(position=(5, 0, 0), length=1.9)])
         .inoculate(transconjugant)
-        .mechanics(ms.Mechanics(
-            contact_stiffness=10000,
-            wall_stiffness=20000,
-            axial_stiffness=1000000,
-            overlap_tolerance=0.001,
-            candidate_margin=0.1,
-            max_overlap_recovery=0.05,
-            max_growth_fraction=0.25,
-            max_iterations=20000,
-            max_refinements=10,
-            max_step_halvings=12,
-            contact_parallel_sine_threshold=0.1,
-            contact_degeneracy_epsilon=0.000001,
-            constraint_degeneracy_epsilon=0.000001,
-        ))
-        .refreshing_degradation_every(1)
         .build()
     )

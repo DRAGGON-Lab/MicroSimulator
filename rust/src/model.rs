@@ -15,7 +15,7 @@
 //! let ecoli = strain("E. coli")
 //!     .grows(monod(&nutrient, 1.0, 5.0))
 //!     .consumes(&nutrient, growth_yield(0.5))
-//!     .divides_at(uniform(3.2, 3.8), Jitter::Xy);
+//!     .divides_at(uniform(3.2, 3.8));
 //!
 //! let chip = trap_channel(TrapChannelDevice::default().trap([40.0, 20.0, 1.5]).channel_width(20.0))
 //!     .flowing(20.0)
@@ -579,29 +579,35 @@ impl Strain {
         length: Option<Distribution>,
         adds_length: bool,
         condition: Option<Expr>,
-        jitter: Jitter,
     ) -> Self {
         self.rules.division_length = length;
         self.rules.division_condition = condition.map(|condition| condition.0);
         self.rules.adds_length = Some(adds_length);
-        self.rules.jitter = Some(jitter);
         self
     }
 
     /// Divides in two equal daughters on reaching a length drawn afresh for
-    /// every cell. `jitter` is the small random turn a daughter's axis takes.
-    pub fn divides_at(self, length: impl Into<Distribution>, jitter: Jitter) -> Self {
-        self.divides(Some(length.into()), false, None, jitter)
+    /// every cell. Each daughter's axis takes a small random turn,
+    /// which [`with_jitter`](Self::with_jitter) sets.
+    pub fn divides_at(self, length: impl Into<Distribution>) -> Self {
+        self.divides(Some(length.into()), false, None)
     }
 
     /// Divides after growing by a length drawn afresh for every cell.
-    pub fn divides_after_adding(self, length: impl Into<Distribution>, jitter: Jitter) -> Self {
-        self.divides(Some(length.into()), true, None, jitter)
+    pub fn divides_after_adding(self, length: impl Into<Distribution>) -> Self {
+        self.divides(Some(length.into()), true, None)
     }
 
     /// Divides when the condition is not zero.
-    pub fn divides_when(self, condition: impl Into<Expr>, jitter: Jitter) -> Self {
-        self.divides(None, false, Some(condition.into()), jitter)
+    pub fn divides_when(self, condition: impl Into<Expr>) -> Self {
+        self.divides(None, false, Some(condition.into()))
+    }
+
+    /// Sets the small random turn a daughter's axis takes at division. A
+    /// strain that states none turns in the x/y plane.
+    pub fn with_jitter(mut self, jitter: Jitter) -> Self {
+        self.rules.jitter = Some(jitter);
+        self
     }
 
     /// Each daughter takes the parent's level of these species times a draw.

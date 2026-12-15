@@ -50,7 +50,7 @@ def build(context: ms.ModelContext) -> ms.Model:
                     schedule=ms.PortSchedule(times=[1, 2], values=[8, 5], ramp=True),
                     media={nutrient: 10},
                 ),
-                ms.LayoutPort(side=ms.GridFace.X_UPPER, low=5, high=15, pressure=0),
+                ms.LayoutPort(side=ms.GridFace.X_UPPER, low=5, high=15),
             ],
             resolved_flow=True,
             flow_tolerance=0.00001,
@@ -68,9 +68,10 @@ def build(context: ms.ModelContext) -> ms.Model:
             nutrient,
             ms.Medium(diffusion=40, inlet=ms.pulse(1, 10, 2, 4), outlet=0.5, initial=1),
         )
-        .carrying(extracellular_cue, ms.Medium(
-            inlet=ms.InletSchedule(initial=0, times=[1, 2, 3], values=[1, 0.5, 0], ramp=True),
-        ))
+        .carrying(
+            extracellular_cue,
+            ms.Medium(inlet=ms.InletSchedule(times=[1, 2, 3], values=[1, 0.5, 0], ramp=True)),
+        )
         .washing_out_beyond(30)
         .removing_cells_where(ms.cell.z > 1.5)
         .resolved_at((2, 2, 1))
@@ -84,7 +85,6 @@ def build(context: ms.ModelContext) -> ms.Model:
         .seed(context.seed)
         .resource_name("everything")
         .describing("States a little of everything.")
-        .time_unit("min")
         .about({
             "authors": [{"givenName": "Ada", "familyName": "Lovelace"}],
             "license": "CC0-1.0",

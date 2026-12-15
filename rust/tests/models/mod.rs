@@ -19,7 +19,7 @@ pub fn microfluidic_trap() -> ModelBuilder {
         .with_radius(0.5)
         .grows(monod(&nutrient, 1.0, 5.0))
         .consumes(&nutrient, growth_yield(0.5))
-        .divides_at(uniform(3.2, 3.8), Jitter::Xy);
+        .divides_at(uniform(3.2, 3.8));
     let device = TrapChannelDevice::default()
         .trap(trap)
         .channel_width(20.0)
@@ -69,7 +69,7 @@ pub fn replay_demo() -> ModelBuilder {
     let reporter = species("Reporter");
     let grower = strain("cell")
         .grows(0.5)
-        .divides_when(cell::length().greater_than(4.2), Jitter::Xy)
+        .divides_when(cell::length().greater_than(4.2))
         .dies_when(cell::x().less_than(-1.0))
         .starting_with(&reporter, 0.25);
     model("replay demo")
@@ -89,7 +89,7 @@ pub fn batch_model() -> ModelBuilder {
 pub fn minimal_model() -> ModelBuilder {
     let grower = strain("cell")
         .grows(0.2)
-        .divides_when(cell::length().at_least(4.0), Jitter::Xy);
+        .divides_when(cell::length().at_least(4.0));
     model("minimal model").inoculate(
         &grower,
         [Founder::default().position([0.0, 0.0, 0.0]).length(3.0)],
@@ -107,7 +107,7 @@ pub fn culture_dish() -> ModelBuilder {
     let ecoli = strain("E. coli")
         .with_radius(0.5)
         .grows(1.0)
-        .divides_at(uniform(3.2, 3.8), Jitter::Xy);
+        .divides_at(uniform(3.2, 3.8));
     model("culture dish")
         .inside(dish(DishDevice::default().radius(30.0).height(2.0)))
         .inoculate(&ecoli, founders)
@@ -117,7 +117,7 @@ pub fn biophysics() -> ModelBuilder {
     let grower = strain("cell")
         .with_radius(0.5)
         .grows(1.0)
-        .divides_at(uniform(3.5, 4.0), Jitter::Xy);
+        .divides_at(uniform(3.5, 4.0));
     model("biophysics basics").inoculate(&grower, [Founder::default().length(3.5)])
 }
 
@@ -126,7 +126,7 @@ pub fn conjugation() -> ModelBuilder {
         strain(name)
             .with_radius(0.4)
             .grows(1.0)
-            .divides_after_adding(normal(1.9, 0.45).at_least(0.1), Jitter::Xy)
+            .divides_after_adding(normal(1.9, 0.45).at_least(0.1))
     };
     let donor = grower("donor");
     let transconjugant = grower("transconjugant");
@@ -151,7 +151,7 @@ pub fn plasmid_segregation() -> ModelBuilder {
         strain(name)
             .with_radius(0.5)
             .grows(1.0)
-            .divides_at(uniform(3.5, 4.0), Jitter::Xy)
+            .divides_at(uniform(3.5, 4.0))
             .partitioning([&a, &b])
             .reports(&a_fraction, &a / copies)
             .reports(&b_fraction, &b / copies)
@@ -173,7 +173,7 @@ pub fn gene_expression() -> ModelBuilder {
     let grower = strain("cell")
         .with_radius(0.5)
         .grows(1.0)
-        .divides_at(uniform(3.0, 3.5), Jitter::Xy)
+        .divides_at(uniform(3.0, 3.5))
         .expresses(&species("protein"), 2.0);
     model("gene expression constitutive").inoculate(&grower, [Founder::default().length(3.5)])
 }
@@ -204,7 +204,7 @@ pub fn danino_clock() -> ModelBuilder {
         .expresses(&gfp, decaying(&gfp, 0.5))
         .secretes(&ahl, n(clock_rate * 8.0) * max(&luxi, 0.0) * cell::volume())
         .degrades(&ahl, n(clock_rate * 1.0) * max(&aiia, 0.0))
-        .divides_at(uniform(3.2, 3.8), Jitter::Xy)
+        .divides_at(uniform(3.2, 3.8))
         .inheriting([&luxi, &aiia, &gfp], noisy(0.9, 1.1))
         .starting_with(&luxi, uniform(0.0, 0.2))
         .starting_with(&aiia, uniform(0.0, 0.2))
@@ -274,7 +274,7 @@ pub fn pillar_channel() -> ModelBuilder {
         .with_radius(0.5)
         .grows(monod(&nutrient, 1.0, 5.0))
         .consumes(&nutrient, growth_yield(0.5))
-        .divides_at(uniform(3.2, 3.8), Jitter::Xy)
+        .divides_at(uniform(3.2, 3.8))
         .anchoring();
     let channel = chamber(device)
         .flowing(20.0)
@@ -325,7 +325,7 @@ pub fn signaling() -> ModelBuilder {
         .solving(SignalSolver::default().absolute_tolerance(1e-12));
     let maker = strain("cell")
         .with_radius(0.5)
-        .divides_at(uniform(2.5, 3.0), Jitter::Xy)
+        .divides_at(uniform(2.5, 3.0))
         .grows(2.0)
         .expresses(&inside, n(1.0) + &uptake / site_volume)
         .consumes(&carried, &uptake);
@@ -339,7 +339,7 @@ pub fn simbol_circuits() -> ModelBuilder {
     let grower = strain("cell")
         .with_radius(0.5)
         .grows(1.0)
-        .divides_at(uniform(3.5, 3.505), Jitter::Xy)
+        .divides_at(uniform(3.5, 3.505))
         .starting_with(&gfp, 1.0)
         .expresses(&gfp, n(1.0) - n(0.05) * &gfp);
     model("simbol bba_0001").inoculate(&grower, [Founder::default().length(3.0)])
