@@ -24,6 +24,7 @@ export {
 } from "./json.ts";
 export {
   apiVersion,
+  compactDocument,
   normalizeDocument,
   resolveDocument,
   type Document,

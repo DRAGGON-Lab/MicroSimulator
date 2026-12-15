@@ -2069,7 +2069,7 @@ JsonValue read_document(const std::filesystem::path& path) {
 }
 
 void write_document(const std::filesystem::path& path, const JsonValue& document) {
-  write_file_atomically(path, pretty_json(document));
+  write_file_atomically(path, pretty_json(compact_document(document)));
 }
 
 namespace {

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { canonicalJson } from "../src/json.ts";
-import { normalizeDocument, resolveDocument } from "../src/normalize.ts";
+import {
+  compactDocument,
+  normalizeDocument,
+  resolveDocument,
+} from "../src/normalize.ts";
 import { DocumentError } from "../src/schema.ts";
 import { fixture, fixtureNames, sibling, validDocuments } from "./fixtures.ts";
 
@@ -11,12 +15,17 @@ describe("a valid document of the specification", () => {
   it.each(validDocuments())("%s normalizes to its expected form", (name) => {
     const document = fixture("examples", name);
     const normalized = normalizeDocument(document);
+    const compact = compactDocument(normalized);
+    expect(compactDocument(compact)).toEqual(compact);
+    expect(normalizeDocument(compact)).toEqual(normalized);
     const expected = sibling(name, "normalized");
-    expect(canonicalJson(normalized)).toBe(
-      canonicalJson(
-        present.has(expected) ? fixture("examples", expected) : document,
-      ),
-    );
+    if (present.has(expected)) {
+      expect(canonicalJson(normalized)).toBe(
+        canonicalJson(fixture("examples", expected)),
+      );
+    } else {
+      expect(canonicalJson(compact)).toBe(canonicalJson(document));
+    }
     expect(canonicalJson(normalizeDocument(normalized))).toBe(
       canonicalJson(normalized),
     );
