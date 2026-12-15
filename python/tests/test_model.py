@@ -191,6 +191,61 @@ def test_a_step_reports_its_divisions_and_removals_together() -> None:
     assert model.ids().tolist() == [2]
 
 
+def _retry_model(backend: ms.BackendKind, mechanics: bool) -> ms.Model:
+    x = ms.Species("x")
+    strain = (
+        ms.Strain("rod")
+        .grows(ms.cell.length * 0.25)
+        .divides_when(ms.cell.length >= 3)
+        .dies_when(ms.cell.y > 5)
+        .expresses(x, ms.log(x - 0.98))
+        .starting_with(x, 1)
+    )
+    builder = (
+        ms.Model.builder("retry")
+        .on(ms.Backend(backend))
+        .seed(17)
+        .inoculate(strain, [ms.Founder(length=4), ms.Founder(position=(0, 9, 0), length=2)])
+    )
+    if not mechanics:
+        builder.without_mechanics()
+    return builder.build()
+
+
+@pytest.mark.parametrize("backend", list(ms.BackendKind))
+@pytest.mark.parametrize(
+    ("mechanics", "dt", "error"),
+    [(False, 0.1, "non-finite"), (True, 0.1, "non-finite"), (True, 1e30, "contact")],
+)
+def test_failed_step_restores_parent_and_retry_matches_clean_step(
+    backend: ms.BackendKind, mechanics: bool, dt: float, error: str, tmp_path: Path
+) -> None:
+    if not ms.backend_available(backend):
+        pytest.skip("backend unavailable")
+    model = _retry_model(backend, mechanics)
+    sim = model.simulation
+    before = tmp_path / "before.json"
+    after = tmp_path / "after.json"
+    model.save(before)
+    # Division and removal precede both the failed contact solve at huge dt
+    # and the dilution that takes x outside the log domain at ordinary dt.
+    with pytest.raises((ValueError, RuntimeError), match=error):
+        model.step(dt)
+    model.save(after)
+    assert before.read_bytes() == after.read_bytes()
+    assert [c.id for c in sim.cells()] == [1, 2]
+    assert model.last_step.divisions == model.last_step.removals == 0
+
+    model.step(0.01)
+    clean = _retry_model(backend, mechanics)
+    clean.step(0.01)
+    clean.save(before)
+    model.save(after)
+    assert before.read_bytes() == after.read_bytes()
+    assert model.last_step.divisions == model.last_step.removals == 1
+    assert [c.id for c in sim.cells()] == [3, 4]
+
+
 def test_division_lengths_are_drawn_within_their_bounds() -> None:
     target = ms.Property("division length")
     founders = [ms.Founder(position=(4.0 * index, 0, 0), length=1.9) for index in range(200)]

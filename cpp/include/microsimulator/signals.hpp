@@ -215,6 +215,7 @@ struct SignalGridLayout {
 
 namespace detail {
 struct SignalGridCache;
+class SimulationStep;
 }
 
 class SignalGrid {
@@ -257,6 +258,8 @@ class SignalGrid {
   void validate() const;
 
  private:
+  friend class detail::SimulationStep;
+
   // Holds what is derived from the grid. A copy of a grid derives its own.
   struct CacheSlot {
     std::shared_ptr<detail::SignalGridCache> held;

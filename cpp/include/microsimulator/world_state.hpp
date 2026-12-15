@@ -133,6 +133,10 @@ struct ConstPropertyStateView {
   std::size_t property_count{0};
 };
 
+namespace detail {
+class SimulationStep;
+}
+
 class WorldState {
  public:
   explicit WorldState(std::size_t reserved_capacity = 0, std::size_t species_count = 0,
@@ -188,6 +192,8 @@ class WorldState {
   void validate() const;
 
  private:
+  friend class detail::SimulationStep;
+
   [[nodiscard]] CellId allocate_id();
   [[nodiscard]] Slot slot_for(CellId id) const;
   void append(CellId id, const CellInit& cell);

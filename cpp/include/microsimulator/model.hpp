@@ -430,8 +430,8 @@ class Model {
   Model& operator=(Model&&) noexcept;
   ~Model();
 
-  // Advances one step: rules, divisions, removals, then growth, contact,
-  // rates, and transport over `dt`.
+  // Advances the rules, population, physics and controller together. A
+  // rejected step preserves the previous state and last accepted report.
   void step(float dt);
   // Advances up to `options.steps` steps, writing checkpoints as asked. A
   // model can be run again to continue.
