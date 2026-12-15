@@ -26,6 +26,23 @@ Validation of the microfluidic models combines analytic checks of the flow with 
 
 These checks address numerical behavior under explicit assumptions. The conservation check excludes division, mechanics, and detachment, and the device models exercise the broader workflow. Calibration against an experiment requires further evidence for the chosen geometry, boundary conditions, biological rates, and empirical resistance parameters.
 
+## Continuous integration
+
+The [`CI`](../../.github/workflows/ci.yml) workflow runs on every pull request and every push to `master`. All but one of its checks run whatever files changed, because the parts of the repository depend on one another. Its last job, `CI passed`, succeeds only if every other job did.
+
+| Job | Checks |
+| --- | --- |
+| `python` | Formatting, linting, types, and [kernel coverage](../../tests/conformance/README.md#coverage) through the pre-commit hooks, and the Python suite on the CPU |
+| `native` | The C++ build with warnings as errors, and the CTest suite on the CPU |
+| `metal` | The native gate on a hosted macOS runner, and the application gate on some pull requests and every push to `master` |
+| `cuda-compile` | That the CUDA backend compiles and links |
+| `lean` | The proofs, their axioms, the linters, and that the committed worked examples are what the library evaluates to |
+| `rust`, `node`, `typescript`, `desktop`, `website` | The builds and tests of each front end |
+
+The application gate runs the Python suite on Metal, which is slow on a hosted runner. A pull request runs it only when it changes `cpp/metal/`, `cpp/shared/`, the bindings in `cpp/python/`, or the script or workflow that runs the gate. Any other change, including one to the rest of the engine or to a Python test, meets that suite on Metal when it reaches `master`, so a failure there can come from a pull request that was green. The workflow can also be started by hand on a branch.
+
+No hosted runner has an NVIDIA GPU, so a green run says nothing about the results of the CUDA kernels.
+
 ## Documented commands
 
 [`test_tutorial_commands.py`](../../python/tests/test_tutorial_commands.py) executes the marked command blocks of the [command line reference](../reference/command-line.md) through every installed shell, and checks that the commands and links in the published pages are valid:
@@ -44,11 +61,13 @@ Every test-enabled build runs the shared scenarios against every enumerated devi
 
 ## Worked examples
 
-`worked_examples` compares the kernels of the flow solvers with exact values from the [Lean library](../../lean/README.md), and not with the CPU, so it can find an error that every backend shares. It reads the files under `tests/examples/` and allows each backend only the error that rounding can explain. It runs in every test-enabled build and needs no Lean toolchain:
+`worked_examples` compares the engine's kernels with exact values from the [Lean library](../../lean/README.md), and not with the CPU, so it can find an error that every backend shares. It reads the files under `tests/examples/` and allows each backend only the error that rounding can explain. It runs in every test-enabled build and needs no Lean toolchain:
 
 ```console
 ctest --test-dir build -R worked_examples --output-on-failure
 ```
+
+The examples cover the operators and solves of the flow, the drift of cells, a step of transport, growth and dilution, the binding of links, and a substep of the contact dynamics at given forces. [The coverage list](../../tests/conformance/README.md#coverage) names the kernels that have none.
 
 [Changing an engine kernel](../../lean/CONTRIBUTING.md#changing-an-engine-kernel) describes what a change to one of these kernels has to bring with it, and [the Lean formalization](../engine/formalization.md) introduces the library. The examples are also a convenient way to develop a kernel, because the test prints the first wrong values beside the exact ones. They check the kernels on chosen inputs; [proving the kernels correct](decisions/0039-lean-mathematics.md#verifying-the-kernels) is future work.
 
@@ -74,7 +93,7 @@ Together, these gates cover:
 - scene capture and validation;
 - Parquet/Zarr analysis export, native contact derivation, and verified Polars recipes.
 
-Each runner requires a clean source tree and writes a checksummed test record containing the exact commit, device and toolchain inventory, configure/build logs, JUnit results, and final status. The manual `Metal conformance` workflow runs the same commands on a self-hosted macOS runner carrying the `metal` label.
+Each runner requires a clean source tree and writes a checksummed test record containing the exact commit, device and toolchain inventory, configure/build logs, JUnit results, and final status. The `Metal conformance` workflow runs the same commands on a hosted macOS runner, as [continuous integration](#continuous-integration) describes.
 
 ## CUDA
 

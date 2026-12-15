@@ -35,6 +35,7 @@
 #include "core/flow_grid.hpp"
 #include "core/kernel_probe.hpp"
 #include "microsimulator/json.hpp"
+#include "step_probes.hpp"
 
 #if defined(MICROSIMULATOR_HAS_METAL)
 #include "metal/metal_cell_kernels.hpp"
@@ -153,6 +154,60 @@ constexpr int counted = 2;
 
 // The tolerance to which the solve is asked to bring its residual.
 constexpr double solve_tolerance = 0x1p-20;
+
+// The cells, contacts, and links of a contact substep, and the multipliers it
+// is evaluated at.
+const std::vector<Input>& contact_inputs() {
+  static const std::vector<Input> inputs{{"dt", {"substep"}},
+                                         {"surface_friction", {"friction"}},
+                                         {"contact_compliance", {"compliance of cells"}},
+                                         {"wall_compliance", {"compliance of walls"}},
+                                         {"recovery", {"most overlap closed"}},
+                                         {"axial_compliance", {"compliance of length"}},
+                                         {"free_load", {"free load"}},
+                                         {"stall_load", {"stall load"}},
+                                         {"centers", {"centers and lengths"}},
+                                         {"axes", {"axes and radii"}},
+                                         {"fixed_cells", {"held"}},
+                                         {"drift", {"fluid"}},
+                                         {"drags", {"drags"}},
+                                         {"rates", {"growth"}},
+                                         {"contact_cells", {"contact cells"}},
+                                         {"contact_places", {"contact places"}},
+                                         {"contact_normals", {"contact normals"}},
+                                         {"link_cells", {"link cells"}},
+                                         {"link_poles", {"link poles"}},
+                                         {"link_anchors", {"link anchors"}},
+                                         {"link_compliances", {"link compliances"}},
+                                         {"link_capacities", {"link capacities"}},
+                                         {"multipliers", {"forces"}}};
+  return inputs;
+}
+
+const std::vector<Output>& contact_outputs() {
+  static const std::vector<Output> outputs{
+      {"first_force", {"force on the first cell"}, counted},
+      {"first_torque", {"torque on the first cell"}, counted},
+      {"first_lever", {"lever on the first cell"}, counted},
+      {"second_force", {"force on the second cell"}, counted},
+      {"second_torque", {"torque on the second cell"}, counted},
+      {"second_lever", {"lever on the second cell"}, counted},
+      {"offset", {"offset"}, counted},
+      {"compliance", {"compliance"}, counted},
+      {"multipliers", {"limited forces"}, counted},
+      {"velocity", {"velocity"}, counted},
+      {"angular_velocity", {"turning"}, counted},
+      {"load", {"axial load"}, counted},
+      {"length_rate", {"rate of length"}, counted},
+      {"gaps", {"gap"}, counted},
+      {"center", {"center after"}, counted},
+      {"length", {"length after"}, counted},
+      {"compression", {"compression after"}, counted},
+      {"growth", {"growth after"}, counted},
+      {"hydro", {"force of the fluid"}, counted},
+      {"tension", {"tension"}, counted}};
+  return outputs;
+}
 
 const std::vector<KernelOfExamples>& kernels() {
   static const std::vector<KernelOfExamples> table{
@@ -302,6 +357,57 @@ const std::vector<KernelOfExamples>& kernels() {
                   {"origin_z", {"first site, z"}},
                   {"dt", {"step"}}},
        .outputs = {{"rates", {"velocity and angular velocity"}, counted}},
+       .precision = in_binary32},
+      {.file = "contact_substep",
+       .kernel = "contact_substep",
+       .inputs = contact_inputs(),
+       .outputs = contact_outputs(),
+       .precision = in_binary32},
+      {.file = "contact_substep",
+       .kernel = "contact_substep_by_steps",
+       .inputs = contact_inputs(),
+       .outputs = contact_outputs(),
+       .precision = in_binary32},
+      {.file = "link_anchor",
+       .kernel = "link_binding",
+       .inputs = {{"held", {"links held"}},
+                  {"added", {"links added"}},
+                  {"anchor", {"anchor"}},
+                  {"end", {"end of the pole"}}},
+       .outputs = {{"count", {"links"}, 0}, {"anchor", {"anchor after"}, counted}},
+       .precision = on_the_host},
+      {.file = "growth",
+       .kernel = "cell_growth",
+       .inputs = {{"lengths", {"lengths"}},
+                  {"compressions", {"compressions"}},
+                  {"growth_rates", {"growth rates"}},
+                  {"dt", {"step"}}},
+       .outputs = {{"lengths", {"lengths after"}, counted}},
+       .precision = in_binary32},
+      {.file = "dilution",
+       .kernel = "dilution",
+       .inputs = {{"lengths", {"lengths"}}, {"added", {"added"}}, {"radii", {"radii"}}},
+       .outputs = {{"dilution", {"dilution"}, counted}},
+       .precision = on_the_host},
+      // The longest path to a level goes through a conductance (three
+      // roundings), the difference of a diffusive flux (three) and its product
+      // with the conductance, the increment of the limiter (five) and its
+      // product with a velocity over a spacing (three), the nine additions of
+      // three axes, and the reaction and the step (four).
+      {.file = "transport",
+       .kernel = "transport_step",
+       .inputs = {{"obstacles", {"solid"}},
+                  {"velocity", {"velocity"}},
+                  {"levels", {"concentration"}},
+                  {"source_rates", {"source"}},
+                  {"loss_rates", {"loss rate"}},
+                  {"diffusion", {"diffusivity"}},
+                  {"periodic", {"periodic"}},
+                  {"open", {"open to reservoirs"}},
+                  {"reservoirs", {"reservoirs"}},
+                  {"limited", {"limited"}},
+                  {"dt", {"step"}}},
+       .outputs = {{"levels", {"concentration after"}, 3 + 3 + 1 + 5 + 3 + 9 + 4}},
        .precision = in_binary32},
   };
   return table;
@@ -483,6 +589,10 @@ microsimulator::SignalGridSpec grid_spec(const JsonValue& example) {
 
 ProbeOutputs run_probe(BackendKind backend, [[maybe_unused]] std::uint32_t device_index,
                        const KernelProbe& probe) {
+  if (microsimulator::test::is_step_probe(probe.kernel)) {
+    const auto compute = microsimulator::make_compute_backend(backend, device_index);
+    return microsimulator::test::probe_step(*compute, probe);
+  }
   const bool drift = probe.kernel == "drift_rates";
 #if defined(MICROSIMULATOR_HAS_METAL)
   if (backend == BackendKind::metal && drift) {

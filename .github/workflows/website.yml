@@ -1,33 +1,12 @@
 name: Website
 
+# ci.yml calls this for every pull request and every push to master.
 on:
-  pull_request:
-    paths:
-      - .github/workflows/website.yml
-      - docs/**
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - ui/**
-      - website/**
-  push:
-    branches: [master]
-    paths:
-      - .github/workflows/website.yml
-      - docs/**
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - ui/**
-      - website/**
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: website-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build:

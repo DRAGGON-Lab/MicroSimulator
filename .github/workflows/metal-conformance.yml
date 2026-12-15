@@ -1,18 +1,50 @@
 name: Metal conformance
 
+# ci.yml calls this for every pull request and every push to master. The native
+# suite always runs. The Python suite is slow on a hosted runner, so a pull
+# request runs it only for the files that `scope` lists.
 on:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: metal-conformance-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      application: ${{ steps.files.outputs.application }}
+
+    steps:
+      # A pull request is checked out as its merge into the base, whose first
+      # parent is the base.
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Decide whether the Python suite runs
+        id: files
+        env:
+          # The Metal backend, the kernel code it shares with the others, the
+          # Python bindings, and what runs the suite.
+          PATHS: ^(cpp/(metal|shared|python)/|scripts/run_metal_application_conformance\.sh$|\.github/workflows/metal-conformance\.yml$)
+        run: |
+          application=true
+          if [[ "${GITHUB_EVENT_NAME}" == pull_request ]]; then
+            files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+            grep -E "${PATHS}" <<<"${files}" || application=false
+          fi
+          echo "application=${application}" | tee -a "${GITHUB_OUTPUT}"
+
+  # One job runs both suites, because hosted macOS runners are scarce and GitHub
+  # cancels a job that waits too long for one.
   conformance:
-    runs-on: [self-hosted, macos, metal]
+    needs: scope
+    runs-on: macos-26
     timeout-minutes: 60
 
     steps:
@@ -26,11 +58,13 @@ jobs:
         run: scripts/run_metal_conformance.sh build/metal-conformance-report
 
       - name: Set up uv
+        if: ${{ needs.scope.outputs.application == 'true' }}
         uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
           enable-cache: true
 
       - name: Run Metal application conformance
+        if: ${{ needs.scope.outputs.application == 'true' }}
         run: scripts/run_metal_application_conformance.sh build/metal-application-report
 
       - name: Upload conformance evidence
@@ -42,4 +76,4 @@ jobs:
             build/metal-conformance-report
             build/metal-application-report
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 30

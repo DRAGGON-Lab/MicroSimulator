@@ -48,3 +48,12 @@ repos:
         language: system
         pass_filenames: false
         types: [python]
+
+      # Every GPU kernel is compared with the Lean library or is listed as one
+      # that is not.
+      - id: kernel-coverage
+        name: kernel coverage
+        entry: python3 scripts/check_kernel_coverage.py
+        language: system
+        pass_filenames: false
+        files: ^(cpp/(cuda|metal|shared)/|lean/WriteExamples\.lean|tests/(conformance|examples)/|scripts/check_kernel_coverage\.py)

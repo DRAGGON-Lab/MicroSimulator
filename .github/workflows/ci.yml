@@ -1,0 +1,68 @@
+name: CI
+
+# Every check, on every pull request and every push to master, whatever paths a
+# change touches, because the parts of the repository hold one another to
+# account: the engine to the Lean library, the front ends to the engine and its
+# fixtures, and the documents to the code. The exception is the Python suite on
+# Metal, which metal-conformance.yml runs on a pull request only for some paths.
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  python:
+    uses: ./.github/workflows/python-checks.yml
+  native:
+    uses: ./.github/workflows/native-tests.yml
+  metal:
+    uses: ./.github/workflows/metal-conformance.yml
+  cuda-compile:
+    uses: ./.github/workflows/cuda-compile.yml
+  lean:
+    uses: ./.github/workflows/lean.yml
+  rust:
+    uses: ./.github/workflows/rust-session.yml
+  node:
+    uses: ./.github/workflows/node-engine.yml
+  typescript:
+    uses: ./.github/workflows/typescript-model.yml
+  desktop:
+    uses: ./.github/workflows/desktop.yml
+  website:
+    uses: ./.github/workflows/website.yml
+
+  # The one check for a branch rule to require. It fails unless every job above
+  # succeeded.
+  passed:
+    name: CI passed
+    if: ${{ always() }}
+    needs:
+      - python
+      - native
+      - metal
+      - cuda-compile
+      - lean
+      - rust
+      - node
+      - typescript
+      - desktop
+      - website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Require every job
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "${RESULTS}"
+          jq --exit-status 'all(. == "success")' <<<"${RESULTS}"

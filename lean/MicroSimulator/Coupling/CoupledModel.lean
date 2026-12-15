@@ -5,6 +5,7 @@ public import MicroSimulator.Flow.Drag /- DragBalance -/
 public import MicroSimulator.Flow.Stokes.Equation /- StokesBrinkmanFlow -/
 public import MicroSimulator.Growth.LoadResponse /- LoadResponse -/
 public import MicroSimulator.Growth.Monod /- monod -/
+public import MicroSimulator.Growth.YieldingLength /- lengthUnderLoad -/
 public import MicroSimulator.Transport.Equation /- Transport -/
 public import Mathlib.Analysis.Calculus.Deriv.Add /- deriv_add_const -/
 public import Mathlib.Analysis.Calculus.Deriv.Mul /- deriv_const_mul_field -/
@@ -18,22 +19,25 @@ The calculations of a device are joined by what each passes to the others.
 2. *The solute sets the nominal growth.* Each cell samples the concentration around it through a
    kernel `w` of fixed physical size, `c̄ = ∫ w c`, and its nominal rate is the Monod rate at
    `c̄`.
-3. *The load sets the growth that happens.* The contacts between cells and with walls are rows
-   `j`, each with the magnitude `g_j ≥ 0` of its force, the direction `n_ij` in which it pushes
-   cell `i`, and its lever `Λ_ij ≥ 0` on the cell's length, as in `Complementarity`. The axial
-   load of a cell is `F_i = Σ_j Λ_ij g_j`, and its centerline elongates at the nominal rate times
-   the load response at that load,
+3. *The load sets the growth that happens.* The contacts of cells with each other and with walls,
+   and the links that hold cells to walls, are rows `j`, each with its force `g_j`, the direction
+   `n_ij` in which it pushes cell `i`, and its lever `Λ_ij` on the cell's length, as in
+   `Complementarity`. A contact only pushes; a link also pulls, and either can stretch a cell. The
+   axial load of a cell is what presses it, `F_i = max(Σ_j Λ_ij g_j, 0)`. Its length at rest `R`
+   grows at the nominal rate times the load response at that load, and its length is what the load
+   leaves of that, as in `YieldingLength`,
 
-     `dl/dt = g(c̄) · l · f(F)`.
+     `dR/dt = g(c̄) · R · f(F)`,   `l = R (1 - F / K_a)`.
 
-4. *The growth that happens sets the uptake.* A cell removes solute, through the same kernel, at
-   its rate of biomass gain over the yield `Y`:
+4. *The growth that happens sets the uptake.* The biomass `B_i` of a cell is that of its length at
+   rest, so a load that shortens a cell takes none of it. A cell removes solute, through the same
+   kernel, at its rate of biomass gain over the yield `Y`:
 
      `s = -Σ_i w_i (dB_i/dt) / Y`.
 
 5. *The flow carries the cells.* A cell reads the fluid's velocity through its kernel,
    `u_i = ∫ w_i u`, and its center moves at the velocity `v_i` of `Drag`, at which the fluid's drag
-   and the friction of the surfaces that press on it balance the force of its contacts,
+   and the friction of the surfaces that press on it balance the force of its contacts and links,
    `Σ_j g_j n_ij`.
 6. *The cells drag on the flow.* Each cell spreads its mean drag `ζ_i`, a third of the trace of
    its drag, and the force `F_i = Z_i (u_i - v_i)` it feels through its kernel, as the drag density
@@ -47,9 +51,9 @@ from the device is the biomass gained over the yield, `nutrient_balance`. A cell
 its growth removes none, `deriv_B_eq_zero_of_stalled`. And the fluid receives the opposite of the
 force it exerts on the cells, `momentum_exchange`.
 
-The model says what the contacts do to the cells and not how their forces are found, which is the
-problem `Complementarity` states. Its cells are free to move; a cell that is held in place is a
-wall to the others.
+The model says what the contacts and links do to the cells and not how their forces are found, which
+is the problem `Complementarity` states. Its cells are free to move; a cell that is held in place is
+a wall to the others.
 
 The split of a cell's force in link 6 puts the drag on the fluid's own velocity, which keeps the
 flow solve stable however hard the cells drag. It does not change the force: where the fluid's
@@ -64,7 +68,7 @@ open Real MeasureTheory
 namespace MicroSimulator
 
 /-- **The coupled model.** A device with its flow, the transport of one nutrient, and cells
-indexed by `κ` with contacts indexed by `ι`, joined by the six links of the module docstring. -/
+indexed by `κ` with contacts and links indexed by `ι`, joined as the module docstring lists. -/
 structure CoupledModel {σ : Type*} (device : Device σ) (κ ι : Type*) [Fintype κ] [Fintype ι]
     where
   /-- the flow at each time -/
@@ -73,6 +77,8 @@ structure CoupledModel {σ : Type*} (device : Device σ) (κ ι : Type*) [Fintyp
   transport : Transport device
   /-- the rod of each cell at each time -/
   rod : κ → ℝ → Rod
+  /-- the rod each cell would be at each time with no load on it, whose biomass is the cell's -/
+  rest : κ → ℝ → Rod
   /-- `w`, the kernel through which each cell reads and feeds the fluid -/
   w : κ → ℝ → ℝ³ → ℝ
   /-- `gMax`, the maximum growth rate -/
@@ -83,15 +89,17 @@ structure CoupledModel {σ : Type*} (device : Device σ) (κ ι : Type*) [Fintyp
   Y : ℝ
   /-- `f`, the load response -/
   f : LoadResponse
-  /-- `g`, the magnitude of the force of each contact at each time -/
+  /-- `stiffness`, the axial stiffness of a cell -/
+  stiffness : ℝ
+  /-- `g`, the force of each contact, and of each link along each axis, at each time -/
   g : ι → ℝ → ℝ
-  /-- `n`, the direction in which each contact pushes each cell, zero for a cell it does not
-  touch -/
+  /-- `n`, the direction in which each force pushes each cell, zero for a cell it does not act
+  on -/
   n : κ → ι → ℝ → ℝ³
-  /-- `Λ`, the lever of each contact on the length of each cell -/
+  /-- `Λ`, the lever of each force on the length of each cell -/
   Λ : κ → ι → ℝ → ℝ
   /-- the balance of forces on each cell at each time: its drag, the friction on it, the fluid's
-  velocity it reads, and the force of its contacts -/
+  velocity it reads, and the force of its contacts and links -/
   balance : κ → ℝ → DragBalance
   /-- the yield is positive -/
   Y_pos : 0 < Y
@@ -103,26 +111,28 @@ structure CoupledModel {σ : Type*} (device : Device σ) (κ ι : Type*) [Fintyp
   integral_w : ∀ i t, ∫ x, w i t x = 1
   /-- the fluid's velocity can be read through a kernel -/
   integrable_read : ∀ i t, Integrable fun x => w i t x • (flow t).u x
-  /-- a contact pushes and never pulls -/
-  g_nonneg : ∀ j t, 0 ≤ g j t
-  /-- a contact never lowers a load -/
-  Λ_nonneg : ∀ i j t, 0 ≤ Λ i j t
   /-- cells keep their radius -/
-  radius : ∀ i t, (rod i t).r = (rod i 0).r
+  radius : ∀ i t, (rest i t).r = (rest i 0).r
+  /-- a load takes nothing from the radius -/
+  radius_under_load : ∀ i t, (rod i t).r = (rest i t).r
+  /-- a load shortens a cell -/
+  yields : ∀ i t, (rod i t).l =
+    lengthUnderLoad (rest i t).l (max (∑ j, Λ i j t * g j t) 0) stiffness
   /-- the flow carries the solute -/
   carries : ∀ t, transport.u t = (flow t).u
-  /-- the centerline elongates at the Monod rate of the sampled concentration, times the load
+  /-- the length at rest grows at the Monod rate of the sampled concentration, times the load
   response -/
   elongates : ∀ i t,
-    HasDerivAt (fun τ => (rod i τ).l)
-      (monod gMax K (∫ x, w i t x * transport.c t x) * (rod i t).l * f (∑ j, Λ i j t * g j t)) t
+    HasDerivAt (fun τ => (rest i τ).l)
+      (monod gMax K (∫ x, w i t x * transport.c t x) * (rest i t).l *
+        f (max (∑ j, Λ i j t * g j t) 0)) t
   /-- cells remove the nutrient at their rate of biomass gain over the yield -/
-  uptake : ∀ t x, transport.s t x = -∑ i, w i t x * (deriv (fun τ => (rod i τ).B) t / Y)
+  uptake : ∀ t x, transport.s t x = -∑ i, w i t x * (deriv (fun τ => (rest i τ).B) t / Y)
   /-- the drag on a cell acts along its axis and across it -/
   axis : ∀ i t, (balance i t).p = (rod i t).p
   /-- a cell reads the fluid's velocity through its kernel -/
   reads : ∀ i t, (balance i t).u = ∫ x, w i t x • (flow t).u x
-  /-- the contacts push on the cells -/
+  /-- the contacts and links push on the cells -/
   pressed : ∀ i t, (balance i t).F = ∑ j, g j t • n i j t
   /-- a cell moves at the velocity that balances the forces on it -/
   moves : ∀ i t, HasDerivAt (fun τ => (rod i τ).x) (balance i t).v t
@@ -138,20 +148,26 @@ namespace CoupledModel
 variable {σ : Type*} {device : Device σ} {κ ι : Type*} [Fintype κ] [Fintype ι]
   (model : CoupledModel device κ ι)
 
-/-- **The axial load** on a cell, `F_i = Σ_j Λ_ij g_j`. -/
-def load (i : κ) (t : ℝ) : ℝ :=
-  ∑ j, model.Λ i j t * model.g j t
+/-- **The axial load** on a cell, `F_i = max(Σ_j Λ_ij g_j, 0)`. -/
+noncomputable def load (i : κ) (t : ℝ) : ℝ :=
+  max (∑ j, model.Λ i j t * model.g j t) 0
 
 /-- **A load is never negative**, so it is one a load response is defined for. -/
 theorem load_nonneg (i : κ) (t : ℝ) : 0 ≤ model.load i t :=
-  Finset.sum_nonneg fun j _ => mul_nonneg (model.Λ_nonneg i j t) (model.g_nonneg j t)
+  le_max_right _ _
 
-/-- **Biomass grows with the centerline**, `dB/dt = πr² dl/dt`, at constant radius. -/
+/-- **A cell is never longer than it is at rest.** -/
+theorem l_le_rest (stiffness_pos : 0 < model.stiffness) (i : κ) (t : ℝ) :
+    (model.rod i t).l ≤ (model.rest i t).l := by
+  rw [model.yields]
+  exact lengthUnderLoad_le (model.rest i t).l_nonneg (model.load_nonneg i t) stiffness_pos
+
+/-- **Biomass grows with the length at rest**, `dB/dt = πr² dR/dt`, at constant radius. -/
 theorem deriv_B (i : κ) (t : ℝ) :
-    deriv (fun τ => (model.rod i τ).B) t =
-      π * (model.rod i 0).r ^ 2 * deriv (fun τ => (model.rod i τ).l) t := by
-  have biomass : (fun τ => (model.rod i τ).B) =
-      fun τ => π * (model.rod i 0).r ^ 2 * ((model.rod i τ).l + 2 * (model.rod i 0).r) := by
+    deriv (fun τ => (model.rest i τ).B) t =
+      π * (model.rest i 0).r ^ 2 * deriv (fun τ => (model.rest i τ).l) t := by
+  have biomass : (fun τ => (model.rest i τ).B) =
+      fun τ => π * (model.rest i 0).r ^ 2 * ((model.rest i τ).l + 2 * (model.rest i 0).r) := by
     funext τ
     unfold Rod.B
     rw [model.radius i τ]
@@ -160,15 +176,15 @@ theorem deriv_B (i : κ) (t : ℝ) :
 /-- **A stalled cell removes no nutrient for growth.** Where the load response is zero, the
 cell's biomass does not change. -/
 theorem deriv_B_eq_zero_of_stalled (i : κ) (t : ℝ) (stalled : model.f (model.load i t) = 0) :
-    deriv (fun τ => (model.rod i τ).B) t = 0 := by
-  have stops : model.f (∑ j, model.Λ i j t * model.g j t) = 0 := stalled
+    deriv (fun τ => (model.rest i τ).B) t = 0 := by
+  have stops : model.f (max (∑ j, model.Λ i j t * model.g j t) 0) = 0 := stalled
   rw [model.deriv_B, (model.elongates i t).deriv, stops, mul_zero, mul_zero]
 
 /-- **The nutrient removed is the biomass gained over the yield.** -/
 theorem nutrient_balance (t : ℝ) :
-    ∫ x, model.transport.s t x = -(∑ i, deriv (fun τ => (model.rod i τ).B) t) / model.Y := by
+    ∫ x, model.transport.s t x = -(∑ i, deriv (fun τ => (model.rest i τ).B) t) / model.Y := by
   have removed : (fun x => model.transport.s t x) =
-      fun x => -∑ i, model.w i t x * (deriv (fun τ => (model.rod i τ).B) t / model.Y) := by
+      fun x => -∑ i, model.w i t x * (deriv (fun τ => (model.rest i τ).B) t / model.Y) := by
     funext x
     exact model.uptake t x
   rw [removed, integral_neg, integral_finsetSum]

@@ -10,7 +10,7 @@
 
 namespace {
 
-constexpr float geometry_tolerance = 2.0e-3F;
+constexpr float geometry_tolerance = 2.0e-4F;
 constexpr float species_tolerance = 2.0e-4F;
 constexpr float signal_tolerance = 5.0e-4F;
 constexpr std::array time_steps{0.01F, 0.015F, 0.02F};
@@ -149,9 +149,11 @@ void run_trajectory(microsimulator::BackendKind backend, std::uint32_t device_in
   auto reference = make_simulation(microsimulator::BackendKind::cpu, 0);
   auto candidate = make_simulation(backend, device_index);
   // A tight overlap tolerance holds both backends to the same contact
-  // solution, which is unique.
+  // solution, which is unique. The floor rubs the cells hard enough that a
+  // small difference between the backends stays small from step to step; cells
+  // that slide almost freely in a jam amplify it.
   microsimulator::ContactDynamicsParameters dynamics;
-  dynamics.surface_friction = 1.0e-2F;
+  dynamics.surface_friction = 1.0F;
   dynamics.overlap_tolerance = 2.0e-4F;
 
   for (std::size_t step = 0; step < time_steps.size(); ++step) {

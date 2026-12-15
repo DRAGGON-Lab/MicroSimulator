@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Mechanics.Contact.Complementarity /- ContactProblem -/
+public import MicroSimulator.Mechanics.Contact.Limits /- allowedForces -/
 public import MicroSimulator.Mechanics.Drag.Mobility /- Resistance, moved, turned -/
 public import Mathlib.Analysis.SpecialFunctions.Exp /- Real.continuous_exp -/
 public import Mathlib.LinearAlgebra.CrossProduct /- ⨯₃ -/
@@ -16,10 +16,11 @@ a colony give such a problem.
 ## Rows and cells
 
 A *row* is one condition on the cells: a contact between two of them, a contact with a wall, or
-one axis of a link that holds a pole to a surface. A unit multiplier on row `j` puts a force
-`F_jb`, a torque `T_jb`, and an axial load `Λ_jb` on cell `b`. The multipliers `g` together put
+one axis of a group of links that holds a pole to a surface. A unit multiplier on row `j` puts a
+force `F_jb`, a torque `T_jb`, and a force `Λ_jb` along the axis of cell `b`. The multipliers `g`
+together put
 
-  `F_b = Σ_j g_j F_jb`,   `T_b = Σ_j g_j T_jb`,   `load_b = Σ_j g_j Λ_jb`
+  `F_b = Σ_j g_j F_jb`,   `T_b = Σ_j g_j T_jb`,   `load_b = max(Σ_j g_j Λ_jb, 0)`
 
 on it, and the cell answers with the velocity `moved_b F_b + V_b` and the angular velocity
 `turned_b T_b + Ω_b`, where `V_b` and `Ω_b` are its motion without contact, and with a change of
@@ -53,8 +54,12 @@ An overlap is closed over several substeps, at most `D` in each: the offset is h
 compliance is raised in proportion, so the force of the overlap, offset over compliance, is the
 one it would have without the limit.
 
-A link pulls as well as pushes, so it has bounds on both sides and no lever: the structure asks
-that a row with a lever only pushes, which is what keeps every axial load from being negative.
+A group of links holds the end of a pole at its anchor with one row along each axis `e`. Its unit
+force is `-e` at the end of the centerline, which lies at `σ L / 2` along the axis `p` from the
+center, with `σ = 1` at one pole and `-1` at the other. The lever is `σ p_e / 2`, whose sign says
+whether the force presses on the cell or pulls at it. With that lever the row opens exactly as fast
+as the end of the pole falls behind its anchor (`linkRow_opening`): elongation moves the end too,
+and it is resisted by the links like any other motion of the end.
 -/
 
 @[expose] public section
@@ -72,26 +77,15 @@ structure ContactRow (κ : Type*) where
   force : κ → ℝ³
   /-- `T_jb`, the torque on each cell per unit multiplier -/
   torque : κ → ℝ³
-  /-- `Λ_jb`, the axial load on each cell per unit multiplier -/
+  /-- `Λ_jb`, the force along the axis of each cell per unit multiplier, positive where it
+  presses -/
   lever : κ → ℝ
   /-- the gap the row has with no force and no motion -/
   offset : ℝ
   /-- `c`, the gap the row gains per unit multiplier -/
   compliance : ℝ
-  /-- the least the multiplier may be -/
-  lower : EReal
-  /-- the most the multiplier may be -/
-  upper : EReal
-  /-- a row never lowers a load -/
-  lever_nonneg : ∀ b, 0 ≤ lever b
   /-- a row is a spring or a rigid constraint -/
   compliance_nonneg : 0 ≤ compliance
-  /-- no force is within the bounds, from below -/
-  lower_nonpos : lower ≤ 0
-  /-- no force is within the bounds, from above -/
-  upper_nonneg : 0 ≤ upper
-  /-- a row with a lever only pushes -/
-  pushes : ∀ b, lever b ≠ 0 → 0 ≤ lower
 
 /-- **The torque of a force** `F` applied at `arm` from a center, `arm × F`. -/
 noncomputable def torqueOf (arm F : ℝ³) : ℝ³ :=
@@ -121,15 +115,21 @@ theorem contactLever_cap {p : ℝ³} (unit_p : ‖p‖ = 1) : contactLever p p (
 theorem contactLever_side {p m : ℝ³} {t : ℝ} (side : ⟪p, m⟫ = 0) : contactLever p m t = 0 := by
   simp [contactLever, side]
 
+section Definitions
+
+variable {K : Type*} [Neg K] [Mul K] [Div K]
+
 /-- **The offset of a contact**: its signed distance `φ`, held to the most `D` that a substep
 closes. -/
-noncomputable def recoveredOffset (φ D : ℝ) : ℝ :=
+def recoveredOffset [Max K] (φ D : K) : K :=
   max φ (-D)
 
 /-- **The compliance of a contact** of compliance `c`, raised where the overlap is deeper than
 the most `D` that a substep closes. -/
-noncomputable def recoveredCompliance (c φ D : ℝ) : ℝ :=
+def recoveredCompliance [LT K] [DecidableLT K] (c φ D : K) : K :=
   if φ < -D then c * D / -φ else c
+
+end Definitions
 
 /-- **The limit on recovery leaves the force of an overlap as it is.** -/
 theorem recoveredOffset_div_recoveredCompliance {c φ D : ℝ} (D_pos : 0 < D) :
@@ -147,6 +147,29 @@ theorem recoveredCompliance_pos {c φ D : ℝ} (c_pos : 0 < c) (D_pos : 0 < D) :
   split_ifs with deep
   · exact div_pos (mul_pos c_pos D_pos) (by linarith)
   · exact c_pos
+
+/-- **One axis of a group of links** on a cell of axis `p` and length `L`, at the pole on the side
+`σ`. The end of the pole is `offset` short of its anchor along the axis. -/
+noncomputable def linkRow {κ : Type*} [DecidableEq κ] (cell : κ) (p : ℝ³) (L σ : ℝ) (axis : Fin 3)
+    (offset compliance : ℝ) (compliance_nonneg : 0 ≤ compliance) : ContactRow κ where
+  force b := if b = cell then -EuclideanSpace.single axis 1 else 0
+  torque b := if b = cell then torqueOf ((σ * L / 2) • p) (-EuclideanSpace.single axis 1) else 0
+  lever b := if b = cell then σ / 2 * p axis else 0
+  offset := offset
+  compliance := compliance
+  compliance_nonneg := compliance_nonneg
+
+/-- **A row of links opens as fast as the end of the pole falls behind.** In the velocity `v`, the
+turning `ω`, and the elongation `rate` of the cell, the row opens at the rate at which the end of
+the centerline moves against the axis, `-(v + ω × (σL/2) p + (σ/2) rate p)`. -/
+theorem linkRow_opening {κ : Type*} [DecidableEq κ] (cell : κ) (p v ω : ℝ³) (L σ rate : ℝ)
+    (axis : Fin 3) (offset compliance : ℝ) (compliance_nonneg : 0 ≤ compliance) :
+    let row := linkRow cell p L σ axis offset compliance compliance_nonneg
+    ⟪row.force cell, v⟫ + ⟪row.torque cell, ω⟫ - row.lever cell * rate =
+      -(v + torqueOf ω ((σ * L / 2) • p) + (σ / 2 * rate) • p) axis := by
+  simp only [linkRow, ite_true, torqueOf, PiLp.inner_apply, RCLike.inner_apply, conj_trivial,
+    Fin.sum_univ_three, cross_apply]
+  fin_cases axis <;> simp <;> ring
 
 /-! ## The load responses are continuous -/
 
@@ -171,12 +194,15 @@ end LoadResponse
 
 /-! ## The problem -/
 
-/-- **A colony in contact**: rows `ι` on cells `κ`, over a substep of length `h`. -/
-structure Colony (ι κ : Type*) where
+/-- **A colony in contact**: contacts `ι` and groups of links `l`, with one row along each axis, on
+cells `κ`, over a substep of length `h`. -/
+structure Colony (ι l κ : Type*) where
   /-- `h`, the length of the substep -/
   h : ℝ
-  /-- the contacts and links -/
-  row : ι → ContactRow κ
+  /-- the contacts and the axes of the links -/
+  row : ι ⊕ l × Fin 3 → ContactRow κ
+  /-- the most the links of each group carry together -/
+  capacity : l → ℝ
   /-- what resists each cell -/
   resistance : κ → Resistance
   /-- `V`, the velocity each cell has without contact -/
@@ -197,10 +223,13 @@ structure Colony (ι κ : Type*) where
   ρ_nonneg : ∀ b, 0 ≤ ρ b
   /-- a load never lengthens a cell -/
   elastic_nonneg : ∀ b, 0 ≤ elastic b
+  /-- links carry force -/
+  capacity_nonneg : ∀ group, 0 ≤ capacity group
 
 namespace Colony
 
-variable {ι κ : Type*} [Fintype ι] (colony : Colony ι κ) (g g' : ι → ℝ)
+variable {ι l κ : Type*} [Fintype ι] [Fintype l] (colony : Colony ι l κ)
+  (g g' : ι ⊕ l × Fin 3 → ℝ)
 
 /-- **The force of the rows on a cell**, `Σ_j g_j F_jb`. -/
 noncomputable def force (b : κ) : ℝ³ :=
@@ -210,9 +239,9 @@ noncomputable def force (b : κ) : ℝ³ :=
 noncomputable def torque (b : κ) : ℝ³ :=
   ∑ j, g j • (colony.row j).torque b
 
-/-- **The axial load of the rows on a cell**, `Σ_j Λ_jb g_j`. -/
+/-- **The axial load of the rows on a cell**, `max(Σ_j Λ_jb g_j, 0)`. -/
 noncomputable def load (b : κ) : ℝ :=
-  ∑ j, (colony.row j).lever b * g j
+  max (∑ j, (colony.row j).lever b * g j) 0
 
 /-- **The velocity of a cell** under the multipliers `g`. -/
 noncomputable def velocity (b : κ) : ℝ³ :=
@@ -230,13 +259,13 @@ noncomputable def lengthRate (b : κ) : ℝ :=
 variable [Fintype κ]
 
 /-- **The separation**: the rate at which row `j` opens under a unit multiplier on row `k`. -/
-noncomputable def separation : Matrix ι ι ℝ :=
+noncomputable def separation : Matrix (ι ⊕ l × Fin 3) (ι ⊕ l × Fin 3) ℝ :=
   Matrix.of fun j k => ∑ b,
     (⟪(colony.row j).force b, (colony.resistance b).moved ((colony.row k).force b)⟫
       + ⟪(colony.row j).torque b, (colony.resistance b).turned ((colony.row k).torque b)⟫)
 
 /-- A row of the separation, applied to the multipliers. -/
-theorem separation_mulVec (j : ι) :
+theorem separation_mulVec (j : ι ⊕ l × Fin 3) :
     (colony.separation *ᵥ g) j = ∑ b,
       (⟪(colony.row j).force b, (colony.resistance b).moved (colony.force g b)⟫
         + ⟪(colony.row j).torque b, (colony.resistance b).turned (colony.torque g b)⟫) := by
@@ -264,16 +293,17 @@ theorem dotProduct_separation_mulVec :
   simp only [dotProduct, separation_mulVec, Finset.mul_sum, scattered]
   exact Finset.sum_comm
 
-omit [Fintype ι] in
+omit [Fintype ι] [Fintype l] in
 /-- **The separation is symmetric.** -/
 theorem transpose_separation : colony.separationᵀ = colony.separation := by
   ext j k
   exact Finset.sum_congr rfl fun b _ => congrArg₂ (· + ·) inner_axial_comm inner_axial_comm
 
-omit [Fintype ι] in
+omit [Fintype ι] [Fintype l] in
 /-- **Forces never bring the cells closer together**: the separation is positive semidefinite. -/
-theorem posSemidef_separation [Finite ι] : colony.separation.PosSemidef := by
+theorem posSemidef_separation [Finite ι] [Finite l] : colony.separation.PosSemidef := by
   have := Fintype.ofFinite ι
+  have := Fintype.ofFinite l
   refine PosSemidef.of_dotProduct_mulVec_nonneg
     ((conjTranspose_eq_transpose_of_trivial _).trans colony.transpose_separation) fun g => ?_
   rw [star_trivial, dotProduct_separation_mulVec]
@@ -283,7 +313,7 @@ theorem posSemidef_separation [Finite ι] : colony.separation.PosSemidef := by
 
 /-- **The contact problem of a colony.** The gap as the substep begins is the offset of each row
 and what the motion its cells have without contact opens. -/
-noncomputable def problem : ContactProblem ι κ where
+noncomputable def problem : ContactProblem (ι ⊕ l × Fin 3) κ where
   h := colony.h
   φ j := (colony.row j).offset + colony.h * ∑ b,
     (⟪(colony.row j).force b, colony.V b⟫ + ⟪(colony.row j).torque b, colony.Ω b⟫)
@@ -294,22 +324,20 @@ noncomputable def problem : ContactProblem ι κ where
   elastic := colony.elastic
   held := colony.held
   c j := (colony.row j).compliance
-  lower j := (colony.row j).lower
-  upper j := (colony.row j).upper
+  allowed := allowedForces ι colony.capacity
   h_pos := colony.h_pos
   posSemidef_A := colony.posSemidef_separation
-  Λ_nonneg b j := (colony.row j).lever_nonneg b
   ρ_nonneg := colony.ρ_nonneg
   elastic_nonneg := colony.elastic_nonneg
   c_nonneg j := (colony.row j).compliance_nonneg
-  within_bounds :=
-    ⟨fun _ => 0, fun j => ⟨(colony.row j).lower_nonpos, (colony.row j).upper_nonneg⟩⟩
-  pushes b j := (colony.row j).pushes b
+  convex_allowed := convex_allowedForces
+  isClosed_allowed := isClosed_allowedForces
+  nonempty_allowed := ⟨0, zero_mem_allowedForces colony.capacity_nonneg⟩
 
 /-- **The gap of the problem is the gap the motion leaves**: the offset of a row, what the motion
 of the cells opens over the substep, what their change of length closes, and what the row's
 spring allows. -/
-theorem gap_problem (j : ι) :
+theorem gap_problem (j : ι ⊕ l × Fin 3) :
     colony.problem.gap g j = (colony.row j).offset
       + colony.h * ∑ b, (⟪(colony.row j).force b, colony.velocity g b⟫
         + ⟪(colony.row j).torque b, colony.angularVelocity g b⟫

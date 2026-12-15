@@ -7,6 +7,7 @@
 #include <string>
 
 #include "core/occupancy_device.hpp"
+#include "metal_compile_options.hpp"
 #include "microsimulator/metal/occupancy_source.hpp"
 
 namespace microsimulator::detail {
@@ -33,18 +34,11 @@ class MetalOccupancyDevice final : public OccupancyDevice {
       if (!device_) throw std::out_of_range("Metal occupancy device index is unavailable");
       queue_ = [device_ newCommandQueue];
       if (!queue_) fail("create occupancy command queue", nil);
-      MTLCompileOptions* options = [MTLCompileOptions new];
-      if (@available(macOS 15.0, *)) {
-        options.mathMode = MTLMathModeSafe;
-        options.mathFloatingPointFunctions = MTLMathFloatingPointFunctionsPrecise;
-      } else {
-        options.fastMathEnabled = NO;
-      }
       NSError* error = nil;
       id<MTLLibrary> library = [device_
           newLibraryWithSource:[NSString
                                    stringWithUTF8String:microsimulator::metal::occupancy_source]
-                       options:options
+                       options:microsimulator::metal::safe_math_options()
                          error:&error];
       if (!library) fail("compile Metal occupancy kernels", error);
       for (const char* name : occupancy_kernel_names) {

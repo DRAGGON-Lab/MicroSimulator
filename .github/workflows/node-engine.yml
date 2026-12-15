@@ -1,28 +1,12 @@
 name: Node.js engine
 
+# ci.yml calls this for every pull request and every push to master.
 on:
-  pull_request:
-    paths:
-      - .github/workflows/node-engine.yml
-      - CMakeLists.txt
-      - cmake/**
-      - cpp/**
-      - node/**
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - spec/**
-      - typescript/**
-  push:
-    branches: [master]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: node-engine-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   addon:

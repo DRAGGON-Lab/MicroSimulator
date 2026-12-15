@@ -4,10 +4,12 @@ public import MicroSimulator.Mechanics.Contact.Complementarity
 public import MicroSimulator.Mechanics.Contact.TwoWalls
 public import MicroSimulator.Mechanics.Links
 public import MicroSimulator.Mechanics.Contact.ProjectedStep
+public import MicroSimulator.Mechanics.Contact.Limits
 public import MicroSimulator.Mechanics.Contact.SurfaceDistance
 public import MicroSimulator.Mechanics.Contact.ParallelContacts
 public import MicroSimulator.Mechanics.Contact.Normal
 public import MicroSimulator.Mechanics.Contact.Rows
+public import MicroSimulator.Mechanics.Contact.Substep
 public import MicroSimulator.Mechanics.Drag.Crowded
 public import MicroSimulator.Mechanics.Drag.Mobility
 public import MicroSimulator.Mechanics.Drag.Spheroid

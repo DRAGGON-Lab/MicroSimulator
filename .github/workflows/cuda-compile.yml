@@ -1,17 +1,12 @@
 name: CUDA compile check
 
+# ci.yml calls this for every pull request and every push to master.
 on:
-  pull_request:
-  push:
-    branches: [master]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: cuda-compile-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   compile:
