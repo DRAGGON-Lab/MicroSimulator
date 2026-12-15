@@ -362,12 +362,13 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
       if (!dynamics) {
         result.rest_length_increments.resize(state_.size());
       }
+      const auto growth = state_.cell_attributes().growth_rates;
       for (std::size_t i = 0; i < state_.size(); ++i) {
         initial_rest[i] = previous_lengths[i] + saved_compressions[i];
-        if (!dynamics) {
-          // Recoil is already in the initial material length.
-          result.rest_length_increments[i] =
-              dt > 0.0F ? geometry.lengths[i] - initial_rest[i] : 0.0F;
+        if (!dynamics && dt > 0.0F) {
+          // Use the same increment as unloaded growth. Subtracting rounded
+          // lengths can erase it, and the initial rest length includes recoil.
+          result.rest_length_increments[i] = growth[i] * initial_rest[i] * dt;
         }
       }
     }

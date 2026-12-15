@@ -991,6 +991,30 @@ def test_load_limited_growth_responds_to_drag_without_a_density_rule(backend: Ba
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize(("rate", "dt"), [(5e-6, 0.01), (0.1, 1e-7), (-5e-6, 0.01)])
+def test_growth_rate_survives_rounding_of_resting_length(
+    backend: BackendKind, rate: float, dt: float
+) -> None:
+    # Record the volume-change rate in a tracer. At this step size the
+    # material increment is smaller than one float spacing at resting length.
+    for mechanics in (False, True):
+        sim = _simulation(backend, species_count=1)
+        rod = CellInit()
+        rod.length, rod.compression, rod.radius = 1.9, 0.3, 0.5
+        rod.growth_rate, rod.species = rate, [0.0]
+        cid = sim.add_cell(rod)
+        change = RateInstruction()
+        change.operation = RateOp.CELL_VOLUME_CHANGE_RATE
+        sim.set_species_rate_plan(ms.SpeciesRatePlan(1, [change], [0]))
+        if mechanics:
+            sim.step(dt, ContactDynamicsParameters())
+        else:
+            sim.step(dt)
+        observed = sim.cell(cid).species[0] / dt
+        assert math.isclose(observed, math.pi * 0.5**2 * 2.2 * rate, rel_tol=2e-6)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
 @pytest.mark.parametrize("rate", [0.0, 0.1])
 def test_growth_only_releases_compression(backend: BackendKind, rate: float) -> None:
     sim = _simulation(backend, species_count=1)
