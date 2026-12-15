@@ -1,7 +1,3 @@
-float effective_volume(float length, float radius) {
-  return pi * radius * radius * (length + 2.0f * radius);
-}
-
 float effective_surface_area(float length, float radius) {
   return 2.0f * pi * radius * (length + 2.0f * radius);
 }
@@ -326,7 +322,7 @@ float evaluate_instruction(const RateInstruction instruction, device const float
     case rate_op_cell_volume_change_rate:
       return volume_change_rate;
     case rate_op_cell_volume:
-      return effective_volume(geometry.x, geometry.y);
+      return geometry.z;  // Material volume, independent of deformation.
     case rate_op_cell_surface_area:
       return effective_surface_area(geometry.x, geometry.y);
     case rate_op_add:
@@ -370,7 +366,7 @@ float evaluate_instruction(const RateInstruction instruction, device const float
 }
 
 kernel void advance_coupled_cells(
-    device float* species_levels [[buffer(0)]], device const float* previous_lengths [[buffer(1)]],
+    device float* species_levels [[buffer(0)]],
     device const float4* centers [[buffer(2)]], device const float4* geometry [[buffer(3)]],
     device const float* growth_rates [[buffer(4)]], device const int* cell_types [[buffer(5)]],
     device const RateInstruction* instructions [[buffer(6)]],
@@ -388,9 +384,7 @@ kernel void advance_coupled_cells(
   }
 
   uint species_offset = cell * species_count;
-  float radius = geometry[cell].y;
-  float dilution =
-      effective_volume(previous_lengths[cell], radius) / effective_volume(geometry[cell].x, radius);
+  float dilution = centers[cell].w;
   for (uint species = 0; species < species_count; ++species) {
     species_levels[species_offset + species] *= dilution;
   }
@@ -409,10 +403,7 @@ kernel void advance_coupled_cells(
     float value =
         evaluate_instruction(instructions[index], cell_workspace, cell_species, cell_signals,
                              centers[cell], geometry[cell], growth_rates[cell], cell_types[cell],
-                             dt == 0.0f ? 0.0f
-                                        : (effective_volume(geometry[cell].x, radius) -
-                                           effective_volume(previous_lengths[cell], radius)) /
-                                              dt);
+                             dt == 0.0f ? 0.0f : geometry[cell].w / dt);
     cell_workspace[index] = value;
     if (!isfinite(value)) {
       atomic_fetch_or_explicit(error, 1u, memory_order_relaxed);

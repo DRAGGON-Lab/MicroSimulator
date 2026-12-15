@@ -130,7 +130,8 @@ class CudaBackend final : public ComputeBackend {
   }
 
   void advance_species(WorldState& state, const SpeciesRatePlan& plan,
-                       std::span<const float> previous_lengths, float dt) override {
+                       std::span<const float> previous_lengths, std::span<const float> increments,
+                       float dt) override {
     activate_device();
     const DrainOnFailure drain{stream_};
     if (!std::isfinite(dt) || dt < 0.0F) {
@@ -141,7 +142,7 @@ class CudaBackend final : public ComputeBackend {
     if (plan.species_count() != state.species_count()) {
       throw std::invalid_argument("species rate plan and world state species counts disagree");
     }
-    if (previous_lengths.size() != state.size()) {
+    if (previous_lengths.size() != state.size() || increments.size() != state.size()) {
       throw std::invalid_argument("previous cell lengths and world state cell counts disagree");
     }
     if (state.empty() || state.species_count() == 0) {
@@ -184,9 +185,12 @@ class CudaBackend final : public ComputeBackend {
     centers.resize(state.size());
     shapes.resize(state.size());
     for (std::size_t index = 0; index < state.size(); ++index) {
+      const auto balance =
+          material_balance(previous_lengths[index], increments[index], geometry.radii[index]);
       centers[index] = make_float4(geometry.position_x[index], geometry.position_y[index],
-                                   geometry.position_z[index], 0.0F);
-      shapes[index] = make_float4(geometry.lengths[index], geometry.radii[index], 0.0F, 0.0F);
+                                   geometry.position_z[index], balance.dilution);
+      shapes[index] = make_float4(geometry.lengths[index], geometry.radii[index], balance.volume,
+                                  balance.added);
     }
     auto& instructions = rate_instructions_;
     instructions.clear();
@@ -201,14 +205,11 @@ class CudaBackend final : public ComputeBackend {
       });
     }
     const auto& level_values = species_state.levels;
-    const auto& previous_values = previous_lengths;
     const auto& growth_values = attributes.growth_rates;
     const auto& cell_type_values = attributes.cell_types;
     const auto& output_values = plan.outputs();
 
     copy_to_device(species_levels_, level_values, "failed to upload CUDA species levels");
-    copy_to_device(species_previous_lengths_, previous_values,
-                   "failed to upload CUDA previous cell lengths");
     copy_to_device(species_centers_, centers, "failed to upload CUDA species cell centers");
     copy_to_device(species_geometry_, shapes, "failed to upload CUDA species cell geometry");
     copy_to_device(species_growth_rates_, growth_values,
@@ -222,10 +223,10 @@ class CudaBackend final : public ComputeBackend {
                "failed to clear the CUDA species error flag");
 
     cuda::launch_advance_species(
-        species_levels_.data(), species_previous_lengths_.data(), species_centers_.data(),
-        species_geometry_.data(), species_growth_rates_.data(), species_cell_types_.data(),
-        species_instructions_.data(), species_outputs_.data(), species_workspace_.data(),
-        species_error_.data(), dt, static_cast<std::uint32_t>(state.species_count()),
+        species_levels_.data(), species_centers_.data(), species_geometry_.data(),
+        species_growth_rates_.data(), species_cell_types_.data(), species_instructions_.data(),
+        species_outputs_.data(), species_workspace_.data(), species_error_.data(), dt,
+        static_cast<std::uint32_t>(state.species_count()),
         static_cast<std::uint32_t>(plan.instructions().size()),
         static_cast<std::uint32_t>(state.size()), stream_);
     check_cuda(cudaGetLastError(), "failed to launch the CUDA species kernel");
@@ -318,10 +319,14 @@ class CudaBackend final : public ComputeBackend {
 
   SignalSolveReport advance_coupled(WorldState& state, SignalGrid& grid,
                                     const CoupledRatePlan& plan,
-                                    std::span<const float> previous_lengths, float dt) override {
+                                    std::span<const float> previous_lengths,
+                                    std::span<const float> increments, float dt) override {
     activate_device();
     const DrainOnFailure drain{stream_};
     validate_coupled_step(state, grid, plan, previous_lengths, dt);
+    if (increments.size() != state.size()) {
+      throw std::invalid_argument("one material increment is required per cell");
+    }
     const auto checked_product = [](std::size_t left, std::size_t right, const char* name) {
       if (right != 0 && left > std::numeric_limits<std::size_t>::max() / right) {
         throw std::overflow_error(std::string("CUDA coupled ") + name + " size overflow");
@@ -376,9 +381,12 @@ class CudaBackend final : public ComputeBackend {
     centers.resize(cell_count_size);
     shapes.resize(cell_count_size);
     for (std::size_t index = 0; index < cell_count_size; ++index) {
+      const auto balance =
+          material_balance(previous_lengths[index], increments[index], geometry.radii[index]);
       centers[index] = make_float4(geometry.position_x[index], geometry.position_y[index],
-                                   geometry.position_z[index], 0.0F);
-      shapes[index] = make_float4(geometry.lengths[index], geometry.radii[index], 0.0F, 0.0F);
+                                   geometry.position_z[index], balance.dilution);
+      shapes[index] = make_float4(geometry.lengths[index], geometry.radii[index], balance.volume,
+                                  balance.added);
     }
     auto& instructions = rate_instructions_;
     instructions.clear();
@@ -397,7 +405,6 @@ class CudaBackend final : public ComputeBackend {
     const auto& shape = statics.shape;
     const auto has_velocity_field = statics.has_velocity_field;
     const auto& species_levels = species_state.levels;
-    const auto& previous_values = previous_lengths;
     const auto& growth_values = attributes.growth_rates;
     const auto& cell_type_values = attributes.cell_types;
     const auto& species_outputs = plan.species_outputs();
@@ -408,9 +415,9 @@ class CudaBackend final : public ComputeBackend {
       copy_to_device(coupled_species_levels_, species_levels,
                      "failed to upload CUDA coupled species levels");
     }
-    const auto [previous_device, centers_device, shapes_device, growth_device, types_device] =
-        inputs_.upload<float, float4, float4, float, std::int32_t>(
-            stream_, previous_values, centers, shapes, growth_values, cell_type_values);
+    const auto [centers_device, shapes_device, growth_device, types_device] =
+        inputs_.upload<float4, float4, float, std::int32_t>(stream_, centers, shapes, growth_values,
+                                                            cell_type_values);
     upload_cached(coupled_instructions_, instructions,
                   "failed to upload CUDA coupled instructions");
     if (!species_outputs.empty()) {
@@ -451,15 +458,15 @@ class CudaBackend final : public ComputeBackend {
     }
     check_cuda(
         cuda::launch_advance_coupled(
-            coupled_species_levels_.data(), previous_device, centers_device, shapes_device,
-            growth_device, types_device, coupled_instructions_.data(),
-            coupled_species_outputs_.data(), coupled_signal_outputs_.data(),
-            coupled_workspace_.data(), coupled_grid_levels_.data(), coupled_grid_output_.data(),
-            signal_diffusion_.data(), signal_advection_.data(), signal_fixed_values_.data(),
-            signal_reaction_source_.data(), signal_reaction_loss_.data(), signal_obstacles_.data(),
-            signal_x_faces_.data(), signal_y_faces_.data(), signal_z_faces_.data(),
-            has_velocity_field, coupled_cell_signal_rates_.data(), &signal_start_.data()->error,
-            boundaries, shape, origin, spacing, dt, static_cast<std::uint32_t>(species_count_size),
+            coupled_species_levels_.data(), centers_device, shapes_device, growth_device,
+            types_device, coupled_instructions_.data(), coupled_species_outputs_.data(),
+            coupled_signal_outputs_.data(), coupled_workspace_.data(), coupled_grid_levels_.data(),
+            coupled_grid_output_.data(), signal_diffusion_.data(), signal_advection_.data(),
+            signal_fixed_values_.data(), signal_reaction_source_.data(),
+            signal_reaction_loss_.data(), signal_obstacles_.data(), signal_x_faces_.data(),
+            signal_y_faces_.data(), signal_z_faces_.data(), has_velocity_field,
+            coupled_cell_signal_rates_.data(), &signal_start_.data()->error, boundaries, shape,
+            origin, spacing, dt, static_cast<std::uint32_t>(species_count_size),
             static_cast<std::uint32_t>(signal_count_size),
             static_cast<std::uint32_t>(instruction_count_size),
             static_cast<std::uint32_t>(cell_count_size),
@@ -747,7 +754,6 @@ class CudaBackend final : public ComputeBackend {
                                std::size_t instruction_count, std::size_t species_count,
                                std::size_t workspace_count) {
     species_levels_.reserve(level_count, "species levels");
-    species_previous_lengths_.reserve(cell_count, "species previous lengths");
     species_centers_.reserve(cell_count, "species cell centers");
     species_geometry_.reserve(cell_count, "species cell geometry");
     species_growth_rates_.reserve(cell_count, "species growth rates");
@@ -1216,7 +1222,6 @@ class CudaBackend final : public ComputeBackend {
   CudaBuffer<float> growth_rates_;
 
   CudaBuffer<float> species_levels_;
-  CudaBuffer<float> species_previous_lengths_;
   CudaBuffer<float4> species_centers_;
   CudaBuffer<float4> species_geometry_;
   CudaBuffer<float> species_growth_rates_;

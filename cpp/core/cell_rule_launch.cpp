@@ -4,6 +4,8 @@
 #include <limits>
 #include <stdexcept>
 
+#include "microsimulator/species.hpp"
+
 namespace microsimulator::detail {
 
 CellRuleLaunch plan_cell_rules(const WorldState& state, const SignalGrid* grid,
@@ -56,7 +58,11 @@ CellRuleLaunch plan_cell_rules(const WorldState& state, const SignalGrid* grid,
   for (std::size_t cell = 0; cell < cell_count; ++cell) {
     launch.centers.push_back(
         {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell], 0.0F});
-    launch.geometry.push_back({geometry.lengths[cell], geometry.radii[cell], 0.0F, 0.0F});
+    launch.geometry.push_back(
+        {geometry.lengths[cell], geometry.radii[cell],
+         effective_cell_volume(geometry.lengths[cell] + state.compressions()[cell],
+                               geometry.radii[cell]),
+         0.0F});
   }
   launch.growth_rates = attributes.growth_rates;
   launch.cell_types = attributes.cell_types;

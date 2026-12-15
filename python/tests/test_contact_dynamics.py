@@ -270,6 +270,53 @@ def test_unloaded_cells_grow_exactly_as_without_contact(backend: BackendKind) ->
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize("release", [False, True])
+def test_elastic_deformation_does_not_exchange_or_dilute(
+    backend: BackendKind, release: bool
+) -> None:
+    sim = _simulation(backend, species_count=1)
+    spec = SignalGridSpec()
+    shape = GridShape()
+    shape.x = shape.y = shape.z = 1
+    spec.shape, spec.origin, spec.spacing = shape, Vec3(-2, -2, -2), Vec3(4, 4, 4)
+    spec.signal_count, spec.diffusion, spec.advection = 1, [0], [Vec3()]
+    sim.configure_signal_grid(spec, [10.0])
+    sim.set_coupled_rate_plan(_uptake_plan(1.0))
+    if not release:
+        _between_walls(sim, 1.4)
+    rod = CellInit()
+    rod.length, rod.radius, rod.growth_rate = 2.0, 0.5, 0.0
+    rod.species, rod.compression = [1.0], 0.2 if release else 0.0
+    cid = sim.add_cell(rod)
+    params = ContactDynamicsParameters()
+    params.axial_stiffness = 100
+    result = sim.step(0.1, params)
+    if release:
+        assert result.length_increments[0] > 0.1
+    else:
+        assert result.length_increments[0] < -0.05
+    assert result.rest_length_increments == [0.0]
+    assert sim.signal_levels[0] == 10.0
+    assert sim.cell(cid).species == [1.0]
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_only_growth_dilutes_during_elastic_release(backend: BackendKind) -> None:
+    sim = _simulation(backend, species_count=1)
+    rod = CellInit()
+    rod.length, rod.radius, rod.growth_rate = 2.0, 0.5, 1.0
+    rod.species, rod.compression = [1.0], 0.2
+    cid = sim.add_cell(rod)
+    params = ContactDynamicsParameters()
+    params.max_growth_fraction = 0.03
+    result = sim.step(0.1, params)
+    assert result.report.substeps > 1
+    assert math.isclose(result.length_increments[0], 0.42, abs_tol=1e-6)
+    assert math.isclose(result.rest_length_increments[0], 0.22, abs_tol=1e-6)
+    assert math.isclose(sim.cell(cid).species[0], 3.2 / 3.42, abs_tol=1e-6)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
 def test_cell_between_walls_stalls_and_stops_consuming(backend: BackendKind) -> None:
     simulation = _simulation(backend, species_count=1)
     spec = SignalGridSpec()
@@ -294,7 +341,7 @@ def test_cell_between_walls_stalls_and_stops_consuming(backend: BackendKind) -> 
         result = simulation.step(0.05, parameters)
         current = simulation.cell(cid)
         consumed = (10.0 - simulation.signal_levels[0]) * spec.voxel_volume
-        grown = _biomass_volume(current.length, current.radius) - initial
+        grown = _biomass_volume(current.length + current.compression, current.radius) - initial
         # Uptake is charged for the elongation that happened, not the nominal rate.
         assert math.isclose(0.4 * consumed, grown, abs_tol=2e-4)
 

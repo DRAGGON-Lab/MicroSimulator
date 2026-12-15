@@ -47,7 +47,17 @@ class SpeciesRatePlan {
 [[nodiscard]] float effective_cell_volume(float length, float radius) noexcept;
 [[nodiscard]] float effective_cell_surface_area(float length, float radius) noexcept;
 
+// Rate inputs keep material volume distinct from geometric length and area.
+struct MaterialBalance {
+  float volume;
+  float added;
+  float dilution;
+};
+[[nodiscard]] MaterialBalance material_balance(float initial, float increment,
+                                               float radius) noexcept;
+
 void advance_species_cpu(WorldState& state, const SpeciesRatePlan& plan,
-                         std::span<const float> previous_lengths, float dt);
+                         std::span<const float> previous_lengths, std::span<const float> increments,
+                         float dt);
 
 }  // namespace microsimulator

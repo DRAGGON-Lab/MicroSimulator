@@ -860,6 +860,8 @@ NB_MODULE(_core, module) {
       .def_ro("hydrodynamic_forces", &microsimulator::ContactDynamicsResult::hydrodynamic_forces)
       .def_ro("fluid_drags", &microsimulator::ContactDynamicsResult::fluid_drags)
       .def_ro("axial_loads", &microsimulator::ContactDynamicsResult::axial_loads)
+      .def_ro("rest_length_increments",
+              &microsimulator::ContactDynamicsResult::rest_length_increments)
       .def_ro("length_increments", &microsimulator::ContactDynamicsResult::length_increments)
       .def_ro("link_tensions", &microsimulator::ContactDynamicsResult::link_tensions);
 

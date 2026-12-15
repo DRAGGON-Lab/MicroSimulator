@@ -300,7 +300,8 @@ class MetalBackend final : public ComputeBackend {
   }
 
   void advance_species(WorldState& state, const SpeciesRatePlan& plan,
-                       std::span<const float> previous_lengths, float dt) override {
+                       std::span<const float> previous_lengths, std::span<const float> increments,
+                       float dt) override {
     if (!std::isfinite(dt) || dt < 0.0F) {
       throw std::invalid_argument("species time step must be finite and non-negative");
     }
@@ -309,7 +310,7 @@ class MetalBackend final : public ComputeBackend {
     if (plan.species_count() != state.species_count()) {
       throw std::invalid_argument("species rate plan and world state species counts disagree");
     }
-    if (previous_lengths.size() != state.size()) {
+    if (previous_lengths.size() != state.size() || increments.size() != state.size()) {
       throw std::invalid_argument("previous cell lengths and world state cell counts disagree");
     }
     if (state.empty() || state.species_count() == 0) {
@@ -349,8 +350,6 @@ class MetalBackend final : public ComputeBackend {
     auto species_state = state.species_state();
     std::memcpy(species_levels_.contents, species_state.levels.data(),
                 species_state.levels.size_bytes());
-    std::memcpy(species_previous_lengths_.contents, previous_lengths.data(),
-                previous_lengths.size_bytes());
     std::memcpy(species_growth_rates_.contents, attributes.growth_rates.data(),
                 attributes.growth_rates.size_bytes());
     std::memcpy(species_cell_types_.contents, attributes.cell_types.data(),
@@ -358,9 +357,12 @@ class MetalBackend final : public ComputeBackend {
     auto* centers = static_cast<MetalFloat4*>(species_centers_.contents);
     auto* shapes = static_cast<MetalFloat4*>(species_geometry_.contents);
     for (std::size_t index = 0; index < state.size(); ++index) {
+      const auto balance =
+          material_balance(previous_lengths[index], increments[index], geometry.radii[index]);
       centers[index] = {geometry.position_x[index], geometry.position_y[index],
-                        geometry.position_z[index], 0.0F};
-      shapes[index] = {geometry.lengths[index], geometry.radii[index], 0.0F, 0.0F};
+                        geometry.position_z[index], balance.dilution};
+      shapes[index] = {geometry.lengths[index], geometry.radii[index], balance.volume,
+                       balance.added};
     }
     auto* instructions = static_cast<MetalRateInstruction*>(species_instructions_.contents);
     for (std::size_t index = 0; index < plan.instructions().size(); ++index) {
@@ -387,7 +389,6 @@ class MetalBackend final : public ComputeBackend {
       }
       [encoder setComputePipelineState:species_pipeline_];
       [encoder setBuffer:species_levels_ offset:0 atIndex:0];
-      [encoder setBuffer:species_previous_lengths_ offset:0 atIndex:1];
       [encoder setBuffer:species_centers_ offset:0 atIndex:2];
       [encoder setBuffer:species_geometry_ offset:0 atIndex:3];
       [encoder setBuffer:species_growth_rates_ offset:0 atIndex:4];
@@ -553,8 +554,12 @@ class MetalBackend final : public ComputeBackend {
 
   SignalSolveReport advance_coupled(WorldState& state, SignalGrid& grid,
                                     const CoupledRatePlan& plan,
-                                    std::span<const float> previous_lengths, float dt) override {
+                                    std::span<const float> previous_lengths,
+                                    std::span<const float> increments, float dt) override {
     validate_coupled_step(state, grid, plan, previous_lengths, dt);
+    if (increments.size() != state.size()) {
+      throw std::invalid_argument("one material increment is required per cell");
+    }
     const auto checked_product = [](std::size_t left, std::size_t right, const char* name) {
       if (right != 0 && left > std::numeric_limits<std::size_t>::max() / right) {
         throw std::overflow_error(std::string("Metal coupled ") + name + " size overflow");
@@ -595,9 +600,7 @@ class MetalBackend final : public ComputeBackend {
       std::memcpy(coupled_species_levels_.contents, species_state.levels.data(),
                   species_state.levels.size_bytes());
     }
-    if (!previous_lengths.empty()) {
-      std::memcpy(coupled_previous_lengths_.contents, previous_lengths.data(),
-                  previous_lengths.size_bytes());
+    if (cell_count_size != 0) {
       std::memcpy(coupled_growth_rates_.contents, attributes.growth_rates.data(),
                   attributes.growth_rates.size_bytes());
       std::memcpy(coupled_cell_types_.contents, attributes.cell_types.data(),
@@ -606,9 +609,12 @@ class MetalBackend final : public ComputeBackend {
     auto* centers = static_cast<MetalFloat4*>(coupled_centers_.contents);
     auto* cell_geometry = static_cast<MetalFloat4*>(coupled_geometry_.contents);
     for (std::size_t index = 0; index < cell_count_size; ++index) {
+      const auto balance =
+          material_balance(previous_lengths[index], increments[index], geometry.radii[index]);
       centers[index] = {geometry.position_x[index], geometry.position_y[index],
-                        geometry.position_z[index], 0.0F};
-      cell_geometry[index] = {geometry.lengths[index], geometry.radii[index], 0.0F, 0.0F};
+                        geometry.position_z[index], balance.dilution};
+      cell_geometry[index] = {geometry.lengths[index], geometry.radii[index], balance.volume,
+                              balance.added};
     }
     auto* instructions = static_cast<MetalRateInstruction*>(coupled_instructions_.contents);
     for (std::size_t index = 0; index < instruction_count_size; ++index) {
@@ -653,7 +659,6 @@ class MetalBackend final : public ComputeBackend {
       if (cell_count != 0) {
         [encoder setComputePipelineState:coupled_cells_pipeline_];
         [encoder setBuffer:coupled_species_levels_ offset:0 atIndex:0];
-        [encoder setBuffer:coupled_previous_lengths_ offset:0 atIndex:1];
         [encoder setBuffer:coupled_centers_ offset:0 atIndex:2];
         [encoder setBuffer:coupled_geometry_ offset:0 atIndex:3];
         [encoder setBuffer:coupled_growth_rates_ offset:0 atIndex:4];
@@ -880,8 +885,6 @@ class MetalBackend final : public ComputeBackend {
                                std::size_t workspace_count) {
     if (cell_count > species_cell_capacity_) {
       const auto species_cell_capacity = std::bit_ceil(cell_count);
-      species_previous_lengths_ = allocate_shared_buffer(
-          device_, species_cell_capacity * sizeof(float), "species previous lengths");
       species_centers_ = allocate_shared_buffer(
           device_, species_cell_capacity * sizeof(MetalFloat4), "species cell centers");
       species_geometry_ = allocate_shared_buffer(
@@ -1322,8 +1325,6 @@ class MetalBackend final : public ComputeBackend {
     const auto requested_cells = at_least_one(cell_count);
     if (requested_cells > coupled_cell_capacity_) {
       const auto coupled_cell_capacity = std::bit_ceil(requested_cells);
-      coupled_previous_lengths_ = allocate_shared_buffer(
-          device_, coupled_cell_capacity * sizeof(float), "coupled previous lengths");
       coupled_centers_ = allocate_shared_buffer(
           device_, coupled_cell_capacity * sizeof(MetalFloat4), "coupled cell centers");
       coupled_geometry_ = allocate_shared_buffer(
@@ -1747,7 +1748,6 @@ class MetalBackend final : public ComputeBackend {
   std::size_t growth_capacity_{0};
 
   id<MTLBuffer> species_levels_{nil};
-  id<MTLBuffer> species_previous_lengths_{nil};
   id<MTLBuffer> species_centers_{nil};
   id<MTLBuffer> species_geometry_{nil};
   id<MTLBuffer> species_growth_rates_{nil};
@@ -1793,7 +1793,6 @@ class MetalBackend final : public ComputeBackend {
   std::size_t signal_solve_capacity_{0};
 
   id<MTLBuffer> coupled_species_levels_{nil};
-  id<MTLBuffer> coupled_previous_lengths_{nil};
   id<MTLBuffer> coupled_centers_{nil};
   id<MTLBuffer> coupled_geometry_{nil};
   id<MTLBuffer> coupled_growth_rates_{nil};

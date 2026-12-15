@@ -356,13 +356,28 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsRequest
         })) {
       throw std::runtime_error("growth produced a non-finite or negative cell length");
     }
+    std::vector<float> initial_rest;
+    if (coupled_rate_plan_ || state_.species_count() != 0) {
+      initial_rest.resize(state_.size());
+      if (!dynamics) {
+        result.rest_length_increments.resize(state_.size());
+      }
+      for (std::size_t i = 0; i < state_.size(); ++i) {
+        initial_rest[i] = previous_lengths[i] + saved_compressions[i];
+        if (!dynamics) {
+          result.rest_length_increments[i] = geometry.lengths[i] - previous_lengths[i];
+        }
+      }
+    }
     last_signal_solve_report_.reset();
     if (coupled_rate_plan_.has_value()) {
-      last_signal_solve_report_ = backend_->advance_coupled(
-          state_, *signal_grid_, *coupled_rate_plan_, previous_lengths, dt);
+      last_signal_solve_report_ =
+          backend_->advance_coupled(state_, *signal_grid_, *coupled_rate_plan_, initial_rest,
+                                    result.rest_length_increments, dt);
     } else {
       if (state_.species_count() != 0) {
-        backend_->advance_species(state_, species_rate_plan_, previous_lengths, dt);
+        backend_->advance_species(state_, species_rate_plan_, initial_rest,
+                                  result.rest_length_increments, dt);
       }
       if (signal_grid_.has_value()) {
         last_signal_solve_report_ = backend_->advance_signal_grid(*signal_grid_, dt);

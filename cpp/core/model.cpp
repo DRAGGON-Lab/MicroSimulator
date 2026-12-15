@@ -1137,23 +1137,17 @@ void Model::Impl::refresh_degradation(std::span<const float> values) {
   }
   const auto& spec = simulation->signal_grid()->spec();
   const auto site_count = spec.site_count();
-  const auto geometry = simulation->world().geometry_state();
-  const auto cell_count = geometry.size();
+  auto cells = deposit_cells();
+  const auto cell_count = cells.size();
   const auto width = rules.outputs().size();
-  DepositCells cells;
   cells.channel_count = static_cast<std::uint32_t>(degradation_outputs.size());
-  cells.positions.reserve(cell_count);
   cells.channels.resize(cell_count * degradation_outputs.size());
   for (std::size_t cell = 0; cell < cell_count; ++cell) {
-    cells.positions.push_back(
-        {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]});
     for (std::size_t channel = 0; channel < degradation_outputs.size(); ++channel) {
       cells.channels[(channel * cell_count) + cell] =
           values[(cell * width) + degradation_outputs[channel].second];
     }
   }
-  cells.lengths.assign(geometry.lengths.begin(), geometry.lengths.end());
-  cells.radii.assign(geometry.radii.begin(), geometry.radii.end());
   const auto deposit =
       simulation->deposit_biomass(spec, cells, {.averaging_radius = definition.degradation_radius});
   SignalGridAffineReaction reaction{
@@ -1180,7 +1174,11 @@ DepositCells Model::Impl::deposit_cells() const {
     cells.positions.push_back(
         {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]});
   }
-  cells.lengths.assign(geometry.lengths.begin(), geometry.lengths.end());
+  cells.lengths.reserve(geometry.size());
+  const auto compression = simulation->world().compressions();
+  for (std::size_t i = 0; i < geometry.size(); ++i) {
+    cells.lengths.push_back(geometry.lengths[i] + compression[i]);
+  }
   cells.radii.assign(geometry.radii.begin(), geometry.radii.end());
   return cells;
 }
@@ -1209,12 +1207,13 @@ void Model::Impl::sample_surroundings() {
     }
   }
   // The volume each cell fills, per unit of the biomass a deposit weighs by.
+  const auto lengths = simulation->world().geometry_state().lengths;
   cells.channel_count = 1;
   cells.channels.resize(count);
   for (std::size_t cell = 0; cell < count; ++cell) {
     const auto radius = cells.radii[cell];
     cells.channels[cell] =
-        (cells.lengths[cell] + (4.0F * radius / 3.0F)) / (cells.lengths[cell] + (2.0F * radius));
+        (lengths[cell] + (4.0F * radius / 3.0F)) / (cells.lengths[cell] + (2.0F * radius));
   }
   const auto deposit =
       simulation->deposit_biomass(spec, cells, {.averaging_radius = feedback.averaging_radius});
