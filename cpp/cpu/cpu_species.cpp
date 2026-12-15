@@ -49,14 +49,11 @@ void advance_species_cpu(WorldState& state, const SpeciesRatePlan& plan,
   detail::parallel_for(state.size(), cell_grain, [&](std::size_t begin, std::size_t end) {
     std::vector<float> workspace(instructions.size());
     for (std::size_t cell = begin; cell < end; ++cell) {
-      const auto radius = geometry.radii[cell];
-      const auto previous_volume = effective_cell_volume(previous_lengths[cell], radius);
       const auto balance =
           material_balance(previous_lengths[cell], increments[cell], geometry.radii[cell]);
-      const auto dilution = previous_volume / balance.volume;
       const auto cell_species = std::span(next_levels).subspan(cell * species_count, species_count);
       for (auto& level : cell_species) {
-        level *= dilution;
+        level *= balance.dilution;
       }
 
       const detail::RateInputs inputs{
