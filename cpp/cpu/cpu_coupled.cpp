@@ -95,15 +95,12 @@ SignalSolveReport advance_coupled_cpu(WorldState& state, SignalGrid& grid,
         }
       }
 
-      const auto previous_volume =
-          effective_cell_volume(previous_lengths[cell], geometry.radii[cell]);
       const auto balance =
           material_balance(previous_lengths[cell], increments[cell], geometry.radii[cell]);
-      const auto dilution = previous_volume / balance.volume;
       const auto cell_species =
           std::span(next_species).subspan(cell * species_count, species_count);
       for (auto& level : cell_species) {
-        level *= dilution;
+        level *= balance.dilution;
       }
 
       const detail::RateInputs inputs{

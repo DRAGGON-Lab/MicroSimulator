@@ -140,8 +140,12 @@ float effective_cell_volume(float length, float radius) noexcept {
 }
 
 MaterialBalance material_balance(float initial, float increment, float radius) noexcept {
+  // Compute the ratio once, before packing device inputs. Rounding one
+  // volume on the GPU and the other on the host can dilute a static cell.
+  const float before = effective_cell_volume(initial, radius);
   const float added = shared::pi * radius * radius * increment;
-  return {effective_cell_volume(initial, radius) + added, added};
+  const float after = before + added;
+  return {after, added, added == 0.0F ? 1.0F : before / after};
 }
 
 float effective_cell_surface_area(float length, float radius) noexcept {
