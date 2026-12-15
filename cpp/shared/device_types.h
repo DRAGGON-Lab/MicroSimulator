@@ -43,6 +43,8 @@ struct ContactRowData {
   uint kind;
   // Index of the first of the three rows for a pole, when kind is MS_ROW_LINK.
   uint block;
+  // Reference displacement for the residual, on the first row of a link.
+  float link_scale;
 };
 
 // A group of links that hold one pole of a cell where it bound to a surface.

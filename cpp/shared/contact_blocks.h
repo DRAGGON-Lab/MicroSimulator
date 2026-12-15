@@ -66,14 +66,42 @@ MS_BLOCK ContactBlockMove contact_block_move(MS_INPUT float* multipliers, MS_INP
   return result;
 }
 
-// Project in displacement units so the residual has the same dimension as a gap.
-MS_BLOCK float contact_block_error(ContactTriple lambda, ContactTriple gap, float compliance,
-                                   float limit) {
-  ContactTriple trial;
-  for (uint j = 0; j < 3; ++j) trial.v[j] = compliance * lambda.v[j] - gap.v[j];
-  trial = contact_project_ball(trial, compliance * limit);
-  for (uint j = 0; j < 3; ++j) trial.v[j] -= compliance * lambda.v[j];
-  return contact_norm(trial);
+MS_BLOCK float contact_side_rate(float4 linear, float4 angular, ContactResponse response);
+
+// The extension at the force limit supplies a displacement scale for all
+// three components. A moving pole may almost cancel the initial stretch or
+// the free drift. Keep the requested accuracy above roundoff in that sum.
+MS_BLOCK float contact_block_scale(MS_INPUT ContactRowData* rows, ContactBodyData body, float dt) {
+  ContactResponse free_motion = {body.drift_linear, body.drift_angular};
+  free_motion.linear_length.w = body.rates.z + body.drift_linear.w * body.drift_angular.w;
+  ContactTriple travel;
+  for (uint j = 0; j < 3; ++j) {
+    float offset = rows[j].first_angular.w;
+    float speed = contact_side_rate(rows[j].first_linear, rows[j].first_angular, free_motion);
+    travel.v[j] = (offset < 0 ? -offset : offset) + dt * (speed < 0 ? -speed : speed);
+  }
+  float extension = rows[0].second_angular.w * rows[0].upper;
+  float rounding = (contact_roundoff / contact_link_fraction) * contact_norm(travel);
+  return rounding > extension ? rounding : extension;
+}
+
+// For any positive scale, the force at equilibrium is unchanged by a
+// projected step along the negative gap. Check its correction in both
+// displacement units and fractions of the breaking force. Otherwise a
+// short breaking extension can hide an unloaded but overstretched link.
+MS_BLOCK float contact_block_error(ContactTriple force, ContactTriple gap, float scale, float limit,
+                                   float tolerance) {
+  if (!(scale > 0.0f && scale < INFINITY)) return INFINITY;
+  ContactTriple position, trial;
+  for (uint j = 0; j < 3; ++j) {
+    position.v[j] = (force.v[j] / limit) * scale;
+    trial.v[j] = position.v[j] - gap.v[j];
+  }
+  trial = contact_project_ball(trial, scale);
+  for (uint j = 0; j < 3; ++j) trial.v[j] -= position.v[j];
+  float error = contact_norm(trial);
+  float relative = (error / scale) * (tolerance / contact_link_fraction);
+  return relative > error ? relative : error;
 }
 #undef MS_BLOCK
 #undef MS_INPUT

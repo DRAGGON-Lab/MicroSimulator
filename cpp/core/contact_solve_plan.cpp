@@ -60,6 +60,7 @@ ContactSolvePlan plan_contact_solve(const ContactSystem& system,
         .upper = row.upper,
         .kind = MS_ROW_NORMAL,
         .block = 0,
+        .link_scale = 0.0F,
     };
     ++plan.incidence_offsets[row.first_slot + 1];
     if (row.second_slot != invalid_slot) {

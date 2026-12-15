@@ -103,6 +103,45 @@ def test_link_strength_is_independent_of_direction(backend: BackendKind) -> None
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize(("stiffness", "strength"), [(100.0, 0.01), (1e4, 1.0)])
+def test_short_breaking_extension_still_resolves_link_force(
+    backend: BackendKind, stiffness: float, strength: float
+) -> None:
+    # Even the full breaking extension is below the default solver tolerance.
+    # Pull transversely so the load cannot change the fixed rod's length.
+    for fraction in (0.5, 0.99, 1.01, 1e4):
+        sim = _simulation(backend)
+        rod = _rod()
+        rod.position, rod.length, rod.radius, rod.fixed = Vec3(), 2.0, 0.5, True
+        cid = sim.add_cell(rod)
+        stretch = fraction * strength / stiffness
+        sim.set_links([_tether(cid, 1, Vec3(1.0, 0.6 * stretch, 0.8 * stretch))])
+        result = sim.step(0.1, _parameters(stiffness=stiffness, strength=strength))
+        expected = min(fraction, 1.0) * strength
+        assert math.isclose(result.link_tensions[0], expected, rel_tol=2e-5)
+        assert bool(sim.links()) == (fraction < 1.0)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize(("stretch", "speed"), [(0.12, 0.0), (0.0, 0.1)])
+def test_stiff_link_on_moving_rod_resolves_in_one_step(
+    backend: BackendKind, stretch: float, speed: float
+) -> None:
+    sim = _uniform_flow(backend, speed)
+    cid = sim.add_cell(_rod())
+    sim.set_links([_tether(cid, -1, Vec3(1.5 - stretch, 0, 0))])
+    dt, stiffness = 0.1, 1e6
+    params = _parameters(stiffness=stiffness, strength=0.01)
+    drag = spheroid_drag(0.75, 0.25, params.viscosity)[0]
+    # The extension and drift are shared by spring stretch and motion against drag.
+    expected = (stretch + dt * speed) / (1.0 / stiffness + dt / drag)
+    result = sim.step(dt, params)
+    assert result.report.substeps == 1
+    assert math.isclose(result.link_tensions[0], expected, rel_tol=1e-4)
+    assert len(sim.links()) == 1
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
 def test_equal_pulls_in_one_direction_cancel_in_the_axial_load(backend: BackendKind) -> None:
     sim = _simulation(backend)
     rod = _rod()

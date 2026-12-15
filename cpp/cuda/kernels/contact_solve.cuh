@@ -202,7 +202,7 @@ __device__ inline float contact_link_residual(uint row, const ContactRowData* ro
   for (uint j = 0; j < 3; ++j) {
     gap.v[j] = contact_row_gap(row + j, rows, response, force.v[j], solve);
   }
-  return contact_block_error(force, gap, rows[row].second_angular.w, rows[row].upper);
+  return contact_block_error(force, gap, rows[row].link_scale, rows[row].upper, solve.tolerance);
 }
 
 // The gap of `row` at the multipliers themselves, stored in `gaps`, and the

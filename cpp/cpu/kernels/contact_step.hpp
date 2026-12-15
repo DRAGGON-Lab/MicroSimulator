@@ -787,6 +787,10 @@ inline void step_row_bound(uint row, const ContactStepBindings& b, ContactStepPa
     return;
   }
   float bound = contact_row_bound(row, b.rows, b.bodies, step_solve_data(b, p));
+  if (b.rows[row].kind == MS_ROW_LINK && b.rows[row].block == row) {
+    b.rows[row].link_scale =
+        contact_block_scale(b.rows + row, b.bodies[b.rows[row].first_slot], p.dt);
+  }
   step_raise(b, MS_STEP_BOUND, std::isfinite(bound) && bound >= 0.0f ? bound : INFINITY);
 }
 
