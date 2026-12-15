@@ -11,7 +11,7 @@ ecoli = (
     ms.Strain("E. coli")
     .grows(ms.monod(nutrient, rate=1.0, half=5.0))
     .consumes(nutrient, ms.growth_yield(0.5))
-    .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+    .divides_at(ms.uniform(3.2, 3.8))
 )
 
 chip = (
@@ -25,7 +25,7 @@ model = (
     ms.Model.builder("trap")
     .seed(42)
     .inside(chip)
-    .inoculate(ecoli, [ms.Founder(position=(35, 0, 0), length=3.5)])
+    .inoculate(ecoli, [ms.Founder(position=(35, 0, 0))])
     .mechanics(ms.Mechanics(load=ms.linear_load(200.0)))
     .build()
 )
@@ -42,7 +42,7 @@ int main() {
   auto ecoli = ms::Strain{"E. coli"}
                    .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
                    .consumes(nutrient, ms::growth_yield(0.5F))
-                   .divides_at(ms::uniform(3.2F, 3.8F), ms::Jitter::xy);
+                   .divides_at(ms::uniform(3.2F, 3.8F));
 
   auto chip = ms::TrapChannel{.trap = {40, 20, 1.5F}, .channel_width = 20}
                   .flowing(20.0F)
@@ -52,7 +52,7 @@ int main() {
   auto model = ms::Model::builder("trap")
                    .seed(42)
                    .inside(chip)
-                   .inoculate(ecoli, {{.position = {35, 0, 0}, .length = 3.5F}})
+                   .inoculate(ecoli, {{.position = {35, 0, 0}}})
                    .mechanics({.load = ms::linear_load(200.0F)})
                    .build();
 
@@ -111,7 +111,7 @@ const nutrient = signal("nutrient");
 const ecoli = strain("E. coli")
   .grows(monod(nutrient, { rate: 1, half: 5 }))
   .consumes(nutrient, growthYield(0.5))
-  .dividesAt(uniform(3.2, 3.8), "XY");
+  .dividesAt(uniform(3.2, 3.8));
 
 const chip = trapChannel({ trap: [40, 20, 1.5], channelWidth: 20 })
   .flowing(20)
@@ -120,7 +120,7 @@ const chip = trapChannel({ trap: [40, 20, 1.5], channelWidth: 20 })
 
 const trap = model("trap")
   .inside(chip)
-  .inoculate(ecoli, [{ position: [35, 0, 0], length: 3.5 }])
+  .inoculate(ecoli, [{ position: [35, 0, 0] }])
   .mechanics({ load: linearLoad(200) });
 
 await trap.run({

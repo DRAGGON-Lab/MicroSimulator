@@ -29,7 +29,7 @@ namespace ms = microsimulator;
 [`colony.cpp`](../../examples/cpp/colony.cpp) is the smallest model:
 
 ```cpp
-auto colony = ms::Strain{"colony"}.grows(1.0F).divides_at(ms::uniform(3.2F, 3.8F), ms::Jitter::xy);
+auto colony = ms::Strain{"colony"}.grows(1.0F).divides_at(ms::uniform(3.2F, 3.8F));
 
 auto model = ms::Model::builder("colony")
                  .seed(1)
@@ -52,7 +52,7 @@ const ms::Signal nutrient{"nutrient"};
 auto ecoli = ms::Strain{"E. coli"}
                  .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
                  .consumes(nutrient, ms::growth_yield(0.5F))
-                 .divides_at(ms::uniform(3.2F, 3.8F), ms::Jitter::xy);
+                 .divides_at(ms::uniform(3.2F, 3.8F));
 
 auto chip = ms::TrapChannel{.trap = {40, 20, 1.5F}, .channel_width = 20}
                 .flowing(20.0F)
@@ -62,7 +62,7 @@ auto chip = ms::TrapChannel{.trap = {40, 20, 1.5F}, .channel_width = 20}
 auto model = ms::Model::builder("trap")
                  .seed(42)
                  .inside(chip)
-                 .inoculate(ecoli, {{.position = {35, 0, 0}, .length = 3.5F}})
+                 .inoculate(ecoli, {{.position = {35, 0, 0}}})
                  .mechanics({.load = ms::linear_load(200.0F)})
                  .resolving_flow_every(
                      5, {.max_volume_fraction = 0.5F})

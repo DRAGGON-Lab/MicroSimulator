@@ -102,7 +102,7 @@
         "inheritance": [],
         "initialProperties": [],
         "initialSpecies": [],
-        "jitter": "None",
+        "jitter": "XY",
         "name": "cell",
         "partitions": [],
         "radius": 0.5,

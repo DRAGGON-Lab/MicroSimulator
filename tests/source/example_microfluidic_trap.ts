@@ -15,7 +15,7 @@ export function build() {
     .withRadius(0.5)
     .grows(monod(nutrient, { rate: 1, half: 5 }))
     .consumes(nutrient, growthYield(0.5))
-    .dividesAt(uniform(3.2, 3.8), "XY");
+    .dividesAt(uniform(3.2, 3.8));
   const device = trapChannel(
     { trap: [40, 20, 1.5], channelWidth: 20, channelLength: 120, wallThickness: 2 },
   )

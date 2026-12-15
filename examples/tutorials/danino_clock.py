@@ -21,7 +21,6 @@ CHANNEL_LENGTH = 240.0
 # Two lattice layers span the trap's six-micrometer depth exactly, so its
 # fluid volume is the device's.
 SPACING = (4.0, 4.0, 3.0)
-CELL_RADIUS = 0.5
 # Cells leave the analysis region well before the channel's end. Flow here is
 # compressed relative to growth, so a cell swept the full channel length would
 # divide several times on the way out and the downstream population would grow
@@ -86,7 +85,6 @@ def build(context: ms.ModelContext) -> ms.Model:
 
     clock = (
         ms.Strain("clock")
-        .with_radius(CELL_RADIUS)
         .grows(ms.monod(nutrient, rate=BASE_GROWTH_RATE, half=NUTRIENT_K))
         .consumes(nutrient, ms.growth_yield(NUTRIENT_YIELD))
         .expresses(luxi, activated - CLOCK_RATE * 1.2 * ms.max(luxi, 0.0))
@@ -94,7 +92,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .expresses(gfp, activated - CLOCK_RATE * 0.5 * ms.max(gfp, 0.0))
         .secretes(ahl, CLOCK_RATE * 8.0 * ms.max(luxi, 0.0) * ms.cell.volume)
         .degrades(ahl, CLOCK_RATE * AHL_REMOVAL * ms.max(aiia, 0.0))
-        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+        .divides_at(ms.uniform(3.2, 3.8))
         # Each daughter's share of every protein is its parent's level, give
         # or take a tenth.
         .inheriting([luxi, aiia, gfp], ms.noisy(0.9, 1.1))
@@ -117,17 +115,14 @@ def build(context: ms.ModelContext) -> ms.Model:
         .resolved_at(SPACING)
     )
     # The founder sits five micrometers in front of the trap's back wall.
-    founder = ms.Founder(position=(TRAP[0] - 5.0, 0.0, 0.0), length=3.5)
+    founder = ms.Founder(position=(TRAP[0] - 5.0, 0.0, 0.0))
     return (
         ms.Model.builder("danino clock")
         .on(context.on)
         .seed(context.seed)
         .inside(chip)
         .inoculate(clock, [founder])
-        .mechanics(ms.Mechanics())
-        .resolving_flow_every(
-            RESOLVE_INTERVAL, ms.FlowFeedback()
-        )
+        .resolving_flow_every(RESOLVE_INTERVAL)
         .refreshing_degradation_every(REMOVAL_INTERVAL)
         .reserving(5_000)
         .build()

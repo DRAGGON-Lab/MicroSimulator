@@ -269,7 +269,7 @@ export interface Strain {
   divisionCondition?: Expression;
   /**
    * The small random turn a daughter's axis takes at division.
-   * @default "None"
+   * @default "XY"
    */
   jitter?: "None" | "XY" | "XYZ";
   /**

@@ -28,10 +28,9 @@ import {
 
 const nutrient = signal("nutrient");
 const ecoli = strain("E. coli")
-  .withRadius(0.5)
   .grows(monod(nutrient, { rate: 1, half: 5 }))
   .consumes(nutrient, growthYield(0.5))
-  .dividesAt(uniform(3.2, 3.8), "XY");
+  .dividesAt(uniform(3.2, 3.8));
 const chip = trapChannel({
   trap: [40, 20, 1.5],
   channelWidth: 20,
@@ -43,7 +42,7 @@ const chip = trapChannel({
   .resolvedAt([2, 2, 0.75]);
 const trap = model("microfluidic trap")
   .inside(chip)
-  .inoculate(ecoli, [{ position: [35, 0, 0], length: 3.5 }])
+  .inoculate(ecoli, [{ position: [35, 0, 0] }])
   .mechanics({ load: linearLoad(200) })
   .resolvingFlowEvery(5, {
     maxVolumeFraction: 0.5,

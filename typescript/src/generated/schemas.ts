@@ -576,7 +576,7 @@ export const modelSchema: Schema = {
             "XY",
             "XYZ"
           ],
-          "default": "None"
+          "default": "XY"
         },
         "inheritance": {
           "description": "Each daughter takes the parent's level of a species times a draw. Names are unique within the list, and their order is kept.",

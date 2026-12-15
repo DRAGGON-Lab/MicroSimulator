@@ -14,7 +14,7 @@ int main(int argc, char** argv) {
   const auto steps = argc > 1 ? std::strtoull(argv[1], nullptr, 10) : 400;
   const std::string output = argc > 2 ? argv[2] : "";
 
-  auto colony = ms::Strain{"colony"}.grows(1.0F).divides_at(ms::uniform(3.2F, 3.8F), ms::Jitter::xy);
+  auto colony = ms::Strain{"colony"}.grows(1.0F).divides_at(ms::uniform(3.2F, 3.8F));
 
   auto model = ms::Model::builder("colony")
                    .seed(1)

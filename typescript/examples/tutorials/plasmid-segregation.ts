@@ -27,7 +27,6 @@ export function build(copiesPerCell = 10): ModelBuilder {
 
   const holder = (name: string): Strain =>
     strain(name)
-      .withRadius(0.5)
       .grows(1)
       .dividesAt(uniform(3.5, 4.0))
       .partitioning([a, b])
@@ -45,7 +44,7 @@ export function build(copiesPerCell = 10): ModelBuilder {
     .becomes(onlyA, when(b.equals(0)))
     .becomes(onlyB, when(a.equals(0)));
   return model("plasmid segregation")
-    .inoculate(mixed, [{ length: 3.5 }])
+    .inoculate(mixed, [{}])
     .inoculate(onlyA)
     .inoculate(onlyB);
 }

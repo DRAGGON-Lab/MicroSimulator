@@ -26,7 +26,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .consumes(nutrient, ms.growth_yield(0.5))
         .secretes(ahl, 200 * ms.max(luxi, 0) * ms.cell.volume)
         .degrades(ahl, 25 * ms.max(aiia, 0))
-        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
+        .divides_at(ms.uniform(3.2, 3.8))
         .inheriting([luxi, aiia, gfp], ms.uniform(0.9, 1.1))
         .starting_with(luxi, ms.uniform(0, 0.2))
         .starting_with(aiia, ms.uniform(0, 0.2))

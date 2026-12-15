@@ -8,7 +8,7 @@ ms::ModelBuilder build() {
     .with_radius(0.5F)
     .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
     .consumes(nutrient, ms::growth_yield(0.5F))
-    .divides_at(ms::uniform(3.2F, 3.8F), ms::Jitter::xy)
+    .divides_at(ms::uniform(3.2F, 3.8F))
     .anchoring();
   auto device = ms::Chamber{
     .planes = {},

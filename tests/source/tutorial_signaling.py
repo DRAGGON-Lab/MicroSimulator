@@ -13,7 +13,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             1 + 0.1 * (signal_ - signal_inside) * ms.cell.surface_area / 64,
         )
         .consumes(signal_, 0.1 * (signal_ - signal_inside) * ms.cell.surface_area)
-        .divides_at(ms.uniform(2.5, 3), ms.Jitter.XY)
+        .divides_at(ms.uniform(2.5, 3))
     )
     device = (
         ms.Chamber(

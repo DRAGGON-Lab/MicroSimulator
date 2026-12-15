@@ -3,7 +3,7 @@ use microsimulator::model::*;
 pub fn build() -> ModelBuilder {
     let cell_ = strain("cell")
         .grows(0.4)
-        .divides_when(cell::volume().greater_than(3.0), Jitter::None);
+        .divides_when(cell::volume().greater_than(3.0), Jitter::Xy);
     let waste = signal("waste");
     let device = chamber(
         ChamberDevice::default()

@@ -350,19 +350,19 @@ void bind_model(nb::module_& module) {
           [](ms::Strain& self, const ms::Distribution& length, ms::Jitter jitter) -> ms::Strain& {
             return self.divides_at(length, jitter);
           },
-          "length"_a, "jitter"_a = ms::Jitter::none, verb)
+          "length"_a, "jitter"_a = ms::Jitter::xy, verb)
       .def(
           "divides_after_adding",
           [](ms::Strain& self, const ms::Distribution& length, ms::Jitter jitter) -> ms::Strain& {
             return self.divides_after_adding(length, jitter);
           },
-          "length"_a, "jitter"_a = ms::Jitter::none, verb)
+          "length"_a, "jitter"_a = ms::Jitter::xy, verb)
       .def(
           "divides_when",
           [](ms::Strain& self, const ms::Expr& condition, ms::Jitter jitter) -> ms::Strain& {
             return self.divides_when(condition, jitter);
           },
-          "condition"_a, "jitter"_a = ms::Jitter::none, verb)
+          "condition"_a, "jitter"_a = ms::Jitter::xy, verb)
       .def(
           "inheriting",
           [](ms::Strain& self, const std::vector<ms::Species>& what,

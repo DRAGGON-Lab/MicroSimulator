@@ -154,10 +154,7 @@ export function build(
 ): ModelBuilder {
   // Every cell divides at very nearly the same length, so the colony's
   // divisions stay in step.
-  const grower = strain("cell")
-    .withRadius(0.5)
-    .grows(1)
-    .dividesAt(uniform(3.5, 3.505), "XY");
+  const grower = strain("cell").grows(1).dividesAt(uniform(3.5, 3.505));
   const builder = model(`simbol ${circuit}`);
   if (circuit === "bba_0003") {
     builder.inside(signaling(grower, options.precursorConcentration ?? 5));

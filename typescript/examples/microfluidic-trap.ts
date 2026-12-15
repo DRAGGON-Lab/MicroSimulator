@@ -20,7 +20,6 @@ import {
 } from "../src/index.ts";
 
 const flowSpeed = 20;
-const cellRadius = 0.5;
 // Lengths are micrometers. The device is 1.5 deep, half again a cell's
 // diameter, so the colony is a monolayer, and the trap is 40 long by 20 wide.
 const trap = [40, 20, 1.5] as const;
@@ -41,12 +40,11 @@ const washoutDistance = channelLength * 0.5 - 10;
 export function build(): ModelBuilder {
   const nutrient = signal("nutrient");
   const ecoli = strain("E. coli")
-    .withRadius(cellRadius)
     .grows(
       monod(nutrient, { rate: baseGrowthRate, half: nutrientHalfSaturation }),
     )
     .consumes(nutrient, growthYield(nutrientYield))
-    .dividesAt(uniform(3.2, 3.8), "XY");
+    .dividesAt(uniform(3.2, 3.8));
   // The device is loaded flooded with fresh media before flow starts.
   const chip = trapChannel({ trap: [...trap], channelWidth, channelLength })
     .flowing(flowSpeed)
@@ -59,7 +57,7 @@ export function build(): ModelBuilder {
     .resolvedAt([...spacing]);
   return model("microfluidic trap")
     .inside(chip)
-    .inoculate(ecoli, [{ position: [trap[0] - 5, 0, 0], length: 3.5 }])
+    .inoculate(ecoli, [{ position: [trap[0] - 5, 0, 0] }])
     .mechanics({ load: linearLoad(growthStallLoad) })
     .resolvingFlowEvery(5, { maxVolumeFraction: 0.5 });
 }

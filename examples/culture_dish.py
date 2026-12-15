@@ -15,7 +15,6 @@ import microsimulator as ms
 
 DISH_RADIUS = 30.0
 DISH_HEIGHT = 2.0
-CELL_RADIUS = 0.5
 FOUNDER_COUNT = 5
 
 
@@ -37,12 +36,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             )
         )
 
-    ecoli = (
-        ms.Strain("E. coli")
-        .with_radius(CELL_RADIUS)
-        .grows(1.0)
-        .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
-    )
+    ecoli = ms.Strain("E. coli").grows(1.0).divides_at(ms.uniform(3.2, 3.8))
     return (
         ms.Model.builder("culture dish")
         .on(context.on)
