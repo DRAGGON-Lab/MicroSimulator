@@ -48,11 +48,9 @@ struct LineageEntry {
   CellId parent{invalid_cell_id};
 };
 
-// A group of adhesive links that hold one pole of a cell where it bound to a
-// surface. The group is a spring between the end of the cell's centerline and
-// the point that end was at when the pole's first link bound. It holds a
-// point, so the cell is free to turn about it. A pole holds at most one
-// group.
+// Each pole holds at most one group of adhesive links. Its spring runs from
+// the end of the centerline to the mean anchor of the links. The cell is
+// free to turn about that end.
 struct Link {
   CellId cell{invalid_cell_id};
   // Minus one for the pole at the negative end of the cell's axis, one for

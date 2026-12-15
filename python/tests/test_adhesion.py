@@ -437,3 +437,23 @@ def test_adhesion_is_validated() -> None:
         ms.Chamber().with_surface(ms.Surface(adhesion=Adhesion(strength=1.0, stiffness=0.0)))
     with pytest.raises(ValueError, match="must be finite and not negative"):
         ms.Chamber().with_surface(ms.Surface(adhesion=Adhesion(strength=-1.0)))
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_new_links_bind_at_rest_at_a_stretched_pole(backend: BackendKind) -> None:
+    sim = _simulation(backend)
+    sim.add_plane_constraint(PlaneConstraintInit(inward_normal=(0, 0, 1), point=(0, 0, -0.25)))
+    rod = _rod()
+    rod.fixed = True
+    cell = sim.add_cell(rod)
+    # The positive pole is at x = 2.5. Its first link is stretched by 0.25.
+    sim.set_links([_tether(cell, 1, Vec3(2.75, 0, 0))])
+    params = _parameters(sites=4, strength=10, stiffness=2, binding_rate=1000)
+    first = sim.step(0.1, params)
+    assert math.isclose(first.link_tensions[0], 0.5, abs_tol=1e-6)
+    group = next(link for link in sim.links() if link.pole == 1)
+    assert group.count == 4
+    assert math.isclose(group.point.x, (2.75 + 3 * 2.5) / 4, abs_tol=1e-6)
+    sim.step(0.1, params)
+    held = next(link for link in sim.links() if link.pole == 1)
+    assert math.isclose(held.tension, first.link_tensions[0], abs_tol=1e-6)
