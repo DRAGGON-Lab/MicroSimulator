@@ -92,13 +92,18 @@ void advance_links(WorldState& state, const ExternalContactGraph& touching,
     if (added == 0) {
       continue;
     }
-    if (found != groups.end()) {
-      found->second.count += added;
-      continue;
-    }
     const auto cell = state.cell(site.first);
     const auto end =
         cell.position + cell.direction * (0.5F * static_cast<float>(site.second) * cell.length);
+    if (found != groups.end()) {
+      // New links bind at rest. Move the mean anchor without adding force.
+      auto& group = found->second;
+      const auto total = group.count + added;
+      group.point = group.point +
+                    (end - group.point) * (static_cast<float>(added) / static_cast<float>(total));
+      group.count = total;
+      continue;
+    }
     groups.emplace(site, Link{.cell = site.first,
                               .pole = site.second,
                               .point = end,

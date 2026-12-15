@@ -42,8 +42,8 @@ inline constexpr std::uint32_t max_adhesion_sites = 65'535;
 // How cells stick to the surfaces they touch. A pole of a cell that comes
 // within reach of a wall binds links to it, one free site at a time, and each
 // link lets go at a rate that rises with the force it carries. The links of a
-// pole act together as one spring that holds the end of the cell's centerline
-// where it was when the first of them bound.
+// pole act together as one spring. Each new link binds at the current end
+// of the centerline and contributes no force at attachment.
 struct Adhesion {
   // The most force one link carries, in pN. A group pulled that hard gives
   // way, and lets go of all its links at the end of the step. Zero is no
