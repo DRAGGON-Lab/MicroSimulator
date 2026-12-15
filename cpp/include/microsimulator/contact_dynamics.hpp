@@ -129,7 +129,7 @@ struct ContactDynamicsParameters {
 
 void validate_contact_dynamics_parameters(const ContactDynamicsParameters& parameters);
 
-// One unilateral contact. The gap rate of the row is
+// One contact row. Its gap rate is
 // first_jacobian . (velocity, angular velocity) of the first cell plus the
 // same product for the second, minus each cell's length lever times its
 // elongation rate. The row yields by `compliance` per unit of its multiplier.
@@ -145,7 +145,7 @@ struct ContactRow {
   float compliance{0.0F};
   // The bounds of the row's multiplier. A contact pushes and never pulls, so
   // its multiplier lies between zero and infinity. A row that also pulls has
-  // a negative lower bound and no length lever.
+  // a negative lower bound. Length levers can be signed in either case.
   float lower{0.0F};
   float upper{std::numeric_limits<float>::infinity()};
 };

@@ -236,6 +236,7 @@ struct ContactStepParams {
   X(keyed_fill, MS_STEP_EXTENT_ROWS)         \
   X(keyed_sort, MS_STEP_EXTENT_CELLS)        \
   X(warm_start, MS_STEP_EXTENT_ROWS)         \
+  X(limit_links, MS_STEP_EXTENT_DISPATCHED)  \
   X(incidence_count, MS_STEP_EXTENT_ROWS)    \
   X(incidence_fill, MS_STEP_EXTENT_ROWS)     \
   X(incidence_sort, MS_STEP_EXTENT_CELLS)    \

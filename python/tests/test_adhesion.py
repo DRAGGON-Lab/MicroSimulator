@@ -88,6 +88,77 @@ def _parameters(**adhesion: float) -> ContactDynamicsParameters:
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
+def test_link_strength_is_independent_of_direction(backend: BackendKind) -> None:
+    for degrees in (0, 17, 30, 45, 90, 130):
+        sim = _simulation(backend)
+        angle = math.radians(degrees)
+        x, y = math.cos(angle), math.sin(angle)
+        rod = _rod(Vec3(x, y, 0))
+        rod.position, rod.length, rod.radius, rod.fixed = Vec3(), 2.0, 0.5, True
+        cid = sim.add_cell(rod)
+        sim.set_links([_tether(cid, 1, Vec3(2 * x, 2 * y, 0))])
+        result = sim.step(0.1, _parameters(stiffness=2, strength=1))
+        assert math.isclose(result.link_tensions[0], 1.0, abs_tol=2e-6)
+        assert not sim.links()
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_equal_pulls_in_one_direction_cancel_in_the_axial_load(backend: BackendKind) -> None:
+    sim = _simulation(backend)
+    rod = _rod()
+    rod.position, rod.length, rod.radius, rod.fixed = Vec3(), 2.0, 0.5, True
+    cid = sim.add_cell(rod)
+    # The same rightward force compresses one end and stretches the other.
+    sim.set_links([_tether(cid, pole, Vec3(pole + 0.25, 0, 0)) for pole in (-1, 1)])
+    result = sim.step(0.1, _parameters(stiffness=2, strength=10))
+    assert len(result.link_tensions) == 2
+    assert all(math.isclose(force, 0.5, abs_tol=1e-6) for force in result.link_tensions)
+    assert math.isclose(result.axial_loads[0], 0.0, abs_tol=1e-6)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_both_poles_resist_elongation(backend: BackendKind) -> None:
+    for dt in (0.1, 0.05, 0.025):
+        sim = _simulation(backend)
+        rod = _rod()
+        rod.position, rod.length, rod.radius, rod.growth_rate = Vec3(), 2.0, 0.5, 0.1
+        cid = sim.add_cell(rod)
+        sim.set_links([_tether(cid, pole, Vec3(pole, 0, 0)) for pole in (-1, 1)])
+        params = _parameters(stiffness=100, strength=1000)
+        params.axial_stiffness = 100
+        response = params.growth
+        response.law, response.stall_load = ms.GrowthLoadLaw.LINEAR, 5
+        params.growth = response
+        result = sim.step(dt, params)
+        assert result.report.substeps == 1
+        # Two spring extensions equal the growth under load minus compression.
+        expected = 0.2 * dt / (2 / 100 + 0.2 * dt / 5 + 2 / 100)
+        np.testing.assert_allclose(result.axial_loads, [expected], atol=5e-5)
+        np.testing.assert_allclose(result.link_tensions, [expected, expected], atol=5e-5)
+        sim.set_cell_attributes(cid, 0, 0)
+        stopped = sim.step(dt, params)
+        assert math.isclose(sum(stopped.link_tensions) / 2, stopped.axial_loads[0], abs_tol=1e-5)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_link_force_triples_across_solver_chunks(backend: BackendKind) -> None:
+    sim = _simulation(backend)
+    links: list[Link] = []
+    for i in range(1025):
+        rod = _rod(Vec3(0.6, 0.8, 0))
+        rod.length, rod.radius, rod.growth_rate, rod.fixed = 2.0, 0.5, 1.0, True
+        y, z = 5 * (i % 32), 5 * (i // 32)
+        rod.position = Vec3(0, y, z)
+        cid = sim.add_cell(rod)
+        for pole in (-1, 1):
+            links.append(_tether(cid, pole, Vec3(0.6 * pole, y + 0.8 * pole, z)))
+    sim.set_links(links)
+    result = sim.step(0.1, _parameters(stiffness=20, strength=1))
+    np.testing.assert_allclose(result.link_tensions, np.ones(len(links)), atol=2e-6)
+    assert not sim.links()
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
 def test_a_link_holds_a_cell_against_a_flow(backend: BackendKind) -> None:
     simulation = _uniform_flow(backend, 0.5)
     cell = simulation.add_cell(_rod())

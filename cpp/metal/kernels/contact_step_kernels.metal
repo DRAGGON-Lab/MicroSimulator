@@ -482,7 +482,7 @@ inline ContactRowData step_make_row(ContactTouch touch, device const float4* cen
   float3 normal = float3(touch.normal.x, touch.normal.y, touch.normal.z);
   float4 first_center = centers[touch.first];
   float4 first_axis = axes[touch.first];
-  ContactRowData row;
+  ContactRowData row = {};
   row.first_slot = touch.first;
   row.second_slot = touch.second;
   row.lower = 0.0f;
@@ -550,12 +550,17 @@ inline void step_link_rows(uint index, constant ContactStepBindings& b, ContactS
   float offset = along_x * (link.point.x - (center.x + arm_x)) +
                  along_y * (link.point.y - (center.y + arm_y)) +
                  along_z * (link.point.z - (center.z + arm_z));
-  ContactRowData row;
+  ContactRowData row = {};
   row.first_slot = link.slot;
   row.second_slot = MS_STEP_NO_SECOND;
+  // Unit multiplier applies -e_axis at signed centerline fraction pole / 2.
+  float component = axis == 0u ? direction.x : (axis == 1u ? direction.y : direction.z);
+  float lever = 0.5f * link.pole * component;
+  row.kind = MS_ROW_LINK;
+  row.block = b.status[MS_STEP_TOUCHES] + index - axis;
   row.lower = link.lower;
   row.upper = -link.lower;
-  row.first_linear = float4(-along_x, -along_y, -along_z, 0.0f);
+  row.first_linear = float4(-along_x, -along_y, -along_z, lever);
   row.first_angular =
       float4(-(arm_y * along_z - arm_z * along_y), -(arm_z * along_x - arm_x * along_z),
              -(arm_x * along_y - arm_y * along_x), offset);
@@ -564,6 +569,15 @@ inline void step_link_rows(uint index, constant ContactStepBindings& b, ContactS
   uint at = b.status[MS_STEP_TOUCHES] + index;
   b.rows[at] = row;
   b.keys[at] = uint4(link.slot, link.pole > 0.0f ? 3u : 2u, axis, 0u);
+}
+
+inline void step_limit_links(uint index, constant ContactStepBindings& b, ContactStepParams p) {
+  if (index >= p.link_count || step_gated(b)) return;
+  uint first = b.status[MS_STEP_LINK_ROWS] + 3u * index;
+  ContactTriple x;
+  for (uint j = 0; j < 3; ++j) x.v[j] = b.multipliers[first + j];
+  x = contact_project_ball(x, b.rows[first].upper);
+  for (uint j = 0; j < 3; ++j) b.multipliers[first + j] = x.v[j];
 }
 
 inline void step_rows_commit(uint index, constant ContactStepBindings& b, ContactStepParams p) {

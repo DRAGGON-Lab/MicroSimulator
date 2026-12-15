@@ -32,6 +32,7 @@ using microsimulator::shared::segment_minimization_iterations;
 #define MICROSIMULATOR_DEVICE_POINTER(type) type*
 #include "shared/contact_step_layout.h"
 
+static_assert(sizeof(ContactRowData) == 96);
 static_assert(sizeof(CellRuleData) == 80 && offsetof(CellRuleData, cell_count) == 48);
 static_assert(sizeof(DepositGrid) == 80);
 static_assert(sizeof(DepositBox) == 32);

@@ -58,6 +58,8 @@ ContactSolvePlan plan_contact_solve(const ContactSystem& system,
         .second_slot = row.second_slot,
         .lower = row.lower,
         .upper = row.upper,
+        .kind = MS_ROW_NORMAL,
+        .block = 0,
     };
     ++plan.incidence_offsets[row.first_slot + 1];
     if (row.second_slot != invalid_slot) {
