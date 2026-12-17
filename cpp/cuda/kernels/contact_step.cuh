@@ -552,7 +552,7 @@ __device__ inline void step_rows_build(uint index, const ContactStepBindings& b,
 }
 
 // The rows of a link group, one along each axis: together a spring that
-// holds the end of a cell's centerline where it bound. Each row pulls or
+// holds the end of a cell's centerline at the group's point. Each row pulls or
 // pushes the end back toward that point with a force that rises with its
 // displacement, up to the most the group carries. The links hold a point, so
 // they leave the cell free to turn about it.

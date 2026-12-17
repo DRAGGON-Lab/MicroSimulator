@@ -1,25 +1,12 @@
 name: TypeScript model API
 
+# ci.yml calls this where scripts/ci_scope.py says a change can affect it.
 on:
-  pull_request:
-    paths:
-      - .github/workflows/typescript-model.yml
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - spec/**
-      - tests/source/**
-      - typescript/**
-  push:
-    branches: [master]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: typescript-model-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   conformance:

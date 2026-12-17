@@ -34,24 +34,29 @@ namespace MicroSimulator
 
 namespace TransportGrid
 
-variable {ι : Type*} [Fintype ι] (grid : TransportGrid ι) (φ : ι → ι → ℝ) (c s : ι → ℝ)
+section Definitions
+
+variable {ι : Type*} [Fintype ι] {K : Type} [Field K] [LinearOrder K] (grid : TransportGrid ι K)
+  (φ : ι → ι → K) (c s : ι → K)
 
 /-- **The limited flux** from site `i` to site `j`, with the face values `φ`,
 `q_ij = max(u_ij, 0) φ_ij - max(u_ji, 0) φ_ji`. -/
-def limitedFlux (i j : ι) : ℝ :=
+def limitedFlux (i j : ι) : K :=
   max (grid.u i j) 0 * φ i j - max (grid.u j i) 0 * φ j i
 
 /-- **The rate of change under the limited scheme**,
 `Σ_j (k_ij (c_j - c_i) - q_ij) - λ_i c_i + s_i`. -/
-def limitedRate (i : ι) : ℝ :=
+def limitedRate (i : ι) : K :=
   ∑ j, (grid.k i j * (c j - c i) - grid.limitedFlux φ i j) - grid.lam i * c i + s i
 
 /-- **What a site can lose under the limited scheme**,
 `Σ_j (k_ij + 2 max(u_ij, 0)) + λ_i`. -/
-def limitedLoss (i : ι) : ℝ :=
+def limitedLoss (i : ι) : K :=
   ∑ j, (grid.k i j + 2 * max (grid.u i j) 0) + grid.lam i
 
-variable {φ c s}
+end Definitions
+
+variable {ι : Type*} [Fintype ι] (grid : TransportGrid ι) {φ : ι → ι → ℝ} {c s : ι → ℝ}
 
 /-- A face carries out of one site what it carries into the other. -/
 theorem limitedFlux_antisymm (i j : ι) : grid.limitedFlux φ i j = -grid.limitedFlux φ j i := by

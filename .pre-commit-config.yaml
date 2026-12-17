@@ -48,3 +48,20 @@ repos:
         language: system
         pass_filenames: false
         types: [python]
+
+      # Continuous integration knows what reads every file.
+      - id: ci-scope
+        name: ci scope
+        entry: python3 scripts/ci_scope.py --check
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      # Every GPU kernel is compared with the Lean library or is listed as one
+      # that is not.
+      - id: kernel-coverage
+        name: kernel coverage
+        entry: python3 scripts/check_kernel_coverage.py
+        language: system
+        pass_filenames: false
+        files: ^(cpp/(cuda|metal|shared)/|lean/WriteExamples\.lean|tests/(conformance|examples)/|scripts/check_kernel_coverage\.py)

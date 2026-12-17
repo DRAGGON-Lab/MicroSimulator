@@ -22,12 +22,13 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 ### Worked examples
 
-The flow solvers' operators, their assembly, the resolved solve, the combination of ports, the two-step time difference, and the drift of cells have worked examples. The rest of the engine is tested by other means.
+The flow solvers' operators, their assembly, the resolved solve, the combination of ports, the two-step time difference, the drift of cells, an explicit step of transport, growth and dilution, the binding of links, and a contact substep at given forces have worked examples. [The coverage list](../tests/conformance/README.md#coverage) names the quantities that have none, which are tested by other means.
 
 | Package | Delivers | Size |
 | --- | --- | --- |
-| examples-of-transport | Examples of the rate of change at a site, with upwind and limited fluxes, and of a backward Euler step by its equations | medium |
-| examples-of-contact | Examples of the gap of a row under given multipliers, and of a small contact problem by its conditions | medium |
+| examples-of-contact | Examples of where cells touch each other and walls, and of a small contact problem by its conditions | medium |
+| examples-of-implicit-transport | Examples of a Crank-Nicolson step and a backward Euler step, by their equations | medium |
+| examples-of-rates | Examples of the reactions of species in cells, and of signals that cells take up and release | medium |
 | examples-of-walls-in-a-solve | The resolved solve on a grid that states its wall distances, by its equations | small |
 | examples-of-deposition | Examples of the tent weights, at the edge of a grid and beside a wall | small |
 

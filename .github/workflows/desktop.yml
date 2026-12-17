@@ -1,29 +1,12 @@
 name: Desktop app
 
+# ci.yml calls this where scripts/ci_scope.py says a change can affect it.
 on:
-  pull_request:
-    paths:
-      - .github/workflows/desktop.yml
-      - Cargo.lock
-      - Cargo.toml
-      - desktop/**
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - rust/**
-      - rust-toolchain.toml
-      - typescript/**
-      - ui/**
-  push:
-    branches: [master]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: desktop-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   # The window's side of the app.

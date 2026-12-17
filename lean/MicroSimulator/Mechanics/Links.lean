@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Example /- Example -/
 public import Mathlib.Algebra.BigOperators.Intervals /- Finset.sum_Ico_eq_sum_range -/
 public import Mathlib.Analysis.SpecialFunctions.Exp /- Real.exp -/
 public import Mathlib.Data.Fintype.BigOperators /- sums over the subsets of Fin n -/
@@ -34,18 +35,26 @@ over any division of it, as long as the rate does not change within the step.
 ## Groups
 
 The `n` links of a pole act together as one spring of stiffness `n k`, for the stiffness `k` of
-one link, which holds the end of the cell's centerline at the point where the first of them
-bound. In the contact problem of `Contact.Complementarity` the group is a row along each axis with
-compliance `1 / (n k)`, with the bounds `± n s` for the strength `s` of one link, and with no
-lever, so its force does not enter a cell's axial load and the problem stays convex.
+one link, which holds the end of the cell's centerline at the group's *anchor*. A link binds at
+rest, at the end of the centerline where that stands, and the force of `n` springs from different
+points is that of one spring from the mean of those points. So the anchor is the mean of the points
+at which the links bound, and new links move it without changing the force
+(`meanAnchor_force`).
 
-A group that carries the force `F` shares it among its links, `F / n` each. Two things follow.
-Within its bounds no link carries more than its strength. And a group with fewer links puts more
-on each, so its links let go faster: links that let go one at a time leave the rest to carry
-more, which is how a pole peels off under a steady load.
+In the contact problem of `Contact.Complementarity` the group is a row along each axis with
+compliance `1 / (n k)`. The magnitude of the force of the three rows together is at most `n s`, for
+the strength `s` of one link (`Contact.Limits`). The force acts at the end of the cell, so it
+presses on the cell or pulls at it along its axis as any other force there does, with the lever of
+`Contact.Rows`.
+
+A group that carries a force of magnitude `F` shares it among its links, `F / n` each. Two things
+follow. Within its capacity no link carries more than its strength, and a group pulled to its
+capacity lets go of them all. And a group with fewer links puts more on each, so its links let go
+faster: links that let go one at a time leave the rest to carry more, which is how a pole peels off
+under a steady load.
 
 A group displaced by `φ` from the point it holds, with nothing else acting, carries the force of
-Hooke's law, `-n k φ`, which closes its gap, and that force is within its bounds as long as the
+Hooke's law, `-n k φ`, which closes its gap, and that force is within its capacity as long as the
 displacement is at most `s / k`.
 
 ## How many links are left
@@ -127,6 +136,20 @@ theorem one_sub_stepProbability_add :
   congr 1
   ring
 
+/-- **The anchor of a group after links bind**: the mean of the points at which its links bound, for
+`n` links of anchor `a` joined by `m` new ones at `b`. -/
+def meanAnchor {K : Type*} [Add K] [Mul K] [Div K] (n m a b : K) : K :=
+  (n * a + m * b) / (n + m)
+
+/-- **Links that bind at rest add no force.** At the point `b` where new links bind, the group pulls
+toward its new anchor as hard as it did toward the old one. -/
+theorem meanAnchor_force {n m a b : ℝ} (n_pos : 0 < n) (m_nonneg : 0 ≤ m) :
+    (n + m) * k * (meanAnchor n m a b - b) = n * k * (a - b) := by
+  have total_ne : n + m ≠ 0 := by positivity
+  unfold meanAnchor
+  field_simp
+  ring
+
 /-- **The links of one pole.** `n` links of stiffness `k` each, of which each carries at most the
 strength `s`. -/
 structure LinkGroup where
@@ -155,7 +178,7 @@ def stiffness : ℝ :=
 noncomputable def compliance : ℝ :=
   1 / group.stiffness
 
-/-- **The capacity** of the group, `n s`: the bound of its rows. -/
+/-- **The capacity** of the group, `n s`: the most force its rows exert together. -/
 def capacity : ℝ :=
   group.n * group.s
 
@@ -171,7 +194,7 @@ theorem n_pos' : (0 : ℝ) < group.n :=
 theorem stiffness_pos : 0 < group.stiffness :=
   mul_pos group.n_pos' group.k_pos
 
-/-- **Within its bounds, no link carries more than its strength.** -/
+/-- **Within its capacity, no link carries more than its strength.** -/
 theorem abs_share_le {F : ℝ} (within : |F| ≤ group.capacity) : |group.share F| ≤ group.s := by
   have n_pos := group.n_pos'
   unfold share
@@ -187,7 +210,7 @@ theorem gap_hooke (φ : ℝ) : φ + group.compliance * (-group.stiffness * φ) =
   field_simp
   ring
 
-/-- **The force of Hooke's law is within the bounds** as long as the displacement is at most
+/-- **The force of Hooke's law is within the capacity** as long as the displacement is at most
 `s / k`. -/
 theorem abs_hooke_le {φ : ℝ} (small : |φ| ≤ group.s / group.k) :
     |-group.stiffness * φ| ≤ group.capacity := by
@@ -414,5 +437,23 @@ theorem meanRate_neg (x_pos : 0 < x)
   linarith
 
 end Adhesion
+
+/-! ## Worked examples -/
+
+/-- **The worked examples of binding**: groups that new links join while the end of the cell stands
+elsewhere, so that their anchor moves, and a pole whose first links bind. -/
+def anchorExamples : List Example :=
+  let bound (name : String) (held added : ℕ) (anchor poleEnd : Fin 3 → ℚ) : Example :=
+    { name := name, shape := ⟨1, 1, 1⟩, h := ![1, 1, 1]
+      inputs := [("links held", .number held), ("links added", .number added),
+        ("anchor", .list [anchor 0, anchor 1, anchor 2]),
+        ("end of the pole", .list [poleEnd 0, poleEnd 1, poleEnd 2])]
+      answers := [
+        ("links", .known (.number (held + added))),
+        ("anchor after", .ofList ((List.finRange 3).map fun axis =>
+          meanAnchor (held : Rounded) (added : Rounded) (anchor axis) (poleEnd axis)))] }
+  [bound "one link joined by three" 1 3 ![1 / 2, 1 / 4, 0] ![3 / 4, 1 / 8, 1 / 2],
+    bound "five links joined by two" 5 2 ![2, -1 / 2, 3 / 4] ![15 / 8, -1 / 4, 1 / 2],
+    bound "the first links of a pole" 0 4 ![0, 0, 0] ![1 / 4, 5 / 8, -3 / 2]]
 
 end MicroSimulator

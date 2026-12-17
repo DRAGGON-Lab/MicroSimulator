@@ -63,11 +63,16 @@ def none : LoadResponse where
   nonneg _ _ := zero_le_one
   le_one _ _ := le_rfl
 
+/-- **The factor of the linear response**, `max(0, min(1, (F_stall - F) / (F_stall - F_free)))`. -/
+def linearFactor {K : Type*} [Zero K] [One K] [Sub K] [Div K] [Max K] [Min K]
+    (F_free F_stall F : K) : K :=
+  max 0 (min 1 ((F_stall - F) / (F_stall - F_free)))
+
 /-- **The linear response.** One up to the free load `F_free`, falling in a straight line to zero
 at the stall load `F_stall`. -/
 noncomputable def linear (F_free F_stall : ℝ) (free_lt_stall : F_free < F_stall) :
     LoadResponse where
-  toFun F := max 0 (min 1 ((F_stall - F) / (F_stall - F_free)))
+  toFun := linearFactor F_free F_stall
   antitone := by
     intro F _ F' _ F_le_F'
     have range_pos : 0 < F_stall - F_free := sub_pos.mpr free_lt_stall
@@ -205,6 +210,44 @@ theorem concaveOn_W (f : LoadResponse) : ConcaveOn ℝ (Set.Ici 0) f.W := by
   simp only [smul_eq_mul]
   subst b_eq
   nlinarith
+
+/-! ## Axial forces of either sign
+
+Forces along a cell may pull as well as push, and their sum `F` may have either sign. A cell under
+a net pull carries no compression, so what its growth responds to is the *load* `max(F, 0)`. -/
+
+/-- **The potential of an axial force** of either sign: `W` where it presses, and `f(0) F` where it
+pulls, since a cell that is pulled grows as one without load. Its derivative is `f(max(F, 0))`. -/
+noncomputable def potential (f : LoadResponse) (F : ℝ) : ℝ :=
+  f.W (max F 0) + f 0 * min F 0
+
+/-- **The potential of an axial force lies below its tangents**,
+`P(F') ≤ P(F) + f(max(F, 0)) (F' - F)`. -/
+theorem potential_le_tangent (f : LoadResponse) (F F' : ℝ) :
+    f.potential F' ≤ f.potential F + f (max F 0) * (F' - F) := by
+  have pressed := f.W_le_tangent (le_max_right F 0) (le_max_right F' 0)
+  have pulled : f 0 * (min F' 0 - min F 0) ≤ f (max F 0) * (min F' 0 - min F 0) := by
+    rcases le_total 0 F with F_nonneg | F_nonpos
+    · rw [min_eq_right F_nonneg, sub_zero]
+      exact mul_le_mul_of_nonpos_right
+        (f.antitone Set.self_mem_Ici (le_max_right F 0) (le_max_right F 0)) (min_le_right F' 0)
+    · rw [max_eq_right F_nonpos]
+  have split : F' - F = (max F' 0 - max F 0) + (min F' 0 - min F 0) := by
+    linarith [max_add_min F 0, max_add_min F' 0]
+  unfold potential
+  rw [split, mul_add]
+  linarith
+
+/-- **The potential is at most `f(0) F`**, its tangent at no force. -/
+theorem potential_le (f : LoadResponse) (F : ℝ) : f.potential F ≤ f 0 * F := by
+  have tangent := f.potential_le_tangent 0 F
+  simpa [potential, f.W_zero] using tangent
+
+/-- The potential of an axial force is continuous. -/
+theorem continuous_potential (f : LoadResponse) : Continuous f.potential := by
+  unfold potential
+  exact (f.continuousOn_W.comp_continuous (continuous_id.max continuous_const)
+    fun F => le_max_right F 0).add (continuous_const.mul (continuous_id.min continuous_const))
 
 end LoadResponse
 

@@ -34,10 +34,10 @@ struct ParquetColumn {
   std::string name;
   ParquetType type{ParquetType::uint32};
   bool nullable{false};
-  std::vector<std::uint64_t> integers;
-  std::vector<double> reals;
-  std::vector<std::string> strings;
-  std::vector<std::uint8_t> valid;
+  std::vector<std::uint64_t> integers{};
+  std::vector<double> reals{};
+  std::vector<std::string> strings{};
+  std::vector<std::uint8_t> valid{};
 
   void push(std::uint64_t value) {
     integers.push_back(value);

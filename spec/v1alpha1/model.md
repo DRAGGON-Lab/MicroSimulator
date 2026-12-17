@@ -398,7 +398,7 @@ A cylinder about the z axis that holds the cells inside it.
 
 ## Adhesion
 
-How the poles of cells stick to a device's surfaces. A pole whose surface comes within `reach` of a wall binds links to it, one free site at a time. The links of a pole act together as one spring that holds the end of the cell's centerline where it was when the first of them bound, so a cell held by one pole is free to turn about it. Each link lets go at a rate that rises with the force it carries, and a group pulled as hard as its links can carry lets go of them all. A daughter keeps the links of the pole it inherits, and the poles a division makes hold none. Adhesion needs mechanics.
+How the poles of cells stick to a device's surfaces. A pole whose surface comes within `reach` of a wall binds links to it, one free site at a time. The links of a pole act together as one spring that holds the end of the cell's centerline at the mean of where it was as each of them bound, so a link binds without pulling, and a cell held by one pole is free to turn about it. Each link lets go at a rate that rises with the force it carries, and a group pulled as hard as its links can carry lets go of them all. A daughter keeps the links of the pole it inherits, and the poles a division makes hold none. Adhesion needs mechanics.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |

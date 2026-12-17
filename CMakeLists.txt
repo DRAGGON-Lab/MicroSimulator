@@ -23,6 +23,7 @@ option(MICROSIMULATOR_BUILD_NODE "Build the Node.js addon" OFF)
 set(MICROSIMULATOR_NODE_API_INCLUDE_DIR "" CACHE PATH
   "The folder that holds node_api.h. Empty takes it from the node-api-headers package under node/.")
 option(MICROSIMULATOR_BUILD_TESTS "Build C++ tests" ON)
+option(MICROSIMULATOR_WARNINGS_AS_ERRORS "Fail the build of the core on a warning" OFF)
 option(MICROSIMULATOR_BUILD_EXAMPLES "Build the C++ examples" ON)
 option(MICROSIMULATOR_ENABLE_CUDA "Build the native NVIDIA CUDA backend" OFF)
 option(MICROSIMULATOR_CUDA_STATIC_RUNTIME
@@ -267,6 +268,17 @@ else()
     "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic;-Wconversion>"
     "$<$<COMPILE_LANGUAGE:OBJCXX>:-Wall;-Wextra;-Wpedantic;-Wconversion>"
   )
+  # GCC 13 takes a reference into a function's first argument for one into a
+  # temporary passed beside it, as the document readers pass a path.
+  target_compile_options(microsimulator_core PRIVATE
+    "$<$<COMPILE_LANG_AND_ID:CXX,GNU>:-Wno-dangling-reference>"
+  )
+  if(MICROSIMULATOR_WARNINGS_AS_ERRORS)
+    target_compile_options(microsimulator_core PRIVATE
+      "$<$<COMPILE_LANGUAGE:CXX>:-Werror>"
+      "$<$<COMPILE_LANGUAGE:OBJCXX>:-Werror>"
+    )
+  endif()
 endif()
 
 if(MICROSIMULATOR_BUILD_PYTHON)
@@ -643,6 +655,7 @@ if(MICROSIMULATOR_BUILD_TESTS)
 
   # Tests each backend's kernels against the exact worked examples of lean/.
   add_executable(microsimulator_worked_examples_test
+    tests/conformance/step_probes.cpp
     tests/conformance/worked_examples_test.cpp
   )
   target_link_libraries(microsimulator_worked_examples_test PRIVATE microsimulator::core)

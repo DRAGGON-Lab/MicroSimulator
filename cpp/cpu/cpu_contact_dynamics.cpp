@@ -176,7 +176,9 @@ void run_solve(HostSolve& solve, float first_step_length, std::uint32_t max_iter
   const auto rows = solve.row_count();
   if (rows == 0) {
     respond(solve, 0, 0);
-    solve.state = {.step_length = first_step_length, .residual = 0.0F, .iterations = 0, .done = 1};
+    solve.state = {};
+    solve.state.step_length = first_step_length;
+    solve.state.done = 1;
     return;
   }
   const auto bodies = solve.body_count();

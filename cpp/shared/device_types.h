@@ -47,7 +47,7 @@ struct ContactRowData {
   float link_scale;
 };
 
-// A group of links that hold one pole of a cell where it bound to a surface.
+// A group of links that hold one pole of a cell to a surface.
 struct ContactLinkData {
   // Where the links hold the end of the cell's centerline.
   float4 point;
@@ -56,7 +56,7 @@ struct ContactLinkData {
   // the pole at its positive end.
   float pole;
   // The stretch per unit of tension, and the most tension the group
-  // carries along an axis, as the lower bound of its rows' multipliers.
+  // carries in any direction, negated.
   float compliance;
   float lower;
 };

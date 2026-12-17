@@ -601,7 +601,7 @@ export interface Environment {
      */
     friction?: number;
     /**
-     * How the poles of cells stick to the surface. A pole within reach of a wall binds links to it, and each link lets go at a rate that rises with the force it carries. The links of a pole hold its end where it was when the first of them bound.
+     * How the poles of cells stick to the surface. A pole within reach of a wall binds links to it, and each link lets go at a rate that rises with the force it carries. The links of a pole hold its end at the mean of where it was as each of them bound.
      * @default {}
      */
     adhesion?: {

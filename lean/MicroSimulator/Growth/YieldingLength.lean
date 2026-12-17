@@ -63,6 +63,23 @@ theorem lengthUnderLoad_le (R_nonneg : 0 ≤ R) (F_nonneg : 0 ≤ F) (K_pos : 0 
 
 /-! ## A step of growth under load -/
 
+section Definitions
+
+variable {K : Type*} [Mul K] [Div K]
+
+/-- **How fast a length yields** per unit of load over a step of length `Δt`, `R / (K Δt)`, for the
+length at rest `R` and the axial stiffness `K`. -/
+def yieldPerLoad (R stiffness Δt : K) : K := R / (stiffness * Δt)
+
+/-- **The load a compression holds**, `K C / R`. -/
+def heldLoad (R C stiffness : K) : K := stiffness * C / R
+
+/-- **What a step leaves of the compression**: how far the length at rest `R'` after the step
+exceeds the length `L'`. A length beyond the length at rest is no compression. -/
+def remainingCompression [Zero K] [Sub K] [Max K] (R' L' : K) : K := max (R' - L') 0
+
+end Definitions
+
 /-- **A cell that grows under load**, over a step of length `Δt`. -/
 structure LoadedGrowth where
   /-- `R`, the length at rest as the step begins -/
@@ -101,11 +118,11 @@ noncomputable def L' (F : ℝ) : ℝ :=
 
 /-- **How fast the length yields** per unit of load, `R / (K Δt)`. -/
 noncomputable def elastic : ℝ :=
-  cell.R / (cell.K * cell.Δt)
+  yieldPerLoad cell.R cell.K cell.Δt
 
 /-- **The load the compression holds** as the step begins, `K C / R`. -/
 noncomputable def held : ℝ :=
-  cell.K * cell.C / cell.R
+  heldLoad cell.R cell.C cell.K
 
 /-- **Growth never reverses, and never exceeds its nominal rate.** -/
 theorem R'_mem (F_nonneg : 0 ≤ F) : cell.R' F ∈ Set.Icc cell.R (cell.R + cell.Δt * cell.ρ) := by
@@ -136,10 +153,19 @@ theorem L'_sub (F : ℝ) :
   have R_ne := cell.R_pos.ne'
   have K_ne := cell.K_pos.ne'
   have Δt_ne := cell.Δt_pos.ne'
-  unfold L' R' elastic held
+  unfold L' R' elastic held yieldPerLoad heldLoad
   rw [compression_eq]
   field_simp
   ring
+
+/-- **A step leaves the compression of its load**, `RF / K`. -/
+theorem remainingCompression_eq (F_nonneg : 0 ≤ F) :
+    remainingCompression (cell.R' F) (cell.L' F) = compression cell.R F cell.K := by
+  have compressed : 0 ≤ compression cell.R F cell.K := by
+    rw [compression_eq]
+    exact div_nonneg (mul_nonneg cell.R_pos.le F_nonneg) cell.K_pos.le
+  unfold remainingCompression L'
+  rw [sub_sub_cancel, max_eq_left compressed]
 
 end LoadedGrowth
 

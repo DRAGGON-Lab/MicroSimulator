@@ -64,11 +64,12 @@ theorem isOpen_comm (periodic : Fin 3 → Bool) (fluid : Lattice nx ny nz → Pr
   tauto
 
 /-- **The spacing between two neighbors**: that of the axis along which they differ. -/
-def spacing (h : Fin 3 → ℝ) (a b : Lattice nx ny nz) : ℝ :=
+def spacing {K : Type*} (h : Fin 3 → K) (a b : Lattice nx ny nz) : K :=
   if a.1 ≠ b.1 then h 0 else if a.2.1 ≠ b.2.1 then h 1 else h 2
 
 /-- The spacing between two sites does not depend on their order. -/
-theorem spacing_comm (h : Fin 3 → ℝ) (a b : Lattice nx ny nz) : spacing h a b = spacing h b a := by
+theorem spacing_comm {K : Type*} (h : Fin 3 → K) (a b : Lattice nx ny nz) :
+    spacing h a b = spacing h b a := by
   unfold spacing
   simp only [ne_comm (a := a.1), ne_comm (a := a.2.1)]
 
@@ -78,11 +79,12 @@ open MicroSimulator.Lattice
 
 /-- **The transport grid of a lattice**, with a spacing `h` along each axis and the flow a velocity
 field states through each face. -/
-noncomputable def latticeTransportGrid {nx ny nz : ℕ} (D : ℝ) (h : Fin 3 → ℝ) (D_nonneg : 0 ≤ D)
+def latticeTransportGrid {K : Type} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+    {nx ny nz : ℕ} (D : K) (h : Fin 3 → K) (D_nonneg : 0 ≤ D)
     (periodic : Fin 3 → Bool) (fluid : Lattice nx ny nz → Prop) [DecidablePred fluid]
-    (flow : Lattice nx ny nz → Lattice nx ny nz → ℝ) (flow_antisymm : ∀ a b, flow a b = -flow b a)
-    (lam : Lattice nx ny nz → ℝ) (lam_nonneg : ∀ a, 0 ≤ lam a) :
-    TransportGrid (Lattice nx ny nz) where
+    (flow : Lattice nx ny nz → Lattice nx ny nz → K) (flow_antisymm : ∀ a b, flow a b = -flow b a)
+    (lam : Lattice nx ny nz → K) (lam_nonneg : ∀ a, 0 ≤ lam a) :
+    TransportGrid (Lattice nx ny nz) K where
   k a b := if IsOpen periodic fluid a b then D / spacing h a b ^ 2 else 0
   u a b := if IsOpen periodic fluid a b then flow a b else 0
   lam := lam

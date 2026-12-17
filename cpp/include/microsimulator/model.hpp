@@ -257,7 +257,7 @@ class FieldView {
 struct ResourceMetadata {
   // A DNS subdomain name. Empty takes a name made from the model's title.
   std::string name;
-  std::string name_space;
+  std::string name_space{};
   // Objects of string members.
   JsonValue labels{JsonValue::object({})};
   JsonValue annotations{JsonValue::object({})};

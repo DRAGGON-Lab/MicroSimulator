@@ -1,0 +1,168 @@
+name: CI
+
+# Runs the checks that a change can affect, on every pull request and every push
+# to master. scripts/ci_scope.py holds which paths each of them reads. The
+# pre-commit hooks run for every change. Started by hand, it runs everything.
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A push to a pull request replaces the run before it. Each push to master has
+# a run of its own, because that run tests what that push changed.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      python: ${{ steps.scope.outputs.python }}
+      native: ${{ steps.scope.outputs.native }}
+      metal: ${{ steps.scope.outputs.metal }}
+      metal_python: ${{ steps.scope.outputs.metal_python }}
+      cuda_compile: ${{ steps.scope.outputs.cuda_compile }}
+      lean: ${{ steps.scope.outputs.lean }}
+      rust: ${{ steps.scope.outputs.rust }}
+      node: ${{ steps.scope.outputs.node }}
+      typescript: ${{ steps.scope.outputs.typescript }}
+      desktop: ${{ steps.scope.outputs.desktop }}
+      website: ${{ steps.scope.outputs.website }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A pull request is checked out as its merge into the base, whose first
+      # parent is the base.
+      - name: Decide which checks the change can affect
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "${GITHUB_EVENT_NAME}" in
+            pull_request) base=HEAD^1 ;;
+            push) base="${BEFORE}" ;;
+            *) base= ;;
+          esac
+          if [[ -n "${base}" ]] && git rev-parse --quiet --verify "${base}^{commit}" >/dev/null; then
+            git diff --name-only --no-renames "${base}" HEAD >"${RUNNER_TEMP}/paths"
+            options=()
+            if [[ "${GITHUB_EVENT_NAME}" == push ]]; then
+              options=(--merged)
+            fi
+            python3 scripts/ci_scope.py "${options[@]}" <"${RUNNER_TEMP}/paths" | tee -a "${GITHUB_OUTPUT}"
+          else
+            python3 scripts/ci_scope.py --all | tee -a "${GITHUB_OUTPUT}"
+          fi
+
+  # Formatting and linting for every language in the tree. The type check needs
+  # the built package and runs with the Python tests.
+  hooks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          clean: true
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: true
+
+      - name: Run the hooks
+        env:
+          SKIP: pyright
+        run: uvx pre-commit run --all-files --show-diff-on-failure
+
+  python:
+    needs: scope
+    if: ${{ needs.scope.outputs.python == 'true' }}
+    uses: ./.github/workflows/python-checks.yml
+  native:
+    needs: scope
+    if: ${{ needs.scope.outputs.native == 'true' }}
+    uses: ./.github/workflows/native-tests.yml
+  metal:
+    needs: scope
+    if: ${{ needs.scope.outputs.metal == 'true' }}
+    uses: ./.github/workflows/metal-conformance.yml
+    with:
+      application: ${{ needs.scope.outputs.metal_python == 'true' }}
+  cuda-compile:
+    needs: scope
+    if: ${{ needs.scope.outputs.cuda_compile == 'true' }}
+    uses: ./.github/workflows/cuda-compile.yml
+  lean:
+    needs: scope
+    if: ${{ needs.scope.outputs.lean == 'true' }}
+    uses: ./.github/workflows/lean.yml
+  rust:
+    needs: scope
+    if: ${{ needs.scope.outputs.rust == 'true' }}
+    uses: ./.github/workflows/rust-session.yml
+  node:
+    needs: scope
+    if: ${{ needs.scope.outputs.node == 'true' }}
+    uses: ./.github/workflows/node-engine.yml
+  typescript:
+    needs: scope
+    if: ${{ needs.scope.outputs.typescript == 'true' }}
+    uses: ./.github/workflows/typescript-model.yml
+  desktop:
+    needs: scope
+    if: ${{ needs.scope.outputs.desktop == 'true' }}
+    uses: ./.github/workflows/desktop.yml
+  website:
+    needs: scope
+    if: ${{ needs.scope.outputs.website == 'true' }}
+    uses: ./.github/workflows/website.yml
+
+  # The one check for a branch rule to require. A check may be skipped only
+  # where the scope left it out; anything else but success fails.
+  passed:
+    name: CI passed
+    if: ${{ always() }}
+    needs:
+      - scope
+      - hooks
+      - python
+      - native
+      - metal
+      - cuda-compile
+      - lean
+      - rust
+      - node
+      - typescript
+      - desktop
+      - website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Require every check in scope
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq --raw-output 'to_entries[] | "\(.key): \(.value.result)"' <<<"${NEEDS}"
+          jq --exit-status '
+            .scope.outputs as $scope
+            | to_entries
+            | all(
+                .value.result == "success"
+                or (.value.result == "skipped"
+                    and $scope[.key | gsub("-"; "_")] == "false"))
+          ' <<<"${NEEDS}"

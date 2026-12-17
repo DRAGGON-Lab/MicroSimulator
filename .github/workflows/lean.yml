@@ -1,21 +1,12 @@
 name: Lean
 
+# ci.yml calls this where scripts/ci_scope.py says a change can affect it.
 on:
-  pull_request:
-    paths:
-      - .github/workflows/lean.yml
-      - lean/**
-      - tests/examples/**
-  push:
-    branches: [master]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: lean-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build:
@@ -58,3 +49,11 @@ jobs:
         run: |
           lake exe write_examples ../tests/examples
           test -z "$(git status --porcelain -- ../tests/examples)"
+
+      - name: Check that every module is in a root
+        working-directory: lean
+        run: scripts/check_root_imports.sh
+
+      - name: Check that every import goes down the list of subsystems
+        working-directory: lean
+        run: python3 scripts/check_layering.py

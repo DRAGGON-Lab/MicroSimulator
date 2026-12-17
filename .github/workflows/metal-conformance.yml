@@ -1,18 +1,30 @@
 name: Metal conformance
 
+# ci.yml calls this where a change can affect the Metal backend. The native suite
+# always runs. The Python suite is slow on a hosted runner, so ci.yml says
+# whether it does; started by hand, the workflow runs both.
 on:
+  workflow_call:
+    inputs:
+      application:
+        description: Run the Python suite as well
+        type: boolean
+        required: true
   workflow_dispatch:
+    inputs:
+      application:
+        description: Run the Python suite as well
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
-concurrency:
-  group: metal-conformance-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
+  # One job runs both suites, because hosted macOS runners are scarce and GitHub
+  # cancels a job that waits too long for one.
   conformance:
-    runs-on: [self-hosted, macos, metal]
+    runs-on: macos-26
     timeout-minutes: 60
 
     steps:
@@ -26,11 +38,13 @@ jobs:
         run: scripts/run_metal_conformance.sh build/metal-conformance-report
 
       - name: Set up uv
+        if: ${{ inputs.application }}
         uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
           enable-cache: true
 
       - name: Run Metal application conformance
+        if: ${{ inputs.application }}
         run: scripts/run_metal_application_conformance.sh build/metal-application-report
 
       - name: Upload conformance evidence
@@ -42,4 +56,4 @@ jobs:
             build/metal-conformance-report
             build/metal-application-report
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 30
