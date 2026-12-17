@@ -16,12 +16,13 @@ repos:
         # are legitimately large and are tracked deliberately.
         args: [--maxkb=1024]
         exclude: ^(docs/assets/devices|cpp/third_party/zstd|website/public/recordings)/
-      # Vendored sources under cpp/third_party stay byte-identical to their
+      # Vendored sources under cpp/third_party and the fonts under
+      # slides/theme/fonts, licenses included, stay byte-identical to their
       # upstream releases, so no hook rewrites them.
       - id: end-of-file-fixer
-        exclude: ^(docs/assets/devices|cpp/third_party)/
+        exclude: ^(docs/assets/devices|cpp/third_party|slides/theme/fonts)/
       - id: trailing-whitespace
-        exclude: ^(docs/assets/devices|cpp/third_party)/
+        exclude: ^(docs/assets/devices|cpp/third_party|slides/theme/fonts)/
 
   # Pinned to the version the project depends on, so a hook run and a local
   # `ruff check` enforce the same rule set. Formatting is deliberately absent:

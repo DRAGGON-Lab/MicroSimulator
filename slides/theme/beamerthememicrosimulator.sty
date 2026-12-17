@@ -1,0 +1,515 @@
+% The MicroSimulator Beamer theme.
+%
+% The palette, the faces and the gradient are the design kit's, from
+% ui/src/theme.css, so a deck reads as the desktop app and the website do.
+% Content frames take the light theme by default, which projects well; the
+% option `dark` gives them the app's navy surfaces instead. Title, section and
+% standout frames are set on the navy stage in both, as the website's hero is.
+%
+% The gradient of the logo's μ is kept for three things: the mark, the
+% progress bar along the top of a frame, and the rule under a deck's title.
+%
+% Load it with \usetheme{microsimulator} or \usetheme[dark]{microsimulator}.
+% The deck must build with lualatex; see slides/README.md.
+
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{beamerthememicrosimulator}[2026/12/15 MicroSimulator Beamer theme]
+
+\newif\ifmicrosim@dark
+\DeclareOptionBeamer{dark}{\microsim@darktrue}
+\DeclareOptionBeamer{light}{\microsim@darkfalse}
+\ProcessOptionsBeamer
+
+\RequirePackage{etoolbox}
+\RequirePackage{fontspec}
+\RequirePackage{amsmath}
+% \mathrm comes from the math font, so upright letters in a formula match it.
+\RequirePackage[mathrm=sym]{unicode-math}
+\RequirePackage{siunitx}
+\RequirePackage{graphicx}
+\RequirePackage{booktabs}
+\RequirePackage{colortbl}
+\RequirePackage{appendixnumberbeamer}
+\RequirePackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, calc, fit, backgrounds, fadings}
+\RequirePackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\RequirePackage[most]{tcolorbox}
+
+\usefonttheme{professionalfonts}
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=11mm, text margin right=11mm}
+
+% --- Palette -----------------------------------------------------------------
+% The brand's three stops, as the μ runs from its foot to its head.
+\definecolor{msBlue}{HTML}{0A2BFF}
+\definecolor{msSky}{HTML}{00A8FF}
+\definecolor{msCyan}{HTML}{00F0E0}
+
+% The stage: navy in both themes, for title, section and standout frames.
+\definecolor{msStage}{HTML}{060B18}
+\definecolor{msStageRaised}{HTML}{121C36}
+\definecolor{msStageLine}{HTML}{2B3B62}
+\definecolor{msStageInk}{HTML}{EAF0FB}
+\definecolor{msStageMuted}{HTML}{93A0BC}
+\definecolor{msStageAccent}{HTML}{3EA2FF}
+
+% The colors a scalar is mapped to, low to high, as the viewer maps them.
+\definecolor{msRamp0}{HTML}{440154}
+\definecolor{msRamp1}{HTML}{3B528B}
+\definecolor{msRamp2}{HTML}{21918C}
+\definecolor{msRamp3}{HTML}{5EC962}
+\definecolor{msRamp4}{HTML}{FDE725}
+
+\ifmicrosim@dark
+  \definecolor{msCanvas}{HTML}{060B18}
+  \definecolor{msSurface}{HTML}{0B1326}
+  \definecolor{msRaised}{HTML}{121C36}
+  \definecolor{msSunken}{HTML}{070D1C}
+  \definecolor{msLine}{HTML}{1B2846}
+  \definecolor{msLineStrong}{HTML}{2B3B62}
+  \definecolor{msInk}{HTML}{EAF0FB}
+  \definecolor{msMuted}{HTML}{93A0BC}
+  \definecolor{msQuiet}{HTML}{62708F}
+  \definecolor{msAccent}{HTML}{3EA2FF}
+  \definecolor{msDanger}{HTML}{FF6B81}
+  \definecolor{msWarning}{HTML}{FFB547}
+  \definecolor{msLive}{HTML}{2EE6C5}
+  \definecolor{msCodeString}{HTML}{5FDCC4}
+  \definecolor{msCodeNumber}{HTML}{F5B85A}
+  \definecolor{msCodeFunction}{HTML}{A9C8FB}
+  \definecolor{msCodeType}{HTML}{C6B6FF}
+  \definecolor{msCodeProperty}{HTML}{B7C4E0}
+  \definecolor{msCodePunctuation}{HTML}{7F8DAB}
+  \colorlet{msAccentSoft}{msAccent!16!msSurface}
+\else
+  \definecolor{msCanvas}{HTML}{F4F6FB}
+  \definecolor{msSurface}{HTML}{FFFFFF}
+  \definecolor{msRaised}{HTML}{FFFFFF}
+  \definecolor{msSunken}{HTML}{FFFFFF}
+  \definecolor{msLine}{HTML}{DFE5F0}
+  \definecolor{msLineStrong}{HTML}{C3CDDF}
+  \definecolor{msInk}{HTML}{071735}
+  \definecolor{msMuted}{HTML}{55627F}
+  \definecolor{msQuiet}{HTML}{8792AB}
+  \definecolor{msAccent}{HTML}{0B45FF}
+  \definecolor{msDanger}{HTML}{D22B4B}
+  \definecolor{msWarning}{HTML}{A15F00}
+  \definecolor{msLive}{HTML}{00806A}
+  \definecolor{msCodeString}{HTML}{00735F}
+  \definecolor{msCodeNumber}{HTML}{9A5A00}
+  \definecolor{msCodeFunction}{HTML}{2B4F9E}
+  \definecolor{msCodeType}{HTML}{6A3FC9}
+  \definecolor{msCodeProperty}{HTML}{33456B}
+  \definecolor{msCodePunctuation}{HTML}{6A7793}
+  \colorlet{msAccentSoft}{msAccent!9!msSurface}
+\fi
+
+\setbeamercolor{normal text}{fg=msInk, bg=msCanvas}
+\setbeamercolor{background canvas}{bg=msCanvas}
+\setbeamercolor{structure}{fg=msAccent}
+\setbeamercolor{alerted text}{fg=msAccent}
+\setbeamercolor{example text}{fg=msLive}
+\setbeamercolor{frametitle}{fg=msInk}
+\setbeamercolor{framesubtitle}{fg=msMuted}
+\setbeamercolor{kicker}{fg=msAccent}
+\setbeamercolor{footline}{fg=msQuiet}
+\setbeamercolor{caption}{fg=msMuted}
+\setbeamercolor{caption name}{fg=msMuted}
+\setbeamercolor{itemize item}{fg=msAccent}
+\setbeamercolor{itemize subitem}{fg=msQuiet}
+\setbeamercolor{enumerate item}{fg=msAccent}
+\setbeamercolor{enumerate subitem}{fg=msQuiet}
+\setbeamercolor{description item}{fg=msInk}
+\setbeamercolor{footnote}{fg=msMuted}
+\setbeamercolor{footnote mark}{fg=msAccent}
+\setbeamercolor{bibliography item}{fg=msMuted}
+\setbeamercolor{bibliography entry author}{fg=msInk}
+\setbeamercolor{bibliography entry title}{fg=msInk}
+\setbeamercolor{bibliography entry location}{fg=msMuted}
+\setbeamercolor{bibliography entry note}{fg=msMuted}
+
+% --- Faces ---------------------------------------------------------------------
+% Inter sets the text, Outfit the titles and Inconsolata the code. TeX Live
+% ships Inter; Outfit and Inconsolata live in
+% theme/fonts. Titles are tracked in by 0.02em, as the website's are.
+\setsansfont{Inter}[
+  Extension      = .otf,
+  UprightFont    = *-Regular,
+  ItalicFont     = *-Italic,
+  BoldFont       = *-SemiBold,
+  BoldItalicFont = *-SemiBoldItalic,
+  FontFace       = {m}{n}{*-Regular},
+  FontFace       = {sb}{n}{*-SemiBold},
+]
+\setmainfont{Inter}[
+  Extension      = .otf,
+  UprightFont    = *-Regular,
+  ItalicFont     = *-Italic,
+  BoldFont       = *-SemiBold,
+  BoldItalicFont = *-SemiBoldItalic,
+]
+% The code face is Inconsolata LGC, the fork of Inconsolata that adds Greek
+% and the mathematical symbols Lean is written in. The few it lacks, ℕ and ℚ
+% among them, come from DejaVu Sans Mono.
+\directlua{luaotfload.add_fallback("microsimmono", {
+  "file:DejaVuSansMono.ttf:mode=node;",
+})}
+\setmonofont{Inconsolata-LGC}[
+  Extension      = .otf,
+  UprightFont    = *,
+  BoldFont       = *-Bold,
+  ItalicFont     = *-Italic,
+  BoldItalicFont = *-BoldItalic,
+  Scale          = MatchLowercase,
+  RawFeature     = {fallback=microsimmono},
+]
+\newfontfamily\msdisplay{Outfit}[
+  Extension   = .otf,
+  UprightFont = *-SemiBold,
+  BoldFont    = *-Bold,
+  LetterSpace = -2,
+]
+\newfontfamily\msdisplaylight{Outfit}[
+  Extension   = .otf,
+  UprightFont = *-Light,
+]
+% Small labels above titles, set in Inter's semibold, upper case and tracked
+% out, as the website's section labels are.
+\newfontfamily\mskicker{Inter}[
+  Extension   = .otf,
+  UprightFont = *-SemiBold,
+  LetterSpace = 8,
+  Letters     = Uppercase,
+]
+\newcommand\mstabular{\addfontfeatures{Numbers=Monospaced}}
+
+% Mathematics is set in Libertinus Math, scaled to Inter's x-height. siunitx
+% sets every quantity in math, so its digits and units share that face
+% wherever it appears.
+\setmathfont{LibertinusMath-Regular.otf}[Scale=MatchLowercase]
+\sisetup{
+  mode               = math,
+  unit-font-command  = \symup,
+  number-mode        = math,
+  unit-mode          = math,
+  per-mode           = power,
+  inter-unit-product = \,,
+}
+
+\setbeamerfont{normal text}{size=\normalsize}
+\setbeamerfont{frametitle}{size=\LARGE}
+\setbeamerfont{framesubtitle}{size=\normalsize}
+\setbeamerfont{kicker}{size=\scriptsize}
+\setbeamerfont{footline}{size=\tiny}
+\setbeamerfont{caption}{size=\footnotesize}
+\setbeamerfont{block title}{size=\normalsize}
+\setbeamerfont{footnote}{size=\tiny}
+\setbeamerfont{itemize/enumerate subbody}{size=\normalsize}
+\setbeamerfont{itemize/enumerate subsubbody}{size=\normalsize}
+
+% --- The brand's gradient --------------------------------------------------------
+% Declared on a 100bp strip; TikZ stretches it to whatever it fills.
+\pgfdeclarehorizontalshading{msbrand}{100bp}{%
+  color(0bp)=(msBlue); color(55bp)=(msSky); color(100bp)=(msCyan)}
+
+% --- Headline: the progress bar ------------------------------------------------------
+% A hairline track across the top of the frame, filled in the gradient as far
+% as the talk has come. Frames in the appendix keep it full.
+\setbeamertemplate{headline}{%
+  \begin{tikzpicture}
+    \useasboundingbox (0,0) rectangle (\paperwidth,0.7mm);
+    \fill[msLine] (0,0) rectangle (\paperwidth,0.7mm);
+    \pgfmathsetlengthmacro\microsim@progress{%
+      \paperwidth*min(1,\insertframenumber/max(1,\inserttotalframenumber))}%
+    \begin{scope}
+      \clip (0,0) rectangle (\microsim@progress,0.7mm);
+      \shade[shading=msbrand] (0,0) rectangle (\paperwidth,0.7mm);
+    \end{scope}
+  \end{tikzpicture}%
+}
+
+% --- Frame title -------------------------------------------------------------------
+% The section's name sits above each frame title as a small label, so a frame
+% says where in the talk it belongs.
+\setbeamertemplate{frametitle}{%
+  \vspace*{5.5mm}%
+  \ifx\insertsectionhead\@empty\else
+    {\usebeamercolor[fg]{kicker}\usebeamerfont{kicker}\mskicker\insertsectionhead\par}%
+    \vspace*{1.2mm}%
+  \fi
+  {\usebeamercolor[fg]{frametitle}\usebeamerfont{frametitle}\msdisplay
+    \raggedright\insertframetitle\par}%
+  \ifx\insertframesubtitle\@empty\else
+    \vspace*{1mm}%
+    {\usebeamercolor[fg]{framesubtitle}\usebeamerfont{framesubtitle}%
+      \insertframesubtitle\par}%
+  \fi
+  \vspace*{1.5mm}%
+}
+
+% --- Footline ------------------------------------------------------------------------
+\setbeamertemplate{footline}{%
+  \usebeamercolor[fg]{footline}\usebeamerfont{footline}%
+  \hbox to \paperwidth{%
+    \hspace*{11mm}%
+    \raisebox{-0.45mm}{\includegraphics[height=2.4mm]{logo/mark}}%
+    \hspace*{1.6mm}\insertshorttitle
+    \hfill
+    {\mstabular\insertframenumber\,/\,\inserttotalframenumber}%
+    \hspace*{11mm}}%
+  \vspace*{4.5mm}%
+}
+
+% --- The stage ------------------------------------------------------------------------
+% Navy, lit by a soft glow of the brand's blue from the upper left, as the
+% website's hero is. The frame option `stage` sets any frame on it.
+\newcommand\microsim@stagecanvas{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[msStage] (current page.south west) rectangle (current page.north east);
+    \begin{scope}
+      \clip (current page.south west) rectangle (current page.north east);
+      \shade[inner color=msBlue!30!msStage, outer color=msStage]
+        ($(current page.south west)!0.06!(current page.south east)
+          + (0,0.92\paperheight)$) circle (0.62\paperwidth);
+    \end{scope}
+  \end{tikzpicture}%
+}
+\newcommand\microsim@usestage{%
+  \setbeamertemplate{background canvas}{\microsim@stagecanvas}%
+  \setbeamercolor{normal text}{fg=msStageInk, bg=msStage}%
+  \setbeamercolor{frametitle}{fg=msStageInk}%
+  \setbeamercolor{framesubtitle}{fg=msStageMuted}%
+  \setbeamercolor{kicker}{fg=msStageAccent}%
+  \setbeamercolor{structure}{fg=msStageAccent}%
+  \setbeamercolor{alerted text}{fg=msStageAccent}%
+  \setbeamercolor{itemize item}{fg=msStageAccent}%
+  \setbeamercolor{enumerate item}{fg=msStageAccent}%
+  \setbeamercolor{description item}{fg=msStageInk}%
+  \setbeamercolor{caption}{fg=msStageMuted}%
+  \setbeamercolor{footline}{fg=msStageMuted}%
+  \usebeamercolor[fg]{normal text}%
+}
+% Frame options are read outside the frame's own group, so the stage opens a
+% group of its own and closes it when beamer resets the frame's codes at the
+% end of the frame. \setbeamercolor runs keyval itself, which leaves keyval's
+% prefix pointing at beamer's colors; the options after this one need it back.
+\newif\ifmicrosim@staged
+\newcommand\microsim@openstage{%
+  \ifmicrosim@staged\else
+    \global\microsim@stagedtrue
+    \let\microsim@prefix\KV@prefix
+    \begingroup
+    \microsim@usestage
+    \let\KV@prefix\microsim@prefix
+  \fi
+}
+\apptocmd{\beamer@reseteecodes}{%
+  \ifmicrosim@staged\global\microsim@stagedfalse\endgroup\fi}{}{}
+\define@key{beamerframe}{stage}[true]{\microsim@openstage}
+
+% A standout frame: one sentence, centred on the stage.
+\define@key{beamerframe}{standout}[true]{%
+  \microsim@openstage
+  \let\microsim@prefix\KV@prefix
+  \setkeys{beamerframe}{c, noframenumbering}%
+  \let\KV@prefix\microsim@prefix
+  \setbeamertemplate{headline}{}%
+  \setbeamertemplate{footline}{}%
+  \setbeamertemplate{frametitle}{}%
+  \centering\usebeamerfont{standout}\msdisplay
+}
+\setbeamerfont{standout}{size=\Huge}
+
+% --- Title page ------------------------------------------------------------------------
+% \deckseries names the series a deck belongs to; it is set above the title.
+\newcommand\microsim@series{}
+\newcommand\deckseries[1]{\renewcommand\microsim@series{#1}}
+
+\setbeamertemplate{title page}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \node[anchor=north west, inner sep=0]
+      at ([xshift=11mm, yshift=-9mm]current page.north west)
+      {\includegraphics[height=3.6mm]{logo/wordmark-dark}};
+    \node[anchor=west, inner sep=0, text width=0.76\paperwidth, align=left]
+      at ([xshift=11mm, yshift=4mm]current page.west) {%
+        \ifx\microsim@series\@empty\else
+          {\color{msStageAccent}\usebeamerfont{kicker}\mskicker\microsim@series\par}%
+          \vspace*{2.5mm}%
+        \fi
+        {\color{msStageInk}\fontsize{28}{31}\selectfont\msdisplay\inserttitle\par}%
+        \vspace*{3.5mm}%
+        \tikz\shade[shading=msbrand] (0,0) rectangle (28mm,0.6mm);\par
+        \ifx\insertsubtitle\@empty\else
+          \vspace*{3mm}%
+          {\color{msStageMuted}\large\insertsubtitle\par}%
+        \fi
+      };
+    \node[anchor=south west, inner sep=0, align=left]
+      at ([xshift=11mm, yshift=9mm]current page.south west) {%
+        {\color{msStageInk}\small\insertauthor}\\[0.8mm]
+        {\color{msStageMuted}\footnotesize
+          \ifx\insertinstitute\@empty\else\insertinstitute\enspace·\enspace\fi
+          \insertdate}};
+  \end{tikzpicture}%
+}
+
+\renewcommand\maketitle{%
+  \begin{frame}[plain, stage]\titlepage\end{frame}}
+
+% --- Section frames -----------------------------------------------------------------------
+% Each \section opens with its number and its name on the stage. A deck that
+% wants none sets \AtBeginSection{} after loading the theme.
+\setbeamertemplate{section page}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \node[anchor=south west, inner sep=0, text width=0.76\paperwidth, align=left]
+      at ([xshift=11mm, yshift=-2mm]current page.west) {%
+        {\color{msStageAccent}\fontsize{44}{44}\selectfont\msdisplaylight
+          \two@digits{\insertsectionnumber}\par}%
+        \vspace*{3mm}%
+        {\color{msStageInk}\fontsize{28}{32}\selectfont\msdisplay
+          \insertsectionhead\par}%
+      };
+  \end{tikzpicture}%
+}
+\AtBeginSection{%
+  \ifbeamer@inappendix\else
+    \begin{frame}[plain, stage, noframenumbering]\sectionpage\end{frame}%
+  \fi
+}
+
+% --- Lists -------------------------------------------------------------------------------------
+\setbeamertemplate{itemize item}{%
+  \raisebox{0.22em}{\tikz\fill[rounded corners=0.35pt] (0,0) rectangle (0.34em,0.34em);}}
+\setbeamertemplate{itemize subitem}{\raisebox{0.05em}{–}}
+\setbeamertemplate{itemize subsubitem}{\raisebox{0.05em}{·}}
+\setbeamertemplate{enumerate item}{{\msdisplay\insertenumlabel}}
+\setbeamertemplate{enumerate subitem}{{\msdisplay\insertenumlabel.\insertsubenumlabel}}
+\setbeamertemplate{description item}{{\msdisplay\insertdescriptionitem}}
+\addtobeamertemplate{itemize/enumerate body begin}{}{\setlength\itemsep{0.55em}}
+\addtobeamertemplate{itemize/enumerate subbody begin}{}{\setlength\itemsep{0.25em}}
+
+% --- Blocks -------------------------------------------------------------------------------------
+% A block is a raised panel with a hairline border and a stroke of color down
+% its left side: the accent for a block and a theorem, the live green for an
+% example, the danger red for an alert. A block with no title has none drawn.
+\tcbset{
+  microsim block/.style={
+    enhanced, sharp corners=west, arc=1.6mm,
+    colback=msRaised, colframe=msLine, boxrule=0.5pt,
+    left=3.4mm, right=3.4mm, top=2mm, bottom=2mm,
+    before skip=2mm, after skip=2mm, halign=left,
+    fontupper=\usebeamercolor[fg]{normal text},
+    coltitle=msInk, colbacktitle=msRaised,
+    fonttitle=\msdisplay\usebeamerfont{block title}\hyphenpenalty\@M,
+    halign title=flush left,
+    attach title to upper={\par\vspace*{1.2mm}},
+    overlay={\fill[#1] (frame.south west) rectangle ([xshift=0.9mm]frame.north west);},
+  },
+  microsim block/.default=msAccent,
+}
+\newcommand\microsim@blockbegin[1]{%
+  \setbox\z@\hbox{\insertblocktitle}%
+  \ifdim\wd\z@=\z@
+    \begin{tcolorbox}[microsim block=#1]%
+  \else
+    \begin{tcolorbox}[microsim block=#1, title={\insertblocktitle}]%
+  \fi
+}
+\setbeamertemplate{block begin}{\microsim@blockbegin{msAccent}}
+\setbeamertemplate{block end}{\end{tcolorbox}}
+\setbeamertemplate{block example begin}{\microsim@blockbegin{msLive}}
+\setbeamertemplate{block example end}{\end{tcolorbox}}
+\setbeamertemplate{block alerted begin}{\microsim@blockbegin{msDanger}}
+\setbeamertemplate{block alerted end}{\end{tcolorbox}}
+
+% --- Theorems and proofs ---------------------------------------------------------------------
+% Theorems are blocks, numbered through the deck. A proof is set apart by a
+% hairline down its left side rather than a frame, and ends in a small square.
+\setbeamertemplate{theorems}[numbered]
+% Theorems are set upright: italic Inter beside italic math reads as one face.
+\let\th@plain\th@definition
+\setbeamertemplate{qed symbol}{%
+  {\color{msAccent}\raisebox{0.1em}{\tikz\fill (0,0) rectangle (0.42em,0.42em);}}}
+\renewenvironment{proof}[1][\proofname]{%
+  \par\vspace*{1mm}%
+  \begin{tcolorbox}[blanker, borderline west={0.6pt}{0pt}{msLineStrong},
+      left=3.4mm, before skip=1mm, after skip=1mm, halign=left]
+  {\msdisplay\color{msMuted}#1.}\enspace\ignorespaces
+}{%
+  \qed\end{tcolorbox}%
+}
+
+% --- Figures and tables ---------------------------------------------------------------------
+\setbeamertemplate{caption}{\raggedright\insertcaption\par}
+\setbeamertemplate{caption label separator}{}
+% \source credits a figure, in small type under it.
+\newcommand\source[1]{%
+  \par\vspace*{1.5mm}%
+  {\usebeamercolor[fg]{caption}\usebeamerfont{caption}\tiny #1\par}}
+\arrayrulecolor{msLineStrong}
+\renewcommand\arraystretch{1.25}
+\setlength\aboverulesep{0pt}
+\setlength\belowrulesep{0pt}
+\setlength\heavyrulewidth{0.6pt}
+\setlength\lightrulewidth{0.4pt}
+
+% --- Code ---------------------------------------------------------------------------------------
+% Code is set as the website sets it. \code puts a name from the source in a
+% small bordered chip. \sourcefile shows a file of code from the series's
+% code/ folder in a sunken panel: \sourcefile{momentum_add.lean}. The Makefile
+% highlights that file with Shiki and the app's theme, by scripts/highlight.ts,
+% into the lines this reads; the colors those lines name are the msCode inks.
+\newtcbox{\code}{on line, enhanced, arc=1.2mm, colback=msSunken,
+  colframe=msLine, boxrule=0.4pt, boxsep=0pt, left=0.3em, right=0.3em,
+  top=0.12em, bottom=0.12em, fontupper=\ttfamily\color{msInk}}
+\colorlet{msCodeKeyword}{msAccent}
+\colorlet{msCodeComment}{msQuiet}
+\colorlet{msCodeNamespace}{msMuted}
+% A space in code is one character wide, so indentation lines up.
+\newcommand\mssp{\hbox to \fontcharwd\font`0{}}
+\newcommand\mscodeline[1]{\mbox{#1}\par}
+\newcommand\sourcefile[1]{%
+  \IfFileExists{#1.tex}{%
+    \begin{tcolorbox}[enhanced, arc=1.6mm, colback=msSunken, colframe=msLine,
+        boxrule=0.5pt, left=4.5mm, right=4.5mm, top=3mm, bottom=3mm,
+        before skip=2.5mm, after skip=2mm, halign=left,
+        fontupper=\ttfamily\fontsize{8.4}{13}\selectfont
+          \setlength\parindent{\z@}\color{msInk}]
+      \input{#1.tex}%
+    \end{tcolorbox}}{%
+    \PackageError{beamerthememicrosimulator}{No highlighted code for #1}
+      {Build the deck with make, which highlights code/#1 first.}}}
+
+% --- TikZ and pgfplots -------------------------------------------------------------------------
+% Diagrams draw boxes as the kit draws panels, and arrows in the muted ink;
+% the accent marks the one thing a diagram is about.
+\tikzset{
+  ms box/.style={draw=msLineStrong, fill=msRaised, rounded corners=1.6mm,
+    line width=0.5pt, inner sep=2.2mm, text=msInk, font=\small, align=center},
+  ms accent box/.style={ms box, draw=msAccent, fill=msAccentSoft},
+  ms arrow/.style={-{Stealth[length=1.8mm, width=1.4mm]}, draw=msMuted,
+    line width=0.6pt},
+  ms label/.style={font=\scriptsize, text=msMuted},
+}
+\pgfplotsset{
+  colormap={ms ramp}{color=(msRamp0) color=(msRamp1) color=(msRamp2)
+    color=(msRamp3) color=(msRamp4)},
+  every axis/.append style={
+    axis line style={msLineStrong}, tick style={msLineStrong},
+    major grid style={msLine}, grid=major,
+    label style={font=\footnotesize, text=msMuted},
+    tick label style={font=\scriptsize, text=msMuted},
+    title style={font=\small\msdisplay, text=msInk},
+    legend style={draw=none, fill=none, font=\scriptsize, text=msMuted},
+    legend cell align=left,
+    axis lines=left, axis line shift=0pt,
+    colormap name=ms ramp,
+    cycle list={
+      {msAccent, line width=1.1pt, mark=none},
+      {msLive, line width=1.1pt, mark=none},
+      {msWarning, line width=1.1pt, mark=none},
+      {msCodeType, line width=1.1pt, mark=none},
+      {msDanger, line width=1.1pt, mark=none}},
+  },
+}
