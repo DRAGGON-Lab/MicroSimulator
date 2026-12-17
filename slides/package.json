@@ -1,0 +1,9 @@
+{
+  "name": "@microsimulator/slides",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "shiki": "4.6.0"
+  }
+}
