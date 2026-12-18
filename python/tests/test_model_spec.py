@@ -126,7 +126,7 @@ def test_saves_omit_defaults_and_preserve_explicit_choices(tmp_path: Path) -> No
 
     checkpoint = tmp_path / "state.json"
     model.save(checkpoint)
-    definition = _read(checkpoint)["controller"]["definition"]
+    definition = _read(checkpoint)["model"]["definition"]
     assert definition == model.run_definition
     assert definition["spec"]["model"]["spec"]["mechanics"]["wallStiffness"] == 20000
 

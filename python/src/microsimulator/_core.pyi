@@ -765,15 +765,12 @@ MAX_CHECKPOINT_BYTES: int
 
 type _JSON = str | int | float | bool | list[_JSON] | dict[str, _JSON] | None
 
-class CheckpointBundle:
+class CheckpointDocument:
+    def simulation(self, *, backend: BackendKind = ..., device_index: int = 0) -> Simulation: ...
     @property
-    def simulation(self) -> Simulation: ...
-    @property
-    def controller(self) -> _JSON: ...
+    def model(self) -> dict[str, _JSON]: ...
     @property
     def provenance(self) -> dict[str, _JSON]: ...
-    @property
-    def schema_version(self) -> int: ...
     @property
     def source_backend(self) -> SceneBackend: ...
     @property
@@ -782,17 +779,10 @@ class CheckpointBundle:
 def save_checkpoint(
     simulation: Simulation,
     path: str | PathLike[str],
-    *,
-    provenance: Mapping[str, _JSON] | None = None,
-    controller: _JSON = None,
-    channel_metadata: ChannelMetadata = ...,
+    model: _JSON,
+    provenance: _JSON,
 ) -> None: ...
-def load_checkpoint_bundle(
-    path: str | PathLike[str], *, backend: BackendKind = ..., device_index: int = 0
-) -> CheckpointBundle: ...
-def load_checkpoint(
-    path: str | PathLike[str], *, backend: BackendKind = ..., device_index: int = 0
-) -> Simulation: ...
+def load_checkpoint(path: str | PathLike[str]) -> CheckpointDocument: ...
 
 SCENE_FORMAT: str
 SCENE_VERSION: int
@@ -1108,7 +1098,6 @@ def save_scene(frame: SceneFrame, path: str | PathLike[str]) -> None: ...
 def parse_scene(source: str | bytes | bytearray | memoryview) -> SceneFrame: ...
 def load_scene(path: str | PathLike[str]) -> SceneFrame: ...
 
-MODEL_CONTROLLER_KIND: str
 API_VERSION: str
 __version__: str
 

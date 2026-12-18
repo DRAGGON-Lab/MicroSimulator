@@ -11,7 +11,6 @@ if os.name == "nt" and (cuda_path := os.environ.get("CUDA_PATH")):
 
 from ._core import (  # pyright: ignore[reportMissingModuleSource]
     API_VERSION,
-    MODEL_CONTROLLER_KIND,
     Adhesion,
     Backend,
     BackendInfo,
@@ -184,7 +183,6 @@ __all__ = [
     "CHECKPOINT_VERSION",
     "MAX_SCENE_BYTES",
     "MAX_SCENE_CHANNELS",
-    "MODEL_CONTROLLER_KIND",
     "SCENE_FORMAT",
     "SCENE_VERSION",
     "Adhesion",

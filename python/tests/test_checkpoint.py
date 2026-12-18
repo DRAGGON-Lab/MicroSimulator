@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
 
@@ -11,14 +12,13 @@ import rfc8785
 from engine import (
     Simulation,
     load_checkpoint,
-    load_checkpoint_bundle,
+    load_simulation,
     save_checkpoint,
     simulation_of,
 )
 from microsimulator import (
     CHECKPOINT_FORMAT,
     CHECKPOINT_VERSION,
-    MODEL_CONTROLLER_KIND,
     BackendKind,
     BoxConstraintInit,
     CellInit,
@@ -38,7 +38,6 @@ from microsimulator import (
     Strain,
     Vec3,
 )
-from microsimulator.checkpoint import JSONValue
 
 
 def _instruction(
@@ -190,7 +189,7 @@ def test_checkpoint_round_trip_resumes_exactly(tmp_path: Path) -> None:
     assert "module_source" not in path.read_text(encoding="utf-8")
     assert list(tmp_path.glob(".*.tmp")) == []
 
-    restored = load_checkpoint(path)
+    restored = load_simulation(path)
     # A checkpoint holds state; the plan comes from the model.
     restored.set_rate_plan(_rate_plan())
     _assert_cells_exact(restored, original)
@@ -213,9 +212,8 @@ def test_checkpoint_bundle_reports_validated_source_metadata(tmp_path: Path) -> 
     path = tmp_path / "source.json"
     save_checkpoint(simulation, path)
 
-    bundle = load_checkpoint_bundle(path)
+    bundle = load_checkpoint(path)
 
-    assert bundle.schema_version == CHECKPOINT_VERSION
     assert bundle.source_backend.kind == "cpu"
     assert bundle.source_backend.name == "cpu-reference"
     assert bundle.source_backend.device == "host"
@@ -226,7 +224,7 @@ def test_checkpoint_bundle_reports_validated_source_metadata(tmp_path: Path) -> 
     document["source_backend"]["kind"] = "opencl"
     path.write_text(json.dumps(document), encoding="utf-8")
     with pytest.raises(CheckpointError, match="unknown backend kind"):
-        load_checkpoint_bundle(path)
+        load_checkpoint(path)
 
 
 def test_grid_obstacles_round_trip_exactly(tmp_path: Path) -> None:
@@ -245,7 +243,7 @@ def test_grid_obstacles_round_trip_exactly(tmp_path: Path) -> None:
     document = _document(path)
     assert document["simulation"]["signal_grid"]["spec"]["obstacles"] == [0, 1, 0]
 
-    restored = load_checkpoint(path)
+    restored = load_simulation(path)
     checkpoint = restored._checkpoint()
     assert checkpoint.signal_grid is not None
     assert list(checkpoint.signal_grid.spec.obstacles) == [0, 1, 0]
@@ -272,7 +270,7 @@ def test_a_grid_keeps_the_distance_it_states_from_its_walls(tmp_path: Path) -> N
         -0.75,
         0.5,
     ]
-    checkpoint = load_checkpoint(path)._checkpoint()
+    checkpoint = load_simulation(path)._checkpoint()
     assert checkpoint.signal_grid is not None
     assert list(checkpoint.signal_grid.spec.wall_distance) == [0.25, -0.75, 0.5]
 
@@ -301,7 +299,7 @@ def test_affine_grid_reaction_round_trips_exactly(tmp_path: Path) -> None:
         "source_rates": [2.0, 0.0],
         "loss_rates": [0.5, 1.0],
     }
-    restored = load_checkpoint(path)
+    restored = load_simulation(path)
     checkpoint = restored._checkpoint()
     assert checkpoint.signal_grid is not None
     restored_reaction = checkpoint.signal_grid.spec.reaction
@@ -316,7 +314,7 @@ def test_affine_grid_reaction_round_trips_exactly(tmp_path: Path) -> None:
     invalid["simulation"]["signal_grid"]["spec"]["reaction"]["loss_rates"][0] = -0.5
     _rewrite_with_state_digest(path, invalid)
     with pytest.raises(CheckpointError, match="affine loss rates"):
-        load_checkpoint(path)
+        load_simulation(path)
 
 
 def test_signal_solver_configuration_round_trips(tmp_path: Path) -> None:
@@ -330,7 +328,7 @@ def test_signal_solver_configuration_round_trips(tmp_path: Path) -> None:
     path = tmp_path / "solver.json"
     save_checkpoint(simulation, path)
 
-    restored = load_checkpoint(path)
+    restored = load_simulation(path)
     restored_checkpoint = restored._checkpoint()
     assert restored_checkpoint.signal_grid is not None
     spec = restored_checkpoint.signal_grid.spec
@@ -339,37 +337,7 @@ def test_signal_solver_configuration_round_trips(tmp_path: Path) -> None:
     assert math.isclose(spec.solver.relative_tolerance, 3.0e-6, rel_tol=1.0e-6)
 
 
-def test_controller_state_is_authenticated_and_cannot_be_silently_discarded(
-    tmp_path: Path,
-) -> None:
-    simulation, _, _ = _make_simulation()
-    path = tmp_path / "controlled.json"
-    controller: dict[str, JSONValue] = {
-        "kind": "test-controller",
-        "cells": {"2": {"threshold": 3.5}},
-    }
-    save_checkpoint(
-        simulation,
-        path,
-        provenance={"model": "controlled-test"},
-        controller=controller,
-    )
-
-    bundle = load_checkpoint_bundle(path)
-    assert bundle.controller == controller
-    assert bundle.provenance == {"model": "controlled-test"}
-    _assert_cells_exact(bundle.simulation, simulation)
-    with pytest.raises(CheckpointError, match="controller state"):
-        load_checkpoint(path)
-
-    document = _document(path)
-    document["controller"]["cells"]["2"]["threshold"] = 4.0
-    path.write_text(json.dumps(document), encoding="utf-8")
-    with pytest.raises(CheckpointError, match="controller digest"):
-        load_checkpoint_bundle(path)
-
-
-def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_path: Path) -> None:
+def test_checkpoint_holds_its_model(tmp_path: Path) -> None:
     cell = Strain("cell").grows(0.5)
     model = Model.builder("held").seed(9).inoculate(cell, [Founder(length=2.0)]).build()
     model.run(steps=3, dt=0.1)
@@ -377,11 +345,9 @@ def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_pat
     model.save(path, {"note": "kept"})
 
     document = _document(path)
-    assert CHECKPOINT_VERSION == 14
+    assert CHECKPOINT_VERSION == 15
     assert document["version"] == CHECKPOINT_VERSION
-    assert document["controller"] == {
-        "kind": MODEL_CONTROLLER_KIND,
-        "version": 6,
+    assert document["model"] == {
         "completed_steps": 3,
         "reservoirs": [],
         "flow": {
@@ -399,38 +365,33 @@ def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_pat
     assert run["spec"]["seed"] == "9"
     assert run["spec"]["model"]["spec"] == model.definition["spec"]
     assert document["provenance"] == {"note": "kept"}
-    bundle = load_checkpoint_bundle(path)
-    assert bundle.controller == document["controller"]
-    _assert_cells_exact(bundle.simulation, simulation_of(model))
-    with pytest.raises(CheckpointError, match="controller state"):
-        load_checkpoint(path)
+    bundle = load_checkpoint(path)
+    assert bundle.model == document["model"]
+    _assert_cells_exact(bundle.simulation(), simulation_of(model))
 
     restored = Model.load(path)
     assert (restored.name, restored.completed_steps, restored.time) == ("held", 3, model.time)
     assert restored.definition == model.definition
 
-    # The definition is authenticated with the rest of the controller member.
-    document["controller"]["definition"]["spec"]["seed"] = "10"
+    # The definition is authenticated with the rest of the model member.
+    document["model"]["definition"]["spec"]["seed"] = "10"
     tampered = tmp_path / "tampered.json"
     tampered.write_text(json.dumps(document), encoding="utf-8")
-    with pytest.raises(CheckpointError, match="controller digest"):
+    with pytest.raises(CheckpointError, match="model digest"):
         Model.load(tampered)
 
-    # A checkpoint of a bare simulation, or of another controller, holds no model.
-    simulation, _, _ = _make_simulation()
-    for name, controller in (("bare", None), ("other", {"kind": "test-controller"})):
-        other = tmp_path / f"{name}.json"
-        save_checkpoint(simulation, other, controller=cast(JSONValue, controller))
-        with pytest.raises(CheckpointError, match="does not hold a model"):
-            Model.load(other)
-    unsupported = tmp_path / "unsupported.json"
-    save_checkpoint(
-        simulation,
-        unsupported,
-        controller={**document["controller"], "version": 7},
-    )
-    with pytest.raises(CheckpointError, match="model of an unsupported form"):
-        Model.load(unsupported)
+    def rewritten(change: Mapping[str, Any] | None) -> Path:
+        document["model"] = {} if change is None else {**bundle.model, **change}
+        canonical = rfc8785.dumps(document["model"])
+        document["integrity"]["model"] = hashlib.sha256(canonical).hexdigest()
+        tampered.write_text(json.dumps(document), encoding="utf-8")
+        return tampered
+
+    with pytest.raises(CheckpointError, match="does not hold a model"):
+        Model.load(rewritten(None))
+    for change in ({"extra": 1}, {"flow": None}, {"completed_steps": "3"}):
+        with pytest.raises(CheckpointError, match="a checkpoint's model holds"):
+            Model.load(rewritten(change))
     with pytest.raises(CheckpointError, match="could not read checkpoint"):
         Model.load(tmp_path / "absent.json")
 
@@ -444,28 +405,28 @@ def test_checkpoint_rejects_corruption_and_invalid_state(tmp_path: Path) -> None
     corrupted["simulation"]["world"]["cells"][0]["length"] = 99.0
     path.write_text(json.dumps(corrupted), encoding="utf-8")
     with pytest.raises(CheckpointError, match="digest"):
-        load_checkpoint(path)
+        load_simulation(path)
 
     save_checkpoint(simulation, path)
     invalid = _document(path)
     invalid["simulation"]["world"]["cells"][0]["slot"] = 7
     _rewrite_with_state_digest(path, invalid)
     with pytest.raises(CheckpointError, match="slots"):
-        load_checkpoint(path)
+        load_simulation(path)
 
     save_checkpoint(simulation, path)
     unsupported = _document(path)
     unsupported["version"] = CHECKPOINT_VERSION + 1
     path.write_text(json.dumps(unsupported), encoding="utf-8")
     with pytest.raises(CheckpointError, match="unsupported checkpoint version"):
-        load_checkpoint(path)
+        load_simulation(path)
 
     save_checkpoint(simulation, path)
     unknown = _document(path)
     unknown["simulation"]["world"]["mystery"] = 1
     _rewrite_with_state_digest(path, unknown)
     with pytest.raises(CheckpointError, match="unknown keys"):
-        load_checkpoint(path)
+        load_simulation(path)
 
 
 def test_checkpoint_rejects_executable_or_non_json_values(tmp_path: Path) -> None:
@@ -477,14 +438,14 @@ def test_checkpoint_rejects_executable_or_non_json_values(tmp_path: Path) -> Non
 
     path.write_text('{"format":"microsimulator-checkpoint","value":NaN}', encoding="utf-8")
     with pytest.raises(CheckpointError, match="not valid JSON"):
-        load_checkpoint(path)
+        load_simulation(path)
 
     path.write_text('{"format":"first","format":"second"}', encoding="utf-8")
     with pytest.raises(CheckpointError, match="duplicate key"):
-        load_checkpoint(path)
+        load_simulation(path)
 
 
-def test_checkpoint_preserves_negative_zero_and_bounds_nesting(tmp_path: Path) -> None:
+def test_checkpoint_preserves_negative_zero(tmp_path: Path) -> None:
     simulation = Simulation()
     cell = CellInit()
     position = Vec3()
@@ -493,21 +454,8 @@ def test_checkpoint_preserves_negative_zero_and_bounds_nesting(tmp_path: Path) -
     cell.growth_rate = -0.0
     simulation.add_cell(cell)
     path = tmp_path / "zero.json"
-    save_checkpoint(simulation, path, controller={"bias": -0.0})
+    save_checkpoint(simulation, path)
 
-    bundle = load_checkpoint_bundle(path)
-    restored = bundle.simulation.cells()[0]
+    restored = load_simulation(path).cells()[0]
     assert math.copysign(1.0, restored.position.x) == -1.0
     assert math.copysign(1.0, restored.growth_rate) == -1.0
-    assert math.copysign(1.0, cast(dict[str, float], bundle.controller)["bias"]) == -1.0
-
-    # A controller is refused at save time unless the file could be read back.
-    nested: JSONValue = []
-    for _ in range(255):
-        nested = [nested]
-    with pytest.raises(CheckpointError, match="nesting is too deep"):
-        save_checkpoint(simulation, tmp_path / "deep.json", controller=nested)
-    assert not (tmp_path / "deep.json").exists()
-    nested = cast(list[JSONValue], nested)[0]
-    save_checkpoint(simulation, tmp_path / "deep.json", controller=nested)
-    assert load_checkpoint_bundle(tmp_path / "deep.json").controller == nested

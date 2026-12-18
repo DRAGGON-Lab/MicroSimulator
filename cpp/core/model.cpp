@@ -1981,24 +1981,17 @@ namespace {
 }  // namespace
 
 Model Model::restore(const CheckpointDocument& document, Backend backend) {
-  const auto& controller = document.controller;
-  if (!controller.is_object() || controller.find("kind") == nullptr ||
-      !controller.find("kind")->is_string() ||
-      controller.find("kind")->as_string() != model_controller_kind) {
-    throw CheckpointError("checkpoint does not hold a model; load it as a bare simulation");
+  const auto run = detail::checkpoint_run(document);
+  const auto& held = document.model;
+  const auto* completed = held.find("completed_steps");
+  const auto* reservoirs = held.find("reservoirs");
+  const auto* flow = held.find("flow");
+  if (completed == nullptr || reservoirs == nullptr || flow == nullptr ||
+      held.as_object().size() != 4 || !completed->is_integer() || !reservoirs->is_array() ||
+      !flow->is_object()) {
+    throw CheckpointError(
+        "a checkpoint's model holds completed_steps, reservoirs, flow, and definition");
   }
-  const auto* version = controller.find("version");
-  const auto* definition = controller.find("definition");
-  const auto* completed = controller.find("completed_steps");
-  const auto* reservoirs = controller.find("reservoirs");
-  const auto* flow = controller.find("flow");
-  if (version == nullptr || definition == nullptr || completed == nullptr ||
-      reservoirs == nullptr || !reservoirs->is_array() || controller.as_object().size() != 6 ||
-      flow == nullptr || !flow->is_object() || !version->is_integer() || !completed->is_integer() ||
-      version->as_integer_token() != std::to_string(model_controller_version)) {
-    throw CheckpointError("checkpoint holds a model of an unsupported form");
-  }
-  const auto run = resolve_document(*definition);
   auto impl = std::make_unique<Impl>(run_model_definition(run), backend);
   impl->run = run;
   impl->validate_definition();
@@ -2006,12 +1999,12 @@ Model Model::restore(const CheckpointDocument& document, Backend backend) {
   impl->check_references();
   impl->adopt(document.simulation);
   // The reservoirs hold what the run left in them.
-  for (const auto& held : reservoirs->as_array()) {
-    if (!held.is_array()) {
+  for (const auto& reservoir : reservoirs->as_array()) {
+    if (!reservoir.is_array()) {
       throw CheckpointError("checkpoint model reservoirs are invalid");
     }
     std::vector<double> levels;
-    for (const auto& level : held.as_array()) {
+    for (const auto& level : reservoir.as_array()) {
       if (!level.is_number() || !std::isfinite(level.as_number()) || level.as_number() < 0.0) {
         throw CheckpointError("checkpoint model reservoirs are invalid");
       }
@@ -2045,19 +2038,9 @@ void Model::step(float dt) {
 }
 
 CheckpointDocument Model::checkpoint_document(const JsonValue& provenance) const {
-  const auto labels = [](const std::vector<std::string>& names) {
-    ChannelMetadata::Labels result;
-    result.reserve(names.size());
-    for (const auto& name : names) {
-      result.emplace_back(name);
-    }
-    return result;
-  };
   return {
       .simulation = impl_->simulation->checkpoint(),
-      .controller = JsonValue::object({
-          {"kind", JsonValue::string(std::string(model_controller_kind))},
-          {"version", JsonValue::integer(std::uint64_t{model_controller_version})},
+      .model = JsonValue::object({
           {"completed_steps", JsonValue::integer(impl_->completed_steps)},
           {"reservoirs", reservoirs_json(impl_->reservoir_levels)},
           {"flow", JsonValue::object({
@@ -2069,8 +2052,6 @@ CheckpointDocument Model::checkpoint_document(const JsonValue& provenance) const
       }),
       .provenance = provenance,
       .source_backend = impl_->simulation->backend_info(),
-      .channel_metadata = {.species = labels(impl_->symbols.species),
-                           .signals = labels(impl_->symbols.signals)},
   };
 }
 
@@ -2301,11 +2282,37 @@ const Simulation& detail::ModelAccess::simulation(const Model& model) noexcept {
   return *model.impl_->simulation;
 }
 
-ChannelMetadata detail::channel_metadata(const Model& model) {
+namespace {
+
+[[nodiscard]] ChannelMetadata labels_of(const SymbolTable& symbols) {
   const auto labels = [](const std::vector<std::string>& names) {
     return ChannelMetadata::Labels(names.begin(), names.end());
   };
-  return {.species = labels(model.symbols().species), .signals = labels(model.symbols().signals)};
+  return {.species = labels(symbols.species), .signals = labels(symbols.signals)};
+}
+
+}  // namespace
+
+ChannelMetadata detail::channel_metadata(const Model& model) {
+  return labels_of(model.symbols());
+}
+
+RunDefinition detail::checkpoint_run(const CheckpointDocument& document) {
+  const auto* definition = document.model.find("definition");
+  if (definition == nullptr) {
+    throw CheckpointError("checkpoint does not hold a model");
+  }
+  return resolve_document(*definition);
+}
+
+ChannelMetadata detail::channel_metadata(const CheckpointDocument& document) {
+  return labels_of(ModelAccess::symbols(run_model_definition(checkpoint_run(document))));
+}
+
+SymbolTable detail::ModelAccess::symbols(ModelDefinition definition) {
+  Model::Impl impl(std::move(definition), Backend::cpu());
+  impl.declare_symbols();
+  return std::move(impl.symbols);
 }
 
 float FieldView::operator()(std::uint32_t x, std::uint32_t y, std::uint32_t z) const {

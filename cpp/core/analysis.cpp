@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/model_access.hpp"
 #include "core/simulation_io.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/checkpoint_file.hpp"
@@ -421,7 +422,7 @@ AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::
     const auto document = parse_checkpoint(encoded);
     encoded = {};
     Simulation simulation(document.simulation, options.backend);
-    const auto scene = capture_scene(simulation, document.channel_metadata);
+    const auto scene = capture_scene(simulation, detail::channel_metadata(document));
     if (previous_time.has_value() && scene.time < *previous_time) {
       throw AnalysisError(std::format("checkpoint {} has time {:.9g}, before prior time {:.9g}",
                                       path_text(path), scene.time, *previous_time));

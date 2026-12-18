@@ -15,7 +15,6 @@ import math
 from pathlib import Path
 
 from microsimulator import (
-    MODEL_CONTROLLER_KIND,
     Backend,
     BackendKind,
     CellInit,
@@ -346,7 +345,6 @@ def main():
             model=str(args.model),
             parameters=parameters,
             model_definition=definition,
-            controller_kind=MODEL_CONTROLLER_KIND,
             mechanics=definition["spec"]["mechanics"],
             completed_steps=completed,
             stop_reason="max_cells" if model.cell_count >= args.max_cells else "steps",

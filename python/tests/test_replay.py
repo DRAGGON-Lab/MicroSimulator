@@ -11,7 +11,6 @@ from engine import Simulation, save_checkpoint
 from microsimulator import (
     BackendKind,
     CellInit,
-    ChannelMetadata,
     GridShape,
     ModelContext,
     SignalGridSpec,
@@ -46,7 +45,6 @@ def lifecycle_checkpoints(directory: Path) -> list[Path]:
         save_checkpoint(
             simulation,
             path,
-            channel_metadata=ChannelMetadata(species=("Reporter",)),
             provenance={"model": {"path": "/missing/model-that-must-not-be-imported.py"}},
         )
         paths.append(path)
@@ -79,7 +77,7 @@ def test_ordered_export_preserves_topology_labels_equal_times_and_input_files(
         encoded = (summary.output / entry["file"]).read_bytes()
         assert entry["bytes"] == len(encoded)
         assert entry["sha256"] == hashlib.sha256(encoded).hexdigest()
-        assert frames[ordinal].channel_metadata.species == ("Reporter",)
+        assert frames[ordinal].channel_metadata.species == ("species 0",)
     assert [path.read_bytes() for path in paths] == before
 
 

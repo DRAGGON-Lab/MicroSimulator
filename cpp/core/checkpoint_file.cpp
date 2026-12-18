@@ -9,7 +9,6 @@
 
 #include "core/json_reader.hpp"
 #include "core/producer.hpp"
-#include "core/simulation_io.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/names.hpp"
 #include "microsimulator/sha256.hpp"
@@ -491,7 +490,7 @@ void verify_digest(const JsonValue& integrity, std::string_view member, const Js
   }
   expect_object(root, path,
                 {"format", "version", "producer", "source_backend", "provenance", "integrity",
-                 "simulation", "controller", "channel_metadata"});
+                 "simulation", "model"});
   if (expect_string(*root.find("format"), path["format"]) != checkpoint_format) {
     fail(path["format"], "not a MicroSimulator checkpoint");
   }
@@ -525,25 +524,19 @@ void verify_digest(const JsonValue& integrity, std::string_view member, const Js
 
   const auto& integrity = *root.find("integrity");
   const auto integrity_path = path["integrity"];
-  expect_object(integrity, integrity_path,
-                {"algorithm", "simulation", "controller", "channel_metadata"});
+  expect_object(integrity, integrity_path, {"algorithm", "simulation", "model"});
   if (expect_string(*integrity.find("algorithm"), integrity_path["algorithm"]) != "sha256") {
     fail(integrity_path["algorithm"], "unsupported integrity algorithm");
   }
   verify_digest(integrity, "simulation", *root.find("simulation"), "state digest does not match");
-  verify_digest(integrity, "controller", *root.find("controller"),
-                "controller digest does not match");
-  verify_digest(integrity, "channel_metadata", *root.find("channel_metadata"),
-                "channel metadata digest does not match");
+  verify_digest(integrity, "model", *root.find("model"), "model digest does not match");
 
-  document.controller = *root.find("controller");
+  document.model = *root.find("model");
+  if (!document.model.is_object()) {
+    fail(path["model"], "expected an object");
+  }
   document.simulation = decode_simulation(*root.find("simulation"), path["simulation"]);
   validate_state(document.simulation);
-  document.channel_metadata = channel_metadata_from_json(
-      *root.find("channel_metadata"), document.simulation.world.species_count,
-      document.simulation.signal_grid.has_value()
-          ? document.simulation.signal_grid->spec.signal_count
-          : 0);
   return document;
 }
 
@@ -554,21 +547,14 @@ std::string encode_checkpoint(const CheckpointDocument& document) {
   if (!document.provenance.is_object()) {
     throw CheckpointError("checkpoint provenance must be a JSON object");
   }
-  const auto& simulation = document.simulation;
-  JsonValue labels;
-  try {
-    labels = channel_metadata_to_json(
-        document.channel_metadata, simulation.world.species_count,
-        simulation.signal_grid.has_value() ? simulation.signal_grid->spec.signal_count : 0);
-  } catch (const ChannelMetadataError& error) {
-    throw CheckpointError(error.what());
+  if (!document.model.is_object()) {
+    throw CheckpointError("checkpoint model must be a JSON object");
   }
-  auto state = simulation_json(simulation);
+  auto state = simulation_json(document.simulation);
   auto integrity = JsonValue::object({
       {"algorithm", JsonValue::string("sha256")},
       {"simulation", JsonValue::string(sha256_hex(canonical_json(state)))},
-      {"controller", JsonValue::string(sha256_hex(canonical_json(document.controller)))},
-      {"channel_metadata", JsonValue::string(sha256_hex(canonical_json(labels)))},
+      {"model", JsonValue::string(sha256_hex(canonical_json(document.model)))},
   });
   const auto& backend = document.source_backend;
   auto root = JsonValue::object({
@@ -585,8 +571,7 @@ std::string encode_checkpoint(const CheckpointDocument& document) {
       {"provenance", document.provenance},
       {"integrity", std::move(integrity)},
       {"simulation", std::move(state)},
-      {"controller", document.controller},
-      {"channel_metadata", std::move(labels)},
+      {"model", document.model},
   });
   try {
     return pretty_json(root);
@@ -615,8 +600,6 @@ CheckpointDocument parse_checkpoint(std::string_view text) {
     throw;
   } catch (const JsonError& error) {
     throw CheckpointError(error.what());
-  } catch (const ChannelMetadataError& error) {
-    throw CheckpointError(error.what());
   }
 }
 
@@ -641,42 +624,6 @@ CheckpointDocument load_checkpoint(const std::filesystem::path& path) {
     throw CheckpointError("could not read checkpoint " + path_text(path) + ": " + error.what());
   }
   return parse_checkpoint(encoded);
-}
-
-RestoredCheckpoint restore_checkpoint(const std::filesystem::path& path, Backend backend) {
-  auto document = load_checkpoint(path);
-  return {.simulation = Simulation(document.simulation, backend),
-          .controller = std::move(document.controller),
-          .provenance = std::move(document.provenance),
-          .source_backend = std::move(document.source_backend),
-          .channel_metadata = std::move(document.channel_metadata)};
-}
-
-Simulation load_simulation(const std::filesystem::path& path, Backend backend) {
-  auto restored = restore_checkpoint(path, backend);
-  if (!restored.controller.is_null()) {
-    throw CheckpointError(
-        "checkpoint contains controller state; load it with load_checkpoint_bundle");
-  }
-  const auto labelled = [](const std::optional<ChannelMetadata::Labels>& labels) {
-    return labels.has_value() &&
-           std::ranges::any_of(*labels, [](const auto& label) { return label.has_value(); });
-  };
-  if (labelled(restored.channel_metadata.species) || labelled(restored.channel_metadata.signals)) {
-    throw CheckpointError(
-        "checkpoint contains channel metadata; load it with load_checkpoint_bundle");
-  }
-  return std::move(restored.simulation);
-}
-
-void save_simulation(const Simulation& simulation, const std::filesystem::path& path,
-                     const JsonValue& provenance, const JsonValue& controller,
-                     const ChannelMetadata& channel_metadata) {
-  save_checkpoint(path, {.simulation = simulation.checkpoint(),
-                         .controller = controller,
-                         .provenance = provenance,
-                         .source_backend = simulation.backend_info(),
-                         .channel_metadata = channel_metadata});
 }
 
 }  // namespace microsimulator

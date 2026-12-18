@@ -980,7 +980,7 @@ void bind_model(nb::module_& module) {
       .def_prop_ro("channel_metadata",
                    [](const ms::Model& model) {
                      BusyObjects::require_idle(&model);
-                     return model.checkpoint_document().channel_metadata;
+                     return ms::detail::channel_metadata(model);
                    })
       .def_prop_ro("definition",
                    [](const ms::Model& model) {
@@ -1127,7 +1127,6 @@ void bind_model(nb::module_& module) {
           },
           "signal"_a);
 
-  module.attr("MODEL_CONTROLLER_KIND") = std::string(ms::model_controller_kind);
   module.attr("API_VERSION") = std::string(ms::document_api_version);
   // The library version, which is also the version documents record as their producer.
   module.attr("__version__") = std::string(ms_version());

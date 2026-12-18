@@ -7,9 +7,8 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from engine import load_checkpoint_bundle
+from engine import load_checkpoint
 from microsimulator import (
-    MODEL_CONTROLLER_KIND,
     Backend,
     BackendKind,
     Model,
@@ -98,9 +97,9 @@ def test_application_workflow(
     resumed = tmp_path / "resumed.json"
     resumed_model.run(steps=2, dt=0.25, output=resumed)
 
-    actual = load_checkpoint_bundle(resumed)
+    actual = load_checkpoint(resumed)
     assert _document(resumed)["simulation"] == _document(uninterrupted)["simulation"]
-    assert actual.controller == load_checkpoint_bundle(uninterrupted).controller
+    assert actual.model == load_checkpoint(uninterrupted).model
     assert actual.source_backend.kind == backend.name.lower()
     assert actual.source_backend.device_index == device_index
 
@@ -116,9 +115,8 @@ def test_application_workflow(
     assert stepped_scene["time"] == 0.5
     assert stepped_scene["cells"] != initial_scene["cells"]
     assert reset_scene == initial_scene
-    live_controller = cast(dict[str, Any], load_checkpoint_bundle(live_checkpoint).controller)
-    assert live_controller["kind"] == MODEL_CONTROLLER_KIND
-    assert live_controller["completed_steps"] == 2
+    live_model = cast(dict[str, Any], load_checkpoint(live_checkpoint).model)
+    assert live_model["completed_steps"] == 2
     assert _document(live_checkpoint)["simulation"] == _document(midpoint)["simulation"]
 
     dataset_path = tmp_path / "application.dataset"

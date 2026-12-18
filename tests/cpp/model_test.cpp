@@ -156,7 +156,7 @@ void test_periodic_checkpoints_and_cell_count_stop() {
   const auto document = ms::load_checkpoint(output);
   const auto* run = document.provenance.find("run");
   assert(run != nullptr && run->find("stop_reason")->as_string() == "cell_count");
-  assert(document.channel_metadata.signals->at(0) == "nutrient");
+  assert(ms::detail::channel_metadata(document).signals->at(0) == "nutrient");
 }
 
 void test_dish_colony_without_signals() {

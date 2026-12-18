@@ -553,7 +553,4 @@ struct DocumentIssue {
 // joined by hyphens.
 [[nodiscard]] std::string resource_name_from(std::string_view title);
 
-inline constexpr std::string_view model_controller_kind = "microsimulator-model";
-inline constexpr std::uint32_t model_controller_version = 6;
-
 }  // namespace microsimulator

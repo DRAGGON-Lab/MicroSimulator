@@ -13,7 +13,7 @@ from engine import (
     Simulation,
     capture_simulation_scene,
     load_checkpoint,
-    load_checkpoint_bundle,
+    load_simulation,
     save_checkpoint,
     simulation_of,
 )
@@ -51,20 +51,20 @@ def test_named_model_periodic_checkpoint_resume_and_standalone_export(tmp_path: 
     output = tmp_path / "named.json"
     report = model.run(steps=2, dt=0.01, output=output, checkpoint_every=1, provenance=provenance)
     for path in (*report.periodic_checkpoints, output):
-        assert load_checkpoint_bundle(path).channel_metadata == LABELS
-    bundle = load_checkpoint_bundle(output)
+        assert load_checkpoint(path).channel_metadata == LABELS
+    bundle = load_checkpoint(output)
     resumed = Model.load(output)
     assert resumed.channel_metadata == LABELS
     resumed_output = tmp_path / "continued.json"
     resumed.run(steps=1, dt=0.01, output=resumed_output)
-    continued = load_checkpoint_bundle(resumed_output)
+    continued = load_checkpoint(resumed_output)
     assert continued.channel_metadata == LABELS
     model.step(0.01)
-    assert continued.simulation.signal_levels == simulation_of(model).signal_levels
-    assert continued.simulation.cell(1).species == simulation_of(model).cell(1).species
+    assert continued.simulation().signal_levels == simulation_of(model).signal_levels
+    assert continued.simulation().cell(1).species == simulation_of(model).cell(1).species
     # Only data and the bundle API are needed to export; no model import/execute.
     destination = tmp_path / "named.scene.json"
-    frame = capture_simulation_scene(bundle.simulation, channel_metadata=bundle.channel_metadata)
+    frame = capture_simulation_scene(bundle.simulation(), channel_metadata=LABELS)
     save_scene(frame, destination)
     assert load_scene(destination).channel_metadata == LABELS
 
@@ -82,52 +82,38 @@ def test_session_labels_survive_step_reset_and_checkpoint(tmp_path: Path) -> Non
         assert levels is not None
         assert len(levels) == 4 * grid["signal_count"] * math.prod(grid["shape"])
     session.save(tmp_path / "live.json")
-    assert load_checkpoint_bundle(tmp_path / "live.json").channel_metadata == LABELS
+    assert load_checkpoint(tmp_path / "live.json").channel_metadata == LABELS
 
 
-def test_metadata_counts_fail_before_writing(tmp_path: Path) -> None:
+def test_metadata_counts_must_match() -> None:
     model, _ = _build()
     short = ChannelMetadata(species=("only one",))
     with pytest.raises(ChannelMetadataError, match=r"species: expected 2 labels"):
         capture_simulation_scene(simulation_of(model), channel_metadata=short)
-    with pytest.raises(CheckpointError, match=r"species: expected 2 labels"):
-        save_checkpoint(simulation_of(model), tmp_path / "bad.json", channel_metadata=short)
-    assert not (tmp_path / "bad.json").exists()
     with pytest.raises(ChannelMetadataError, match=r"signals: expected 2 labels"):
         ChannelMetadata(signals=()).resolved(2, 2)
 
 
-def test_missing_duplicate_unicode_empty_and_markup_labels_roundtrip(tmp_path: Path) -> None:
+def test_missing_duplicate_unicode_empty_and_markup_labels_roundtrip() -> None:
     model, _ = _build()
     labels = ChannelMetadata(species=("<b>α 🧪</b>", "<b>α 🧪</b>"), signals=(None, " "))
-    save_checkpoint(simulation_of(model), tmp_path / "labels.json", channel_metadata=labels)
-    bundle = load_checkpoint_bundle(tmp_path / "labels.json")
-    assert bundle.channel_metadata == labels
-    frame = capture_simulation_scene(bundle.simulation, channel_metadata=bundle.channel_metadata)
+    frame = capture_simulation_scene(simulation_of(model), channel_metadata=labels)
     assert parse_scene(dumps_scene(frame)).channel_metadata == labels
-    with pytest.raises(CheckpointError, match="contains channel metadata"):
-        load_checkpoint(tmp_path / "labels.json")
     with pytest.raises(ChannelMetadataError, match="invalid Unicode"):
         ChannelMetadata(species=("\ud800",))
     with pytest.raises(ChannelMetadataError, match="expected a string"):
         ChannelMetadata.from_json({"species": [7], "signals": []}, 1, 0)
 
 
-def test_metadata_and_state_tampering_rejected(tmp_path: Path) -> None:
+def test_checkpoint_state_tampering_rejected(tmp_path: Path) -> None:
     model, _ = _build()
-    path = tmp_path / "labels.json"
-    save_checkpoint(simulation_of(model), path, channel_metadata=LABELS)
-    document = json.loads(path.read_text())
-    document["channel_metadata"]["species"][0] = "tampered"
-    path.write_text(json.dumps(document))
-    with pytest.raises(CheckpointError, match="channel metadata digest does not match"):
-        load_checkpoint_bundle(path)
-    save_checkpoint(simulation_of(model), path, channel_metadata=LABELS)
+    path = tmp_path / "state.json"
+    model.save(path)
     document = json.loads(path.read_text())
     document["simulation"]["time"] = 999
     path.write_text(json.dumps(document))
     with pytest.raises(CheckpointError, match="state digest does not match"):
-        load_checkpoint_bundle(path)
+        load_checkpoint(path)
 
 
 def test_checkpoint_holds_more_channels_than_a_scene_presents(tmp_path: Path) -> None:
@@ -135,19 +121,17 @@ def test_checkpoint_holds_more_channels_than_a_scene_presents(tmp_path: Path) ->
     simulation = Simulation(BackendKind.CPU, species_count=MAX_SCENE_CHANNELS + 1)
     path = tmp_path / "wide.json"
     save_checkpoint(simulation, path)
-    bundle = load_checkpoint_bundle(path)
-    assert bundle.simulation.species_count == MAX_SCENE_CHANNELS + 1
-    assert bundle.channel_metadata == ChannelMetadata().resolved(MAX_SCENE_CHANNELS + 1, 0)
-    assert load_checkpoint(path).species_count == MAX_SCENE_CHANNELS + 1
+    restored = load_simulation(path)
+    assert restored.species_count == MAX_SCENE_CHANNELS + 1
     with pytest.raises(SceneError, match="scene presentation channel budget of 4096"):
-        capture_simulation_scene(bundle.simulation, channel_metadata=bundle.channel_metadata)
+        capture_simulation_scene(restored)
 
     # Untrusted input must pass its integrity validation before it is decoded.
     document = json.loads(path.read_text())
     document["simulation"]["world"]["species_count"] = (1 << 32) - 1
     path.write_text(json.dumps(document))
     with pytest.raises(CheckpointError, match="state digest does not match"):
-        load_checkpoint_bundle(path)
+        load_checkpoint(path)
 
 
 def test_scene_rejects_tampered_payload_and_invalid_labels() -> None:

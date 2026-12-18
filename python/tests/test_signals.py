@@ -4,7 +4,7 @@ import math
 from pathlib import Path
 
 import pytest
-from engine import Simulation, load_checkpoint, save_checkpoint
+from engine import Simulation, load_simulation, save_checkpoint
 from microsimulator import (
     BackendKind,
     CellInit,
@@ -239,7 +239,7 @@ def test_boundary_values_set_during_a_run_survive_a_checkpoint(tmp_path: Path) -
     simulation.step(0.1)
     path = tmp_path / "inlet.msim"
     save_checkpoint(simulation, path)
-    restored = load_checkpoint(path)
+    restored = load_simulation(path)
     for _ in range(4):
         simulation.step(0.1)
         restored.step(0.1)
@@ -332,7 +332,7 @@ def test_boundary_patches_are_validated_and_survive_a_checkpoint(tmp_path: Path)
     simulation.step(0.05)
     path = tmp_path / "patched.msim"
     save_checkpoint(simulation, path)
-    restored = load_checkpoint(path)
+    restored = load_simulation(path)
     for _ in range(4):
         simulation.step(0.05)
         restored.step(0.05)
@@ -566,7 +566,7 @@ def test_the_advection_scheme_is_checked_saved_and_explains_a_step_too_long(
         simulation.step(2.0)
     path = tmp_path / "bend.msim"
     save_checkpoint(simulation, path)
-    restored = load_checkpoint(path)
+    restored = load_simulation(path)
     assert '"advection_scheme": "van_leer"' in path.read_text(encoding="utf-8")
     for _ in range(5):
         simulation.step(2.0)

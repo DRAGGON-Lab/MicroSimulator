@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from engine import load_checkpoint_bundle
+from engine import load_checkpoint
 from microsimulator.cli import _parser  # pyright: ignore[reportPrivateUsage]
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -179,7 +179,7 @@ def shell(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[CommandShe
 
 def _document(path: Path) -> dict[str, Any]:
     # Authenticate checkpoints as well as inspecting their human-readable fields.
-    load_checkpoint_bundle(path)
+    load_checkpoint(path)
     return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
 
 
@@ -232,8 +232,8 @@ def test_documented_headless_commands(shell: CommandShell) -> None:
             (shell.cwd / "results/tutorial runs/basics.json").read_bytes()
         ).hexdigest()
     )
-    assert resumed["controller"]["definition"] == initial["controller"]["definition"]
-    assert (initial["controller"]["completed_steps"], resumed["controller"]["completed_steps"]) == (
+    assert resumed["model"]["definition"] == initial["model"]["definition"]
+    assert (initial["model"]["completed_steps"], resumed["model"]["completed_steps"]) == (
         10,
         20,
     )
@@ -266,7 +266,7 @@ def test_documented_headless_commands(shell: CommandShell) -> None:
     )
     uninterrupted = _document(shell.cwd / "uninterrupted.json")
     assert resumed["simulation"] == uninterrupted["simulation"]
-    assert resumed["controller"] == uninterrupted["controller"]
+    assert resumed["model"] == uninterrupted["model"]
 
     # The documented guard rejects a parameter or a model file beside a
     # checkpoint, and neither failed resume creates an output.

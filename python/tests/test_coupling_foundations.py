@@ -4,7 +4,7 @@ import math
 from pathlib import Path
 
 import pytest
-from engine import Simulation, load_checkpoint, save_checkpoint
+from engine import Simulation, load_simulation, save_checkpoint
 from microsimulator import (
     BackendKind,
     CellInit,
@@ -97,7 +97,7 @@ def test_backward_euler_stiff_reaction_and_restart(backend: BackendKind, tmp_pat
     sim.step(0.1)
     assert math.isclose(sim.signal_levels[0], 2.3 / 11, rel_tol=2e-6)
     save_checkpoint(sim, tmp_path / "implicit.json")
-    restored = load_checkpoint(tmp_path / "implicit.json", backend=backend)
+    restored = load_simulation(tmp_path / "implicit.json", backend=backend)
     restored.step(0.1)
     sim.step(0.1)
     assert restored.signal_levels == sim.signal_levels

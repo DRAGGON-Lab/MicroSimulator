@@ -9,7 +9,7 @@ from typing import Any, cast
 import microsimulator as ms
 import numpy as np
 import pytest
-from engine import Simulation, load_checkpoint, save_checkpoint, simulation_of
+from engine import Simulation, load_simulation, save_checkpoint, simulation_of
 from flow_reference import spheroid_drag
 from microsimulator import (
     Backend,
@@ -1028,7 +1028,7 @@ def test_growth_only_after_contact_and_restart(backend: BackendKind, tmp_path: P
     sim.set_growth_rates([0.1])
     path = tmp_path / "compressed.json"
     save_checkpoint(sim, path)
-    restored = load_checkpoint(path, backend=backend)
+    restored = load_simulation(path, backend=backend)
     restored.set_rate_plan(_uptake_plan(1.0))
     for run in (sim, restored):
         run.step(1.0)

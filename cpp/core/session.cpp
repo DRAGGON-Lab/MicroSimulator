@@ -30,16 +30,6 @@ static_assert(std::endian::native == std::endian::little);
   return {reinterpret_cast<const char*>(values.data()), values.size() * sizeof(float)};
 }
 
-// The run a checkpoint's model is one of.
-[[nodiscard]] RunDefinition run_of_checkpoint(const CheckpointDocument& document) {
-  const auto* definition =
-      document.controller.is_object() ? document.controller.find("definition") : nullptr;
-  if (definition == nullptr) {
-    throw CheckpointError("checkpoint does not hold a model");
-  }
-  return resolve_document(*definition);
-}
-
 }  // namespace
 
 Session::Session(RunDefinition run, const SessionOptions& options) : run_(std::move(run)) {
@@ -52,7 +42,7 @@ Session Session::load(const std::filesystem::path& checkpoint, const SessionOpti
   session.origin_ = load_checkpoint(checkpoint);
   // The run a checkpoint holds names the backend, which decides how the
   // model is read.
-  session.run_ = run_of_checkpoint(*session.origin_);
+  session.run_ = detail::checkpoint_run(*session.origin_);
   session.configure(options);
   session.model_ = std::make_unique<Model>(Model::restore(*session.origin_, session.backend_));
   return session;

@@ -6,7 +6,7 @@ from pathlib import Path
 import microsimulator as ms
 import numpy as np
 import pytest
-from engine import load_checkpoint_bundle, simulation_of
+from engine import load_checkpoint, simulation_of
 from microsimulator.checkpoint import JSONValue
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -94,10 +94,8 @@ def test_all_tutorial_scenarios_build_run_and_checkpoint(
     signals = model.last_step.signals
     assert (signals is not None and signals.converged) == bool(model.signal_names)
 
-    checkpoint = load_checkpoint_bundle(output)
-    checkpoint.simulation.validate()
-    assert isinstance(checkpoint.controller, dict)
-    assert checkpoint.controller["kind"] == ms.MODEL_CONTROLLER_KIND
+    checkpoint = load_checkpoint(output)
+    checkpoint.simulation().validate()
     assert checkpoint.provenance["model"] == provenance["model"]
 
     # The checkpoint alone continues the run exactly as the model does.

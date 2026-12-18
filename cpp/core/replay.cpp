@@ -10,6 +10,7 @@
 #include <system_error>
 #include <utility>
 
+#include "core/model_access.hpp"
 #include "core/simulation_io.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/json.hpp"
@@ -95,7 +96,7 @@ void write_bytes(const fs::path& path, std::string_view bytes) {
   }
   const auto document = parse_checkpoint(encoded_checkpoint);
   const Simulation simulation(document.simulation, Backend{});
-  auto frame = capture_scene(simulation, document.channel_metadata);
+  auto frame = capture_scene(simulation, detail::channel_metadata(document));
   if (previous_time.has_value() && frame.time < *previous_time) {
     throw ReplayExportError(
         std::format("time {} precedes previous frame time {}", frame.time, *previous_time));

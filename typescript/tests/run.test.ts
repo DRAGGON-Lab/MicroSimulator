@@ -67,9 +67,9 @@ describe.skipIf(!existsSync(addon))("running a model", () => {
 
     // The checkpoint holds the run the builder states.
     const checkpoint = JSON.parse(readFileSync(output, "utf8")) as {
-      controller: { definition: { spec: { seed: string } } };
+      model: { definition: { spec: { seed: string } } };
     };
-    expect(checkpoint.controller.definition.spec.seed).toBe("42");
+    expect(checkpoint.model.definition.spec.seed).toBe("42");
 
     await expect(
       trap().run({
