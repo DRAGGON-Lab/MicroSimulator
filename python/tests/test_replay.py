@@ -38,7 +38,7 @@ def lifecycle_checkpoints(directory: Path) -> list[Path]:
         if ordinal == 1:
             simulation.step(0.2)
         elif ordinal == 2:
-            simulation.divide_equal(parent)
+            simulation.divide(parent)
         elif ordinal == 3:
             simulation.remove_cell(2)
             simulation.step(0.1)

@@ -30,7 +30,7 @@ class CellKernels {
                                            const ContactParameters& parameters);
   [[nodiscard]] ExternalContactGraph external_contacts(
       const WorldState& state, const ConstraintSet& constraints,
-      const ConstraintContactParameters& parameters, bool every_face);
+      const ConstraintContactParameters& parameters);
   // A drift kernel run by its name on the inputs of `probe`, as the
   // conformance tests hold it to its specification.
   [[nodiscard]] detail::ProbeOutputs probe(const detail::KernelProbe& probe);

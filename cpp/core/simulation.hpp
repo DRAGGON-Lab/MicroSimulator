@@ -32,7 +32,6 @@ class Simulation {
   explicit Simulation(const SimulationCheckpoint& checkpoint, Backend backend = {});
 
   [[nodiscard]] BackendInfo backend_info() const;
-  [[nodiscard]] bool supports(BackendFeature feature) const noexcept;
   [[nodiscard]] double time() const noexcept;
   [[nodiscard]] std::size_t cell_count() const noexcept;
   [[nodiscard]] std::size_t species_count() const noexcept;
@@ -48,7 +47,6 @@ class Simulation {
   ConstraintId add_box_constraint(const BoxConstraintInit& box);
   ConstraintId add_cylinder_constraint(const CylinderConstraintInit& cylinder);
   void set_cell_geometry(CellId id, Vec3 position, Vec3 direction, float length);
-  void set_cell_attributes(CellId id, float growth_rate, std::int32_t cell_type);
   void set_cell_fixed(CellId id, bool fixed);
   void set_species(CellId id, std::span<const float> levels);
   void set_properties(CellId id, std::span<const float> values);
@@ -66,8 +64,8 @@ class Simulation {
   void set_signal_boundary_values(GridFace face, std::span<const float> values);
   void set_signal_boundary_patch_values(GridFace face, std::size_t patch,
                                         std::span<const float> values);
-  std::pair<CellId, CellId> divide(CellId parent_id, float first_fraction);
-  std::pair<CellId, CellId> divide_equal(CellId parent_id);
+  // Divides a cell into two daughters of equal length.
+  std::pair<CellId, CellId> divide(CellId parent_id);
   void step(float dt);
   // Advances growth and contact together: cells elongate, push each other
   // and the constraints apart, and slow under the load that puts on them.

@@ -84,7 +84,7 @@ void test_neighbors_use_sorted_stable_ids_after_division() {
   const auto parent = add_capsule(state, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
   const auto neighbor =
       add_capsule(state, {0.0F, 0.8F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
-  const auto [first_daughter, second_daughter] = state.divide_equal(parent);
+  const auto [first_daughter, second_daughter] = state.divide(parent);
 
   const auto graph = microsimulator::find_cell_contacts_cpu(state);
   assert(state.cell(first_daughter).slot == 0);
@@ -206,7 +206,7 @@ void test_contacts_are_sorted_by_stable_identity() {
   microsimulator::WorldState state;
   const auto old = add_capsule(state, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
   add_capsule(state, {0.0F, 0.2F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
-  static_cast<void>(state.divide_equal(old));
+  static_cast<void>(state.divide(old));
 
   const auto graph = microsimulator::find_cell_contacts_cpu(state);
   const auto contacts = graph.contacts();

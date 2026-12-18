@@ -8,7 +8,6 @@ import microsimulator as ms
 import pytest
 from engine import Simulation
 from microsimulator import (
-    BackendFeature,
     BackendKind,
     CellInit,
     ContactDynamicsParameters,
@@ -28,8 +27,6 @@ def _simulation(backend: BackendKind) -> Simulation:
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
-    if not simulation.supports(BackendFeature.CONTACT_DYNAMICS):
-        pytest.skip("backend does not implement contact dynamics")
     return simulation
 
 
@@ -141,9 +138,9 @@ def test_daughters_share_what_was_pressed_out_of_their_parent() -> None:
     cell = _rod(4.0)
     cell.compression = 0.3
     parent = simulation.add_cell(cell)
-    first, second = simulation.divide(parent, 0.25)
-    assert math.isclose(simulation.cell(first).compression, 0.075, rel_tol=1e-6)
-    assert math.isclose(simulation.cell(second).compression, 0.225, rel_tol=1e-6)
+    first, second = simulation.divide(parent)
+    assert math.isclose(simulation.cell(first).compression, 0.15, rel_tol=1e-6)
+    assert math.isclose(simulation.cell(second).compression, 0.15, rel_tol=1e-6)
 
     with pytest.raises(ValueError, match="compression must be finite and non-negative"):
         negative = _rod()

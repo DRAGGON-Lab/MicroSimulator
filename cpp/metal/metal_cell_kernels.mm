@@ -392,9 +392,8 @@ BiomassDeposit CellKernels::deposit(const SignalGridSpec& spec, const DepositCel
 
 ExternalContactGraph CellKernels::external_contacts(const WorldState& state,
                                                     const ConstraintSet& constraints,
-                                                    const ConstraintContactParameters& parameters,
-                                                    bool every_face) {
-  const auto plan = detail::plan_external_contacts(state, constraints, parameters, every_face);
+                                                    const ConstraintContactParameters& parameters) {
+  const auto plan = detail::plan_external_contacts(state, constraints, parameters, false);
   const auto pairs = plan.pair_count();
   if (pairs == 0) {
     return ExternalContactGraph(plan.data.cell_count, {});

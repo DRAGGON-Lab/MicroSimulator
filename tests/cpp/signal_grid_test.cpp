@@ -189,7 +189,6 @@ int main() {
     simulation.configure_signal_grid(spec, {0.0F, 1.0F, 0.0F});
     assert(simulation.has_signal_grid());
     assert(simulation.signal_count() == 1);
-    assert(simulation.supports(microsimulator::BackendFeature::signals));
     simulation.step(1.0F);
     assert(std::abs(simulation.signal_levels()[0] - 0.25F) <= 1.0e-5F);
     assert(simulation.time() == 1.0);

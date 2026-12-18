@@ -83,10 +83,6 @@ BackendInfo Simulation::backend_info() const {
   return backend_->info();
 }
 
-bool Simulation::supports(BackendFeature feature) const noexcept {
-  return backend_->supports(feature);
-}
-
 double Simulation::time() const noexcept {
   return time_;
 }
@@ -141,10 +137,6 @@ ConstraintId Simulation::add_cylinder_constraint(const CylinderConstraintInit& c
 
 void Simulation::set_cell_geometry(CellId id, Vec3 position, Vec3 direction, float length) {
   state_.set_cell_geometry(id, position, direction, length);
-}
-
-void Simulation::set_cell_attributes(CellId id, float growth_rate, std::int32_t cell_type) {
-  state_.set_cell_attributes(id, growth_rate, cell_type);
 }
 
 void Simulation::set_cell_fixed(CellId id, bool fixed) {
@@ -229,12 +221,8 @@ void Simulation::set_signal_boundary_patch_values(GridFace face, std::size_t pat
   signal_grid_->set_boundary_patch_values(face, patch, values);
 }
 
-std::pair<CellId, CellId> Simulation::divide(CellId parent_id, float first_fraction) {
-  return state_.divide(parent_id, first_fraction);
-}
-
-std::pair<CellId, CellId> Simulation::divide_equal(CellId parent_id) {
-  return state_.divide_equal(parent_id);
+std::pair<CellId, CellId> Simulation::divide(CellId parent_id) {
+  return state_.divide(parent_id);
 }
 
 void Simulation::step(float dt) {

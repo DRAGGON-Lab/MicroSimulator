@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 from engine import Simulation, simulation_of
 from microsimulator import (
-    BackendFeature,
     BackendKind,
     FlowPort,
     FlowPortKind,
@@ -84,7 +83,6 @@ def test_depth_averaged_flow_uses_the_selected_native_backend(backend: BackendKi
     spec = _duct(nx=3, ny=5, nz=1)
     expected, _ = solve_flow_field(spec, mean_inlet_speed=2.0)
     simulation = Simulation(backend)
-    assert simulation.supports(BackendFeature.DEPTH_AVERAGED_FLOW)
     actual, report = solve_flow_field(spec, mean_inlet_speed=2.0, simulation=simulation)
     assert report.relative_residual <= 1.0e-6
     assert all(

@@ -63,7 +63,6 @@ void test_sample_and_scatter_share_trilinear_weights() {
     grid_amount += level * 2.0F;
   }
   assert(close(grid_amount, 63.0F));
-  assert(simulation.supports(microsimulator::BackendFeature::coupled_rates));
 }
 
 void test_old_grid_sampling_follows_post_growth_dilution() {

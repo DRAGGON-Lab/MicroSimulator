@@ -14,7 +14,6 @@ from flow_reference import (
     two_layer_brinkman,
 )
 from microsimulator import (
-    BackendFeature,
     BackendKind,
     FlowPort,
     FlowPortKind,
@@ -54,7 +53,6 @@ def test_resolved_flow_uses_the_selected_native_backend(backend: BackendKind) ->
     spec = duct_grid(6, 5, 1, (1.0 / 6.0, 0.25, 1.0))
     expected, _ = solve_stokes_field(spec, mean_inlet_speed=1.0)
     simulation = Simulation(backend)
-    assert simulation.supports(BackendFeature.RESOLVED_FLOW)
     actual, report = solve_stokes_field(spec, mean_inlet_speed=1.0, simulation=simulation)
     assert report.divergence_rms < 2.0e-5
     assert all(

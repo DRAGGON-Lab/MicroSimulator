@@ -38,6 +38,6 @@ class CellKernelState {
                                                      const WorldState& state,
                                                      const ConstraintSet& constraints,
                                                      const ConstraintContactParameters& parameters,
-                                                     bool every_face, cudaStream_t stream);
+                                                     cudaStream_t stream);
 
 }  // namespace microsimulator::cuda

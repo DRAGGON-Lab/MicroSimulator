@@ -14,7 +14,6 @@ from engine import Simulation, capture_simulation_scene
 from microsimulator import (
     SCENE_FORMAT,
     SCENE_VERSION,
-    BackendFeature,
     BackendKind,
     BoxConstraintInit,
     CellInit,
@@ -97,7 +96,7 @@ def _simulation(backend: BackendKind = BackendKind.CPU) -> Simulation:
     dish.allowed_region = ConstraintRegion.INSIDE
     assert simulation.add_cylinder_constraint(dish) == 3
 
-    simulation.divide_equal(parent)
+    simulation.divide(parent)
     simulation.step(0.125)
     return simulation
 
@@ -161,9 +160,6 @@ def test_capture_scene_is_backend_neutral_and_complete() -> None:
 
     for backend in BackendKind:
         if backend is BackendKind.CPU or not backend_available(backend):
-            continue
-        probe = Simulation(backend)
-        if not probe.supports(BackendFeature.SIGNALS):
             continue
         frame = capture_simulation_scene(_simulation(backend))
         assert _semantic_frame(frame) == _semantic_frame(reference)

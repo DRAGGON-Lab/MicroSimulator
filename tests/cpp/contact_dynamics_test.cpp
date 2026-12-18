@@ -61,7 +61,7 @@ void divide_long_cells(Simulation& simulation, float division_length, Jitter& ji
     if (cell.length < division_length) {
       continue;
     }
-    const auto [first, second] = simulation.divide_equal(cell.id);
+    const auto [first, second] = simulation.divide(cell.id);
     for (const auto id : {first, second}) {
       const auto daughter = simulation.cell(id);
       const auto angle = jitter.next(0.02F);
@@ -237,46 +237,6 @@ void test_fixed_cell_holds_its_place() {
   assert(close(pushed.position.x, 1.5F + 0.2F, 2.0F * parameters.overlap_tolerance));
 }
 
-void test_container_corner_reports_every_wall() {
-  microsimulator::WorldState state;
-  CellInit cell;
-  cell.length = 1.0F;
-  cell.radius = 0.4F;
-  cell.position = {1.1F, 1.55F, 0.0F};
-  state.add_cell(cell);
-  microsimulator::ConstraintSet constraints;
-  microsimulator::BoxConstraintInit box;
-  box.half_extents = {2.0F, 2.0F, 0.6F};
-  box.allowed_region = microsimulator::ConstraintRegion::inside;
-  constraints.add_box(box);
-
-  microsimulator::ConstraintContactParameters parameters;
-  parameters.activation_margin = 0.1F;
-  // Both ends lie 0.05 clear of the +y wall, and the positive end also touches
-  // the +x wall. The nearest-face contacts hold each end against one wall only.
-  const auto nearest = microsimulator::find_external_contacts_cpu(state, constraints, parameters);
-  const auto faces = microsimulator::find_external_contact_faces_cpu(state, constraints, parameters);
-  assert(nearest.size() == 2);
-  assert(faces.size() == 3);
-  bool x_wall = false;
-  bool y_wall = false;
-  for (const auto& contact : faces.contacts()) {
-    if (contact.location != microsimulator::RodContactLocation::positive) {
-      assert(close(contact.normal.y, 1.0F));
-      continue;
-    }
-    if (close(contact.normal.x, 1.0F)) {
-      x_wall = true;
-      assert(close(contact.signed_separation, 0.0F, 1.0e-5F));
-    }
-    if (close(contact.normal.y, 1.0F)) {
-      y_wall = true;
-      assert(close(contact.signed_separation, 0.05F, 1.0e-5F));
-    }
-  }
-  assert(x_wall && y_wall);
-}
-
 void test_closed_chamber_fills_and_holds() {
   Simulation simulation;
   microsimulator::BoxConstraintInit chamber;
@@ -411,7 +371,6 @@ int main() {
   test_end_to_end_cells_push_apart_and_keep_growing();
   test_cell_between_walls_stalls_at_the_stall_load();
   test_fixed_cell_holds_its_place();
-  test_container_corner_reports_every_wall();
   test_closed_chamber_fills_and_holds();
   test_unconfined_colony_grows_in_full_without_overlap();
   test_failed_step_leaves_the_simulation_unchanged();

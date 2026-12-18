@@ -72,18 +72,25 @@ void assert_refused(const std::string& source, std::string_view fragment) {
   }
 }
 
-[[nodiscard]] std::vector<ms::RateOp> operations(const ms::SBMLRateModel& model) {
-  std::vector<ms::RateOp> held;
-  for (const auto& instruction : model.rate_plan.instructions()) {
-    held.push_back(instruction.operation);
+// The operations of an expression, each after its operands.
+void operations(const ms::Expr& expression, std::vector<ms::RateOp>& held) {
+  for (const auto& operand : expression.operands()) {
+    operations(operand, held);
   }
+  held.push_back(expression.operation());
+}
+
+[[nodiscard]] std::vector<ms::RateOp> operations(const ms::Expr& expression) {
+  std::vector<ms::RateOp> held;
+  operations(expression, held);
   return held;
 }
 
-// The value a kinetic law of literals alone compiles to.
+// The value a kinetic law of literals alone compiles to: the reactant loses
+// it from zero.
 [[nodiscard]] float value_of(std::string_view math) {
   const auto model = ms::parse_sbml(with_law(math));
-  return model.rate_plan.instructions()[1].value;
+  return model.species_rates[0].operands()[1].value();
 }
 
 void test_a_model_compiles_to_its_species_rates() {
@@ -93,16 +100,16 @@ void test_a_model_compiles_to_its_species_rates() {
   assert((model.species_ids == std::vector<std::string>{"A", "B"}));
   assert((model.species_names == std::vector<std::string>{"substrate", "product"}));
   assert((model.initial_levels == std::vector<double>{3.0, 0.25}));
-  model.rate_plan.validate();
-  // Zero, then k A; A loses it once, and B gains it twice.
-  assert((operations(model) == std::vector<ms::RateOp>{constant, constant, species, multiply,
-                                                       subtract, constant, multiply, add}));
-  const auto instructions = model.rate_plan.instructions();
-  assert(instructions[1].value == 0.5F && instructions[2].first == 0);
-  assert(instructions[5].value == 2.0F);
-  assert((std::vector<std::uint32_t>(model.rate_plan.species_outputs().begin(),
-                                     model.rate_plan.species_outputs().end()) ==
-          std::vector<std::uint32_t>{4, 7}));
+  // From zero, A loses k A once, and B gains it twice.
+  const auto& loss = model.species_rates[0];
+  const auto& gain = model.species_rates[1];
+  assert((operations(loss) == std::vector<ms::RateOp>{constant, constant, species, multiply,
+                                                      subtract}));
+  assert((operations(gain) == std::vector<ms::RateOp>{constant, constant, constant, species,
+                                                      multiply, multiply, add}));
+  assert(loss.operands()[1].operands()[0].value() == 0.5F);
+  assert(loss.operands()[1].operands()[1].symbol() == "substrate");
+  assert(gain.operands()[1].operands()[0].value() == 2.0F);
 
   const auto symbols = model.species();
   assert(symbols[0].name == "substrate" && symbols[1].name == "product");
@@ -126,7 +133,8 @@ void test_a_model_compiles_to_its_species_rates() {
                        "boundaryCondition=\"false\"",
            "initialAmount=\"0.25\"\n               hasOnlySubstanceUnits=\"false\" "
            "boundaryCondition=\"true\""));
-  assert(bounded.rate_plan.species_outputs()[1] == 0);
+  assert(bounded.species_rates[1].operation() == ms::RateOp::constant);
+  assert(bounded.species_rates[1].value() == 0.0F);
 }
 
 void test_kinetic_laws_take_arithmetic_over_names_and_literals() {
@@ -138,10 +146,9 @@ void test_kinetic_laws_take_arithmetic_over_names_and_literals() {
       "<ci>cell</ci></apply>"
       "<apply><exp/><apply><ln/><ci>A</ci></apply></apply>"
       "</apply>"));
-  assert((operations(law) ==
+  assert((operations(law.species_rates[0]) ==
           std::vector<ms::RateOp>{constant, species, negate, species, constant, power, constant,
-                                  divide, species, logarithm, exponential, add, add, subtract,
-                                  constant, multiply, add}));
+                                  divide, add, species, logarithm, exponential, add, subtract}));
   assert(value_of("<cn> 1.5e1 </cn>") == 15.0F);
   assert(value_of("<cn type=\"e-notation\">2<sep/>3</cn>") == 2000.0F);
   assert(value_of("<cn type=\"rational\">1<sep/>4</cn>") == 0.25F);
@@ -152,7 +159,7 @@ void test_kinetic_laws_take_arithmetic_over_names_and_literals() {
       conversion, "<kineticLaw>",
       "<kineticLaw><listOfLocalParameters><localParameter id=\"k\" value=\"2\"/>"
       "</listOfLocalParameters>"));
-  assert(local.rate_plan.instructions()[1].value == 2.0F);
+  assert(local.species_rates[0].operands()[1].operands()[0].value() == 2.0F);
   // Annotated and prefixed MathML reads as the expression it holds.
   assert(value_of("<semantics><cn>7</cn><annotation>seven</annotation></semantics>") == 7.0F);
   assert(value_of("<m:cn xmlns:m=\"http://www.w3.org/1998/Math/MathML\">7</m:cn>") == 7.0F);

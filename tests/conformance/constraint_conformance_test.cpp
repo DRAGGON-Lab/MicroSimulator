@@ -214,10 +214,6 @@ void run_empty_inputs(microsimulator::BackendKind backend, std::uint32_t device_
 int main() {
   microsimulator::test::for_each_backend_device(
       [](microsimulator::BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation capability_probe({.backend = {.kind = backend, .device_index = device_index}});
-        if (!capability_probe.supports(microsimulator::BackendFeature::external_constraints)) {
-          return;
-        }
         run_empty_inputs(backend, device_index);
         run_fixture(backend, device_index, populate_mixed_constraints);
         run_fixture(backend, device_index, populate_box_regions);

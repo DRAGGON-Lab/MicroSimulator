@@ -394,41 +394,12 @@ void require_close_contacts(const microsimulator::ExternalContactGraph& actual,
   }
 }
 
-struct ContactReference {
-  microsimulator::ExternalContactGraph nearest{0, {}};
-  microsimulator::ExternalContactGraph faces{0, {}};
-};
-
-ContactReference run_contacts(BackendKind backend, std::uint32_t device_index) {
+microsimulator::ExternalContactGraph run_contacts(BackendKind backend, std::uint32_t device_index) {
   const auto scene = contact_scene();
   const microsimulator::ConstraintContactParameters parameters{.activation_margin = 0.3F,
                                                                 .degeneracy_epsilon = 1.0e-6F};
   auto compute = microsimulator::make_compute_backend(backend, device_index);
-  return {
-      .nearest = compute->find_external_contacts(scene.state, scene.constraints, parameters),
-      .faces = compute->find_external_contact_faces(scene.state, scene.constraints, parameters),
-  };
-}
-
-// A container makes a row for every face a cell end is near: more rows than
-// for the nearest face alone, and at least two at a corner.
-void test_container_faces(const ContactReference& reference) {
-  require(reference.faces.size() > reference.nearest.size(), "every face adds container rows");
-  bool corner = false;
-  for (std::size_t slot = 0; slot < reference.faces.cell_count(); ++slot) {
-    std::size_t container_rows = 0;
-    for (const auto index : reference.faces.incident_contact_indices(static_cast<
-                                                                     microsimulator::Slot>(slot))) {
-      const auto& contact = reference.faces.contacts()[index];
-      if (contact.constraint_kind == microsimulator::ExternalConstraintKind::box &&
-          contact.location == microsimulator::RodContactLocation::positive &&
-          contact.constraint_id == reference.faces.contacts()[index].constraint_id) {
-        ++container_rows;
-      }
-    }
-    corner = corner || container_rows >= 2;
-  }
-  require(corner, "a cell in a corner meets two faces");
+  return compute->find_external_contacts(scene.state, scene.constraints, parameters);
 }
 
 }  // namespace
@@ -564,7 +535,6 @@ int main() {
   microsimulator::set_cpu_thread_count(1);
   const auto reference = run(BackendKind::cpu, 0);
   const auto contacts = run_contacts(BackendKind::cpu, 0);
-  test_container_faces(contacts);
   const auto cell_contacts = run_cell_contacts(BackendKind::cpu, 0);
   test_cell_contacts_are_complete(cell_contacts);
   // The CPU gives the same bits on any number of threads.
@@ -573,8 +543,7 @@ int main() {
     const auto label = "cpu with " + std::to_string(threads) + " threads";
     require_same(reference, run(BackendKind::cpu, 0), label);
     const auto other = run_contacts(BackendKind::cpu, 0);
-    require(same_contacts(contacts.nearest, other.nearest), label + ": nearest-face contacts differ");
-    require(same_contacts(contacts.faces, other.faces), label + ": every-face contacts differ");
+    require(same_contacts(contacts, other), label + ": external contacts differ");
     const auto graphs = run_cell_contacts(BackendKind::cpu, 0);
     for (std::size_t scene = 0; scene < graphs.size(); ++scene) {
       require(same_cell_contacts(cell_contacts[scene], graphs[scene]),
@@ -592,11 +561,8 @@ int main() {
     require_close(deposit, reference, label);
     const auto device_contacts = run_contacts(backend, index);
     const auto repeated = run_contacts(backend, index);
-    require(same_contacts(device_contacts.nearest, repeated.nearest) &&
-                same_contacts(device_contacts.faces, repeated.faces),
-            label + ": contacts differ on a second run");
-    require_close_contacts(device_contacts.nearest, contacts.nearest, label + " nearest-face");
-    require_close_contacts(device_contacts.faces, contacts.faces, label + " every-face");
+    require(same_contacts(device_contacts, repeated), label + ": contacts differ on a second run");
+    require_close_contacts(device_contacts, contacts, label + " external");
     const auto graphs = run_cell_contacts(backend, index);
     const auto repeated_graphs = run_cell_contacts(backend, index);
     for (std::size_t scene = 0; scene < graphs.size(); ++scene) {

@@ -170,9 +170,6 @@ void run_case(float dt, SpecKind kind = SpecKind::plain,
       [&](microsimulator::BackendKind backend, std::uint32_t device_index) {
         microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
         candidate.configure_signal_grid(spec, levels);
-        if (!candidate.supports(microsimulator::BackendFeature::signals)) {
-          return;
-        }
         candidate.step(dt);
         assert_matches(candidate, reference);
         assert(candidate.last_signal_solve_report().has_value());
@@ -198,9 +195,6 @@ void run_changing_grid_case(float dt, microsimulator::SignalAdvectionKind scheme
   microsimulator::test::for_each_backend_device(
       [&](microsimulator::BackendKind backend, std::uint32_t device_index) {
         microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
-        if (!candidate.supports(microsimulator::BackendFeature::signals)) {
-          return;
-        }
         auto spec = make_patched_spec();
         spec.advection_scheme = scheme;
         candidate.configure_signal_grid(spec, make_levels(spec));

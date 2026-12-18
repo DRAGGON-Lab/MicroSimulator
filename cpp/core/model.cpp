@@ -949,7 +949,6 @@ void Model::Impl::adopt(const SimulationCheckpoint& checkpoint) {
   const auto& environment = definition.environment;
   const auto spacing =
       environment.spacing().value_or(detail::default_spacing(environment.device()));
-  const auto projection = detail::project_device(environment.device(), false, spacing, 0);
   // A device's flow and ports follow from its geometry, which a projection
   // without a grid does not lay out; the grid the checkpoint holds stands in.
   if (signal_count != 0) {
@@ -959,7 +958,6 @@ void Model::Impl::adopt(const SimulationCheckpoint& checkpoint) {
     ports = laid_out.ports;
     classify_flow();
   }
-  static_cast<void>(projection);
 }
 
 float Model::Impl::division_target(const StrainRules& rules, CellId id, float length) const {
@@ -1593,7 +1591,7 @@ void Model::Impl::settle_daughter(CellId id, const CellSnapshot& parent) {
 void Model::Impl::divide(CellId parent_id) {
   const auto parent = simulation->cell(parent_id);
   const auto& rules = strain(static_cast<std::size_t>(parent.cell_type));
-  const auto [first, second] = simulation->divide_equal(parent_id);
+  const auto [first, second] = simulation->divide(parent_id);
   settle_daughter(first, parent);
   settle_daughter(second, parent);
   if (rules.anchors && parent.fixed) {

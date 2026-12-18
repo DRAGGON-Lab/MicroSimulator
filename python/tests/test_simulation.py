@@ -5,7 +5,6 @@ import math
 import pytest
 from engine import Simulation
 from microsimulator import (
-    BackendFeature,
     BackendKind,
     BoxConstraintInit,
     CellInit,
@@ -87,7 +86,7 @@ def test_growth_and_division_preserve_declared_semantics(backend: BackendKind) -
     simulation.step(0.5)
     assert math.isclose(simulation.cell(parent).length, 4.5)
 
-    first, second = simulation.divide_equal(parent)
+    first, second = simulation.divide(parent)
     assert simulation.cell_count == 2
     assert simulation.lineage_parent(first) == parent
     assert simulation.lineage_parent(second) == parent
@@ -97,7 +96,7 @@ def test_growth_and_division_preserve_declared_semantics(backend: BackendKind) -
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
-def test_asymmetric_division_preserves_capsule_extent(backend: BackendKind) -> None:
+def test_division_preserves_capsule_extent(backend: BackendKind) -> None:
     if not backend_available(backend):
         pytest.skip("native backend is not built")
 
@@ -109,13 +108,13 @@ def test_asymmetric_division_preserves_capsule_extent(backend: BackendKind) -> N
     initial.radius = 0.5
     parent = simulation.add_cell(initial)
 
-    first, second = simulation.divide(parent, 0.25)
+    first, second = simulation.divide(parent)
     first_cell = simulation.cell(first)
     second_cell = simulation.cell(second)
-    assert math.isclose(first_cell.length, 1.25)
-    assert math.isclose(second_cell.length, 3.75)
-    assert math.isclose(first_cell.position.x, -0.375)
-    assert math.isclose(second_cell.position.x, 3.125)
+    assert math.isclose(first_cell.length, 2.5)
+    assert math.isclose(second_cell.length, 2.5)
+    assert math.isclose(first_cell.position.x, 0.25)
+    assert math.isclose(second_cell.position.x, 3.75)
     assert math.isclose(
         (second_cell.position.x - second_cell.length * 0.5)
         - (first_cell.position.x + first_cell.length * 0.5),
@@ -135,22 +134,9 @@ def test_fixed_attribute_is_mutable_and_inherited() -> None:
     simulation.set_cell_fixed(parent, False)
     assert not simulation.cell(parent).fixed
     simulation.set_cell_fixed(parent, True)
-    first, second = simulation.divide_equal(parent)
+    first, second = simulation.divide(parent)
     assert simulation.cell(first).fixed
     assert simulation.cell(second).fixed
-
-
-@pytest.mark.parametrize("fraction", [0.0, 1.0, -0.1, 1.1, math.nan, math.inf])
-def test_asymmetric_division_rejects_invalid_fraction_atomically(fraction: float) -> None:
-    simulation = Simulation()
-    initial = CellInit()
-    initial.length = 6.0
-    parent = simulation.add_cell(initial)
-
-    with pytest.raises(ValueError, match="fraction"):
-        simulation.divide(parent, fraction)
-    assert simulation.cell_count == 1
-    assert simulation.cell(parent).length == 6.0
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
@@ -221,8 +207,6 @@ def test_species_step_dilutes_then_evaluates_typed_rates(backend: BackendKind) -
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend, species_count=2)
-    if not simulation.supports(BackendFeature.SPECIES):
-        pytest.skip("backend does not implement species integration")
     cell = CellInit()
     cell.length = 2.0
     cell.radius = 0.5
@@ -246,7 +230,6 @@ def test_species_step_dilutes_then_evaluates_typed_rates(backend: BackendKind) -
 
     result = simulation.cell(cell_id)
     dilution = 3.0 / 3.25
-    assert simulation.supports(BackendFeature.SPECIES)
     assert simulation.species_count == 2
     assert math.isclose(result.species[0], 4.0 * dilution + 0.5, rel_tol=1.0e-6)
     assert math.isclose(
@@ -255,7 +238,7 @@ def test_species_step_dilutes_then_evaluates_typed_rates(backend: BackendKind) -
         rel_tol=1.0e-6,
     )
 
-    first, second = simulation.divide_equal(cell_id)
+    first, second = simulation.divide(cell_id)
     assert simulation.cell(first).species == result.species
     assert simulation.cell(second).species == result.species
     simulation.set_species(first, [3.0, 4.0])
@@ -278,8 +261,6 @@ def test_contact_graph_is_available_through_the_public_api(backend: BackendKind)
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
-    if not simulation.supports(BackendFeature.CELL_CONTACTS):
-        pytest.skip("backend does not implement cell contacts")
     first = CellInit()
     first.length = 4.0
     first.radius = 0.5
@@ -319,7 +300,6 @@ def test_contact_step_pushes_overlapping_cells_apart() -> None:
     parameters = ContactDynamicsParameters()
     result = simulation.step(0.05, parameters)
 
-    assert simulation.supports(BackendFeature.CONTACT_DYNAMICS)
     # One step recovers the overlap limit, shared equally by cells of equal drag.
     assert result.report.max_rows >= 1
     below, above = simulation.cell(first_id), simulation.cell(second_id)
@@ -332,28 +312,11 @@ def test_contact_step_pushes_overlapping_cells_apart() -> None:
     assert simulation.cell(second_id).position.y - simulation.cell(first_id).position.y >= 0.998
 
 
-def test_cell_attributes_can_be_updated_by_stable_id() -> None:
-    simulation = Simulation()
-    cell_id = simulation.add_cell(CellInit())
-    simulation.set_cell_attributes(cell_id, growth_rate=2.5, cell_type=7)
-
-    cell = simulation.cell(cell_id)
-    assert cell.id == cell_id
-    assert cell.growth_rate == 2.5
-    assert cell.cell_type == 7
-
-    with pytest.raises(ValueError, match="finite"):
-        simulation.set_cell_attributes(cell_id, growth_rate=math.nan, cell_type=8)
-    assert simulation.cell(cell_id).cell_type == 7
-
-
 @pytest.mark.parametrize("backend", list(BackendKind))
 def test_plane_constraint_graph_is_typed_and_incident(backend: BackendKind) -> None:
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
-    if not simulation.supports(BackendFeature.EXTERNAL_CONSTRAINTS):
-        pytest.skip("backend does not implement external constraints")
     cell = CellInit()
     cell.position = Vec3(0.0, 0.25, 0.0)
     cell.length = 2.0
@@ -369,7 +332,6 @@ def test_plane_constraint_graph_is_typed_and_incident(backend: BackendKind) -> N
     parameters = ConstraintContactParameters()
     graph = simulation.find_external_contacts(parameters)
 
-    assert simulation.supports(BackendFeature.EXTERNAL_CONSTRAINTS)
     assert graph.cell_count == 1
     assert len(graph) == 2
     assert graph.incident_contact_indices(0) == [0, 1]
@@ -401,8 +363,6 @@ def test_constraints_participate_in_the_contact_solve(backend: BackendKind) -> N
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
-    if not simulation.supports(BackendFeature.EXTERNAL_CONSTRAINTS):
-        pytest.skip("backend does not implement external constraints")
     cell = CellInit()
     cell.position = Vec3(0.0, 0.4, 0.0)
     cell.length = 2.0
@@ -423,8 +383,6 @@ def test_box_constraints_participate_in_the_contact_solve(backend: BackendKind) 
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
-    if not simulation.supports(BackendFeature.EXTERNAL_CONSTRAINTS):
-        pytest.skip("backend does not implement external constraints")
     cell = CellInit()
     cell.position = Vec3(1.4, 0.0, 0.0)
     cell.direction = Vec3(0.0, 1.0, 0.0)
@@ -455,8 +413,6 @@ def test_finite_wall_detects_midspan_capsule_contact(backend: BackendKind) -> No
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
-    if not simulation.supports(BackendFeature.EXTERNAL_CONSTRAINTS):
-        pytest.skip("backend does not implement external constraints")
     cell = CellInit()
     cell.position = Vec3(0.0, 0.75, 0.0)
     cell.direction = Vec3(1.0, 0.0, 0.0)

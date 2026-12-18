@@ -152,7 +152,7 @@ int main() {
   assert(original.add_sphere_constraint(sphere) == 2);
 
   original.step(0.125F);
-  const auto [daughter_a, daughter_b] = original.divide_equal(first_id);
+  const auto [daughter_a, daughter_b] = original.divide(first_id);
   original.step(0.03125F);
 
   const auto saved = original.checkpoint();

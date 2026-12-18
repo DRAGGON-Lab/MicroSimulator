@@ -342,7 +342,6 @@ int main() {
     const auto spec = duct(4, 8, 3);
     microsimulator::Simulation simulation;
     const auto result = simulation.solve_flow(spec, along_y(spec, 5.0F));
-    assert(simulation.supports(microsimulator::BackendFeature::depth_averaged_flow));
     assert(result.report.iterations > 0);
     assert(result.report.relative_residual <= 1.0e-6F);
     assert(std::ranges::all_of(result.field.y_faces,
@@ -564,7 +563,6 @@ int main() {
     };
     microsimulator::Simulation simulation;
     const auto result = simulation.solve_flow(spec, ports, resolved());
-    assert(simulation.supports(microsimulator::BackendFeature::resolved_flow));
     float max_error = 0.0F;
     for (std::uint32_t x = 0; x < nx; ++x) {
       const auto position = (static_cast<float>(x) + 0.5F) / static_cast<float>(nx);

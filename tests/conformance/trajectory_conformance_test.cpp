@@ -166,8 +166,8 @@ void run_trajectory(microsimulator::BackendKind backend, std::uint32_t device_in
     compare_state(candidate, reference);
 
     if (step == 0) {
-      const auto expected_daughters = reference.divide_equal(2);
-      const auto actual_daughters = candidate.divide_equal(2);
+      const auto expected_daughters = reference.divide(2);
+      const auto actual_daughters = candidate.divide(2);
       assert(actual_daughters == expected_daughters);
       assert(candidate.lineage_parent(actual_daughters.first) == 2);
       assert(candidate.lineage_parent(actual_daughters.second) == 2);

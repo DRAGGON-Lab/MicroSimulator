@@ -22,14 +22,13 @@ def _capsule_volume(length: float, radius: float) -> float:
     return _biomass_volume(length, radius) - (2.0 / 3.0) * math.pi * radius**3
 
 
-@pytest.mark.parametrize("fraction", [0.2, 0.5, 0.8])
-def test_division_preserves_biomass_and_intracellular_amount(fraction: float) -> None:
+def test_division_preserves_biomass_and_intracellular_amount() -> None:
     simulation = Simulation(species_count=1)
     cell = ms.CellInit()
     cell.length, cell.radius, cell.species = 6, 0.5, [3]
     parent = simulation.add_cell(cell)
     initial = _biomass_volume(cell.length, cell.radius)
-    daughters = [simulation.cell(i) for i in simulation.divide(parent, fraction)]
+    daughters = [simulation.cell(i) for i in simulation.divide(parent)]
     assert math.isclose(
         sum(_biomass_volume(c.length, c.radius) for c in daughters), initial, rel_tol=1e-6
     )

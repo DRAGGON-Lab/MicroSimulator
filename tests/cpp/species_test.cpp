@@ -47,7 +47,6 @@ void test_dilution_precedes_simultaneous_euler_update() {
   assert(close(result.length, 2.25F));
   assert(close(result.species[0], 4.0F * dilution + 0.5F));
   assert(close(result.species[1], 2.0F * dilution - 0.5F * (4.0F * dilution) * 0.25F));
-  assert(simulation.supports(microsimulator::BackendFeature::species));
   simulation.validate();
 }
 
@@ -57,7 +56,7 @@ void test_division_preserves_concentration_and_schema() {
   cell.length = 4.0F;
   cell.species = {1.25F, -0.5F};
   const auto parent = simulation.add_cell(cell);
-  const auto [first, second] = simulation.divide_equal(parent);
+  const auto [first, second] = simulation.divide(parent);
 
   assert(simulation.species_count() == 2);
   assert(simulation.cell(first).species == cell.species);

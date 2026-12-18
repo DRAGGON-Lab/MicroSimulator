@@ -826,8 +826,8 @@ BiomassDeposit deposit_biomass(CellKernelState& storage, const SignalGridSpec& s
 ExternalContactGraph external_contacts(CellKernelState& storage, const WorldState& state,
                                        const ConstraintSet& constraints,
                                        const ConstraintContactParameters& parameters,
-                                       bool every_face, cudaStream_t stream) {
-  const auto plan = detail::plan_external_contacts(state, constraints, parameters, every_face);
+                                       cudaStream_t stream) {
+  const auto plan = detail::plan_external_contacts(state, constraints, parameters, false);
   const auto pairs = plan.pair_count();
   if (pairs == 0) {
     return ExternalContactGraph(plan.data.cell_count, {});

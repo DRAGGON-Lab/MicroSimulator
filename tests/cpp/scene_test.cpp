@@ -97,7 +97,7 @@ void assert_parse_rejected(std::string_view text, std::string_view fragment) {
   simulation.add_box_constraint({.center = {9.0F, 9.0F, 9.0F}, .half_extents = {1.0F, 2.0F, 3.0F}});
   simulation.add_cylinder_constraint({.center = {-9.0F, 0.0F, 0.0F}, .radius = 1.5F});
   simulation.step(0.125F);
-  static_cast<void>(simulation.divide_equal(parent));
+  static_cast<void>(simulation.divide(parent));
   return simulation;
 }
 

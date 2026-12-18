@@ -127,7 +127,7 @@ def _make_simulation() -> tuple[Simulation, int, int]:
     assert simulation.add_box_constraint(box) == 3
 
     simulation.step(0.125)
-    daughter_a, daughter_b = simulation.divide_equal(first_id)
+    daughter_a, daughter_b = simulation.divide(first_id)
     simulation.step(0.03125)
     return simulation, daughter_a, daughter_b
 

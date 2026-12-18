@@ -43,12 +43,6 @@ class MechanicsProvider {
   [[nodiscard]] virtual ExternalContactGraph find_external_contacts(
       const WorldState& state, const ConstraintSet& constraints,
       const ConstraintContactParameters& parameters) = 0;
-  // The same contacts, except that a cell inside a box or cylinder makes one
-  // for every face of it that an end is near, as a contact solve needs to
-  // hold a cell in a corner.
-  [[nodiscard]] virtual ExternalContactGraph find_external_contact_faces(
-      const WorldState& state, const ConstraintSet& constraints,
-      const ConstraintContactParameters& parameters) = 0;
   // The storage and stages of contact dynamics substeps on this backend's
   // device, which keep a step's geometry, contacts, and rows there. The
   // backend owns it, and one step uses it at a time.
@@ -111,11 +105,6 @@ class ComputeBackend : public MechanicsProvider,
   ~ComputeBackend() override = default;
 
   [[nodiscard]] virtual BackendInfo info() const = 0;
-  // Every backend implements every feature, which the interfaces above
-  // enforce at compile time.
-  [[nodiscard]] bool supports(BackendFeature /*feature*/) const noexcept {
-    return true;
-  }
 };
 
 // The backend of the given kind on the given device. Throws when this build

@@ -467,14 +467,7 @@ class CudaBackend final : public ComputeBackend {
       const WorldState& state, const ConstraintSet& constraints,
       const ConstraintContactParameters& parameters) override {
     activate_device();
-    return cuda::external_contacts(cell_kernels_, state, constraints, parameters, false, stream_);
-  }
-
-  [[nodiscard]] ExternalContactGraph find_external_contact_faces(
-      const WorldState& state, const ConstraintSet& constraints,
-      const ConstraintContactParameters& parameters) override {
-    activate_device();
-    return cuda::external_contacts(cell_kernels_, state, constraints, parameters, true, stream_);
+    return cuda::external_contacts(cell_kernels_, state, constraints, parameters, stream_);
   }
 
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,

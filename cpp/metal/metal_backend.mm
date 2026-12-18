@@ -588,13 +588,7 @@ class MetalBackend final : public ComputeBackend {
   [[nodiscard]] ExternalContactGraph find_external_contacts(
       const WorldState& state, const ConstraintSet& constraints,
       const ConstraintContactParameters& parameters) override {
-    return cell_kernels_->external_contacts(state, constraints, parameters, false);
-  }
-
-  [[nodiscard]] ExternalContactGraph find_external_contact_faces(
-      const WorldState& state, const ConstraintSet& constraints,
-      const ConstraintContactParameters& parameters) override {
-    return cell_kernels_->external_contacts(state, constraints, parameters, true);
+    return cell_kernels_->external_contacts(state, constraints, parameters);
   }
 
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,

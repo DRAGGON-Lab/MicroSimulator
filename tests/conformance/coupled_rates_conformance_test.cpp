@@ -205,11 +205,6 @@ void run_case(const microsimulator::Simulation& source, float dt) {
   microsimulator::test::for_each_backend_device([&](microsimulator::BackendKind backend,
                                                     std::uint32_t device_index) {
     microsimulator::Simulation candidate(checkpoint, {.kind = backend, .device_index = device_index});
-    if (!candidate.supports(microsimulator::BackendFeature::coupled_rates)) {
-      std::cout << "backend " << static_cast<int>(backend)
-                << " does not advertise coupled rates; skipping\n";
-      return;
-    }
     candidate.step(dt);
     assert_close(candidate, expected);
     assert(candidate.last_signal_solve_report().has_value());

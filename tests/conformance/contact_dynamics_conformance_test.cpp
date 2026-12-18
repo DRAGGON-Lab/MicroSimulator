@@ -36,7 +36,7 @@ void divide_long_cells(microsimulator::Simulation& simulation, float division_le
     if (cell.length < division_length) {
       continue;
     }
-    const auto [first, second] = simulation.divide_equal(cell.id);
+    const auto [first, second] = simulation.divide(cell.id);
     for (const auto id : {first, second}) {
       const auto daughter = simulation.cell(id);
       const auto angle = 0.004F * static_cast<float>(counter++ % 7U) - 0.012F;

@@ -343,17 +343,14 @@ CellId WorldState::add_cell(const CellInit& cell) {
   return id;
 }
 
-std::pair<CellId, CellId> WorldState::divide(CellId parent_id, float first_fraction) {
-  if (!std::isfinite(first_fraction) || first_fraction <= 0.0F || first_fraction >= 1.0F) {
-    throw std::invalid_argument("first daughter fraction must be finite and between zero and one");
-  }
+std::pair<CellId, CellId> WorldState::divide(CellId parent_id) {
   const auto parent = cell(parent_id);
   const auto available_length = parent.length - (2.0F * parent.radius);
   if (!(available_length >= 0.0F)) {
     throw std::domain_error("parent is too short to divide into valid daughters");
   }
 
-  const auto first_length = available_length * first_fraction;
+  const auto first_length = available_length * 0.5F;
   const auto second_length = available_length - first_length;
   const auto first_offset = parent.direction * ((parent.length - first_length) * 0.5F);
   const auto second_offset = parent.direction * ((parent.length - second_length) * 0.5F);
@@ -367,9 +364,8 @@ std::pair<CellId, CellId> WorldState::divide(CellId parent_id, float first_fract
       .fixed = parent.fixed,
       .species = parent.species,
       .properties = parent.properties,
-      // Each daughter takes its share of what the load pressed out of the
-      // parent.
-      .compression = parent.compression * first_fraction,
+      // Each daughter takes half of what the load pressed out of the parent.
+      .compression = parent.compression * 0.5F,
   };
 
   const auto first_id = allocate_id();
@@ -398,10 +394,6 @@ std::pair<CellId, CellId> WorldState::divide(CellId parent_id, float first_fract
     order_links(links_, [&](CellId id) { return contains(id); });
   }
   return {first_id, second_id};
-}
-
-std::pair<CellId, CellId> WorldState::divide_equal(CellId parent_id) {
-  return divide(parent_id, 0.5F);
 }
 
 void WorldState::remove_cell(CellId id) {
@@ -524,15 +516,6 @@ void WorldState::set_cell_geometry(Slot slot, Vec3 position, Vec3 direction, flo
 
 void WorldState::set_cell_geometry(CellId id, Vec3 position, Vec3 direction, float length) {
   set_cell_geometry(slot_for(id), position, direction, length);
-}
-
-void WorldState::set_cell_attributes(CellId id, float growth_rate, std::int32_t cell_type) {
-  if (!std::isfinite(growth_rate)) {
-    throw std::invalid_argument("cell growth rate must be finite");
-  }
-  const auto index = static_cast<std::size_t>(slot_for(id));
-  growth_rate_[index] = growth_rate;
-  cell_type_[index] = cell_type;
 }
 
 void WorldState::set_cell_fixed(CellId id, bool fixed) {

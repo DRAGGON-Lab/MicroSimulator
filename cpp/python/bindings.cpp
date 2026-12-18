@@ -53,17 +53,6 @@ NB_MODULE(_core, module) {
       .value("METAL", microsimulator::BackendKind::metal)
       .value("CUDA", microsimulator::BackendKind::cuda);
 
-  nb::enum_<microsimulator::BackendFeature>(module, "BackendFeature")
-      .value("GROWTH", microsimulator::BackendFeature::growth)
-      .value("SPECIES", microsimulator::BackendFeature::species)
-      .value("CELL_CONTACTS", microsimulator::BackendFeature::cell_contacts)
-      .value("EXTERNAL_CONSTRAINTS", microsimulator::BackendFeature::external_constraints)
-      .value("SIGNALS", microsimulator::BackendFeature::signals)
-      .value("COUPLED_RATES", microsimulator::BackendFeature::coupled_rates)
-      .value("DEPTH_AVERAGED_FLOW", microsimulator::BackendFeature::depth_averaged_flow)
-      .value("RESOLVED_FLOW", microsimulator::BackendFeature::resolved_flow)
-      .value("CONTACT_DYNAMICS", microsimulator::BackendFeature::contact_dynamics);
-
   nb::enum_<microsimulator::GridBoundaryKind>(module, "GridBoundaryKind")
       .value("NO_FLUX", microsimulator::GridBoundaryKind::no_flux)
       .value("PERIODIC", microsimulator::GridBoundaryKind::periodic)
@@ -730,8 +719,6 @@ NB_MODULE(_core, module) {
           "backend"_a, "checkpoint"_a, "device_index"_a = 0)
       .def_prop_ro("backend_info",
                    microsimulator::python::exclusive(&microsimulator::Simulation::backend_info))
-      .def("supports", microsimulator::python::exclusive(&microsimulator::Simulation::supports),
-           "feature"_a)
       .def_prop_ro("time", microsimulator::python::exclusive(&microsimulator::Simulation::time))
       .def_prop_ro("cell_count",
                    microsimulator::python::exclusive(&microsimulator::Simulation::cell_count))
@@ -763,12 +750,16 @@ NB_MODULE(_core, module) {
       .def("set_cell_geometry",
            microsimulator::python::exclusive(&microsimulator::Simulation::set_cell_geometry),
            "id"_a, "position"_a, "direction"_a, "length"_a)
-      .def("set_cell_attributes",
-           microsimulator::python::exclusive(&microsimulator::Simulation::set_cell_attributes),
-           "id"_a, "growth_rate"_a, "cell_type"_a)
       .def("set_cell_fixed",
            microsimulator::python::exclusive(&microsimulator::Simulation::set_cell_fixed), "id"_a,
            "fixed"_a)
+      .def(
+          "set_growth_rates",
+          [](microsimulator::Simulation& simulation, const std::vector<float>& growth_rates) {
+            microsimulator::python::BusyObjects::require_idle(&simulation);
+            simulation.set_growth_rates(growth_rates);
+          },
+          "growth_rates"_a)
       .def(
           "set_species",
           [](microsimulator::Simulation& simulation, microsimulator::CellId id,
@@ -812,9 +803,6 @@ NB_MODULE(_core, module) {
           },
           "face"_a, "patch"_a, "values"_a)
       .def("divide", microsimulator::python::exclusive(&microsimulator::Simulation::divide),
-           "parent_id"_a, "first_fraction"_a)
-      .def("divide_equal",
-           microsimulator::python::exclusive(&microsimulator::Simulation::divide_equal),
            "parent_id"_a)
       .def(
           "step",

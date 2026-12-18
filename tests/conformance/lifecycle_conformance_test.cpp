@@ -38,7 +38,7 @@ void run_lifecycle_scenario(microsimulator::BackendKind backend, std::uint32_t d
 
   const auto parent = simulation.add_cell(initial);
   simulation.step(0.5F);
-  const auto [first, second] = simulation.divide_equal(parent);
+  const auto [first, second] = simulation.divide(parent);
   assert(parent == 1);
   assert(first == 2);
   assert(second == 3);
@@ -56,7 +56,7 @@ void run_lifecycle_scenario(microsimulator::BackendKind backend, std::uint32_t d
   assert(simulation.lineage_parent(second) == parent);
 
   simulation.step(0.2F);
-  const auto [third, fourth] = simulation.divide_equal(second);
+  const auto [third, fourth] = simulation.divide(second);
   assert(third == 4);
   assert(fourth == 5);
   assert_missing(simulation, second);
@@ -92,18 +92,6 @@ void run_lifecycle_scenario(microsimulator::BackendKind backend, std::uint32_t d
   assert(simulation.backend_info().kind == backend);
   simulation.validate();
 
-  microsimulator::Simulation asymmetric({.backend = {.kind = backend, .device_index = device_index}});
-  initial.length = 6.0F;
-  initial.radius = 0.5F;
-  const auto asymmetric_parent = asymmetric.add_cell(initial);
-  const auto [short_daughter, long_daughter] = asymmetric.divide(asymmetric_parent, 0.25F);
-  assert(close(asymmetric.cell(short_daughter).length, 1.25F));
-  assert(close(asymmetric.cell(long_daughter).length, 3.75F));
-  assert(close(asymmetric.cell(short_daughter).position.x, -0.375F));
-  assert(close(asymmetric.cell(long_daughter).position.x, 3.125F));
-  assert(asymmetric.lineage_parent(short_daughter) == asymmetric_parent);
-  assert(asymmetric.lineage_parent(long_daughter) == asymmetric_parent);
-  asymmetric.validate();
 }
 
 }  // namespace

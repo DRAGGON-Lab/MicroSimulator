@@ -150,11 +150,8 @@ void run_non_finite_rejection(microsimulator::BackendKind backend, std::uint32_t
 int main() {
   microsimulator::test::for_each_backend_device(
       [](microsimulator::BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation probe({.backend = {.kind = backend, .device_index = device_index}});
-        if (probe.supports(microsimulator::BackendFeature::species)) {
-          run_scenario(backend, device_index);
-          run_non_finite_rejection(backend, device_index);
-        }
+        run_scenario(backend, device_index);
+        run_non_finite_rejection(backend, device_index);
       });
   return 0;
 }

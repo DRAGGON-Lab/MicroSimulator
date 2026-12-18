@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 from engine import Simulation, load_checkpoint, save_checkpoint
 from microsimulator import (
-    BackendFeature,
     BackendKind,
     CellInit,
     FlowPort,
@@ -70,7 +69,6 @@ def test_cpu_signal_transport_and_sampling() -> None:
 
     assert simulation.has_signal_grid
     assert simulation.signal_count == 1
-    assert simulation.supports(BackendFeature.SIGNALS)
     assert simulation.sample_signals(Vec3(0.5, 0.0, 0.0)) == [0.5]
 
     simulation.step(1.0)
@@ -401,7 +399,7 @@ def test_an_inlet_pulse_is_carried_downstream_by_the_flow(backend: BackendKind) 
     assert simulation.signal_levels[probe] < 0.01
 
 
-def test_gpu_signal_paths_are_native_or_fail_before_mutation() -> None:
+def test_gpu_signal_paths_match_the_cpu() -> None:
     spec = _line_spec()
     reference = Simulation()
     reference.configure_signal_grid(spec, [0.0, 1.0, 0.0])
@@ -411,18 +409,12 @@ def test_gpu_signal_paths_are_native_or_fail_before_mutation() -> None:
             continue
         simulation = Simulation(backend)
         simulation.configure_signal_grid(spec, [0.0, 1.0, 0.0])
-        if simulation.supports(BackendFeature.SIGNALS):
-            simulation.step(0.25)
-            _assert_levels(simulation.signal_levels, reference.signal_levels)
-            assert simulation.time == reference.time
-        else:
-            with pytest.raises(RuntimeError, match="does not implement signal grid"):
-                simulation.step(0.25)
-            assert simulation.time == 0.0
-            assert simulation.signal_levels == [0.0, 1.0, 0.0]
+        simulation.step(0.25)
+        _assert_levels(simulation.signal_levels, reference.signal_levels)
+        assert simulation.time == reference.time
 
 
-def test_gpu_coupling_is_native_or_fails_before_growth() -> None:
+def test_gpu_coupling_matches_the_cpu() -> None:
     for backend in BackendKind:
         if not backend_available(backend):
             continue
@@ -445,15 +437,9 @@ def test_gpu_coupling_is_native_or_fails_before_growth() -> None:
                 [1],
             )
         )
-        if simulation.supports(BackendFeature.COUPLED_RATES):
-            simulation.step(0.25)
-            assert math.isclose(simulation.cell(cell_id).species[0], 1.25)
-            _assert_levels(simulation.signal_levels, [1 / 7, 5 / 7, 1 / 7], 1.0e-5)
-        else:
-            with pytest.raises(RuntimeError, match="does not implement coupled rates"):
-                simulation.step(0.25)
-            assert simulation.cell(cell_id).species == [1.0]
-            assert simulation.signal_levels == [0.0, 1.0, 0.0]
+        simulation.step(0.25)
+        assert math.isclose(simulation.cell(cell_id).species[0], 1.25)
+        _assert_levels(simulation.signal_levels, [1 / 7, 5 / 7, 1 / 7], 1.0e-5)
 
 
 def test_native_coupling_handles_empty_grids_and_atomic_failure() -> None:
@@ -465,8 +451,6 @@ def test_native_coupling_handles_empty_grids_and_atomic_failure() -> None:
         empty.set_rate_plan(
             RatePlan(0, 1, [_instruction(RateOp.CONSTANT, value=0.0)], [], [0])
         )
-        if not empty.supports(BackendFeature.COUPLED_RATES):
-            continue
         empty.step(0.25)
         _assert_levels(empty.signal_levels, [1 / 7, 5 / 7, 1 / 7], 1.0e-5)
 

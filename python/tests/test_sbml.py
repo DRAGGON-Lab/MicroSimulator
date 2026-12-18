@@ -6,11 +6,8 @@ from pathlib import Path
 import microsimulator as ms
 import numpy as np
 import pytest
-from engine import Simulation
 from microsimulator import (
-    BackendFeature,
     BackendKind,
-    CellInit,
     ModelContext,
     SBMLImportError,
     backend_available,
@@ -69,25 +66,24 @@ def _model_xml(
 """
 
 
-def _run_model(backend: BackendKind, *, local_rate: bool = False) -> tuple[float, float]:
-    local_parameters = (
-        '<listOfLocalParameters><localParameter id="k" value="2"/></listOfLocalParameters>'
-        if local_rate
-        else ""
+def _levels_after_a_step(
+    source: str, backend: BackendKind = BackendKind.CPU
+) -> tuple[float, float]:
+    """The levels of a cell that holds the SBML model's species, a step of 0.1 on."""
+    rates = parse_sbml(source)
+    model = (
+        ms.Model.builder("conversion")
+        .on(ms.Backend(backend))
+        .inoculate(rates.apply(ms.Strain("cell")).grows(0.0), [ms.Founder()])
+        .without_mechanics()
+        .build()
     )
-    model = parse_sbml(_model_xml(local_parameters=local_parameters))
-    simulation = Simulation(backend, species_count=model.species_count)
-    cell = CellInit()
-    cell.growth_rate = 0.0
-    cell.species = list(model.initial_levels)
-    cell_id = simulation.add_cell(cell)
-    simulation.set_rate_plan(model.rate_plan)
-    simulation.step(0.1)
-    levels = simulation.cell(cell_id).species
-    return levels[0], levels[1]
+    model.step(0.1)
+    substrate, product = rates.species
+    return float(model.levels(substrate)[0]), float(model.levels(product)[0])
 
 
-def test_sbml_compiles_to_native_rate_plan_on_available_backends() -> None:
+def test_sbml_compiles_to_species_rates_on_available_backends() -> None:
     model = parse_sbml(_model_xml())
     assert model.model_id == "conversion"
     assert model.model_name == "A to B"
@@ -95,21 +91,18 @@ def test_sbml_compiles_to_native_rate_plan_on_available_backends() -> None:
     assert model.species_names == ("substrate", "product")
     assert model.initial_levels == (3.0, 0.0)
     assert model.species_count == 2
-    model.rate_plan.validate()
 
     for backend in BackendKind:
         if not backend_available(backend):
             continue
-        probe = Simulation(backend)
-        if not probe.supports(BackendFeature.SPECIES):
-            continue
-        substrate, product = _run_model(backend)
+        substrate, product = _levels_after_a_step(_model_xml(), backend)
         assert math.isclose(substrate, 2.85, rel_tol=1.0e-6, abs_tol=1.0e-6)
         assert math.isclose(product, 0.3, rel_tol=1.0e-6, abs_tol=1.0e-6)
 
 
 def test_local_parameter_shadows_global_parameter() -> None:
-    substrate, product = _run_model(BackendKind.CPU, local_rate=True)
+    local = '<listOfLocalParameters><localParameter id="k" value="2"/></listOfLocalParameters>'
+    substrate, product = _levels_after_a_step(_model_xml(local_parameters=local))
     assert math.isclose(substrate, 2.4, rel_tol=1.0e-6, abs_tol=1.0e-6)
     assert math.isclose(product, 1.2, rel_tol=1.0e-6, abs_tol=1.0e-6)
 
@@ -122,29 +115,14 @@ def test_arithmetic_power_exponential_and_logarithm_compile() -> None:
   <apply><exp/><apply><ln/><ci>A</ci></apply></apply>
 </apply>
 """
-    model = parse_sbml(_model_xml(kinetic_math=kinetic_math))
-    simulation = Simulation(species_count=2)
-    cell = CellInit()
-    cell.growth_rate = 0.0
-    cell.species = list(model.initial_levels)
-    cell_id = simulation.add_cell(cell)
-    simulation.set_rate_plan(model.rate_plan)
-    simulation.step(0.1)
-    levels = simulation.cell(cell_id).species
-    assert math.isclose(levels[0], 2.25, rel_tol=1.0e-6, abs_tol=1.0e-6)
-    assert math.isclose(levels[1], 1.5, rel_tol=1.0e-6, abs_tol=1.0e-6)
+    substrate, product = _levels_after_a_step(_model_xml(kinetic_math=kinetic_math))
+    assert math.isclose(substrate, 2.25, rel_tol=1.0e-6, abs_tol=1.0e-6)
+    assert math.isclose(product, 1.5, rel_tol=1.0e-6, abs_tol=1.0e-6)
 
 
 def test_boundary_species_has_zero_derivative() -> None:
-    model = parse_sbml(_model_xml(product_boundary="true"))
-    simulation = Simulation(species_count=2)
-    cell = CellInit()
-    cell.growth_rate = 0.0
-    cell.species = list(model.initial_levels)
-    cell_id = simulation.add_cell(cell)
-    simulation.set_rate_plan(model.rate_plan)
-    simulation.step(0.1)
-    assert simulation.cell(cell_id).species[1] == 0.0
+    _, product = _levels_after_a_step(_model_xml(product_boundary="true"))
+    assert product == 0.0
 
 
 def test_sbml_file_loader_matches_string_loader(tmp_path: Path) -> None:
@@ -154,7 +132,9 @@ def test_sbml_file_loader_matches_string_loader(tmp_path: Path) -> None:
     parsed = parse_sbml(_model_xml())
     assert loaded.species_ids == parsed.species_ids
     assert loaded.initial_levels == parsed.initial_levels
-    assert loaded.rate_plan.species_outputs == parsed.rate_plan.species_outputs
+    assert [rate.to_json() for rate in loaded.rates().values()] == [
+        rate.to_json() for rate in parsed.rates().values()
+    ]
 
 
 @pytest.mark.parametrize(

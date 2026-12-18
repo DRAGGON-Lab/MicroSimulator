@@ -151,7 +151,7 @@ def test_export_dataset_preserves_typed_state_contacts_and_signals(tmp_path: Pat
     second = tmp_path / "frame-0001.json"
     save_checkpoint(simulation, first, provenance={"run_id": "analysis-test"})
     simulation.step(0.25)
-    daughters = simulation.divide_equal(parent)
+    daughters = simulation.divide(parent)
     simulation.set_signal_levels([4.0, 8.0])
     save_checkpoint(simulation, second, provenance={"run_id": "analysis-test"})
 
@@ -416,7 +416,7 @@ def test_neighbor_recipes_collapse_contact_rows_and_count_sisters(tmp_path: Path
     parent.length = 4.0
     parent.radius = 0.5
     parent_id = simulation.add_cell(parent)
-    daughters = simulation.divide_equal(parent_id)
+    daughters = simulation.divide(parent_id)
     checkpoint = tmp_path / "sisters.json"
     output = tmp_path / "sisters.dataset"
     save_checkpoint(simulation, checkpoint)

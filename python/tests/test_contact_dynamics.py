@@ -13,7 +13,6 @@ from engine import Simulation, load_checkpoint, save_checkpoint, simulation_of
 from flow_reference import spheroid_drag
 from microsimulator import (
     Backend,
-    BackendFeature,
     BackendKind,
     BoxConstraintInit,
     CellInit,
@@ -81,8 +80,6 @@ def _simulation(backend: BackendKind, **arguments: int) -> Simulation:
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend, **arguments)
-    if not simulation.supports(BackendFeature.CONTACT_DYNAMICS):
-        pytest.skip("backend does not implement contact dynamics")
     return simulation
 
 
@@ -498,7 +495,7 @@ def test_free_colony_matches_the_continuum_pressure_profile(backend: BackendKind
             threshold = thresholds.setdefault(cell.id, 4.0 * (1.0 + 0.2 * (rng.random() - 0.5)))
             if cell.length < threshold:
                 continue
-            for daughter_id in simulation.divide(cell.id, 0.5):
+            for daughter_id in simulation.divide(cell.id):
                 daughter = simulation.cell(daughter_id)
                 angle = rng.gauss(0.0, 0.02)
                 x, y = daughter.direction.x, daughter.direction.y
@@ -552,7 +549,7 @@ def _divide_and_tilt(
         threshold = thresholds.setdefault(cell.id, 4.0 * (1.0 + 0.2 * (rng.random() - 0.5)))
         if cell.length < threshold:
             continue
-        for daughter_id in simulation.divide(cell.id, 0.5):
+        for daughter_id in simulation.divide(cell.id):
             daughter = simulation.cell(daughter_id)
             angle = rng.gauss(0.0, 0.02)
             x, y = daughter.direction.x, daughter.direction.y
@@ -879,19 +876,6 @@ def test_cells_in_still_fluid_feel_its_drag_on_their_own_motion() -> None:
     assert math.isclose(first.x, 2.0 * result.axial_loads[0], rel_tol=1e-4)
 
 
-def test_backend_without_the_feature_rejects_the_step() -> None:
-    for backend in BackendKind:
-        if not backend_available(backend):
-            continue
-        simulation = Simulation(backend)
-        if simulation.supports(BackendFeature.CONTACT_DYNAMICS):
-            continue
-        simulation.add_cell(CellInit())
-        with pytest.raises(RuntimeError, match="contact dynamics"):
-            simulation.step(0.1, _surface_parameters())
-        assert simulation.time == 0.0
-
-
 def _loaded_model(backend: BackendKind, response: GrowthLoadResponse) -> Model:
     # End walls touch the rod. Both the rod and the contacts can yield.
     walls: list[PlaneConstraintInit] = []
@@ -1045,7 +1029,7 @@ def test_growth_only_after_contact_and_restart(backend: BackendKind, tmp_path: P
     params.axial_stiffness = 100
     sim.step(0.1, params)
     assert sim.cell(cid).compression > 0.05
-    sim.set_cell_attributes(cid, 0.1, 0)
+    sim.set_growth_rates([0.1])
     path = tmp_path / "compressed.json"
     save_checkpoint(sim, path)
     restored = load_checkpoint(path, backend=backend)

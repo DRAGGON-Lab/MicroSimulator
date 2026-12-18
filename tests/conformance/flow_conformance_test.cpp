@@ -501,9 +501,6 @@ int main(int argc, char** argv) {
   const bool resolved_only = argc == 2 && std::string_view(argv[1]) == "resolved";
   microsimulator::test::for_each_backend_device(
       [&](microsimulator::BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation probe({.backend = {.kind = backend, .device_index = device_index}});
-        assert(probe.supports(microsimulator::BackendFeature::depth_averaged_flow));
-        assert(probe.supports(microsimulator::BackendFeature::resolved_flow));
         if (!resolved_only) {
           run_depth_case(backend, device_index);
           run_ill_conditioned_depth_case(backend, device_index);

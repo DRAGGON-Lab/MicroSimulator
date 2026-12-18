@@ -13,7 +13,6 @@ from engine import Simulation, simulation_of
 from flow_reference import spheroid_drag
 from microsimulator import (
     Adhesion,
-    BackendFeature,
     BackendKind,
     CellInit,
     ContactDynamicsParameters,
@@ -34,8 +33,6 @@ def _simulation(backend: BackendKind) -> Simulation:
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
-    if not simulation.supports(BackendFeature.CONTACT_DYNAMICS):
-        pytest.skip("backend does not implement contact dynamics")
     return simulation
 
 
@@ -174,7 +171,7 @@ def test_both_poles_resist_elongation(backend: BackendKind) -> None:
         expected = 0.2 * dt / (2 / 100 + 0.2 * dt / 5 + 2 / 100)
         np.testing.assert_allclose(result.axial_loads, [expected], atol=5e-5)
         np.testing.assert_allclose(result.link_tensions, [expected, expected], atol=5e-5)
-        sim.set_cell_attributes(cid, 0, 0)
+        sim.set_growth_rates([0.0])
         stopped = sim.step(dt, params)
         assert math.isclose(sum(stopped.link_tensions) / 2, stopped.axial_loads[0], abs_tol=1e-5)
 
@@ -352,7 +349,7 @@ def test_daughters_keep_the_links_of_the_poles_they_inherit() -> None:
     simulation.set_links(
         [_tether(parent, 1, Vec3(4.0, 0.0, 0.0), 3), _tether(parent, -1, Vec3(0.0, 0.0, 0.0), 2)]
     )
-    first, second = simulation.divide_equal(parent)
+    first, second = simulation.divide(parent)
     held = {(link.cell, link.pole): link.count for link in simulation.links()}
     # The poles the division made hold no links.
     assert held == {(first, -1): 2, (second, 1): 3}

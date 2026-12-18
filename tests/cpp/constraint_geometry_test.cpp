@@ -542,7 +542,6 @@ void test_simulation_exposes_cpu_constraint_graph() {
   microsimulator::PlaneConstraintInit plane;
   plane.inward_normal = {0.0F, 1.0F, 0.0F};
   simulation.add_plane_constraint(plane);
-  assert(simulation.supports(microsimulator::BackendFeature::external_constraints));
   const auto graph = simulation.find_external_contacts();
   assert(graph.size() == 2);
 }
