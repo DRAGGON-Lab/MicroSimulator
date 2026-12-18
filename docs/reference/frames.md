@@ -52,7 +52,7 @@ Every channel is present. Which channel and slice to show is the viewer's own st
 
 A scene presents at most 4096 species and 4096 signals, counted separately (`max_scene_channels` in C++, `MAX_SCENE_CHANNELS` in Python and TypeScript). Readers check each claimed count before allocating anything for it, and writers refuse a larger scene. The budget applies to scenes only. Simulations and checkpoints are not limited by it.
 
-Python reads and writes scenes with `capture_scene`, `save_scene`, `load_scene`, `parse_scene`, and `dumps_scene`, and C++ with `microsimulator/scene.hpp`. Both write and read version 3 only. The desktop app's reader also accepts a version 2 document, which is the same frame without `channel_metadata`.
+Python reads and writes scenes with `capture_scene`, `save_scene`, `load_scene`, `parse_scene`, and `dumps_scene`, and C++ with `microsimulator/scene.hpp`. They and the desktop app read version 3 only.
 
 ## Session frames
 

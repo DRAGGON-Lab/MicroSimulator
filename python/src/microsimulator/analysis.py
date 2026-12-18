@@ -44,7 +44,6 @@ __all__ = [
 ]
 
 MAX_ANALYSIS_MANIFEST_BYTES = 1 << 26
-_SUPPORTED_ANALYSIS_VERSIONS = frozenset({1, 2, 3, ANALYSIS_VERSION})
 
 _TABLE_NAMES = frozenset(
     {
@@ -91,16 +90,6 @@ def _sha256(path: Path) -> str:
     except OSError as error:
         raise AnalysisError(f"could not read {path}") from error
     return digest.hexdigest()
-
-
-def _canonical_json(value: object) -> bytes:
-    return json.dumps(
-        value,
-        allow_nan=False,
-        ensure_ascii=False,
-        separators=(",", ":"),
-        sort_keys=True,
-    ).encode("utf-8")
 
 
 def _reject_constant(value: str) -> None:
@@ -164,7 +153,7 @@ def open_dataset(
     *,
     verify: bool = True,
 ) -> AnalysisDataset:
-    """Open a supported analysis dataset and optionally verify every data digest."""
+    """Open an analysis dataset and optionally verify every data digest."""
 
     root = Path(path)
     if not root.is_dir() or root.is_symlink():
@@ -203,7 +192,7 @@ def open_dataset(
     if (
         isinstance(schema_version, bool)
         or not isinstance(schema_version, int)
-        or schema_version not in _SUPPORTED_ANALYSIS_VERSIONS
+        or schema_version != ANALYSIS_VERSION
     ):
         raise AnalysisError(f"$.version: unsupported analysis version {manifest['version']!r}")
     dataset_id = _digest_value(manifest["dataset_id"], "$.dataset_id")
@@ -212,22 +201,8 @@ def open_dataset(
     if not isinstance(sources, list):
         raise AnalysisError("$.sources: expected an array")
     _manifest_object(options, "$.options")
-    identity: dict[str, object] = {
-        "format": manifest["format"],
-        "version": schema_version,
-        "sources": sources,
-        "options": options,
-    }
-    if schema_version >= 2:
-        identity["tables"] = manifest["tables"]
-        identity["signals"] = manifest["signals"]
-    # Version 4 states its identity over RFC 8785 canonical JSON, which the
-    # engine writes; earlier versions state it over this module's sorted,
-    # compact JSON.
-    encoded_identity = (
-        canonical_json(identity) if schema_version >= 4 else _canonical_json(identity)
-    )
-    expected_dataset_id = hashlib.sha256(encoded_identity).hexdigest()
+    identity = {key: value for key, value in manifest.items() if key != "dataset_id"}
+    expected_dataset_id = hashlib.sha256(canonical_json(identity)).hexdigest()
     if not hmac.compare_digest(dataset_id, expected_dataset_id):
         raise AnalysisError("$.dataset_id: dataset identity digest does not match")
 

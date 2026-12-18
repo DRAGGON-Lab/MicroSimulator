@@ -31,7 +31,7 @@ A dataset is immutable. The exporter builds it in a temporary sibling directory 
 | `signals` | The signal epochs, with their geometry, chunking, and compression. |
 | `dataset_id` | The SHA-256 of the RFC 8785 canonical JSON of the other members. |
 
-The manifest holds no wall-clock time and nothing executable. Sources are named by file name alone, unless the export asks for path provenance, which records absolute paths. A column's type is one of `bool`, `int32`, `uint8`, `uint32`, `uint64`, `float`, `double`, and `string`. `open_dataset` verifies the manifest and the file digests before returning anything, and reads datasets of versions 1 to 3 and 5.
+The manifest holds no wall-clock time and nothing executable. Sources are named by file name alone, unless the export asks for path provenance, which records absolute paths. A column's type is one of `bool`, `int32`, `uint8`, `uint32`, `uint64`, `float`, `double`, and `string`. `open_dataset` verifies the manifest and the file digests before returning anything, and reads version 5 only.
 
 ## Tables
 

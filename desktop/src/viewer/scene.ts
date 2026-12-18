@@ -665,7 +665,6 @@ export function parseSceneFrame(
   value: unknown,
   path: string,
   readGrid: (value: unknown, path: string) => SceneSignalGrid | null,
-  version = SCENE_VERSION,
 ): SceneFrame {
   const data = record(value, path);
   exactKeys(data, path, [
@@ -675,7 +674,7 @@ export function parseSceneFrame(
     "cells",
     "constraints",
     "signal_grid",
-    ...(version >= 3 ? ["channel_metadata"] : []),
+    "channel_metadata",
   ]);
   const time = number(data.time, `${path}.time`);
   if (time < 0) {
@@ -703,19 +702,12 @@ export function parseSceneFrame(
   }
   const signalGrid = readGrid(data.signal_grid, `${path}.signal_grid`);
   const signalCount = signalGrid?.signalCount ?? 0;
-  // Digest verification has already completed against the unmodified source frame.
-  const channelMetadata =
-    version >= 3
-      ? parseChannelMetadata(
-          data.channel_metadata,
-          `${path}.channel_metadata`,
-          speciesCount,
-          signalCount,
-        )
-      : {
-          species: Array<string | null>(speciesCount).fill(null),
-          signals: Array<string | null>(signalCount).fill(null),
-        };
+  const channelMetadata = parseChannelMetadata(
+    data.channel_metadata,
+    `${path}.channel_metadata`,
+    speciesCount,
+    signalCount,
+  );
   return {
     time,
     channelMetadata,
@@ -766,7 +758,7 @@ export async function parseScene(source: string): Promise<SceneFrame> {
     return fail("$.format", "not a MicroSimulator scene");
   }
   const version = integer(root.version, "$.version", 0, UINT32_MAX);
-  if (version !== 2 && version !== SCENE_VERSION) {
+  if (version !== SCENE_VERSION) {
     return fail(
       "$.version",
       `unsupported scene version ${String(root.version)}`,
@@ -799,5 +791,5 @@ export async function parseScene(source: string): Promise<SceneFrame> {
   if (actualDigest !== expectedDigest) {
     return fail("$.integrity.frame", "frame digest does not match");
   }
-  return parseSceneFrame(root.frame, "$.frame", parseSignalGrid, version);
+  return parseSceneFrame(root.frame, "$.frame", parseSignalGrid);
 }
