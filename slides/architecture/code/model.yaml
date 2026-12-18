@@ -1,0 +1,11 @@
+apiVersion: microsimulator.org/v1alpha1
+kind: Model
+metadata: { name: microfluidic-trap }
+spec:
+  environment:
+    device: { type: TrapChannel }
+    flowSpeed: 20
+    media: [...]
+  strains: [...]
+  mechanics:
+    load: { type: Linear, ... }

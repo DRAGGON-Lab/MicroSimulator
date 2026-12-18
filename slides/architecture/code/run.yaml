@@ -1,0 +1,10 @@
+apiVersion: microsimulator.org/v1alpha1
+kind: Run
+metadata: { name: trap-seed-42 }
+spec:
+  modelRef: { name: microfluidic-trap }
+  seed: "42"
+  timeStep: 0.02
+  stop: { steps: 1000 }
+  backend: { type: Metal }
+  output: { path: trap.json }

@@ -1,0 +1,396 @@
+% The architecture of MicroSimulator: the coupled model it simulates, the formal
+% specification of that model in Lean, the three implementations of its kernels
+% that the specification tests, and the declarative API around them.
+% Build it from slides/ with `make architecture/architecture`.
+\documentclass[aspectratio=169, 11pt]{beamer}
+\usetheme{microsimulator}
+
+% The one point a frame makes, set above its content.
+\newcommand\point[1]{{\color{msInk}#1}\par\medskip}
+
+% A highlighted file from code/, at a chosen size: \codefile[7]{run.yaml}.
+\makeatletter
+\newcommand\codefile[2][7.6]{%
+  \begin{tcolorbox}[enhanced, arc=1.6mm, colback=msSunken, colframe=msLine,
+      boxrule=0.5pt, left=3mm, right=2mm, top=2mm, bottom=2mm,
+      before skip=1.5mm, after skip=1.5mm, halign=left,
+      fontupper=\ttfamily\fontsize{#1}{\dimexpr #1pt*14/10\relax}\selectfont
+        \setlength\parindent{\z@}\color{msInk}]
+    \input{#2.tex}%
+  \end{tcolorbox}}
+\makeatother
+
+% A small heading over a column or inside a diagram.
+\newcommand\head[1]{{\msdisplay\color{msInk}#1}}
+
+% The color of each part's unknowns: flow, nutrient, cells and contacts.
+\newcommand\cf[1]{\textcolor{msAccent}{#1}}
+\newcommand\cn[1]{\textcolor{msLive}{#1}}
+\newcommand\cc[1]{\textcolor{msWarning}{#1}}
+\newcommand\ck[1]{\textcolor{msCodeType}{#1}}
+
+% In the diagram of the coupling: a part of the model in the color of its
+% unknowns, the space it lives in, an arrow in the color of the part it leaves,
+% and the name of the map an arrow stands for.
+\tikzset{
+  part/.style={rounded corners=1.6mm, line width=0.8pt, draw=#1, fill=#1!9!msSurface,
+    minimum width=26mm, minimum height=11mm, inner sep=1mm, font=\small, text=msInk},
+  band/.style={fill=msLine!60!msCanvas, rounded corners=3mm},
+  link/.style={-{Stealth[length=2mm, width=1.6mm]}, line width=0.8pt, draw=#1},
+  to/.style={font=\scriptsize, text=msMuted, above, inner sep=1.3pt},
+  back/.style={font=\scriptsize, text=msMuted, below, inner sep=1.3pt},
+}
+% One part of the model as a tinted row: its name and kind of mathematics, its
+% equation, and whether it is steady or time-dependent.
+\newcommand\eqrow[5]{%
+  \begin{tcolorbox}[enhanced, sharp corners=west, arc=1.6mm, boxrule=0pt, frame hidden,
+      colback=msLine!45!msCanvas, left=3.4mm, right=3mm, top=0.7mm, bottom=0.7mm,
+      before skip=1.1mm, after skip=0mm, halign=left,
+      overlay={\fill[#1] (frame.south west) rectangle ([xshift=0.9mm]frame.north west);}]
+    \makebox[18mm][l]{\head{#2}}%
+    \makebox[\dimexpr\linewidth-51mm\relax][l]{\small$\displaystyle #4$}%
+    \makebox[33mm][r]{\scriptsize\color{msMuted}#3\enspace\textbullet\enspace{\color{msInk}#5}}%
+  \end{tcolorbox}}
+
+\newcommand\mapname[1]{{\color{msInk}$#1$}\enspace}
+
+\tikzset{
+  wide/.style={ms box, minimum width=#1, minimum height=8.5mm, inner sep=1mm},
+  sub/.style={font=\scriptsize, text=msMuted, align=center},
+}
+
+\deckseries{Overview}
+\title[Architecture]{The Architecture\texorpdfstring{\\}{ }of MicroSimulator}
+\subtitle{A formal specification, three implementations,\texorpdfstring{\\}{ }and one coupled model}
+\author{Mike Arpaia}
+\institute{DRAGGON Lab}
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\section{A coupled model}
+
+\begin{frame}{A colony in a microfluidic trap}
+  \point{Medium flows past a chamber of cells, and each shapes the other.}
+  \centering
+  \begin{tikzpicture}
+    \node[inner sep=0] (colony) {\includegraphics[height=46mm]{figures/trap}};
+    \begin{scope}[shift={(colony.south west)}, x=46mm/60, y=46mm/60,
+        every node/.style={font=\scriptsize, text=msStageInk}]
+      \node[anchor=west, align=left] at (3, 49) {\msdisplay\small Trap\\
+        \color{msStageMuted}cells at the back are\\\color{msStageMuted}far from fresh medium};
+      \node[anchor=west, align=left] at (84, 49) {\msdisplay\small Growth rate\\[5mm]};
+      \shade[left color=msRamp0, right color=msRamp2] (84, 45) rectangle (96, 47);
+      \shade[left color=msRamp2, right color=msRamp4] (96, 45) rectangle (108, 47);
+      \node[anchor=north west, inner xsep=0, text=msStageMuted] at (84, 44.5) {slow};
+      \node[anchor=north east, inner xsep=0, text=msStageMuted] at (108, 44.5) {fast};
+      \node[anchor=west, align=left] at (3, 24) {\msdisplay\small Channel\\
+        \color{msStageMuted}medium flows left to right};
+    \end{scope}
+  \end{tikzpicture}
+  \source{Computed by the engine: \code{examples/microfluidic\_trap.py}, seed 42, step 640, 509 cells.}
+\end{frame}
+
+\begin{frame}{Three kinds of mathematics in one model}
+  \point{Two PDEs, the cells' ODEs and a complementarity problem share unknowns.}
+  \vspace*{-1.5mm}
+  \eqrow{msAccent}{Flow}{PDE}
+    {\mu\Delta u - \nabla p + \textstyle\sum_k \zeta_k w_k(\cc{v_k} - u) = 0,\quad \nabla\cdot u = 0}{steady}
+  \eqrow{msLive}{Nutrient}{PDE}
+    {\partial_t c + \nabla\cdot(\cf{u}\,c) = D\Delta c - \tfrac{1}{Y}\textstyle\sum_k w_k\, \pi r^2\, \cc{\dot l_k}}{time-dependent}
+  \eqrow{msWarning}{Growth}{ODE}
+    {\dot l_k = \gamma(\cn{\bar c_k})\, f\bigl((\Lambda\ck{g})_k\bigr)\,l_k}{time-dependent}
+  \eqrow{msWarning}{Motion}{ODE}
+    {\dot x_k = v_k = \cf{\bar u_k} + \zeta_k^{-1}(J\ck{g})_k}{time-dependent}
+  \eqrow{msCodeType}{Contact}{complementarity}
+    {0 \le g \;\perp\; \mathrm{gap}(\cc{x}, \cc{l}) \ge 0}{steady}
+  \source{Color marks an unknown borrowed from another part. A bar averages a field around cell $k$. Written for round cells without surface friction.}
+\end{frame}
+
+\begin{frame}{The coupling is a loop}
+  \point{Between spaces, each arrow is a linear map, paired with its transpose.}
+  \centering
+  \begin{tikzpicture}[every node/.append style={align=center}]
+    \foreach \x/\name/\what in {0/Fields/{functions of position}, 5.2/Cells/{values per cell},
+        10.4/Contacts/{a value per contact}} {
+      \path[band] (\x - 1.7, -0.95) rectangle (\x + 1.7, 3.55);
+      \node[anchor=north] at (\x, 3.45)
+        {{\scriptsize\mskicker\color{msInk}\name}\\[-0.6mm]{\scriptsize\color{msMuted}\what}};
+    }
+    \node[part=msAccent] (flow) at (0, 1.7) {\head{Flow}\\[-0.5mm]{\scriptsize$\cf{u},\ \cf{p}$}};
+    \node[part=msLive] (nutrient) at (0, -0.1) {\head{Nutrient}\\[-0.5mm]{\scriptsize$\cn{c}$}};
+    \node[part=msWarning] (motion) at (5.2, 1.7) {\head{Motion}\\[-0.5mm]{\scriptsize$\cc{x},\ \cc{v}$}};
+    \node[part=msWarning] (growth) at (5.2, -0.1) {\head{Growth}\\[-0.5mm]{\scriptsize$\cc{l}$}};
+    \node[part=msCodeType, minimum height=29mm] (contact) at (10.4, 0.8)
+      {\head{Contact}\\[-0.5mm]{\scriptsize forces $\ck{g}$}};
+    \draw[link=msAccent] (flow) -- node[font=\scriptsize, text=msMuted, left] {carries} (nutrient);
+    \draw[link=msAccent] ([yshift=2.2mm]flow.east) -- node[to] {\mapname{W}carries cells} ([yshift=2.2mm]motion.west);
+    \draw[link=msWarning] ([yshift=-2.2mm]motion.west) -- node[back] {\mapname{W^{\mathsf T}}drag} ([yshift=-2.2mm]flow.east);
+    \draw[link=msLive] ([yshift=2.2mm]nutrient.east) -- node[to] {\mapname{W}feeds cells} ([yshift=2.2mm]growth.west);
+    \draw[link=msWarning] ([yshift=-2.2mm]growth.west) -- node[back] {\mapname{W^{\mathsf T}}uptake} ([yshift=-2.2mm]nutrient.east);
+    \draw[link=msWarning] ([yshift=2.2mm]motion.east) -- node[to] {\mapname{J^{\mathsf T}}opens gaps}
+      ([yshift=2.2mm]motion.east -| contact.west);
+    \draw[link=msCodeType] ([yshift=-2.2mm]motion.east -| contact.west) -- node[back] {\mapname{J}pushes cells}
+      ([yshift=-2.2mm]motion.east);
+    \draw[link=msWarning] ([yshift=2.2mm]growth.east) -- node[to] {\mapname{\Lambda^{\mathsf T}}closes gaps}
+      ([yshift=2.2mm]growth.east -| contact.west);
+    \draw[link=msCodeType] ([yshift=-2.2mm]growth.east -| contact.west) -- node[back] {\mapname{\Lambda}loads cells}
+      ([yshift=-2.2mm]growth.east);
+  \end{tikzpicture}
+  \source{$W$ averages a field around each cell. The transposes make the exchange conserve nutrient and momentum.}
+\end{frame}
+
+\section{A formal specification}
+
+\begin{frame}{The coupled model in Lean}
+  \point{Each link between the cells and the medium is a field of one Lean structure.}
+  \codefile[8]{coupled_model.lean}
+  {\small The velocity that carries the nutrient \emph{is} the flow's velocity, by definition.}
+  \source{Abridged from \code{Coupling/CoupledModel.lean}. Lean is a language whose compiler checks every step of a proof.}
+\end{frame}
+
+\begin{frame}{A theorem about the coupling}
+  \begin{theorem}[Nutrient balance]
+    The nutrient removed is the biomass gained, over the yield $Y$:
+    \[
+      \int q\,dx = \frac{1}{Y} \sum_k \dot B_k .
+    \]
+  \end{theorem}
+  \begin{proof}
+    Cell $k$ takes up nutrient through its kernel, so $q = \sum_k w_k\, \dot B_k / Y$. Integrate, with $\int w_k\,dx = 1$.
+  \end{proof}
+  {\small A cell that its neighbors stall has $\dot B_k = 0$, and takes up nothing.}
+  \source{In Lean: \code{nutrient\_balance} and \code{deriv\_B\_eq\_zero\_of\_stalled}. $B_k$ is the biomass of cell $k$ and $w_k$ its kernel.}
+\end{frame}
+
+\begin{frame}{One definition, used twice}
+  \point{The definition that theorems are about also computes the answers for tests.}
+  \codefile[8]{momentum.lean}
+  \centering
+  \begin{tikzpicture}
+    \node[ms accent box, minimum height=11mm] (def) at (0, 0) {\head{Definition}\\[-0.4mm]{\scriptsize over any field $K$}};
+    \node[ms box, minimum width=37mm, minimum height=11mm] (thm) at (5.1, 0.85)
+      {\head{Theorem}\\[-0.4mm]{\scriptsize $A$ is positive definite}};
+    \node[ms box, minimum width=37mm, minimum height=11mm] (ex) at (5.1, -0.85)
+      {\head{Worked example}\\[-0.4mm]{\scriptsize $A u$ as exact fractions}};
+    \node[sub, anchor=west, align=left] (so) at (8.1, 0.85) {a device has exactly one\\steady velocity};
+    \node[sub, anchor=west, align=left] (test) at (8.1, -0.85) {every backend's kernel\\must give the same numbers};
+    \draw[ms arrow] (def.east) to[out=0, in=180] node[ms label, pos=0.5, fill=msCanvas, inner sep=1pt] {$K = \mathbb{R}$} (thm.west);
+    \draw[ms arrow] (def.east) to[out=0, in=180] node[ms label, pos=0.5, fill=msCanvas, inner sep=1pt] {$K = \mathbb{Q}$} (ex.west);
+    \draw[ms arrow] (thm) -- (so);
+    \draw[ms arrow] (ex) -- (test);
+  \end{tikzpicture}
+  \source{$A$ is the viscosity, walls and drag that act on the faces of a grid. \code{Flow/Resolved/Momentum.lean}.}
+\end{frame}
+
+\section{Three implementations}
+
+\begin{frame}{The same kernel, three times}
+  \point{Each backend is written by hand, in the idiom of its platform.}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \head{Metal}
+      \codefile[6.2]{momentum_metal.cpp}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \head{CUDA}
+      \codefile[6.2]{momentum_cuda.cpp}
+    \end{column}
+  \end{columns}
+  \smallskip
+  {\small The CPU version is C++ on the engine's own thread pool, written to be read.}
+  \source{Abridged entry points of the kernel that computes $A u$. No backend builds the matrix $A$.}
+\end{frame}
+
+\begin{frame}{Testing a kernel against Lean}
+  \point{A kernel passes when every value is within rounding of the exact one.}
+  \centering
+  \begin{tikzpicture}
+    \node[ms accent box, minimum height=12mm] (lean) at (0, 0) {\head{Lean}\\[-0.4mm]{\scriptsize evaluates $A u$ over $\mathbb{Q}$}};
+    \node[ms box, minimum height=12mm] (json) at (4.1, 0) {\head{Exact answer}\\[0.6mm]{\scriptsize$-\tfrac{25163}{1800}$}};
+    \node[ms box, minimum height=12mm] (compare) at (7.6, 0) {\head{Compare}};
+    \node[ms box, minimum width=17mm] (cpu) at (10.8, 1.05) {CPU};
+    \node[ms box, minimum width=17mm] (metal) at (10.8, 0) {Metal};
+    \node[ms box, minimum width=17mm] (cuda) at (10.8, -1.05) {CUDA};
+    \draw[ms arrow] (lean) -- (json);
+    \draw[ms arrow] (json) -- (compare);
+    \foreach \b in {cpu, metal, cuda} { \draw[ms arrow] (\b.west) -- (compare.east); }
+  \end{tikzpicture}
+  \[
+    |\,\text{computed} - \text{exact}\,| \;\le\; \gamma_k \cdot \text{scale},
+    \qquad \gamma_k = \frac{k\,\epsilon}{1 - k\,\epsilon}
+  \]
+  {\small
+  \begin{tabular}{@{}>{$}r<{$}@{\hspace{0.8em}}l@{\hspace{10mm}}>{$}r<{$}@{\hspace{0.8em}}l@{}}
+    k & roundings on the longest path to a value & \epsilon & unit roundoff of the arithmetic \\
+  \end{tabular}}
+  \source{Bound: Higham, for sums of products. CPU and Metal pass; no CUDA run on a GPU is recorded yet.}
+\end{frame}
+
+\begin{frame}{A misplaced wall fails at once}
+  \point{Move a wall by half a grid spacing in one Metal kernel, and 347 values fail.}
+  \begin{columns}[c, onlytextwidth]
+    \begin{column}{0.42\textwidth}
+      \centering
+      \begin{tikzpicture}[x=9mm, y=11mm]
+        \foreach \ox/\wall/\name/\tone in {0/0.5/correct/msLive, 3.3/0/planted bug/msDanger} {
+          \begin{scope}[shift={(\ox, 0)}]
+            \fill[msLine] (-0.15, -0.6) rectangle (2.0, \wall);
+            \draw[\tone, line width=1.4pt] (-0.15, \wall) -- (2.0, \wall);
+            \foreach \y in {1, 2, 3} {
+              \draw[ms arrow, draw=msAccent, line width=1pt] (0.1, \y) -- ++({0.55*(\y - \wall)}, 0);
+              \fill[msInk] (0.1, \y) circle (1.4pt);
+            }
+            \draw[msMuted, dashed] (0.1, \wall) -- ({0.1 + 0.55*(3 - \wall)}, 3);
+            \node[font=\scriptsize, text=\tone, anchor=north] at (0.92, -0.65) {\name};
+          \end{scope}
+        }
+        \draw[|<->|, msMuted] (2.35, 0.5) -- node[ms label, right] {$h/2$} (2.35, 1);
+        \draw[|<->|, msMuted] (5.2, 0) -- node[ms label, right] {$h$} (5.2, 1);
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \small
+      \begin{tabular}{@{}lrr@{}}
+        \toprule
+        Metal, $A u$ & Correct & Bug \\
+        \midrule
+        Values compared & 1873 & 1873 \\
+        Outside the bound & 0 & \textcolor{msDanger}{347} \\
+        First failing value & & $-11.6594$ \\
+        Exact answer & & $-13.9794$ \\
+        Bound on its error & & $0.000015$ \\
+        \bottomrule
+      \end{tabular}
+      \par\medskip
+      The fluid still moves, and still stops near the wall. Only the numbers are wrong.
+    \end{column}
+  \end{columns}
+  \source{Run on an Apple M4 Max with \code{worked\_examples\_test}. The bug replaces the mirrored velocity beyond a wall, $-u$, with $0$.}
+\end{frame}
+
+\begin{frame}{What we know, and how}
+  \point{Much of the mathematics is proved. The kernels are tested, not verified.}
+  \centering\small
+  \begin{tabular}{>{\raggedright\arraybackslash\msdisplay}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.80\textwidth}}
+    \toprule
+    Proved & a device has one steady velocity; transport conserves the nutrient; contact between springs has one solution; cells and fluid exchange equal and opposite forces \\
+    Tested & the flow kernels against exact answers from Lean; the rest against the CPU, known solutions and conserved totals \\
+    Open & that the coupled model has a solution; how fast the solvers converge; rounding; that a kernel is right on \emph{every} input \\
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  \raggedright
+  A proof about a kernel would be stated against these same definitions, so the specification is the first step toward verified kernels.
+  \source{\code{lean/README.md} and \code{lean/ROADMAP.md} state each result with its assumptions.}
+\end{frame}
+
+\section{A declarative engine}
+
+\begin{frame}{The engine around the kernels}
+  \point{A C++ core owns the state and the step. A backend supplies the compute.}
+  \centering
+  \begin{tikzpicture}
+    \node[ms box, minimum width=134mm, minimum height=9mm] (core) at (0, 3.2)
+      {\head{C++ core}\quad{\footnotesize state, rules, order of a step, solver loops, random draws, checkpoints}};
+    \foreach \i/\name/\what in {0/Mechanics/{growth, contact}, 1/Transport/{nutrient, species}, 2/Rules/{cell decisions}, 3/Flow/{shallow, resolved}, 4/Coupling/{cells to grid}} {
+      \node[ms accent box, minimum width=24.5mm, minimum height=12mm, inner sep=0.5mm, font=\footnotesize] (p\i)
+        at ({-5.47 + 2.735*\i}, 1.65) {\head{\name}\\[-0.3mm]{\scriptsize\color{msMuted}\what}};
+      \draw[ms arrow] (core.south -| p\i) -- (p\i);
+    }
+    \foreach \x/\name in {-4.55/CPU, 0/Metal, 4.55/CUDA} {
+      \node[ms box, minimum width=43mm, minimum height=9mm] (b) at (\x, 0) {\head{\name}};
+      \draw[ms arrow] (b.north) -- ++(0, 5.4mm);
+    }
+    \node[ms label, anchor=west] at (-4.4, 0.72) {implements all five};
+  \end{tikzpicture}
+  \par\medskip
+  \raggedright\small
+  A backend that leaves out a method does not compile.
+  \source{The five provider interfaces of \code{cpp/include/microsimulator/backend.hpp}.}
+\end{frame}
+
+\begin{frame}{A model is a declaration}
+  \point{A model says what cells do and where they live, as data.}
+  \vspace*{-2mm}
+  \codefile[6.3]{trap.py}
+  {\small Rules compile to instructions for the backend, so no Python runs in a step.}
+\end{frame}
+
+\begin{frame}{Every language writes the same document}
+  \point{A model and a run of it are resources, in the form Kubernetes gives its own.}
+  \vspace*{-1.5mm}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      {\small\head{Model:} what is computed}
+      \codefile[6.8]{model.yaml}
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      {\small\head{Run:} one execution of it}
+      \codefile[6.8]{run.yaml}
+    \end{column}
+  \end{columns}
+  \source{Abridged, and shown as YAML; the engine reads JSON. Specified in \code{spec/v1alpha1}.}
+\end{frame}
+
+\begin{frame}{From a laptop to a cluster}
+  \point{Because a run is a document, a cluster could schedule it without a new API.}
+  \centering
+  \begin{tikzpicture}
+    \tikzset{planned/.style={ms box, dashed, draw=msAccent, fill=msCanvas}}
+    \node[ms box, minimum width=31mm, minimum height=20mm] (front) at (0, 0)
+      {\head{Written in}\\[0.3mm]{\scriptsize Python, C++, Rust,}\\[-0.8mm]{\scriptsize TypeScript or the app}};
+    \node[ms accent box, minimum width=25mm, minimum height=20mm] (doc) at (4.1, 0)
+      {\head{Run}\\[-0.2mm]{\scriptsize one document}};
+    \node[ms box, minimum width=52mm, minimum height=12mm] (one) at (9.3, 1.2)
+      {\head{Engine on one device}\\[-0.3mm]{\scriptsize library, command line or app}};
+    \node[planned, minimum width=52mm, minimum height=12mm] (many) at (9.3, -1.2)
+      {\head{Kubernetes cluster}\\[-0.3mm]{\scriptsize controller, then engines on many GPUs}};
+    \draw[ms arrow] (front) -- (doc);
+    \draw[ms arrow] (doc.east) to[out=0, in=180] (one.west);
+    \draw[ms arrow, dashed] (doc.east) to[out=0, in=180] (many.west);
+  \end{tikzpicture}
+  \par\bigskip
+  \raggedright\small
+  The Kubernetes resource definitions are written. The controller that would act on them, and a run across several GPUs, are future work.
+  \source{\code{model.crd.json} and \code{run.crd.json} are generated from the schemas, and not yet tried on an API server.}
+\end{frame}
+
+% The last frame stands alone, so its section gets no page of its own.
+\AtBeginSection{}
+\section{The whole system}
+
+\begin{frame}{Two specifications hold it together}
+  \point{One says what the kernels compute, the other what a model can say.}
+  \centering
+  \begin{tikzpicture}
+    \node[ms accent box, minimum width=37mm, minimum height=17mm] (lean) at (0, 0.3)
+      {\head{Mathematics in Lean}\\[0.6mm]{\scriptsize definitions and theorems}\\[-0.6mm]{\scriptsize worked examples}};
+    \node[ms accent box, minimum width=37mm, minimum height=13mm] (spec) at (0, 2.3)
+      {\head{Model and Run}\\[-0.2mm]{\scriptsize schemas and fixtures}};
+    \node[ms box, minimum width=79mm, minimum height=8mm] (lang) at (7.95, 3.3)
+      {\footnotesize Python \quad C++ \quad Rust \quad TypeScript \quad desktop app};
+    \node[ms box, minimum width=79mm, minimum height=8mm] (doc) at (7.95, 2.2) {\head{Documents}};
+    \node[ms box, minimum width=79mm, minimum height=8mm] (core) at (7.95, 1.1) {\head{C++ core}};
+    \foreach \x/\n in {5.2/CPU, 7.95/Metal, 10.7/CUDA} {
+      \node[ms box, minimum width=24mm, minimum height=8mm] (\n) at (\x, 0) {\head{\n}};
+      \draw[ms arrow] (core.south -| \n) -- (\n);
+    }
+    \draw[ms arrow] (lang) -- (doc);
+    \draw[ms arrow] (doc) -- (core);
+    \draw[ms arrow, draw=msAccent] (spec.east |- doc) -- node[ms label, above] {defines} (doc.west);
+    \draw[ms arrow, draw=msAccent] (lean.east |- CPU) -- node[ms label, above] {tests} (CPU.west);
+  \end{tikzpicture}
+  \par\smallskip
+  \raggedright\small
+  Flow, nutrient, growth and contact each get a talk of their own.
+\end{frame}
+
+\begin{frame}[standout]
+  State the mathematics once,\\
+  and hold every kernel to it.
+\end{frame}
+
+\end{document}
