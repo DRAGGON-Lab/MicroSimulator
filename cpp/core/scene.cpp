@@ -188,7 +188,6 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
                                        {"id", id_json(plane.id)},
                                        {"point", vector_json(plane.point)},
                                        {"inward_normal", vector_json(plane.inward_normal)},
-                                       {"coefficient", JsonValue::number(plane.coefficient)},
                                    });
                                  })},
            {"spheres", array_json(frame.constraints.spheres,
@@ -197,7 +196,6 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
                                         {"id", id_json(sphere.id)},
                                         {"center", vector_json(sphere.center)},
                                         {"radius", JsonValue::number(sphere.radius)},
-                                        {"coefficient", JsonValue::number(sphere.coefficient)},
                                         {"allowed_region",
                                          name_json(constraint_region_name(sphere.allowed_region))},
                                     });
@@ -208,7 +206,6 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
                                       {"id", id_json(box.id)},
                                       {"center", vector_json(box.center)},
                                       {"half_extents", vector_json(box.half_extents)},
-                                      {"coefficient", JsonValue::number(box.coefficient)},
                                       {"allowed_region",
                                        name_json(constraint_region_name(box.allowed_region))},
                                   });
@@ -220,7 +217,6 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
                                           {"center", vector_json(cylinder.center)},
                                           {"radius", JsonValue::number(cylinder.radius)},
                                           {"half_height", JsonValue::number(cylinder.half_height)},
-                                          {"coefficient", JsonValue::number(cylinder.coefficient)},
                                           {"allowed_region", name_json(constraint_region_name(
                                                                  cylinder.allowed_region))},
                                       });
@@ -380,37 +376,33 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
   frame.constraints.planes = decode_array(
       *constraints.find("planes"), constraints_path["planes"],
       [](const JsonValue& item, const JsonPath& item_path) {
-        expect_object(item, item_path, {"id", "point", "inward_normal", "coefficient"});
+        expect_object(item, item_path, {"id", "point", "inward_normal"});
         return ScenePlaneConstraint{
             .id = decode_id(*item.find("id"), item_path["id"]),
             .point = decode_vector(*item.find("point"), item_path["point"]),
             .inward_normal = decode_vector(*item.find("inward_normal"), item_path["inward_normal"]),
-            .coefficient = expect_float(*item.find("coefficient"), item_path["coefficient"]),
         };
       });
-  frame.constraints.spheres = decode_array(
-      *constraints.find("spheres"), constraints_path["spheres"],
-      [](const JsonValue& item, const JsonPath& item_path) {
-        expect_object(item, item_path, {"id", "center", "radius", "coefficient", "allowed_region"});
-        return SceneSphereConstraint{
-            .id = decode_id(*item.find("id"), item_path["id"]),
-            .center = decode_vector(*item.find("center"), item_path["center"]),
-            .radius = expect_float(*item.find("radius"), item_path["radius"]),
-            .coefficient = expect_float(*item.find("coefficient"), item_path["coefficient"]),
-            .allowed_region =
-                decode_region(*item.find("allowed_region"), item_path["allowed_region"]),
-        };
-      });
+  frame.constraints.spheres =
+      decode_array(*constraints.find("spheres"), constraints_path["spheres"],
+                   [](const JsonValue& item, const JsonPath& item_path) {
+                     expect_object(item, item_path, {"id", "center", "radius", "allowed_region"});
+                     return SceneSphereConstraint{
+                         .id = decode_id(*item.find("id"), item_path["id"]),
+                         .center = decode_vector(*item.find("center"), item_path["center"]),
+                         .radius = expect_float(*item.find("radius"), item_path["radius"]),
+                         .allowed_region = decode_region(*item.find("allowed_region"),
+                                                         item_path["allowed_region"]),
+                     };
+                   });
   frame.constraints.boxes = decode_array(
       *constraints.find("boxes"), constraints_path["boxes"],
       [](const JsonValue& item, const JsonPath& item_path) {
-        expect_object(item, item_path,
-                      {"id", "center", "half_extents", "coefficient", "allowed_region"});
+        expect_object(item, item_path, {"id", "center", "half_extents", "allowed_region"});
         return SceneBoxConstraint{
             .id = decode_id(*item.find("id"), item_path["id"]),
             .center = decode_vector(*item.find("center"), item_path["center"]),
             .half_extents = decode_vector(*item.find("half_extents"), item_path["half_extents"]),
-            .coefficient = expect_float(*item.find("coefficient"), item_path["coefficient"]),
             .allowed_region =
                 decode_region(*item.find("allowed_region"), item_path["allowed_region"]),
         };
@@ -418,14 +410,12 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
   frame.constraints.cylinders = decode_array(
       *constraints.find("cylinders"), constraints_path["cylinders"],
       [](const JsonValue& item, const JsonPath& item_path) {
-        expect_object(item, item_path,
-                      {"id", "center", "radius", "half_height", "coefficient", "allowed_region"});
+        expect_object(item, item_path, {"id", "center", "radius", "half_height", "allowed_region"});
         return SceneCylinderConstraint{
             .id = decode_id(*item.find("id"), item_path["id"]),
             .center = decode_vector(*item.find("center"), item_path["center"]),
             .radius = expect_float(*item.find("radius"), item_path["radius"]),
             .half_height = expect_float(*item.find("half_height"), item_path["half_height"]),
-            .coefficient = expect_float(*item.find("coefficient"), item_path["coefficient"]),
             .allowed_region =
                 decode_region(*item.find("allowed_region"), item_path["allowed_region"]),
         };
@@ -567,7 +557,6 @@ void SceneFrame::validate() const {
     check_vector(plane.point, item_path["point"]);
     check_vector(plane.inward_normal, item_path["inward_normal"]);
     check_normalized(plane.inward_normal, item_path["inward_normal"]);
-    check_positive(plane.coefficient, item_path["coefficient"]);
   }
   const auto spheres_path = constraints_path["spheres"];
   for (std::size_t index = 0; index < constraints.spheres.size(); ++index) {
@@ -576,7 +565,6 @@ void SceneFrame::validate() const {
     check_id(sphere.id, item_path["id"]);
     check_vector(sphere.center, item_path["center"]);
     check_positive(sphere.radius, item_path["radius"]);
-    check_positive(sphere.coefficient, item_path["coefficient"]);
   }
   const auto boxes_path = constraints_path["boxes"];
   for (std::size_t index = 0; index < constraints.boxes.size(); ++index) {
@@ -590,7 +578,6 @@ void SceneFrame::validate() const {
         scene_fail(item_path["half_extents"], "values must be positive");
       }
     }
-    check_positive(box.coefficient, item_path["coefficient"]);
   }
   const auto cylinders_path = constraints_path["cylinders"];
   for (std::size_t index = 0; index < constraints.cylinders.size(); ++index) {
@@ -600,7 +587,6 @@ void SceneFrame::validate() const {
     check_vector(cylinder.center, item_path["center"]);
     check_positive(cylinder.radius, item_path["radius"]);
     check_positive(cylinder.half_height, item_path["half_height"]);
-    check_positive(cylinder.coefficient, item_path["coefficient"]);
   }
 
   if (!signal_grid.has_value()) {
@@ -684,7 +670,6 @@ SceneFrame capture_scene(const Simulation& simulation, const ChannelMetadata& ch
         .id = plane.id,
         .point = to_scene_vector(plane.point),
         .inward_normal = to_scene_vector(plane.inward_normal),
-        .coefficient = plane.coefficient,
     });
   }
   for (const auto& sphere : checkpoint.constraints.spheres) {
@@ -692,7 +677,6 @@ SceneFrame capture_scene(const Simulation& simulation, const ChannelMetadata& ch
         .id = sphere.id,
         .center = to_scene_vector(sphere.center),
         .radius = sphere.radius,
-        .coefficient = sphere.coefficient,
         .allowed_region = sphere.allowed_region,
     });
   }
@@ -701,7 +685,6 @@ SceneFrame capture_scene(const Simulation& simulation, const ChannelMetadata& ch
         .id = box.id,
         .center = to_scene_vector(box.center),
         .half_extents = to_scene_vector(box.half_extents),
-        .coefficient = box.coefficient,
         .allowed_region = box.allowed_region,
     });
   }
@@ -711,7 +694,6 @@ SceneFrame capture_scene(const Simulation& simulation, const ChannelMetadata& ch
         .center = to_scene_vector(cylinder.center),
         .radius = cylinder.radius,
         .half_height = cylinder.half_height,
-        .coefficient = cylinder.coefficient,
         .allowed_region = cylinder.allowed_region,
     });
   }

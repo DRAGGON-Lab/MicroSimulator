@@ -243,25 +243,21 @@ export const records: Record<string, Array<[string, Type]>> = {
   plane: [
     ["point", vec3],
     ["inward_normal", vec3],
-    ["coefficient", "num"],
   ],
   sphere: [
     ["center", vec3],
     ["radius", "num"],
-    ["coefficient", "num"],
     ["allowed_region", region],
   ],
   box: [
     ["center", vec3],
     ["half_extents", vec3],
-    ["coefficient", "num"],
     ["allowed_region", region],
   ],
   cylinder: [
     ["center", vec3],
     ["radius", "num"],
     ["half_height", "num"],
-    ["coefficient", "num"],
     ["allowed_region", region],
   ],
   lattice: [

@@ -78,13 +78,11 @@ def _simulation(backend: BackendKind = BackendKind.CPU) -> Simulation:
     plane = PlaneConstraintInit()
     plane.point = Vec3(0.0, 0.0, -1.0)
     plane.inward_normal = Vec3(0.0, 0.0, 2.0)
-    plane.coefficient = 1.25
     assert simulation.add_plane_constraint(plane) == 1
 
     box = BoxConstraintInit()
     box.center = Vec3(4.0, -1.0, 0.5)
     box.half_extents = Vec3(1.5, 0.5, 2.0)
-    box.coefficient = 0.75
     box.allowed_region = ConstraintRegion.OUTSIDE
     assert simulation.add_box_constraint(box) == 2
 
@@ -92,7 +90,6 @@ def _simulation(backend: BackendKind = BackendKind.CPU) -> Simulation:
     dish.center = Vec3(0.0, 0.0, 1.0)
     dish.radius = 6.0
     dish.half_height = 2.0
-    dish.coefficient = 1.0
     dish.allowed_region = ConstraintRegion.INSIDE
     assert simulation.add_cylinder_constraint(dish) == 3
 

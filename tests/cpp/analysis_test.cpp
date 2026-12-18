@@ -96,7 +96,7 @@ int main() {
 
   const auto manifest = manifest_of(output);
   assert(manifest.find("format")->as_string() == ms::analysis_format);
-  assert(manifest.find("version")->as_integer_token() == "4");
+  assert(manifest.find("version")->as_integer_token() == "5");
   // The identity is the digest of everything else the manifest states.
   ms::JsonValue::Object stated;
   for (const auto& member : manifest.as_object()) {

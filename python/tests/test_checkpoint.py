@@ -109,20 +109,17 @@ def _make_simulation() -> tuple[Simulation, int, int]:
     plane = PlaneConstraintInit()
     plane.point = Vec3(0.0, -3.0, 0.0)
     plane.inward_normal = Vec3(0.0, 2.0, 0.0)
-    plane.coefficient = 1.25
     assert simulation.add_plane_constraint(plane) == 1
 
     sphere = SphereConstraintInit()
     sphere.center = Vec3(1.0, 2.0, 3.0)
     sphere.radius = 8.0
-    sphere.coefficient = 0.75
     sphere.allowed_region = SphereRegion.INSIDE
     assert simulation.add_sphere_constraint(sphere) == 2
 
     box = BoxConstraintInit()
     box.center = Vec3(50.0, 50.0, 50.0)
     box.half_extents = Vec3(4.0, 2.0, 1.0)
-    box.coefficient = 0.5
     box.allowed_region = ConstraintRegion.OUTSIDE
     assert simulation.add_box_constraint(box) == 3
 

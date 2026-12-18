@@ -269,14 +269,12 @@ pub fn pillar_channel() -> ModelBuilder {
         .boxes([ChamberDeviceBox::default()
             .center([0.0, 0.0, 0.0])
             .half_extents([40.0, half_length, half_height])
-            .coefficient(1.0)
             .allowed_region(AllowedRegion::Inside)])
         .cylinders(pillars.map(|[x, y]| {
             ChamberDeviceCylinder::default()
                 .center([x, y, 0.0])
                 .radius(10.0)
                 .half_height(half_height + 1.0)
-                .coefficient(1.0)
                 .allowed_region(AllowedRegion::Outside)
         }))
         .lattice(
@@ -327,7 +325,6 @@ pub fn signaling() -> ModelBuilder {
         ChamberDevicePlane::default()
             .point([0.0, y, 0.0])
             .inward_normal([0.0, normal, 0.0])
-            .coefficient(1.0)
     };
     let device = ChamberDevice::default()
         .planes([plane(-16.0, 1.0), plane(16.0, -1.0)])

@@ -129,7 +129,7 @@ class Table {
 // The columns that close both contact tables: where a contact is and how deep.
 void append_contact_geometry(std::vector<ParquetColumn>& columns) {
   for (const auto* name : {"point_x", "point_y", "point_z", "normal_x", "normal_y", "normal_z",
-                           "signed_separation", "overlap", "weight"}) {
+                           "signed_separation", "overlap"}) {
     columns.push_back(column(name, ParquetType::float32));
   }
 }
@@ -449,7 +449,7 @@ AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::
                         contact.second_slot, contact.ordinal, contact.point_on_first.x,
                         contact.point_on_first.y, contact.point_on_first.z, contact.normal.x,
                         contact.normal.y, contact.normal.z, contact.signed_separation,
-                        std::max(0.0F, -contact.signed_separation), contact.weight);
+                        std::max(0.0F, -contact.signed_separation));
       }
       contact_count = graph.size();
     }
@@ -462,7 +462,7 @@ AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::
                                  location_name(contact.location), contact.point_on_cell.x,
                                  contact.point_on_cell.y, contact.point_on_cell.z, contact.normal.x,
                                  contact.normal.y, contact.normal.z, contact.signed_separation,
-                                 std::max(0.0F, -contact.signed_separation), contact.weight);
+                                 std::max(0.0F, -contact.signed_separation));
       }
       external_count = graph.size();
     }

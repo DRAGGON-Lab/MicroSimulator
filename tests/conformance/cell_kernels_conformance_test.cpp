@@ -310,12 +310,10 @@ ContactScene contact_scene() {
   auto& constraints = scene.constraints;
   constraints.add_box({.center = {0.0F, 0.0F, 0.0F},
                        .half_extents = {10.0F, 8.0F, 1.5F},
-                       .coefficient = 1.0F,
                        .allowed_region = microsimulator::ConstraintRegion::inside});
   constraints.add_cylinder({.center = {20.0F, 0.0F, 0.0F},
                             .radius = 6.0F,
                             .half_height = 1.5F,
-                            .coefficient = 0.5F,
                             .allowed_region = microsimulator::ConstraintRegion::inside});
   constraints.add_box({.center = {3.0F, 2.0F, 0.0F}, .half_extents = {1.0F, 1.0F, 2.0F}});
   constraints.add_cylinder({.center = {-4.0F, -3.0F, 0.0F}, .radius = 1.2F, .half_height = 2.0F});
@@ -360,7 +358,7 @@ bool same_contacts(const microsimulator::ExternalContactGraph& left,
         x.point_on_cell.x != y.point_on_cell.x || x.point_on_cell.y != y.point_on_cell.y ||
         x.point_on_cell.z != y.point_on_cell.z || x.normal.x != y.normal.x ||
         x.normal.y != y.normal.y || x.normal.z != y.normal.z ||
-        x.signed_separation != y.signed_separation || x.weight != y.weight) {
+        x.signed_separation != y.signed_separation) {
       return false;
     }
   }
@@ -387,8 +385,6 @@ void require_close_contacts(const microsimulator::ExternalContactGraph& actual,
                 x.location == y.location,
             at + " differs");
     require(std::abs(x.signed_separation - y.signed_separation) <= 1e-4F, at + " separation");
-    require(std::abs(x.weight - y.weight) <= 1e-5F * std::max(1.0F, std::abs(y.weight)),
-            at + " weight");
     const float length = x.normal.x * x.normal.x + x.normal.y * x.normal.y + x.normal.z * x.normal.z;
     require(std::abs(length - 1.0F) <= 1e-5F, at + " normal is not a unit vector");
   }
@@ -470,7 +466,7 @@ bool same_cell_contacts(const microsimulator::ContactGraph& left,
         x.ordinal != y.ordinal || x.point_on_first.x != y.point_on_first.x ||
         x.point_on_first.y != y.point_on_first.y || x.point_on_first.z != y.point_on_first.z ||
         x.normal.x != y.normal.x || x.normal.y != y.normal.y || x.normal.z != y.normal.z ||
-        x.signed_separation != y.signed_separation || x.weight != y.weight) {
+        x.signed_separation != y.signed_separation) {
       return false;
     }
   }
@@ -520,8 +516,6 @@ void require_close_cell_contacts(const microsimulator::ContactGraph& actual,
                 x.ordinal == y.ordinal,
             at + " differs");
     require(std::abs(x.signed_separation - y.signed_separation) <= 1e-4F, at + " separation");
-    require(std::abs(x.weight - y.weight) <= 1e-5F * std::max(1.0F, std::abs(y.weight)),
-            at + " weight");
     const float length = x.normal.x * x.normal.x + x.normal.y * x.normal.y + x.normal.z * x.normal.z;
     require(std::abs(length - 1.0F) <= 1e-5F, at + " normal is not a unit vector");
   }

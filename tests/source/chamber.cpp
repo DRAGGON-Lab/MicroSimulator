@@ -8,11 +8,10 @@ ms::ModelBuilder build() {
     .divides_when(ms::cell::volume > 3.0F);
   const ms::Signal waste{"waste"};
   auto device = ms::Chamber{
-    .planes = {{.inward_normal = {0.0F, 0.0F, 1.0F}}, {
-      .point = {0.0F, 0.0F, 1.2F},
-      .inward_normal = {0.0F, 0.0F, -1.0F},
-      .coefficient = 0.5F
-    }},
+    .planes = {
+      {.inward_normal = {0.0F, 0.0F, 1.0F}},
+      {.point = {0.0F, 0.0F, 1.2F}, .inward_normal = {0.0F, 0.0F, -1.0F}}
+    },
     .spheres = {{
       .center = {0.0F, 0.0F, 0.5F},
       .radius = 25.0F,

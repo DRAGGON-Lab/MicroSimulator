@@ -522,97 +522,88 @@ void bind_scenes(nb::module_& module) {
       .def(
           "__init__",
           [](ScenePlaneConstraint* self, microsimulator::ConstraintId id, SceneVector point,
-             SceneVector inward_normal, float coefficient) {
+             SceneVector inward_normal) {
             new (self) ScenePlaneConstraint{
                 .id = id,
                 .point = point,
                 .inward_normal = inward_normal,
-                .coefficient = coefficient,
             };
           },
-          "id"_a, "point"_a, "inward_normal"_a, "coefficient"_a)
+          "id"_a, "point"_a, "inward_normal"_a)
       .def_ro("id", &ScenePlaneConstraint::id)
       .def_prop_ro("point", [](const ScenePlaneConstraint& self) { return to_tuple(self.point); })
       .def_prop_ro("inward_normal",
-                   [](const ScenePlaneConstraint& self) { return to_tuple(self.inward_normal); })
-      .def_ro("coefficient", &ScenePlaneConstraint::coefficient);
-  def_record(plane, {"id", "point", "inward_normal", "coefficient"});
+                   [](const ScenePlaneConstraint& self) { return to_tuple(self.inward_normal); });
+  def_record(plane, {"id", "point", "inward_normal"});
 
   auto sphere = nb::class_<SceneSphereConstraint>(module, "SceneSphereConstraint");
   sphere
       .def(
           "__init__",
           [](SceneSphereConstraint* self, microsimulator::ConstraintId id, SceneVector center,
-             float radius, float coefficient, const std::string& allowed_region) {
+             float radius, const std::string& allowed_region) {
             new (self) SceneSphereConstraint{
                 .id = id,
                 .center = center,
                 .radius = radius,
-                .coefficient = coefficient,
                 .allowed_region = region_kind(allowed_region),
             };
           },
-          "id"_a, "center"_a, "radius"_a, "coefficient"_a, "allowed_region"_a)
+          "id"_a, "center"_a, "radius"_a, "allowed_region"_a)
       .def_ro("id", &SceneSphereConstraint::id)
       .def_prop_ro("center",
                    [](const SceneSphereConstraint& self) { return to_tuple(self.center); })
       .def_ro("radius", &SceneSphereConstraint::radius)
-      .def_ro("coefficient", &SceneSphereConstraint::coefficient)
       .def_prop_ro("allowed_region", [](const SceneSphereConstraint& self) {
         return region_name(self.allowed_region);
       });
-  def_record(sphere, {"id", "center", "radius", "coefficient", "allowed_region"});
+  def_record(sphere, {"id", "center", "radius", "allowed_region"});
 
   auto box = nb::class_<SceneBoxConstraint>(module, "SceneBoxConstraint");
   box.def(
          "__init__",
          [](SceneBoxConstraint* self, microsimulator::ConstraintId id, SceneVector center,
-            SceneVector half_extents, float coefficient, const std::string& allowed_region) {
+            SceneVector half_extents, const std::string& allowed_region) {
            new (self) SceneBoxConstraint{
                .id = id,
                .center = center,
                .half_extents = half_extents,
-               .coefficient = coefficient,
                .allowed_region = region_kind(allowed_region),
            };
          },
-         "id"_a, "center"_a, "half_extents"_a, "coefficient"_a, "allowed_region"_a)
+         "id"_a, "center"_a, "half_extents"_a, "allowed_region"_a)
       .def_ro("id", &SceneBoxConstraint::id)
       .def_prop_ro("center", [](const SceneBoxConstraint& self) { return to_tuple(self.center); })
       .def_prop_ro("half_extents",
                    [](const SceneBoxConstraint& self) { return to_tuple(self.half_extents); })
-      .def_ro("coefficient", &SceneBoxConstraint::coefficient)
       .def_prop_ro("allowed_region",
                    [](const SceneBoxConstraint& self) { return region_name(self.allowed_region); });
-  def_record(box, {"id", "center", "half_extents", "coefficient", "allowed_region"});
+  def_record(box, {"id", "center", "half_extents", "allowed_region"});
 
   auto cylinder = nb::class_<SceneCylinderConstraint>(module, "SceneCylinderConstraint");
   cylinder
       .def(
           "__init__",
           [](SceneCylinderConstraint* self, microsimulator::ConstraintId id, SceneVector center,
-             float radius, float half_height, float coefficient,
-             const std::string& allowed_region) {
+             float radius, float half_height, const std::string& allowed_region) {
             new (self) SceneCylinderConstraint{
                 .id = id,
                 .center = center,
                 .radius = radius,
                 .half_height = half_height,
-                .coefficient = coefficient,
                 .allowed_region = region_kind(allowed_region),
             };
           },
-          "id"_a, "center"_a, "radius"_a, "half_height"_a, "coefficient"_a, "allowed_region"_a)
+          "id"_a, "center"_a, "radius"_a, "half_height"_a, "allowed_region"_a)
       .def_ro("id", &SceneCylinderConstraint::id)
       .def_prop_ro("center",
                    [](const SceneCylinderConstraint& self) { return to_tuple(self.center); })
       .def_ro("radius", &SceneCylinderConstraint::radius)
       .def_ro("half_height", &SceneCylinderConstraint::half_height)
-      .def_ro("coefficient", &SceneCylinderConstraint::coefficient)
       .def_prop_ro("allowed_region", [](const SceneCylinderConstraint& self) {
         return region_name(self.allowed_region);
       });
-  def_record(cylinder, {"id", "center", "radius", "half_height", "coefficient", "allowed_region"});
+  def_record(cylinder, {"id", "center", "radius", "half_height", "allowed_region"});
 
   auto constraints = nb::class_<SceneConstraints>(module, "SceneConstraints");
   constraints

@@ -38,20 +38,17 @@ using RodEndpoint = RodContactLocation;
 struct PlaneConstraintInit {
   Vec3 point{};
   Vec3 inward_normal{0.0F, 1.0F, 0.0F};
-  float coefficient{1.0F};
 };
 
 struct SphereConstraintInit {
   Vec3 center{};
   float radius{1.0F};
-  float coefficient{1.0F};
   SphereRegion allowed_region{SphereRegion::outside};
 };
 
 struct BoxConstraintInit {
   Vec3 center{};
   Vec3 half_extents{1.0F, 1.0F, 1.0F};
-  float coefficient{1.0F};
   ConstraintRegion allowed_region{ConstraintRegion::outside};
 };
 
@@ -59,7 +56,6 @@ struct CylinderConstraintInit {
   Vec3 center{};
   float radius{1.0F};
   float half_height{1.0F};
-  float coefficient{1.0F};
   ConstraintRegion allowed_region{ConstraintRegion::outside};
 };
 
@@ -67,14 +63,12 @@ struct PlaneConstraint {
   ConstraintId id{invalid_constraint_id};
   Vec3 point{};
   Vec3 inward_normal{0.0F, 1.0F, 0.0F};
-  float coefficient{1.0F};
 };
 
 struct SphereConstraint {
   ConstraintId id{invalid_constraint_id};
   Vec3 center{};
   float radius{1.0F};
-  float coefficient{1.0F};
   SphereRegion allowed_region{SphereRegion::outside};
 };
 
@@ -82,7 +76,6 @@ struct BoxConstraint {
   ConstraintId id{invalid_constraint_id};
   Vec3 center{};
   Vec3 half_extents{1.0F, 1.0F, 1.0F};
-  float coefficient{1.0F};
   ConstraintRegion allowed_region{ConstraintRegion::outside};
 };
 
@@ -91,7 +84,6 @@ struct CylinderConstraint {
   Vec3 center{};
   float radius{1.0F};
   float half_height{1.0F};
-  float coefficient{1.0F};
   ConstraintRegion allowed_region{ConstraintRegion::outside};
 };
 
@@ -152,7 +144,6 @@ struct ExternalContact {
   Vec3 point_on_cell{};
   Vec3 normal{};
   float signed_separation{0.0F};
-  float weight{1.0F};
 };
 
 void validate_constraint_contact_parameters(const ConstraintContactParameters& parameters);

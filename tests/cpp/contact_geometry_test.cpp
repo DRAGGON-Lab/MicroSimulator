@@ -51,7 +51,6 @@ void test_end_on_contact_has_signed_separation() {
   assert(close(contact.signed_separation, -0.1F));
   assert(close(contact.normal.x, 1.0F));
   assert(close(contact.point_on_first.x, 1.5F));
-  assert(close(contact.weight, 1.0F));
 }
 
 void test_parallel_overlap_uses_two_weighted_contacts() {
@@ -69,7 +68,6 @@ void test_parallel_overlap_uses_two_weighted_contacts() {
   for (const auto& contact : contacts) {
     assert(close(contact.signed_separation, -0.2F));
     assert(close(contact.normal.y, 1.0F));
-    assert(close(contact.weight, std::sqrt(0.5F)));
   }
   assert(graph.incident_contact_indices(0).size() == 2);
   assert(graph.incident_contact_indices(1).size() == 2);
@@ -236,7 +234,6 @@ void test_pair_order_reverses_the_contact_normal() {
     const auto& forward_contact = forward_graph.contacts()[index];
     const auto& reversed_contact = reversed_graph.contacts()[index];
     assert(close(forward_contact.signed_separation, reversed_contact.signed_separation));
-    assert(close(forward_contact.weight, reversed_contact.weight));
     assert(close(forward_contact.normal.x, -reversed_contact.normal.x));
     assert(close(forward_contact.normal.y, -reversed_contact.normal.y));
     assert(close(forward_contact.normal.z, -reversed_contact.normal.z));

@@ -440,8 +440,6 @@ class CellContact:
     def normal(self) -> Vec3: ...
     @property
     def signed_separation(self) -> float: ...
-    @property
-    def weight(self) -> float: ...
 
 class ContactGraph:
     @property
@@ -457,40 +455,34 @@ class ContactGraph:
 class PlaneConstraintInit:
     point: Vec3
     inward_normal: Vec3
-    coefficient: float
 
     def __init__(
         self,
         point: tuple[float, float, float] = (0.0, 0.0, 0.0),
         inward_normal: tuple[float, float, float] = (0.0, 1.0, 0.0),
-        coefficient: float = 1.0,
     ) -> None: ...
 
 class SphereConstraintInit:
     center: Vec3
     radius: float
-    coefficient: float
     allowed_region: SphereRegion
 
     def __init__(
         self,
         center: tuple[float, float, float] = (0.0, 0.0, 0.0),
         radius: float = 1.0,
-        coefficient: float = 1.0,
         allowed_region: ConstraintRegion = ...,
     ) -> None: ...
 
 class BoxConstraintInit:
     center: Vec3
     half_extents: Vec3
-    coefficient: float
     allowed_region: ConstraintRegion
 
     def __init__(
         self,
         center: tuple[float, float, float] = (0.0, 0.0, 0.0),
         half_extents: tuple[float, float, float] = (1.0, 1.0, 1.0),
-        coefficient: float = 1.0,
         allowed_region: ConstraintRegion = ...,
     ) -> None: ...
 
@@ -498,7 +490,6 @@ class CylinderConstraintInit:
     center: Vec3
     radius: float
     half_height: float
-    coefficient: float
     allowed_region: ConstraintRegion
 
     def __init__(
@@ -506,7 +497,6 @@ class CylinderConstraintInit:
         center: tuple[float, float, float] = (0.0, 0.0, 0.0),
         radius: float = 1.0,
         half_height: float = 1.0,
-        coefficient: float = 1.0,
         allowed_region: ConstraintRegion = ...,
     ) -> None: ...
 
@@ -514,7 +504,6 @@ class _PlaneConstraint:
     id: int
     point: Vec3
     inward_normal: Vec3
-    coefficient: float
 
     def __init__(self) -> None: ...
 
@@ -522,7 +511,6 @@ class _SphereConstraint:
     id: int
     center: Vec3
     radius: float
-    coefficient: float
     allowed_region: SphereRegion
 
     def __init__(self) -> None: ...
@@ -531,7 +519,6 @@ class _BoxConstraint:
     id: int
     center: Vec3
     half_extents: Vec3
-    coefficient: float
     allowed_region: ConstraintRegion
 
     def __init__(self) -> None: ...
@@ -541,7 +528,6 @@ class _CylinderConstraint:
     center: Vec3
     radius: float
     half_height: float
-    coefficient: float
     allowed_region: ConstraintRegion
 
     def __init__(self) -> None: ...
@@ -591,8 +577,6 @@ class ExternalContact:
     def normal(self) -> Vec3: ...
     @property
     def signed_separation(self) -> float: ...
-    @property
-    def weight(self) -> float: ...
 
 class ExternalContactGraph:
     @property
@@ -969,7 +953,6 @@ class ScenePlaneConstraint:
         id: int,
         point: tuple[float, float, float],
         inward_normal: tuple[float, float, float],
-        coefficient: float,
     ) -> None: ...
     @property
     def id(self) -> int: ...
@@ -977,15 +960,12 @@ class ScenePlaneConstraint:
     def point(self) -> tuple[float, float, float]: ...
     @property
     def inward_normal(self) -> tuple[float, float, float]: ...
-    @property
-    def coefficient(self) -> float: ...
     def replace(
         self,
         *,
         id: int = ...,
         point: tuple[float, float, float] = ...,
         inward_normal: tuple[float, float, float] = ...,
-        coefficient: float = ...,
     ) -> ScenePlaneConstraint: ...
 
 class SceneSphereConstraint:
@@ -994,7 +974,6 @@ class SceneSphereConstraint:
         id: int,
         center: tuple[float, float, float],
         radius: float,
-        coefficient: float,
         allowed_region: str,
     ) -> None: ...
     @property
@@ -1004,8 +983,6 @@ class SceneSphereConstraint:
     @property
     def radius(self) -> float: ...
     @property
-    def coefficient(self) -> float: ...
-    @property
     def allowed_region(self) -> str: ...
     def replace(
         self,
@@ -1013,7 +990,6 @@ class SceneSphereConstraint:
         id: int = ...,
         center: tuple[float, float, float] = ...,
         radius: float = ...,
-        coefficient: float = ...,
         allowed_region: str = ...,
     ) -> SceneSphereConstraint: ...
 
@@ -1023,7 +999,6 @@ class SceneBoxConstraint:
         id: int,
         center: tuple[float, float, float],
         half_extents: tuple[float, float, float],
-        coefficient: float,
         allowed_region: str,
     ) -> None: ...
     @property
@@ -1033,8 +1008,6 @@ class SceneBoxConstraint:
     @property
     def half_extents(self) -> tuple[float, float, float]: ...
     @property
-    def coefficient(self) -> float: ...
-    @property
     def allowed_region(self) -> str: ...
     def replace(
         self,
@@ -1042,7 +1015,6 @@ class SceneBoxConstraint:
         id: int = ...,
         center: tuple[float, float, float] = ...,
         half_extents: tuple[float, float, float] = ...,
-        coefficient: float = ...,
         allowed_region: str = ...,
     ) -> SceneBoxConstraint: ...
 
@@ -1053,7 +1025,6 @@ class SceneCylinderConstraint:
         center: tuple[float, float, float],
         radius: float,
         half_height: float,
-        coefficient: float,
         allowed_region: str,
     ) -> None: ...
     @property
@@ -1065,8 +1036,6 @@ class SceneCylinderConstraint:
     @property
     def half_height(self) -> float: ...
     @property
-    def coefficient(self) -> float: ...
-    @property
     def allowed_region(self) -> str: ...
     def replace(
         self,
@@ -1075,7 +1044,6 @@ class SceneCylinderConstraint:
         center: tuple[float, float, float] = ...,
         radius: float = ...,
         half_height: float = ...,
-        coefficient: float = ...,
         allowed_region: str = ...,
     ) -> SceneCylinderConstraint: ...
 

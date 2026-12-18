@@ -674,14 +674,12 @@ struct DeviceEncoder {
                   return JsonValue::object({
                       {"point", vec3_to_json(plane.point)},
                       {"inwardNormal", vec3_to_json(plane.inward_normal)},
-                      {"coefficient", number(plane.coefficient)},
                   });
                 }));
     members.put("spheres", array_json(device.spheres, [](const SphereConstraintInit& sphere) {
                   return JsonValue::object({
                       {"center", vec3_to_json(sphere.center)},
                       {"radius", number(sphere.radius)},
-                      {"coefficient", number(sphere.coefficient)},
                       {"allowedRegion", region_json(sphere.allowed_region)},
                   });
                 }));
@@ -689,7 +687,6 @@ struct DeviceEncoder {
                   return JsonValue::object({
                       {"center", vec3_to_json(box.center)},
                       {"halfExtents", vec3_to_json(box.half_extents)},
-                      {"coefficient", number(box.coefficient)},
                       {"allowedRegion", region_json(box.allowed_region)},
                   });
                 }));
@@ -699,7 +696,6 @@ struct DeviceEncoder {
                       {"center", vec3_to_json(cylinder.center)},
                       {"radius", number(cylinder.radius)},
                       {"halfHeight", number(cylinder.half_height)},
-                      {"coefficient", number(cylinder.coefficient)},
                       {"allowedRegion", region_json(cylinder.allowed_region)},
                   });
                 }));
@@ -743,7 +739,6 @@ struct DeviceEncoder {
   PlaneConstraintInit plane;
   read_vec3(reader, "point", plane.point);
   read_vec3(reader, "inwardNormal", plane.inward_normal);
-  read_real(reader, "coefficient", plane.coefficient);
   reader.finish();
   return plane;
 }
@@ -753,7 +748,6 @@ struct DeviceEncoder {
   SphereConstraintInit sphere;
   read_vec3(reader, "center", sphere.center);
   read_real(reader, "radius", sphere.radius);
-  read_real(reader, "coefficient", sphere.coefficient);
   reader.read("allowedRegion", sphere.allowed_region, decode_region);
   reader.finish();
   return sphere;
@@ -764,7 +758,6 @@ struct DeviceEncoder {
   BoxConstraintInit box;
   read_vec3(reader, "center", box.center);
   read_vec3(reader, "halfExtents", box.half_extents);
-  read_real(reader, "coefficient", box.coefficient);
   reader.read("allowedRegion", box.allowed_region, decode_region);
   reader.finish();
   return box;
@@ -776,7 +769,6 @@ struct DeviceEncoder {
   read_vec3(reader, "center", cylinder.center);
   read_real(reader, "radius", cylinder.radius);
   read_real(reader, "halfHeight", cylinder.half_height);
-  read_real(reader, "coefficient", cylinder.coefficient);
   reader.read("allowedRegion", cylinder.allowed_region, decode_region);
   reader.finish();
   return cylinder;

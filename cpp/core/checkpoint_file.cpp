@@ -165,7 +165,6 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                                        {"id", unsigned_json(plane.id)},
                                        {"point", vec3_to_json(plane.point)},
                                        {"inward_normal", vec3_to_json(plane.inward_normal)},
-                                       {"coefficient", JsonValue::number(plane.coefficient)},
                                    });
                                  })},
            {"spheres", array_json(constraints.spheres,
@@ -174,7 +173,6 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                                         {"id", unsigned_json(sphere.id)},
                                         {"center", vec3_to_json(sphere.center)},
                                         {"radius", JsonValue::number(sphere.radius)},
-                                        {"coefficient", JsonValue::number(sphere.coefficient)},
                                         {"allowed_region",
                                          name_json(constraint_region_name(sphere.allowed_region))},
                                     });
@@ -185,7 +183,6 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                                       {"id", unsigned_json(box.id)},
                                       {"center", vec3_to_json(box.center)},
                                       {"half_extents", vec3_to_json(box.half_extents)},
-                                      {"coefficient", JsonValue::number(box.coefficient)},
                                       {"allowed_region",
                                        name_json(constraint_region_name(box.allowed_region))},
                                   });
@@ -197,7 +194,6 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                                           {"center", vec3_to_json(cylinder.center)},
                                           {"radius", JsonValue::number(cylinder.radius)},
                                           {"half_height", JsonValue::number(cylinder.half_height)},
-                                          {"coefficient", JsonValue::number(cylinder.coefficient)},
                                           {"allowed_region", name_json(constraint_region_name(
                                                                  cylinder.allowed_region))},
                                       });
@@ -414,37 +410,33 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   checkpoint.constraints.planes = decode_array(
       *constraints.find("planes"), constraints_path["planes"],
       [](const JsonValue& item, const JsonPath& item_path) {
-        expect_object(item, item_path, {"id", "point", "inward_normal", "coefficient"});
+        expect_object(item, item_path, {"id", "point", "inward_normal"});
         return PlaneConstraint{
             .id = decode_id(*item.find("id"), item_path["id"]),
             .point = expect_vec3(*item.find("point"), item_path["point"]),
             .inward_normal = expect_vec3(*item.find("inward_normal"), item_path["inward_normal"]),
-            .coefficient = expect_float(*item.find("coefficient"), item_path["coefficient"]),
         };
       });
-  checkpoint.constraints.spheres = decode_array(
-      *constraints.find("spheres"), constraints_path["spheres"],
-      [](const JsonValue& item, const JsonPath& item_path) {
-        expect_object(item, item_path, {"id", "center", "radius", "coefficient", "allowed_region"});
-        return SphereConstraint{
-            .id = decode_id(*item.find("id"), item_path["id"]),
-            .center = expect_vec3(*item.find("center"), item_path["center"]),
-            .radius = expect_float(*item.find("radius"), item_path["radius"]),
-            .coefficient = expect_float(*item.find("coefficient"), item_path["coefficient"]),
-            .allowed_region =
-                decode_region(*item.find("allowed_region"), item_path["allowed_region"]),
-        };
-      });
+  checkpoint.constraints.spheres =
+      decode_array(*constraints.find("spheres"), constraints_path["spheres"],
+                   [](const JsonValue& item, const JsonPath& item_path) {
+                     expect_object(item, item_path, {"id", "center", "radius", "allowed_region"});
+                     return SphereConstraint{
+                         .id = decode_id(*item.find("id"), item_path["id"]),
+                         .center = expect_vec3(*item.find("center"), item_path["center"]),
+                         .radius = expect_float(*item.find("radius"), item_path["radius"]),
+                         .allowed_region = decode_region(*item.find("allowed_region"),
+                                                         item_path["allowed_region"]),
+                     };
+                   });
   checkpoint.constraints.boxes = decode_array(
       *constraints.find("boxes"), constraints_path["boxes"],
       [](const JsonValue& item, const JsonPath& item_path) {
-        expect_object(item, item_path,
-                      {"id", "center", "half_extents", "coefficient", "allowed_region"});
+        expect_object(item, item_path, {"id", "center", "half_extents", "allowed_region"});
         return BoxConstraint{
             .id = decode_id(*item.find("id"), item_path["id"]),
             .center = expect_vec3(*item.find("center"), item_path["center"]),
             .half_extents = expect_vec3(*item.find("half_extents"), item_path["half_extents"]),
-            .coefficient = expect_float(*item.find("coefficient"), item_path["coefficient"]),
             .allowed_region =
                 decode_region(*item.find("allowed_region"), item_path["allowed_region"]),
         };
@@ -452,14 +444,12 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   checkpoint.constraints.cylinders = decode_array(
       *constraints.find("cylinders"), constraints_path["cylinders"],
       [](const JsonValue& item, const JsonPath& item_path) {
-        expect_object(item, item_path,
-                      {"id", "center", "radius", "half_height", "coefficient", "allowed_region"});
+        expect_object(item, item_path, {"id", "center", "radius", "half_height", "allowed_region"});
         return CylinderConstraint{
             .id = decode_id(*item.find("id"), item_path["id"]),
             .center = expect_vec3(*item.find("center"), item_path["center"]),
             .radius = expect_float(*item.find("radius"), item_path["radius"]),
             .half_height = expect_float(*item.find("half_height"), item_path["half_height"]),
-            .coefficient = expect_float(*item.find("coefficient"), item_path["coefficient"]),
             .allowed_region =
                 decode_region(*item.find("allowed_region"), item_path["allowed_region"]),
         };

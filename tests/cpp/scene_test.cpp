@@ -90,7 +90,7 @@ void assert_parse_rejected(std::string_view text, std::string_view fragment) {
   cell.cell_type = -3;
   cell.species = {3.0F, 1.5F};
   const auto parent = simulation.add_cell(cell);
-  simulation.add_plane_constraint({.point = {0.0F, -3.0F, 0.0F}, .coefficient = 1.25F});
+  simulation.add_plane_constraint({.point = {0.0F, -3.0F, 0.0F}});
   simulation.add_sphere_constraint({.center = {1.0F, 2.0F, 3.0F},
                                     .radius = 8.0F,
                                     .allowed_region = microsimulator::ConstraintRegion::inside});

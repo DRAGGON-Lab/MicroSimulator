@@ -23,7 +23,6 @@ using microsimulator::shared::contact_reduction_width;
 using microsimulator::shared::float_epsilon;
 using microsimulator::shared::growth_load_law_exponential;
 using microsimulator::shared::growth_load_law_linear;
-using microsimulator::shared::inverse_sqrt_two;
 using microsimulator::shared::pi;
 using microsimulator::shared::segment_minimization_iterations;
 

@@ -34,7 +34,7 @@ The frame holds the state itself:
 
 Each cell records its stable `id`, its lineage `parent_id` when it has one, its `slot`, position, unit direction, cylindrical length, radius, growth rate, cell type, whether it is fixed, and its species values in channel order. Identifiers are decimal strings, because the engine's unsigned 64-bit range exceeds what a JavaScript number holds exactly. Slots and other bounded integers are JSON numbers.
 
-`constraints` has the arrays `planes`, `spheres`, `boxes`, and `cylinders`, any of which may be empty. Every constraint carries an `id` and a positive `coefficient`. A plane has a `point` and a unit `inward_normal`. A sphere has a `center` and `radius`, an axis-aligned box a `center` and `half_extents`, and a z-aligned cylinder a `center`, `radius`, and `half_height`. The last three state an `allowed_region` of `"outside"` or `"inside"`. A viewer draws walls, pillars, and chambers from these and attaches no mechanics to them.
+`constraints` has the arrays `planes`, `spheres`, `boxes`, and `cylinders`, any of which may be empty. Every constraint carries an `id`. A plane has a `point` and a unit `inward_normal`. A sphere has a `center` and `radius`, an axis-aligned box a `center` and `half_extents`, and a z-aligned cylinder a `center`, `radius`, and `half_height`. The last three state an `allowed_region` of `"outside"` or `"inside"`. A viewer draws walls, pillars, and chambers from these and attaches no mechanics to them.
 
 ### The signal grid
 

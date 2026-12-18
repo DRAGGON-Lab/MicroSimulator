@@ -106,15 +106,12 @@ void require_spacing(Vec3 spacing) {
       .half_extents =
           narrowed({(block.high.x - block.low.x) * 0.5, (block.high.y - block.low.y) * 0.5,
                     (block.high.z - block.low.z) * 0.5}),
-      .coefficient = 1.0F,
       .allowed_region = region,
   };
 }
 
 [[nodiscard]] PlaneConstraintInit plane_at(double z, float normal_z) noexcept {
-  return {.point = narrowed({0.0, 0.0, z}),
-          .inward_normal = {0.0F, 0.0F, normal_z},
-          .coefficient = 1.0F};
+  return {.point = narrowed({0.0, 0.0, z}), .inward_normal = {0.0F, 0.0F, normal_z}};
 }
 
 // Gives a grid its lattice and one zero per signal wherever the model states
@@ -672,7 +669,6 @@ struct Run {
   projection.cylinders.push_back({.center = device.center,
                                   .radius = device.radius,
                                   .half_height = static_cast<float>(half_height),
-                                  .coefficient = 1.0F,
                                   .allowed_region = ConstraintRegion::inside});
   if (!with_grid) {
     return projection;

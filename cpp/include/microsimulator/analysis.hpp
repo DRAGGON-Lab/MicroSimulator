@@ -27,7 +27,7 @@
 namespace microsimulator {
 
 inline constexpr std::string_view analysis_format = "microsimulator-analysis";
-inline constexpr std::uint32_t analysis_format_version = 4;
+inline constexpr std::uint32_t analysis_format_version = 5;
 
 // Raised when an analysis dataset cannot be constructed safely.
 class AnalysisError : public std::invalid_argument {

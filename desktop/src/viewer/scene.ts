@@ -43,14 +43,12 @@ export interface ScenePlaneConstraint {
   readonly id: string;
   readonly point: Vector3;
   readonly inwardNormal: Vector3;
-  readonly coefficient: number;
 }
 
 export interface SceneSphereConstraint {
   readonly id: string;
   readonly center: Vector3;
   readonly radius: number;
-  readonly coefficient: number;
   readonly allowedRegion: RegionKind;
 }
 
@@ -58,7 +56,6 @@ export interface SceneBoxConstraint {
   readonly id: string;
   readonly center: Vector3;
   readonly halfExtents: Vector3;
-  readonly coefficient: number;
   readonly allowedRegion: RegionKind;
 }
 
@@ -67,7 +64,6 @@ export interface SceneCylinderConstraint {
   readonly center: Vector3;
   readonly radius: number;
   readonly halfHeight: number;
-  readonly coefficient: number;
   readonly allowedRegion: RegionKind;
 }
 
@@ -421,7 +417,7 @@ function parsePlaneConstraint(
   path: string,
 ): ScenePlaneConstraint {
   const data = record(value, path);
-  exactKeys(data, path, ["id", "point", "inward_normal", "coefficient"]);
+  exactKeys(data, path, ["id", "point", "inward_normal"]);
   const inwardNormal = tuple3(data.inward_normal, `${path}.inward_normal`);
   if (Math.abs(Math.hypot(...inwardNormal) - 1) > 1e-5) {
     return fail(`${path}.inward_normal`, "must be normalized");
@@ -430,7 +426,6 @@ function parsePlaneConstraint(
     id: identifier(data.id, `${path}.id`),
     point: tuple3(data.point, `${path}.point`),
     inwardNormal,
-    coefficient: positiveNumber(data.coefficient, `${path}.coefficient`),
   };
 }
 
@@ -443,14 +438,12 @@ function parseSphereConstraint(
     "id",
     "center",
     "radius",
-    "coefficient",
     "allowed_region",
   ]);
   return {
     id: identifier(data.id, `${path}.id`),
     center: tuple3(data.center, `${path}.center`),
     radius: positiveNumber(data.radius, `${path}.radius`),
-    coefficient: positiveNumber(data.coefficient, `${path}.coefficient`),
     allowedRegion: parseRegion(data.allowed_region, `${path}.allowed_region`),
   };
 }
@@ -461,14 +454,12 @@ function parseBoxConstraint(value: unknown, path: string): SceneBoxConstraint {
     "id",
     "center",
     "half_extents",
-    "coefficient",
     "allowed_region",
   ]);
   return {
     id: identifier(data.id, `${path}.id`),
     center: tuple3(data.center, `${path}.center`),
     halfExtents: tuple3(data.half_extents, `${path}.half_extents`, true),
-    coefficient: positiveNumber(data.coefficient, `${path}.coefficient`),
     allowedRegion: parseRegion(data.allowed_region, `${path}.allowed_region`),
   };
 }
@@ -483,7 +474,6 @@ function parseCylinderConstraint(
     "center",
     "radius",
     "half_height",
-    "coefficient",
     "allowed_region",
   ]);
   return {
@@ -491,7 +481,6 @@ function parseCylinderConstraint(
     center: tuple3(data.center, `${path}.center`),
     radius: positiveNumber(data.radius, `${path}.radius`),
     halfHeight: positiveNumber(data.half_height, `${path}.half_height`),
-    coefficient: positiveNumber(data.coefficient, `${path}.coefficient`),
     allowedRegion: parseRegion(data.allowed_region, `${path}.allowed_region`),
   };
 }

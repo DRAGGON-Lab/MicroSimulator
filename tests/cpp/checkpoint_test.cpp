@@ -69,7 +69,6 @@ void assert_checkpoints_equal(const microsimulator::SimulationCheckpoint& actual
     assert(left.inward_normal.x == right.inward_normal.x);
     assert(left.inward_normal.y == right.inward_normal.y);
     assert(left.inward_normal.z == right.inward_normal.z);
-    assert(left.coefficient == right.coefficient);
   }
   for (std::size_t index = 0; index < actual.constraints.spheres.size(); ++index) {
     const auto& left = actual.constraints.spheres[index];
@@ -79,7 +78,6 @@ void assert_checkpoints_equal(const microsimulator::SimulationCheckpoint& actual
     assert(left.center.y == right.center.y);
     assert(left.center.z == right.center.z);
     assert(left.radius == right.radius);
-    assert(left.coefficient == right.coefficient);
     assert(left.allowed_region == right.allowed_region);
   }
 }
@@ -142,12 +140,10 @@ int main() {
   microsimulator::PlaneConstraintInit plane;
   plane.point = {0.0F, -3.0F, 0.0F};
   plane.inward_normal = {0.0F, 2.0F, 0.0F};
-  plane.coefficient = 1.25F;
   assert(original.add_plane_constraint(plane) == 1);
   microsimulator::SphereConstraintInit sphere;
   sphere.center = {1.0F, 2.0F, 3.0F};
   sphere.radius = 8.0F;
-  sphere.coefficient = 0.75F;
   sphere.allowed_region = microsimulator::SphereRegion::inside;
   assert(original.add_sphere_constraint(sphere) == 2);
 

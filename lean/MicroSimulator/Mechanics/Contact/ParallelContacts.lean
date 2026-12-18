@@ -8,7 +8,7 @@ public import MicroSimulator.Mechanics.Contact.SurfaceDistance /- sq_sub_held_le
 Two rods that cross touch at one point. Two rods that lie side by
 side touch along a stretch, and one contact point there would let them pivot about it. So for a
 nearly parallel pair there are *two* contacts, at the two ends of the stretch where
-the rods overlap, each with the weight `1/√2`.
+the rods overlap.
 
 Write the first rod as `c₁ + t a`, `|t| ≤ h₁`, and the second as `c₂ + r b`, `|r| ≤ h₂`, with unit
 axes. The second rod's center has coordinate `m = ⟪c₂ - c₁, a⟫` along the first, and its
@@ -21,10 +21,8 @@ the first rod and the point of the second rod nearest to it, at `r = clamp(⟪x 
   second rod, and the two points are then as close as any two points of the two *lines*. So each
   of the two contacts is a closest pair of the two rods, and the gap at each is the gap between
   the rods.
-* The two weights have squares that sum to one, so the pair presses with the weight of one
-  contact.
 
-The last two statements are for exactly parallel rods.
+The last statement is for exactly parallel rods.
 -/
 
 @[expose] public section
@@ -136,10 +134,5 @@ theorem norm_parallel_contact_le (unit_a : ‖a‖ = 1) (parallel : b = σ • a
     ring
   rw [contact, any]
   nlinarith [sq_nonneg (⟪c₁ - c₂, a⟫ + (u - r * σ))]
-
-/-- **The two contacts press with the weight of one**: `(1/√2)² + (1/√2)² = 1`. -/
-theorem two_contact_weights : (1 / √2) ^ 2 + (1 / √2) ^ 2 = (1 : ℝ) := by
-  rw [div_pow, Real.sq_sqrt (by norm_num)]
-  norm_num
 
 end MicroSimulator

@@ -85,11 +85,6 @@ function Walls({
           onRemove={() => list.remove(index)}
         >
           {children([...path, index])}
-          <NumberAt
-            path={[...path, index, "coefficient"]}
-            label="Coefficient"
-            minimum={0}
-          />
         </Entry>
       ))}
     </Group>

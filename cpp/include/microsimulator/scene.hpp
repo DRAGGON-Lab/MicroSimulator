@@ -90,7 +90,6 @@ struct ScenePlaneConstraint {
   ConstraintId id{invalid_constraint_id};
   SceneVector point{};
   SceneVector inward_normal{0.0F, 1.0F, 0.0F};
-  float coefficient{1.0F};
 
   [[nodiscard]] bool operator==(const ScenePlaneConstraint&) const = default;
 };
@@ -99,7 +98,6 @@ struct SceneSphereConstraint {
   ConstraintId id{invalid_constraint_id};
   SceneVector center{};
   float radius{1.0F};
-  float coefficient{1.0F};
   ConstraintRegion allowed_region{ConstraintRegion::outside};
 
   [[nodiscard]] bool operator==(const SceneSphereConstraint&) const = default;
@@ -109,7 +107,6 @@ struct SceneBoxConstraint {
   ConstraintId id{invalid_constraint_id};
   SceneVector center{};
   SceneVector half_extents{1.0F, 1.0F, 1.0F};
-  float coefficient{1.0F};
   ConstraintRegion allowed_region{ConstraintRegion::outside};
 
   [[nodiscard]] bool operator==(const SceneBoxConstraint&) const = default;
@@ -120,7 +117,6 @@ struct SceneCylinderConstraint {
   SceneVector center{};
   float radius{1.0F};
   float half_height{1.0F};
-  float coefficient{1.0F};
   ConstraintRegion allowed_region{ConstraintRegion::outside};
 
   [[nodiscard]] bool operator==(const SceneCylinderConstraint&) const = default;

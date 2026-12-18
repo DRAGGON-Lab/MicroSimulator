@@ -114,7 +114,7 @@ def test_each_dataset_version_preserves_identity_and_verification(
     # encodings write differently.
     export_dataset([checkpoint], output, include_contacts=True)
     manifest = _manifest(output)
-    assert manifest["version"] == ANALYSIS_VERSION == 4
+    assert manifest["version"] == ANALYSIS_VERSION == 5
     assert open_dataset(output).verified
     manifest["version"] = schema_version
     identity_keys = ["format", "version", "sources", "options"]

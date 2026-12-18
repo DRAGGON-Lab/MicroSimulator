@@ -456,8 +456,7 @@ NB_MODULE(_core, module) {
       .def_ro("ordinal", &microsimulator::CellContact::ordinal)
       .def_ro("point_on_first", &microsimulator::CellContact::point_on_first)
       .def_ro("normal", &microsimulator::CellContact::normal)
-      .def_ro("signed_separation", &microsimulator::CellContact::signed_separation)
-      .def_ro("weight", &microsimulator::CellContact::weight);
+      .def_ro("signed_separation", &microsimulator::CellContact::signed_separation);
 
   nb::class_<microsimulator::ContactGraph>(module, "ContactGraph")
       .def_prop_ro("cell_count", &microsimulator::ContactGraph::cell_count)
@@ -494,83 +493,71 @@ NB_MODULE(_core, module) {
       .def(
           "__init__",
           [vec3](microsimulator::PlaneConstraintInit* self, const Triple& point,
-                 const Triple& inward_normal, float coefficient) {
+                 const Triple& inward_normal) {
             new (self) microsimulator::PlaneConstraintInit{.point = vec3(point),
-                                                           .inward_normal = vec3(inward_normal),
-                                                           .coefficient = coefficient};
+                                                           .inward_normal = vec3(inward_normal)};
           },
-          "point"_a = Triple{0.0F, 0.0F, 0.0F}, "inward_normal"_a = Triple{0.0F, 1.0F, 0.0F},
-          "coefficient"_a = 1.0F)
+          "point"_a = Triple{0.0F, 0.0F, 0.0F}, "inward_normal"_a = Triple{0.0F, 1.0F, 0.0F})
       .def_rw("point", &microsimulator::PlaneConstraintInit::point)
-      .def_rw("inward_normal", &microsimulator::PlaneConstraintInit::inward_normal)
-      .def_rw("coefficient", &microsimulator::PlaneConstraintInit::coefficient);
+      .def_rw("inward_normal", &microsimulator::PlaneConstraintInit::inward_normal);
 
   nb::class_<microsimulator::SphereConstraintInit>(module, "SphereConstraintInit")
       .def(
           "__init__",
           [vec3](microsimulator::SphereConstraintInit* self, const Triple& center, float radius,
-                 float coefficient, Region allowed_region) {
-            new (self) microsimulator::SphereConstraintInit{.center = vec3(center),
-                                                            .radius = radius,
-                                                            .coefficient = coefficient,
-                                                            .allowed_region = allowed_region};
+                 Region allowed_region) {
+            new (self) microsimulator::SphereConstraintInit{
+                .center = vec3(center), .radius = radius, .allowed_region = allowed_region};
           },
-          "center"_a = Triple{0.0F, 0.0F, 0.0F}, "radius"_a = 1.0F, "coefficient"_a = 1.0F,
+          "center"_a = Triple{0.0F, 0.0F, 0.0F}, "radius"_a = 1.0F,
           "allowed_region"_a = Region::outside)
       .def_rw("center", &microsimulator::SphereConstraintInit::center)
       .def_rw("radius", &microsimulator::SphereConstraintInit::radius)
-      .def_rw("coefficient", &microsimulator::SphereConstraintInit::coefficient)
       .def_rw("allowed_region", &microsimulator::SphereConstraintInit::allowed_region);
 
   nb::class_<microsimulator::BoxConstraintInit>(module, "BoxConstraintInit")
       .def(
           "__init__",
           [vec3](microsimulator::BoxConstraintInit* self, const Triple& center,
-                 const Triple& half_extents, float coefficient, Region allowed_region) {
+                 const Triple& half_extents, Region allowed_region) {
             new (self) microsimulator::BoxConstraintInit{.center = vec3(center),
                                                          .half_extents = vec3(half_extents),
-                                                         .coefficient = coefficient,
                                                          .allowed_region = allowed_region};
           },
           "center"_a = Triple{0.0F, 0.0F, 0.0F}, "half_extents"_a = Triple{1.0F, 1.0F, 1.0F},
-          "coefficient"_a = 1.0F, "allowed_region"_a = Region::outside)
+          "allowed_region"_a = Region::outside)
       .def_rw("center", &microsimulator::BoxConstraintInit::center)
       .def_rw("half_extents", &microsimulator::BoxConstraintInit::half_extents)
-      .def_rw("coefficient", &microsimulator::BoxConstraintInit::coefficient)
       .def_rw("allowed_region", &microsimulator::BoxConstraintInit::allowed_region);
 
   nb::class_<microsimulator::CylinderConstraintInit>(module, "CylinderConstraintInit")
       .def(
           "__init__",
           [vec3](microsimulator::CylinderConstraintInit* self, const Triple& center, float radius,
-                 float half_height, float coefficient, Region allowed_region) {
+                 float half_height, Region allowed_region) {
             new (self) microsimulator::CylinderConstraintInit{.center = vec3(center),
                                                               .radius = radius,
                                                               .half_height = half_height,
-                                                              .coefficient = coefficient,
                                                               .allowed_region = allowed_region};
           },
           "center"_a = Triple{0.0F, 0.0F, 0.0F}, "radius"_a = 1.0F, "half_height"_a = 1.0F,
-          "coefficient"_a = 1.0F, "allowed_region"_a = Region::outside)
+          "allowed_region"_a = Region::outside)
       .def_rw("center", &microsimulator::CylinderConstraintInit::center)
       .def_rw("radius", &microsimulator::CylinderConstraintInit::radius)
       .def_rw("half_height", &microsimulator::CylinderConstraintInit::half_height)
-      .def_rw("coefficient", &microsimulator::CylinderConstraintInit::coefficient)
       .def_rw("allowed_region", &microsimulator::CylinderConstraintInit::allowed_region);
 
   nb::class_<microsimulator::PlaneConstraint>(module, "_PlaneConstraint")
       .def(nb::init<>())
       .def_rw("id", &microsimulator::PlaneConstraint::id)
       .def_rw("point", &microsimulator::PlaneConstraint::point)
-      .def_rw("inward_normal", &microsimulator::PlaneConstraint::inward_normal)
-      .def_rw("coefficient", &microsimulator::PlaneConstraint::coefficient);
+      .def_rw("inward_normal", &microsimulator::PlaneConstraint::inward_normal);
 
   nb::class_<microsimulator::SphereConstraint>(module, "_SphereConstraint")
       .def(nb::init<>())
       .def_rw("id", &microsimulator::SphereConstraint::id)
       .def_rw("center", &microsimulator::SphereConstraint::center)
       .def_rw("radius", &microsimulator::SphereConstraint::radius)
-      .def_rw("coefficient", &microsimulator::SphereConstraint::coefficient)
       .def_rw("allowed_region", &microsimulator::SphereConstraint::allowed_region);
 
   nb::class_<microsimulator::BoxConstraint>(module, "_BoxConstraint")
@@ -578,7 +565,6 @@ NB_MODULE(_core, module) {
       .def_rw("id", &microsimulator::BoxConstraint::id)
       .def_rw("center", &microsimulator::BoxConstraint::center)
       .def_rw("half_extents", &microsimulator::BoxConstraint::half_extents)
-      .def_rw("coefficient", &microsimulator::BoxConstraint::coefficient)
       .def_rw("allowed_region", &microsimulator::BoxConstraint::allowed_region);
 
   nb::class_<microsimulator::CylinderConstraint>(module, "_CylinderConstraint")
@@ -587,7 +573,6 @@ NB_MODULE(_core, module) {
       .def_rw("center", &microsimulator::CylinderConstraint::center)
       .def_rw("radius", &microsimulator::CylinderConstraint::radius)
       .def_rw("half_height", &microsimulator::CylinderConstraint::half_height)
-      .def_rw("coefficient", &microsimulator::CylinderConstraint::coefficient)
       .def_rw("allowed_region", &microsimulator::CylinderConstraint::allowed_region);
 
   nb::class_<microsimulator::ConstraintSetCheckpoint>(module, "_ConstraintSetCheckpoint")
@@ -624,8 +609,7 @@ NB_MODULE(_core, module) {
                    [](const microsimulator::ExternalContact& contact) { return contact.location; })
       .def_ro("point_on_cell", &microsimulator::ExternalContact::point_on_cell)
       .def_ro("normal", &microsimulator::ExternalContact::normal)
-      .def_ro("signed_separation", &microsimulator::ExternalContact::signed_separation)
-      .def_ro("weight", &microsimulator::ExternalContact::weight);
+      .def_ro("signed_separation", &microsimulator::ExternalContact::signed_separation);
 
   nb::class_<microsimulator::ExternalContactGraph>(module, "ExternalContactGraph")
       .def_prop_ro("cell_count", &microsimulator::ExternalContactGraph::cell_count)

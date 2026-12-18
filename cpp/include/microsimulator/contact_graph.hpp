@@ -25,7 +25,6 @@ struct CellContact {
   Vec3 point_on_first{};
   Vec3 normal{};
   float signed_separation{0.0F};
-  float weight{1.0F};
 };
 
 struct ContactCandidate {

@@ -51,7 +51,6 @@ const PYTHON_SCENE = `{
             -1.0,
             0.5
           ],
-          "coefficient": 0.75,
           "half_extents": [
             1.5,
             0.5,
@@ -68,7 +67,6 @@ const PYTHON_SCENE = `{
             0.0,
             1.0
           ],
-          "coefficient": 1.0,
           "half_height": 2.0,
           "id": "4",
           "radius": 6.0
@@ -76,7 +74,6 @@ const PYTHON_SCENE = `{
       ],
       "planes": [
         {
-          "coefficient": 1.25,
           "id": "2",
           "inward_normal": [
             0.0,
@@ -98,7 +95,7 @@ const PYTHON_SCENE = `{
   },
   "integrity": {
     "algorithm": "sha256",
-    "frame": "1f64bdd2bd5e230f094922c4c4701a3919972a8f26ae462aa9b253709e056584"
+    "frame": "e243e94c80adcec4ea8c1e06fc3ea04263f83e5c2bc536ec386f99c2bb3910b9"
   },
   "producer": {
     "name": "microsimulator",

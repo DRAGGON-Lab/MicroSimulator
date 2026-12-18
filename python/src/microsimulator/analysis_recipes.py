@@ -246,7 +246,6 @@ def unique_neighbor_edges(source: DatasetSource) -> pl.LazyFrame:
         pl.max_horizontal("first_id", "second_id").alias("second_id"),
         "signed_separation",
         "overlap",
-        "weight",
     )
     return (
         normalized.group_by("frame_index", "first_id", "second_id")
@@ -254,7 +253,6 @@ def unique_neighbor_edges(source: DatasetSource) -> pl.LazyFrame:
             pl.len().cast(pl.UInt32).alias("contact_row_count"),
             pl.col("signed_separation").min().alias("minimum_signed_separation"),
             pl.col("overlap").max().alias("maximum_overlap"),
-            pl.col("weight").sum().alias("total_weight"),
         )
         .sort("frame_index", "first_id", "second_id")
     )

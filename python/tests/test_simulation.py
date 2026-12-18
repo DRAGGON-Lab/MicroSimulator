@@ -326,7 +326,6 @@ def test_plane_constraint_graph_is_typed_and_incident(backend: BackendKind) -> N
     plane = PlaneConstraintInit()
     plane.point = Vec3(0.0, 0.0, 0.0)
     plane.inward_normal = Vec3(0.0, 2.0, 0.0)
-    plane.coefficient = 3.0
     constraint_id = simulation.add_plane_constraint(plane)
 
     parameters = ConstraintContactParameters()
@@ -352,10 +351,6 @@ def test_plane_constraint_graph_is_typed_and_incident(backend: BackendKind) -> N
     assert all(math.isclose(contact.signed_separation, -0.25) for contact in graph.contacts)
     assert all(math.isclose(contact.normal.y, -1.0) for contact in graph.contacts)
     assert all(math.isclose(contact.point_on_cell.y, -0.25) for contact in graph.contacts)
-    assert all(
-        math.isclose(contact.weight, 3.0 / math.sqrt(2.0), rel_tol=1.0e-6)
-        for contact in graph.contacts
-    )
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))

@@ -73,7 +73,6 @@ microsimulator::Simulation make_simulation(microsimulator::BackendKind backend,
   microsimulator::PlaneConstraintInit plane;
   plane.point = {0.0F, 0.4F, 0.0F};
   plane.inward_normal = {0.0F, 1.0F, 0.0F};
-  plane.coefficient = 1.25F;
   simulation.add_plane_constraint(plane);
 
   using enum microsimulator::RateOp;

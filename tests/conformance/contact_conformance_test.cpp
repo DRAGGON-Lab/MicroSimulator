@@ -45,7 +45,6 @@ void compare_graphs(const microsimulator::ContactGraph& actual,
     assert(close(actual_contact.normal.y, expected_contact.normal.y));
     assert(close(actual_contact.normal.z, expected_contact.normal.z));
     assert(close(actual_contact.signed_separation, expected_contact.signed_separation));
-    assert(close(actual_contact.weight, expected_contact.weight));
   }
   for (std::size_t slot = 0; slot < expected.cell_count(); ++slot) {
     const auto actual_indices =

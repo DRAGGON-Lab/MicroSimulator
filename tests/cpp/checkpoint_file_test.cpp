@@ -123,10 +123,9 @@ void assert_parse_rejected(std::string_view text, std::string_view fragment) {
   second.species = {0.1F, 4.0F};
   simulation.add_cell(second);
 
-  simulation.add_plane_constraint({.point = {0.0F, -3.0F, 0.0F}, .coefficient = 1.25F});
+  simulation.add_plane_constraint({.point = {0.0F, -3.0F, 0.0F}});
   simulation.add_sphere_constraint({.center = {1.0F, 2.0F, 3.0F},
                                     .radius = 8.0F,
-                                    .coefficient = 0.75F,
                                     .allowed_region = microsimulator::ConstraintRegion::inside});
   simulation.add_box_constraint({.center = {9.0F, 9.0F, 9.0F}, .half_extents = {1.0F, 2.0F, 3.0F}});
   simulation.add_cylinder_constraint({.center = {-9.0F, 0.0F, 0.0F}, .radius = 1.5F});

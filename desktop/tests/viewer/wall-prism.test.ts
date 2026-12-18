@@ -4,11 +4,11 @@ import { wallPrism, wallGeometry } from "../../src/viewer/wall-prism.ts";
 import type { ScenePlaneConstraint } from "../../src/viewer/scene.ts";
 
 const planes: ScenePlaneConstraint[] = [
-  { id: "1", point: [0, 0, 2], inwardNormal: [0, 0, 1], coefficient: 1 },
-  { id: "2", point: [-8, 0, 0], inwardNormal: [1, 0, 0], coefficient: 1 },
-  { id: "3", point: [12, 0, 0], inwardNormal: [-1, 0, 0], coefficient: 1 },
-  { id: "4", point: [0, -15, 0], inwardNormal: [0, 1, 0], coefficient: 1 },
-  { id: "5", point: [0, 25, 0], inwardNormal: [0, -1, 0], coefficient: 1 },
+  { id: "1", point: [0, 0, 2], inwardNormal: [0, 0, 1] },
+  { id: "2", point: [-8, 0, 0], inwardNormal: [1, 0, 0] },
+  { id: "3", point: [12, 0, 0], inwardNormal: [-1, 0, 0] },
+  { id: "4", point: [0, -15, 0], inwardNormal: [0, 1, 0] },
+  { id: "5", point: [0, 25, 0], inwardNormal: [0, -1, 0] },
 ];
 
 it("keeps the floor and footprint fixed as the colony rises", () => {
@@ -41,7 +41,6 @@ it("clips angled walls and ignores redundant constraints in any order", () => {
     id: "6",
     point: [12, 0, 0],
     inwardNormal: [-2, -2, 0],
-    coefficient: 1,
   };
   const outside: ScenePlaneConstraint = {
     ...planes[1]!,
@@ -64,7 +63,6 @@ it("uses the actual ceiling, even when a cell passes above it", () => {
     id: "roof",
     point: [0, 0, 6],
     inwardNormal: [0, 0, -1],
-    coefficient: 1,
   };
   const prism = wallPrism([...planes, roof], 200)!;
   expect(prism.bounds.max.z).toBe(6);

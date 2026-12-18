@@ -324,15 +324,15 @@ Walls stated one by one, around an optional lattice for signals. Cells go wherev
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `planes` | list | `[]` | Each with `point` (`[0, 0, 0]`), `inwardNormal` (`[0, 1, 0]`), and `coefficient` (`1`). |
-| `spheres` | list | `[]` | Each with `center` (`[0, 0, 0]`), `radius` (`1`), `allowedRegion` (`Outside`), and `coefficient` (`1`). |
-| `boxes` | list | `[]` | Each with `center` (`[0, 0, 0]`), `halfExtents` (`[1, 1, 1]`), `allowedRegion` (`Outside`), and `coefficient` (`1`). |
-| `cylinders` | list | `[]` | About the z axis. Each with `center` (`[0, 0, 0]`), `radius` (`1`), `halfHeight` (`1`), `allowedRegion` (`Outside`), and `coefficient` (`1`). |
+| `planes` | list | `[]` | Each with `point` (`[0, 0, 0]`) and `inwardNormal` (`[0, 1, 0]`). |
+| `spheres` | list | `[]` | Each with `center` (`[0, 0, 0]`), `radius` (`1`), and `allowedRegion` (`Outside`). |
+| `boxes` | list | `[]` | Each with `center` (`[0, 0, 0]`), `halfExtents` (`[1, 1, 1]`), and `allowedRegion` (`Outside`). |
+| `cylinders` | list | `[]` | About the z axis. Each with `center` (`[0, 0, 0]`), `radius` (`1`), `halfHeight` (`1`), and `allowedRegion` (`Outside`). |
 | `lattice` | object | none | The lattice the signals live on: `origin` (`[0, 0, 0]`), `shape` (required: three counts of at least 1, the sites along x, y, and z), and `spacing` (`[1, 1, 1]`). |
 | `wallsBlockSignals` | boolean | `false` | Lattice sites inside a box or cylinder that keeps cells out are solid. |
 | `yFlowFaces` | boolean | `false` | The lower and upper y faces hold each medium's inlet and outlet concentrations, and flow runs between them. |
 
-`allowedRegion` is `Outside` or `Inside`: the side of the surface cells are kept on. `coefficient` is a positive coefficient of the wall's constraint.
+`allowedRegion` is `Outside` or `Inside`: the side of the surface cells are kept on.
 
 #### `Layout`
 
@@ -492,7 +492,6 @@ Beyond the rules stated with each member, a model MUST satisfy these to be run:
 This draft leaves these undecided:
 
 - units for the levels of individual signals and species;
-- what a wall's `coefficient` means physically, which this draft does not state;
 - a formula syntax for expressions, beside the object form;
 - extension points on individual objects, and a registry of extension prefixes;
 - a statement of the random generator, which bit-identical results across implementations would need;

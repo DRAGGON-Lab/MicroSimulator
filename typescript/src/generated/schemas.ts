@@ -805,12 +805,6 @@ export const modelSchema: Schema = {
                       1,
                       0
                     ]
-                  },
-                  "coefficient": {
-                    "description": "A positive coefficient of the wall's constraint.",
-                    "$ref": "#/$defs/real",
-                    "exclusiveMinimum": 0,
-                    "default": 1
                   }
                 },
                 "additionalProperties": false
@@ -842,12 +836,6 @@ export const modelSchema: Schema = {
                       "Inside"
                     ],
                     "default": "Outside"
-                  },
-                  "coefficient": {
-                    "description": "A positive coefficient of the wall's constraint.",
-                    "$ref": "#/$defs/real",
-                    "exclusiveMinimum": 0,
-                    "default": 1
                   }
                 },
                 "additionalProperties": false
@@ -883,12 +871,6 @@ export const modelSchema: Schema = {
                       "Inside"
                     ],
                     "default": "Outside"
-                  },
-                  "coefficient": {
-                    "description": "A positive coefficient of the wall's constraint.",
-                    "$ref": "#/$defs/real",
-                    "exclusiveMinimum": 0,
-                    "default": 1
                   }
                 },
                 "additionalProperties": false
@@ -924,12 +906,6 @@ export const modelSchema: Schema = {
                       "Inside"
                     ],
                     "default": "Outside"
-                  },
-                  "coefficient": {
-                    "description": "A positive coefficient of the wall's constraint.",
-                    "$ref": "#/$defs/real",
-                    "exclusiveMinimum": 0,
-                    "default": 1
                   }
                 },
                 "additionalProperties": false

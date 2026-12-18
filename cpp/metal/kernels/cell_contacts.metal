@@ -194,7 +194,6 @@ inline CellPairEvaluation cell_pair_evaluate(CellContactData data, device const 
   ContactCapsule second = contact_capsule(centers, axes, candidate.y);
   ContactPointPairs points =
       capsule_contact_points(first, second, data.parallel_sine_threshold, data.degeneracy_epsilon);
-  float weight = points.count == 2u ? inverse_sqrt_two : 1.0f;
   CellPairEvaluation result;
   result.count = 0u;
   for (uint ordinal = 0u; ordinal < points.count; ++ordinal) {
@@ -207,7 +206,7 @@ inline CellPairEvaluation cell_pair_evaluate(CellContactData data, device const 
     float3 point = (pair.first + (normal * first.radius));
     CellContactRecord record;
     record.point = float4(point.x, point.y, point.z, separation);
-    record.normal = float4(normal.x, normal.y, normal.z, weight);
+    record.normal = float4(normal.x, normal.y, normal.z, 0.0f);
     record.first = candidate.x;
     record.second = candidate.y;
     record.ordinal = ordinal;

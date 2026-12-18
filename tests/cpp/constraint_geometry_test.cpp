@@ -35,18 +35,8 @@ void test_constraint_ids_and_validation() {
   assert(constraints.size() == 2);
   assert(close(constraints.planes()[0].inward_normal.y, 1.0F));
 
-  plane.coefficient = 0.0F;
-  bool rejected = false;
-  try {
-    static_cast<void>(constraints.add_plane(plane));
-  } catch (const std::invalid_argument&) {
-    rejected = true;
-  }
-  assert(rejected);
-
-  plane.coefficient = 1.0F;
   plane.inward_normal = {};
-  rejected = false;
+  bool rejected = false;
   try {
     static_cast<void>(constraints.add_plane(plane));
   } catch (const std::invalid_argument&) {
@@ -78,7 +68,6 @@ void test_parallel_plane_contact_uses_two_weighted_endpoints() {
   microsimulator::ConstraintSet constraints;
   microsimulator::PlaneConstraintInit plane;
   plane.inward_normal = {0.0F, 1.0F, 0.0F};
-  plane.coefficient = 2.0F;
   const auto plane_id = constraints.add_plane(plane);
 
   const auto graph = microsimulator::find_external_contacts_cpu(state, constraints);
@@ -90,7 +79,6 @@ void test_parallel_plane_contact_uses_two_weighted_endpoints() {
     assert(close(contact.signed_separation, -0.1F));
     assert(close(contact.normal.y, -1.0F));
     assert(close(contact.point_on_cell.y, -0.1F));
-    assert(close(contact.weight, std::sqrt(2.0F)));
   }
 }
 
@@ -107,7 +95,6 @@ void test_perpendicular_plane_emits_one_endpoint() {
   assert(graph.contacts()[0].location == microsimulator::RodContactLocation::negative);
   assert(graph.contacts()[0].location == microsimulator::RodEndpoint::negative);
   assert(close(graph.contacts()[0].signed_separation, -0.5F));
-  assert(close(graph.contacts()[0].weight, 1.0F));
 }
 
 void test_outside_and_inside_spheres_have_typed_orientation() {
@@ -126,7 +113,6 @@ void test_outside_and_inside_spheres_have_typed_orientation() {
     assert(close(contact.signed_separation, -0.3F));
     assert(close(contact.normal.x, -1.0F));
     assert(close(contact.point_on_cell.x, 0.7F));
-    assert(close(contact.weight, std::sqrt(0.5F)));
   }
 
   microsimulator::WorldState inside_state;
@@ -179,7 +165,6 @@ void test_outside_sphere_detects_midspan_capsule_contact() {
   assert(close(contact.normal.x, 0.0F));
   assert(close(contact.normal.y, -1.0F));
   assert(close(contact.signed_separation, -0.75F));
-  assert(close(contact.weight, 1.0F));
 }
 
 void test_box_ids_validation_and_checkpoint() {
@@ -201,14 +186,6 @@ void test_box_ids_validation_and_checkpoint() {
   assert(rejected);
 
   box.half_extents = {1.0F, 1.0F, 1.0F};
-  box.coefficient = -1.0F;
-  rejected = false;
-  try {
-    static_cast<void>(constraints.add_box(box));
-  } catch (const std::invalid_argument&) {
-    rejected = true;
-  }
-  assert(rejected);
 
   const auto checkpoint = constraints.checkpoint();
   assert(checkpoint.boxes.size() == 1);
@@ -222,7 +199,6 @@ void test_outside_box_face_contact_uses_two_weighted_endpoints() {
   add_capsule(state, {1.4F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F});
   microsimulator::ConstraintSet constraints;
   microsimulator::BoxConstraintInit box;
-  box.coefficient = 2.0F;
   const auto box_id = constraints.add_box(box);
 
   const auto graph = microsimulator::find_external_contacts_cpu(state, constraints);
@@ -233,7 +209,6 @@ void test_outside_box_face_contact_uses_two_weighted_endpoints() {
     assert(close(contact.signed_separation, -0.1F));
     assert(close(contact.normal.x, -1.0F));
     assert(close(contact.point_on_cell.x, 0.9F));
-    assert(close(contact.weight, std::sqrt(2.0F)));
   }
 }
 
@@ -325,7 +300,6 @@ void test_outside_box_detects_midspan_capsule_contact() {
   assert(close(contact.normal.x, 0.0F));
   assert(close(contact.normal.y, -1.0F));
   assert(close(contact.signed_separation, -0.75F));
-  assert(close(contact.weight, 1.0F));
 }
 
 void test_outside_box_detects_centered_wall_crossing() {
@@ -365,7 +339,6 @@ void test_outside_box_tilted_face_contact_keeps_both_endpoints() {
   assert(close(contacts[1].signed_separation, -0.2F + half_reach));
   for (const auto& contact : contacts) {
     assert(close(contact.normal.x, -1.0F));
-    assert(close(contact.weight, 1.0F / std::sqrt(2.0F)));
   }
 }
 
@@ -382,7 +355,6 @@ void test_outside_box_clear_endpoint_emits_no_row() {
   const auto& contact = graph.contacts()[0];
   assert(contact.location == microsimulator::RodContactLocation::negative);
   assert(close(contact.signed_separation, -0.4F));
-  assert(close(contact.weight, 1.0F));
 }
 
 void test_cylinder_ids_validation_and_checkpoint() {
@@ -426,7 +398,6 @@ void test_outside_cylinder_barrel_contact_uses_two_weighted_endpoints() {
   add_capsule(state, {1.4F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F});
   microsimulator::ConstraintSet constraints;
   microsimulator::CylinderConstraintInit cylinder;
-  cylinder.coefficient = 2.0F;
   const auto cylinder_id = constraints.add_cylinder(cylinder);
 
   const auto graph = microsimulator::find_external_contacts_cpu(state, constraints);
@@ -437,7 +408,6 @@ void test_outside_cylinder_barrel_contact_uses_two_weighted_endpoints() {
     assert(close(contact.signed_separation, -0.1F));
     assert(close(contact.normal.x, -1.0F));
     assert(close(contact.point_on_cell.x, 0.9F));
-    assert(close(contact.weight, std::sqrt(2.0F)));
   }
 }
 
@@ -530,7 +500,6 @@ void test_outside_cylinder_detects_midspan_capsule_contact() {
   assert(close(contact.normal.x, 0.0F));
   assert(close(contact.normal.y, -1.0F));
   assert(close(contact.signed_separation, -0.75F));
-  assert(close(contact.weight, 1.0F));
 }
 
 void test_simulation_exposes_cpu_constraint_graph() {

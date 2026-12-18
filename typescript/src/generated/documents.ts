@@ -368,11 +368,6 @@ export interface ChamberDevice {
     point?: Vec3;
     /** @default [0,1,0] */
     inwardNormal?: Vec3;
-    /**
-     * A positive coefficient of the wall's constraint.
-     * @default 1
-     */
-    coefficient?: number;
   }[];
   /** @default [] */
   spheres?: Array<{
@@ -385,11 +380,6 @@ export interface ChamberDevice {
      * @default "Outside"
      */
     allowedRegion?: "Outside" | "Inside";
-    /**
-     * A positive coefficient of the wall's constraint.
-     * @default 1
-     */
-    coefficient?: number;
   }>;
   /** @default [] */
   boxes?: Array<{
@@ -402,11 +392,6 @@ export interface ChamberDevice {
      * @default "Outside"
      */
     allowedRegion?: "Outside" | "Inside";
-    /**
-     * A positive coefficient of the wall's constraint.
-     * @default 1
-     */
-    coefficient?: number;
   }>;
   /** @default [] */
   cylinders?: Array<{
@@ -421,11 +406,6 @@ export interface ChamberDevice {
      * @default "Outside"
      */
     allowedRegion?: "Outside" | "Inside";
-    /**
-     * A positive coefficient of the wall's constraint.
-     * @default 1
-     */
-    coefficient?: number;
   }>;
   /** The lattice the chamber's signals live on. Absent, the chamber carries no signal lattice of its own. */
   lattice?: {

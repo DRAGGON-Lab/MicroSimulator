@@ -42,8 +42,7 @@ void validate_contact(const CellContact& contact, std::size_t cell_count) {
     throw std::invalid_argument("cell contact ordinal exceeds the capsule-pair contract");
   }
   if (!finite(contact.point_on_first) || !finite(contact.normal) ||
-      !std::isfinite(contact.signed_separation) || !std::isfinite(contact.weight) ||
-      contact.weight <= 0.0F) {
+      !std::isfinite(contact.signed_separation)) {
     throw std::invalid_argument("contact contains a non-finite or invalid field");
   }
   if (std::abs(norm(contact.normal) - 1.0F) > 1.0e-4F) {

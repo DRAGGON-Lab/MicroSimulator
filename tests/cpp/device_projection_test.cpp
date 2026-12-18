@@ -44,12 +44,12 @@ bool same_shape(ms::GridShape shape, std::uint32_t x, std::uint32_t y, std::uint
 bool is_box(const ms::BoxConstraintInit& box, ms::Vec3 center, ms::Vec3 half_extents,
             ms::ConstraintRegion region) {
   return close(box.center, center) && close(box.half_extents, half_extents) &&
-         box.coefficient == 1.0F && box.allowed_region == region;
+         box.allowed_region == region;
 }
 
 bool is_plane(const ms::PlaneConstraintInit& plane, float z, float normal_z) {
   return close(plane.point, {0.0F, 0.0F, z}) &&
-         close(plane.inward_normal, {0.0F, 0.0F, normal_z}) && plane.coefficient == 1.0F;
+         close(plane.inward_normal, {0.0F, 0.0F, normal_z});
 }
 
 bool solid(const ms::SignalGridSpec& grid, std::uint32_t x, std::uint32_t y, std::uint32_t z) {
@@ -341,7 +341,7 @@ void test_dish() {
   assert(projection.cylinders.size() == 1);
   const auto& wall = projection.cylinders[0];
   assert(close(wall.center, {5.0F, -3.0F, 1.0F}));
-  assert(wall.radius == 30.0F && wall.half_height == 1.0F && wall.coefficient == 1.0F);
+  assert(wall.radius == 30.0F && wall.half_height == 1.0F);
   assert(wall.allowed_region == ms::ConstraintRegion::inside);
 
   const auto walls_only = ms::detail::project_device(device, false, {}, 1);
