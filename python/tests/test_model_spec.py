@@ -18,7 +18,7 @@ from typing import Any, cast
 import microsimulator as ms
 import numpy as np
 import pytest
-from jsonschema import Draft4Validator, Draft202012Validator
+from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -334,30 +334,3 @@ def test_the_defaults_in_the_schemas_are_the_defaults_the_engine_fills_in() -> N
 
     # Every default a schema states is one some document above left out.
     assert sorted(_default_locations() - filler.applied) == []
-
-
-# --- CustomResourceDefinitions ----------------------------------------------
-
-
-def test_the_resource_definitions_are_current_and_accept_normalized_documents() -> None:
-    check = subprocess.run(
-        [sys.executable, str(_ROOT / "scripts" / "generate_crds.py"), "--check"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert check.returncode == 0, check.stderr
-
-    validators: dict[str, Any] = {}
-    for kind in _KINDS:
-        definition = _read(_SPEC / f"{kind}.crd.json")
-        assert definition["metadata"]["name"] == f"{kind}s.microsimulator.org"
-        (version,) = definition["spec"]["versions"]
-        assert version["name"] == ms.API_VERSION.split("/")[1]
-        schema = version["schema"]["openAPIV3Schema"]
-        Draft4Validator.check_schema(schema)
-        validators[kind] = Draft4Validator(schema)
-    for path in _documents():
-        for resource in _resources(ms.normalize_document(ms.read_document(path))):
-            validator = validators[resource["kind"].lower()]
-            assert _valid(validator, resource), path.name

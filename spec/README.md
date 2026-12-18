@@ -16,7 +16,6 @@ A draft version may change incompatibly. A reader accepts exactly the `apiVersio
 | --- | --- |
 | `model.md`, `run.md` | The specification of each kind. These are normative. |
 | `model.schema.json`, `run.schema.json` | JSON Schema, 2020-12, for each kind. A schema states each member, its type, its bounds, and its default. |
-| `model.crd.json`, `run.crd.json` | A Kubernetes CustomResourceDefinition for each kind, derived from its schema. |
 | `examples/` | Valid documents. |
 | `invalid/` | Documents a reader rejects, with `index.json` saying why. |
 
@@ -53,17 +52,3 @@ An implementation conforms to a version when, for that version's fixtures:
 The engine's conformance tests are `tests/cpp/model_spec_test.cpp` and `python/tests/test_model_spec.py`. The second also checks the schemas against the fixtures, and checks that filling a document in from the schemas' defaults alone gives the engine's normalized form.
 
 The [TypeScript model API](../typescript/README.md) is a second implementation. It reads, normalizes, resolves, and validates documents without the engine, and its tests under `typescript/tests` hold it to the same fixtures.
-
-## Kubernetes
-
-A document is a valid custom resource: its `metadata` is Kubernetes object metadata, no member is `null`, and only an expression, which is a number or an object, takes more than one JSON type.
-
-The CustomResourceDefinitions are written by `scripts/generate_crds.py`, and a test fails when one is out of date. A definition is looser than its schema in three places, because the schema language of an API server cannot state them: an expression is left open, a value with several shapes keeps only its `type`, and names in a list are unique by key and not by a schema rule. A definition accepts the normalized form of every valid document.
-
-The tests check each definition as a schema. They do not start an API server, so they do not prove that a server accepts a definition as structural. To check that against a cluster:
-
-```console
-kubectl apply --dry-run=server -f spec/v1alpha1/model.crd.json -f spec/v1alpha1/run.crd.json
-```
-
-A cluster stores a resource of at most about 1.5 MB. Model and Run documents fit. A checkpoint does not, and is not a resource.
