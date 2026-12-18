@@ -36,9 +36,9 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Layout(
             boxes=[((0, 0, 0), (100, 300, 10)), ((100, 100, 0), (185, 200, 1.65))],
             size=(185, 300),
+            ports=[ms.Port(speed=20), ms.Port(side=ms.GridFace.Y_UPPER)],
         )
         .with_surface(ms.Surface(friction=0.002))
-        .flowing(20)
         .carrying(ahl, ms.Medium(diffusion=100))
     )
     return (

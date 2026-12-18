@@ -72,6 +72,7 @@ function trapLayout() {
       },
     ],
     size: [channelWidth + trap[0], channelLength],
+    ports: [{ side: "YLower", speed: flowSpeed }, { side: "YUpper" }],
   });
 }
 
@@ -115,7 +116,6 @@ export function build(): ModelBuilder {
   // The device is loaded flooded with fresh media before flow starts; AHL
   // starts at zero everywhere.
   const chip = trapLayout()
-    .flowing(flowSpeed)
     .carrying(ahl, { diffusion: ahlDiffusion })
     .carrying(nutrient, {
       diffusion: nutrientDiffusion,

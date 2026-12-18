@@ -35,9 +35,9 @@ ms::ModelBuilder build() {
       {.low = {0.0F, 0.0F, 0.0F}, .high = {40.0F, 240.0F, 6.0F}},
       {.low = {40.0F, 105.0F, 0.0F}, .high = {160.0F, 135.0F, 6.0F}}
     },
-    .size = {160.0F, 240.0F}
+    .size = {160.0F, 240.0F},
+    .ports = {{.speed = 20.0F}, {.side = ms::GridFace::y_upper}}
   }
-    .flowing(20.0F)
     .carrying(ahl, {.diffusion = 10000.0F})
     .carrying(nutrient, {.diffusion = 20.0F, .inlet = 10.0F, .initial = 10.0F})
     .removing_cells_where(ms::abs(ms::cell::y - 120.0F) > 40.0F)

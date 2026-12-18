@@ -94,14 +94,6 @@ Environment::Environment(Layout device) : device_(std::move(device)) {
 Environment::Environment(Dish device) : device_(device) {
 }
 
-Environment& Environment::flowing(float mean_speed) {
-  if (!std::isfinite(mean_speed)) {
-    throw ModelError("a device's flow speed must be finite");
-  }
-  flow_speed_ = mean_speed;
-  return *this;
-}
-
 Environment& Environment::with_surface(Surface surface) {
   if (!std::isfinite(surface.friction) || surface.friction < 0.0F) {
     throw ModelError("a surface needs a finite, non-negative friction");
@@ -153,9 +145,19 @@ Environment& Environment::with_reservoir(Reservoir reservoir) {
 
 namespace detail {
 
-float port_value(const LayoutPort& port, double time) {
+float port_value(const Port& port, double time) {
   return scheduled(port.speed.value_or(port.pressure), port.schedule.times, port.schedule.values,
                    port.schedule.ramp, time);
+}
+
+std::span<const Port> device_ports(const Device& device) {
+  if (const auto* layout = std::get_if<Layout>(&device)) {
+    return layout->ports;
+  }
+  if (const auto* chamber = std::get_if<Chamber>(&device)) {
+    return chamber->ports;
+  }
+  return {};
 }
 
 FluidUnits fluid_units(const Fluid& fluid, double seconds_per_time) {
@@ -215,9 +217,6 @@ Environment& Environment::solving(SignalSolveParameters parameters) {
 }
 
 #define MICROSIMULATOR_ENVIRONMENT_VERBS(Device)                            \
-  Environment Device::flowing(float mean_speed) const {                     \
-    return Environment(*this).flowing(mean_speed);                          \
-  }                                                                         \
   Environment Device::carrying(const Signal& signal, Medium medium) const { \
     return Environment(*this).carrying(signal, std::move(medium));          \
   }                                                                         \

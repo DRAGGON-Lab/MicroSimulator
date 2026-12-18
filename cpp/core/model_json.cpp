@@ -585,11 +585,13 @@ struct DecodedStrain {
   return *region;
 }
 
-[[nodiscard]] JsonValue port_json(const LayoutPort& port) {
+[[nodiscard]] JsonValue port_json(const Port& port) {
   Members members;
   members.put("side", face_json(port.side));
-  members.put("low", number(port.low));
-  members.put("high", number(port.high));
+  if (port.low.has_value() && port.high.has_value()) {
+    members.put("low", number(*port.low));
+    members.put("high", number(*port.high));
+  }
   if (port.speed.has_value()) {
     members.put("speed", number(*port.speed));
   }
@@ -606,12 +608,16 @@ struct DecodedStrain {
   return members.done();
 }
 
-[[nodiscard]] LayoutPort decode_port(const JsonValue& value, const JsonPath& path) {
+[[nodiscard]] Port decode_port(const JsonValue& value, const JsonPath& path) {
   ObjectReader reader(value, path);
-  LayoutPort port;
+  Port port;
   reader.read("side", port.side, decode_face);
-  port.low = expect_float(reader.require("low"), reader.at("low"));
-  port.high = expect_float(reader.require("high"), reader.at("high"));
+  if (const auto* low = reader.find("low"); low != nullptr) {
+    port.low = expect_float(*low, reader.at("low"));
+  }
+  if (const auto* high = reader.find("high"); high != nullptr) {
+    port.high = expect_float(*high, reader.at("high"));
+  }
   if (const auto* speed = reader.find("speed"); speed != nullptr) {
     port.speed = expect_float(*speed, reader.at("speed"));
   }
@@ -651,7 +657,6 @@ struct DeviceEncoder {
                                                          {"high", vec3_to_json(box.high)}});
                              })},
         {"size", JsonValue::array({number(device.size[0]), number(device.size[1])})},
-        {"inlet", face_json(device.inlet)},
         {"wallThickness", number(device.wall_thickness)},
         {"ports", array_json(device.ports, port_json)},
         {"resolvedFlow", JsonValue::boolean(device.resolved_flow)},
@@ -711,7 +716,7 @@ struct DeviceEncoder {
                              }));
     }
     members.put("wallsBlockSignals", JsonValue::boolean(device.walls_block_signals));
-    members.put("yFlowFaces", JsonValue::boolean(device.y_flow_faces));
+    members.put("ports", array_json(device.ports, port_json));
     return members.done();
   }
 };
@@ -793,7 +798,7 @@ void read_items(ObjectReader& reader, std::string_view key, std::vector<Item>& t
     chamber.lattice = decode_lattice(*lattice, reader.at("lattice"));
   }
   read_flag(reader, "wallsBlockSignals", chamber.walls_block_signals);
-  read_flag(reader, "yFlowFaces", chamber.y_flow_faces);
+  read_items(reader, "ports", chamber.ports, decode_port);
   return chamber;
 }
 
@@ -817,7 +822,6 @@ void read_items(ObjectReader& reader, std::string_view key, std::vector<Item>& t
     fail(size_path, "expected exactly two values");
   }
   layout.size = {expect_float(size[0], size_path[0]), expect_float(size[1], size_path[1])};
-  reader.read("inlet", layout.inlet, decode_face);
   read_real(reader, "wallThickness", layout.wall_thickness);
   read_items(reader, "ports", layout.ports, decode_port);
   read_flag(reader, "resolvedFlow", layout.resolved_flow);
@@ -1017,7 +1021,6 @@ struct Numerics {
                                    {"sites", JsonValue::integer(std::int64_t{adhesion.sites})},
                                })},
               }));
-  members.put("flowSpeed", number(environment.flow_speed()));
   members.put("reservoirs", array_json(environment.reservoirs(), [](const Reservoir& reservoir) {
                 return JsonValue::object({
                     {"name", text(reservoir.name)},
@@ -1121,11 +1124,6 @@ void at_path(const JsonPath& path, Step&& step) {
       fail(surface_reader.at("friction"), "a surface needs a friction that is not negative");
     }
     at_path(surface_path, [&] { environment.with_surface(held); });
-  }
-  if (const auto* speed = reader.find("flowSpeed"); speed != nullptr) {
-    const auto speed_path = reader.at("flowSpeed");
-    const float held = expect_float(*speed, speed_path);
-    at_path(speed_path, [&] { environment.flowing(held); });
   }
   if (const auto* media = reader.find("media"); media != nullptr) {
     const auto media_path = reader.at("media");

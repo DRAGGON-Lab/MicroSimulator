@@ -65,7 +65,6 @@ export function build() {
   const device = layout({
     boxes: [{ low: [0, 0, 0], high: [40, 20, 2] }, { low: [40, 5, 0], high: [80, 15, 2] }],
     size: [80, 20],
-    inlet: "XLower",
     wallThickness: 2,
     ports: [
       {
@@ -76,7 +75,7 @@ export function build() {
         schedule: { times: [1, 2], values: [8, 5], ramp: true },
         media: { nutrient: 10 },
       },
-      { side: "XUpper", low: 5, high: 15 },
+      { side: "XUpper" },
     ],
     resolvedFlow: true,
   })
@@ -85,7 +84,6 @@ export function build() {
       friction: 0.002,
       adhesion: { strength: 4, bindingRate: 2, unbindingRate: 0.1, forceScale: 4, sites: 3 },
     })
-    .flowing(12.5)
     .carrying(
       nutrient,
       { diffusion: 40, inlet: pulse(1, 10, 2, 4), outlet: 0.5, initial: 1 },

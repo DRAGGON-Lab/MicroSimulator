@@ -27,6 +27,10 @@ _TRAP_HALF_Y = 10.0
 _HEIGHT = 1.5
 
 
+# Media entering across the lower y side at 20 and leaving across the upper.
+_THROUGH = [ms.Port(ms.GridFace.Y_LOWER, speed=20.0), ms.Port(ms.GridFace.Y_UPPER)]
+
+
 def _example(filename: str, seed: int, backend: ms.BackendKind = ms.BackendKind.CPU) -> ms.Model:
     return ms.build_model(_EXAMPLES / filename, ms.ModelContext(backend, 0, seed=seed))[0]
 
@@ -217,11 +221,12 @@ def test_a_scheduled_inlet_changes_the_media_entering_the_channel() -> None:
     def channel(inlet: ms.InletSchedule | float) -> tuple[ms.Model, ms.Signal]:
         dye = ms.Signal("dye")
         trap = ms.Layout(
-            boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))], size=(60, 120)
+            boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))],
+            size=(60, 120),
+            ports=_THROUGH,
         )
         chip = (
-            trap.flowing(20.0)
-            .carrying(dye, ms.Medium(diffusion=40.0, inlet=inlet))
+            trap.carrying(dye, ms.Medium(diffusion=40.0, inlet=inlet))
             .resolved_at((4.0, 4.0, 0.75))
         )
         return ms.Model.builder("inlet").inside(chip).build(), dye
@@ -256,7 +261,7 @@ def _trap_chamber_window() -> DesignWindow:
 
 def _trap_chamber_layout() -> ms.Layout:
     window = _trap_chamber_window()
-    return ms.Layout(boxes=list(window.boxes), size=window.size)
+    return ms.Layout(boxes=list(window.boxes), size=window.size, ports=_THROUGH)
 
 
 def test_a_design_window_projects_as_the_device_stated_by_hand() -> None:
@@ -268,8 +273,7 @@ def test_a_design_window_projects_as_the_device_stated_by_hand() -> None:
 
     def projected(device: ms.Layout) -> ms.SignalGridSpec:
         chip = (
-            device.flowing(20.0)
-            .carrying(nutrient, ms.Medium(diffusion=40.0, inlet=10.0))
+            device.carrying(nutrient, ms.Medium(diffusion=40.0, inlet=10.0))
             .resolved_at((5.0, 5.0, 0.825))
         )
         return _grid(ms.Model.builder("projection").inside(chip).build())
@@ -278,13 +282,14 @@ def test_a_design_window_projects_as_the_device_stated_by_hand() -> None:
         ms.Layout(
             boxes=[((0, 0, 0), (100, 300, 10)), ((100, 100, 0), (185, 200, 1.65))],
             size=(185, 300),
+            ports=_THROUGH,
         )
     )
     drawn = projected(_trap_chamber_layout())
     drawn.validate()
 
-    assert (drawn.shape.x, drawn.shape.y, drawn.shape.z) == (39, 60, 14)
-    assert (drawn.origin.x, drawn.origin.y) == (-2.5, 2.5)
+    assert (drawn.shape.x, drawn.shape.y, drawn.shape.z) == (39, 62, 14)
+    assert (drawn.origin.x, drawn.origin.y) == (-2.5, -2.5)
     assert math.isclose(drawn.origin.z, -0.4125, abs_tol=1e-6)
     for spec in (drawn, stated):
         assert (spec.y_lower.patches[0].values, spec.y_upper.patches[0].values) == ([10.0], [0.0])
@@ -366,11 +371,11 @@ def test_a_mixer_junction_delivers_the_shares_its_design_states() -> None:
     # The junction's inputs run from the collector's far end toward its outlet,
     # and the design feeds its third, second and first liquids into them.
     liquids = {name: ms.Signal(name) for name in ("third", "second", "first")}
-    ports: list[ms.LayoutPort] = []
+    ports: list[ms.Port] = []
     for crossing, (name, liquid) in zip(inlets, liquids.items(), strict=True):
         (flow,) = scene.flows_of(f"{name}_feed")
         ports.append(
-            ms.LayoutPort(
+            ms.Port(
                 crossing.side,
                 crossing.low,
                 crossing.high,
@@ -378,7 +383,7 @@ def test_a_mixer_junction_delivers_the_shares_its_design_states() -> None:
                 media={liquid: 1.0},
             )
         )
-    ports.append(ms.LayoutPort(outlet.side, outlet.low, outlet.high))
+    ports.append(ms.Port(outlet.side, outlet.low, outlet.high))
     solver = ms.SignalSolveParameters()
     solver.absolute_tolerance = 1.0e-6
     junction = ms.Environment(

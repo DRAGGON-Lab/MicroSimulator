@@ -47,9 +47,9 @@ export function build() {
       { low: [100, 100, 0], high: [185, 200, 1.65] },
     ],
     size: [185, 300],
+    ports: [{ speed: 20 }, { side: "YUpper" }],
   })
     .withSurface({ friction: 0.002 })
-    .flowing(20)
     .carrying(ahl, { diffusion: 100 });
   return model("biopixel-donors")
     .inside(device)

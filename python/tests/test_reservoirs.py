@@ -32,8 +32,8 @@ def _loop(
             boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
             size=(_WIDTH, _LENGTH),
             ports=[
-                ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, _WIDTH, speed=_SPEED, reservoir=inlet),
-                ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, _WIDTH, reservoir=outlet),
+                ms.Port(ms.GridFace.Y_LOWER, 0.0, _WIDTH, speed=_SPEED, reservoir=inlet),
+                ms.Port(ms.GridFace.Y_UPPER, 0.0, _WIDTH, reservoir=outlet),
             ],
         )
     ).resolved_at((2.0, 2.0, 2.0))
@@ -144,7 +144,7 @@ def test_a_reservoir_is_checked_when_the_model_is_built() -> None:
 
 
 def _reporting_loop(backend: ms.BackendKind) -> ms.Model:
-    inlet = ms.LayoutPort(
+    inlet = ms.Port(
         ms.GridFace.Y_LOWER,
         0,
         _WIDTH,
@@ -152,7 +152,7 @@ def _reporting_loop(backend: ms.BackendKind) -> ms.Model:
         schedule=ms.PortSchedule([0.005], [10]),
         reservoir="tank",
     )
-    outlet = ms.LayoutPort(ms.GridFace.Y_UPPER, 0, _WIDTH, reservoir="tank")
+    outlet = ms.Port(ms.GridFace.Y_UPPER, 0, _WIDTH, reservoir="tank")
     environment = (
         ms.Environment(
             ms.Layout(

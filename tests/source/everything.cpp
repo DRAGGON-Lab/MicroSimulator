@@ -45,7 +45,6 @@ ms::ModelBuilder build() {
       {.low = {40.0F, 5.0F, 0.0F}, .high = {80.0F, 15.0F, 2.0F}}
     },
     .size = {80.0F, 20.0F},
-    .inlet = ms::GridFace::x_lower,
     .wall_thickness = 2.0F,
     .ports = {
       {
@@ -56,7 +55,7 @@ ms::ModelBuilder build() {
         .schedule = {.times = {1.0F, 2.0F}, .values = {8.0F, 5.0F}, .ramp = true},
         .media = {{nutrient, 10.0F}}
       },
-      {.side = ms::GridFace::x_upper, .low = 5.0F, .high = 15.0F}
+      {.side = ms::GridFace::x_upper}
     },
     .resolved_flow = true
   }
@@ -68,7 +67,6 @@ ms::ModelBuilder build() {
       .force_scale = 4.0F,
       .sites = 3
     }})
-    .flowing(12.5F)
     .carrying(nutrient, {
       .diffusion = 40.0F,
       .inlet = ms::pulse(1.0F, 10.0F, 2.0F, 4.0F),

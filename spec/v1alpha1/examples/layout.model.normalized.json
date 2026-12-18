@@ -36,7 +36,6 @@
             ]
           }
         ],
-        "inlet": "YLower",
         "ports": [
           {
             "high": 50.0,
@@ -77,7 +76,6 @@
         "type": "Layout",
         "wallThickness": 5.0
       },
-      "flowSpeed": 0.0,
       "fluid": {
         "viscosity": 0.0010000000474974513
       },

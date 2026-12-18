@@ -795,13 +795,6 @@
                         },
                         "default": {}
                       },
-                      "flowSpeed": {
-                        "description": "The mean speed of the media through the device.",
-                        "type": "number",
-                        "minimum": -3.4028234663852886e+38,
-                        "maximum": 3.4028234663852886e+38,
-                        "default": 0
-                      },
                       "reservoirs": {
                         "description": "Well-mixed volumes of liquid outside the device, behind its ports. Reservoirs are unique by name.",
                         "type": "array",
@@ -913,7 +906,7 @@
                               "default": 0
                             },
                             "inlet": {
-                              "description": "The concentration entering with the media, as a function of model time.",
+                              "description": "The concentration of media entering through a port that names none, as a function of model time.",
                               "type": "object",
                               "properties": {
                                 "initial": {
@@ -954,7 +947,7 @@
                               "default": {}
                             },
                             "outlet": {
-                              "description": "The concentration held just outside the device's outlet.",
+                              "description": "The concentration just outside a port that names none, where media leaves through it.",
                               "type": "number",
                               "minimum": -3.4028234663852886e+38,
                               "maximum": 3.4028234663852886e+38,

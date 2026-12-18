@@ -73,8 +73,9 @@ int main() {
   auto cell = ms::Strain{"cell"}.grows(0.5F).divides_at(ms::uniform(3.2F, 3.8F));
   auto chip = ms::Layout{.boxes = {{.low = {0, 0, 0}, .high = {20, 120, 1.5F}},
                                    {.low = {20, 50, 0}, .high = {60, 70, 1.5F}}},
-                         .size = {60, 120}}
-                  .flowing(20.0F)
+                         .size = {60, 120},
+                         .ports = {{.side = ms::GridFace::y_lower, .speed = 20.0F},
+                                   {.side = ms::GridFace::y_upper}}}
                   .carrying(nutrient, {.diffusion = 40, .inlet = 10, .initial = 10});
   auto model = ms::Model::builder("analysis")
                    .inside(chip)

@@ -37,8 +37,9 @@ ms::Model make_trap(ms::Backend backend = {}) {
   // A channel 20 wide and 120 long, and a trap 40 deep and 20 wide beside it.
   auto chip = ms::Layout{.boxes = {{.low = {0, 0, 0}, .high = {20, 120, 1.5F}},
                                    {.low = {20, 50, 0}, .high = {60, 70, 1.5F}}},
-                         .size = {60, 120}}
-                  .flowing(20.0F)
+                         .size = {60, 120},
+                         .ports = {{.side = ms::GridFace::y_lower, .speed = 20.0F},
+                                   {.side = ms::GridFace::y_upper}}}
                   .carrying(nutrient, {.diffusion = 40, .inlet = 10, .initial = 10})
                   .removing_cells_where(ms::abs(ms::cell::y - 60.0F) > 50.0F);
   return ms::Model::builder("trap")
@@ -287,7 +288,7 @@ void test_condition_transition_death_and_inlet_schedule() {
   ms::Chamber channel;
   channel.lattice = ms::Lattice{.origin = {-4, -4, -1}, .shape = {.x = 5, .y = 5, .z = 2},
                                 .spacing = {2, 2, 2}};
-  channel.y_flow_faces = true;
+  channel.ports = {{.side = ms::GridFace::y_lower, .speed = 0.0F}, {.side = ms::GridFace::y_upper}};
   auto model = ms::Model::builder("induction")
                    .inside(channel.carrying(
                        inducer, {.diffusion = 50.0F, .inlet = ms::pulse(0.0F, 20.0F, 0.1F, 10.0F)}))
@@ -315,7 +316,7 @@ void test_condition_transition_death_and_inlet_schedule() {
 // value after it ends. Between two listed times it keeps the first value, or
 // follows the straight line to the second.
 void test_port_schedule() {
-  ms::LayoutPort port;
+  ms::Port port;
   port.speed = 5.0F;
   port.pressure = 9.0F;
   const auto at = [&](double time) { return ms::detail::port_value(port, time); };

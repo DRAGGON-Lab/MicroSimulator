@@ -33,9 +33,14 @@ ecoli = (
 )
 
 # A channel 20 wide along y, and a trap 40 deep and 20 wide off its side.
+# Media enters across the lower end at a mean speed of 20 and leaves across
+# the upper end.
 chip = (
-    ms.Layout(boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))], size=(60, 120))
-    .flowing(20.0)
+    ms.Layout(
+        boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))],
+        size=(60, 120),
+        ports=[ms.Port(ms.GridFace.Y_LOWER, speed=20.0), ms.Port(ms.GridFace.Y_UPPER)],
+    )
     .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, initial=10))
     .removing_cells_where(ms.abs(ms.cell.y - 60) > 50)
 )

@@ -39,10 +39,9 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Layout(
             boxes=[((0, 0, 0), (40, 20, 2)), ((40, 5, 0), (80, 15, 2))],
             size=(80, 20),
-            inlet=ms.GridFace.X_LOWER,
             wall_thickness=2,
             ports=[
-                ms.LayoutPort(
+                ms.Port(
                     side=ms.GridFace.X_LOWER,
                     low=0,
                     high=20,
@@ -50,7 +49,7 @@ def build(context: ms.ModelContext) -> ms.Model:
                     schedule=ms.PortSchedule(times=[1, 2], values=[8, 5], ramp=True),
                     media={nutrient: 10},
                 ),
-                ms.LayoutPort(side=ms.GridFace.X_UPPER, low=5, high=15),
+                ms.Port(side=ms.GridFace.X_UPPER),
             ],
             resolved_flow=True,
         )
@@ -62,7 +61,6 @@ def build(context: ms.ModelContext) -> ms.Model:
             force_scale=4,
             sites=3,
         )))
-        .flowing(12.5)
         .carrying(
             nutrient,
             ms.Medium(diffusion=40, inlet=ms.pulse(1, 10, 2, 4), outlet=0.5, initial=1),

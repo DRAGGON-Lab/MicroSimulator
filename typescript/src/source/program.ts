@@ -183,7 +183,6 @@ export const records: Record<string, Array<[string, Type]>> = {
   layout: [
     ["boxes", { list: { record: "fluid_box" } }],
     ["size", { vec: 2, of: "num" }],
-    ["inlet", { enum: "face" }],
     ["wall_thickness", "num"],
     ["ports", { list: { record: "port" } }],
     ["resolved_flow", "bool"],
@@ -201,7 +200,7 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["cylinders", { list: { record: "cylinder" } }],
     ["lattice", { record: "lattice" }],
     ["walls_block_signals", "bool"],
-    ["y_flow_faces", "bool"],
+    ["ports", { list: { record: "port" } }],
   ],
   fluid_box: [
     ["low", vec3],
@@ -333,7 +332,6 @@ export const verbs: Record<string, Record<string, Signature>> = {
     at_most: fn(["num"], "dist"),
   },
   env: {
-    flowing: fn(["num"], "env"),
     carrying: fn(["signal", { record: "medium" }], "env", 1),
     removing_cells_where: fn(["expr"], "env"),
     resolved_at: fn([vec3], "env"),
@@ -763,9 +761,6 @@ export function programOf(document: documents.Model | documents.Run): Program {
     }
     for (const reservoir of held.reservoirs ?? []) {
       state("with_reservoir", record("reservoir", reservoir));
-    }
-    if (held.flowSpeed !== undefined) {
-      state("flowing", num(held.flowSpeed));
     }
     for (const { signal: name, ...medium } of held.media ?? []) {
       const stated = record("medium", medium);

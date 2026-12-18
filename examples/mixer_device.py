@@ -118,7 +118,7 @@ def device(scene: DesignScene) -> ms.Layout:
     if len(inlets) != len(INLETS):
         raise ValueError("the window does not cut one pad for each inlet")
     ports = [
-        ms.LayoutPort(
+        ms.Port(
             crossing.side,
             crossing.low,
             crossing.high,
@@ -134,7 +134,7 @@ def device(scene: DesignScene) -> ms.Layout:
     (leaving,) = scene.flows_of(OUTLET)
     flux = abs(leaving.flow_ul_min) * 1.0e9 / 60.0
     speed = flux / ((outlet.high - outlet.low) * outlet.height)
-    ports.append(ms.LayoutPort(outlet.side, outlet.low, outlet.high, speed=-speed))
+    ports.append(ms.Port(outlet.side, outlet.low, outlet.high, speed=-speed))
     return ms.Layout(
         boxes=list(window.boxes),
         size=window.size,

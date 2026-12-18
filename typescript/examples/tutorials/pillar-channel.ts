@@ -74,7 +74,7 @@ function device(): Environment {
       spacing: [4, 4, 3],
     },
     wallsBlockSignals: true,
-    yFlowFaces: true,
+    ports: [{ side: "YLower", speed: flowSpeed }, { side: "YUpper" }],
   });
 }
 
@@ -90,7 +90,6 @@ export function build(): ModelBuilder {
     .anchoring();
   // The device is loaded flooded with fresh media before flow starts.
   const channel = device()
-    .flowing(flowSpeed)
     .carrying(nutrient, {
       diffusion: nutrientDiffusion,
       inlet: nutrientInlet,

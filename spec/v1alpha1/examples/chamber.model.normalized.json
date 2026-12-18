@@ -80,6 +80,7 @@
             ]
           }
         ],
+        "ports": [],
         "spheres": [
           {
             "allowedRegion": "Inside",
@@ -92,10 +93,8 @@
           }
         ],
         "type": "Chamber",
-        "wallsBlockSignals": true,
-        "yFlowFaces": false
+        "wallsBlockSignals": true
       },
-      "flowSpeed": 0.0,
       "fluid": {
         "viscosity": 0.0010000000474974513
       },

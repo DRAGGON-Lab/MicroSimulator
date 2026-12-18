@@ -461,7 +461,6 @@
           80,
           20
         ],
-        "inlet": "XLower",
         "wallThickness": 2,
         "resolvedFlow": true,
         "ports": [
@@ -490,8 +489,6 @@
           },
           {
             "side": "XUpper",
-            "low": 5,
-            "high": 15,
             "pressure": 0
           }
         ]
@@ -509,7 +506,6 @@
           "sites": 3
         }
       },
-      "flowSpeed": 12.5,
       "media": [
         {
           "signal": "nutrient",

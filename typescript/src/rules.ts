@@ -217,23 +217,6 @@ function reads(
   });
 }
 
-// Whether media flows through the device from one face to the opposite one.
-function flowsAlongAnAxis(spec: ModelSpec, symbols: Symbols): boolean {
-  const device = spec.environment?.device ?? { type: "Substrate" };
-  if (symbols.signals.length === 0) {
-    return false;
-  }
-  switch (device.type) {
-    case "Layout":
-      return (device.ports ?? []).length === 0;
-    case "Chamber":
-      return device.yFlowFaces === true;
-    case "Substrate":
-    case "Dish":
-      return false;
-  }
-}
-
 function mechanics(spec: ModelSpec, path: string): void {
   const held = spec.mechanics ?? {};
   if (held.enabled === false) {
@@ -385,7 +368,7 @@ export function checkModel(spec: ModelSpec, path: string): void {
         if (!symbols.signals.includes(name)) {
           fail(
             path,
-            `a layout port carries signal '${name}', which the device does not carry`,
+            `a port carries signal '${name}', which the device does not carry`,
           );
         }
       }
@@ -501,13 +484,10 @@ export function checkModel(spec: ModelSpec, path: string): void {
   if ((spec.numerics?.flow?.resolveInterval ?? 0) !== 0) {
     const device = spec.environment?.device;
     const ported =
-      device?.type === "Layout" &&
+      (device?.type === "Layout" || device?.type === "Chamber") &&
       (device.ports ?? []).length > 0 &&
       symbols.signals.length > 0;
-    const along =
-      flowsAlongAnAxis(spec, symbols) &&
-      (spec.environment?.flowSpeed ?? 0) !== 0;
-    if (!ported && !along) {
+    if (!ported) {
       fail(
         `${path}.numerics.flow.resolveInterval`,
         "the flow can be re-solved only in a device that media flows through",

@@ -134,8 +134,8 @@ def _layout_pressure(width: float) -> float:
                 boxes=[((low, 0.0, 0.0), (low + width, 40.0, 30.0))],
                 size=(20.0, 40.0),
                 ports=[
-                    ms.LayoutPort(ms.GridFace.Y_LOWER, low, low + width, speed=30.0),
-                    ms.LayoutPort(ms.GridFace.Y_UPPER, low, low + width),
+                    ms.Port(ms.GridFace.Y_LOWER, low, low + width, speed=30.0),
+                    ms.Port(ms.GridFace.Y_UPPER, low, low + width),
                 ],
                 resolved_flow=True,
             )
@@ -167,8 +167,8 @@ def test_a_layout_states_the_distance_to_the_ends_of_a_narrow_port() -> None:
                 boxes=[((0.0, 0.0, 0.0), (20.0, 40.0, 8.0))],
                 size=(20.0, 40.0),
                 ports=[
-                    ms.LayoutPort(ms.GridFace.Y_LOWER, 5.0, 15.0, speed=10.0),
-                    ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, 20.0),
+                    ms.Port(ms.GridFace.Y_LOWER, 5.0, 15.0, speed=10.0),
+                    ms.Port(ms.GridFace.Y_UPPER, 0.0, 20.0),
                 ],
                 resolved_flow=True,
             )

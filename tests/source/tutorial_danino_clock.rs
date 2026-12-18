@@ -34,9 +34,9 @@ pub fn build() -> ModelBuilder {
                 LayoutDeviceBox::default().low([0.0, 0.0, 0.0]).high([40.0, 240.0, 6.0]),
                 LayoutDeviceBox::default().low([40.0, 105.0, 0.0]).high([160.0, 135.0, 6.0]),
             ])
-            .size([160.0, 240.0]),
+            .size([160.0, 240.0])
+            .ports([Port::default().speed(20.0), Port::default().side(Face::YUpper)]),
     )
-        .flowing(20.0)
         .carrying(&ahl, Medium::default().diffusion(10000.0))
         .carrying(&nutrient, Medium::default().diffusion(20.0).inlet(10.0).initial(10.0))
         .removing_cells_where(abs(cell::y() - 120.0).greater_than(40.0))

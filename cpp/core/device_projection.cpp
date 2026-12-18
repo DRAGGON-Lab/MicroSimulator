@@ -69,19 +69,6 @@ constexpr std::array<GridFace, 4> sides{GridFace::x_lower, GridFace::x_upper, Gr
   return std::ranges::find(sides, face) != sides.end();
 }
 
-[[nodiscard]] GridFace opposite(GridFace side) noexcept {
-  switch (side) {
-    case GridFace::x_lower:
-      return GridFace::x_upper;
-    case GridFace::x_upper:
-      return GridFace::x_lower;
-    case GridFace::y_lower:
-      return GridFace::y_upper;
-    default:
-      return GridFace::y_lower;
-  }
-}
-
 void require_spacing(Vec3 spacing) {
   if (!all_positive({spacing.x, spacing.y, spacing.z})) {
     throw ModelError("lattice spacing must be positive and finite");
@@ -160,25 +147,6 @@ void mark_obstacles(SignalGridSpec& grid, Solid&& solid) {
   }
 }
 
-// Media enters through the whole `inlet` face and leaves through the face
-// opposite: a speed port across the one and a pressure port across the other.
-void flow_through(DeviceProjection& projection, GridFace inlet, std::uint32_t signal_count) {
-  auto& grid = projection.grid;
-  projection.flow = DeviceFlow::ports;
-  for (const auto face : {inlet, opposite(inlet)}) {
-    const auto extent = grid.face_extent(face);
-    const FlowPort port{
-        .face = face,
-        .patch = {.begin = {0, 0}, .end = extent},
-        .kind = face == inlet ? FlowPortKind::speed : FlowPortKind::pressure,
-    };
-    auto& boundary = grid.boundary(face);
-    hold_fixed(boundary, signal_count);
-    boundary.patches.push_back({.region = port.patch, .values = std::vector<float>(signal_count)});
-    projection.ports.push_back(port);
-  }
-}
-
 // The gap height over a layout's window, as cells between the edges of its
 // boxes. Cell (i, j) spans xs[i] to xs[i + 1] and ys[j] to ys[j + 1]; its
 // height is that of the tallest box covering it, and zero where no box does.
@@ -250,65 +218,76 @@ using Openings = std::array<std::vector<Span>, 4>;
   return beside;
 }
 
-// Whether fluid lies against the window's side somewhere within a port's span.
-[[nodiscard]] bool opens_fluid(const HeightMap& held, const LayoutPort& port) {
-  const auto& edges = on_x_side(port.side) ? held.ys : held.xs;
-  const auto beside = heights_beside(held, port.side);
+// Whether fluid lies against the window's side somewhere within a span.
+[[nodiscard]] bool opens_fluid(const HeightMap& held, GridFace side, Span span) {
+  const auto& edges = on_x_side(side) ? held.ys : held.xs;
+  const auto beside = heights_beside(held, side);
   for (std::size_t cell = 0; cell < beside.size(); ++cell) {
-    if (beside[cell] > 0.0 && edges[cell] < port.high && port.low < edges[cell + 1]) {
+    if (beside[cell] > 0.0 && edges[cell] < span.high && span.low < edges[cell + 1]) {
       return true;
     }
   }
   return false;
 }
 
-void validate_ports(const Layout& device, const HeightMap& held) {
-  for (std::size_t index = 0; index < device.ports.size(); ++index) {
-    const auto& port = device.ports[index];
+// Checks a device's ports and gives the span of each along its side, where
+// `whole` gives the span of a whole side.
+template <typename Whole>
+[[nodiscard]] std::vector<Span> validated_ports(std::span<const Port> ports, const Whole& whole) {
+  std::vector<Span> spans;
+  spans.reserve(ports.size());
+  for (const auto& port : ports) {
     if (!is_side(port.side)) {
-      throw ModelError("a layout port's side must be a lower or upper x or y face");
+      throw ModelError("a port's side must be a lower or upper x or y face");
     }
-    const auto extent = on_x_side(port.side) ? device.size[1] : device.size[0];
-    if (!all_finite({port.low, port.high})) {
-      throw ModelError("a layout port's span must be finite");
+    if (port.low.has_value() != port.high.has_value()) {
+      throw ModelError("a port states both ends of its span or neither");
     }
-    if (port.high <= port.low || port.low < 0.0F || port.high > extent) {
-      throw ModelError("a layout port's span must lie along its side of the window");
+    const Span side = whole(port.side);
+    const auto span = port.low.has_value() ? Span{.low = *port.low, .high = *port.high} : side;
+    if (!std::isfinite(span.low) || !std::isfinite(span.high)) {
+      throw ModelError("a port's span must be finite");
+    }
+    if (span.high <= span.low || span.low < side.low || span.high > side.high) {
+      throw ModelError("a port's span must lie along its side");
     }
     if (port.speed.has_value() && !std::isfinite(*port.speed)) {
-      throw ModelError("a layout port's speed must be finite");
+      throw ModelError("a port's speed must be finite");
     }
     if (!std::isfinite(port.pressure)) {
-      throw ModelError("a layout port's pressure must be finite");
+      throw ModelError("a port's pressure must be finite");
     }
     if (std::ranges::any_of(port.media, [](const auto& entry) {
           return !std::isfinite(entry.second) || entry.second < 0.0F;
         })) {
-      throw ModelError("a layout port's values must be finite and non-negative");
+      throw ModelError("a port's values must be finite and non-negative");
     }
-    for (std::size_t earlier = 0; earlier < index; ++earlier) {
-      const auto& other = device.ports[earlier];
-      if (other.side == port.side && other.low < port.high && port.low < other.high) {
-        throw ModelError("layout ports on one side must not overlap");
+    for (std::size_t earlier = 0; earlier < spans.size(); ++earlier) {
+      if (ports[earlier].side == port.side && spans[earlier].low < span.high &&
+          span.low < spans[earlier].high) {
+        throw ModelError("ports on one side must not overlap");
       }
     }
-    if (!opens_fluid(held, port)) {
-      throw ModelError("a layout port must open onto fluid");
-    }
+    spans.push_back(span);
   }
-  if (std::ranges::all_of(device.ports,
-                          [](const LayoutPort& port) { return port.speed.has_value(); })) {
-    throw ModelError("a layout device needs a port that holds a pressure");
+  if (!ports.empty() &&
+      std::ranges::all_of(ports, [](const Port& port) { return port.speed.has_value(); })) {
+    throw ModelError("a device with ports needs one that holds a pressure");
   }
+  return spans;
+}
+
+// The spans of a layout's ports along the sides of its window.
+[[nodiscard]] std::vector<Span> layout_spans(const Layout& device) {
+  return validated_ports(device.ports, [&](GridFace side) {
+    return Span{.low = 0.0, .high = on_x_side(side) ? device.size[1] : device.size[0]};
+  });
 }
 
 // Checks a layout's dimensions and gives the height map of its boxes.
 [[nodiscard]] HeightMap validated(const Layout& device) {
   if (!all_positive({device.size[0], device.size[1]})) {
     throw ModelError("a layout device's size must be two positive finite extents");
-  }
-  if (!is_side(device.inlet)) {
-    throw ModelError("a layout device's inlet must be a lower or upper x or y face");
   }
   if (!all_positive({device.wall_thickness})) {
     throw ModelError("a layout device's wall thickness must be positive and finite");
@@ -331,29 +310,20 @@ void validate_ports(const Layout& device, const HeightMap& held) {
     }
   }
   auto held = height_map(device);
-  if (!device.ports.empty()) {
-    validate_ports(device, held);
-    return held;
-  }
-  for (const auto side : {device.inlet, opposite(device.inlet)}) {
-    if (std::ranges::max(heights_beside(held, side)) == 0.0) {
-      throw ModelError("a layout device's inlet and outlet faces must both cut fluid");
+  const auto spans = layout_spans(device);
+  for (std::size_t port = 0; port < spans.size(); ++port) {
+    if (!opens_fluid(held, device.ports[port].side, spans[port])) {
+      throw ModelError("a layout port must open onto fluid");
     }
   }
   return held;
 }
 
 [[nodiscard]] Openings openings(const Layout& device) {
-  constexpr auto infinity = std::numeric_limits<double>::infinity();
   Openings open;
-  if (device.ports.empty()) {
-    for (const auto side : {device.inlet, opposite(device.inlet)}) {
-      open[side_index(side)].push_back({.low = -infinity, .high = infinity});
-    }
-    return open;
-  }
-  for (const auto& port : device.ports) {
-    open[side_index(port.side)].push_back({.low = port.low, .high = port.high});
+  const auto spans = layout_spans(device);
+  for (std::size_t port = 0; port < spans.size(); ++port) {
+    open[side_index(device.ports[port].side)].push_back(spans[port]);
   }
   return open;
 }
@@ -520,50 +490,51 @@ struct Run {
   return blocks;
 }
 
-// The lattice of a layout. In z, and along x and y for a layout with ports,
-// site centers start half a step outside the window and continue to the first
-// center past its far side, so each port opens through that outer layer of
-// sites. Without ports, site centers along the flow axis run from the inlet
-// face to the outlet face instead.
+// The lattice of a layout. Along every axis, site centers start half a step
+// outside the window and continue to the first center past its far side, so
+// each port opens through that outer layer of sites.
 [[nodiscard]] std::array<AxisSites, 3> layout_lattice(const Layout& device, double tallest,
                                                       Vec3 spacing) {
-  const auto through = [](double extent, double step) {
-    return AxisSites{.origin = step * 0.5, .count = std::max(1.0, nearest(extent / step))};
-  };
   const auto across = [](double extent, double step) {
     return AxisSites{.origin = -step * 0.5, .count = std::floor((extent / step) + 0.5) + 2.0};
   };
-  const auto along_x = device.ports.empty() && on_x_side(device.inlet);
-  const auto along_y = device.ports.empty() && !on_x_side(device.inlet);
-  return {along_x ? through(device.size[0], spacing.x) : across(device.size[0], spacing.x),
-          along_y ? through(device.size[1], spacing.y) : across(device.size[1], spacing.y),
+  return {across(device.size[0], spacing.x), across(device.size[1], spacing.y),
           across(tallest, spacing.z)};
 }
 
-// A layout's ports as openings in the faces of its grid: the sites whose
-// centers lie strictly within each port's span, through the whole depth.
-[[nodiscard]] std::vector<FlowPort> flow_ports(const Layout& device, const SignalGridSpec& grid) {
-  std::vector<FlowPort> ports;
-  ports.reserve(device.ports.size());
-  for (const auto& port : device.ports) {
+// Opens a device's ports in the faces of its grid: each takes the sites whose
+// centers lie strictly within its span, through the whole depth, and a patch
+// of its face's fixed boundary. A device without ports carries no flow.
+void open_ports(DeviceProjection& projection, std::span<const Port> stated,
+                std::span<const Span> spans, std::uint32_t signal_count) {
+  if (stated.empty()) {
+    return;
+  }
+  auto& grid = projection.grid;
+  projection.flow = DeviceFlow::ports;
+  for (std::size_t index = 0; index < stated.size(); ++index) {
+    const auto& port = stated[index];
     const auto on_x = on_x_side(port.side);
     const double origin = on_x ? grid.origin.y : grid.origin.x;
     const double step = on_x ? grid.spacing.y : grid.spacing.x;
     const double count = on_x ? grid.shape.y : grid.shape.x;
-    const auto begin = std::max(0.0, std::floor((port.low - origin) / step) + 1.0);
-    const auto end = std::min(count, std::ceil((port.high - origin) / step));
+    const auto begin = std::max(0.0, std::floor((spans[index].low - origin) / step) + 1.0);
+    const auto end = std::min(count, std::ceil((spans[index].high - origin) / step));
     if (end <= begin) {
-      throw ModelError("a layout port spans no site of the grid; refine the grid");
+      throw ModelError("a port spans no site of the grid; refine the grid");
     }
-    ports.push_back({
+    projection.ports.push_back({
         .face = port.side,
         .patch = {.begin = {static_cast<std::uint32_t>(begin), 0},
                   .end = {static_cast<std::uint32_t>(end), grid.shape.z}},
         .kind = port.speed.has_value() ? FlowPortKind::speed : FlowPortKind::pressure,
         .value = detail::port_value(port, 0.0),
     });
+    auto& boundary = grid.boundary(port.side);
+    hold_fixed(boundary, signal_count);
+    boundary.patches.push_back(
+        {.region = projection.ports.back().patch, .values = std::vector<float>(signal_count)});
   }
-  return ports;
 }
 
 [[nodiscard]] DeviceProjection project(const Layout& device, bool with_grid, Vec3 spacing,
@@ -638,19 +609,7 @@ struct Run {
     }
   }
 
-  if (device.ports.empty()) {
-    flow_through(projection, device.inlet, signal_count);
-    return projection;
-  }
-
-  projection.flow = DeviceFlow::ports;
-  projection.ports = flow_ports(device, grid);
-  for (std::size_t index = 0; index < device.ports.size(); ++index) {
-    auto& boundary = grid.boundary(device.ports[index].side);
-    hold_fixed(boundary, signal_count);
-    boundary.patches.push_back(
-        {.region = projection.ports[index].patch, .values = std::vector<float>(signal_count)});
-  }
+  open_ports(projection, device.ports, layout_spans(device), signal_count);
   return projection;
 }
 
@@ -749,6 +708,21 @@ template <typename Wall>
   projection.spheres = device.spheres;
   projection.boxes = device.boxes;
   projection.cylinders = device.cylinders;
+  if (!device.ports.empty() && !device.lattice.has_value()) {
+    throw ModelError("a chamber with ports needs a lattice");
+  }
+  // A whole side of the lattice spans its sites' voxels.
+  const auto spans =
+      device.ports.empty()
+          ? std::vector<Span>{}
+          : validated_ports(device.ports, [&](GridFace side) {
+              const auto& lattice = *device.lattice;
+              const auto on_x = on_x_side(side);
+              const double origin = on_x ? lattice.origin.y : lattice.origin.x;
+              const double step = on_x ? lattice.spacing.y : lattice.spacing.x;
+              const double count = on_x ? lattice.shape.y : lattice.shape.x;
+              return Span{.low = origin - (0.5 * step), .high = origin + ((count - 0.5) * step)};
+            });
   if (!with_grid) {
     return projection;
   }
@@ -772,9 +746,7 @@ template <typename Wall>
              std::ranges::any_of(device.cylinders, blocked);
     });
   }
-  if (device.y_flow_faces) {
-    flow_through(projection, GridFace::y_lower, signal_count);
-  }
+  open_ports(projection, device.ports, spans, signal_count);
   return projection;
 }
 

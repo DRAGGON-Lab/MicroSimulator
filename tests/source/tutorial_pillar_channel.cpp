@@ -27,9 +27,8 @@ ms::ModelBuilder build() {
       .spacing = {4.0F, 4.0F, 3.0F}
     },
     .walls_block_signals = true,
-    .y_flow_faces = true
+    .ports = {{.speed = 20.0F}, {.side = ms::GridFace::y_upper}}
   }
-    .flowing(20.0F)
     .carrying(nutrient, {.diffusion = 40.0F, .inlet = 10.0F, .initial = 10.0F})
     .removing_cells_where(ms::abs(ms::cell::y) > 110.0F);
   return ms::Model::builder("pillar channel")

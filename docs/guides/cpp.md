@@ -57,8 +57,9 @@ auto ecoli = ms::Strain{"E. coli"}
 // A channel 20 wide along y, and a trap 40 deep and 20 wide off its side.
 auto chip = ms::Layout{.boxes = {{.low = {0, 0, 0}, .high = {20, 120, 1.5F}},
                                  {.low = {20, 50, 0}, .high = {60, 70, 1.5F}}},
-                       .size = {60, 120}}
-                .flowing(20.0F)
+                       .size = {60, 120},
+                       .ports = {{.side = ms::GridFace::y_lower, .speed = 20.0F},
+                                 {.side = ms::GridFace::y_upper}}}
                 .carrying(nutrient, {.diffusion = 40, .inlet = 10, .initial = 10})
                 .removing_cells_where(abs(ms::cell::y - 60.0F) > 50.0F);
 

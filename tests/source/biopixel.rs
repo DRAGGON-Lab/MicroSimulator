@@ -35,10 +35,10 @@ pub fn build() -> ModelBuilder {
                 LayoutDeviceBox::default().low([0.0, 0.0, 0.0]).high([100.0, 300.0, 10.0]),
                 LayoutDeviceBox::default().low([100.0, 100.0, 0.0]).high([185.0, 200.0, 1.65]),
             ])
-            .size([185.0, 300.0]),
+            .size([185.0, 300.0])
+            .ports([Port::default().speed(20.0), Port::default().side(Face::YUpper)]),
     )
         .with_surface(Surface::default().friction(0.002))
-        .flowing(20.0)
         .carrying(&ahl, Medium::default().diffusion(100.0));
     model("biopixel-donors")
         .inside(device)

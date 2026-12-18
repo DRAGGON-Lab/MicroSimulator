@@ -143,13 +143,12 @@ function Chamber() {
               path={[...device, "wallsBlockSignals"]}
               label="Sites inside a box or cylinder that keeps cells out are solid"
             />
-            <SwitchAt
-              path={[...device, "yFlowFaces"]}
-              label="Media enters at the lower y face and leaves at the upper"
-            />
           </>
         ) : null}
       </Group>
+      {lattice ? (
+        <Ports about="Openings in the lattice's sides, with spans in model coordinates. Media enters and leaves through them." />
+      ) : null}
       <Walls member="planes" title="Planes" noun="plane">
         {(path) => (
           <>
@@ -198,12 +197,10 @@ function Chamber() {
 }
 
 function Layout() {
-  const { open } = useEditor();
   const boxes = useList<{ low: number[]; high: number[] }>([
     ...device,
     "boxes",
   ]);
-  const ports = useList<documents.Port>([...device, "ports"]);
   return (
     <>
       <Group title="Window">
@@ -217,12 +214,6 @@ function Layout() {
           path={[...device, "wallThickness"]}
           label="Wall thickness"
           unit="um"
-        />
-        <SelectAt
-          path={[...device, "inlet"]}
-          label="Media enters at"
-          hint="When there are no ports. It leaves at the face opposite."
-          options={faces}
         />
         <SwitchAt
           path={[...device, "resolvedFlow"]}
@@ -251,46 +242,61 @@ function Layout() {
           </Entry>
         ))}
       </Group>
-      <Group
-        title="Ports"
-        about="Openings in the window's sides. With ports, media enters and leaves through them and the rest of every side is wall."
-        action={
-          <AddButton onClick={() => ports.add({ low: 0, high: 10 })}>
-            Add a port
-          </AddButton>
-        }
-      >
-        {ports.items.length === 0 ? <p className="text-quiet">None.</p> : null}
-        {ports.items.map((_, index) => {
-          const path: Path = [...device, "ports", index];
-          return (
-            <Entry
-              key={index}
-              title={`Port ${index + 1}`}
-              onRemove={() => ports.remove(index)}
-            >
-              <SelectAt path={[...path, "side"]} label="Side" options={faces} />
-              <NumberAt path={[...path, "low"]} label="From" unit="um" />
-              <NumberAt path={[...path, "high"]} label="To" unit="um" />
-              <NumberAt
-                path={[...path, "speed"]}
-                label="Speed"
-                none="Holds a pressure"
-                hint="The mean speed through the port, positive into the device."
-              />
-              <NumberAt path={[...path, "pressure"]} label="Pressure" />
-              <NamedNumbersAt
-                path={[...path, "media"]}
-                label="Carries"
-                hint="The concentration of a signal just outside the port. One not listed takes its medium's inlet or outlet."
-                noun="signal"
-                names={open.symbols.signals}
-              />
-            </Entry>
-          );
-        })}
-      </Group>
+      <Ports about="Openings in the window's sides, with spans measured from its corner. Media enters and leaves through them, and the rest of every side is wall." />
     </>
+  );
+}
+
+// The ports of a device. A port that states no span opens its whole side.
+function Ports({ about }: { about: string }) {
+  const { open } = useEditor();
+  const ports = useList<documents.Port>([...device, "ports"]);
+  return (
+    <Group
+      title="Ports"
+      about={about}
+      action={<AddButton onClick={() => ports.add({})}>Add a port</AddButton>}
+    >
+      {ports.items.length === 0 ? <p className="text-quiet">None.</p> : null}
+      {ports.items.map((_, index) => {
+        const path: Path = [...device, "ports", index];
+        return (
+          <Entry
+            key={index}
+            title={`Port ${index + 1}`}
+            onRemove={() => ports.remove(index)}
+          >
+            <SelectAt path={[...path, "side"]} label="Side" options={faces} />
+            <NumberAt
+              path={[...path, "low"]}
+              label="From"
+              unit="um"
+              none="The whole side"
+            />
+            <NumberAt
+              path={[...path, "high"]}
+              label="To"
+              unit="um"
+              none="The whole side"
+            />
+            <NumberAt
+              path={[...path, "speed"]}
+              label="Speed"
+              none="Holds a pressure"
+              hint="The mean speed through the port, positive into the device."
+            />
+            <NumberAt path={[...path, "pressure"]} label="Pressure" />
+            <NamedNumbersAt
+              path={[...path, "media"]}
+              label="Carries"
+              hint="The concentration of a signal just outside the port. One not listed takes its medium's inlet or outlet."
+              noun="signal"
+              names={open.symbols.signals}
+            />
+          </Entry>
+        );
+      })}
+    </Group>
   );
 }
 
@@ -415,11 +421,6 @@ export function EnvironmentPage() {
             onChange={(kind) => set(device, fresh[kind] as never)}
           />
         </Field>
-        <NumberAt
-          path={["spec", "environment", "flowSpeed"]}
-          label="Flow speed"
-          hint="The mean speed of the media through the device."
-        />
       </Group>
       <Shape type={type} />
       <Media />

@@ -245,8 +245,11 @@ describe("an environment", () => {
     const environment = layout({
       boxes: [{ low: [0, 0, 0], high: [30, 120, 1.5] }],
       size: [30, 120],
+      ports: [
+        { side: "YLower", speed: 20, media: { nutrient: 5 } },
+        { side: "YUpper" },
+      ],
     })
-      .flowing(20)
       .carrying(nutrient, { diffusion: 40, inlet: 10 })
       .carrying(signal("AHL"), { inlet: pulse(0, 5, 10, 20) })
       .removingCellsWhere(abs(cell.y).greaterThan(50))
@@ -256,8 +259,15 @@ describe("an environment", () => {
         type: "Layout",
         boxes: [{ low: [0, 0, 0], high: [30, 120, 1.5] }],
         size: [30, 120],
+        ports: [
+          {
+            side: "YLower",
+            speed: 20,
+            media: [{ name: "nutrient", value: 5 }],
+          },
+          { side: "YUpper" },
+        ],
       },
-      flowSpeed: 20,
       media: [
         { signal: "nutrient", diffusion: 40, inlet: { initial: 10 } },
         {
@@ -305,7 +315,6 @@ describe("an environment", () => {
   });
 
   it("rejects what no document can hold", () => {
-    expect(() => dish().flowing(Number.NaN)).toThrowError(ModelError);
     expect(() => dish().resolvedAt([1, 0, 1])).toThrowError(ModelError);
   });
 });
@@ -337,7 +346,7 @@ describe("a model builder", () => {
         "https://identifiers.org/taxonomy/562",
       )
       .reference("Model", "bqmodel:isDescribedBy", "https://doi.org/10.1000/x")
-      .inside(dish().flowing(5).carrying(nutrient).resolvedAt([2, 2, 0.75]))
+      .inside(dish().carrying(nutrient).resolvedAt([2, 2, 0.75]))
       .inoculate(ecoli, [
         {
           position: [1, 0, 0],

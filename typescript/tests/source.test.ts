@@ -174,8 +174,11 @@ ecoli = (
 
 # A channel along y, and a trap off its side halfway along.
 chip = (
-    ms.Layout(boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))], size=(60, 120))
-    .flowing(20.0)
+    ms.Layout(
+        boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))],
+        size=(60, 120),
+        ports=[ms.Port(side=ms.GridFace.Y_LOWER, speed=20.0), ms.Port(side=ms.GridFace.Y_UPPER)],
+    )
     .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, initial=10))
     .removing_cells_where(ms.abs(ms.cell.y - 60) > 50)
 )
@@ -205,8 +208,9 @@ int main() {
   // A channel along y, and a trap off its side halfway along.
   auto chip = ms::Layout{.boxes = {{.low = {0, 0, 0}, .high = {20, 120, 1.5F}},
                                    {.low = {20, 50, 0}, .high = {60, 70, 1.5F}}},
-                         .size = {60, 120}}
-                  .flowing(20.0F)
+                         .size = {60, 120},
+                         .ports = {{.side = ms::GridFace::y_lower, .speed = 20.0F},
+                                   {.side = ms::GridFace::y_upper}}}
                   .carrying(nutrient, {.diffusion = 40, .inlet = 10, .initial = 10})
                   .removing_cells_where(ms::abs(ms::cell::y - 60.0F) > 50.0F);
 
@@ -236,10 +240,13 @@ fn main() {
             LayoutDeviceBox::default().low([0.0, 0.0, 0.0]).high([20.0, 120.0, 1.5]),
             LayoutDeviceBox::default().low([20.0, 50.0, 0.0]).high([60.0, 70.0, 1.5]),
         ])
-        .size([60.0, 120.0]);
+        .size([60.0, 120.0])
+        .ports([
+            Port::default().side(Face::YLower).speed(20.0),
+            Port::default().side(Face::YUpper),
+        ]);
     let medium = Medium::default().diffusion(40.0).inlet(10.0).initial(10.0);
     let chip = layout(device)
-        .flowing(20.0)
         .carrying(&nutrient, medium)
         .removing_cells_where(abs(cell::y() - 60.0).greater_than(50.0));
 
@@ -279,8 +286,8 @@ const chip = layout({
     { low: [20, 50, 0], high: [60, 70, 1.5] },
   ],
   size: [60, 120],
+  ports: [{ side: "YLower", speed: 20 }, { side: "YUpper" }],
 })
-  .flowing(20)
   .carrying(nutrient, { diffusion: 40, inlet: 10, initial: 10 })
   .removingCellsWhere(abs(cell.y.minus(60)).greaterThan(50));
 
@@ -325,7 +332,7 @@ describe("a program written by hand", () => {
 
   it("says what is wrong, and where", () => {
     expect(
-      at("python", written.python.replace(".flowing(20.0)", ".flowing(fast)")),
+      at("python", written.python.replace("speed=20.0", "speed=fast")),
     ).toEqual(["nothing is named `fast`", "fast"]);
     expect(at("python", written.python.replace(".grows(", ".grow("))[1]).toBe(
       "grow",

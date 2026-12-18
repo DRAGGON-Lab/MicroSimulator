@@ -202,7 +202,9 @@ def test_a_solved_field_advects_signals_through_the_engine() -> None:
 
 def test_a_trap_beside_a_channel_supports_a_numerical_field() -> None:
     device = ms.Layout(
-        boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))], size=(60, 120)
+        boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))],
+        size=(60, 120),
+        ports=[ms.Port(ms.GridFace.Y_LOWER, speed=20.0), ms.Port(ms.GridFace.Y_UPPER)],
     )
     medium = ms.Medium(diffusion=40.0, inlet=10.0)
     model = ms.Model.builder("trap").inside(device.carrying(ms.Signal("media"), medium)).build()

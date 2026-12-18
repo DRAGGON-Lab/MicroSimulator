@@ -23,8 +23,8 @@ export function build() {
       { low: [20, 50, 0], high: [60, 70, 1.5] },
     ],
     size: [60, 120],
+    ports: [{ speed: 20 }, { side: "YUpper" }],
   })
-    .flowing(20)
     .carrying(nutrient, { diffusion: 40, inlet: 10, initial: 10 })
     .removingCellsWhere(abs(cell.y.minus(60)).greaterThan(50))
     .resolvedAt([2, 2, 0.75]);

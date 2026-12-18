@@ -42,7 +42,6 @@ pub fn build() -> ModelBuilder {
                 LayoutDeviceBox::default().low([40.0, 5.0, 0.0]).high([80.0, 15.0, 2.0]),
             ])
             .size([80.0, 20.0])
-            .inlet(Face::XLower)
             .wall_thickness(2.0)
             .ports([
                 Port::default()
@@ -52,7 +51,7 @@ pub fn build() -> ModelBuilder {
                     .speed(5.0)
                     .schedule(PortSchedule::default().times([1.0, 2.0]).values([8.0, 5.0]).ramp(true))
                     .media([Named::new("nutrient", 10.0)]),
-                Port::default().side(Face::XUpper).low(5.0).high(15.0),
+                Port::default().side(Face::XUpper),
             ])
             .resolved_flow(true),
     )
@@ -67,7 +66,6 @@ pub fn build() -> ModelBuilder {
                     .force_scale(4.0)
                     .sites(3)),
         )
-        .flowing(12.5)
         .carrying(
             &nutrient,
             Medium::default()

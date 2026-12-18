@@ -23,7 +23,7 @@ def _velocity(model: ms.Model) -> list[float]:
 
 
 def _junction(
-    first: ms.LayoutPort, second: ms.LayoutPort, *, resolved: bool = False, feedback: bool = False
+    first: ms.Port, second: ms.Port, *, resolved: bool = False, feedback: bool = False
 ) -> ms.Model:
     """Two inlets side by side on one face, each with its own dye, and an outlet."""
     dye = ms.Signal("dye")
@@ -32,7 +32,7 @@ def _junction(
             ms.Layout(
                 boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
                 size=(_WIDTH, _LENGTH),
-                ports=[first, second, ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, _WIDTH)],
+                ports=[first, second, ms.Port(ms.GridFace.Y_UPPER, 0.0, _WIDTH)],
                 resolved_flow=resolved,
             )
         )
@@ -53,9 +53,9 @@ def _junction(
     return builder.build()
 
 
-def _inlet(low: float, speed: float, schedule: ms.PortSchedule | None = None) -> ms.LayoutPort:
+def _inlet(low: float, speed: float, schedule: ms.PortSchedule | None = None) -> ms.Port:
     dye = ms.Signal("dye")
-    return ms.LayoutPort(
+    return ms.Port(
         ms.GridFace.Y_LOWER,
         low,
         low + 0.5 * _WIDTH,
@@ -116,7 +116,7 @@ def test_a_port_that_reverses_carries_the_media_of_the_way_it_flows() -> None:
     dye = ms.Signal("dye")
     # A pressure port beside a speed inlet: it lets fluid out while it is held
     # low, and draws its own medium in once it is held above the device.
-    reversing = ms.LayoutPort(
+    reversing = ms.Port(
         ms.GridFace.Y_LOWER,
         10.0,
         20.0,
@@ -220,8 +220,8 @@ def test_pressure_ports_stop_and_start_a_flow() -> None:
         boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
         size=(_WIDTH, _LENGTH),
         ports=[
-            ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, _WIDTH, pressure=1.0, schedule=schedule),
-            ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, _WIDTH),
+            ms.Port(ms.GridFace.Y_LOWER, 0.0, _WIDTH, pressure=1.0, schedule=schedule),
+            ms.Port(ms.GridFace.Y_UPPER, 0.0, _WIDTH),
         ],
     )
     environment = ms.Environment(layout).carrying(ms.Signal("dye")).resolved_at((2.0, 2.0, 2.0))

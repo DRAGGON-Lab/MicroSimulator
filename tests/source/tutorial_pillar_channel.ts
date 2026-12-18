@@ -28,9 +28,8 @@ export function build() {
     ],
     lattice: { origin: [-42, -118, -4.5], shape: [22, 60, 4], spacing: [4, 4, 3] },
     wallsBlockSignals: true,
-    yFlowFaces: true,
+    ports: [{ speed: 20 }, { side: "YUpper" }],
   })
-    .flowing(20)
     .carrying(nutrient, { diffusion: 40, inlet: 10, initial: 10 })
     .removingCellsWhere(abs(cell.y).greaterThan(110));
   return model("pillar channel")

@@ -277,7 +277,6 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | `device` | [device](#devices) | `{"type": "Substrate"}` | Where the cells live. |
 | `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C. |
 | `surface` | object | its members' defaults | What the device's walls, floor, and roof are to a cell they press on: `friction`, not negative, `0` by default. A wall presses on a cell that overlaps it, as a floor and a roof closer together than a cell is wide do, and rubs it with a force per unit speed of `friction` times the cell's length and the force it presses with. Zero is a surface that only keeps cells out. And `adhesion`, how the poles of cells stick to the surface: see [adhesion](#adhesion). |
-| `flowSpeed` | real | `0` | The mean speed of the media through the device. |
 | `reservoirs` | list of [reservoirs](#reservoirs) | `[]` | Well-mixed volumes of liquid behind the device's ports. Each name appears once. |
 | `media` | list of [media](#media) | `[]` | The signals the medium carries. Each signal appears once. The order is part of the model. |
 | `removal` | expression | none | Cells for which this is not zero leave the model. |
@@ -288,15 +287,15 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | --- | --- | --- | --- |
 | `signal` | string | required | The signal's name. Not empty. |
 | `diffusion` | real | `0` | Not negative. |
-| `inlet` | object | its members' defaults | The concentration entering with the media, as a function of model time. |
-| `outlet` | real | `0` | The concentration held just outside the device's outlet. |
+| `inlet` | object | its members' defaults | The concentration of media entering through a port that names none, as a function of model time. |
+| `outlet` | real | `0` | The concentration just outside a port that names none, where media leaves through it. |
 | `initial` | real | `0` | The concentration the fluid starts at. |
 
 An `inlet` holds `initial` (default `0`), `times` (default `[]`), `values` (default `[]`), and `ramp` (default `false`). The concentration is `initial` until `times[0]` and `values[i]` from `times[i]`. With `ramp` it varies linearly from each listed value to the next and holds the last one afterwards. `times` is strictly increasing, `values` holds one concentration per time, and no concentration is negative.
 
 ### Reservoirs
 
-A reservoir is a well-mixed volume of liquid outside the device, behind one or more ports of a layout. What its ports carry out of the device enters it and what they carry in leaves it, so the device can deplete it or feed it back.
+A reservoir is a well-mixed volume of liquid outside the device, behind one or more ports of the device. What its ports carry out of the device enters it and what they carry in leaves it, so the device can deplete it or feed it back.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -320,7 +319,7 @@ An explicit `{"type": "Chamber"}` selects free three-dimensional space. Previous
 
 #### `Chamber`
 
-Walls stated one by one, around an optional lattice for signals. Cells go wherever the walls let them.
+Walls stated one by one, around an optional lattice for signals. Cells go wherever the walls let them, and media enters and leaves the lattice through its [ports](#ports), whose spans are in model coordinates.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -330,29 +329,30 @@ Walls stated one by one, around an optional lattice for signals. Cells go wherev
 | `cylinders` | list | `[]` | About the z axis. Each with `center` (`[0, 0, 0]`), `radius` (`1`), `halfHeight` (`1`), and `allowedRegion` (`Outside`). |
 | `lattice` | object | none | The lattice the signals live on: `origin` (`[0, 0, 0]`), `shape` (required: three counts of at least 1, the sites along x, y, and z), and `spacing` (`[1, 1, 1]`). |
 | `wallsBlockSignals` | boolean | `false` | Lattice sites inside a box or cylinder that keeps cells out are solid. |
-| `yFlowFaces` | boolean | `false` | The lower and upper y faces hold each medium's inlet and outlet concentrations, and flow runs between them. |
+| `ports` | list of [ports](#ports) | `[]` | A chamber with ports has a `lattice`. |
 
 `allowedRegion` is `Outside` or `Inside`: the side of the surface cells are kept on.
 
 #### `Layout`
 
-Fluid drawn as boxes standing on a common floor at z = 0, such as a window of a chip design. The window spans 0 to `size[0]` in x and 0 to `size[1]` in y. Where boxes overlap, the fluid is as high as the tallest. With ports, media enters and leaves through them and the rest of every side is wall. Without ports, media enters through the whole `inlet` face and leaves through the face opposite.
+Fluid drawn as boxes standing on a common floor at z = 0, such as a window of a chip design. The window spans 0 to `size[0]` in x and 0 to `size[1]` in y. Where boxes overlap, the fluid is as high as the tallest. Media enters and leaves through the [ports](#ports), whose spans are measured from the window's corner, and the rest of every side is wall.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `boxes` | list | required | At least one box, each with a `low` and a `high` corner. |
 | `size` | 2 reals | required | The extent of the window in x and y. |
-| `inlet` | face | `YLower` | The face media enters through when there are no ports. |
 | `wallThickness` | real | `10` | |
-| `ports` | list | `[]` | See below. |
+| `ports` | list of [ports](#ports) | `[]` | |
 | `resolvedFlow` | boolean | `false` | Solves the resolved Stokes flow through the ports in place of the shallow depth-averaged flow. |
 
-A port is an opening in one side.
+#### Ports
+
+A port is an opening in one side of a device. A device with ports has one that holds a pressure, and ports on one side do not overlap.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `side` | face | `YLower` | |
-| `low`, `high` | real | required | The span of the opening along its side: along y on an x side and along x on a y side. |
+| `side` | face | `YLower` | A lower or upper x or y face. |
+| `low`, `high` | real | the whole side | The span of the opening along its side: along y on an x side and along x on a y side. A port states both or neither. |
 | `speed` | real | none | The mean speed through the port, positive into the device. Left out, the port holds `pressure`. |
 | `pressure` | real | `0` | The pressure the port holds, in Pa, where it states no speed. |
 | `schedule` | object | `{}` | How the port's speed, or its pressure where it states no speed, changes over model time: `times`, strictly increasing; `values`, one for each time; and `ramp`, `false` by default. The port has its stated value until the first time and each listed value from its time. With `ramp` the value varies linearly from each listed value to the next and holds the last one afterwards. |

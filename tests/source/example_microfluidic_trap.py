@@ -13,8 +13,8 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Layout(
             boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))],
             size=(60, 120),
+            ports=[ms.Port(speed=20), ms.Port(side=ms.GridFace.Y_UPPER)],
         )
-        .flowing(20)
         .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, initial=10))
         .removing_cells_where(ms.abs(ms.cell.y - 60) > 50)
         .resolved_at((2, 2, 0.75))

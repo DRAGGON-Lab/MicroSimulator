@@ -86,6 +86,7 @@ def _layout() -> ms.Layout:
         boxes=[channel, cavity],
         size=(CHANNEL_WIDTH + TRAP_DEPTH, CHANNEL_LENGTH),
         wall_thickness=WALL_THICKNESS,
+        ports=[ms.Port(ms.GridFace.Y_LOWER, speed=FLOW_SPEED), ms.Port(ms.GridFace.Y_UPPER)],
     )
 
 
@@ -105,7 +106,6 @@ def build(context: ms.ModelContext) -> ms.Model:
     # The device is loaded flooded with fresh media before flow starts.
     chip = (
         _layout()
-        .flowing(FLOW_SPEED)
         .carrying(
             nutrient,
             ms.Medium(diffusion=NUTRIENT_DIFFUSION, inlet=NUTRIENT_INLET, initial=NUTRIENT_INLET),

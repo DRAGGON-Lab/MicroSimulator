@@ -78,7 +78,11 @@ def _layout() -> ms.Layout:
         (CHANNEL_WIDTH, middle - TRAP[1] * 0.5, 0.0),
         (CHANNEL_WIDTH + TRAP[0], middle + TRAP[1] * 0.5, TRAP[2]),
     )
-    return ms.Layout(boxes=[channel, trap], size=(CHANNEL_WIDTH + TRAP[0], CHANNEL_LENGTH))
+    return ms.Layout(
+        boxes=[channel, trap],
+        size=(CHANNEL_WIDTH + TRAP[0], CHANNEL_LENGTH),
+        ports=[ms.Port(ms.GridFace.Y_LOWER, speed=FLOW_SPEED), ms.Port(ms.GridFace.Y_UPPER)],
+    )
 
 
 def build(context: ms.ModelContext) -> ms.Model:
@@ -116,7 +120,6 @@ def build(context: ms.ModelContext) -> ms.Model:
     # starts at zero everywhere.
     chip = (
         _layout()
-        .flowing(FLOW_SPEED)
         .carrying(ahl, ms.Medium(diffusion=AHL_DIFFUSION))
         .carrying(
             nutrient,

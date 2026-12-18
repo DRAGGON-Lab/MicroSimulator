@@ -22,8 +22,11 @@ def _trap(seed: int = 42) -> ms.Model:
         .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
     )
     chip = (
-        ms.Layout(boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))], size=(60, 120))
-        .flowing(20.0)
+        ms.Layout(
+            boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))],
+            size=(60, 120),
+            ports=[ms.Port(ms.GridFace.Y_LOWER, speed=20.0), ms.Port(ms.GridFace.Y_UPPER)],
+        )
         .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, initial=10))
         .removing_cells_where(ms.abs(ms.cell.y - 60) > 50)
     )

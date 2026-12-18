@@ -33,9 +33,10 @@ export type Fluid = NonNullable<documents.Environment["fluid"]>;
 export type Surface = NonNullable<documents.Environment["surface"]>;
 export type Face = NonNullable<documents.Port["side"]>;
 
-// An opening in one side of a layout. `media` gives the concentration of each
-// named signal just outside the port.
-export interface LayoutPort extends Omit<documents.Port, "media"> {
+// An opening in one side of a device. A port that states neither `low` nor
+// `high` spans its whole side. `media` gives the concentration of each named
+// signal just outside the port.
+export interface Port extends Omit<documents.Port, "media"> {
   media?: Readonly<Record<string, number>>;
 }
 
@@ -43,7 +44,14 @@ export interface LayoutOptions extends Omit<
   documents.LayoutDevice,
   "type" | "ports"
 > {
-  ports?: readonly LayoutPort[];
+  ports?: readonly Port[];
+}
+
+export interface ChamberOptions extends Omit<
+  documents.ChamberDevice,
+  "type" | "ports"
+> {
+  ports?: readonly Port[];
 }
 
 /**
@@ -60,14 +68,13 @@ export function pulse(
 }
 
 /**
- * Where the cells live: a device, the media that flow through it, and the
- * lattice its signals are solved on. Each verb returns the environment, so
+ * Where the cells live: a device, the media that flow through its ports, and
+ * the lattice its signals are solved on. Each verb returns the environment, so
  * that they chain.
  */
 export class Environment {
   readonly #device: documents.Device | undefined;
   readonly #media: documents.Medium[] = [];
-  #flowSpeed: number | undefined;
   #fluid: Fluid | undefined;
   #surface: Surface | undefined;
   readonly #reservoirs: Reservoir[] = [];
@@ -78,15 +85,6 @@ export class Environment {
 
   constructor(device?: documents.Device) {
     this.#device = device;
-  }
-
-  // Media moves through the device at this mean speed.
-  flowing(meanSpeed: number): this {
-    if (!Number.isFinite(meanSpeed)) {
-      throw new ModelError("a device's flow speed must be finite");
-    }
-    this.#flowSpeed = meanSpeed;
-    return this;
   }
 
   // The media carry a signal. Carrying a signal again replaces its medium.
@@ -196,9 +194,6 @@ export class Environment {
     if (this.#surface !== undefined) {
       held.surface = this.#surface;
     }
-    if (this.#flowSpeed !== undefined) {
-      held.flowSpeed = this.#flowSpeed;
-    }
     if (this.#media.length > 0) {
       held.media = this.#media;
     }
@@ -237,19 +232,24 @@ export function layout(options: LayoutOptions): Environment {
   const { ports, ...rest } = options;
   const device: documents.LayoutDevice = { type: "Layout", ...rest };
   if (ports !== undefined) {
-    device.ports = ports.map(({ media, ...port }) =>
-      media === undefined
-        ? port
-        : {
-            ...port,
-            media: Object.entries(media).map(([name, value]) => ({
-              name,
-              value,
-            })),
-          },
-    );
+    device.ports = portDocuments(ports);
   }
   return new Environment(device);
+}
+
+// Ports as a document holds them, with each one's media as a list.
+function portDocuments(ports: readonly Port[]): documents.Port[] {
+  return ports.map(({ media, ...port }) =>
+    media === undefined
+      ? port
+      : {
+          ...port,
+          media: Object.entries(media).map(([name, value]) => ({
+            name,
+            value,
+          })),
+        },
+  );
 }
 
 // A cylinder about the z axis that holds the cells inside it.
@@ -266,9 +266,13 @@ export function substrate(
   return new Environment({ type: "Substrate", ...options });
 }
 
-// Walls stated one by one, around an optional lattice for signals.
-export function chamber(
-  options: Omit<documents.ChamberDevice, "type"> = {},
-): Environment {
-  return new Environment({ type: "Chamber", ...options });
+// Walls stated one by one, around an optional lattice for signals, whose
+// ports' spans are in model coordinates.
+export function chamber(options: ChamberOptions = {}): Environment {
+  const { ports, ...rest } = options;
+  const device: documents.ChamberDevice = { type: "Chamber", ...rest };
+  if (ports !== undefined) {
+    device.ports = portDocuments(ports);
+  }
+  return new Environment(device);
 }

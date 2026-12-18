@@ -25,9 +25,8 @@ def build(context: ms.ModelContext) -> ms.Model:
             ],
             lattice=ms.Lattice(origin=(-42, -118, -4.5), shape=(22, 60, 4), spacing=(4, 4, 3)),
             walls_block_signals=True,
-            y_flow_faces=True,
+            ports=[ms.Port(speed=20), ms.Port(side=ms.GridFace.Y_UPPER)],
         )
-        .flowing(20)
         .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, initial=10))
         .removing_cells_where(ms.abs(ms.cell.y) > 110)
     )

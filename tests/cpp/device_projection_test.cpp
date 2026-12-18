@@ -74,12 +74,15 @@ bool held_at_zero(const ms::GridBoundary& boundary, std::size_t signal_count) {
 
 // Media runs through the whole `inlet` face, a speed port the model gives its
 // speed, and out through the whole face opposite, a pressure port.
-bool flows_through(const DeviceProjection& projection, ms::GridFace inlet, ms::GridFace outlet) {
+// Whether media runs from a speed port across the whole of one side to a
+// pressure port across the whole of another, each opening the sites from
+// `begin` up to `end` of its face.
+bool flows_through(const DeviceProjection& projection, ms::GridFace inlet, ms::GridFace outlet,
+                   std::array<std::uint32_t, 2> begin, std::array<std::uint32_t, 2> end) {
   const auto& ports = projection.ports;
   const auto whole = [&](const ms::FlowPort& port) {
     const auto& patches = projection.grid.boundary(port.face).patches;
-    return port.patch.begin == std::array<std::uint32_t, 2>{0, 0} &&
-           port.patch.end == projection.grid.face_extent(port.face) && patches.size() == 1 &&
+    return port.patch.begin == begin && port.patch.end == end && patches.size() == 1 &&
            patches[0].region.begin == port.patch.begin && patches[0].region.end == port.patch.end;
   };
   return projection.flow == DeviceFlow::ports && ports.size() == 2 && ports[0].face == inlet &&
@@ -141,33 +144,44 @@ void check_layout_walls(const DeviceProjection& projection) {
 }
 
 void test_layout_along_an_axis() {
-  const auto layout = two_box_layout();
+  auto layout = two_box_layout();
+  layout.ports = {{.side = ms::GridFace::y_lower, .speed = 0.0F}, {.side = ms::GridFace::y_upper}};
   assert(close(ms::detail::default_spacing(layout), {1.25F, 1.25F, 1.0F}));
 
   const auto projection = ms::detail::project_device(layout, true, {2.0F, 2.0F, 1.0F}, 2);
   const auto& grid = projection.grid;
   check_grid_defaults(grid, 2);
   check_layout_walls(projection);
-  // Site centers along y run from the inlet face to the outlet face.
-  assert(close(grid.origin, {-1.0F, 1.0F, -0.5F}));
-  assert(same_shape(grid.shape, 22, 30, 6));
-  assert(solid_count(grid) == 2660);
-  assert(solid(grid, 5, 0, 1) && !solid(grid, 6, 0, 1));
-  assert(!solid(grid, 15, 0, 4) && solid(grid, 15, 0, 5));
-  assert(!solid(grid, 16, 15, 2) && solid(grid, 16, 15, 3));
-  assert(solid(grid, 16, 5, 1));
+  // Site centers start half a step outside the window, and the outer rows
+  // along y continue the fluid through the ports.
+  assert(close(grid.origin, {-1.0F, -1.0F, -0.5F}));
+  assert(same_shape(grid.shape, 22, 32, 6));
+  std::size_t outer = 0;
+  for (std::uint32_t x = 0; x < 22; ++x) {
+    for (std::uint32_t z = 0; z < 6; ++z) {
+      assert(solid(grid, x, 0, z) == solid(grid, x, 1, z));
+      assert(solid(grid, x, 31, z) == solid(grid, x, 30, z));
+      outer += (solid(grid, x, 0, z) ? 1U : 0U) + (solid(grid, x, 31, z) ? 1U : 0U);
+    }
+  }
+  assert(solid_count(grid) == 2660 + outer);
+  assert(solid(grid, 5, 1, 1) && !solid(grid, 6, 1, 1));
+  assert(!solid(grid, 15, 1, 4) && solid(grid, 15, 1, 5));
+  assert(!solid(grid, 16, 16, 2) && solid(grid, 16, 16, 3));
+  assert(solid(grid, 16, 6, 1));
   // The cavity ends at the window's upper x side, which is a wall.
-  assert(!solid(grid, 20, 15, 1) && solid(grid, 21, 15, 1));
-  assert(!solid(grid, 15, 29, 1));
+  assert(!solid(grid, 20, 16, 1) && solid(grid, 21, 16, 1));
+  assert(!solid(grid, 15, 30, 1));
 
-  assert(flows_through(projection, ms::GridFace::y_lower, ms::GridFace::y_upper));
-  assert(held_at_zero(grid.y_lower, 2) && held_at_zero(grid.y_upper, 2));
+  // A whole side opens the sites whose centers lie along the window.
+  assert(flows_through(projection, ms::GridFace::y_lower, ms::GridFace::y_upper, {1, 0}, {21, 6}));
   assert(closed(grid.x_lower) && closed(grid.x_upper));
 
   auto reversed = layout;
-  reversed.inlet = ms::GridFace::y_upper;
+  reversed.ports = {{.side = ms::GridFace::y_upper, .speed = 0.0F},
+                    {.side = ms::GridFace::y_lower}};
   const auto upstream = ms::detail::project_device(reversed, true, {2.0F, 2.0F, 1.0F}, 1);
-  assert(flows_through(upstream, ms::GridFace::y_upper, ms::GridFace::y_lower));
+  assert(flows_through(upstream, ms::GridFace::y_upper, ms::GridFace::y_lower, {1, 0}, {21, 6}));
   assert(upstream.grid.obstacles == grid.obstacles);
 
   const auto walls_only = ms::detail::project_device(layout, false, {}, 2);
@@ -230,7 +244,7 @@ void test_layout_with_ports() {
                   {.side = ms::GridFace::y_upper, .low = 10.0F, .high = 20.0F}};
   assert(model_error([&] {
            static_cast<void>(ms::detail::project_device(narrow, true, {2.0F, 2.0F, 1.0F}, 1));
-         }) == "a layout port spans no site of the grid; refine the grid");
+         }) == "a port spans no site of the grid; refine the grid");
 }
 
 std::string layout_error(const ms::Layout& layout) {
@@ -244,7 +258,7 @@ std::string changed_layout_error(Change&& change) {
   return layout_error(layout);
 }
 
-std::string ports_error(std::vector<ms::LayoutPort> ports) {
+std::string ports_error(std::vector<ms::Port> ports) {
   auto layout = two_box_layout();
   layout.ports = std::move(ports);
   return layout_error(layout);
@@ -254,8 +268,6 @@ void test_layout_validation() {
   const auto infinity = std::numeric_limits<float>::infinity();
   assert(changed_layout_error([](ms::Layout& layout) { layout.size[0] = 0.0F; }) ==
          "a layout device's size must be two positive finite extents");
-  assert(changed_layout_error([](ms::Layout& layout) { layout.inlet = ms::GridFace::z_lower; }) ==
-         "a layout device's inlet must be a lower or upper x or y face");
   assert(changed_layout_error([](ms::Layout& layout) { layout.wall_thickness = 0.0F; }) ==
          "a layout device's wall thickness must be positive and finite");
   assert(changed_layout_error([](ms::Layout& layout) { layout.boxes.clear(); }) ==
@@ -269,36 +281,38 @@ void test_layout_validation() {
   assert(changed_layout_error([](ms::Layout& layout) { layout.boxes[1].high.x = 41.0F; }) ==
          "a fluid box must lie inside the window");
   // The lower x side cuts no fluid.
-  assert(changed_layout_error([](ms::Layout& layout) { layout.inlet = ms::GridFace::x_upper; }) ==
-         "a layout device's inlet and outlet faces must both cut fluid");
+  assert(changed_layout_error([](ms::Layout& layout) {
+           layout.ports = {{.side = ms::GridFace::x_lower, .speed = 1.0F},
+                           {.side = ms::GridFace::x_upper}};
+         }) == "a layout port must open onto fluid");
   assert(model_error([] {
            static_cast<void>(ms::detail::project_device(two_box_layout(), true, {}, 1));
          }) == "lattice spacing must be positive and finite");
   assert(model_error([] { static_cast<void>(ms::detail::default_spacing(ms::Layout{})); }) ==
          "a layout device needs at least one fluid box");
 
-  const ms::LayoutPort outlet{.side = ms::GridFace::y_upper, .low = 10.0F, .high = 30.0F};
+  const ms::Port outlet{.side = ms::GridFace::y_upper, .low = 10.0F, .high = 30.0F};
   assert(ports_error({{.side = ms::GridFace::z_lower, .low = 10.0F, .high = 30.0F}, outlet}) ==
-         "a layout port's side must be a lower or upper x or y face");
+         "a port's side must be a lower or upper x or y face");
   assert(ports_error({{.side = ms::GridFace::y_lower, .low = 10.0F, .high = infinity}, outlet}) ==
-         "a layout port's span must be finite");
+         "a port's span must be finite");
   assert(ports_error({{.side = ms::GridFace::y_lower, .low = 10.0F, .high = 41.0F}, outlet}) ==
-         "a layout port's span must lie along its side of the window");
+         "a port's span must lie along its side");
   assert(ports_error({{.side = ms::GridFace::y_lower, .low = 30.0F, .high = 10.0F}, outlet}) ==
-         "a layout port's span must lie along its side of the window");
+         "a port's span must lie along its side");
   assert(
       ports_error({{.side = ms::GridFace::y_lower, .low = 10.0F, .high = 30.0F, .speed = infinity},
-                   outlet}) == "a layout port's speed must be finite");
+                   outlet}) == "a port's speed must be finite");
   assert(ports_error(
              {{.side = ms::GridFace::y_lower, .low = 10.0F, .high = 30.0F, .pressure = infinity},
-              outlet}) == "a layout port's pressure must be finite");
+              outlet}) == "a port's pressure must be finite");
   assert(ports_error({{.side = ms::GridFace::y_lower,
                        .low = 10.0F,
                        .high = 30.0F,
                        .media = {{ms::Signal{"dye"}, -1.0F}}},
-                      outlet}) == "a layout port's values must be finite and non-negative");
+                      outlet}) == "a port's values must be finite and non-negative");
   assert(ports_error({outlet, {.side = ms::GridFace::y_upper, .low = 25.0F, .high = 35.0F}}) ==
-         "layout ports on one side must not overlap");
+         "ports on one side must not overlap");
   assert(ports_error({{.side = ms::GridFace::x_lower, .low = 10.0F, .high = 30.0F}, outlet}) ==
          "a layout port must open onto fluid");
   assert(ports_error({{.side = ms::GridFace::x_upper, .low = 0.0F, .high = 20.0F}, outlet}) ==
@@ -306,7 +320,7 @@ void test_layout_validation() {
   assert(
       ports_error({{.side = ms::GridFace::y_lower, .low = 10.0F, .high = 30.0F, .speed = 1.0F},
                    {.side = ms::GridFace::y_upper, .low = 10.0F, .high = 30.0F, .speed = -1.0F}}) ==
-      "a layout device needs a port that holds a pressure");
+      "a device with ports needs one that holds a pressure");
 }
 
 void test_dish() {
@@ -404,7 +418,7 @@ void test_chamber() {
   assert(closed(open.grid.y_lower) && closed(open.grid.y_upper));
 
   chamber.walls_block_signals = true;
-  chamber.y_flow_faces = true;
+  chamber.ports = {{.side = ms::GridFace::y_lower, .speed = 0.0F}, {.side = ms::GridFace::y_upper}};
   const auto projection = ms::detail::project_device(chamber, true, {7.0F, 7.0F, 7.0F}, 2);
   const auto& grid = projection.grid;
   check_grid_defaults(grid, 2);
@@ -413,7 +427,8 @@ void test_chamber() {
   assert(solid(grid, 0, 5, 1) && !solid(grid, 1, 5, 1));
   assert(solid(grid, 4, 4, 0) && solid(grid, 5, 5, 3) && !solid(grid, 3, 5, 1));
   assert(solid(grid, 2, 2, 1) && solid(grid, 2, 2, 2) && !solid(grid, 2, 2, 0));
-  assert(flows_through(projection, ms::GridFace::y_lower, ms::GridFace::y_upper));
+  // A whole side of a chamber's lattice opens every site of its face.
+  assert(flows_through(projection, ms::GridFace::y_lower, ms::GridFace::y_upper, {0, 0}, {10, 4}));
   assert(held_at_zero(grid.y_lower, 2) && held_at_zero(grid.y_upper, 2));
   assert(closed(grid.x_lower) && closed(grid.x_upper));
 }

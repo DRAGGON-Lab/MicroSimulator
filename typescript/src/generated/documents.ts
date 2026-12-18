@@ -314,14 +314,14 @@ export interface Strain {
   founders?: Founder[];
 }
 
-/** An opening in one side of a layout. */
+/** An opening in one side of a device. A port that states neither end of its span opens the whole side. */
 export interface Port {
   /** @default "YLower" */
   side?: "XLower" | "XUpper" | "YLower" | "YUpper" | "ZLower" | "ZUpper";
-  /** Where the opening starts along its side. */
-  low: number;
-  /** Where the opening ends along its side. */
-  high: number;
+  /** Where the opening starts along its side, stated with `high`. */
+  low?: number;
+  /** Where the opening ends along its side, stated with `low`. */
+  high?: number;
   /** The mean speed through the port, positive into the device. Absent, the port holds its pressure. */
   speed?: number;
   /** @default 0 */
@@ -422,10 +422,10 @@ export interface ChamberDevice {
    */
   wallsBlockSignals?: boolean;
   /**
-   * The lower and upper y faces hold each medium's inlet and outlet concentrations, and flow runs between them.
-   * @default false
+   * Openings in the lattice's sides, with spans in model coordinates.
+   * @default []
    */
-  yFlowFaces?: boolean;
+  ports?: Port[];
 }
 
 /** Fluid drawn as boxes on a common floor, such as a window of a chip design. */
@@ -438,14 +438,12 @@ export interface LayoutDevice {
   }[];
   /** The extent of the window in x and y. */
   size: [number, number];
-  /**
-   * The face media enters through when there are no ports.
-   * @default "YLower"
-   */
-  inlet?: "XLower" | "XUpper" | "YLower" | "YUpper" | "ZLower" | "ZUpper";
   /** @default 10 */
   wallThickness?: number;
-  /** @default [] */
+  /**
+   * Openings in the window's sides, with spans measured from its corner.
+   * @default []
+   */
   ports?: Port[];
   /**
    * Solves the resolved Stokes flow through the ports in place of the shallow depth-averaged flow.
@@ -479,7 +477,7 @@ export interface Medium {
   /** @default 0 */
   diffusion?: number;
   /**
-   * The concentration entering with the media, as a function of model time.
+   * The concentration of media entering through a port that names none, as a function of model time.
    * @default {}
    */
   inlet?: {
@@ -505,7 +503,7 @@ export interface Medium {
     ramp?: boolean;
   };
   /**
-   * The concentration held just outside the device's outlet.
+   * The concentration just outside a port that names none, where media leaves through it.
    * @default 0
    */
   outlet?: number;
@@ -582,11 +580,6 @@ export interface Environment {
       sites?: number;
     };
   };
-  /**
-   * The mean speed of the media through the device.
-   * @default 0
-   */
-  flowSpeed?: number;
   /**
    * Well-mixed volumes of liquid outside the device, behind its ports. Reservoirs are unique by name.
    * @default []

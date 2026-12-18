@@ -76,11 +76,17 @@
             3.0
           ]
         },
+        "ports": [
+          {
+            "speed": 20.0
+          },
+          {
+            "side": "YUpper"
+          }
+        ],
         "type": "Chamber",
-        "wallsBlockSignals": true,
-        "yFlowFaces": true
+        "wallsBlockSignals": true
       },
-      "flowSpeed": 20.0,
       "media": [
         {
           "diffusion": 40.0,

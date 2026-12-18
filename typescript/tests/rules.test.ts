@@ -33,7 +33,8 @@ const layout = (ports: object[]) => ({
   size: [10, 10],
   ports,
 });
-const channel = { device: layout([]), media, flowSpeed: 5 };
+const through = [{ side: "YLower", speed: 5 }, { side: "YUpper" }];
+const channel = { device: layout(through), media };
 
 const paths = (document: unknown) =>
   validateDocument(document).map((issue) => issue.path);
@@ -216,7 +217,7 @@ describe("a model that cannot be run", () => {
       "flow re-solved in a dish",
       {
         numerics: resolving,
-        environment: { device: { type: "Dish" }, media, flowSpeed: 5 },
+        environment: { device: { type: "Dish" }, media },
       },
       "$.spec.numerics.flow.resolveInterval",
     ],
@@ -224,7 +225,7 @@ describe("a model that cannot be run", () => {
       "flow re-solved with no media",
       {
         numerics: resolving,
-        environment: { device: layout([]), flowSpeed: 5 },
+        environment: { device: layout(through) },
       },
       "$.spec.numerics.flow.resolveInterval",
     ],
@@ -331,17 +332,16 @@ describe("a model that cannot be run", () => {
       },
     ],
     [
-      "flow re-solved between a chamber's y faces",
+      "flow re-solved through a chamber's ports",
       {
         numerics: resolving,
         environment: {
           device: {
             type: "Chamber",
             lattice: { shape: [4, 4, 2] },
-            yFlowFaces: true,
+            ports: through,
           },
           media,
-          flowSpeed: 5,
         },
       },
     ],

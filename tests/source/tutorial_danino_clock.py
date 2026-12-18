@@ -35,8 +35,8 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Layout(
             boxes=[((0, 0, 0), (40, 240, 6)), ((40, 105, 0), (160, 135, 6))],
             size=(160, 240),
+            ports=[ms.Port(speed=20), ms.Port(side=ms.GridFace.Y_UPPER)],
         )
-        .flowing(20)
         .carrying(ahl, ms.Medium(diffusion=10000))
         .carrying(nutrient, ms.Medium(diffusion=20, inlet=10, initial=10))
         .removing_cells_where(ms.abs(ms.cell.y - 120) > 40)

@@ -52,10 +52,10 @@
           { "low": [0, 0, 0], "high": [100, 300, 10] },
           { "low": [100, 100, 0], "high": [185, 200, 1.65] }
         ],
-        "size": [185, 300]
+        "size": [185, 300],
+        "ports": [{ "side": "YLower", "speed": 20 }, { "side": "YUpper" }]
       },
       "surface": { "friction": 0.002 },
-      "flowSpeed": 20,
       "media": [{ "signal": "AHL", "diffusion": 100 }]
     },
     "mechanics": {

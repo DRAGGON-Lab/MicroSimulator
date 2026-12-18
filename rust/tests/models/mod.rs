@@ -27,6 +27,10 @@ fn trap_layout(trap: [f64; 3], channel_width: f64, channel_length: f64) -> Layou
                 .high([channel_width + trap[0], middle + trap[1] * 0.5, trap[2]]),
         ])
         .size([channel_width + trap[0], channel_length])
+        .ports([
+            Port::default().side(Face::YLower).speed(20.0),
+            Port::default().side(Face::YUpper),
+        ])
 }
 
 /// A cell trap fed by a flowing channel.
@@ -41,7 +45,6 @@ pub fn microfluidic_trap() -> ModelBuilder {
         .divides_at(uniform(3.2, 3.8));
     let channel_width = 20.0;
     let chip = layout(trap_layout(trap, channel_width, channel_length))
-        .flowing(20.0)
         .carrying(
             &nutrient,
             Medium::default().diffusion(40.0).inlet(10.0).initial(10.0),
@@ -232,7 +235,6 @@ pub fn danino_clock() -> ModelBuilder {
         .starting_with(&aiia, uniform(0.0, 0.2))
         .starting_with(&gfp, 0.0);
     let chip = layout(trap_layout(trap, 40.0, 240.0))
-        .flowing(20.0)
         .carrying(&ahl, Medium::default().diffusion(10_000.0))
         .carrying(
             &nutrient,
@@ -284,7 +286,10 @@ pub fn pillar_channel() -> ModelBuilder {
                 .spacing([4.0, 4.0, 3.0]),
         )
         .walls_block_signals(true)
-        .y_flow_faces(true);
+        .ports([
+            Port::default().side(Face::YLower).speed(20.0),
+            Port::default().side(Face::YUpper),
+        ]);
     let nutrient = signal("nutrient");
     let biofilm = strain("biofilm")
         .with_radius(0.5)
@@ -293,7 +298,6 @@ pub fn pillar_channel() -> ModelBuilder {
         .divides_at(uniform(3.2, 3.8))
         .anchoring();
     let channel = chamber(device)
-        .flowing(20.0)
         .carrying(
             &nutrient,
             Medium::default().diffusion(40.0).inlet(10.0).initial(10.0),

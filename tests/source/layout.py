@@ -14,8 +14,8 @@ def build(context: ms.ModelContext) -> ms.Model:
             size=(100, 60),
             wall_thickness=5,
             ports=[
-                ms.LayoutPort(side=ms.GridFace.X_LOWER, low=10, high=50, speed=30, media={dye: 1}),
-                ms.LayoutPort(side=ms.GridFace.X_UPPER, low=10, high=50),
+                ms.Port(side=ms.GridFace.X_LOWER, low=10, high=50, speed=30, media={dye: 1}),
+                ms.Port(side=ms.GridFace.X_UPPER, low=10, high=50),
             ],
             resolved_flow=True,
         )

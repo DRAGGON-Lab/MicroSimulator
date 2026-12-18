@@ -684,7 +684,7 @@ export const modelSchema: Schema = {
     },
     "port": {
       "type": "object",
-      "description": "An opening in one side of a layout.",
+      "description": "An opening in one side of a device. A port that states neither end of its span opens the whole side.",
       "properties": {
         "side": {
           "type": "string",
@@ -699,11 +699,11 @@ export const modelSchema: Schema = {
           "default": "YLower"
         },
         "low": {
-          "description": "Where the opening starts along its side.",
+          "description": "Where the opening starts along its side, stated with `high`.",
           "$ref": "#/$defs/real"
         },
         "high": {
-          "description": "Where the opening ends along its side.",
+          "description": "Where the opening ends along its side, stated with `low`.",
           "$ref": "#/$defs/real"
         },
         "speed": {
@@ -769,10 +769,6 @@ export const modelSchema: Schema = {
           "default": []
         }
       },
-      "required": [
-        "low",
-        "high"
-      ],
       "additionalProperties": false
     },
     "device": {
@@ -954,10 +950,13 @@ export const modelSchema: Schema = {
               "type": "boolean",
               "default": false
             },
-            "yFlowFaces": {
-              "description": "The lower and upper y faces hold each medium's inlet and outlet concentrations, and flow runs between them.",
-              "type": "boolean",
-              "default": false
+            "ports": {
+              "description": "Openings in the lattice's sides, with spans in model coordinates.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/port"
+              },
+              "default": []
             }
           },
           "required": [
@@ -1002,19 +1001,6 @@ export const modelSchema: Schema = {
               "minItems": 2,
               "maxItems": 2
             },
-            "inlet": {
-              "description": "The face media enters through when there are no ports.",
-              "type": "string",
-              "enum": [
-                "XLower",
-                "XUpper",
-                "YLower",
-                "YUpper",
-                "ZLower",
-                "ZUpper"
-              ],
-              "default": "YLower"
-            },
             "wallThickness": {
               "$ref": "#/$defs/real",
               "default": 10
@@ -1024,7 +1010,8 @@ export const modelSchema: Schema = {
               "items": {
                 "$ref": "#/$defs/port"
               },
-              "default": []
+              "default": [],
+              "description": "Openings in the window's sides, with spans measured from its corner."
             },
             "resolvedFlow": {
               "description": "Solves the resolved Stokes flow through the ports in place of the shallow depth-averaged flow.",
@@ -1096,7 +1083,7 @@ export const modelSchema: Schema = {
           "default": 0
         },
         "inlet": {
-          "description": "The concentration entering with the media, as a function of model time.",
+          "description": "The concentration of media entering through a port that names none, as a function of model time.",
           "type": "object",
           "properties": {
             "initial": {
@@ -1130,7 +1117,7 @@ export const modelSchema: Schema = {
           "default": {}
         },
         "outlet": {
-          "description": "The concentration held just outside the device's outlet.",
+          "description": "The concentration just outside a port that names none, where media leaves through it.",
           "$ref": "#/$defs/real",
           "default": 0
         },
@@ -1232,11 +1219,6 @@ export const modelSchema: Schema = {
           },
           "additionalProperties": false,
           "default": {}
-        },
-        "flowSpeed": {
-          "description": "The mean speed of the media through the device.",
-          "$ref": "#/$defs/real",
-          "default": 0
         },
         "reservoirs": {
           "description": "Well-mixed volumes of liquid outside the device, behind its ports. Reservoirs are unique by name.",

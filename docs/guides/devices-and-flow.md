@@ -17,7 +17,6 @@ The whole device is one expression:
 ```python
 chip = (
     _layout()
-    .flowing(FLOW_SPEED)
     .carrying(
         nutrient,
         ms.Medium(diffusion=NUTRIENT_DIFFUSION, inlet=NUTRIENT_INLET, initial=NUTRIENT_INLET),
@@ -27,11 +26,11 @@ chip = (
 )
 ```
 
-`_layout()` draws the device as two boxes of fluid on a common floor: the channel, from $x = 0$ to its width and along the whole length in y, and the trap beside it, from the channel's wall at $x = 20$ back 40 micrometers and 20 wide about the channel's middle. Both are 1.5 high. Without ports, medium enters through the lower y face and leaves through the upper one.
+`_layout()` draws the device as two boxes of fluid on a common floor: the channel, from $x = 0$ to its width and along the whole length in y, and the trap beside it, from the channel's wall at $x = 20$ back 40 micrometers and 20 wide about the channel's middle. Both are 1.5 high. Two ports open the window's lower and upper y sides, each across the whole side because it states no span: medium enters through the lower one at a mean speed of `FLOW_SPEED`, and leaves through the upper one, which holds the pressure.
 
-Each verb adds one fact. `flowing` gives the mean speed at the inlet. `carrying` makes the medium carry a signal, and its `Medium` gives the signal's diffusion coefficient, the concentration entering at the inlet, the concentration held outside the outlet, and the concentration the fluid starts with. `removing_cells_where` takes cells out of the model, here those carried more than `WASHOUT_Y` along the channel from the trap. `resolved_at` gives the spacing of the lattice the signals live on. A device without one takes a spacing that puts two sites through its shallowest fluid.
+Each verb adds one fact. `carrying` makes the medium carry a signal, and its `Medium` gives the signal's diffusion coefficient, the concentration of medium entering through a port that names none, the concentration held outside such a port where medium leaves, and the concentration the fluid starts with. `removing_cells_where` takes cells out of the model, here those carried more than `WASHOUT_Y` along the channel from the trap. `resolved_at` gives the spacing of the lattice the signals live on. A device without one takes a spacing that puts two sites through its shallowest fluid.
 
-Cells and chemistry need different representations of the same walls. Contact mechanics uses exact geometric shapes, and signal transport uses a mask that marks each lattice site as fluid or solid and closes every face between the two. A device derives both from its one description, so a wall that stops a cell also stops diffusion and advection. When the model is built, the device lays out the walls, the mask, the inlet and outlet boundaries, and the solved flow, on the backend the model runs on.
+Cells and chemistry need different representations of the same walls. Contact mechanics uses exact geometric shapes, and signal transport uses a mask that marks each lattice site as fluid or solid and closes every face between the two. A device derives both from its one description, so a wall that stops a cell also stops diffusion and advection. When the model is built, the device lays out the walls, the mask, the ports, and the solved flow, on the backend the model runs on.
 
 ## The devices
 
@@ -49,11 +48,11 @@ return ms.Chamber(
     cylinders=pillars,
     lattice=LATTICE,
     walls_block_signals=True,
-    y_flow_faces=True,
+    ports=[ms.Port(ms.GridFace.Y_LOWER, speed=FLOW_SPEED), ms.Port(ms.GridFace.Y_UPPER)],
 )
 ```
 
-`walls_block_signals` marks every lattice site outside the box or inside a pillar as solid, which gives the chamber the same agreement between walls and mask that the other devices have by construction. `y_flow_faces` makes the lattice's lower and upper y faces the inlet and the outlet. Curved walls become staircases on the lattice, so narrow gaps between pillars need a spacing fine enough to resolve them.
+`walls_block_signals` marks every lattice site outside the box or inside a pillar as solid, which gives the chamber the same agreement between walls and mask that the other devices have by construction. Its ports open the lattice's whole lower and upper y sides, as the trap's do. A chamber's port that states a span gives it in model coordinates. Curved walls become staircases on the lattice, so narrow gaps between pillars need a spacing fine enough to resolve them.
 
 ## Flow
 
@@ -78,8 +77,11 @@ A `Medium`'s `inlet` is a number for medium of constant composition, or a schedu
 
 ```python
 chip = (
-    ms.Layout(boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))], size=(60, 120))
-    .flowing(20.0)
+    ms.Layout(
+        boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))],
+        size=(60, 120),
+        ports=[ms.Port(ms.GridFace.Y_LOWER, speed=20.0), ms.Port(ms.GridFace.Y_UPPER)],
+    )
     .carrying(nutrient, ms.Medium(diffusion=40.0, inlet=10.0, initial=10.0))
     .carrying(inducer, ms.Medium(diffusion=40.0, inlet=ms.pulse(0.0, 2.0, 5.0, 8.0)))
 )
@@ -89,10 +91,10 @@ chip = (
 
 ## Changing the flow itself
 
-A port's speed or pressure can change during a run as well. `ms.PortSchedule(times, values, ramp=False)` on a `LayoutPort` changes the speed the port carries, or the pressure it holds where it states no speed:
+A port's speed or pressure can change during a run as well. `ms.PortSchedule(times, values, ramp=False)` on a `Port` changes the speed the port carries, or the pressure it holds where it states no speed:
 
 ```python
-ms.LayoutPort(
+ms.Port(
     ms.GridFace.Y_LOWER,
     low=0.0,
     high=10.0,
@@ -113,8 +115,8 @@ chip = ms.Layout(
     boxes=boxes,
     size=size,
     ports=[
-        ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, 20.0, speed=30.0, reservoir="tank"),
-        ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, 20.0, reservoir="tank"),
+        ms.Port(ms.GridFace.Y_LOWER, 0.0, 20.0, speed=30.0, reservoir="tank"),
+        ms.Port(ms.GridFace.Y_UPPER, 0.0, 20.0, reservoir="tank"),
     ],
 ).with_reservoir(tank)
 ```
@@ -142,25 +144,25 @@ from microsimulator.design import load_design_scene
 scene = load_design_scene("trap_chamber.scene.json")
 trap = scene.instance("trap")                 # one placed region, by its path in the design
 window = scene.window(trap.low, trap.high)    # its fluid, in coordinates local to the window
+along = [ms.Port(ms.GridFace.Y_LOWER, speed=20.0), ms.Port(ms.GridFace.Y_UPPER)]
 chip = (
-    ms.Layout(boxes=list(window.boxes), size=window.size)
-    .flowing(20.0)
+    ms.Layout(boxes=list(window.boxes), size=window.size, ports=along)
     .carrying(nutrient, ms.Medium(diffusion=40.0, inlet=10.0, initial=10.0))
     .resolved_at((5.0, 5.0, 0.825))
 )
 ```
 
-A window is any rectangle of the chip, in the design's micrometers. Its low corner becomes the device's origin and the glass becomes the floor at $z = 0$. Every rectangle is clipped to the window and rises from the floor to its layer's height, and where rectangles overlap the fluid is as high as the tallest. Without ports, a `Layout` takes medium in through the face named by `inlet`, the lower y face unless stated, and out through the opposite face. The other two sides are walls, so a window should be drawn wide enough to hold everything that matters across the flow.
+A window is any rectangle of the chip, in the design's micrometers. Its low corner becomes the device's origin and the glass becomes the floor at $z = 0$. Every rectangle is clipped to the window and rises from the floor to its layer's height, and where rectangles overlap the fluid is as high as the tallest. The two ports here open the window's whole lower and upper y sides and run medium along it from one end to the other. Every side a port does not open is wall, so a window should be drawn wide enough to hold everything that matters across the flow.
 
-The scene also records how the design is meant to be run: the flow through each region, the viscosity, and the share of each fed liquid that arrives at each junction. These are physical quantities, and `flowing` takes a speed in model units, so converting them requires choosing how many seconds one unit of model time stands for. The reader accepts scenes of format `0.6`, refuses any other version, and executes nothing.
+The scene also records how the design is meant to be run: the flow through each region, the viscosity, and the share of each fed liquid that arrives at each junction. These are physical quantities, and a port takes a speed in model units, so converting them requires choosing how many seconds one unit of model time stands for. The reader accepts scenes of format `0.6`, refuses any other version, and executes nothing.
 
 ### Ports and mixers
 
 Where channels meet, each inlet carries its own liquid at its own rate. A `Layout` states this with ports: openings in the window's sides, each with a speed or a pressure and with the medium outside it.
 
 ```python
-ms.LayoutPort(crossing.side, crossing.low, crossing.high, pressure=INLET_PRESSURE, media={dye: 1.0})
-ms.LayoutPort(outlet.side, outlet.low, outlet.high, speed=-speed)
+ms.Port(crossing.side, crossing.low, crossing.high, pressure=INLET_PRESSURE, media={dye: 1.0})
+ms.Port(outlet.side, outlet.low, outlet.high, speed=-speed)
 ```
 
 A port with a `speed` carries that mean speed over its open area, positive into the device and negative out of it. A port without one holds a `pressure` and carries whatever flow that pressure draws, and a device needs at least one such port. `media` gives the concentration of each signal just outside the port. A window lists the channels it cuts as `crossings`, which supply each port's side and span. [`examples/mixer_device.py`](../../examples/mixer_device.py) builds a three-inlet mixer this way and recovers the design's 20, 30, and 50 percent split among its liquids to within half a percent.

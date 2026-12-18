@@ -51,6 +51,7 @@ function trapLayout() {
       },
     ],
     size: [channelWidth + trap[0], channelLength],
+    ports: [{ side: "YLower", speed: flowSpeed }, { side: "YUpper" }],
   });
 }
 
@@ -62,7 +63,6 @@ export function build(): ModelBuilder {
     .dividesAt(uniform(3.2, 3.8));
   // The device is loaded flooded with fresh media before flow starts.
   const chip = trapLayout()
-    .flowing(flowSpeed)
     .carrying(nutrient, {
       diffusion: nutrientDiffusion,
       inlet: nutrientInlet,

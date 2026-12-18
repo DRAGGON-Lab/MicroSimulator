@@ -466,8 +466,8 @@ def _tethered_on_a_floor(backend: BackendKind, speed: float, strength: float) ->
                 boxes=[((0.0, 0.0, 0.0), (width, length, height))],
                 size=(width, length),
                 ports=[
-                    ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, width, speed=speed),
-                    ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, width),
+                    ms.Port(ms.GridFace.Y_LOWER, 0.0, width, speed=speed),
+                    ms.Port(ms.GridFace.Y_UPPER, 0.0, width),
                 ],
                 resolved_flow=True,
             )

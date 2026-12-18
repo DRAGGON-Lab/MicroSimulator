@@ -118,9 +118,6 @@ void def_arithmetic(nb::class_<Class>& bound) {
 template <typename Device>
 void def_environment_verbs(nb::class_<Device>& bound) {
   bound.def(
-      "flowing", [](const Device& self, float speed) { return self.flowing(speed); },
-      "mean_speed"_a);
-  bound.def(
       "carrying",
       [](const Device& self, const ms::Signal& signal, const ms::Medium& medium) {
         return self.carrying(signal, medium);
@@ -502,12 +499,6 @@ void bind_model(nb::module_& module) {
       .def(nb::init_implicit<ms::Chamber>())
       .def(nb::init_implicit<ms::Substrate>())
       .def(
-          "flowing",
-          [](ms::Environment& self, float speed) -> ms::Environment& {
-            return self.flowing(speed);
-          },
-          "mean_speed"_a, env_verb)
-      .def(
           "carrying",
           [](ms::Environment& self, const ms::Signal& what,
              const ms::Medium& medium) -> ms::Environment& { return self.carrying(what, medium); },
@@ -573,44 +564,44 @@ void bind_model(nb::module_& module) {
       .def_ro("values", &ms::PortSchedule::values)
       .def_ro("ramp", &ms::PortSchedule::ramp);
 
-  nb::class_<ms::LayoutPort>(module, "LayoutPort")
+  nb::class_<ms::Port>(module, "Port")
       .def(
           "__init__",
-          [](ms::LayoutPort* self, ms::GridFace side, float low, float high,
+          [](ms::Port* self, ms::GridFace side, std::optional<float> low, std::optional<float> high,
              std::optional<float> speed, float pressure, const ms::PortSchedule& schedule,
              std::optional<std::string> reservoir, nb::handle media) {
-            new (self) ms::LayoutPort{.side = side,
-                                      .low = low,
-                                      .high = high,
-                                      .speed = speed,
-                                      .pressure = pressure,
-                                      .schedule = schedule,
-                                      .reservoir = std::move(reservoir),
-                                      .media = named_levels<ms::Signal>(media)};
+            new (self) ms::Port{.side = side,
+                                .low = low,
+                                .high = high,
+                                .speed = speed,
+                                .pressure = pressure,
+                                .schedule = schedule,
+                                .reservoir = std::move(reservoir),
+                                .media = named_levels<ms::Signal>(media)};
           },
-          "side"_a, "low"_a, "high"_a, "speed"_a = std::optional<float>{}, "pressure"_a = 0.0F,
-          "schedule"_a = ms::PortSchedule{}, "reservoir"_a = std::optional<std::string>{},
-          "media"_a = nb::none());
+          "side"_a = ms::GridFace::y_lower, "low"_a = std::optional<float>{},
+          "high"_a = std::optional<float>{}, "speed"_a = std::optional<float>{},
+          "pressure"_a = 0.0F, "schedule"_a = ms::PortSchedule{},
+          "reservoir"_a = std::optional<std::string>{}, "media"_a = nb::none());
 
   auto layout = nb::class_<ms::Layout>(module, "Layout");
   layout.def(
       "__init__",
       [](ms::Layout* self, const std::vector<std::pair<Triple, Triple>>& boxes,
-         const std::array<float, 2>& size, ms::GridFace inlet, float wall_thickness,
-         std::vector<ms::LayoutPort> ports, bool resolved_flow) {
+         const std::array<float, 2>& size, float wall_thickness, std::vector<ms::Port> ports,
+         bool resolved_flow) {
         std::vector<ms::FluidBox> fluid;
         for (const auto& [low, high] : boxes) {
           fluid.push_back({.low = vec3(low), .high = vec3(high)});
         }
         new (self) ms::Layout{.boxes = std::move(fluid),
                               .size = size,
-                              .inlet = inlet,
                               .wall_thickness = wall_thickness,
                               .ports = std::move(ports),
                               .resolved_flow = resolved_flow};
       },
-      "boxes"_a, "size"_a, "inlet"_a = ms::GridFace::y_lower, "wall_thickness"_a = 10.0F,
-      "ports"_a = std::vector<ms::LayoutPort>{}, "resolved_flow"_a = false);
+      "boxes"_a, "size"_a, "wall_thickness"_a = 10.0F, "ports"_a = std::vector<ms::Port>{},
+      "resolved_flow"_a = false);
   def_environment_verbs(layout);
 
   auto dish = nb::class_<ms::Dish>(module, "Dish");
@@ -628,21 +619,21 @@ void bind_model(nb::module_& module) {
       [](ms::Chamber* self, std::vector<ms::PlaneConstraintInit> planes,
          std::vector<ms::SphereConstraintInit> spheres, std::vector<ms::BoxConstraintInit> boxes,
          std::vector<ms::CylinderConstraintInit> cylinders, std::optional<ms::Lattice> lattice,
-         bool walls_block_signals, bool y_flow_faces) {
+         bool walls_block_signals, std::vector<ms::Port> ports) {
         new (self) ms::Chamber{.planes = std::move(planes),
                                .spheres = std::move(spheres),
                                .boxes = std::move(boxes),
                                .cylinders = std::move(cylinders),
                                .lattice = std::move(lattice),
                                .walls_block_signals = walls_block_signals,
-                               .y_flow_faces = y_flow_faces};
+                               .ports = std::move(ports)};
       },
       "planes"_a = std::vector<ms::PlaneConstraintInit>{},
       "spheres"_a = std::vector<ms::SphereConstraintInit>{},
       "boxes"_a = std::vector<ms::BoxConstraintInit>{},
       "cylinders"_a = std::vector<ms::CylinderConstraintInit>{},
       "lattice"_a = std::optional<ms::Lattice>{}, "walls_block_signals"_a = false,
-      "y_flow_faces"_a = false);
+      "ports"_a = std::vector<ms::Port>{});
   def_environment_verbs(chamber);
 
   nb::class_<ms::Founder>(module, "Founder")

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -50,9 +51,10 @@ struct InletSchedule {
 // How the medium carries one signal.
 struct Medium {
   float diffusion{0.0F};
-  // The concentration entering with the media, where the device has an inlet.
+  // The concentration of media entering through a port that names none.
   InletSchedule inlet{};
-  // The concentration held just outside the device's outlet.
+  // The concentration just outside a port that names none, where media
+  // leaves through it.
   float outlet{0.0F};
   // The concentration the fluid starts at.
   float initial{0.0F};
@@ -115,7 +117,6 @@ struct Surface {
 // The verbs every device shares. Each returns the environment the device
 // makes with one more thing said about it.
 #define MICROSIMULATOR_ENVIRONMENT_VERBS                                              \
-  [[nodiscard]] Environment flowing(float mean_speed) const;                          \
   [[nodiscard]] Environment carrying(const Signal& signal, Medium medium = {}) const; \
   [[nodiscard]] Environment removing_cells_where(Expr condition) const;               \
   [[nodiscard]] Environment resolved_at(Vec3 spacing) const;                          \
@@ -141,15 +142,16 @@ struct PortSchedule {
   [[nodiscard]] bool operator==(const PortSchedule&) const = default;
 };
 
-// An opening in one side of a layout, through which media enters or leaves.
-// `low` and `high` bound it along its side: along y on an x side and along x
-// on a y side. With a `speed` it carries that mean speed, positive into the
-// device; without one it holds `pressure`, in Pa. `schedule` changes
-// whichever of the two the port states over time.
-struct LayoutPort {
+// An opening in one side of a device, through which media enters or leaves.
+// `low` and `high` bound it along its side, along y on an x side and along x
+// on a y side; a port that states neither spans its whole side. With a
+// `speed` it carries that mean speed, positive into the device; without one
+// it holds `pressure`, in Pa. `schedule` changes whichever of the two the
+// port states over time.
+struct Port {
   GridFace side{GridFace::y_lower};
-  float low{0.0F};
-  float high{0.0F};
+  std::optional<float> low;
+  std::optional<float> high;
   std::optional<float> speed;
   float pressure{0.0F};
   PortSchedule schedule{};
@@ -171,16 +173,14 @@ struct FluidBox {
 
 // Fluid drawn as boxes standing on a common floor at z = 0, such as a window
 // of a chip design. The window spans 0 to size[0] in x and 0 to size[1] in
-// y. Where boxes overlap the fluid is as high as the tallest. With ports,
-// media enters and leaves through them and the rest of every side is wall.
-// Without ports, media enters through the whole `inlet` face and leaves
-// through the face opposite.
+// y. Where boxes overlap the fluid is as high as the tallest. Media enters
+// and leaves through the ports, measured from the window's corner, and the
+// rest of every side is wall.
 struct Layout {
   std::vector<FluidBox> boxes;
   std::array<float, 2> size{0.0F, 0.0F};
-  GridFace inlet{GridFace::y_lower};
   float wall_thickness{10.0F};
-  std::vector<LayoutPort> ports;
+  std::vector<Port> ports;
   // Solves the resolved Stokes flow through the ports in place of the
   // shallow depth-averaged flow.
   bool resolved_flow{false};
@@ -204,8 +204,8 @@ struct Dish {
 };
 
 // Walls stated one by one, around an optional lattice for signals. Cells go
-// wherever the walls let them, and the lattice's faces are closed unless a
-// boundary says otherwise.
+// wherever the walls let them, and the lattice's faces are closed except
+// where a port opens them. A port's span is in model coordinates.
 struct Chamber {
   std::vector<PlaneConstraintInit> planes;
   std::vector<SphereConstraintInit> spheres;
@@ -214,9 +214,7 @@ struct Chamber {
   std::optional<Lattice> lattice;
   // Lattice sites inside a box or cylinder that keeps cells out are solid.
   bool walls_block_signals{false};
-  // The lower and upper y faces hold the inlet and outlet concentrations of
-  // each medium, and flow runs between them.
-  bool y_flow_faces{false};
+  std::vector<Port> ports;
 
   MICROSIMULATOR_ENVIRONMENT_VERBS
 };
@@ -225,8 +223,7 @@ struct Chamber {
 
 using Device = std::variant<Chamber, Layout, Dish, Substrate>;
 
-// Where a model's cells live: a device, the media it carries, and how fast
-// the media flows.
+// Where a model's cells live: a device and the media it carries.
 class Environment {
  public:
   Environment() = default;
@@ -235,8 +232,6 @@ class Environment {
   Environment(Layout device);     // NOLINT(google-explicit-constructor)
   Environment(Dish device);       // NOLINT(google-explicit-constructor)
 
-  // Media flows through the device at this mean speed, in model units.
-  Environment& flowing(float mean_speed);
   // The medium carries a signal. Signals take the order they are named in.
   Environment& carrying(const Signal& signal, Medium medium = {});
   // Cells for which the condition is not zero leave the model.
@@ -268,9 +263,6 @@ class Environment {
   [[nodiscard]] const Device& device() const noexcept {
     return device_;
   }
-  [[nodiscard]] float flow_speed() const noexcept {
-    return flow_speed_;
-  }
   [[nodiscard]] const std::vector<std::pair<Signal, Medium>>& media() const noexcept {
     return media_;
   }
@@ -292,7 +284,6 @@ class Environment {
   Fluid fluid_{};
   Surface surface_{};
   std::vector<Reservoir> reservoirs_;
-  float flow_speed_{0.0F};
   std::vector<std::pair<Signal, Medium>> media_;
   std::optional<Expr> removal_;
   std::optional<Vec3> spacing_;
@@ -311,7 +302,10 @@ struct FluidUnits {
 [[nodiscard]] FluidUnits fluid_units(const Fluid& fluid, double seconds_per_time);
 
 // The mean speed a port carries, or the pressure it holds, at a model time.
-[[nodiscard]] float port_value(const LayoutPort& port, double time);
+[[nodiscard]] float port_value(const Port& port, double time);
+
+// The ports of a device; none for a device without sides.
+[[nodiscard]] std::span<const Port> device_ports(const Device& device);
 
 // How media moves through a projected device.
 enum class DeviceFlow : std::uint8_t {
@@ -336,9 +330,7 @@ struct DeviceProjection {
   SignalGridSpec grid;
 
   DeviceFlow flow{DeviceFlow::none};
-  // One per port of a layout, in its order. A device that media runs through
-  // from one whole face to the face opposite has a speed port across the
-  // first, at zero speed, and a pressure port across the second.
+  // One per port of the device, in its order.
   std::vector<FlowPort> ports;
 };
 

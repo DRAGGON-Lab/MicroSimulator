@@ -139,8 +139,8 @@ def _bed(
                 boxes=[((0.0, 0.0, 0.0), (width, length, height))],
                 size=(width, length),
                 ports=[
-                    ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, width, speed=30.0),
-                    ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, width),
+                    ms.Port(ms.GridFace.Y_LOWER, 0.0, width, speed=30.0),
+                    ms.Port(ms.GridFace.Y_UPPER, 0.0, width),
                 ],
                 resolved_flow=resolved,
             )
@@ -245,8 +245,8 @@ def test_a_packed_bed_of_spheres_has_the_drag_of_kozeny_and_carman(
                     boxes=[((0.0, 0.0, 0.0), (width, 40.0, height))],
                     size=(width, 40.0),
                     ports=[
-                        ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, width, speed=speed),
-                        ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, width),
+                        ms.Port(ms.GridFace.Y_LOWER, 0.0, width, speed=speed),
+                        ms.Port(ms.GridFace.Y_UPPER, 0.0, width),
                     ],
                 )
             )

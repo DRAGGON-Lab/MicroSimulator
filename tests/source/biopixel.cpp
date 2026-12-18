@@ -34,10 +34,10 @@ ms::ModelBuilder build() {
       {.low = {0.0F, 0.0F, 0.0F}, .high = {100.0F, 300.0F, 10.0F}},
       {.low = {100.0F, 100.0F, 0.0F}, .high = {185.0F, 200.0F, 1.65F}}
     },
-    .size = {185.0F, 300.0F}
+    .size = {185.0F, 300.0F},
+    .ports = {{.speed = 20.0F}, {.side = ms::GridFace::y_upper}}
   }
     .with_surface({.friction = 0.002F})
-    .flowing(20.0F)
     .carrying(ahl, {.diffusion = 100.0F});
   return ms::Model::builder("biopixel-donors")
     .inside(device)

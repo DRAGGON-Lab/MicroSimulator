@@ -211,7 +211,7 @@ struct Model::Impl {
   std::vector<FlowPort> ports;
   // What each port states: its side, its speed or pressure and their
   // schedule, and what stands outside it. Which solver drives the flow.
-  std::vector<LayoutPort> stated_ports;
+  std::vector<Port> stated_ports;
   FlowSolverKind flow_solver{FlowSolverKind::shallow};
   std::vector<FlowPortState> port_states;
   // Whether a port's speed or pressure changes over time, and the flows that
@@ -261,28 +261,16 @@ struct Model::Impl {
   void compile();
   void assemble_simulation();
   // What the ports of the device state, and whether they follow schedules,
-  // which the first solve of the flow already depends on. A device that media
-  // runs through from one whole face to the face opposite carries the
-  // environment's flow speed through the first.
+  // which the first solve of the flow already depends on.
   void classify_flow() {
-    const auto* layout = std::get_if<Layout>(&definition.environment.device());
-    if (layout != nullptr && !layout->ports.empty()) {
-      stated_ports = layout->ports;
-    } else {
-      stated_ports.clear();
-      for (auto& port : ports) {
-        std::optional<float> speed;
-        if (port.kind == FlowPortKind::speed) {
-          port.value = definition.environment.flow_speed();
-          speed = port.value;
-        }
-        stated_ports.push_back({.side = port.face, .speed = speed});
-      }
-    }
+    const auto& device = definition.environment.device();
+    const auto stated = detail::device_ports(device);
+    stated_ports.assign(stated.begin(), stated.end());
+    const auto* layout = std::get_if<Layout>(&device);
     flow_solver = layout != nullptr && layout->resolved_flow ? FlowSolverKind::resolved
                                                              : FlowSolverKind::shallow;
     scheduled_ports = std::ranges::any_of(
-        stated_ports, [](const LayoutPort& port) { return !port.schedule.constant(); });
+        stated_ports, [](const Port& port) { return !port.schedule.constant(); });
   }
   void adopt(const SimulationCheckpoint& checkpoint);
   void add_founders();
@@ -338,14 +326,13 @@ void Model::Impl::validate_definition() const {
   if (definition.name.empty()) {
     throw ModelError("a model needs a name");
   }
-  if (const auto* layout = std::get_if<Layout>(&definition.environment.device())) {
-    for (std::size_t port = 0; port < layout->ports.size(); ++port) {
-      try {
-        layout->ports[port].schedule.validate();
-      } catch (const ModelError& error) {
-        throw ModelError(error.what(),
-                         ".environment.device.ports[" + std::to_string(port) + "].schedule");
-      }
+  const auto device_ports = detail::device_ports(definition.environment.device());
+  for (std::size_t port = 0; port < device_ports.size(); ++port) {
+    try {
+      device_ports[port].schedule.validate();
+    } catch (const ModelError& error) {
+      throw ModelError(error.what(),
+                       ".environment.device.ports[" + std::to_string(port) + "].schedule");
     }
   }
   if (definition.strains.size() >
@@ -768,25 +755,24 @@ void Model::Impl::compile() {
   if (reservoir_levels.empty()) {
     fill_reservoirs();
   }
-  if (const auto* layout = std::get_if<Layout>(&definition.environment.device())) {
-    for (std::size_t port = 0; port < layout->ports.size(); ++port) {
-      const auto path = ".environment.device.ports[" + std::to_string(port) + "]";
-      std::size_t reservoir = reservoirs.size();
-      if (layout->ports[port].reservoir.has_value()) {
-        const auto found =
-            std::ranges::find(reservoirs, *layout->ports[port].reservoir, &Reservoir::name);
-        if (found == reservoirs.end()) {
-          throw ModelError("a port opens onto reservoir '" + *layout->ports[port].reservoir +
-                               "', which the environment does not hold",
-                           path + ".reservoir");
-        }
-        if (!layout->ports[port].media.empty()) {
-          throw ModelError("a port onto a reservoir carries the reservoir's media", path);
-        }
-        reservoir = static_cast<std::size_t>(found - reservoirs.begin());
+  const auto device_ports = detail::device_ports(definition.environment.device());
+  for (std::size_t port = 0; port < device_ports.size(); ++port) {
+    const auto& stated = device_ports[port];
+    const auto path = ".environment.device.ports[" + std::to_string(port) + "]";
+    std::size_t reservoir = reservoirs.size();
+    if (stated.reservoir.has_value()) {
+      const auto found = std::ranges::find(reservoirs, *stated.reservoir, &Reservoir::name);
+      if (found == reservoirs.end()) {
+        throw ModelError("a port opens onto reservoir '" + *stated.reservoir +
+                             "', which the environment does not hold",
+                         path + ".reservoir");
       }
-      port_reservoirs.push_back(reservoir);
+      if (!stated.media.empty()) {
+        throw ModelError("a port onto a reservoir carries the reservoir's media", path);
+      }
+      reservoir = static_cast<std::size_t>(found - reservoirs.begin());
     }
+    port_reservoirs.push_back(reservoir);
   }
   if (definition.flow_resolve_interval != 0) {
     if (flow == DeviceFlow::none) {
@@ -858,7 +844,7 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
     for (const auto& [signal, value] : port.media) {
       const auto index = index_of(symbols.signals, signal.name);
       if (index == symbols.signals.size()) {
-        throw ModelError("a layout port carries signal '" + signal.name +
+        throw ModelError("a port carries signal '" + signal.name +
                          "', which the device does not carry");
       }
       patch.values[index] = value;

@@ -109,6 +109,6 @@ Exchange with cells is explicit: secretion and uptake are computed from the fiel
 
 - Set the mutualists' growth to a constant and compare mixing at the same total cell count.
 - Change the lattice spacing without changing a membrane flux, and explain why the concentration change at each site scales with the site's volume.
-- Give the strip fixed reservoir faces with `y_flow_faces=True`, state the reservoir concentrations in each `Medium`, and add flow with `flowing(speed)`.
+- Give the strip two ports, `ms.Port(ms.GridFace.Y_LOWER, speed=...)` and `ms.Port(ms.GridFace.Y_UPPER)`, so media flows along it, and state the concentrations entering and leaving in each `Medium`.
 - Vary `FLOW_SPEED` in a copy of the clock and measure how the trap's retention of AHL, and with it the synchrony of the clock, responds.
 - Disable production in a model and check conservation: the amount on the lattice plus the amount in the cells should change only through the boundaries.

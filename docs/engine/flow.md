@@ -22,11 +22,11 @@ $$
 
 The mobility is proportional to $H^2$, which gives the cubic conductance $H^3$ of a thin gap, and drag lowers it, whether of cells or of a porous region, as [cells in the flow](#cells-in-the-flow) describes. Conductance between two columns is the harmonic mean of theirs, so a shallow column limits the flux as a resistor in series does. This is a lubrication closure. It averages across the gap and omits in-plane viscous stresses, so it is accurate where the gap is shallow and the geometry varies slowly, and it does not resolve wall shear.
 
-The solver accepts geometry it can describe as columns: contiguous fluid above a common planar floor. It rejects overhangs, vertically disconnected channels, periodic boundaries, and an inlet with no fluid path to an outlet. Those cases need the resolved solver. The height $H$ is the staircase height of the voxel mask, so a result near a sharp change in depth should be checked against a finer grid.
+The solver accepts geometry it can describe as columns: contiguous fluid above a common planar floor. It rejects overhangs, vertically disconnected channels, and a port with no fluid path to one that holds a pressure. Those cases need the resolved solver. The height $H$ is the staircase height of the voxel mask, so a result near a sharp change in depth should be checked against a finer grid.
 
 ### Inlets and outlets
 
-A flow is driven through ports. A port opens a rectangle of boundary sites, spans the full depth of the fluid behind it, and either carries a stated mean speed, positive into the grid, or holds a stated pressure. At least one port holds a pressure, and the face is closed to flow outside its ports. A device that media runs through from one whole face to the face opposite, such as a trap channel, has a port across each: the first carries the environment's flow speed and the second holds zero pressure.
+A flow is driven through ports. A port opens a rectangle of boundary sites, spans the full depth of the fluid behind it, and either carries a stated mean speed, positive into the grid, or holds a stated pressure. At least one port holds a pressure, and the face is closed to flow outside its ports. A port that states no span opens its whole side, so a channel that media runs through from end to end has one at each: the first carries the stated speed and the second holds zero pressure.
 
 Port fluxes are linear in port pressures, and the port solve uses that. It solves once for each speed port held alone at unit pressure, finds the pressures that deliver the stated speeds from a small dense system, and returns that combination of the solved fields. The result reports each port's pressure, flux, and mean speed. The combination conserves volume as each solve does.
 

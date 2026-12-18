@@ -76,7 +76,7 @@ def run(backend: str, output: Path, steps: int) -> None:
         raise RuntimeError("trap construction did not configure a velocity field")
     # The device flow the model starts from, solved again for its report.
     across = GridFacePatch((0, 0), (grid.spec.shape.x, grid.spec.shape.z))
-    speed = model.definition["spec"]["environment"]["flowSpeed"]
+    speed = model.definition["spec"]["environment"]["device"]["ports"][0]["speed"]
     ports = [
         FlowPort(GridFace.Y_LOWER, across, FlowPortKind.SPEED, speed),
         FlowPort(GridFace.Y_UPPER, across, FlowPortKind.PRESSURE, 0.0),

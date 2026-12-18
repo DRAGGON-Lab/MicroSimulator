@@ -45,11 +45,13 @@ int main(int argc, char** argv) {
                    .starting_with(aiia, ms::uniform(0.0F, 0.2F));
 
   // A channel 40 wide and 240 long, and a trap 120 deep and 30 wide off its
-  // side halfway along, both 6 deep.
+  // side halfway along, both 6 deep. Media runs along the channel at a mean
+  // speed of 20.
   auto chip = ms::Layout{.boxes = {{.low = {0, 0, 0}, .high = {40, 240, 6}},
                                    {.low = {40, 105, 0}, .high = {160, 135, 6}}},
-                         .size = {160, 240}}
-                  .flowing(20.0F)
+                         .size = {160, 240},
+                         .ports = {{.side = ms::GridFace::y_lower, .speed = 20.0F},
+                                   {.side = ms::GridFace::y_upper}}}
                   .carrying(ahl, {.diffusion = 10'000.0F})
                   .carrying(nutrient, {.diffusion = 20.0F, .inlet = 10, .initial = 10})
                   .removing_cells_where(abs(ms::cell::y - 120.0F) > 40.0F)

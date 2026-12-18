@@ -33,13 +33,20 @@
             ]
           }
         ],
+        "ports": [
+          {
+            "speed": 20.0
+          },
+          {
+            "side": "YUpper"
+          }
+        ],
         "size": [
           60.0,
           120.0
         ],
         "type": "Layout"
       },
-      "flowSpeed": 20.0,
       "media": [
         {
           "diffusion": 40.0,

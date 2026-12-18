@@ -76,7 +76,6 @@ export function everything(): Model {
         { low: [40, 5, 0], high: [80, 15, 2] },
       ],
       size: [80, 20],
-      inlet: "XLower",
       wallThickness: 2,
       ports: [
         {
@@ -87,7 +86,7 @@ export function everything(): Model {
           schedule: { times: [1, 2], values: [8, 5], ramp: true },
           media: { nutrient: 10 },
         },
-        { side: "XUpper", low: 5, high: 15, pressure: 0 },
+        { side: "XUpper", pressure: 0 },
       ],
       resolvedFlow: true,
     })
@@ -102,7 +101,6 @@ export function everything(): Model {
         sites: 3,
       },
     })
-    .flowing(12.5)
     .carrying(nutrient, {
       diffusion: 40,
       inlet: api.pulse(1, 10, 2, 4),

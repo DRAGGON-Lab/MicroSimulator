@@ -47,8 +47,8 @@ export function build() {
       { low: [40, 105, 0], high: [160, 135, 6] },
     ],
     size: [160, 240],
+    ports: [{ speed: 20 }, { side: "YUpper" }],
   })
-    .flowing(20)
     .carrying(ahl, { diffusion: 10000 })
     .carrying(nutrient, { diffusion: 20, inlet: 10, initial: 10 })
     .removingCellsWhere(abs(cell.y.minus(120)).greaterThan(40))

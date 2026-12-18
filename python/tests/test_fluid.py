@@ -28,15 +28,15 @@ def _channel(
 ) -> ms.Model:
     """A straight channel between two ports that span its whole width."""
     inlet = (
-        ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, 20.0, speed=_SPEED)
+        ms.Port(ms.GridFace.Y_LOWER, 0.0, 20.0, speed=_SPEED)
         if pressure is None
-        else ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, 20.0, pressure=pressure)
+        else ms.Port(ms.GridFace.Y_LOWER, 0.0, 20.0, pressure=pressure)
     )
     environment = ms.Environment(
         ms.Layout(
             boxes=[((0.0, 0.0, 0.0), (20.0, _LENGTH, _HEIGHT))],
             size=(20.0, _LENGTH),
-            ports=[inlet, ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, 20.0)],
+            ports=[inlet, ms.Port(ms.GridFace.Y_UPPER, 0.0, 20.0)],
             resolved_flow=resolved,
         )
     ).carrying(ms.Signal("dye"))

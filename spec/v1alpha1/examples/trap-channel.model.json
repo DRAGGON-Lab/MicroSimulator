@@ -99,9 +99,9 @@
           { "low": [0, 0, 0], "high": [20, 120, 1.5] },
           { "low": [20, 50, 0], "high": [60, 70, 1.5] }
         ],
-        "size": [60, 120]
+        "size": [60, 120],
+        "ports": [{ "side": "YLower", "speed": 20 }, { "side": "YUpper" }]
       },
-      "flowSpeed": 20,
       "media": [
         {
           "signal": "nutrient",

@@ -26,9 +26,12 @@ let device = LayoutDevice::default()
         LayoutDeviceBox::default().low([0.0, 0.0, 0.0]).high([20.0, 120.0, 1.5]),
         LayoutDeviceBox::default().low([20.0, 50.0, 0.0]).high([60.0, 70.0, 1.5]),
     ])
-    .size([60.0, 120.0]);
+    .size([60.0, 120.0])
+    .ports([
+        Port::default().side(Face::YLower).speed(20.0),
+        Port::default().side(Face::YUpper),
+    ]);
 let chip = layout(device)
-    .flowing(20.0)
     .carrying(&nutrient, Medium::default().diffusion(40.0).inlet(10.0).initial(10.0))
     .removing_cells_where(abs(cell::y() - 60.0).greater_than(50.0));
 

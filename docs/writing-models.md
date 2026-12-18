@@ -42,9 +42,14 @@ ecoli = (
 )
 
 # A channel 20 wide along y, and a trap 40 deep and 20 wide off its side.
+# Media enters across the lower end at a mean speed of 20 and leaves across
+# the upper end.
 chip = (
-    ms.Layout(boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))], size=(60, 120))
-    .flowing(20.0)
+    ms.Layout(
+        boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))],
+        size=(60, 120),
+        ports=[ms.Port(ms.GridFace.Y_LOWER, speed=20.0), ms.Port(ms.GridFace.Y_UPPER)],
+    )
     .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, initial=10))
     .removing_cells_where(ms.abs(ms.cell.y - 60) > 50)
 )
@@ -206,14 +211,15 @@ A model that omits `.inside(...)` starts on a substrate. A founder that intersec
 | --- | --- |
 | `ms.Substrate()` | a floor at z = 0, open above (default) |
 | `ms.Dish(radius, height)` | a cylinder that holds the cells |
-| `ms.Layout(boxes, size, ports)` | fluid boxes on a common floor, with optional ports |
-| `ms.Chamber(planes, boxes, cylinders, lattice)` | walls stated one by one around an optional lattice |
+| `ms.Layout(boxes, size, ports)` | fluid boxes on a common floor |
+| `ms.Chamber(planes, boxes, cylinders, lattice, ports)` | walls stated one by one around an optional lattice |
+
+Media enters and leaves a layout or a chamber through its ports. `ms.Port(side, speed=...)` carries a mean speed, positive into the device, and `ms.Port(side)` holds a pressure; each opens its whole side unless `low` and `high` state a span.
 
 Every device takes the same verbs.
 
 | Verb | Meaning |
 | --- | --- |
-| `flowing(mean_speed)` | medium flows through the device |
 | `carrying(signal, ms.Medium(diffusion, inlet, outlet, initial))` | the medium carries a signal; `inlet` is a number or a schedule such as `ms.pulse(baseline, pulse, start, end)` |
 | `removing_cells_where(condition)` | cells leave the model |
 | `resolved_at(spacing)` | the spacing of the lattice the signals live on |

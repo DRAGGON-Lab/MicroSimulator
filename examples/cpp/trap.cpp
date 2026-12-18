@@ -31,11 +31,14 @@ int main(int argc, char** argv) {
   // Lengths are micrometers. A channel 20 wide and 120 long runs along y,
   // and the trap, 40 deep and 20 wide, opens off its side halfway along. The
   // device is 1.5 deep, half again a cell's diameter, so the colony is a
-  // monolayer. Cells carried 50 along the channel from the trap wash out.
+  // monolayer. Media enters across the lower end at a mean speed of 20 and
+  // leaves across the upper end. Cells carried 50 along the channel from the
+  // trap wash out.
   auto chip = ms::Layout{.boxes = {{.low = {0, 0, 0}, .high = {20, 120, 1.5F}},
                                    {.low = {20, 50, 0}, .high = {60, 70, 1.5F}}},
-                         .size = {60, 120}}
-                  .flowing(20.0F)
+                         .size = {60, 120},
+                         .ports = {{.side = ms::GridFace::y_lower, .speed = 20.0F},
+                                   {.side = ms::GridFace::y_upper}}}
                   .carrying(nutrient, {.diffusion = 40, .inlet = 10, .initial = 10})
                   .removing_cells_where(abs(ms::cell::y - 60.0F) > 50.0F);
 
