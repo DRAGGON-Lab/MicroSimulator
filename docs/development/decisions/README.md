@@ -29,7 +29,7 @@ These records state the reasoning behind each major interface of the engine at t
 - [Persistent fixed rod cells](0009-fixed-cells.md)
 - [Biomass, growth, division, and uptake](0024-biomass-accounting.md)
 - [Typed species rate plans](0003-species-rates.md)
-- [Cell-occupied extracellular volume: design, CPU reference, and native GPU primitives](0025-cell-occupied-volume.md)
+- [Cell-occupied extracellular volume: design, CPU reference, and native GPU primitives](0025-cell-occupied-volume.md) (withdrawn)
 - [Grid signaling and cell coupling](0006-grid-signaling.md)
 - [Crank-Nicolson signal transport](0008-crank-nicolson-signals.md)
 - [Bounded SBML import](0011-sbml-import.md)

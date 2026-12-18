@@ -76,12 +76,6 @@
     "the share of a cell in each voxel, and its reading of a field there": [
       "deposit_gather", "deposit_sites", "deposit_weights"
     ],
-    "the porosity of a colony and the closure of its occupied volume": [
-      "occupancy_assemble", "occupancy_component_sums", "occupancy_concentration",
-      "occupancy_face", "occupancy_finish", "occupancy_geometry", "occupancy_jacobi",
-      "occupancy_normalize", "occupancy_product", "occupancy_residual", "occupancy_sum",
-      "occupancy_volumes"
-    ],
     "the rates at which links bind and let go": [],
     "the division of a cell": []
   },
@@ -90,8 +84,7 @@
     "cell_grid_fill_kernel", "cell_grid_place_kernel", "cell_width_leaf_kernel",
     "cell_width_pair_kernel", "coupled_scatter_count", "coupled_scatter_fill",
     "coupled_scatter_sort", "deposit_count", "deposit_fill",
-    "depth_flow_scatter", "inclusive_scan_step", "occupancy_labels_init",
-    "occupancy_labels_step", "occupancy_remap", "scan_add", "scan_blocks",
+    "depth_flow_scatter", "inclusive_scan_step", "scan_add", "scan_blocks",
     "sort_long_lists", "step_accept_commit_kernel", "step_append_check_kernel",
     "step_append_commit_kernel", "step_append_kernel",
     "step_bounds_kernel", "step_candidate_count_kernel", "step_candidate_fill_kernel",

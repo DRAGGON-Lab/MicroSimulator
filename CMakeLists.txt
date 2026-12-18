@@ -67,7 +67,6 @@ add_library(microsimulator_core STATIC
   cpp/core/model.cpp
   cpp/core/model_json.cpp
   cpp/core/names.cpp
-  cpp/core/occupancy.cpp
   cpp/core/parallel.cpp
   cpp/core/parquet_writer.cpp
   cpp/core/replay.cpp
@@ -187,25 +186,11 @@ if(MICROSIMULATOR_ENABLE_METAL)
     cpp/metal/kernels/flow_drift.metal cpp/metal/kernels/contact_step_kernels.metal
     cpp/metal/kernels/contact_step.metal)
 
-  set(MICROSIMULATOR_METAL_OCCUPANCY_HEADER "${MICROSIMULATOR_GENERATED_DIR}/microsimulator/metal/occupancy_source.hpp")
-  add_custom_command(
-    OUTPUT "${MICROSIMULATOR_METAL_OCCUPANCY_HEADER}"
-    COMMAND "${CMAKE_COMMAND}"
-      "-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/cpp/metal/kernels/occupancy.metal"
-      "-DOUTPUT=${MICROSIMULATOR_METAL_OCCUPANCY_HEADER}"
-      "-DSYMBOL=occupancy_source"
-      -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedMetalSource.cmake"
-    DEPENDS cpp/metal/kernels/occupancy.metal cmake/EmbedMetalSource.cmake
-    VERBATIM
-  )
-
   target_sources(microsimulator_core PRIVATE
     cpp/metal/metal_backend.mm
     cpp/metal/metal_cell_kernels.mm
     cpp/metal/metal_contact_step.mm
     cpp/metal/metal_flow.mm
-    cpp/metal/metal_occupancy.mm
-    "${MICROSIMULATOR_METAL_OCCUPANCY_HEADER}"
   )
   target_compile_definitions(microsimulator_core PRIVATE MICROSIMULATOR_HAS_METAL=1)
   target_compile_options(microsimulator_core PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
@@ -229,8 +214,6 @@ if(MICROSIMULATOR_ENABLE_CUDA)
     cpp/cuda/cuda_cell_kernels.cu
     cpp/cuda/cuda_contact_step.cu
     cpp/cuda/cuda_flow.cu
-    cpp/cuda/cuda_occupancy.cu
-    cpp/cuda/kernels/occupancy.cu
     cpp/cuda/kernels/contact_dynamics.cu
     cpp/cuda/kernels/scan.cu
     cpp/cuda/kernels/coupled_rates.cu
@@ -241,7 +224,6 @@ if(MICROSIMULATOR_ENABLE_CUDA)
     cpp/cuda/kernels/species.cu
   )
   target_compile_definitions(microsimulator_core PRIVATE MICROSIMULATOR_HAS_CUDA=1)
-  set_source_files_properties(cpp/cuda/kernels/occupancy.cu PROPERTIES COMPILE_OPTIONS "--fmad=false")
   # With the static runtime, the only NVIDIA library the result needs is the
   # driver's, which the runtime loads on first use. A machine without a driver
   # loads the library and reports no CUDA devices.
@@ -297,7 +279,6 @@ if(MICROSIMULATOR_BUILD_PYTHON)
     cpp/python/design_bindings.cpp
     cpp/python/masks_bindings.cpp
     cpp/python/model_bindings.cpp
-    cpp/python/occupancy_bindings.cpp
     cpp/python/replay_bindings.cpp
     cpp/python/sbml_bindings.cpp
     cpp/python/serialization_bindings.cpp
@@ -402,10 +383,6 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_test(NAME layering
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckLayering.cmake")
-  add_executable(microsimulator_occupancy_conformance_test tests/conformance/occupancy_conformance_test.cpp)
-  target_link_libraries(microsimulator_occupancy_conformance_test PRIVATE microsimulator::core)
-  add_test(NAME occupancy_conformance COMMAND microsimulator_occupancy_conformance_test)
-  set_tests_properties(occupancy_conformance PROPERTIES LABELS conformance SKIP_RETURN_CODE 77)
   add_executable(microsimulator_world_state_test tests/cpp/world_state_test.cpp)
   target_link_libraries(microsimulator_world_state_test PRIVATE microsimulator::core)
   add_test(NAME world_state COMMAND microsimulator_world_state_test)

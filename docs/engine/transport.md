@@ -102,13 +102,7 @@ An explicit cell sink has a consequence: uptake must be affordable at the chosen
 
 ## Cell-occupied volume
 
-Transport in a model stores concentration per whole non-wall voxel: cells do not displace the medium they sit in. For studies where that exclusion matters, `microsimulator.occupancy.OccupancySolver` provides the numerical pieces of a coarse geometric porosity model as a standalone Metal or CUDA capability. It is not part of a model step and nothing in a checkpoint depends on it.
-
-The model estimates, by midpoint quadrature, the fraction $\varepsilon_i$ of each voxel not covered by the union of cell capsules, and stores the amount $N_i = W_i c_i$ of solute, where $W_i = \varepsilon_i V_i$ is the accessible volume. Concentration is then amount per accessible fluid volume. Two voxels exchange through a face whose aperture is the harmonic mean of their fractions, $a_f = 2\varepsilon_i\varepsilon_j/(\varepsilon_i + \varepsilon_j)$, and transport advances amounts by backward Euler with upwind advection, reporting a ledger of boundary, source and reaction amounts. Fractions below a stated cutoff, $10^{-8}$ by default, count as closed.
-
-When cells move or grow, the amount in a voxel that keeps some storage stays put and its concentration changes. The amount in a voxel that closes is redistributed over newly accessible voxels of the same connected region, in proportion to their accessible volume. A region that closes completely while holding solute is rejected, as is any step that fails its solve or its conservation check. The solver never clips or renormalizes amounts.
-
-This is a coarse closure. The harmonic aperture does not resolve the passages between individual cells, membrane boundary layers, or the fluid a moving cell displaces, and the redistribution mixes expelled solute across its region instantly. Results need refinement in quadrature resolution, spacing and time step. A flow field solved for the open geometry is not divergence-free on the weighted faces, so pairing the two needs a flow solve of its own.
+Transport stores concentration per whole non-wall voxel: cells do not displace the medium they sit in.
 
 ## What crosses the boundaries
 

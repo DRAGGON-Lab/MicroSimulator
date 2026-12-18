@@ -12,7 +12,6 @@
 
 namespace nb = nanobind;
 using namespace nb::literals;
-void bind_occupancy(nb::module_& module);
 void bind_serialization(nb::module_& module);
 void bind_model(nb::module_& module);
 void bind_session(nb::module_& module);
@@ -54,7 +53,6 @@ NB_MODULE(_core, module) {
       .value("METAL", microsimulator::BackendKind::metal)
       .value("CUDA", microsimulator::BackendKind::cuda);
 
-  bind_occupancy(module);
 
   nb::enum_<microsimulator::BackendFeature>(module, "BackendFeature")
       .value("GROWTH", microsimulator::BackendFeature::growth)
