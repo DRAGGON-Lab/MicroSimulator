@@ -774,12 +774,6 @@ class MetalBackend final : public ComputeBackend {
     return flow_solver_->solve_depth_averaged_ports(spec, ports, mobility, parameters);
   }
 
-  [[nodiscard]] ResolvedFlowResult solve_resolved_flow(
-      const SignalGridSpec& spec, std::span<const float> drag,
-      const ResolvedFlowParameters& parameters) override {
-    return flow_solver_->solve_resolved(spec, drag, parameters);
-  }
-
   [[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow(
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
       const ResolvedPortFlowParameters& parameters) override {

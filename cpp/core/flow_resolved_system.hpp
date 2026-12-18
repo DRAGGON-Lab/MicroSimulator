@@ -367,39 +367,11 @@ class WallGeometry {
 // wall.
 class ResolvedFlowSystem {
  public:
-  // Flow along one axis, from its lower face to its upper. The system solves
-  // for the pressure correction about the known linear inlet-to-outlet
-  // profile. This algebraic shift avoids subtracting nearly equal O(1)
-  // pressures to recover a small viscous forcing in binary32.
-  ResolvedFlowSystem(const SignalGridSpec& spec, std::span<const float> drag, FlowAxis axis,
-                     const FlowDrag& cells = {})
-      : ResolvedFlowSystem(checked(spec, axis), drag,
-                           axis_flow_boundary(FlowGridLayout(spec), static_cast<std::size_t>(axis)),
-                           {}, FlowDrag{.drag = cells.drag, .source = {}}) {
-    flow_axis_ = static_cast<std::size_t>(axis);
-    const auto component = *flow_axis_;
-    const auto force = 1.0F / ((static_cast<float>(layout_.dimensions()[component]) + 1.0F) *
-                               layout_.spacing()[component]);
-    bool open_inlet = false;
-    std::fill(force_.begin(), force_.end(), 0.0F);
-    const auto begin = layout_.face_offsets()[component];
-    for (std::size_t index = begin; index < begin + layout_.face_count(component); ++index) {
-      if (active_[index] == 0) {
-        continue;
-      }
-      force_[index] = force;
-      open_inlet = open_inlet || layout_.face_coordinates(index).second[component] == 0;
-    }
-    if (!open_inlet) {
-      throw std::invalid_argument("the resolved-flow inlet boundary is entirely blocked");
-    }
-  }
-
   // Flow driven by the pressures a FlowBoundary holds beyond the exterior
   // faces it opens. `known_pressure`, when given, holds one pressure per site
   // that is close to the answer; the system then solves for the correction to
-  // it, which converges in fewer iterations and, as for the single-axis
-  // system, keeps the differences of nearly equal pressures out of binary32.
+  // it, which converges in fewer iterations and keeps the differences of
+  // nearly equal pressures out of binary32.
   //
   // `cells` adds the drag of the device's cells to `drag`, and the force they
   // exert besides to the forcing.
@@ -742,32 +714,12 @@ class ResolvedFlowSystem {
     return held;
   }
 
-  // The open faces of the lower end of the flow axis. Only a system built for
-  // one axis has them.
-  [[nodiscard]] std::vector<std::uint8_t> open_inlet_faces() const {
-    if (!flow_axis_.has_value()) {
-      throw std::logic_error("a port flow system has no inlet axis");
-    }
-    std::vector<std::uint8_t> result(layout_.total_face_count(), 0);
-    const auto component = *flow_axis_;
-    for (std::size_t index = layout_.face_offsets()[component];
-         index < layout_.face_offsets()[component] + layout_.face_counts()[component]; ++index) {
-      const auto [face_component, face] = layout_.face_coordinates(index);
-      if (face_component == component && face[component] == 0 && active_[index] != 0) {
-        result[index] = 1;
-      }
-    }
-    return result;
-  }
-
-  // The fewest voxels across any gap between walls. A system built for one
-  // axis measures across the other two. A port flow system measures along
-  // every axis and passes over a run of fluid that ends at an open face,
-  // which is a way through and not a gap.
+  // The fewest voxels across any gap between walls, measured along every axis.
+  // A run of fluid that ends at an open face is a way through and not a gap.
   [[nodiscard]] std::uint32_t minimum_gap_voxels() const {
     std::uint32_t shortest = 0;
     for (std::size_t axis = 0; axis < 3; ++axis) {
-      if ((flow_axis_.has_value() && axis == *flow_axis_) || layout_.dimensions()[axis] <= 1) {
+      if (layout_.dimensions()[axis] <= 1) {
         continue;
       }
       const auto first_axis = (axis + 1) % 3;
@@ -821,12 +773,6 @@ class ResolvedFlowSystem {
   std::vector<float> flux_weight_;
   std::vector<float> wall_drag_;
   std::vector<float> continuity_;
-  std::optional<std::size_t> flow_axis_;
-
-  [[nodiscard]] static const SignalGridSpec& checked(const SignalGridSpec& spec, FlowAxis axis) {
-    validate_flow_grid(spec, axis);
-    return spec;
-  }
 };
 
 // What the wall shear of a grid's velocity field is measured from: the
@@ -1096,74 +1042,6 @@ template <typename SolveSystem>
   }
   result.pressure.assign(pressure.begin(), pressure.end());
   return result;
-}
-
-// Resolved flow along one axis, scaled to the stated mean inlet speed.
-// `solve_system(system, controls)` solves one block system on a backend.
-template <typename SolveSystem>
-[[nodiscard]] ResolvedFlowResult solve_resolved_axis_flow(const SignalGridSpec& spec,
-                                                          std::span<const float> drag,
-                                                          const ResolvedFlowParameters& parameters,
-                                                          SolveSystem&& solve_system) {
-  parameters.validate();
-  const ResolvedFlowSystem system(spec, drag, parameters.axis, parameters.cells);
-  const ResolvedSolveControls controls{
-      .relative_tolerance = parameters.relative_tolerance,
-      .max_outer_iterations = parameters.max_outer_iterations,
-      .inner_relative_tolerance = parameters.inner_relative_tolerance,
-      .max_inner_iterations = parameters.max_inner_iterations,
-  };
-  ResolvedSystemSolve solved = solve_refined(system, controls, solve_system);
-  // What the cells drive with both faces at zero pressure adds to the flow
-  // the pressure drop drives, and only the latter is scaled to the stated
-  // speed.
-  ResolvedSystemSolve driven;
-  if (!parameters.cells.source.empty()) {
-    auto boundary = axis_flow_boundary(system.layout(), static_cast<std::size_t>(parameters.axis));
-    std::fill(boundary.pressure.begin(), boundary.pressure.end(), 0.0F);
-    const ResolvedFlowSystem forced(spec, drag, boundary, {}, parameters.cells);
-    driven = solve_refined(forced, controls, solve_system);
-    solved.outer_iterations += driven.outer_iterations;
-    solved.inner_iterations += driven.inner_iterations;
-    solved.relative_residual = std::max(solved.relative_residual, driven.relative_residual);
-    solved.momentum_relative_residual =
-        std::max(solved.momentum_relative_residual, driven.momentum_relative_residual);
-  }
-  const auto scaled =
-      scale_velocity(spec, system.layout(), solved.velocity, system.open_inlet_faces(),
-                     parameters.mean_inlet_speed, driven.velocity);
-  // The solved pressure is the correction to the linear profile that falls
-  // from one, a spacing before the first site, to zero a spacing past the
-  // last.
-  const auto component = static_cast<std::size_t>(parameters.axis);
-  const auto count = static_cast<double>(system.layout().dimensions()[component]);
-  const auto to_pascal = static_cast<double>(scaled.factor) * parameters.viscosity;
-  std::vector<float> pressure(system.layout().site_count(), 0.0F);
-  for (std::size_t site = 0; site < pressure.size(); ++site) {
-    if (system.fluid()[site] == 0) {
-      continue;
-    }
-    const auto along = static_cast<double>(system.layout().site_coordinates(site)[component]);
-    const auto linear = 1.0 - ((along + 1.0) / (count + 1.0));
-    pressure[site] =
-        static_cast<float>((linear + static_cast<double>(solved.pressure[site])) * to_pascal);
-    if (!driven.pressure.empty()) {
-      pressure[site] += driven.pressure[site] * parameters.viscosity;
-    }
-  }
-  return {
-      .field = scaled.field,
-      .pressure = std::move(pressure),
-      .report = {.outer_iterations = solved.outer_iterations,
-                 .inner_iterations = solved.inner_iterations,
-                 .relative_residual = solved.relative_residual,
-                 .momentum_relative_residual = solved.momentum_relative_residual,
-                 .divergence_rms = static_cast<float>(
-                     (solved.divergence_rms * std::abs(scaled.factor)) + driven.divergence_rms),
-                 .mean_inlet_speed = parameters.mean_inlet_speed,
-                 .max_speed = scaled.max_speed,
-                 .min_gap_voxels = system.minimum_gap_voxels()},
-  };
 }
 
 // Resolved flow driven through ports, as the combination of one block solve

@@ -51,12 +51,6 @@ class ResolvedFlowState {
   std::unique_ptr<Impl> impl_;
 };
 
-[[nodiscard]] ResolvedFlowResult solve_resolved_flow(ResolvedFlowState& state,
-                                                     const SignalGridSpec& spec,
-                                                     std::span<const float> drag,
-                                                     const ResolvedFlowParameters& parameters,
-                                                     cudaStream_t stream);
-
 [[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow(
     ResolvedFlowState& state, const SignalGridSpec& spec, std::span<const FlowPort> ports,
     std::span<const float> drag, const ResolvedPortFlowParameters& parameters, cudaStream_t stream);

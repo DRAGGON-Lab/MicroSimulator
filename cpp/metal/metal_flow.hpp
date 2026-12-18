@@ -24,9 +24,6 @@ class FlowSolver {
   [[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_ports(
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
       const DepthAveragedPortFlowParameters& parameters);
-  [[nodiscard]] ResolvedFlowResult solve_resolved(const SignalGridSpec& spec,
-                                                  std::span<const float> drag,
-                                                  const ResolvedFlowParameters& parameters);
   [[nodiscard]] ResolvedPortFlowResult solve_resolved_ports(
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
       const ResolvedPortFlowParameters& parameters);

@@ -3,7 +3,7 @@
 
 Runs the benchmark suite for both native flow solvers - the depth-averaged
 Hele-Shaw closure (`Simulation.solve_depth_averaged_flow`) and the staggered
-MAC Stokes-Brinkman solver (`Simulation.solve_resolved_flow`) - and prints a
+MAC Stokes-Brinkman solver (`Simulation.solve_resolved_port_flow`) - and prints a
 table of computed values against their references. Exits nonzero if any
 benchmark exceeds its tolerance, so the script doubles as a CI gate.
 
@@ -30,7 +30,7 @@ import numpy as np
 from microsimulator import (
     BackendKind,
     DepthAveragedFlowParameters,
-    ResolvedFlowParameters,
+    ResolvedPortFlowParameters,
     SignalGridSpec,
     SignalGridVelocityField,
     Simulation,
@@ -51,6 +51,7 @@ from flow_reference import (
     site_index,
     two_layer_brinkman,
 )
+from native_flow import axis_ports
 
 
 @dataclass(frozen=True)
@@ -86,10 +87,10 @@ def solve_stokes_field(
 ) -> SignalGridVelocityField:
     """The resolved Stokes-Brinkman flow along y at a mean inlet speed."""
 
-    parameters = ResolvedFlowParameters()
-    parameters.mean_inlet_speed = mean_inlet_speed
+    parameters = ResolvedPortFlowParameters()
     parameters.relative_tolerance = tolerance
-    return simulation.solve_resolved_flow(spec, list(drag), parameters).field
+    ports = axis_ports(spec, "y", mean_inlet_speed)
+    return simulation.solve_resolved_port_flow(spec, ports, list(drag), parameters).field
 
 
 def solve_flow_field(

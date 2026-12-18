@@ -28,6 +28,21 @@ microsimulator::SignalGridSpec duct(std::uint32_t nx, std::uint32_t ny, std::uin
   return spec;
 }
 
+// A port across the whole lower y face that carries `speed` into the grid,
+// and one across the whole upper y face held at zero pressure.
+std::vector<microsimulator::FlowPort> along_y(const microsimulator::SignalGridSpec& spec,
+                                              float speed) {
+  const microsimulator::GridFacePatch whole{.begin = {0, 0}, .end = {spec.shape.x, spec.shape.z}};
+  return {{.face = microsimulator::GridFace::y_lower,
+           .patch = whole,
+           .kind = microsimulator::FlowPortKind::speed,
+           .value = speed},
+          {.face = microsimulator::GridFace::y_upper,
+           .patch = whole,
+           .kind = microsimulator::FlowPortKind::pressure,
+           .value = 0.0F}};
+}
+
 std::size_t site_index(const microsimulator::SignalGridSpec& spec, std::uint32_t x, std::uint32_t y,
                        std::uint32_t z) {
   return (static_cast<std::size_t>(x) * spec.shape.y + y) * spec.shape.z + z;
@@ -204,14 +219,14 @@ void run_resolved_case(microsimulator::BackendKind backend, std::uint32_t device
       }
     }
   }
-  microsimulator::ResolvedFlowParameters parameters;
-  parameters.mean_inlet_speed = 2.0F;
+  const auto ports = along_y(spec, 2.0F);
+  microsimulator::ResolvedPortFlowParameters parameters;
   parameters.relative_tolerance = 1.0e-6F;
   parameters.inner_relative_tolerance = 1.0e-6F;
   microsimulator::Simulation reference;
   microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
-  const auto expected = reference.solve_resolved_flow(spec, drag, parameters);
-  const auto actual = candidate.solve_resolved_flow(spec, drag, parameters);
+  const auto expected = reference.solve_resolved_port_flow(spec, ports, drag, parameters);
+  const auto actual = candidate.solve_resolved_port_flow(spec, ports, drag, parameters);
   assert(actual.report.divergence_rms < 5.0e-5F);
   assert(actual.report.min_gap_voxels == expected.report.min_gap_voxels);
   compare_fields(actual.field, expected.field, "resolved flow");
@@ -225,8 +240,8 @@ void run_resolved_case(microsimulator::BackendKind backend, std::uint32_t device
     parameters.cells.source[site] = {static_cast<float>(site % 5), 2.0F - static_cast<float>(site % 6),
                                      0.5F * static_cast<float>(site % 3)};
   }
-  const auto expected_crowded = reference.solve_resolved_flow(spec, drag, parameters);
-  const auto actual_crowded = candidate.solve_resolved_flow(spec, drag, parameters);
+  const auto expected_crowded = reference.solve_resolved_port_flow(spec, ports, drag, parameters);
+  const auto actual_crowded = candidate.solve_resolved_port_flow(spec, ports, drag, parameters);
   compare_fields(actual_crowded.field, expected_crowded.field, "resolved flow with cells");
 
   // Wall shear stress is evaluated on each backend from one field.
@@ -419,7 +434,7 @@ void run_cuda_refinement_retry(std::uint32_t device_index) {
   Simulation candidate({.backend = cuda});
   Simulation reference;
   const auto smaller = duct(5, 5, 1, {0.2F, 0.35F, 0.5F});
-  const auto small_solution = candidate.solve_resolved_flow(smaller, {});
+  const auto small_solution = candidate.solve_resolved_port_flow(smaller, along_y(smaller, 1.0F));
 
   auto spec = duct(9, 11, 2, {0.2F, 0.35F, 0.5F});
   spec.obstacles.resize(spec.site_count());
@@ -483,7 +498,7 @@ void run_cuda_refinement_retry(std::uint32_t device_index) {
     }
   }
 
-  const auto small_again = candidate.solve_resolved_flow(smaller, {});
+  const auto small_again = candidate.solve_resolved_port_flow(smaller, along_y(smaller, 1.0F));
   assert(small_again.field.y_faces == small_solution.field.y_faces);
   assert(small_again.pressure == small_solution.pressure);
 }

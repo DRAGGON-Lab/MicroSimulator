@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <utility>
+#include <vector>
 
 #include "core/flow_resolved_system.hpp"
 #include "core/kernel_probe.hpp"
@@ -10,12 +11,14 @@
 namespace microsimulator::detail {
 
 // The resolved solve of flow along one axis, run on inputs the caller gives.
-// The sites the probe's fluid mask leaves out are obstacles, the two ends of
-// the axis are fixed, and `solve_refined` refines the backend's solves of the
-// system, `solve_system(system, controls)`, to the relative tolerance the
-// probe gives, with the other controls at their defaults. The outputs are what
-// every face carries and the correction to the linear pressure profile at
-// every site.
+// The sites the probe's fluid mask leaves out are obstacles, and the two ends
+// of the axis are open, at pressure one below and zero above. The system
+// solves for the correction to the linear profile that falls from one, a
+// spacing before the first site, to zero a spacing past the last, which leaves
+// it pushed evenly along the axis. `solve_refined` refines the backend's
+// solves of the system, `solve_system(system, controls)`, to the relative
+// tolerance the probe gives, with the other controls at their defaults. The
+// outputs are what every face carries and the correction at every site.
 template <typename SolveSystem>
 [[nodiscard]] ProbeOutputs probe_resolved_solve(const KernelProbe& probe,
                                                 SolveSystem&& solve_system) {
@@ -31,7 +34,15 @@ template <typename SolveSystem>
     boundary.kind = GridBoundaryKind::fixed;
     boundary.values.assign(spec.signal_count, 0.0F);
   }
-  const ResolvedFlowSystem system(spec, probe.floats("drag"), static_cast<FlowAxis>(axis));
+  const FlowGridLayout layout(spec);
+  const auto count = static_cast<double>(layout.dimensions()[axis]);
+  std::vector<double> profile(layout.site_count());
+  for (std::size_t site = 0; site < profile.size(); ++site) {
+    profile[site] =
+        1.0 - ((static_cast<double>(layout.site_coordinates(site)[axis]) + 1.0) / (count + 1.0));
+  }
+  const ResolvedFlowSystem system(spec, probe.floats("drag"), axis_flow_boundary(layout, axis),
+                                  profile);
   ResolvedSolveControls controls;
   controls.relative_tolerance = probe.scalar("relative_tolerance");
   const auto solved = solve_refined(system, controls, std::forward<SolveSystem>(solve_system));

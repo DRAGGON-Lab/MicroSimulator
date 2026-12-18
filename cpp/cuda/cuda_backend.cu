@@ -672,13 +672,6 @@ class CudaBackend final : public ComputeBackend {
                                                 stream_);
   }
 
-  [[nodiscard]] ResolvedFlowResult solve_resolved_flow(
-      const SignalGridSpec& spec, std::span<const float> drag,
-      const ResolvedFlowParameters& parameters) override {
-    activate_device();
-    return cuda::solve_resolved_flow(resolved_flow_, spec, drag, parameters, stream_);
-  }
-
   [[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow(
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
       const ResolvedPortFlowParameters& parameters) override {

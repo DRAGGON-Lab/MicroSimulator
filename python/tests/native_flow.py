@@ -24,9 +24,11 @@ from microsimulator import (
     FlowAxis,
     FlowDrag,
     FlowPort,
-    ResolvedFlowParameters,
-    ResolvedFlowReport,
+    FlowPortKind,
+    GridFace,
+    GridFacePatch,
     ResolvedPortFlowParameters,
+    ResolvedPortFlowReport,
     ResolvedPortFlowResult,
     SignalGridSpec,
     SignalGridVelocityField,
@@ -59,6 +61,29 @@ def biomass_volume(length: float, radius: float) -> float:
 
 def _native(simulation: Simulation | None, backend: BackendKind) -> Simulation:
     return simulation if simulation is not None else Simulation(backend)
+
+
+_FACES = {
+    "x": (GridFace.X_LOWER, GridFace.X_UPPER),
+    "y": (GridFace.Y_LOWER, GridFace.Y_UPPER),
+    "z": (GridFace.Z_LOWER, GridFace.Z_UPPER),
+}
+
+
+def axis_ports(spec: SignalGridSpec, axis: str, mean_inlet_speed: float) -> list[FlowPort]:
+    """Ports across both whole faces of one axis.
+
+    The lower carries the mean speed into the grid and the upper holds zero pressure.
+    """
+    shape = (spec.shape.x, spec.shape.y, spec.shape.z)
+    index = "xyz".index(axis)
+    first, second = (shape[other] for other in range(3) if other != index)
+    patch = GridFacePatch((0, 0), (first, second))
+    lower, upper = _FACES[axis]
+    return [
+        FlowPort(lower, patch, FlowPortKind.SPEED, mean_inlet_speed),
+        FlowPort(upper, patch, FlowPortKind.PRESSURE, 0.0),
+    ]
 
 
 def solve_flow_field(
@@ -113,24 +138,25 @@ def solve_stokes_field(
     drag: Sequence[float] | None = None,
     cells: FlowDrag | None = None,
     tolerance: float = 1.0e-6,
-    max_outer_iterations: int = 500,
+    max_outer_iterations: int = 5000,
     inner_tolerance: float = 1.0e-2,
     max_inner_iterations: int = 50_000,
     simulation: Simulation | None = None,
     backend: BackendKind = BackendKind.CPU,
-) -> tuple[SignalGridVelocityField, ResolvedFlowReport]:
+) -> tuple[SignalGridVelocityField, ResolvedPortFlowReport]:
     """Solve the resolved Stokes-Brinkman flow along one axis at a mean inlet speed."""
-    parameters = ResolvedFlowParameters()
-    parameters.mean_inlet_speed = mean_inlet_speed
-    parameters.axis = _AXES[axis]
+    parameters = ResolvedPortFlowParameters()
     if cells is not None:
         parameters.cells = cells
     parameters.relative_tolerance = tolerance
     parameters.max_outer_iterations = max_outer_iterations
     parameters.inner_relative_tolerance = inner_tolerance
     parameters.max_inner_iterations = max_inner_iterations
-    result = _native(simulation, backend).solve_resolved_flow(
-        spec, [] if drag is None else [float(value) for value in drag], parameters
+    result = _native(simulation, backend).solve_resolved_port_flow(
+        spec,
+        axis_ports(spec, axis, mean_inlet_speed),
+        [] if drag is None else [float(value) for value in drag],
+        parameters,
     )
     return result.field, result.report
 

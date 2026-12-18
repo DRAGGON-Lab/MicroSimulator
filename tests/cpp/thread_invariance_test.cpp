@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -212,12 +213,21 @@ std::vector<float> resolved_flow() {
   for (std::size_t site = 0; site < drag.size(); site += 5) {
     drag[site] = 12.0F;
   }
-  microsimulator::ResolvedFlowParameters parameters;
-  parameters.mean_inlet_speed = 2.0F;
+  const std::array ports{
+      microsimulator::FlowPort{.face = microsimulator::GridFace::y_lower,
+                               .patch = {.begin = {0, 0}, .end = {spec.shape.x, spec.shape.z}},
+                               .kind = microsimulator::FlowPortKind::speed,
+                               .value = 2.0F},
+      microsimulator::FlowPort{.face = microsimulator::GridFace::y_upper,
+                               .patch = {.begin = {0, 0}, .end = {spec.shape.x, spec.shape.z}},
+                               .kind = microsimulator::FlowPortKind::pressure,
+                               .value = 0.0F},
+  };
+  microsimulator::ResolvedPortFlowParameters parameters;
   parameters.relative_tolerance = 1.0e-5F;
   parameters.inner_relative_tolerance = 1.0e-5F;
   Simulation simulation;
-  const auto result = simulation.solve_resolved_flow(spec, drag, parameters);
+  const auto result = simulation.solve_resolved_port_flow(spec, ports, drag, parameters);
   std::vector<float> values{static_cast<float>(result.report.outer_iterations),
                             static_cast<float>(result.report.inner_iterations),
                             result.report.relative_residual};

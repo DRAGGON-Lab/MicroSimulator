@@ -1542,16 +1542,6 @@ DepthAveragedPortFlowResult FlowSolver::solve_depth_averaged_ports(
   };
 }
 
-ResolvedFlowResult FlowSolver::solve_resolved(const SignalGridSpec& spec,
-                                              std::span<const float> drag,
-                                              const ResolvedFlowParameters& parameters) {
-  return detail::solve_resolved_axis_flow(
-      spec, drag, parameters,
-      [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
-        return impl_->solve_resolved_system(system, controls);
-      });
-}
-
 ResolvedPortFlowResult FlowSolver::solve_resolved_ports(
     const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
     const ResolvedPortFlowParameters& parameters) {

@@ -346,45 +346,6 @@ class ResolvedPortFlowResult:
     @property
     def ports(self) -> list[FlowPortState]: ...
 
-class ResolvedFlowParameters:
-    viscosity: float
-    cells: FlowDrag
-    mean_inlet_speed: float
-    axis: FlowAxis
-    relative_tolerance: float
-    max_outer_iterations: int
-    inner_relative_tolerance: float
-    max_inner_iterations: int
-
-    def __init__(self) -> None: ...
-    def validate(self) -> None: ...
-
-class ResolvedFlowReport:
-    @property
-    def outer_iterations(self) -> int: ...
-    @property
-    def inner_iterations(self) -> int: ...
-    @property
-    def relative_residual(self) -> float: ...
-    @property
-    def momentum_relative_residual(self) -> float: ...
-    @property
-    def divergence_rms(self) -> float: ...
-    @property
-    def mean_inlet_speed(self) -> float: ...
-    @property
-    def max_speed(self) -> float: ...
-    @property
-    def min_gap_voxels(self) -> int: ...
-
-class ResolvedFlowResult:
-    @property
-    def pressure(self) -> list[float]: ...
-    @property
-    def field(self) -> SignalGridVelocityField: ...
-    @property
-    def report(self) -> ResolvedFlowReport: ...
-
 class SignalGridSpec:
     signal_count: int
     shape: GridShape
@@ -889,12 +850,6 @@ class Simulation:
         mobility: list[float] = ...,
         parameters: DepthAveragedFlowParameters = ...,
     ) -> DepthAveragedFlowResult: ...
-    def solve_resolved_flow(
-        self,
-        spec: SignalGridSpec,
-        drag: list[float] = ...,
-        parameters: ResolvedFlowParameters = ...,
-    ) -> ResolvedFlowResult: ...
     def solve_depth_averaged_port_flow(
         self,
         spec: SignalGridSpec,

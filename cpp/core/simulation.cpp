@@ -396,12 +396,6 @@ DepthAveragedPortFlowResult Simulation::solve_depth_averaged_port_flow(
   return backend_->solve_depth_averaged_port_flow(spec, ports, mobility, parameters);
 }
 
-ResolvedFlowResult Simulation::solve_resolved_flow(const SignalGridSpec& spec,
-                                                   std::span<const float> drag,
-                                                   const ResolvedFlowParameters& parameters) {
-  return backend_->solve_resolved_flow(spec, drag, parameters);
-}
-
 ResolvedPortFlowResult Simulation::solve_resolved_port_flow(
     const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
     const ResolvedPortFlowParameters& parameters) {

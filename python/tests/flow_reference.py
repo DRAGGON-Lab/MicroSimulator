@@ -29,15 +29,14 @@ import math
 
 import numpy as np
 from microsimulator import (
-    FlowAxis,
     FlowPort,
     FlowPortKind,
     GridBoundaryKind,
     GridFace,
     GridFacePatch,
     GridShape,
-    ResolvedFlowParameters,
-    ResolvedFlowResult,
+    ResolvedPortFlowParameters,
+    ResolvedPortFlowResult,
     SignalGridSpec,
     Simulation,
     Vec3,
@@ -232,12 +231,17 @@ def round_pillar(n: int) -> tuple[SignalGridSpec, _Profile]:
     return spec, (np.hypot(x[:, None] - 0.5137, y[None, :] - 1.0211) - 0.2)[:, :, None]
 
 
-def solve_along_y(simulation: Simulation, spec: SignalGridSpec) -> ResolvedFlowResult:
-    parameters = ResolvedFlowParameters()
-    parameters.mean_inlet_speed = 1.0
-    parameters.axis = FlowAxis.Y
+# Resolved flow at unit mean speed through the whole lower y face, out of the
+# whole upper face held at zero pressure.
+def solve_along_y(simulation: Simulation, spec: SignalGridSpec) -> ResolvedPortFlowResult:
+    across = GridFacePatch((0, 0), (spec.shape.x, spec.shape.z))
+    ports = [
+        FlowPort(GridFace.Y_LOWER, across, FlowPortKind.SPEED, 1.0),
+        FlowPort(GridFace.Y_UPPER, across, FlowPortKind.PRESSURE, 0.0),
+    ]
+    parameters = ResolvedPortFlowParameters()
     parameters.viscosity = 1.0
-    return simulation.solve_resolved_flow(spec, [], parameters)
+    return simulation.solve_resolved_port_flow(spec, ports, [], parameters)
 
 
 # The error, as a fraction, in the volume a duct along y carries per unit

@@ -1090,17 +1090,6 @@ detail::ResolvedSystemSolve solve_resolved_system(ResolvedFlowState& state,
 
 }  // namespace
 
-ResolvedFlowResult solve_resolved_flow(ResolvedFlowState& state, const SignalGridSpec& spec,
-                                       std::span<const float> drag,
-                                       const ResolvedFlowParameters& parameters,
-                                       cudaStream_t stream) {
-  return detail::solve_resolved_axis_flow(
-      spec, drag, parameters,
-      [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
-        return solve_resolved_system(state, system, controls, stream);
-      });
-}
-
 ResolvedPortFlowResult solve_resolved_port_flow(ResolvedFlowState& state,
                                                 const SignalGridSpec& spec,
                                                 std::span<const FlowPort> ports,

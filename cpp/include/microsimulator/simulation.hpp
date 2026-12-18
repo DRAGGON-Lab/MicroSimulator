@@ -101,9 +101,6 @@ class Simulation {
       const SignalGridSpec& spec, std::span<const FlowPort> ports,
       std::span<const float> mobility = {},
       const DepthAveragedPortFlowParameters& parameters = DepthAveragedPortFlowParameters{});
-  [[nodiscard]] ResolvedFlowResult solve_resolved_flow(
-      const SignalGridSpec& spec, std::span<const float> drag = {},
-      const ResolvedFlowParameters& parameters = ResolvedFlowParameters{});
   // Solves the resolved Stokes-Brinkman flow driven through ports.
   [[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow(
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag = {},

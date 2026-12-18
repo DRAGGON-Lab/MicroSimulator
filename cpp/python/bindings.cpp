@@ -365,35 +365,6 @@ NB_MODULE(_core, module) {
           },
           nb::rv_policy::reference_internal);
 
-  nb::class_<microsimulator::ResolvedFlowParameters>(module, "ResolvedFlowParameters")
-      .def(nb::init<>())
-      .def_rw("mean_inlet_speed", &microsimulator::ResolvedFlowParameters::mean_inlet_speed)
-      .def_rw("axis", &microsimulator::ResolvedFlowParameters::axis)
-      .def_rw("relative_tolerance", &microsimulator::ResolvedFlowParameters::relative_tolerance)
-      .def_rw("max_outer_iterations", &microsimulator::ResolvedFlowParameters::max_outer_iterations)
-      .def_rw("inner_relative_tolerance",
-              &microsimulator::ResolvedFlowParameters::inner_relative_tolerance)
-      .def_rw("max_inner_iterations", &microsimulator::ResolvedFlowParameters::max_inner_iterations)
-      .def_rw("viscosity", &microsimulator::ResolvedFlowParameters::viscosity)
-      .def_rw("cells", &microsimulator::ResolvedFlowParameters::cells)
-      .def("validate", &microsimulator::ResolvedFlowParameters::validate);
-
-  nb::class_<microsimulator::ResolvedFlowReport>(module, "ResolvedFlowReport")
-      .def_ro("outer_iterations", &microsimulator::ResolvedFlowReport::outer_iterations)
-      .def_ro("inner_iterations", &microsimulator::ResolvedFlowReport::inner_iterations)
-      .def_ro("relative_residual", &microsimulator::ResolvedFlowReport::relative_residual)
-      .def_ro("momentum_relative_residual",
-              &microsimulator::ResolvedFlowReport::momentum_relative_residual)
-      .def_ro("divergence_rms", &microsimulator::ResolvedFlowReport::divergence_rms)
-      .def_ro("mean_inlet_speed", &microsimulator::ResolvedFlowReport::mean_inlet_speed)
-      .def_ro("max_speed", &microsimulator::ResolvedFlowReport::max_speed)
-      .def_ro("min_gap_voxels", &microsimulator::ResolvedFlowReport::min_gap_voxels);
-
-  nb::class_<microsimulator::ResolvedFlowResult>(module, "ResolvedFlowResult")
-      .def_ro("field", &microsimulator::ResolvedFlowResult::field)
-      .def_ro("pressure", &microsimulator::ResolvedFlowResult::pressure)
-      .def_ro("report", &microsimulator::ResolvedFlowResult::report);
-
   nb::class_<microsimulator::SignalGridSpec>(module, "SignalGridSpec")
       .def(nb::init<>())
       .def_rw("signal_count", &microsimulator::SignalGridSpec::signal_count)
@@ -973,16 +944,6 @@ NB_MODULE(_core, module) {
             return simulation.deposit_biomass(spec, cells, parameters);
           },
           "spec"_a, "cells"_a, "parameters"_a = microsimulator::BiomassDepositParameters{})
-      .def(
-          "solve_resolved_flow",
-          [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
-             const std::vector<float>& drag,
-             const microsimulator::ResolvedFlowParameters& parameters) {
-            const microsimulator::python::ReleasedCall call(&simulation);
-            return simulation.solve_resolved_flow(spec, drag, parameters);
-          },
-          "spec"_a, "drag"_a = std::vector<float>{},
-          "parameters"_a = microsimulator::ResolvedFlowParameters{})
       .def(
           "solve_depth_averaged_port_flow",
           [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,

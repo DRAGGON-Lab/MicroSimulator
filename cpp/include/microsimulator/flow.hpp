@@ -59,41 +59,6 @@ struct DepthAveragedFlowResult {
   DepthAveragedFlowReport report;
 };
 
-struct ResolvedFlowParameters {
-  float mean_inlet_speed{1.0F};
-  FlowAxis axis{FlowAxis::y};
-  // The fluid's dynamic viscosity, in pN·T/µm² for model time T. With lengths
-  // in µm, the pressures of a solve are then in Pa.
-  float viscosity{1.0F};
-  float relative_tolerance{1.0e-6F};
-  std::uint32_t max_outer_iterations{500};
-  float inner_relative_tolerance{1.0e-2F};
-  std::uint32_t max_inner_iterations{50'000};
-
-  // What the device's cells exert on its fluid.
-  FlowDrag cells{};
-
-  void validate() const;
-};
-
-struct ResolvedFlowReport {
-  std::uint32_t outer_iterations{0};
-  std::uint64_t inner_iterations{0};
-  float relative_residual{0.0F};
-  float momentum_relative_residual{0.0F};
-  float divergence_rms{0.0F};
-  float mean_inlet_speed{0.0F};
-  float max_speed{0.0F};
-  std::uint32_t min_gap_voxels{0};
-};
-
-struct ResolvedFlowResult {
-  SignalGridVelocityField field;
-  // The pressure at every site of the grid, in Pa, and zero in solid.
-  std::vector<float> pressure;
-  ResolvedFlowReport report;
-};
-
 // How a port is driven. A speed port carries a stated mean speed; a pressure
 // port is held at a stated pressure and carries whatever flow that draws.
 enum class FlowPortKind : std::uint8_t {
@@ -181,11 +146,9 @@ struct DepthAveragedPortFlowResult {
   FlowPortBasis basis;
 };
 
-// A port solve has no linear profile to remove beforehand, as a single-axis
-// solve does. It solves for the correction to the depth-averaged pressure
-// where the geometry is one shallow flow describes, and for the whole
-// pressure field otherwise, and a long channel takes more outer iterations
-// than a single-axis solve of it.
+// A port solve solves for the correction to the depth-averaged pressure where
+// the geometry is one shallow flow describes, and for the whole pressure field
+// otherwise.
 struct ResolvedPortFlowParameters {
   // The fluid's dynamic viscosity, in pN·T/µm² for model time T. With lengths
   // in µm, the pressures of a solve are then in Pa.
@@ -250,9 +213,6 @@ void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> p
 [[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_port_flow_cpu(
     const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
     const DepthAveragedPortFlowParameters& parameters = DepthAveragedPortFlowParameters{});
-[[nodiscard]] ResolvedFlowResult solve_resolved_flow_cpu(
-    const SignalGridSpec& spec, std::span<const float> drag,
-    const ResolvedFlowParameters& parameters = ResolvedFlowParameters{});
 [[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow_cpu(
     const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
     const ResolvedPortFlowParameters& parameters = ResolvedPortFlowParameters{});

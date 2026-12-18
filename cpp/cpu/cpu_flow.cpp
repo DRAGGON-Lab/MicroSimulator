@@ -152,26 +152,6 @@ void DepthAveragedFlowParameters::validate() const {
   throw std::invalid_argument("unknown depth-averaged flow axis");
 }
 
-void ResolvedFlowParameters::validate() const {
-  if (!std::isfinite(mean_inlet_speed) || (mean_inlet_speed == 0.0F && cells.source.empty())) {
-    throw std::invalid_argument(
-        "resolved-flow mean inlet speed must be finite and nonzero unless cells drive the flow");
-  }
-  validate_viscosity(viscosity);
-  validate_relative_tolerance(relative_tolerance, "resolved-flow outer relative tolerance");
-  validate_relative_tolerance(inner_relative_tolerance, "resolved-flow inner relative tolerance");
-  if (max_outer_iterations == 0 || max_inner_iterations == 0) {
-    throw std::invalid_argument("resolved-flow iteration limits must be positive");
-  }
-  switch (axis) {
-    case FlowAxis::x:
-    case FlowAxis::y:
-    case FlowAxis::z:
-      return;
-  }
-  throw std::invalid_argument("unknown resolved-flow axis");
-}
-
 namespace detail {
 
 std::vector<double> solve_depth_averaged_pressure(const DepthAveragedFlowSystem& system,
@@ -459,8 +439,8 @@ struct PreparedOperator {
 };
 
 // The prepared operator of a system, kept from this thread's last solve when
-// the operator is the same. The steps of a flow with inertia, the solves of
-// a port basis and the passes of a refined solve all share one.
+// the operator is the same. The solves of a port basis and the passes of a
+// refined solve share one.
 [[nodiscard]] PreparedOperator& prepare(const detail::ResolvedFlowSystem& system) {
   thread_local std::unique_ptr<PreparedOperator> held;
   if (held == nullptr || !held->serves(system)) {
@@ -619,11 +599,6 @@ ResolvedSystemSolve solve_resolved_system(const ResolvedFlowSystem& system,
 }
 
 }  // namespace detail
-
-ResolvedFlowResult solve_resolved_flow_cpu(const SignalGridSpec& spec, std::span<const float> drag,
-                                           const ResolvedFlowParameters& parameters) {
-  return detail::solve_resolved_axis_flow(spec, drag, parameters, detail::solve_resolved_system);
-}
 
 ResolvedPortFlowResult solve_resolved_port_flow_cpu(const SignalGridSpec& spec,
                                                     std::span<const FlowPort> ports,

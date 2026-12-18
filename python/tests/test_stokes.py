@@ -162,9 +162,9 @@ def test_thin_gap_stokes_depth_averages_to_the_hele_shaw_solution() -> None:
 
 def test_ill_posed_stokes_problems_are_rejected() -> None:
     spec = duct_grid(4, 6, 1, (1.0, 1.0, 1.0))
-    with pytest.raises(ValueError, match="finite and nonzero"):
-        solve_stokes_field(spec, mean_inlet_speed=0.0)
-    with pytest.raises(ValueError, match="must be fixed"):
+    with pytest.raises(ValueError, match="finite"):
+        solve_stokes_field(spec, mean_inlet_speed=math.inf)
+    with pytest.raises(ValueError, match="must open a fixed boundary"):
         solve_stokes_field(spec, mean_inlet_speed=1.0, axis="x")
     with pytest.raises(ValueError, match="one value per grid site"):
         solve_stokes_field(spec, mean_inlet_speed=1.0, drag=[1.0])
@@ -174,7 +174,7 @@ def test_ill_posed_stokes_problems_are_rejected() -> None:
     for x in range(3):
         obstacles[site_index(blocked, x, 2, 0)] = 1
     blocked.obstacles = obstacles
-    with pytest.raises(RuntimeError, match="no through-flow"):
+    with pytest.raises(RuntimeError, match="no pressure port is reachable"):
         solve_stokes_field(blocked, mean_inlet_speed=1.0)
 
 
