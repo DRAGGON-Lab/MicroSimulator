@@ -45,28 +45,6 @@ constexpr std::array<GridFace, 6> faces{GridFace::x_lower, GridFace::x_upper, Gr
   return false;
 }
 
-[[nodiscard]] GridFace opposite(GridFace face) {
-  switch (face) {
-    case GridFace::x_lower:
-      return GridFace::x_upper;
-    case GridFace::x_upper:
-      return GridFace::x_lower;
-    case GridFace::y_lower:
-      return GridFace::y_upper;
-    case GridFace::y_upper:
-      return GridFace::y_lower;
-    case GridFace::z_lower:
-      return GridFace::z_upper;
-    case GridFace::z_upper:
-      return GridFace::z_lower;
-  }
-  throw std::logic_error("unknown grid face");
-}
-
-[[nodiscard]] bool is_upper(GridFace face) {
-  return face == GridFace::x_upper || face == GridFace::y_upper || face == GridFace::z_upper;
-}
-
 void add_name(std::vector<std::string>& names, const std::string& name) {
   if (std::ranges::find(names, name) == names.end()) {
     names.push_back(name);
@@ -229,9 +207,13 @@ struct Model::Impl {
   std::optional<std::size_t> anchor_property;
 
   DeviceFlow flow{DeviceFlow::none};
-  FlowAxis flow_axis{FlowAxis::y};
-  GridFace inlet{GridFace::y_lower};
   std::vector<FlowPort> ports;
+  // What each port states: its side, its speed or pressure and their
+  // schedule, and what stands outside it. Whether the resolved solver drives
+  // the flow, and to what tolerance.
+  std::vector<LayoutPort> stated_ports;
+  bool resolved_ports{false};
+  float port_tolerance{Layout{}.flow_tolerance};
   std::vector<FlowPortState> port_states;
   // Whether a port's speed or pressure changes over time, and the flows that
   // any values of the ports combine. The basis is empty until a flow is
@@ -274,27 +256,36 @@ struct Model::Impl {
     return detail::fluid_units(definition.environment.fluid(), seconds_per(definition.time_unit));
   }
 
-  [[nodiscard]] float signed_flow_speed() const {
-    // The solver runs flow from the lower to the upper face of its axis and
-    // reverses it for a negative speed.
-    const auto speed = definition.environment.flow_speed();
-    return is_upper(inlet) ? -speed : speed;
-  }
-
   void validate_definition() const;
   void declare_symbols();
   void check_references() const;
   void build();
   void compile();
   void assemble_simulation();
-  // Whether the ports follow schedules, which the first solve of the flow
-  // already depends on.
+  // What the ports of the device state, and whether they follow schedules,
+  // which the first solve of the flow already depends on. A device that media
+  // runs through from one whole face to the face opposite carries the
+  // environment's flow speed through the first.
   void classify_flow() {
     const auto* layout = std::get_if<Layout>(&definition.environment.device());
-    scheduled_ports =
-        layout != nullptr && std::ranges::any_of(layout->ports, [](const LayoutPort& port) {
-          return !port.schedule.constant();
-        });
+    if (layout != nullptr && !layout->ports.empty()) {
+      stated_ports = layout->ports;
+    } else {
+      stated_ports.clear();
+      for (auto& port : ports) {
+        std::optional<float> speed;
+        if (port.kind == FlowPortKind::speed) {
+          port.value = definition.environment.flow_speed();
+          speed = port.value;
+        }
+        stated_ports.push_back({.side = port.face, .speed = speed});
+      }
+    }
+    resolved_ports = layout != nullptr && layout->resolved_flow;
+    port_tolerance =
+        layout != nullptr ? layout->flow_tolerance : definition.flow_feedback.tolerance;
+    scheduled_ports = std::ranges::any_of(
+        stated_ports, [](const LayoutPort& port) { return !port.schedule.constant(); });
   }
   void adopt(const SimulationCheckpoint& checkpoint);
   void add_founders();
@@ -812,8 +803,7 @@ void Model::Impl::compile() {
     }
   }
   if (definition.flow_resolve_interval != 0) {
-    if (flow == DeviceFlow::none ||
-        (flow == DeviceFlow::axis && definition.environment.flow_speed() == 0.0F)) {
+    if (flow == DeviceFlow::none) {
       throw ModelError("the flow can be re-solved only in a device that media flows through",
                        ".numerics.flow.resolveInterval");
     }
@@ -852,15 +842,9 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
     entering.push_back(medium.inlet.at(time));
     leaving.push_back(medium.outlet);
   }
-  if (flow == DeviceFlow::axis) {
-    spec.boundary(inlet).values = entering;
-    spec.boundary(opposite(inlet)).values = leaving;
-    return;
-  }
   if (flow != DeviceFlow::ports) {
     return;
   }
-  const auto& layout = std::get<Layout>(definition.environment.device());
   const auto fluxes = port_fluxes(spec);
   std::array<std::size_t, 6> patch_of_face{};
   for (const auto face : faces) {
@@ -868,14 +852,14 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
       spec.boundary(face).values = leaving;
     }
   }
-  for (const auto& port : layout.ports) {
+  for (const auto& port : stated_ports) {
     auto& boundary = spec.boundary(port.side);
     auto& patch = boundary.patches.at(patch_of_face[static_cast<std::size_t>(port.side)]++);
-    // Media enters where the port's flow runs into the device.
-    const auto index = static_cast<std::size_t>(&port - layout.ports.data());
-    const auto inward = spec.velocity_field.has_value()
-                            ? fluxes[index] > 0.0
-                            : port.speed.has_value() && *port.speed > 0.0F;
+    // Media enters where the port's flow runs into the device, and without a
+    // flow through every port that states a speed.
+    const auto index = static_cast<std::size_t>(&port - stated_ports.data());
+    const auto inward =
+        spec.velocity_field.has_value() ? fluxes[index] > 0.0 : port.speed.has_value();
     patch.values = inward ? entering : leaving;
     if (index < port_reservoirs.size() && port_reservoirs[index] < reservoir_levels.size()) {
       // A reservoir stands just outside its ports whichever way they flow.
@@ -904,8 +888,6 @@ void Model::Impl::assemble_simulation() {
   auto projection = detail::project_device(environment.device(), with_grid, spacing,
                                            static_cast<std::uint32_t>(symbols.signals.size()));
   flow = projection.flow;
-  flow_axis = projection.axis;
-  inlet = projection.inlet;
   ports = projection.ports;
   classify_flow();
 
@@ -925,15 +907,7 @@ void Model::Impl::assemble_simulation() {
     }
     set_boundaries(spec, 0.0);
     base_mobility = gap_mobility(spec);
-    if (flow == DeviceFlow::axis && environment.flow_speed() != 0.0F) {
-      spec.velocity_field =
-          simulation
-              ->solve_depth_averaged_flow(spec, base_mobility,
-                                          {.mean_inlet_speed = signed_flow_speed(),
-                                           .axis = flow_axis,
-                                           .viscosity = fluid().viscosity})
-              .field;
-    } else if (flow == DeviceFlow::ports) {
+    if (flow == DeviceFlow::ports) {
       const auto driven =
           std::ranges::any_of(ports, [](const FlowPort& port) { return port.value != 0.0F; });
       if (driven) {
@@ -985,8 +959,6 @@ void Model::Impl::adopt(const SimulationCheckpoint& checkpoint) {
     const auto laid_out = detail::project_device(environment.device(), true, spacing,
                                                  static_cast<std::uint32_t>(signal_count));
     flow = laid_out.flow;
-    flow_axis = laid_out.axis;
-    inlet = laid_out.inlet;
     ports = laid_out.ports;
     classify_flow();
     base_mobility = gap_mobility(simulation->signal_grid()->spec());
@@ -1230,30 +1202,13 @@ void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion) {
 }
 
 void Model::Impl::solve_flow(const FlowDrag& cells) {
-  const auto& feedback = definition.flow_feedback;
-  const auto& spec = simulation->signal_grid()->spec();
-  const auto viscosity = fluid().viscosity;
-  if (flow == DeviceFlow::axis) {
-    simulation->set_velocity_field(
-        simulation
-            ->solve_depth_averaged_flow(spec, base_mobility,
-                                        {.mean_inlet_speed = signed_flow_speed(),
-                                         .axis = flow_axis,
-                                         .viscosity = viscosity,
-                                         .relative_tolerance = feedback.tolerance,
-                                         .max_iterations = feedback.max_iterations,
-                                         .cells = cells})
-            .field);
-    return;
-  }
-  auto solved = spec;
+  auto solved = simulation->signal_grid()->spec();
   solve_ports(solved, cells);
   simulation->set_velocity_field(std::move(solved.velocity_field));
 }
 
 void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
   const auto& feedback = definition.flow_feedback;
-  const auto& layout = std::get<Layout>(definition.environment.device());
   const auto viscosity = fluid().viscosity;
   // A basis does not depend on what the ports hold, so ports that drive no
   // flow at present are solved with one that does.
@@ -1262,10 +1217,10 @@ void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
   if (!drives) {
     driving.front().value += 1.0F;
   }
-  if (layout.resolved_flow) {
+  if (resolved_ports) {
     auto solved = simulation->solve_resolved_port_flow(spec, driving, {},
                                                        {.viscosity = viscosity,
-                                                        .relative_tolerance = layout.flow_tolerance,
+                                                        .relative_tolerance = port_tolerance,
                                                         .cells = cells,
                                                         .keep_basis = scheduled_ports});
     port_states = std::move(solved.ports);
@@ -1275,7 +1230,7 @@ void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
     auto solved =
         simulation->solve_depth_averaged_port_flow(spec, driving, base_mobility,
                                                    {.viscosity = viscosity,
-                                                    .relative_tolerance = layout.flow_tolerance,
+                                                    .relative_tolerance = port_tolerance,
                                                     .max_iterations = feedback.max_iterations,
                                                     .cells = cells,
                                                     .keep_basis = scheduled_ports});
@@ -1456,15 +1411,14 @@ void Model::Impl::advance_reservoirs(float dt, std::span<const double> overflows
     return;
   }
   const auto& spec = simulation->signal_grid()->spec();
-  const auto& layout = std::get<Layout>(definition.environment.device());
   const auto signal_count = symbols.signals.size();
   const auto offsets = signal_boundary_region_offsets(spec);
   const auto& amounts = report.signals->boundary_amounts;
   // The amount of every signal each reservoir's ports carried into the device.
   std::vector<std::vector<double>> taken(reservoirs.size(), std::vector<double>(signal_count));
   std::array<std::size_t, 6> patch_of_face{};
-  for (std::size_t port = 0; port < layout.ports.size(); ++port) {
-    const auto face = static_cast<std::size_t>(layout.ports[port].side);
+  for (std::size_t port = 0; port < stated_ports.size(); ++port) {
+    const auto face = static_cast<std::size_t>(stated_ports[port].side);
     const auto region = offsets[face] + 1 + patch_of_face[face]++;
     const auto reservoir = port_reservoirs[port];
     if (reservoir >= reservoirs.size()) {
@@ -1498,11 +1452,10 @@ void Model::Impl::apply_ports() {
   if (!scheduled_ports || !simulation->has_signal_grid()) {
     return;
   }
-  const auto& layout = std::get<Layout>(definition.environment.device());
   const auto time = simulation->time();
   bool changed = false;
   for (std::size_t port = 0; port < ports.size(); ++port) {
-    const auto value = detail::port_value(layout.ports[port], time);
+    const auto value = detail::port_value(stated_ports[port], time);
     changed = changed || value != ports[port].value;
     ports[port].value = value;
   }

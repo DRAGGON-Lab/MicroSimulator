@@ -133,25 +133,6 @@ void validate_relative_tolerance(float tolerance, const char* name) {
 
 }  // namespace
 
-void DepthAveragedFlowParameters::validate() const {
-  if (!std::isfinite(mean_inlet_speed) || (mean_inlet_speed == 0.0F && cells.source.empty())) {
-    throw std::invalid_argument(
-        "depth-averaged mean inlet speed must be finite and nonzero unless cells drive the flow");
-  }
-  validate_viscosity(viscosity);
-  validate_relative_tolerance(relative_tolerance, "depth-averaged relative tolerance");
-  if (max_iterations == 0) {
-    throw std::invalid_argument("depth-averaged iteration limit must be positive");
-  }
-  switch (axis) {
-    case FlowAxis::x:
-    case FlowAxis::y:
-    case FlowAxis::z:
-      return;
-  }
-  throw std::invalid_argument("unknown depth-averaged flow axis");
-}
-
 namespace detail {
 
 std::vector<double> solve_depth_averaged_pressure(const DepthAveragedFlowSystem& system,
@@ -272,56 +253,6 @@ void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> p
   }
 }
 
-void validate_flow_grid(const SignalGridSpec& spec, FlowAxis axis) {
-  spec.validate();
-  const auto axis_index = static_cast<std::size_t>(axis);
-  if (axis_index >= 3) {
-    throw std::invalid_argument("unknown flow axis");
-  }
-  for (std::size_t candidate = 0; candidate < 3; ++candidate) {
-    const auto boundaries = axis_boundaries(spec, candidate);
-    if (boundaries[0]->kind == GridBoundaryKind::periodic ||
-        boundaries[1]->kind == GridBoundaryKind::periodic) {
-      throw std::invalid_argument("native flow solvers do not support periodic boundaries");
-    }
-  }
-  for (const auto* boundary : axis_boundaries(spec, axis_index)) {
-    if (boundary->kind != GridBoundaryKind::fixed) {
-      throw std::invalid_argument(
-          "native flow-axis boundaries must be fixed to identify inlet and outlet");
-    }
-  }
-  const detail::FlowGridLayout layout(spec);
-  std::vector<std::uint8_t> visited(layout.site_count(), 0);
-  std::vector<std::size_t> pending;
-  for (std::size_t i = 0; i < layout.site_count(); ++i) {
-    if (!spec.solid_site(i) && layout.site_coordinates(i)[axis_index] == 0) {
-      visited[i] = 1;
-      pending.push_back(i);
-    }
-  }
-  if (pending.empty()) throw std::invalid_argument("the flow inlet boundary is entirely blocked");
-  bool reachable = false;
-  while (!pending.empty()) {
-    const auto site = pending.back();
-    pending.pop_back();
-    if (layout.site_coordinates(site)[axis_index] + 1 == layout.dimensions()[axis_index]) {
-      reachable = true;
-      break;
-    }
-    for (std::size_t component = 0; component < 3; ++component)
-      for (const auto offset : {-1, 1}) {
-        const auto neighbor = layout.neighbor_site(site, component, offset);
-        if (neighbor && !visited[*neighbor] && !spec.solid_site(*neighbor)) {
-          visited[*neighbor] = 1;
-          pending.push_back(*neighbor);
-        }
-      }
-  }
-  if (!reachable)
-    throw std::runtime_error("the device carries no through-flow: the outlet is unreachable");
-}
-
 std::vector<float> wall_shear_stress_cpu(const SignalGridSpec& spec, float viscosity) {
   spec.validate();
   validate_viscosity(viscosity);
@@ -344,23 +275,6 @@ std::vector<float> wall_shear_stress_cpu(const SignalGridSpec& spec, float visco
     }
   });
   return shear;
-}
-
-DepthAveragedFlowResult solve_depth_averaged_flow_cpu(
-    const SignalGridSpec& spec, std::span<const float> mobility,
-    const DepthAveragedFlowParameters& parameters) {
-  return detail::solve_shallow_axis_flow(
-      spec, mobility, parameters,
-      [&](const detail::DepthAveragedFlowSystem& system, DepthAveragedFlowReport& report) {
-        const auto solve = solve_active_depth_system(system, parameters.relative_tolerance,
-                                                     parameters.max_iterations);
-        report.iterations += solve.iterations;
-        report.relative_residual =
-            std::max(report.relative_residual, static_cast<float>(solve.relative_residual));
-        auto pressure = system.scatter(solve.solution);
-        return detail::DepthSystemSolve{.velocity = system.velocity(pressure),
-                                        .pressure = std::move(pressure)};
-      });
 }
 
 DepthAveragedPortFlowResult solve_depth_averaged_port_flow_cpu(

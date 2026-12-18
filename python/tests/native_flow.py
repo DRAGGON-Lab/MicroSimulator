@@ -17,11 +17,9 @@ from microsimulator import (
     BiomassDeposit,
     BiomassDepositParameters,
     DepositCells,
-    DepthAveragedFlowParameters,
-    DepthAveragedFlowReport,
     DepthAveragedPortFlowParameters,
+    DepthAveragedPortFlowReport,
     DepthAveragedPortFlowResult,
-    FlowAxis,
     FlowDrag,
     FlowPort,
     FlowPortKind,
@@ -36,8 +34,6 @@ from microsimulator import (
     Vec3,
 )
 from numpy.typing import NDArray
-
-_AXES = {"x": FlowAxis.X, "y": FlowAxis.Y, "z": FlowAxis.Z}
 
 
 class RodLike(Protocol):
@@ -97,17 +93,18 @@ def solve_flow_field(
     max_iterations: int = 50_000,
     simulation: Simulation | None = None,
     backend: BackendKind = BackendKind.CPU,
-) -> tuple[SignalGridVelocityField, DepthAveragedFlowReport]:
+) -> tuple[SignalGridVelocityField, DepthAveragedPortFlowReport]:
     """Solve the depth-averaged flow along one axis at a mean inlet speed."""
-    parameters = DepthAveragedFlowParameters()
-    parameters.mean_inlet_speed = mean_inlet_speed
-    parameters.axis = _AXES[axis]
+    parameters = DepthAveragedPortFlowParameters()
     if cells is not None:
         parameters.cells = cells
     parameters.relative_tolerance = tolerance
     parameters.max_iterations = max_iterations
-    result = _native(simulation, backend).solve_depth_averaged_flow(
-        spec, [] if mobility is None else [float(value) for value in mobility], parameters
+    result = _native(simulation, backend).solve_depth_averaged_port_flow(
+        spec,
+        axis_ports(spec, axis, mean_inlet_speed),
+        [] if mobility is None else [float(value) for value in mobility],
+        parameters,
     )
     return result.field, result.report
 

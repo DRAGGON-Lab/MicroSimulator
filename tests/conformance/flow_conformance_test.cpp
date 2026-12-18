@@ -108,13 +108,13 @@ void run_depth_case(microsimulator::BackendKind backend, std::uint32_t device_in
       }
     }
   }
-  microsimulator::DepthAveragedFlowParameters parameters;
-  parameters.mean_inlet_speed = 3.5F;
+  const auto ports = along_y(spec, 3.5F);
+  microsimulator::DepthAveragedPortFlowParameters parameters;
   parameters.relative_tolerance = 1.0e-6F;
   microsimulator::Simulation reference;
   microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
-  const auto expected = reference.solve_depth_averaged_flow(spec, mobility, parameters);
-  const auto actual = candidate.solve_depth_averaged_flow(spec, mobility, parameters);
+  const auto expected = reference.solve_depth_averaged_port_flow(spec, ports, mobility, parameters);
+  const auto actual = candidate.solve_depth_averaged_port_flow(spec, ports, mobility, parameters);
   assert(actual.report.relative_residual <= 1.1e-6F);
   assert(expected.report.relative_residual <= 1.1e-6F);
   assert(std::abs(actual.report.relative_residual - expected.report.relative_residual) <= 1.0e-6F);
@@ -146,13 +146,13 @@ void run_ill_conditioned_depth_case(microsimulator::BackendKind backend,
     const auto exponent = -3.0F * static_cast<float>(state >> 8) / 16777216.0F;
     mobility[site] = spec.solid_site(site) ? 0.0F : std::pow(10.0F, exponent);
   }
-  microsimulator::DepthAveragedFlowParameters parameters;
-  parameters.mean_inlet_speed = 1.0F;
+  const auto ports = along_y(spec, 1.0F);
+  microsimulator::DepthAveragedPortFlowParameters parameters;
   parameters.relative_tolerance = 1.0e-6F;
   microsimulator::Simulation reference;
   microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
-  const auto expected = reference.solve_depth_averaged_flow(spec, mobility, parameters);
-  const auto actual = candidate.solve_depth_averaged_flow(spec, mobility, parameters);
+  const auto expected = reference.solve_depth_averaged_port_flow(spec, ports, mobility, parameters);
+  const auto actual = candidate.solve_depth_averaged_port_flow(spec, ports, mobility, parameters);
   assert(actual.report.relative_residual <= 1.1e-6F);
 
   const auto tolerance = 1.0e-6F * expected.report.max_speed;
@@ -176,8 +176,8 @@ void run_ill_conditioned_depth_case(microsimulator::BackendKind backend,
 void run_cuda_depth_reduction_boundary(std::uint32_t device_index) {
   using namespace microsimulator;
   Simulation simulation({.backend = {.kind = BackendKind::cuda, .device_index = device_index}});
-  DepthAveragedFlowParameters parameters;
-  parameters.mean_inlet_speed = 1.25F;
+  constexpr float speed = 1.25F;
+  DepthAveragedPortFlowParameters parameters;
   // Cross the single-block limit and the extra fold at 128 partials.
   for (const auto spec : {duct(128, 4, 1), duct(171, 3, 1), duct(1024, 4, 1), duct(241, 17, 1),
                           duct(2048, 4, 1), duct(2731, 3, 1)}) {
@@ -185,21 +185,24 @@ void run_cuda_depth_reduction_boundary(std::uint32_t device_index) {
     limited.max_iterations = 1;
     bool exhausted = false;
     try {
-      static_cast<void>(simulation.solve_depth_averaged_flow(spec, {}, limited));
+      static_cast<void>(
+          simulation.solve_depth_averaged_port_flow(spec, along_y(spec, speed), {}, limited));
     } catch (const std::runtime_error& error) {
       exhausted = std::string_view(error.what())
                       .starts_with("CUDA depth-averaged flow conjugate gradient did not converge");
     }
     assert(exhausted);
-    const auto result = simulation.solve_depth_averaged_flow(spec, {}, parameters);
-    const auto repeated = simulation.solve_depth_averaged_flow(spec, {}, parameters);
+    const auto result =
+        simulation.solve_depth_averaged_port_flow(spec, along_y(spec, speed), {}, parameters);
+    const auto repeated =
+        simulation.solve_depth_averaged_port_flow(spec, along_y(spec, speed), {}, parameters);
     assert(result.report.iterations > 0);
     assert(result.report.relative_residual <= parameters.relative_tolerance);
     assert(repeated.report.iterations == result.report.iterations);
     assert(repeated.report.relative_residual == result.report.relative_residual);
     assert(repeated.field.y_faces == result.field.y_faces);
     for (const auto value : result.field.y_faces) {
-      assert(close(value, parameters.mean_inlet_speed));
+      assert(close(value, speed));
     }
     for (const auto value : result.field.z_faces) {
       assert(value == 0.0F);

@@ -71,7 +71,7 @@ def test_shallow_model_rejects_vertical_variation_and_overhangs() -> None:
 
 def test_zero_mobility_barrier_is_rejected() -> None:
     spec = duct_grid(2, 6, 1, (1, 1, 1))
-    with pytest.raises(RuntimeError, match="unreachable"):
+    with pytest.raises(RuntimeError, match="no pressure port is reachable"):
         solve_flow_field(spec, mean_inlet_speed=1, mobility=[1, 1, 0, 1, 1, 1] * 2)
 
 

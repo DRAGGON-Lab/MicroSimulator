@@ -295,8 +295,9 @@ void test_condition_transition_death_and_inlet_schedule() {
   assert(model.cell_count(naive) == 1);
   model.run({.steps = 200, .dt = 0.02F});
   assert(model.cell_count(induced) == 1);
+  // The inlet medium stands across the whole lower y face.
   const auto& boundary = model.simulation().signal_grid()->spec().y_lower;
-  assert(boundary.values == std::vector<float>{20.0F});
+  assert(boundary.patches.size() == 1 && boundary.patches[0].values == std::vector<float>{20.0F});
 
   auto dying = ms::Model::builder("death")
                    .inoculate(ms::Strain{"mortal"}.grows(1.0F).dies_when(ms::cell::length > 4.0F),

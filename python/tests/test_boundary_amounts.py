@@ -6,6 +6,7 @@ import math
 
 import microsimulator as ms
 import pytest
+from native_flow import solve_flow_field
 
 _SCHEMES = [ms.SignalAdvectionKind.UPWIND, ms.SignalAdvectionKind.VAN_LEER]
 
@@ -66,9 +67,8 @@ def test_the_amounts_through_the_boundaries_are_the_change_in_the_grid(
         pytest.skip(f"{backend.name} backend is unavailable")
     spec = _duct(scheme)
     simulation = ms.Simulation(backend)
-    parameters = ms.DepthAveragedFlowParameters()
-    parameters.mean_inlet_speed = 0.8
-    spec.velocity_field = simulation.solve_depth_averaged_flow(spec, [], parameters).field
+    field, _ = solve_flow_field(spec, mean_inlet_speed=0.8, simulation=simulation)
+    spec.velocity_field = field
     levels = [0.0 if solid else 0.2 for solid in spec.obstacles] * 2
     simulation.configure_signal_grid(spec, levels)
     grid_spec = spec

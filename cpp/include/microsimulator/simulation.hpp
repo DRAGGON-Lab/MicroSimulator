@@ -92,9 +92,6 @@ class Simulation {
   [[nodiscard]] ContactSolveResult solve_contact_system(
       const ContactSystem& system, std::span<const float> initial_multipliers,
       const ContactSolveParameters& parameters = ContactSolveParameters{});
-  [[nodiscard]] DepthAveragedFlowResult solve_depth_averaged_flow(
-      const SignalGridSpec& spec, std::span<const float> mobility = {},
-      const DepthAveragedFlowParameters& parameters = DepthAveragedFlowParameters{});
   // Solves the depth-averaged flow driven through ports: openings in the
   // grid's faces that each carry a stated mean speed or hold a pressure.
   [[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_port_flow(

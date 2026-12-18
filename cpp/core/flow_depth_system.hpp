@@ -314,19 +314,6 @@ class ShallowFlowReduction {
     return velocity;
   }
 
-  // The faces of the original grid's lower `axis` face that carry flow.
-  std::vector<std::uint8_t> open_inlet_faces(std::size_t axis) const {
-    std::vector<std::uint8_t> result(original_layout_.total_face_count(), 0);
-    for (std::size_t index = 0; index < result.size(); ++index) {
-      const auto [component, face] = original_layout_.face_coordinates(index);
-      if (component != axis || face[component] != 0) continue;
-      const auto site = original_layout_.adjacent_site(component, face, 1);
-      if (site && !original_.solid_site(*site) && conductance_[*site / original_.shape.z] > 0.0F)
-        result[index] = 1;
-    }
-    return result;
-  }
-
  private:
   const SignalGridSpec& original_;
   FlowGridLayout original_layout_;
@@ -628,22 +615,6 @@ class DepthAveragedFlowSystem {
   std::vector<float> face_pressure_;
 };
 
-// The reduction of a shallow flow along one axis, after the checks that it
-// states a solvable flow before and after columns without conductance close.
-[[nodiscard]] inline ShallowFlowReduction reduce_shallow_flow(const SignalGridSpec& spec,
-                                                              std::span<const float> mobility,
-                                                              FlowAxis axis,
-                                                              const FlowDrag& cells = {}) {
-  validate_flow_grid(spec, axis);
-  if (axis == FlowAxis::z) {
-    throw std::invalid_argument(
-        "shallow flow is depth-integrated along z; flow axis must be x or y");
-  }
-  ShallowFlowReduction reduction(spec, mobility, cells);
-  validate_flow_grid(reduction.grid(), axis);
-  return reduction;
-}
-
 // One solved depth-averaged pressure system: the velocity on every face of
 // its grid and the pressure at every site of it.
 struct DepthSystemSolve {
@@ -745,52 +716,6 @@ class ShallowPortFlow {
   } catch (const std::invalid_argument&) {
     return {};
   }
-}
-
-// For a moving population the flow is affine in the pressure drop. Project
-// the body-driven flux at zero boundary pressure, then adjust only the
-// pressure-driven solution to meet the imposed mean inlet speed.
-template <typename SolveSystem>
-DepthAveragedFlowResult solve_shallow_axis_flow(const SignalGridSpec& spec,
-                                                std::span<const float> mobility,
-                                                const DepthAveragedFlowParameters& parameters,
-                                                SolveSystem&& solve_system) {
-  parameters.validate();
-  const auto reduction = reduce_shallow_flow(spec, mobility, parameters.axis, parameters.cells);
-  const auto axis = static_cast<std::size_t>(parameters.axis);
-  auto boundary = axis_flow_boundary(reduction.reduced_layout(), axis);
-  DepthAveragedFlowReport report;
-  const DepthAveragedFlowSystem system(reduction.grid(), reduction.conductance(), boundary);
-  const DepthSystemSolve driven_by_pressure = solve_system(system, report);
-  const auto pressure_velocity = reduction.lift(driven_by_pressure.velocity);
-  std::vector<float> driven;
-  std::vector<double> forced_pressure;
-  if (!reduction.column_force().empty()) {
-    auto flux = reduction.body_flux(reduction.column_force(), boundary);
-    std::fill(boundary.pressure.begin(), boundary.pressure.end(), 0.0F);
-    const DepthAveragedFlowSystem forced(reduction.grid(), reduction.conductance(), boundary, flux);
-    const DepthSystemSolve correction = solve_system(forced, report);
-    for (std::size_t i = 0; i < flux.size(); ++i) flux[i] += correction.velocity[i];
-    driven = reduction.lift(flux);
-    forced_pressure = correction.pressure;
-  }
-  auto scaled =
-      scale_velocity(spec, reduction.original_layout(), pressure_velocity,
-                     reduction.open_inlet_faces(axis), parameters.mean_inlet_speed, driven);
-  auto columns = driven_by_pressure.pressure;
-  for (std::size_t column = 0; column < columns.size(); ++column) {
-    columns[column] = columns[column] * static_cast<double>(scaled.factor) +
-                      (forced_pressure.empty() ? 0.0 : forced_pressure[column]);
-  }
-  const auto lifted = reduction.lift_pressure(columns);
-  const auto pressure_scale = reduction.pressure_scale(parameters.viscosity);
-  std::vector<float> pressure(lifted.size());
-  for (std::size_t site = 0; site < lifted.size(); ++site) {
-    pressure[site] = static_cast<float>(lifted[site] * pressure_scale);
-  }
-  report.mean_inlet_speed = parameters.mean_inlet_speed;
-  report.max_speed = scaled.max_speed;
-  return {.field = std::move(scaled.field), .pressure = std::move(pressure), .report = report};
 }
 
 }  // namespace microsimulator::detail

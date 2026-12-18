@@ -12,7 +12,11 @@ from typing import Any
 import numpy as np
 from microsimulator import (
     BackendKind,
-    DepthAveragedFlowParameters,
+    DepthAveragedPortFlowParameters,
+    FlowPort,
+    FlowPortKind,
+    GridFace,
+    GridFacePatch,
     Model,
     ModelContext,
     SignalGridSpec,
@@ -82,10 +86,14 @@ def run(backend: str, output: Path, steps: int) -> None:
     if grid is None or grid.spec.velocity_field is None:
         raise RuntimeError("trap construction did not configure a velocity field")
     # The device flow the model starts from, solved again for its report.
-    parameters = DepthAveragedFlowParameters()
-    parameters.mean_inlet_speed = model.definition["spec"]["environment"]["flowSpeed"]
-    flow_report = simulation.solve_depth_averaged_flow(
-        grid.spec, gap_mobility(grid.spec), parameters
+    across = GridFacePatch((0, 0), (grid.spec.shape.x, grid.spec.shape.z))
+    speed = model.definition["spec"]["environment"]["flowSpeed"]
+    ports = [
+        FlowPort(GridFace.Y_LOWER, across, FlowPortKind.SPEED, speed),
+        FlowPort(GridFace.Y_UPPER, across, FlowPortKind.PRESSURE, 0.0),
+    ]
+    flow_report = simulation.solve_depth_averaged_port_flow(
+        grid.spec, ports, gap_mobility(grid.spec), DepthAveragedPortFlowParameters()
     ).report
     snapshots = {"0": snapshot(model, 0)}
     for step in range(1, steps + 1):
@@ -106,7 +114,6 @@ def run(backend: str, output: Path, steps: int) -> None:
         "steps_s": ended - built,
         "flow_report": {
             "iterations": flow_report.iterations,
-            "residual": flow_report.residual,
             "relative_residual": flow_report.relative_residual,
             "max_speed": flow_report.max_speed,
         },

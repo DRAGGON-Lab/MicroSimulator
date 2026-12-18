@@ -9,12 +9,6 @@
 
 namespace microsimulator {
 
-enum class FlowAxis : std::uint8_t {
-  x,
-  y,
-  z,
-};
-
 // What cells exert on the fluid around them, at every site of a grid, over
 // the fluid's viscosity. The fluid's momentum balance gains `source` less
 // `drag` times its own velocity. Either is empty where there is none.
@@ -29,34 +23,6 @@ struct FlowDrag {
   [[nodiscard]] bool empty() const noexcept {
     return drag.empty() && source.empty();
   }
-};
-
-struct DepthAveragedFlowParameters {
-  float mean_inlet_speed{1.0F};
-  FlowAxis axis{FlowAxis::y};
-  // The fluid's dynamic viscosity, in pN·T/µm² for model time T. With lengths
-  // in µm, the pressures of a solve are then in Pa.
-  float viscosity{1.0F};
-  float relative_tolerance{1.0e-6F};
-  std::uint32_t max_iterations{50'000};
-  // What the device's cells exert on its fluid.
-  FlowDrag cells{};
-
-  void validate() const;
-};
-
-struct DepthAveragedFlowReport {
-  std::uint32_t iterations{0};
-  float relative_residual{0.0F};
-  float mean_inlet_speed{0.0F};
-  float max_speed{0.0F};
-};
-
-struct DepthAveragedFlowResult {
-  SignalGridVelocityField field;
-  // The pressure at every site of the grid, in Pa, and zero in solid.
-  std::vector<float> pressure;
-  DepthAveragedFlowReport report;
 };
 
 // How a port is driven. A speed port carries a stated mean speed; a pressure
@@ -196,7 +162,6 @@ struct ResolvedPortFlowResult {
 // exterior face has none.
 [[nodiscard]] std::vector<float> wall_shear_stress_cpu(const SignalGridSpec& spec, float viscosity);
 
-void validate_flow_grid(const SignalGridSpec& spec, FlowAxis axis);
 // Checks that a grid and its ports state a solvable flow: the port faces are
 // fixed boundaries, no axis is periodic, the ports lie on their faces without
 // overlapping, each opens onto fluid, at least one holds a pressure, and every
@@ -205,10 +170,6 @@ void validate_flow_grid(const SignalGridSpec& spec, FlowAxis axis);
 // that the force of cells moves the fluid.
 void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> ports,
                          bool driven = false);
-
-[[nodiscard]] DepthAveragedFlowResult solve_depth_averaged_flow_cpu(
-    const SignalGridSpec& spec, std::span<const float> mobility,
-    const DepthAveragedFlowParameters& parameters = DepthAveragedFlowParameters{});
 
 [[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_port_flow_cpu(
     const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,

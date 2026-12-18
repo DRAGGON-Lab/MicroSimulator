@@ -22,10 +22,6 @@ class DepthFlowState {
   std::unique_ptr<Impl> impl_;
 };
 
-[[nodiscard]] DepthAveragedFlowResult solve_depth_averaged_flow(
-    DepthFlowState& storage, const SignalGridSpec& spec, std::span<const float> mobility,
-    const DepthAveragedFlowParameters& parameters, cudaStream_t stream);
-
 [[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
     DepthFlowState& storage, const SignalGridSpec& spec, std::span<const FlowPort> ports,
     std::span<const float> mobility, const DepthAveragedPortFlowParameters& parameters,

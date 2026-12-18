@@ -23,11 +23,6 @@ class BackendFeature(Enum):
     RESOLVED_FLOW: BackendFeature
     CONTACT_DYNAMICS: BackendFeature
 
-class FlowAxis(Enum):
-    X: FlowAxis
-    Y: FlowAxis
-    Z: FlowAxis
-
 class GridBoundaryKind(Enum):
     NO_FLUX: GridBoundaryKind
     PERIODIC: GridBoundaryKind
@@ -221,37 +216,6 @@ class FlowDrag:
     source: list[tuple[float, float, float]]
 
     def __init__(self) -> None: ...
-
-class DepthAveragedFlowParameters:
-    viscosity: float
-    cells: FlowDrag
-    mean_inlet_speed: float
-    axis: FlowAxis
-    relative_tolerance: float
-    max_iterations: int
-
-    def __init__(self) -> None: ...
-    def validate(self) -> None: ...
-
-class DepthAveragedFlowReport:
-    @property
-    def iterations(self) -> int: ...
-    @property
-    def residual(self) -> float: ...
-    @property
-    def relative_residual(self) -> float: ...
-    @property
-    def mean_inlet_speed(self) -> float: ...
-    @property
-    def max_speed(self) -> float: ...
-
-class DepthAveragedFlowResult:
-    @property
-    def pressure(self) -> list[float]: ...
-    @property
-    def field(self) -> SignalGridVelocityField: ...
-    @property
-    def report(self) -> DepthAveragedFlowReport: ...
 
 class FlowPortKind(Enum):
     SPEED: FlowPortKind
@@ -844,12 +808,6 @@ class Simulation:
         cells: DepositCells,
         parameters: BiomassDepositParameters = ...,
     ) -> BiomassDeposit: ...
-    def solve_depth_averaged_flow(
-        self,
-        spec: SignalGridSpec,
-        mobility: list[float] = ...,
-        parameters: DepthAveragedFlowParameters = ...,
-    ) -> DepthAveragedFlowResult: ...
     def solve_depth_averaged_port_flow(
         self,
         spec: SignalGridSpec,

@@ -26,8 +26,12 @@ from microsimulator import (
     CellInit,
     CellSnapshot,
     DepositCells,
-    DepthAveragedFlowParameters,
+    DepthAveragedPortFlowParameters,
+    FlowPort,
+    FlowPortKind,
     GridBoundaryKind,
+    GridFace,
+    GridFacePatch,
     GridShape,
     SignalGridAffineReaction,
     SignalGridSpec,
@@ -122,9 +126,13 @@ def solve_flow(
 ) -> SignalGridVelocityField:
     """The depth-averaged channel flow at the mean inlet speed."""
 
-    parameters = DepthAveragedFlowParameters()
-    parameters.mean_inlet_speed = SPEED
-    return sim.solve_depth_averaged_flow(spec, list(mobility), parameters).field
+    across = GridFacePatch((0, 0), (spec.shape.x, spec.shape.z))
+    ports = [
+        FlowPort(GridFace.Y_LOWER, across, FlowPortKind.SPEED, SPEED),
+        FlowPort(GridFace.Y_UPPER, across, FlowPortKind.PRESSURE, 0.0),
+    ]
+    parameters = DepthAveragedPortFlowParameters()
+    return sim.solve_depth_averaged_port_flow(spec, ports, list(mobility), parameters).field
 
 
 def run(h: float, dt: float, refresh: float, duration: float, backend: BackendKind) -> Result:

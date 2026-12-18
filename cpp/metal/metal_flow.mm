@@ -1498,21 +1498,6 @@ FlowSolver::FlowSolver(std::uint32_t device_index) : impl_(std::make_unique<Impl
 
 FlowSolver::~FlowSolver() = default;
 
-DepthAveragedFlowResult FlowSolver::solve_depth_averaged(
-    const SignalGridSpec& spec, std::span<const float> mobility,
-    const DepthAveragedFlowParameters& parameters) {
-  return detail::solve_shallow_axis_flow(
-      spec, mobility, parameters,
-      [&](const detail::DepthAveragedFlowSystem& system, DepthAveragedFlowReport& report) {
-        PcgReport solve;
-        auto solved = impl_->solve_depth_system(system, parameters.relative_tolerance,
-                                                parameters.max_iterations, solve);
-        report.iterations += solve.iterations;
-        report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
-        return solved;
-      });
-}
-
 DepthAveragedPortFlowResult FlowSolver::solve_depth_averaged_ports(
     const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
     const DepthAveragedPortFlowParameters& parameters) {

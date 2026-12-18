@@ -164,13 +164,23 @@ void mark_obstacles(SignalGridSpec& grid, Solid&& solid) {
   }
 }
 
-// Media enters through the whole lower y face and leaves through the upper.
-void flow_along_y(DeviceProjection& projection, std::uint32_t signal_count) {
-  hold_fixed(projection.grid.y_lower, signal_count);
-  hold_fixed(projection.grid.y_upper, signal_count);
-  projection.flow = DeviceFlow::axis;
-  projection.axis = FlowAxis::y;
-  projection.inlet = GridFace::y_lower;
+// Media enters through the whole `inlet` face and leaves through the face
+// opposite: a speed port across the one and a pressure port across the other.
+void flow_through(DeviceProjection& projection, GridFace inlet, std::uint32_t signal_count) {
+  auto& grid = projection.grid;
+  projection.flow = DeviceFlow::ports;
+  for (const auto face : {inlet, opposite(inlet)}) {
+    const auto extent = grid.face_extent(face);
+    const FlowPort port{
+        .face = face,
+        .patch = {.begin = {0, 0}, .end = extent},
+        .kind = face == inlet ? FlowPortKind::speed : FlowPortKind::pressure,
+    };
+    auto& boundary = grid.boundary(face);
+    hold_fixed(boundary, signal_count);
+    boundary.patches.push_back({.region = port.patch, .values = std::vector<float>(signal_count)});
+    projection.ports.push_back(port);
+  }
 }
 
 void validate(const TrapChannel& device) {
@@ -223,7 +233,7 @@ void validate(const TrapChannel& device) {
     }
     return (px >= 0.0 && std::abs(py) >= half_y) || px >= back_x;
   });
-  flow_along_y(projection, signal_count);
+  flow_through(projection, GridFace::y_lower, signal_count);
   return projection;
 }
 
@@ -285,7 +295,7 @@ void validate(const BiopixelTrap& device) {
     }
     return px >= 0.0 && pz >= trap_height;
   });
-  flow_along_y(projection, signal_count);
+  flow_through(projection, GridFace::y_lower, signal_count);
   return projection;
 }
 
@@ -749,11 +759,7 @@ struct Run {
   }
 
   if (device.ports.empty()) {
-    hold_fixed(grid.boundary(device.inlet), signal_count);
-    hold_fixed(grid.boundary(opposite(device.inlet)), signal_count);
-    projection.flow = DeviceFlow::axis;
-    projection.axis = on_x_side(device.inlet) ? FlowAxis::x : FlowAxis::y;
-    projection.inlet = device.inlet;
+    flow_through(projection, device.inlet, signal_count);
     return projection;
   }
 
@@ -888,7 +894,7 @@ template <typename Wall>
     });
   }
   if (device.y_flow_faces) {
-    flow_along_y(projection, signal_count);
+    flow_through(projection, GridFace::y_lower, signal_count);
   }
   return projection;
 }

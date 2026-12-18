@@ -18,9 +18,6 @@ class FlowSolver {
   FlowSolver(const FlowSolver&) = delete;
   FlowSolver& operator=(const FlowSolver&) = delete;
 
-  [[nodiscard]] DepthAveragedFlowResult solve_depth_averaged(
-      const SignalGridSpec& spec, std::span<const float> mobility,
-      const DepthAveragedFlowParameters& parameters);
   [[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_ports(
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
       const DepthAveragedPortFlowParameters& parameters);

@@ -188,6 +188,20 @@ SignalGridSpec duct(std::uint32_t nx, std::uint32_t ny, std::uint32_t nz) {
   return spec;
 }
 
+// A port across the whole lower y face that carries `speed` into the grid,
+// and one across the whole upper y face held at zero pressure.
+std::array<microsimulator::FlowPort, 2> along_y(const SignalGridSpec& spec, float speed) {
+  const microsimulator::GridFacePatch whole{.begin = {0, 0}, .end = {spec.shape.x, spec.shape.z}};
+  return {microsimulator::FlowPort{.face = microsimulator::GridFace::y_lower,
+                                   .patch = whole,
+                                   .kind = microsimulator::FlowPortKind::speed,
+                                   .value = speed},
+          microsimulator::FlowPort{.face = microsimulator::GridFace::y_upper,
+                                   .patch = whole,
+                                   .kind = microsimulator::FlowPortKind::pressure,
+                                   .value = 0.0F}};
+}
+
 std::vector<float> depth_averaged_flow() {
   const auto spec = duct(80, 72, 2);
   std::vector<float> mobility(spec.site_count());
@@ -196,11 +210,11 @@ std::vector<float> depth_averaged_flow() {
     const auto column = site / spec.shape.z;
     mobility[site] = spec.solid_site(site) ? 0.0F : 0.4F + 0.01F * static_cast<float>(column % 17);
   }
-  microsimulator::DepthAveragedFlowParameters parameters;
-  parameters.mean_inlet_speed = 3.5F;
+  microsimulator::DepthAveragedPortFlowParameters parameters;
   parameters.relative_tolerance = 1.0e-6F;
   Simulation simulation;
-  const auto result = simulation.solve_depth_averaged_flow(spec, mobility, parameters);
+  const auto result =
+      simulation.solve_depth_averaged_port_flow(spec, along_y(spec, 3.5F), mobility, parameters);
   std::vector<float> values{static_cast<float>(result.report.iterations),
                             result.report.relative_residual};
   append(values, result.field);
@@ -213,21 +227,11 @@ std::vector<float> resolved_flow() {
   for (std::size_t site = 0; site < drag.size(); site += 5) {
     drag[site] = 12.0F;
   }
-  const std::array ports{
-      microsimulator::FlowPort{.face = microsimulator::GridFace::y_lower,
-                               .patch = {.begin = {0, 0}, .end = {spec.shape.x, spec.shape.z}},
-                               .kind = microsimulator::FlowPortKind::speed,
-                               .value = 2.0F},
-      microsimulator::FlowPort{.face = microsimulator::GridFace::y_upper,
-                               .patch = {.begin = {0, 0}, .end = {spec.shape.x, spec.shape.z}},
-                               .kind = microsimulator::FlowPortKind::pressure,
-                               .value = 0.0F},
-  };
   microsimulator::ResolvedPortFlowParameters parameters;
   parameters.relative_tolerance = 1.0e-5F;
   parameters.inner_relative_tolerance = 1.0e-5F;
   Simulation simulation;
-  const auto result = simulation.solve_resolved_port_flow(spec, ports, drag, parameters);
+  const auto result = simulation.solve_resolved_port_flow(spec, along_y(spec, 2.0F), drag, parameters);
   std::vector<float> values{static_cast<float>(result.report.outer_iterations),
                             static_cast<float>(result.report.inner_iterations),
                             result.report.relative_residual};

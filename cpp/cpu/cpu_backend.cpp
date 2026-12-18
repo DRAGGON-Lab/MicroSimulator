@@ -90,12 +90,6 @@ class CpuBackend final : public ComputeBackend {
     advance_flow_drift_cpu(state, grid, dt, parameters);
   }
 
-  [[nodiscard]] DepthAveragedFlowResult solve_depth_averaged_flow(
-      const SignalGridSpec& spec, std::span<const float> mobility,
-      const DepthAveragedFlowParameters& parameters) override {
-    return solve_depth_averaged_flow_cpu(spec, mobility, parameters);
-  }
-
   [[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
       const DepthAveragedPortFlowParameters& parameters) override {

@@ -657,13 +657,6 @@ class CudaBackend final : public ComputeBackend {
     return result;
   }
 
-  [[nodiscard]] DepthAveragedFlowResult solve_depth_averaged_flow(
-      const SignalGridSpec& spec, std::span<const float> mobility,
-      const DepthAveragedFlowParameters& parameters) override {
-    activate_device();
-    return cuda::solve_depth_averaged_flow(depth_flow_, spec, mobility, parameters, stream_);
-  }
-
   [[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
       const DepthAveragedPortFlowParameters& parameters) override {

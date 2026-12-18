@@ -762,12 +762,6 @@ class MetalBackend final : public ComputeBackend {
     return result;
   }
 
-  [[nodiscard]] DepthAveragedFlowResult solve_depth_averaged_flow(
-      const SignalGridSpec& spec, std::span<const float> mobility,
-      const DepthAveragedFlowParameters& parameters) override {
-    return flow_solver_->solve_depth_averaged(spec, mobility, parameters);
-  }
-
   [[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
       const DepthAveragedPortFlowParameters& parameters) override {

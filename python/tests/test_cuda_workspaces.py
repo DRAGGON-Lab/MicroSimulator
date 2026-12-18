@@ -6,6 +6,7 @@ import microsimulator as ms
 import numpy as np
 import pytest
 from flow_reference import duct_grid
+from native_flow import axis_ports
 from numpy.typing import ArrayLike
 
 CUDA = ms.BackendKind.CUDA
@@ -66,14 +67,15 @@ def test_depth_graph_matches_fresh_system_after_rebinding() -> None:
     for n in (511, 512, 513, 4095, 4096, 4097, 8191, 8192, 8193, 4097):
         spec = duct_grid((n + 63) // 64, 64, 1, (1, 1, 1))
         spec.obstacles = [0] * n + [1] * (spec.site_count - n)
-        first = sim.solve_depth_averaged_flow(spec)
+        ports = axis_ports(spec, "y", 1.0)
+        first = sim.solve_depth_averaged_port_flow(spec, ports)
         mobility = [1.0 + i % 3 for i in range(spec.site_count)]
-        changed = sim.solve_depth_averaged_flow(spec, mobility)
-        fresh = ms.Simulation(CUDA).solve_depth_averaged_flow(spec, mobility)
+        changed = sim.solve_depth_averaged_port_flow(spec, ports, mobility)
+        fresh = ms.Simulation(CUDA).solve_depth_averaged_port_flow(spec, ports, mobility)
         assert changed.pressure == fresh.pressure
         assert changed.field.y_faces == fresh.field.y_faces
         assert changed.report.relative_residual == fresh.report.relative_residual
-        assert sim.solve_depth_averaged_flow(spec).pressure == first.pressure
+        assert sim.solve_depth_averaged_port_flow(spec, ports).pressure == first.pressure
 
 
 def test_crowded_deposition_reuses_sorted_runs() -> None:

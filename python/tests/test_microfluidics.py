@@ -226,7 +226,7 @@ def test_a_scheduled_inlet_changes_the_media_entering_the_channel() -> None:
     pulsed, dye = channel(ms.pulse(0.0, 10.0, 0.0, 0.05))
     pulsed.run(steps=5, dt=0.01)
     spec = _grid(pulsed)
-    assert spec.y_lower.values == [10.0]
+    assert spec.y_lower.patches[0].values == [10.0]
     fluid = _fluid(spec)
     levels = pulsed.field(dye)
     inlet_row = levels[:, 0, :][fluid[:, 0, :]]
@@ -274,8 +274,8 @@ def test_a_design_window_projects_as_the_device_stated_by_hand() -> None:
     assert (drawn.shape.x, drawn.shape.y, drawn.shape.z) == (39, 60, 14)
     assert (drawn.origin.x, drawn.origin.y) == (-2.5, 2.5)
     assert math.isclose(drawn.origin.z, -0.4125, abs_tol=1e-6)
-    assert (drawn.y_lower.values, drawn.y_upper.values) == ([10.0], [0.0])
-    assert (stated.y_lower.values, stated.y_upper.values) == ([10.0], [0.0])
+    for spec in (drawn, stated):
+        assert (spec.y_lower.patches[0].values, spec.y_upper.patches[0].values) == ([10.0], [0.0])
 
     # Fluid sites in each row across the flow: the channel alone, or the
     # channel and the cavity beside it, over the same length of cavity.

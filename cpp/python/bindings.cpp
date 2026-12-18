@@ -64,11 +64,6 @@ NB_MODULE(_core, module) {
       .value("RESOLVED_FLOW", microsimulator::BackendFeature::resolved_flow)
       .value("CONTACT_DYNAMICS", microsimulator::BackendFeature::contact_dynamics);
 
-  nb::enum_<microsimulator::FlowAxis>(module, "FlowAxis")
-      .value("X", microsimulator::FlowAxis::x)
-      .value("Y", microsimulator::FlowAxis::y)
-      .value("Z", microsimulator::FlowAxis::z);
-
   nb::enum_<microsimulator::GridBoundaryKind>(module, "GridBoundaryKind")
       .value("NO_FLUX", microsimulator::GridBoundaryKind::no_flux)
       .value("PERIODIC", microsimulator::GridBoundaryKind::periodic)
@@ -306,32 +301,6 @@ NB_MODULE(_core, module) {
       .def_ro("pressure", &microsimulator::ResolvedPortFlowResult::pressure)
       .def_ro("report", &microsimulator::ResolvedPortFlowResult::report)
       .def_ro("ports", &microsimulator::ResolvedPortFlowResult::ports);
-
-  nb::class_<microsimulator::DepthAveragedFlowParameters>(module, "DepthAveragedFlowParameters")
-      .def(nb::init<>())
-      .def_rw("mean_inlet_speed", &microsimulator::DepthAveragedFlowParameters::mean_inlet_speed)
-      .def_rw("axis", &microsimulator::DepthAveragedFlowParameters::axis)
-      .def_rw("relative_tolerance",
-              &microsimulator::DepthAveragedFlowParameters::relative_tolerance)
-      .def_rw("max_iterations", &microsimulator::DepthAveragedFlowParameters::max_iterations)
-      .def_rw("viscosity", &microsimulator::DepthAveragedFlowParameters::viscosity)
-      .def_rw("cells", &microsimulator::DepthAveragedFlowParameters::cells)
-      .def("validate", &microsimulator::DepthAveragedFlowParameters::validate);
-
-  nb::class_<microsimulator::DepthAveragedFlowReport>(module, "DepthAveragedFlowReport")
-      .def_ro("iterations", &microsimulator::DepthAveragedFlowReport::iterations)
-      .def_prop_ro("residual",
-                   [](const microsimulator::DepthAveragedFlowReport& report) {
-                     return report.relative_residual;
-                   })
-      .def_ro("relative_residual", &microsimulator::DepthAveragedFlowReport::relative_residual)
-      .def_ro("mean_inlet_speed", &microsimulator::DepthAveragedFlowReport::mean_inlet_speed)
-      .def_ro("max_speed", &microsimulator::DepthAveragedFlowReport::max_speed);
-
-  nb::class_<microsimulator::DepthAveragedFlowResult>(module, "DepthAveragedFlowResult")
-      .def_ro("field", &microsimulator::DepthAveragedFlowResult::field)
-      .def_ro("pressure", &microsimulator::DepthAveragedFlowResult::pressure)
-      .def_ro("report", &microsimulator::DepthAveragedFlowResult::report);
 
   nb::class_<microsimulator::DepositCells>(module, "DepositCells")
       .def(nb::init<>())
@@ -925,16 +894,6 @@ NB_MODULE(_core, module) {
       .def("find_external_contacts",
            microsimulator::python::released(&microsimulator::Simulation::find_external_contacts),
            "parameters"_a = microsimulator::ConstraintContactParameters{})
-      .def(
-          "solve_depth_averaged_flow",
-          [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
-             const std::vector<float>& mobility,
-             const microsimulator::DepthAveragedFlowParameters& parameters) {
-            const microsimulator::python::ReleasedCall call(&simulation);
-            return simulation.solve_depth_averaged_flow(spec, mobility, parameters);
-          },
-          "spec"_a, "mobility"_a = std::vector<float>{},
-          "parameters"_a = microsimulator::DepthAveragedFlowParameters{})
       .def(
           "deposit_biomass",
           [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,

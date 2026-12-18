@@ -416,23 +416,6 @@ DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
   };
 }
 
-DepthAveragedFlowResult solve_depth_averaged_flow(DepthFlowState& storage,
-                                                  const SignalGridSpec& spec,
-                                                  std::span<const float> mobility,
-                                                  const DepthAveragedFlowParameters& parameters,
-                                                  cudaStream_t stream) {
-  return detail::solve_shallow_axis_flow(
-      spec, mobility, parameters,
-      [&](const detail::DepthAveragedFlowSystem& system, DepthAveragedFlowReport& report) {
-        PcgReport solve;
-        auto solved = solve_depth_system(storage.impl(), system, parameters.relative_tolerance,
-                                         parameters.max_iterations, solve, stream);
-        report.iterations += solve.iterations;
-        report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
-        return solved;
-      });
-}
-
 // What the device keeps of a resolved block system between solves.
 struct ResolvedFlowState::Impl {
   // One level of a hierarchy on the device.

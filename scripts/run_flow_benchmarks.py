@@ -2,7 +2,7 @@
 """Validate the flow solvers against literature and exact solutions.
 
 Runs the benchmark suite for both native flow solvers - the depth-averaged
-Hele-Shaw closure (`Simulation.solve_depth_averaged_flow`) and the staggered
+Hele-Shaw closure (`Simulation.solve_depth_averaged_port_flow`) and the staggered
 MAC Stokes-Brinkman solver (`Simulation.solve_resolved_port_flow`) - and prints a
 table of computed values against their references. Exits nonzero if any
 benchmark exceeds its tolerance, so the script doubles as a CI gate.
@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 from microsimulator import (
     BackendKind,
-    DepthAveragedFlowParameters,
+    DepthAveragedPortFlowParameters,
     ResolvedPortFlowParameters,
     SignalGridSpec,
     SignalGridVelocityField,
@@ -102,9 +102,9 @@ def solve_flow_field(
 ) -> SignalGridVelocityField:
     """The depth-averaged flow along y at a mean inlet speed."""
 
-    parameters = DepthAveragedFlowParameters()
-    parameters.mean_inlet_speed = mean_inlet_speed
-    return simulation.solve_depth_averaged_flow(spec, list(mobility), parameters).field
+    ports = axis_ports(spec, "y", mean_inlet_speed)
+    parameters = DepthAveragedPortFlowParameters()
+    return simulation.solve_depth_averaged_port_flow(spec, ports, list(mobility), parameters).field
 
 
 def gap_mobility(spec: SignalGridSpec) -> list[float]:

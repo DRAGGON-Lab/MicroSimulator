@@ -87,7 +87,7 @@ def test_depth_averaged_flow_uses_the_selected_native_backend(backend: BackendKi
     simulation = Simulation(backend)
     assert simulation.supports(BackendFeature.DEPTH_AVERAGED_FLOW)
     actual, report = solve_flow_field(spec, mean_inlet_speed=2.0, simulation=simulation)
-    assert report.residual <= 1.0e-6
+    assert report.relative_residual <= 1.0e-6
     assert all(
         math.isclose(observed, reference, abs_tol=5.0e-4, rel_tol=5.0e-4)
         for observed, reference in zip(actual.y_faces, expected.y_faces, strict=True)
@@ -141,9 +141,9 @@ def test_low_mobility_diverts_flux_from_a_porous_region() -> None:
 
 def test_ill_posed_problems_are_rejected() -> None:
     spec = _duct()
-    with pytest.raises(ValueError, match="finite and nonzero"):
-        solve_flow_field(spec, mean_inlet_speed=0.0)
-    with pytest.raises(ValueError, match="must be fixed"):
+    with pytest.raises(ValueError, match="finite"):
+        solve_flow_field(spec, mean_inlet_speed=math.inf)
+    with pytest.raises(ValueError, match="must open a fixed boundary"):
         solve_flow_field(spec, mean_inlet_speed=1.0, axis="x")
     with pytest.raises(ValueError, match="one value per grid site"):
         solve_flow_field(spec, mean_inlet_speed=1.0, mobility=[1.0])
@@ -171,7 +171,7 @@ def test_ill_posed_problems_are_rejected() -> None:
     for x in range(3):
         obstacles[_site(dead_end, x, 2, 0)] = 1
     dead_end.obstacles = obstacles
-    with pytest.raises(RuntimeError, match="no through-flow"):
+    with pytest.raises(RuntimeError, match="no pressure port is reachable"):
         solve_flow_field(dead_end, mean_inlet_speed=1.0)
 
 

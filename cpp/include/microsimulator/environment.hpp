@@ -369,8 +369,6 @@ struct FluidUnits {
 enum class DeviceFlow : std::uint8_t {
   // Nothing drives the fluid.
   none,
-  // Media runs from one whole face to the face opposite.
-  axis,
   // Media runs through ports.
   ports,
 };
@@ -390,10 +388,9 @@ struct DeviceProjection {
   SignalGridSpec grid;
 
   DeviceFlow flow{DeviceFlow::none};
-  // For axis flow: the axis, and the face media enters through.
-  FlowAxis axis{FlowAxis::y};
-  GridFace inlet{GridFace::y_lower};
-  // For port flow: one per port of the layout, in its order.
+  // One per port of a layout, in its order. A device that media runs through
+  // from one whole face to the face opposite has a speed port across the
+  // first, at zero speed, and a pressure port across the second.
   std::vector<FlowPort> ports;
 };
 

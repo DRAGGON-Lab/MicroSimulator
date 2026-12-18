@@ -26,7 +26,7 @@ The solver accepts geometry it can describe as columns: contiguous fluid above a
 
 ### Inlets and outlets
 
-A flow is driven in one of two ways. A single-axis solve opens the whole lower face of one axis as the inlet and the whole upper face as the outlet, and scales the field to a stated mean inlet speed. A port solve opens rectangles of boundary sites instead. Each port spans the full depth of the fluid behind it and either carries a stated mean speed, positive into the grid, or holds a stated pressure. At least one port holds a pressure, and the face is closed to flow outside its ports.
+A flow is driven through ports. A port opens a rectangle of boundary sites, spans the full depth of the fluid behind it, and either carries a stated mean speed, positive into the grid, or holds a stated pressure. At least one port holds a pressure, and the face is closed to flow outside its ports. A device that media runs through from one whole face to the face opposite, such as a trap channel, has a port across each: the first carries the environment's flow speed and the second holds zero pressure.
 
 Port fluxes are linear in port pressures, and the port solve uses that. It solves once for each speed port held alone at unit pressure, finds the pressures that deliver the stated speeds from a small dense system, and returns that combination of the solved fields. The result reports each port's pressure, flux, and mean speed. The combination conserves volume as each solve does.
 

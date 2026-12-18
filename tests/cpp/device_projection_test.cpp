@@ -72,6 +72,22 @@ bool held_at_zero(const ms::GridBoundary& boundary, std::size_t signal_count) {
          boundary.values == std::vector<float>(signal_count, 0.0F);
 }
 
+// Media runs through the whole `inlet` face, a speed port the model gives its
+// speed, and out through the whole face opposite, a pressure port.
+bool flows_through(const DeviceProjection& projection, ms::GridFace inlet, ms::GridFace outlet) {
+  const auto& ports = projection.ports;
+  const auto whole = [&](const ms::FlowPort& port) {
+    const auto& patches = projection.grid.boundary(port.face).patches;
+    return port.patch.begin == std::array<std::uint32_t, 2>{0, 0} &&
+           port.patch.end == projection.grid.face_extent(port.face) && patches.size() == 1 &&
+           patches[0].region.begin == port.patch.begin && patches[0].region.end == port.patch.end;
+  };
+  return projection.flow == DeviceFlow::ports && ports.size() == 2 && ports[0].face == inlet &&
+         ports[0].kind == ms::FlowPortKind::speed && ports[0].value == 0.0F &&
+         ports[1].face == outlet && ports[1].kind == ms::FlowPortKind::pressure &&
+         ports[1].value == 0.0F && whole(ports[0]) && whole(ports[1]);
+}
+
 bool closed(const ms::GridBoundary& boundary) {
   return boundary.kind == ms::GridBoundaryKind::no_flux && boundary.values.empty() &&
          boundary.patches.empty();
@@ -132,9 +148,7 @@ void test_trap_channel() {
     assert(!solid(grid, 5, y, 2));
   }
 
-  assert(projection.flow == DeviceFlow::axis);
-  assert(projection.axis == ms::FlowAxis::y && projection.inlet == ms::GridFace::y_lower);
-  assert(projection.ports.empty());
+  assert(flows_through(projection, ms::GridFace::y_lower, ms::GridFace::y_upper));
   assert(held_at_zero(grid.y_lower, 1) && held_at_zero(grid.y_upper, 1));
   assert(closed(grid.x_lower) && closed(grid.x_upper));
 
@@ -188,8 +202,7 @@ void test_biopixel_trap() {
     assert(solid(grid, 10, 39, z) == (z < 2 || z >= 14));
   }
 
-  assert(projection.flow == DeviceFlow::axis);
-  assert(projection.axis == ms::FlowAxis::y && projection.inlet == ms::GridFace::y_lower);
+  assert(flows_through(projection, ms::GridFace::y_lower, ms::GridFace::y_upper));
   assert(held_at_zero(grid.y_lower, 2) && held_at_zero(grid.y_upper, 2));
   assert(closed(grid.x_lower) && closed(grid.x_upper));
 
@@ -268,17 +281,14 @@ void test_layout_along_an_axis() {
   assert(!solid(grid, 20, 15, 1) && solid(grid, 21, 15, 1));
   assert(!solid(grid, 15, 29, 1));
 
-  assert(projection.flow == DeviceFlow::axis);
-  assert(projection.axis == ms::FlowAxis::y && projection.inlet == ms::GridFace::y_lower);
-  assert(projection.ports.empty());
+  assert(flows_through(projection, ms::GridFace::y_lower, ms::GridFace::y_upper));
   assert(held_at_zero(grid.y_lower, 2) && held_at_zero(grid.y_upper, 2));
-  assert(grid.y_lower.patches.empty() && grid.y_upper.patches.empty());
   assert(closed(grid.x_lower) && closed(grid.x_upper));
 
   auto reversed = layout;
   reversed.inlet = ms::GridFace::y_upper;
   const auto upstream = ms::detail::project_device(reversed, true, {2.0F, 2.0F, 1.0F}, 1);
-  assert(upstream.axis == ms::FlowAxis::y && upstream.inlet == ms::GridFace::y_upper);
+  assert(flows_through(upstream, ms::GridFace::y_upper, ms::GridFace::y_lower));
   assert(upstream.grid.obstacles == grid.obstacles);
 
   const auto walls_only = ms::detail::project_device(layout, false, {}, 2);
@@ -524,8 +534,7 @@ void test_chamber() {
   assert(solid(grid, 0, 5, 1) && !solid(grid, 1, 5, 1));
   assert(solid(grid, 4, 4, 0) && solid(grid, 5, 5, 3) && !solid(grid, 3, 5, 1));
   assert(solid(grid, 2, 2, 1) && solid(grid, 2, 2, 2) && !solid(grid, 2, 2, 0));
-  assert(projection.flow == DeviceFlow::axis);
-  assert(projection.axis == ms::FlowAxis::y && projection.inlet == ms::GridFace::y_lower);
+  assert(flows_through(projection, ms::GridFace::y_lower, ms::GridFace::y_upper));
   assert(held_at_zero(grid.y_lower, 2) && held_at_zero(grid.y_upper, 2));
   assert(closed(grid.x_lower) && closed(grid.x_upper));
 }
