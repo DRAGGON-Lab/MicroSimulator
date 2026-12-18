@@ -130,7 +130,6 @@ void lay_lattice(SignalGridSpec& grid, const std::array<AxisSites, 3>& axes, Vec
   grid.origin = narrowed({axes[0].origin, axes[1].origin, axes[2].origin});
   grid.spacing = spacing;
   grid.diffusion.assign(signal_count, 0.0F);
-  grid.advection.assign(signal_count, Vec3{});
   grid.obstacles.assign(static_cast<std::size_t>(sites), std::uint8_t{0});
 }
 

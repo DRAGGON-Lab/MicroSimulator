@@ -349,7 +349,7 @@ class MetalBackend final : public ComputeBackend {
     // The levels before the step are both the first iterate and the
     // right-hand side.
     const auto [result_buffer, report] = solve_signal_implicit(
-        signal_levels_, signal_levels_, signal_diffusion_, signal_advection_, signal_fixed_values_,
+        signal_levels_, signal_levels_, signal_diffusion_, signal_fixed_values_,
         signal_reaction_source_, signal_reaction_loss_, signal_obstacles_, signal_x_faces_,
         signal_y_faces_, signal_z_faces_, has_velocity_field, signal_error_, boundary_kinds, shape,
         spacing, dt, signal_count, level_count, spec.solver,
@@ -552,10 +552,10 @@ class MetalBackend final : public ComputeBackend {
     const auto& boundary_kinds = statics.boundary_kinds;
     const auto has_velocity_field = statics.has_velocity_field;
     const auto [result_buffer, report] = solve_signal_implicit(
-        coupled_grid_levels_, coupled_grid_output_, signal_diffusion_, signal_advection_,
-        signal_fixed_values_, signal_reaction_source_, signal_reaction_loss_, signal_obstacles_,
-        signal_x_faces_, signal_y_faces_, signal_z_faces_, has_velocity_field, coupled_error_,
-        boundary_kinds, shape, spacing, dt, signal_count, level_count, spec.solver,
+        coupled_grid_levels_, coupled_grid_output_, signal_diffusion_, signal_fixed_values_,
+        signal_reaction_source_, signal_reaction_loss_, signal_obstacles_, signal_x_faces_,
+        signal_y_faces_, signal_z_faces_, has_velocity_field, coupled_error_, boundary_kinds, shape,
+        spacing, dt, signal_count, level_count, spec.solver,
         grid->layout().implicit_operator_scale(dt));
     if (!report.converged) {
       throw std::runtime_error(
@@ -655,11 +655,6 @@ class MetalBackend final : public ComputeBackend {
     ensure_grid_static_capacity(level_count, spec.signal_count);
     std::memcpy(signal_diffusion_.contents, spec.diffusion.data(),
                 spec.diffusion.size() * sizeof(float));
-    auto* advection = static_cast<MetalFloat4*>(signal_advection_.contents);
-    for (std::size_t signal = 0; signal < spec.signal_count; ++signal) {
-      advection[signal] = {spec.advection[signal].x, spec.advection[signal].y,
-                           spec.advection[signal].z, 0.0F};
-    }
     auto* reaction_source = static_cast<float*>(signal_reaction_source_.contents);
     auto* reaction_loss = static_cast<float*>(signal_reaction_loss_.contents);
     if (spec.reaction.has_value()) {
@@ -725,8 +720,6 @@ class MetalBackend final : public ComputeBackend {
       const auto signal_count_capacity = std::bit_ceil(signal_count);
       signal_diffusion_ = allocate_shared_buffer(device_, signal_count_capacity * sizeof(float),
                                                  "signal-grid diffusion");
-      signal_advection_ = allocate_shared_buffer(
-          device_, signal_count_capacity * sizeof(MetalFloat4), "signal-grid advection");
       signal_count_capacity_ = signal_count_capacity;
     }
   }
@@ -795,14 +788,16 @@ class MetalBackend final : public ComputeBackend {
     return input;
   }
 
-  id<MTLBuffer> encode_signal_residual(
-      id<MTLComputeCommandEncoder> encoder, id<MTLBuffer> current, id<MTLBuffer> right_hand_side,
-      id<MTLBuffer> diffusion, id<MTLBuffer> advection, id<MTLBuffer> fixed_values,
-      id<MTLBuffer> reaction_source, id<MTLBuffer> reaction_loss, id<MTLBuffer> obstacles,
-      id<MTLBuffer> x_faces, id<MTLBuffer> y_faces, id<MTLBuffer> z_faces,
-      std::uint32_t has_velocity_field, const std::array<std::uint32_t, 13>& boundary_kinds,
-      const MetalGridShape& shape, const MetalFloat4& spacing, float dt, std::uint32_t signal_count,
-      std::uint32_t level_count, id<MTLBuffer> gate = nil) {
+  id<MTLBuffer> encode_signal_residual(id<MTLComputeCommandEncoder> encoder, id<MTLBuffer> current,
+                                       id<MTLBuffer> right_hand_side, id<MTLBuffer> diffusion,
+                                       id<MTLBuffer> fixed_values, id<MTLBuffer> reaction_source,
+                                       id<MTLBuffer> reaction_loss, id<MTLBuffer> obstacles,
+                                       id<MTLBuffer> x_faces, id<MTLBuffer> y_faces,
+                                       id<MTLBuffer> z_faces, std::uint32_t has_velocity_field,
+                                       const std::array<std::uint32_t, 13>& boundary_kinds,
+                                       const MetalGridShape& shape, const MetalFloat4& spacing,
+                                       float dt, std::uint32_t signal_count,
+                                       std::uint32_t level_count, id<MTLBuffer> gate = nil) {
     if (gate == nil) {
       gate = signal_gate_open_;
     }
@@ -811,28 +806,27 @@ class MetalBackend final : public ComputeBackend {
     [encoder setBuffer:right_hand_side offset:0 atIndex:1];
     [encoder setBuffer:signal_cn_terms_ offset:0 atIndex:2];
     [encoder setBuffer:diffusion offset:0 atIndex:3];
-    [encoder setBuffer:advection offset:0 atIndex:4];
-    [encoder setBuffer:fixed_values offset:0 atIndex:5];
+    [encoder setBuffer:fixed_values offset:0 atIndex:4];
     [encoder setBytes:boundary_kinds.data()
                length:boundary_kinds.size() * sizeof(std::uint32_t)
-              atIndex:6];
-    [encoder setBytes:&shape length:sizeof(shape) atIndex:7];
-    [encoder setBytes:&spacing length:sizeof(spacing) atIndex:8];
-    [encoder setBytes:&dt length:sizeof(dt) atIndex:9];
-    [encoder setBytes:&signal_count length:sizeof(signal_count) atIndex:10];
-    [encoder setBytes:&level_count length:sizeof(level_count) atIndex:11];
-    [encoder setBuffer:reaction_source offset:0 atIndex:12];
-    [encoder setBuffer:reaction_loss offset:0 atIndex:13];
-    [encoder setBuffer:obstacles offset:0 atIndex:14];
-    [encoder setBuffer:x_faces offset:0 atIndex:15];
-    [encoder setBuffer:y_faces offset:0 atIndex:16];
-    [encoder setBuffer:z_faces offset:0 atIndex:17];
-    [encoder setBytes:&has_velocity_field length:sizeof(has_velocity_field) atIndex:18];
+              atIndex:5];
+    [encoder setBytes:&shape length:sizeof(shape) atIndex:6];
+    [encoder setBytes:&spacing length:sizeof(spacing) atIndex:7];
+    [encoder setBytes:&dt length:sizeof(dt) atIndex:8];
+    [encoder setBytes:&signal_count length:sizeof(signal_count) atIndex:9];
+    [encoder setBytes:&level_count length:sizeof(level_count) atIndex:10];
+    [encoder setBuffer:reaction_source offset:0 atIndex:11];
+    [encoder setBuffer:reaction_loss offset:0 atIndex:12];
+    [encoder setBuffer:obstacles offset:0 atIndex:13];
+    [encoder setBuffer:x_faces offset:0 atIndex:14];
+    [encoder setBuffer:y_faces offset:0 atIndex:15];
+    [encoder setBuffer:z_faces offset:0 atIndex:16];
+    [encoder setBytes:&has_velocity_field length:sizeof(has_velocity_field) atIndex:17];
     const auto fluid_count = grid_statics_.fluid_count;
     const auto fluid_level_count = signal_count * fluid_count;
-    [encoder setBuffer:signal_fluid_sites_ offset:0 atIndex:19];
-    [encoder setBytes:&fluid_count length:sizeof(fluid_count) atIndex:20];
-    [encoder setBuffer:gate offset:0 atIndex:21];
+    [encoder setBuffer:signal_fluid_sites_ offset:0 atIndex:18];
+    [encoder setBytes:&fluid_count length:sizeof(fluid_count) atIndex:19];
+    [encoder setBuffer:gate offset:0 atIndex:20];
     dispatch_1d(encoder, signals_implicit_residual_pipeline_, fluid_level_count);
     [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
     return encode_signal_reduction(encoder, fluid_level_count, gate);
@@ -840,11 +834,11 @@ class MetalBackend final : public ComputeBackend {
 
   [[nodiscard]] float signal_residual_rms(
       id<MTLBuffer> current, id<MTLBuffer> right_hand_side, id<MTLBuffer> diffusion,
-      id<MTLBuffer> advection, id<MTLBuffer> fixed_values, id<MTLBuffer> reaction_source,
-      id<MTLBuffer> reaction_loss, id<MTLBuffer> obstacles, id<MTLBuffer> x_faces,
-      id<MTLBuffer> y_faces, id<MTLBuffer> z_faces, std::uint32_t has_velocity_field,
-      const std::array<std::uint32_t, 13>& boundary_kinds, const MetalGridShape& shape,
-      const MetalFloat4& spacing, float dt, std::uint32_t signal_count, std::uint32_t level_count) {
+      id<MTLBuffer> fixed_values, id<MTLBuffer> reaction_source, id<MTLBuffer> reaction_loss,
+      id<MTLBuffer> obstacles, id<MTLBuffer> x_faces, id<MTLBuffer> y_faces, id<MTLBuffer> z_faces,
+      std::uint32_t has_velocity_field, const std::array<std::uint32_t, 13>& boundary_kinds,
+      const MetalGridShape& shape, const MetalFloat4& spacing, float dt, std::uint32_t signal_count,
+      std::uint32_t level_count) {
     @autoreleasepool {
       id<MTLCommandBuffer> command_buffer = [queue_ commandBuffer];
       id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
@@ -852,7 +846,7 @@ class MetalBackend final : public ComputeBackend {
         throw std::runtime_error("failed to create a Metal signal residual command");
       }
       const auto reduction = encode_signal_residual(
-          encoder, current, right_hand_side, diffusion, advection, fixed_values, reaction_source,
+          encoder, current, right_hand_side, diffusion, fixed_values, reaction_source,
           reaction_loss, obstacles, x_faces, y_faces, z_faces, has_velocity_field, boundary_kinds,
           shape, spacing, dt, signal_count, level_count);
       [encoder endEncoding];
@@ -896,12 +890,12 @@ class MetalBackend final : public ComputeBackend {
 
   [[nodiscard]] std::pair<id<MTLBuffer>, SignalSolveReport> solve_signal_implicit(
       id<MTLBuffer> initial, id<MTLBuffer> right_hand_side, id<MTLBuffer> diffusion,
-      id<MTLBuffer> advection, id<MTLBuffer> fixed_values, id<MTLBuffer> reaction_source,
-      id<MTLBuffer> reaction_loss, id<MTLBuffer> obstacles, id<MTLBuffer> x_faces,
-      id<MTLBuffer> y_faces, id<MTLBuffer> z_faces, std::uint32_t has_velocity_field,
-      id<MTLBuffer> error, const std::array<std::uint32_t, 13>& boundary_kinds,
-      const MetalGridShape& shape, const MetalFloat4& spacing, float dt, std::uint32_t signal_count,
-      std::uint32_t level_count, const SignalSolveParameters& parameters, float operator_scale) {
+      id<MTLBuffer> fixed_values, id<MTLBuffer> reaction_source, id<MTLBuffer> reaction_loss,
+      id<MTLBuffer> obstacles, id<MTLBuffer> x_faces, id<MTLBuffer> y_faces, id<MTLBuffer> z_faces,
+      std::uint32_t has_velocity_field, id<MTLBuffer> error,
+      const std::array<std::uint32_t, 13>& boundary_kinds, const MetalGridShape& shape,
+      const MetalFloat4& spacing, float dt, std::uint32_t signal_count, std::uint32_t level_count,
+      const SignalSolveParameters& parameters, float operator_scale) {
     ensure_signal_solve_capacity(level_count);
     const auto fluid_count = grid_statics_.fluid_count;
     const auto fluid_level_count = signal_count * fluid_count;
@@ -916,41 +910,40 @@ class MetalBackend final : public ComputeBackend {
       [encoder setBuffer:to offset:0 atIndex:1];
       [encoder setBuffer:right_hand_side offset:0 atIndex:2];
       [encoder setBuffer:diffusion offset:0 atIndex:3];
-      [encoder setBuffer:advection offset:0 atIndex:4];
-      [encoder setBuffer:fixed_values offset:0 atIndex:5];
-      [encoder setBuffer:error offset:0 atIndex:6];
+      [encoder setBuffer:fixed_values offset:0 atIndex:4];
+      [encoder setBuffer:error offset:0 atIndex:5];
       [encoder setBytes:boundary_kinds.data()
                  length:boundary_kinds.size() * sizeof(std::uint32_t)
-                atIndex:7];
-      [encoder setBytes:&shape length:sizeof(shape) atIndex:8];
-      [encoder setBytes:&spacing length:sizeof(spacing) atIndex:9];
-      [encoder setBytes:&dt length:sizeof(dt) atIndex:10];
-      [encoder setBytes:&signal_count length:sizeof(signal_count) atIndex:11];
-      [encoder setBytes:&level_count length:sizeof(level_count) atIndex:12];
-      [encoder setBuffer:reaction_source offset:0 atIndex:13];
-      [encoder setBuffer:reaction_loss offset:0 atIndex:14];
-      [encoder setBuffer:obstacles offset:0 atIndex:15];
-      [encoder setBuffer:x_faces offset:0 atIndex:16];
-      [encoder setBuffer:y_faces offset:0 atIndex:17];
-      [encoder setBuffer:z_faces offset:0 atIndex:18];
-      [encoder setBytes:&has_velocity_field length:sizeof(has_velocity_field) atIndex:19];
-      [encoder setBuffer:signal_fluid_sites_ offset:0 atIndex:20];
-      [encoder setBytes:&fluid_count length:sizeof(fluid_count) atIndex:21];
-      [encoder setBuffer:gate offset:0 atIndex:22];
+                atIndex:6];
+      [encoder setBytes:&shape length:sizeof(shape) atIndex:7];
+      [encoder setBytes:&spacing length:sizeof(spacing) atIndex:8];
+      [encoder setBytes:&dt length:sizeof(dt) atIndex:9];
+      [encoder setBytes:&signal_count length:sizeof(signal_count) atIndex:10];
+      [encoder setBytes:&level_count length:sizeof(level_count) atIndex:11];
+      [encoder setBuffer:reaction_source offset:0 atIndex:12];
+      [encoder setBuffer:reaction_loss offset:0 atIndex:13];
+      [encoder setBuffer:obstacles offset:0 atIndex:14];
+      [encoder setBuffer:x_faces offset:0 atIndex:15];
+      [encoder setBuffer:y_faces offset:0 atIndex:16];
+      [encoder setBuffer:z_faces offset:0 atIndex:17];
+      [encoder setBytes:&has_velocity_field length:sizeof(has_velocity_field) atIndex:18];
+      [encoder setBuffer:signal_fluid_sites_ offset:0 atIndex:19];
+      [encoder setBytes:&fluid_count length:sizeof(fluid_count) atIndex:20];
+      [encoder setBuffer:gate offset:0 atIndex:21];
       dispatch_1d(encoder, signals_implicit_jacobi_pipeline_, fluid_level_count);
       [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
-      return encode_signal_residual(encoder, to, right_hand_side, diffusion, advection,
-                                    fixed_values, reaction_source, reaction_loss, obstacles,
-                                    x_faces, y_faces, z_faces, has_velocity_field, boundary_kinds,
-                                    shape, spacing, dt, signal_count, level_count, gate);
+      return encode_signal_residual(encoder, to, right_hand_side, diffusion, fixed_values,
+                                    reaction_source, reaction_loss, obstacles, x_faces, y_faces,
+                                    z_faces, has_velocity_field, boundary_kinds, shape, spacing, dt,
+                                    signal_count, level_count, gate);
     };
     const detail::SignalJacobiOperations operations{
         .initial_residual_rms =
             [&] {
-              return signal_residual_rms(
-                  initial, right_hand_side, diffusion, advection, fixed_values, reaction_source,
-                  reaction_loss, obstacles, x_faces, y_faces, z_faces, has_velocity_field,
-                  boundary_kinds, shape, spacing, dt, signal_count, level_count);
+              return signal_residual_rms(initial, right_hand_side, diffusion, fixed_values,
+                                         reaction_source, reaction_loss, obstacles, x_faces,
+                                         y_faces, z_faces, has_velocity_field, boundary_kinds,
+                                         shape, spacing, dt, signal_count, level_count);
             },
         .right_hand_side_rms =
             [&] { return signal_rhs_rms(right_hand_side, signal_count, level_count); },
@@ -1215,7 +1208,6 @@ class MetalBackend final : public ComputeBackend {
 
   id<MTLBuffer> signal_levels_{nil};
   id<MTLBuffer> signal_diffusion_{nil};
-  id<MTLBuffer> signal_advection_{nil};
   id<MTLBuffer> signal_fixed_values_{nil};
   id<MTLBuffer> signal_reaction_source_{nil};
   id<MTLBuffer> signal_reaction_loss_{nil};

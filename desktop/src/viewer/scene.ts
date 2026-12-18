@@ -13,7 +13,7 @@ const INT32_MAX = 2 ** 31 - 1;
 const FLOAT32_MAX = 3.4028234663852886e38;
 
 export type BackendKind = "cpu" | "metal" | "cuda";
-export type BoundaryKind = "no_flux" | "periodic" | "fixed";
+export type BoundaryKind = "no_flux" | "fixed";
 export type RegionKind = "outside" | "inside";
 export type Vector3 = readonly [number, number, number];
 
@@ -379,7 +379,7 @@ function parseBoundary(
   const data = record(value, path);
   exactKeys(data, path, ["kind", "values"]);
   const kind = string(data.kind, `${path}.kind`);
-  if (kind !== "no_flux" && kind !== "periodic" && kind !== "fixed") {
+  if (kind !== "no_flux" && kind !== "fixed") {
     return fail(
       `${path}.kind`,
       `unknown boundary kind ${JSON.stringify(kind)}`,

@@ -18,7 +18,6 @@ from microsimulator import (
     SceneGridBoundary,
     SceneSignalGrid,
     SignalGridSpec,
-    Vec3,
     dumps_scene,
     load_scene,
     parse_scene,
@@ -115,7 +114,6 @@ def test_capture_bounds_channel_counts(group: str) -> None:
         spec = SignalGridSpec()
         spec.signal_count = count
         spec.diffusion = [0.0] * count
-        spec.advection = [Vec3() for _ in range(count)]
         simulation.configure_signal_grid(spec, [0.0] * count)
     with pytest.raises(SceneError, match="scene presentation channel budget of 4096"):
         capture_simulation_scene(simulation)

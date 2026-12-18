@@ -79,7 +79,6 @@ def channel_grid(nx: int, ny: int, h: float) -> SignalGridSpec:
     spec.spacing = Vec3(h, h, HEIGHT)
     spec.origin = Vec3(h / 2, h / 2, HEIGHT / 2)
     spec.diffusion = [DIFFUSION]
-    spec.advection = [Vec3()]
     for name, level in (("y_lower", 1.0), ("y_upper", 0.0)):
         boundary = getattr(spec, name)
         boundary.kind = GridBoundaryKind.FIXED

@@ -267,7 +267,7 @@ def fixtures(backend, seed, dt):
     shape = GridShape()
     shape.x, shape.y, shape.z = 1, 1, 3
     spec = SignalGridSpec()
-    spec.shape, spec.signal_count, spec.diffusion, spec.advection = shape, 1, [0.0], [Vec3()]
+    spec.shape, spec.signal_count, spec.diffusion = shape, 1, [0.0]
     boundary = GridBoundary()
     boundary.kind, boundary.values = GridBoundaryKind.FIXED, [0.0]
     spec.z_lower, spec.z_upper = boundary, boundary

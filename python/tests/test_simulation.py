@@ -181,7 +181,7 @@ def test_zero_growth_preserves_inert_concentrations(backend: BackendKind, couple
         shape = GridShape()
         shape.x = shape.y = shape.z = 1
         spec.shape, spec.origin, spec.spacing = shape, Vec3(-2, -2, -2), Vec3(4, 4, 4)
-        spec.signal_count, spec.diffusion, spec.advection = 1, [0.0], [Vec3()]
+        spec.signal_count, spec.diffusion = 1, [0.0]
         sim.configure_signal_grid(spec, [10.0])
         zero = rate_instruction(RateOp.CONSTANT)
         sim.set_rate_plan(RatePlan(1, 1, [zero], [0], [0]))
@@ -466,7 +466,6 @@ def uniform_flow_grid(*, origin: float, spacing: float, sites: int, speed: float
     grid.origin = Vec3(origin, 0.0, 0.0)
     grid.spacing = Vec3(spacing, 1.0, 1.0)
     grid.diffusion = [0.0]
-    grid.advection = [Vec3()]
     grid.x_lower.kind = GridBoundaryKind.FIXED
     grid.x_lower.values = [0.0]
     grid.x_upper.kind = GridBoundaryKind.FIXED

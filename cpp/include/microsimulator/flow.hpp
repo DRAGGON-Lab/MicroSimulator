@@ -135,7 +135,7 @@ struct FlowResult {
 };
 
 // Checks that a grid and its ports state a solvable flow: the port faces are
-// fixed boundaries, no axis is periodic, the ports lie on their faces without
+// fixed boundaries, the ports lie on their faces without
 // overlapping, each opens onto fluid, at least one holds a pressure, and every
 // speed port reaches a pressure port through fluid. Ports that state no speed
 // and hold one pressure drive nothing, and are rejected unless `driven` says

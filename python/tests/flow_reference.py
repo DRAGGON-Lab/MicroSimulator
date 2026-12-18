@@ -60,7 +60,6 @@ def duct_grid(nx: int, ny: int, nz: int, spacing: tuple[float, float, float]) ->
     spec.shape = shape
     spec.spacing = Vec3(*spacing)
     spec.diffusion = [1.0]
-    spec.advection = [Vec3()]
     for name in ("y_lower", "y_upper"):
         boundary = getattr(spec, name)
         boundary.kind = GridBoundaryKind.FIXED
@@ -166,7 +165,7 @@ def port_sheet(nx: int, ny: int, h: float) -> SignalGridSpec:
     shape.x, shape.y, shape.z = nx, ny, 1
     spec.shape, spec.signal_count = shape, 1
     spec.spacing = Vec3(h, h, h)
-    spec.diffusion, spec.advection = [0.0], [Vec3()]
+    spec.diffusion = [0.0]
     for name in ("x_lower", "x_upper", "y_lower", "y_upper"):
         boundary = getattr(spec, name)
         boundary.kind = GridBoundaryKind.FIXED

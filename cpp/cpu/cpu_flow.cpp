@@ -109,16 +109,6 @@ template <typename Apply>
                             max_iterations, "depth-averaged flow");
 }
 
-[[nodiscard]] std::array<const GridBoundary*, 2> axis_boundaries(const SignalGridSpec& spec,
-                                                                 std::size_t axis) {
-  const std::array<std::array<const GridBoundary*, 2>, 3> boundaries{{
-      {&spec.x_lower, &spec.x_upper},
-      {&spec.y_lower, &spec.y_upper},
-      {&spec.z_lower, &spec.z_upper},
-  }};
-  return boundaries[axis];
-}
-
 void validate_viscosity(float viscosity) {
   if (!std::isfinite(viscosity) || viscosity <= 0.0F) {
     throw std::invalid_argument("flow viscosity must be finite and positive");
@@ -156,13 +146,6 @@ void FlowParameters::validate() const {
 
 void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> ports, bool driven) {
   spec.validate();
-  for (std::size_t axis = 0; axis < 3; ++axis) {
-    const auto boundaries = axis_boundaries(spec, axis);
-    if (boundaries[0]->kind == GridBoundaryKind::periodic ||
-        boundaries[1]->kind == GridBoundaryKind::periodic) {
-      throw std::invalid_argument("native flow solvers do not support periodic boundaries");
-    }
-  }
   if (ports.empty()) {
     throw std::invalid_argument("flow needs at least one port");
   }

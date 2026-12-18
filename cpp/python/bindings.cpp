@@ -55,7 +55,6 @@ NB_MODULE(_core, module) {
 
   nb::enum_<microsimulator::GridBoundaryKind>(module, "GridBoundaryKind")
       .value("NO_FLUX", microsimulator::GridBoundaryKind::no_flux)
-      .value("PERIODIC", microsimulator::GridBoundaryKind::periodic)
       .value("FIXED", microsimulator::GridBoundaryKind::fixed);
   nb::enum_<microsimulator::GridFace>(module, "GridFace")
       .value("X_LOWER", microsimulator::GridFace::x_lower)
@@ -307,7 +306,6 @@ NB_MODULE(_core, module) {
       .def_rw("origin", &microsimulator::SignalGridSpec::origin)
       .def_rw("spacing", &microsimulator::SignalGridSpec::spacing)
       .def_rw("diffusion", &microsimulator::SignalGridSpec::diffusion)
-      .def_rw("advection", &microsimulator::SignalGridSpec::advection)
       .def_rw("reaction", &microsimulator::SignalGridSpec::reaction)
       .def_rw("obstacles", &microsimulator::SignalGridSpec::obstacles)
       .def_rw("wall_distance", &microsimulator::SignalGridSpec::wall_distance)

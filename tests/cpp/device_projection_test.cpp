@@ -98,10 +98,6 @@ void check_grid_defaults(const ms::SignalGridSpec& grid, std::uint32_t signal_co
   const ms::SignalGridSpec defaults;
   assert(grid.signal_count == signal_count);
   assert(grid.diffusion == std::vector<float>(signal_count, 0.0F));
-  assert(grid.advection.size() == signal_count);
-  for (const auto& velocity : grid.advection) {
-    assert(velocity.x == 0.0F && velocity.y == 0.0F && velocity.z == 0.0F);
-  }
   assert(grid.obstacles.size() ==
          static_cast<std::size_t>(grid.shape.x) * grid.shape.y * grid.shape.z);
   assert(grid.advection_scheme == defaults.advection_scheme);
@@ -113,7 +109,7 @@ void check_grid_defaults(const ms::SignalGridSpec& grid, std::uint32_t signal_co
 void check_grid_untouched(const ms::SignalGridSpec& grid) {
   assert(grid.signal_count == 0);
   assert(same_shape(grid.shape, 1, 1, 1));
-  assert(grid.diffusion.empty() && grid.advection.empty() && grid.obstacles.empty());
+  assert(grid.diffusion.empty() && grid.obstacles.empty());
   assert(closed(grid.x_lower) && closed(grid.x_upper));
   assert(closed(grid.y_lower) && closed(grid.y_upper));
 }

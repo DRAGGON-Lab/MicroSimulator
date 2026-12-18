@@ -42,7 +42,6 @@ SignalGridSpec box(std::uint32_t nx, std::uint32_t ny, std::uint32_t nz) {
   spec.origin = {-0.5F * static_cast<float>(nx - 1), -0.5F * static_cast<float>(ny - 1), 0.0F};
   spec.spacing = {1.0F, 1.0F, 1.0F};
   spec.diffusion = {0.0F};
-  spec.advection = {{0.0F, 0.0F, 0.0F}};
   return spec;
 }
 

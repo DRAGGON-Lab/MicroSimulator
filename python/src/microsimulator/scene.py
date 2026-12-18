@@ -33,7 +33,7 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
 )
 
 type SceneBackendKind = Literal["cpu", "metal", "cuda"]
-type SceneBoundaryKind = Literal["no_flux", "periodic", "fixed"]
+type SceneBoundaryKind = Literal["no_flux", "fixed"]
 type SceneRegionKind = Literal["outside", "inside"]
 
 __all__ = [

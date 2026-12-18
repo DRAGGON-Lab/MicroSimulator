@@ -162,7 +162,6 @@ def test_signal_grid_changes_are_independent_frames(tmp_path: Path) -> None:
             spec.shape = shape
             spec.spacing = Vec3(1, 1, 1)
             spec.diffusion = [0, 0]
-            spec.advection = [Vec3(), Vec3()]
             simulation.configure_signal_grid(spec, [1.0] * (2 * size**3))
         path = tmp_path / f"{ordinal}.json"
         save_checkpoint(simulation, path)

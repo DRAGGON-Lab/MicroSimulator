@@ -87,7 +87,6 @@ void assert_parse_rejected(std::string_view text, std::string_view fragment) {
   spec.shape = {3, 2, 2};
   spec.spacing = {1.0F, 1.0F, 1.0F};
   spec.diffusion = {0.05F, 0.02F};
-  spec.advection = {{0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 0.0F}};
   spec.x_lower = {
       .kind = microsimulator::GridBoundaryKind::fixed,
       .values = {1.0F, 0.5F},

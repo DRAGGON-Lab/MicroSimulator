@@ -369,7 +369,6 @@ const std::vector<KernelOfExamples>& kernels() {
                   {"source_rates", {"source"}},
                   {"loss_rates", {"loss rate"}},
                   {"diffusion", {"diffusivity"}},
-                  {"periodic", {"periodic"}},
                   {"open", {"open to reservoirs"}},
                   {"reservoirs", {"reservoirs"}},
                   {"limited", {"limited"}}},
@@ -549,7 +548,6 @@ microsimulator::SignalGridSpec grid_spec(const JsonValue& example) {
   spec.shape = {.x = sites(0), .y = sites(1), .z = sites(2)};
   spec.spacing = {h(0), h(1), h(2)};
   spec.diffusion = {0.0F};
-  spec.advection = {{0.0F, 0.0F, 0.0F}};
   return spec;
 }
 

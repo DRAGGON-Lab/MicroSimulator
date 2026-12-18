@@ -7,8 +7,12 @@
 
 #include "backend_devices.hpp"
 #include "core/simulation.hpp"
+#include "../cpp/uniform_flow.hpp"
 
 namespace {
+
+// The velocity of the flow through every open face of the plain grid.
+constexpr microsimulator::Vec3 flow{0.1F, -0.2F, 0.05F};
 
 microsimulator::SignalGridSpec make_spec() {
   microsimulator::SignalGridSpec spec;
@@ -17,9 +21,10 @@ microsimulator::SignalGridSpec make_spec() {
   spec.origin = {-4.0F, -3.0F, -2.0F};
   spec.spacing = {1.0F, 0.75F, 1.25F};
   spec.diffusion = {0.2F, 0.05F};
-  spec.advection = {{0.1F, -0.2F, 0.05F}, {-0.05F, 0.03F, -0.08F}};
-  spec.x_lower.kind = microsimulator::GridBoundaryKind::periodic;
-  spec.x_upper.kind = microsimulator::GridBoundaryKind::periodic;
+  spec.x_lower.kind = microsimulator::GridBoundaryKind::fixed;
+  spec.x_lower.values = {0.3F, 0.7F};
+  spec.x_upper.kind = microsimulator::GridBoundaryKind::fixed;
+  spec.x_upper.values = {0.6F, 0.2F};
   spec.z_lower.kind = microsimulator::GridBoundaryKind::fixed;
   spec.z_lower.values = {0.25F, 0.5F};
   spec.z_upper.kind = microsimulator::GridBoundaryKind::fixed;
@@ -32,6 +37,7 @@ microsimulator::SignalGridSpec make_spec() {
     reaction.loss_rates[index] = 0.005F * static_cast<float>(index % 5);
   }
   spec.reaction = std::move(reaction);
+  spec.velocity_field = uniform_flow(spec, flow);
   return spec;
 }
 
@@ -58,20 +64,20 @@ microsimulator::SignalGridSpec make_spec_with_obstacles(const Solid& solid) {
     }
   }
   spec.obstacles = std::move(obstacles);
+  spec.velocity_field = uniform_flow(spec, flow);
   return spec;
 }
 
 microsimulator::SignalGridSpec make_masked_spec() {
   return make_spec_with_obstacles([](std::uint32_t x, std::uint32_t y, std::uint32_t z) {
     const auto interior_block = x >= 3 && x <= 5 && y >= 2 && y <= 4 && z == 2;
-    const auto periodic_edge = x == 0 && y == 1 && z == 1;
-    return interior_block || periodic_edge;
+    const auto inlet_site = x == 0 && y == 1 && z == 1;
+    return interior_block || inlet_site;
   });
 }
 
 microsimulator::SignalGridSpec make_velocity_field_spec() {
   auto spec = make_spec();
-  spec.advection = {{0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 0.0F}};
   microsimulator::SignalGridVelocityField field;
   field.x_faces.resize(spec.x_face_count(), 0.0F);
   field.y_faces.resize(spec.y_face_count(), 0.0F);
@@ -95,7 +101,6 @@ microsimulator::SignalGridSpec make_velocity_field_spec() {
 // a different pair of axes.
 microsimulator::SignalGridSpec make_patched_spec() {
   auto spec = make_spec();
-  spec.advection = {{0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 0.0F}};
   for (auto* boundary : {&spec.x_lower, &spec.x_upper, &spec.y_lower, &spec.y_upper}) {
     boundary->kind = microsimulator::GridBoundaryKind::fixed;
     boundary->values = {0.4F, 0.6F};
@@ -256,7 +261,7 @@ void run_changing_grid_case(float dt, microsimulator::SignalAdvectionKind scheme
 
 int main() {
   // Every kind of grid under both schemes: constant and face velocities,
-  // walls, periodic wrap, and patched reservoirs.
+  // walls, and patched reservoirs.
   for (const auto scheme :
        {microsimulator::SignalAdvectionKind::upwind, microsimulator::SignalAdvectionKind::van_leer}) {
     for (const auto kind :

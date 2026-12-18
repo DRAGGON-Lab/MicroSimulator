@@ -21,7 +21,6 @@ microsimulator::SignalGridSpec duct(std::uint32_t nx, std::uint32_t ny, std::uin
   spec.shape = {.x = nx, .y = ny, .z = nz};
   spec.spacing = spacing;
   spec.diffusion = {0.0F};
-  spec.advection = {{0.0F, 0.0F, 0.0F}};
   spec.y_lower = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
   spec.y_upper = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
   return spec;

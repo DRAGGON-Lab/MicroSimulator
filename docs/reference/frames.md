@@ -38,7 +38,7 @@ Each cell records its stable `id`, its lineage `parent_id` when it has one, its 
 
 ### The signal grid
 
-A grid records `signal_count`, a three-dimensional `shape`, `origin`, `spacing`, six boundaries, and flattened `levels`. A fixed boundary carries one value per signal, and a no-flux or periodic boundary carries none. Levels are channel-major, and within a channel `z` varies fastest, then `y`, then `x`. For shape $(X, Y, Z)$ the offset of a level is
+A grid records `signal_count`, a three-dimensional `shape`, `origin`, `spacing`, six boundaries, and flattened `levels`. A fixed boundary carries one value per signal, and a no-flux boundary carries none. Levels are channel-major, and within a channel `z` varies fastest, then `y`, then `x`. For shape $(X, Y, Z)$ the offset of a level is
 
 $$
 \text{signal} \cdot XYZ + x \cdot YZ + y \cdot Z + z .

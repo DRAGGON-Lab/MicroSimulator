@@ -83,7 +83,6 @@ def _make_simulation() -> tuple[Simulation, int, int]:
     grid.signal_count = 1
     grid.shape = shape
     grid.diffusion = [0.5]
-    grid.advection = [Vec3()]
     simulation.configure_signal_grid(grid, [0.0, 1.0, 0.0])
     simulation.set_rate_plan(_rate_plan())
     first = CellInit()
@@ -238,7 +237,6 @@ def test_grid_obstacles_round_trip_exactly(tmp_path: Path) -> None:
     grid.signal_count = 1
     grid.shape = shape
     grid.diffusion = [0.5]
-    grid.advection = [Vec3()]
     grid.obstacles = [0, 1, 0]
     simulation.configure_signal_grid(grid, [2.0, 0.0, 0.5])
     path = tmp_path / "masked.json"
@@ -263,7 +261,6 @@ def test_a_grid_keeps_the_distance_it_states_from_its_walls(tmp_path: Path) -> N
     grid.signal_count = 1
     grid.shape = shape
     grid.diffusion = [0.5]
-    grid.advection = [Vec3()]
     grid.obstacles = [0, 1, 0]
     grid.wall_distance = [0.25, -0.75, 0.5]
     simulation.configure_signal_grid(grid, [2.0, 0.0, 0.5])
@@ -293,7 +290,6 @@ def test_affine_grid_reaction_round_trips_exactly(tmp_path: Path) -> None:
     grid.signal_count = 1
     grid.shape = shape
     grid.diffusion = [0.0]
-    grid.advection = [Vec3()]
     grid.reaction = reaction
     simulation.configure_signal_grid(grid, [1.0, 2.0])
     path = tmp_path / "affine-reaction.json"

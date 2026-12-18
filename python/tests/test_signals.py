@@ -21,6 +21,7 @@ from microsimulator import (
     RatePlan,
     SignalAdvectionKind,
     SignalGridSpec,
+    SignalGridVelocityField,
     Vec3,
     backend_available,
 )
@@ -36,7 +37,6 @@ def _line_spec(length: int = 3) -> SignalGridSpec:
     spec.signal_count = 1
     spec.shape = shape
     spec.diffusion = [1.0]
-    spec.advection = [Vec3()]
     return spec
 
 
@@ -108,7 +108,6 @@ def _uptake_removed(background: float) -> float:
     spec.shape = shape
     spec.spacing = Vec3(4.0, 4.0, 4.0)
     spec.diffusion = [0.0]
-    spec.advection = [Vec3()]
 
     simulation = Simulation()
     simulation.configure_signal_grid(spec, [background] * 64)
@@ -162,7 +161,7 @@ def test_cell_sources_match_their_declared_amount() -> None:
     assert math.isclose(_uptake_removed(10.0), expected, rel_tol=0.02)
 
 
-def test_fixed_and_periodic_boundaries() -> None:
+def test_fixed_boundaries() -> None:
     fixed = _line_spec(2)
     lower = GridBoundary()
     lower.kind = GridBoundaryKind.FIXED
@@ -172,20 +171,6 @@ def test_fixed_and_periodic_boundaries() -> None:
     simulation.configure_signal_grid(fixed, [0.0, 0.0])
     simulation.step(0.25)
     _assert_levels(simulation.signal_levels, [0.5 / 1.45, 0.1 / 1.45], 1.0e-5)
-
-    periodic = _line_spec(4)
-    periodic.diffusion = [0.0]
-    periodic.advection = [Vec3(1.0, 0.0, 0.0)]
-    lower = GridBoundary()
-    lower.kind = GridBoundaryKind.PERIODIC
-    upper = GridBoundary()
-    upper.kind = GridBoundaryKind.PERIODIC
-    periodic.x_lower = lower
-    periodic.x_upper = upper
-    simulation = Simulation()
-    simulation.configure_signal_grid(periodic, [1.0, 0.0, 0.0, 0.0])
-    simulation.step(0.5)
-    _assert_levels(simulation.signal_levels, [0.675, 0.225, 0.075, 0.025], 1.0e-5)
 
 
 def _inlet_line(inlet: float, backend: BackendKind = BackendKind.CPU) -> Simulation:
@@ -278,7 +263,6 @@ def _patched_sheet(
     spec.signal_count = 1
     spec.shape = shape
     spec.diffusion = [1.0]
-    spec.advection = [Vec3()]
     lower = GridBoundary()
     lower.kind = GridBoundaryKind.FIXED
     lower.values = [1.0]
@@ -341,7 +325,6 @@ def test_boundary_patches_are_validated_and_survive_a_checkpoint(tmp_path: Path)
     lower.patches = [GridBoundaryPatch(GridFacePatch((0, 0), (2, 1)), [1.0])]
     spec.x_lower = lower
     spec.diffusion = [1.0]
-    spec.advection = [Vec3()]
     with pytest.raises(ValueError, match="must lie on their face"):
         spec.validate()
 
@@ -363,12 +346,15 @@ def test_an_inlet_pulse_is_carried_downstream_by_the_flow(backend: BackendKind) 
     length, speed, dt = 40, 2.0, 0.05
     spec = _line_spec(length)
     spec.diffusion = [0.01]
-    spec.advection = [Vec3(speed, 0.0, 0.0)]
     for name in ("x_lower", "x_upper"):
         boundary = GridBoundary()
         boundary.kind = GridBoundaryKind.FIXED
         boundary.values = [0.0]
         setattr(spec, name, boundary)
+    flow = SignalGridVelocityField()
+    flow.x_faces = [speed] * (length + 1)
+    flow.y_faces = flow.z_faces = [0.0] * (2 * length)
+    spec.velocity_field = flow
     simulation = Simulation(backend)
     simulation.configure_signal_grid(spec, [0.0] * length)
 
@@ -499,7 +485,6 @@ def _two_streams_through_a_bend(
     spec.signal_count = 1
     spec.shape = shape
     spec.diffusion = [0.002]
-    spec.advection = [Vec3()]
     spec.advection_scheme = scheme
     spec.obstacles = [
         0 if y < width or x >= count - width else 1 for x in range(count) for y in range(count)
@@ -616,7 +601,6 @@ def test_streams_in_a_straight_channel_mix_at_the_rate_diffusion_sets(
     spec.signal_count = 1
     spec.shape = shape
     spec.diffusion = [diffusivity]
-    spec.advection = [Vec3()]
     spec.advection_scheme = scheme
     inlet = spec.y_lower
     inlet.kind = GridBoundaryKind.FIXED

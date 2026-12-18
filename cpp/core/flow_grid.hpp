@@ -269,9 +269,6 @@ void for_each_port_face(const FlowGridLayout& layout, const FlowPort& port, cons
   field.z_faces.assign(values.begin() + static_cast<std::ptrdiff_t>(offsets[2]), values.end());
   auto candidate = spec;
   candidate.velocity_field = field;
-  for (auto& advection : candidate.advection) {
-    advection = {};
-  }
   candidate.validate();
   return field;
 }

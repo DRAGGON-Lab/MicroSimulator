@@ -104,7 +104,6 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
            {"origin", vec3_to_json(spec.origin)},
            {"spacing", vec3_to_json(spec.spacing)},
            {"diffusion", floats_to_json(spec.diffusion)},
-           {"advection", array_json(spec.advection, vec3_to_json)},
            {"reaction", std::move(reaction)},
            {"obstacles",
             array_json(spec.obstacles, [](std::uint8_t solid) { return unsigned_json(solid); })},
@@ -276,10 +275,9 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   expect_object(value, path, {"spec", "levels"});
   const auto& spec_value = *value.find("spec");
   const auto spec_path = path["spec"];
-  expect_object(
-      spec_value, spec_path,
-      {"signal_count", "shape", "origin", "spacing", "diffusion", "advection", "reaction",
-       "obstacles", "wall_distance", "velocity_field", "advection_scheme", "solver", "boundaries"});
+  expect_object(spec_value, spec_path,
+                {"signal_count", "shape", "origin", "spacing", "diffusion", "reaction", "obstacles",
+                 "wall_distance", "velocity_field", "advection_scheme", "solver", "boundaries"});
 
   SignalGridCheckpoint grid;
   auto& spec = grid.spec;
@@ -299,7 +297,6 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   spec.origin = expect_vec3(*spec_value.find("origin"), spec_path["origin"]);
   spec.spacing = expect_vec3(*spec_value.find("spacing"), spec_path["spacing"]);
   spec.diffusion = expect_floats(*spec_value.find("diffusion"), spec_path["diffusion"]);
-  spec.advection = decode_array(*spec_value.find("advection"), spec_path["advection"], expect_vec3);
 
   const auto& reaction = *spec_value.find("reaction");
   if (!reaction.is_null()) {

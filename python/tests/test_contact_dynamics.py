@@ -271,7 +271,7 @@ def _closed_voxel(sim: Simulation) -> SignalGridSpec:
     shape = GridShape()
     shape.x = shape.y = shape.z = 1
     spec.shape, spec.origin, spec.spacing = shape, Vec3(-2, -2, -2), Vec3(4, 4, 4)
-    spec.signal_count, spec.diffusion, spec.advection = 1, [0], [Vec3()]
+    spec.signal_count, spec.diffusion = 1, [0]
     sim.configure_signal_grid(spec, [10.0])
     sim.set_rate_plan(_uptake_plan(1.0))
     return spec
@@ -326,7 +326,7 @@ def test_cell_between_walls_stalls_and_stops_consuming(backend: BackendKind) -> 
     spec.shape = shape
     spec.origin = Vec3(-4.0, -4.0, -4.0)
     spec.spacing = Vec3(8.0, 8.0, 8.0)
-    spec.signal_count, spec.diffusion, spec.advection = 1, [0], [Vec3()]
+    spec.signal_count, spec.diffusion = 1, [0]
     simulation.configure_signal_grid(spec, [10.0])
     simulation.set_rate_plan(_uptake_plan(0.4))
     _between_walls(simulation, 2.0)
@@ -700,7 +700,6 @@ def _uniform_flow(backend: BackendKind, speed: float) -> Simulation:
     grid.shape = shape
     grid.spacing = Vec3(1.0, 1.0, 1.0)
     grid.diffusion = [0.0]
-    grid.advection = [Vec3()]
     grid.x_lower.kind = GridBoundaryKind.FIXED
     grid.x_lower.values = [0.0]
     grid.x_upper.kind = GridBoundaryKind.FIXED

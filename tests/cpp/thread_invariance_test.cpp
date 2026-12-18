@@ -9,6 +9,7 @@
 
 #include "core/simulation.hpp"
 #include "microsimulator/threads.hpp"
+#include "uniform_flow.hpp"
 
 // Every scenario here is large enough that each threaded loop it reaches is
 // split into several pieces, and must produce the same bits on any number of
@@ -90,12 +91,12 @@ SignalGridSpec grid(std::uint32_t nx, std::uint32_t ny, std::uint32_t nz) {
   spec.shape = {.x = nx, .y = ny, .z = nz};
   spec.spacing = {1.0F, 1.0F, 1.0F};
   spec.diffusion = {0.6F, 0.2F};
-  spec.advection = {{0.1F, 0.0F, 0.0F}, {0.0F, -0.05F, 0.0F}};
   spec.x_lower = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {2.0F, 0.5F}};
   spec.obstacles.assign(spec.site_count(), 0);
   for (std::size_t site = 0; site < spec.site_count(); site += 37) {
     spec.obstacles[site] = 1;
   }
+  spec.velocity_field = uniform_flow(spec, {0.1F, -0.05F, 0.0F});
   return spec;
 }
 
@@ -177,7 +178,6 @@ SignalGridSpec duct(std::uint32_t nx, std::uint32_t ny, std::uint32_t nz) {
   spec.shape = {.x = nx, .y = ny, .z = nz};
   spec.spacing = {0.7F, 1.1F, 0.6F};
   spec.diffusion = {0.0F};
-  spec.advection = {{0.0F, 0.0F, 0.0F}};
   spec.y_lower = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
   spec.y_upper = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
   spec.obstacles.assign(spec.site_count(), 0);

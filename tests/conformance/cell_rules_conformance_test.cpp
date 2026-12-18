@@ -40,7 +40,6 @@ microsimulator::SignalGridSpec make_grid() {
   grid.origin = {-1.0F, -1.0F, -1.0F};
   grid.spacing = {1.0F, 1.0F, 1.0F};
   grid.diffusion = {0.1F, 0.2F};
-  grid.advection = {{}, {}};
   // A wall of obstacle sites along the upper x face, which no cell reaches
   // into but whose neighbours' stencils drop it.
   grid.obstacles.assign(grid.site_count(), 0);

@@ -47,7 +47,6 @@ def _uniform_flow(backend: BackendKind, speed: float) -> Simulation:
     grid.shape = shape
     grid.spacing = Vec3(1.0, 1.0, 1.0)
     grid.diffusion = [0.0]
-    grid.advection = [Vec3()]
     grid.x_lower.kind = GridBoundaryKind.FIXED
     grid.x_lower.values = [0.0]
     grid.x_upper.kind = GridBoundaryKind.FIXED

@@ -50,7 +50,6 @@ def _simulation(backend: BackendKind = BackendKind.CPU) -> Simulation:
     grid.origin = Vec3(-1.0, -2.0, 0.5)
     grid.spacing = Vec3(0.5, 0.75, 1.25)
     grid.diffusion = [0.0, 0.0]
-    grid.advection = [Vec3(), Vec3()]
     grid.x_lower.kind = GridBoundaryKind.FIXED
     grid.x_lower.values = [0.25, 0.5]
     simulation.configure_signal_grid(grid, [float(index) for index in range(8)])

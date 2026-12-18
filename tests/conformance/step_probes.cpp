@@ -299,14 +299,6 @@ ProbeOutputs probe_transport_rates(ComputeBackend& /*backend*/, const KernelProb
                                                 .z_faces = {y_end, faces.end()}};
   spec.advection_scheme =
       probe.scalar("limited") != 0.0F ? SignalAdvectionKind::van_leer : SignalAdvectionKind::upwind;
-  const auto periodic = probe.mask("periodic");
-  for (std::size_t axis = 0; axis < 3; ++axis) {
-    for (std::size_t side = 0; side < 2; ++side) {
-      if (periodic[axis] != 0) {
-        spec.boundary(static_cast<GridFace>(2 * axis + side)).kind = GridBoundaryKind::periodic;
-      }
-    }
-  }
   if (probe.scalar("open") != 0.0F) {
     const auto reservoirs = probe.floats("reservoirs");
     spec.x_lower = {.kind = GridBoundaryKind::fixed, .values = {reservoirs[0]}, .patches = {}};

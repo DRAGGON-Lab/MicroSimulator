@@ -28,7 +28,6 @@ def _duct(scheme: ms.SignalAdvectionKind) -> ms.SignalGridSpec:
     spec.shape = shape
     spec.spacing = ms.Vec3(1.0, 0.5, 0.75)
     spec.diffusion = [0.4, 0.05]
-    spec.advection = [ms.Vec3(), ms.Vec3()]
     spec.advection_scheme = scheme
     inlet = _fixed([1.0, 0.25])
     inlet.patches = [ms.GridBoundaryPatch(ms.GridFacePatch((0, 0), (3, 2)), [3.0, 0.0])]

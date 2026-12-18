@@ -56,7 +56,6 @@ def _simulation() -> tuple[Simulation, int]:
     grid.signal_count = 1
     grid.shape = shape
     grid.diffusion = [0.0]
-    grid.advection = [Vec3()]
     simulation.configure_signal_grid(grid, [1.0, 2.0])
 
     first = CellInit()
@@ -319,7 +318,6 @@ def test_signal_geometry_changes_start_a_new_epoch(tmp_path: Path) -> None:
     changed.shape = shape
     changed.spacing = Vec3(0.5, 1.0, 1.0)
     changed.diffusion = [0.0]
-    changed.advection = [Vec3()]
     changed_simulation.configure_signal_grid(changed, [1.0, 2.0, 3.0])
     save_checkpoint(changed_simulation, second)
 

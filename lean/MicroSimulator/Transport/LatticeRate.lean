@@ -12,8 +12,8 @@ flow between two sites, whatever the sites are. This module says what both are o
 faces carry a velocity, and evaluates the rate there.
 
 A face of velocity `w` along an axis of spacing `h` carries the volume `w / h` per unit time and
-unit site volume from the site below it to the site above it. On a periodic axis the last site is
-below the first. At the two ends along `x` the sites share a face with a reservoir.
+unit site volume from the site below it to the site above it. At the two ends along `x` the sites
+share a face with a reservoir.
 
 The limited scheme needs the site *beyond* the upwind one, on its far side from the face. Where that
 site is solid, or past the edge of the lattice, the face carries the upwind value alone.
@@ -27,31 +27,29 @@ namespace LatticeRate
 
 variable {s : Shape}
 
-/-- **Whether a site is below another** along an axis: one step lower, or the last below the first
-where the axis is periodic. -/
-def isBelow (periodic : Fin 3 → Bool) (axis : Fin 3) (a b : s.Sites) : Bool :=
+/-- **Whether a site is below another** along an axis: one step lower. -/
+def isBelow (axis : Fin 3) (a b : s.Sites) : Bool :=
   let here := Lattice.coordinate a
   let there := Lattice.coordinate b
   (List.finRange 3).all (fun other => other = axis || here other = there other) &&
-    (here axis + 1 = there axis ||
-      (periodic axis && here axis + 1 = s.dim axis && there axis = 0 && 2 < s.dim axis))
+    here axis + 1 = there axis
 
 section Definitions
 
-variable {K : Type} [Field K] (periodic : Fin 3 → Bool) (h : Fin 3 → K) (w : s.Face → K)
+variable {K : Type} [Field K] (h : Fin 3 → K) (w : s.Face → K)
 
 /-- **What a site sends to the sites above it**: the velocity of the face between them over the
 spacing. -/
 def upward (a b : s.Sites) : K :=
   ((List.finRange 3).map fun axis =>
-    if isBelow periodic axis a b then w ⟨axis, s.upperFace axis a⟩ / h axis else 0).sum
+    if isBelow axis a b then w ⟨axis, s.upperFace axis a⟩ / h axis else 0).sum
 
 /-- **The flow from a site to another**, per unit time and unit site volume. -/
-def flow (a b : s.Sites) : K := upward periodic h w a b - upward periodic h w b a
+def flow (a b : s.Sites) : K := upward h w a b - upward h w b a
 
 /-- What a face carries out of one site it carries into the other. -/
 theorem flow_antisymm (a b : s.Sites) :
-    flow periodic h w a b = -flow periodic h w b a := by
+    flow h w a b = -flow h w b a := by
   unfold flow
   ring
 
@@ -59,14 +57,14 @@ theorem flow_antisymm (a b : s.Sites) :
 joins them, where it is fluid. -/
 def beyond (fluid : s.Sites → Bool) (a b : s.Sites) : Option s.Sites :=
   s.sites.find? fun c => fluid c && (List.finRange 3).any fun axis =>
-    (isBelow periodic axis b a && isBelow periodic axis a c) ||
-      (isBelow periodic axis c a && isBelow periodic axis a b)
+    (isBelow axis b a && isBelow axis a c) ||
+      (isBelow axis c a && isBelow axis a b)
 
 /-- **The value a face carries** from `a` to `b`: the upwind value, with the increment of van Leer
 where the scheme is limited and there is a site beyond. -/
 def faceValue [LT K] [DecidableLT K] (limited : Bool) (fluid : s.Sites → Bool) (c : s.Sites → K)
     (a b : s.Sites) : K :=
-  match if limited then beyond periodic fluid a b else none with
+  match if limited then beyond fluid a b else none with
   | some far => vanLeerFaceValue (c a) (c b) (c far)
   | none => c a
 
@@ -80,8 +78,6 @@ structure Case (s : Shape) where
   h : Fin 3 → ℚ
   /-- the sites that are fluid -/
   fluid : s.Sites → Bool
-  /-- the axes that are periodic -/
-  periodic : Fin 3 → Bool := fun _ => false
   /-- whether both ends along `x` are open to a reservoir -/
   reservoirs : Bool
   /-- the concentrations of the reservoirs below and above -/
@@ -97,14 +93,12 @@ variable (ex : Case s)
 def velocity (x : s.Face) : ℚ :=
   let i := Lattice.coordinate x.2
   let last := s.dim x.1
-  let around := ex.periodic x.1
   let site (k : ℕ) := (s.siteOf fun axis => if axis = x.1 then k else i axis).any ex.fluid
   let onEdge := i x.1 = 0 || i x.1 = last
-  let below := if i x.1 = 0 then last - 1 else i x.1 - 1
-  let above := if i x.1 = last then 0 else i x.1
+  let below := i x.1 - 1
+  let above := i x.1
   let isOpen :=
     if !onEdge then site below && site above
-    else if around then site below && site above
     else x.1 = 0 && ex.reservoirs && (if i 0 = 0 then site above else site below)
   if isOpen then
     let seed := above * 5 + i (x.1 + 1) * 3 + i (x.1 + 2) * 7 + x.1 * 11
@@ -122,9 +116,9 @@ def source (t : s.Sites) : ℚ := if ex.fluid t then FluidGrid.scatter 7 5 t / 2
 
 /-- The grid with its faces closed at the ends. -/
 def closed : TransportGrid s.Sites ℚ :=
-  latticeTransportGrid (ex.rootD * ex.rootD) ex.h (mul_self_nonneg _) ex.periodic
-    (fun t => ex.fluid t = true) (flow ex.periodic ex.h ex.velocity)
-    (flow_antisymm ex.periodic ex.h ex.velocity) ex.lossRate fun _ => abs_nonneg _
+  latticeTransportGrid (ex.rootD * ex.rootD) ex.h (mul_self_nonneg _)
+    (fun t => ex.fluid t = true) (flow ex.h ex.velocity)
+    (flow_antisymm ex.h ex.velocity) ex.lossRate fun _ => abs_nonneg _
 
 /-- Whether a site shares a face with a reservoir below it, or with one above it. -/
 def onReservoir (up : Bool) (t : s.Sites) : Bool :=
@@ -152,7 +146,7 @@ def grid : TransportGrid s.Sites ℚ :=
 
 /-- **The worked example of a rate**: `rate(c)` at each fluid site. -/
 def worked (name : String) (limited : Bool) : Example :=
-  let φ := faceValue ex.periodic limited ex.fluid ex.c
+  let φ := faceValue limited ex.fluid ex.c
   let fed := TransportGrid.boundarySource ex.edgeConductance ex.edgeFlow ex.edgeValue
   let rate (t : s.Sites) : ℚ :=
     if ex.fluid t then ex.grid.limitedRate φ ex.c (fun i => ex.source i + fed i) t
@@ -169,7 +163,6 @@ def worked (name : String) (limited : Bool) : Example :=
       ("solid", .sites (indicator fun t => !ex.fluid t)), ("velocity", .faces ex.velocity),
       ("concentration", .sites ex.c), ("source", .sites ex.source),
       ("loss rate", .sites ex.lossRate), ("diffusivity", .number (ex.rootD * ex.rootD)),
-      ("periodic", .list ((List.finRange 3).map fun axis => flag (ex.periodic axis))),
       ("open to reservoirs", .number (flag ex.reservoirs)),
       ("reservoirs", .list [ex.held.1, ex.held.2]),
       ("limited", .number (flag limited))]
@@ -183,19 +176,18 @@ def channel : Case ⟨6, 5, 2⟩ where
   fluid t := !((t.1.val = 2 && t.2.1.val = 2) || (t.1.val = 4 && t.2.1.val = 3 && t.2.2.val = 1))
   reservoirs := true
 
-/-- A closed layer that repeats along `x` and `y`, with one solid site. -/
+/-- A closed layer with one solid site. -/
 def layer : Case ⟨4, 5, 1⟩ where
   h := ![1 / 2, 1, 1]
   fluid t := !(t.1.val = 1 && t.2.1.val = 3)
-  periodic := ![true, true, false]
   reservoirs := false
 
 /-- **The worked examples of the rate of transport**, under each scheme. -/
 def examples : List Example := [
   channel.worked "a channel between reservoirs, upwind" false,
   channel.worked "a channel between reservoirs, limited" true,
-  layer.worked "a layer that repeats, upwind" false,
-  layer.worked "a layer that repeats, limited" true]
+  layer.worked "a closed layer, upwind" false,
+  layer.worked "a closed layer, limited" true]
 
 end LatticeRate
 

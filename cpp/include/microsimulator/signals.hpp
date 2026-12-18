@@ -16,7 +16,6 @@ namespace microsimulator {
 
 enum class GridBoundaryKind : std::uint8_t {
   no_flux,
-  periodic,
   fixed,
 };
 
@@ -123,7 +122,6 @@ struct SignalGridSpec {
   Vec3 origin;
   Vec3 spacing{1.0F, 1.0F, 1.0F};
   std::vector<float> diffusion;
-  std::vector<Vec3> advection;
   std::optional<SignalGridAffineReaction> reaction;
   std::vector<std::uint8_t> obstacles;
   // The distance of each site's center from the nearest wall, in the grid's

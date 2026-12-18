@@ -6,12 +6,11 @@ A signal is a dissolved quantity that lives on a grid: a nutrient fed from an in
 
 A signal grid is a rectangular lattice of sites with a spacing along each axis. The sites are lattice centers, at `origin + spacing * (x, y, z)`, and each one stands for a voxel of volume $h_x h_y h_z$. An axis of one site is allowed and simply drops out of transport, which is how a model states a problem in two dimensions or one. Every signal on the grid has a level at every site, a non-negative binary32 concentration, and the engine refuses any step that would leave a level negative or non-finite. It never clamps a level to make a step succeed.
 
-Concentration units are the model's own. The grid stores amount per volume, lengths are in the model's length unit, and a diffusion coefficient $D$ has units of length squared per time. Each signal declares its diffusion coefficient. Flow comes either from one constant velocity per signal or from a velocity stored on every face of the lattice, which is what a device's flow solve produces; [Flow](flow.md) describes those fields.
+Concentration units are the model's own. The grid stores amount per volume, lengths are in the model's length unit, and a diffusion coefficient $D$ has units of length squared per time. Each signal declares its diffusion coefficient. Flow is a velocity stored on every face of the lattice, shared by every signal, which is what a device's flow solve produces; [Flow](flow.md) describes those fields. A grid without one carries nothing by flow.
 
 Each of the six outer faces of the lattice has one boundary kind, fixed when the grid is configured:
 
 - `no_flux` closes the face, so neither diffusion nor flow carries anything across it.
-- `periodic` wraps the stencil to the opposite face, and must be declared on both faces of an axis.
 - `fixed` places a reservoir outside the face at a stated concentration per signal.
 
 A reservoir's concentration sits one full spacing beyond the boundary site, at the next lattice center outside the grid, so its distance from the boundary site is the same at every resolution. A fixed face may also carry patches, rectangles of boundary sites with their own reservoir concentrations, which is how several inlets on one face supply different media. Reservoir and patch concentrations can be replaced between steps, so an inlet can change what it feeds during a run. The kind of a face and the rectangles of its patches cannot change.
@@ -60,7 +59,7 @@ A solve that reaches the sweep limit or produces a non-finite residual fails the
 
 A grid may carry an obstacle mask that marks each site as fluid or solid, shared by every signal. A device builds the mask from the same description that gives cells their walls, so chemistry and mechanics respect the same geometry. A solid site holds no concentration and has no dynamics: its level and reaction coefficients are zero, and a source placed there is ignored.
 
-Every face between a fluid site and a solid site is closed, exactly as a `no_flux` boundary is, and a periodic face that wraps onto a solid site is closed as well. A signal therefore leaves a trap through its opening and nowhere else. The mask is a staircase at the grid's resolution, so the shape of a curved or slanted wall converges only as the spacing is refined.
+Every face between a fluid site and a solid site is closed, exactly as a `no_flux` boundary is. A signal therefore leaves a trap through its opening and nowhere else. The mask is a staircase at the grid's resolution, so the shape of a curved or slanted wall converges only as the spacing is refined.
 
 Transport visits only the fluid sites. The engine derives a list of them, with the operator's diagonal, whenever the grid's specification changes, and each backend runs its rates, sweeps and residuals over that list. The cost of a step follows the fluid volume and not the bounding box, which matters on a chip that is mostly wall. Arrays remain dense, one value per site, so levels, checkpoints and scenes are indexed the same way with or without a mask.
 
@@ -120,7 +119,7 @@ Five tests measure how much mixing the schemes add to what the fluid's diffusivi
 
 | Case | What is measured | `van_leer` | `upwind` |
 | --- | --- | --- | --- |
-| A pulse carried once around a periodic line with no diffusivity | Diffusivity added, in units of $\lvert u\rvert h$ | Below 0.035 at 64 sites and 0.010 at 128 | 0.5 |
+| A pulse carried a unit length down an open channel with no diffusivity | Diffusivity added, in units of $\lvert u\rvert h$ | Below 0.035 at 64 sites and 0.010 at 128 | 0.5 |
 | Two streams side by side in a flow along the grid | Diffusivity the interface shows over the fluid's; exponent of its width in distance | Within 3% of one; exponent within 0.01 of $1/2$ | Not asserted |
 | Two streams meeting along a diagonal of the grid | Diffusivity the interface shows over the fluid's, at cell Péclet number $\lvert u\rvert h/D$ | Within 2% of one at 4, within 12% at 8 | About 2.4 at 4, which is $1 + 0.35\,\lvert u\rvert h/D$ |
 | A pulse between parallel plates at Péclet number 20 | Dispersion over the Taylor-Aris value $D(1 + \mathrm{Pe}^2/210)$ | Within 1% at 8 sites across the gap, 0.5% at 16 | Not asserted; about 43% high at 8 sites |

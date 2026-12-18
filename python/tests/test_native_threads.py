@@ -8,7 +8,6 @@ from engine import Simulation
 from microsimulator import (
     GridShape,
     SignalGridSpec,
-    Vec3,
     cpu_thread_count,
     set_cpu_thread_count,
 )
@@ -21,7 +20,6 @@ def _slow_implicit_simulation(size: int = 40) -> Simulation:
     spec.signal_count = 1
     spec.shape = shape
     spec.diffusion = [1.0]
-    spec.advection = [Vec3()]
     simulation = Simulation()
     simulation.configure_signal_grid(spec, [float(index % 13) for index in range(size**3)])
     return simulation

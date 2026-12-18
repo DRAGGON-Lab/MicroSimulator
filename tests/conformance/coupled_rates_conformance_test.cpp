@@ -7,6 +7,7 @@
 
 #include "backend_devices.hpp"
 #include "core/simulation.hpp"
+#include "../cpp/uniform_flow.hpp"
 
 namespace {
 
@@ -25,10 +26,11 @@ microsimulator::Simulation make_reference(
   grid.origin = {-3.0F, -2.0F, -1.0F};
   grid.spacing = {0.75F, 1.25F, 2.0F};
   grid.diffusion = {0.08F, 0.03F};
-  grid.advection = {{0.05F, -0.02F, 0.01F}, {-0.03F, 0.04F, -0.01F}};
   grid.advection_scheme = scheme;
-  grid.x_lower.kind = microsimulator::GridBoundaryKind::periodic;
-  grid.x_upper.kind = microsimulator::GridBoundaryKind::periodic;
+  grid.x_lower.kind = microsimulator::GridBoundaryKind::fixed;
+  grid.x_lower.values = {1.3F, 0.8F};
+  grid.x_upper.kind = microsimulator::GridBoundaryKind::fixed;
+  grid.x_upper.values = {0.7F, 1.2F};
   grid.z_lower.kind = microsimulator::GridBoundaryKind::fixed;
   grid.z_lower.values = {0.9F, 1.1F};
   grid.z_upper.kind = microsimulator::GridBoundaryKind::fixed;
@@ -62,6 +64,7 @@ microsimulator::Simulation make_reference(
     }
     grid.obstacles = std::move(obstacles);
   }
+  grid.velocity_field = uniform_flow(grid, {0.05F, -0.02F, 0.01F});
   std::vector<float> levels(grid.level_count());
   for (std::size_t index = 0; index < levels.size(); ++index) {
     levels[index] = grid.solid_site(index % grid.site_count())
@@ -125,7 +128,6 @@ microsimulator::Simulation make_crowded_reference() {
   grid.origin = {-1.0F, 0.0F, 0.5F};
   grid.spacing = {1.5F, 1.0F, 0.75F};
   grid.diffusion = {0.05F, 0.02F};
-  grid.advection = {{}, {}};
   std::vector<std::uint8_t> obstacles(grid.site_count(), 0);
   obstacles[(3 * grid.shape.z) + 2] = 1;
   grid.obstacles = std::move(obstacles);
@@ -217,7 +219,6 @@ void run_scan_boundaries(microsimulator::BackendKind backend, std::uint32_t devi
   SignalGridSpec grid;
   grid.signal_count = 1;
   grid.diffusion = {0.0F};
-  grid.advection = {{}};
   grid.spacing = {1.0F, 1.0F, 1.0F};
   for (const std::uint32_t sites : {1, 255, 256, 257}) {
     Simulation simulation({.backend = {.kind = backend, .device_index = device_index}});

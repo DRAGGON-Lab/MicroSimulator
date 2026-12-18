@@ -28,7 +28,7 @@ def linear_flow(*, rotation: bool = False) -> SignalGridSpec:
     shape.x, shape.y, shape.z = 9, 9, 1
     spec.shape, spec.origin = shape, Vec3(-4, -4, 0)
     spec.spacing, spec.signal_count = Vec3(1, 1, 1), 1
-    spec.diffusion, spec.advection = [0], [Vec3()]
+    spec.diffusion = [0]
     for boundary in (spec.x_lower, spec.x_upper, spec.y_lower, spec.y_upper):
         boundary.kind, boundary.values = GridBoundaryKind.FIXED, [0]
     field = SignalGridVelocityField()
@@ -80,7 +80,7 @@ def reaction_grid() -> SignalGridSpec:
     shape = GridShape()
     shape.x = shape.y = shape.z = 1
     spec.shape, spec.signal_count = shape, 1
-    spec.diffusion, spec.advection = [0], [Vec3()]
+    spec.diffusion = [0]
     return spec
 
 

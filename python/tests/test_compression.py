@@ -158,7 +158,6 @@ def test_a_refused_step_leaves_what_is_pressed_out_of_each_cell() -> None:
     grid.signal_count = 1
     grid.shape = shape
     grid.diffusion = [50.0]
-    grid.advection = [Vec3()]
     grid.x_lower.kind = GridBoundaryKind.FIXED
     grid.x_lower.values = [1.0]
     grid.x_upper.kind = GridBoundaryKind.FIXED

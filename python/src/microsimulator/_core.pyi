@@ -14,7 +14,6 @@ class BackendKind(Enum):
 
 class GridBoundaryKind(Enum):
     NO_FLUX: GridBoundaryKind
-    PERIODIC: GridBoundaryKind
     FIXED: GridBoundaryKind
 
 class GridFace(Enum):
@@ -279,7 +278,6 @@ class SignalGridSpec:
     origin: Vec3
     spacing: Vec3
     diffusion: list[float]
-    advection: list[Vec3]
     reaction: SignalGridAffineReaction | None
     obstacles: list[int]
     wall_distance: list[float]

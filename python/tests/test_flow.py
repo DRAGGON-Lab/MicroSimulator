@@ -37,7 +37,6 @@ def _duct(nx: int = 4, ny: int = 8, nz: int = 3) -> SignalGridSpec:
     spec.shape = shape
     spec.spacing = Vec3(1.0, 1.0, 1.0)
     spec.diffusion = [1.0]
-    spec.advection = [Vec3()]
     for name in ("y_lower", "y_upper"):
         boundary = getattr(spec, name)
         boundary.kind = GridBoundaryKind.FIXED
@@ -146,16 +145,6 @@ def test_ill_posed_problems_are_rejected() -> None:
     with pytest.raises(ValueError, match="one value per grid site"):
         solve_flow_field(spec, mean_inlet_speed=1.0, drag=[1.0])
 
-    periodic = _duct()
-    boundary = periodic.x_lower
-    boundary.kind = GridBoundaryKind.PERIODIC
-    periodic.x_lower = boundary
-    boundary = periodic.x_upper
-    boundary.kind = GridBoundaryKind.PERIODIC
-    periodic.x_upper = boundary
-    with pytest.raises(ValueError, match="periodic"):
-        solve_flow_field(periodic, mean_inlet_speed=1.0)
-
     blocked_inlet = _duct(nx=3, ny=4, nz=1)
     obstacles = [0] * (3 * 4)
     for x in range(3):
@@ -257,7 +246,6 @@ def test_anisotropic_spacing_scales_the_solved_speeds() -> None:
     spec.shape = shape
     spec.spacing = Vec3(5.0, 0.4, 1.65)
     spec.diffusion = [1.0]
-    spec.advection = [Vec3()]
     for name in ("y_lower", "y_upper"):
         boundary = getattr(spec, name)
         boundary.kind = GridBoundaryKind.FIXED
@@ -456,7 +444,6 @@ def test_two_inlets_on_one_face_meet_in_their_flow_shares(backend: BackendKind) 
     spec = _duct(8, 24, 1)
     spec.signal_count = 2
     spec.diffusion = [0.1, 0.1]
-    spec.advection = [Vec3(), Vec3()]
     obstacles = [0] * (8 * 24)
     obstacles[_site(spec, 3, 0, 0)] = obstacles[_site(spec, 4, 0, 0)] = 1
     spec.obstacles = obstacles

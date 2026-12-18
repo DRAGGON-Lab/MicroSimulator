@@ -19,7 +19,6 @@ microsimulator::SignalGridSpec grid_spec(microsimulator::GridShape shape,
   spec.shape = shape;
   spec.spacing = spacing;
   spec.diffusion = {diffusion};
-  spec.advection = {{0.0F, 0.0F, 0.0F}};
   return spec;
 }
 

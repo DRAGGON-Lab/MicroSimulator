@@ -18,7 +18,6 @@ constexpr NameTable<BackendKind, 3> backend_kinds{{
 
 constexpr NameTable<GridBoundaryKind, 3> grid_boundary_kinds{{
     {GridBoundaryKind::no_flux, "no_flux"},
-    {GridBoundaryKind::periodic, "periodic"},
     {GridBoundaryKind::fixed, "fixed"},
 }};
 
