@@ -243,7 +243,7 @@ void test_pair_order_reverses_the_contact_normal() {
 void test_invalid_parameters_are_rejected() {
   microsimulator::WorldState state;
   microsimulator::ContactParameters parameters;
-  parameters.parallel_sine_threshold = 2.0F;
+  parameters.activation_margin = -1.0F;
   bool rejected = false;
   try {
     static_cast<void>(microsimulator::find_cell_contacts_cpu(state, parameters));

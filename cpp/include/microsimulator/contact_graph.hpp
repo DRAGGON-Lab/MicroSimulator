@@ -10,10 +10,14 @@
 
 namespace microsimulator {
 
+// Two rods whose axes meet at an angle with a sine below this are parallel,
+// and touch at the two ends of the stretch where they overlap.
+inline constexpr float contact_parallel_sine_threshold = 0.1F;
+// Lengths and distances below this are degenerate in contact geometry.
+inline constexpr float contact_degeneracy_epsilon = 1.0e-6F;
+
 struct ContactParameters {
   float activation_margin{0.01F};
-  float parallel_sine_threshold{0.1F};
-  float degeneracy_epsilon{1.0e-6F};
 };
 
 struct CellContact {

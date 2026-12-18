@@ -124,8 +124,7 @@ ms::ModelBuilder build() {
     .mechanics({
       .overlap_tolerance = 0.002F,
       .max_iterations = 100,
-      .load = ms::exponential_load(0.01F),
-      .contact_parallel_sine_threshold = 0.2F
+      .load = ms::exponential_load(0.01F)
     })
     .solving_flow_to(0.00001F, 50000)
     .refreshing_degradation_every(20, 3.0F)

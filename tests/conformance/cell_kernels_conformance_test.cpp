@@ -392,8 +392,7 @@ void require_close_contacts(const microsimulator::ExternalContactGraph& actual,
 
 microsimulator::ExternalContactGraph run_contacts(BackendKind backend, std::uint32_t device_index) {
   const auto scene = contact_scene();
-  const microsimulator::ConstraintContactParameters parameters{.activation_margin = 0.3F,
-                                                                .degeneracy_epsilon = 1.0e-6F};
+  const microsimulator::ConstraintContactParameters parameters{.activation_margin = 0.3F};
   auto compute = microsimulator::make_compute_backend(backend, device_index);
   return compute->find_external_contacts(scene.state, scene.constraints, parameters);
 }

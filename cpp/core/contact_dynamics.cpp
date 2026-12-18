@@ -54,6 +54,19 @@ constexpr std::uint32_t candidates_per_cell = 8;
 constexpr std::uint32_t walls_per_cell = 4;
 constexpr std::uint32_t minimum_capacity = 64;
 
+// Pairs and walls closer than this enter the solve as candidate rows.
+constexpr float candidate_margin = 0.1F;
+// Existing overlap that a pair free to move recovers per substep at most. A
+// pair that cannot move is pressed apart with the full contact force of its
+// overlap.
+constexpr float max_overlap_recovery = 0.05F;
+// Elongation of one cell end per substep at most, in cell radii.
+constexpr float max_growth_fraction = 0.25F;
+// Rounds that append rows for the overlaps a solve leaves before a substep is
+// halved, and the halvings of the first substep before the step fails.
+constexpr std::uint32_t max_refinements = 10;
+constexpr std::uint32_t max_step_halvings = 12;
+
 using detail::StepBuffer;
 using detail::StepKernel;
 
@@ -110,7 +123,7 @@ class ResidentStep {
       : device_(&backend.contact_step_device()), parameters_(parameters) {
     const auto cells = detail::plan_cell_contacts(state, contact_parameters);
     auto wall_parameters = constraint_parameters;
-    wall_parameters.activation_margin = parameters.candidate_margin;
+    wall_parameters.activation_margin = candidate_margin;
     const auto walls = detail::plan_external_contacts(state, constraints, wall_parameters, true);
     cell_count_ = cells.data.cell_count;
     bucket_count_ = cells.data.bucket_count;
@@ -124,12 +137,12 @@ class ResidentStep {
     params_.cell_count = cell_count_;
     params_.constraint_count = constraint_count_;
     params_.bucket_count = bucket_count_;
-    params_.parallel_sine_threshold = contact_parameters.parallel_sine_threshold;
-    params_.contact_degeneracy = contact_parameters.degeneracy_epsilon;
-    params_.constraint_degeneracy = constraint_parameters.degeneracy_epsilon;
+    params_.parallel_sine_threshold = contact_parallel_sine_threshold;
+    params_.contact_degeneracy = contact_degeneracy_epsilon;
+    params_.constraint_degeneracy = contact_degeneracy_epsilon;
     params_.contact_compliance = 1.0F / parameters.contact_stiffness;
     params_.wall_compliance = 1.0F / parameters.wall_stiffness;
-    params_.recovery = parameters.max_overlap_recovery;
+    params_.recovery = max_overlap_recovery;
     params_.tolerance = effective_overlap_tolerance(parameters);
     params_.max_rotation = maximum_substep_rotation;
     params_.step_dt = dt;
@@ -239,7 +252,7 @@ class ResidentStep {
     const auto words = read_status();
     check_drift(words);
     const auto growth = word_float(words[MS_STEP_GROWTH]);
-    auto pieces = std::max(1.0F, std::ceil(growth / parameters_.max_growth_fraction));
+    auto pieces = std::max(1.0F, std::ceil(growth / max_growth_fraction));
     if (params_.has_drift != 0 && travel_limit > 0.0F) {
       const auto speed = word_float(words[MS_STEP_DRIFT_SPEED]);
       pieces = std::max(pieces, std::ceil(speed * dt / travel_limit));
@@ -267,7 +280,7 @@ class ResidentStep {
         run(StepKernel::drift, cell_count_, p);
       }
       run(StepKernel::bodies, cell_count_, p);
-      detect(p, 0, parameters_.candidate_margin, MS_STEP_STAGE_DETECT_BASE);
+      detect(p, 0, candidate_margin, MS_STEP_STAGE_DETECT_BASE);
       run(StepKernel::rows_build, touch_capacity(), with_capacities(p));
       run(StepKernel::link_rows, 3 * link_count_, with_capacities(p));
       run(StepKernel::rows_commit, 1, p);
@@ -303,7 +316,7 @@ class ResidentStep {
         accept(p);
         return result;
       }
-      if (refinement == parameters_.max_refinements) {
+      if (refinement == max_refinements) {
         return result;
       }
       // The next round appends a row for each overlapping contact and solves
@@ -674,15 +687,6 @@ void validate_contact_dynamics_parameters(const ContactDynamicsParameters& param
   if (!positive(parameters.overlap_tolerance)) {
     throw std::invalid_argument("contact overlap tolerance must be finite and positive");
   }
-  if (!std::isfinite(parameters.candidate_margin) || parameters.candidate_margin < 0.0F) {
-    throw std::invalid_argument("contact candidate margin must be finite and non-negative");
-  }
-  if (!positive(parameters.max_overlap_recovery)) {
-    throw std::invalid_argument("contact overlap recovery must be finite and positive");
-  }
-  if (!positive(parameters.max_growth_fraction)) {
-    throw std::invalid_argument("contact growth fraction must be finite and positive");
-  }
   if (parameters.max_iterations == 0) {
     throw std::invalid_argument("contact dynamics iteration limit must be positive");
   }
@@ -723,7 +727,7 @@ ContactDynamicsResult advance_contact_dynamics(
     throw std::runtime_error("contact dynamics growth per step is not finite");
   }
   const auto longest = dt / pieces;
-  const auto shortest = std::ldexp(longest, -static_cast<int>(parameters.max_step_halvings));
+  const auto shortest = std::ldexp(longest, -static_cast<int>(max_step_halvings));
 
   auto remaining = static_cast<double>(dt);
   auto length = longest;

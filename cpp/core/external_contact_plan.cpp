@@ -8,6 +8,8 @@
 #include <utility>
 #include <vector>
 
+#include "microsimulator/contact_graph.hpp"
+
 namespace microsimulator::detail {
 
 ExternalContactPlan plan_external_contacts(const WorldState& state,
@@ -28,7 +30,7 @@ ExternalContactPlan plan_external_contacts(const WorldState& state,
   plan.data.constraint_count = static_cast<std::uint32_t>(constraints.size());
   plan.data.every_face = every_face ? 1U : 0U;
   plan.data.activation_margin = parameters.activation_margin;
-  plan.data.degeneracy_epsilon = parameters.degeneracy_epsilon;
+  plan.data.degeneracy_epsilon = contact_degeneracy_epsilon;
 
   plan.centers.resize(std::max<std::size_t>(geometry.size(), 1));
   plan.axes.resize(plan.centers.size());

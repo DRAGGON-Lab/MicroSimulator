@@ -57,16 +57,8 @@
     },
     "numerics": {
       "contact": {
-        "candidateMargin": 0.10000000149011612,
-        "constraintDegeneracyEpsilon": 9.999999974752427e-07,
-        "contactDegeneracyEpsilon": 9.999999974752427e-07,
-        "maxGrowthFraction": 0.25,
         "maxIterations": 20000,
-        "maxOverlapRecovery": 0.05000000074505806,
-        "maxRefinements": 10,
-        "maxStepHalvings": 12,
-        "overlapTolerance": 0.0010000000474974513,
-        "parallelSineThreshold": 0.10000000149011612
+        "overlapTolerance": 0.0010000000474974513
       },
       "degradation": {
         "interval": 1

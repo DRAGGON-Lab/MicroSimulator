@@ -151,7 +151,6 @@ export function everything(): Model {
       load: api.exponentialLoad(0.01),
       maxIterations: 100,
       overlapTolerance: 0.002,
-      parallelSineThreshold: 0.2,
     })
     .solvingFlowTo(1e-5, 50000)
     .refreshingDegradationEvery(20, 3)

@@ -123,7 +123,6 @@ def build(context: ms.ModelContext) -> ms.Model:
             overlap_tolerance=0.002,
             max_iterations=100,
             load=ms.exponential_load(0.01),
-            contact_parallel_sine_threshold=0.2,
         ))
         .solving_flow_to(0.00001, 50000)
         .refreshing_degradation_every(20, 3)

@@ -443,10 +443,7 @@ NB_MODULE(_core, module) {
 
   nb::class_<microsimulator::ContactParameters>(module, "ContactParameters")
       .def(nb::init<>())
-      .def_rw("activation_margin", &microsimulator::ContactParameters::activation_margin)
-      .def_rw("parallel_sine_threshold",
-              &microsimulator::ContactParameters::parallel_sine_threshold)
-      .def_rw("degeneracy_epsilon", &microsimulator::ContactParameters::degeneracy_epsilon);
+      .def_rw("activation_margin", &microsimulator::ContactParameters::activation_margin);
 
   nb::class_<microsimulator::CellContact>(module, "CellContact")
       .def_ro("first_id", &microsimulator::CellContact::first_id)
@@ -595,9 +592,7 @@ NB_MODULE(_core, module) {
 
   nb::class_<microsimulator::ConstraintContactParameters>(module, "ConstraintContactParameters")
       .def(nb::init<>())
-      .def_rw("activation_margin", &microsimulator::ConstraintContactParameters::activation_margin)
-      .def_rw("degeneracy_epsilon",
-              &microsimulator::ConstraintContactParameters::degeneracy_epsilon);
+      .def_rw("activation_margin", &microsimulator::ConstraintContactParameters::activation_margin);
 
   nb::class_<microsimulator::ExternalContact>(module, "ExternalContact")
       .def_ro("cell_id", &microsimulator::ExternalContact::cell_id)
@@ -647,14 +642,7 @@ NB_MODULE(_core, module) {
       .def_rw("contact_stiffness", &microsimulator::ContactDynamicsParameters::contact_stiffness)
       .def_rw("wall_stiffness", &microsimulator::ContactDynamicsParameters::wall_stiffness)
       .def_rw("overlap_tolerance", &microsimulator::ContactDynamicsParameters::overlap_tolerance)
-      .def_rw("candidate_margin", &microsimulator::ContactDynamicsParameters::candidate_margin)
-      .def_rw("max_overlap_recovery",
-              &microsimulator::ContactDynamicsParameters::max_overlap_recovery)
-      .def_rw("max_growth_fraction",
-              &microsimulator::ContactDynamicsParameters::max_growth_fraction)
       .def_rw("max_iterations", &microsimulator::ContactDynamicsParameters::max_iterations)
-      .def_rw("max_refinements", &microsimulator::ContactDynamicsParameters::max_refinements)
-      .def_rw("max_step_halvings", &microsimulator::ContactDynamicsParameters::max_step_halvings)
       .def_rw("growth", &microsimulator::ContactDynamicsParameters::growth)
       .def_rw("adhesion", &microsimulator::ContactDynamicsParameters::adhesion)
       .def_rw("axial_stiffness", &microsimulator::ContactDynamicsParameters::axial_stiffness);

@@ -736,12 +736,7 @@ void Model::Impl::compile() {
         .contact_stiffness = mechanics.contact_stiffness,
         .wall_stiffness = mechanics.wall_stiffness,
         .overlap_tolerance = mechanics.overlap_tolerance,
-        .candidate_margin = mechanics.candidate_margin,
-        .max_overlap_recovery = mechanics.max_overlap_recovery,
-        .max_growth_fraction = mechanics.max_growth_fraction,
         .max_iterations = mechanics.max_iterations,
-        .max_refinements = mechanics.max_refinements,
-        .max_step_halvings = mechanics.max_step_halvings,
         .growth = mechanics.load,
     };
     dynamics->adhesion.seed = definition.seed;
@@ -750,9 +745,6 @@ void Model::Impl::compile() {
     } catch (const std::invalid_argument& error) {
       throw ModelError(error.what(), ".mechanics");
     }
-    contact_parameters.parallel_sine_threshold = mechanics.contact_parallel_sine_threshold;
-    contact_parameters.degeneracy_epsilon = mechanics.contact_degeneracy_epsilon;
-    constraint_parameters.degeneracy_epsilon = mechanics.constraint_degeneracy_epsilon;
   } else if (definition.environment.surface().adhesion.strength > 0.0F) {
     throw ModelError("adhesion needs mechanics, which solve the forces its links carry",
                      ".environment.surface.adhesion");

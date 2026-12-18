@@ -113,17 +113,7 @@ struct ContactDynamicsParameters {
   // Overlap, beyond what the contact force accounts for, accepted at the end
   // of a substep.
   float overlap_tolerance{1.0e-3F};
-  // Pairs and walls closer than this enter the solve as candidate rows.
-  float candidate_margin{0.1F};
-  // Existing overlap that a pair free to move recovers per substep at most.
-  // A pair that cannot move is pressed apart with the full contact force of
-  // its overlap.
-  float max_overlap_recovery{0.05F};
-  // Elongation of one cell end per substep at most, in cell radii.
-  float max_growth_fraction{0.25F};
   std::uint32_t max_iterations{20000};
-  std::uint32_t max_refinements{10};
-  std::uint32_t max_step_halvings{12};
   GrowthLoadResponse growth;
 };
 

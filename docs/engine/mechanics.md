@@ -75,7 +75,7 @@ A contact is a one-sided linear spring solved implicitly. A resting contact unde
 
 Compliance keeps the problem solvable when a space holds more than it can: rigid constraints have no solution in an over-full region, whereas springs give finite forces. The price is that an overlap a jammed pair cannot recover persists as a force. The overlap accepted at the end of a substep is therefore `overlap_tolerance` (default $10^{-3}$) or, where growth responds to load, the smaller overlap that a tenth of the response's load scale presses into a contact.
 
-A contact that starts a substep deeper than `max_overlap_recovery` (default 0.05) asks for only that much separation and is stiffened in proportion. A pair that is free to move then separates at a bounded rate, while a pair that cannot move still feels the full spring force of its overlap.
+A contact that starts a substep deeper than 0.05 asks for only that much separation and is stiffened in proportion. A pair that is free to move then separates at a bounded rate, while a pair that cannot move still feels the full spring force of its overlap.
 
 ### A cell's length yields to its load
 
@@ -105,14 +105,14 @@ The energy is minimized by projected gradient descent with Barzilai–Borwein st
 
 The iteration stops when the largest violation of the complementarity conditions, which is a length, falls below a quarter of the accepted overlap. Binary32 puts a floor under that violation: multipliers of root-mean-square size $g$ leave a gap of about $4\epsilon g$ times the largest diagonal entry of the system, for machine epsilon $\epsilon$. Every eighth iteration past the 256th measures it. A solve that has reached its floor is done if the floor is within four times the solve's tolerance, which is the accepted overlap and so the resolution of loads. The overlap that a substep accepts then includes the floor. A solve with a higher floor that does not converge fails, and its substep is tried again at half its length.
 
-A step is divided into substeps so that no cell end elongates by more than `max_growth_fraction` radii (default 0.25) in one of them. Each substep runs the following rounds.
+A step is divided into substeps so that no cell end elongates by more than a quarter of its radius in one of them. Each substep runs the following rounds.
 
-1. Find the cell pairs and walls within `candidate_margin` (default 0.1) and build their rows at the current geometry.
+1. Find the cell pairs and walls within 0.1 of each other and build their rows at the current geometry.
 2. Solve for the multipliers and move the cells: centers by velocity, directions by rotation, lengths by the loaded elongation.
 3. Find contacts that overlap at the moved geometry by more than the accepted overlap plus what their force accounts for.
 4. Append a row for each and solve again from the current multipliers, until no such contact remains.
 
-Rows are linearized at the start of a substep, so no cell may turn through more than half a radian within one. A substep that fails to converge, needs more than `max_refinements` rounds, or turns a cell too far is retried at a shorter length. Because a cell's turn is close to proportional to the substep length, the engine plans the retry from the measured turn and aims for 0.4 radians, which can shorten a substep several times at once. A substep that settles in few rounds doubles the next one. After `max_step_halvings` the step throws, and a step that throws leaves the simulation unchanged.
+Rows are linearized at the start of a substep, so no cell may turn through more than half a radian within one. A substep that fails to converge, needs more than ten rounds, or turns a cell too far is retried at a shorter length. Because a cell's turn is close to proportional to the substep length, the engine plans the retry from the measured turn and aims for 0.4 radians, which can shorten a substep several times at once. A substep that settles in few rounds doubles the next one. After twelve halvings the step throws, and a step that throws leaves the simulation unchanged.
 
 The whole substep runs in the backend's own storage as native kernels on CPU, Metal, and CUDA, and the host reads one status record per round, as [the engine and its backends](architecture.md) describes. The stepping carries no state from one step to the next, so a resumed run repeats an uninterrupted one.
 

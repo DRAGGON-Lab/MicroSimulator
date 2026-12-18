@@ -694,24 +694,8 @@ export interface Numerics {
   contact?: {
     /** @default 0.001 */
     overlapTolerance?: number;
-    /** @default 0.1 */
-    candidateMargin?: number;
-    /** @default 0.05 */
-    maxOverlapRecovery?: number;
-    /** @default 0.25 */
-    maxGrowthFraction?: number;
     /** @default 20000 */
     maxIterations?: number;
-    /** @default 10 */
-    maxRefinements?: number;
-    /** @default 12 */
-    maxStepHalvings?: number;
-    /** @default 0.1 */
-    parallelSineThreshold?: number;
-    /** @default 0.000001 */
-    contactDegeneracyEpsilon?: number;
-    /** @default 0.000001 */
-    constraintDegeneracyEpsilon?: number;
   };
   /** @default {} */
   flow?: {

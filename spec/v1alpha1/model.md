@@ -429,15 +429,7 @@ The discretization the model is computed with. These settings change what the mo
 | `signals.solver.absoluteTolerance` | real | `1e-7` | |
 | `signals.solver.relativeTolerance` | real | `1e-5` | |
 | `contact.overlapTolerance` | real | `0.001` | |
-| `contact.candidateMargin` | real | `0.1` | Pairs and walls closer than this enter the contact solve. |
-| `contact.maxOverlapRecovery` | real | `0.05` | |
-| `contact.maxGrowthFraction` | real | `0.25` | The elongation of one cell end per substep at most, in cell radii. |
 | `contact.maxIterations` | count | `20000` | At most 2^32 − 1. |
-| `contact.maxRefinements` | count | `10` | At most 2^32 − 1. |
-| `contact.maxStepHalvings` | count | `12` | At most 2^32 − 1. |
-| `contact.parallelSineThreshold` | real | `0.1` | |
-| `contact.contactDegeneracyEpsilon` | real | `1e-6` | |
-| `contact.constraintDegeneracyEpsilon` | real | `1e-6` | |
 | `flow.resolveInterval` | count | `0` | Re-solves the flow around the colony at least every this many steps. Zero leaves the flow as it was first solved. Not zero only in a model with mechanics and a device that media flows through. |
 | `flow.tolerance` | real | `1e-6` | The relative tolerance of every flow solve. |
 | `flow.maxIterations` | count | `50000` | At least 1, at most 2^32 − 1. |

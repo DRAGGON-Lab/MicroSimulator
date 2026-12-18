@@ -1444,47 +1444,11 @@ export const modelSchema: Schema = {
               "$ref": "#/$defs/real",
               "default": 0.001
             },
-            "candidateMargin": {
-              "$ref": "#/$defs/real",
-              "default": 0.1
-            },
-            "maxOverlapRecovery": {
-              "$ref": "#/$defs/real",
-              "default": 0.05
-            },
-            "maxGrowthFraction": {
-              "$ref": "#/$defs/real",
-              "default": 0.25
-            },
             "maxIterations": {
               "type": "integer",
               "minimum": 0,
               "maximum": 4294967295,
               "default": 20000
-            },
-            "maxRefinements": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 4294967295,
-              "default": 10
-            },
-            "maxStepHalvings": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 4294967295,
-              "default": 12
-            },
-            "parallelSineThreshold": {
-              "$ref": "#/$defs/real",
-              "default": 0.1
-            },
-            "contactDegeneracyEpsilon": {
-              "$ref": "#/$defs/real",
-              "default": 0.000001
-            },
-            "constraintDegeneracyEpsilon": {
-              "$ref": "#/$defs/real",
-              "default": 0.000001
             }
           },
           "additionalProperties": false,

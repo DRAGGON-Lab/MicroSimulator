@@ -132,7 +132,6 @@ class ConstraintSet {
 
 struct ConstraintContactParameters {
   float activation_margin{0.0F};
-  float degeneracy_epsilon{1.0e-6F};
 };
 
 struct ExternalContact {

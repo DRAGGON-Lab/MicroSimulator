@@ -110,12 +110,7 @@ pub fn build() -> ModelBuilder {
         ])
         .inoculate(&other, [])
         .mechanics(Mechanics::default().load(exponential_load(0.01)))
-        .contact(
-            Contact::default()
-                .overlap_tolerance(0.002)
-                .max_iterations(100)
-                .parallel_sine_threshold(0.2),
-        )
+        .contact(Contact::default().overlap_tolerance(0.002).max_iterations(100))
         .solving_flow_to(0.00001, 50000)
         .refreshing_degradation_every(20, 3.0)
         .stepping_by(0.01)

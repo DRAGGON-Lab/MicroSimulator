@@ -161,8 +161,8 @@ export const cppTimeUnits: Record<string, string> = {
 
 // The members a language names otherwise than the record does.
 export const memberNames: Record<Language, Record<string, string>> = {
-  python: { parallel_sine_threshold: "contact_parallel_sine_threshold" },
-  cpp: { parallel_sine_threshold: "contact_parallel_sine_threshold" },
+  python: {},
+  cpp: {},
   rust: {},
   typescript: {},
 };
@@ -170,15 +170,7 @@ export const memberNames: Record<Language, Record<string, string>> = {
 // The members of a mechanics record that Rust states with `contact`.
 export const contactMembers = [
   "overlap_tolerance",
-  "candidate_margin",
-  "max_overlap_recovery",
-  "max_growth_fraction",
   "max_iterations",
-  "max_refinements",
-  "max_step_halvings",
-  "parallel_sine_threshold",
-  "contact_degeneracy_epsilon",
-  "constraint_degeneracy_epsilon",
 ];
 
 // The words of a value written in upper case, each capitalized and an

@@ -57,17 +57,9 @@ struct Mechanics {
   // shorter than its length at rest by the fraction F over this.
   float axial_stiffness{1.0e6F};
   float overlap_tolerance{1.0e-3F};
-  float candidate_margin{0.1F};
-  float max_overlap_recovery{0.05F};
-  float max_growth_fraction{0.25F};
   std::uint32_t max_iterations{20000};
-  std::uint32_t max_refinements{10};
-  std::uint32_t max_step_halvings{12};
   // How a cell's elongation responds to the axial load its contacts put on it.
   GrowthLoadResponse load{};
-  float contact_parallel_sine_threshold{0.1F};
-  float contact_degeneracy_epsilon{1.0e-6F};
-  float constraint_degeneracy_epsilon{1.0e-6F};
 };
 
 // How the colony feeds back on the device's flow each time it is re-solved.

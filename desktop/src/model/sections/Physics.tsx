@@ -198,45 +198,9 @@ export function NumericsPage() {
             label="Overlap tolerance"
           />
           <NumberAt
-            path={[...numerics, "contact", "candidateMargin"]}
-            label="Candidate margin"
-            hint="Pairs and walls closer than this enter the solve."
-          />
-          <NumberAt
-            path={[...numerics, "contact", "maxOverlapRecovery"]}
-            label="Overlap recovery"
-          />
-          <NumberAt
-            path={[...numerics, "contact", "maxGrowthFraction"]}
-            label="Growth per substep"
-            hint="The elongation of one cell end per substep at most, in cell radii."
-          />
-          <NumberAt
             path={[...numerics, "contact", "maxIterations"]}
             label="Iterations"
             {...counts}
-          />
-          <NumberAt
-            path={[...numerics, "contact", "maxRefinements"]}
-            label="Refinements"
-            {...counts}
-          />
-          <NumberAt
-            path={[...numerics, "contact", "maxStepHalvings"]}
-            label="Step halvings"
-            {...counts}
-          />
-          <NumberAt
-            path={[...numerics, "contact", "parallelSineThreshold"]}
-            label="Parallel sine threshold"
-          />
-          <NumberAt
-            path={[...numerics, "contact", "contactDegeneracyEpsilon"]}
-            label="Contact degeneracy"
-          />
-          <NumberAt
-            path={[...numerics, "contact", "constraintDegeneracyEpsilon"]}
-            label="Wall degeneracy"
           />
         </Group>
       ) : null}

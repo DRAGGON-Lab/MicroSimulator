@@ -618,8 +618,7 @@
       "timeStep": 0.01,
       "contact": {
         "overlapTolerance": 0.002,
-        "maxIterations": 100,
-        "parallelSineThreshold": 0.2
+        "maxIterations": 100
       },
       "flow": {
         "tolerance": 0.00001,

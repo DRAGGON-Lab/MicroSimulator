@@ -418,8 +418,6 @@ class RatePlan:
 
 class ContactParameters:
     activation_margin: float
-    parallel_sine_threshold: float
-    degeneracy_epsilon: float
 
     def __init__(self) -> None: ...
 
@@ -554,7 +552,6 @@ class _SimulationCheckpoint:
 
 class ConstraintContactParameters:
     activation_margin: float
-    degeneracy_epsilon: float
 
     def __init__(self) -> None: ...
 
@@ -610,12 +607,7 @@ class ContactDynamicsParameters:
     contact_stiffness: float
     wall_stiffness: float
     overlap_tolerance: float
-    candidate_margin: float
-    max_overlap_recovery: float
-    max_growth_fraction: float
     max_iterations: int
-    max_refinements: int
-    max_step_halvings: int
     growth: GrowthLoadResponse
     adhesion: Adhesion
     axial_stiffness: float
@@ -1538,16 +1530,8 @@ class Mechanics:
         wall_stiffness: float = 2.0e4,
         axial_stiffness: float = 1.0e6,
         overlap_tolerance: float = 1.0e-3,
-        candidate_margin: float = 0.1,
-        max_overlap_recovery: float = 0.05,
-        max_growth_fraction: float = 0.25,
         max_iterations: int = 20000,
-        max_refinements: int = 10,
-        max_step_halvings: int = 12,
         load: GrowthLoadResponse = ...,
-        contact_parallel_sine_threshold: float = 0.1,
-        contact_degeneracy_epsilon: float = 1.0e-6,
-        constraint_degeneracy_epsilon: float = 1.0e-6,
     ) -> None: ...
 
 class FlowFeedback:

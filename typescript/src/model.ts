@@ -173,15 +173,7 @@ function seedText(seed: bigint | number | string): string {
 
 const contactMembers = [
   "overlapTolerance",
-  "candidateMargin",
-  "maxOverlapRecovery",
-  "maxGrowthFraction",
   "maxIterations",
-  "maxRefinements",
-  "maxStepHalvings",
-  "parallelSineThreshold",
-  "contactDegeneracyEpsilon",
-  "constraintDegeneracyEpsilon",
 ] as const satisfies ReadonlyArray<keyof Contact>;
 
 /**

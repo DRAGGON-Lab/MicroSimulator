@@ -553,16 +553,12 @@ AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::
        options.include_contacts
            ? JsonValue::object({
                  {"activation_margin", real(options.contact_parameters.activation_margin)},
-                 {"parallel_sine_threshold",
-                  real(options.contact_parameters.parallel_sine_threshold)},
-                 {"degeneracy_epsilon", real(options.contact_parameters.degeneracy_epsilon)},
              })
            : JsonValue()},
       {"constraint_contact_parameters",
        options.include_external_contacts
            ? JsonValue::object({
                  {"activation_margin", real(options.constraint_parameters.activation_margin)},
-                 {"degeneracy_epsilon", real(options.constraint_parameters.degeneracy_epsilon)},
              })
            : JsonValue()},
       {"contact_conformance",

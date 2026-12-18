@@ -258,15 +258,6 @@ function mechanics(spec: ModelSpec, path: string): void {
   if (!positive(contact.overlapTolerance)) {
     fail(at, "contact overlap tolerance must be positive");
   }
-  if ((contact.candidateMargin ?? 0) < 0) {
-    fail(at, "contact candidate margin must not be negative");
-  }
-  if (!positive(contact.maxOverlapRecovery)) {
-    fail(at, "contact overlap recovery must be positive");
-  }
-  if (!positive(contact.maxGrowthFraction)) {
-    fail(at, "contact growth fraction must be positive");
-  }
   if (contact.maxIterations === 0) {
     fail(at, "the contact iteration limit must be positive");
   }

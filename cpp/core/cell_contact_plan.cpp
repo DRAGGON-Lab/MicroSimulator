@@ -23,8 +23,8 @@ CellContactPlan plan_cell_contacts(const WorldState& state, const ContactParamet
   plan.data.cell_count = static_cast<std::uint32_t>(geometry.size());
   plan.data.bucket_count = std::bit_ceil(std::max<std::uint32_t>(2 * plan.data.cell_count, 2));
   plan.data.activation_margin = parameters.activation_margin;
-  plan.data.parallel_sine_threshold = parameters.parallel_sine_threshold;
-  plan.data.degeneracy_epsilon = parameters.degeneracy_epsilon;
+  plan.data.parallel_sine_threshold = contact_parallel_sine_threshold;
+  plan.data.degeneracy_epsilon = contact_degeneracy_epsilon;
   plan.centers.resize(std::max<std::size_t>(geometry.size(), 1));
   plan.axes.resize(plan.centers.size());
   plan.ids.assign(geometry.ids.begin(), geometry.ids.end());

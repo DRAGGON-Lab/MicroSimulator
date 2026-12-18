@@ -215,7 +215,7 @@ def test_model_mechanics_are_recorded_and_validated() -> None:
                 contact_stiffness=2000.0,
                 wall_stiffness=5.0e4,
                 load=linear_load(8.0, 1.0),
-                contact_parallel_sine_threshold=0.2,
+                overlap_tolerance=0.002,
             )
         )
     )
@@ -225,9 +225,9 @@ def test_model_mechanics_are_recorded_and_validated() -> None:
     assert recorded["enabled"] is True
     assert recorded["contactStiffness"] == 2000.0
     assert recorded["wallStiffness"] == 5.0e4
-    assert "parallelSineThreshold" not in recorded
-    threshold = built["numerics"]["contact"]["parallelSineThreshold"]
-    assert isinstance(threshold, float) and math.isclose(threshold, 0.2, rel_tol=1e-6)
+    assert "overlapTolerance" not in recorded
+    tolerance = built["numerics"]["contact"]["overlapTolerance"]
+    assert isinstance(tolerance, float) and math.isclose(tolerance, 0.002, rel_tol=1e-6)
     assert recorded["load"] == {
         "type": "Linear",
         "sensitivity": 0.0,
@@ -306,16 +306,15 @@ def test_elastic_deformation_does_not_exchange_or_dilute(
 def test_only_growth_dilutes_during_elastic_release(backend: BackendKind) -> None:
     sim = _simulation(backend, species_count=1)
     rod = CellInit()
-    rod.length, rod.radius, rod.growth_rate = 2.0, 0.5, 1.0
+    # A thin rod elongates by more than a substep allows in one step.
+    rod.length, rod.radius, rod.growth_rate = 2.0, 0.2, 1.0
     rod.species, rod.compression = [1.0], 0.2
     cid = sim.add_cell(rod)
-    params = ContactDynamicsParameters()
-    params.max_growth_fraction = 0.03
-    result = sim.step(0.1, params)
+    result = sim.step(0.1, ContactDynamicsParameters())
     assert result.report.substeps > 1
     assert math.isclose(result.length_increments[0], 0.42, abs_tol=1e-6)
     assert math.isclose(result.rest_length_increments[0], 0.22, abs_tol=1e-6)
-    assert math.isclose(sim.cell(cid).species[0], 3.2 / 3.42, abs_tol=1e-6)
+    assert math.isclose(sim.cell(cid).species[0], 2.6 / 2.82, abs_tol=1e-6)
 
 
 @pytest.mark.parametrize("backend", BACKENDS)

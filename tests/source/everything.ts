@@ -123,12 +123,9 @@ export function build() {
       { position: [12.5, 4, 0.5] },
     ])
     .inoculate(other)
-    .mechanics({
-      overlapTolerance: 0.002,
-      maxIterations: 100,
-      load: exponentialLoad(0.01),
-      parallelSineThreshold: 0.2,
-    })
+    .mechanics(
+      { overlapTolerance: 0.002, maxIterations: 100, load: exponentialLoad(0.01) },
+    )
     .solvingFlowTo(0.00001, 50000)
     .refreshingDegradationEvery(20, 3)
     .steppingBy(0.01);

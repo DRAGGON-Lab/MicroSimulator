@@ -261,9 +261,6 @@ void validate_constraint_contact_parameters(const ConstraintContactParameters& p
   if (!std::isfinite(parameters.activation_margin) || parameters.activation_margin < 0.0F) {
     throw std::invalid_argument("constraint activation margin must be finite and non-negative");
   }
-  if (!std::isfinite(parameters.degeneracy_epsilon) || parameters.degeneracy_epsilon <= 0.0F) {
-    throw std::invalid_argument("constraint degeneracy epsilon must be finite and positive");
-  }
 }
 
 ExternalContactGraph::ExternalContactGraph(std::size_t cell_count,

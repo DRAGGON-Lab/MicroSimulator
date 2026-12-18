@@ -165,12 +165,7 @@ def engine_mechanics():
         contact_stiffness=parameters.contact_stiffness,
         wall_stiffness=parameters.wall_stiffness,
         overlap_tolerance=parameters.overlap_tolerance,
-        candidate_margin=parameters.candidate_margin,
-        max_overlap_recovery=parameters.max_overlap_recovery,
-        max_growth_fraction=parameters.max_growth_fraction,
         max_iterations=parameters.max_iterations,
-        max_refinements=parameters.max_refinements,
-        max_step_halvings=parameters.max_step_halvings,
         load=dict(
             law=growth.law.name.lower(),
             sensitivity=growth.sensitivity,

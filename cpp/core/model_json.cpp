@@ -900,19 +900,10 @@ struct Numerics {
                              })},
               }));
   const auto& contact = numerics.contact;
-  members.put("contact",
-              JsonValue::object({
-                  {"overlapTolerance", number(contact.overlap_tolerance)},
-                  {"candidateMargin", number(contact.candidate_margin)},
-                  {"maxOverlapRecovery", number(contact.max_overlap_recovery)},
-                  {"maxGrowthFraction", number(contact.max_growth_fraction)},
-                  {"maxIterations", count_json(contact.max_iterations)},
-                  {"maxRefinements", count_json(contact.max_refinements)},
-                  {"maxStepHalvings", count_json(contact.max_step_halvings)},
-                  {"parallelSineThreshold", number(contact.contact_parallel_sine_threshold)},
-                  {"contactDegeneracyEpsilon", number(contact.contact_degeneracy_epsilon)},
-                  {"constraintDegeneracyEpsilon", number(contact.constraint_degeneracy_epsilon)},
-              }));
+  members.put("contact", JsonValue::object({
+                             {"overlapTolerance", number(contact.overlap_tolerance)},
+                             {"maxIterations", count_json(contact.max_iterations)},
+                         }));
   members.put("flow", JsonValue::object({
                           {"resolveInterval", count_json(numerics.resolve_interval)},
                           {"tolerance", number(numerics.flow_tolerance)},
@@ -969,15 +960,7 @@ struct Numerics {
     ObjectReader contact_reader(*contact, reader.at("contact"));
     auto& held = numerics.contact;
     read_real(contact_reader, "overlapTolerance", held.overlap_tolerance);
-    read_real(contact_reader, "candidateMargin", held.candidate_margin);
-    read_real(contact_reader, "maxOverlapRecovery", held.max_overlap_recovery);
-    read_real(contact_reader, "maxGrowthFraction", held.max_growth_fraction);
     read_count(contact_reader, "maxIterations", held.max_iterations, 0, uint32_max);
-    read_count(contact_reader, "maxRefinements", held.max_refinements, 0, uint32_max);
-    read_count(contact_reader, "maxStepHalvings", held.max_step_halvings, 0, uint32_max);
-    read_real(contact_reader, "parallelSineThreshold", held.contact_parallel_sine_threshold);
-    read_real(contact_reader, "contactDegeneracyEpsilon", held.contact_degeneracy_epsilon);
-    read_real(contact_reader, "constraintDegeneracyEpsilon", held.constraint_degeneracy_epsilon);
     contact_reader.finish();
   }
   if (const auto* flow = reader.find("flow"); flow != nullptr) {

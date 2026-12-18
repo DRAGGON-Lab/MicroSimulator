@@ -336,7 +336,6 @@ void test_failed_step_leaves_the_simulation_unchanged() {
   // One iteration cannot resolve two coupled contacts at any substep length.
   parameters.max_iterations = 1;
   parameters.overlap_tolerance = 1.0e-7F;
-  parameters.max_step_halvings = 2;
   bool failed = false;
   try {
     std::ignore = simulation.step(0.1F, parameters);
