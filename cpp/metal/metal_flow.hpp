@@ -30,11 +30,6 @@ class FlowSolver {
   [[nodiscard]] ResolvedPortFlowResult solve_resolved_ports(
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
       const ResolvedPortFlowParameters& parameters);
-  [[nodiscard]] InertialFlowResult advance_inertial(const SignalGridSpec& spec,
-                                                    std::span<const FlowPort> ports,
-                                                    std::span<const float> drag,
-                                                    const FlowState& state,
-                                                    const InertialFlowParameters& parameters);
   [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity);
   // A flow kernel run by its name on the inputs of `probe`, as the
   // conformance tests hold it to its specification.

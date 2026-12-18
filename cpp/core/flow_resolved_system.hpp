@@ -140,116 +140,6 @@ inline void apply_resolved_divergence(const FlowGridLayout& layout,
   });
 }
 
-// What the velocity of `component` carries of itself through the side that
-// the control volume of its face at `at` shares with that of the next face
-// along `axis`.
-[[nodiscard]] inline double resolved_momentum_flux(const FlowGridLayout& layout,
-                                                   std::span<const std::uint8_t> exists,
-                                                   std::span<const double> velocity,
-                                                   std::size_t component,
-                                                   const std::array<std::uint32_t, 3>& at,
-                                                   std::size_t axis) {
-  auto next = at;
-  ++next[axis];
-  const auto here = layout.face_index(component, at[0], at[1], at[2]);
-  const auto there = layout.face_index(component, next[0], next[1], next[2]);
-  const auto dimensions = layout.face_dimensions(component);
-  double carrier = 0.0;
-  if (axis == component) {
-    carrier = 0.5 * (velocity[here] + velocity[there]);
-  } else {
-    // A wall lies between two faces unless fluid touches both.
-    if (exists[here] == 0 || exists[there] == 0) {
-      return 0.0;
-    }
-    // The side spans the faces of `axis` above the two sites beside the
-    // face, or above the one site an exterior face has.
-    double sum = 0.0;
-    double count = 0.0;
-    for (const auto side : {-1, 0}) {
-      auto site = at;
-      if (side < 0) {
-        if (at[component] == 0) {
-          continue;
-        }
-        --site[component];
-      } else if (at[component] >= layout.dimensions()[component]) {
-        continue;
-      }
-      ++site[axis];
-      sum += velocity[layout.face_index(axis, site[0], site[1], site[2])];
-      count += 1.0;
-    }
-    carrier = sum / count;
-  }
-  const auto forward = carrier >= 0.0;
-  const auto upwind = velocity[forward ? here : there];
-  const auto downwind = velocity[forward ? there : here];
-  auto far = upwind;
-  auto beyond = forward ? at : next;
-  const auto inside = forward ? at[axis] > 0 : next[axis] + 1 < dimensions[axis];
-  if (inside) {
-    beyond[axis] = forward ? beyond[axis] - 1 : beyond[axis] + 1;
-    const auto index = layout.face_index(component, beyond[0], beyond[1], beyond[2]);
-    if (axis == component || exists[index] != 0) {
-      far = velocity[index];
-    }
-  }
-  const auto ahead = downwind - upwind;
-  const auto behind = upwind - far;
-  auto increment = 0.0;
-  if (ahead != 0.0 && behind * ahead > 0.0) {
-    const auto ratio = behind / ahead;
-    increment = 0.5 * (2.0 * ratio / (1.0 + ratio)) * ahead;
-  }
-  return carrier * (upwind + increment);
-}
-
-// The divergence of the flux of momentum, div(u u), at every face that
-// carries flow. Each face's velocity is carried through the sides of its own
-// control volume, which is the grid's shifted half a site along the face's
-// axis. A side takes its value from the upwind face with the van Leer
-// increment that transport takes. A wall beside a face carries nothing, and
-// an open exterior face carries its own velocity out or in.
-inline void apply_resolved_convection(const FlowGridLayout& layout,
-                                      std::span<const std::uint8_t> active,
-                                      std::span<const std::uint8_t> exists,
-                                      std::span<const double> velocity,
-                                      std::vector<double>& output) {
-  const auto faces = layout.total_face_count();
-  if (velocity.size() != faces || active.size() != faces || exists.size() != faces) {
-    throw std::invalid_argument("resolved-flow face vector has the wrong size");
-  }
-  output.assign(velocity.size(), 0.0);
-  parallel_for(velocity.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
-    for (std::size_t index = begin; index < end; ++index) {
-      if (active[index] == 0) {
-        continue;
-      }
-      const auto [component, at] = layout.face_coordinates(index);
-      const auto dimensions = layout.face_dimensions(component);
-      double result = 0.0;
-      for (std::size_t axis = 0; axis < 3; ++axis) {
-        if (layout.dimensions()[axis] == 1) {
-          continue;
-        }
-        const auto through_end = axis == component ? velocity[index] * velocity[index] : 0.0;
-        auto below = at;
-        const auto upper =
-            at[axis] + 1 < dimensions[axis]
-                ? resolved_momentum_flux(layout, exists, velocity, component, at, axis)
-                : through_end;
-        const auto lower = at[axis] > 0
-                               ? resolved_momentum_flux(layout, exists, velocity, component,
-                                                        (--below[axis], below), axis)
-                               : through_end;
-        result += (upper - lower) / static_cast<double>(layout.spacing()[axis]);
-      }
-      output[index] = result;
-    }
-  });
-}
-
 // The operator of the resolved block system on a vector that holds the
 // velocity of every face and then the pressure of every site: the momentum
 // operator of the velocity plus the gradient of the pressure at each face, and
@@ -513,13 +403,9 @@ class ResolvedFlowSystem {
   //
   // `cells` adds the drag of the device's cells to `drag`, and the force they
   // exert besides to the forcing.
-  //
-  // `inertia` adds to the drag of every face that carries flow. A fluid step
-  // of length dt sets it to the density over the viscosity and dt, times the
-  // weight its time difference gives the new velocity.
   ResolvedFlowSystem(const SignalGridSpec& spec, std::span<const float> drag,
                      const FlowBoundary& boundary, std::span<const double> known_pressure = {},
-                     const FlowDrag& cells = {}, float inertia = 0.0F)
+                     const FlowDrag& cells = {})
       : spec_(spec),
         layout_(spec),
         fluid_(layout_.site_count(), 1),
@@ -530,9 +416,6 @@ class ResolvedFlowSystem {
         diagonal_(layout_.total_face_count()),
         force_(layout_.total_face_count()),
         flux_weight_(layout_.total_face_count(), 1.0F) {
-    if (!std::isfinite(inertia) || inertia < 0.0F) {
-      throw std::invalid_argument("resolved-flow inertia must be finite and non-negative");
-    }
     if (boundary.open.size() != layout_.total_face_count() ||
         boundary.pressure.size() != layout_.total_face_count()) {
       throw std::logic_error("flow boundary does not match the grid's faces");
@@ -588,7 +471,7 @@ class ResolvedFlowSystem {
         sum += drag_[*upper];
         count += 1.0F;
       }
-      face_drag_[index] = (sum / count) + inertia;
+      face_drag_[index] = sum / count;
       diagonal_[index] = face_drag_[index];
       for (std::size_t axis_index = 0; axis_index < 3; ++axis_index) {
         if (layout_.dimensions()[axis_index] > 1) {
@@ -812,12 +695,6 @@ class ResolvedFlowSystem {
         force_[index] = static_cast<float>(static_cast<double>(force_[index]) + force[index]);
       }
     }
-  }
-
-  // The divergence of the flux of momentum, div(u u), at every face that
-  // carries flow, as `apply_resolved_convection` computes it.
-  void convection(std::span<const double> velocity, std::vector<double>& output) const {
-    apply_resolved_convection(layout_, active_, exists_, velocity, output);
   }
 
   // The sites whose pressure an open face holds: those a path of active faces
@@ -1389,270 +1266,6 @@ template <typename SolveSystem>
       .report = report,
       .ports = solution.ports,
       .basis = std::move(solution.basis),
-  };
-}
-
-// The length of the next fluid step of an inertial advance over `duration`,
-// with `remaining` of it left. A fluid with density takes `time_step` where it
-// is positive, and otherwise halves the duration until the fastest fluid,
-// whose speed `fastest()` gives, moves at most `courant` times `spacing` in a
-// step. A step that overshoots the rest by more than rounding is cut to it. A
-// fluid without density takes the whole duration.
-template <typename Fastest>
-[[nodiscard]] double inertial_step_length(double density, float time_step, float courant,
-                                          double spacing, Fastest&& fastest, double duration,
-                                          double remaining) {
-  auto step = duration;
-  if (density > 0.0) {
-    if (time_step > 0.0F) {
-      step = static_cast<double>(time_step);
-    } else {
-      const auto speed = fastest();
-      const auto limit = speed > 0.0 ? static_cast<double>(courant) * spacing / speed : duration;
-      while (step > limit) {
-        step *= 0.5;
-      }
-    }
-    // A step that overshoots the rest by more than rounding is cut to it.
-    if (step > remaining * (1.0 + 1.0e-5)) {
-      step = remaining;
-    }
-  }
-  return step;
-}
-
-// The time difference of a fluid step: whether it differences over two steps,
-// which a fluid with density does when the step before it had the same length
-// to within one part in 10^4, the inertia rho / (mu dt) of the step, and the
-// inertia it adds to the momentum operator, that rate times 3/2 over two steps
-// and 1 over one.
-struct InertialWeight {
-  bool second_order{false};
-  double rate{0.0};
-  double inertia{0.0};
-};
-
-[[nodiscard]] inline InertialWeight inertial_weight(double density, double viscosity, double step,
-                                                    bool has_previous, double previous_step) {
-  const auto second_order =
-      density > 0.0 && has_previous && std::abs(previous_step - step) <= 1.0e-4 * step;
-  const auto rate = density / (viscosity * step);
-  const auto inertia = density > 0.0 ? (second_order ? 1.5 : 1.0) * rate : 0.0;
-  return {.second_order = second_order, .rate = rate, .inertia = inertia};
-}
-
-// What a fluid step inherits at every face: the inertia of the velocities
-// before it, `moving` one step back and `moved_before` two, and the momentum
-// flux they carry, `carried` and `previous_carried`. Over two steps the
-// velocities enter the backward difference and the flux is extrapolated to
-// the new time; over one, each is that of the step before.
-inline void inertial_inherited(double density, double viscosity, const InertialWeight& weight,
-                               std::span<const float> moving, std::span<const float> moved_before,
-                               std::span<const float> carried,
-                               std::span<const float> previous_carried,
-                               std::span<double> inherited) {
-  const auto rate = weight.rate;
-  const auto ratio = density / viscosity;
-  for (std::size_t face = 0; face < inherited.size(); ++face) {
-    if (weight.second_order) {
-      inherited[face] =
-          rate * (2.0 * moving[face] - 0.5 * moved_before[face]) -
-          ratio * (2.0 * carried[face] - (previous_carried.empty() ? 0.0 : previous_carried[face]));
-    } else {
-      inherited[face] = rate * moving[face] - ratio * carried[face];
-    }
-  }
-}
-
-// Advances a flow with inertia through ports. Each fluid step solves the
-// block system of the resolved flow with the fluid's inertia added to its
-// drag, and what the step inherits on its right-hand side: the velocities
-// before it and the momentum they carry, which `convect(system, velocity)`
-// gives on a backend as div(u u) at every face. The first step from a state
-// differences time backward over one step, and each later step of the same
-// length over two, with the momentum flux extrapolated to the new time.
-//
-// A step is linear in the pressures its ports hold, so it is the same
-// combination as a Stokes port flow: one solve for every port held alone at
-// unit pressure, which serves every step of one length, and one solve a step
-// for what the step inherits with every port at zero.
-template <typename SolveSystem, typename Convect>
-[[nodiscard]] InertialFlowResult advance_inertial_port_flow(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
-    const FlowState& state, const InertialFlowParameters& parameters, SolveSystem&& solve_system,
-    Convect&& convect) {
-  parameters.validate();
-  validate_flow_ports(spec, ports, !parameters.cells.source.empty() || !state.velocity.empty());
-  const FlowGridLayout layout(spec);
-  const auto face_count = layout.total_face_count();
-  if ((!state.velocity.empty() && state.velocity.size() != face_count) ||
-      (!state.previous_velocity.empty() && state.previous_velocity.size() != face_count)) {
-    throw std::invalid_argument("a flow state must hold one velocity per grid face");
-  }
-  const auto faces = open_port_faces(spec, layout, ports);
-  const ResolvedSolveControls controls{
-      .relative_tolerance = parameters.relative_tolerance,
-      .max_outer_iterations = parameters.max_outer_iterations,
-      .inner_relative_tolerance = parameters.inner_relative_tolerance,
-      .max_inner_iterations = parameters.max_inner_iterations,
-  };
-  InertialFlowReport report;
-  const auto measure = [&](const ResolvedSystemSolve& solved) {
-    ++report.solves;
-    report.outer_iterations += solved.outer_iterations;
-    report.inner_iterations += solved.inner_iterations;
-    report.relative_residual = std::max(report.relative_residual, solved.relative_residual);
-    report.momentum_relative_residual =
-        std::max(report.momentum_relative_residual, solved.momentum_relative_residual);
-  };
-  const std::vector<float> at_rest(ports.size(), 0.0F);
-  const auto closed = port_flow_boundary(layout, ports, at_rest);
-  const FlowDrag dragging{.drag = parameters.cells.drag, .source = {}};
-  // The geometry of every step: which faces carry flow.
-  const ResolvedFlowSystem geometry(spec, drag, closed, {}, dragging);
-  const auto viscosity = static_cast<double>(parameters.viscosity);
-  const auto density = static_cast<double>(parameters.density);
-  const auto spacing =
-      static_cast<double>(*std::min_element(layout.spacing().begin(), layout.spacing().end()));
-
-  std::vector<float> velocity = state.velocity;
-  velocity.resize(face_count, 0.0F);
-  std::vector<float> previous = state.previous_velocity;
-  auto previous_step = static_cast<double>(state.time_step);
-  std::vector<float> carried;
-  std::vector<float> previous_carried;
-  const auto fastest = [&] {
-    float speed = 0.0F;
-    for (const auto value : velocity) {
-      speed = std::max(speed, std::abs(value));
-    }
-    return static_cast<double>(speed);
-  };
-
-  FlowPortBasis basis;
-  double basis_inertia = -1.0;
-  // The system every step of one length solves, but for what the step
-  // inherits. A backend keeps what it holds of a system between solves of
-  // one operator, so the steps and the momentum flux share this one's.
-  std::optional<ResolvedFlowSystem> stepping;
-  PortFlowSolution solution;
-  const auto duration = static_cast<double>(parameters.duration);
-  double remaining = duration;
-  double passed = 0.0;
-  while (remaining > 1.0e-6 * duration) {
-    if (report.steps >= parameters.max_steps) {
-      throw std::runtime_error("inertial flow did not cover its duration within the step limit");
-    }
-    const auto step = inertial_step_length(density, parameters.time_step, parameters.courant,
-                                           spacing, fastest, duration, remaining);
-    const auto weight = inertial_weight(density, viscosity, step, !previous.empty(), previous_step);
-    const auto second_order = weight.second_order;
-    const auto inertia = weight.inertia;
-    if (inertia != basis_inertia) {
-      std::uint32_t solves = 0;
-      basis = port_flow_basis(
-          faces, viscosity,
-          [&](std::span<const float> pressures) {
-            const auto known = shallow_port_pressure(spec, ports, pressures);
-            const ResolvedFlowSystem system(spec, drag,
-                                            port_flow_boundary(layout, ports, pressures), known,
-                                            dragging, static_cast<float>(inertia));
-            ResolvedSystemSolve solved = solve_refined(system, controls, solve_system);
-            measure(solved);
-            PortFlowSolve result{.velocity = std::move(solved.velocity),
-                                 .pressure = std::vector<double>(spec.site_count(), 0.0)};
-            for (std::size_t site = 0; site < result.pressure.size(); ++site) {
-              if (system.fluid()[site] != 0) {
-                result.pressure[site] = static_cast<double>(solved.pressure[site]) +
-                                        (known.empty() ? 0.0 : known[site]);
-              }
-            }
-            return result;
-          },
-          {}, solves);
-      basis_inertia = inertia;
-      stepping.emplace(spec, drag, closed, std::span<const double>{}, parameters.cells,
-                       static_cast<float>(inertia));
-    }
-    // What the step inherits, and the flow it drives with every port at zero.
-    std::vector<double> inherited(face_count, 0.0);
-    if (density > 0.0) {
-      // Inertia and the momentum flux are those of the velocity at each
-      // face's center, which the state holds as the volume the face carries.
-      const auto moving = geometry.point_velocity(velocity);
-      const auto moved_before =
-          second_order ? geometry.point_velocity(previous) : std::vector<float>{};
-      if (second_order && previous_carried.empty()) {
-        previous_carried = convect(*stepping, std::span<const float>(moved_before));
-      }
-      carried = convect(*stepping, std::span<const float>(moving));
-      inertial_inherited(density, viscosity, weight, moving, moved_before, carried,
-                         previous_carried, inherited);
-    }
-    if (density > 0.0 || !parameters.cells.source.empty()) {
-      const auto forced = stepping->forced(inherited);
-      ResolvedSystemSolve solved = solve_refined(forced, controls, solve_system);
-      measure(solved);
-      basis.driven_velocity = std::move(solved.velocity);
-      basis.driven_pressure.assign(solved.pressure.begin(), solved.pressure.end());
-    }
-    solution = combine_port_flows(basis, ports);
-    double moved = 0.0;
-    double size = 0.0;
-    for (std::size_t face = 0; face < face_count; ++face) {
-      const auto difference = static_cast<double>(solution.velocity[face]) - velocity[face];
-      moved += difference * difference;
-      size += static_cast<double>(solution.velocity[face]) * solution.velocity[face];
-    }
-    report.change = size > 0.0 ? static_cast<float>(std::sqrt(moved / size)) : 0.0F;
-    previous = std::move(velocity);
-    previous_carried = std::move(carried);
-    previous_step = step;
-    velocity = solution.velocity;
-    ++report.steps;
-    report.time_step = static_cast<float>(step);
-    remaining -= step;
-    passed += step;
-    if (density == 0.0) {
-      report.steady = true;
-      passed = duration;
-      break;
-    }
-    if (parameters.steady_tolerance > 0.0F &&
-        static_cast<double>(report.change) <=
-            static_cast<double>(parameters.steady_tolerance) * step) {
-      report.steady = true;
-      passed = duration;
-      break;
-    }
-  }
-
-  const std::vector<double> field(velocity.begin(), velocity.end());
-  const auto divergence = geometry.flux_divergence(field);
-  double square_sum = 0.0;
-  std::size_t fluid_count = 0;
-  for (std::size_t site = 0; site < divergence.size(); ++site) {
-    if (geometry.fluid()[site] != 0) {
-      square_sum += divergence[site] * divergence[site];
-      ++fluid_count;
-    }
-  }
-  report.divergence_rms =
-      fluid_count == 0
-          ? 0.0F
-          : static_cast<float>(std::sqrt(square_sum / static_cast<double>(fluid_count)));
-  report.max_speed = solution.max_speed;
-  FlowState advanced{
-      .velocity = velocity,
-      .previous_velocity = density > 0.0 ? std::move(previous) : std::vector<float>{},
-      .time_step = density > 0.0 ? static_cast<float>(previous_step) : 0.0F,
-      .time = state.time + passed};
-  return {
-      .field = make_velocity_field(spec, layout, velocity),
-      .pressure = std::move(solution.pressure),
-      .state = std::move(advanced),
-      .report = report,
-      .ports = std::move(solution.ports),
   };
 }
 

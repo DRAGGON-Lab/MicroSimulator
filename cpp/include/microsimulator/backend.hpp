@@ -117,9 +117,6 @@ class FlowProvider {
       const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
       const ResolvedPortFlowParameters& parameters) = 0;
   // Advances a flow with inertia through ports from `state`.
-  [[nodiscard]] virtual InertialFlowResult advance_inertial_flow(
-      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
-      const FlowState& state, const InertialFlowParameters& parameters) = 0;
   // The largest shear stress a wall exerts on the fluid of each site, from
   // the velocity field of `spec`.
   [[nodiscard]] virtual std::vector<float> wall_shear_stress(const SignalGridSpec& spec,

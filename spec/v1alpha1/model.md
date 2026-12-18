@@ -123,7 +123,7 @@ A reader accepts the members a cluster fills in (`uid`, `resourceVersion`, `gene
 
 The values are UCUM codes. Every quantity is in the coherent unit built from these: a speed is a length per time, a diffusion coefficient a length squared per time, a growth rate a reciprocal time.
 
-Forces are in piconewtons and pressures in pascals, which is one piconewton per square micrometer. A fluid's viscosity and density are the exception to the coherent units: they are stated in Pa·s and kg/m³ whatever the time unit.
+Forces are in piconewtons and pressures in pascals, which is one piconewton per square micrometer. A fluid's viscosity is the exception to the coherent units: it is stated in Pa·s whatever the time unit.
 
 The levels of signals and species carry no declared unit.
 
@@ -275,7 +275,7 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `device` | [device](#devices) | `{"type": "Substrate"}` | Where the cells live. |
-| `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C; and `density`, not negative, in kg/m³, `0` by default, which leaves inertia out of the flow. A fluid with density flows with inertia: it takes time to follow its ports, and the momentum it carries shapes its flow. That needs a `Layout` with ports and `resolvedFlow`. |
+| `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C. |
 | `surface` | object | its members' defaults | What the device's walls, floor, and roof are to a cell they press on: `friction`, not negative, `0` by default. A wall presses on a cell that overlaps it, as a floor and a roof closer together than a cell is wide do, and rubs it with a force per unit speed of `friction` times the cell's length and the force it presses with. Zero is a surface that only keeps cells out. And `adhesion`, how the poles of cells stick to the surface: see [adhesion](#adhesion). |
 | `flowSpeed` | real | `0` | The mean speed of the media through the device. |
 | `reservoirs` | list of [reservoirs](#reservoirs) | `[]` | Well-mixed volumes of liquid behind the device's ports. Each name appears once. |

@@ -1263,12 +1263,6 @@ export const modelSchema: Schema = {
               "$ref": "#/$defs/real",
               "exclusiveMinimum": 0,
               "default": 0.001
-            },
-            "density": {
-              "description": "Density in kg/m³. Zero leaves inertia out of the flow.",
-              "$ref": "#/$defs/real",
-              "minimum": 0,
-              "default": 0
             }
           },
           "additionalProperties": false,

@@ -774,13 +774,6 @@
                                     "maximum": 3.4028234663852886e+38,
                                     "exclusiveMinimum": true,
                                     "default": 0.001
-                                  },
-                                  "density": {
-                                    "description": "Density in kg/m\u00b3. Zero leaves inertia out of the flow.",
-                                    "type": "number",
-                                    "minimum": 0,
-                                    "maximum": 3.4028234663852886e+38,
-                                    "default": 0
                                   }
                                 },
                                 "default": {}

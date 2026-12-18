@@ -1101,7 +1101,6 @@ struct Numerics {
   members.put("device", std::visit(DeviceEncoder{}, environment.device()));
   members.put("fluid", JsonValue::object({
                            {"viscosity", number(environment.fluid().viscosity)},
-                           {"density", number(environment.fluid().density)},
                        }));
   const auto& adhesion = environment.surface().adhesion;
   members.put("surface",
@@ -1178,13 +1177,9 @@ void at_path(const JsonPath& path, Step&& step) {
     ObjectReader fluid_reader(*fluid, fluid_path);
     Fluid held;
     read_real(fluid_reader, "viscosity", held.viscosity);
-    read_real(fluid_reader, "density", held.density);
     fluid_reader.finish();
     if (held.viscosity <= 0.0F) {
       fail(fluid_reader.at("viscosity"), "a fluid needs a positive viscosity");
-    }
-    if (held.density < 0.0F) {
-      fail(fluid_reader.at("density"), "a fluid needs a density that is not negative");
     }
     at_path(fluid_path, [&] { environment.with_fluid(held); });
   }

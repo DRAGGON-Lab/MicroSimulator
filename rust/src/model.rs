@@ -772,8 +772,7 @@ impl Environment {
         self
     }
 
-    /// The liquid the device carries: its viscosity in Pa·s and its density
-    /// in kg/m³.
+    /// The liquid the device carries: its viscosity in Pa·s.
     pub fn with_fluid(mut self, fluid: Fluid) -> Self {
         self.held.fluid = Some(fluid);
         self

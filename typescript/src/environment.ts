@@ -31,7 +31,7 @@ export type SignalSolver = NonNullable<Signals["solver"]>;
 export type Reservoir = NonNullable<
   documents.Environment["reservoirs"]
 >[number];
-/** The liquid a device carries: `viscosity` in Pa·s and `density` in kg/m³. */
+/** The liquid a device carries: `viscosity` in Pa·s. */
 export type Fluid = NonNullable<documents.Environment["fluid"]>;
 /**
  * What a device's walls are to a cell they press on: `friction`, a force per
@@ -165,15 +165,12 @@ export class Environment {
 
   // The liquid the device carries.
   withFluid(fluid: Fluid): this {
-    const { viscosity, density } = fluid;
+    const { viscosity } = fluid;
     if (
       viscosity !== undefined &&
       !(Number.isFinite(viscosity) && viscosity > 0)
     ) {
       throw new ModelError("a fluid needs a finite, positive viscosity");
-    }
-    if (density !== undefined && !(Number.isFinite(density) && density >= 0)) {
-      throw new ModelError("a fluid needs a finite, non-negative density");
     }
     this.#fluid = fluid;
     return this;

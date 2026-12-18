@@ -483,19 +483,6 @@ void run_cuda_refinement_retry(std::uint32_t device_index) {
     }
   }
 
-  InertialFlowParameters inertial;
-  inertial.density = 1.0F;
-  inertial.time_step = 0.015625F;
-  inertial.duration = inertial.time_step;
-  const auto first = candidate.advance_inertial_flow(spec, ports, {}, {}, inertial);
-  const auto continued = candidate.advance_inertial_flow(spec, ports, {}, first.state, inertial);
-  Simulation restarted(candidate.checkpoint(), cuda);
-  const auto resumed = restarted.advance_inertial_flow(spec, ports, {}, first.state, inertial);
-  compare_fields(resumed.field, continued.field, "inertial restart");
-  compare_values(resumed.pressure, continued.pressure, "inertial restart pressure");
-  assert(resumed.state.time == 2.0 * inertial.time_step);
-  assert(resumed.state.previous_velocity == first.state.velocity);
-
   const auto small_again = candidate.solve_resolved_flow(smaller, {});
   assert(small_again.field.y_faces == small_solution.field.y_faces);
   assert(small_again.pressure == small_solution.pressure);

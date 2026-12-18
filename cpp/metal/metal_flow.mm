@@ -227,7 +227,6 @@ struct FlowSolver::Impl {
       gradient = make_pipeline(device, library, @"resolved_flow_gradient");
       divergence = make_pipeline(device, library, @"resolved_flow_divergence");
       wall_shear = make_pipeline(device, library, @"resolved_flow_wall_shear");
-      convection = make_pipeline(device, library, @"resolved_flow_convection");
       pcg_initialize = make_pipeline(device, library, @"flow_pcg_initialize");
       pcg_precondition = make_pipeline(device, library, @"flow_pcg_precondition");
       vector_combine = make_pipeline(device, library, @"flow_vector_combine");
@@ -703,8 +702,8 @@ struct FlowSolver::Impl {
   };
 
   // Everything on the device that depends on a block system's operator and
-  // not on its right-hand side. Solves of one operator, as the steps of a
-  // flow with inertia and the solves of a port basis are, share it.
+  // not on its right-hand side. Solves of one operator, as the solves of a
+  // port basis and the passes of a refined solve are, share it.
   struct Prepared {
     std::vector<std::uint8_t> fluid_mask;
     std::vector<std::uint8_t> active_mask;
@@ -1254,24 +1253,6 @@ struct FlowSolver::Impl {
     });
   }
 
-  // div(u u) at every face of a system that carries flow.
-  std::vector<float> convect(const detail::ResolvedFlowSystem& system,
-                             std::span<const float> velocity) const {
-    auto& held = prepare(system);
-    const auto faces = held.grid.total_face_count;
-    std::memcpy(held.scaled.contents, velocity.data(), velocity.size_bytes());
-    dispatch(convection, faces, "Metal resolved-flow convection failed",
-             [&](id<MTLComputeCommandEncoder> encoder) {
-               [encoder setBuffer:held.scaled offset:0 atIndex:0];
-               [encoder setBuffer:held.active offset:0 atIndex:1];
-               [encoder setBuffer:held.exists offset:0 atIndex:2];
-               [encoder setBuffer:held.gradient offset:0 atIndex:3];
-               [encoder setBytes:&held.grid length:sizeof(held.grid) atIndex:4];
-             });
-    const auto* values = static_cast<const float*>(held.gradient.contents);
-    return {values, values + faces};
-  }
-
   // Solves one resolved block system and returns its velocity on every face
   // and its pressure at every site. A block vector is one buffer, the faces
   // and then the sites. Each step of the outer iteration is one command: the
@@ -1472,7 +1453,6 @@ struct FlowSolver::Impl {
   id<MTLComputePipelineState> gradient;
   id<MTLComputePipelineState> divergence;
   id<MTLComputePipelineState> wall_shear;
-  id<MTLComputePipelineState> convection;
   id<MTLComputePipelineState> pcg_initialize;
   id<MTLComputePipelineState> pcg_precondition;
   id<MTLComputePipelineState> vector_subtract;
@@ -1582,20 +1562,6 @@ ResolvedPortFlowResult FlowSolver::solve_resolved_ports(
       });
 }
 
-InertialFlowResult FlowSolver::advance_inertial(const SignalGridSpec& spec,
-                                                std::span<const FlowPort> ports,
-                                                std::span<const float> drag, const FlowState& state,
-                                                const InertialFlowParameters& parameters) {
-  return detail::advance_inertial_port_flow(
-      spec, ports, drag, state, parameters,
-      [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
-        return impl_->solve_resolved_system(system, controls);
-      },
-      [&](const detail::ResolvedFlowSystem& system, std::span<const float> velocity) {
-        return impl_->convect(system, velocity);
-      });
-}
-
 std::vector<float> FlowSolver::wall_shear_stress(const SignalGridSpec& spec, float viscosity) {
   spec.validate();
   if (!std::isfinite(viscosity) || viscosity <= 0.0F) {
@@ -1691,22 +1657,6 @@ detail::ProbeOutputs FlowSolver::probe(const detail::KernelProbe& probe) {
                     });
     const auto* values = static_cast<const float*>(divergence.contents);
     return {{"divergence", std::vector<double>(values, values + sites)}};
-  }
-  if (probe.kernel == "resolved_flow_convection") {
-    const auto velocity = impl_->upload<float>(probe.floats("velocity"), "probe velocity");
-    const auto active = impl_->upload<std::uint8_t>(probe.mask("active"), "probe active mask");
-    const auto exists = impl_->upload<std::uint8_t>(probe.mask("exists"), "probe face mask");
-    const auto output = impl_->float_buffer(faces, "probe output");
-    impl_->dispatch(impl_->convection, faces, "Metal resolved convection probe failed",
-                    [&](id<MTLComputeCommandEncoder> encoder) {
-                      [encoder setBuffer:velocity offset:0 atIndex:0];
-                      [encoder setBuffer:active offset:0 atIndex:1];
-                      [encoder setBuffer:exists offset:0 atIndex:2];
-                      [encoder setBuffer:output offset:0 atIndex:3];
-                      [encoder setBytes:&grid length:sizeof(grid) atIndex:4];
-                    });
-    const auto* values = static_cast<const float*>(output.contents);
-    return {{"output", std::vector<double>(values, values + faces)}};
   }
   if (probe.kernel == "resolved_flow_wall_shear") {
     const auto flag = [&](const char* name) { return probe.scalar(name) != 0.0F ? 1U : 0U; };

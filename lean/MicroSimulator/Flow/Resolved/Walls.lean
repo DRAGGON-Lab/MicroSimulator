@@ -28,7 +28,7 @@ the wall to halfway toward the next face, `wallWeight`. Between two walls it is 
 carries `gapWeight`.
 
 *The drag of a face* is then the mean drag of the fluid sites beside it, of porous material and of
-cells, with the inertia of a time step and the wall drag.
+cells, with the wall drag.
 -/
 
 @[expose] public section
@@ -89,12 +89,12 @@ def wallDragToward (x : g.shape.Face) (d : Lattice.Direction) : K :=
 def wallDrag (x : g.shape.Face) : K :=
   Lattice.sumDirections (g.wallDragToward distance x)
 
-/-- **The drag of a face** that carries flow: the mean of `drag` over the fluid sites beside it, the
-inertia of a time step, and, where the grid is given the distance to its walls, the wall drag. -/
-def faceDrag (drag : g.shape.Sites → K) (inertia : K) (distance : Option (g.shape.Sites → K))
+/-- **The drag of a face** that carries flow: the mean of `drag` over the fluid sites beside it and,
+where the grid is given the distance to its walls, the wall drag. -/
+def faceDrag (drag : g.shape.Sites → K) (distance : Option (g.shape.Sites → K))
     (x : g.shape.Face) : K :=
   if g.carries x then
-    g.meanBeside drag x + inertia + (distance.elim 0 fun r => g.wallDrag r x)
+    g.meanBeside drag x + (distance.elim 0 fun r => g.wallDrag r x)
   else 0
 
 /-- **The distance to a wall across a face.** The edge of the grid is a wall half a spacing away. -/
@@ -228,10 +228,9 @@ theorem hold_add_wallDrag_nonneg (distance : g.shape.Sites → ℝ) {x : g.shape
 
 /-- **The coefficients of the solver's momentum operator are not negative**, so that `posDef_A`
 applies to it. -/
-theorem hold_add_faceDrag_nonneg {drag : g.shape.Sites → ℝ} {inertia : ℝ}
-    (drag_nonneg : ∀ t, 0 ≤ drag t) (inertia_nonneg : 0 ≤ inertia)
+theorem hold_add_faceDrag_nonneg {drag : g.shape.Sites → ℝ} (drag_nonneg : ∀ t, 0 ≤ drag t)
     (distance : Option (g.shape.Sites → ℝ)) (x : g.shape.Face) :
-    0 ≤ g.hold x + g.dragOn (g.faceDrag drag inertia distance) x := by
+    0 ≤ g.hold x + g.dragOn (g.faceDrag drag distance) x := by
   by_cases carries : g.carries x
   · have mean_nonneg : 0 ≤ g.meanBeside drag x := by
       unfold meanBeside
@@ -239,7 +238,7 @@ theorem hold_add_faceDrag_nonneg {drag : g.shape.Sites → ℝ} {inertia : ℝ}
     rw [dragOn, ite_eq_left carries, faceDrag, ite_eq_left carries]
     cases distance with
     | none =>
-      exact add_nonneg (hold_nonneg x) (by simpa using add_nonneg mean_nonneg inertia_nonneg)
+      exact add_nonneg (hold_nonneg x) (by simpa using mean_nonneg)
     | some r =>
       have walls := hold_add_wallDrag_nonneg r carries
       simp only [Option.elim]
@@ -270,7 +269,7 @@ def channelBetweenWalls (shape : Shape) (h : Fin 3 → ℚ) :
   ⟨around shape h solid opened, distance⟩
 
 /-- **The assembly of the solver's grid**, worked out: the masks, the drag and the share of each
-face, from the solid sites, the drags of porous material and of cells, and the inertia. -/
+face, from the solid sites and the drags of porous material and of cells. -/
 def assemblyOf (name : String) (g : FluidGrid ℚ) (opened : g.shape.Face → Bool)
     (distance : Option (g.shape.Sites → ℚ)) : Example where
   name := name
@@ -281,15 +280,14 @@ def assemblyOf (name : String) (g : FluidGrid ℚ) (opened : g.shape.Face → Bo
     [("solid", .sites (indicator (!g.fluid ·))), ("opened", .faces (indicator opened)),
       ("knows its walls", .number (if distance.isSome then 1 else 0)),
       ("distance to a wall", .sites (distance.getD fun t => scatter 11 4 t / 4)),
-      ("porous drag", .sites (drag 1)), ("drag of cells", .sites (drag 2)),
-      ("inertia", .number (3 / 4))]
+      ("porous drag", .sites (drag 1)), ("drag of cells", .sites (drag 2))]
   answers :=
     let drag (t : g.shape.Sites) : Rounded := (scatter 23 1 t / 8 : ℚ) + (scatter 23 2 t / 8 : ℚ)
     let distance := distance.map fun r t => (r t : Rounded)
     [("fluid", .known (.sites (indicator g.fluid))),
       ("carries flow", .known (.faces (indicator g.carries))),
       ("touches fluid", .known (.faces (indicator g.touchesFluid))),
-      ("drag", .ofFaces (g.rounded.faceDrag drag (3 / 4 : ℚ) distance)),
+      ("drag", .ofFaces (g.rounded.faceDrag drag distance)),
       ("share", .ofFaces (g.rounded.share distance))]
 
 /-- **The worked examples of the assembly**: the example grids, which do not know their walls, and

@@ -584,11 +584,6 @@ export interface Environment {
      * @default 0.001
      */
     viscosity?: number;
-    /**
-     * Density in kg/m³. Zero leaves inertia out of the flow.
-     * @default 0
-     */
-    density?: number;
   };
   /**
    * What the device's walls, floor, and roof are to a cell they press on.

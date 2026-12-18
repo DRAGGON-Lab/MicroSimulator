@@ -243,11 +243,6 @@ struct Model::Impl {
   std::vector<std::size_t> port_reservoirs;
   bool scheduled_ports{false};
   FlowPortBasis port_basis;
-  // Whether the device's fluid has inertia, its motion when it has, and
-  // whether that motion has stopped changing under what the ports now hold.
-  bool inertial{false};
-  FlowState fluid_state;
-  bool fluid_steady{false};
   // What the cells exerted on the fluid when the flow was last solved.
   FlowDrag solved_drag;
   // What the cells exerted on the fluid when the flow was last solved, as
@@ -292,16 +287,14 @@ struct Model::Impl {
   void build();
   void compile();
   void assemble_simulation();
-  // Whether the ports follow schedules and whether the fluid has inertia,
-  // which the first solve of the flow already depends on.
+  // Whether the ports follow schedules, which the first solve of the flow
+  // already depends on.
   void classify_flow() {
     const auto* layout = std::get_if<Layout>(&definition.environment.device());
     scheduled_ports =
         layout != nullptr && std::ranges::any_of(layout->ports, [](const LayoutPort& port) {
           return !port.schedule.constant();
         });
-    inertial = fluid().density > 0.0F && flow == DeviceFlow::ports && layout != nullptr &&
-               layout->resolved_flow;
   }
   void adopt(const SimulationCheckpoint& checkpoint);
   void add_founders();
@@ -321,9 +314,6 @@ struct Model::Impl {
   void solve_ports(SignalGridSpec& spec, const FlowDrag& cells);
   // The flow the ports' present values combine from the solved basis.
   void combine_ports(SignalGridSpec& spec);
-  // Carries a fluid with inertia through `dt`, or with `settle` gives it the
-  // Stokes flow of its ports to start from.
-  void advance_fluid(SignalGridSpec& spec, float dt, bool settle);
   // Takes up the coupling of cells and flow where a checkpoint left it: the
   // steps since the flow was solved, what the cells exerted on it then, and
   // the motion of a fluid with inertia.
@@ -821,15 +811,6 @@ void Model::Impl::compile() {
       port_reservoirs.push_back(reservoir);
     }
   }
-  if (fluid().density > 0.0F) {
-    const auto* layout = std::get_if<Layout>(&definition.environment.device());
-    if (flow != DeviceFlow::ports || layout == nullptr || !layout->resolved_flow) {
-      throw ModelError(
-          "a fluid with density flows with inertia, which needs a layout with ports "
-          "and resolved flow",
-          ".environment.fluid.density");
-    }
-  }
   if (definition.flow_resolve_interval != 0) {
     if (flow == DeviceFlow::none ||
         (flow == DeviceFlow::axis && definition.environment.flow_speed() == 0.0F)) {
@@ -1272,19 +1253,6 @@ void Model::Impl::solve_flow(const FlowDrag& cells) {
 }
 
 void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
-  if (inertial) {
-    solved_drag = cells;
-    if (fluid_state.velocity.empty()) {
-      advance_fluid(spec, 0.0F, true);
-    } else {
-      // A fluid in motion keeps its momentum, and meets what the cells now
-      // exert on it over the steps that come.
-      fluid_steady = false;
-      spec.velocity_field =
-          detail::make_velocity_field(spec, detail::FlowGridLayout(spec), fluid_state.velocity);
-    }
-    return;
-  }
   const auto& feedback = definition.flow_feedback;
   const auto& layout = std::get<Layout>(definition.environment.device());
   const auto viscosity = fluid().viscosity;
@@ -1320,32 +1288,6 @@ void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
   if (!drives) {
     combine_ports(spec);
   }
-}
-
-void Model::Impl::advance_fluid(SignalGridSpec& spec, float dt, bool settle) {
-  // A fluid at rest that neither a port nor a cell drives stays at rest.
-  if (fluid_state.velocity.empty() && !ports_drive(ports) && solved_drag.source.empty()) {
-    return;
-  }
-  const auto& layout = std::get<Layout>(definition.environment.device());
-  const auto units = fluid();
-  auto advanced = simulation->advance_inertial_flow(
-      spec, ports, {}, settle ? FlowState{} : fluid_state,
-      {.density = settle ? 0.0F : units.density,
-       .viscosity = units.viscosity,
-       .duration = settle ? 1.0F : dt,
-       // The flow counts as steady once a whole step would change it by
-       // less than a hundred times the tolerance of its solves.
-       .steady_tolerance = settle ? 0.0F : 100.0F * layout.flow_tolerance / dt,
-       .relative_tolerance = layout.flow_tolerance,
-       .cells = solved_drag});
-  const auto time = fluid_state.time + (settle ? 0.0 : static_cast<double>(dt));
-  fluid_state = std::move(advanced.state);
-  fluid_state.time = time;
-  // The Stokes flow is where a fluid with inertia starts, not where it rests.
-  fluid_steady = !settle && advanced.report.steady;
-  port_states = std::move(advanced.ports);
-  spec.velocity_field = std::move(advanced.field);
 }
 
 void Model::Impl::combine_ports(SignalGridSpec& spec) {
@@ -1391,11 +1333,6 @@ JsonValue Model::Impl::fluid_json() const {
     held.push_back(port.value);
   }
   return JsonValue::object({
-      {"velocity", detail::floats_to_json(fluid_state.velocity)},
-      {"previous_velocity", detail::floats_to_json(fluid_state.previous_velocity)},
-      {"time_step", JsonValue::number(static_cast<double>(fluid_state.time_step))},
-      {"time", JsonValue::number(fluid_state.time)},
-      {"steady", JsonValue::boolean(fluid_steady)},
       {"ports", detail::floats_to_json(carried)},
       {"held", detail::floats_to_json(held)},
   });
@@ -1409,31 +1346,16 @@ void Model::Impl::restore_flow(const JsonValue& held) {
       exerted == nullptr || !exerted->is_array() || moving == nullptr || !moving->is_object()) {
     throw CheckpointError("checkpoint model flow is invalid");
   }
-  FlowState restored;
   std::vector<float> carried;
   std::vector<float> values;
-  bool steady = false;
   try {
     steps_since_flow = std::stoull(steps->as_integer_token());
     solved_deposit = detail::expect_floats(*exerted, detail::JsonPath{});
-    const auto* velocity = moving->find("velocity");
-    const auto* previous = moving->find("previous_velocity");
-    const auto* time_step = moving->find("time_step");
-    const auto* time = moving->find("time");
-    const auto* settled = moving->find("steady");
     const auto* ports_held = moving->find("ports");
     const auto* port_values = moving->find("held");
-    if (moving->as_object().size() != 7 || port_values == nullptr || velocity == nullptr ||
-        previous == nullptr || time_step == nullptr || !time_step->is_number() || time == nullptr ||
-        !time->is_number() || settled == nullptr || !settled->is_boolean() ||
-        ports_held == nullptr) {
+    if (moving->as_object().size() != 2 || port_values == nullptr || ports_held == nullptr) {
       throw CheckpointError("checkpoint model flow is invalid");
     }
-    restored.velocity = detail::expect_floats(*velocity, detail::JsonPath{});
-    restored.previous_velocity = detail::expect_floats(*previous, detail::JsonPath{});
-    restored.time_step = static_cast<float>(time_step->as_number());
-    restored.time = time->as_number();
-    steady = settled->as_boolean();
     carried = detail::expect_floats(*ports_held, detail::JsonPath{});
     values = detail::expect_floats(*port_values, detail::JsonPath{});
   } catch (const std::exception&) {
@@ -1451,31 +1373,6 @@ void Model::Impl::restore_flow(const JsonValue& held) {
   }
   for (std::size_t port = 0; port < ports.size(); ++port) {
     ports[port].value = values[port];
-  }
-  if (!inertial) {
-    if (!restored.velocity.empty() || !restored.previous_velocity.empty()) {
-      throw CheckpointError("checkpoint model flow moves a fluid the model gives no inertia");
-    }
-  } else {
-    const auto faces =
-        simulation->has_signal_grid()
-            ? detail::FlowGridLayout(simulation->signal_grid()->spec()).total_face_count()
-            : std::size_t{0};
-    const auto fits = [&](const std::vector<float>& field) {
-      return field.empty() || field.size() == faces;
-    };
-    if (!fits(restored.velocity) || !fits(restored.previous_velocity) ||
-        !std::isfinite(restored.time_step) || restored.time_step < 0.0F ||
-        !std::isfinite(restored.time)) {
-      throw CheckpointError("checkpoint model flow does not match the model's lattice");
-    }
-    fluid_state = std::move(restored);
-    fluid_steady = steady;
-    if (!fluid_state.velocity.empty()) {
-      const auto& spec = simulation->signal_grid()->spec();
-      simulation->set_velocity_field(
-          detail::make_velocity_field(spec, detail::FlowGridLayout(spec), fluid_state.velocity));
-    }
   }
   if (solved_deposit.empty()) {
     return;
@@ -1611,11 +1508,6 @@ void Model::Impl::apply_ports() {
     ports[port].value = value;
   }
   if (!changed) {
-    return;
-  }
-  if (inertial) {
-    // A fluid with inertia follows its ports over the steps that come.
-    fluid_steady = false;
     return;
   }
   // The flow is linear in what the ports hold, so their new values combine
@@ -1817,7 +1709,7 @@ void Model::Impl::step(float dt) {
   if (completed_steps == std::numeric_limits<std::uint64_t>::max()) {
     throw std::overflow_error("the model's step counter is exhausted");
   }
-  const bool changes_grid = scheduled_ports || inertial || scheduled_inlets ||
+  const bool changes_grid = scheduled_ports || scheduled_inlets ||
                             !reservoir_levels.empty() || !degradation_outputs.empty() ||
                             definition.flow_resolve_interval != 0;
   detail::SimulationStep step(*simulation, changes_grid);
@@ -1827,23 +1719,14 @@ void Model::Impl::step(float dt) {
   auto growth_before = step.protect_growth(may_resize || growth_output);
   auto types_before = step.protect_types(may_resize || may_switch);
   detail::StepRollback controller(true, completed_steps, reservoir_levels, ports, port_states,
-                                  fluid_steady, steps_since_flow);
-  detail::StepRollback fluid(inertial && dt > 0, fluid_state);
+                                  steps_since_flow);
   // Applying a schedule only solves a basis when there is none yet.
-  detail::StepRollback first_basis(scheduled_ports && !inertial && port_basis.empty(), port_basis,
+  detail::StepRollback first_basis(scheduled_ports && port_basis.empty(), port_basis,
                                    solved_drag);
   // Publish the new report only on success. The previous report may hold
   // large per-cell arrays, so keep it in place throughout the trial.
   StepReport report;
   apply_ports();
-  if (inertial && !fluid_steady && dt > 0.0F && simulation->has_signal_grid()) {
-    auto spec = simulation->signal_grid()->spec();
-    advance_fluid(spec, dt, false);
-    if (spec.velocity_field.has_value()) {
-      simulation->set_velocity_field(std::move(spec.velocity_field));
-      push_boundaries();
-    }
-  }
   report.ports = port_states;
   const auto overflows = reservoir_overflows(dt);
   apply_inlets();

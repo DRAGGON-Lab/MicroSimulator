@@ -175,7 +175,6 @@ export const records: Record<string, Array<[string, Type]>> = {
   ],
   fluid: [
     ["viscosity", "num"],
-    ["density", "num"],
   ],
   surface: [
     ["friction", "num"],

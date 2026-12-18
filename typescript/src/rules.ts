@@ -510,20 +510,6 @@ export function checkModel(spec: ModelSpec, path: string): void {
   });
 
   mechanics(spec, path);
-  if ((spec.environment?.fluid?.density ?? 0) > 0) {
-    const device = spec.environment?.device;
-    const resolved =
-      device?.type === "Layout" &&
-      (device.ports ?? []).length > 0 &&
-      device.resolvedFlow === true &&
-      symbols.signals.length > 0;
-    if (!resolved) {
-      fail(
-        `${path}.environment.fluid.density`,
-        "a fluid with density flows with inertia, which needs a layout with ports and resolved flow",
-      );
-    }
-  }
   if ((spec.numerics?.flow?.resolveInterval ?? 0) !== 0) {
     const device = spec.environment?.device;
     const ported =

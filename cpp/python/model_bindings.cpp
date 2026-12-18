@@ -463,12 +463,9 @@ void bind_model(nb::module_& module) {
   nb::class_<ms::Fluid>(module, "Fluid")
       .def(
           "__init__",
-          [](ms::Fluid* self, float viscosity, float density) {
-            new (self) ms::Fluid{.viscosity = viscosity, .density = density};
-          },
-          "viscosity"_a = ms::Fluid{}.viscosity, "density"_a = ms::Fluid{}.density)
-      .def_ro("viscosity", &ms::Fluid::viscosity)
-      .def_ro("density", &ms::Fluid::density);
+          [](ms::Fluid* self, float viscosity) { new (self) ms::Fluid{.viscosity = viscosity}; },
+          "viscosity"_a = ms::Fluid{}.viscosity)
+      .def_ro("viscosity", &ms::Fluid::viscosity);
 
   nb::class_<ms::Reservoir>(module, "Reservoir")
       .def(

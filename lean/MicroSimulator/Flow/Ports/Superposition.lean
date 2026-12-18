@@ -33,8 +33,7 @@ dependent; the ports that remain once one is held are the ones the system is sol
 rule gives the independence is not proved here: the theorems take it as a hypothesis.
 
 Cells that push on the fluid drive a flow of their own with every port at zero, and it adds to the
-others, `IsFlow.add_sum`. So does what a step of a fluid with inertia inherits, on the grid with
-that inertia. None of these flows depends on what the ports hold, so one set of them serves every
+others, `IsFlow.add_sum`. Neither of these flows depends on what the ports hold, so one set of them serves every
 time of a schedule.
 -/
 

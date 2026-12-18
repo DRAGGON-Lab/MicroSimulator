@@ -11,8 +11,6 @@ from flow_reference import (
     channel_ends,
     conductance_error,
     duct_grid,
-    inertial_parameters,
-    inertial_sheet,
     offset_channel,
     pillar_pressure_drop,
     round_pillar,
@@ -22,7 +20,6 @@ from flow_reference import (
 )
 from microsimulator import (
     BackendKind,
-    FlowState,
     ResolvedPortFlowParameters,
     Simulation,
     backend_available,
@@ -124,34 +121,6 @@ def test_ports_carry_equal_volumes_past_a_stated_wall() -> None:
     carried = np.asarray(result.field.y_faces).reshape(n, 2 * n + 1).sum(axis=0)
     assert float(np.ptp(carried)) < 1.0e-4 * float(carried.mean())
     assert result.report.divergence_rms < 1.0e-4 * float(np.max(result.field.y_faces))
-
-
-@pytest.mark.parametrize("backend", list(BackendKind))
-def test_a_fluid_without_density_takes_the_stokes_flow_past_a_stated_wall(
-    backend: BackendKind,
-) -> None:
-    if not backend_available(backend):
-        pytest.skip(f"{backend.name} backend is unavailable")
-    spec = inertial_sheet(12, 16, 0.5)
-    x = (np.arange(12) + 0.5) * 0.5
-    y = (np.arange(16) + 0.5) * 0.5
-    stated_walls(spec, (np.hypot(x[:, None] - 2.9, y[None, :] - 4.1) - 1.3)[:, :, None])
-    ports = channel_ends(12, speed=2.0)
-    simulation = Simulation(backend)
-    stokes = simulation.solve_resolved_port_flow(spec, ports, [], ResolvedPortFlowParameters())
-    advanced = simulation.advance_inertial_flow(
-        spec, ports, FlowState(), inertial_parameters(0.0, 1.0)
-    )
-    assert np.allclose(advanced.field.y_faces, stokes.field.y_faces, atol=2e-5)
-    assert np.allclose(advanced.field.x_faces, stokes.field.x_faces, atol=2e-5)
-    # A fluid with little density that starts from that flow stays on it, and
-    # the state it keeps is the field the grid carries.
-    carried = simulation.advance_inertial_flow(
-        spec, ports, advanced.state, inertial_parameters(1.0e-5, 0.2, 0.05)
-    )
-    assert carried.report.steps == 4
-    assert np.allclose(carried.state.velocity, advanced.state.velocity, atol=3e-5)
-    assert carried.state.velocity[: len(carried.field.x_faces)] == carried.field.x_faces
 
 
 def test_a_grid_states_a_positive_distance_at_its_fluid_sites_and_at_no_others() -> None:

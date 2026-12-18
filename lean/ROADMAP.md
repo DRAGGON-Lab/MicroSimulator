@@ -42,11 +42,6 @@ The flow equations have one velocity where no wall stands between sites. What is
 | wall-geometry | How a stated wall distance becomes a reach and a flux weight: the interpolation, the floor and the limit, and how the weights of two axes combine | medium |
 | ports-with-weights | The port theorems for the weighted system, whose port fluxes are of weighted velocities | medium |
 | depth-system | The shallow solver's operator as assembled: the lift of column fluxes to lattice faces, the columns that conduct nothing and drop their source, and the closed faces that carry no forced flux | medium |
-| stepping-with-momentum-flux | Stability of a step with its extrapolated momentum flux, and convergence of the stepped velocities to a solution | research |
-| stepping-stability-beside-walls | The energy bound of `Inertial.Stability` where walls stand between sites: whether `0 ≤ (W x) · A x` holds for the engine's weights, since continuity is weighted and the gradient is not | research |
-| stepping-stability-across-step-lengths | A bound on velocities when the step length changes during an advance, where each change restarts with a first-order step | medium |
-| momentum-flux-on-masked-grids | Conservation of the momentum flux summed over a grid with inactive faces, where a side between an active and an inactive face that is not a wall feeds one control volume | medium |
-| momentum-flux-weighted-divergence | That a uniform stream is not accelerated where the solver enforces the weighted divergence | small |
 | port-forcing | A port's forcing as the gradient of its indicator, and that the unit flows of all the ports of a device sum to zero | medium |
 | roof-on-the-lattice | `verticalFlux_spread`, that no fluid leaves through the roof, for the columns of sites of a grid | medium |
 
@@ -98,7 +93,6 @@ An exchange of momentum conserves and never expands an error, for one drag to a 
 | exchange-on-faces | The exchange on a staggered grid: the drag and source of a site shared between its faces, at an open edge and beside a wall | medium |
 | exchange-solution-exists | That a coupled solution of the exchange exists, so that the lagged exchange, which contracts, has a limit | medium |
 | exchange-of-rods | The exchange with a rod's drag along and across its axis in place of their mean, for a rod at an angle to the flow | medium |
-| exchange-with-inertia | The contraction of an exchange for a fluid with density, and in the shallow solver | medium |
 | pressure-rise-wall-shear | A bound on what a bed adds to the wall shear of a resolved channel, so that the rise in pressure is the force on the cells within a stated share | research |
 | nutrient-balance-in-a-device | The balance of a nutrient over a device together with its cells, for kernels that lie inside the device | medium |
 | clipped-tent-weights | The tent's weights where the row is clipped at the edge of the grid, as shares of what is kept | small |

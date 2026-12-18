@@ -507,8 +507,8 @@ struct ResolvedFlowState::Impl {
   static constexpr std::uint32_t solve_count = 3;
 
   // Everything on the device that depends on a block system's operator and
-  // not on its right-hand side. Solves of one operator, as the steps of a
-  // flow with inertia and the solves of a port basis are, share it.
+  // not on its right-hand side. Solves of one operator, as the solves of a
+  // port basis and the passes of a refined solve are, share it.
   struct Prepared {
     Prepared(const detail::ResolvedFlowSystem& system, const FlowGridParameters& grid,
              cudaStream_t stream)
@@ -1114,36 +1114,6 @@ ResolvedPortFlowResult solve_resolved_port_flow(ResolvedFlowState& state,
       });
 }
 
-namespace {
-
-// div(u u) at every face of a system that carries flow.
-std::vector<float> convect(ResolvedFlowState& state, const detail::ResolvedFlowSystem& system,
-                           std::span<const float> velocity, cudaStream_t stream) {
-  auto& held = state.impl().prepare(system, stream);
-  upload(held.scaled, velocity, stream, "failed to upload CUDA convected velocity");
-  launch_resolved_flow_convection(held.scaled.data(), held.active.data(), held.exists.data(),
-                                  held.gradient.data(), held.grid, stream);
-  check_launch("CUDA resolved-flow convection");
-  return download(held.gradient, stream, "failed to download CUDA momentum flux divergence");
-}
-
-}  // namespace
-
-InertialFlowResult advance_inertial_flow(ResolvedFlowState& state, const SignalGridSpec& spec,
-                                         std::span<const FlowPort> ports,
-                                         std::span<const float> drag, const FlowState& flow,
-                                         const InertialFlowParameters& parameters,
-                                         cudaStream_t stream) {
-  return detail::advance_inertial_port_flow(
-      spec, ports, drag, flow, parameters,
-      [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
-        return solve_resolved_system(state, system, controls, stream);
-      },
-      [&](const detail::ResolvedFlowSystem& system, std::span<const float> velocity) {
-        return convect(state, system, velocity, stream);
-      });
-}
-
 std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity,
                                      cudaStream_t stream) {
   spec.validate();
@@ -1233,16 +1203,6 @@ detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
                                     divergence.data(), grid, stream);
     check_launch("failed to launch the CUDA resolved divergence probe");
     return {{"divergence", detail::widen(download(divergence, stream, "CUDA probe divergence"))}};
-  }
-  if (probe.kernel == "resolved_flow_convection") {
-    const auto velocity = uploaded(probe.floats("velocity"), "CUDA probe velocity");
-    const auto active = uploaded(probe.mask("active"), "CUDA probe active mask");
-    const auto exists = uploaded(probe.mask("exists"), "CUDA probe face mask");
-    DeviceBuffer<float> output(faces, "CUDA probe output");
-    launch_resolved_flow_convection(velocity->data(), active->data(), exists->data(), output.data(),
-                                    grid, stream);
-    check_launch("failed to launch the CUDA resolved convection probe");
-    return {{"output", detail::widen(download(output, stream, "CUDA probe output"))}};
   }
   if (probe.kernel == "resolved_flow_wall_shear") {
     const auto flag = [&](const char* name) { return probe.scalar(name) != 0.0F ? 1U : 0U; };

@@ -72,12 +72,6 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
                               probe.input("velocity"), divergence);
     return {{"divergence", divergence}};
   }
-  if (probe.kernel == "resolved_flow_convection") {
-    std::vector<double> output;
-    apply_resolved_convection(layout, probe.mask("active"), probe.mask("exists"),
-                              widen(probe.floats("velocity")), output);
-    return {{"output", output}};
-  }
   if (probe.kernel == "resolved_flow_wall_shear") {
     // The solid sites and the periodic axes are read from the grid, as the
     // CPU's report reads them.
@@ -176,32 +170,12 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
     FlowBoundary boundary(layout.total_face_count());
     boundary.open = probe.mask("open");
     const ResolvedFlowSystem system(spec, probe.floats("drag"), boundary, {},
-                                    FlowDrag{.drag = probe.floats("cell_drag"), .source = {}},
-                                    probe.scalar("inertia"));
+                                    FlowDrag{.drag = probe.floats("cell_drag"), .source = {}});
     return {{"fluid", widen(system.fluid())},
             {"exists", widen(system.exists())},
             {"active", widen(system.active())},
             {"face_drag", widen(system.face_drag())},
             {"flux_weight", widen(system.flux_weight())}};
-  }
-  if (probe.kernel == "inertial_two_step") {
-    // Host code every backend shares: the time difference of a fluid step and
-    // what the step inherits.
-    const auto density = static_cast<double>(probe.scalar("density"));
-    const auto viscosity = static_cast<double>(probe.scalar("viscosity"));
-    const auto weight =
-        inertial_weight(density, viscosity, probe.input("step").at(0),
-                        probe.scalar("has_previous") != 0.0F, probe.input("previous_step").at(0));
-    const auto moving = probe.floats("moving");
-    const auto before = probe.floats("before");
-    const auto carried = probe.floats("carried");
-    const auto previous_carried = probe.floats("previous_carried");
-    std::vector<double> inherited(layout.total_face_count(), 0.0);
-    inertial_inherited(density, viscosity, weight, moving, before, carried, previous_carried,
-                       inherited);
-    return {{"second_order", {weight.second_order ? 1.0 : 0.0}},
-            {"inertia", {weight.inertia}},
-            {"inherited", inherited}};
   }
   if (probe.kernel == "port_flow_combination" || probe.kernel == "port_superposition") {
     // The basis is handed port by port: each port's unit fields and the mask

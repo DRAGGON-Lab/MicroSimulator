@@ -15,7 +15,7 @@ The flow solver finds a velocity `u` on the faces and a pressure `p` at the site
 the balance of momentum at each face and the conservation of volume at each site. `A` is the
 momentum operator of `Momentum`, and `D` and `G = -Dᵀ` are the divergence and the gradient of
 `Divergence`. For every forcing `f` these equations have exactly one velocity, `existsUnique_flow`,
-as long as something holds the fluid: a wall, drag or inertia.
+as long as something holds the fluid: a wall or drag.
 
 The solver works with both equations as one matrix. It scales the second by a number `c`, to bring
 the two to a similar size, and multiplies each velocity in it by the share `W` of the face that is

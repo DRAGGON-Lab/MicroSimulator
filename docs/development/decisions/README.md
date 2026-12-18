@@ -13,7 +13,7 @@ These records state the reasoning behind each major interface of the engine at t
 - [Reservoirs and what transport carries through a boundary](0038-reservoirs.md)
 - [Depth-integrated shallow flow](0022-brinkman-flow.md)
 - [Resolved MAC Stokes-Brinkman flow and benchmarks](0023-mac-stokes.md)
-- [Inertia as steps of the resolved block solve](0035-inertial-flow.md)
+- [Inertia as steps of the resolved block solve](0035-inertial-flow.md) (withdrawn)
 - [Momentum exchange between cells and the flow](0036-momentum-exchange.md)
 - [Walls between the sites of the resolved flow](0037-walls-between-sites.md)
 - [Finite-aspect flow drift on cells](0021-flow-drift.md)

@@ -702,26 +702,6 @@ int main() {
   }
 
   {
-    // A fluid step halves the duration until the fastest fluid moves at most
-    // the Courant number of spacings, and is cut to what remains.
-    const auto step_length = [](double density, float stated, double speed, double remaining) {
-      return microsimulator::detail::inertial_step_length(
-          density, stated, 0.5F, 2.0, [&] { return speed; }, 8.0, remaining);
-    };
-    assert(step_length(1.0, 0.0F, 0.0, 8.0) == 8.0);
-    // The limits 0.5 * 2 / speed are 1, just under it, and 0.3.
-    assert(step_length(1.0, 0.0F, 1.0, 8.0) == 1.0);
-    assert(step_length(1.0, 0.0F, 1.001, 8.0) == 0.5);
-    assert(step_length(1.0, 0.0F, 1.0 / 0.3, 8.0) == 0.25);
-    assert(step_length(1.0, 0.0F, 1.0, 0.75) == 0.75);
-    assert(step_length(1.0, 3.0F, 1.0, 8.0) == 3.0);
-    assert(step_length(1.0, 3.0F, 1.0, 2.0) == 2.0);
-    // An overshoot within rounding is not cut.
-    assert(step_length(1.0, 3.0F, 1.0, 3.0 - 1.0e-6) == 3.0);
-    assert(step_length(0.0, 3.0F, 1.0, 2.0) == 8.0);
-  }
-
-  {
     // Two ports drive opposite velocities on a face that is not their own, at
     // pressures so near one third that binary32 hardly tells them apart. Their
     // difference is the velocity there, so the pressures have to enter the

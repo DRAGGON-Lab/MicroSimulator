@@ -24,14 +24,14 @@ one spacing away if the next face touches fluid, and half a spacing away, adding
 inside a solid or beyond the edge of the grid. At an inlet or an outlet the flow leaves freely
 along its own axis, and nothing is added.
 
-*Drag* is given for each face. It also carries the inertia of a time step, and it corrects `hold`
+*Drag* is given for each face. It corrects `hold`
 where a wall stands at some other distance, so it may be negative as long as `hold + drag` is not.
 
 An axis one site deep has no neighbors to differ from, and is passed over.
 
 `A` is symmetric, and `posDef_A` proves it positive definite when every face is joined through the
-flow to one that something holds. That fails only for fluid that touches no wall, has no drag and
-has no inertia, which nothing keeps from drifting. `Flow.Resolved.System` uses it to show that the
+flow to one that something holds. That fails only for fluid that touches no wall and has no drag,
+which nothing keeps from drifting. `Flow.Resolved.System` uses it to show that the
 flow equations have exactly one velocity.
 -/
 
@@ -97,8 +97,8 @@ theorem hold_nonneg (x : g.shape.Face) : 0 ≤ g.hold x := by
     cases Shape.step x d <;> dsimp only <;> split_ifs <;> norm_num
   · exact zero_le_one
 
-/-- **Every face is held**: it is joined, through faces that carry flow, to one that a wall, drag or
-inertia holds. -/
+/-- **Every face is held**: it is joined, through faces that carry flow, to one that a wall or drag
+holds. -/
 def IsHeld (g : FluidGrid ℝ) (drag : g.shape.Face → ℝ) : Prop :=
   ∀ x, ∃ y, ReflTransGen (fun a b => 0 < g.w a b) x y ∧ 0 < g.hold y + g.dragOn drag y
 

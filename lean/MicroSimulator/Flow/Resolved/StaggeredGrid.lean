@@ -13,7 +13,7 @@ site. Its unknowns are a face field `u` and a site field `p`, and it solves the 
   `A u + G p = f`,   `D u = 0`.
 
 Here `A` is the *momentum operator*: the viscous stencil of each face, the drag of the cells and
-of any porous region, the walls, and, in a step with inertia, the fluid's inertia over the step.
+of any porous region, and the walls.
 `D` is the *divergence*, which sums what the faces of a site carry out of it, and
 `G = -Dᵀ` is the *gradient*. The forcing `f` holds the pressures of the ports and the force of
 the cells.
@@ -52,12 +52,6 @@ form is not negative: holding port `k` drives through port `j` what holding port
 through port `k`. This is what makes the small dense system that turns stated speeds into port
 pressures a symmetric one.
 
-## Inertia
-
-A fluid step of length `Δt` adds `σ = ρ / (μ Δt)`, times the weight its time difference gives
-the new velocity, to every face of the momentum operator. The operator stays symmetric and
-positive definite for every `σ ≥ 0`, so a step with inertia is the same kind of solve at any
-step length, and `σ = 0` is the Stokes solve.
 -/
 
 @[expose] public section
@@ -69,7 +63,7 @@ namespace MicroSimulator
 /-- **The flow system of a staggered grid.** Faces indexed by `φ` hold velocities and sites
 indexed by `ι` hold pressures. -/
 structure StaggeredGrid (φ ι : Type*) [Fintype φ] [Fintype ι] where
-  /-- `A`, the momentum operator: viscosity, drag, walls, and inertia on the faces -/
+  /-- `A`, the momentum operator: viscosity, drag, and walls on the faces -/
   A : Matrix φ φ ℝ
   /-- `D`, the divergence: what the faces of each site carry out of it -/
   D : Matrix ι φ ℝ
@@ -249,17 +243,6 @@ theorem conductance_nonneg [Fintype κ] (flows : ∀ k, grid.IsFlow (b k) (us k)
   exact grid.dotProduct_A_nonneg w
 
 end Ports
-
-/-- **Inertia keeps the momentum operator positive definite.** Adding `σ ≥ 0` to every face
-leaves a system of the same kind. -/
-def withInertia [DecidableEq φ] (σ : ℝ) (σ_nonneg : 0 ≤ σ) : StaggeredGrid φ ι where
-  A := grid.A + σ • (1 : Matrix φ φ ℝ)
-  D := grid.D
-  posDef_A := grid.posDef_A.add_posSemidef (PosSemidef.one.smul σ_nonneg)
-
-/-- **A fluid of no density takes the Stokes solve.** -/
-theorem withInertia_zero [DecidableEq φ] : (grid.withInertia 0 le_rfl).A = grid.A := by
-  simp [withInertia]
 
 end StaggeredGrid
 

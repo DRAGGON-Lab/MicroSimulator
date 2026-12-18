@@ -63,8 +63,6 @@ struct Medium {
 struct Fluid {
   // Dynamic viscosity in Pa·s. The default is water at 20 °C.
   float viscosity{1.0e-3F};
-  // Density in kg/m³. Zero leaves inertia out of the flow.
-  float density{0.0F};
 
   [[nodiscard]] bool operator==(const Fluid&) const = default;
 };
@@ -363,10 +361,9 @@ namespace detail {
 
 // A fluid in the engine's units, for a model whose time unit lasts
 // `seconds_per_time` seconds. With lengths in µm and forces in pN, viscosity
-// is in pN·T/µm² and density in pN·T²/µm⁴, and pressures come out in Pa.
+// is in pN·T/µm², and pressures come out in Pa.
 struct FluidUnits {
   float viscosity{0.0F};
-  float density{0.0F};
 };
 [[nodiscard]] FluidUnits fluid_units(const Fluid& fluid, double seconds_per_time);
 

@@ -39,7 +39,7 @@ MicroSimulator/
   Cells/               a rod, and its division
   Growth/              the nominal rate, the response to load, a length that yields
   Transport/           the equation, the fluxes between sites, the limiter, the time steps
-  Flow/                Stokes/ Resolved/ Shallow/ Inertial/ Ports/ Drift/, and the drag on a cell
+  Flow/                Stokes/ Resolved/ Shallow/ Ports/ Drift/, and the drag on a cell
   Mechanics/           Contact/ Drag/, and the links that hold a cell to a surface
   Coupling/            what cells and fluid pass to each other
 MicroSimulatorTest/    cases that satisfy the hypotheses of the main theorems
@@ -50,7 +50,7 @@ The directories of `MicroSimulator` are listed in an order in which each imports
 
 ## What is proved, and what is not
 
-**Flow.** The discrete Stokes-Brinkman equations have exactly one velocity for every force, as long as a wall, drag, or inertia holds the fluid. An answer whose residual passes the solver's stopping test is within a stated distance of that velocity. The flows driven by the ports of a device add up, and prescribed fluxes fix the pressures of the ports that drive them. For a fluid with inertia, velocities stay bounded at any step length, but only in runs with one step length, no forcing, and no flux of momentum. Where a grid states the distances to its walls, the equation for continuity is weighted, and existence is proved only under a condition on the weights that the engine's weights are not shown to meet. Nothing is proved about the multigrid preconditioner or about how fast a solve converges.
+**Flow.** The discrete Stokes-Brinkman equations have exactly one velocity for every force, as long as a wall or drag holds the fluid. An answer whose residual passes the solver's stopping test is within a stated distance of that velocity. The flows driven by the ports of a device add up, and prescribed fluxes fix the pressures of the ports that drive them. Where a grid states the distances to its walls, the equation for continuity is weighted, and existence is proved only under a condition on the weights that the engine's weights are not shown to meet. Nothing is proved about the multigrid preconditioner or about how fast a solve converges.
 
 **Transport.** The scheme conserves what the equation conserves, and it keeps concentrations from going negative under conditions on the time step. The backward Euler step exists, and the sweeps that compute it converge. Convergence is not proved for the limited scheme.
 

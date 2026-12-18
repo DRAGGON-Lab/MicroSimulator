@@ -32,9 +32,9 @@ Port fluxes are linear in port pressures, and the port solve uses that. It solve
 
 ### Ports that change over time
 
-A port's speed, or its pressure where it states none, can follow a schedule of model times and values, held or ramped between them. A fluid without density has no inertia, so its flow follows the ports at once, and because it is linear in what the ports hold, any values of them give a combination of flows already solved. A model with a scheduled port solves once for every port held alone at unit pressure, and once more for what its cells drive. At each step it finds the port pressures of that time from a small dense system and adds the stored fields with those weights. No linear system is solved again until the cells' drag changes. The sign of a port's flux decides each step whether the environment's inlet or outlet medium stands outside the port, and a signal the port names in its own `media` holds that level whichever way the port flows.
+A port's speed, or its pressure where it states none, can follow a schedule of model times and values, held or ramped between them. The fluid has no inertia, so its flow follows the ports at once, and because it is linear in what the ports hold, any values of them give a combination of flows already solved. A model with a scheduled port solves once for every port held alone at unit pressure, and once more for what its cells drive. At each step it finds the port pressures of that time from a small dense system and adds the stored fields with those weights. No linear system is solved again until the cells' drag changes. The sign of a port's flux decides each step whether the environment's inlet or outlet medium stands outside the port, and a signal the port names in its own `media` holds that level whichever way the port flows.
 
-The same holds in the resolved solver. The combination agrees with a fresh solve of the same values to the tolerance of the solves it combines. A fluid that has a density does not follow its ports at once, and [flow with inertia](#flow-with-inertia) advances it through them.
+The same holds in the resolved solver. The combination agrees with a fresh solve of the same values to the tolerance of the solves it combines.
 
 Each pressure system is solved by Jacobi-preconditioned conjugate gradient on the selected backend, with a default residual tolerance of $10^{-6}$. The pressure residual is a convergence measure for the linear solve. It is not a bound on the relative error of the flux.
 
@@ -78,6 +78,8 @@ The coupled system is solved by flexible GMRES with a restart length of 40. A pr
 
 Every solve returns a report: the block and momentum residuals, the root-mean-square divergence after speed normalization, iteration counts, and `min_gap_voxels`, the narrowest passage measured in voxels. A passage one voxel wide cannot hold a parabolic profile, so a small value marks a result to distrust. A large value does not certify accuracy. Walls that follow the faces between sites are displaced by up to half a grid spacing from the walls they stand for, and narrow or curved features then need a grid-refinement check.
 
+A backend keeps what it holds of a system's operator between solves of that operator: the masks, the hierarchies and the vectors of its solves. The solves of a port basis and the passes of a refined solve therefore prepare it once. On Metal an outer iteration is one command, and on CUDA one run of launches: the inner solves keep their step lengths and direction weights on the device and stop themselves, and the projections of the Arnoldi step are chained after them, so the host waits once an iteration. A kernel that passes over a solve's vectors also leaves the partial sums of the dot product the solve needs next: the operator leaves those of its curvature, the step those of the residual, and the last sweep of the multigrid cycle those of the residual with what preconditions it. A multigrid level takes its two sweeps from zero in one pass and adds its coarse correction within the first sweep after it, so a cycle passes over a level four times. On a grid of about a thousand sites the CPU backend is still the faster, and from tens of thousands of sites Metal is.
+
 ### Walls between sites
 
 A grid can state, for every site, the distance from its center to the nearest wall: positive in fluid and not positive in solid. This is `SignalGridSpec.wall_distance`, and a `Layout` with `resolved_flow` states it from the boxes it is drawn with. The resolved solver then places each wall where that distance, interpolated between the centers of sites, falls to zero, which can be anywhere within a spacing of the faces between solid and fluid sites. Which sites are fluid does not change, so transport, deposition, and the cells read the same grid as before.
@@ -87,26 +89,6 @@ The walls enter the solve in two places. In the momentum balance, a face beside 
 The velocity field a solve returns holds what each face carries through a whole face of the grid, which is the quantity that conserves solute. Beside a wall between sites it differs from the velocity at the face's center by the factor above, and it equals that velocity everywhere else.
 
 With stated walls, the conductance of a plane channel whose walls fall between sites, the conductance of a round pipe, and the pressure lost past a round pillar all converge at second order, where walls on the faces between sites give errors of several percent that do not fall steadily. The velocity at the few faces nearest a curved or slanted wall converges at first order: a wall that cuts a site diagonally passes fluid between two faces that the grid does not join, and the solve carries that volume through the nearest face it does join. Quantities summed over a section or a surface do not show this, and wall shear does at single sites.
-
-## Flow with inertia
-
-`Simulation.advance_inertial_flow` advances a fluid that has density through a grid's ports, from a `FlowState` that holds its velocities. The fluid obeys the incompressible Navier-Stokes equations with the drag and force of the device's cells:
-
-$$
-\rho\left(\frac{\partial\mathbf u}{\partial t} + \nabla\cdot(\mathbf u\mathbf u)\right) = -\nabla p + \mu\nabla^2\mathbf u - \mu d\,\mathbf u + \mathbf s, \qquad \nabla\cdot\mathbf u = 0 .
-$$
-
-Each fluid step is one solve of the resolved block system. The fluid's inertia over the step joins the drag of every face, and the right-hand side carries what the step inherits: the velocities before it, and the momentum they carry. Viscosity, drag, pressure and the constraint of no divergence are all implicit, so a step has no viscous limit on its length and leaves no splitting error between velocity and pressure. The first step from a state differences time backward over one step. Each later step of the same length differences over two, with the momentum flux extrapolated to the new time, which is second order in the step.
-
-The momentum flux $\nabla\cdot(\mathbf u\mathbf u)$ is evaluated by a kernel on each backend. Each face's velocity is carried through the sides of its own control volume, the grid's shifted half a site along the face's axis, and a side takes its value from the upwind face with the van Leer increment that transport takes. A wall beside a face carries nothing, and an open face carries its own velocity in or out.
-
-A step is linear in the pressures its ports hold, because the momentum flux comes from velocities already known. Speed ports and pressure ports therefore combine as they do in Stokes flow: one solve for every port held alone at unit pressure, which serves every step of one length, and one solve a step for what the step inherits. The profile across a speed port is what the geometry behind it gives.
-
-Each step is the duration halved until the fastest fluid moves no more than half a spacing, or a stated length, and the last step is cut to what remains. A step is second order where it has the length of the one before it and first order otherwise. A stated steady tolerance stops the advance when the velocity changes by no more than that fraction of itself per unit of time. A fluid of zero density takes the Stokes flow of its ports in one step.
-
-A backend keeps what it holds of a system's operator between solves of that operator: the masks, the hierarchies and the vectors of its solves. The steps of a flow with inertia, the solves of a port basis and the passes of a refined solve therefore prepare it once. On Metal an outer iteration is one command, and on CUDA one run of launches: the inner solves keep their step lengths and direction weights on the device and stop themselves, and the projections of the Arnoldi step are chained after them, so the host waits once an iteration. A kernel that passes over a solve's vectors also leaves the partial sums of the dot product the solve needs next: the operator leaves those of its curvature, the step those of the residual, and the last sweep of the multigrid cycle those of the residual with what preconditions it. A multigrid level takes its two sweeps from zero in one pass and adds its coarse correction within the first sweep after it, so a cycle passes over a level four times. On a grid of about a thousand sites the CPU backend is still the faster, and from tens of thousands of sites Metal is.
-
-A model whose fluid has a density carries it this way. The model needs a `Layout` with ports and `resolved_flow`. Its fluid starts in the Stokes flow of what the ports hold at the start, or at rest if they drive nothing, and each model step advances it through the step with the ports' values of that time. Once a whole step would change the flow by less than a hundred times the tolerance of its solves, the model holds the flow as it is until a port changes or the cells exert something new on it. Where the model re-solves its flow, each re-solve gives the fluid what the cells now exert, and the fluid keeps its momentum and meets that over the steps that follow, in place of taking a new flow at once.
 
 ## Pressure and wall shear
 
@@ -118,7 +100,7 @@ The two solvers take pressure from different balances. The resolved solver balan
 
 ## Choosing a solver
 
-Both solvers compute the steady flow of a fluid without inertia, produce the same kind of velocity field, and run natively on CPU, Metal, and CUDA. A model's device takes its flow from one of them unless its fluid has a density, and the resolved solver then advances the fluid in time as [flow with inertia](#flow-with-inertia). A device uses the shallow solver unless told otherwise; `Layout(resolved_flow=True)` selects the resolved solver for a device with ports. The [devices guide](../guides/devices-and-flow.md) shows both in use.
+Both solvers compute the steady flow of a fluid without inertia, produce the same kind of velocity field, and run natively on CPU, Metal, and CUDA. A device uses the shallow solver unless told otherwise; `Layout(resolved_flow=True)` selects the resolved solver for a device with ports. The [devices guide](../guides/devices-and-flow.md) shows both in use.
 
 | | Shallow | Resolved |
 | --- | --- | --- |
@@ -155,7 +137,6 @@ uv run python scripts/run_flow_benchmarks.py --backend cpu --fine
 
 The suite measures convergence of the resolved solver to the plane-Poiseuille profile and a two-layer Brinkman profile, its peak-to-mean ratio in a square duct, the shallow solver's cubic partition of flux between unequal depths, and agreement between the two solvers in a thin-gap regime that both describe. These results show that each solver discretizes its own equations correctly on aligned planar walls. Three more cases hold the resolved solver to walls between sites: a plane channel whose walls fall between sites and a round pipe, each against its exact conductance, and the pressure lost past a round pillar against a grid four times finer, each with its observed order of convergence.
 
-The suite and the tests hold flow with inertia to four closed-form or published cases. A fluid of zero density reproduces the Stokes port flow. Flow started from rest between plates follows its series solution, with the error falling fourfold when the spacing or the step is halved. Flow between plates under a pressure drop that swings at a Womersley number of three matches the exact amplitude within 1% and the phase within one degree at 16 sites across the gap. A lid-driven cavity at a Reynolds number of 100 matches the extreme centreline velocities of Botella and Peyret's spectral solution within 3% at 32 sites a side, and its error falls more than threefold from 16 sites. The contributor [testing policy](../development/validation.md) describes how the same checks run on each backend.
 
 Properties of the discrete equations, such as the existence and uniqueness of a flow, are studied separately in [the Lean formalization](formalization.md), which also works out small examples exactly to test the kernels against.
 
