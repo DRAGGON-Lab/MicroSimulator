@@ -48,7 +48,4 @@ class ResolvedFlowState {
                                     const SignalGridSpec& spec, std::span<const FlowPort> ports,
                                     const FlowParameters& parameters, cudaStream_t stream);
 
-[[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity,
-                                                   cudaStream_t stream);
-
 }  // namespace microsimulator::cuda

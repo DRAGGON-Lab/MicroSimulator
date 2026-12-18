@@ -4,7 +4,6 @@
     "resolved_flow_divergence": ["resolved_flow_divergence"],
     "resolved_flow_gradient": ["resolved_flow_gradient"],
     "resolved_flow_block_operator": ["resolved_flow_block_operator"],
-    "resolved_flow_wall_shear": ["resolved_flow_wall_shear"],
     "resolved_flow_solve": [
       "flow_dot_partial", "flow_partial_reduce", "flow_pcg_begin", "flow_pcg_initialize",
       "flow_pcg_precondition", "flow_pcg_step", "flow_pcg_step_length", "flow_pcg_step_weight",

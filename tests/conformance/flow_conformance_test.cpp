@@ -244,13 +244,6 @@ void run_resolved_case(microsimulator::BackendKind backend, std::uint32_t device
   const auto expected_crowded = reference.solve_flow(spec, ports, parameters);
   const auto actual_crowded = candidate.solve_flow(spec, ports, parameters);
   compare_fields(actual_crowded.field, expected_crowded.field, "resolved flow with cells");
-
-  // Wall shear stress is evaluated on each backend from one field.
-  spec.velocity_field = expected.field;
-  const auto expected_shear = reference.wall_shear_stress(spec, 1.75F);
-  const auto actual_shear = candidate.wall_shear_stress(spec, 1.75F);
-  assert(std::ranges::any_of(expected_shear, [](float value) { return value > 0.0F; }));
-  compare_values(actual_shear, expected_shear, "wall shear stress");
 }
 
 // Two inlets on one face, a third on a perpendicular face that draws fluid

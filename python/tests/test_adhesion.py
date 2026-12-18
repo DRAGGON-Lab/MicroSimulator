@@ -457,13 +457,10 @@ def test_links_of_no_strength_neither_hold_a_cell_nor_rub_it(backend: BackendKin
     assert pushed(True) == free
 
 
-def _tethered_on_a_floor(
-    backend: BackendKind, speed: float, strength: float
-) -> tuple[ms.Model, float]:
+def _tethered_on_a_floor(backend: BackendKind, speed: float, strength: float) -> ms.Model:
     """A rod on the floor of a channel, its upstream pole tied to the floor by one link.
 
-    Returns the model after the flow has pulled the link taut, and the wall
-    shear the solved flow exerts on the floor far from the rod.
+    Returns the model after the flow has pulled the link taut.
     """
     _simulation(backend)
     width, length, height = 12.0, 40.0, 4.0
@@ -497,40 +494,31 @@ def _tethered_on_a_floor(
     )
     simulation_of(model).set_links([_tether(int(model.ids()[0]), -1, Vec3(6.0, 9.4, 0.4))])
     model.run(steps=40, dt=0.02)
-    checkpoint = simulation_of(model)._checkpoint()
-    assert checkpoint.signal_grid is not None
-    spec = checkpoint.signal_grid.spec
-    shear = np.asarray(simulation_of(model).wall_shear_stress(spec, 1.0e-3)).reshape(
-        spec.shape.x, spec.shape.y, spec.shape.z
-    )
-    return model, float(shear[3, 30, 1])
+    return model
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
-def test_a_cell_on_a_channel_floor_lets_go_once_the_wall_shear_overcomes_its_link(
+def test_a_cell_on_a_channel_floor_lets_go_once_the_flow_overcomes_its_link(
     backend: BackendKind,
 ) -> None:
     # A link too strong to break carries what the solved flow pulls with,
-    # which rises in proportion to the shear on the floor.
+    # which rises in proportion to the speed of the flow.
     unbreakable = 1.0e6
-    slow, slow_shear = _tethered_on_a_floor(backend, 50.0, unbreakable)
-    fast, fast_shear = _tethered_on_a_floor(backend, 100.0, unbreakable)
+    slow = _tethered_on_a_floor(backend, 50.0, unbreakable)
+    fast = _tethered_on_a_floor(backend, 100.0, unbreakable)
     slow_tension = slow.links()[0].tension
     fast_tension = fast.links()[0].tension
     assert slow_tension > 0.0
-    # Between plates 4 apart the wall bears 6 viscosity u / H, in pascals.
-    assert math.isclose(fast_shear, 6.0 * 1.0e-3 * 100.0 / 4.0, rel_tol=0.05)
-    assert math.isclose(fast_shear, 2.0 * slow_shear, rel_tol=1.0e-3)
     assert math.isclose(fast_tension, 2.0 * slow_tension, rel_tol=1.0e-3)
 
     # A link that bears the pull of a shear between the two holds at the
     # lesser and gives way at the greater, and the flow then carries the cell
     # down the channel.
     strength = 1.5 * slow_tension
-    held, _ = _tethered_on_a_floor(backend, 50.0, strength)
+    held = _tethered_on_a_floor(backend, 50.0, strength)
     assert len(held.links()) == 1
     assert np.allclose(held.positions()[0], slow.positions()[0], atol=1.0e-4)
-    released, _ = _tethered_on_a_floor(backend, 100.0, strength)
+    released = _tethered_on_a_floor(backend, 100.0, strength)
     assert released.links() == []
     assert released.positions()[0][1] > fast.positions()[0][1] + 10.0
 

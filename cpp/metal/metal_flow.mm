@@ -227,7 +227,6 @@ struct FlowSolver::Impl {
       momentum = make_pipeline(device, library, @"resolved_flow_momentum");
       gradient = make_pipeline(device, library, @"resolved_flow_gradient");
       divergence = make_pipeline(device, library, @"resolved_flow_divergence");
-      wall_shear = make_pipeline(device, library, @"resolved_flow_wall_shear");
       pcg_initialize = make_pipeline(device, library, @"flow_pcg_initialize");
       pcg_precondition = make_pipeline(device, library, @"flow_pcg_precondition");
       vector_combine = make_pipeline(device, library, @"flow_vector_combine");
@@ -1453,7 +1452,6 @@ struct FlowSolver::Impl {
   id<MTLComputePipelineState> momentum;
   id<MTLComputePipelineState> gradient;
   id<MTLComputePipelineState> divergence;
-  id<MTLComputePipelineState> wall_shear;
   id<MTLComputePipelineState> pcg_initialize;
   id<MTLComputePipelineState> pcg_precondition;
   id<MTLComputePipelineState> vector_subtract;
@@ -1516,45 +1514,6 @@ FlowResult FlowSolver::solve(const SignalGridSpec& spec, std::span<const FlowPor
       });
 }
 
-std::vector<float> FlowSolver::wall_shear_stress(const SignalGridSpec& spec, float viscosity) {
-  spec.validate();
-  if (!std::isfinite(viscosity) || viscosity <= 0.0F) {
-    throw std::invalid_argument("flow viscosity must be finite and positive");
-  }
-  if (!spec.velocity_field.has_value()) {
-    throw std::invalid_argument("wall shear stress needs a velocity field");
-  }
-  const detail::FlowGridLayout layout(spec);
-  const auto grid = make_grid_parameters(layout);
-  const auto inputs = detail::wall_shear_inputs(spec, layout);
-  std::vector<std::uint8_t> fluid(layout.site_count());
-  for (std::size_t site = 0; site < fluid.size(); ++site) {
-    fluid[site] = spec.solid_site(site) ? 0 : 1;
-  }
-  const auto periodic = [](const GridBoundary& boundary) {
-    return boundary.kind == GridBoundaryKind::periodic ? 1U : 0U;
-  };
-  const device::WallShearData data{.periodic_x = periodic(spec.x_lower),
-                                   .periodic_y = periodic(spec.y_lower),
-                                   .periodic_z = periodic(spec.z_lower),
-                                   .viscosity = viscosity};
-  const auto velocity_buffer = impl_->upload<float>(inputs.velocity, "wall shear velocity");
-  const auto reach_buffer = impl_->upload<float>(inputs.reach, "wall shear reach");
-  const auto fluid_buffer = impl_->upload<std::uint8_t>(fluid, "wall shear fluid mask");
-  const auto shear_buffer = impl_->float_buffer(grid.site_count, "wall shear");
-  impl_->dispatch(impl_->wall_shear, grid.site_count, "Metal wall shear stress failed",
-                  [&](id<MTLComputeCommandEncoder> encoder) {
-                    [encoder setBuffer:velocity_buffer offset:0 atIndex:0];
-                    [encoder setBuffer:fluid_buffer offset:0 atIndex:1];
-                    [encoder setBuffer:shear_buffer offset:0 atIndex:2];
-                    [encoder setBytes:&grid length:sizeof(grid) atIndex:3];
-                    [encoder setBytes:&data length:sizeof(data) atIndex:4];
-                    [encoder setBuffer:reach_buffer offset:0 atIndex:5];
-                  });
-  const auto* values = static_cast<const float*>(shear_buffer.contents);
-  return {values, values + grid.site_count};
-}
-
 // Each flow kernel Metal computes, by its name across the engine.
 detail::ProbeOutputs FlowSolver::probe(const detail::KernelProbe& probe) {
   probe.spec.validate();
@@ -1611,28 +1570,6 @@ detail::ProbeOutputs FlowSolver::probe(const detail::KernelProbe& probe) {
                     });
     const auto* values = static_cast<const float*>(divergence.contents);
     return {{"divergence", std::vector<double>(values, values + sites)}};
-  }
-  if (probe.kernel == "resolved_flow_wall_shear") {
-    const auto flag = [&](const char* name) { return probe.scalar(name) != 0.0F ? 1U : 0U; };
-    const device::WallShearData data{.periodic_x = flag("periodic_x"),
-                                     .periodic_y = flag("periodic_y"),
-                                     .periodic_z = flag("periodic_z"),
-                                     .viscosity = probe.scalar("viscosity")};
-    const auto velocity = impl_->upload<float>(probe.floats("velocity"), "probe velocity");
-    const auto fluid = impl_->upload<std::uint8_t>(probe.mask("fluid"), "probe fluid mask");
-    const auto reach = impl_->upload<float>(probe.floats("reach"), "probe reach");
-    const auto shear = impl_->float_buffer(grid.site_count, "probe shear");
-    impl_->dispatch(impl_->wall_shear, grid.site_count, "Metal wall shear probe failed",
-                    [&](id<MTLComputeCommandEncoder> encoder) {
-                      [encoder setBuffer:velocity offset:0 atIndex:0];
-                      [encoder setBuffer:fluid offset:0 atIndex:1];
-                      [encoder setBuffer:shear offset:0 atIndex:2];
-                      [encoder setBytes:&grid length:sizeof(grid) atIndex:3];
-                      [encoder setBytes:&data length:sizeof(data) atIndex:4];
-                      [encoder setBuffer:reach offset:0 atIndex:5];
-                    });
-    const auto* values = static_cast<const float*>(shear.contents);
-    return {{"shear", std::vector<double>(values, values + grid.site_count)}};
   }
   if (probe.kernel == "resolved_flow_block_operator") {
     const auto total = faces + grid.site_count;

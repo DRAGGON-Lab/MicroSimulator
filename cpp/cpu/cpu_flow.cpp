@@ -248,30 +248,6 @@ void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> p
   }
 }
 
-std::vector<float> wall_shear_stress_cpu(const SignalGridSpec& spec, float viscosity) {
-  spec.validate();
-  validate_viscosity(viscosity);
-  if (!spec.velocity_field.has_value()) {
-    throw std::invalid_argument("wall shear stress needs a velocity field");
-  }
-  const detail::FlowGridLayout layout(spec);
-  const auto inputs = detail::wall_shear_inputs(spec, layout);
-  const std::span<const float> velocity(inputs.velocity);
-  const auto offsets = layout.face_offsets();
-  const auto counts = layout.face_counts();
-  const std::array<std::span<const float>, 3> faces{velocity.subspan(offsets[0], counts[0]),
-                                                    velocity.subspan(offsets[1], counts[1]),
-                                                    velocity.subspan(offsets[2], counts[2])};
-  std::vector<float> shear(layout.site_count(), 0.0F);
-  detail::parallel_for(shear.size(), detail::flow_grain, [&](std::size_t begin, std::size_t end) {
-    for (std::size_t site = begin; site < end; ++site) {
-      shear[site] =
-          detail::site_wall_shear(spec, layout, faces, site, viscosity, inputs.reach[site]);
-    }
-  });
-  return shear;
-}
-
 namespace {
 
 // Everything a solve needs of a block system's operator and not of its

@@ -90,10 +90,6 @@ class FlowProvider {
   [[nodiscard]] virtual FlowResult solve_flow(const SignalGridSpec& spec,
                                               std::span<const FlowPort> ports,
                                               const FlowParameters& parameters) = 0;
-  // The largest shear stress a wall exerts on the fluid of each site, from
-  // the velocity field of `spec`.
-  [[nodiscard]] virtual std::vector<float> wall_shear_stress(const SignalGridSpec& spec,
-                                                             float viscosity) = 0;
 };
 
 // What cells contribute to the fields around them.

@@ -340,10 +340,6 @@ FlowResult Simulation::solve_flow(const SignalGridSpec& spec, std::span<const Fl
   return backend_->solve_flow(spec, ports, parameters);
 }
 
-std::vector<float> Simulation::wall_shear_stress(const SignalGridSpec& spec, float viscosity) {
-  return backend_->wall_shear_stress(spec, viscosity);
-}
-
 BiomassDeposit Simulation::deposit_biomass(const SignalGridSpec& spec, const DepositCells& cells,
                                            const BiomassDepositParameters& parameters) {
   return backend_->deposit_biomass(spec, cells, parameters);

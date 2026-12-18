@@ -12,7 +12,6 @@ public import MicroSimulator.Flow.Resolved.PressureOperator
 public import MicroSimulator.Flow.Resolved.SolveError
 public import MicroSimulator.Flow.Resolved.StaggeredGrid
 public import MicroSimulator.Flow.Resolved.System
-public import MicroSimulator.Flow.Resolved.WallShear
 public import MicroSimulator.Flow.Resolved.Walls
 public import MicroSimulator.Flow.Resolved.WeightedContinuity
 public import MicroSimulator.Flow.Shallow.BrinkmanChannel

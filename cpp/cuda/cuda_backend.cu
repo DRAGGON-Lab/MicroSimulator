@@ -483,12 +483,6 @@ class CudaBackend final : public ComputeBackend {
     return cuda::solve_flow(depth_flow_, resolved_flow_, spec, ports, parameters, stream_);
   }
 
-  [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec,
-                                                     float viscosity) override {
-    activate_device();
-    return cuda::wall_shear_stress(spec, viscosity, stream_);
-  }
-
   [[nodiscard]] BiomassDeposit deposit_biomass(
       const SignalGridSpec& spec, const DepositCells& cells,
       const BiomassDepositParameters& parameters) override {

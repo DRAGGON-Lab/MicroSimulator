@@ -20,7 +20,6 @@ class FlowSolver {
 
   [[nodiscard]] FlowResult solve(const SignalGridSpec& spec, std::span<const FlowPort> ports,
                                  const FlowParameters& parameters);
-  [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity);
   // A flow kernel run by its name on the inputs of `probe`, as the
   // conformance tests hold it to its specification.
   [[nodiscard]] detail::ProbeOutputs probe(const detail::KernelProbe& probe);

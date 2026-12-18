@@ -855,14 +855,6 @@ NB_MODULE(_core, module) {
             return simulation.solve_flow(spec, ports, parameters);
           },
           "spec"_a, "ports"_a, "parameters"_a = microsimulator::FlowParameters{})
-      .def(
-          "wall_shear_stress",
-          [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
-             float viscosity) {
-            const microsimulator::python::ReleasedCall call(&simulation);
-            return simulation.wall_shear_stress(spec, viscosity);
-          },
-          "spec"_a, "viscosity"_a = 1.0F)
       .def("cell", microsimulator::python::exclusive(&microsimulator::Simulation::cell), "id"_a)
       .def("cells", microsimulator::python::exclusive(&microsimulator::Simulation::cells))
       .def("links", microsimulator::python::exclusive(&microsimulator::Simulation::links))

@@ -602,11 +602,6 @@ class MetalBackend final : public ComputeBackend {
     return flow_solver_->solve(spec, ports, parameters);
   }
 
-  [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec,
-                                                     float viscosity) override {
-    return flow_solver_->wall_shear_stress(spec, viscosity);
-  }
-
   [[nodiscard]] BiomassDeposit deposit_biomass(
       const SignalGridSpec& spec, const DepositCells& cells,
       const BiomassDepositParameters& parameters) override {

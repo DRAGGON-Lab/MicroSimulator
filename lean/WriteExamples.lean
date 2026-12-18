@@ -1,6 +1,5 @@
 import Lean.Data.Json
 import MicroSimulator.Flow.Resolved.System
-import MicroSimulator.Flow.Resolved.WallShear
 import MicroSimulator.Flow.Resolved.Walls
 import MicroSimulator.Flow.Resolved.Forcing
 import MicroSimulator.Flow.Resolved.PressureOperator
@@ -31,7 +30,6 @@ def files : List (String × List Example) := [
   ("gradient", FluidGrid.gradientExamples),
   ("flow_equations", FluidGrid.blockExamples),
   ("flow", FluidGrid.solveExamples),
-  ("wall_shear", FluidGrid.wallShearExamples),
   ("walls", FluidGrid.assemblyExamples),
   ("force", FluidGrid.forceExamples),
   ("pressure_operator", FluidGrid.pressureOperatorExamples),

@@ -89,9 +89,6 @@ class Simulation {
   // each carry a stated mean speed or hold a pressure.
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
                                       const FlowParameters& parameters = FlowParameters{});
-  // The largest shear stress a wall exerts on the fluid of each site of a
-  // grid, in Pa, from the grid's velocity field on the selected backend.
-  [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity);
   // Deposits cells' biomass on a grid on the selected backend. The cells and
   // grid stand on their own; they need not be this simulation's.
   [[nodiscard]] BiomassDeposit deposit_biomass(

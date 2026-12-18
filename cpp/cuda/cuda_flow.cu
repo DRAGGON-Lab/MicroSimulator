@@ -1063,47 +1063,6 @@ FlowResult solve_flow(DepthFlowState& depth, ResolvedFlowState& resolved,
       });
 }
 
-std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity,
-                                     cudaStream_t stream) {
-  spec.validate();
-  if (!std::isfinite(viscosity) || viscosity <= 0.0F) {
-    throw std::invalid_argument("flow viscosity must be finite and positive");
-  }
-  if (!spec.velocity_field.has_value()) {
-    throw std::invalid_argument("wall shear stress needs a velocity field");
-  }
-  const detail::FlowGridLayout layout(spec);
-  const auto grid = make_grid_parameters(layout);
-  const auto inputs = detail::wall_shear_inputs(spec, layout);
-  std::vector<std::uint8_t> fluid(layout.site_count());
-  for (std::size_t site = 0; site < fluid.size(); ++site) {
-    fluid[site] = spec.solid_site(site) ? 0 : 1;
-  }
-  const auto periodic = [](const GridBoundary& boundary) {
-    return boundary.kind == GridBoundaryKind::periodic ? 1U : 0U;
-  };
-  const WallShearParameters parameters{
-      .periodic = {periodic(spec.x_lower), periodic(spec.y_lower), periodic(spec.z_lower)},
-      .viscosity = viscosity,
-  };
-  DeviceBuffer<float> velocity_buffer(grid.total_face_count,
-                                      "failed to allocate CUDA wall shear velocity");
-  DeviceBuffer<std::uint8_t> fluid_buffer(grid.site_count,
-                                          "failed to allocate CUDA wall shear fluid mask");
-  DeviceBuffer<float> reach_buffer(grid.site_count, "failed to allocate CUDA wall shear reach");
-  DeviceBuffer<float> shear_buffer(grid.site_count, "failed to allocate CUDA wall shear");
-  upload(velocity_buffer, std::span<const float>(inputs.velocity), stream,
-         "failed to upload CUDA wall shear velocity");
-  upload(reach_buffer, std::span<const float>(inputs.reach), stream,
-         "failed to upload CUDA wall shear reach");
-  upload(fluid_buffer, std::span<const std::uint8_t>(fluid), stream,
-         "failed to upload CUDA wall shear fluid mask");
-  launch_resolved_flow_wall_shear(velocity_buffer.data(), fluid_buffer.data(), reach_buffer.data(),
-                                  shear_buffer.data(), grid, parameters, stream);
-  check_launch("failed to launch CUDA wall shear stress");
-  return download(shear_buffer, stream, "failed to download CUDA wall shear");
-}
-
 // Each flow kernel CUDA computes, by its name across the engine.
 detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
                                        const detail::KernelProbe& probe) {
@@ -1152,21 +1111,6 @@ detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
                                     divergence.data(), grid, stream);
     check_launch("failed to launch the CUDA resolved divergence probe");
     return {{"divergence", detail::widen(download(divergence, stream, "CUDA probe divergence"))}};
-  }
-  if (probe.kernel == "resolved_flow_wall_shear") {
-    const auto flag = [&](const char* name) { return probe.scalar(name) != 0.0F ? 1U : 0U; };
-    const WallShearParameters parameters{
-        .periodic = {flag("periodic_x"), flag("periodic_y"), flag("periodic_z")},
-        .viscosity = probe.scalar("viscosity"),
-    };
-    const auto velocity = uploaded(probe.floats("velocity"), "CUDA probe velocity");
-    const auto fluid = uploaded(probe.mask("fluid"), "CUDA probe fluid mask");
-    const auto reach = uploaded(probe.floats("reach"), "CUDA probe reach");
-    DeviceBuffer<float> shear(grid.site_count, "CUDA probe shear");
-    launch_resolved_flow_wall_shear(velocity->data(), fluid->data(), reach->data(), shear.data(),
-                                    grid, parameters, stream);
-    check_launch("failed to launch the CUDA wall shear probe");
-    return {{"shear", detail::widen(download(shear, stream, "CUDA probe shear"))}};
   }
   if (probe.kernel == "resolved_flow_block_operator") {
     const auto input = uploaded(probe.floats("input"), "CUDA probe input");

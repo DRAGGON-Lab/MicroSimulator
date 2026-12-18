@@ -171,65 +171,6 @@ __global__ void resolved_flow_block_operator(const float* input, const std::uint
   }
 }
 
-__global__ void resolved_flow_wall_shear(const float* velocity, const std::uint8_t* fluid,
-                                         const float* reach, float* shear, FlowGridParameters grid,
-                                         WallShearParameters parameters) {
-  const auto index = blockIdx.x * blockDim.x + threadIdx.x;
-  if (index >= grid.site_count) {
-    return;
-  }
-  if (fluid[index] == 0) {
-    shear[index] = 0.0F;
-    return;
-  }
-  const auto at = site_coordinate(index, grid);
-  float here[3];
-  for (std::uint32_t component = 0; component < 3; ++component) {
-    auto upper = at;
-    ++upper.values[component];
-    here[component] = 0.5F * (velocity[face_index(component, at, grid)] +
-                              velocity[face_index(component, upper, grid)]);
-  }
-  auto largest = 0.0F;
-  for (std::uint32_t normal = 0; normal < 3; ++normal) {
-    if (grid.dimensions[normal] == 1) {
-      continue;
-    }
-    for (int offset = -1; offset <= 1; offset += 2) {
-      const auto inside =
-          offset < 0 ? at.values[normal] > 0 : at.values[normal] + 1 < grid.dimensions[normal];
-      auto wall = false;
-      if (inside) {
-        auto neighbor = at;
-        neighbor.values[normal] = offset < 0 ? at.values[normal] - 1 : at.values[normal] + 1;
-        wall = fluid[site_index(neighbor, grid)] == 0;
-      } else if (parameters.periodic[normal] == 0) {
-        auto face = at;
-        if (offset > 0) {
-          ++face.values[normal];
-        }
-        wall = velocity[face_index(normal, face, grid)] == 0.0F;
-      }
-      if (!wall) {
-        continue;
-      }
-      if (inside && reach[index] > 0.0F) {
-        const auto whole = (here[0] * here[0]) + (here[1] * here[1]) + (here[2] * here[2]);
-        largest = fmaxf(largest, parameters.viscosity * sqrtf(whole) / reach[index]);
-        continue;
-      }
-      auto square = 0.0F;
-      for (std::uint32_t tangent = 0; tangent < 3; ++tangent) {
-        if (tangent != normal) {
-          square += here[tangent] * here[tangent];
-        }
-      }
-      largest = fmaxf(largest, 2.0F * parameters.viscosity * sqrtf(square) / grid.spacing[normal]);
-    }
-  }
-  shear[index] = largest;
-}
-
 // Starts a solve from a solution of zero, where the residual is the
 // right-hand side, and leaves the block partials of that residual's dot with
 // itself.
@@ -793,14 +734,6 @@ void launch_resolved_flow_divergence(const float* velocity, const float* weight,
                                      const FlowGridParameters& grid, cudaStream_t stream) {
   resolved_flow_divergence<<<block_count(grid.site_count), threads_per_block, 0, stream>>>(
       velocity, weight, fluid, divergence, grid);
-}
-
-void launch_resolved_flow_wall_shear(const float* velocity, const std::uint8_t* fluid,
-                                     const float* reach, float* shear,
-                                     const FlowGridParameters& grid,
-                                     const WallShearParameters& parameters, cudaStream_t stream) {
-  resolved_flow_wall_shear<<<block_count(grid.site_count), threads_per_block, 0, stream>>>(
-      velocity, fluid, reach, shear, grid, parameters);
 }
 
 void launch_resolved_flow_momentum_dot(const float* input, const std::uint8_t* active,
