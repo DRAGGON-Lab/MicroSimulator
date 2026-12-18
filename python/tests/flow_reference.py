@@ -29,14 +29,15 @@ import math
 
 import numpy as np
 from microsimulator import (
+    FlowParameters,
     FlowPort,
     FlowPortKind,
+    FlowResult,
+    FlowSolverKind,
     GridBoundaryKind,
     GridFace,
     GridFacePatch,
     GridShape,
-    ResolvedPortFlowParameters,
-    ResolvedPortFlowResult,
     SignalGridSpec,
     Simulation,
     Vec3,
@@ -233,15 +234,15 @@ def round_pillar(n: int) -> tuple[SignalGridSpec, _Profile]:
 
 # Resolved flow at unit mean speed through the whole lower y face, out of the
 # whole upper face held at zero pressure.
-def solve_along_y(simulation: Simulation, spec: SignalGridSpec) -> ResolvedPortFlowResult:
+def solve_along_y(simulation: Simulation, spec: SignalGridSpec) -> FlowResult:
     across = GridFacePatch((0, 0), (spec.shape.x, spec.shape.z))
     ports = [
         FlowPort(GridFace.Y_LOWER, across, FlowPortKind.SPEED, 1.0),
         FlowPort(GridFace.Y_UPPER, across, FlowPortKind.PRESSURE, 0.0),
     ]
-    parameters = ResolvedPortFlowParameters()
-    parameters.viscosity = 1.0
-    return simulation.solve_resolved_port_flow(spec, ports, [], parameters)
+    parameters = FlowParameters()
+    parameters.solver = FlowSolverKind.RESOLVED
+    return simulation.solve_flow(spec, ports, parameters)
 
 
 # The error, as a fraction, in the volume a duct along y carries per unit

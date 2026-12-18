@@ -901,42 +901,6 @@ template <typename Wall>
 
 }  // namespace
 
-std::vector<float> gap_mobility(const SignalGridSpec& spec) {
-  const auto columns = static_cast<std::size_t>(spec.shape.x) * spec.shape.y;
-  const auto depth = static_cast<std::size_t>(spec.shape.z);
-  if (!spec.obstacles.empty() && spec.obstacles.size() != columns * depth) {
-    throw ModelError("obstacles must hold one flag per grid site");
-  }
-  const auto fluid = [&](std::size_t site) {
-    return spec.obstacles.empty() || spec.obstacles[site] == 0;
-  };
-
-  // The fluid sites of each column of sites along z.
-  std::vector<std::uint32_t> gaps(columns, 0);
-  std::uint32_t tallest = 0;
-  for (std::size_t column = 0; column < columns; ++column) {
-    for (std::size_t z = 0; z < depth; ++z) {
-      gaps[column] += fluid((column * depth) + z) ? 1U : 0U;
-    }
-    tallest = std::max(tallest, gaps[column]);
-  }
-  if (tallest == 0) {
-    throw ModelError("the grid contains no fluid sites");
-  }
-
-  std::vector<float> mobility(columns * depth, 0.0F);
-  for (std::size_t column = 0; column < columns; ++column) {
-    const auto relative = static_cast<double>(gaps[column]) / tallest;
-    for (std::size_t z = 0; z < depth; ++z) {
-      const auto site = (column * depth) + z;
-      if (fluid(site)) {
-        mobility[site] = static_cast<float>(relative * relative);
-      }
-    }
-  }
-  return mobility;
-}
-
 namespace detail {
 namespace {
 

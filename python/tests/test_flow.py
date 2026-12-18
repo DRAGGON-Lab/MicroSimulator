@@ -25,7 +25,6 @@ from microsimulator import (
 )
 from native_flow import (
     colony_species_density,
-    gap_mobility,
     solve_flow_field,
     solve_port_flow_field,
 )
@@ -96,8 +95,9 @@ def test_depth_averaged_flow_uses_the_selected_native_backend(backend: BackendKi
 
 def test_parallel_channels_split_flux_in_the_mobility_ratio() -> None:
     spec = _duct(nx=2, ny=6, nz=1)
-    mobility = [1.0 if x == 0 else 3.0 for x in range(2) for _ in range(6)]
-    field, _ = solve_flow_field(spec, mean_inlet_speed=4.0, mobility=mobility)
+    # Over a gap of one, a drag of 24 divides the slow channel's mobility by 1 + 24 / 12 = 3.
+    drag = [24.0 if x == 0 else 0.0 for x in range(2) for _ in range(6)]
+    field, _ = solve_flow_field(spec, mean_inlet_speed=4.0, drag=drag)
     slow = field.y_faces[_y_face(spec, 0, 3, 0)]
     fast = field.y_faces[_y_face(spec, 1, 3, 0)]
     assert math.isclose(fast / slow, 3.0, rel_tol=1.0e-5)
@@ -124,12 +124,12 @@ def test_a_pillar_routes_flow_around_itself_conservatively() -> None:
     spec.validate()
 
 
-def test_low_mobility_diverts_flux_from_a_porous_region() -> None:
+def test_drag_diverts_flux_from_a_porous_region() -> None:
     spec = _duct(nx=2, ny=6, nz=1)
-    mobility = [1.0] * (2 * 6)
+    drag = [0.0] * (2 * 6)
     for y in (2, 3):
-        mobility[_site(spec, 1, y, 0)] = 0.05
-    field, _ = solve_flow_field(spec, mean_inlet_speed=4.0, mobility=mobility)
+        drag[_site(spec, 1, y, 0)] = 228.0
+    field, _ = solve_flow_field(spec, mean_inlet_speed=4.0, drag=drag)
     open_flux = field.y_faces[_y_face(spec, 0, 3, 0)]
     porous_flux = field.y_faces[_y_face(spec, 1, 3, 0)]
     assert porous_flux > 0.0
@@ -146,7 +146,7 @@ def test_ill_posed_problems_are_rejected() -> None:
     with pytest.raises(ValueError, match="must open a fixed boundary"):
         solve_flow_field(spec, mean_inlet_speed=1.0, axis="x")
     with pytest.raises(ValueError, match="one value per grid site"):
-        solve_flow_field(spec, mean_inlet_speed=1.0, mobility=[1.0])
+        solve_flow_field(spec, mean_inlet_speed=1.0, drag=[1.0])
 
     periodic = _duct()
     boundary = periodic.x_lower
@@ -173,19 +173,6 @@ def test_ill_posed_problems_are_rejected() -> None:
     dead_end.obstacles = obstacles
     with pytest.raises(RuntimeError, match="no pressure port is reachable"):
         solve_flow_field(dead_end, mean_inlet_speed=1.0)
-
-
-def test_gap_mobility_scales_with_the_squared_gap_height() -> None:
-    spec = _duct(nx=2, ny=4, nz=4)
-    obstacles = [0] * (2 * 4 * 4)
-    for y in range(4):
-        for z in range(1, 4):
-            obstacles[_site(spec, 1, y, z)] = 1
-    spec.obstacles = obstacles
-    mobility = gap_mobility(spec)
-    assert mobility[_site(spec, 0, 0, 0)] == 1.0
-    assert math.isclose(mobility[_site(spec, 1, 0, 0)], 0.0625)
-    assert mobility[_site(spec, 1, 0, 2)] == 0.0
 
 
 def test_simulation_swaps_the_solved_field_at_runtime() -> None:

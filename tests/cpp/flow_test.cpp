@@ -51,6 +51,10 @@ microsimulator::FlowPort port(microsimulator::GridFace face, std::uint32_t begin
           .value = value};
 }
 
+microsimulator::FlowParameters resolved() {
+  return {.solver = microsimulator::FlowSolverKind::resolved};
+}
+
 // A port across the whole lower y face that carries `speed` into the grid,
 // and one across the whole upper y face held at zero pressure.
 std::vector<microsimulator::FlowPort> along_y(const microsimulator::SignalGridSpec& spec,
@@ -202,7 +206,7 @@ int main() {
     // A solve through the selected backend carries the same volume through
     // every section, and a grid that states no distance has unit weights.
     microsimulator::Simulation simulation;
-    const auto solved = simulation.solve_resolved_port_flow(spec, along_y(spec, 1.0F));
+    const auto solved = simulation.solve_flow(spec, along_y(spec, 1.0F), resolved());
     assert(largest_divergence(spec, solved.field) < 1e-4F);
     auto between = spec;
     between.wall_distance.clear();
@@ -337,7 +341,7 @@ int main() {
   {
     const auto spec = duct(4, 8, 3);
     microsimulator::Simulation simulation;
-    const auto result = simulation.solve_depth_averaged_port_flow(spec, along_y(spec, 5.0F));
+    const auto result = simulation.solve_flow(spec, along_y(spec, 5.0F));
     assert(simulation.supports(microsimulator::BackendFeature::depth_averaged_flow));
     assert(result.report.iterations > 0);
     assert(result.report.relative_residual <= 1.0e-6F);
@@ -351,14 +355,17 @@ int main() {
 
   {
     const auto spec = duct(2, 6, 1);
-    std::vector<float> mobility(spec.site_count());
+    // A drag of 24 over a gap of one divides the slow channel's mobility by
+    // 1 + 24 / 12 = 3.
+    microsimulator::FlowParameters parameters;
+    parameters.forcing.drag.resize(spec.site_count());
     for (std::uint32_t x = 0; x < spec.shape.x; ++x) {
       for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
-        mobility[(static_cast<std::size_t>(x) * spec.shape.y) + y] = x == 0 ? 1.0F : 3.0F;
+        parameters.forcing.drag[(static_cast<std::size_t>(x) * spec.shape.y) + y] =
+            x == 0 ? 24.0F : 0.0F;
       }
     }
-    const auto result =
-        microsimulator::solve_depth_averaged_port_flow_cpu(spec, along_y(spec, 4.0F), mobility);
+    const auto result = microsimulator::solve_flow_cpu(spec, along_y(spec, 4.0F), parameters);
     const auto slow = result.field.y_faces[y_face(spec, 0, 3, 0)];
     const auto fast = result.field.y_faces[y_face(spec, 1, 3, 0)];
     assert(std::abs((fast / slow) - 3.0F) <= 2.0e-5F);
@@ -379,7 +386,7 @@ int main() {
         port(GridFace::y_upper, 0, 6, 2, FlowPortKind::pressure, 0.0F),
     };
     microsimulator::Simulation simulation;
-    const auto result = simulation.solve_depth_averaged_port_flow(spec, ports);
+    const auto result = simulation.solve_flow(spec, ports);
     assert(result.report.solves == 2);
     assert(result.report.iterations > 0);
     assert(result.report.relative_residual <= 1.0e-6F);
@@ -409,7 +416,7 @@ int main() {
         port(GridFace::x_lower, 1, 3, 1, FlowPortKind::speed, 2.0F),
         port(GridFace::y_upper, 0, 5, 1, FlowPortKind::pressure, 0.0F),
     };
-    const auto result = microsimulator::solve_depth_averaged_port_flow_cpu(spec, ports, {});
+    const auto result = microsimulator::solve_flow_cpu(spec, ports);
     assert(result.report.solves == 1);
     assert(std::abs(result.ports[0].flux - 4.0F) <= 1.0e-5F);
     assert(std::abs(result.ports[1].flux + 4.0F) <= 1.0e-5F);
@@ -422,7 +429,7 @@ int main() {
     // The same port leaving at that speed draws the flow the other way.
     auto reversed = ports;
     reversed[0].value = -2.0F;
-    const auto drawn = microsimulator::solve_depth_averaged_port_flow_cpu(spec, reversed, {});
+    const auto drawn = microsimulator::solve_flow_cpu(spec, reversed);
     assert(std::abs(drawn.ports[0].flux + 4.0F) <= 1.0e-5F);
     assert(drawn.ports[0].pressure < 0.0F);
     assert(drawn.field.y_faces[y_face(spec, 2, 7, 0)] < 0.0F);
@@ -440,8 +447,9 @@ int main() {
     const float h = 1.0F / static_cast<float>(nx);
     const auto spec = duct(nx, ny, 1, {h, 0.25F, 1.0F});
     microsimulator::Simulation simulation;
-    const auto result = simulation.solve_resolved_port_flow(spec, along_y(spec, mean_speed), {},
-                                                            {.viscosity = viscosity});
+    const auto result = simulation.solve_flow(
+        spec, along_y(spec, mean_speed),
+        {.solver = microsimulator::FlowSolverKind::resolved, .viscosity = viscosity});
     const float gradient = viscosity * mean_speed / ((1.0F / 12.0F) + (h * h / 6.0F));
     assert(result.pressure.size() == spec.site_count());
     for (std::uint32_t x = 0; x < nx; ++x) {
@@ -481,7 +489,7 @@ int main() {
         port(GridFace::y_lower, 0, 3, 1, FlowPortKind::pressure, 36.0F),
         port(GridFace::y_upper, 0, 3, 1, FlowPortKind::pressure, 12.0F),
     };
-    const auto result = microsimulator::solve_depth_averaged_port_flow_cpu(spec, ports, {});
+    const auto result = microsimulator::solve_flow_cpu(spec, ports);
     assert(result.report.solves == 1);
     assert(std::ranges::all_of(result.field.y_faces,
                                [](float value) { return std::abs(value - 0.8F) <= 1.0e-5F; }));
@@ -495,8 +503,7 @@ int main() {
 
     // The same pressures across a fluid three times as viscous draw a third
     // of the speed.
-    const auto thick = microsimulator::solve_depth_averaged_port_flow_cpu(spec, ports, {},
-                                                                          {.viscosity = 3.0F});
+    const auto thick = microsimulator::solve_flow_cpu(spec, ports, {.viscosity = 3.0F});
     assert(std::ranges::all_of(thick.field.y_faces, [](float value) {
       return std::abs(value - (0.8F / 3.0F)) <= 1.0e-5F;
     }));
@@ -511,7 +518,7 @@ int main() {
     const auto outlet = port(GridFace::y_upper, 0, 4, 2, FlowPortKind::pressure, 0.0F);
     const auto solve = [&](const microsimulator::SignalGridSpec& grid,
                            std::vector<microsimulator::FlowPort> ports) {
-      static_cast<void>(microsimulator::solve_depth_averaged_port_flow_cpu(grid, ports, {}));
+      static_cast<void>(microsimulator::solve_flow_cpu(grid, ports));
     };
     solve(spec, {inlet, outlet});
     assert_throws<std::invalid_argument>([&] { solve(spec, {}); });
@@ -571,7 +578,7 @@ int main() {
         port(GridFace::y_upper, 0, nx, 1, FlowPortKind::pressure, 0.0F),
     };
     microsimulator::Simulation simulation;
-    const auto result = simulation.solve_resolved_port_flow(spec, ports);
+    const auto result = simulation.solve_flow(spec, ports, resolved());
     assert(simulation.supports(microsimulator::BackendFeature::resolved_flow));
     float max_error = 0.0F;
     for (std::uint32_t x = 0; x < nx; ++x) {
@@ -582,7 +589,7 @@ int main() {
     }
     assert(max_error / 1.5F < 0.02F);
     assert(result.report.solves == 1);
-    assert(result.report.outer_iterations > 0 && result.report.inner_iterations > 0);
+    assert(result.report.iterations > 0 && result.report.inner_iterations > 0);
     assert(result.report.divergence_rms < 2.0e-5F);
     // The channel's width is a gap between walls; its length runs port to port.
     assert(result.report.min_gap_voxels == nx);
@@ -600,7 +607,7 @@ int main() {
         port(GridFace::x_lower, 3, 6, 1, FlowPortKind::speed, 0.5F),
         port(GridFace::y_upper, 0, 8, 1, FlowPortKind::pressure, 0.0F),
     };
-    const auto result = microsimulator::solve_resolved_port_flow_cpu(spec, ports, {});
+    const auto result = microsimulator::solve_flow_cpu(spec, ports, resolved());
     assert(result.report.solves == 2);
     assert(std::abs(result.ports[0].mean_speed - 1.0F) <= 1.0e-4F);
     assert(std::abs(result.ports[1].mean_speed - 0.5F) <= 1.0e-4F);
@@ -626,7 +633,7 @@ int main() {
          .value = 0.8F},
         port(GridFace::y_upper, 0, 4, 3, FlowPortKind::pressure, 0.0F),
     };
-    const auto result = microsimulator::solve_resolved_port_flow_cpu(spec, ports, {});
+    const auto result = microsimulator::solve_flow_cpu(spec, ports, resolved());
     assert(std::abs(result.ports[0].mean_speed - 0.8F) <= 1.0e-4F);
     assert(std::abs(result.ports[0].flux + result.ports[1].flux) <= 5.0e-4F);
     // Flow enters downward through the lid.
@@ -636,7 +643,7 @@ int main() {
     assert(lid(1, 1) < 0.0F && lid(2, 2) < 0.0F);
     assert(lid(0, 0) == 0.0F && lid(3, 4) == 0.0F);
     assert_throws<std::invalid_argument>(
-        [&] { static_cast<void>(microsimulator::solve_resolved_port_flow_cpu(spec, {}, {})); });
+        [&] { static_cast<void>(microsimulator::solve_flow_cpu(spec, {}, resolved())); });
   }
 
   {
@@ -647,10 +654,10 @@ int main() {
     }
     assert_throws<std::runtime_error>([&] {
       static_cast<void>(
-          microsimulator::solve_depth_averaged_port_flow_cpu(spec, along_y(spec, 1.0F), {}));
+          microsimulator::solve_flow_cpu(spec, along_y(spec, 1.0F)));
     });
     assert_throws<std::runtime_error>([&] {
-      static_cast<void>(microsimulator::solve_resolved_port_flow_cpu(spec, along_y(spec, 1.0F), {}));
+      static_cast<void>(microsimulator::solve_flow_cpu(spec, along_y(spec, 1.0F), resolved()));
     });
   }
 

@@ -21,6 +21,7 @@
 #include "core/flow_depth_system.hpp"
 #include "core/flow_multigrid.hpp"
 #include "core/flow_resolved_system.hpp"
+#include "core/flow_solve.hpp"
 #include "core/flow_solve_probe.hpp"
 #include "cuda_buffer.cuh"
 #include "cuda_flow.cuh"
@@ -385,36 +386,6 @@ detail::DepthSystemSolve solve_depth_system(DepthFlowState::Impl& buffers,
 }
 
 }  // namespace
-
-DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
-    DepthFlowState& storage, const SignalGridSpec& spec, std::span<const FlowPort> ports,
-    std::span<const float> mobility, const DepthAveragedPortFlowParameters& parameters,
-    cudaStream_t stream) {
-  parameters.validate();
-  const detail::ShallowPortFlow flow(spec, ports, mobility, parameters.cells);
-  DepthAveragedPortFlowReport report;
-  const auto solution = flow.solve(
-      parameters.viscosity,
-      [&](const detail::DepthAveragedFlowSystem& system) {
-        PcgReport solve;
-        auto solved = solve_depth_system(storage.impl(), system, parameters.relative_tolerance,
-                                         parameters.max_iterations, solve, stream);
-        report.iterations += solve.iterations;
-        report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
-        return solved;
-      },
-      parameters.keep_basis);
-  report.solves = solution.solves;
-  report.max_speed = solution.max_speed;
-  return {
-      .field =
-          detail::make_velocity_field(spec, flow.reduction().original_layout(), solution.velocity),
-      .pressure = solution.pressure,
-      .report = report,
-      .ports = solution.ports,
-      .basis = solution.basis,
-  };
-}
 
 // What the device keeps of a resolved block system between solves.
 struct ResolvedFlowState::Impl {
@@ -1073,16 +1044,22 @@ detail::ResolvedSystemSolve solve_resolved_system(ResolvedFlowState& state,
 
 }  // namespace
 
-ResolvedPortFlowResult solve_resolved_port_flow(ResolvedFlowState& state,
-                                                const SignalGridSpec& spec,
-                                                std::span<const FlowPort> ports,
-                                                std::span<const float> drag,
-                                                const ResolvedPortFlowParameters& parameters,
-                                                cudaStream_t stream) {
-  return detail::solve_resolved_port_flow(
-      spec, ports, drag, parameters,
+FlowResult solve_flow(DepthFlowState& depth, ResolvedFlowState& resolved,
+                      const SignalGridSpec& spec, std::span<const FlowPort> ports,
+                      const FlowParameters& parameters, cudaStream_t stream) {
+  return detail::solve_flow(
+      spec, ports, parameters,
+      [&](const detail::DepthAveragedFlowSystem& system, float tolerance,
+          std::uint32_t max_iterations) {
+        PcgReport report;
+        auto solved =
+            solve_depth_system(depth.impl(), system, tolerance, max_iterations, report, stream);
+        solved.iterations = report.iterations;
+        solved.relative_residual = report.relative_residual;
+        return solved;
+      },
       [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
-        return solve_resolved_system(state, system, controls, stream);
+        return solve_resolved_system(resolved, system, controls, stream);
       });
 }
 

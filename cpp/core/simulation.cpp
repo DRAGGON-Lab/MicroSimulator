@@ -384,16 +384,9 @@ ContactSolveResult Simulation::solve_contact_system(const ContactSystem& system,
   return backend_->solve_contact_forces(system, initial_multipliers, parameters);
 }
 
-DepthAveragedPortFlowResult Simulation::solve_depth_averaged_port_flow(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
-    const DepthAveragedPortFlowParameters& parameters) {
-  return backend_->solve_depth_averaged_port_flow(spec, ports, mobility, parameters);
-}
-
-ResolvedPortFlowResult Simulation::solve_resolved_port_flow(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
-    const ResolvedPortFlowParameters& parameters) {
-  return backend_->solve_resolved_port_flow(spec, ports, drag, parameters);
+FlowResult Simulation::solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
+                                  const FlowParameters& parameters) {
+  return backend_->solve_flow(spec, ports, parameters);
 }
 
 std::vector<float> Simulation::wall_shear_stress(const SignalGridSpec& spec, float viscosity) {

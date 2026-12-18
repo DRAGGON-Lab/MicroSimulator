@@ -23,6 +23,7 @@
 #include "core/flow_depth_system.hpp"
 #include "core/flow_multigrid.hpp"
 #include "core/flow_resolved_system.hpp"
+#include "core/flow_solve.hpp"
 #include "core/flow_solve_probe.hpp"
 #include "core/shared_constants.hpp"
 #include "metal_compile_options.hpp"
@@ -1498,40 +1499,18 @@ FlowSolver::FlowSolver(std::uint32_t device_index) : impl_(std::make_unique<Impl
 
 FlowSolver::~FlowSolver() = default;
 
-DepthAveragedPortFlowResult FlowSolver::solve_depth_averaged_ports(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
-    const DepthAveragedPortFlowParameters& parameters) {
-  parameters.validate();
-  const detail::ShallowPortFlow flow(spec, ports, mobility, parameters.cells);
-  DepthAveragedPortFlowReport report;
-  const auto solution = flow.solve(
-      parameters.viscosity,
-      [&](const detail::DepthAveragedFlowSystem& system) {
-        PcgReport solve;
-        auto solved = impl_->solve_depth_system(system, parameters.relative_tolerance,
-                                                parameters.max_iterations, solve);
-        report.iterations += solve.iterations;
-        report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
+FlowResult FlowSolver::solve(const SignalGridSpec& spec, std::span<const FlowPort> ports,
+                             const FlowParameters& parameters) {
+  return detail::solve_flow(
+      spec, ports, parameters,
+      [&](const detail::DepthAveragedFlowSystem& system, float tolerance,
+          std::uint32_t max_iterations) {
+        PcgReport report;
+        auto solved = impl_->solve_depth_system(system, tolerance, max_iterations, report);
+        solved.iterations = report.iterations;
+        solved.relative_residual = report.relative_residual;
         return solved;
       },
-      parameters.keep_basis);
-  report.solves = solution.solves;
-  report.max_speed = solution.max_speed;
-  return {
-      .field =
-          detail::make_velocity_field(spec, flow.reduction().original_layout(), solution.velocity),
-      .pressure = solution.pressure,
-      .report = report,
-      .ports = solution.ports,
-      .basis = solution.basis,
-  };
-}
-
-ResolvedPortFlowResult FlowSolver::solve_resolved_ports(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
-    const ResolvedPortFlowParameters& parameters) {
-  return detail::solve_resolved_port_flow(
-      spec, ports, drag, parameters,
       [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
         return impl_->solve_resolved_system(system, controls);
       });

@@ -16,6 +16,7 @@
 #include "core/flexible_gmres.hpp"
 #include "core/flow_depth_system.hpp"
 #include "core/flow_resolved_system.hpp"
+#include "core/flow_solve.hpp"
 #include "cpu/cpu_flow_multigrid.hpp"
 #include "cpu/cpu_resolved_solve.hpp"
 #include "microsimulator/flow.hpp"
@@ -142,20 +143,14 @@ std::vector<double> solve_depth_averaged_pressure(const DepthAveragedFlowSystem&
 
 }  // namespace detail
 
-void ResolvedPortFlowParameters::validate() const {
-  validate_viscosity(viscosity);
-  validate_relative_tolerance(relative_tolerance, "resolved-flow outer relative tolerance");
-  validate_relative_tolerance(inner_relative_tolerance, "resolved-flow inner relative tolerance");
-  if (max_outer_iterations == 0 || max_inner_iterations == 0) {
-    throw std::invalid_argument("resolved-flow iteration limits must be positive");
+void FlowParameters::validate() const {
+  if (solver != FlowSolverKind::shallow && solver != FlowSolverKind::resolved) {
+    throw std::invalid_argument("unknown flow solver");
   }
-}
-
-void DepthAveragedPortFlowParameters::validate() const {
   validate_viscosity(viscosity);
-  validate_relative_tolerance(relative_tolerance, "depth-averaged relative tolerance");
+  validate_relative_tolerance(relative_tolerance, "flow relative tolerance");
   if (max_iterations == 0) {
-    throw std::invalid_argument("depth-averaged iteration limit must be positive");
+    throw std::invalid_argument("the flow iteration limit must be positive");
   }
 }
 
@@ -275,37 +270,6 @@ std::vector<float> wall_shear_stress_cpu(const SignalGridSpec& spec, float visco
     }
   });
   return shear;
-}
-
-DepthAveragedPortFlowResult solve_depth_averaged_port_flow_cpu(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
-    const DepthAveragedPortFlowParameters& parameters) {
-  parameters.validate();
-  const detail::ShallowPortFlow flow(spec, ports, mobility, parameters.cells);
-  DepthAveragedPortFlowReport report;
-  const auto solution = flow.solve(
-      parameters.viscosity,
-      [&](const detail::DepthAveragedFlowSystem& system) {
-        const auto solve = solve_active_depth_system(system, parameters.relative_tolerance,
-                                                     parameters.max_iterations);
-        report.iterations += solve.iterations;
-        report.relative_residual =
-            std::max(report.relative_residual, static_cast<float>(solve.relative_residual));
-        auto pressure = system.scatter(solve.solution);
-        return detail::DepthSystemSolve{.velocity = system.velocity(pressure),
-                                        .pressure = std::move(pressure)};
-      },
-      parameters.keep_basis);
-  report.solves = solution.solves;
-  report.max_speed = solution.max_speed;
-  return {
-      .field =
-          detail::make_velocity_field(spec, flow.reduction().original_layout(), solution.velocity),
-      .pressure = solution.pressure,
-      .report = report,
-      .ports = solution.ports,
-      .basis = solution.basis,
-  };
 }
 
 namespace {
@@ -514,12 +478,22 @@ ResolvedSystemSolve solve_resolved_system(const ResolvedFlowSystem& system,
 
 }  // namespace detail
 
-ResolvedPortFlowResult solve_resolved_port_flow_cpu(const SignalGridSpec& spec,
-                                                    std::span<const FlowPort> ports,
-                                                    std::span<const float> drag,
-                                                    const ResolvedPortFlowParameters& parameters) {
-  return detail::solve_resolved_port_flow(spec, ports, drag, parameters,
-                                          detail::solve_resolved_system);
+FlowResult solve_flow_cpu(const SignalGridSpec& spec, std::span<const FlowPort> ports,
+                          const FlowParameters& parameters) {
+  return detail::solve_flow(
+      spec, ports, parameters,
+      [](const detail::DepthAveragedFlowSystem& system, float tolerance,
+         std::uint32_t max_iterations) {
+        const auto solve = solve_active_depth_system(system, tolerance, max_iterations);
+        auto pressure = system.scatter(solve.solution);
+        return detail::DepthSystemSolve{
+            .velocity = system.velocity(pressure),
+            .pressure = std::move(pressure),
+            .iterations = solve.iterations,
+            .relative_residual = static_cast<float>(solve.relative_residual),
+        };
+      },
+      detail::solve_resolved_system);
 }
 
 }  // namespace microsimulator

@@ -18,12 +18,8 @@ class FlowSolver {
   FlowSolver(const FlowSolver&) = delete;
   FlowSolver& operator=(const FlowSolver&) = delete;
 
-  [[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_ports(
-      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
-      const DepthAveragedPortFlowParameters& parameters);
-  [[nodiscard]] ResolvedPortFlowResult solve_resolved_ports(
-      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
-      const ResolvedPortFlowParameters& parameters);
+  [[nodiscard]] FlowResult solve(const SignalGridSpec& spec, std::span<const FlowPort> ports,
+                                 const FlowParameters& parameters);
   [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity);
   // A flow kernel run by its name on the inputs of `probe`, as the
   // conformance tests hold it to its specification.

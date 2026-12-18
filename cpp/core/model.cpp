@@ -209,10 +209,10 @@ struct Model::Impl {
   DeviceFlow flow{DeviceFlow::none};
   std::vector<FlowPort> ports;
   // What each port states: its side, its speed or pressure and their
-  // schedule, and what stands outside it. Whether the resolved solver drives
-  // the flow, and to what tolerance.
+  // schedule, and what stands outside it. Which solver drives the flow, and
+  // to what tolerance.
   std::vector<LayoutPort> stated_ports;
-  bool resolved_ports{false};
+  FlowSolverKind flow_solver{FlowSolverKind::shallow};
   float port_tolerance{Layout{}.flow_tolerance};
   std::vector<FlowPortState> port_states;
   // Whether a port's speed or pressure changes over time, and the flows that
@@ -231,7 +231,6 @@ struct Model::Impl {
   // the deposit held it, and the steps since.
   std::vector<float> solved_deposit;
   std::uint64_t steps_since_flow{0};
-  std::vector<float> base_mobility;
   bool scheduled_inlets{false};
 
   std::optional<ContactDynamicsParameters> dynamics;
@@ -281,7 +280,8 @@ struct Model::Impl {
         stated_ports.push_back({.side = port.face, .speed = speed});
       }
     }
-    resolved_ports = layout != nullptr && layout->resolved_flow;
+    flow_solver = layout != nullptr && layout->resolved_flow ? FlowSolverKind::resolved
+                                                             : FlowSolverKind::shallow;
     port_tolerance =
         layout != nullptr ? layout->flow_tolerance : definition.flow_feedback.tolerance;
     scheduled_ports = std::ranges::any_of(
@@ -906,7 +906,6 @@ void Model::Impl::assemble_simulation() {
       spec.diffusion[signal] = media[signal].second.diffusion;
     }
     set_boundaries(spec, 0.0);
-    base_mobility = gap_mobility(spec);
     if (flow == DeviceFlow::ports) {
       const auto driven =
           std::ranges::any_of(ports, [](const FlowPort& port) { return port.value != 0.0F; });
@@ -961,7 +960,6 @@ void Model::Impl::adopt(const SimulationCheckpoint& checkpoint) {
     flow = laid_out.flow;
     ports = laid_out.ports;
     classify_flow();
-    base_mobility = gap_mobility(simulation->signal_grid()->spec());
   }
   static_cast<void>(projection);
 }
@@ -1217,27 +1215,16 @@ void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
   if (!drives) {
     driving.front().value += 1.0F;
   }
-  if (resolved_ports) {
-    auto solved = simulation->solve_resolved_port_flow(spec, driving, {},
-                                                       {.viscosity = viscosity,
-                                                        .relative_tolerance = port_tolerance,
-                                                        .cells = cells,
-                                                        .keep_basis = scheduled_ports});
-    port_states = std::move(solved.ports);
-    port_basis = std::move(solved.basis);
-    spec.velocity_field = std::move(solved.field);
-  } else {
-    auto solved =
-        simulation->solve_depth_averaged_port_flow(spec, driving, base_mobility,
-                                                   {.viscosity = viscosity,
-                                                    .relative_tolerance = port_tolerance,
-                                                    .max_iterations = feedback.max_iterations,
-                                                    .cells = cells,
-                                                    .keep_basis = scheduled_ports});
-    port_states = std::move(solved.ports);
-    port_basis = std::move(solved.basis);
-    spec.velocity_field = std::move(solved.field);
-  }
+  auto solved = simulation->solve_flow(spec, driving,
+                                       {.solver = flow_solver,
+                                        .viscosity = viscosity,
+                                        .relative_tolerance = port_tolerance,
+                                        .max_iterations = feedback.max_iterations,
+                                        .forcing = cells,
+                                        .keep_basis = scheduled_ports});
+  port_states = std::move(solved.ports);
+  port_basis = std::move(solved.basis);
+  spec.velocity_field = std::move(solved.field);
   solved_drag = cells;
   if (!drives) {
     combine_ports(spec);

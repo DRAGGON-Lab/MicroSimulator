@@ -68,14 +68,17 @@ def test_depth_graph_matches_fresh_system_after_rebinding() -> None:
         spec = duct_grid((n + 63) // 64, 64, 1, (1, 1, 1))
         spec.obstacles = [0] * n + [1] * (spec.site_count - n)
         ports = axis_ports(spec, "y", 1.0)
-        first = sim.solve_depth_averaged_port_flow(spec, ports)
-        mobility = [1.0 + i % 3 for i in range(spec.site_count)]
-        changed = sim.solve_depth_averaged_port_flow(spec, ports, mobility)
-        fresh = ms.Simulation(CUDA).solve_depth_averaged_port_flow(spec, ports, mobility)
+        first = sim.solve_flow(spec, ports)
+        dragged = ms.FlowParameters()
+        forcing = ms.FlowDrag()
+        forcing.drag = [12.0 * (i % 3) for i in range(spec.site_count)]
+        dragged.forcing = forcing
+        changed = sim.solve_flow(spec, ports, dragged)
+        fresh = ms.Simulation(CUDA).solve_flow(spec, ports, dragged)
         assert changed.pressure == fresh.pressure
         assert changed.field.y_faces == fresh.field.y_faces
         assert changed.report.relative_residual == fresh.report.relative_residual
-        assert sim.solve_depth_averaged_port_flow(spec, ports).pressure == first.pressure
+        assert sim.solve_flow(spec, ports).pressure == first.pressure
 
 
 def test_crowded_deposition_reuses_sorted_runs() -> None:

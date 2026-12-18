@@ -9,12 +9,13 @@
 
 namespace microsimulator {
 
-// What cells exert on the fluid around them, at every site of a grid, over
-// the fluid's viscosity. The fluid's momentum balance gains `source` less
-// `drag` times its own velocity. Either is empty where there is none.
+// What cells and porous regions exert on the fluid, at every site of a grid,
+// over the fluid's viscosity. The fluid's momentum balance gains `source` less
+// `drag` times its own velocity. Either is empty where there is none. Shallow
+// flow takes the mean of each over the depth of a column.
 struct FlowDrag {
-  // The drag of the cells at a site on the fluid's velocity there, in
-  // inverse length squared: an inverse permeability.
+  // The drag at a site on the fluid's velocity there, in inverse length
+  // squared: an inverse permeability.
   std::vector<float> drag;
   // The force per volume the cells exert on the fluid besides that, in
   // velocity per length squared.
@@ -78,66 +79,43 @@ struct FlowPortBasis {
   }
 };
 
-struct DepthAveragedPortFlowParameters {
+// The two solvers of one flow. Shallow flow solves one pressure per column of
+// fluid, as flow between parallel plates whose gap varies, and needs fluid in
+// contiguous columns above one floor. Resolved flow solves the
+// Stokes-Brinkman equations for the velocity on every face and the pressure at
+// every site, in any geometry the grid resolves.
+enum class FlowSolverKind : std::uint8_t {
+  shallow,
+  resolved,
+};
+
+struct FlowParameters {
+  FlowSolverKind solver{FlowSolverKind::shallow};
   // The fluid's dynamic viscosity, in pN·T/µm² for model time T. With lengths
   // in µm, the pressures of a solve are then in Pa.
   float viscosity{1.0F};
   float relative_tolerance{1.0e-6F};
+  // The most iterations of each solve: of conjugate gradient in shallow flow,
+  // and of FGMRES in resolved flow.
   std::uint32_t max_iterations{50'000};
 
-  // What the device's cells exert on its fluid.
-  FlowDrag cells{};
+  // What resists and drives the fluid besides its walls: the drag of the
+  // device's cells and of any porous region, and the force the cells exert.
+  FlowDrag forcing{};
 
   // Keeps the basis of the solve, at the cost of one solve for every port.
   bool keep_basis{false};
   void validate() const;
 };
 
-// `iterations` sums, and `relative_residual` is the largest over, the
-// `solves` pressure solves whose combination is the field.
-struct DepthAveragedPortFlowReport {
+// `iterations` and `inner_iterations` sum, and the residuals are the largest
+// over, the `solves` solves whose combination is the field. The momentum
+// residual, the inner iterations, `divergence_rms` of the combined field, and
+// `min_gap_voxels`, the narrowest passage in voxels, are those of resolved
+// flow, and zero in shallow flow.
+struct FlowReport {
   std::uint32_t solves{0};
   std::uint32_t iterations{0};
-  float relative_residual{0.0F};
-  float max_speed{0.0F};
-};
-
-struct DepthAveragedPortFlowResult {
-  SignalGridVelocityField field;
-  // The pressure at every site of the grid, in Pa, and zero in solid.
-  std::vector<float> pressure;
-  DepthAveragedPortFlowReport report;
-  std::vector<FlowPortState> ports;
-  // Empty unless the solve was asked to keep it.
-  FlowPortBasis basis;
-};
-
-// A port solve solves for the correction to the depth-averaged pressure where
-// the geometry is one shallow flow describes, and for the whole pressure field
-// otherwise.
-struct ResolvedPortFlowParameters {
-  // The fluid's dynamic viscosity, in pN·T/µm² for model time T. With lengths
-  // in µm, the pressures of a solve are then in Pa.
-  float viscosity{1.0F};
-  float relative_tolerance{1.0e-6F};
-  std::uint32_t max_outer_iterations{5000};
-  float inner_relative_tolerance{1.0e-2F};
-  std::uint32_t max_inner_iterations{50'000};
-
-  // What the device's cells exert on its fluid.
-  FlowDrag cells{};
-
-  // Keeps the basis of the solve, at the cost of one solve for every port.
-  bool keep_basis{false};
-  void validate() const;
-};
-
-// Iteration counts sum, and residuals are the largest over, the `solves`
-// block solves whose combination is the field. `divergence_rms` is that of
-// the combined field.
-struct ResolvedPortFlowReport {
-  std::uint32_t solves{0};
-  std::uint32_t outer_iterations{0};
   std::uint64_t inner_iterations{0};
   float relative_residual{0.0F};
   float momentum_relative_residual{0.0F};
@@ -146,11 +124,11 @@ struct ResolvedPortFlowReport {
   std::uint32_t min_gap_voxels{0};
 };
 
-struct ResolvedPortFlowResult {
+struct FlowResult {
   SignalGridVelocityField field;
   // The pressure at every site of the grid, in Pa, and zero in solid.
   std::vector<float> pressure;
-  ResolvedPortFlowReport report;
+  FlowReport report;
   std::vector<FlowPortState> ports;
   // Empty unless the solve was asked to keep it.
   FlowPortBasis basis;
@@ -171,11 +149,8 @@ struct ResolvedPortFlowResult {
 void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> ports,
                          bool driven = false);
 
-[[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_port_flow_cpu(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
-    const DepthAveragedPortFlowParameters& parameters = DepthAveragedPortFlowParameters{});
-[[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow_cpu(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
-    const ResolvedPortFlowParameters& parameters = ResolvedPortFlowParameters{});
+// The flow driven through ports, by the solver the parameters name.
+[[nodiscard]] FlowResult solve_flow_cpu(const SignalGridSpec& spec, std::span<const FlowPort> ports,
+                                        const FlowParameters& parameters = FlowParameters{});
 
 }  // namespace microsimulator

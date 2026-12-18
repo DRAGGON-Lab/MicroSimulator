@@ -38,12 +38,12 @@ def test_cells_at_rest_slow_a_shallow_flow_as_their_drag_adds_to_the_walls(
             ms.GridFace.Y_UPPER, ms.GridFacePatch((0, 0), (3, 2)), ms.FlowPortKind.PRESSURE, 0.0
         ),
     ]
-    empty = simulation.solve_depth_averaged_port_flow(spec, ports)
-    parameters = ms.DepthAveragedPortFlowParameters()
+    empty = simulation.solve_flow(spec, ports)
+    parameters = ms.FlowParameters()
     cells = ms.FlowDrag()
     cells.drag = [drag] * spec.site_count
-    parameters.cells = cells
-    held = simulation.solve_depth_averaged_port_flow(spec, ports, [], parameters)
+    parameters.forcing = cells
+    held = simulation.solve_flow(spec, ports, parameters)
     slowed = 1.0 / (1.0 + height**2 * drag / 12.0)
     assert math.isclose(held.ports[0].mean_speed, slowed * empty.ports[0].mean_speed, rel_tol=1e-5)
     assert empty.report.solves == held.report.solves == 1
@@ -69,11 +69,11 @@ def test_the_force_of_cells_drives_a_shallow_flow_as_a_pressure_gradient_does(
     spec = duct_grid(3, 8, 2, (1.0, 0.5, 1.0))
     simulation = ms.Simulation(backend)
     ports = _open_ends(spec, 2)
-    parameters = ms.DepthAveragedPortFlowParameters()
-    parameters.cells = _uniform(spec, drag, 0.0)
-    held = simulation.solve_depth_averaged_port_flow(spec, ports, [], parameters)
-    parameters.cells = _uniform(spec, drag, source)
-    driven = simulation.solve_depth_averaged_port_flow(spec, ports, [], parameters)
+    parameters = ms.FlowParameters()
+    parameters.forcing = _uniform(spec, drag, 0.0)
+    held = simulation.solve_flow(spec, ports, parameters)
+    parameters.forcing = _uniform(spec, drag, source)
+    driven = simulation.solve_flow(spec, ports, parameters)
     expected = (height**2 * source / 12.0) / (1.0 + height**2 * drag / 12.0)
     added = driven.ports[0].mean_speed - held.ports[0].mean_speed
     assert math.isclose(added, expected, rel_tol=1e-4)
@@ -98,11 +98,12 @@ def test_the_force_of_cells_drives_a_resolved_flow_between_plates(backend: ms.Ba
     simulation = ms.Simulation(backend)
     ports = _open_ends(spec, 1)
     # Binary32 keeps this grid's port solve from the default tolerance.
-    parameters = ms.ResolvedPortFlowParameters()
+    parameters = ms.FlowParameters()
+    parameters.solver = ms.FlowSolverKind.RESOLVED
     parameters.relative_tolerance = 1.0e-5
-    empty = simulation.solve_resolved_port_flow(spec, ports, [], parameters)
-    parameters.cells = _uniform(spec, 0.0, source)
-    driven = simulation.solve_resolved_port_flow(spec, ports, [], parameters)
+    empty = simulation.solve_flow(spec, ports, parameters)
+    parameters.forcing = _uniform(spec, 0.0, source)
+    driven = simulation.solve_flow(spec, ports, parameters)
     expected = source * (1.0 / 12.0 + h * h / 6.0)
     added = driven.ports[0].mean_speed - empty.ports[0].mean_speed
     assert math.isclose(added, expected, rel_tol=1e-3)

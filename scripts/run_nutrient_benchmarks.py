@@ -26,7 +26,7 @@ from microsimulator import (
     CellInit,
     CellSnapshot,
     DepositCells,
-    DepthAveragedPortFlowParameters,
+    FlowParameters,
     FlowPort,
     FlowPortKind,
     GridBoundaryKind,
@@ -108,21 +108,22 @@ def deposit_biomass(
     return sim.deposit_biomass(spec, rods, parameters)
 
 
-def biomass_mobility(deposit: BiomassDeposit) -> list[float]:
-    """The relative mobility 1 / (1 + d) of each site under the drag of its biomass.
+def biomass_drag(deposit: BiomassDeposit, height: float) -> list[float]:
+    """The drag of each site's biomass that divides its column's mobility by 1 + D.
 
     Biomass at volume fraction f, capped at MAX_VOLUME_FRACTION, resists flow
-    with the drag d = DRAG f^2 / (1 - f)^3. The grid is one site deep, so a
-    site's density is its column's fraction.
+    by D = DRAG f^2 / (1 - f)^3. A gap of height H divides its mobility by
+    1 + H^2 d / 12 under the drag d, so d = 12 D / H^2. The grid is one site
+    deep, so a site's density is its column's fraction.
     """
 
     fraction = np.minimum(np.asarray(deposit.density, dtype=np.float64), MAX_VOLUME_FRACTION)
-    drag = DRAG * fraction**2 / (1 - fraction) ** 3
-    return (1 / (1 + drag)).tolist()
+    resistance = DRAG * fraction**2 / (1 - fraction) ** 3
+    return (12 * resistance / height**2).tolist()
 
 
 def solve_flow(
-    sim: Simulation, spec: SignalGridSpec, mobility: Sequence[float] = ()
+    sim: Simulation, spec: SignalGridSpec, drag: Sequence[float] = ()
 ) -> SignalGridVelocityField:
     """The depth-averaged channel flow at the mean inlet speed."""
 
@@ -131,8 +132,9 @@ def solve_flow(
         FlowPort(GridFace.Y_LOWER, across, FlowPortKind.SPEED, SPEED),
         FlowPort(GridFace.Y_UPPER, across, FlowPortKind.PRESSURE, 0.0),
     ]
-    parameters = DepthAveragedPortFlowParameters()
-    return sim.solve_depth_averaged_port_flow(spec, ports, list(mobility), parameters).field
+    parameters = FlowParameters()
+    parameters.forcing.drag = list(drag)
+    return sim.solve_flow(spec, ports, parameters).field
 
 
 def run(h: float, dt: float, refresh: float, duration: float, backend: BackendKind) -> Result:
@@ -172,8 +174,8 @@ def run(h: float, dt: float, refresh: float, duration: float, backend: BackendKi
         time = step * dt
         cells = sim.cells()
         if time + 1e-9 >= next_refresh:
-            mobility = biomass_mobility(deposit_biomass(sim, spec, cells))
-            field = solve_flow(sim, spec, mobility)
+            drag = biomass_drag(deposit_biomass(sim, spec, cells), spec.spacing.z * spec.shape.z)
+            field = solve_flow(sim, spec, drag)
             sim.set_velocity_field(field)
             next_refresh += refresh
         old = np.asarray(sim.signal_levels, dtype=np.float64)

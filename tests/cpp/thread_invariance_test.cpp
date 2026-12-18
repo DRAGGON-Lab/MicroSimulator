@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "microsimulator/simulation.hpp"
@@ -204,17 +205,13 @@ std::array<microsimulator::FlowPort, 2> along_y(const SignalGridSpec& spec, floa
 
 std::vector<float> depth_averaged_flow() {
   const auto spec = duct(80, 72, 2);
-  std::vector<float> mobility(spec.site_count());
-  for (std::size_t site = 0; site < mobility.size(); ++site) {
-    // Mobility is uniform through the depth of each column.
-    const auto column = site / spec.shape.z;
-    mobility[site] = spec.solid_site(site) ? 0.0F : 0.4F + 0.01F * static_cast<float>(column % 17);
+  microsimulator::FlowParameters parameters;
+  parameters.forcing.drag.resize(spec.site_count());
+  for (std::size_t site = 0; site < spec.site_count(); ++site) {
+    parameters.forcing.drag[site] = 0.25F * static_cast<float>((site / spec.shape.z) % 17);
   }
-  microsimulator::DepthAveragedPortFlowParameters parameters;
-  parameters.relative_tolerance = 1.0e-6F;
   Simulation simulation;
-  const auto result =
-      simulation.solve_depth_averaged_port_flow(spec, along_y(spec, 3.5F), mobility, parameters);
+  const auto result = simulation.solve_flow(spec, along_y(spec, 3.5F), parameters);
   std::vector<float> values{static_cast<float>(result.report.iterations),
                             result.report.relative_residual};
   append(values, result.field);
@@ -227,12 +224,12 @@ std::vector<float> resolved_flow() {
   for (std::size_t site = 0; site < drag.size(); site += 5) {
     drag[site] = 12.0F;
   }
-  microsimulator::ResolvedPortFlowParameters parameters;
-  parameters.relative_tolerance = 1.0e-5F;
-  parameters.inner_relative_tolerance = 1.0e-5F;
+  microsimulator::FlowParameters parameters{.solver = microsimulator::FlowSolverKind::resolved,
+                                            .relative_tolerance = 1.0e-5F};
+  parameters.forcing.drag = std::move(drag);
   Simulation simulation;
-  const auto result = simulation.solve_resolved_port_flow(spec, along_y(spec, 2.0F), drag, parameters);
-  std::vector<float> values{static_cast<float>(result.report.outer_iterations),
+  const auto result = simulation.solve_flow(spec, along_y(spec, 2.0F), parameters);
+  std::vector<float> values{static_cast<float>(result.report.iterations),
                             static_cast<float>(result.report.inner_iterations),
                             result.report.relative_residual};
   append(values, result.field);

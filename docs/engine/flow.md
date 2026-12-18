@@ -20,9 +20,9 @@ $$
 \nabla_{xy} \cdot \mathbf{q} = 0, \qquad \mathbf{q} = -H\, m\, \nabla_{xy}\, p .
 $$
 
-The default mobility is proportional to $H^2$, which gives the cubic conductance $H^3$ of a thin gap. Conductance between two columns is the harmonic mean of theirs, so a shallow column limits the flux as a resistor in series does. This is a lubrication closure. It averages across the gap and omits in-plane viscous stresses, so it is accurate where the gap is shallow and the geometry varies slowly, and it does not resolve wall shear.
+The mobility is proportional to $H^2$, which gives the cubic conductance $H^3$ of a thin gap, and drag lowers it, whether of cells or of a porous region, as [cells in the flow](#cells-in-the-flow) describes. Conductance between two columns is the harmonic mean of theirs, so a shallow column limits the flux as a resistor in series does. This is a lubrication closure. It averages across the gap and omits in-plane viscous stresses, so it is accurate where the gap is shallow and the geometry varies slowly, and it does not resolve wall shear.
 
-The solver accepts geometry it can describe as columns: contiguous fluid above a common planar floor. It rejects overhangs, vertically disconnected channels, mobility that varies through the depth, periodic boundaries, and an inlet with no fluid path to an outlet. Those cases need the resolved solver. The height $H$ is the staircase height of the voxel mask, so a result near a sharp change in depth should be checked against a finer grid.
+The solver accepts geometry it can describe as columns: contiguous fluid above a common planar floor. It rejects overhangs, vertically disconnected channels, periodic boundaries, and an inlet with no fluid path to an outlet. Those cases need the resolved solver. The height $H$ is the staircase height of the voxel mask, so a result near a sharp change in depth should be checked against a finer grid.
 
 ### Inlets and outlets
 
@@ -100,7 +100,7 @@ The two solvers take pressure from different balances. The resolved solver balan
 
 ## Choosing a solver
 
-Both solvers compute the steady flow of a fluid without inertia, produce the same kind of velocity field, and run natively on CPU, Metal, and CUDA. A device uses the shallow solver unless told otherwise; `Layout(resolved_flow=True)` selects the resolved solver for a device with ports. The [devices guide](../guides/devices-and-flow.md) shows both in use.
+Both solvers compute the steady flow of a fluid without inertia, take the same ports, drag and parameters, produce the same kind of velocity field and report, and run natively on CPU, Metal, and CUDA. `Simulation.solve_flow` takes the solver as a parameter. A device uses the shallow solver unless told otherwise; `Layout(resolved_flow=True)` selects the resolved solver for a device with ports. The [devices guide](../guides/devices-and-flow.md) shows both in use.
 
 | | Shallow | Resolved |
 | --- | --- | --- |

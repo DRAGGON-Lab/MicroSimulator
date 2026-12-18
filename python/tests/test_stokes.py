@@ -24,7 +24,6 @@ from microsimulator import (
     backend_available,
 )
 from native_flow import (
-    gap_mobility,
     solve_flow_field,
     solve_port_stokes_field,
     solve_stokes_field,
@@ -142,7 +141,7 @@ def test_thin_gap_stokes_depth_averages_to_the_hele_shaw_solution() -> None:
     spec.obstacles = obstacles
 
     stokes_field, _ = solve_stokes_field(spec, mean_inlet_speed=1.0, tolerance=1.0e-6)
-    hele_shaw_field, _ = solve_flow_field(spec, mean_inlet_speed=1.0, mobility=gap_mobility(spec))
+    hele_shaw_field, _ = solve_flow_field(spec, mean_inlet_speed=1.0)
 
     def column_flux(field_values: list[float], x: int, fy: int) -> float:
         return sum(field_values[(x * (ny + 1) + fy) * nz + z] for z in range(nz))
@@ -332,7 +331,7 @@ def _pillar_channel_iterations(backend: BackendKind, ny: int) -> tuple[int, int]
         obstacles[nx // 4 : nx // 2 + (row % 2) * nx // 8, 16 * row + 6 : 16 * row + 10, :] = 1
     spec.obstacles = obstacles.ravel().tolist()
     _, report = solve_stokes_field(spec, mean_inlet_speed=1.0, tolerance=1.0e-5, backend=backend)
-    return report.outer_iterations, report.inner_iterations
+    return report.iterations, report.inner_iterations
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))

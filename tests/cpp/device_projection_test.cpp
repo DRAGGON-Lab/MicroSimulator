@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -93,6 +94,24 @@ bool closed(const ms::GridBoundary& boundary) {
          boundary.patches.empty();
 }
 
+// For each fluid site, the square of its column's count of fluid sites over
+// the largest count, and zero at a solid site: the shape of a grid's gaps.
+std::vector<float> squared_relative_gaps(const ms::SignalGridSpec& grid) {
+  const std::size_t depth = grid.shape.z;
+  const auto columns = grid.site_count() / depth;
+  std::vector<std::uint32_t> gaps(columns, 0);
+  for (std::size_t site = 0; site < grid.site_count(); ++site) {
+    gaps[site / depth] += grid.solid_site(site) ? 0U : 1U;
+  }
+  const auto tallest = static_cast<double>(*std::ranges::max_element(gaps));
+  std::vector<float> squares(grid.site_count(), 0.0F);
+  for (std::size_t site = 0; site < squares.size(); ++site) {
+    const auto relative = gaps[site / depth] / tallest;
+    squares[site] = grid.solid_site(site) ? 0.0F : static_cast<float>(relative * relative);
+  }
+  return squares;
+}
+
 // What every projection with a grid states for the model to fill in.
 void check_grid_defaults(const ms::SignalGridSpec& grid, std::uint32_t signal_count) {
   const ms::SignalGridSpec defaults;
@@ -161,8 +180,8 @@ void test_trap_channel() {
   assert(is_box(projection.boxes[3], {11.0F, 0.0F, 0.0F}, {31.0F, 60.0F, 0.75F},
                 ms::ConstraintRegion::inside));
 
-  const auto mobility = ms::gap_mobility(grid);
-  assert(std::abs(std::accumulate(mobility.begin(), mobility.end(), 0.0) - 1680.0) < 1.0e-3);
+  const auto gaps = squared_relative_gaps(grid);
+  assert(std::abs(std::accumulate(gaps.begin(), gaps.end(), 0.0) - 1680.0) < 1.0e-3);
 
   const auto walls_only = ms::detail::project_device(device, false, {}, 3);
   check_grid_untouched(walls_only.grid);
@@ -220,10 +239,10 @@ void test_biopixel_trap() {
                 ms::ConstraintRegion::inside));
 
   // The cavity's two sites against the channel's twelve.
-  const auto mobility = ms::gap_mobility(grid);
-  assert(close(mobility[(((30U * grid.shape.y) + 39U) * grid.shape.z) + 2U], 1.0F / 36.0F));
-  assert(close(mobility[(((10U * grid.shape.y) + 39U) * grid.shape.z) + 2U], 1.0F));
-  assert(std::abs(std::accumulate(mobility.begin(), mobility.end(), 0.0) - 23729.1667) < 1.0e-2);
+  const auto gaps = squared_relative_gaps(grid);
+  assert(close(gaps[(((30U * grid.shape.y) + 39U) * grid.shape.z) + 2U], 1.0F / 36.0F));
+  assert(close(gaps[(((10U * grid.shape.y) + 39U) * grid.shape.z) + 2U], 1.0F));
+  assert(std::abs(std::accumulate(gaps.begin(), gaps.end(), 0.0) - 23729.1667) < 1.0e-2);
 
   const auto walls_only = ms::detail::project_device(device, false, {}, 2);
   check_grid_untouched(walls_only.grid);
@@ -539,27 +558,6 @@ void test_chamber() {
   assert(closed(grid.x_lower) && closed(grid.x_upper));
 }
 
-void test_gap_mobility() {
-  ms::SignalGridSpec grid;
-  grid.shape = {.x = 2, .y = 2, .z = 4};
-  // Columns of four, two, one and no fluid sites.
-  grid.obstacles = {0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1};
-  const std::vector<float> expected{1.0F, 1.0F, 1.0F,    1.0F, 0.0F, 0.25F, 0.25F, 0.0F,
-                                    0.0F, 0.0F, 0.0625F, 0.0F, 0.0F, 0.0F,  0.0F,  0.0F};
-  assert(ms::gap_mobility(grid) == expected);
-
-  // A grid without obstacles is fluid throughout.
-  grid.obstacles.clear();
-  assert(ms::gap_mobility(grid) == std::vector<float>(16, 1.0F));
-
-  grid.obstacles.assign(15, 0);
-  assert(model_error([&] { static_cast<void>(ms::gap_mobility(grid)); }) ==
-         "obstacles must hold one flag per grid site");
-  grid.obstacles.assign(16, 1);
-  assert(model_error([&] { static_cast<void>(ms::gap_mobility(grid)); }) ==
-         "the grid contains no fluid sites");
-}
-
 }  // namespace
 
 int main() {
@@ -571,6 +569,5 @@ int main() {
   test_dish();
   test_substrate();
   test_chamber();
-  test_gap_mobility();
   return 0;
 }

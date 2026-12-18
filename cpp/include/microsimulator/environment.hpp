@@ -347,11 +347,6 @@ class Environment {
   SignalSolveParameters solver_{};
 };
 
-// The relative mobility of shallow flow through a grid's fluid: for each
-// site, the square of its column's gap height over the tallest gap, and zero
-// at a solid site.
-[[nodiscard]] std::vector<float> gap_mobility(const SignalGridSpec& spec);
-
 namespace detail {
 
 // A fluid in the engine's units, for a model whose time unit lasts

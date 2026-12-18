@@ -104,12 +104,10 @@ class FlowProvider {
  public:
   virtual ~FlowProvider() = default;
 
-  [[nodiscard]] virtual DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
-      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
-      const DepthAveragedPortFlowParameters& parameters) = 0;
-  [[nodiscard]] virtual ResolvedPortFlowResult solve_resolved_port_flow(
-      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
-      const ResolvedPortFlowParameters& parameters) = 0;
+  // The flow driven through ports, by the solver the parameters name.
+  [[nodiscard]] virtual FlowResult solve_flow(const SignalGridSpec& spec,
+                                              std::span<const FlowPort> ports,
+                                              const FlowParameters& parameters) = 0;
   // The largest shear stress a wall exerts on the fluid of each site, from
   // the velocity field of `spec`.
   [[nodiscard]] virtual std::vector<float> wall_shear_stress(const SignalGridSpec& spec,

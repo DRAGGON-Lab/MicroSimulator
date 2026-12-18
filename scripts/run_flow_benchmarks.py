@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Validate the flow solvers against literature and exact solutions.
 
-Runs the benchmark suite for both native flow solvers - the depth-averaged
-Hele-Shaw closure (`Simulation.solve_depth_averaged_port_flow`) and the staggered
-MAC Stokes-Brinkman solver (`Simulation.solve_resolved_port_flow`) - and prints a
+Runs the benchmark suite for both solvers of `Simulation.solve_flow` - the
+depth-averaged Hele-Shaw closure and the staggered MAC Stokes-Brinkman
+solver - and prints a
 table of computed values against their references. Exits nonzero if any
 benchmark exceeds its tolerance, so the script doubles as a CI gate.
 
@@ -29,8 +29,8 @@ from pathlib import Path
 import numpy as np
 from microsimulator import (
     BackendKind,
-    DepthAveragedPortFlowParameters,
-    ResolvedPortFlowParameters,
+    FlowParameters,
+    FlowSolverKind,
     SignalGridSpec,
     SignalGridVelocityField,
     Simulation,
@@ -87,10 +87,12 @@ def solve_stokes_field(
 ) -> SignalGridVelocityField:
     """The resolved Stokes-Brinkman flow along y at a mean inlet speed."""
 
-    parameters = ResolvedPortFlowParameters()
+    parameters = FlowParameters()
+    parameters.solver = FlowSolverKind.RESOLVED
     parameters.relative_tolerance = tolerance
+    parameters.forcing.drag = list(drag)
     ports = axis_ports(spec, "y", mean_inlet_speed)
-    return simulation.solve_resolved_port_flow(spec, ports, list(drag), parameters).field
+    return simulation.solve_flow(spec, ports, parameters).field
 
 
 def solve_flow_field(
@@ -98,24 +100,14 @@ def solve_flow_field(
     spec: SignalGridSpec,
     *,
     mean_inlet_speed: float,
-    mobility: Sequence[float] = (),
+    drag: Sequence[float] = (),
 ) -> SignalGridVelocityField:
     """The depth-averaged flow along y at a mean inlet speed."""
 
     ports = axis_ports(spec, "y", mean_inlet_speed)
-    parameters = DepthAveragedPortFlowParameters()
-    return simulation.solve_depth_averaged_port_flow(spec, ports, list(mobility), parameters).field
-
-
-def gap_mobility(spec: SignalGridSpec) -> list[float]:
-    """The relative shallow-flow mobility of each site: (column gap / tallest gap)^2 in fluid."""
-
-    dims = (spec.shape.x, spec.shape.y, spec.shape.z)
-    fluid = np.ones(dims)
-    if spec.obstacles:
-        fluid = (np.asarray(spec.obstacles, dtype=np.uint8).reshape(dims) == 0).astype(np.float64)
-    gaps = fluid.sum(axis=2, keepdims=True)
-    return (fluid * (gaps / gaps.max()) ** 2).ravel().tolist()
+    parameters = FlowParameters()
+    parameters.forcing.drag = list(drag)
+    return simulation.solve_flow(spec, ports, parameters).field
 
 
 def bench_plane_poiseuille_order(coarse: int, simulation: Simulation) -> list[Result]:
@@ -243,8 +235,9 @@ def bench_hele_shaw_mobility_split(scale: int, simulation: Simulation) -> Result
     start = time.perf_counter()
     columns, rows = 2 * scale, 6 * scale
     spec = duct_grid(columns, rows, 1, (1.0, 1.0, 1.0))
-    mobility = [1.0 if x < columns // 2 else 3.0 for x in range(columns) for _ in range(rows)]
-    field = solve_flow_field(simulation, spec, mean_inlet_speed=4.0, mobility=mobility)
+    # Over a gap of one, a drag of 24 divides the slow half's mobility by 1 + 24 / 12 = 3.
+    drag = [24.0 if x < columns // 2 else 0.0 for x in range(columns) for _ in range(rows)]
+    field = solve_flow_field(simulation, spec, mean_inlet_speed=4.0, drag=drag)
     middle = rows // 2
     slow = field.y_faces[0 * (rows + 1) + middle]
     fast = field.y_faces[(columns - 1) * (rows + 1) + middle]
@@ -270,9 +263,7 @@ def bench_cross_solver_consistency(scale: int, simulation: Simulation) -> Result
                 obstacles[site_index(spec, x, y, z)] = 1
     spec.obstacles = obstacles
     stokes_field = solve_stokes_field(simulation, spec, mean_inlet_speed=1.0, tolerance=1.0e-6)
-    hele_shaw_field = solve_flow_field(
-        simulation, spec, mean_inlet_speed=1.0, mobility=gap_mobility(spec)
-    )
+    hele_shaw_field = solve_flow_field(simulation, spec, mean_inlet_speed=1.0)
 
     def column_flux(values: list[float], x: int, fy: int) -> float:
         return sum(values[(x * (ny + 1) + fy) * nz + z] for z in range(nz))

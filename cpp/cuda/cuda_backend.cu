@@ -657,19 +657,10 @@ class CudaBackend final : public ComputeBackend {
     return result;
   }
 
-  [[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
-      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
-      const DepthAveragedPortFlowParameters& parameters) override {
+  [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
+                                      const FlowParameters& parameters) override {
     activate_device();
-    return cuda::solve_depth_averaged_port_flow(depth_flow_, spec, ports, mobility, parameters,
-                                                stream_);
-  }
-
-  [[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow(
-      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
-      const ResolvedPortFlowParameters& parameters) override {
-    activate_device();
-    return cuda::solve_resolved_port_flow(resolved_flow_, spec, ports, drag, parameters, stream_);
+    return cuda::solve_flow(depth_flow_, resolved_flow_, spec, ports, parameters, stream_);
   }
 
   [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec,

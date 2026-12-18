@@ -250,57 +250,34 @@ NB_MODULE(_core, module) {
       .def_ro("flux", &microsimulator::FlowPortState::flux)
       .def_ro("mean_speed", &microsimulator::FlowPortState::mean_speed);
 
-  nb::class_<microsimulator::DepthAveragedPortFlowParameters>(module,
-                                                              "DepthAveragedPortFlowParameters")
+  nb::enum_<microsimulator::FlowSolverKind>(module, "FlowSolverKind")
+      .value("SHALLOW", microsimulator::FlowSolverKind::shallow)
+      .value("RESOLVED", microsimulator::FlowSolverKind::resolved);
+
+  nb::class_<microsimulator::FlowParameters>(module, "FlowParameters")
       .def(nb::init<>())
-      .def_rw("relative_tolerance",
-              &microsimulator::DepthAveragedPortFlowParameters::relative_tolerance)
-      .def_rw("max_iterations", &microsimulator::DepthAveragedPortFlowParameters::max_iterations)
-      .def_rw("viscosity", &microsimulator::DepthAveragedPortFlowParameters::viscosity)
-      .def_rw("cells", &microsimulator::DepthAveragedPortFlowParameters::cells)
-      .def("validate", &microsimulator::DepthAveragedPortFlowParameters::validate);
+      .def_rw("solver", &microsimulator::FlowParameters::solver)
+      .def_rw("viscosity", &microsimulator::FlowParameters::viscosity)
+      .def_rw("relative_tolerance", &microsimulator::FlowParameters::relative_tolerance)
+      .def_rw("max_iterations", &microsimulator::FlowParameters::max_iterations)
+      .def_rw("forcing", &microsimulator::FlowParameters::forcing)
+      .def("validate", &microsimulator::FlowParameters::validate);
 
-  nb::class_<microsimulator::DepthAveragedPortFlowReport>(module, "DepthAveragedPortFlowReport")
-      .def_ro("solves", &microsimulator::DepthAveragedPortFlowReport::solves)
-      .def_ro("iterations", &microsimulator::DepthAveragedPortFlowReport::iterations)
-      .def_ro("relative_residual", &microsimulator::DepthAveragedPortFlowReport::relative_residual)
-      .def_ro("max_speed", &microsimulator::DepthAveragedPortFlowReport::max_speed);
+  nb::class_<microsimulator::FlowReport>(module, "FlowReport")
+      .def_ro("solves", &microsimulator::FlowReport::solves)
+      .def_ro("iterations", &microsimulator::FlowReport::iterations)
+      .def_ro("inner_iterations", &microsimulator::FlowReport::inner_iterations)
+      .def_ro("relative_residual", &microsimulator::FlowReport::relative_residual)
+      .def_ro("momentum_relative_residual", &microsimulator::FlowReport::momentum_relative_residual)
+      .def_ro("divergence_rms", &microsimulator::FlowReport::divergence_rms)
+      .def_ro("max_speed", &microsimulator::FlowReport::max_speed)
+      .def_ro("min_gap_voxels", &microsimulator::FlowReport::min_gap_voxels);
 
-  nb::class_<microsimulator::DepthAveragedPortFlowResult>(module, "DepthAveragedPortFlowResult")
-      .def_ro("field", &microsimulator::DepthAveragedPortFlowResult::field)
-      .def_ro("pressure", &microsimulator::DepthAveragedPortFlowResult::pressure)
-      .def_ro("report", &microsimulator::DepthAveragedPortFlowResult::report)
-      .def_ro("ports", &microsimulator::DepthAveragedPortFlowResult::ports);
-
-  nb::class_<microsimulator::ResolvedPortFlowParameters>(module, "ResolvedPortFlowParameters")
-      .def(nb::init<>())
-      .def_rw("relative_tolerance", &microsimulator::ResolvedPortFlowParameters::relative_tolerance)
-      .def_rw("max_outer_iterations",
-              &microsimulator::ResolvedPortFlowParameters::max_outer_iterations)
-      .def_rw("inner_relative_tolerance",
-              &microsimulator::ResolvedPortFlowParameters::inner_relative_tolerance)
-      .def_rw("max_inner_iterations",
-              &microsimulator::ResolvedPortFlowParameters::max_inner_iterations)
-      .def_rw("viscosity", &microsimulator::ResolvedPortFlowParameters::viscosity)
-      .def_rw("cells", &microsimulator::ResolvedPortFlowParameters::cells)
-      .def("validate", &microsimulator::ResolvedPortFlowParameters::validate);
-
-  nb::class_<microsimulator::ResolvedPortFlowReport>(module, "ResolvedPortFlowReport")
-      .def_ro("solves", &microsimulator::ResolvedPortFlowReport::solves)
-      .def_ro("outer_iterations", &microsimulator::ResolvedPortFlowReport::outer_iterations)
-      .def_ro("inner_iterations", &microsimulator::ResolvedPortFlowReport::inner_iterations)
-      .def_ro("relative_residual", &microsimulator::ResolvedPortFlowReport::relative_residual)
-      .def_ro("momentum_relative_residual",
-              &microsimulator::ResolvedPortFlowReport::momentum_relative_residual)
-      .def_ro("divergence_rms", &microsimulator::ResolvedPortFlowReport::divergence_rms)
-      .def_ro("max_speed", &microsimulator::ResolvedPortFlowReport::max_speed)
-      .def_ro("min_gap_voxels", &microsimulator::ResolvedPortFlowReport::min_gap_voxels);
-
-  nb::class_<microsimulator::ResolvedPortFlowResult>(module, "ResolvedPortFlowResult")
-      .def_ro("field", &microsimulator::ResolvedPortFlowResult::field)
-      .def_ro("pressure", &microsimulator::ResolvedPortFlowResult::pressure)
-      .def_ro("report", &microsimulator::ResolvedPortFlowResult::report)
-      .def_ro("ports", &microsimulator::ResolvedPortFlowResult::ports);
+  nb::class_<microsimulator::FlowResult>(module, "FlowResult")
+      .def_ro("field", &microsimulator::FlowResult::field)
+      .def_ro("pressure", &microsimulator::FlowResult::pressure)
+      .def_ro("report", &microsimulator::FlowResult::report)
+      .def_ro("ports", &microsimulator::FlowResult::ports);
 
   nb::class_<microsimulator::DepositCells>(module, "DepositCells")
       .def(nb::init<>())
@@ -904,25 +881,14 @@ NB_MODULE(_core, module) {
           },
           "spec"_a, "cells"_a, "parameters"_a = microsimulator::BiomassDepositParameters{})
       .def(
-          "solve_depth_averaged_port_flow",
+          "solve_flow",
           [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
-             const std::vector<microsimulator::FlowPort>& ports, const std::vector<float>& mobility,
-             const microsimulator::DepthAveragedPortFlowParameters& parameters) {
+             const std::vector<microsimulator::FlowPort>& ports,
+             const microsimulator::FlowParameters& parameters) {
             const microsimulator::python::ReleasedCall call(&simulation);
-            return simulation.solve_depth_averaged_port_flow(spec, ports, mobility, parameters);
+            return simulation.solve_flow(spec, ports, parameters);
           },
-          "spec"_a, "ports"_a, "mobility"_a = std::vector<float>{},
-          "parameters"_a = microsimulator::DepthAveragedPortFlowParameters{})
-      .def(
-          "solve_resolved_port_flow",
-          [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
-             const std::vector<microsimulator::FlowPort>& ports, const std::vector<float>& drag,
-             const microsimulator::ResolvedPortFlowParameters& parameters) {
-            const microsimulator::python::ReleasedCall call(&simulation);
-            return simulation.solve_resolved_port_flow(spec, ports, drag, parameters);
-          },
-          "spec"_a, "ports"_a, "drag"_a = std::vector<float>{},
-          "parameters"_a = microsimulator::ResolvedPortFlowParameters{})
+          "spec"_a, "ports"_a, "parameters"_a = microsimulator::FlowParameters{})
       .def(
           "wall_shear_stress",
           [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,

@@ -242,51 +242,25 @@ class FlowPortState:
     @property
     def mean_speed(self) -> float: ...
 
-class DepthAveragedPortFlowParameters:
+class FlowSolverKind(Enum):
+    SHALLOW: FlowSolverKind
+    RESOLVED: FlowSolverKind
+
+class FlowParameters:
+    solver: FlowSolverKind
     viscosity: float
-    cells: FlowDrag
     relative_tolerance: float
     max_iterations: int
+    forcing: FlowDrag
 
     def __init__(self) -> None: ...
     def validate(self) -> None: ...
 
-class DepthAveragedPortFlowReport:
+class FlowReport:
     @property
     def solves(self) -> int: ...
     @property
     def iterations(self) -> int: ...
-    @property
-    def relative_residual(self) -> float: ...
-    @property
-    def max_speed(self) -> float: ...
-
-class DepthAveragedPortFlowResult:
-    @property
-    def pressure(self) -> list[float]: ...
-    @property
-    def field(self) -> SignalGridVelocityField: ...
-    @property
-    def report(self) -> DepthAveragedPortFlowReport: ...
-    @property
-    def ports(self) -> list[FlowPortState]: ...
-
-class ResolvedPortFlowParameters:
-    viscosity: float
-    cells: FlowDrag
-    relative_tolerance: float
-    max_outer_iterations: int
-    inner_relative_tolerance: float
-    max_inner_iterations: int
-
-    def __init__(self) -> None: ...
-    def validate(self) -> None: ...
-
-class ResolvedPortFlowReport:
-    @property
-    def solves(self) -> int: ...
-    @property
-    def outer_iterations(self) -> int: ...
     @property
     def inner_iterations(self) -> int: ...
     @property
@@ -300,13 +274,13 @@ class ResolvedPortFlowReport:
     @property
     def min_gap_voxels(self) -> int: ...
 
-class ResolvedPortFlowResult:
+class FlowResult:
     @property
     def pressure(self) -> list[float]: ...
     @property
     def field(self) -> SignalGridVelocityField: ...
     @property
-    def report(self) -> ResolvedPortFlowReport: ...
+    def report(self) -> FlowReport: ...
     @property
     def ports(self) -> list[FlowPortState]: ...
 
@@ -808,20 +782,12 @@ class Simulation:
         cells: DepositCells,
         parameters: BiomassDepositParameters = ...,
     ) -> BiomassDeposit: ...
-    def solve_depth_averaged_port_flow(
+    def solve_flow(
         self,
         spec: SignalGridSpec,
         ports: Sequence[FlowPort],
-        mobility: list[float] = ...,
-        parameters: DepthAveragedPortFlowParameters = ...,
-    ) -> DepthAveragedPortFlowResult: ...
-    def solve_resolved_port_flow(
-        self,
-        spec: SignalGridSpec,
-        ports: Sequence[FlowPort],
-        drag: list[float] = ...,
-        parameters: ResolvedPortFlowParameters = ...,
-    ) -> ResolvedPortFlowResult: ...
+        parameters: FlowParameters = ...,
+    ) -> FlowResult: ...
     def wall_shear_stress(self, spec: SignalGridSpec, viscosity: float = ...) -> list[float]: ...
     def cell(self, id: int) -> CellSnapshot: ...
     def cells(self) -> list[CellSnapshot]: ...

@@ -397,13 +397,13 @@ class ResolvedFlowSystem {
     }
     if (!drag.empty()) {
       if (drag.size() != layout_.site_count()) {
-        throw std::invalid_argument("resolved-flow drag must hold one value per grid site");
+        throw std::invalid_argument("flow drag must hold one value per grid site");
       }
       std::copy(drag.begin(), drag.end(), drag_.begin());
     }
     if ((!cells.drag.empty() && cells.drag.size() != layout_.site_count()) ||
         (!cells.source.empty() && cells.source.size() != layout_.site_count())) {
-      throw std::invalid_argument("the drag of cells must hold one value per grid site");
+      throw std::invalid_argument("flow drag must hold one value per grid site");
     }
     for (std::size_t site = 0; site < cells.drag.size(); ++site) {
       drag_[site] += cells.drag[site];
@@ -411,7 +411,7 @@ class ResolvedFlowSystem {
     for (std::size_t site = 0; site < layout_.site_count(); ++site) {
       fluid_[site] = spec_.solid_site(site) ? 0 : 1;
       if (!std::isfinite(drag_[site]) || drag_[site] < 0.0F) {
-        throw std::invalid_argument("resolved-flow drag values must be finite and non-negative");
+        throw std::invalid_argument("flow drag must be finite and non-negative");
       }
       if (fluid_[site] == 0) {
         drag_[site] = 0.0F;
@@ -920,6 +920,10 @@ struct PressurePreconditioner {
   return result;
 }
 
+// How far a block solve goes. The outer FGMRES iteration holds the answer to
+// `relative_tolerance` whatever the inner solves reach, so the inner
+// tolerance sets only how the work divides between them, and 10^-2 does the
+// least of it.
 struct ResolvedSolveControls {
   float relative_tolerance{1.0e-6F};
   std::uint32_t max_outer_iterations{500};
@@ -1048,10 +1052,10 @@ template <typename SolveSystem>
 // for each speed port. `solve_system(system, controls)` solves one block
 // system on a backend.
 template <typename SolveSystem>
-[[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
-    const ResolvedPortFlowParameters& parameters, SolveSystem&& solve_system) {
-  parameters.validate();
+[[nodiscard]] FlowResult solve_resolved_port_flow(const SignalGridSpec& spec,
+                                                  std::span<const FlowPort> ports,
+                                                  const FlowParameters& parameters,
+                                                  SolveSystem&& solve_system) {
   validate_flow_ports(spec, ports);
   const FlowGridLayout layout(spec);
   std::vector<PortFaces> faces;
@@ -1066,26 +1070,24 @@ template <typename SolveSystem>
   }
   const ResolvedSolveControls controls{
       .relative_tolerance = parameters.relative_tolerance,
-      .max_outer_iterations = parameters.max_outer_iterations,
-      .inner_relative_tolerance = parameters.inner_relative_tolerance,
-      .max_inner_iterations = parameters.max_inner_iterations,
+      .max_outer_iterations = parameters.max_iterations,
   };
-  ResolvedPortFlowReport report;
+  FlowReport report;
   const auto measure = [&](const ResolvedSystemSolve& solved) {
-    report.outer_iterations += solved.outer_iterations;
+    report.iterations += solved.outer_iterations;
     report.inner_iterations += solved.inner_iterations;
     report.relative_residual = std::max(report.relative_residual, solved.relative_residual);
     report.momentum_relative_residual =
         std::max(report.momentum_relative_residual, solved.momentum_relative_residual);
   };
-  // The cells' drag is part of every solve. What their force drives with
-  // every port at zero pressure adds to the flow the ports drive.
-  const FlowDrag dragging{.drag = parameters.cells.drag, .source = {}};
+  // The drag is part of every solve. What the cells' force drives with every
+  // port at zero pressure adds to the flow the ports drive.
+  const FlowDrag dragging{.drag = parameters.forcing.drag, .source = {}};
   std::optional<PortFlowSolve> by_cells;
-  if (!parameters.cells.source.empty()) {
+  if (!parameters.forcing.source.empty()) {
     const std::vector<float> at_rest(ports.size(), 0.0F);
-    const ResolvedFlowSystem forced(spec, drag, port_flow_boundary(layout, ports, at_rest), {},
-                                    parameters.cells);
+    const ResolvedFlowSystem forced(spec, {}, port_flow_boundary(layout, ports, at_rest), {},
+                                    parameters.forcing);
     ResolvedSystemSolve solved = solve_refined(forced, controls, solve_system);
     measure(solved);
     by_cells = PortFlowSolve{
@@ -1100,7 +1102,7 @@ template <typename SolveSystem>
         // Where the geometry allows, solve for the correction to the shallow
         // flow's pressure, which already carries the drop along each channel.
         const auto known = shallow_port_pressure(spec, ports, pressures);
-        const ResolvedFlowSystem system(spec, drag, port_flow_boundary(layout, ports, pressures),
+        const ResolvedFlowSystem system(spec, {}, port_flow_boundary(layout, ports, pressures),
                                         known, dragging);
         ResolvedSystemSolve solved = solve_refined(system, controls, solve_system);
         measure(solved);
@@ -1119,7 +1121,7 @@ template <typename SolveSystem>
   // The divergence of the combined field and the gaps of the geometry do not
   // depend on the pressures the ports hold.
   const std::vector<float> at_rest(ports.size(), 0.0F);
-  const ResolvedFlowSystem system(spec, drag, port_flow_boundary(layout, ports, at_rest), {},
+  const ResolvedFlowSystem system(spec, {}, port_flow_boundary(layout, ports, at_rest), {},
                                   dragging);
   const std::vector<double> velocity(solution.velocity.begin(), solution.velocity.end());
   const auto divergence = system.flux_divergence(velocity);

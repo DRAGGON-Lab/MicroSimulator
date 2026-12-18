@@ -9,32 +9,18 @@ import time
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 from microsimulator import (
     BackendKind,
-    DepthAveragedPortFlowParameters,
     FlowPort,
     FlowPortKind,
     GridFace,
     GridFacePatch,
     Model,
     ModelContext,
-    SignalGridSpec,
     build_model,
 )
 
 MARKS = {0, 1, 50, 100, 500, 1000}
-
-
-def gap_mobility(spec: SignalGridSpec) -> list[float]:
-    """The relative shallow-flow mobility of each site: (column gap / tallest gap)^2 in fluid."""
-
-    dims = (spec.shape.x, spec.shape.y, spec.shape.z)
-    fluid = np.ones(dims)
-    if spec.obstacles:
-        fluid = (np.asarray(spec.obstacles, dtype=np.uint8).reshape(dims) == 0).astype(np.float64)
-    gaps = fluid.sum(axis=2, keepdims=True)
-    return (fluid * (gaps / gaps.max()) ** 2).ravel().tolist()
 
 
 def snapshot(model: Model, step: int) -> dict[str, Any]:
@@ -92,9 +78,7 @@ def run(backend: str, output: Path, steps: int) -> None:
         FlowPort(GridFace.Y_LOWER, across, FlowPortKind.SPEED, speed),
         FlowPort(GridFace.Y_UPPER, across, FlowPortKind.PRESSURE, 0.0),
     ]
-    flow_report = simulation.solve_depth_averaged_port_flow(
-        grid.spec, ports, gap_mobility(grid.spec), DepthAveragedPortFlowParameters()
-    ).report
+    flow_report = simulation.solve_flow(grid.spec, ports).report
     snapshots = {"0": snapshot(model, 0)}
     for step in range(1, steps + 1):
         model.step(0.001)

@@ -8,6 +8,7 @@
 #include <span>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "backend_devices.hpp"
@@ -99,29 +100,28 @@ void run_depth_case(microsimulator::BackendKind backend, std::uint32_t device_in
   for (std::uint32_t y = 3; y <= 4; ++y) {
     spec.obstacles[site_index(spec, 2, y, 1)] = 1;
   }
-  std::vector<float> mobility(spec.site_count(), 1.0F);
+  microsimulator::FlowParameters parameters;
+  parameters.forcing.drag.resize(spec.site_count());
   for (std::uint32_t x = 0; x < spec.shape.x; ++x) {
     for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
       for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
-        mobility[site_index(spec, x, y, z)] =
-            spec.solid_site(site_index(spec, x, y, z)) ? 0.0F : 0.4F + 0.1F * static_cast<float>(x);
+        parameters.forcing.drag[site_index(spec, x, y, z)] = 6.0F * static_cast<float>(x);
       }
     }
   }
   const auto ports = along_y(spec, 3.5F);
-  microsimulator::DepthAveragedPortFlowParameters parameters;
-  parameters.relative_tolerance = 1.0e-6F;
   microsimulator::Simulation reference;
   microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
-  const auto expected = reference.solve_depth_averaged_port_flow(spec, ports, mobility, parameters);
-  const auto actual = candidate.solve_depth_averaged_port_flow(spec, ports, mobility, parameters);
+  const auto expected = reference.solve_flow(spec, ports, parameters);
+  const auto actual = candidate.solve_flow(spec, ports, parameters);
   assert(actual.report.relative_residual <= 1.1e-6F);
   assert(expected.report.relative_residual <= 1.1e-6F);
   assert(std::abs(actual.report.relative_residual - expected.report.relative_residual) <= 1.0e-6F);
   compare_fields(actual.field, expected.field, "depth-averaged flow");
 }
 
-// A 64-by-64 sheet whose mobility spans three decades around square pillars.
+// A 64-by-64 sheet whose drag divides its mobility by up to a thousand
+// around square pillars.
 // The system is ill-conditioned enough that single-precision conjugate
 // gradient drifts well outside this tolerance, so the case holds every backend
 // to the double-precision iteration.
@@ -139,20 +139,20 @@ void run_ill_conditioned_depth_case(microsimulator::BackendKind backend,
       }
     }
   }
-  std::vector<float> mobility(spec.site_count());
+  // Over a gap of one, a drag d divides the mobility by 1 + d / 12.
+  microsimulator::FlowParameters parameters;
+  parameters.forcing.drag.resize(spec.site_count());
   std::uint32_t state = 12345;
-  for (std::size_t site = 0; site < mobility.size(); ++site) {
+  for (auto& drag : parameters.forcing.drag) {
     state = (state * 1664525U) + 1013904223U;
-    const auto exponent = -3.0F * static_cast<float>(state >> 8) / 16777216.0F;
-    mobility[site] = spec.solid_site(site) ? 0.0F : std::pow(10.0F, exponent);
+    const auto exponent = 3.0F * static_cast<float>(state >> 8) / 16777216.0F;
+    drag = 12.0F * (std::pow(10.0F, exponent) - 1.0F);
   }
   const auto ports = along_y(spec, 1.0F);
-  microsimulator::DepthAveragedPortFlowParameters parameters;
-  parameters.relative_tolerance = 1.0e-6F;
   microsimulator::Simulation reference;
   microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
-  const auto expected = reference.solve_depth_averaged_port_flow(spec, ports, mobility, parameters);
-  const auto actual = candidate.solve_depth_averaged_port_flow(spec, ports, mobility, parameters);
+  const auto expected = reference.solve_flow(spec, ports, parameters);
+  const auto actual = candidate.solve_flow(spec, ports, parameters);
   assert(actual.report.relative_residual <= 1.1e-6F);
 
   const auto tolerance = 1.0e-6F * expected.report.max_speed;
@@ -177,7 +177,7 @@ void run_cuda_depth_reduction_boundary(std::uint32_t device_index) {
   using namespace microsimulator;
   Simulation simulation({.backend = {.kind = BackendKind::cuda, .device_index = device_index}});
   constexpr float speed = 1.25F;
-  DepthAveragedPortFlowParameters parameters;
+  FlowParameters parameters;
   // Cross the single-block limit and the extra fold at 128 partials.
   for (const auto spec : {duct(128, 4, 1), duct(171, 3, 1), duct(1024, 4, 1), duct(241, 17, 1),
                           duct(2048, 4, 1), duct(2731, 3, 1)}) {
@@ -186,16 +186,16 @@ void run_cuda_depth_reduction_boundary(std::uint32_t device_index) {
     bool exhausted = false;
     try {
       static_cast<void>(
-          simulation.solve_depth_averaged_port_flow(spec, along_y(spec, speed), {}, limited));
+          simulation.solve_flow(spec, along_y(spec, speed), limited));
     } catch (const std::runtime_error& error) {
       exhausted = std::string_view(error.what())
                       .starts_with("CUDA depth-averaged flow conjugate gradient did not converge");
     }
     assert(exhausted);
     const auto result =
-        simulation.solve_depth_averaged_port_flow(spec, along_y(spec, speed), {}, parameters);
+        simulation.solve_flow(spec, along_y(spec, speed), parameters);
     const auto repeated =
-        simulation.solve_depth_averaged_port_flow(spec, along_y(spec, speed), {}, parameters);
+        simulation.solve_flow(spec, along_y(spec, speed), parameters);
     assert(result.report.iterations > 0);
     assert(result.report.relative_residual <= parameters.relative_tolerance);
     assert(repeated.report.iterations == result.report.iterations);
@@ -223,28 +223,26 @@ void run_resolved_case(microsimulator::BackendKind backend, std::uint32_t device
     }
   }
   const auto ports = along_y(spec, 2.0F);
-  microsimulator::ResolvedPortFlowParameters parameters;
-  parameters.relative_tolerance = 1.0e-6F;
-  parameters.inner_relative_tolerance = 1.0e-6F;
+  microsimulator::FlowParameters parameters{.solver = microsimulator::FlowSolverKind::resolved};
+  parameters.forcing.drag = drag;
   microsimulator::Simulation reference;
   microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
-  const auto expected = reference.solve_resolved_port_flow(spec, ports, drag, parameters);
-  const auto actual = candidate.solve_resolved_port_flow(spec, ports, drag, parameters);
+  const auto expected = reference.solve_flow(spec, ports, parameters);
+  const auto actual = candidate.solve_flow(spec, ports, parameters);
   assert(actual.report.divergence_rms < 5.0e-5F);
   assert(actual.report.min_gap_voxels == expected.report.min_gap_voxels);
   compare_fields(actual.field, expected.field, "resolved flow");
   compare_values(actual.pressure, expected.pressure, "resolved pressure");
 
   // Cells drag on the fluid and push it, differently at every site.
-  parameters.cells.drag.resize(spec.site_count());
-  parameters.cells.source.resize(spec.site_count());
+  parameters.forcing.source.resize(spec.site_count());
   for (std::size_t site = 0; site < spec.site_count(); ++site) {
-    parameters.cells.drag[site] = 0.5F * static_cast<float>(site % 7);
-    parameters.cells.source[site] = {static_cast<float>(site % 5), 2.0F - static_cast<float>(site % 6),
+    parameters.forcing.drag[site] = drag[site] + (0.5F * static_cast<float>(site % 7));
+    parameters.forcing.source[site] = {static_cast<float>(site % 5), 2.0F - static_cast<float>(site % 6),
                                      0.5F * static_cast<float>(site % 3)};
   }
-  const auto expected_crowded = reference.solve_resolved_port_flow(spec, ports, drag, parameters);
-  const auto actual_crowded = candidate.solve_resolved_port_flow(spec, ports, drag, parameters);
+  const auto expected_crowded = reference.solve_flow(spec, ports, parameters);
+  const auto actual_crowded = candidate.solve_flow(spec, ports, parameters);
   compare_fields(actual_crowded.field, expected_crowded.field, "resolved flow with cells");
 
   // Wall shear stress is evaluated on each backend from one field.
@@ -256,19 +254,20 @@ void run_resolved_case(microsimulator::BackendKind backend, std::uint32_t device
 }
 
 // Two inlets on one face, a third on a perpendicular face that draws fluid
-// out, and one outlet, around an obstacle and across varying mobility.
+// out, and one outlet, around an obstacle and through varying drag.
 void run_depth_port_case(microsimulator::BackendKind backend, std::uint32_t device_index) {
   auto spec = duct(12, 10, 2, {0.8F, 1.25F, 0.6F});
   spec.x_lower = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
   spec.x_upper = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
   spec.obstacles.assign(spec.site_count(), 0);
-  std::vector<float> mobility(spec.site_count(), 1.0F);
+  microsimulator::FlowParameters plain;
+  plain.forcing.drag.resize(spec.site_count());
   for (std::uint32_t x = 0; x < spec.shape.x; ++x) {
     for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
       for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
         const auto site = site_index(spec, x, y, z);
         spec.obstacles[site] = (x >= 5 && x <= 6 && y >= 3 && y <= 5) ? 1 : 0;
-        mobility[site] = 0.4F + (0.07F * static_cast<float>((x * 3 + y * 5) % 9));
+        plain.forcing.drag[site] = 2.0F * static_cast<float>((x * 3 + y * 5) % 9);
       }
     }
   }
@@ -295,25 +294,22 @@ void run_depth_port_case(microsimulator::BackendKind backend, std::uint32_t devi
   microsimulator::Simulation reference;
   microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
   // Cells drag on the fluid and push it, differently at every site.
-  microsimulator::DepthAveragedPortFlowParameters crowded;
-  crowded.cells.drag.resize(spec.site_count());
-  crowded.cells.source.resize(spec.site_count());
+  auto crowded = plain;
+  crowded.forcing.source.resize(spec.site_count());
   for (std::size_t site = 0; site < spec.site_count(); ++site) {
-    crowded.cells.drag[site] = 0.2F * static_cast<float>(site % 7);
-    crowded.cells.source[site] = {0.1F * static_cast<float>(site % 5),
+    crowded.forcing.drag[site] += 0.2F * static_cast<float>(site % 7);
+    crowded.forcing.source[site] = {0.1F * static_cast<float>(site % 5),
                                   0.3F - (0.1F * static_cast<float>(site % 6)), 0.0F};
   }
   crowded.keep_basis = true;
-  const auto expected_crowded =
-      reference.solve_depth_averaged_port_flow(spec, ports, mobility, crowded);
-  const auto actual_crowded =
-      candidate.solve_depth_averaged_port_flow(spec, ports, mobility, crowded);
+  const auto expected_crowded = reference.solve_flow(spec, ports, crowded);
+  const auto actual_crowded = candidate.solve_flow(spec, ports, crowded);
   assert(actual_crowded.basis.velocities.size() == ports.size());
   compare_fields(actual_crowded.field, expected_crowded.field, "port flow with cells");
   compare_values(actual_crowded.pressure, expected_crowded.pressure, "port pressure with cells");
 
-  const auto expected = reference.solve_depth_averaged_port_flow(spec, ports, mobility);
-  const auto actual = candidate.solve_depth_averaged_port_flow(spec, ports, mobility);
+  const auto expected = reference.solve_flow(spec, ports, plain);
+  const auto actual = candidate.solve_flow(spec, ports, plain);
   assert(actual.report.solves == 3 && expected.report.solves == 3);
   assert(actual.report.relative_residual <= 1.1e-6F);
   compare_fields(actual.field, expected.field, "depth-averaged port flow");
@@ -364,8 +360,8 @@ void run_winding_channel_case(microsimulator::BackendKind backend, std::uint32_t
   };
   microsimulator::Simulation reference;
   microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
-  const auto expected = reference.solve_depth_averaged_port_flow(spec, ports, {});
-  const auto actual = candidate.solve_depth_averaged_port_flow(spec, ports, {});
+  const auto expected = reference.solve_flow(spec, ports);
+  const auto actual = candidate.solve_flow(spec, ports);
   assert(expected.report.iterations > 200);
   assert(actual.report.relative_residual <= 1.1e-6F);
   const auto difference = static_cast<std::int64_t>(actual.report.iterations) -
@@ -415,8 +411,10 @@ void run_resolved_port_case(microsimulator::BackendKind backend, std::uint32_t d
   };
   microsimulator::Simulation reference;
   microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
-  const auto expected = reference.solve_resolved_port_flow(spec, ports, drag);
-  const auto actual = candidate.solve_resolved_port_flow(spec, ports, drag);
+  microsimulator::FlowParameters parameters{.solver = microsimulator::FlowSolverKind::resolved};
+  parameters.forcing.drag = std::move(drag);
+  const auto expected = reference.solve_flow(spec, ports, parameters);
+  const auto actual = candidate.solve_flow(spec, ports, parameters);
   assert(actual.report.solves == 2 && expected.report.solves == 2);
   assert(actual.report.divergence_rms < 1.0e-4F);
   assert(actual.report.min_gap_voxels == expected.report.min_gap_voxels);
@@ -437,7 +435,7 @@ void run_cuda_refinement_retry(std::uint32_t device_index) {
   Simulation candidate({.backend = cuda});
   Simulation reference;
   const auto smaller = duct(5, 5, 1, {0.2F, 0.35F, 0.5F});
-  const auto small_solution = candidate.solve_resolved_port_flow(smaller, along_y(smaller, 1.0F));
+  const auto small_solution = candidate.solve_flow(smaller, along_y(smaller, 1.0F), {.solver = FlowSolverKind::resolved});
 
   auto spec = duct(9, 11, 2, {0.2F, 0.35F, 0.5F});
   spec.obstacles.resize(spec.site_count());
@@ -462,14 +460,12 @@ void run_cuda_refinement_retry(std::uint32_t device_index) {
        .value = 0.0F},
   };
   candidate.configure_signal_grid(spec, std::vector<float>(spec.site_count(), 0.0F));
-  const auto initial = candidate.solve_resolved_port_flow(spec, ports, {});
+  const auto initial = candidate.solve_flow(spec, ports, {.solver = FlowSolverKind::resolved});
   ports.front().value = 2.0F;
-  ResolvedPortFlowParameters limited;
-  limited.max_outer_iterations = 1;
-  limited.max_inner_iterations = 1;
+  FlowParameters limited{.solver = FlowSolverKind::resolved, .max_iterations = 1};
   bool exhausted = false;
   try {
-    static_cast<void>(candidate.solve_resolved_port_flow(spec, ports, {}, limited));
+    static_cast<void>(candidate.solve_flow(spec, ports, limited));
   } catch (const std::runtime_error& error) {
     exhausted = std::string_view(error.what()).starts_with("resolved-flow FGMRES did not converge");
   }
@@ -477,12 +473,12 @@ void run_cuda_refinement_retry(std::uint32_t device_index) {
   assert(candidate.time() == 0.0);
   assert(candidate.signal_levels() == std::vector<float>(spec.site_count(), 0.0F));
 
-  ResolvedPortFlowParameters parameters;
+  FlowParameters parameters{.solver = FlowSolverKind::resolved};
   // A zero cell force still invokes the separate forced block solve.
-  parameters.cells.source.resize(spec.site_count());
-  const auto expected = reference.solve_resolved_port_flow(spec, ports, {}, parameters);
-  const auto retried = candidate.solve_resolved_port_flow(spec, ports, {}, parameters);
-  const auto repeated = candidate.solve_resolved_port_flow(spec, ports, {}, parameters);
+  parameters.forcing.source.resize(spec.site_count());
+  const auto expected = reference.solve_flow(spec, ports, parameters);
+  const auto retried = candidate.solve_flow(spec, ports, parameters);
+  const auto repeated = candidate.solve_flow(spec, ports, parameters);
   compare_fields(retried.field, expected.field, "resolved port retry");
   compare_values(retried.pressure, expected.pressure, "resolved port retry pressure");
   assert(retried.report.solves == 2);
@@ -493,7 +489,7 @@ void run_cuda_refinement_retry(std::uint32_t device_index) {
   assert(repeated.field.y_faces == retried.field.y_faces);
   assert(repeated.field.z_faces == retried.field.z_faces);
   assert(repeated.pressure == retried.pressure);
-  assert(repeated.report.outer_iterations == retried.report.outer_iterations);
+  assert(repeated.report.iterations == retried.report.iterations);
   assert(repeated.report.inner_iterations == retried.report.inner_iterations);
   for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
     for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
@@ -501,7 +497,7 @@ void run_cuda_refinement_retry(std::uint32_t device_index) {
     }
   }
 
-  const auto small_again = candidate.solve_resolved_port_flow(smaller, along_y(smaller, 1.0F));
+  const auto small_again = candidate.solve_flow(smaller, along_y(smaller, 1.0F), {.solver = FlowSolverKind::resolved});
   assert(small_again.field.y_faces == small_solution.field.y_faces);
   assert(small_again.pressure == small_solution.pressure);
 }

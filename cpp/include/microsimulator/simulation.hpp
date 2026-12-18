@@ -92,16 +92,10 @@ class Simulation {
   [[nodiscard]] ContactSolveResult solve_contact_system(
       const ContactSystem& system, std::span<const float> initial_multipliers,
       const ContactSolveParameters& parameters = ContactSolveParameters{});
-  // Solves the depth-averaged flow driven through ports: openings in the
-  // grid's faces that each carry a stated mean speed or hold a pressure.
-  [[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
-      const SignalGridSpec& spec, std::span<const FlowPort> ports,
-      std::span<const float> mobility = {},
-      const DepthAveragedPortFlowParameters& parameters = DepthAveragedPortFlowParameters{});
-  // Solves the resolved Stokes-Brinkman flow driven through ports.
-  [[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow(
-      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag = {},
-      const ResolvedPortFlowParameters& parameters = ResolvedPortFlowParameters{});
+  // Solves the flow driven through ports: openings in the grid's faces that
+  // each carry a stated mean speed or hold a pressure.
+  [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
+                                      const FlowParameters& parameters = FlowParameters{});
   // The largest shear stress a wall exerts on the fluid of each site of a
   // grid, in Pa, from the grid's velocity field on the selected backend.
   [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity);
