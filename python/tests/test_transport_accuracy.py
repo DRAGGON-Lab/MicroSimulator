@@ -17,7 +17,6 @@ from microsimulator import (
     SignalAdvectionKind,
     SignalGridSpec,
     SignalGridVelocityField,
-    SignalIntegrationKind,
     Simulation,
     Vec3,
     backend_available,
@@ -74,7 +73,8 @@ def _periodic_error(backend: BackendKind, n: int) -> float:
         simulation.step(duration / steps)
     values = simulation.signal_levels
     assert min(values) >= 0
-    assert math.isclose(sum(values) * h, sum(initial) * h, abs_tol=2e-6)
+    # Each implicit step settles to the rounding of binary32 levels.
+    assert math.isclose(sum(values) * h, sum(initial) * h, abs_tol=1e-5)
     amplitude = 0.25 * math.exp(-diffusion * (2 * math.pi) ** 2 * duration)
     exact = [1 + amplitude * math.sin(2 * math.pi * (i * h - speed * duration)) for i in range(n)]
     return math.sqrt(sum((a - b) ** 2 for a, b in zip(values, exact, strict=True)) / n)
@@ -98,7 +98,6 @@ def _sheet(
     diffusion: float,
     speeds: Profile,
     scheme: SignalAdvectionKind,
-    integration: SignalIntegrationKind = SignalIntegrationKind.CRANK_NICOLSON,
     cross: float = 0.0,
 ) -> SignalGridSpec:
     spec = SignalGridSpec()
@@ -113,7 +112,6 @@ def _sheet(
     field.z_faces = [0.0] * (nx * ny * 2)
     spec.velocity_field = field
     spec.advection_scheme = scheme
-    spec.integration = integration
     return spec
 
 
@@ -158,7 +156,9 @@ def _pulse_spreading(backend: BackendKind, scheme: SignalAdvectionKind, n: int) 
     def variance(levels: Profile) -> float:
         return float((levels * (x - 0.5) ** 2).sum() / levels.sum())
 
-    return (variance(final) - variance(initial)) / 2 / h
+    # The backward Euler step adds half the square of the speed times the step,
+    # which is taken out to leave what the scheme adds.
+    return (variance(final) - variance(initial)) / 2 / h - (1 / steps) / 2 / h
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
@@ -289,7 +289,10 @@ def _plate_dispersion(backend: BackendKind, ny: int) -> float:
     second_mean, second_variance = advance(4)
     assert math.isclose((second_mean - first_mean) / 4, 1, rel_tol=1e-3)
     peclet = 1 / diffusion
-    return (second_variance - first_variance) / 8 / (diffusion * (1 + peclet**2 / 210))
+    # The backward Euler step disperses a pulse carried at the mean speed by
+    # half its square times the step, which is taken out.
+    stepped = (h / 3) / 2
+    return ((second_variance - first_variance) / 8 - stepped) / (diffusion * (1 + peclet**2 / 210))
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
@@ -309,8 +312,7 @@ def _wall_flux(backend: BackendKind, ny: int, stations: tuple[float, ...]) -> li
     # A fixed boundary holds its value one spacing from the first site's
     # centre, so that is where the wall and the zero of the speed are.
     speeds = shear * h * np.arange(1, ny + 1, dtype=np.float64)
-    implicit = SignalIntegrationKind.BACKWARD_EULER
-    spec = _sheet(nx, ny, h, diffusion, speeds, SignalAdvectionKind.VAN_LEER, implicit)
+    spec = _sheet(nx, ny, h, diffusion, speeds, SignalAdvectionKind.VAN_LEER)
     _bound(spec, "x_lower", GridBoundaryKind.FIXED, 1.0)
     _bound(spec, "x_upper", GridBoundaryKind.FIXED, 1.0)
     _bound(spec, "y_lower", GridBoundaryKind.FIXED, 0.0)

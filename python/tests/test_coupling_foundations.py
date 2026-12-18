@@ -16,7 +16,6 @@ from microsimulator import (
     SignalGridAffineReaction,
     SignalGridSpec,
     SignalGridVelocityField,
-    SignalIntegrationKind,
     Simulation,
     Vec3,
     backend_available,
@@ -88,13 +87,12 @@ def test_rigid_rotation_has_second_order_drift_convergence() -> None:
     assert errors[1] / errors[2] > 3.5
 
 
-def reaction_grid(integration: SignalIntegrationKind) -> SignalGridSpec:
+def reaction_grid() -> SignalGridSpec:
     spec = SignalGridSpec()
     shape = GridShape()
     shape.x = shape.y = shape.z = 1
     spec.shape, spec.signal_count = shape, 1
     spec.diffusion, spec.advection = [0], [Vec3()]
-    spec.integration = integration
     return spec
 
 
@@ -102,7 +100,7 @@ def reaction_grid(integration: SignalIntegrationKind) -> SignalGridSpec:
 def test_backward_euler_stiff_reaction_and_restart(backend: BackendKind, tmp_path: Path) -> None:
     if not backend_available(backend):
         pytest.skip("backend unavailable")
-    spec = reaction_grid(SignalIntegrationKind.BACKWARD_EULER)
+    spec = reaction_grid()
     reaction = SignalGridAffineReaction()
     reaction.loss_rates, reaction.source_rates = [100], [3]
     spec.reaction = reaction
@@ -118,14 +116,11 @@ def test_backward_euler_stiff_reaction_and_restart(backend: BackendKind, tmp_pat
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
-@pytest.mark.parametrize("integration", list(SignalIntegrationKind))
-def test_rejected_uptake_rolls_back_growth_species_and_time(
-    backend: BackendKind, integration: SignalIntegrationKind
-) -> None:
+def test_rejected_uptake_rolls_back_growth_species_and_time(backend: BackendKind) -> None:
     if not backend_available(backend):
         pytest.skip("backend unavailable")
     sim = Simulation(backend, species_count=1)
-    sim.configure_signal_grid(reaction_grid(integration), [0.001])
+    sim.configure_signal_grid(reaction_grid(), [0.001])
     cell = CellInit()
     cell.growth_rate, cell.species = 1, [2]
     cid = sim.add_cell(cell)
@@ -153,7 +148,7 @@ def test_rejected_uptake_rolls_back_growth_species_and_time(
 def test_backward_euler_diffusion_is_positive_and_conservative(backend: BackendKind) -> None:
     if not backend_available(backend):
         pytest.skip("backend unavailable")
-    spec = reaction_grid(SignalIntegrationKind.BACKWARD_EULER)
+    spec = reaction_grid()
     shape = GridShape()
     shape.x, shape.y, shape.z = 2, 1, 1
     spec.shape, spec.diffusion = shape, [1]

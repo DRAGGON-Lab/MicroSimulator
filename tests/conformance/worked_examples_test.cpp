@@ -367,13 +367,13 @@ const std::vector<KernelOfExamples>& kernels() {
        .inputs = {{"lengths", {"lengths"}}, {"added", {"added"}}, {"radii", {"radii"}}},
        .outputs = {{"dilution", {"dilution"}, counted}},
        .precision = on_the_host},
-      // The longest path to a level goes through a conductance (three
+      // The longest path to a rate goes through a conductance (three
       // roundings), the difference of a diffusive flux (three) and its product
       // with the conductance, the increment of the limiter (five) and its
       // product with a velocity over a spacing (three), the nine additions of
-      // three axes, and the reaction and the step (four).
+      // three axes, and the reaction (four at most).
       {.file = "transport",
-       .kernel = "transport_step",
+       .kernel = "transport_rates",
        .inputs = {{"obstacles", {"solid"}},
                   {"velocity", {"velocity"}},
                   {"levels", {"concentration"}},
@@ -383,10 +383,9 @@ const std::vector<KernelOfExamples>& kernels() {
                   {"periodic", {"periodic"}},
                   {"open", {"open to reservoirs"}},
                   {"reservoirs", {"reservoirs"}},
-                  {"limited", {"limited"}},
-                  {"dt", {"step"}}},
-       .outputs = {{"levels", {"concentration after"}, 3 + 3 + 1 + 5 + 3 + 9 + 4}},
-       .precision = in_binary32},
+                  {"limited", {"limited"}}},
+       .outputs = {{"rates", {"rate of change"}, 3 + 3 + 1 + 5 + 3 + 9 + 4}},
+       .precision = on_the_host},
   };
   return table;
 }

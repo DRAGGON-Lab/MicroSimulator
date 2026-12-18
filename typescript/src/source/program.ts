@@ -304,7 +304,6 @@ export const enums: Record<string, string[]> = {
   jitter: ["None", "XY", "XYZ"],
   face: ["XLower", "XUpper", "YLower", "YUpper", "ZLower", "ZUpper"],
   region: ["Outside", "Inside"],
-  integration: ["ForwardEuler", "CrankNicolson", "BackwardEuler"],
   advection: ["Upwind", "VanLeer"],
   time_unit: ["s", "min", "h"],
   subject: ["Model", "Strain", "Signal", "Species", "Property"],
@@ -380,7 +379,6 @@ export const verbs: Record<string, Record<string, Signature>> = {
     removing_cells_where: fn(["expr"], "env"),
     washing_out_beyond: fn(["num"], "env"),
     resolved_at: fn([vec3], "env"),
-    integrating: fn([{ enum: "integration" }], "env"),
     advecting: fn([{ enum: "advection" }], "env"),
     solving: fn([{ record: "solver" }], "env"),
     with_fluid: fn([{ record: "fluid" }], "env"),
@@ -863,9 +861,6 @@ export function programOf(document: documents.Model | documents.Run): Program {
         k: "list",
         items: numerics.lattice.spacing.map(num),
       });
-    }
-    if (numerics.signals?.integration !== undefined) {
-      state("integrating", enumOf("integration", numerics.signals.integration));
     }
     if (numerics.signals?.advection !== undefined) {
       state("advecting", enumOf("advection", numerics.signals.advection));

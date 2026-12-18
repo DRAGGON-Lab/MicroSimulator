@@ -30,7 +30,6 @@ import math
 import numpy as np
 from microsimulator import (
     FlowAxis,
-    FlowDrag,
     FlowPort,
     FlowPortKind,
     GridBoundaryKind,

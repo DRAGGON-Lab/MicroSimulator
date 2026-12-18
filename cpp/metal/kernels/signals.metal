@@ -113,48 +113,13 @@ uint fluid_level(device const uint* fluid_sites, uint fluid_count, uint sites, u
   return signal * sites + fluid_sites[entry - signal * fluid_count];
 }
 
-kernel void advance_signal_grid(
-    device const float* levels [[buffer(0)]], device float* output [[buffer(1)]],
-    device const float* diffusion [[buffer(2)]], device const float4* advection [[buffer(3)]],
-    device const float* fixed_values [[buffer(4)]], device atomic_uint* error [[buffer(5)]],
-    constant uint* boundary_kinds [[buffer(6)]], constant GridShape& shape [[buffer(7)]],
-    constant float4& spacing [[buffer(8)]], constant float& dt [[buffer(9)]],
-    constant uint& signal_count [[buffer(10)]], constant uint& level_count [[buffer(11)]],
-    constant uint& crank_nicolson [[buffer(12)]],
-    device const float* reaction_source [[buffer(13)]],
-    device const float* reaction_loss [[buffer(14)]], device const uchar* obstacles [[buffer(15)]],
-    device const float* x_faces [[buffer(16)]], device const float* y_faces [[buffer(17)]],
-    device const float* z_faces [[buffer(18)]], constant uint& has_velocity_field [[buffer(19)]],
-    device const uint* fluid_sites [[buffer(20)]], constant uint& fluid_count [[buffer(21)]],
-    uint entry [[thread_position_in_grid]]) {
-  if (entry >= signal_count * fluid_count) {
-    return;
-  }
-  uint index = fluid_level(fluid_sites, fluid_count, shape.sites, entry);
-
-  TransportPoint transport =
-      transport_point(levels, diffusion, advection, fixed_values, reaction_source, reaction_loss,
-                      obstacles, x_faces, y_faces, z_faces, has_velocity_field, boundary_kinds,
-                      shape, spacing, signal_count, index);
-  float scale = crank_nicolson == 0u ? dt : (crank_nicolson == 1u ? 0.5f * dt : 0.0f);
-  float candidate = levels[index] + scale * transport.rate;
-
-  output[index] = candidate;
-  // Under the van Leer scheme an explicit level may fall below zero by
-  // rounding; the host judges those when it takes the step's levels.
-  if (!isfinite(candidate) ||
-      (crank_nicolson == 0u && boundary_kinds[12] == 0u && candidate < 0.0f)) {
-    atomic_fetch_or_explicit(error, 1u, memory_order_relaxed);
-  }
-}
-
-kernel void crank_nicolson_jacobi(
+kernel void implicit_jacobi(
     device const float* current [[buffer(0)]], device float* output [[buffer(1)]],
     device const float* right_hand_side [[buffer(2)]], device const float* diffusion [[buffer(3)]],
     device const float4* advection [[buffer(4)]], device const float* fixed_values [[buffer(5)]],
     device atomic_uint* error [[buffer(6)]], constant uint* boundary_kinds [[buffer(7)]],
     constant GridShape& shape [[buffer(8)]], constant float4& spacing [[buffer(9)]],
-    constant float& half_dt [[buffer(10)]], constant uint& signal_count [[buffer(11)]],
+    constant float& dt [[buffer(10)]], constant uint& signal_count [[buffer(11)]],
     constant uint& level_count [[buffer(12)]], device const float* reaction_source [[buffer(13)]],
     device const float* reaction_loss [[buffer(14)]], device const uchar* obstacles [[buffer(15)]],
     device const float* x_faces [[buffer(16)]], device const float* y_faces [[buffer(17)]],
@@ -170,8 +135,7 @@ kernel void crank_nicolson_jacobi(
                       obstacles, x_faces, y_faces, z_faces, has_velocity_field, boundary_kinds,
                       shape, spacing, signal_count, index);
   float remainder = transport.rate - transport.diagonal * current[index];
-  float update =
-      (right_hand_side[index] + half_dt * remainder) / (1.0f - half_dt * transport.diagonal);
+  float update = (right_hand_side[index] + dt * remainder) / (1.0f - dt * transport.diagonal);
   float relaxation = boundary_kinds[12] == 1u ? van_leer_relaxation : 1.0f;
   float candidate = current[index] + relaxation * (update - current[index]);
   output[index] = candidate;
@@ -180,12 +144,12 @@ kernel void crank_nicolson_jacobi(
   }
 }
 
-kernel void crank_nicolson_residual_terms(
+kernel void implicit_residual_terms(
     device const float* current [[buffer(0)]], device const float* right_hand_side [[buffer(1)]],
     device float* terms [[buffer(2)]], device const float* diffusion [[buffer(3)]],
     device const float4* advection [[buffer(4)]], device const float* fixed_values [[buffer(5)]],
     constant uint* boundary_kinds [[buffer(6)]], constant GridShape& shape [[buffer(7)]],
-    constant float4& spacing [[buffer(8)]], constant float& half_dt [[buffer(9)]],
+    constant float4& spacing [[buffer(8)]], constant float& dt [[buffer(9)]],
     constant uint& signal_count [[buffer(10)]], constant uint& level_count [[buffer(11)]],
     device const float* reaction_source [[buffer(12)]],
     device const float* reaction_loss [[buffer(13)]], device const uchar* obstacles [[buffer(14)]],
@@ -201,7 +165,7 @@ kernel void crank_nicolson_residual_terms(
       transport_point(current, diffusion, advection, fixed_values, reaction_source, reaction_loss,
                       obstacles, x_faces, y_faces, z_faces, has_velocity_field, boundary_kinds,
                       shape, spacing, signal_count, index);
-  float residual = right_hand_side[index] - current[index] + half_dt * transport.rate;
+  float residual = right_hand_side[index] - current[index] + dt * transport.rate;
   terms[entry] = residual * residual;
 }
 

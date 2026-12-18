@@ -321,7 +321,6 @@ pub fn signaling() -> ModelBuilder {
         );
     let channel = chamber(device)
         .carrying(&carried, Medium::default().diffusion(10.0))
-        .integrating(SignalIntegration::CrankNicolson)
         .solving(SignalSolver::default().absolute_tolerance(1e-12));
     let maker = strain("cell")
         .with_radius(0.5)

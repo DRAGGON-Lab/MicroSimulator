@@ -32,7 +32,6 @@ from microsimulator import (
     SignalGridAffineReaction,
     SignalGridSpec,
     SignalGridVelocityField,
-    SignalIntegrationKind,
     Simulation,
     Vec3,
 )
@@ -75,7 +74,6 @@ def channel_grid(nx: int, ny: int, h: float) -> SignalGridSpec:
     spec.origin = Vec3(h / 2, h / 2, HEIGHT / 2)
     spec.diffusion = [DIFFUSION]
     spec.advection = [Vec3()]
-    spec.integration = SignalIntegrationKind.BACKWARD_EULER
     for name, level in (("y_lower", 1.0), ("y_upper", 0.0)):
         boundary = getattr(spec, name)
         boundary.kind = GridBoundaryKind.FIXED

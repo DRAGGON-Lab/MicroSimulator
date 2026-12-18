@@ -144,7 +144,6 @@ function signaling(grower: Strain, precursor: number): Environment {
     lattice: { origin: [-40, -40, -1], shape: [80, 80, 3] },
   })
     .carrying(ahl, { diffusion: 0.01 })
-    .integrating("CrankNicolson")
     .solving({ absoluteTolerance: 1e-12 });
 }
 

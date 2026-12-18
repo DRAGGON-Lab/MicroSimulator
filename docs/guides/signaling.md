@@ -99,11 +99,11 @@ At seed 42 the trap is quiet while the colony grows, pulses first near $t = 16$ 
 
 AiiA removes AHL in proportion to the AHL present. Written as `consumes`, that loss would be explicit, taken from the medium cell by cell, and stable only for small time steps. Written as `degrades`, it becomes a loss rate on the lattice, which the transport solve treats implicitly. The model refreshes that rate from the cells' current AiiA every ten steps with `refreshing_degradation_every`. The pulse of removal at the peak of each cycle is the stiffest process in the model, and it is what sets the time step.
 
-## Integrators and time steps
+## Time steps
 
-The lattice has three time integrators, chosen with `integrating(...)`. Devices default to backward Euler, which treats diffusion, advection, and first-order losses implicitly and stays positive for stiff steps. The small scenarios select Crank–Nicolson, which is more accurate for smooth diffusion. A stiff step can drive it negative, and the engine rejects such a step. Forward Euler is explicit and enforces its own stability bound.
+The lattice steps by backward Euler, which treats diffusion, advection, and first-order losses implicitly and stays positive for stiff steps. It is first order in time, so a front carried by the flow spreads a little more with a longer step.
 
-Under every integrator, exchange with cells is explicit: secretion and uptake are computed from the field at the start of the step. A large per-cell exchange rate can therefore require a smaller time step than transport does. The [transport chapter](../engine/transport.md) describes the schemes and their limits.
+Exchange with cells is explicit: secretion and uptake are computed from the field at the start of the step. A large per-cell exchange rate can therefore require a smaller time step than transport does. The [transport chapter](../engine/transport.md) describes the schemes and their limits.
 
 ## Experiments
 

@@ -88,7 +88,6 @@ void check_grid_defaults(const ms::SignalGridSpec& grid, std::uint32_t signal_co
   }
   assert(grid.obstacles.size() ==
          static_cast<std::size_t>(grid.shape.x) * grid.shape.y * grid.shape.z);
-  assert(grid.integration == defaults.integration);
   assert(grid.advection_scheme == defaults.advection_scheme);
   assert(grid.solver.max_iterations == defaults.solver.max_iterations);
   assert(!grid.reaction.has_value() && !grid.velocity_field.has_value());

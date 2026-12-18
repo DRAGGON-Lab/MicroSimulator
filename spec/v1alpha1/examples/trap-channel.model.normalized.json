@@ -146,7 +146,6 @@
       },
       "signals": {
         "advection": "VanLeer",
-        "integration": "CrankNicolson",
         "solver": {
           "absoluteTolerance": 1.0000000116860974e-07,
           "maxIterations": 20000,

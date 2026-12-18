@@ -53,7 +53,6 @@ NB_MODULE(_core, module) {
       .value("METAL", microsimulator::BackendKind::metal)
       .value("CUDA", microsimulator::BackendKind::cuda);
 
-
   nb::enum_<microsimulator::BackendFeature>(module, "BackendFeature")
       .value("GROWTH", microsimulator::BackendFeature::growth)
       .value("SPECIES", microsimulator::BackendFeature::species)
@@ -85,11 +84,6 @@ NB_MODULE(_core, module) {
   nb::enum_<microsimulator::SignalAdvectionKind>(module, "SignalAdvectionKind")
       .value("UPWIND", microsimulator::SignalAdvectionKind::upwind)
       .value("VAN_LEER", microsimulator::SignalAdvectionKind::van_leer);
-
-  nb::enum_<microsimulator::SignalIntegrationKind>(module, "SignalIntegrationKind")
-      .value("FORWARD_EULER", microsimulator::SignalIntegrationKind::forward_euler)
-      .value("CRANK_NICOLSON", microsimulator::SignalIntegrationKind::crank_nicolson)
-      .value("BACKWARD_EULER", microsimulator::SignalIntegrationKind::backward_euler);
 
   nb::enum_<microsimulator::RateOp>(module, "RateOp")
       .value("CONSTANT", microsimulator::RateOp::constant)
@@ -412,7 +406,6 @@ NB_MODULE(_core, module) {
       .def_rw("obstacles", &microsimulator::SignalGridSpec::obstacles)
       .def_rw("wall_distance", &microsimulator::SignalGridSpec::wall_distance)
       .def_rw("velocity_field", &microsimulator::SignalGridSpec::velocity_field)
-      .def_rw("integration", &microsimulator::SignalGridSpec::integration)
       .def_rw("advection_scheme", &microsimulator::SignalGridSpec::advection_scheme)
       .def_rw("solver", &microsimulator::SignalGridSpec::solver)
       .def_rw("x_lower", &microsimulator::SignalGridSpec::x_lower)

@@ -468,15 +468,15 @@ __global__ void evaluate_cell_rules(const float4* centers, const float4* geometr
   }
 }
 
-__global__ void advance_coupled_grid(
-    const float* levels, float* output, const float* diffusion, const float4* advection,
-    const float* fixed_values, const float* reaction_source, const float* reaction_loss,
-    const float4* centers, const float* cell_signal_rates, const std::uint8_t* obstacles,
-    const float* x_faces, const float* y_faces, const float* z_faces,
-    std::uint32_t has_velocity_field, std::uint32_t* error, SignalGridBoundariesGpu boundaries,
-    SignalGridShapeGpu shape, float4 origin, float4 spacing, float dt, std::uint32_t signal_count,
-    std::uint32_t cell_count, std::uint32_t level_count, std::uint32_t crank_nicolson,
-    const std::uint32_t* scatter_ends, const std::uint32_t* scatter_cells) {
+// The right-hand side of the implicit step: each level plus what the cells in
+// reach of its site add over the step.
+__global__ void advance_coupled_grid(const float* levels, float* output, const float4* centers,
+                                     const float* cell_signal_rates, const std::uint8_t* obstacles,
+                                     std::uint32_t* error, SignalGridShapeGpu shape, float4 origin,
+                                     float4 spacing, float dt, std::uint32_t signal_count,
+                                     std::uint32_t cell_count, std::uint32_t level_count,
+                                     const std::uint32_t* scatter_ends,
+                                     const std::uint32_t* scatter_cells) {
   const auto index = (blockIdx.x * blockDim.x) + threadIdx.x;
   if (index >= level_count) {
     return;
@@ -494,80 +494,6 @@ __global__ void advance_coupled_grid(
     return;
   }
 
-  float lower[3];
-  float upper[3];
-  lower[0] = x == 0 ? exterior_value(boundaries.x_lower, fixed_values, 0, boundaries.offsets[0],
-                                     y * shape.z + z, signal, signal_count, current,
-                                     grid_level(levels, shape, signal, shape.x - 1, y, z))
-                    : grid_level(levels, shape, signal, x - 1, y, z);
-  upper[0] = x + 1 == shape.x
-                 ? exterior_value(boundaries.x_upper, fixed_values, 1, boundaries.offsets[1],
-                                  y * shape.z + z, signal, signal_count, current,
-                                  grid_level(levels, shape, signal, 0, y, z))
-                 : grid_level(levels, shape, signal, x + 1, y, z);
-  lower[1] = y == 0 ? exterior_value(boundaries.y_lower, fixed_values, 2, boundaries.offsets[2],
-                                     x * shape.z + z, signal, signal_count, current,
-                                     grid_level(levels, shape, signal, x, shape.y - 1, z))
-                    : grid_level(levels, shape, signal, x, y - 1, z);
-  upper[1] = y + 1 == shape.y
-                 ? exterior_value(boundaries.y_upper, fixed_values, 3, boundaries.offsets[3],
-                                  x * shape.z + z, signal, signal_count, current,
-                                  grid_level(levels, shape, signal, x, 0, z))
-                 : grid_level(levels, shape, signal, x, y + 1, z);
-  lower[2] = z == 0 ? exterior_value(boundaries.z_lower, fixed_values, 4, boundaries.offsets[4],
-                                     x * shape.y + y, signal, signal_count, current,
-                                     grid_level(levels, shape, signal, x, y, shape.z - 1))
-                    : grid_level(levels, shape, signal, x, y, z - 1);
-  upper[2] = z + 1 == shape.z
-                 ? exterior_value(boundaries.z_upper, fixed_values, 5, boundaries.offsets[5],
-                                  x * shape.y + y, signal, signal_count, current,
-                                  grid_level(levels, shape, signal, x, y, 0))
-                 : grid_level(levels, shape, signal, x, y, z + 1);
-
-  const std::uint32_t dimensions[3]{shape.x, shape.y, shape.z};
-  const auto faces = grid_face_state(shape, boundaries, obstacles, x_faces, y_faces, z_faces,
-                                     has_velocity_field, advection[signal], x, y, z);
-  const bool* closed_lower = faces.closed_lower;
-  const bool* closed_upper = faces.closed_upper;
-  const float* face_lower = faces.lower;
-  const float* face_upper = faces.upper;
-  const float grid_spacing[3]{spacing.x, spacing.y, spacing.z};
-  float rate = 0.0F;
-  for (std::uint32_t axis = 0; axis < 3; ++axis) {
-    if (dimensions[axis] == 1) {
-      continue;
-    }
-    if (closed_lower[axis]) {
-      lower[axis] = current;
-    }
-    if (closed_upper[axis]) {
-      upper[axis] = current;
-    }
-    const auto inverse_spacing = 1.0F / grid_spacing[axis];
-    rate += diffusion[signal] * (lower[axis] - 2.0F * current + upper[axis]) * inverse_spacing *
-            inverse_spacing;
-    auto lower_flux =
-        face_lower[axis] >= 0.0F ? face_lower[axis] * lower[axis] : face_lower[axis] * current;
-    auto upper_flux =
-        face_upper[axis] >= 0.0F ? face_upper[axis] * current : face_upper[axis] * upper[axis];
-    if (closed_lower[axis]) {
-      lower_flux = 0.0F;
-    }
-    if (closed_upper[axis]) {
-      upper_flux = 0.0F;
-    }
-    rate -= (upper_flux - lower_flux) * inverse_spacing;
-    if (boundaries.advection_scheme == 1) {
-      const std::uint32_t periodic_kinds[3]{boundaries.x_lower, boundaries.y_lower,
-                                            boundaries.z_lower};
-      rate -= van_leer_correction(levels, obstacles, shape, periodic_kinds[axis], signal, x, y, z,
-                                  axis, current, lower[axis], upper[axis], closed_lower[axis],
-                                  closed_upper[axis], face_lower[axis], face_upper[axis]) *
-              inverse_spacing;
-    }
-  }
-  rate += reaction_source[index] - reaction_loss[index] * current;
-
   float source = 0.0F;
   const auto inverse_voxel_volume = 1.0F / (spacing.x * spacing.y * spacing.z);
   if (cell_count != 0) {
@@ -580,13 +506,9 @@ __global__ void advance_coupled_grid(
       source += weight * cell_signal_rates[cell * signal_count + signal] * inverse_voxel_volume;
     }
   }
-  const auto transport_scale = crank_nicolson == 0 ? dt : (crank_nicolson == 1 ? 0.5F * dt : 0.0F);
-  const auto candidate = current + transport_scale * rate + dt * source;
+  const auto candidate = current + dt * source;
   output[index] = candidate;
-  // Under the van Leer scheme an explicit level may fall below zero by
-  // rounding; the host judges those when it takes the step's levels.
-  if (!isfinite(candidate) ||
-      (!crank_nicolson && boundaries.advection_scheme == 0 && candidate < 0.0F)) {
+  if (!isfinite(candidate)) {
     atomicOr(error, 2U);
   }
 }
@@ -651,15 +573,11 @@ cudaError_t launch_advance_coupled(
     float* species_levels, const float4* centers, const float4* geometry, const float* growth_rates,
     const std::int32_t* cell_types, const RateInstructionGpu* instructions,
     const std::uint32_t* species_outputs, const std::uint32_t* signal_outputs, float* workspace,
-    const float* grid_levels, float* grid_output, const float* diffusion, const float4* advection,
-    const float* fixed_values, const float* reaction_source, const float* reaction_loss,
-    const std::uint8_t* obstacles, const float* x_faces, const float* y_faces, const float* z_faces,
-    std::uint32_t has_velocity_field, float* cell_signal_rates, std::uint32_t* error,
-    SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape, float4 origin, float4 spacing,
-    float dt, std::uint32_t species_count, std::uint32_t signal_count,
+    const float* grid_levels, float* grid_output, const std::uint8_t* obstacles,
+    float* cell_signal_rates, std::uint32_t* error, SignalGridShapeGpu shape, float4 origin,
+    float4 spacing, float dt, std::uint32_t species_count, std::uint32_t signal_count,
     std::uint32_t instruction_count, std::uint32_t cell_count, std::uint32_t level_count,
-    std::uint32_t crank_nicolson, const std::uint32_t* scatter_ends,
-    const std::uint32_t* scatter_cells, cudaStream_t stream) {
+    const std::uint32_t* scatter_ends, const std::uint32_t* scatter_cells, cudaStream_t stream) {
   if (cell_count != 0) {
     const auto cell_blocks = ((cell_count - 1) / threads_per_block) + 1;
     advance_coupled_cells<<<cell_blocks, threads_per_block, 0, stream>>>(
@@ -673,10 +591,8 @@ cudaError_t launch_advance_coupled(
   }
   const auto grid_blocks = ((level_count - 1) / threads_per_block) + 1;
   advance_coupled_grid<<<grid_blocks, threads_per_block, 0, stream>>>(
-      grid_levels, grid_output, diffusion, advection, fixed_values, reaction_source, reaction_loss,
-      centers, cell_signal_rates, obstacles, x_faces, y_faces, z_faces, has_velocity_field, error,
-      boundaries, shape, origin, spacing, dt, signal_count, cell_count, level_count, crank_nicolson,
-      scatter_ends, scatter_cells);
+      grid_levels, grid_output, centers, cell_signal_rates, obstacles, error, shape, origin,
+      spacing, dt, signal_count, cell_count, level_count, scatter_ends, scatter_cells);
   return cudaGetLastError();
 }
 

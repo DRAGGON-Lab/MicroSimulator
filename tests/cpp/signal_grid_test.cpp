@@ -43,24 +43,22 @@ void assert_close(float actual, float expected,
 
 int main() {
   {
-    // A column of four sites with a reservoir below it. Forward Euler carries
-    // the diffusive flux D (b - c) / h and the advective flux u b of the
-    // levels before the step through the face's area, for the step's length.
+    // A column of four sites with a reservoir below it. The step carries the
+    // diffusive flux D (b - c) / h and the advective flux u b of the levels
+    // after the step through the face's area, for the step's length.
     microsimulator::SignalGridSpec spec;
     spec.signal_count = 1;
     spec.shape = {.x = 1, .y = 4, .z = 1};
     spec.spacing = {2.0F, 0.5F, 3.0F};
     spec.diffusion = {0.3F};
     spec.advection = {{0.0F, 0.25F, 0.0F}};
-    spec.integration = microsimulator::SignalIntegrationKind::forward_euler;
     spec.y_lower = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {2.0F}};
     spec.y_upper = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
-    const std::vector<float> before(4, 0.5F);
-    const std::vector<float> after(4, 9.0F);
+    const std::vector<float> after(4, 0.5F);
     const auto offsets = microsimulator::signal_boundary_region_offsets(spec);
     assert((offsets == std::array<std::size_t, 6>{0, 1, 2, 3, 4, 5}));
     assert(microsimulator::signal_boundary_region_count(spec) == 6);
-    const auto amounts = microsimulator::signal_boundary_amounts(spec, before, after, 0.1F);
+    const auto amounts = microsimulator::signal_boundary_amounts(spec, after, 0.1F);
     assert(amounts.size() == 6);
     const double area = 2.0 * 3.0;
     assert(std::abs(amounts[2] - (0.1 * area * ((0.3 * (2.0 - 0.5) / 0.5) + (0.25 * 2.0)))) <
@@ -70,39 +68,10 @@ int main() {
     assert(std::abs(amounts[3] - (0.1 * area * ((0.3 * (0.0 - 0.5) / 0.5) - (0.25 * 0.5)))) <
            1.0e-7);
     assert(amounts[0] == 0.0 && amounts[1] == 0.0 && amounts[4] == 0.0 && amounts[5] == 0.0);
-
-    // Backward Euler reads the levels after the step, and Crank-Nicolson the
-    // mean of the two.
-    spec.integration = microsimulator::SignalIntegrationKind::backward_euler;
-    const auto implicit = microsimulator::signal_boundary_amounts(spec, before, after, 0.1F);
-    assert(std::abs(implicit[2] - (0.1 * area * ((0.3 * (2.0 - 9.0) / 0.5) + (0.25 * 2.0)))) <
-           1.0e-6);
-    spec.integration = microsimulator::SignalIntegrationKind::crank_nicolson;
-    const auto centered = microsimulator::signal_boundary_amounts(spec, before, after, 0.1F);
-    assert(std::abs(centered[2] - (0.5 * (amounts[2] + implicit[2]))) < 1.0e-6);
   }
   {
     auto spec = line_spec(1);
     spec.diffusion = {0.0F};
-    spec.reaction = microsimulator::SignalGridAffineReaction{
-        .source_rates = {2.0F},
-        .loss_rates = {0.5F},
-    };
-    microsimulator::SignalGrid grid(spec, {1.0F});
-    static_cast<void>(microsimulator::advance_signal_grid_cpu(grid, 0.5F));
-    assert_close(grid.levels()[0], 1.75F);
-
-    auto unstable = spec;
-    unstable.reaction->loss_rates = {2.0F};
-    microsimulator::SignalGrid unstable_grid(unstable, {1.0F});
-    assert_throws<std::invalid_argument>(
-        [&] { static_cast<void>(microsimulator::advance_signal_grid_cpu(unstable_grid, 0.51F)); });
-  }
-
-  {
-    auto spec = line_spec(1);
-    spec.diffusion = {0.0F};
-    spec.integration = microsimulator::SignalIntegrationKind::crank_nicolson;
     spec.reaction = microsimulator::SignalGridAffineReaction{
         .source_rates = {2.0F},
         .loss_rates = {0.5F},
@@ -110,7 +79,7 @@ int main() {
     microsimulator::SignalGrid grid(spec, {1.0F});
     const auto report = microsimulator::advance_signal_grid_cpu(grid, 1.0F);
     assert(report.converged);
-    assert_close(grid.levels()[0], 2.2F);
+    assert_close(grid.levels()[0], 2.0F);
   }
 
   {
@@ -128,23 +97,7 @@ int main() {
   }
 
   {
-    microsimulator::SignalGrid grid(line_spec(3), {0.0F, 1.0F, 0.0F});
-    static_cast<void>(microsimulator::advance_signal_grid_cpu(grid, 0.25F));
-    const auto levels = grid.levels();
-    assert_close(levels[0], 0.25F);
-    assert_close(levels[1], 0.5F);
-    assert_close(levels[2], 0.25F);
-    assert_close(levels[0] + levels[1] + levels[2], 1.0F);
-
-    const std::vector<float> before(levels.begin(), levels.end());
-    assert_throws<std::invalid_argument>(
-        [&] { static_cast<void>(microsimulator::advance_signal_grid_cpu(grid, 0.51F)); });
-    assert(std::vector<float>(grid.levels().begin(), grid.levels().end()) == before);
-  }
-
-  {
     auto spec = line_spec(3);
-    spec.integration = microsimulator::SignalIntegrationKind::crank_nicolson;
     spec.solver.absolute_tolerance = 1.0e-7F;
     spec.solver.relative_tolerance = 1.0e-6F;
     microsimulator::SignalGrid grid(spec, {0.0F, 1.0F, 0.0F});
@@ -152,19 +105,18 @@ int main() {
     assert(report.converged);
     assert(report.iterations > 0);
     assert(report.residual_rms <= 2.0e-6F);
-    assert_close(grid.levels()[0], 0.4F);
-    assert_close(grid.levels()[1], 0.2F);
-    assert_close(grid.levels()[2], 0.4F);
+    assert_close(grid.levels()[0], 0.25F);
+    assert_close(grid.levels()[1], 0.5F);
+    assert_close(grid.levels()[2], 0.25F);
   }
 
   {
     auto spec = line_spec(9);
-    spec.integration = microsimulator::SignalIntegrationKind::crank_nicolson;
     spec.solver.max_iterations = 1;
     spec.solver.absolute_tolerance = 1.0e-12F;
     spec.solver.relative_tolerance = 0.0F;
     microsimulator::SignalGrid grid(spec, {0.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 0.0F});
-    const auto result = microsimulator::signal_grid_crank_nicolson_candidate(grid, 2.0F);
+    const auto result = microsimulator::signal_grid_implicit_candidate(grid, 2.0F);
     assert(!result.report.converged);
     assert(result.report.iterations == 1);
     assert_throws<std::runtime_error>(
@@ -177,8 +129,8 @@ int main() {
     spec.x_lower.values = {2.0F};
     microsimulator::SignalGrid grid(spec, {0.0F, 0.0F});
     static_cast<void>(microsimulator::advance_signal_grid_cpu(grid, 0.25F));
-    assert_close(grid.levels()[0], 0.5F);
-    assert_close(grid.levels()[1], 0.0F);
+    assert(std::abs(grid.levels()[0] - (0.5F / 1.45F)) <= 1.0e-5F);
+    assert(std::abs(grid.levels()[1] - (0.1F / 1.45F)) <= 1.0e-5F);
   }
 
   {
@@ -189,10 +141,10 @@ int main() {
     spec.x_upper.kind = microsimulator::GridBoundaryKind::periodic;
     microsimulator::SignalGrid grid(spec, {1.0F, 0.0F, 0.0F, 0.0F});
     static_cast<void>(microsimulator::advance_signal_grid_cpu(grid, 0.5F));
-    assert_close(grid.levels()[0], 0.5F);
-    assert_close(grid.levels()[1], 0.5F);
-    assert_close(grid.levels()[2], 0.0F);
-    assert_close(grid.levels()[3], 0.0F);
+    assert(std::abs(grid.levels()[0] - 0.675F) <= 1.0e-5F);
+    assert(std::abs(grid.levels()[1] - 0.225F) <= 1.0e-5F);
+    assert(std::abs(grid.levels()[2] - 0.075F) <= 1.0e-5F);
+    assert(std::abs(grid.levels()[3] - 0.025F) <= 1.0e-5F);
   }
 
   {
@@ -238,16 +190,16 @@ int main() {
     assert(simulation.has_signal_grid());
     assert(simulation.signal_count() == 1);
     assert(simulation.supports(microsimulator::BackendFeature::signals));
-    simulation.step(0.25F);
-    assert_close(simulation.signal_levels()[0], 0.25F);
-    assert(simulation.time() == 0.25);
+    simulation.step(1.0F);
+    assert(std::abs(simulation.signal_levels()[0] - 0.25F) <= 1.0e-5F);
+    assert(simulation.time() == 1.0);
     const auto checkpoint = simulation.checkpoint();
     assert(checkpoint.signal_grid.has_value());
     assert(checkpoint.signal_grid->levels == simulation.signal_levels());
 
     microsimulator::Simulation restored(checkpoint, microsimulator::Backend::cpu());
     assert(restored.signal_levels() == simulation.signal_levels());
-    assert_close(restored.sample_signals({1.0F, 0.0F, 0.0F})[0], 0.5F);
+    assert(std::abs(restored.sample_signals({1.0F, 0.0F, 0.0F})[0] - 0.5F) <= 1.0e-5F);
 
     microsimulator::CellInit cell;
     restored.add_cell(cell);
@@ -270,16 +222,14 @@ int main() {
     spec.obstacles = {0, 0, 1, 0};
     microsimulator::SignalGrid grid(spec, {2.0F, 0.0F, 0.0F, 5.0F});
     static_cast<void>(microsimulator::advance_signal_grid_cpu(grid, 0.25F));
-    assert_close(grid.levels()[0], 1.5F);
-    assert_close(grid.levels()[1], 0.5F);
-    assert_close(grid.levels()[2], 0.0F);
-    assert_close(grid.levels()[3], 5.0F);
-    assert_close(grid.levels()[0] + grid.levels()[1], 2.0F);
+    assert(std::abs(grid.levels()[0] - (5.0F / 3.0F)) <= 1.0e-5F);
+    assert(std::abs(grid.levels()[1] - (1.0F / 3.0F)) <= 1.0e-5F);
+    assert(grid.levels()[2] == 0.0F);
+    assert(std::abs(grid.levels()[3] - 5.0F) <= 1.0e-5F);
   }
 
   {
     auto spec = line_spec(4);
-    spec.integration = microsimulator::SignalIntegrationKind::crank_nicolson;
     spec.obstacles = {0, 0, 1, 0};
     microsimulator::SignalGrid grid(spec, {2.0F, 0.0F, 0.0F, 5.0F});
     const auto report = microsimulator::advance_signal_grid_cpu(grid, 1.0F);
@@ -329,12 +279,13 @@ int main() {
     };
     microsimulator::SignalGrid grid(spec, {0.0F, 0.0F, 0.0F});
     static_cast<void>(microsimulator::advance_signal_grid_cpu(grid, 0.5F));
-    assert_close(grid.levels()[0], 1.0F);
-    assert_close(grid.levels()[1], 0.0F);
+    assert(std::abs(grid.levels()[0] - (2.0F / 3.0F)) <= 1.0e-5F);
+    assert(std::abs(grid.levels()[1] - (2.0F / 9.0F)) <= 1.0e-5F);
+    assert(std::abs(grid.levels()[2] - (2.0F / 27.0F)) <= 1.0e-5F);
     static_cast<void>(microsimulator::advance_signal_grid_cpu(grid, 0.5F));
-    assert_close(grid.levels()[0], 1.5F);
-    assert_close(grid.levels()[1], 0.5F);
-    assert_close(grid.levels()[2], 0.0F);
+    assert(std::abs(grid.levels()[0] - (10.0F / 9.0F)) <= 1.0e-5F);
+    assert(std::abs(grid.levels()[1] - (14.0F / 27.0F)) <= 1.0e-5F);
+    assert(std::abs(grid.levels()[2] - (2.0F / 9.0F)) <= 1.0e-5F);
   }
 
   {
@@ -373,7 +324,6 @@ int main() {
 
   {
     auto spec = line_spec(3);
-    spec.integration = microsimulator::SignalIntegrationKind::crank_nicolson;
     spec.x_lower.kind = microsimulator::GridBoundaryKind::fixed;
     spec.x_lower.values = {2.0F};
     spec.x_upper.kind = microsimulator::GridBoundaryKind::fixed;
@@ -629,7 +579,6 @@ int main() {
     spec.spacing = {2.0F, 2.0F, 0.75F};
     spec.diffusion = {40.0F};
     spec.advection = {microsimulator::Vec3{}};
-    spec.integration = microsimulator::SignalIntegrationKind::backward_euler;
     spec.y_lower.kind = microsimulator::GridBoundaryKind::fixed;
     spec.y_lower.values = {10.0F};
     spec.y_upper.kind = microsimulator::GridBoundaryKind::fixed;
@@ -658,15 +607,15 @@ int main() {
     spec.x_lower.values = {2.0F};
     microsimulator::SignalGrid grid(spec, {0.0F, 0.0F});
     static_cast<void>(microsimulator::advance_signal_grid_cpu(grid, 0.25F));
-    assert_close(grid.levels()[0], 0.5F);
+    assert(std::abs(grid.levels()[0] - (0.5F / 1.45F)) <= 1.0e-5F);
 
     const float richer[] = {6.0F};
     grid.set_boundary_values(microsimulator::GridFace::x_lower, richer);
     assert_close(grid.spec().boundary(microsimulator::GridFace::x_lower).values[0], 6.0F);
     assert(grid.checkpoint().spec.x_lower.values == std::vector<float>{6.0F});
     static_cast<void>(microsimulator::advance_signal_grid_cpu(grid, 0.25F));
-    // Site 0 exchanges with the ghost value 6 and with its empty neighbor.
-    assert_close(grid.levels()[0], 0.5F + (0.25F * ((6.0F - 0.5F) + (0.0F - 0.5F))));
+    // Site 0 now exchanges with the reservoir at 6.
+    assert(std::abs(grid.levels()[0] - 1.2818074F) <= 1.0e-5F);
 
     assert_throws<std::logic_error>(
         [&] { grid.set_boundary_values(microsimulator::GridFace::x_upper, richer); });
@@ -712,7 +661,7 @@ int main() {
     // From an empty grid, diffusion draws each boundary site toward the
     // reservoir beyond it and leaves the far column untouched.
     microsimulator::SignalGrid grid(spec, std::vector<float>(8, 0.0F));
-    const auto rates = microsimulator::signal_grid_transport_rates(grid, grid.levels());
+    const auto rates = microsimulator::signal_grid_rates(grid, grid.levels());
     assert_close(rates[0], 2.0F);
     assert_close(rates[1], 6.0F);
     assert_close(rates[2], 10.0F);
@@ -732,7 +681,7 @@ int main() {
         .z_faces = std::vector<float>(flowing.z_face_count(), 0.0F),
     };
     microsimulator::SignalGrid carried(flowing, std::vector<float>(8, 0.0F));
-    const auto inflow = microsimulator::signal_grid_transport_rates(carried, carried.levels());
+    const auto inflow = microsimulator::signal_grid_rates(carried, carried.levels());
     assert_close(inflow[0], 1.0F);
     assert_close(inflow[1], 3.0F);
     assert_close(inflow[2], 5.0F);
@@ -773,8 +722,8 @@ int main() {
   }
   {
     // The van Leer scheme against upwind: a block carried once around a
-    // periodic line by forward Euler keeps far steeper edges, loses nothing,
-    // and never leaves the range it began in.
+    // periodic line keeps far steeper edges, loses nothing, and never leaves
+    // the range it began in.
     using microsimulator::SignalAdvectionKind;
     constexpr std::uint32_t count = 80;
     const auto carried = [&](SignalAdvectionKind scheme) {
@@ -782,6 +731,7 @@ int main() {
       spec.diffusion = {0.0F};
       spec.advection = {{1.0F, 0.0F, 0.0F}};
       spec.advection_scheme = scheme;
+      spec.solver.relative_tolerance = 1.0e-7F;
       spec.x_lower.kind = microsimulator::GridBoundaryKind::periodic;
       spec.x_upper.kind = microsimulator::GridBoundaryKind::periodic;
       std::vector<float> levels(count, 0.0F);
@@ -789,8 +739,8 @@ int main() {
         levels[site] = 1.0F;
       }
       microsimulator::SignalGrid grid(spec, levels);
-      for (int step = 0; step < 400; ++step) {
-        static_cast<void>(microsimulator::advance_signal_grid_cpu(grid, 0.2F));
+      for (int step = 0; step < 800; ++step) {
+        static_cast<void>(microsimulator::advance_signal_grid_cpu(grid, 0.1F));
       }
       return std::vector<float>(grid.levels().begin(), grid.levels().end());
     };
@@ -812,21 +762,9 @@ int main() {
     }
     // Upwind has smeared the block over most of the line; van Leer has not.
     assert(edge_sites(upwind) > 40);
-    assert(edge_sites(limited) < 20);
+    assert(edge_sites(limited) < 25);
     assert(*std::max_element(upwind.begin(), upwind.end()) < 0.85F);
     assert(*std::max_element(limited.begin(), limited.end()) > 0.97F);
-
-    // The explicit step that keeps the limited scheme in range is half as
-    // long in its advective part.
-    auto spec = line_spec(count);
-    spec.diffusion = {0.0F};
-    spec.advection = {{1.0F, 0.0F, 0.0F}};
-    microsimulator::SignalGrid first_order(spec, std::vector<float>(count, 0.0F));
-    first_order.validate_step(0.9F);
-    spec.advection_scheme = SignalAdvectionKind::van_leer;
-    microsimulator::SignalGrid second_order(spec, std::vector<float>(count, 0.0F));
-    second_order.validate_step(0.5F);
-    assert_throws<std::invalid_argument>([&] { second_order.validate_step(0.6F); });
   }
 
   {
@@ -848,7 +786,7 @@ int main() {
         levels[site] = static_cast<float>(2.0 + std::sin(two_pi * (site + 0.5) / count));
       }
       microsimulator::SignalGrid grid(spec, levels);
-      const auto rates = microsimulator::signal_grid_transport_rates(grid, grid.levels());
+      const auto rates = microsimulator::signal_grid_rates(grid, grid.levels());
       double error = 0.0;
       for (std::uint32_t site = 0; site < count; ++site) {
         // The exact rate of a site's mean under unit speed.
@@ -906,7 +844,7 @@ int main() {
       auto chosen = spec;
       chosen.advection_scheme = scheme;
       microsimulator::SignalGrid grid(chosen, field);
-      return microsimulator::signal_grid_transport_rates(grid, grid.levels());
+      return microsimulator::signal_grid_rates(grid, grid.levels());
     };
     const auto upwind = rates_with(SignalAdvectionKind::upwind, levels);
     const auto limited = rates_with(SignalAdvectionKind::van_leer, levels);
@@ -926,20 +864,19 @@ int main() {
     closed.x_upper = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {2.5F}};
     closed.advection_scheme = SignalAdvectionKind::van_leer;
     microsimulator::SignalGrid still(closed, uniform);
-    for (const auto rate : microsimulator::signal_grid_transport_rates(still, still.levels())) {
+    for (const auto rate : microsimulator::signal_grid_rates(still, still.levels())) {
       assert(rate == 0.0F);
     }
   }
 
   {
-    // Backward Euler takes the limited scheme at a step several times the
-    // explicit bound: it converges and stays in range.
+    // The limited scheme at a step four times as long as the flow takes to
+    // cross a site converges and stays in range.
     using microsimulator::SignalAdvectionKind;
     auto spec = line_spec(60);
     spec.diffusion = {0.0F};
     spec.advection = {{1.0F, 0.0F, 0.0F}};
     spec.advection_scheme = SignalAdvectionKind::van_leer;
-    spec.integration = microsimulator::SignalIntegrationKind::backward_euler;
     spec.x_lower = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {1.0F}};
     spec.x_upper = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
     microsimulator::SignalGrid grid(spec, std::vector<float>(60, 0.0F));

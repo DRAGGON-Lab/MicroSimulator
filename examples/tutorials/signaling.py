@@ -34,7 +34,7 @@ def _strain(name: str, division: tuple[float, float]) -> ms.Strain:
 def _transport(environment: ms.Environment) -> ms.Environment:
     solver = ms.SignalSolveParameters()
     solver.absolute_tolerance = 1.0e-12
-    return environment.integrating(ms.SignalIntegrationKind.CRANK_NICOLSON).solving(solver)
+    return environment.solving(solver)
 
 
 def _channel(lattice: ms.Lattice) -> ms.Chamber:

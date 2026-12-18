@@ -216,11 +216,6 @@ Environment& Environment::resolved_at(Vec3 spacing) {
   return *this;
 }
 
-Environment& Environment::integrating(SignalIntegrationKind kind) {
-  integration_ = kind;
-  return *this;
-}
-
 Environment& Environment::advecting(SignalAdvectionKind scheme) {
   advection_ = scheme;
   return *this;

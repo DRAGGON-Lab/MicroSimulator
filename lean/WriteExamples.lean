@@ -11,7 +11,7 @@ import MicroSimulator.Growth.GrowthStep
 import MicroSimulator.Growth.Species
 import MicroSimulator.Mechanics.Contact.Substep
 import MicroSimulator.Mechanics.Links
-import MicroSimulator.Transport.LatticeStep
+import MicroSimulator.Transport.LatticeRate
 
 /-!
 # Writing the worked examples
@@ -42,7 +42,7 @@ def files : List (String × List Example) := [
   ("link_anchor", anchorExamples),
   ("growth", growthExamples),
   ("dilution", dilutionExamples),
-  ("transport", LatticeStep.examples)]
+  ("transport", LatticeRate.examples)]
 
 def number (a : ℚ) : Json := toString a
 

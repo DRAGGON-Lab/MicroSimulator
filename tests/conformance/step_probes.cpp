@@ -285,7 +285,7 @@ ProbeOutputs probe_cell_growth(ComputeBackend& backend, const KernelProbe& probe
   return {{"lengths", {grown.begin(), grown.end()}}};
 }
 
-ProbeOutputs probe_transport_step(ComputeBackend& backend, const KernelProbe& probe) {
+ProbeOutputs probe_transport_rates(ComputeBackend& /*backend*/, const KernelProbe& probe) {
   auto spec = probe.spec;
   spec.obstacles = probe.mask("obstacles");
   spec.diffusion = {probe.scalar("diffusion")};
@@ -312,9 +312,9 @@ ProbeOutputs probe_transport_step(ComputeBackend& backend, const KernelProbe& pr
     spec.x_lower = {.kind = GridBoundaryKind::fixed, .values = {reservoirs[0]}, .patches = {}};
     spec.x_upper = {.kind = GridBoundaryKind::fixed, .values = {reservoirs[1]}, .patches = {}};
   }
-  SignalGrid grid(spec, probe.floats("levels"));
-  static_cast<void>(backend.advance_signal_grid(grid, probe.scalar("dt")));
-  return {{"levels", {grid.levels().begin(), grid.levels().end()}}};
+  const SignalGrid grid(spec, probe.floats("levels"));
+  const auto rates = signal_grid_rates(grid, grid.levels());
+  return {{"rates", {rates.begin(), rates.end()}}};
 }
 
 // Binds links to a pole at a rate that leaves nothing to chance.
@@ -364,7 +364,7 @@ const std::map<std::string, Probe>& probes() {
       {"contact_substep", probe_contact_substep},
       {"contact_substep_by_steps", probe_contact_substep_by_steps},
       {"cell_growth", probe_cell_growth},
-      {"transport_step", probe_transport_step},
+      {"transport_rates", probe_transport_rates},
       {"link_binding", probe_link_binding},
       {"dilution", probe_dilution}};
   return table;

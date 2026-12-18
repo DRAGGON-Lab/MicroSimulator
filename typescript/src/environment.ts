@@ -24,7 +24,6 @@ export interface Medium {
 }
 
 type Signals = NonNullable<documents.Numerics["signals"]>;
-export type SignalIntegration = NonNullable<Signals["integration"]>;
 export type SignalAdvection = NonNullable<Signals["advection"]>;
 export type SignalSolver = NonNullable<Signals["solver"]>;
 /** A well-mixed volume of liquid behind ports of a layout. */
@@ -84,7 +83,6 @@ export class Environment {
   readonly #reservoirs: Reservoir[] = [];
   #removal: Expr | undefined;
   #spacing: documents.Vec3 | undefined;
-  #integration: SignalIntegration | undefined;
   #advection: SignalAdvection | undefined;
   #solver: SignalSolver | undefined;
 
@@ -142,12 +140,6 @@ export class Environment {
       throw new ModelError("lattice spacing must be positive and finite");
     }
     this.#spacing = spacing;
-    return this;
-  }
-
-  // How signals are advanced in time.
-  integrating(kind: SignalIntegration): this {
-    this.#integration = kind;
     return this;
   }
 
@@ -243,9 +235,6 @@ export class Environment {
       held.lattice = { spacing: this.#spacing };
     }
     const signals: Signals = {};
-    if (this.#integration !== undefined) {
-      signals.integration = this.#integration;
-    }
     if (this.#advection !== undefined) {
       signals.advection = this.#advection;
     }

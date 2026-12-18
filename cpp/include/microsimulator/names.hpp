@@ -24,10 +24,6 @@ namespace microsimulator {
 [[nodiscard]] std::optional<ConstraintRegion> parse_constraint_region(
     std::string_view name) noexcept;
 
-[[nodiscard]] std::string_view signal_integration_kind_name(SignalIntegrationKind kind);
-[[nodiscard]] std::optional<SignalIntegrationKind> parse_signal_integration_kind(
-    std::string_view name) noexcept;
-
 [[nodiscard]] std::string_view signal_advection_kind_name(SignalAdvectionKind kind);
 [[nodiscard]] std::optional<SignalAdvectionKind> parse_signal_advection_kind(
     std::string_view name) noexcept;

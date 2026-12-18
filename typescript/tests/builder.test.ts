@@ -280,7 +280,6 @@ describe("an environment", () => {
       flowTolerance: 1e-4,
     })
       .resolvedAt([1, 1, 0.5])
-      .integrating("CrankNicolson")
       .advecting("VanLeer")
       .solving({ maxIterations: 50 });
     expect(environment.toJSON().device).toEqual({
@@ -294,7 +293,6 @@ describe("an environment", () => {
     expect(environment.numerics()).toEqual({
       lattice: { spacing: [1, 1, 0.5] },
       signals: {
-        integration: "CrankNicolson",
         advection: "VanLeer",
         solver: { maxIterations: 50 },
       },

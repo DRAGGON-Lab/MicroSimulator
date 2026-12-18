@@ -26,7 +26,6 @@ from microsimulator import (
     RateOp,
     SignalGridAffineReaction,
     SignalGridSpec,
-    SignalIntegrationKind,
     Simulation,
     SpeciesRatePlan,
     SphereConstraintInit,
@@ -311,7 +310,8 @@ def test_affine_grid_reaction_round_trips_exactly(tmp_path: Path) -> None:
     assert restored_reaction.source_rates == [2.0, 0.0]
     assert restored_reaction.loss_rates == [0.5, 1.0]
     restored.step(0.5)
-    assert restored.signal_levels == [1.75, 1.0]
+    for level, expected in zip(restored.signal_levels, [1.6, 2.0 / 1.5], strict=True):
+        assert math.isclose(level, expected, rel_tol=1.0e-6)
 
     invalid = _document(path)
     invalid["simulation"]["signal_grid"]["spec"]["reaction"]["loss_rates"][0] = -0.5
@@ -320,25 +320,21 @@ def test_affine_grid_reaction_round_trips_exactly(tmp_path: Path) -> None:
         load_checkpoint(path)
 
 
-def test_crank_nicolson_signal_configuration_round_trips(tmp_path: Path) -> None:
+def test_signal_solver_configuration_round_trips(tmp_path: Path) -> None:
     simulation, _, _ = _make_simulation()
     checkpoint = simulation._checkpoint()
     assert checkpoint.signal_grid is not None
-    checkpoint.signal_grid.spec.integration = SignalIntegrationKind.CRANK_NICOLSON
     checkpoint.signal_grid.spec.solver.max_iterations = 321
     checkpoint.signal_grid.spec.solver.absolute_tolerance = 2.0e-7
     checkpoint.signal_grid.spec.solver.relative_tolerance = 3.0e-6
     simulation = Simulation(BackendKind.CPU, checkpoint)
-    path = tmp_path / "crank-nicolson.json"
+    path = tmp_path / "solver.json"
     save_checkpoint(simulation, path)
 
-    document = _document(path)
-    assert document["simulation"]["signal_grid"]["spec"]["integration"] == "crank_nicolson"
     restored = load_checkpoint(path)
     restored_checkpoint = restored._checkpoint()
     assert restored_checkpoint.signal_grid is not None
     spec = restored_checkpoint.signal_grid.spec
-    assert spec.integration is SignalIntegrationKind.CRANK_NICOLSON
     assert spec.solver.max_iterations == 321
     assert math.isclose(spec.solver.absolute_tolerance, 2.0e-7, rel_tol=1.0e-6)
     assert math.isclose(spec.solver.relative_tolerance, 3.0e-6, rel_tol=1.0e-6)
@@ -382,7 +378,7 @@ def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_pat
     model.save(path, {"note": "kept"})
 
     document = _document(path)
-    assert CHECKPOINT_VERSION == 13
+    assert CHECKPOINT_VERSION == 14
     assert document["version"] == CHECKPOINT_VERSION
     assert document["controller"] == {
         "kind": MODEL_CONTROLLER_KIND,

@@ -7,7 +7,7 @@ public import MicroSimulator.Transport.Lattice
 public import MicroSimulator.Transport.TimeStep
 public import MicroSimulator.Transport.Jacobi
 public import MicroSimulator.Transport.Limited
-public import MicroSimulator.Transport.LatticeStep
+public import MicroSimulator.Transport.LatticeRate
 public import MicroSimulator.Transport.Reservoir
 
 /-!

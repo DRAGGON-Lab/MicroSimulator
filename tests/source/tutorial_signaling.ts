@@ -28,7 +28,6 @@ export function build() {
     lattice: { origin: [-128, -18, -8], shape: [64, 10, 12], spacing: [4, 4, 4] },
   })
     .carrying(signal_, { diffusion: 10 })
-    .integrating("CrankNicolson")
     .solving({ absoluteTolerance: 1e-12 });
   return model("signaling single_gene")
     .inside(device)

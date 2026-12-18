@@ -43,9 +43,8 @@ def test_division_preserves_biomass_and_intracellular_amount(fraction: float) ->
 
 
 @pytest.mark.parametrize("backend", list(ms.BackendKind))
-@pytest.mark.parametrize("integration", list(ms.SignalIntegrationKind))
 def test_realized_growth_consumes_exactly_its_yield_on_every_backend(
-    backend: ms.BackendKind, integration: ms.SignalIntegrationKind, tmp_path: Path
+    backend: ms.BackendKind, tmp_path: Path
 ) -> None:
     if not ms.backend_available(backend):
         pytest.skip("backend unavailable")
@@ -55,7 +54,6 @@ def test_realized_growth_consumes_exactly_its_yield_on_every_backend(
     bath = (
         ms.Chamber(lattice=ms.Lattice(origin=(-2, -2, -2), shape=(1, 1, 1), spacing=(4, 4, 4)))
         .carrying(nutrient, ms.Medium(initial=10.0))
-        .integrating(integration)
     )
     cell = (
         ms.Strain("cell")

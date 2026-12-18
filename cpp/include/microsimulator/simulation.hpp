@@ -140,8 +140,7 @@ class Simulation {
 
   ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics,
                                 const ContactParameters& contacts,
-                                const ConstraintContactParameters& constraints,
-                                std::span<const float> previous_levels);
+                                const ConstraintContactParameters& constraints);
   // The velocity then angular velocity the flow gives each cell over a move
   // of length `dt`, by slot. Fixed cells do not drift.
   [[nodiscard]] std::vector<std::array<float, 6>> flow_drift_rates(float dt) const;

@@ -16,7 +16,6 @@ from microsimulator import (
     GrowthLoadLaw,
     PlaneConstraintInit,
     SignalGridSpec,
-    SignalIntegrationKind,
     Simulation,
     Vec3,
     backend_available,
@@ -167,7 +166,6 @@ def test_a_refused_step_leaves_what_is_pressed_out_of_each_cell() -> None:
     grid.x_lower.values = [1.0]
     grid.x_upper.kind = GridBoundaryKind.FIXED
     grid.x_upper.values = [0.0]
-    grid.integration = SignalIntegrationKind.BACKWARD_EULER
     # A solve that cannot reach its tolerance, so the step is refused after
     # its cells have moved.
     solver = grid.solver

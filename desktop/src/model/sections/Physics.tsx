@@ -167,15 +167,6 @@ export function NumericsPage() {
           hint="Left out, the device sets it."
         />
         <SelectAt
-          path={[...numerics, "signals", "integration"]}
-          label="Advanced in time by"
-          options={[
-            { value: "BackwardEuler", label: "Backward Euler" },
-            { value: "CrankNicolson", label: "Crank-Nicolson" },
-            { value: "ForwardEuler", label: "Forward Euler" },
-          ]}
-        />
-        <SelectAt
           path={[...numerics, "signals", "advection"]}
           label="Advection"
           options={[

@@ -20,7 +20,6 @@ from flow_reference import (
 )
 from microsimulator import (
     BackendKind,
-    ResolvedPortFlowParameters,
     Simulation,
     backend_available,
 )

@@ -730,8 +730,6 @@ export interface Numerics {
   };
   /** @default {} */
   signals?: {
-    /** @default "BackwardEuler" */
-    integration?: "ForwardEuler" | "CrankNicolson" | "BackwardEuler";
     /** @default "Upwind" */
     advection?: "Upwind" | "VanLeer";
     /** @default {} */

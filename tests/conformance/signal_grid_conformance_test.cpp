@@ -153,15 +153,13 @@ void assert_matches(const microsimulator::Simulation& actual,
 
 enum class SpecKind { plain, masked, velocity_field, patched };
 
-void run_case(microsimulator::SignalIntegrationKind integration, float dt,
-              SpecKind kind = SpecKind::plain,
+void run_case(float dt, SpecKind kind = SpecKind::plain,
               microsimulator::SignalAdvectionKind scheme =
                   microsimulator::SignalAdvectionKind::upwind) {
   auto spec = kind == SpecKind::masked           ? make_masked_spec()
               : kind == SpecKind::velocity_field ? make_velocity_field_spec()
               : kind == SpecKind::patched        ? make_patched_spec()
                                                  : make_spec();
-  spec.integration = integration;
   spec.advection_scheme = scheme;
   const auto levels = make_levels(spec);
   microsimulator::Simulation reference;
@@ -196,8 +194,7 @@ void assert_step_matches_fresh(microsimulator::Simulation& candidate,
 // A backend keeps what it derives from a grid between steps. Each change to
 // the grid must reach the very next step: its velocity field, its reaction
 // field, its boundary and patch values, and its levels.
-void run_changing_grid_case(microsimulator::SignalIntegrationKind integration, float dt,
-                            microsimulator::SignalAdvectionKind scheme) {
+void run_changing_grid_case(float dt, microsimulator::SignalAdvectionKind scheme) {
   microsimulator::test::for_each_backend_device(
       [&](microsimulator::BackendKind backend, std::uint32_t device_index) {
         microsimulator::Simulation candidate({.backend = {.kind = backend, .device_index = device_index}});
@@ -205,7 +202,6 @@ void run_changing_grid_case(microsimulator::SignalIntegrationKind integration, f
           return;
         }
         auto spec = make_patched_spec();
-        spec.integration = integration;
         spec.advection_scheme = scheme;
         candidate.configure_signal_grid(spec, make_levels(spec));
         assert_step_matches_fresh(candidate, spec, dt);
@@ -244,7 +240,6 @@ void run_changing_grid_case(microsimulator::SignalIntegrationKind integration, f
         // A grid with obstacles, whose reaction field and levels change.
         microsimulator::Simulation masked({.backend = {.kind = backend, .device_index = device_index}});
         auto masked_spec = make_masked_spec();
-        masked_spec.integration = integration;
         masked_spec.advection_scheme = scheme;
         masked.configure_signal_grid(masked_spec, make_levels(masked_spec));
         assert_step_matches_fresh(masked, masked_spec, dt);
@@ -266,28 +261,14 @@ void run_changing_grid_case(microsimulator::SignalIntegrationKind integration, f
 }  // namespace
 
 int main() {
-  run_case(microsimulator::SignalIntegrationKind::forward_euler, 0.02F);
-  run_case(microsimulator::SignalIntegrationKind::crank_nicolson, 0.5F);
-  run_case(microsimulator::SignalIntegrationKind::backward_euler, 0.5F);
-  run_case(microsimulator::SignalIntegrationKind::forward_euler, 0.02F, SpecKind::masked);
-  run_case(microsimulator::SignalIntegrationKind::crank_nicolson, 0.5F, SpecKind::masked);
-  run_case(microsimulator::SignalIntegrationKind::forward_euler, 0.02F, SpecKind::velocity_field);
-  run_case(microsimulator::SignalIntegrationKind::crank_nicolson, 0.5F, SpecKind::velocity_field);
-  run_case(microsimulator::SignalIntegrationKind::forward_euler, 0.02F, SpecKind::patched);
-  run_case(microsimulator::SignalIntegrationKind::crank_nicolson, 0.5F, SpecKind::patched);
-  run_case(microsimulator::SignalIntegrationKind::backward_euler, 0.5F, SpecKind::patched);
-  // The van Leer scheme, on every kind of grid: constant and face velocities,
+  // Every kind of grid under both schemes: constant and face velocities,
   // walls, periodic wrap, and patched reservoirs.
-  const auto van_leer = microsimulator::SignalAdvectionKind::van_leer;
-  for (const auto kind :
-       {SpecKind::plain, SpecKind::masked, SpecKind::velocity_field, SpecKind::patched}) {
-    run_case(microsimulator::SignalIntegrationKind::forward_euler, 0.02F, kind, van_leer);
-    run_case(microsimulator::SignalIntegrationKind::crank_nicolson, 0.5F, kind, van_leer);
-    run_case(microsimulator::SignalIntegrationKind::backward_euler, 0.5F, kind, van_leer);
-  }
-  for (const auto scheme : {microsimulator::SignalAdvectionKind::upwind, van_leer}) {
-    run_changing_grid_case(microsimulator::SignalIntegrationKind::forward_euler, 0.02F, scheme);
-    run_changing_grid_case(microsimulator::SignalIntegrationKind::crank_nicolson, 0.5F, scheme);
-    run_changing_grid_case(microsimulator::SignalIntegrationKind::backward_euler, 0.5F, scheme);
+  for (const auto scheme :
+       {microsimulator::SignalAdvectionKind::upwind, microsimulator::SignalAdvectionKind::van_leer}) {
+    for (const auto kind :
+         {SpecKind::plain, SpecKind::masked, SpecKind::velocity_field, SpecKind::patched}) {
+      run_case(0.5F, kind, scheme);
+    }
+    run_changing_grid_case(0.5F, scheme);
   }
 }

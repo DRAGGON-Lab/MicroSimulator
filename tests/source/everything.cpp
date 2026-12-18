@@ -83,7 +83,6 @@ ms::ModelBuilder build() {
     .washing_out_beyond(30.0F)
     .removing_cells_where(ms::cell::z > 1.5F)
     .resolved_at({2.0F, 2.0F, 1.0F})
-    .integrating(ms::SignalIntegrationKind::crank_nicolson)
     .advecting(ms::SignalAdvectionKind::van_leer)
     .solving({.max_iterations = 500, .absolute_tolerance = 1.0e-9F});
   return ms::Model::builder("Everything: a \"model\"")

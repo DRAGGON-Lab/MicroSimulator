@@ -116,7 +116,6 @@ export function everything(): Model {
     .washingOutBeyond(30)
     .removingCellsWhere(api.cell.z.greaterThan(1.5))
     .resolvedAt([2, 2, 1])
-    .integrating("CrankNicolson")
     .advecting("VanLeer")
     .solving({ maxIterations: 500, absoluteTolerance: 1e-9 });
   return api

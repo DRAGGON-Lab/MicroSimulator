@@ -95,7 +95,7 @@ class SimulationStep {
   ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics = nullptr,
                                 const ContactParameters& contacts = {},
                                 const ConstraintContactParameters& constraints = {}) {
-    return sim_.advance(dt, dynamics, contacts, constraints, levels_);
+    return sim_.advance(dt, dynamics, contacts, constraints);
   }
 
  private:

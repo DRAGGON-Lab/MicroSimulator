@@ -106,9 +106,8 @@ std::vector<float> initial_levels(const SignalGridSpec& spec) {
   return levels;
 }
 
-std::vector<float> signal_grid(microsimulator::SignalIntegrationKind integration, float dt) {
+std::vector<float> signal_grid(float dt) {
   auto spec = grid(28, 26, 24);
-  spec.integration = integration;
   Simulation simulation;
   simulation.configure_signal_grid(spec, initial_levels(spec));
   for (int step = 0; step < 3; ++step) {
@@ -122,10 +121,9 @@ std::vector<float> signal_grid(microsimulator::SignalIntegrationKind integration
   return values;
 }
 
-std::vector<float> coupled_rates(microsimulator::SignalIntegrationKind integration) {
+std::vector<float> coupled_rates() {
   auto spec = grid(40, 40, 4);
   spec.obstacles.clear();
-  spec.integration = integration;
   Simulation simulation({.backend = microsimulator::Backend::cpu(), .species_count = 2});
   simulation.configure_signal_grid(spec, initial_levels(spec));
   add_packed_cells(simulation, 12, 36, {1.5F, 1.5F, 1.5F}, {1.0F, 3.0F});
@@ -242,13 +240,9 @@ void require_thread_invariance(const Scenario& scenario) {
 }  // namespace
 
 int main() {
-  using microsimulator::SignalIntegrationKind;
   require_thread_invariance(contact_dynamics);
-  require_thread_invariance([] { return signal_grid(SignalIntegrationKind::forward_euler, 0.05F); });
-  require_thread_invariance([] { return signal_grid(SignalIntegrationKind::crank_nicolson, 0.5F); });
-  require_thread_invariance([] { return signal_grid(SignalIntegrationKind::backward_euler, 0.5F); });
-  require_thread_invariance([] { return coupled_rates(SignalIntegrationKind::forward_euler); });
-  require_thread_invariance([] { return coupled_rates(SignalIntegrationKind::crank_nicolson); });
+  require_thread_invariance([] { return signal_grid(0.5F); });
+  require_thread_invariance(coupled_rates);
   require_thread_invariance(species_rates);
   require_thread_invariance(depth_averaged_flow);
   require_thread_invariance(resolved_flow);

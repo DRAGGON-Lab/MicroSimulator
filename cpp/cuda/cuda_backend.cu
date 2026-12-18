@@ -264,60 +264,34 @@ class CudaBackend final : public ComputeBackend {
     const auto& boundaries = statics.boundaries;
     const auto& shape = statics.shape;
     const auto has_velocity_field = statics.has_velocity_field;
-    const auto fluid = statics.fluid;
     if (levels.size() > signal_levels_.capacity())
       for (auto& graph : signal_graphs_) graph.reset();
     signal_levels_.reserve(levels.size(), "signal-grid levels");
-    signal_output_.reserve(levels.size(), "signal-grid output");
     signal_start_.reserve(1, "signal status");
-    clear_obstacle_levels(signal_output_, signal_output_cleared_, levels.size());
     copy_to_device(signal_levels_, levels, "failed to upload CUDA signal-grid levels");
     check_cuda(cudaMemsetAsync(&signal_start_.data()->error, 0, sizeof(std::uint32_t), stream_),
                "failed to clear the CUDA signal-grid error flag");
 
-    const auto crank_nicolson = static_cast<std::uint32_t>(spec.integration);
-    cuda::launch_advance_signal_grid(
-        signal_levels_.data(), signal_output_.data(), signal_diffusion_.data(),
+    constexpr auto invalid = "CUDA signal-grid solve produced a non-finite concentration";
+    // The levels before the step are both the first iterate and the
+    // right-hand side.
+    const auto [result_device, report] = solve_signal_implicit(
+        signal_levels_.data(), signal_levels_.data(), signal_diffusion_.data(),
         signal_advection_.data(), signal_fixed_values_.data(), signal_reaction_source_.data(),
         signal_reaction_loss_.data(), signal_obstacles_.data(), signal_x_faces_.data(),
         signal_y_faces_.data(), signal_z_faces_.data(), has_velocity_field,
         &signal_start_.data()->error, boundaries, shape,
-        make_float4(spec.spacing.x, spec.spacing.y, spec.spacing.z, 0.0F), dt, signal_count, fluid,
-        crank_nicolson, stream_);
-    check_cuda(cudaGetLastError(), "failed to launch the CUDA signal-grid kernel");
-
-    constexpr auto invalid =
-        "CUDA signal-grid kernel produced a non-finite or negative concentration";
-    const float* result_device = signal_output_.data();
-    SignalSolveReport report;
-    if (crank_nicolson) {
-      const auto solve = solve_signal_crank_nicolson(
-          signal_levels_.data(), signal_output_.data(), signal_diffusion_.data(),
-          signal_advection_.data(), signal_fixed_values_.data(), signal_reaction_source_.data(),
-          signal_reaction_loss_.data(), signal_obstacles_.data(), signal_x_faces_.data(),
-          signal_y_faces_.data(), signal_z_faces_.data(), has_velocity_field,
-          &signal_start_.data()->error, boundaries, shape,
-          make_float4(spec.spacing.x, spec.spacing.y, spec.spacing.z, 0.0F),
-          (crank_nicolson == 2 ? dt : 0.5F * dt), signal_count, level_count, spec.solver,
-          grid.layout().implicit_operator_scale(crank_nicolson == 2 ? dt : 0.5F * dt), invalid);
-      result_device = solve.first;
-      report = solve.second;
-      if (!report.converged) {
-        throw std::runtime_error(
-            signal_solve_failure("CUDA Implicit signal solve", spec, report.iterations));
-      }
+        make_float4(spec.spacing.x, spec.spacing.y, spec.spacing.z, 0.0F), dt, signal_count,
+        level_count, spec.solver, grid.layout().implicit_operator_scale(dt), invalid);
+    if (!report.converged) {
+      throw std::runtime_error(
+          signal_solve_failure("CUDA implicit signal solve", spec, report.iterations));
     }
     std::vector<float> output(levels.size());
     check_cuda(cudaMemcpyAsync(output.data(), result_device, output.size() * sizeof(float),
                                cudaMemcpyDeviceToHost, stream_),
                "failed to download CUDA signal-grid levels");
-    std::uint32_t error{};
-    if (!crank_nicolson)
-      check_cuda(cudaMemcpyAsync(&error, &signal_start_.data()->error, sizeof(error),
-                                 cudaMemcpyDeviceToHost, stream_),
-                 "failed to download CUDA signal error");
     check_cuda(cudaStreamSynchronize(stream_), "CUDA signal-grid download failed");
-    if (error) throw std::domain_error(invalid);
     grid.accept_step(std::move(output));
     return report;
   }
@@ -444,7 +418,6 @@ class CudaBackend final : public ComputeBackend {
     check_cuda(cudaMemsetAsync(&signal_start_.data()->error, 0, sizeof(std::uint32_t), stream_),
                "failed to clear the CUDA coupled error flag");
 
-    const auto crank_nicolson = static_cast<std::uint32_t>(spec.integration);
     const auto origin = make_float4(spec.origin.x, spec.origin.y, spec.origin.z, 0.0F);
     const auto spacing = make_float4(spec.spacing.x, spec.spacing.y, spec.spacing.z, 0.0F);
     const std::uint32_t* scatter_ends = nullptr;
@@ -466,39 +439,29 @@ class CudaBackend final : public ComputeBackend {
             coupled_species_levels_.data(), centers_device, shapes_device, growth_device,
             types_device, coupled_instructions_.data(), coupled_species_outputs_.data(),
             coupled_signal_outputs_.data(), coupled_workspace_.data(), coupled_grid_levels_.data(),
-            coupled_grid_output_.data(), signal_diffusion_.data(), signal_advection_.data(),
-            signal_fixed_values_.data(), signal_reaction_source_.data(),
-            signal_reaction_loss_.data(), signal_obstacles_.data(), signal_x_faces_.data(),
-            signal_y_faces_.data(), signal_z_faces_.data(), has_velocity_field,
-            coupled_cell_signal_rates_.data(), &signal_start_.data()->error, boundaries, shape,
-            origin, spacing, dt, static_cast<std::uint32_t>(species_count_size),
+            coupled_grid_output_.data(), signal_obstacles_.data(),
+            coupled_cell_signal_rates_.data(), &signal_start_.data()->error, shape, origin, spacing,
+            dt, static_cast<std::uint32_t>(species_count_size),
             static_cast<std::uint32_t>(signal_count_size),
             static_cast<std::uint32_t>(instruction_count_size),
             static_cast<std::uint32_t>(cell_count_size),
-            static_cast<std::uint32_t>(grid_level_count), crank_nicolson, scatter_ends,
+            static_cast<std::uint32_t>(grid_level_count), scatter_ends,
             coupled_scatter_cells_.data(), stream_),
         "failed to launch the CUDA coupled kernels");
 
     constexpr auto invalid = "CUDA coupled kernels produced an invalid value";
-    const float* result_device = coupled_grid_output_.data();
-    SignalSolveReport report;
-    if (crank_nicolson) {
-      const auto solve = solve_signal_crank_nicolson(
-          coupled_grid_levels_.data(), coupled_grid_output_.data(), signal_diffusion_.data(),
-          signal_advection_.data(), signal_fixed_values_.data(), signal_reaction_source_.data(),
-          signal_reaction_loss_.data(), signal_obstacles_.data(), signal_x_faces_.data(),
-          signal_y_faces_.data(), signal_z_faces_.data(), has_velocity_field,
-          &signal_start_.data()->error, boundaries, shape,
-          make_float4(spec.spacing.x, spec.spacing.y, spec.spacing.z, 0.0F),
-          (crank_nicolson == 2 ? dt : 0.5F * dt), static_cast<std::uint32_t>(signal_count_size),
-          static_cast<std::uint32_t>(grid_level_count), spec.solver,
-          grid.layout().implicit_operator_scale(crank_nicolson == 2 ? dt : 0.5F * dt), invalid);
-      result_device = solve.first;
-      report = solve.second;
-      if (!report.converged) {
-        throw std::runtime_error(
-            signal_solve_failure("CUDA Implicit coupled signal solve", spec, report.iterations));
-      }
+    const auto [result_device, report] = solve_signal_implicit(
+        coupled_grid_levels_.data(), coupled_grid_output_.data(), signal_diffusion_.data(),
+        signal_advection_.data(), signal_fixed_values_.data(), signal_reaction_source_.data(),
+        signal_reaction_loss_.data(), signal_obstacles_.data(), signal_x_faces_.data(),
+        signal_y_faces_.data(), signal_z_faces_.data(), has_velocity_field,
+        &signal_start_.data()->error, boundaries, shape,
+        make_float4(spec.spacing.x, spec.spacing.y, spec.spacing.z, 0.0F), dt,
+        static_cast<std::uint32_t>(signal_count_size), static_cast<std::uint32_t>(grid_level_count),
+        spec.solver, grid.layout().implicit_operator_scale(dt), invalid);
+    if (!report.converged) {
+      throw std::runtime_error(
+          signal_solve_failure("CUDA implicit coupled signal solve", spec, report.iterations));
     }
 
     std::vector<float> next_species(species_level_count);
@@ -510,13 +473,7 @@ class CudaBackend final : public ComputeBackend {
     check_cuda(cudaMemcpyAsync(next_grid.data(), result_device, next_grid.size() * sizeof(float),
                                cudaMemcpyDeviceToHost, stream_),
                "failed to download CUDA coupled grid levels");
-    std::uint32_t error{};
-    if (!crank_nicolson)
-      check_cuda(cudaMemcpyAsync(&error, &signal_start_.data()->error, sizeof(error),
-                                 cudaMemcpyDeviceToHost, stream_),
-                 "failed to download CUDA signal error");
     check_cuda(cudaStreamSynchronize(stream_), "CUDA coupled download failed");
-    if (error) throw std::domain_error(invalid);
     // The grid refuses levels it cannot hold, so it takes its own before the
     // species take theirs: a refused step changes neither.
     accepted_levels_.assign(next_grid.begin(), next_grid.end());
@@ -729,7 +686,6 @@ class CudaBackend final : public ComputeBackend {
     return cuda::solve_resolved_port_flow(resolved_flow_, spec, ports, drag, parameters, stream_);
   }
 
-
   [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec,
                                                      float viscosity) override {
     activate_device();
@@ -938,16 +894,16 @@ class CudaBackend final : public ComputeBackend {
       const float* reaction_loss, const std::uint8_t* obstacles, const float* x_faces,
       const float* y_faces, const float* z_faces, std::uint32_t has_velocity_field,
       cuda::SignalGridBoundariesGpu boundaries, cuda::SignalGridShapeGpu shape, float4 spacing,
-      float half_dt, std::uint32_t signal_count, std::uint32_t level_count, const char* invalid) {
+      float dt, std::uint32_t signal_count, std::uint32_t level_count, const char* invalid) {
     // This prefix has no host decisions until both reductions are complete.
     signal_graphs_.back().run(
         stream_,
         [&] {
-          cuda::launch_signal_crank_nicolson_residual_terms(
+          cuda::launch_signal_implicit_residual_terms(
               current, right_hand_side, signal_cn_terms_.data(), diffusion, advection, fixed_values,
               reaction_source, reaction_loss, obstacles, x_faces, y_faces, z_faces,
-              has_velocity_field, boundaries, shape, spacing, half_dt, signal_count,
-              grid_statics_.fluid, stream_);
+              has_velocity_field, boundaries, shape, spacing, dt, signal_count, grid_statics_.fluid,
+              stream_);
           check_cuda(cudaGetLastError(), "failed to launch the CUDA signal-residual kernel");
           const auto count = signal_count * grid_statics_.fluid.count;
           reduce_signal_terms(cuda::signal_tiles(count), signal_start_.data()->sums);
@@ -956,8 +912,8 @@ class CudaBackend final : public ComputeBackend {
           check_cuda(cudaGetLastError(), "failed to launch the CUDA signal-norm kernel");
           reduce_signal_terms(count, signal_start_.data()->sums + 1);
         },
-        current, right_hand_side, spacing, half_dt, signal_count, boundaries, shape,
-        has_velocity_field, grid_statics_.fluid.count);
+        current, right_hand_side, spacing, dt, signal_count, boundaries, shape, has_velocity_field,
+        grid_statics_.fluid.count);
     SignalStart start{};
     check_cuda(cudaMemcpyAsync(&start, signal_start_.data(), sizeof(start), cudaMemcpyDeviceToHost,
                                stream_),
@@ -969,7 +925,7 @@ class CudaBackend final : public ComputeBackend {
     return sums;
   }
 
-  [[nodiscard]] std::pair<const float*, SignalSolveReport> solve_signal_crank_nicolson(
+  [[nodiscard]] std::pair<const float*, SignalSolveReport> solve_signal_implicit(
       const float* initial, const float* right_hand_side, const float* diffusion,
       const float4* advection, const float* fixed_values, const float* reaction_source,
       const float* reaction_loss, const std::uint8_t* obstacles, const float* x_faces,
@@ -979,12 +935,11 @@ class CudaBackend final : public ComputeBackend {
       std::uint32_t level_count, const SignalSolveParameters& parameters, float operator_scale,
       const char* invalid) {
     ensure_signal_solve_capacity(level_count);
-    const auto half_dt = dt;
     const float* current = initial;
     const auto norms =
         signal_rms(initial, right_hand_side, diffusion, advection, fixed_values, reaction_source,
                    reaction_loss, obstacles, x_faces, y_faces, z_faces, has_velocity_field,
-                   boundaries, shape, spacing, half_dt, signal_count, level_count, invalid);
+                   boundaries, shape, spacing, dt, signal_count, level_count, invalid);
     const bool grouped = signal_count * grid_statics_.fluid.count <= cuda::signal_group_limit;
     // Longer solves amortize the host read over more sweeps. History only
     // changes submission size. The shared driver still controls the budget.
@@ -1016,7 +971,7 @@ class CudaBackend final : public ComputeBackend {
                 cuda::launch_signal_grouped(
                     current, first, second, right_hand_side, diffusion, advection, fixed_values,
                     reaction_source, reaction_loss, obstacles, x_faces, y_faces, z_faces,
-                    has_velocity_field, error, boundaries, shape, spacing, half_dt, signal_count,
+                    has_velocity_field, error, boundaries, shape, spacing, dt, signal_count,
                     grid_statics_.fluid, state, threshold, level_count, count, stream_);
                 check_cuda(cudaGetLastError(), "failed to launch grouped CUDA signal sweeps");
               } else {
@@ -1036,18 +991,18 @@ class CudaBackend final : public ComputeBackend {
                         float* to =
                             from == signal_cn_a_.data() ? signal_cn_b_.data() : signal_cn_a_.data();
 
-                        cuda::launch_signal_crank_nicolson_jacobi(
+                        cuda::launch_signal_implicit_jacobi(
                             from, to, right_hand_side, diffusion, advection, fixed_values,
                             reaction_source, reaction_loss, obstacles, x_faces, y_faces, z_faces,
-                            has_velocity_field, error, boundaries, shape, spacing, half_dt,
-                            signal_count, grid_statics_.fluid, stream_, gate);
+                            has_velocity_field, error, boundaries, shape, spacing, dt, signal_count,
+                            grid_statics_.fluid, stream_, gate);
                         check_cuda(cudaGetLastError(),
                                    "failed to launch the CUDA signal Jacobi kernel");
-                        cuda::launch_signal_crank_nicolson_residual_terms(
+                        cuda::launch_signal_implicit_residual_terms(
                             to, right_hand_side, signal_cn_terms_.data(), diffusion, advection,
                             fixed_values, reaction_source, reaction_loss, obstacles, x_faces,
-                            y_faces, z_faces, has_velocity_field, boundaries, shape, spacing,
-                            half_dt, signal_count, grid_statics_.fluid, stream_, gate);
+                            y_faces, z_faces, has_velocity_field, boundaries, shape, spacing, dt,
+                            signal_count, grid_statics_.fluid, stream_, gate);
                         check_cuda(cudaGetLastError(),
                                    "failed to launch the CUDA signal-residual kernel");
                         const float* input = signal_cn_terms_.data();
@@ -1071,8 +1026,8 @@ class CudaBackend final : public ComputeBackend {
                         from = to;
                       }
                     },
-                    current, right_hand_side, error, spacing, half_dt, signal_count, count,
-                    boundaries, shape, has_velocity_field, grid_statics_.fluid.count);
+                    current, right_hand_side, error, spacing, dt, signal_count, count, boundaries,
+                    shape, has_velocity_field, grid_statics_.fluid.count);
               }
               cuda::SignalSweepStateGpu result{};
               check_cuda(
@@ -1230,7 +1185,6 @@ class CudaBackend final : public ComputeBackend {
   CudaBuffer<std::uint32_t> species_error_;
 
   CudaBuffer<float> signal_levels_;
-  CudaBuffer<float> signal_output_;
   PlanBuffer<float> signal_diffusion_;
   PlanBuffer<float4> signal_advection_;
   PlanBuffer<float> signal_fixed_values_;
@@ -1255,7 +1209,6 @@ class CudaBackend final : public ComputeBackend {
   // The obstacle mask on the device, and a number that changes with it.
   std::vector<std::uint8_t> grid_obstacles_;
   std::uint64_t obstacle_stamp_{0};
-  ObstacleClearance signal_output_cleared_;
   ObstacleClearance signal_cn_a_cleared_;
   ObstacleClearance signal_cn_b_cleared_;
   CudaBuffer<float> signal_cn_a_;

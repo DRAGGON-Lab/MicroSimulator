@@ -449,7 +449,6 @@ The discretization the model is computed with. These settings change what the mo
 | --- | --- | --- | --- |
 | `timeStep` | real | none | Positive. The time step the model is meant to be advanced by. A run MAY override it. |
 | `lattice.spacing` | 3 reals | none | The spacing of the signal lattice. Left out, the device sets it. |
-| `signals.integration` | `ForwardEuler`, `CrankNicolson`, `BackwardEuler` | `BackwardEuler` | How signals are advanced in time. |
 | `signals.advection` | `Upwind`, `VanLeer` | `Upwind` | How a face's advective flux takes its concentration. |
 | `signals.solver.maxIterations` | count | `10000` | At least 1, at most 2^32 − 1. |
 | `signals.solver.absoluteTolerance` | real | `1e-7` | |

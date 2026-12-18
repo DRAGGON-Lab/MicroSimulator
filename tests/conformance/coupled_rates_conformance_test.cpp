@@ -16,7 +16,7 @@ microsimulator::RateInstruction operation(microsimulator::RateOp op, std::uint32
 }
 
 microsimulator::Simulation make_reference(
-    microsimulator::SignalIntegrationKind integration, bool masked = false,
+    bool masked = false,
     microsimulator::SignalAdvectionKind scheme = microsimulator::SignalAdvectionKind::upwind) {
   microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 513, .species_count = 3});
   microsimulator::SignalGridSpec grid;
@@ -26,7 +26,6 @@ microsimulator::Simulation make_reference(
   grid.spacing = {0.75F, 1.25F, 2.0F};
   grid.diffusion = {0.08F, 0.03F};
   grid.advection = {{0.05F, -0.02F, 0.01F}, {-0.03F, 0.04F, -0.01F}};
-  grid.integration = integration;
   grid.advection_scheme = scheme;
   grid.x_lower.kind = microsimulator::GridBoundaryKind::periodic;
   grid.x_upper.kind = microsimulator::GridBoundaryKind::periodic;
@@ -218,10 +217,6 @@ void run_case(const microsimulator::Simulation& source, float dt) {
   });
 }
 
-void run_case(microsimulator::SignalIntegrationKind integration, float dt, bool masked = false) {
-  run_case(make_reference(integration, masked), dt);
-}
-
 void run_scan_boundaries(microsimulator::BackendKind backend, std::uint32_t device_index) {
   using namespace microsimulator;
   SignalGridSpec grid;
@@ -254,18 +249,13 @@ void run_scan_boundaries(microsimulator::BackendKind backend, std::uint32_t devi
 }  // namespace
 
 int main() {
-  run_case(microsimulator::SignalIntegrationKind::forward_euler, 0.01F);
-  run_case(microsimulator::SignalIntegrationKind::crank_nicolson, 0.5F);
-  run_case(microsimulator::SignalIntegrationKind::backward_euler, 0.5F);
-  run_case(microsimulator::SignalIntegrationKind::forward_euler, 0.01F, true);
-  run_case(microsimulator::SignalIntegrationKind::crank_nicolson, 0.5F, true);
+  run_case(make_reference(), 0.5F);
+  run_case(make_reference(true), 0.5F);
   run_case(make_crowded_reference(), 0.01F);
   // The van Leer scheme with cells exchanging on the grid.
   const auto van_leer = microsimulator::SignalAdvectionKind::van_leer;
-  run_case(make_reference(microsimulator::SignalIntegrationKind::forward_euler, false, van_leer),
-           0.01F);
-  run_case(make_reference(microsimulator::SignalIntegrationKind::backward_euler, true, van_leer),
-           0.5F);
+  run_case(make_reference(false, van_leer), 0.5F);
+  run_case(make_reference(true, van_leer), 0.5F);
   microsimulator::test::for_each_backend_device(run_scan_boundaries);
   return 0;
 }

@@ -914,7 +914,6 @@ void read_items(ObjectReader& reader, std::string_view key, std::vector<Item>& t
 struct Numerics {
   std::optional<float> time_step;
   std::optional<Vec3> spacing;
-  SignalIntegrationKind integration{Environment{}.integration()};
   SignalAdvectionKind advection{Environment{}.advection()};
   SignalSolveParameters solver{};
   // The contact solve's members of the mechanics.
@@ -931,7 +930,6 @@ struct Numerics {
   Numerics numerics;
   numerics.time_step = definition.time_step;
   numerics.spacing = environment.spacing();
-  numerics.integration = environment.integration();
   numerics.advection = environment.advection();
   numerics.solver = environment.solver();
   numerics.contact = definition.mechanics.value_or(Mechanics{});
@@ -955,19 +953,16 @@ struct Numerics {
     lattice.put("spacing", vec3_to_json(*numerics.spacing));
   }
   members.put("lattice", lattice.done());
-  members.put(
-      "signals",
-      JsonValue::object({
-          {"integration",
-           JsonValue::string(pascal_case(signal_integration_kind_name(numerics.integration)))},
-          {"advection",
-           JsonValue::string(pascal_case(signal_advection_kind_name(numerics.advection)))},
-          {"solver", JsonValue::object({
-                         {"maxIterations", count_json(numerics.solver.max_iterations)},
-                         {"absoluteTolerance", number(numerics.solver.absolute_tolerance)},
-                         {"relativeTolerance", number(numerics.solver.relative_tolerance)},
-                     })},
-      }));
+  members.put("signals",
+              JsonValue::object({
+                  {"advection",
+                   JsonValue::string(pascal_case(signal_advection_kind_name(numerics.advection)))},
+                  {"solver", JsonValue::object({
+                                 {"maxIterations", count_json(numerics.solver.max_iterations)},
+                                 {"absoluteTolerance", number(numerics.solver.absolute_tolerance)},
+                                 {"relativeTolerance", number(numerics.solver.relative_tolerance)},
+                             })},
+              }));
   const auto& contact = numerics.contact;
   members.put("contact",
               JsonValue::object({
@@ -1001,16 +996,6 @@ struct Numerics {
   return step;
 }
 
-[[nodiscard]] SignalIntegrationKind decode_integration(const JsonValue& value,
-                                                       const JsonPath& path) {
-  const auto& name = expect_string(value, path);
-  const auto parsed = parse_pascal(name, parse_signal_integration_kind);
-  if (!parsed.has_value()) {
-    fail(path, "unknown signal integration '" + name + "'");
-  }
-  return *parsed;
-}
-
 [[nodiscard]] SignalAdvectionKind decode_advection(const JsonValue& value, const JsonPath& path) {
   const auto& name = expect_string(value, path);
   const auto parsed = parse_pascal(name, parse_signal_advection_kind);
@@ -1035,7 +1020,6 @@ struct Numerics {
   }
   if (const auto* signals = reader.find("signals"); signals != nullptr) {
     ObjectReader signals_reader(*signals, reader.at("signals"));
-    signals_reader.read("integration", numerics.integration, decode_integration);
     signals_reader.read("advection", numerics.advection, decode_advection);
     if (const auto* solver = signals_reader.find("solver"); solver != nullptr) {
       ObjectReader solver_reader(*solver, signals_reader.at("solver"));
@@ -1686,8 +1670,6 @@ namespace {
     at_path(lattice_path["spacing"],
             [&] { definition.environment.resolved_at(*numerics.spacing); });
   }
-  at_path(signals_path["integration"],
-          [&] { definition.environment.integrating(numerics.integration); });
   at_path(signals_path["advection"], [&] { definition.environment.advecting(numerics.advection); });
   at_path(signals_path["solver"], [&] { definition.environment.solving(numerics.solver); });
 

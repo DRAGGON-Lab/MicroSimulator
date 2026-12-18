@@ -918,7 +918,6 @@ void Model::Impl::assemble_simulation() {
   if (with_grid) {
     auto& spec = projection.grid;
     const auto& media = environment.media();
-    spec.integration = environment.integration();
     spec.advection_scheme = environment.advection();
     spec.solver = environment.solver();
     for (std::size_t signal = 0; signal < media.size(); ++signal) {
@@ -1709,9 +1708,8 @@ void Model::Impl::step(float dt) {
   if (completed_steps == std::numeric_limits<std::uint64_t>::max()) {
     throw std::overflow_error("the model's step counter is exhausted");
   }
-  const bool changes_grid = scheduled_ports || scheduled_inlets ||
-                            !reservoir_levels.empty() || !degradation_outputs.empty() ||
-                            definition.flow_resolve_interval != 0;
+  const bool changes_grid = scheduled_ports || scheduled_inlets || !reservoir_levels.empty() ||
+                            !degradation_outputs.empty() || definition.flow_resolve_interval != 0;
   detail::SimulationStep step(*simulation, changes_grid);
   auto material = step.protect_material();
   const bool may_resize = division_output || removal_output;
@@ -1721,8 +1719,7 @@ void Model::Impl::step(float dt) {
   detail::StepRollback controller(true, completed_steps, reservoir_levels, ports, port_states,
                                   steps_since_flow);
   // Applying a schedule only solves a basis when there is none yet.
-  detail::StepRollback first_basis(scheduled_ports && port_basis.empty(), port_basis,
-                                   solved_drag);
+  detail::StepRollback first_basis(scheduled_ports && port_basis.empty(), port_basis, solved_drag);
   // Publish the new report only on success. The previous report may hold
   // large per-cell arrays, so keep it in place throughout the trial.
   StepReport report;

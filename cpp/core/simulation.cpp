@@ -290,8 +290,7 @@ ContactDynamicsResult Simulation::step(float dt,
 
 ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParameters* dynamics,
                                           const ContactParameters& contacts,
-                                          const ConstraintContactParameters& constraints,
-                                          std::span<const float> previous_levels) {
+                                          const ConstraintContactParameters& constraints) {
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("time step must be finite and non-negative");
   }
@@ -360,7 +359,7 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
   }
   if (last_signal_solve_report_.has_value()) {
     last_signal_solve_report_->boundary_amounts =
-        signal_boundary_amounts(signal_grid_->spec(), previous_levels, signal_grid_->levels(), dt);
+        signal_boundary_amounts(signal_grid_->spec(), signal_grid_->levels(), dt);
   }
   time_ += static_cast<double>(dt);
   return result;

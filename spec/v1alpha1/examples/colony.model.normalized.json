@@ -85,7 +85,6 @@
       "lattice": {},
       "signals": {
         "advection": "Upwind",
-        "integration": "BackwardEuler",
         "solver": {
           "absoluteTolerance": 1.0000000116860974e-07,
           "maxIterations": 10000,

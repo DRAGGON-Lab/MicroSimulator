@@ -523,12 +523,6 @@ void bind_model(nb::module_& module) {
           },
           "spacing"_a, env_verb)
       .def(
-          "integrating",
-          [](ms::Environment& self, ms::SignalIntegrationKind kind) -> ms::Environment& {
-            return self.integrating(kind);
-          },
-          "kind"_a, env_verb)
-      .def(
           "advecting",
           [](ms::Environment& self, ms::SignalAdvectionKind scheme) -> ms::Environment& {
             return self.advecting(scheme);

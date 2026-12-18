@@ -33,7 +33,6 @@ function divider(name: string, division: readonly [number, number]): Strain {
 
 function transport(environment: Environment): Environment {
   return environment
-    .integrating("CrankNicolson")
     .solving({ absoluteTolerance: 1e-12 });
 }
 

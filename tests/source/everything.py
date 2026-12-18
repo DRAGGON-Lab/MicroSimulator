@@ -75,7 +75,6 @@ def build(context: ms.ModelContext) -> ms.Model:
         .washing_out_beyond(30)
         .removing_cells_where(ms.cell.z > 1.5)
         .resolved_at((2, 2, 1))
-        .integrating(ms.SignalIntegrationKind.CRANK_NICOLSON)
         .advecting(ms.SignalAdvectionKind.VAN_LEER)
         .solving(ms.SignalSolveParameters(max_iterations=500, absolute_tolerance=1e-9))
     )

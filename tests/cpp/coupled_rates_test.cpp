@@ -85,15 +85,14 @@ void test_old_grid_sampling_follows_post_growth_dilution() {
   assert(close(simulation.cell(id).length, 2.5F));
   assert(close(simulation.cell(id).species[0], (4.0F * 3.0F / 3.5F) + 0.5F));
   const auto levels = simulation.signal_levels();
-  assert(close(levels[0], 0.5F));
-  assert(close(levels[1], 1.0F));
-  assert(close(levels[2], 0.5F));
+  assert(close(levels[0], 2.0F / 7.0F, 1.0e-5F));
+  assert(close(levels[1], 10.0F / 7.0F, 1.0e-5F));
+  assert(close(levels[2], 2.0F / 7.0F, 1.0e-5F));
 }
 
-void test_crank_nicolson_includes_coupled_sources() {
+void test_implicit_step_includes_coupled_sources() {
   microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 1});
   auto spec = grid_spec({1, 1, 1});
-  spec.integration = microsimulator::SignalIntegrationKind::crank_nicolson;
   simulation.configure_signal_grid(spec, {1.0F});
   microsimulator::CellInit cell;
   cell.growth_rate = 0.0F;
@@ -159,7 +158,7 @@ void test_signal_inputs_are_reserved_for_coupled_plans() {
 int main() {
   test_sample_and_scatter_share_trilinear_weights();
   test_old_grid_sampling_follows_post_growth_dilution();
-  test_crank_nicolson_includes_coupled_sources();
+  test_implicit_step_includes_coupled_sources();
   test_invalid_position_is_rejected_before_growth();
   test_coupled_plan_is_exact_checkpoint_state();
   test_signal_inputs_are_reserved_for_coupled_plans();

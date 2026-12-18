@@ -27,7 +27,7 @@
     "link_binding": [],
     "cell_growth": ["advance_growth"],
     "dilution": [],
-    "transport_step": ["advance_signal_grid"]
+    "transport_rates": []
   },
   "without_examples": {
     "where cells touch each other": [
@@ -62,10 +62,10 @@
       "depth_pair_step_length", "depth_pair_step_weight", "depth_pair_sum", "depth_pair_update",
       "depth_update_tiles"
     ],
-    "the Crank-Nicolson step of a signal": [
-      "crank_nicolson_jacobi", "crank_nicolson_residual_terms", "reduce_signal_sum_pairs",
-      "reduce_sum_pairs", "signal_crank_nicolson_jacobi", "signal_crank_nicolson_residual_terms",
-      "signal_grouped", "signal_square_terms", "signal_sweep_check"
+    "the implicit step of a signal": [
+      "implicit_jacobi", "implicit_residual_terms", "reduce_signal_sum_pairs", "reduce_sum_pairs",
+      "signal_grouped", "signal_implicit_jacobi", "signal_implicit_residual_terms",
+      "signal_square_terms", "signal_sweep_check"
     ],
     "the rates of species, and of signals coupled to cells": [
       "advance_coupled_cells", "advance_coupled_grid", "advance_species",

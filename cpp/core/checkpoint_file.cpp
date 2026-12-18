@@ -119,7 +119,6 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
             array_json(spec.obstacles, [](std::uint8_t solid) { return unsigned_json(solid); })},
            {"wall_distance", floats_to_json(spec.wall_distance)},
            {"velocity_field", std::move(velocity_field)},
-           {"integration", name_json(signal_integration_kind_name(spec.integration))},
            {"advection_scheme", name_json(signal_advection_kind_name(spec.advection_scheme))},
            {"solver", JsonValue::object({
                           {"max_iterations", unsigned_json(spec.solver.max_iterations)},
@@ -324,10 +323,10 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   expect_object(value, path, {"spec", "levels"});
   const auto& spec_value = *value.find("spec");
   const auto spec_path = path["spec"];
-  expect_object(spec_value, spec_path,
-                {"signal_count", "shape", "origin", "spacing", "diffusion", "advection", "reaction",
-                 "obstacles", "wall_distance", "velocity_field", "integration", "advection_scheme",
-                 "solver", "boundaries"});
+  expect_object(
+      spec_value, spec_path,
+      {"signal_count", "shape", "origin", "spacing", "diffusion", "advection", "reaction",
+       "obstacles", "wall_distance", "velocity_field", "advection_scheme", "solver", "boundaries"});
 
   SignalGridCheckpoint grid;
   auto& spec = grid.spec;
@@ -375,14 +374,6 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
         .z_faces = expect_floats(*field.find("z_faces"), field_path["z_faces"]),
     };
   }
-
-  const auto integration_path = spec_path["integration"];
-  const auto& integration_name = expect_string(*spec_value.find("integration"), integration_path);
-  const auto integration = parse_signal_integration_kind(integration_name);
-  if (!integration.has_value()) {
-    fail(integration_path, "unknown integration '" + integration_name + "'");
-  }
-  spec.integration = *integration;
 
   const auto scheme_path = spec_path["advection_scheme"];
   const auto& scheme_name = expect_string(*spec_value.find("advection_scheme"), scheme_path);

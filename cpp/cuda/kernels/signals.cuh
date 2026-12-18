@@ -204,33 +204,25 @@ __device__ inline GridFaceState grid_face_state(SignalGridShapeGpu shape,
   return faces;
 }
 
-void launch_advance_signal_grid(
-    const float* levels, float* output, const float* diffusion, const float4* advection,
-    const float* fixed_values, const float* reaction_source, const float* reaction_loss,
-    const std::uint8_t* obstacles, const float* x_faces, const float* y_faces, const float* z_faces,
-    std::uint32_t has_velocity_field, std::uint32_t* error, SignalGridBoundariesGpu boundaries,
-    SignalGridShapeGpu shape, float4 spacing, float dt, std::uint32_t signal_count,
-    SignalFluidGpu fluid, std::uint32_t crank_nicolson, cudaStream_t stream);
-
 // Writes the squares of a field's fluid levels, one term per fluid level.
 void launch_signal_square_terms(const float* input, float* terms, std::uint32_t signal_count,
                                 std::uint32_t grid_sites, SignalFluidGpu fluid,
                                 cudaStream_t stream);
-void launch_signal_crank_nicolson_jacobi(
+void launch_signal_implicit_jacobi(
     const float* current, float* output, const float* right_hand_side, const float* diffusion,
     const float4* advection, const float* fixed_values, const float* reaction_source,
     const float* reaction_loss, const std::uint8_t* obstacles, const float* x_faces,
     const float* y_faces, const float* z_faces, std::uint32_t has_velocity_field,
     std::uint32_t* error, SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape,
-    float4 spacing, float half_dt, std::uint32_t signal_count, SignalFluidGpu fluid,
-    cudaStream_t stream, const std::uint32_t* gate = nullptr);
+    float4 spacing, float dt, std::uint32_t signal_count, SignalFluidGpu fluid, cudaStream_t stream,
+    const std::uint32_t* gate = nullptr);
 // Writes one sum of squared residuals per tile of fluid levels.
-void launch_signal_crank_nicolson_residual_terms(
+void launch_signal_implicit_residual_terms(
     const float* current, const float* right_hand_side, float* terms, const float* diffusion,
     const float4* advection, const float* fixed_values, const float* reaction_source,
     const float* reaction_loss, const std::uint8_t* obstacles, const float* x_faces,
     const float* y_faces, const float* z_faces, std::uint32_t has_velocity_field,
-    SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape, float4 spacing, float half_dt,
+    SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape, float4 spacing, float dt,
     std::uint32_t signal_count, SignalFluidGpu fluid, cudaStream_t stream,
     const std::uint32_t* gate = nullptr);
 
@@ -261,7 +253,7 @@ void launch_signal_grouped(const float* current, float* first, float* second,
                            const float* y_faces, const float* z_faces,
                            std::uint32_t has_velocity_field, std::uint32_t* error,
                            SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape,
-                           float4 spacing, float half_dt, std::uint32_t signal_count,
+                           float4 spacing, float dt, std::uint32_t signal_count,
                            SignalFluidGpu fluid, SignalSweepStateGpu* state, float threshold,
                            std::uint32_t level_count, std::uint32_t sweeps, cudaStream_t stream);
 

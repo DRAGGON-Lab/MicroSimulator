@@ -26,7 +26,6 @@ def _assert_close(actual: ArrayLike, expected: ArrayLike) -> None:
 def test_signal_replay_after_boundary_change_and_failed_batch() -> None:
     for n in (1, 255, 256, 257, 1791, 1792, 1793, 2048, 2049, 4097):
         grid = duct_grid(1, n, 1, (1, 1, 1))
-        grid.integration = ms.SignalIntegrationKind.BACKWARD_EULER
         initial = [float(i % 5) for i in range(n)]
         reused = ms.Simulation(CUDA)
         reused.configure_signal_grid(grid, initial)
@@ -47,7 +46,6 @@ def test_signal_replay_after_boundary_change_and_failed_batch() -> None:
 
     reused = ms.Simulation(CUDA)
     grid = duct_grid(4099, 1, 1, (1, 1, 1))
-    grid.integration = ms.SignalIntegrationKind.CRANK_NICOLSON
     grid.solver = ms.SignalSolveParameters(max_iterations=1)
     initial = [float(i % 3) for i in range(grid.site_count)]
     reused.configure_signal_grid(grid, initial)
@@ -101,7 +99,6 @@ def test_interleaved_device_ownership() -> None:
     ]
     simulations.append(ms.Simulation(CUDA))
     grid = duct_grid(2051, 1, 1, (1, 1, 1))
-    grid.integration = ms.SignalIntegrationKind.BACKWARD_EULER
     for sim in simulations:
         sim.configure_signal_grid(grid, [1.0] * grid.site_count)
     for _ in range(3):

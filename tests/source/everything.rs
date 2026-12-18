@@ -85,7 +85,6 @@ pub fn build() -> ModelBuilder {
         .washing_out_beyond(30.0)
         .removing_cells_where(cell::z().greater_than(1.5))
         .resolved_at([2.0, 2.0, 1.0])
-        .integrating(SignalIntegration::CrankNicolson)
         .advecting(SignalAdvection::VanLeer)
         .solving(SignalSolver::default().max_iterations(500).absolute_tolerance(1.0e-9));
     model("Everything: a \"model\"")

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Self, overload
 
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import NDArray
 
 class BackendKind(Enum):
     CPU: BackendKind
@@ -44,11 +44,6 @@ class GridFace(Enum):
 class SignalAdvectionKind(Enum):
     UPWIND: SignalAdvectionKind
     VAN_LEER: SignalAdvectionKind
-
-class SignalIntegrationKind(Enum):
-    FORWARD_EULER: SignalIntegrationKind
-    CRANK_NICOLSON: SignalIntegrationKind
-    BACKWARD_EULER: SignalIntegrationKind
 
 class RateOp(Enum):
     CONSTANT: RateOp
@@ -401,7 +396,6 @@ class SignalGridSpec:
     obstacles: list[int]
     wall_distance: list[float]
     velocity_field: SignalGridVelocityField | None
-    integration: SignalIntegrationKind
     advection_scheme: SignalAdvectionKind
     solver: SignalSolveParameters
     x_lower: GridBoundary
@@ -1624,7 +1618,6 @@ class Environment:
     def removing_cells_where(self, condition: _ExprLike) -> Self: ...
     def washing_out_beyond(self, distance: float) -> Self: ...
     def resolved_at(self, spacing: tuple[float, float, float]) -> Self: ...
-    def integrating(self, kind: SignalIntegrationKind) -> Self: ...
     def advecting(self, scheme: SignalAdvectionKind) -> Self: ...
     def solving(self, parameters: SignalSolveParameters) -> Self: ...
     def with_fluid(self, fluid: Fluid) -> Self: ...

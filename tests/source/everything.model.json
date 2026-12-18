@@ -609,7 +609,6 @@
         ]
       },
       "signals": {
-        "integration": "CrankNicolson",
         "advection": "VanLeer",
         "solver": {
           "maxIterations": 500,

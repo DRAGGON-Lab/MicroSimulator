@@ -5,11 +5,11 @@ public import MicroSimulator.Transport.Lattice /- latticeTransportGrid -/
 public import MicroSimulator.Transport.Limited /- limitedRate, vanLeerFaceValue -/
 
 /-!
-# A step of transport on the lattice
+# The rate of transport on the lattice
 
 `FaceFlux` and `Limited` give the rate of change of a concentration from the conductance and the
 flow between two sites, whatever the sites are. This module says what both are on a lattice whose
-faces carry a velocity, and evaluates an explicit step there.
+faces carry a velocity, and evaluates the rate there.
 
 A face of velocity `w` along an axis of spacing `h` carries the volume `w / h` per unit time and
 unit site volume from the site below it to the site above it. On a periodic axis the last site is
@@ -23,7 +23,7 @@ site is solid, or past the edge of the lattice, the face carries the upwind valu
 
 namespace MicroSimulator
 
-namespace LatticeStep
+namespace LatticeRate
 
 variable {s : Shape}
 
@@ -74,8 +74,8 @@ end Definitions
 
 /-! ## Worked examples -/
 
-/-- **A step of an example.** -/
-structure Step (s : Shape) where
+/-- **The lattice of an example**, with what it holds. -/
+structure Case (s : Shape) where
   /-- the spacing of each axis -/
   h : Fin 3 → ℚ
   /-- the sites that are fluid -/
@@ -88,118 +88,115 @@ structure Step (s : Shape) where
   held : ℚ × ℚ := (3, 1 / 2)
   /-- the diffusivity, as the square of a number, which is therefore not negative -/
   rootD : ℚ := 1 / 2
-  /-- the length of the step -/
-  Δt : ℚ := 1 / 128
 
-namespace Step
+namespace Case
 
-variable (step : Step s)
+variable (ex : Case s)
 
 /-- The velocity of each face: zero on one that touches a solid or closes the lattice. -/
 def velocity (x : s.Face) : ℚ :=
   let i := Lattice.coordinate x.2
   let last := s.dim x.1
-  let around := step.periodic x.1
-  let site (k : ℕ) := (s.siteOf fun axis => if axis = x.1 then k else i axis).any step.fluid
+  let around := ex.periodic x.1
+  let site (k : ℕ) := (s.siteOf fun axis => if axis = x.1 then k else i axis).any ex.fluid
   let onEdge := i x.1 = 0 || i x.1 = last
   let below := if i x.1 = 0 then last - 1 else i x.1 - 1
   let above := if i x.1 = last then 0 else i x.1
   let isOpen :=
     if !onEdge then site below && site above
     else if around then site below && site above
-    else x.1 = 0 && step.reservoirs && (if i 0 = 0 then site above else site below)
+    else x.1 = 0 && ex.reservoirs && (if i 0 = 0 then site above else site below)
   if isOpen then
     let seed := above * 5 + i (x.1 + 1) * 3 + i (x.1 + 2) * 7 + x.1 * 11
     ((seed ^ 2 + above) % 17 : ℕ) / 8 - 1
   else 0
 
 /-- The concentration: zero in a solid, and rising and falling from site to site elsewhere. -/
-def c (t : s.Sites) : ℚ := if step.fluid t then FluidGrid.scatter 23 2 t / 8 else 0
+def c (t : s.Sites) : ℚ := if ex.fluid t then FluidGrid.scatter 23 2 t / 8 else 0
 
 /-- The loss rate, zero in a solid. -/
-def lossRate (t : s.Sites) : ℚ := |if step.fluid t then FluidGrid.scatter 5 1 t / 4 else 0|
+def lossRate (t : s.Sites) : ℚ := |if ex.fluid t then FluidGrid.scatter 5 1 t / 4 else 0|
 
 /-- The source, zero in a solid. -/
-def source (t : s.Sites) : ℚ := if step.fluid t then FluidGrid.scatter 7 5 t / 2 else 0
+def source (t : s.Sites) : ℚ := if ex.fluid t then FluidGrid.scatter 7 5 t / 2 else 0
 
 /-- The grid with its faces closed at the ends. -/
 def closed : TransportGrid s.Sites ℚ :=
-  latticeTransportGrid (step.rootD * step.rootD) step.h (mul_self_nonneg _) step.periodic
-    (fun t => step.fluid t = true) (flow step.periodic step.h step.velocity)
-    (flow_antisymm step.periodic step.h step.velocity) step.lossRate fun _ => abs_nonneg _
+  latticeTransportGrid (ex.rootD * ex.rootD) ex.h (mul_self_nonneg _) ex.periodic
+    (fun t => ex.fluid t = true) (flow ex.periodic ex.h ex.velocity)
+    (flow_antisymm ex.periodic ex.h ex.velocity) ex.lossRate fun _ => abs_nonneg _
 
 /-- Whether a site shares a face with a reservoir below it, or with one above it. -/
 def onReservoir (up : Bool) (t : s.Sites) : Bool :=
-  step.reservoirs && step.fluid t &&
+  ex.reservoirs && ex.fluid t &&
     (if up then Lattice.coordinate t 0 + 1 = s.nx else Lattice.coordinate t 0 = 0)
 
 /-- The conductance of the face to a reservoir. -/
 def edgeConductance (t : s.Sites) : ℚ :=
-  |if step.onReservoir false t || step.onReservoir true t then
-    step.rootD * step.rootD / step.h 0 ^ 2 else 0|
+  |if ex.onReservoir false t || ex.onReservoir true t then
+    ex.rootD * ex.rootD / ex.h 0 ^ 2 else 0|
 
 /-- The flow out to a reservoir. -/
 def edgeFlow (t : s.Sites) : ℚ :=
-  if step.onReservoir true t then step.velocity ⟨0, s.upperFace 0 t⟩ / step.h 0
-  else if step.onReservoir false t then -step.velocity ⟨0, s.lowerFace 0 t⟩ / step.h 0
+  if ex.onReservoir true t then ex.velocity ⟨0, s.upperFace 0 t⟩ / ex.h 0
+  else if ex.onReservoir false t then -ex.velocity ⟨0, s.lowerFace 0 t⟩ / ex.h 0
   else 0
 
 /-- The concentration of the reservoir that a site is open to. -/
 def edgeValue (t : s.Sites) : ℚ :=
-  if step.onReservoir true t then step.held.2 else step.held.1
+  if ex.onReservoir true t then ex.held.2 else ex.held.1
 
-/-- The grid of the step, open to its reservoirs. -/
+/-- The grid of the example, open to its reservoirs. -/
 def grid : TransportGrid s.Sites ℚ :=
-  step.closed.withBoundary step.edgeConductance step.edgeFlow fun _ => abs_nonneg _
+  ex.closed.withBoundary ex.edgeConductance ex.edgeFlow fun _ => abs_nonneg _
 
-/-- **The worked example of a step**: `c + Δt · rate(c)`. -/
+/-- **The worked example of a rate**: `rate(c)` at each fluid site. -/
 def worked (name : String) (limited : Bool) : Example :=
-  let φ := faceValue step.periodic limited step.fluid step.c
-  let fed := TransportGrid.boundarySource step.edgeConductance step.edgeFlow step.edgeValue
-  let after (t : s.Sites) : ℚ :=
-    if step.fluid t then
-      step.c t + step.Δt * step.grid.limitedRate φ step.c (fun i => step.source i + fed i) t
+  let φ := faceValue ex.periodic limited ex.fluid ex.c
+  let fed := TransportGrid.boundarySource ex.edgeConductance ex.edgeFlow ex.edgeValue
+  let rate (t : s.Sites) : ℚ :=
+    if ex.fluid t then ex.grid.limitedRate φ ex.c (fun i => ex.source i + fed i) t
     else 0
   let size (t : s.Sites) : ℚ :=
-    if step.fluid t then
-      |step.c t| + step.Δt * (∑ j, (step.grid.k t j * (|step.c t| + |step.c j|) +
-        |step.grid.u t j| * (|φ t j| + |φ j t|)) + step.grid.lam t * |step.c t| +
-        |step.source t| + |fed t|)
+    if ex.fluid t then
+      ∑ j, (ex.grid.k t j * (|ex.c t| + |ex.c j|) +
+        |ex.grid.u t j| * (|φ t j| + |φ j t|)) + ex.grid.lam t * |ex.c t| +
+        |ex.source t| + |fed t|
     else 0
   let flag (b : Bool) : ℚ := if b then 1 else 0
-  { name := name, shape := s, h := step.h
+  { name := name, shape := s, h := ex.h
     inputs := [
-      ("solid", .sites (indicator fun t => !step.fluid t)), ("velocity", .faces step.velocity),
-      ("concentration", .sites step.c), ("source", .sites step.source),
-      ("loss rate", .sites step.lossRate), ("diffusivity", .number (step.rootD * step.rootD)),
-      ("periodic", .list ((List.finRange 3).map fun axis => flag (step.periodic axis))),
-      ("open to reservoirs", .number (flag step.reservoirs)),
-      ("reservoirs", .list [step.held.1, step.held.2]),
-      ("limited", .number (flag limited)), ("step", .number step.Δt)]
-    answers := [("concentration after", ⟨.sites after, .sites size⟩)] }
+      ("solid", .sites (indicator fun t => !ex.fluid t)), ("velocity", .faces ex.velocity),
+      ("concentration", .sites ex.c), ("source", .sites ex.source),
+      ("loss rate", .sites ex.lossRate), ("diffusivity", .number (ex.rootD * ex.rootD)),
+      ("periodic", .list ((List.finRange 3).map fun axis => flag (ex.periodic axis))),
+      ("open to reservoirs", .number (flag ex.reservoirs)),
+      ("reservoirs", .list [ex.held.1, ex.held.2]),
+      ("limited", .number (flag limited))]
+    answers := [("rate of change", ⟨.sites rate, .sites size⟩)] }
 
-end Step
+end Case
 
 /-- A channel with posts, between two reservoirs. -/
-def channel : Step ⟨6, 5, 2⟩ where
+def channel : Case ⟨6, 5, 2⟩ where
   h := ![1, 1 / 2, 2]
   fluid t := !((t.1.val = 2 && t.2.1.val = 2) || (t.1.val = 4 && t.2.1.val = 3 && t.2.2.val = 1))
   reservoirs := true
 
 /-- A closed layer that repeats along `x` and `y`, with one solid site. -/
-def layer : Step ⟨4, 5, 1⟩ where
+def layer : Case ⟨4, 5, 1⟩ where
   h := ![1 / 2, 1, 1]
   fluid t := !(t.1.val = 1 && t.2.1.val = 3)
   periodic := ![true, true, false]
   reservoirs := false
 
-/-- **The worked examples of a step of transport**, under each scheme. -/
+/-- **The worked examples of the rate of transport**, under each scheme. -/
 def examples : List Example := [
   channel.worked "a channel between reservoirs, upwind" false,
   channel.worked "a channel between reservoirs, limited" true,
   layer.worked "a layer that repeats, upwind" false,
   layer.worked "a layer that repeats, limited" true]
 
-end LatticeStep
+end LatticeRate
 
 end MicroSimulator

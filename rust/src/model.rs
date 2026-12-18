@@ -66,7 +66,7 @@ pub use crate::documents::{
     LayoutDeviceBox, Mechanics, MechanicsLoad, Medium, MediumInlet,
     ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
     NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
-    NumericsSignalsIntegration as SignalIntegration, NumericsSignalsSolver as SignalSolver, Port,
+    NumericsSignalsSolver as SignalSolver, Port,
     PortSchedule, ReferenceQualifier as Qualifier, Side as Face, StrainJitter as Jitter,
     SubstrateDevice, TrapChannelDevice,
 };
@@ -751,12 +751,6 @@ impl Environment {
     /// The spacing of the signal lattice along x, y, and z.
     pub fn resolved_at(mut self, spacing: [f64; 3]) -> Self {
         self.spacing = Some(spacing);
-        self
-    }
-
-    /// How signals are advanced in time.
-    pub fn integrating(mut self, kind: SignalIntegration) -> Self {
-        self.signals.integration = Some(kind);
         self
     }
 

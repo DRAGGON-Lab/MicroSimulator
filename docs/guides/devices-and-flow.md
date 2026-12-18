@@ -208,7 +208,7 @@ A few rules keep a device model within what the numerics can deliver.
 - Keep the drift per step below a cell radius. The fastest fluid speed times `dt` is the bound, and the report of a flow solve gives `max_speed`. The traps use `dt = 0.02` with a mean channel speed of 20.
 - Let the lattice cover every position a cell can reach, with about one site of margin past each wall. Sampling a signal outside the lattice is an error.
 - Keep the mechanical walls and the solid mask in agreement. The devices do this for you. A hand-built `Chamber` does it with `walls_block_signals=True`.
-- Leave the signal integrator at the device's default, backward Euler, unless you have a reason to change it. It treats transport and first-order losses implicitly and stays stable for stiff steps. Uptake by cells is explicit and still limits the time step.
+- Signals step by backward Euler, which treats transport and first-order losses implicitly and stays stable for stiff steps. Uptake by cells is explicit and still limits the time step.
 - Halve the spacing, the time step, and the interval between flow solves in turn, and confirm that the quantity you report holds steady.
 
-The [transport chapter](../engine/transport.md) explains the integrators and the advection schemes, and [growth and chemistry](../engine/growth.md) explains how uptake is balanced against growth.
+The [transport chapter](../engine/transport.md) explains the time step and the advection schemes, and [growth and chemistry](../engine/growth.md) explains how uptake is balanced against growth.

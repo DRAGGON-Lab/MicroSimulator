@@ -40,23 +40,11 @@ The scheme is second order where the field is smooth, falls back toward upwind a
 
 ### Time integration
 
-Three integrators are available, and the choice is part of the grid's specification. A device declared through the model API uses backward Euler unless it says otherwise with `integrating`; a `SignalGridSpec` built directly defaults to forward Euler.
-
-Forward Euler evaluates every term from the old field. It is cheap and applies cell sources unconditionally, but it is stable only for small steps. The engine checks the bound before it changes anything and refuses a step that violates it:
-
-$$
-\Delta t \left( 2D \sum_a \frac{1}{h_a^2} + \sum_a \frac{|u_a|}{h_a} + \max \lambda \right) \le 1
-$$
-
-The sums run over the axes $a$ that have more than one site. Under `van_leer` the advective term counts twice, because a limited face flux can carry up to twice the upwind flux.
-
-Backward Euler solves $c^{n+1} - \Delta t\,(T + R)(c^{n+1}) = c^n + \Delta t\,s$, where $T$ is the transport operator with its reservoirs and $R$ the affine reaction. With upwind advection the system matrix has a positive diagonal and non-positive off-diagonal entries, so a non-negative right-hand side gives a non-negative field, to solver tolerance, at any step size and any loss rate. It is first order in time and damps fast transients, which makes it the robust choice for stiff problems and steady fields.
-
-Crank-Nicolson applies half of $T + R$ at the old time and half at the new, with the cell rate $s$ taken over the full step. It is second order in time and stable for large diffusion steps, but it does not preserve positivity. A step whose result oscillates below zero is refused, so it suits smooth, well-resolved transport.
+Every step is backward Euler. It solves $c^{n+1} - \Delta t\,(T + R)(c^{n+1}) = c^n + \Delta t\,s$, where $T$ is the transport operator with its reservoirs, $R$ the affine reaction, and $s$ the rate at which cells add to each site. With upwind advection the system matrix has a positive diagonal and non-positive off-diagonal entries, so a non-negative right-hand side gives a non-negative field, to solver tolerance, at any step size and any loss rate. There is no stability bound to check. The step is first order in time and damps fast transients: it adds a numerical diffusion of about $u^2 \Delta t / 2$ along a flow of speed $u$, so a run that reports how far a pulse has spread should keep $u \Delta t$ well below the spacing.
 
 ### The implicit solve
 
-Both implicit integrators solve their linear system by Jacobi iteration over the transport stencil. The iteration stops when the root-mean-square residual $\rho$ of the equation satisfies
+The step solves its linear system by Jacobi iteration over the transport stencil. The iteration stops when the root-mean-square residual $\rho$ of the equation satisfies
 
 $$
 \rho \le \max\!\left(\tau_a,\ \epsilon\,\mathrm{rms}(\text{rhs})\,\sigma\right) + \tau_r\,\rho_0
@@ -64,7 +52,7 @@ $$
 
 where $\tau_a$ and $\tau_r$ are the absolute and relative tolerances, $\rho_0$ is the residual the step starts with, $\epsilon$ is binary32 rounding, and $\sigma$ is the largest diagonal entry of the implicit operator. The defaults are $\tau_a = 10^{-7}$, $\tau_r = 10^{-5}$ and a limit of 10,000 sweeps. The relative term scales with the starting residual and not with the field, so a small exchange against a large background is resolved to the accuracy the model asked for. The $\epsilon$ term is the floor below which a binary32 residual is rounding noise; a tolerance under it is raised to it.
 
-That floor is also a resolution limit. A source that would move the field by less than its own binary32 resolution leaves no residual to detect, and an implicit step converges without it. A model whose cell exchange is that small beside its background belongs on forward Euler or on a concentration scale that resolves the exchange.
+That floor is also a resolution limit. A source that would move the field by less than its own binary32 resolution leaves no residual to detect, and an implicit step converges without it. A model whose cell exchange is that small beside its background needs a concentration scale that resolves the exchange.
 
 A solve that reaches the sweep limit or produces a non-finite residual fails the step; an unconverged field is never committed. Every successful step reports its sweep count and final residual. Under `van_leer` the correction makes the system nonlinear, so each sweep moves halfway to its Jacobi update. That iteration settles in a few tens of sweeps while one step carries the fastest fluid across about six sites or fewer, slows beyond that, and fails near thirty, at which point the report says to shorten the step. Levels that fall below zero by rounding alone, within sixteen units of binary32 rounding of the field's largest level, are set to zero under `van_leer`; any other negative level is refused.
 
@@ -74,7 +62,7 @@ A grid may carry an obstacle mask that marks each site as fluid or solid, shared
 
 Every face between a fluid site and a solid site is closed, exactly as a `no_flux` boundary is, and a periodic face that wraps onto a solid site is closed as well. A signal therefore leaves a trap through its opening and nowhere else. The mask is a staircase at the grid's resolution, so the shape of a curved or slanted wall converges only as the spacing is refined.
 
-Transport visits only the fluid sites. The engine derives a list of them, with the operator's diagonal and its stability bounds, whenever the grid's specification changes, and each backend runs its rates, sweeps and residuals over that list. The cost of a step follows the fluid volume and not the bounding box, which matters on a chip that is mostly wall. Arrays remain dense, one value per site, so levels, checkpoints and scenes are indexed the same way with or without a mask.
+Transport visits only the fluid sites. The engine derives a list of them, with the operator's diagonal, whenever the grid's specification changes, and each backend runs its rates, sweeps and residuals over that list. The cost of a step follows the fluid volume and not the bounding box, which matters on a chip that is mostly wall. Arrays remain dense, one value per site, so levels, checkpoints and scenes are indexed the same way with or without a mask.
 
 ## Reactions on the grid
 
@@ -84,7 +72,7 @@ $$
 R(c)_i = b_i - \lambda_i c_i
 $$
 
-A relaxation toward a target, $k\,(c^\ast - c)$, is the source $k c^\ast$ with the loss $k$. Model code may build the two arrays from boxes, half-spaces or any other predicate, but the engine receives only the coefficients. Forward Euler evaluates the reaction from the old field and counts the largest loss in its stability bound; the implicit integrators put the loss on the diagonal, so backward Euler stays positive at any stiffness.
+A relaxation toward a target, $k\,(c^\ast - c)$, is the source $k c^\ast$ with the loss $k$. Model code may build the two arrays from boxes, half-spaces or any other predicate, but the engine receives only the coefficients. The step puts the loss on the diagonal, so it stays positive at any stiffness.
 
 The form is deliberately narrow. It does not express reactions between signals, nonlinear kinetics, or coefficients that depend on time, and it runs no model code during a step. A model can replace the whole field between steps, which lets a cell-dependent sink act as an implicit loss; the coefficients are then frozen within each step, so the interval between replacements is a splitting error that the model must test for convergence.
 
@@ -108,7 +96,7 @@ Transport stores concentration per whole non-wall voxel: cells do not displace t
 
 Every step reports the amount of each signal that entered the grid through its boundaries, as `boundary_amounts` in the step's solve report. An amount is a concentration times a volume, and it is negative where the signal left. The amounts are kept by region: for each face in the order x lower, x upper, y lower, y upper, z lower, z upper, the face outside its patches and then each of its patches. `signal_boundary_region_offsets` gives where each face's regions begin.
 
-Each exterior face of a fixed boundary carries the diffusive flux toward or from its reservoir and the advective flux of the face's velocity, which brings in the reservoir's concentration or carries out the site's. The report evaluates both from the levels the step's integration used: those before the step for forward Euler, those after it for backward Euler, and the mean of the two for Crank-Nicolson. Summed over the regions, they equal the change in the grid's contents less what reactions and cells added, to the tolerance of the step's solve. The sum is computed in binary64 from the levels each backend returns, so it is the same calculation on every backend.
+Each exterior face of a fixed boundary carries the diffusive flux toward or from its reservoir and the advective flux of the face's velocity, which brings in the reservoir's concentration or carries out the site's. The report evaluates both from the levels after the step, as the step itself does. Summed over the regions, they equal the change in the grid's contents less what reactions and cells added, to the tolerance of the step's solve. The sum is computed in binary64 from the levels each backend returns, so it is the same calculation on every backend.
 
 ## Reservoirs
 

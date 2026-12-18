@@ -147,24 +147,13 @@ SignalSolveReport advance_coupled_cpu(WorldState& state, SignalGrid& grid,
     }
   }
 
-  SignalSolveReport signal_report;
-  std::vector<float> next_grid;
-  if (grid_spec.integration != SignalIntegrationKind::forward_euler) {
-    auto result = signal_grid_crank_nicolson_candidate(grid, dt, signal_sources);
-    signal_report = result.report;
-    if (!signal_report.converged) {
-      throw std::runtime_error(signal_solve_failure("Implicit coupled signal solve", grid_spec,
-                                                    signal_report.iterations));
-    }
-    next_grid = std::move(result.levels);
-  } else {
-    next_grid = signal_grid_forward_euler_candidate(grid, dt);
-    detail::parallel_for(next_grid.size(), 16384, [&](std::size_t begin, std::size_t end) {
-      for (std::size_t index = begin; index < end; ++index) {
-        next_grid[index] += dt * signal_sources[index];
-      }
-    });
+  auto result = signal_grid_implicit_candidate(grid, dt, signal_sources);
+  const auto signal_report = result.report;
+  if (!signal_report.converged) {
+    throw std::runtime_error(
+        signal_solve_failure("Implicit coupled signal solve", grid_spec, signal_report.iterations));
   }
+  auto next_grid = std::move(result.levels);
   // The grid refuses levels it cannot hold, so it takes its own before the
   // species take theirs: a refused step changes neither.
   grid.accept_step(std::move(next_grid));

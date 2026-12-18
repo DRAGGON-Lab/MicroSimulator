@@ -1503,15 +1503,6 @@ export const modelSchema: Schema = {
         "signals": {
           "type": "object",
           "properties": {
-            "integration": {
-              "type": "string",
-              "enum": [
-                "ForwardEuler",
-                "CrankNicolson",
-                "BackwardEuler"
-              ],
-              "default": "BackwardEuler"
-            },
             "advection": {
               "type": "string",
               "enum": [

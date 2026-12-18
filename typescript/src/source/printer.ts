@@ -139,14 +139,12 @@ export const enumNames: Record<
     jitter: "ms.Jitter",
     face: "ms.GridFace",
     region: "ms.ConstraintRegion",
-    integration: "ms.SignalIntegrationKind",
     advection: "ms.SignalAdvectionKind",
   },
   cpp: {
     jitter: "ms::Jitter",
     face: "ms::GridFace",
     region: "ms::ConstraintRegion",
-    integration: "ms::SignalIntegrationKind",
     advection: "ms::SignalAdvectionKind",
     time_unit: "ms::TimeUnit",
     subject: "ms::ReferenceSubject",
@@ -155,7 +153,6 @@ export const enumNames: Record<
     jitter: "Jitter",
     face: "Face",
     region: "AllowedRegion",
-    integration: "SignalIntegration",
     advection: "SignalAdvection",
     time_unit: "TimeUnit",
   },
@@ -202,7 +199,7 @@ export function rustVariant(value: string): string {
     .join("");
 }
 
-// A value in lower snake case: `CrankNicolson` as `crank_nicolson`, and `XY`
+// A value in lower snake case: `VanLeer` as `van_leer`, and `XY`
 // as `xy`.
 export function lowerSnake(value: string): string {
   return value

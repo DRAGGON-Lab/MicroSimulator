@@ -291,7 +291,6 @@ class Environment {
   // The spacing of the lattice the signals live on. A device has a default
   // that puts two sites through its shallowest fluid.
   Environment& resolved_at(Vec3 spacing);
-  Environment& integrating(SignalIntegrationKind kind);
   // How a face's advective flux takes its concentration.
   Environment& advecting(SignalAdvectionKind scheme);
   Environment& solving(SignalSolveParameters parameters);
@@ -328,9 +327,6 @@ class Environment {
   [[nodiscard]] const std::optional<Vec3>& spacing() const noexcept {
     return spacing_;
   }
-  [[nodiscard]] SignalIntegrationKind integration() const noexcept {
-    return integration_;
-  }
   [[nodiscard]] SignalAdvectionKind advection() const noexcept {
     return advection_;
   }
@@ -347,7 +343,6 @@ class Environment {
   std::vector<std::pair<Signal, Medium>> media_;
   std::optional<Expr> removal_;
   std::optional<Vec3> spacing_;
-  SignalIntegrationKind integration_{SignalIntegrationKind::backward_euler};
   SignalAdvectionKind advection_{SignalAdvectionKind::upwind};
   SignalSolveParameters solver_{};
 };

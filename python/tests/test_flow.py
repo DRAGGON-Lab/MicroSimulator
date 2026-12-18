@@ -19,7 +19,6 @@ from microsimulator import (
     SignalGridAffineReaction,
     SignalGridSpec,
     SignalGridVelocityField,
-    SignalIntegrationKind,
     Simulation,
     Vec3,
     backend_available,
@@ -209,7 +208,6 @@ def test_a_solved_field_advects_signals_through_the_engine() -> None:
     def _mid_level(with_flow: bool) -> float:
         spec = _duct(nx=1, ny=12, nz=1)
         spec.diffusion = [0.01]
-        spec.integration = SignalIntegrationKind.CRANK_NICOLSON
         boundary = spec.y_lower
         boundary.values = [10.0]
         spec.y_lower = boundary
@@ -379,7 +377,6 @@ def test_a_running_simulation_swaps_its_signal_reaction() -> None:
         boundary.values = []
         setattr(spec, name, boundary)
     spec.diffusion = [0.0]
-    spec.integration = SignalIntegrationKind.CRANK_NICOLSON
 
     simulation = Simulation()
     simulation.configure_signal_grid(spec, [4.0, 4.0, 4.0])
@@ -396,8 +393,8 @@ def test_a_running_simulation_swaps_its_signal_reaction() -> None:
     assert levels[1] == 4.0
 
     # Transport takes the reaction into its implicit diagonal, so a loss that
-    # would remove more than a site holds in one explicit step is still stable.
-    # Crank-Nicolson stays positive while the loss times the step is under two.
+    # would remove more than a site holds in one explicit step is still stable
+    # and positive.
     reaction.loss_rates = [3.0, 0.0, 0.0]
     simulation.set_signal_reaction(reaction)
     before_strong = simulation.signal_levels[0]
@@ -473,7 +470,6 @@ def test_two_inlets_on_one_face_meet_in_their_flow_shares(backend: BackendKind) 
     spec.signal_count = 2
     spec.diffusion = [0.1, 0.1]
     spec.advection = [Vec3(), Vec3()]
-    spec.integration = SignalIntegrationKind.BACKWARD_EULER
     obstacles = [0] * (8 * 24)
     obstacles[_site(spec, 3, 0, 0)] = obstacles[_site(spec, 4, 0, 0)] = 1
     spec.obstacles = obstacles

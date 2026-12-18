@@ -7,7 +7,6 @@ import pytest
 from microsimulator import (
     GridShape,
     SignalGridSpec,
-    SignalIntegrationKind,
     Simulation,
     Vec3,
     cpu_thread_count,
@@ -23,7 +22,6 @@ def _slow_implicit_simulation(size: int = 40) -> Simulation:
     spec.shape = shape
     spec.diffusion = [1.0]
     spec.advection = [Vec3()]
-    spec.integration = SignalIntegrationKind.BACKWARD_EULER
     simulation = Simulation()
     simulation.configure_signal_grid(spec, [float(index % 13) for index in range(size**3)])
     return simulation

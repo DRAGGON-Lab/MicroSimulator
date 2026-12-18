@@ -30,12 +30,6 @@ enum class GridFace : std::uint8_t {
   z_upper,
 };
 
-enum class SignalIntegrationKind : std::uint8_t {
-  forward_euler,
-  crank_nicolson,
-  backward_euler,
-};
-
 // How a face's advective flux takes its concentration. `upwind` takes the
 // upwind site's: first order, and never outside the range of its neighbours.
 // `van_leer` adds a limited correction from the downwind site and the site
@@ -138,7 +132,6 @@ struct SignalGridSpec {
   // places its walls by it, within a spacing of those faces.
   std::vector<float> wall_distance;
   std::optional<SignalGridVelocityField> velocity_field;
-  SignalIntegrationKind integration{SignalIntegrationKind::forward_euler};
   SignalAdvectionKind advection_scheme{SignalAdvectionKind::upwind};
   SignalSolveParameters solver;
   GridBoundary x_lower;
@@ -205,8 +198,6 @@ struct SignalGridLayout {
   std::vector<float> diagonal;
   // The least of the diagonal and zero.
   float least_diagonal = 0.0F;
-  // The greatest rate at which a velocity field empties any one site.
-  double greatest_outflow = 0.0;
 
   // The scale of the implicit operator I - implicit_dt * A, as
   // signal_implicit_operator_scale gives it.
@@ -311,21 +302,18 @@ void settle_step_levels(const SignalGridSpec& spec, std::vector<float>& levels);
 [[nodiscard]] std::size_t signal_boundary_region_count(const SignalGridSpec& spec);
 
 // The amount of each signal that entered the grid through each region of its
-// fixed boundaries over a step of `dt` that took the levels from `before` to
-// `after`, at [region * signal count + signal]. An amount is a concentration
-// times a volume, and it is negative where the signal left. Each exterior
-// face carries the diffusive and advective flux that the step's integration
-// gave it: at the levels before the step for forward Euler, after it for
-// backward Euler, and at the mean of the two for Crank-Nicolson. A boundary
-// site in a patch counts toward the last patch that holds it.
+// fixed boundaries over a step of `dt` that ended at the levels `after`, at
+// [region * signal count + signal]. An amount is a concentration times a
+// volume, and it is negative where the signal left. Each exterior face
+// carries the diffusive and advective flux of the levels after the step, as
+// the implicit step gives it. A boundary site in a patch counts toward the
+// last patch that holds it.
 [[nodiscard]] std::vector<double> signal_boundary_amounts(const SignalGridSpec& spec,
-                                                          std::span<const float> before,
                                                           std::span<const float> after, float dt);
-[[nodiscard]] std::vector<float> signal_grid_forward_euler_candidate(const SignalGrid& grid,
-                                                                     float dt);
-[[nodiscard]] std::vector<float> signal_grid_transport_rates(const SignalGrid& grid,
-                                                             std::span<const float> levels);
-[[nodiscard]] SignalSolveResult signal_grid_crank_nicolson_candidate(
+// The rate of change of each level under transport and the grid's reaction.
+[[nodiscard]] std::vector<float> signal_grid_rates(const SignalGrid& grid,
+                                                   std::span<const float> levels);
+[[nodiscard]] SignalSolveResult signal_grid_implicit_candidate(
     const SignalGrid& grid, float dt, std::span<const float> source_rates = {});
 
 }  // namespace microsimulator

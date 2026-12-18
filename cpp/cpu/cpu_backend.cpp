@@ -114,7 +114,6 @@ class CpuBackend final : public ComputeBackend {
     return solve_resolved_port_flow_cpu(spec, ports, drag, parameters);
   }
 
-
   [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec,
                                                      float viscosity) override {
     return wall_shear_stress_cpu(spec, viscosity);
