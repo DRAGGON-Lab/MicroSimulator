@@ -7,13 +7,16 @@ from typing import Any, cast
 
 import pytest
 import rfc8785
-from engine import Simulation, save_checkpoint
-from microsimulator import (
-    BackendKind,
+from engine import (
     CellInit,
     GridShape,
-    ModelContext,
     SignalGridSpec,
+    Simulation,
+    save_checkpoint,
+)
+from microsimulator import (
+    BackendKind,
+    ModelContext,
     Vec3,
     build_model,
     load_scene,

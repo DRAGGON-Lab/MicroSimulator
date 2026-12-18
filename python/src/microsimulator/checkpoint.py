@@ -12,9 +12,6 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     MAX_CHECKPOINT_BYTES,
     CheckpointError,
 )
-from ._core import (  # pyright: ignore[reportMissingModuleSource]
-    SceneBackend as CheckpointSourceBackend,
-)
 
 type JSONScalar = str | int | float | bool | None
 type JSONValue = JSONScalar | list[JSONValue] | dict[str, JSONValue]
@@ -24,7 +21,6 @@ __all__ = [
     "CHECKPOINT_VERSION",
     "MAX_CHECKPOINT_BYTES",
     "CheckpointError",
-    "CheckpointSourceBackend",
     "JSONScalar",
     "JSONValue",
 ]

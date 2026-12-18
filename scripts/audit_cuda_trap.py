@@ -11,15 +11,15 @@ from typing import Any
 
 from microsimulator import (
     BackendKind,
-    FlowPort,
-    FlowPortKind,
     GridFace,
-    GridFacePatch,
     Model,
     ModelContext,
     build_model,
 )
-from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
+from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]  # pyright: ignore[reportMissingModuleSource]
+    FlowPort,
+    FlowPortKind,
+    GridFacePatch,
     simulation_of,
 )
 

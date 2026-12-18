@@ -18,8 +18,6 @@ enum class ConstraintRegion : std::uint8_t {
   inside,
 };
 
-using SphereRegion = ConstraintRegion;
-
 enum class ExternalConstraintKind : std::uint8_t {
   plane,
   sphere,
@@ -43,7 +41,7 @@ struct PlaneConstraintInit {
 struct SphereConstraintInit {
   Vec3 center{};
   float radius{1.0F};
-  SphereRegion allowed_region{SphereRegion::outside};
+  ConstraintRegion allowed_region{ConstraintRegion::outside};
 };
 
 struct BoxConstraintInit {
@@ -69,7 +67,7 @@ struct SphereConstraint {
   ConstraintId id{invalid_constraint_id};
   Vec3 center{};
   float radius{1.0F};
-  SphereRegion allowed_region{SphereRegion::outside};
+  ConstraintRegion allowed_region{ConstraintRegion::outside};
 };
 
 struct BoxConstraint {

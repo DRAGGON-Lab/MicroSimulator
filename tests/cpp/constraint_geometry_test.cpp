@@ -120,7 +120,7 @@ void test_outside_and_inside_spheres_have_typed_orientation() {
   microsimulator::ConstraintSet inside_constraints;
   microsimulator::SphereConstraintInit inside;
   inside.radius = 5.0F;
-  inside.allowed_region = microsimulator::SphereRegion::inside;
+  inside.allowed_region = microsimulator::ConstraintRegion::inside;
   inside_constraints.add_sphere(inside);
   const auto inside_graph =
       microsimulator::find_external_contacts_cpu(inside_state, inside_constraints);

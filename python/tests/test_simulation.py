@@ -3,26 +3,28 @@ from __future__ import annotations
 import math
 
 import pytest
-from engine import Simulation
-from microsimulator import (
-    BackendKind,
-    BoxConstraintInit,
+from engine import (
     CellInit,
-    ConstraintContactParameters,
-    ConstraintRegion,
     ContactDynamicsParameters,
-    ContactParameters,
-    ExternalConstraintKind,
     GridBoundaryKind,
     GridShape,
-    PlaneConstraintInit,
     RateInstruction,
     RateOp,
     RatePlan,
-    RodContactLocation,
-    RodEndpoint,
     SignalGridSpec,
     SignalGridVelocityField,
+    Simulation,
+)
+from microsimulator import (
+    BackendKind,
+    BoxConstraintInit,
+    ConstraintContactParameters,
+    ConstraintRegion,
+    ContactParameters,
+    ExternalConstraintKind,
+    PlaneConstraintInit,
+    RodContactLocation,
+    RodEndpoint,
     Vec3,
     backend_available,
     backend_device_count,

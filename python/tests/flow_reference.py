@@ -28,18 +28,20 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from engine import Simulation
-from microsimulator import (
+from engine import (
     FlowParameters,
     FlowPort,
     FlowPortKind,
     FlowResult,
     FlowSolverKind,
     GridBoundaryKind,
-    GridFace,
     GridFacePatch,
     GridShape,
     SignalGridSpec,
+    Simulation,
+)
+from microsimulator import (
+    GridFace,
     Vec3,
 )
 from numpy.typing import NDArray
@@ -176,9 +178,7 @@ def port_sheet(nx: int, ny: int, h: float) -> SignalGridSpec:
 
 # The two ends of a channel along y, the lower held at `pressure` or carrying
 # `speed`, and the upper held at zero.
-def channel_ends(
-    nx: int, *, pressure: float = 0.0, speed: float | None = None
-) -> list[FlowPort]:
+def channel_ends(nx: int, *, pressure: float = 0.0, speed: float | None = None) -> list[FlowPort]:
     across = GridFacePatch((0, 0), (nx, 1))
     inlet = (
         FlowPort(GridFace.Y_LOWER, across, FlowPortKind.PRESSURE, pressure)

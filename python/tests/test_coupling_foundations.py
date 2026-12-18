@@ -4,9 +4,7 @@ import math
 from pathlib import Path
 
 import pytest
-from engine import Simulation, load_simulation, save_checkpoint
-from microsimulator import (
-    BackendKind,
+from engine import (
     CellInit,
     ContactDynamicsParameters,
     GridBoundaryKind,
@@ -17,6 +15,12 @@ from microsimulator import (
     SignalGridAffineReaction,
     SignalGridSpec,
     SignalGridVelocityField,
+    Simulation,
+    load_simulation,
+    save_checkpoint,
+)
+from microsimulator import (
+    BackendKind,
     Vec3,
     backend_available,
 )

@@ -7,7 +7,11 @@ from typing import Any
 
 import pytest
 import rfc8785
-from engine import Simulation, capture_simulation_scene
+from engine import (
+    SignalGridSpec,
+    Simulation,
+    capture_simulation_scene,
+)
 from microsimulator import (
     MAX_SCENE_CHANNELS,
     ChannelMetadata,
@@ -17,7 +21,6 @@ from microsimulator import (
     SceneFrame,
     SceneGridBoundary,
     SceneSignalGrid,
-    SignalGridSpec,
     dumps_scene,
     load_scene,
     parse_scene,

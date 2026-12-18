@@ -10,6 +10,13 @@ from typing import Any, cast
 import pytest
 import rfc8785
 from engine import (
+    CellInit,
+    GridShape,
+    RateInstruction,
+    RateOp,
+    RatePlan,
+    SignalGridAffineReaction,
+    SignalGridSpec,
     Simulation,
     load_checkpoint,
     load_simulation,
@@ -21,20 +28,12 @@ from microsimulator import (
     CHECKPOINT_VERSION,
     BackendKind,
     BoxConstraintInit,
-    CellInit,
     CheckpointError,
     ConstraintRegion,
     Founder,
-    GridShape,
     Model,
     PlaneConstraintInit,
-    RateInstruction,
-    RateOp,
-    RatePlan,
-    SignalGridAffineReaction,
-    SignalGridSpec,
     SphereConstraintInit,
-    SphereRegion,
     Strain,
     Vec3,
 )
@@ -112,7 +111,7 @@ def _make_simulation() -> tuple[Simulation, int, int]:
     sphere = SphereConstraintInit()
     sphere.center = Vec3(1.0, 2.0, 3.0)
     sphere.radius = 8.0
-    sphere.allowed_region = SphereRegion.INSIDE
+    sphere.allowed_region = ConstraintRegion.INSIDE
     assert simulation.add_sphere_constraint(sphere) == 2
 
     box = BoxConstraintInit()

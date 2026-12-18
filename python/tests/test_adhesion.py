@@ -9,19 +9,22 @@ from typing import Any, cast
 import microsimulator as ms
 import numpy as np
 import pytest
-from engine import Simulation, simulation_of
-from flow_reference import spheroid_drag
-from microsimulator import (
-    Adhesion,
-    BackendKind,
+from engine import (
     CellInit,
     ContactDynamicsParameters,
     GridBoundaryKind,
     GridShape,
-    Link,
-    PlaneConstraintInit,
     SignalGridSpec,
     SignalGridVelocityField,
+    Simulation,
+    simulation_of,
+)
+from flow_reference import spheroid_drag
+from microsimulator import (
+    Adhesion,
+    BackendKind,
+    Link,
+    PlaneConstraintInit,
     Vec3,
     backend_available,
 )
@@ -392,9 +395,7 @@ def _held(model: ms.Model) -> list[tuple[int, int, int]]:
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
-def test_a_model_binds_links_and_resumes_them_exactly(
-    backend: BackendKind, tmp_path: Path
-) -> None:
+def test_a_model_binds_links_and_resumes_them_exactly(backend: BackendKind, tmp_path: Path) -> None:
     uninterrupted = _adhering_colony(backend)
     uninterrupted.run(steps=80, dt=0.05)
     links = _held(uninterrupted)

@@ -1,8 +1,9 @@
 """The simulation beneath a model, for tests that drive the engine directly.
 
 The package's interface is the model. These names reach the engine
-underneath it: a simulation built and stepped by hand, the simulation of a
-model, and checkpoints and scene frames of a simulation.
+underneath it: a simulation built and stepped by hand, what it is built from
+and reports, the simulation of a model, and checkpoints and scene frames of a
+simulation.
 """
 
 from collections.abc import Mapping
@@ -11,9 +12,35 @@ from typing import Any
 
 from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
     BackendKind,
+    BiomassDeposit,
+    BiomassDepositParameters,
+    CellInit,
+    ContactDynamicsParameters,
+    ContactDynamicsResult,
+    DepositCells,
+    FlowDrag,
+    FlowParameters,
+    FlowPort,
+    FlowPortKind,
+    FlowReport,
+    FlowResult,
+    FlowSolverKind,
+    GridBoundary,
+    GridBoundaryKind,
+    GridBoundaryPatch,
+    GridFacePatch,
+    GridShape,
+    RateInstruction,
+    RateOp,
+    RatePlan,
+    SignalGridAffineReaction,
+    SignalGridSpec,
+    SignalGridVelocityField,
     Simulation,
     capture_simulation_scene,
     load_checkpoint,
+    signal_boundary_region_count,
+    signal_boundary_region_offsets,
     simulation_of,
 )
 from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
@@ -72,11 +99,37 @@ def load_simulation(
 
 
 __all__ = [
+    "BiomassDeposit",
+    "BiomassDepositParameters",
+    "CellInit",
+    "ContactDynamicsParameters",
+    "ContactDynamicsResult",
+    "DepositCells",
+    "FlowDrag",
+    "FlowParameters",
+    "FlowPort",
+    "FlowPortKind",
+    "FlowReport",
+    "FlowResult",
+    "FlowSolverKind",
+    "GridBoundary",
+    "GridBoundaryKind",
+    "GridBoundaryPatch",
+    "GridFacePatch",
+    "GridShape",
+    "RateInstruction",
+    "RateOp",
+    "RatePlan",
+    "SignalGridAffineReaction",
+    "SignalGridSpec",
+    "SignalGridVelocityField",
     "Simulation",
     "capture_simulation_scene",
     "declaring",
     "load_checkpoint",
     "load_simulation",
     "save_checkpoint",
+    "signal_boundary_region_count",
+    "signal_boundary_region_offsets",
     "simulation_of",
 ]

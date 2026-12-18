@@ -9,19 +9,29 @@ from typing import Any, cast
 import microsimulator as ms
 import numpy as np
 import pytest
-from engine import Simulation, load_simulation, save_checkpoint, simulation_of
+from engine import (
+    CellInit,
+    ContactDynamicsParameters,
+    GridBoundaryKind,
+    GridShape,
+    RateInstruction,
+    RateOp,
+    RatePlan,
+    SignalGridSpec,
+    SignalGridVelocityField,
+    Simulation,
+    load_simulation,
+    save_checkpoint,
+    simulation_of,
+)
 from flow_reference import spheroid_drag
 from microsimulator import (
     Backend,
     BackendKind,
     BoxConstraintInit,
-    CellInit,
     Chamber,
     ConstraintRegion,
-    ContactDynamicsParameters,
     Founder,
-    GridBoundaryKind,
-    GridShape,
     GrowthLoadLaw,
     GrowthLoadResponse,
     Jitter,
@@ -29,11 +39,6 @@ from microsimulator import (
     Model,
     ModelBuilder,
     PlaneConstraintInit,
-    RateInstruction,
-    RateOp,
-    RatePlan,
-    SignalGridSpec,
-    SignalGridVelocityField,
     Strain,
     Vec3,
     backend_available,
@@ -415,9 +420,7 @@ def test_unconfined_colony_grows_in_full_without_overlap(backend: BackendKind) -
             Model.builder("contact-dynamics-colony-test")
             .on(Backend(target))
             .seed(5)
-            .inside(
-                Chamber(planes=_plates(0.5)).with_surface(ms.Surface(friction=PLATE_FRICTION))
-            )
+            .inside(Chamber(planes=_plates(0.5)).with_surface(ms.Surface(friction=PLATE_FRICTION)))
             .inoculate(_colony_strain(4.0, 0.5), [Founder(length=2.0)])
             .mechanics(Mechanics())
             .reserving(512)
@@ -985,7 +988,7 @@ def test_growth_rate_survives_rounding_of_resting_length(
         cid = sim.add_cell(rod)
         change = RateInstruction()
         change.operation = RateOp.CELL_VOLUME_CHANGE_RATE
-        sim.set_rate_plan(ms.RatePlan(1, 0, [change], [0]))
+        sim.set_rate_plan(RatePlan(1, 0, [change], [0]))
         if mechanics:
             sim.step(dt, ContactDynamicsParameters())
         else:

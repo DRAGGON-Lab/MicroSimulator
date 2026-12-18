@@ -144,7 +144,7 @@ int main() {
   microsimulator::SphereConstraintInit sphere;
   sphere.center = {1.0F, 2.0F, 3.0F};
   sphere.radius = 8.0F;
-  sphere.allowed_region = microsimulator::SphereRegion::inside;
+  sphere.allowed_region = microsimulator::ConstraintRegion::inside;
   assert(original.add_sphere_constraint(sphere) == 2);
 
   original.step(0.125F);

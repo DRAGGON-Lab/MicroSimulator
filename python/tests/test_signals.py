@@ -4,24 +4,28 @@ import math
 from pathlib import Path
 
 import pytest
-from engine import Simulation, load_simulation, save_checkpoint
-from microsimulator import (
-    BackendKind,
+from engine import (
     CellInit,
     FlowPort,
     FlowPortKind,
     GridBoundary,
     GridBoundaryKind,
     GridBoundaryPatch,
-    GridFace,
     GridFacePatch,
     GridShape,
     RateInstruction,
     RateOp,
     RatePlan,
-    SignalAdvectionKind,
     SignalGridSpec,
     SignalGridVelocityField,
+    Simulation,
+    load_simulation,
+    save_checkpoint,
+)
+from microsimulator import (
+    BackendKind,
+    GridFace,
+    SignalAdvectionKind,
     Vec3,
     backend_available,
 )
@@ -434,9 +438,7 @@ def test_native_coupling_handles_empty_grids_and_atomic_failure() -> None:
             continue
         empty = Simulation(backend)
         empty.configure_signal_grid(_line_spec(), [0.0, 1.0, 0.0])
-        empty.set_rate_plan(
-            RatePlan(0, 1, [_instruction(RateOp.CONSTANT, value=0.0)], [], [0])
-        )
+        empty.set_rate_plan(RatePlan(0, 1, [_instruction(RateOp.CONSTANT, value=0.0)], [], [0]))
         empty.step(0.25)
         _assert_levels(empty.signal_levels, [1 / 7, 5 / 7, 1 / 7], 1.0e-5)
 

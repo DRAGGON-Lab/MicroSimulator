@@ -5,7 +5,17 @@ from math import isfinite
 import microsimulator as ms
 import numpy as np
 import pytest
-from engine import Simulation
+from engine import (
+    CellInit,
+    ContactDynamicsParameters,
+    DepositCells,
+    FlowDrag,
+    FlowParameters,
+    RateInstruction,
+    RateOp,
+    RatePlan,
+    Simulation,
+)
 from flow_reference import duct_grid
 from native_flow import axis_ports
 from numpy.typing import ArrayLike
@@ -70,8 +80,8 @@ def test_depth_graph_matches_fresh_system_after_rebinding() -> None:
         spec.obstacles = [0] * n + [1] * (spec.site_count - n)
         ports = axis_ports(spec, "y", 1.0)
         first = sim.solve_flow(spec, ports)
-        dragged = ms.FlowParameters()
-        forcing = ms.FlowDrag()
+        dragged = FlowParameters()
+        forcing = FlowDrag()
         forcing.drag = [12.0 * (i % 3) for i in range(spec.site_count)]
         dragged.forcing = forcing
         changed = sim.solve_flow(spec, ports, dragged)
@@ -86,7 +96,7 @@ def test_crowded_deposition_reuses_sorted_runs() -> None:
     sim = Simulation(CUDA)
     spec = duct_grid(1, 1, 1, (1, 1, 1))
     for n in (0, 256, 257, 1025, 513, 2):
-        cells = ms.DepositCells()
+        cells = DepositCells()
         cells.positions = [ms.Vec3()] * n
         cells.radii = [0.4] * n
         cells.lengths = [1 + (i % 7) / 8 for i in range(n)]
@@ -100,9 +110,7 @@ def test_crowded_deposition_reuses_sorted_runs() -> None:
 
 
 def test_interleaved_device_ownership() -> None:
-    simulations = [
-        Simulation(CUDA, device_index=i) for i in range(ms.backend_device_count(CUDA))
-    ]
+    simulations = [Simulation(CUDA, device_index=i) for i in range(ms.backend_device_count(CUDA))]
     simulations.append(Simulation(CUDA))
     grid = duct_grid(2051, 1, 1, (1, 1, 1))
     for sim in simulations:
@@ -120,10 +128,10 @@ def test_contact_replay_survives_resize_and_changed_parameters() -> None:
     wall.point = ms.Vec3(0, 0, -0.395)
     wall.inward_normal = ms.Vec3(0, 0, 1)
     sim.add_plane_constraint(wall)
-    params = ms.ContactDynamicsParameters()
+    params = ContactDynamicsParameters()
     for n in (1, 33, 129):
         for i in range(sim.cell_count, n):
-            cell = ms.CellInit()
+            cell = CellInit()
             cell.length, cell.radius = 1.0, 0.4
             cell.position = ms.Vec3(3 * i, 0, 0)
             cell.growth_rate = 0.01
@@ -132,7 +140,7 @@ def test_contact_replay_survives_resize_and_changed_parameters() -> None:
             fresh = Simulation(CUDA)
             fresh.add_plane_constraint(wall)
             for state in sim.cells():
-                cell = ms.CellInit()
+                cell = CellInit()
                 cell.position = state.position
                 cell.direction = state.direction
                 cell.radius = state.radius
@@ -155,12 +163,12 @@ def test_coupled_sorted_runs_with_partial_tail() -> None:
         grid = duct_grid(1, 1, 1, (1.0, 1.0, 1.0))
         grid.diffusion = [0.0]
         sim.configure_signal_grid(grid, [0.0])
-        rate = ms.RateInstruction()
-        rate.operation = ms.RateOp.CONSTANT
+        rate = RateInstruction()
+        rate.operation = RateOp.CONSTANT
         rate.value = 0.01
-        sim.set_rate_plan(ms.RatePlan(0, 1, [rate], [], [0]))
+        sim.set_rate_plan(RatePlan(0, 1, [rate], [], [0]))
         for i in range(1031):
-            cell = ms.CellInit()
+            cell = CellInit()
             cell.length = 1 + (i % 13) / 16
             sim.add_cell(cell)
         sim.step(0.001)

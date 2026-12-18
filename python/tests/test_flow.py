@@ -6,19 +6,22 @@ from dataclasses import dataclass
 import microsimulator as ms
 import numpy as np
 import pytest
-from engine import Simulation, simulation_of
-from microsimulator import (
-    BackendKind,
+from engine import (
     FlowPort,
     FlowPortKind,
     GridBoundaryKind,
     GridBoundaryPatch,
-    GridFace,
     GridFacePatch,
     GridShape,
     SignalGridAffineReaction,
     SignalGridSpec,
     SignalGridVelocityField,
+    Simulation,
+    simulation_of,
+)
+from microsimulator import (
+    BackendKind,
+    GridFace,
     Vec3,
     backend_available,
 )

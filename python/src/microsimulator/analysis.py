@@ -57,6 +57,7 @@ _TABLE_NAMES = frozenset(
 )
 _REQUIRED_TABLE_NAMES = frozenset({"frames.parquet", "cells.parquet", "species.parquet"})
 
+
 @dataclass(frozen=True, slots=True)
 class AnalysisDataset:
     """Validated analysis dataset with lazy typed table scans."""

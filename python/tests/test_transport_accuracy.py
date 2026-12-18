@@ -4,21 +4,23 @@ import math
 
 import numpy as np
 import pytest
-from engine import Simulation
-from microsimulator import (
-    BackendKind,
+from engine import (
     CellInit,
     GridBoundaryKind,
     GridBoundaryPatch,
-    GridFace,
     GridFacePatch,
     GridShape,
     RateInstruction,
     RateOp,
     RatePlan,
-    SignalAdvectionKind,
     SignalGridSpec,
     SignalGridVelocityField,
+    Simulation,
+)
+from microsimulator import (
+    BackendKind,
+    GridFace,
+    SignalAdvectionKind,
     Vec3,
     backend_available,
 )

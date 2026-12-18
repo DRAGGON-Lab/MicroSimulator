@@ -5,8 +5,15 @@ from dataclasses import dataclass, field
 import deposition_reference as reference
 import numpy as np
 import pytest
+from engine import (
+    SignalGridSpec,
+)
 from flow_reference import duct_grid
-from microsimulator import BackendKind, SignalGridSpec, Vec3, backend_available
+from microsimulator import (
+    BackendKind,
+    Vec3,
+    backend_available,
+)
 from native_flow import colony_species_density, colony_volume_fraction
 from numpy.typing import NDArray
 

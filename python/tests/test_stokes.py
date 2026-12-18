@@ -4,7 +4,13 @@ import math
 
 import numpy as np
 import pytest
-from engine import Simulation
+from engine import (
+    FlowPort,
+    FlowPortKind,
+    GridBoundaryKind,
+    GridFacePatch,
+    Simulation,
+)
 from flow_reference import (
     SQUARE_DUCT_PEAK_TO_MEAN,
     centerline_value,
@@ -15,11 +21,7 @@ from flow_reference import (
 )
 from microsimulator import (
     BackendKind,
-    FlowPort,
-    FlowPortKind,
-    GridBoundaryKind,
     GridFace,
-    GridFacePatch,
     backend_available,
 )
 from native_flow import (

@@ -21,24 +21,24 @@ from pathlib import Path
 import numpy as np
 from microsimulator import (
     BackendKind,
+    CellSnapshot,
+    GridFace,
+    Vec3,
+)
+from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]  # pyright: ignore[reportMissingModuleSource]
     BiomassDeposit,
     BiomassDepositParameters,
     CellInit,
-    CellSnapshot,
     DepositCells,
     FlowParameters,
     FlowPort,
     FlowPortKind,
     GridBoundaryKind,
-    GridFace,
     GridFacePatch,
     GridShape,
     SignalGridAffineReaction,
     SignalGridSpec,
     SignalGridVelocityField,
-    Vec3,
-)
-from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
     Simulation,
 )
 

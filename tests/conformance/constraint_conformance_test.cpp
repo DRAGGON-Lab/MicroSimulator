@@ -41,7 +41,7 @@ void populate_mixed_constraints(microsimulator::Simulation& simulation) {
 
   microsimulator::SphereConstraintInit inside;
   inside.radius = 5.0F;
-  inside.allowed_region = microsimulator::SphereRegion::inside;
+  inside.allowed_region = microsimulator::ConstraintRegion::inside;
   assert(simulation.add_sphere_constraint(inside) == 3);
 
   microsimulator::PlaneConstraintInit second_plane;

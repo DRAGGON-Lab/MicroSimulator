@@ -14,14 +14,17 @@ import pyarrow.parquet as pq
 import pytest
 import rfc8785
 import zarr
-from engine import Simulation, save_checkpoint
+from engine import (
+    CellInit,
+    GridShape,
+    SignalGridSpec,
+    Simulation,
+    save_checkpoint,
+)
 from microsimulator import (
     BackendKind,
     BoxConstraintInit,
-    CellInit,
-    GridShape,
     PlaneConstraintInit,
-    SignalGridSpec,
     Vec3,
     backend_device_count,
 )

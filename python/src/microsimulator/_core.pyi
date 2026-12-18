@@ -63,8 +63,6 @@ class ConstraintRegion(Enum):
     OUTSIDE: ConstraintRegion
     INSIDE: ConstraintRegion
 
-SphereRegion = ConstraintRegion
-
 class ExternalConstraintKind(Enum):
     PLANE: ExternalConstraintKind
     SPHERE: ExternalConstraintKind
@@ -461,7 +459,7 @@ class PlaneConstraintInit:
 class SphereConstraintInit:
     center: Vec3
     radius: float
-    allowed_region: SphereRegion
+    allowed_region: ConstraintRegion
 
     def __init__(
         self,
@@ -507,7 +505,7 @@ class _SphereConstraint:
     id: int
     center: Vec3
     radius: float
-    allowed_region: SphereRegion
+    allowed_region: ConstraintRegion
 
     def __init__(self) -> None: ...
 
@@ -582,7 +580,6 @@ class ExternalContactGraph:
     def contacts(self) -> list[ExternalContact]: ...
     def __len__(self) -> int: ...
     def incident_contact_indices(self, slot: int) -> list[int]: ...
-
 
 class GrowthLoadLaw(Enum):
     NONE: GrowthLoadLaw
@@ -1387,17 +1384,13 @@ class Lattice:
         spacing: tuple[float, float, float] = (1.0, 1.0, 1.0),
     ) -> None: ...
 
-type _EnvironmentLike = (
-    Environment | Layout | Dish | Chamber | Substrate
-)
+type _EnvironmentLike = Environment | Layout | Dish | Chamber | Substrate
 
 class Environment:
     @overload
     def __init__(self) -> None: ...
     @overload
-    def __init__(
-        self, device: Layout | Dish | Chamber | Substrate, /
-    ) -> None: ...
+    def __init__(self, device: Layout | Dish | Chamber | Substrate, /) -> None: ...
     def carrying(self, signal: Signal, medium: Medium = ...) -> Self: ...
     def removing_cells_where(self, condition: _ExprLike) -> Self: ...
     def resolved_at(self, spacing: tuple[float, float, float]) -> Self: ...
@@ -1843,9 +1836,7 @@ class DesignScene:
     def window(self, low: tuple[float, float], high: tuple[float, float]) -> DesignWindow: ...
 
 def parse_design_scene(text: str) -> DesignScene: ...
-def load_design_scene(
-    path: str | PathLike[str], *, max_bytes: int = ...
-) -> DesignScene: ...
+def load_design_scene(path: str | PathLike[str], *, max_bytes: int = ...) -> DesignScene: ...
 
 MAX_MASK_BYTES: int
 

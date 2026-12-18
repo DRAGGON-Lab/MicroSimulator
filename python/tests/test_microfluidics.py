@@ -9,7 +9,12 @@ from pathlib import Path
 import microsimulator as ms
 import numpy as np
 import pytest
-from engine import simulation_of
+from engine import (
+    ContactDynamicsParameters,
+    GridBoundaryKind,
+    SignalGridSpec,
+    simulation_of,
+)
 from microsimulator.design import DesignWindow, load_design_scene
 from numpy.typing import NDArray
 
@@ -35,13 +40,13 @@ def _example(filename: str, seed: int, backend: ms.BackendKind = ms.BackendKind.
     return ms.build_model(_EXAMPLES / filename, ms.ModelContext(backend, 0, seed=seed))[0]
 
 
-def _grid(model: ms.Model) -> ms.SignalGridSpec:
+def _grid(model: ms.Model) -> SignalGridSpec:
     grid = simulation_of(model)._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
     assert grid is not None
     return grid.spec
 
 
-def _fluid(spec: ms.SignalGridSpec) -> NDArray[np.bool_]:
+def _fluid(spec: SignalGridSpec) -> NDArray[np.bool_]:
     shape = (spec.shape.x, spec.shape.y, spec.shape.z)
     return np.asarray(spec.obstacles, dtype=np.uint8).reshape(shape) == 0
 
@@ -115,7 +120,7 @@ def test_trap_example_fills_its_trap_within_the_walls() -> None:
     # every overlap it accepts.
     report = model.last_step.contacts
     assert report is not None
-    slack = report.max_overlap + ms.ContactDynamicsParameters().overlap_tolerance
+    slack = report.max_overlap + ContactDynamicsParameters().overlap_tolerance
     assert min(contact.signed_separation for contact in walls) >= -slack
     for cell in cells:
         reach = abs(cell.direction.x) * cell.length * 0.5 + cell.radius
@@ -225,9 +230,8 @@ def test_a_scheduled_inlet_changes_the_media_entering_the_channel() -> None:
             size=(60, 120),
             ports=_THROUGH,
         )
-        chip = (
-            trap.carrying(dye, ms.Medium(diffusion=40.0, inlet=inlet))
-            .resolved_at((4.0, 4.0, 0.75))
+        chip = trap.carrying(dye, ms.Medium(diffusion=40.0, inlet=inlet)).resolved_at(
+            (4.0, 4.0, 0.75)
         )
         return ms.Model.builder("inlet").inside(chip).build(), dye
 
@@ -271,10 +275,9 @@ def test_a_design_window_projects_as_the_device_stated_by_hand() -> None:
     # before its inlet and outlet.
     nutrient = ms.Signal("nutrient")
 
-    def projected(device: ms.Layout) -> ms.SignalGridSpec:
-        chip = (
-            device.carrying(nutrient, ms.Medium(diffusion=40.0, inlet=10.0))
-            .resolved_at((5.0, 5.0, 0.825))
+    def projected(device: ms.Layout) -> SignalGridSpec:
+        chip = device.carrying(nutrient, ms.Medium(diffusion=40.0, inlet=10.0)).resolved_at(
+            (5.0, 5.0, 0.825)
         )
         return _grid(ms.Model.builder("projection").inside(chip).build())
 
@@ -405,7 +408,7 @@ def test_a_mixer_junction_delivers_the_shares_its_design_states() -> None:
         [0.0, 1.0, 0.0],
         [0.0, 0.0, 1.0],
     ]
-    assert spec.x_lower.kind == ms.GridBoundaryKind.NO_FLUX
+    assert spec.x_lower.kind == GridBoundaryKind.NO_FLUX
     assert spec.velocity_field is not None
     leaving = np.asarray(spec.velocity_field.x_faces).reshape(shape[0] + 1, shape[1], shape[2])[
         shape[0] - 1

@@ -29,13 +29,13 @@ from pathlib import Path
 import numpy as np
 from microsimulator import (
     BackendKind,
+    backend_available,
+)
+from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]  # pyright: ignore[reportMissingModuleSource]
     FlowParameters,
     FlowSolverKind,
     SignalGridSpec,
     SignalGridVelocityField,
-    backend_available,
-)
-from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
     Simulation,
 )
 
@@ -309,9 +309,7 @@ def bench_stated_walls(scale: int, simulation: Simulation) -> list[Result]:
     start = time.perf_counter()
     coarse = conductance_error(simulation, offset_channel(16 * scale))
     fine = conductance_error(simulation, offset_channel(32 * scale))
-    measured(
-        f"channel between sites n={32 * scale}", "conductance error", fine, 0.0, 0.004, start
-    )
+    measured(f"channel between sites n={32 * scale}", "conductance error", fine, 0.0, 0.004, start)
     measured(
         "channel between sites refinement",
         "observed convergence order",

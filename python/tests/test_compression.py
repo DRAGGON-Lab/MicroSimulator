@@ -6,16 +6,18 @@ import math
 
 import microsimulator as ms
 import pytest
-from engine import Simulation
-from microsimulator import (
-    BackendKind,
+from engine import (
     CellInit,
     ContactDynamicsParameters,
     GridBoundaryKind,
     GridShape,
+    SignalGridSpec,
+    Simulation,
+)
+from microsimulator import (
+    BackendKind,
     GrowthLoadLaw,
     PlaneConstraintInit,
-    SignalGridSpec,
     Vec3,
     backend_available,
 )

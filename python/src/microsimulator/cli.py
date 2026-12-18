@@ -355,9 +355,7 @@ def _run(arguments: argparse.Namespace) -> int:
         steps=_count(cast(int | None, arguments.steps), "--steps"),
         dt=cast(float | None, arguments.dt),
         output=cast(Path | None, arguments.output),
-        checkpoint_every=_count(
-            cast(int | None, arguments.checkpoint_every), "--checkpoint-every"
-        ),
+        checkpoint_every=_count(cast(int | None, arguments.checkpoint_every), "--checkpoint-every"),
         until_cells=_count(
             cast(int | None, arguments.stop_cell_count), "--stop-cell-count", least=1
         ),

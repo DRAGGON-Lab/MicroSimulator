@@ -102,7 +102,6 @@ NB_MODULE(_core, module) {
   nb::enum_<microsimulator::ConstraintRegion>(module, "ConstraintRegion")
       .value("OUTSIDE", microsimulator::ConstraintRegion::outside)
       .value("INSIDE", microsimulator::ConstraintRegion::inside);
-  module.attr("SphereRegion") = module.attr("ConstraintRegion");
 
   nb::enum_<microsimulator::ExternalConstraintKind>(module, "ExternalConstraintKind")
       .value("PLANE", microsimulator::ExternalConstraintKind::plane)

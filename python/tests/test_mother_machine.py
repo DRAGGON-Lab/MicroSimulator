@@ -13,12 +13,10 @@ from __future__ import annotations
 import math
 
 import pytest
-from engine import Simulation
+from engine import CellInit, ContactDynamicsParameters, Simulation
 from microsimulator import (
     Adhesion,
     BackendKind,
-    CellInit,
-    ContactDynamicsParameters,
     GrowthLoadLaw,
     PlaneConstraintInit,
     Vec3,

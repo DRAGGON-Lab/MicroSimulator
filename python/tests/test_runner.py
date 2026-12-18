@@ -425,9 +425,7 @@ def test_cli_exports_validates_and_runs_definitions(
 
     # A Model document runs with seed zero, and needs what it does not state.
     assert main(["run", "--definition", str(model_document), "--steps", "1", "--quiet"]) == 2
-    assert "an output path is required unless the run states one" in (
-        capfd.readouterr().err
-    )
+    assert "an output path is required unless the run states one" in (capfd.readouterr().err)
     alone = tmp_path / "alone.json"
     command = ["run", "--definition", str(model_document), "--output", str(alone), "--quiet"]
     assert main([*command, "--steps", "1"]) == 2

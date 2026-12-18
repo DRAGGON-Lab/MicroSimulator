@@ -119,9 +119,7 @@ def test_a_grid_states_a_positive_distance_at_its_fluid_sites_and_at_no_others()
 def _duct_conductance(width: float, height: float) -> float:
     """The volume a rectangular duct carries per unit pressure gradient at unit viscosity."""
     long, short = max(width, height), min(width, height)
-    series = sum(
-        math.tanh(k * math.pi * long / (2.0 * short)) / k**5 for k in range(1, 200, 2)
-    )
+    series = sum(math.tanh(k * math.pi * long / (2.0 * short)) / k**5 for k in range(1, 200, 2))
     return long * short**3 / 12.0 * (1.0 - 192.0 * short / (math.pi**5 * long) * series)
 
 

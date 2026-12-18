@@ -8,15 +8,24 @@ from pathlib import Path
 import microsimulator as ms
 import numpy as np
 import pytest
-from engine import Simulation
+from engine import (
+    FlowDrag,
+    FlowParameters,
+    FlowPort,
+    FlowPortKind,
+    FlowSolverKind,
+    GridFacePatch,
+    SignalGridSpec,
+    Simulation,
+)
 from flow_reference import duct_grid
 from native_flow import solve_flow_field, solve_stokes_field
 
 _BACKENDS = [backend for backend in ms.BackendKind if ms.backend_available(backend)]
 
 
-def _uniform(spec: ms.SignalGridSpec, drag: float, source_y: float) -> ms.FlowDrag:
-    cells = ms.FlowDrag()
+def _uniform(spec: SignalGridSpec, drag: float, source_y: float) -> FlowDrag:
+    cells = FlowDrag()
     cells.drag = [drag] * spec.site_count
     cells.source = [(0.0, source_y, 0.0)] * spec.site_count
     return cells
@@ -32,16 +41,12 @@ def test_cells_at_rest_slow_a_shallow_flow_as_their_drag_adds_to_the_walls(
     spec = duct_grid(3, 8, 2, (1.0, 0.5, 1.0))
     simulation = Simulation(backend)
     ports = [
-        ms.FlowPort(
-            ms.GridFace.Y_LOWER, ms.GridFacePatch((0, 0), (3, 2)), ms.FlowPortKind.PRESSURE, 6.0
-        ),
-        ms.FlowPort(
-            ms.GridFace.Y_UPPER, ms.GridFacePatch((0, 0), (3, 2)), ms.FlowPortKind.PRESSURE, 0.0
-        ),
+        FlowPort(ms.GridFace.Y_LOWER, GridFacePatch((0, 0), (3, 2)), FlowPortKind.PRESSURE, 6.0),
+        FlowPort(ms.GridFace.Y_UPPER, GridFacePatch((0, 0), (3, 2)), FlowPortKind.PRESSURE, 0.0),
     ]
     empty = simulation.solve_flow(spec, ports)
-    parameters = ms.FlowParameters()
-    cells = ms.FlowDrag()
+    parameters = FlowParameters()
+    cells = FlowDrag()
     cells.drag = [drag] * spec.site_count
     parameters.forcing = cells
     held = simulation.solve_flow(spec, ports, parameters)
@@ -50,12 +55,12 @@ def test_cells_at_rest_slow_a_shallow_flow_as_their_drag_adds_to_the_walls(
     assert empty.report.solves == held.report.solves == 1
 
 
-def _open_ends(spec: ms.SignalGridSpec, depth: int) -> list[ms.FlowPort]:
+def _open_ends(spec: SignalGridSpec, depth: int) -> list[FlowPort]:
     """Ports over the whole of both ends of a duct, with a pressure across them."""
-    patch = ms.GridFacePatch((0, 0), (spec.shape.x, depth))
+    patch = GridFacePatch((0, 0), (spec.shape.x, depth))
     return [
-        ms.FlowPort(ms.GridFace.Y_LOWER, patch, ms.FlowPortKind.PRESSURE, 1.0),
-        ms.FlowPort(ms.GridFace.Y_UPPER, patch, ms.FlowPortKind.PRESSURE, 0.0),
+        FlowPort(ms.GridFace.Y_LOWER, patch, FlowPortKind.PRESSURE, 1.0),
+        FlowPort(ms.GridFace.Y_UPPER, patch, FlowPortKind.PRESSURE, 0.0),
     ]
 
 
@@ -70,7 +75,7 @@ def test_the_force_of_cells_drives_a_shallow_flow_as_a_pressure_gradient_does(
     spec = duct_grid(3, 8, 2, (1.0, 0.5, 1.0))
     simulation = Simulation(backend)
     ports = _open_ends(spec, 2)
-    parameters = ms.FlowParameters()
+    parameters = FlowParameters()
     parameters.forcing = _uniform(spec, drag, 0.0)
     held = simulation.solve_flow(spec, ports, parameters)
     parameters.forcing = _uniform(spec, drag, source)
@@ -99,8 +104,8 @@ def test_the_force_of_cells_drives_a_resolved_flow_between_plates(backend: ms.Ba
     simulation = Simulation(backend)
     ports = _open_ends(spec, 1)
     # Binary32 keeps this grid's port solve from the default tolerance.
-    parameters = ms.FlowParameters()
-    parameters.solver = ms.FlowSolverKind.RESOLVED
+    parameters = FlowParameters()
+    parameters.solver = FlowSolverKind.RESOLVED
     parameters.relative_tolerance = 1.0e-5
     empty = simulation.solve_flow(spec, ports, parameters)
     parameters.forcing = _uniform(spec, 0.0, source)
@@ -215,9 +220,6 @@ def test_a_fixed_bed_resists_a_resolved_flow(backend: ms.BackendKind) -> None:
     # The walls carry part of what the bed's wake changes, so the pressure
     # rise answers for most of the force on the bed and not all of it.
     assert 0.6 * last.fluid_force.y < rise * 12.0 * 2.0 < 1.4 * last.fluid_force.y
-
-
-
 
 
 @pytest.mark.parametrize("backend", _BACKENDS)

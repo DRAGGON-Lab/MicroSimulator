@@ -10,24 +10,27 @@ from typing import Any, cast
 
 import pytest
 import rfc8785
-from engine import Simulation, capture_simulation_scene
+from engine import (
+    CellInit,
+    GridBoundaryKind,
+    GridShape,
+    SignalGridSpec,
+    Simulation,
+    capture_simulation_scene,
+)
 from microsimulator import (
     SCENE_FORMAT,
     SCENE_VERSION,
     BackendKind,
     BoxConstraintInit,
-    CellInit,
     ConstraintRegion,
     CylinderConstraintInit,
-    GridBoundaryKind,
-    GridShape,
     PlaneConstraintInit,
     SceneBackend,
     SceneCell,
     SceneConstraints,
     SceneError,
     SceneFrame,
-    SignalGridSpec,
     Vec3,
     backend_available,
     dumps_scene,

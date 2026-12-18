@@ -7,7 +7,11 @@ from pathlib import Path
 
 import microsimulator as ms
 import pytest
-from engine import Simulation, simulation_of
+from engine import (
+    CellInit,
+    Simulation,
+    simulation_of,
+)
 
 
 def _biomass_volume(length: float, radius: float) -> float:
@@ -24,7 +28,7 @@ def _capsule_volume(length: float, radius: float) -> float:
 
 def test_division_preserves_biomass_and_intracellular_amount() -> None:
     simulation = Simulation(species_count=1)
-    cell = ms.CellInit()
+    cell = CellInit()
     cell.length, cell.radius, cell.species = 6, 0.5, [3]
     parent = simulation.add_cell(cell)
     initial = _biomass_volume(cell.length, cell.radius)
@@ -51,10 +55,9 @@ def test_realized_growth_consumes_exactly_its_yield_on_every_backend(
     nutrient = ms.Signal("nutrient")
     marker = ms.Species("marker")
     # One voxel of medium, 4 on a side, that nothing enters or leaves.
-    bath = (
-        ms.Chamber(lattice=ms.Lattice(origin=(-2, -2, -2), shape=(1, 1, 1), spacing=(4, 4, 4)))
-        .carrying(nutrient, ms.Medium(initial=10.0))
-    )
+    bath = ms.Chamber(
+        lattice=ms.Lattice(origin=(-2, -2, -2), shape=(1, 1, 1), spacing=(4, 4, 4))
+    ).carrying(nutrient, ms.Medium(initial=10.0))
     cell = (
         ms.Strain("cell")
         .grows(0.7)
