@@ -19,12 +19,15 @@ from microsimulator import (
     ModelContext,
     build_model,
 )
+from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
+    simulation_of,
+)
 
 MARKS = {0, 1, 50, 100, 500, 1000}
 
 
 def snapshot(model: Model, step: int) -> dict[str, Any]:
-    simulation = model.simulation
+    simulation = simulation_of(model)
     checkpoint = simulation._checkpoint()
     grid = checkpoint.signal_grid
     field = None if grid is None else grid.spec.velocity_field
@@ -64,7 +67,7 @@ def run(backend: str, output: Path, steps: int) -> None:
         Path("examples/microfluidic_trap.py"), ModelContext(kind, 0, seed=42)
     )
     built = time.perf_counter()
-    simulation = model.simulation
+    simulation = simulation_of(model)
     info = simulation.backend_info
     if backend == "cuda" and (info.kind != BackendKind.CUDA or not info.native):
         raise RuntimeError("CUDA audit requires the native CUDA backend")

@@ -9,6 +9,7 @@ from typing import Any, cast
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import Simulation, simulation_of
 from flow_reference import spheroid_drag
 from microsimulator import (
     Adhesion,
@@ -22,7 +23,6 @@ from microsimulator import (
     PlaneConstraintInit,
     SignalGridSpec,
     SignalGridVelocityField,
-    Simulation,
     Vec3,
     backend_available,
 )
@@ -392,7 +392,7 @@ def _adhering_colony(backend: BackendKind) -> ms.Model:
 
 
 def _held(model: ms.Model) -> list[tuple[int, int, int]]:
-    return [(link.cell, link.pole, link.count) for link in model.simulation.links()]
+    return [(link.cell, link.pole, link.count) for link in model.links()]
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -495,12 +495,12 @@ def _tethered_on_a_floor(
         .time_unit("s")
         .build()
     )
-    model.simulation.set_links([_tether(int(model.ids()[0]), -1, Vec3(6.0, 9.4, 0.4))])
+    simulation_of(model).set_links([_tether(int(model.ids()[0]), -1, Vec3(6.0, 9.4, 0.4))])
     model.run(steps=40, dt=0.02)
-    checkpoint = model.simulation._checkpoint()
+    checkpoint = simulation_of(model)._checkpoint()
     assert checkpoint.signal_grid is not None
     spec = checkpoint.signal_grid.spec
-    shear = np.asarray(model.simulation.wall_shear_stress(spec, 1.0e-3)).reshape(
+    shear = np.asarray(simulation_of(model).wall_shear_stress(spec, 1.0e-3)).reshape(
         spec.shape.x, spec.shape.y, spec.shape.z
     )
     return model, float(shear[3, 30, 1])
@@ -515,8 +515,8 @@ def test_a_cell_on_a_channel_floor_lets_go_once_the_wall_shear_overcomes_its_lin
     unbreakable = 1.0e6
     slow, slow_shear = _tethered_on_a_floor(backend, 50.0, unbreakable)
     fast, fast_shear = _tethered_on_a_floor(backend, 100.0, unbreakable)
-    slow_tension = slow.simulation.links()[0].tension
-    fast_tension = fast.simulation.links()[0].tension
+    slow_tension = slow.links()[0].tension
+    fast_tension = fast.links()[0].tension
     assert slow_tension > 0.0
     # Between plates 4 apart the wall bears 6 viscosity u / H, in pascals.
     assert math.isclose(fast_shear, 6.0 * 1.0e-3 * 100.0 / 4.0, rel_tol=0.05)
@@ -528,10 +528,10 @@ def test_a_cell_on_a_channel_floor_lets_go_once_the_wall_shear_overcomes_its_lin
     # down the channel.
     strength = 1.5 * slow_tension
     held, _ = _tethered_on_a_floor(backend, 50.0, strength)
-    assert len(held.simulation.links()) == 1
+    assert len(held.links()) == 1
     assert np.allclose(held.positions()[0], slow.positions()[0], atol=1.0e-4)
     released, _ = _tethered_on_a_floor(backend, 100.0, strength)
-    assert released.simulation.links() == []
+    assert released.links() == []
     assert released.positions()[0][1] > fast.positions()[0][1] + 10.0
 
 

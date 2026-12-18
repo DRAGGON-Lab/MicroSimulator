@@ -52,6 +52,6 @@ Immediately after a restore, every stored integer and floating-point value equal
 
 The C++ core implements the format in `microsimulator/checkpoint_file.hpp`, so a C++ program saves and restores checkpoints with no Python in the process. The core stores and digests the controller and provenance without interpreting them.
 
-In Python, `load_checkpoint_bundle` returns the simulation together with its controller and channel metadata, and reads the names without running model code. `load_checkpoint` returns the simulation alone, and refuses a file whose controller or named channels it would otherwise discard.
+In Python, `model.save(path)` writes a checkpoint and `ms.Model.load(path)` continues it, on whichever backend the caller chooses.
 
 Checkpoints are exact and safe to parse, but JSON is slow to scan across a long run. For measurement, export them to [analysis datasets](datasets.md). For viewing, export them to a [replay bundle](frames.md#replay-bundles).

@@ -5,6 +5,7 @@ from math import isfinite
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import Simulation
 from flow_reference import duct_grid
 from native_flow import axis_ports
 from numpy.typing import ArrayLike
@@ -28,10 +29,10 @@ def test_signal_replay_after_boundary_change_and_failed_batch() -> None:
     for n in (1, 255, 256, 257, 1791, 1792, 1793, 2048, 2049, 4097):
         grid = duct_grid(1, n, 1, (1, 1, 1))
         initial = [float(i % 5) for i in range(n)]
-        reused = ms.Simulation(CUDA)
+        reused = Simulation(CUDA)
         reused.configure_signal_grid(grid, initial)
         for dt, value in ((0.01, 0.0), (0.01, 0.0), (0.025, 2.0)):
-            fresh = ms.Simulation(CUDA)
+            fresh = Simulation(CUDA)
             fresh.configure_signal_grid(grid, reused.signal_levels)
             for sim in (reused, fresh):
                 if value:
@@ -45,7 +46,7 @@ def test_signal_replay_after_boundary_change_and_failed_batch() -> None:
         assert reused_report.iterations == fresh_report.iterations
         assert reused_report.residual_rms == fresh_report.residual_rms
 
-    reused = ms.Simulation(CUDA)
+    reused = Simulation(CUDA)
     grid = duct_grid(4099, 1, 1, (1, 1, 1))
     grid.solver = ms.SignalSolveParameters(max_iterations=1)
     initial = [float(i % 3) for i in range(grid.site_count)]
@@ -56,14 +57,14 @@ def test_signal_replay_after_boundary_change_and_failed_batch() -> None:
     assert reused.time == before
     assert reused.signal_levels == initial
     reused.step(1e-5)
-    fresh = ms.Simulation(CUDA)
+    fresh = Simulation(CUDA)
     fresh.configure_signal_grid(grid, initial)
     fresh.step(1e-5)
     assert reused.signal_levels == fresh.signal_levels
 
 
 def test_depth_graph_matches_fresh_system_after_rebinding() -> None:
-    sim = ms.Simulation(CUDA)
+    sim = Simulation(CUDA)
     for n in (511, 512, 513, 4095, 4096, 4097, 8191, 8192, 8193, 4097):
         spec = duct_grid((n + 63) // 64, 64, 1, (1, 1, 1))
         spec.obstacles = [0] * n + [1] * (spec.site_count - n)
@@ -74,7 +75,7 @@ def test_depth_graph_matches_fresh_system_after_rebinding() -> None:
         forcing.drag = [12.0 * (i % 3) for i in range(spec.site_count)]
         dragged.forcing = forcing
         changed = sim.solve_flow(spec, ports, dragged)
-        fresh = ms.Simulation(CUDA).solve_flow(spec, ports, dragged)
+        fresh = Simulation(CUDA).solve_flow(spec, ports, dragged)
         assert changed.pressure == fresh.pressure
         assert changed.field.y_faces == fresh.field.y_faces
         assert changed.report.relative_residual == fresh.report.relative_residual
@@ -82,7 +83,7 @@ def test_depth_graph_matches_fresh_system_after_rebinding() -> None:
 
 
 def test_crowded_deposition_reuses_sorted_runs() -> None:
-    sim = ms.Simulation(CUDA)
+    sim = Simulation(CUDA)
     spec = duct_grid(1, 1, 1, (1, 1, 1))
     for n in (0, 256, 257, 1025, 513, 2):
         cells = ms.DepositCells()
@@ -93,16 +94,16 @@ def test_crowded_deposition_reuses_sorted_runs() -> None:
         cells.channels = [float(i % 17) for i in range(n)]
         result = sim.deposit_biomass(spec, cells)
         assert result.channels == sim.deposit_biomass(spec, cells).channels
-        cpu = ms.Simulation().deposit_biomass(spec, cells)
+        cpu = Simulation().deposit_biomass(spec, cells)
         _assert_close(result.density, cpu.density)
         _assert_close(result.channels, cpu.channels)
 
 
 def test_interleaved_device_ownership() -> None:
     simulations = [
-        ms.Simulation(CUDA, device_index=i) for i in range(ms.backend_device_count(CUDA))
+        Simulation(CUDA, device_index=i) for i in range(ms.backend_device_count(CUDA))
     ]
-    simulations.append(ms.Simulation(CUDA))
+    simulations.append(Simulation(CUDA))
     grid = duct_grid(2051, 1, 1, (1, 1, 1))
     for sim in simulations:
         sim.configure_signal_grid(grid, [1.0] * grid.site_count)
@@ -114,7 +115,7 @@ def test_interleaved_device_ownership() -> None:
 
 
 def test_contact_replay_survives_resize_and_changed_parameters() -> None:
-    sim = ms.Simulation(CUDA)
+    sim = Simulation(CUDA)
     wall = ms.PlaneConstraintInit()
     wall.point = ms.Vec3(0, 0, -0.395)
     wall.inward_normal = ms.Vec3(0, 0, 1)
@@ -128,7 +129,7 @@ def test_contact_replay_survives_resize_and_changed_parameters() -> None:
             cell.growth_rate = 0.01
             sim.add_cell(cell)
         for dt in (0.001, 0.001, 0.001, 0.002):
-            fresh = ms.Simulation(CUDA)
+            fresh = Simulation(CUDA)
             fresh.add_plane_constraint(wall)
             for state in sim.cells():
                 cell = ms.CellInit()
@@ -150,7 +151,7 @@ def test_contact_replay_survives_resize_and_changed_parameters() -> None:
 
 def test_coupled_sorted_runs_with_partial_tail() -> None:
     def run(backend: ms.BackendKind) -> list[float]:
-        sim = ms.Simulation(backend)
+        sim = Simulation(backend)
         grid = duct_grid(1, 1, 1, (1.0, 1.0, 1.0))
         grid.diffusion = [0.0]
         sim.configure_signal_grid(grid, [0.0])

@@ -8,6 +8,7 @@ from pathlib import Path
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import Simulation
 from flow_reference import duct_grid
 from native_flow import solve_flow_field, solve_stokes_field
 
@@ -29,7 +30,7 @@ def test_cells_at_rest_slow_a_shallow_flow_as_their_drag_adds_to_the_walls(
     # 1 / (1 + H^2 d / 12) of the flow the same pressures drive without them.
     height, drag = 2.0, 1.5
     spec = duct_grid(3, 8, 2, (1.0, 0.5, 1.0))
-    simulation = ms.Simulation(backend)
+    simulation = Simulation(backend)
     ports = [
         ms.FlowPort(
             ms.GridFace.Y_LOWER, ms.GridFacePatch((0, 0), (3, 2)), ms.FlowPortKind.PRESSURE, 6.0
@@ -67,7 +68,7 @@ def test_the_force_of_cells_drives_a_shallow_flow_as_a_pressure_gradient_does(
     # across the ports drives.
     height, drag, source = 2.0, 1.5, 0.3
     spec = duct_grid(3, 8, 2, (1.0, 0.5, 1.0))
-    simulation = ms.Simulation(backend)
+    simulation = Simulation(backend)
     ports = _open_ends(spec, 2)
     parameters = ms.FlowParameters()
     parameters.forcing = _uniform(spec, drag, 0.0)
@@ -95,7 +96,7 @@ def test_the_force_of_cells_drives_a_resolved_flow_between_plates(backend: ms.Ba
     count, source = 16, 0.8
     h = 1.0 / count
     spec = duct_grid(count, 6, 1, (h, 0.25, 1.0))
-    simulation = ms.Simulation(backend)
+    simulation = Simulation(backend)
     ports = _open_ends(spec, 1)
     # Binary32 keeps this grid's port solve from the default tolerance.
     parameters = ms.FlowParameters()
@@ -201,7 +202,7 @@ def test_cells_carried_by_the_flow_exert_no_force_on_it(backend: ms.BackendKind)
     assert abs(last.fluid_force.y) < 1e-3 * held_force
     assert math.isclose(last.ports[0].pressure, empty[-1].ports[0].pressure, rel_tol=1e-3)
     # The cells moved with the medium.
-    assert all(cell.position.y > 16.5 for cell in model.simulation.cells())
+    assert all(cell.position.y > 16.5 for cell in model.cells())
 
 
 @pytest.mark.parametrize("backend", _BACKENDS)

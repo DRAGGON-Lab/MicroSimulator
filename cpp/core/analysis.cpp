@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/simulation_io.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 #include "microsimulator/json.hpp"

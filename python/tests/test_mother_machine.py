@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 
 import pytest
+from engine import Simulation
 from microsimulator import (
     Adhesion,
     BackendKind,
@@ -20,7 +21,6 @@ from microsimulator import (
     ContactDynamicsParameters,
     GrowthLoadLaw,
     PlaneConstraintInit,
-    Simulation,
     Vec3,
     backend_available,
 )

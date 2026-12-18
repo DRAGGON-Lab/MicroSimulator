@@ -50,12 +50,11 @@ a_counts = model.levels(ms.Property("A copies"))
 
 ## Contact graphs
 
-Which cells touch is derived from the cells' geometry whenever it is needed. The engine underneath a model, `model.simulation`, returns it as a graph:
+Which cells touch is derived from the cells' geometry whenever it is needed. A model returns it as a graph:
 
 ```python
-simulation = model.simulation
-graph = simulation.find_cell_contacts()
-for cell in simulation.cells():
+graph = model.find_cell_contacts()
+for cell in model.cells():
     neighbors = graph.neighbor_ids(cell.slot)
 ```
 

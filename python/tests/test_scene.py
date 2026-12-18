@@ -10,6 +10,7 @@ from typing import Any, cast
 
 import pytest
 import rfc8785
+from engine import Simulation, capture_simulation_scene
 from microsimulator import (
     SCENE_FORMAT,
     SCENE_VERSION,
@@ -28,10 +29,8 @@ from microsimulator import (
     SceneError,
     SceneFrame,
     SignalGridSpec,
-    Simulation,
     Vec3,
     backend_available,
-    capture_scene,
     dumps_scene,
     load_scene,
     parse_scene,
@@ -122,7 +121,7 @@ def _resign(document: dict[str, Any]) -> str:
 
 
 def test_capture_scene_is_backend_neutral_and_complete() -> None:
-    reference = capture_scene(_simulation())
+    reference = capture_simulation_scene(_simulation())
     assert reference.time == 0.125
     assert reference.species_count == 2
     assert [cell.slot for cell in reference.cells] == [0, 1, 2]
@@ -166,11 +165,12 @@ def test_capture_scene_is_backend_neutral_and_complete() -> None:
         probe = Simulation(backend)
         if not probe.supports(BackendFeature.SIGNALS):
             continue
-        assert _semantic_frame(capture_scene(_simulation(backend))) == _semantic_frame(reference)
+        frame = capture_simulation_scene(_simulation(backend))
+        assert _semantic_frame(frame) == _semantic_frame(reference)
 
 
 def test_scene_round_trip_is_exact_and_uses_decimal_identifiers(tmp_path: Path) -> None:
-    frame = capture_scene(_simulation())
+    frame = capture_simulation_scene(_simulation())
     encoded = dumps_scene(frame)
     document = cast(dict[str, Any], json.loads(encoded))
     assert document["format"] == SCENE_FORMAT
@@ -218,12 +218,14 @@ def test_scene_preserves_identifiers_outside_javascript_integer_range() -> None:
 
 
 def test_scene_rejects_tampering_unknown_fields_and_duplicate_keys() -> None:
-    document = cast(dict[str, Any], json.loads(dumps_scene(capture_scene(_simulation()))))
+    frame = capture_simulation_scene(_simulation())
+    document = cast(dict[str, Any], json.loads(dumps_scene(frame)))
     document["frame"]["time"] = 3.0
     with pytest.raises(SceneError, match="digest"):
         parse_scene(json.dumps(document))
 
-    document = cast(dict[str, Any], json.loads(dumps_scene(capture_scene(_simulation()))))
+    frame = capture_simulation_scene(_simulation())
+    document = cast(dict[str, Any], json.loads(dumps_scene(frame)))
     document["frame"]["cells"][0]["color"] = [1.0, 0.0, 0.0]
     with pytest.raises(SceneError, match=r"unknown keys.*color"):
         parse_scene(_resign(document))
@@ -233,7 +235,7 @@ def test_scene_rejects_tampering_unknown_fields_and_duplicate_keys() -> None:
 
 
 def test_scene_rejects_invalid_geometry_and_grid_shape() -> None:
-    frame = capture_scene(_simulation())
+    frame = capture_simulation_scene(_simulation())
     bad_direction = frame.replace(
         cells=(frame.cells[0].replace(direction=(2.0, 0.0, 0.0)), *frame.cells[1:]),
     )
@@ -253,7 +255,7 @@ def test_scene_rejects_malformed_input(source: str | bytes) -> None:
 
 
 def test_scene_records_copy_and_pickle_by_value() -> None:
-    frame = capture_scene(_simulation())
+    frame = capture_simulation_scene(_simulation())
     assert copy.copy(frame) == frame
     assert copy.deepcopy(frame) == frame
     assert pickle.loads(pickle.dumps(frame)) == frame
@@ -262,7 +264,7 @@ def test_scene_records_copy_and_pickle_by_value() -> None:
 
 
 def test_parse_scene_accepts_bytes_like_and_rejects_unencodable_text() -> None:
-    frame = capture_scene(_simulation())
+    frame = capture_simulation_scene(_simulation())
     encoded = dumps_scene(frame)
     assert parse_scene(bytearray(encoded.encode())) == frame
     assert parse_scene(memoryview(encoded.encode())) == frame

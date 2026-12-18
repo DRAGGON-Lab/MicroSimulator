@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 
 import pytest
+from engine import Simulation, load_checkpoint, save_checkpoint
 from microsimulator import (
     BackendFeature,
     BackendKind,
@@ -21,11 +22,9 @@ from microsimulator import (
     RateOp,
     SignalAdvectionKind,
     SignalGridSpec,
-    Simulation,
     Vec3,
     backend_available,
 )
-from microsimulator.checkpoint import load_checkpoint, save_checkpoint
 from native_flow import solve_port_flow_field
 
 

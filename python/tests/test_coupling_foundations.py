@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 
 import pytest
+from engine import Simulation, load_checkpoint, save_checkpoint
 from microsimulator import (
     BackendKind,
     CellInit,
@@ -16,11 +17,8 @@ from microsimulator import (
     SignalGridAffineReaction,
     SignalGridSpec,
     SignalGridVelocityField,
-    Simulation,
     Vec3,
     backend_available,
-    load_checkpoint,
-    save_checkpoint,
 )
 
 

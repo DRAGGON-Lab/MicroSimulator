@@ -36,8 +36,10 @@ from microsimulator import (
     SignalGridAffineReaction,
     SignalGridSpec,
     SignalGridVelocityField,
-    Simulation,
     Vec3,
+)
+from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
+    Simulation,
 )
 
 WIDTH, LENGTH, HEIGHT = 20.0, 40.0, 4.0

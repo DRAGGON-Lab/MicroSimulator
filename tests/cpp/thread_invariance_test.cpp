@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 #include "microsimulator/threads.hpp"
 
 // Every scenario here is large enough that each threaded loop it reaches is

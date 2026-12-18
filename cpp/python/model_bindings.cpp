@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/model_access.hpp"
 #include "json_convert.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 #include "microsimulator/model.hpp"
@@ -200,6 +201,15 @@ void bind_model(nb::module_& module) {
         return "Backend(" + std::string(ms::backend_kind_name(self.kind)) + ", " +
                std::to_string(self.device_index) + ")";
       });
+  // The simulation beneath a model, for the engine's tests. It is not part of
+  // the package's interface.
+  module.def(
+      "simulation_of",
+      [](ms::Model& model) -> ms::Simulation& {
+        ms::python::BusyObjects::require_idle(&model);
+        return ms::detail::ModelAccess::simulation(model);
+      },
+      "model"_a, nb::rv_policy::reference, nb::keep_alive<0, 1>());
   module.def("cpu", [] { return ms::Backend::cpu(); });
   module.def("metal", &ms::Backend::metal, "device_index"_a = 0);
   module.def("cuda", &ms::Backend::cuda, "device_index"_a = 0);
@@ -978,7 +988,7 @@ void bind_model(nb::module_& module) {
       .def_prop_ro("backend",
                    [](const ms::Model& model) {
                      BusyObjects::require_idle(&model);
-                     return model.simulation().backend_info();
+                     return ms::detail::ModelAccess::simulation(model).backend_info();
                    })
       .def_prop_ro("strain_names",
                    [](const ms::Model& model) {
@@ -1006,23 +1016,52 @@ void bind_model(nb::module_& module) {
           [](const ms::Model& model) {
             return ms::python::from_json(ms::run_definition_to_json(model.run_definition()));
           })
-      .def_prop_ro(
-          "simulation",
-          [](ms::Model& model) -> ms::Simulation& {
+      .def("cells",
+           [](const ms::Model& model) {
+             BusyObjects::require_idle(&model);
+             return ms::detail::ModelAccess::simulation(model).cells();
+           })
+      .def("links",
+           [](const ms::Model& model) {
+             BusyObjects::require_idle(&model);
+             return model.links();
+           })
+      .def("find_cell_contacts",
+           [](const ms::Model& model) {
+             BusyObjects::require_idle(&model);
+             return model.find_cell_contacts();
+           })
+      .def("find_external_contacts",
+           [](const ms::Model& model) {
+             BusyObjects::require_idle(&model);
+             return model.find_external_contacts();
+           })
+      .def(
+          "lineage_parent",
+          [](const ms::Model& model, ms::CellId id) {
             BusyObjects::require_idle(&model);
-            return model.simulation();
+            return model.lineage_parent(id);
           },
-          nb::rv_policy::reference_internal)
+          "id"_a)
+      .def(
+          "sample_signals",
+          [](const ms::Model& model, ms::Vec3 position) {
+            BusyObjects::require_idle(&model);
+            return model.sample_signals(position);
+          },
+          "position"_a)
       .def("ids",
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);
-             const auto ids = model.simulation().world().geometry_state().ids;
+             const auto ids =
+                 ms::detail::ModelAccess::simulation(model).world().geometry_state().ids;
              return array_of<ms::CellId, 1>(ids, {ids.size()});
            })
       .def("positions",
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);
-             const auto geometry = model.simulation().world().geometry_state();
+             const auto geometry =
+                 ms::detail::ModelAccess::simulation(model).world().geometry_state();
              std::vector<float> packed(geometry.size() * 3);
              for (std::size_t cell = 0; cell < geometry.size(); ++cell) {
                packed[cell * 3] = geometry.position_x[cell];
@@ -1034,7 +1073,8 @@ void bind_model(nb::module_& module) {
       .def("directions",
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);
-             const auto geometry = model.simulation().world().geometry_state();
+             const auto geometry =
+                 ms::detail::ModelAccess::simulation(model).world().geometry_state();
              std::vector<float> packed(geometry.size() * 3);
              for (std::size_t cell = 0; cell < geometry.size(); ++cell) {
                packed[cell * 3] = geometry.direction_x[cell];
@@ -1045,27 +1085,33 @@ void bind_model(nb::module_& module) {
            })
       .def("lengths",
            [column](const ms::Model& model) {
-             return column(model, model.simulation().world().geometry_state().lengths);
+             return column(
+                 model,
+                 ms::detail::ModelAccess::simulation(model).world().geometry_state().lengths);
            })
       .def("radii",
            [column](const ms::Model& model) {
-             return column(model, model.simulation().world().geometry_state().radii);
+             return column(
+                 model, ms::detail::ModelAccess::simulation(model).world().geometry_state().radii);
            })
       .def("growth_rates",
            [column](const ms::Model& model) {
-             return column(model, model.simulation().world().cell_attributes().growth_rates);
+             return column(
+                 model,
+                 ms::detail::ModelAccess::simulation(model).world().cell_attributes().growth_rates);
            })
       .def("strains",
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);
-             const auto types = model.simulation().world().cell_attributes().cell_types;
+             const auto types =
+                 ms::detail::ModelAccess::simulation(model).world().cell_attributes().cell_types;
              return array_of<std::int32_t, 1>(types, {types.size()});
            })
       .def(
           "levels",
           [](const ms::Model& model, nb::handle what) {
             BusyObjects::require_idle(&model);
-            const auto& world = model.simulation().world();
+            const auto& world = ms::detail::ModelAccess::simulation(model).world();
             const auto pick = [&](std::span<const float> table, std::size_t width,
                                   std::size_t index) {
               std::vector<float> values(world.size());

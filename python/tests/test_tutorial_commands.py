@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from microsimulator import load_checkpoint_bundle
+from engine import load_checkpoint_bundle
 from microsimulator.cli import _parser  # pyright: ignore[reportPrivateUsage]
 
 ROOT = Path(__file__).resolve().parents[2]

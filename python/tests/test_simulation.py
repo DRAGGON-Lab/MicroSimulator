@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 
 import pytest
+from engine import Simulation
 from microsimulator import (
     BackendFeature,
     BackendKind,
@@ -24,7 +25,6 @@ from microsimulator import (
     RodEndpoint,
     SignalGridSpec,
     SignalGridVelocityField,
-    Simulation,
     SpeciesRatePlan,
     Vec3,
     backend_available,

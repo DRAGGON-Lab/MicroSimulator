@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import Simulation, simulation_of
 from microsimulator import (
     BackendFeature,
     BackendKind,
@@ -19,7 +20,6 @@ from microsimulator import (
     SignalGridAffineReaction,
     SignalGridSpec,
     SignalGridVelocityField,
-    Simulation,
     Vec3,
     backend_available,
 )
@@ -219,7 +219,7 @@ def test_a_trap_beside_a_channel_supports_a_numerical_field() -> None:
     )
     medium = ms.Medium(diffusion=40.0, inlet=10.0)
     model = ms.Model.builder("trap").inside(device.carrying(ms.Signal("media"), medium)).build()
-    grid = model.simulation._checkpoint().signal_grid
+    grid = simulation_of(model)._checkpoint().signal_grid
     assert grid is not None
     spec = grid.spec
     shape = spec.shape

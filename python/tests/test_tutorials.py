@@ -6,6 +6,7 @@ from pathlib import Path
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import load_checkpoint_bundle, simulation_of
 from microsimulator.checkpoint import JSONValue
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -61,7 +62,7 @@ def _build(
 
 
 def _cells(model: ms.Model) -> list[tuple[object, ...]]:
-    simulation = model.simulation
+    simulation = simulation_of(model)
     return [
         (
             cell.id,
@@ -93,7 +94,7 @@ def test_all_tutorial_scenarios_build_run_and_checkpoint(
     signals = model.last_step.signals
     assert (signals is not None and signals.converged) == bool(model.signal_names)
 
-    checkpoint = ms.load_checkpoint_bundle(output)
+    checkpoint = load_checkpoint_bundle(output)
     checkpoint.simulation.validate()
     assert isinstance(checkpoint.controller, dict)
     assert checkpoint.controller["kind"] == ms.MODEL_CONTROLLER_KIND
@@ -198,7 +199,7 @@ def test_conjugation_tutorial_transfers_only_on_contact(
     assert (recipient.name, donor.name) == ("recipient", "donor")
 
     # The founders stand apart, so nothing transfers while no cell touches another.
-    assert len(model.simulation.find_cell_contacts()) == 0
+    assert len(model.find_cell_contacts()) == 0
     model.step(0.02)
     assert model.last_step.transitions == 0
 
@@ -214,7 +215,7 @@ def test_danino_tutorial_uses_device_flow_obstacles_and_washout() -> None:
     model, _ = _build("danino_clock.py", 31)
     assert model.species_names == ["LuxI", "AiiA", "GFP"]
     assert model.signal_names == ["AHL", "nutrient"]
-    checkpoint = model.simulation._checkpoint()  # pyright: ignore[reportPrivateUsage]
+    checkpoint = simulation_of(model)._checkpoint()  # pyright: ignore[reportPrivateUsage]
     assert checkpoint.signal_grid is not None
     spec = checkpoint.signal_grid.spec
     assert spec.velocity_field is not None
@@ -231,7 +232,7 @@ def test_danino_tutorial_uses_device_flow_obstacles_and_washout() -> None:
 
     # AiiA in the cells gives the lattice a loss of AHL and of nothing else.
     model.run(steps=20, dt=0.005)
-    grid = model.simulation._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
+    grid = simulation_of(model)._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
     assert grid is not None and grid.spec.reaction is not None
     ahl_loss, nutrient_loss = np.asarray(grid.spec.reaction.loss_rates).reshape(2, -1)
     assert ahl_loss.sum() > 0.0
@@ -249,7 +250,7 @@ def test_pillar_channel_anchors_sheds_and_washes_out() -> None:
     assert resolved == 2
 
     adhesion_sites = ((-20.0, -46.0), (20.0, -46.0), (0.0, 14.0))
-    cells = model.simulation.cells()
+    cells = model.cells()
     anchored = [cell for cell in cells if cell.fixed]
     released = [cell for cell in cells if not cell.fixed]
     assert len(anchored) == 3

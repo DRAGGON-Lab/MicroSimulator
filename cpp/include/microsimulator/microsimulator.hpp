@@ -36,6 +36,5 @@
 #include "microsimulator/sbml.hpp"             // IWYU pragma: export
 #include "microsimulator/scene.hpp"            // IWYU pragma: export
 #include "microsimulator/session.hpp"          // IWYU pragma: export
-#include "microsimulator/simulation.hpp"       // IWYU pragma: export
 #include "microsimulator/strain.hpp"           // IWYU pragma: export
 #include "microsimulator/threads.hpp"          // IWYU pragma: export

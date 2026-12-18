@@ -7,6 +7,8 @@
 #include <utility>
 #include <vector>
 
+#include "core/model_access.hpp"
+#include "core/simulation_io.hpp"
 #include "json_reader.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/backend.hpp"
@@ -24,13 +26,6 @@ using detail::name_json;
 
 // The bytes a frame carries are the engine's own binary32 values.
 static_assert(std::endian::native == std::endian::little);
-
-[[nodiscard]] ChannelMetadata channel_metadata(const Model& model) {
-  const auto labels = [](const std::vector<std::string>& names) {
-    return ChannelMetadata::Labels(names.begin(), names.end());
-  };
-  return {.species = labels(model.symbols().species), .signals = labels(model.symbols().signals)};
-}
 
 [[nodiscard]] std::string_view bytes_of(const std::vector<float>& values) noexcept {
   return {reinterpret_cast<const char*>(values.data()), values.size() * sizeof(float)};
@@ -187,8 +182,9 @@ SessionState Session::state() const noexcept {
 
 SessionFrame Session::frame(const FrameOptions& options) const {
   std::optional<SignalGridVelocityField> velocity;
-  auto frame = capture_scene(model_->simulation(), channel_metadata(*model_),
-                             options.velocity ? &velocity : nullptr);
+  auto frame =
+      capture_scene(detail::ModelAccess::simulation(*model_), detail::channel_metadata(*model_),
+                    options.velocity ? &velocity : nullptr);
 
   JsonValue described;
   SessionFrame result;
@@ -235,7 +231,7 @@ SessionFrame Session::frame(const FrameOptions& options) const {
   std::string growth;
   if (options.growth) {
     // The scene shows the compressed length. Biomass follows the length at rest.
-    const auto compression = model_->simulation().world().compressions();
+    const auto compression = detail::ModelAccess::simulation(*model_).world().compressions();
     double biomass = 0.0;
     for (const auto& cell : frame.cells) {
       biomass += effective_cell_volume(cell.length + compression[cell.slot], cell.radius);

@@ -5,8 +5,9 @@ from dataclasses import dataclass
 
 import numpy as np
 import pytest
+from engine import Simulation
 from flow_reference import duct_grid
-from microsimulator import BackendKind, Simulation, Vec3, backend_available
+from microsimulator import BackendKind, Vec3, backend_available
 from native_flow import (
     biomass_volume,
     colony_volume_fraction,

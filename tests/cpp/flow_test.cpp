@@ -10,7 +10,7 @@
 #include "../../cpp/core/flow_multigrid.hpp"
 #include "../../cpp/core/flow_resolved_system.hpp"
 #include "../../cpp/cpu/cpu_flow_multigrid.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace {
 

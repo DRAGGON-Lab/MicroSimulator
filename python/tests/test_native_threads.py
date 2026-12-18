@@ -4,10 +4,10 @@ import threading
 import time
 
 import pytest
+from engine import Simulation
 from microsimulator import (
     GridShape,
     SignalGridSpec,
-    Simulation,
     Vec3,
     cpu_thread_count,
     set_cpu_thread_count,

@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 import pytest
+from engine import Simulation
 from microsimulator import (
     BackendKind,
     CellInit,
@@ -17,7 +18,6 @@ from microsimulator import (
     SignalAdvectionKind,
     SignalGridSpec,
     SignalGridVelocityField,
-    Simulation,
     Vec3,
     backend_available,
 )

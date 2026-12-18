@@ -6,6 +6,7 @@ import math
 
 import microsimulator as ms
 import pytest
+from engine import Simulation
 from microsimulator import (
     BackendFeature,
     BackendKind,
@@ -16,7 +17,6 @@ from microsimulator import (
     GrowthLoadLaw,
     PlaneConstraintInit,
     SignalGridSpec,
-    Simulation,
     Vec3,
     backend_available,
 )

@@ -81,7 +81,7 @@ ms::JsonValue check_frame(const Frame& frame, const ms::Model& model) {
 
   // The scene is a scene document: its digest holds and its frame validates.
   const auto scene = ms::parse_scene(ms::pretty_json(*header.find("scene")));
-  const auto captured = ms::capture_scene(model.simulation());
+  const auto captured = ms::capture_scene(model);
   assert(!scene.signal_grid.has_value());
   assert(scene.cells == captured.cells);
   assert(scene.constraints == captured.constraints);

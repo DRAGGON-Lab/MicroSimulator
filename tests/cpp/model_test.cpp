@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "core/model_access.hpp"
 #include "microsimulator/microsimulator.hpp"
 
 namespace {
@@ -112,8 +113,8 @@ void test_runs_repeat_and_resume_exactly() {
 
   // A model resumed from its checkpoint reaches the state of one that never
   // stopped, and its definition survives the round trip.
-  const auto expected = reference.simulation().checkpoint();
-  const auto actual = second.simulation().checkpoint();
+  const auto expected = microsimulator::detail::ModelAccess::simulation(reference).checkpoint();
+  const auto actual = microsimulator::detail::ModelAccess::simulation(second).checkpoint();
   assert(expected.world.cells.size() == actual.world.cells.size());
   for (std::size_t index = 0; index < expected.world.cells.size(); ++index) {
     const auto& left = expected.world.cells[index];
@@ -205,7 +206,7 @@ void test_species_inheritance_reports_and_degradation() {
     total += level;
   }
   assert(total > 0.0F);
-  const auto& reaction = model.simulation().signal_grid()->spec().reaction;
+  const auto& reaction = microsimulator::detail::ModelAccess::simulation(model).signal_grid()->spec().reaction;
   assert(reaction.has_value());
   float loss = 0.0F;
   for (const auto rate : reaction->loss_rates) {
@@ -299,7 +300,7 @@ void test_condition_transition_death_and_inlet_schedule() {
   model.run({.steps = 200, .dt = 0.02F});
   assert(model.cell_count(induced) == 1);
   // The inlet medium stands across the whole lower y face.
-  const auto& boundary = model.simulation().signal_grid()->spec().y_lower;
+  const auto& boundary = microsimulator::detail::ModelAccess::simulation(model).signal_grid()->spec().y_lower;
   assert(boundary.patches.size() == 1 && boundary.patches[0].values == std::vector<float>{20.0F});
 
   auto dying = ms::Model::builder("death")

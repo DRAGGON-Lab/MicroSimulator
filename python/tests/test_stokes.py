@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 import pytest
+from engine import Simulation
 from flow_reference import (
     SQUARE_DUCT_PEAK_TO_MEAN,
     centerline_value,
@@ -20,7 +21,6 @@ from microsimulator import (
     GridBoundaryKind,
     GridFace,
     GridFacePatch,
-    Simulation,
     backend_available,
 )
 from native_flow import (

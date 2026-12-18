@@ -13,12 +13,18 @@
 #include <vector>
 
 #include "microsimulator/atomic_file.hpp"
+#include "microsimulator/backend.hpp"
+#include "microsimulator/checkpoint.hpp"
+#include "microsimulator/contact_graph.hpp"
 #include "microsimulator/environment.hpp"
 #include "microsimulator/json.hpp"
-#include "microsimulator/simulation.hpp"
 #include "microsimulator/strain.hpp"
 
 namespace microsimulator {
+
+namespace detail {
+struct ModelAccess;
+}
 
 // A cell a model starts with.
 struct Founder {
@@ -455,16 +461,25 @@ class Model {
   [[nodiscard]] RunDefinition run_definition() const;
   // The names of the model's channels, each in the order of its index.
   [[nodiscard]] const SymbolTable& symbols() const noexcept;
-  // The engine underneath, for solver calls and inspection the model does
-  // not offer itself.
-  [[nodiscard]] Simulation& simulation() noexcept;
-  [[nodiscard]] const Simulation& simulation() const noexcept;
+  // Which cells touch, and which walls each cell touches, from the cells'
+  // geometry as it stands.
+  [[nodiscard]] ContactGraph find_cell_contacts() const;
+  [[nodiscard]] ExternalContactGraph find_external_contacts() const;
+  // The link groups that hold cells' poles to surfaces, ordered by cell and
+  // pole.
+  [[nodiscard]] std::vector<Link> links() const;
+  // The cell a cell was divided from, or none for a founder.
+  [[nodiscard]] std::optional<CellId> lineage_parent(CellId id) const noexcept;
+  // Every signal's concentration at a point, in the order of the signals.
+  // Throws for a point outside the lattice or inside a wall.
+  [[nodiscard]] std::vector<float> sample_signals(Vec3 position) const;
   // The document a checkpoint of this model holds.
   [[nodiscard]] struct CheckpointDocument checkpoint_document(
       const JsonValue& provenance = JsonValue::object({})) const;
 
  private:
   friend class CellRef;
+  friend struct detail::ModelAccess;
   struct Impl;
   explicit Model(std::unique_ptr<Impl> impl);
   std::unique_ptr<Impl> impl_;

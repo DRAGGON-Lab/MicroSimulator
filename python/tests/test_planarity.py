@@ -8,6 +8,7 @@ from itertools import pairwise
 from pathlib import Path
 
 import pytest
+from engine import simulation_of
 from microsimulator import BackendKind, ModelContext, backend_available, build_model
 from microsimulator.scene import capture_scene, dumps_scene
 
@@ -75,12 +76,12 @@ def test_tracing_a_model_does_not_change_its_run() -> None:
     context = ModelContext(BackendKind.CPU, 0, seed=17, parameters={"scenario": "two_types"})
     traced, _ = build_model(model_path, context)
     normal, _ = build_model(model_path, context)
-    trace = DIAGNOSTIC["Trace"](traced.simulation, plane_z=0.5)
+    trace = DIAGNOSTIC["Trace"](simulation_of(traced), plane_z=0.5)
     for _ in range(30):
         trace.step_model(traced, 0.02)
     normal.run(steps=30, dt=0.02)
-    assert dumps_scene(capture_scene(traced.simulation)) == dumps_scene(
-        capture_scene(normal.simulation)
+    assert dumps_scene(capture_scene(traced)) == dumps_scene(
+        capture_scene(normal)
     )
     assert traced.cell_count > len(trace.initial["cells"])
 

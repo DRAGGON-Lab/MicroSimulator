@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from engine import load_checkpoint_bundle
 from microsimulator import (
     MODEL_CONTROLLER_KIND,
     Backend,
@@ -16,7 +17,6 @@ from microsimulator import (
     Session,
     backend_device_count,
     build_model,
-    load_checkpoint_bundle,
 )
 from microsimulator.analysis import export_dataset, open_dataset
 from microsimulator.checkpoint import JSONValue

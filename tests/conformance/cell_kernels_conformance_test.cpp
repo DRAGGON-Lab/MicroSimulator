@@ -16,7 +16,7 @@
 
 #include "backend_devices.hpp"
 #include "microsimulator/backend.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 #include "microsimulator/threads.hpp"
 
 namespace {

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import microsimulator as ms
 import pytest
+from engine import simulation_of
 
 _WIDTH = 20.0
 _LENGTH = 40.0
@@ -14,7 +15,7 @@ _HEIGHT = 4.0
 
 
 def _velocity(model: ms.Model) -> list[float]:
-    grid = model.simulation._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
+    grid = simulation_of(model)._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
     assert grid is not None
     field = grid.spec.velocity_field
     assert field is not None
@@ -127,14 +128,14 @@ def test_a_port_that_reverses_carries_the_media_of_the_way_it_flows() -> None:
     _advance(model, 0.15)
     before = model.last_step.ports[1].flux
     assert before < 0.0
-    low = max(model.simulation.signal_levels)
+    low = max(simulation_of(model).signal_levels)
     # The inlet's dye is 1 and nothing brings in more.
     assert low <= 1.0 + 1.0e-5
     _advance(model, 0.6)
     assert model.last_step.ports[1].flux > 0.0
     assert math.isclose(model.last_step.ports[1].pressure, 20.0, rel_tol=1.0e-6)
     # The port's own medium now enters.
-    assert max(model.simulation.signal_levels) > 2.0
+    assert max(simulation_of(model).signal_levels) > 2.0
 
 
 def test_a_run_resumes_in_the_middle_of_a_schedule(tmp_path: Path) -> None:
@@ -153,7 +154,7 @@ def test_a_run_resumes_in_the_middle_of_a_schedule(tmp_path: Path) -> None:
         model.step(0.01)
         resumed.step(0.01)
     assert _velocity(resumed) == _velocity(model)
-    assert resumed.simulation.signal_levels == model.simulation.signal_levels
+    assert simulation_of(resumed).signal_levels == simulation_of(model).signal_levels
     assert [port.mean_speed for port in resumed.last_step.ports] == [
         port.mean_speed for port in model.last_step.ports
     ]

@@ -8,6 +8,13 @@ from typing import Any, cast
 
 import pytest
 import rfc8785
+from engine import (
+    Simulation,
+    load_checkpoint,
+    load_checkpoint_bundle,
+    save_checkpoint,
+    simulation_of,
+)
 from microsimulator import (
     CHECKPOINT_FORMAT,
     CHECKPOINT_VERSION,
@@ -26,15 +33,11 @@ from microsimulator import (
     RateOp,
     SignalGridAffineReaction,
     SignalGridSpec,
-    Simulation,
     SpeciesRatePlan,
     SphereConstraintInit,
     SphereRegion,
     Strain,
     Vec3,
-    load_checkpoint,
-    load_checkpoint_bundle,
-    save_checkpoint,
 )
 from microsimulator.checkpoint import JSONValue
 
@@ -402,7 +405,7 @@ def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_pat
     assert document["provenance"] == {"note": "kept"}
     bundle = load_checkpoint_bundle(path)
     assert bundle.controller == document["controller"]
-    _assert_cells_exact(bundle.simulation, model.simulation)
+    _assert_cells_exact(bundle.simulation, simulation_of(model))
     with pytest.raises(CheckpointError, match="controller state"):
         load_checkpoint(path)
 

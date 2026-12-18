@@ -6,7 +6,7 @@
 #include <type_traits>
 #include <utility>
 
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace microsimulator::detail {
 

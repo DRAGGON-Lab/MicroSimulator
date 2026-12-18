@@ -28,6 +28,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from engine import Simulation
 from microsimulator import (
     FlowParameters,
     FlowPort,
@@ -39,7 +40,6 @@ from microsimulator import (
     GridFacePatch,
     GridShape,
     SignalGridSpec,
-    Simulation,
     Vec3,
 )
 from numpy.typing import NDArray

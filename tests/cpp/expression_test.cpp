@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "microsimulator/expression.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace {
 

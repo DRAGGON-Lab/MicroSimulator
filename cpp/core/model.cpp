@@ -13,6 +13,7 @@
 #include <unordered_set>
 
 #include "core/flow_grid.hpp"
+#include "core/model_access.hpp"
 #include "core/model_documents.hpp"
 #include "core/random.hpp"
 #include "core/step_rollback.hpp"
@@ -2292,12 +2293,39 @@ const SymbolTable& Model::symbols() const noexcept {
   return impl_->symbols;
 }
 
-Simulation& Model::simulation() noexcept {
-  return *impl_->simulation;
+ContactGraph Model::find_cell_contacts() const {
+  return impl_->simulation->find_cell_contacts();
 }
 
-const Simulation& Model::simulation() const noexcept {
-  return *impl_->simulation;
+ExternalContactGraph Model::find_external_contacts() const {
+  return impl_->simulation->find_external_contacts();
+}
+
+std::vector<Link> Model::links() const {
+  return impl_->simulation->links();
+}
+
+std::optional<CellId> Model::lineage_parent(CellId id) const noexcept {
+  return impl_->simulation->lineage_parent(id);
+}
+
+std::vector<float> Model::sample_signals(Vec3 position) const {
+  return impl_->simulation->sample_signals(position);
+}
+
+Simulation& detail::ModelAccess::simulation(Model& model) noexcept {
+  return *model.impl_->simulation;
+}
+
+const Simulation& detail::ModelAccess::simulation(const Model& model) noexcept {
+  return *model.impl_->simulation;
+}
+
+ChannelMetadata detail::channel_metadata(const Model& model) {
+  const auto labels = [](const std::vector<std::string>& names) {
+    return ChannelMetadata::Labels(names.begin(), names.end());
+  };
+  return {.species = labels(model.symbols().species), .signals = labels(model.symbols().signals)};
 }
 
 float FieldView::operator()(std::uint32_t x, std::uint32_t y, std::uint32_t z) const {
@@ -2308,37 +2336,38 @@ float FieldView::operator()(std::uint32_t x, std::uint32_t y, std::uint32_t z) c
 }
 
 CellId CellRef::id() const noexcept {
-  return model_->simulation().world().geometry_state().ids[slot_];
+  return detail::ModelAccess::simulation(*model_).world().geometry_state().ids[slot_];
 }
 
 Vec3 CellRef::position() const noexcept {
-  const auto geometry = model_->simulation().world().geometry_state();
+  const auto geometry = detail::ModelAccess::simulation(*model_).world().geometry_state();
   return {geometry.position_x[slot_], geometry.position_y[slot_], geometry.position_z[slot_]};
 }
 
 Vec3 CellRef::direction() const noexcept {
-  const auto geometry = model_->simulation().world().geometry_state();
+  const auto geometry = detail::ModelAccess::simulation(*model_).world().geometry_state();
   return {geometry.direction_x[slot_], geometry.direction_y[slot_], geometry.direction_z[slot_]};
 }
 
 float CellRef::length() const noexcept {
-  return model_->simulation().world().geometry_state().lengths[slot_];
+  return detail::ModelAccess::simulation(*model_).world().geometry_state().lengths[slot_];
 }
 
 float CellRef::radius() const noexcept {
-  return model_->simulation().world().geometry_state().radii[slot_];
+  return detail::ModelAccess::simulation(*model_).world().geometry_state().radii[slot_];
 }
 
 float CellRef::growth_rate() const noexcept {
-  return model_->simulation().world().cell_attributes().growth_rates[slot_];
+  return detail::ModelAccess::simulation(*model_).world().cell_attributes().growth_rates[slot_];
 }
 
 bool CellRef::fixed() const noexcept {
-  return model_->simulation().world().cell_attributes().fixed[slot_] != 0;
+  return detail::ModelAccess::simulation(*model_).world().cell_attributes().fixed[slot_] != 0;
 }
 
 const std::string& CellRef::strain() const {
-  const auto type = model_->simulation().world().cell_attributes().cell_types[slot_];
+  const auto type =
+      detail::ModelAccess::simulation(*model_).world().cell_attributes().cell_types[slot_];
   return model_->impl_->strain_names.at(static_cast<std::size_t>(type));
 }
 
@@ -2348,7 +2377,10 @@ float CellRef::operator[](const Species& species) const {
   if (index == names.size()) {
     throw ModelError("the model holds no species '" + species.name + "'");
   }
-  return model_->simulation().world().species_state().levels[(slot_ * names.size()) + index];
+  return detail::ModelAccess::simulation(*model_)
+      .world()
+      .species_state()
+      .levels[(slot_ * names.size()) + index];
 }
 
 float CellRef::operator[](const Property& property) const {
@@ -2357,7 +2389,10 @@ float CellRef::operator[](const Property& property) const {
   if (index == names.size()) {
     throw ModelError("the model holds no property '" + property.name + "'");
   }
-  return model_->simulation().world().property_state().values[(slot_ * names.size()) + index];
+  return detail::ModelAccess::simulation(*model_)
+      .world()
+      .property_state()
+      .values[(slot_ * names.size()) + index];
 }
 
 }  // namespace microsimulator

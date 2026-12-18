@@ -9,6 +9,7 @@ from pathlib import Path
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import simulation_of
 from microsimulator.design import DesignWindow, load_design_scene
 from numpy.typing import NDArray
 
@@ -31,7 +32,7 @@ def _example(filename: str, seed: int, backend: ms.BackendKind = ms.BackendKind.
 
 
 def _grid(model: ms.Model) -> ms.SignalGridSpec:
-    grid = model.simulation._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
+    grid = simulation_of(model)._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
     assert grid is not None
     return grid.spec
 
@@ -51,7 +52,7 @@ def test_trap_example_builds_steps_and_transports_nutrient() -> None:
     model = _example("microfluidic_trap.py", 11)
     model.run(steps=20, dt=0.02)
 
-    simulation = model.simulation
+    simulation = simulation_of(model)
     middle_x = (_TRAP_MOUTH_X + _TRAP_BACK_X) * 0.5
     upstream = simulation.sample_signals(ms.Vec3(_TRAP_MOUTH_X * 0.5, 10.0, _HEIGHT * 0.5))[0]
     trap_interior = simulation.sample_signals(ms.Vec3(middle_x, _TRAP_MIDDLE_Y, _HEIGHT * 0.5))[0]
@@ -69,7 +70,7 @@ def test_trap_flow_changes_with_free_cells_and_resumes_at_refresh(tmp_path: Path
     model = _example("microfluidic_trap.py", 42)
     initial = _velocity(model)
     model.run(steps=200, dt=0.02)
-    cells = model.simulation.cells()
+    cells = model.cells()
     assert len(cells) > 1 and all(not cell.fixed for cell in cells)
     assert np.max(np.abs(np.subtract(_velocity(model), initial))) > 0.01
 
@@ -84,13 +85,13 @@ def test_trap_flow_changes_with_free_cells_and_resumes_at_refresh(tmp_path: Path
         resolved += resumed.last_step.flow_resolved
     assert resolved >= 1
     assert _velocity(resumed) == _velocity(model)
-    assert resumed.simulation.signal_levels == model.simulation.signal_levels
+    assert simulation_of(resumed).signal_levels == simulation_of(model).signal_levels
     assert np.array_equal(resumed.positions(), model.positions())
 
 
 def test_trap_example_fills_its_trap_within_the_walls() -> None:
     model = _example("microfluidic_trap.py", 42)
-    simulation = model.simulation
+    simulation = simulation_of(model)
     worst_overlap = 0.0
     # Long enough for the colony to reach the trap's mouth and press on all
     # three of its walls.
@@ -168,7 +169,7 @@ def test_biopixel_example_confines_a_monolayer_under_flow() -> None:
         resolved += model.last_step.flow_resolved
     assert resolved == 1
 
-    cells = model.simulation.cells()
+    cells = model.cells()
     assert len(cells) >= 2
     for cell in cells:
         assert 0.0 < cell.position.z < 1.65
@@ -314,7 +315,7 @@ def _deepest_wall_contact(device: ms.Layout, position: tuple[float, float, float
 
     founder = ms.Founder(position=position, direction=(0.0, 1.0, 0.0), length=1.0, radius=0.5)
     model = ms.Model.builder("walls").inside(device).inoculate(ms.Strain("cell"), [founder]).build()
-    contacts = model.simulation.find_external_contacts().contacts
+    contacts = model.find_external_contacts().contacts
     return min((contact.signed_separation for contact in contacts), default=math.inf)
 
 

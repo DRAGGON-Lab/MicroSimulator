@@ -12,6 +12,7 @@ from collections.abc import Iterable, Sequence
 from typing import Protocol
 
 import numpy as np
+from engine import Simulation
 from microsimulator import (
     BackendKind,
     BiomassDeposit,
@@ -28,7 +29,6 @@ from microsimulator import (
     GridFacePatch,
     SignalGridSpec,
     SignalGridVelocityField,
-    Simulation,
     Vec3,
 )
 from numpy.typing import NDArray

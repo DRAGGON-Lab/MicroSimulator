@@ -9,6 +9,7 @@ from typing import Any, cast
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import Simulation, load_checkpoint, save_checkpoint, simulation_of
 from flow_reference import spheroid_drag
 from microsimulator import (
     Backend,
@@ -34,7 +35,6 @@ from microsimulator import (
     RateOp,
     SignalGridSpec,
     SignalGridVelocityField,
-    Simulation,
     Strain,
     Vec3,
     backend_available,
@@ -366,7 +366,7 @@ def test_cell_between_walls_stalls_and_stops_consuming(backend: BackendKind) -> 
 def test_closed_chamber_fills_and_holds(backend: BackendKind) -> None:
     model = _chamber(backend)
     model.run(steps=300, dt=0.05)
-    simulation = model.simulation
+    simulation = simulation_of(model)
     count, footprint = model.cell_count, _footprint(simulation)
     model.run(steps=299, dt=0.05)
     lengths = model.lengths()
@@ -401,10 +401,10 @@ def test_a_chamber_of_low_friction_fills_at_a_bounded_cost(
         iterations += report.iterations
         halvings += report.halvings
         if model.completed_steps == 150:
-            settled = _footprint(model.simulation)
-    assert _deepest_overlap(model.simulation) < 0.01
-    assert 0.7 < _footprint(model.simulation) / 16.0 < 0.9
-    assert math.isclose(_footprint(model.simulation), settled, rel_tol=0.01)
+            settled = _footprint(simulation_of(model))
+    assert _deepest_overlap(simulation_of(model)) < 0.01
+    assert 0.7 < _footprint(simulation_of(model)) / 16.0 < 0.9
+    assert math.isclose(_footprint(simulation_of(model)), settled, rel_tol=0.01)
     # Few of its 170 steps are shortened.
     assert halvings <= 10
     assert iterations < 1_000_000
@@ -931,7 +931,7 @@ def test_growth_report_distinguishes_rest_growth_from_compression(backend: Backe
             expected = 1.0
         assert math.isclose(rate, expected, abs_tol=1e-6)
         assert 0 < rate <= model.growth_rates()[0] == 1
-        rod = model.simulation.cells()[0]
+        rod = model.cells()[0]
         # The rate predicts the increase in rest length, including the part
         # temporarily stored as compression in this substep.
         assert math.isclose(rod.length + rod.compression, 2 * (1 + 0.01 * rate), abs_tol=1e-6)
@@ -950,7 +950,7 @@ def test_live_growth_arrays_follow_the_current_step_and_are_opt_in() -> None:
     model.run(steps=10, dt=0.01)
     plain = json.loads(session.frame()[0])
     held = json.loads(session.frame(growth=True)[0])
-    rod = model.simulation.cells()[0]
+    rod = model.cells()[0]
     expected = math.pi * rod.radius**2 * (rod.length + rod.compression + 2 * rod.radius)
     assert math.isclose(held.pop("biomass"), expected, rel_tol=1e-6)
     assert held.pop("growth") == {
@@ -1047,8 +1047,8 @@ def test_growth_only_after_contact_and_restart(backend: BackendKind, tmp_path: P
     assert sim.cell(cid).compression > 0.05
     sim.set_cell_attributes(cid, 0.1, 0)
     path = tmp_path / "compressed.json"
-    ms.save_checkpoint(sim, path)
-    for run in (sim, ms.load_checkpoint(path, backend=backend)):
+    save_checkpoint(sim, path)
+    for run in (sim, load_checkpoint(path, backend=backend)):
         run.step(1.0)
         cell = run.cell(cid)
         assert cell.compression == 0.0

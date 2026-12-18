@@ -6,7 +6,7 @@
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 #include "microsimulator/threads.hpp"
 #include "native_call.hpp"
 

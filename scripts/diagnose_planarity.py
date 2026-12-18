@@ -31,14 +31,18 @@ from microsimulator import (
     PlaneConstraintInit,
     SignalGridSpec,
     SignalGridVelocityField,
-    Simulation,
     Strain,
     Vec3,
     backend_available,
     build_model,
     cell,
 )
-from microsimulator.scene import capture_scene, dumps_scene
+from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
+    Simulation,
+    capture_simulation_scene,
+    simulation_of,
+)
+from microsimulator.scene import dumps_scene
 
 
 def cells(simulation):
@@ -61,7 +65,7 @@ class Trace:
         self.tolerance = tolerance
         self.events = []
         self.first_event = None
-        self.initial = json.loads(dumps_scene(capture_scene(simulation)))["frame"]
+        self.initial = json.loads(dumps_scene(capture_simulation_scene(simulation)))["frame"]
         self.record("initialization", [], cells(simulation))
 
     def record(self, stage, before, after, **details):
@@ -240,7 +244,7 @@ def fixtures(backend, seed, dt):
         )
     for name, direction in (("planar_division", (1, 0, 0)), ("inherited_tilt", (1, 0, 0.2))):
         model = division_model(backend, seed, direction)
-        trace = Trace(model.simulation)
+        trace = Trace(simulation_of(model))
         trace.step_model(model, 0.0)
         results[name] = dict(
             classification="expected inherited geometry and normalized XY jitter",
@@ -335,7 +339,7 @@ def main():
             args.model,
             ModelContext(backend, 0, seed=args.seed, parameters=parameters),
         )
-        trace = Trace(model.simulation, args.plane_z)
+        trace = Trace(simulation_of(model), args.plane_z)
         completed = 0
         for _ in range(args.steps):
             if model.cell_count >= args.max_cells:

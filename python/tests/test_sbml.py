@@ -6,13 +6,13 @@ from pathlib import Path
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import Simulation
 from microsimulator import (
     BackendFeature,
     BackendKind,
     CellInit,
     ModelContext,
     SBMLImportError,
-    Simulation,
     backend_available,
     build_model,
     load_sbml,

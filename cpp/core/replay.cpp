@@ -10,6 +10,7 @@
 #include <system_error>
 #include <utility>
 
+#include "core/simulation_io.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/json.hpp"
 #include "microsimulator/names.hpp"

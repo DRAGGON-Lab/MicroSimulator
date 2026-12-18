@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace {
 

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import microsimulator as ms
 import pytest
+from engine import Simulation, simulation_of
 
 
 def _biomass_volume(length: float, radius: float) -> float:
@@ -23,7 +24,7 @@ def _capsule_volume(length: float, radius: float) -> float:
 
 @pytest.mark.parametrize("fraction", [0.2, 0.5, 0.8])
 def test_division_preserves_biomass_and_intracellular_amount(fraction: float) -> None:
-    simulation = ms.Simulation(species_count=1)
+    simulation = Simulation(species_count=1)
     cell = ms.CellInit()
     cell.length, cell.radius, cell.species = 6, 0.5, [3]
     parent = simulation.add_cell(cell)
@@ -85,4 +86,4 @@ def test_realized_growth_consumes_exactly_its_yield_on_every_backend(
     restored = ms.Model.load(tmp_path / "biomass.json", ms.Backend(backend))
     model.step(0.02)
     restored.step(0.02)
-    assert restored.simulation.signal_levels == model.simulation.signal_levels
+    assert simulation_of(restored).signal_levels == simulation_of(model).signal_levels

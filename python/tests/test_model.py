@@ -10,6 +10,7 @@ from typing import Any, cast
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import simulation_of
 
 
 def _trap(seed: int = 42) -> ms.Model:
@@ -179,7 +180,7 @@ def test_a_step_reports_its_divisions_and_removals_together() -> None:
     assert (model.last_step.divisions, model.last_step.removals) == (1, 1)
     assert model.ids().tolist() == [3, 4]
     assert model.lengths().tolist() == [1.25, 1.25]
-    assert [model.simulation.lineage_parent(cell) for cell in (3, 4)] == [1, 1]
+    assert [model.lineage_parent(cell) for cell in (3, 4)] == [1, 1]
     assert model.completed_steps == 1 and model.time == 0.0
 
     # A cell that would both divide and die only dies.
@@ -221,7 +222,7 @@ def test_failed_step_restores_parent_and_retry_matches_clean_step(
     if not ms.backend_available(backend):
         pytest.skip("backend unavailable")
     model = _retry_model(backend, mechanics)
-    sim = model.simulation
+    sim = simulation_of(model)
     before = tmp_path / "before.json"
     after = tmp_path / "after.json"
     model.save(before)
@@ -429,7 +430,7 @@ def test_floor_contact_recovers_after_resume_and_leaves_room_above(
 
     # Restore a small penetration as saved. Ordinary contact resolves it gradually.
     i = int(np.argmin(model.positions()[:, 2]))
-    model.simulation.set_cell_geometry(
+    simulation_of(model).set_cell_geometry(
         int(model.ids()[i]), ms.Vec3(10, 0, 0.4), ms.Vec3(1, 0, 0), 3.5
     )
     path = tmp_path / "floor.json"

@@ -14,13 +14,14 @@
 #include <utility>
 #include <vector>
 
+#include "core/simulation_io.hpp"
 #include "json_convert.hpp"
 #include "microsimulator/channels.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 #include "microsimulator/json.hpp"
+#include "microsimulator/model.hpp"
 #include "microsimulator/names.hpp"
 #include "microsimulator/scene.hpp"
-#include "microsimulator/simulation.hpp"
 #include "native_call.hpp"
 
 namespace nb = nanobind;
@@ -668,20 +669,18 @@ void bind_scenes(nb::module_& module) {
 
   module.def(
       "capture_scene",
+      [](const microsimulator::Model& model) {
+        microsimulator::python::BusyObjects::require_idle(&model);
+        return microsimulator::capture_scene(model);
+      },
+      "model"_a);
+  module.def(
+      "capture_simulation_scene",
       [](Simulation& simulation, const ChannelMetadata& channel_metadata) {
         const microsimulator::python::ReleasedCall call(&simulation);
         return microsimulator::capture_scene(simulation, channel_metadata);
       },
       "simulation"_a, nb::kw_only(), "channel_metadata"_a = ChannelMetadata{});
-  module.def(
-      "_capture_scene_with_velocity",
-      [](Simulation& simulation, const ChannelMetadata& channel_metadata) {
-        const microsimulator::python::ReleasedCall call(&simulation);
-        std::optional<microsimulator::SignalGridVelocityField> velocity;
-        auto frame = microsimulator::capture_scene(simulation, channel_metadata, &velocity);
-        return std::pair{std::move(frame), std::move(velocity)};
-      },
-      "simulation"_a, "channel_metadata"_a);
   module.def(
       "dumps_scene",
       [](const SceneFrame& frame) {

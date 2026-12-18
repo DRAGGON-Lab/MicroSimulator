@@ -6,6 +6,7 @@ import math
 
 import microsimulator as ms
 import pytest
+from engine import Simulation
 from native_flow import solve_flow_field
 
 _SCHEMES = [ms.SignalAdvectionKind.UPWIND, ms.SignalAdvectionKind.VAN_LEER]
@@ -66,7 +67,7 @@ def test_the_amounts_through_the_boundaries_are_the_change_in_the_grid(
     if not ms.backend_available(backend):
         pytest.skip(f"{backend.name} backend is unavailable")
     spec = _duct(scheme)
-    simulation = ms.Simulation(backend)
+    simulation = Simulation(backend)
     field, _ = solve_flow_field(spec, mean_inlet_speed=0.8, simulation=simulation)
     spec.velocity_field = field
     levels = [0.0 if solid else 0.2 for solid in spec.obstacles] * 2
@@ -113,7 +114,7 @@ def test_a_reservoir_at_the_level_inside_exchanges_nothing_without_flow() -> Non
     spec = _duct(ms.SignalAdvectionKind.UPWIND)
     spec.y_lower = _fixed([0.5, 0.5])
     spec.y_upper = _fixed([0.5, 0.5])
-    simulation = ms.Simulation()
+    simulation = Simulation()
     simulation.configure_signal_grid(spec, [0.0 if solid else 0.5 for solid in spec.obstacles] * 2)
     simulation.step(0.1)
     report = simulation.last_signal_solve_report

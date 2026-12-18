@@ -9,6 +9,7 @@
 
 #include "core/json_reader.hpp"
 #include "core/producer.hpp"
+#include "core/simulation_io.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/names.hpp"
 #include "microsimulator/sha256.hpp"

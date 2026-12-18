@@ -7,6 +7,7 @@ from typing import Any, cast
 
 import pytest
 import rfc8785
+from engine import Simulation, save_checkpoint
 from microsimulator import (
     BackendKind,
     CellInit,
@@ -14,11 +15,9 @@ from microsimulator import (
     GridShape,
     ModelContext,
     SignalGridSpec,
-    Simulation,
     Vec3,
     build_model,
     load_scene,
-    save_checkpoint,
 )
 from microsimulator.cli import main
 from microsimulator.replay import ReplayExportError, export_replay

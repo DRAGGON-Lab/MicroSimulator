@@ -9,7 +9,7 @@
 
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/sha256.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation_io.hpp"
 
 namespace {
 

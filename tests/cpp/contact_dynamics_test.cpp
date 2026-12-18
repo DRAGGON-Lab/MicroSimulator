@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "microsimulator/contact_dynamics.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace {
 

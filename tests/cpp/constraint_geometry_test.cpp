@@ -4,7 +4,7 @@
 #include <stdexcept>
 
 #include "microsimulator/constraints.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace {
 

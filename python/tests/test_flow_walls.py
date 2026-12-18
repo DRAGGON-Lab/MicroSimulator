@@ -7,6 +7,7 @@ import math
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import Simulation, simulation_of
 from flow_reference import (
     channel_ends,
     conductance_error,
@@ -20,7 +21,6 @@ from flow_reference import (
 )
 from microsimulator import (
     BackendKind,
-    Simulation,
     backend_available,
 )
 from native_flow import solve_port_stokes_field
@@ -201,7 +201,7 @@ def test_a_layout_states_the_distance_to_the_ends_of_a_narrow_port() -> None:
         .resolved_at((2.0, 2.0, 2.0))
     )
     model = ms.Model.builder("narrow").inside(environment).without_mechanics().build()
-    checkpoint = model.simulation._checkpoint()
+    checkpoint = simulation_of(model)._checkpoint()
     assert checkpoint.signal_grid is not None
     spec = checkpoint.signal_grid.spec
     distance = np.asarray(spec.wall_distance).reshape(spec.shape.x, spec.shape.y, spec.shape.z)

@@ -33,8 +33,10 @@ from microsimulator import (
     FlowSolverKind,
     SignalGridSpec,
     SignalGridVelocityField,
-    Simulation,
     backend_available,
+)
+from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
+    Simulation,
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python" / "tests"))

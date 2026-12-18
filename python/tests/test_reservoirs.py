@@ -7,6 +7,7 @@ from pathlib import Path
 
 import microsimulator as ms
 import pytest
+from engine import simulation_of
 
 _WIDTH = 20.0
 _LENGTH = 40.0
@@ -52,9 +53,9 @@ def _loop(
 
 
 def _device_amount(model: ms.Model) -> float:
-    grid = model.simulation._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
+    grid = simulation_of(model)._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
     assert grid is not None
-    return math.fsum(model.simulation.signal_levels) * grid.spec.voxel_volume
+    return math.fsum(simulation_of(model).signal_levels) * grid.spec.voxel_volume
 
 
 def test_a_loop_through_a_reservoir_keeps_what_it_holds() -> None:
@@ -117,7 +118,7 @@ def test_a_run_resumes_with_what_its_reservoirs_hold(tmp_path: Path) -> None:
         model.step(0.01)
         resumed.step(0.01)
     assert resumed.last_step.reservoirs == model.last_step.reservoirs
-    assert resumed.simulation.signal_levels == model.simulation.signal_levels
+    assert simulation_of(resumed).signal_levels == simulation_of(model).signal_levels
 
 
 def test_a_reservoir_is_checked_when_the_model_is_built() -> None:
@@ -200,7 +201,7 @@ def test_late_error_in_run_preserves_last_accepted_step(
         assert model.last_step.ports[0].mean_speed == clean.last_step.ports[0].mean_speed
         expected = clean.last_step.signals
         assert expected is not None
-        for actual in (model.last_step.signals, model.simulation.last_signal_solve_report):
+        for actual in (model.last_step.signals, simulation_of(model).last_signal_solve_report):
             assert actual is not None
             assert actual.boundary_amounts == expected.boundary_amounts
         clean.save(tmp_path / "clean.json")

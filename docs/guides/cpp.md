@@ -108,7 +108,7 @@ ms::StepReport last = model.last_step(); // divisions, removals, transitions, so
 
 `run` advances the stated number of steps and can be called again, so a program reports progress, captures frames, or analyzes between runs. A checkpoint holds the model's whole definition, and `Model::load` continues it on any backend without the program that built it. Every random draw comes from the builder's `seed`, and a model with the same seed repeats exactly on a backend, whatever the number of threads.
 
-A model converts to and from a [document](../reference/model-documents.md): `model_definition_to_json(model.definition())` writes one, and `Model(resolve_document(document))` builds a model from one. `model.simulation()` is the engine underneath, for contact graphs, scenes, and direct calls to the solvers.
+A model converts to and from a [document](../reference/model-documents.md): `model_definition_to_json(model.definition())` writes one, and `Model(resolve_document(document))` builds a model from one. A model also gives its contact graphs with `find_cell_contacts()` and `find_external_contacts()`, its adhesion links with `links()`, and a frame of itself with `capture_scene(model)`.
 
 ## When a declaration is wrong
 

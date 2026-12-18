@@ -18,7 +18,7 @@
 
 namespace microsimulator {
 
-class Simulation;
+class Model;
 
 inline constexpr std::string_view scene_format = "microsimulator-scene";
 inline constexpr std::uint32_t scene_format_version = 3;
@@ -161,12 +161,9 @@ struct SceneFrame {
   [[nodiscard]] bool operator==(const SceneFrame&) const = default;
 };
 
-// Captures a validated frame from the current simulation state. Throws
-// ChannelMetadataError when the labels do not match the simulation's channels.
-// The staggered velocity field of the same instant may be captured with it.
-[[nodiscard]] SceneFrame capture_scene(const Simulation& simulation,
-                                       const ChannelMetadata& channel_metadata = {},
-                                       std::optional<SignalGridVelocityField>* velocity = nullptr);
+// Captures a validated frame of a model as it stands, with its channels
+// labeled by the model's names.
+[[nodiscard]] SceneFrame capture_scene(const Model& model);
 
 // The scene document of a validated frame. Cell and constraint identifiers are
 // decimal strings because they exceed the integer range of JSON consumers

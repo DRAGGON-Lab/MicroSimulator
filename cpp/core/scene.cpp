@@ -8,11 +8,12 @@
 #include <utility>
 
 #include "core/json_reader.hpp"
+#include "core/model_access.hpp"
 #include "core/producer.hpp"
+#include "core/simulation_io.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/names.hpp"
 #include "microsimulator/sha256.hpp"
-#include "microsimulator/simulation.hpp"
 
 namespace microsimulator {
 namespace {
@@ -804,6 +805,10 @@ SceneFrame load_scene(const std::filesystem::path& path) {
     throw SceneError("could not read scene " + path_text(path) + ": " + error.what());
   }
   return parse_scene(encoded);
+}
+
+SceneFrame capture_scene(const Model& model) {
+  return capture_scene(detail::ModelAccess::simulation(model), detail::channel_metadata(model));
 }
 
 }  // namespace microsimulator

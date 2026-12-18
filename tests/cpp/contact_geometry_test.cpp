@@ -6,7 +6,7 @@
 #include <tuple>
 
 #include "microsimulator/contact_graph.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace {
 

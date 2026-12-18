@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 import rfc8785
+from engine import Simulation, capture_simulation_scene
 from microsimulator import (
     MAX_SCENE_CHANNELS,
     ChannelMetadata,
@@ -17,9 +18,7 @@ from microsimulator import (
     SceneGridBoundary,
     SceneSignalGrid,
     SignalGridSpec,
-    Simulation,
     Vec3,
-    capture_scene,
     dumps_scene,
     load_scene,
     parse_scene,
@@ -119,4 +118,4 @@ def test_capture_bounds_channel_counts(group: str) -> None:
         spec.advection = [Vec3() for _ in range(count)]
         simulation.configure_signal_grid(spec, [0.0] * count)
     with pytest.raises(SceneError, match="scene presentation channel budget of 4096"):
-        capture_scene(simulation)
+        capture_simulation_scene(simulation)
