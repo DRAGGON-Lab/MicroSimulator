@@ -87,8 +87,6 @@ struct FlowFeedback {
   // this share since it was last solved. Zero solves it only at the
   // interval.
   float coupling_tolerance{0.0F};
-  float tolerance{1.0e-6F};
-  std::uint32_t max_iterations{50'000};
 };
 
 struct RunOptions {
@@ -308,6 +306,9 @@ struct ModelDefinition {
   // Zero leaves the flow as it was first solved.
   std::uint64_t flow_resolve_interval{0};
   FlowFeedback flow_feedback{};
+  // The relative tolerance and the iteration limit of every flow solve.
+  float flow_tolerance{1.0e-6F};
+  std::uint32_t flow_max_iterations{50'000};
   // Refreshes what the cells degrade every this many steps.
   std::uint64_t degradation_interval{1};
   float degradation_radius{4.0F};
@@ -380,6 +381,9 @@ class ModelBuilder {
   ModelBuilder& without_mechanics();
   // Re-solves the device's flow around the colony every `steps` steps.
   ModelBuilder& resolving_flow_every(std::uint64_t steps, FlowFeedback feedback = {});
+  // Solves the device's flow to a relative tolerance in at most
+  // `max_iterations` iterations.
+  ModelBuilder& solving_flow_to(float tolerance, std::uint32_t max_iterations);
   // Refreshes the signal removal the strains' `degrades` rules cause every
   // `steps` steps, spreading each cell's biomass over `averaging_radius`.
   ModelBuilder& refreshing_degradation_every(std::uint64_t steps, float averaging_radius = 4.0F);

@@ -56,7 +56,6 @@ pub fn build() -> ModelBuilder {
             ])
             .resolved_flow(true),
     )
-        .solving_ports_to(0.00001)
         .with_fluid(Fluid::default().viscosity(0.002))
         .with_surface(
             Surface::default()
@@ -117,6 +116,7 @@ pub fn build() -> ModelBuilder {
                 .max_iterations(100)
                 .parallel_sine_threshold(0.2),
         )
+        .solving_flow_to(0.00001, 50000)
         .refreshing_degradation_every(20, 3.0)
         .stepping_by(0.01)
 }

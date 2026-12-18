@@ -79,7 +79,7 @@ The **normalized form** of a document is the document with:
 - `status` removed;
 - each real spelled as the shortest decimal that round-trips the binary64 holding its binary32 value exactly, so `0.1` is written `0.10000000149011612`;
 - each count spelled as an integer;
-- a member that governs a feature the model does not have set to its default. These are the other members of `mechanics` and every member of `numerics.contact` when `mechanics.enabled` is false, and `numerics.flow.portTolerance` when the device is not a `Layout`.
+- a member that governs a feature the model does not have set to its default. These are the other members of `mechanics` and every member of `numerics.contact` when `mechanics.enabled` is false.
 
 Serialized as RFC 8785 canonical JSON, the normalized form is the byte sequence two implementations compare. Two documents with the same normalized form state the same model.
 
@@ -439,9 +439,8 @@ The discretization the model is computed with. These settings change what the mo
 | `contact.contactDegeneracyEpsilon` | real | `1e-6` | |
 | `contact.constraintDegeneracyEpsilon` | real | `1e-6` | |
 | `flow.resolveInterval` | count | `0` | Re-solves the flow around the colony at least every this many steps. Zero leaves the flow as it was first solved. Not zero only in a model with mechanics and a device that media flows through. |
-| `flow.tolerance` | real | `1e-6` | |
+| `flow.tolerance` | real | `1e-6` | The relative tolerance of every flow solve. |
 | `flow.maxIterations` | count | `50000` | At least 1, at most 2^32 − 1. |
-| `flow.portTolerance` | real | `1e-6` | The tolerance of the flow through a `Layout`'s ports. |
 | `degradation.interval` | count | `1` | At least 1. Refreshes what the cells degrade every this many steps. |
 
 ## What a model computes

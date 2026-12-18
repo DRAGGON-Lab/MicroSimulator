@@ -79,7 +79,6 @@ export function build() {
       { side: "XUpper", low: 5, high: 15 },
     ],
     resolvedFlow: true,
-    flowTolerance: 0.00001,
   })
     .withFluid({ viscosity: 0.002 })
     .withSurface({
@@ -130,6 +129,7 @@ export function build() {
       load: exponentialLoad(0.01),
       parallelSineThreshold: 0.2,
     })
+    .solvingFlowTo(0.00001, 50000)
     .refreshingDegradationEvery(20, 3)
     .steppingBy(0.01);
 }

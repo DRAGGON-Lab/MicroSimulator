@@ -798,28 +798,10 @@ class Printer {
 }
 
 // What Rust states apart from what Python gives one verb: the limits of the
-// contact solve, of the flow solve, and of a layout's ports, and the turn
-// daughters take.
+// contact solve and the turn daughters take.
 function forRust(program: Program): Program {
   const rewrite = (node: Node): Node => {
     if (node.k !== "verb") {
-      if (node.k === "record" && node.type === "layout") {
-        const tolerance = node.fields.find(
-          ([name]) => name === "flow_tolerance",
-        );
-        if (tolerance !== undefined) {
-          const device: Node = {
-            ...node,
-            fields: node.fields.filter((field) => field !== tolerance),
-          };
-          return {
-            k: "verb",
-            on: device,
-            verb: "solving_ports_to",
-            args: [tolerance[1]],
-          };
-        }
-      }
       return node;
     }
     const on = rewrite(node.on);
@@ -849,36 +831,12 @@ function forRust(program: Program): Program {
             args: [{ k: "record", type: "contact", fields: contact }],
           };
     }
-    if (node.verb === "resolving_flow_every") {
-      const fields = second?.k === "record" ? second.fields : [];
-      const limit = (name: string) =>
-        fields.find(([member]) => member === name)?.[1];
-      const feedback: Node = {
-        k: "record",
-        type: "flow_feedback",
-        fields: fields.filter(
-          ([name]) => name !== "tolerance" && name !== "max_iterations",
-        ),
-      };
-      const stated: Node = {
-        k: "verb",
+    if (node.verb === "resolving_flow_every" && second === undefined) {
+      return {
+        ...node,
         on,
-        verb: "resolving_flow_every",
-        args: [first as Node, feedback],
+        args: [first as Node, { k: "record", type: "flow_feedback", fields: [] }],
       };
-      const tolerance = limit("tolerance");
-      const iterations = limit("max_iterations");
-      return tolerance === undefined && iterations === undefined
-        ? stated
-        : {
-            k: "verb",
-            on: stated,
-            verb: "solving_flow_to",
-            args: [
-              tolerance ?? { k: "num", v: 1e-6 },
-              iterations ?? { k: "num", v: 50000 },
-            ],
-          };
     }
     if (node.verb === "refreshing_degradation_every" && second === undefined) {
       return { ...node, on, args: [first as Node, { k: "num", v: 4 }] };
@@ -908,15 +866,10 @@ function forRust(program: Program): Program {
 verbs["model"] = {
   ...verbs["model"],
   contact: { params: [{ record: "contact" }], result: "model" },
-  solving_flow_to: { params: ["num", "int"], result: "model" },
 };
 verbs["strain"] = {
   ...verbs["strain"],
   with_jitter: { params: [{ enum: "jitter" }], result: "strain" },
-};
-verbs["env"] = {
-  ...verbs["env"],
-  solving_ports_to: { params: ["num"], result: "env" },
 };
 records["contact"] = (records["mechanics"] ?? []).filter(([name]) =>
   contactMembers.includes(name),

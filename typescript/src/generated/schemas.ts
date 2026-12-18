@@ -1501,6 +1501,7 @@ export const modelSchema: Schema = {
               "default": 0
             },
             "tolerance": {
+              "description": "The relative tolerance of every flow solve.",
               "$ref": "#/$defs/real",
               "default": 0.000001
             },
@@ -1509,11 +1510,6 @@ export const modelSchema: Schema = {
               "minimum": 1,
               "maximum": 4294967295,
               "default": 50000
-            },
-            "portTolerance": {
-              "description": "The tolerance of the flow through a layout's ports.",
-              "$ref": "#/$defs/real",
-              "default": 0.000001
             }
           },
           "additionalProperties": false,

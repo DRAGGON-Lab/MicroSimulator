@@ -720,15 +720,13 @@ export interface Numerics {
      * @default 0
      */
     resolveInterval?: number;
-    /** @default 0.000001 */
+    /**
+     * The relative tolerance of every flow solve.
+     * @default 0.000001
+     */
     tolerance?: number;
     /** @default 50000 */
     maxIterations?: number;
-    /**
-     * The tolerance of the flow through a layout's ports.
-     * @default 0.000001
-     */
-    portTolerance?: number;
   };
   /** @default {} */
   degradation?: {

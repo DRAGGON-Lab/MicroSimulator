@@ -283,7 +283,6 @@ describe("an environment", () => {
       boxes: [{ low: [0, 0, 0], high: [10, 10, 2] }],
       size: [10, 10],
       ports: [{ low: 1, high: 5, speed: 2, media: { nutrient: 3 } }],
-      flowTolerance: 1e-4,
     })
       .resolvedAt([1, 1, 0.5])
       .advecting("VanLeer")
@@ -302,7 +301,6 @@ describe("an environment", () => {
         advection: "VanLeer",
         solver: { maxIterations: 50 },
       },
-      flow: { portTolerance: 1e-4 },
     });
   });
 
@@ -353,11 +351,8 @@ describe("a model builder", () => {
         maxIterations: 500,
         load: exponentialLoad(0.1),
       })
-      .resolvingFlowEvery(5, {
-        hindrance: 3,
-        tolerance: 1e-5,
-        maxIterations: 9,
-      })
+      .resolvingFlowEvery(5, { hindrance: 3 })
+      .solvingFlowTo(1e-5, 9)
       .refreshingDegradationEvery(2, 6)
       .steppingBy(0.02)
       .document();

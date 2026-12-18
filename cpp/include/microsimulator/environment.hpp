@@ -184,7 +184,6 @@ struct Layout {
   // Solves the resolved Stokes flow through the ports in place of the
   // shallow depth-averaged flow.
   bool resolved_flow{false};
-  float flow_tolerance{1.0e-6F};
 
   MICROSIMULATOR_ENVIRONMENT_VERBS
 };

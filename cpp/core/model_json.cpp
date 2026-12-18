@@ -807,7 +807,7 @@ void read_items(ObjectReader& reader, std::string_view key, std::vector<Item>& t
   return box;
 }
 
-[[nodiscard]] Layout decode_layout(ObjectReader& reader, float port_tolerance) {
+[[nodiscard]] Layout decode_layout(ObjectReader& reader) {
   Layout layout;
   // A layout has no fluid and no window to default to.
   layout.boxes = decode_array(reader.require("boxes"), reader.at("boxes"), decode_fluid_box);
@@ -821,14 +821,10 @@ void read_items(ObjectReader& reader, std::string_view key, std::vector<Item>& t
   read_real(reader, "wallThickness", layout.wall_thickness);
   read_items(reader, "ports", layout.ports, decode_port);
   read_flag(reader, "resolvedFlow", layout.resolved_flow);
-  layout.flow_tolerance = port_tolerance;
   return layout;
 }
 
-// A layout's port tolerance is a numerical setting, stated apart from the
-// device and passed in here.
-[[nodiscard]] Device decode_device(const JsonValue& value, const JsonPath& path,
-                                   float port_tolerance) {
+[[nodiscard]] Device decode_device(const JsonValue& value, const JsonPath& path) {
   ObjectReader reader(value, path);
   const auto& type = expect_string(reader.require("type"), reader.at("type"));
   Device device;
@@ -839,7 +835,7 @@ void read_items(ObjectReader& reader, std::string_view key, std::vector<Item>& t
     read_vec3(reader, "center", dish.center);
     device = dish;
   } else if (type == "Layout") {
-    device = decode_layout(reader, port_tolerance);
+    device = decode_layout(reader);
   } else if (type == "Substrate") {
     device = Substrate{};
   } else if (type == "Chamber") {
@@ -863,9 +859,8 @@ struct Numerics {
   // The contact solve's members of the mechanics.
   Mechanics contact{};
   std::uint64_t resolve_interval{ModelDefinition{}.flow_resolve_interval};
-  float flow_tolerance{FlowFeedback{}.tolerance};
-  std::uint32_t flow_max_iterations{FlowFeedback{}.max_iterations};
-  float port_tolerance{Layout{}.flow_tolerance};
+  float flow_tolerance{ModelDefinition{}.flow_tolerance};
+  std::uint32_t flow_max_iterations{ModelDefinition{}.flow_max_iterations};
   std::uint64_t degradation_interval{ModelDefinition{}.degradation_interval};
 };
 
@@ -878,12 +873,9 @@ struct Numerics {
   numerics.solver = environment.solver();
   numerics.contact = definition.mechanics.value_or(Mechanics{});
   numerics.resolve_interval = definition.flow_resolve_interval;
-  numerics.flow_tolerance = definition.flow_feedback.tolerance;
-  numerics.flow_max_iterations = definition.flow_feedback.max_iterations;
+  numerics.flow_tolerance = definition.flow_tolerance;
+  numerics.flow_max_iterations = definition.flow_max_iterations;
   numerics.degradation_interval = definition.degradation_interval;
-  if (const auto* layout = std::get_if<Layout>(&environment.device()); layout != nullptr) {
-    numerics.port_tolerance = layout->flow_tolerance;
-  }
   return numerics;
 }
 
@@ -925,7 +917,6 @@ struct Numerics {
                           {"resolveInterval", count_json(numerics.resolve_interval)},
                           {"tolerance", number(numerics.flow_tolerance)},
                           {"maxIterations", count_json(numerics.flow_max_iterations)},
-                          {"portTolerance", number(numerics.port_tolerance)},
                       }));
   members.put("degradation",
               JsonValue::object({{"interval", count_json(numerics.degradation_interval)}}));
@@ -994,7 +985,6 @@ struct Numerics {
     read_count(flow_reader, "resolveInterval", numerics.resolve_interval, 0, max_safe_integer);
     read_real(flow_reader, "tolerance", numerics.flow_tolerance);
     read_count(flow_reader, "maxIterations", numerics.flow_max_iterations, 1, uint32_max);
-    read_real(flow_reader, "portTolerance", numerics.port_tolerance);
     flow_reader.finish();
   }
   if (const auto* degradation = reader.find("degradation"); degradation != nullptr) {
@@ -1089,8 +1079,7 @@ void at_path(const JsonPath& path, Step&& step) {
   return schedule;
 }
 
-[[nodiscard]] Environment decode_environment(const JsonValue* value, const JsonPath& path,
-                                             float port_tolerance) {
+[[nodiscard]] Environment decode_environment(const JsonValue* value, const JsonPath& path) {
   if (value == nullptr) {
     return Environment{};
   }
@@ -1098,7 +1087,7 @@ void at_path(const JsonPath& path, Step&& step) {
   Environment environment;
   if (const auto* device = reader.find("device"); device != nullptr) {
     environment = std::visit([](auto held) { return Environment(std::move(held)); },
-                             decode_device(*device, reader.at("device"), port_tolerance));
+                             decode_device(*device, reader.at("device")));
   }
   if (const auto* fluid = reader.find("fluid"); fluid != nullptr) {
     const auto fluid_path = reader.at("fluid");
@@ -1606,8 +1595,7 @@ namespace {
     }
   }
 
-  definition.environment = decode_environment(reader.find("environment"), reader.at("environment"),
-                                              numerics.port_tolerance);
+  definition.environment = decode_environment(reader.find("environment"), reader.at("environment"));
   const auto signals_path = numerics_path["signals"];
   if (numerics.spacing.has_value()) {
     const auto lattice_path = numerics_path["lattice"];
@@ -1633,8 +1621,8 @@ namespace {
     read_real(feedback_reader, "couplingTolerance", feedback.coupling_tolerance);
     feedback_reader.finish();
   }
-  feedback.tolerance = numerics.flow_tolerance;
-  feedback.max_iterations = numerics.flow_max_iterations;
+  definition.flow_tolerance = numerics.flow_tolerance;
+  definition.flow_max_iterations = numerics.flow_max_iterations;
 
   if (const auto* held = reader.find("degradation"); held != nullptr) {
     ObjectReader degradation_reader(*held, reader.at("degradation"));

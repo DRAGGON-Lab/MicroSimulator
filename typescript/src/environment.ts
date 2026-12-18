@@ -44,8 +44,6 @@ export interface LayoutOptions extends Omit<
   "type" | "ports"
 > {
   ports?: readonly LayoutPort[];
-  // The tolerance of the flow through the ports.
-  flowTolerance?: number;
 }
 
 /**
@@ -69,7 +67,6 @@ export function pulse(
 export class Environment {
   readonly #device: documents.Device | undefined;
   readonly #media: documents.Medium[] = [];
-  readonly #portTolerance: number | undefined;
   #flowSpeed: number | undefined;
   #fluid: Fluid | undefined;
   #surface: Surface | undefined;
@@ -79,9 +76,8 @@ export class Environment {
   #advection: SignalAdvection | undefined;
   #solver: SignalSolver | undefined;
 
-  constructor(device?: documents.Device, portTolerance?: number) {
+  constructor(device?: documents.Device) {
     this.#device = device;
-    this.#portTolerance = portTolerance;
   }
 
   // Media moves through the device at this mean speed.
@@ -229,9 +225,6 @@ export class Environment {
     if (Object.keys(signals).length > 0) {
       held.signals = signals;
     }
-    if (this.#portTolerance !== undefined) {
-      held.flow = { portTolerance: this.#portTolerance };
-    }
     return structuredClone(held);
   }
 }
@@ -241,7 +234,7 @@ export class Environment {
  * of a chip design, spanning 0 to `size[0]` in x and 0 to `size[1]` in y.
  */
 export function layout(options: LayoutOptions): Environment {
-  const { ports, flowTolerance, ...rest } = options;
+  const { ports, ...rest } = options;
   const device: documents.LayoutDevice = { type: "Layout", ...rest };
   if (ports !== undefined) {
     device.ports = ports.map(({ media, ...port }) =>
@@ -256,7 +249,7 @@ export function layout(options: LayoutOptions): Environment {
           },
     );
   }
-  return new Environment(device, flowTolerance);
+  return new Environment(device);
 }
 
 // A cylinder about the z axis that holds the cells inside it.

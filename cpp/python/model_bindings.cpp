@@ -597,7 +597,7 @@ void bind_model(nb::module_& module) {
       "__init__",
       [](ms::Layout* self, const std::vector<std::pair<Triple, Triple>>& boxes,
          const std::array<float, 2>& size, ms::GridFace inlet, float wall_thickness,
-         std::vector<ms::LayoutPort> ports, bool resolved_flow, float flow_tolerance) {
+         std::vector<ms::LayoutPort> ports, bool resolved_flow) {
         std::vector<ms::FluidBox> fluid;
         for (const auto& [low, high] : boxes) {
           fluid.push_back({.low = vec3(low), .high = vec3(high)});
@@ -607,12 +607,10 @@ void bind_model(nb::module_& module) {
                               .inlet = inlet,
                               .wall_thickness = wall_thickness,
                               .ports = std::move(ports),
-                              .resolved_flow = resolved_flow,
-                              .flow_tolerance = flow_tolerance};
+                              .resolved_flow = resolved_flow};
       },
       "boxes"_a, "size"_a, "inlet"_a = ms::GridFace::y_lower, "wall_thickness"_a = 10.0F,
-      "ports"_a = std::vector<ms::LayoutPort>{}, "resolved_flow"_a = false,
-      "flow_tolerance"_a = 1.0e-6F);
+      "ports"_a = std::vector<ms::LayoutPort>{}, "resolved_flow"_a = false);
   def_environment_verbs(layout);
 
   auto dish = nb::class_<ms::Dish>(module, "Dish");
@@ -705,18 +703,14 @@ void bind_model(nb::module_& module) {
       .def(
           "__init__",
           [](ms::FlowFeedback* self, float averaging_radius, float hindrance,
-             float max_volume_fraction, float coupling_tolerance, float tolerance,
-             std::uint32_t max_iterations) {
+             float max_volume_fraction, float coupling_tolerance) {
             new (self) ms::FlowFeedback{.averaging_radius = averaging_radius,
                                         .hindrance = hindrance,
                                         .max_volume_fraction = max_volume_fraction,
-                                        .coupling_tolerance = coupling_tolerance,
-                                        .tolerance = tolerance,
-                                        .max_iterations = max_iterations};
+                                        .coupling_tolerance = coupling_tolerance};
           },
           nb::kw_only(), "averaging_radius"_a = 4.0F, "hindrance"_a = 10.0F,
-          "max_volume_fraction"_a = 0.9F, "coupling_tolerance"_a = 0.0F, "tolerance"_a = 1.0e-6F,
-          "max_iterations"_a = 50'000);
+          "max_volume_fraction"_a = 0.9F, "coupling_tolerance"_a = 0.0F);
 
   nb::enum_<ms::StopReason>(module, "StopReason")
       .value("STEP_LIMIT", ms::StopReason::step_limit)
@@ -786,6 +780,11 @@ void bind_model(nb::module_& module) {
           [](ms::ModelBuilder& self, std::uint64_t steps, const ms::FlowFeedback& feedback)
               -> ms::ModelBuilder& { return self.resolving_flow_every(steps, feedback); },
           "steps"_a, "feedback"_a = ms::FlowFeedback{}, build_verb)
+      .def(
+          "solving_flow_to",
+          [](ms::ModelBuilder& self, float tolerance, std::uint32_t max_iterations)
+              -> ms::ModelBuilder& { return self.solving_flow_to(tolerance, max_iterations); },
+          "tolerance"_a, "max_iterations"_a, build_verb)
       .def(
           "refreshing_degradation_every",
           [](ms::ModelBuilder& self, std::uint64_t steps, float radius) -> ms::ModelBuilder& {

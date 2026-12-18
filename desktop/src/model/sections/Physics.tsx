@@ -248,11 +248,6 @@ export function NumericsPage() {
           integer
           minimum={1}
         />
-        <NumberAt
-          path={[...numerics, "flow", "portTolerance"]}
-          label="Port tolerance"
-          hint="Of the flow through a layout's ports."
-        />
       </Group>
       <Group title="Degradation">
         <NumberAt

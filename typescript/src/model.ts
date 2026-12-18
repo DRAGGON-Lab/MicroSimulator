@@ -32,11 +32,8 @@ type Feedback = NonNullable<documents.ModelSpec["flowFeedback"]>;
 export interface Mechanics
   extends Omit<documents.Mechanics, "enabled">, Contact {}
 
-// How the colony resists the device's flow, and the limits of the flow solve.
-export interface FlowFeedback extends Feedback {
-  tolerance?: number;
-  maxIterations?: number;
-}
+// How the colony resists the device's flow.
+export type FlowFeedback = Feedback;
 
 export type TimeUnit = NonNullable<
   NonNullable<documents.ModelSpec["units"]>["time"]
@@ -204,6 +201,7 @@ export class ModelBuilder {
   #mechanics: Mechanics | false | undefined;
   #feedback: FlowFeedback | undefined;
   #resolveInterval: number | undefined;
+  #flowLimits: { tolerance: number; maxIterations: number } | undefined;
   #degradation: { interval: number; averagingRadius: number } | undefined;
   #timeStep: number | undefined;
 
@@ -246,6 +244,19 @@ export class ModelBuilder {
     }
     this.#resolveInterval = steps;
     this.#feedback = feedback;
+    return this;
+  }
+
+  // The flow is solved to this relative tolerance in at most
+  // `maxIterations` iterations.
+  solvingFlowTo(tolerance: number, maxIterations: number): this {
+    if (!(Number.isFinite(tolerance) && tolerance > 0)) {
+      throw new ModelError("the flow tolerance must be finite and positive");
+    }
+    if (!(Number.isSafeInteger(maxIterations) && maxIterations > 0)) {
+      throw new ModelError("the flow solve needs at least one iteration");
+    }
+    this.#flowLimits = { tolerance, maxIterations };
     return this;
   }
 
@@ -357,14 +368,11 @@ export class ModelBuilder {
       }
     }
     if (this.#resolveInterval !== undefined) {
-      const { tolerance, maxIterations, ...feedback } = this.#feedback ?? {};
-      spec.flowFeedback = feedback;
-      numerics.flow = {
-        ...numerics.flow,
-        resolveInterval: this.#resolveInterval,
-        ...(tolerance === undefined ? {} : { tolerance }),
-        ...(maxIterations === undefined ? {} : { maxIterations }),
-      };
+      spec.flowFeedback = { ...this.#feedback };
+      numerics.flow = { resolveInterval: this.#resolveInterval };
+    }
+    if (this.#flowLimits !== undefined) {
+      numerics.flow = { ...numerics.flow, ...this.#flowLimits };
     }
     if (this.#degradation !== undefined) {
       spec.degradation = {

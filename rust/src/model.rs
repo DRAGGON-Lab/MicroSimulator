@@ -706,7 +706,6 @@ pub struct Environment {
     held: documents::Environment,
     spacing: Option<[f64; 3]>,
     signals: documents::NumericsSignals,
-    port_tolerance: Option<f64>,
 }
 
 impl Environment {
@@ -794,12 +793,6 @@ impl Environment {
         self
     }
 
-    /// The tolerance of the flow through a layout's ports.
-    pub fn solving_ports_to(mut self, tolerance: f64) -> Self {
-        self.port_tolerance = Some(tolerance);
-        self
-    }
-
     /// The environment as a document holds it.
     pub fn document(&self) -> &documents::Environment {
         &self.held
@@ -813,9 +806,6 @@ impl Environment {
         }
         if self.signals != documents::NumericsSignals::default() {
             numerics.signals = Some(self.signals.clone());
-        }
-        if let Some(tolerance) = self.port_tolerance {
-            numerics.flow.get_or_insert_default().port_tolerance = Some(tolerance);
         }
     }
 }

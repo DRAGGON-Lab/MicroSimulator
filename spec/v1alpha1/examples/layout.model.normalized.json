@@ -145,9 +145,8 @@
       },
       "flow": {
         "maxIterations": 50000,
-        "portTolerance": 9.999999747378752e-06,
         "resolveInterval": 0,
-        "tolerance": 9.999999974752427e-07
+        "tolerance": 9.999999747378752e-06
       },
       "lattice": {},
       "signals": {

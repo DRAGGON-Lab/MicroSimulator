@@ -1263,7 +1263,7 @@
                             "format": "int64"
                           },
                           "tolerance": {
-                            "description": "A binary32 number. A reader rounds the decimal text to the nearest binary64 and that to the nearest binary32.",
+                            "description": "The relative tolerance of every flow solve.",
                             "type": "number",
                             "minimum": -3.4028234663852886e+38,
                             "maximum": 3.4028234663852886e+38,
@@ -1275,13 +1275,6 @@
                             "maximum": 4294967295,
                             "default": 50000,
                             "format": "int64"
-                          },
-                          "portTolerance": {
-                            "description": "The tolerance of the flow through a layout's ports.",
-                            "type": "number",
-                            "minimum": -3.4028234663852886e+38,
-                            "maximum": 3.4028234663852886e+38,
-                            "default": 1e-06
                           }
                         },
                         "default": {}

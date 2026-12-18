@@ -140,7 +140,6 @@ def device(scene: DesignScene) -> ms.Layout:
         size=window.size,
         ports=ports,
         wall_thickness=WALL_THICKNESS,
-        flow_tolerance=FLOW_TOLERANCE,
     )
 
 
@@ -162,4 +161,11 @@ def build(context: ms.ModelContext) -> ms.Model:
         chip.carrying(signal, ms.Medium(diffusion=DIFFUSIVITY))
     chip.resolved_at((float(spacing), float(spacing), DEPTH_SPACING))
     chip.advecting(SCHEMES[scheme]).solving(solver)
-    return ms.Model.builder("mixer device").on(context.on).seed(context.seed).inside(chip).build()
+    return (
+        ms.Model.builder("mixer device")
+        .on(context.on)
+        .seed(context.seed)
+        .inside(chip)
+        .solving_flow_to(FLOW_TOLERANCE, 50000)
+        .build()
+    )

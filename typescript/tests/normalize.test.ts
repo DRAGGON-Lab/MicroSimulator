@@ -157,7 +157,6 @@ describe("the normalized form", () => {
         mechanics: { enabled: false, contactStiffness: 3 },
         numerics: {
           contact: { maxIterations: 7 },
-          flow: { portTolerance: 0.5 },
         },
       }),
     );
@@ -166,7 +165,6 @@ describe("the normalized form", () => {
       contactStiffness: 10000,
     });
     expect(spec["numerics"].contact.maxIterations).toBe(20000);
-    expect(spec["numerics"].flow.portTolerance).toBe(Math.fround(1e-6));
   });
 
   it("keeps the name, namespace, labels, and annotations of metadata", () => {

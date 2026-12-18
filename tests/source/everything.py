@@ -53,7 +53,6 @@ def build(context: ms.ModelContext) -> ms.Model:
                 ms.LayoutPort(side=ms.GridFace.X_UPPER, low=5, high=15),
             ],
             resolved_flow=True,
-            flow_tolerance=0.00001,
         )
         .with_fluid(ms.Fluid(viscosity=0.002))
         .with_surface(ms.Surface(friction=0.002, adhesion=ms.Adhesion(
@@ -126,6 +125,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             load=ms.exponential_load(0.01),
             contact_parallel_sine_threshold=0.2,
         ))
+        .solving_flow_to(0.00001, 50000)
         .refreshing_degradation_every(20, 3)
         .stepping_by(0.01)
         .build()

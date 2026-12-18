@@ -58,8 +58,7 @@ ms::ModelBuilder build() {
       },
       {.side = ms::GridFace::x_upper, .low = 5.0F, .high = 15.0F}
     },
-    .resolved_flow = true,
-    .flow_tolerance = 0.00001F
+    .resolved_flow = true
   }
     .with_fluid({.viscosity = 0.002F})
     .with_surface({.friction = 0.002F, .adhesion = {
@@ -128,6 +127,7 @@ ms::ModelBuilder build() {
       .load = ms::exponential_load(0.01F),
       .contact_parallel_sine_threshold = 0.2F
     })
+    .solving_flow_to(0.00001F, 50000)
     .refreshing_degradation_every(20, 3.0F)
     .stepping_by(0.01F);
 }

@@ -111,14 +111,6 @@ function finishModelSpec(spec: JsonObject, name: string): void {
     const defaults = schemas.read(modelFile, definition("numerics"), {}, "$");
     numerics["contact"] = (defaults as JsonObject)["contact"] as JsonValue;
   }
-  const environment = spec["environment"] as JsonObject;
-  if ((environment["device"] as JsonObject)["type"] !== "Layout") {
-    const defaults = schemas.read(modelFile, definition("numerics"), {}, "$");
-    const flow = (defaults as JsonObject)["flow"] as JsonObject;
-    (numerics["flow"] as JsonObject)["portTolerance"] = flow[
-      "portTolerance"
-    ] as JsonValue;
-  }
 }
 
 function normalizeModel(document: JsonValue, path: string): JsonObject {

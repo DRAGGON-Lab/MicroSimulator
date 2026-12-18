@@ -168,8 +168,6 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["hindrance", "num"],
     ["max_volume_fraction", "num"],
     ["coupling_tolerance", "num"],
-    ["tolerance", "num"],
-    ["max_iterations", "int"],
   ],
   fluid: [["viscosity", "num"]],
   surface: [
@@ -197,7 +195,6 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["wall_thickness", "num"],
     ["ports", { list: { record: "port" } }],
     ["resolved_flow", "bool"],
-    ["flow_tolerance", "num"],
   ],
   substrate: [],
   dish: [
@@ -365,6 +362,7 @@ export const verbs: Record<string, Record<string, Signature>> = {
     mechanics: fn([{ record: "mechanics" }], "model"),
     without_mechanics: fn([], "model"),
     resolving_flow_every: fn(["int", { record: "flow_feedback" }], "model", 1),
+    solving_flow_to: fn(["num", "int"], "model"),
     refreshing_degradation_every: fn(["int", "num"], "model", 1),
     stepping_by: fn(["num"], "model"),
   },
@@ -760,11 +758,7 @@ export function programOf(document: documents.Model | documents.Run): Program {
       node = call("environment");
     } else {
       const { type, ...members } = held.device;
-      const stated: Record<string, unknown> = { ...members };
-      if (numerics.flow?.portTolerance !== undefined) {
-        stated["flowTolerance"] = numerics.flow.portTolerance;
-      }
-      node = record(snake(type).slice(1), stated);
+      node = record(snake(type).slice(1), { ...members });
     }
     const state = (name: string, ...args: Node[]) => {
       node = verb(node, name, ...args);
@@ -912,18 +906,23 @@ export function programOf(document: documents.Model | documents.Run): Program {
     numerics.flow?.resolveInterval !== undefined &&
     numerics.flow.resolveInterval > 0
   ) {
-    const { tolerance, maxIterations } = numerics.flow;
-    const feedback = record("flow_feedback", {
-      ...spec.flowFeedback,
-      tolerance,
-      maxIterations,
-    });
+    const feedback = record("flow_feedback", { ...spec.flowFeedback });
     state(
       "resolving_flow_every",
       num(numerics.flow.resolveInterval),
       ...(feedback.k === "record" && feedback.fields.length === 0
         ? []
         : [feedback]),
+    );
+  }
+  if (
+    numerics.flow?.tolerance !== undefined ||
+    numerics.flow?.maxIterations !== undefined
+  ) {
+    state(
+      "solving_flow_to",
+      num(numerics.flow.tolerance ?? 1e-6),
+      num(numerics.flow.maxIterations ?? 50000),
     );
   }
   if (numerics.degradation?.interval !== undefined) {

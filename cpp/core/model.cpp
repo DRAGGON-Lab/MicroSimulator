@@ -210,11 +210,9 @@ struct Model::Impl {
   DeviceFlow flow{DeviceFlow::none};
   std::vector<FlowPort> ports;
   // What each port states: its side, its speed or pressure and their
-  // schedule, and what stands outside it. Which solver drives the flow, and
-  // to what tolerance.
+  // schedule, and what stands outside it. Which solver drives the flow.
   std::vector<LayoutPort> stated_ports;
   FlowSolverKind flow_solver{FlowSolverKind::shallow};
-  float port_tolerance{Layout{}.flow_tolerance};
   std::vector<FlowPortState> port_states;
   // Whether a port's speed or pressure changes over time, and the flows that
   // any values of the ports combine. The basis is empty until a flow is
@@ -283,8 +281,6 @@ struct Model::Impl {
     }
     flow_solver = layout != nullptr && layout->resolved_flow ? FlowSolverKind::resolved
                                                              : FlowSolverKind::shallow;
-    port_tolerance =
-        layout != nullptr ? layout->flow_tolerance : definition.flow_feedback.tolerance;
     scheduled_ports = std::ranges::any_of(
         stated_ports, [](const LayoutPort& port) { return !port.schedule.constant(); });
   }
@@ -1202,7 +1198,6 @@ void Model::Impl::solve_flow(const FlowDrag& cells) {
 }
 
 void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
-  const auto& feedback = definition.flow_feedback;
   const auto viscosity = fluid().viscosity;
   // A basis does not depend on what the ports hold, so ports that drive no
   // flow at present are solved with one that does.
@@ -1214,8 +1209,8 @@ void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
   auto solved = simulation->solve_flow(spec, driving,
                                        {.solver = flow_solver,
                                         .viscosity = viscosity,
-                                        .relative_tolerance = port_tolerance,
-                                        .max_iterations = feedback.max_iterations,
+                                        .relative_tolerance = definition.flow_tolerance,
+                                        .max_iterations = definition.flow_max_iterations,
                                         .forcing = cells,
                                         .keep_basis = scheduled_ports});
   port_states = std::move(solved.ports);
@@ -1870,6 +1865,18 @@ ModelBuilder& ModelBuilder::resolving_flow_every(std::uint64_t steps, FlowFeedba
   }
   definition_.flow_resolve_interval = steps;
   definition_.flow_feedback = feedback;
+  return *this;
+}
+
+ModelBuilder& ModelBuilder::solving_flow_to(float tolerance, std::uint32_t max_iterations) {
+  if (!std::isfinite(tolerance) || tolerance <= 0.0F) {
+    throw ModelError("the flow tolerance must be finite and positive");
+  }
+  if (max_iterations == 0) {
+    throw ModelError("the flow solve needs at least one iteration");
+  }
+  definition_.flow_tolerance = tolerance;
+  definition_.flow_max_iterations = max_iterations;
   return *this;
 }
 

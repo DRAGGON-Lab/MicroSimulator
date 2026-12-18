@@ -159,7 +159,6 @@
       },
       "flow": {
         "maxIterations": 20000,
-        "portTolerance": 9.999999974752427e-07,
         "resolveInterval": 20,
         "tolerance": 9.999999747378752e-06
       },

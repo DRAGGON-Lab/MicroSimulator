@@ -615,14 +615,15 @@
           "absoluteTolerance": 1e-9
         }
       },
-      "flow": {
-        "portTolerance": 0.00001
-      },
       "timeStep": 0.01,
       "contact": {
         "overlapTolerance": 0.002,
         "maxIterations": 100,
         "parallelSineThreshold": 0.2
+      },
+      "flow": {
+        "tolerance": 0.00001,
+        "maxIterations": 50000
       },
       "degradation": {
         "interval": 20

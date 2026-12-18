@@ -90,7 +90,6 @@ export function everything(): Model {
         { side: "XUpper", low: 5, high: 15, pressure: 0 },
       ],
       resolvedFlow: true,
-      flowTolerance: 1e-5,
     })
     .withFluid({ viscosity: 0.002 })
     .withSurface({
@@ -154,6 +153,7 @@ export function everything(): Model {
       overlapTolerance: 0.002,
       parallelSineThreshold: 0.2,
     })
+    .solvingFlowTo(1e-5, 50000)
     .refreshingDegradationEvery(20, 3)
     .steppingBy(0.01)
     .document();

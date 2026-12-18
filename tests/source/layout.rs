@@ -25,9 +25,9 @@ pub fn build() -> ModelBuilder {
             ])
             .resolved_flow(true),
     )
-        .solving_ports_to(0.00001)
         .carrying(&dye, Medium::default().diffusion(400.0));
     model("two-port-layout")
         .inside(device)
         .inoculate(&cell_, [Founder::default().position([50.0, 30.0, 0.8]).fixed(true)])
+        .solving_flow_to(0.00001, 50000)
 }
