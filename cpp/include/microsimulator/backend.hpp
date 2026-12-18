@@ -3,17 +3,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 
 #include "microsimulator/cell_rules.hpp"
 #include "microsimulator/constraints.hpp"
 #include "microsimulator/contact_dynamics.hpp"
 #include "microsimulator/contact_graph.hpp"
-#include "microsimulator/coupled_rates.hpp"
 #include "microsimulator/deposition.hpp"
 #include "microsimulator/flow.hpp"
+#include "microsimulator/rate_plan.hpp"
 #include "microsimulator/signals.hpp"
-#include "microsimulator/species.hpp"
 #include "microsimulator/types.hpp"
 #include "microsimulator/world_state.hpp"
 
@@ -60,15 +60,13 @@ class TransportProvider {
  public:
   virtual ~TransportProvider() = default;
 
-  virtual void advance_species(WorldState& state, const SpeciesRatePlan& plan,
-                               std::span<const float> previous_lengths,
-                               std::span<const float> increments, float dt) = 0;
   [[nodiscard]] virtual SignalSolveReport advance_signal_grid(SignalGrid& grid, float dt) = 0;
-  [[nodiscard]] virtual SignalSolveReport advance_coupled(WorldState& state, SignalGrid& grid,
-                                                          const CoupledRatePlan& plan,
-                                                          std::span<const float> previous_lengths,
-                                                          std::span<const float> increments,
-                                                          float dt) = 0;
+  // Moves every cell's species by the plan, and, when the plan has signals,
+  // the grid by its implicit step with the cells' releases. The grid is
+  // null when the simulation has none.
+  [[nodiscard]] virtual std::optional<SignalSolveReport> advance_rates(
+      WorldState& state, SignalGrid* grid, const RatePlan& plan,
+      std::span<const float> previous_lengths, std::span<const float> increments, float dt) = 0;
 };
 
 // What a model decides for each cell before a step.

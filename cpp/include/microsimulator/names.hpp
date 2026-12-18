@@ -4,8 +4,8 @@
 #include <string_view>
 
 #include "microsimulator/constraints.hpp"
+#include "microsimulator/rate_plan.hpp"
 #include "microsimulator/signals.hpp"
-#include "microsimulator/species.hpp"
 #include "microsimulator/types.hpp"
 
 // The names of enumerators as they appear in checkpoint and scene documents.

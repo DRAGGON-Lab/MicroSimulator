@@ -67,7 +67,7 @@
       "signal_square_terms", "signal_sweep_check"
     ],
     "the rates of species, and of signals coupled to cells": [
-      "advance_coupled_cells", "advance_coupled_grid", "advance_species",
+      "advance_coupled_cells", "advance_coupled_grid",
       "coupled_scatter_stencils", "evaluate_cell_rules"
     ],
     "the share of a cell in each voxel, and its reading of a field there": [

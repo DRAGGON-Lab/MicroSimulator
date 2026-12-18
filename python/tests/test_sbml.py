@@ -81,7 +81,7 @@ def _run_model(backend: BackendKind, *, local_rate: bool = False) -> tuple[float
     cell.growth_rate = 0.0
     cell.species = list(model.initial_levels)
     cell_id = simulation.add_cell(cell)
-    simulation.set_species_rate_plan(model.rate_plan)
+    simulation.set_rate_plan(model.rate_plan)
     simulation.step(0.1)
     levels = simulation.cell(cell_id).species
     return levels[0], levels[1]
@@ -128,7 +128,7 @@ def test_arithmetic_power_exponential_and_logarithm_compile() -> None:
     cell.growth_rate = 0.0
     cell.species = list(model.initial_levels)
     cell_id = simulation.add_cell(cell)
-    simulation.set_species_rate_plan(model.rate_plan)
+    simulation.set_rate_plan(model.rate_plan)
     simulation.step(0.1)
     levels = simulation.cell(cell_id).species
     assert math.isclose(levels[0], 2.25, rel_tol=1.0e-6, abs_tol=1.0e-6)
@@ -142,7 +142,7 @@ def test_boundary_species_has_zero_derivative() -> None:
     cell.growth_rate = 0.0
     cell.species = list(model.initial_levels)
     cell_id = simulation.add_cell(cell)
-    simulation.set_species_rate_plan(model.rate_plan)
+    simulation.set_rate_plan(model.rate_plan)
     simulation.step(0.1)
     assert simulation.cell(cell_id).species[1] == 0.0
 
@@ -154,7 +154,7 @@ def test_sbml_file_loader_matches_string_loader(tmp_path: Path) -> None:
     parsed = parse_sbml(_model_xml())
     assert loaded.species_ids == parsed.species_ids
     assert loaded.initial_levels == parsed.initial_levels
-    assert loaded.rate_plan.outputs == parsed.rate_plan.outputs
+    assert loaded.rate_plan.species_outputs == parsed.rate_plan.species_outputs
 
 
 @pytest.mark.parametrize(

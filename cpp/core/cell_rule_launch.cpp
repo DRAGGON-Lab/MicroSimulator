@@ -4,7 +4,7 @@
 #include <limits>
 #include <stdexcept>
 
-#include "microsimulator/species.hpp"
+#include "microsimulator/rate_plan.hpp"
 
 namespace microsimulator::detail {
 

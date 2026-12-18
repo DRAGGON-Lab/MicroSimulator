@@ -9,11 +9,11 @@ from microsimulator import (
     BackendKind,
     CellInit,
     ContactDynamicsParameters,
-    CoupledRatePlan,
     GridBoundaryKind,
     GridShape,
     RateInstruction,
     RateOp,
+    RatePlan,
     SignalGridAffineReaction,
     SignalGridSpec,
     SignalGridVelocityField,
@@ -119,7 +119,7 @@ def test_rejected_uptake_rolls_back_growth_species_and_time(backend: BackendKind
     volume_change.operation = RateOp.CELL_VOLUME_CHANGE_RATE
     uptake = RateInstruction()
     uptake.operation, uptake.first = RateOp.NEGATE, 1
-    sim.set_coupled_rate_plan(CoupledRatePlan(1, 1, [one, volume_change, uptake], [0], [2]))
+    sim.set_rate_plan(RatePlan(1, 1, [one, volume_change, uptake], [0], [2]))
     with pytest.raises((ValueError, RuntimeError)):
         sim.step(1)
     assert sim.time == 0

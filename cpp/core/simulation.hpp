@@ -40,7 +40,6 @@ class Simulation {
   [[nodiscard]] std::size_t signal_count() const noexcept;
   [[nodiscard]] bool has_signal_grid() const noexcept;
   [[nodiscard]] std::optional<SignalSolveReport> last_signal_solve_report() const noexcept;
-  [[nodiscard]] bool has_coupled_rate_plan() const noexcept;
 
   CellId add_cell(const CellInit& cell);
   void remove_cell(CellId id);
@@ -57,9 +56,9 @@ class Simulation {
   void set_cell_type(CellId id, std::int32_t cell_type);
   // Replaces every cell's growth rate, by slot.
   void set_growth_rates(std::span<const float> growth_rates);
-  void set_species_rate_plan(const SpeciesRatePlan& plan);
-  void set_coupled_rate_plan(const CoupledRatePlan& plan);
-  void clear_coupled_rate_plan() noexcept;
+  // The plan that moves species, and cells' exchange with the grid when it
+  // has signals. A grid whose plan has none moves by transport alone.
+  void set_rate_plan(const RatePlan& plan);
   void configure_signal_grid(const SignalGridSpec& spec, std::vector<float> levels = {});
   void set_signal_levels(std::span<const float> levels);
   void set_velocity_field(std::optional<SignalGridVelocityField> field);
@@ -127,10 +126,9 @@ class Simulation {
   WorldState state_;
   ConstraintSet constraints_;
   std::unique_ptr<ComputeBackend> backend_;
-  SpeciesRatePlan species_rate_plan_;
   std::optional<SignalGrid> signal_grid_;
+  RatePlan rate_plan_;
   std::optional<SignalSolveReport> last_signal_solve_report_;
-  std::optional<CoupledRatePlan> coupled_rate_plan_;
   double time_{0.0};
 };
 

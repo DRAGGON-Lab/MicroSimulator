@@ -24,16 +24,15 @@ from microsimulator import (
     CellInit,
     CheckpointError,
     ConstraintRegion,
-    CoupledRatePlan,
     Founder,
     GridShape,
     Model,
     PlaneConstraintInit,
     RateInstruction,
     RateOp,
+    RatePlan,
     SignalGridAffineReaction,
     SignalGridSpec,
-    SpeciesRatePlan,
     SphereConstraintInit,
     SphereRegion,
     Strain,
@@ -59,6 +58,21 @@ def _instruction(
     return instruction
 
 
+def _rate_plan() -> RatePlan:
+    return RatePlan(
+        2,
+        0,
+        [
+            _instruction(RateOp.SPECIES, first=0),
+            _instruction(RateOp.CONSTANT, value=0.125),
+            _instruction(RateOp.ADD, first=0, second=1),
+            _instruction(RateOp.SPECIES, first=1),
+            _instruction(RateOp.NEGATE, first=3),
+        ],
+        [2, 4],
+    )
+
+
 def _make_simulation() -> tuple[Simulation, int, int]:
     simulation = Simulation(BackendKind.CPU, species_count=2)
     shape = GridShape()
@@ -71,19 +85,7 @@ def _make_simulation() -> tuple[Simulation, int, int]:
     grid.diffusion = [0.5]
     grid.advection = [Vec3()]
     simulation.configure_signal_grid(grid, [0.0, 1.0, 0.0])
-    simulation.set_species_rate_plan(
-        SpeciesRatePlan(
-            2,
-            [
-                _instruction(RateOp.SPECIES, first=0),
-                _instruction(RateOp.CONSTANT, value=0.125),
-                _instruction(RateOp.ADD, first=0, second=1),
-                _instruction(RateOp.SPECIES, first=1),
-                _instruction(RateOp.NEGATE, first=3),
-            ],
-            [2, 4],
-        )
-    )
+    simulation.set_rate_plan(_rate_plan())
     first = CellInit()
     first.position = Vec3(1.25, -2.5, 0.75)
     first.direction = Vec3(1.0, 2.0, 3.0)
@@ -137,7 +139,6 @@ def _assert_cells_exact(
     assert actual.species_count == expected.species_count
     assert actual.signal_count == expected.signal_count
     assert actual.has_signal_grid == expected.has_signal_grid
-    assert actual.has_coupled_rate_plan == expected.has_coupled_rate_plan
     if actual.has_signal_grid:
         assert actual.signal_levels == expected.signal_levels
     actual_cells = actual.cells()
@@ -194,6 +195,8 @@ def test_checkpoint_round_trip_resumes_exactly(tmp_path: Path) -> None:
     assert list(tmp_path.glob(".*.tmp")) == []
 
     restored = load_checkpoint(path)
+    # A checkpoint holds state; the plan comes from the model.
+    restored.set_rate_plan(_rate_plan())
     _assert_cells_exact(restored, original)
     assert restored.lineage_parent(daughter_a) == 1
     assert restored.lineage_parent(daughter_b) == 1
@@ -437,53 +440,6 @@ def test_model_checkpoint_holds_its_definition_and_loads_only_as_a_model(tmp_pat
         Model.load(unsupported)
     with pytest.raises(CheckpointError, match="could not read checkpoint"):
         Model.load(tmp_path / "absent.json")
-
-
-def test_coupled_plan_round_trip_is_exact(tmp_path: Path) -> None:
-    simulation = Simulation(species_count=1)
-    shape = GridShape()
-    shape.x = 1
-    shape.y = 1
-    shape.z = 1
-    grid = SignalGridSpec()
-    grid.signal_count = 1
-    grid.shape = shape
-    grid.diffusion = [0.0]
-    grid.advection = [Vec3()]
-    simulation.configure_signal_grid(grid, [2.0])
-    cell = CellInit()
-    cell.growth_rate = 0.0
-    cell.species = [1.0]
-    simulation.add_cell(cell)
-    simulation.set_coupled_rate_plan(
-        CoupledRatePlan(
-            1,
-            1,
-            [
-                _instruction(RateOp.SIGNAL, first=0),
-                _instruction(RateOp.CONSTANT, value=0.0),
-            ],
-            [0],
-            [1],
-        )
-    )
-    path = tmp_path / "coupled.json"
-    save_checkpoint(simulation, path)
-
-    document = _document(path)
-    coupled = document["simulation"]["coupled_rate_plan"]
-    assert coupled["instructions"][0]["operation"] == "signal"
-    restored = load_checkpoint(path)
-    assert restored.has_coupled_rate_plan
-    restored.step(0.5)
-    simulation.step(0.5)
-    _assert_cells_exact(restored, simulation)
-
-    invalid = _document(path)
-    invalid["simulation"]["coupled_rate_plan"]["signal_outputs"] = []
-    _rewrite_with_state_digest(path, invalid)
-    with pytest.raises(CheckpointError, match="coupled signal output count"):
-        load_checkpoint(path)
 
 
 def test_checkpoint_rejects_corruption_and_invalid_state(tmp_path: Path) -> None:

@@ -25,21 +25,16 @@ class CpuBackend final : public ComputeBackend {
     state.advance_growth(dt);
   }
 
-  void advance_species(WorldState& state, const SpeciesRatePlan& plan,
-                       std::span<const float> previous_lengths, std::span<const float> increments,
-                       float dt) override {
-    advance_species_cpu(state, plan, previous_lengths, increments, dt);
-  }
-
   SignalSolveReport advance_signal_grid(SignalGrid& grid, float dt) override {
     return advance_signal_grid_cpu(grid, dt);
   }
 
-  SignalSolveReport advance_coupled(WorldState& state, SignalGrid& grid,
-                                    const CoupledRatePlan& plan,
-                                    std::span<const float> previous_lengths,
-                                    std::span<const float> increments, float dt) override {
-    return advance_coupled_cpu(state, grid, plan, previous_lengths, increments, dt);
+  std::optional<SignalSolveReport> advance_rates(WorldState& state, SignalGrid* grid,
+                                                 const RatePlan& plan,
+                                                 std::span<const float> previous_lengths,
+                                                 std::span<const float> increments,
+                                                 float dt) override {
+    return advance_rates_cpu(state, grid, plan, previous_lengths, increments, dt);
   }
 
   [[nodiscard]] std::vector<float> evaluate_cell_rules(const WorldState& state,

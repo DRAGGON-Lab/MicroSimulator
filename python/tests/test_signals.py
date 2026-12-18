@@ -9,7 +9,6 @@ from microsimulator import (
     BackendFeature,
     BackendKind,
     CellInit,
-    CoupledRatePlan,
     FlowPort,
     FlowPortKind,
     GridBoundary,
@@ -20,6 +19,7 @@ from microsimulator import (
     GridShape,
     RateInstruction,
     RateOp,
+    RatePlan,
     SignalAdvectionKind,
     SignalGridSpec,
     Vec3,
@@ -90,7 +90,7 @@ def _uptake_removed(background: float) -> float:
     """Total signal a single growing cell removes from a uniform field in one step."""
 
     # The signal rate is minus the growth rate times the cell volume.
-    plan = CoupledRatePlan(
+    plan = RatePlan(
         0,
         1,
         [
@@ -114,7 +114,7 @@ def _uptake_removed(background: float) -> float:
 
     simulation = Simulation()
     simulation.configure_signal_grid(spec, [background] * 64)
-    simulation.set_coupled_rate_plan(plan)
+    simulation.set_rate_plan(plan)
     cell = CellInit()
     cell.position = Vec3(4.0, 4.0, 4.0)
     cell.length = 2.6
@@ -433,8 +433,8 @@ def test_gpu_coupling_is_native_or_fails_before_growth() -> None:
         cell.growth_rate = 0.0
         cell.species = [1.0]
         cell_id = simulation.add_cell(cell)
-        simulation.set_coupled_rate_plan(
-            CoupledRatePlan(
+        simulation.set_rate_plan(
+            RatePlan(
                 1,
                 1,
                 [
@@ -462,8 +462,8 @@ def test_native_coupling_handles_empty_grids_and_atomic_failure() -> None:
             continue
         empty = Simulation(backend)
         empty.configure_signal_grid(_line_spec(), [0.0, 1.0, 0.0])
-        empty.set_coupled_rate_plan(
-            CoupledRatePlan(0, 1, [_instruction(RateOp.CONSTANT, value=0.0)], [], [0])
+        empty.set_rate_plan(
+            RatePlan(0, 1, [_instruction(RateOp.CONSTANT, value=0.0)], [], [0])
         )
         if not empty.supports(BackendFeature.COUPLED_RATES):
             continue
@@ -479,8 +479,8 @@ def test_native_coupling_handles_empty_grids_and_atomic_failure() -> None:
         cell.growth_rate = 0.0
         cell.species = [2.0]
         cell_id = failing.add_cell(cell)
-        failing.set_coupled_rate_plan(
-            CoupledRatePlan(
+        failing.set_rate_plan(
+            RatePlan(
                 1,
                 1,
                 [

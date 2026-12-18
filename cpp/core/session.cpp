@@ -13,9 +13,9 @@
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/backend.hpp"
 #include "microsimulator/names.hpp"
+#include "microsimulator/rate_plan.hpp"
 #include "microsimulator/scene.hpp"
 #include "microsimulator/sha256.hpp"
-#include "microsimulator/species.hpp"
 
 namespace microsimulator {
 

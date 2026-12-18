@@ -13,18 +13,17 @@ from microsimulator import (
     ConstraintRegion,
     ContactDynamicsParameters,
     ContactParameters,
-    CoupledRatePlan,
     ExternalConstraintKind,
     GridBoundaryKind,
     GridShape,
     PlaneConstraintInit,
     RateInstruction,
     RateOp,
+    RatePlan,
     RodContactLocation,
     RodEndpoint,
     SignalGridSpec,
     SignalGridVelocityField,
-    SpeciesRatePlan,
     Vec3,
     backend_available,
     backend_device_count,
@@ -199,7 +198,7 @@ def test_zero_growth_preserves_inert_concentrations(backend: BackendKind, couple
         spec.signal_count, spec.diffusion, spec.advection = 1, [0.0], [Vec3()]
         sim.configure_signal_grid(spec, [10.0])
         zero = rate_instruction(RateOp.CONSTANT)
-        sim.set_coupled_rate_plan(CoupledRatePlan(1, 1, [zero], [0], [0]))
+        sim.set_rate_plan(RatePlan(1, 1, [zero], [0], [0]))
 
     # Non-binary radii expose rounding differences when the device and host
     # independently calculate the two volumes of an unchanged cell.
@@ -231,8 +230,9 @@ def test_species_step_dilutes_then_evaluates_typed_rates(backend: BackendKind) -
     cell.species = [4.0, 2.0]
     cell_id = simulation.add_cell(cell)
 
-    plan = SpeciesRatePlan(
+    plan = RatePlan(
         2,
+        0,
         [
             rate_instruction(RateOp.CONSTANT, value=2.0),
             rate_instruction(RateOp.SPECIES, first=0),
@@ -241,7 +241,7 @@ def test_species_step_dilutes_then_evaluates_typed_rates(backend: BackendKind) -
         ],
         [0, 3],
     )
-    simulation.set_species_rate_plan(plan)
+    simulation.set_rate_plan(plan)
     simulation.step(0.25)
 
     result = simulation.cell(cell_id)
@@ -265,8 +265,9 @@ def test_species_step_dilutes_then_evaluates_typed_rates(backend: BackendKind) -
 
 def test_species_plan_rejects_forward_references() -> None:
     with pytest.raises(ValueError, match="earlier instruction"):
-        SpeciesRatePlan(
+        RatePlan(
             1,
+            0,
             [rate_instruction(RateOp.NEGATE, first=0)],
             [0],
         )

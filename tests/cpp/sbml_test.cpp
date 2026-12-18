@@ -100,8 +100,8 @@ void test_a_model_compiles_to_its_species_rates() {
   const auto instructions = model.rate_plan.instructions();
   assert(instructions[1].value == 0.5F && instructions[2].first == 0);
   assert(instructions[5].value == 2.0F);
-  assert((std::vector<std::uint32_t>(model.rate_plan.outputs().begin(),
-                                     model.rate_plan.outputs().end()) ==
+  assert((std::vector<std::uint32_t>(model.rate_plan.species_outputs().begin(),
+                                     model.rate_plan.species_outputs().end()) ==
           std::vector<std::uint32_t>{4, 7}));
 
   const auto symbols = model.species();
@@ -126,7 +126,7 @@ void test_a_model_compiles_to_its_species_rates() {
                        "boundaryCondition=\"false\"",
            "initialAmount=\"0.25\"\n               hasOnlySubstanceUnits=\"false\" "
            "boundaryCondition=\"true\""));
-  assert(bounded.rate_plan.outputs()[1] == 0);
+  assert(bounded.rate_plan.species_outputs()[1] == 0);
 }
 
 void test_kinetic_laws_take_arithmetic_over_names_and_literals() {

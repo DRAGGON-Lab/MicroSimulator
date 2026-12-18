@@ -611,13 +611,10 @@ void Model::Impl::compile() {
     }
     signal_outputs.push_back(rate_compiler.add(by_strain(per_strain, Expr(0.0F))));
   }
-  if (!symbols.signals.empty()) {
-    simulation->set_coupled_rate_plan(CoupledRatePlan(
-        symbols.species.size(), symbols.signals.size(), rate_compiler.take_instructions(),
-        std::move(species_outputs), std::move(signal_outputs)));
-  } else if (!symbols.species.empty()) {
-    simulation->set_species_rate_plan(SpeciesRatePlan(
-        symbols.species.size(), rate_compiler.take_instructions(), std::move(species_outputs)));
+  if (!symbols.signals.empty() || !symbols.species.empty()) {
+    simulation->set_rate_plan(RatePlan(symbols.species.size(), symbols.signals.size(),
+                                       rate_compiler.take_instructions(),
+                                       std::move(species_outputs), std::move(signal_outputs)));
   }
 
   // What is decided for each cell before a step.

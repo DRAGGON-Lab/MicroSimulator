@@ -20,7 +20,6 @@ from microsimulator import (
     Chamber,
     ConstraintRegion,
     ContactDynamicsParameters,
-    CoupledRatePlan,
     Founder,
     GridBoundaryKind,
     GridShape,
@@ -33,6 +32,7 @@ from microsimulator import (
     PlaneConstraintInit,
     RateInstruction,
     RateOp,
+    RatePlan,
     SignalGridSpec,
     SignalGridVelocityField,
     Strain,
@@ -114,7 +114,7 @@ def _biomass_volume(length: float, radius: float) -> float:
     return math.pi * radius * radius * (length + 2.0 * radius)
 
 
-def _uptake_plan(growth_yield: float) -> CoupledRatePlan:
+def _uptake_plan(growth_yield: float) -> RatePlan:
     """One inert species, and one signal taken up as the cell's volume grows."""
 
     def instruction(
@@ -129,7 +129,7 @@ def _uptake_plan(growth_yield: float) -> CoupledRatePlan:
         )
         return result
 
-    return CoupledRatePlan(
+    return RatePlan(
         1,
         1,
         [
@@ -276,7 +276,7 @@ def _closed_voxel(sim: Simulation) -> SignalGridSpec:
     spec.shape, spec.origin, spec.spacing = shape, Vec3(-2, -2, -2), Vec3(4, 4, 4)
     spec.signal_count, spec.diffusion, spec.advection = 1, [0], [Vec3()]
     sim.configure_signal_grid(spec, [10.0])
-    sim.set_coupled_rate_plan(_uptake_plan(1.0))
+    sim.set_rate_plan(_uptake_plan(1.0))
     return spec
 
 
@@ -332,7 +332,7 @@ def test_cell_between_walls_stalls_and_stops_consuming(backend: BackendKind) -> 
     spec.spacing = Vec3(8.0, 8.0, 8.0)
     spec.signal_count, spec.diffusion, spec.advection = 1, [0], [Vec3()]
     simulation.configure_signal_grid(spec, [10.0])
-    simulation.set_coupled_rate_plan(_uptake_plan(0.4))
+    simulation.set_rate_plan(_uptake_plan(0.4))
     _between_walls(simulation, 2.0)
     _squeeze(simulation)
     cell = CellInit()
@@ -1005,7 +1005,7 @@ def test_growth_rate_survives_rounding_of_resting_length(
         cid = sim.add_cell(rod)
         change = RateInstruction()
         change.operation = RateOp.CELL_VOLUME_CHANGE_RATE
-        sim.set_species_rate_plan(ms.SpeciesRatePlan(1, [change], [0]))
+        sim.set_rate_plan(ms.RatePlan(1, 0, [change], [0]))
         if mechanics:
             sim.step(dt, ContactDynamicsParameters())
         else:
@@ -1048,7 +1048,9 @@ def test_growth_only_after_contact_and_restart(backend: BackendKind, tmp_path: P
     sim.set_cell_attributes(cid, 0.1, 0)
     path = tmp_path / "compressed.json"
     save_checkpoint(sim, path)
-    for run in (sim, load_checkpoint(path, backend=backend)):
+    restored = load_checkpoint(path, backend=backend)
+    restored.set_rate_plan(_uptake_plan(1.0))
+    for run in (sim, restored):
         run.step(1.0)
         cell = run.cell(cid)
         assert cell.compression == 0.0

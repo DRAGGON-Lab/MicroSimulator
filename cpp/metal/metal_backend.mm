@@ -30,7 +30,6 @@
 #include "microsimulator/metal/coupled_rates_source.hpp"
 #include "microsimulator/metal/growth_source.hpp"
 #include "microsimulator/metal/signals_source.hpp"
-#include "microsimulator/metal/species_source.hpp"
 
 namespace microsimulator {
 namespace {
@@ -160,11 +159,6 @@ class MetalBackend final : public ComputeBackend {
       growth_pipeline_ = compile_pipeline(device_, growth_library, @"advance_growth",
                                           "failed to create the Metal growth pipeline");
 
-      const auto species_library =
-          compile_library(device_, metal::species_source, "failed to compile Metal species");
-      species_pipeline_ = compile_pipeline(device_, species_library, @"advance_species",
-                                           "failed to create the Metal species pipeline");
-
       const auto signals_library =
           compile_library(device_, metal::signals_source, "failed to compile Metal signals");
       signals_implicit_jacobi_pipeline_ =
@@ -276,119 +270,6 @@ class MetalBackend final : public ComputeBackend {
     std::memcpy(view.lengths.data(), lengths_.contents, byte_count);
   }
 
-  void advance_species(WorldState& state, const SpeciesRatePlan& plan,
-                       std::span<const float> previous_lengths, std::span<const float> increments,
-                       float dt) override {
-    if (!std::isfinite(dt) || dt < 0.0F) {
-      throw std::invalid_argument("species time step must be finite and non-negative");
-    }
-    state.validate();
-    plan.validate();
-    if (plan.species_count() != state.species_count()) {
-      throw std::invalid_argument("species rate plan and world state species counts disagree");
-    }
-    if (previous_lengths.size() != state.size() || increments.size() != state.size()) {
-      throw std::invalid_argument("previous cell lengths and world state cell counts disagree");
-    }
-    if (state.empty() || state.species_count() == 0) {
-      return;
-    }
-    if (state.size() > std::numeric_limits<std::uint32_t>::max() ||
-        state.species_count() > std::numeric_limits<std::uint32_t>::max() ||
-        plan.instructions().size() > std::numeric_limits<std::uint32_t>::max()) {
-      throw std::overflow_error("Metal species launch exceeds the uint32 index space");
-    }
-    if (!std::ranges::all_of(previous_lengths,
-                             [](float value) { return std::isfinite(value) && value >= 0.0F; })) {
-      throw std::invalid_argument("previous cell lengths must be finite and non-negative");
-    }
-    if (state.size() > std::numeric_limits<std::size_t>::max() / state.species_count() ||
-        state.size() > std::numeric_limits<std::size_t>::max() / plan.instructions().size()) {
-      throw std::overflow_error("Metal species buffer size overflow");
-    }
-
-    const auto level_count = state.size() * state.species_count();
-    const auto workspace_count = state.size() * plan.instructions().size();
-    if (level_count > std::numeric_limits<std::uint32_t>::max() ||
-        workspace_count > std::numeric_limits<std::uint32_t>::max()) {
-      throw std::overflow_error("Metal flattened species storage exceeds the uint32 index space");
-    }
-    if (level_count > std::numeric_limits<std::size_t>::max() / sizeof(float) ||
-        workspace_count > std::numeric_limits<std::size_t>::max() / sizeof(float) ||
-        plan.instructions().size() >
-            std::numeric_limits<std::size_t>::max() / sizeof(MetalRateInstruction)) {
-      throw std::overflow_error("Metal species allocation size overflow");
-    }
-    ensure_species_capacity(state.size(), level_count, plan.instructions().size(),
-                            state.species_count(), workspace_count);
-
-    const auto geometry = state.geometry_state();
-    const auto attributes = state.cell_attributes();
-    auto species_state = state.species_state();
-    std::memcpy(species_levels_.contents, species_state.levels.data(),
-                species_state.levels.size_bytes());
-    std::memcpy(species_growth_rates_.contents, attributes.growth_rates.data(),
-                attributes.growth_rates.size_bytes());
-    std::memcpy(species_cell_types_.contents, attributes.cell_types.data(),
-                attributes.cell_types.size_bytes());
-    auto* centers = static_cast<MetalFloat4*>(species_centers_.contents);
-    auto* shapes = static_cast<MetalFloat4*>(species_geometry_.contents);
-    for (std::size_t index = 0; index < state.size(); ++index) {
-      const auto balance =
-          material_balance(previous_lengths[index], increments[index], geometry.radii[index]);
-      centers[index] = {geometry.position_x[index], geometry.position_y[index],
-                        geometry.position_z[index], balance.dilution};
-      shapes[index] = {geometry.lengths[index], geometry.radii[index], balance.volume,
-                       balance.added};
-    }
-    auto* instructions = static_cast<MetalRateInstruction*>(species_instructions_.contents);
-    for (std::size_t index = 0; index < plan.instructions().size(); ++index) {
-      const auto& instruction = plan.instructions()[index];
-      instructions[index] = {
-          .operation = static_cast<std::uint32_t>(instruction.operation),
-          .first = instruction.first,
-          .second = instruction.second,
-          .third = instruction.third,
-          .value = instruction.value,
-      };
-    }
-    std::memcpy(species_outputs_.contents, plan.outputs().data(), plan.outputs().size_bytes());
-    *static_cast<std::uint32_t*>(species_error_.contents) = 0;
-
-    const auto cell_count = static_cast<std::uint32_t>(state.size());
-    const auto species_count = static_cast<std::uint32_t>(state.species_count());
-    const auto instruction_count = static_cast<std::uint32_t>(plan.instructions().size());
-    @autoreleasepool {
-      id<MTLCommandBuffer> command_buffer = [queue_ commandBuffer];
-      id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
-      if (command_buffer == nil || encoder == nil) {
-        throw std::runtime_error("failed to create a Metal species command");
-      }
-      [encoder setComputePipelineState:species_pipeline_];
-      [encoder setBuffer:species_levels_ offset:0 atIndex:0];
-      [encoder setBuffer:species_centers_ offset:0 atIndex:2];
-      [encoder setBuffer:species_geometry_ offset:0 atIndex:3];
-      [encoder setBuffer:species_growth_rates_ offset:0 atIndex:4];
-      [encoder setBuffer:species_cell_types_ offset:0 atIndex:5];
-      [encoder setBuffer:species_instructions_ offset:0 atIndex:6];
-      [encoder setBuffer:species_outputs_ offset:0 atIndex:7];
-      [encoder setBuffer:species_workspace_ offset:0 atIndex:8];
-      [encoder setBuffer:species_error_ offset:0 atIndex:9];
-      [encoder setBytes:&dt length:sizeof(dt) atIndex:10];
-      [encoder setBytes:&species_count length:sizeof(species_count) atIndex:11];
-      [encoder setBytes:&instruction_count length:sizeof(instruction_count) atIndex:12];
-      [encoder setBytes:&cell_count length:sizeof(cell_count) atIndex:13];
-      dispatch_1d(encoder, species_pipeline_, cell_count);
-      [encoder endEncoding];
-      wait_for_command(command_buffer, "Metal species command failed");
-    }
-    if (*static_cast<const std::uint32_t*>(species_error_.contents) != 0) {
-      throw std::domain_error("Metal species kernel produced a non-finite value");
-    }
-    std::memcpy(species_state.levels.data(), species_levels_.contents,
-                species_state.levels.size_bytes());
-  }
-
   [[nodiscard]] std::vector<float> evaluate_cell_rules(const WorldState& state,
                                                        const SignalGrid* grid,
                                                        const CellRulePlan& plan) override {
@@ -482,13 +363,22 @@ class MetalBackend final : public ComputeBackend {
     return report;
   }
 
-  SignalSolveReport advance_coupled(WorldState& state, SignalGrid& grid,
-                                    const CoupledRatePlan& plan,
-                                    std::span<const float> previous_lengths,
-                                    std::span<const float> increments, float dt) override {
-    validate_coupled_step(state, grid, plan, previous_lengths, dt);
+  std::optional<SignalSolveReport> advance_rates(WorldState& state, SignalGrid* grid,
+                                                 const RatePlan& plan,
+                                                 std::span<const float> previous_lengths,
+                                                 std::span<const float> increments,
+                                                 float dt) override {
+    validate_rate_step(state, grid, plan, previous_lengths, dt);
     if (increments.size() != state.size()) {
       throw std::invalid_argument("one material increment is required per cell");
+    }
+    // Without signals the grid, if any, takes no part, and only the cells
+    // move.
+    if (plan.signal_count() == 0) {
+      grid = nullptr;
+      if (state.empty()) {
+        return std::nullopt;
+      }
     }
     const auto checked_product = [](std::size_t left, std::size_t right, const char* name) {
       if (right != 0 && left > std::numeric_limits<std::size_t>::max() / right) {
@@ -506,7 +396,7 @@ class MetalBackend final : public ComputeBackend {
         checked_product(cell_count_size, instruction_count_size, "workspace");
     const auto cell_signal_count =
         checked_product(cell_count_size, signal_count_size, "cell signal");
-    const auto grid_level_count = grid.levels().size();
+    const auto grid_level_count = grid != nullptr ? grid->levels().size() : 0;
     const auto scatter_entry_count =
         checked_product(cell_count_size, scatter_stencil_sites, "scatter entry");
     for (const auto count : {cell_count_size, species_count_size, signal_count_size,
@@ -516,7 +406,9 @@ class MetalBackend final : public ComputeBackend {
         throw std::overflow_error("Metal coupled launch exceeds the uint32 index space");
       }
     }
-    ensure_coupled_scatter_capacity(cell_count_size, grid.spec().site_count());
+    if (grid != nullptr) {
+      ensure_coupled_scatter_capacity(cell_count_size, grid->spec().site_count());
+    }
     ensure_coupled_capacity(cell_count_size, species_level_count, instruction_count_size,
                             species_count_size, signal_count_size, workspace_count,
                             cell_signal_count, grid_level_count);
@@ -524,8 +416,8 @@ class MetalBackend final : public ComputeBackend {
     const auto geometry = state.geometry_state();
     const auto attributes = state.cell_attributes();
     auto species_state = state.species_state();
-    const auto& spec = grid.spec();
-    const auto grid_levels = grid.levels();
+    const SignalGridSpec no_grid{.shape = {1, 1, 1}};
+    const auto& spec = grid != nullptr ? grid->spec() : no_grid;
     if (!species_state.levels.empty()) {
       std::memcpy(coupled_species_levels_.contents, species_state.levels.data(),
                   species_state.levels.size_bytes());
@@ -561,12 +453,19 @@ class MetalBackend final : public ComputeBackend {
       std::memcpy(coupled_species_outputs_.contents, plan.species_outputs().data(),
                   plan.species_outputs().size_bytes());
     }
-    std::memcpy(coupled_signal_outputs_.contents, plan.signal_outputs().data(),
-                plan.signal_outputs().size_bytes());
-    std::memcpy(coupled_grid_levels_.contents, grid_levels.data(), grid_levels.size_bytes());
-    const auto& statics = sync_grid(grid);
-    const auto& boundary_kinds = statics.boundary_kinds;
-    const auto has_velocity_field = statics.has_velocity_field;
+    if (!plan.signal_outputs().empty()) {
+      std::memcpy(coupled_signal_outputs_.contents, plan.signal_outputs().data(),
+                  plan.signal_outputs().size_bytes());
+    }
+    if (grid != nullptr) {
+      const auto grid_levels = grid->levels();
+      std::memcpy(coupled_grid_levels_.contents, grid_levels.data(), grid_levels.size_bytes());
+      sync_grid(*grid);
+    }
+    // The cell stage binds the grid's buffers, which it reads only for a
+    // signal; without a grid any buffer stands in.
+    id<MTLBuffer> grid_levels_buffer = grid != nullptr ? coupled_grid_levels_ : coupled_workspace_;
+    id<MTLBuffer> obstacles_buffer = grid != nullptr ? signal_obstacles_ : coupled_workspace_;
     *static_cast<std::uint32_t*>(coupled_error_.contents) = 0;
 
     const auto cell_count = static_cast<std::uint32_t>(cell_count_size);
@@ -596,7 +495,7 @@ class MetalBackend final : public ComputeBackend {
         [encoder setBuffer:coupled_species_outputs_ offset:0 atIndex:7];
         [encoder setBuffer:coupled_signal_outputs_ offset:0 atIndex:8];
         [encoder setBuffer:coupled_workspace_ offset:0 atIndex:9];
-        [encoder setBuffer:coupled_grid_levels_ offset:0 atIndex:10];
+        [encoder setBuffer:grid_levels_buffer offset:0 atIndex:10];
         [encoder setBuffer:coupled_cell_signal_rates_ offset:0 atIndex:11];
         [encoder setBuffer:coupled_error_ offset:0 atIndex:12];
         [encoder setBytes:&shape length:sizeof(shape) atIndex:13];
@@ -607,43 +506,57 @@ class MetalBackend final : public ComputeBackend {
         [encoder setBytes:&signal_count length:sizeof(signal_count) atIndex:18];
         [encoder setBytes:&instruction_count length:sizeof(instruction_count) atIndex:19];
         [encoder setBytes:&cell_count length:sizeof(cell_count) atIndex:20];
-        [encoder setBuffer:signal_obstacles_ offset:0 atIndex:21];
+        [encoder setBuffer:obstacles_buffer offset:0 atIndex:21];
         dispatch_1d(encoder, coupled_cells_pipeline_, cell_count);
-        [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
-        scatter_ends = encode_coupled_scatter_lists(encoder, shape, origin, spacing, cell_count);
+        if (grid != nullptr) {
+          [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
+          scatter_ends = encode_coupled_scatter_lists(encoder, shape, origin, spacing, cell_count);
+        }
       }
-
-      [encoder setComputePipelineState:coupled_grid_pipeline_];
-      [encoder setBuffer:coupled_grid_levels_ offset:0 atIndex:0];
-      [encoder setBuffer:coupled_grid_output_ offset:0 atIndex:1];
-      [encoder setBuffer:coupled_centers_ offset:0 atIndex:5];
-      [encoder setBuffer:coupled_cell_signal_rates_ offset:0 atIndex:6];
-      [encoder setBuffer:coupled_error_ offset:0 atIndex:7];
-      [encoder setBytes:&shape length:sizeof(shape) atIndex:9];
-      [encoder setBytes:&origin length:sizeof(origin) atIndex:10];
-      [encoder setBytes:&spacing length:sizeof(spacing) atIndex:11];
-      [encoder setBytes:&dt length:sizeof(dt) atIndex:12];
-      [encoder setBytes:&signal_count length:sizeof(signal_count) atIndex:13];
-      [encoder setBytes:&cell_count length:sizeof(cell_count) atIndex:14];
-      [encoder setBytes:&level_count length:sizeof(level_count) atIndex:15];
-      [encoder setBuffer:signal_obstacles_ offset:0 atIndex:19];
-      [encoder setBuffer:scatter_ends offset:0 atIndex:24];
-      [encoder setBuffer:coupled_scatter_cells_ offset:0 atIndex:25];
-      dispatch_1d(encoder, coupled_grid_pipeline_, level_count);
-      [encoder endEncoding];
-      wait_for_command(command_buffer, "Metal coupled-rate command failed");
+      if (grid == nullptr) {
+        [encoder endEncoding];
+        wait_for_command(command_buffer, "Metal rate command failed");
+      } else {
+        [encoder setComputePipelineState:coupled_grid_pipeline_];
+        [encoder setBuffer:coupled_grid_levels_ offset:0 atIndex:0];
+        [encoder setBuffer:coupled_grid_output_ offset:0 atIndex:1];
+        [encoder setBuffer:coupled_centers_ offset:0 atIndex:5];
+        [encoder setBuffer:coupled_cell_signal_rates_ offset:0 atIndex:6];
+        [encoder setBuffer:coupled_error_ offset:0 atIndex:7];
+        [encoder setBytes:&shape length:sizeof(shape) atIndex:9];
+        [encoder setBytes:&origin length:sizeof(origin) atIndex:10];
+        [encoder setBytes:&spacing length:sizeof(spacing) atIndex:11];
+        [encoder setBytes:&dt length:sizeof(dt) atIndex:12];
+        [encoder setBytes:&signal_count length:sizeof(signal_count) atIndex:13];
+        [encoder setBytes:&cell_count length:sizeof(cell_count) atIndex:14];
+        [encoder setBytes:&level_count length:sizeof(level_count) atIndex:15];
+        [encoder setBuffer:signal_obstacles_ offset:0 atIndex:19];
+        [encoder setBuffer:scatter_ends offset:0 atIndex:24];
+        [encoder setBuffer:coupled_scatter_cells_ offset:0 atIndex:25];
+        dispatch_1d(encoder, coupled_grid_pipeline_, level_count);
+        [encoder endEncoding];
+        wait_for_command(command_buffer, "Metal coupled-rate command failed");
+      }
     }
 
     const auto error = *static_cast<const std::uint32_t*>(coupled_error_.contents);
     if (error != 0) {
-      throw std::domain_error("Metal coupled-rate kernel produced an invalid value");
+      throw std::domain_error("Metal rate kernels produced a non-finite value");
     }
+    if (grid == nullptr) {
+      std::memcpy(species_state.levels.data(), coupled_species_levels_.contents,
+                  species_state.levels.size_bytes());
+      return std::nullopt;
+    }
+    const auto& statics = sync_grid(*grid);
+    const auto& boundary_kinds = statics.boundary_kinds;
+    const auto has_velocity_field = statics.has_velocity_field;
     const auto [result_buffer, report] = solve_signal_implicit(
         coupled_grid_levels_, coupled_grid_output_, signal_diffusion_, signal_advection_,
         signal_fixed_values_, signal_reaction_source_, signal_reaction_loss_, signal_obstacles_,
         signal_x_faces_, signal_y_faces_, signal_z_faces_, has_velocity_field, coupled_error_,
         boundary_kinds, shape, spacing, dt, signal_count, level_count, spec.solver,
-        grid.layout().implicit_operator_scale(dt));
+        grid->layout().implicit_operator_scale(dt));
     if (!report.converged) {
       throw std::runtime_error(
           signal_solve_failure("Metal implicit coupled signal solve", spec, report.iterations));
@@ -652,7 +565,7 @@ class MetalBackend final : public ComputeBackend {
     std::vector<float> next_grid(output, output + grid_level_count);
     // The grid refuses levels it cannot hold, so it takes its own before the
     // species take theirs: a refused step changes neither.
-    grid.accept_step(std::move(next_grid));
+    grid->accept_step(std::move(next_grid));
     if (!species_state.levels.empty()) {
       std::memcpy(species_state.levels.data(), coupled_species_levels_.contents,
                   species_state.levels.size_bytes());
@@ -710,51 +623,6 @@ class MetalBackend final : public ComputeBackend {
     lengths_ = allocate_shared_buffer(device_, byte_count, "growth lengths");
     growth_rates_ = allocate_shared_buffer(device_, byte_count, "growth rates");
     growth_capacity_ = growth_capacity;
-  }
-
-  void ensure_species_capacity(std::size_t cell_count, std::size_t level_count,
-                               std::size_t instruction_count, std::size_t species_count,
-                               std::size_t workspace_count) {
-    if (cell_count > species_cell_capacity_) {
-      const auto species_cell_capacity = std::bit_ceil(cell_count);
-      species_centers_ = allocate_shared_buffer(
-          device_, species_cell_capacity * sizeof(MetalFloat4), "species cell centers");
-      species_geometry_ = allocate_shared_buffer(
-          device_, species_cell_capacity * sizeof(MetalFloat4), "species cell geometry");
-      species_growth_rates_ = allocate_shared_buffer(device_, species_cell_capacity * sizeof(float),
-                                                     "species growth rates");
-      species_cell_types_ = allocate_shared_buffer(
-          device_, species_cell_capacity * sizeof(std::int32_t), "species cell types");
-      species_cell_capacity_ = species_cell_capacity;
-    }
-    if (level_count > species_level_capacity_) {
-      const auto species_level_capacity = std::bit_ceil(level_count);
-      species_levels_ =
-          allocate_shared_buffer(device_, species_level_capacity * sizeof(float), "species levels");
-      species_level_capacity_ = species_level_capacity;
-    }
-    if (instruction_count > species_instruction_capacity_) {
-      const auto species_instruction_capacity = std::bit_ceil(instruction_count);
-      species_instructions_ = allocate_shared_buffer(
-          device_, species_instruction_capacity * sizeof(MetalRateInstruction),
-          "species rate instructions");
-      species_instruction_capacity_ = species_instruction_capacity;
-    }
-    if (species_count > species_output_capacity_) {
-      const auto species_output_capacity = std::bit_ceil(species_count);
-      species_outputs_ = allocate_shared_buffer(
-          device_, species_output_capacity * sizeof(std::uint32_t), "species rate outputs");
-      species_output_capacity_ = species_output_capacity;
-    }
-    if (workspace_count > species_workspace_capacity_) {
-      const auto species_workspace_capacity = std::bit_ceil(workspace_count);
-      species_workspace_ = allocate_shared_buffer(
-          device_, species_workspace_capacity * sizeof(float), "species rate workspace");
-      species_workspace_capacity_ = species_workspace_capacity;
-    }
-    if (species_error_ == nil) {
-      species_error_ = allocate_shared_buffer(device_, sizeof(std::uint32_t), "species error flag");
-    }
   }
 
   static std::size_t largest_face_count(const SignalGridSpec& spec) {
@@ -1330,7 +1198,6 @@ class MetalBackend final : public ComputeBackend {
   id<MTLDevice> device_{nil};
   id<MTLCommandQueue> queue_{nil};
   id<MTLComputePipelineState> growth_pipeline_{nil};
-  id<MTLComputePipelineState> species_pipeline_{nil};
   id<MTLComputePipelineState> signals_implicit_jacobi_pipeline_{nil};
   id<MTLComputePipelineState> signals_implicit_residual_pipeline_{nil};
   id<MTLComputePipelineState> signals_square_pipeline_{nil};
@@ -1356,21 +1223,6 @@ class MetalBackend final : public ComputeBackend {
   id<MTLBuffer> lengths_{nil};
   id<MTLBuffer> growth_rates_{nil};
   std::size_t growth_capacity_{0};
-
-  id<MTLBuffer> species_levels_{nil};
-  id<MTLBuffer> species_centers_{nil};
-  id<MTLBuffer> species_geometry_{nil};
-  id<MTLBuffer> species_growth_rates_{nil};
-  id<MTLBuffer> species_cell_types_{nil};
-  id<MTLBuffer> species_instructions_{nil};
-  id<MTLBuffer> species_outputs_{nil};
-  id<MTLBuffer> species_workspace_{nil};
-  id<MTLBuffer> species_error_{nil};
-  std::size_t species_cell_capacity_{0};
-  std::size_t species_level_capacity_{0};
-  std::size_t species_instruction_capacity_{0};
-  std::size_t species_output_capacity_{0};
-  std::size_t species_workspace_capacity_{0};
 
   id<MTLBuffer> signal_levels_{nil};
   id<MTLBuffer> signal_diffusion_{nil};

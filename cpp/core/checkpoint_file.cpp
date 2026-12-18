@@ -60,16 +60,6 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   });
 }
 
-[[nodiscard]] JsonValue instruction_json(const RateInstruction& instruction) {
-  return JsonValue::object({
-      {"operation", name_json(rate_op_name(instruction.operation))},
-      {"first", unsigned_json(instruction.first)},
-      {"second", unsigned_json(instruction.second)},
-      {"third", unsigned_json(instruction.third)},
-      {"value", JsonValue::number(instruction.value)},
-  });
-}
-
 [[nodiscard]] JsonValue boundary_json(const GridBoundary& boundary) {
   return JsonValue::object({
       {"kind", name_json(grid_boundary_kind_name(boundary.kind))},
@@ -141,18 +131,6 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
 
 [[nodiscard]] JsonValue simulation_json(const SimulationCheckpoint& checkpoint) {
   const auto& constraints = checkpoint.constraints;
-  const auto& plan = checkpoint.species_rate_plan;
-  JsonValue coupled;
-  if (checkpoint.coupled_rate_plan.has_value()) {
-    const auto& coupled_plan = *checkpoint.coupled_rate_plan;
-    coupled = JsonValue::object({
-        {"species_count", unsigned_json(coupled_plan.species_count())},
-        {"signal_count", unsigned_json(coupled_plan.signal_count())},
-        {"instructions", array_json(coupled_plan.instructions(), instruction_json)},
-        {"species_outputs", array_json(coupled_plan.species_outputs(), unsigned_json)},
-        {"signal_outputs", array_json(coupled_plan.signal_outputs(), unsigned_json)},
-    });
-  }
   return JsonValue::object({
       {"time", JsonValue::number(checkpoint.time)},
       {"world", JsonValue::object({
@@ -225,13 +203,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                                       });
                                     })},
        })},
-      {"species_rate_plan", JsonValue::object({
-                                {"species_count", unsigned_json(plan.species_count())},
-                                {"instructions", array_json(plan.instructions(), instruction_json)},
-                                {"outputs", array_json(plan.outputs(), unsigned_json)},
-                            })},
       {"signal_grid", signal_grid_json(checkpoint.signal_grid)},
-      {"coupled_rate_plan", std::move(coupled)},
   });
 }
 
@@ -270,22 +242,6 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   cell.properties = expect_floats(*value.find("properties"), path["properties"]);
   cell.compression = expect_float(*value.find("compression"), path["compression"]);
   return cell;
-}
-
-[[nodiscard]] RateInstruction decode_instruction(const JsonValue& value, const JsonPath& path) {
-  expect_object(value, path, {"operation", "first", "second", "third", "value"});
-  const auto& name = expect_string(*value.find("operation"), path["operation"]);
-  const auto operation = parse_rate_op(name);
-  if (!operation.has_value()) {
-    fail(path["operation"], "unknown rate operation '" + name + "'");
-  }
-  return {
-      .operation = *operation,
-      .first = decode_uint32(*value.find("first"), path["first"]),
-      .second = decode_uint32(*value.find("second"), path["second"]),
-      .third = decode_uint32(*value.find("third"), path["third"]),
-      .value = expect_float(*value.find("value"), path["value"]),
-  };
 }
 
 [[nodiscard]] GridBoundary decode_boundary(const JsonValue& value, const JsonPath& path) {
@@ -411,9 +367,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
 }
 
 [[nodiscard]] SimulationCheckpoint decode_simulation(const JsonValue& value, const JsonPath& path) {
-  expect_object(
-      value, path,
-      {"time", "world", "constraints", "species_rate_plan", "signal_grid", "coupled_rate_plan"});
+  expect_object(value, path, {"time", "world", "constraints", "signal_grid"});
   SimulationCheckpoint checkpoint;
   checkpoint.time = expect_number(*value.find("time"), path["time"]);
 
@@ -511,50 +465,8 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
         };
       });
 
-  const auto& plan = *value.find("species_rate_plan");
-  const auto plan_path = path["species_rate_plan"];
-  expect_object(plan, plan_path, {"species_count", "instructions", "outputs"});
-  try {
-    checkpoint.species_rate_plan = SpeciesRatePlan(
-        static_cast<std::size_t>(expect_unsigned(*plan.find("species_count"),
-                                                 plan_path["species_count"], 0,
-                                                 std::numeric_limits<std::size_t>::max())),
-        decode_array(*plan.find("instructions"), plan_path["instructions"], decode_instruction),
-        decode_array(*plan.find("outputs"), plan_path["outputs"], decode_uint32));
-  } catch (const JsonError&) {
-    throw;
-  } catch (const std::exception& error) {
-    fail(plan_path, std::string("invalid species rate plan: ") + error.what());
-  }
-
   checkpoint.signal_grid = decode_signal_grid(*value.find("signal_grid"), path["signal_grid"]);
 
-  const auto& coupled = *value.find("coupled_rate_plan");
-  if (!coupled.is_null()) {
-    const auto coupled_path = path["coupled_rate_plan"];
-    expect_object(
-        coupled, coupled_path,
-        {"species_count", "signal_count", "instructions", "species_outputs", "signal_outputs"});
-    try {
-      checkpoint.coupled_rate_plan = CoupledRatePlan(
-          static_cast<std::size_t>(expect_unsigned(*coupled.find("species_count"),
-                                                   coupled_path["species_count"], 0,
-                                                   std::numeric_limits<std::size_t>::max())),
-          static_cast<std::size_t>(expect_unsigned(*coupled.find("signal_count"),
-                                                   coupled_path["signal_count"], 1,
-                                                   std::numeric_limits<std::size_t>::max())),
-          decode_array(*coupled.find("instructions"), coupled_path["instructions"],
-                       decode_instruction),
-          decode_array(*coupled.find("species_outputs"), coupled_path["species_outputs"],
-                       decode_uint32),
-          decode_array(*coupled.find("signal_outputs"), coupled_path["signal_outputs"],
-                       decode_uint32));
-    } catch (const JsonError&) {
-      throw;
-    } catch (const std::exception& error) {
-      fail(coupled_path, std::string("invalid coupled rate plan: ") + error.what());
-    }
-  }
   return checkpoint;
 }
 

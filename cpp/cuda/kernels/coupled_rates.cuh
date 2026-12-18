@@ -7,9 +7,18 @@
 #include "cuda/cuda_buffer.cuh"
 #include "cuda/device_types.cuh"
 #include "signals.cuh"
-#include "species.cuh"
 
 namespace microsimulator::cuda {
+
+struct RateInstructionGpu {
+  std::uint32_t operation;
+  std::uint32_t first;
+  std::uint32_t second;
+  std::uint32_t third;
+  float value;
+};
+
+static_assert(sizeof(RateInstructionGpu) == 20);
 
 // A trilinear stencil covers at most eight lattice sites.
 inline constexpr std::uint32_t scatter_stencil_sites = 8;

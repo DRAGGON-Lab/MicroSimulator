@@ -17,6 +17,18 @@ using microsimulator::CheckpointDocument;
 using microsimulator::CheckpointError;
 using microsimulator::JsonValue;
 
+microsimulator::RatePlan rate_plan() {
+  using enum microsimulator::RateOp;
+  return microsimulator::RatePlan(2, 0,
+                                  {
+                                      {.operation = species, .first = 0},
+                                      {.operation = constant, .value = 0.125F},
+                                      {.operation = add, .first = 0, .second = 1},
+                                      {.operation = negate, .first = 0},
+                                  },
+                                  {2, 3}, {});
+}
+
 template <typename Function>
 void assert_rejected(Function&& function, std::string_view fragment) {
   bool rejected = false;
@@ -68,15 +80,7 @@ void assert_parse_rejected(std::string_view text, std::string_view fragment) {
                                          .reserved_capacity = 8,
                                          .species_count = 2,
                                          .property_count = 1});
-  simulation.set_species_rate_plan(
-      microsimulator::SpeciesRatePlan(2,
-                                      {
-                                          {.operation = species, .first = 0},
-                                          {.operation = constant, .value = 0.125F},
-                                          {.operation = add, .first = 0, .second = 1},
-                                          {.operation = negate, .first = 0},
-                                      },
-                                      {2, 3}));
+  simulation.set_rate_plan(rate_plan());
 
   microsimulator::SignalGridSpec spec;
   spec.signal_count = 2;
@@ -195,6 +199,7 @@ int main() {
 
   // A restored simulation continues exactly as the original does.
   microsimulator::Simulation restored(decoded.simulation, microsimulator::Backend::cpu());
+  restored.set_rate_plan(rate_plan());
   original.step(0.0625F);
   restored.step(0.0625F);
   assert_states_equal(restored.checkpoint(), original.checkpoint());

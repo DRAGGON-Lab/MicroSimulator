@@ -129,7 +129,7 @@ std::vector<float> coupled_rates() {
   Simulation simulation({.backend = microsimulator::Backend::cpu(), .species_count = 2});
   simulation.configure_signal_grid(spec, initial_levels(spec));
   add_packed_cells(simulation, 12, 36, {1.5F, 1.5F, 1.5F}, {1.0F, 3.0F});
-  simulation.set_coupled_rate_plan(microsimulator::CoupledRatePlan(
+  simulation.set_rate_plan(microsimulator::RatePlan(
       2, 2,
       {
           {.operation = RateOp::signal, .first = 0},
@@ -153,8 +153,8 @@ std::vector<float> coupled_rates() {
 std::vector<float> species_rates() {
   Simulation simulation({.backend = microsimulator::Backend::cpu(), .species_count = 2});
   add_packed_cells(simulation, 12, 36, {0.0F, 0.0F, 0.0F}, {1.0F, 3.0F});
-  simulation.set_species_rate_plan(microsimulator::SpeciesRatePlan(
-      2,
+  simulation.set_rate_plan(microsimulator::RatePlan(
+      2, 0,
       {
           {.operation = RateOp::species, .first = 0},
           {.operation = RateOp::species, .first = 1},
@@ -162,7 +162,7 @@ std::vector<float> species_rates() {
           {.operation = RateOp::cell_length},
           {.operation = RateOp::subtract, .first = 3, .second = 2},
       },
-      {4, 2}));
+      {4, 2}, {}));
   for (int step = 0; step < 3; ++step) {
     simulation.step(0.01F);
   }

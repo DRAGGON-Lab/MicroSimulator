@@ -38,8 +38,8 @@ void test_dilution_precedes_simultaneous_euler_update() {
       .first = 1,
       .second = 2,
   });
-  simulation.set_species_rate_plan(
-      microsimulator::SpeciesRatePlan(2, std::move(instructions), {0, 3}));
+  simulation.set_rate_plan(
+      microsimulator::RatePlan(2, 0, std::move(instructions), {0, 3}, {}));
   simulation.step(0.25F);
 
   const auto result = simulation.cell(id);
@@ -84,7 +84,7 @@ void test_invalid_species_contracts_fail_explicitly() {
   rejected = false;
   try {
     const std::vector<microsimulator::RateInstruction> instructions{species(0)};
-    static_cast<void>(microsimulator::SpeciesRatePlan(2, instructions, {1, 0}));
+    static_cast<void>(microsimulator::RatePlan(2, 0, instructions, {1, 0}, {}));
   } catch (const std::invalid_argument&) {
     rejected = true;
   }

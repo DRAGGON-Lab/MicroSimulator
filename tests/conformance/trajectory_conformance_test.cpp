@@ -89,8 +89,8 @@ microsimulator::Simulation make_simulation(microsimulator::BackendKind backend,
       operation(constant, 0, 0, 0.02F),
       operation(multiply, 0, 8),
   };
-  simulation.set_coupled_rate_plan(
-      microsimulator::CoupledRatePlan(2, 1, std::move(instructions), {6, 7}, {9}));
+  simulation.set_rate_plan(
+      microsimulator::RatePlan(2, 1, std::move(instructions), {6, 7}, {9}));
   return simulation;
 }
 

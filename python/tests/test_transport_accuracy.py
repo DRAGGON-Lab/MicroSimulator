@@ -8,13 +8,13 @@ from engine import Simulation
 from microsimulator import (
     BackendKind,
     CellInit,
-    CoupledRatePlan,
     GridBoundaryKind,
     GridBoundaryPatch,
     GridFacePatch,
     GridShape,
     RateInstruction,
     RateOp,
+    RatePlan,
     SignalAdvectionKind,
     SignalGridSpec,
     SignalGridVelocityField,
@@ -44,7 +44,7 @@ def test_sampling_and_scatter_do_not_bridge_disconnected_corners(backend: Backen
     assert simulation.sample_signals(Vec3(0.6, 0.6, 0)) == [50]
     secretion = RateInstruction()
     secretion.operation, secretion.value = RateOp.CONSTANT, 1
-    simulation.set_coupled_rate_plan(CoupledRatePlan(0, 1, [secretion], [], [0]))
+    simulation.set_rate_plan(RatePlan(0, 1, [secretion], [], [0]))
     cell = CellInit()
     cell.position, cell.growth_rate = position, 0
     simulation.add_cell(cell)

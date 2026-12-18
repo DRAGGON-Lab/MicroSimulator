@@ -5,7 +5,7 @@
 #include <span>
 #include <vector>
 
-#include "microsimulator/species.hpp"
+#include "microsimulator/rate_plan.hpp"
 
 namespace microsimulator {
 

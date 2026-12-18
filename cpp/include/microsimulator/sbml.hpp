@@ -10,7 +10,7 @@
 
 #include "microsimulator/channels.hpp"
 #include "microsimulator/expression.hpp"
-#include "microsimulator/species.hpp"
+#include "microsimulator/rate_plan.hpp"
 #include "microsimulator/strain.hpp"
 
 // SBML import: a bounded subset of SBML Core compiled to the rates of change
@@ -53,7 +53,7 @@ struct SBMLRateModel {
   std::vector<std::string> species_names;
   std::vector<double> initial_levels;
   // The rate of change of each species, over the levels of them all.
-  SpeciesRatePlan rate_plan;
+  RatePlan rate_plan;
 
   // The species' labels: each name, or the identifier where the name is
   // blank.

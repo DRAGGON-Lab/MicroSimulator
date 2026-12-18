@@ -15,7 +15,7 @@
 #include "core/contact_step_device.hpp"
 #include "core/links.hpp"
 #include "core/shared_constants.hpp"
-#include "microsimulator/species.hpp"
+#include "microsimulator/rate_plan.hpp"
 #include "microsimulator/world_state.hpp"
 
 namespace microsimulator::test {

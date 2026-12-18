@@ -30,7 +30,6 @@
 #include "kernels/coupled_rates.cuh"
 #include "kernels/growth.cuh"
 #include "kernels/signals.cuh"
-#include "kernels/species.cuh"
 #include "microsimulator/backend.hpp"
 
 namespace microsimulator {
@@ -130,119 +129,6 @@ class CudaBackend final : public ComputeBackend {
     check_cuda(cudaStreamSynchronize(stream_), "CUDA growth execution failed");
   }
 
-  void advance_species(WorldState& state, const SpeciesRatePlan& plan,
-                       std::span<const float> previous_lengths, std::span<const float> increments,
-                       float dt) override {
-    activate_device();
-    const DrainOnFailure drain{stream_};
-    if (!std::isfinite(dt) || dt < 0.0F) {
-      throw std::invalid_argument("species time step must be finite and non-negative");
-    }
-    state.validate();
-    plan.validate();
-    if (plan.species_count() != state.species_count()) {
-      throw std::invalid_argument("species rate plan and world state species counts disagree");
-    }
-    if (previous_lengths.size() != state.size() || increments.size() != state.size()) {
-      throw std::invalid_argument("previous cell lengths and world state cell counts disagree");
-    }
-    if (state.empty() || state.species_count() == 0) {
-      return;
-    }
-    if (state.size() > std::numeric_limits<std::uint32_t>::max() ||
-        state.species_count() > std::numeric_limits<std::uint32_t>::max() ||
-        plan.instructions().size() > std::numeric_limits<std::uint32_t>::max()) {
-      throw std::overflow_error("CUDA species launch exceeds the uint32 index space");
-    }
-    if (!std::ranges::all_of(previous_lengths,
-                             [](float value) { return std::isfinite(value) && value >= 0.0F; })) {
-      throw std::invalid_argument("previous cell lengths must be finite and non-negative");
-    }
-    if (state.size() > std::numeric_limits<std::size_t>::max() / state.species_count() ||
-        state.size() > std::numeric_limits<std::size_t>::max() / plan.instructions().size()) {
-      throw std::overflow_error("CUDA species buffer size overflow");
-    }
-
-    const auto level_count = state.size() * state.species_count();
-    const auto workspace_count = state.size() * plan.instructions().size();
-    if (level_count > std::numeric_limits<std::uint32_t>::max() ||
-        workspace_count > std::numeric_limits<std::uint32_t>::max()) {
-      throw std::overflow_error("CUDA flattened species storage exceeds the uint32 index space");
-    }
-    if (level_count > std::numeric_limits<std::size_t>::max() / sizeof(float) ||
-        workspace_count > std::numeric_limits<std::size_t>::max() / sizeof(float) ||
-        plan.instructions().size() >
-            std::numeric_limits<std::size_t>::max() / sizeof(cuda::RateInstructionGpu)) {
-      throw std::overflow_error("CUDA species allocation size overflow");
-    }
-    ensure_species_capacity(state.size(), level_count, plan.instructions().size(),
-                            state.species_count(), workspace_count);
-
-    const auto geometry = state.geometry_state();
-    const auto attributes = state.cell_attributes();
-    auto species_state = state.species_state();
-    auto& centers = rate_centers_;
-    auto& shapes = rate_shapes_;
-    centers.resize(state.size());
-    shapes.resize(state.size());
-    for (std::size_t index = 0; index < state.size(); ++index) {
-      const auto balance =
-          material_balance(previous_lengths[index], increments[index], geometry.radii[index]);
-      centers[index] = make_float4(geometry.position_x[index], geometry.position_y[index],
-                                   geometry.position_z[index], balance.dilution);
-      shapes[index] = make_float4(geometry.lengths[index], geometry.radii[index], balance.volume,
-                                  balance.added);
-    }
-    auto& instructions = rate_instructions_;
-    instructions.clear();
-    instructions.reserve(plan.instructions().size());
-    for (const auto& instruction : plan.instructions()) {
-      instructions.push_back({
-          .operation = static_cast<std::uint32_t>(instruction.operation),
-          .first = instruction.first,
-          .second = instruction.second,
-          .third = instruction.third,
-          .value = instruction.value,
-      });
-    }
-    const auto& level_values = species_state.levels;
-    const auto& growth_values = attributes.growth_rates;
-    const auto& cell_type_values = attributes.cell_types;
-    const auto& output_values = plan.outputs();
-
-    copy_to_device(species_levels_, level_values, "failed to upload CUDA species levels");
-    copy_to_device(species_centers_, centers, "failed to upload CUDA species cell centers");
-    copy_to_device(species_geometry_, shapes, "failed to upload CUDA species cell geometry");
-    copy_to_device(species_growth_rates_, growth_values,
-                   "failed to upload CUDA species growth rates");
-    copy_to_device(species_cell_types_, cell_type_values,
-                   "failed to upload CUDA species cell types");
-    upload_cached(species_instructions_, instructions,
-                  "failed to upload CUDA species rate instructions");
-    upload_cached(species_outputs_, output_values, "failed to upload CUDA species rate outputs");
-    check_cuda(cudaMemsetAsync(species_error_.data(), 0, sizeof(std::uint32_t), stream_),
-               "failed to clear the CUDA species error flag");
-
-    cuda::launch_advance_species(
-        species_levels_.data(), species_centers_.data(), species_geometry_.data(),
-        species_growth_rates_.data(), species_cell_types_.data(), species_instructions_.data(),
-        species_outputs_.data(), species_workspace_.data(), species_error_.data(), dt,
-        static_cast<std::uint32_t>(state.species_count()),
-        static_cast<std::uint32_t>(plan.instructions().size()),
-        static_cast<std::uint32_t>(state.size()), stream_);
-    check_cuda(cudaGetLastError(), "failed to launch the CUDA species kernel");
-
-    std::uint32_t error = 0;
-    check_cuda(cudaMemcpyAsync(&error, species_error_.data(), sizeof(error), cudaMemcpyDeviceToHost,
-                               stream_),
-               "failed to download the CUDA species error flag");
-    next_species_.resize(level_count);
-    copy_to_host(next_species_, species_levels_, "failed to download CUDA species levels");
-    check_cuda(cudaStreamSynchronize(stream_), "CUDA species execution failed");
-    if (error != 0) throw std::domain_error("CUDA species kernel produced a non-finite value");
-    std::copy(next_species_.begin(), next_species_.end(), species_state.levels.begin());
-  }
-
   SignalSolveReport advance_signal_grid(SignalGrid& grid, float dt) override {
     activate_device();
     const DrainOnFailure drain{stream_};
@@ -292,15 +178,24 @@ class CudaBackend final : public ComputeBackend {
     return report;
   }
 
-  SignalSolveReport advance_coupled(WorldState& state, SignalGrid& grid,
-                                    const CoupledRatePlan& plan,
-                                    std::span<const float> previous_lengths,
-                                    std::span<const float> increments, float dt) override {
+  std::optional<SignalSolveReport> advance_rates(WorldState& state, SignalGrid* grid,
+                                                 const RatePlan& plan,
+                                                 std::span<const float> previous_lengths,
+                                                 std::span<const float> increments,
+                                                 float dt) override {
     activate_device();
     const DrainOnFailure drain{stream_};
-    validate_coupled_step(state, grid, plan, previous_lengths, dt);
+    validate_rate_step(state, grid, plan, previous_lengths, dt);
     if (increments.size() != state.size()) {
       throw std::invalid_argument("one material increment is required per cell");
+    }
+    // Without signals the grid, if any, takes no part, and only the cells
+    // move.
+    if (plan.signal_count() == 0) {
+      grid = nullptr;
+      if (state.empty()) {
+        return std::nullopt;
+      }
     }
     const auto checked_product = [](std::size_t left, std::size_t right, const char* name) {
       if (right != 0 && left > std::numeric_limits<std::size_t>::max() / right) {
@@ -318,8 +213,9 @@ class CudaBackend final : public ComputeBackend {
         checked_product(cell_count_size, instruction_count_size, "workspace");
     const auto cell_signal_count =
         checked_product(cell_count_size, signal_count_size, "cell signal");
-    const auto grid_level_count = grid.levels().size();
-    const auto& spec = grid.spec();
+    const SignalGridSpec no_grid{.shape = {1, 1, 1}};
+    const auto grid_level_count = grid != nullptr ? grid->levels().size() : 0;
+    const auto& spec = grid != nullptr ? grid->spec() : no_grid;
     const auto scatter_entry_count =
         checked_product(cell_count_size, cuda::scatter_stencil_sites, "scatter entry");
     for (const auto count : {cell_count_size, species_count_size, signal_count_size,
@@ -332,8 +228,11 @@ class CudaBackend final : public ComputeBackend {
 
     // Reuse only the exact last accepted field. The next solve can overwrite
     // either Jacobi scratch buffer, so consume this binding before any reserve.
-    const auto* prior = matches_levels(grid.levels()) ? resident_levels_ : nullptr;
-    resident_levels_ = nullptr;
+    const auto* prior =
+        grid != nullptr && matches_levels(grid->levels()) ? resident_levels_ : nullptr;
+    if (grid != nullptr) {
+      resident_levels_ = nullptr;
+    }
     coupled_species_levels_.reserve(species_level_count, "coupled species levels");
     coupled_instructions_.reserve(instruction_count_size, "coupled rate instructions");
     coupled_species_outputs_.reserve(species_count_size, "coupled species outputs");
@@ -375,16 +274,14 @@ class CudaBackend final : public ComputeBackend {
           .value = instruction.value,
       });
     }
-    const auto& statics = sync_grid(grid);
-    const auto& boundaries = statics.boundaries;
-    const auto& shape = statics.shape;
-    const auto has_velocity_field = statics.has_velocity_field;
+    const auto shape = grid != nullptr
+                           ? sync_grid(*grid).shape
+                           : cuda::SignalGridShapeGpu{.x = 1, .y = 1, .z = 1, .sites = 1};
     const auto& species_levels = species_state.levels;
     const auto& growth_values = attributes.growth_rates;
     const auto& cell_type_values = attributes.cell_types;
     const auto& species_outputs = plan.species_outputs();
     const auto& signal_outputs = plan.signal_outputs();
-    const auto& grid_levels = grid.levels();
 
     if (!species_levels.empty()) {
       copy_to_device(coupled_species_levels_, species_levels,
@@ -399,16 +296,19 @@ class CudaBackend final : public ComputeBackend {
       upload_cached(coupled_species_outputs_, species_outputs,
                     "failed to upload CUDA coupled species outputs");
     }
-    upload_cached(coupled_signal_outputs_, signal_outputs,
-                  "failed to upload CUDA coupled signal outputs");
-    if (prior) {
+    if (!signal_outputs.empty()) {
+      upload_cached(coupled_signal_outputs_, signal_outputs,
+                    "failed to upload CUDA coupled signal outputs");
+    }
+    if (grid == nullptr) {
+    } else if (prior) {
       if (prior != coupled_grid_levels_.data())
         check_cuda(
             cudaMemcpyAsync(coupled_grid_levels_.data(), prior, grid_level_count * sizeof(float),
                             cudaMemcpyDeviceToDevice, stream_),
             "failed to reuse CUDA coupled levels");
     } else {
-      copy_to_device(coupled_grid_levels_, grid_levels,
+      copy_to_device(coupled_grid_levels_, grid->levels(),
                      "failed to upload CUDA coupled grid levels");
     }
     check_cuda(cudaMemsetAsync(&signal_start_.data()->error, 0, sizeof(std::uint32_t), stream_),
@@ -417,7 +317,7 @@ class CudaBackend final : public ComputeBackend {
     const auto origin = make_float4(spec.origin.x, spec.origin.y, spec.origin.z, 0.0F);
     const auto spacing = make_float4(spec.spacing.x, spec.spacing.y, spec.spacing.z, 0.0F);
     const std::uint32_t* scatter_ends = nullptr;
-    if (cell_count_size != 0) {
+    if (grid != nullptr && cell_count_size != 0) {
       coupled_scatter_stencils_.reserve(cell_count_size, "coupled scatter stencils");
       coupled_scatter_cells_.reserve(scatter_entry_count, "coupled scatter cell lists");
       coupled_scatter_counts_.reserve(spec.site_count(), "coupled scatter counts");
@@ -445,7 +345,24 @@ class CudaBackend final : public ComputeBackend {
             coupled_scatter_cells_.data(), stream_),
         "failed to launch the CUDA coupled kernels");
 
-    constexpr auto invalid = "CUDA coupled kernels produced an invalid value";
+    if (grid == nullptr) {
+      std::uint32_t error = 0;
+      check_cuda(cudaMemcpyAsync(&error, &signal_start_.data()->error, sizeof(error),
+                                 cudaMemcpyDeviceToHost, stream_),
+                 "failed to download the CUDA rate error flag");
+      std::vector<float> next_species(species_level_count);
+      copy_to_host(next_species, coupled_species_levels_, "failed to download CUDA species levels");
+      check_cuda(cudaStreamSynchronize(stream_), "CUDA rate execution failed");
+      if (error != 0) {
+        throw std::domain_error("CUDA rate kernels produced a non-finite value");
+      }
+      std::ranges::copy(next_species, species_state.levels.begin());
+      return std::nullopt;
+    }
+    const auto& statics = sync_grid(*grid);
+    const auto& boundaries = statics.boundaries;
+    const auto has_velocity_field = statics.has_velocity_field;
+    constexpr auto invalid = "CUDA rate kernels produced a non-finite value";
     const auto [result_device, report] = solve_signal_implicit(
         coupled_grid_levels_.data(), coupled_grid_output_.data(), signal_diffusion_.data(),
         signal_advection_.data(), signal_fixed_values_.data(), signal_reaction_source_.data(),
@@ -454,7 +371,7 @@ class CudaBackend final : public ComputeBackend {
         &signal_start_.data()->error, boundaries, shape,
         make_float4(spec.spacing.x, spec.spacing.y, spec.spacing.z, 0.0F), dt,
         static_cast<std::uint32_t>(signal_count_size), static_cast<std::uint32_t>(grid_level_count),
-        spec.solver, grid.layout().implicit_operator_scale(dt), invalid);
+        spec.solver, grid->layout().implicit_operator_scale(dt), invalid);
     if (!report.converged) {
       throw std::runtime_error(
           signal_solve_failure("CUDA implicit coupled signal solve", spec, report.iterations));
@@ -473,7 +390,7 @@ class CudaBackend final : public ComputeBackend {
     // The grid refuses levels it cannot hold, so it takes its own before the
     // species take theirs: a refused step changes neither.
     accepted_levels_.assign(next_grid.begin(), next_grid.end());
-    grid.accept_step(std::move(next_grid));
+    grid->accept_step(std::move(next_grid));
     resident_levels_ = result_device;
     std::ranges::copy(next_species, species_state.levels.begin());
     return report;
@@ -582,20 +499,6 @@ class CudaBackend final : public ComputeBackend {
  private:
   void activate_device() {
     check_cuda(cudaSetDevice(device_index_), "failed to activate the CUDA device");
-  }
-
-  void ensure_species_capacity(std::size_t cell_count, std::size_t level_count,
-                               std::size_t instruction_count, std::size_t species_count,
-                               std::size_t workspace_count) {
-    species_levels_.reserve(level_count, "species levels");
-    species_centers_.reserve(cell_count, "species cell centers");
-    species_geometry_.reserve(cell_count, "species cell geometry");
-    species_growth_rates_.reserve(cell_count, "species growth rates");
-    species_cell_types_.reserve(cell_count, "species cell types");
-    species_instructions_.reserve(instruction_count, "species rate instructions");
-    species_outputs_.reserve(species_count, "species rate outputs");
-    species_workspace_.reserve(workspace_count, "species rate workspace");
-    species_error_.reserve(1, "species error flag");
   }
 
   // What the transport kernels are told of the grid on the device.
@@ -989,19 +892,8 @@ class CudaBackend final : public ComputeBackend {
 
   std::vector<float4> rate_centers_, rate_shapes_;
   std::vector<cuda::RateInstructionGpu> rate_instructions_;
-  std::vector<float> next_species_;
   CudaBuffer<float> lengths_;
   CudaBuffer<float> growth_rates_;
-
-  CudaBuffer<float> species_levels_;
-  CudaBuffer<float4> species_centers_;
-  CudaBuffer<float4> species_geometry_;
-  CudaBuffer<float> species_growth_rates_;
-  CudaBuffer<std::int32_t> species_cell_types_;
-  PlanBuffer<cuda::RateInstructionGpu> species_instructions_;
-  PlanBuffer<std::uint32_t> species_outputs_;
-  CudaBuffer<float> species_workspace_;
-  CudaBuffer<std::uint32_t> species_error_;
 
   CudaBuffer<float> signal_levels_;
   PlanBuffer<float> signal_diffusion_;

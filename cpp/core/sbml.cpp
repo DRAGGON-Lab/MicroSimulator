@@ -578,7 +578,7 @@ void reject_unsupported_features(const Node& model) {
     outputs.push_back(output);
   }
   try {
-    result.rate_plan = SpeciesRatePlan(species.size(), builder.take(), std::move(outputs));
+    result.rate_plan = RatePlan(species.size(), 0, builder.take(), std::move(outputs), {});
   } catch (const std::exception& error) {
     throw SBMLImportError(std::string("compiled SBML rate plan is invalid: ") + error.what());
   }
@@ -636,7 +636,7 @@ std::vector<std::pair<Species, Expr>> SBMLRateModel::rates() const {
     }
   }
   std::vector<std::pair<Species, Expr>> rates;
-  const auto outputs = rate_plan.outputs();
+  const auto outputs = rate_plan.species_outputs();
   for (std::size_t index = 0; index < symbols.size(); ++index) {
     rates.emplace_back(symbols[index], values.at(outputs[index]));
   }

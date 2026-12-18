@@ -64,18 +64,17 @@ bool backend_available(BackendKind kind, std::uint32_t device_index) noexcept {
 Simulation::Simulation(const SimulationOptions& options)
     : state_(options.reserved_capacity, options.species_count, options.property_count),
       backend_(make_compute_backend(options.backend.kind, options.backend.device_index)),
-      species_rate_plan_(SpeciesRatePlan::zero(options.species_count)) {
+      rate_plan_(RatePlan::zero(options.species_count)) {
 }
 
 Simulation::Simulation(const SimulationCheckpoint& checkpoint, Backend backend)
     : state_(validated_checkpoint(checkpoint).world),
       constraints_(checkpoint.constraints),
       backend_(make_compute_backend(backend.kind, backend.device_index)),
-      species_rate_plan_(checkpoint.species_rate_plan),
       signal_grid_(checkpoint.signal_grid.has_value()
                        ? std::optional<SignalGrid>(SignalGrid(*checkpoint.signal_grid))
                        : std::nullopt),
-      coupled_rate_plan_(checkpoint.coupled_rate_plan),
+      rate_plan_(RatePlan::zero(checkpoint.world.species_count)),
       time_(checkpoint.time) {
   validate();
 }
@@ -114,10 +113,6 @@ bool Simulation::has_signal_grid() const noexcept {
 
 std::optional<SignalSolveReport> Simulation::last_signal_solve_report() const noexcept {
   return last_signal_solve_report_;
-}
-
-bool Simulation::has_coupled_rate_plan() const noexcept {
-  return coupled_rate_plan_.has_value();
 }
 
 CellId Simulation::add_cell(const CellInit& cell) {
@@ -176,28 +171,16 @@ void Simulation::set_growth_rates(std::span<const float> growth_rates) {
   state_.set_growth_rates(growth_rates);
 }
 
-void Simulation::set_species_rate_plan(const SpeciesRatePlan& plan) {
+void Simulation::set_rate_plan(const RatePlan& plan) {
   plan.validate();
   if (plan.species_count() != state_.species_count()) {
-    throw std::invalid_argument("species rate plan and simulation species counts disagree");
+    throw std::invalid_argument("rate plan and simulation species counts disagree");
   }
-  species_rate_plan_ = plan;
-}
-
-void Simulation::set_coupled_rate_plan(const CoupledRatePlan& plan) {
-  plan.validate();
-  if (!signal_grid_.has_value()) {
-    throw std::logic_error("coupled rate plan requires a signal grid");
+  if (plan.signal_count() != 0 &&
+      (!signal_grid_.has_value() || plan.signal_count() != signal_grid_->spec().signal_count)) {
+    throw std::invalid_argument("rate plan and signal grid counts disagree");
   }
-  if (plan.species_count() != state_.species_count() ||
-      plan.signal_count() != signal_grid_->spec().signal_count) {
-    throw std::invalid_argument("coupled rate plan counts disagree with the simulation");
-  }
-  coupled_rate_plan_ = plan;
-}
-
-void Simulation::clear_coupled_rate_plan() noexcept {
-  coupled_rate_plan_.reset();
+  rate_plan_ = plan;
 }
 
 void Simulation::configure_signal_grid(const SignalGridSpec& spec, std::vector<float> levels) {
@@ -277,16 +260,12 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
     throw std::invalid_argument("time step must be finite and non-negative");
   }
   const auto geometry = state_.geometry_state();
-  if (coupled_rate_plan_.has_value()) {
-    validate_coupled_step(state_, *signal_grid_, *coupled_rate_plan_, geometry.lengths, dt);
-  }
-  if (signal_grid_.has_value() && !coupled_rate_plan_.has_value()) {
-    signal_grid_->validate_step(dt);
-  }
+  validate_rate_step(state_, signal_grid_ ? &*signal_grid_ : nullptr, rate_plan_, geometry.lengths,
+                     dt);
   // Division precedes motion. The initial lengths for dilution belong to
   // the cells about to move, which may differ from the saved population.
   std::vector<float> initial_rest;
-  if (coupled_rate_plan_ || state_.species_count() != 0) {
+  if (rate_plan_.signal_count() != 0 || state_.species_count() != 0) {
     const auto compression = state_.compressions();
     initial_rest.resize(state_.size());
     for (std::size_t i = 0; i < state_.size(); ++i) {
@@ -328,16 +307,12 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
   }
   const auto& increments = result.rest_length_increments;
   last_signal_solve_report_.reset();
-  if (coupled_rate_plan_.has_value()) {
-    last_signal_solve_report_ = backend_->advance_coupled(
-        state_, *signal_grid_, *coupled_rate_plan_, initial_rest, increments, dt);
-  } else {
-    if (state_.species_count() != 0) {
-      backend_->advance_species(state_, species_rate_plan_, initial_rest, increments, dt);
-    }
-    if (signal_grid_.has_value()) {
-      last_signal_solve_report_ = backend_->advance_signal_grid(*signal_grid_, dt);
-    }
+  if (rate_plan_.signal_count() != 0 || state_.species_count() != 0) {
+    last_signal_solve_report_ = backend_->advance_rates(
+        state_, signal_grid_ ? &*signal_grid_ : nullptr, rate_plan_, initial_rest, increments, dt);
+  }
+  if (signal_grid_.has_value() && rate_plan_.signal_count() == 0) {
+    last_signal_solve_report_ = backend_->advance_signal_grid(*signal_grid_, dt);
   }
   if (last_signal_solve_report_.has_value()) {
     last_signal_solve_report_->boundary_amounts =
@@ -428,11 +403,9 @@ SimulationCheckpoint Simulation::checkpoint() const {
       .time = time_,
       .world = state_.checkpoint(),
       .constraints = constraints_.checkpoint(),
-      .species_rate_plan = species_rate_plan_,
       .signal_grid = signal_grid_.has_value()
                          ? std::optional<SignalGridCheckpoint>(signal_grid_->checkpoint())
                          : std::nullopt,
-      .coupled_rate_plan = coupled_rate_plan_,
   };
   result.validate();
   return result;
@@ -441,22 +414,19 @@ SimulationCheckpoint Simulation::checkpoint() const {
 void Simulation::validate() const {
   state_.validate();
   constraints_.validate();
-  species_rate_plan_.validate();
+  rate_plan_.validate();
   if (signal_grid_.has_value()) {
     signal_grid_->validate();
   }
-  if (coupled_rate_plan_.has_value()) {
-    coupled_rate_plan_->validate();
-    if (!signal_grid_.has_value() ||
-        coupled_rate_plan_->species_count() != state_.species_count() ||
-        coupled_rate_plan_->signal_count() != signal_grid_->spec().signal_count) {
-      throw std::logic_error("simulation coupled rate plan counts disagree with state");
-    }
+  if (rate_plan_.signal_count() != 0 &&
+      (!signal_grid_.has_value() ||
+       rate_plan_.signal_count() != signal_grid_->spec().signal_count)) {
+    throw std::logic_error("simulation rate plan and signal grid counts disagree");
   }
   if (!std::isfinite(time_) || time_ < 0.0) {
     throw std::logic_error("simulation time must be finite and non-negative");
   }
-  if (species_rate_plan_.species_count() != state_.species_count()) {
+  if (rate_plan_.species_count() != state_.species_count()) {
     throw std::logic_error("simulation rate plan and world species counts disagree");
   }
 }

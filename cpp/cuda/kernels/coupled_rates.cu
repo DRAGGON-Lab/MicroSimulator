@@ -4,7 +4,7 @@
 #include "contributors.cuh"
 #include "core/shared_constants.hpp"
 #include "coupled_rates.cuh"
-#include "microsimulator/species.hpp"
+#include "microsimulator/rate_plan.hpp"
 
 namespace microsimulator::cuda {
 namespace {
@@ -588,6 +588,9 @@ cudaError_t launch_advance_coupled(
     if (cell_error != cudaSuccess) {
       return cell_error;
     }
+  }
+  if (level_count == 0) {
+    return cudaSuccess;
   }
   const auto grid_blocks = ((level_count - 1) / threads_per_block) + 1;
   advance_coupled_grid<<<grid_blocks, threads_per_block, 0, stream>>>(

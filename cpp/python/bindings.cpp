@@ -427,47 +427,30 @@ NB_MODULE(_core, module) {
       .def_rw("third", &microsimulator::RateInstruction::third)
       .def_rw("value", &microsimulator::RateInstruction::value);
 
-  nb::class_<microsimulator::SpeciesRatePlan>(module, "SpeciesRatePlan")
-      .def(nb::init<std::size_t, std::vector<microsimulator::RateInstruction>,
-                    std::vector<std::uint32_t>>(),
-           "species_count"_a, "instructions"_a, "outputs"_a)
-      .def_static("zero", &microsimulator::SpeciesRatePlan::zero, "species_count"_a)
-      .def_prop_ro("species_count", &microsimulator::SpeciesRatePlan::species_count)
-      .def_prop_ro("instructions",
-                   [](const microsimulator::SpeciesRatePlan& plan) {
-                     return std::vector<microsimulator::RateInstruction>(
-                         plan.instructions().begin(), plan.instructions().end());
-                   })
-      .def_prop_ro("outputs",
-                   [](const microsimulator::SpeciesRatePlan& plan) {
-                     return std::vector<std::uint32_t>(plan.outputs().begin(),
-                                                       plan.outputs().end());
-                   })
-      .def("validate", &microsimulator::SpeciesRatePlan::validate);
-
-  nb::class_<microsimulator::CoupledRatePlan>(module, "CoupledRatePlan")
+  nb::class_<microsimulator::RatePlan>(module, "RatePlan")
       .def(nb::init<std::size_t, std::size_t, std::vector<microsimulator::RateInstruction>,
                     std::vector<std::uint32_t>, std::vector<std::uint32_t>>(),
            "species_count"_a, "signal_count"_a, "instructions"_a, "species_outputs"_a,
-           "signal_outputs"_a)
-      .def_prop_ro("species_count", &microsimulator::CoupledRatePlan::species_count)
-      .def_prop_ro("signal_count", &microsimulator::CoupledRatePlan::signal_count)
+           "signal_outputs"_a = std::vector<std::uint32_t>{})
+      .def_static("zero", &microsimulator::RatePlan::zero, "species_count"_a)
+      .def_prop_ro("species_count", &microsimulator::RatePlan::species_count)
+      .def_prop_ro("signal_count", &microsimulator::RatePlan::signal_count)
       .def_prop_ro("instructions",
-                   [](const microsimulator::CoupledRatePlan& plan) {
+                   [](const microsimulator::RatePlan& plan) {
                      return std::vector<microsimulator::RateInstruction>(
                          plan.instructions().begin(), plan.instructions().end());
                    })
       .def_prop_ro("species_outputs",
-                   [](const microsimulator::CoupledRatePlan& plan) {
+                   [](const microsimulator::RatePlan& plan) {
                      return std::vector<std::uint32_t>(plan.species_outputs().begin(),
                                                        plan.species_outputs().end());
                    })
       .def_prop_ro("signal_outputs",
-                   [](const microsimulator::CoupledRatePlan& plan) {
+                   [](const microsimulator::RatePlan& plan) {
                      return std::vector<std::uint32_t>(plan.signal_outputs().begin(),
                                                        plan.signal_outputs().end());
                    })
-      .def("validate", &microsimulator::CoupledRatePlan::validate);
+      .def("validate", &microsimulator::RatePlan::validate);
 
   nb::class_<microsimulator::ContactParameters>(module, "ContactParameters")
       .def(nb::init<>())
@@ -633,9 +616,7 @@ NB_MODULE(_core, module) {
       .def_rw("time", &microsimulator::SimulationCheckpoint::time)
       .def_rw("world", &microsimulator::SimulationCheckpoint::world)
       .def_rw("constraints", &microsimulator::SimulationCheckpoint::constraints)
-      .def_rw("species_rate_plan", &microsimulator::SimulationCheckpoint::species_rate_plan)
       .def_rw("signal_grid", &microsimulator::SimulationCheckpoint::signal_grid)
-      .def_rw("coupled_rate_plan", &microsimulator::SimulationCheckpoint::coupled_rate_plan)
       .def("validate", &microsimulator::SimulationCheckpoint::validate);
 
   nb::class_<microsimulator::ConstraintContactParameters>(module, "ConstraintContactParameters")
@@ -763,8 +744,6 @@ NB_MODULE(_core, module) {
       .def_prop_ro(
           "last_signal_solve_report",
           microsimulator::python::exclusive(&microsimulator::Simulation::last_signal_solve_report))
-      .def_prop_ro("has_coupled_rate_plan", microsimulator::python::exclusive(
-                                                &microsimulator::Simulation::has_coupled_rate_plan))
       .def("add_cell", microsimulator::python::exclusive(&microsimulator::Simulation::add_cell),
            "cell"_a)
       .def("remove_cell",
@@ -798,14 +777,8 @@ NB_MODULE(_core, module) {
             simulation.set_species(id, levels);
           },
           "id"_a, "levels"_a)
-      .def("set_species_rate_plan",
-           microsimulator::python::exclusive(&microsimulator::Simulation::set_species_rate_plan),
-           "plan"_a)
-      .def("set_coupled_rate_plan",
-           microsimulator::python::exclusive(&microsimulator::Simulation::set_coupled_rate_plan),
-           "plan"_a)
-      .def("clear_coupled_rate_plan",
-           microsimulator::python::exclusive(&microsimulator::Simulation::clear_coupled_rate_plan))
+      .def("set_rate_plan",
+           microsimulator::python::exclusive(&microsimulator::Simulation::set_rate_plan), "plan"_a)
       .def("configure_signal_grid",
            microsimulator::python::exclusive(&microsimulator::Simulation::configure_signal_grid),
            "spec"_a, "levels"_a = std::vector<float>{})

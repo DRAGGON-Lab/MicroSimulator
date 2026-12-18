@@ -51,7 +51,6 @@ add_library(microsimulator_core STATIC
   cpp/core/contact_dynamics.cpp
   cpp/core/contact_graph.cpp
   cpp/core/constraints.cpp
-  cpp/core/coupled_rates.cpp
   cpp/core/deposition.cpp
   cpp/core/design.cpp
   cpp/core/environment.cpp
@@ -74,7 +73,7 @@ add_library(microsimulator_core STATIC
   cpp/core/session_c.cpp
   cpp/core/sha256.cpp
   cpp/core/signals.cpp
-  cpp/core/species.cpp
+  cpp/core/rate_plan.cpp
   cpp/core/strain.cpp
   cpp/core/world_state.cpp
   cpp/core/zarr_writer.cpp
@@ -91,7 +90,6 @@ add_library(microsimulator_core STATIC
   cpp/cpu/cpu_deposition.cpp
   cpp/cpu/cpu_flow.cpp
   cpp/cpu/cpu_kernel_probe.cpp
-  cpp/cpu/cpu_species.cpp
 )
 add_library(microsimulator::core ALIAS microsimulator_core)
 
@@ -169,7 +167,6 @@ if(MICROSIMULATOR_ENABLE_METAL)
   endfunction()
 
   microsimulator_embed_metal_source(growth cpp/metal/kernels/growth.metal)
-  microsimulator_embed_metal_source(species cpp/metal/kernels/species.metal)
   microsimulator_embed_metal_source(signals
     cpp/metal/kernels/grid_transport.metal cpp/metal/kernels/signals.metal)
   microsimulator_embed_metal_source(coupled_rates
@@ -221,7 +218,6 @@ if(MICROSIMULATOR_ENABLE_CUDA)
     cpp/cuda/kernels/flow.cu
     cpp/cuda/kernels/flow_depth.cu
     cpp/cuda/kernels/signals.cu
-    cpp/cuda/kernels/species.cu
   )
   target_compile_definitions(microsimulator_core PRIVATE MICROSIMULATOR_HAS_CUDA=1)
   # With the static runtime, the only NVIDIA library the result needs is the

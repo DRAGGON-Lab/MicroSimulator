@@ -158,7 +158,7 @@ def test_coupled_sorted_runs_with_partial_tail() -> None:
         rate = ms.RateInstruction()
         rate.operation = ms.RateOp.CONSTANT
         rate.value = 0.01
-        sim.set_coupled_rate_plan(ms.CoupledRatePlan(0, 1, [rate], [], [0]))
+        sim.set_rate_plan(ms.RatePlan(0, 1, [rate], [], [0]))
         for i in range(1031):
             cell = ms.CellInit()
             cell.length = 1 + (i % 13) / 16
