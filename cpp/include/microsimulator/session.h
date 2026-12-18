@@ -80,15 +80,6 @@ typedef struct ms_session_state {
   bool stop_reached;
 } ms_session_state;
 
-/* What a frame says beside the model's state. A zeroed value is a paused
- * frame with no checkpoint command and no velocity field. */
-typedef struct ms_frame_options {
-  bool playing;
-  bool checkpoint_enabled;
-  /* Also give the staggered velocity field, when the model has one. */
-  bool velocity;
-} ms_frame_options;
-
 /* The library's version, such as "0.1.0". */
 const char* ms_version(void);
 
@@ -154,20 +145,13 @@ ms_status ms_session_reset(ms_session* session, ms_bytes* error);
 
 ms_status ms_session_get_state(const ms_session* session, ms_session_state* state);
 
-/* The model's present state as a frame: a header and the bytes it announces.
- * `header_json` receives the frame header: a scene document without its
- * signal grid, and beside it a description of the grid, or null when the
- * model has none. `levels` receives what the header's `signal_grid`
- * announces: the grid's levels as little-endian binary32, followed by the
- * velocity faces when they were asked for and exist. It holds nothing when
- * the model has no grid. `options` may be null. */
-ms_status ms_session_frame(const ms_session* session, const ms_frame_options* options,
-                           ms_bytes* header_json, ms_bytes* levels, ms_bytes* error);
-
-/* Like ms_session_frame, with total biomass in the header and per-cell growth
- * and load arrays when a mechanical step has completed. */
-ms_status ms_session_frame_with_growth(const ms_session* session, const ms_frame_options* options,
-                                       ms_bytes* header_json, ms_bytes* levels, ms_bytes* error);
+/* The model's present state as a frame. `header_json` receives the frame
+ * header, which holds a scene document's frame with its signal grid's levels
+ * left out. `levels` receives those levels as little-endian binary32,
+ * followed by the velocity faces when `velocity` asks for them and the model
+ * has a flow, and holds nothing when the model has no grid. */
+ms_status ms_session_frame(const ms_session* session, bool velocity, ms_bytes* header_json,
+                           ms_bytes* levels, ms_bytes* error);
 
 /* Writes the model to a checkpoint file, from which ms_session_load continues
  * it, creating the folders above it. An existing file is MS_IO_ERROR unless

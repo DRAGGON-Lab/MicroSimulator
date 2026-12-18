@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use microsimulator::{
-    Backend, ErrorKind, FrameOptions, Session, SessionOptions, StopReason, normalize, validate,
+    Backend, ErrorKind, Session, SessionOptions, StopReason, normalize, validate,
     version,
 };
 use serde_json::Value;
@@ -32,7 +32,7 @@ fn on_cpu() -> SessionOptions {
 
 /// The scene of a frame, which says nothing of the session's revision.
 fn scene(session: &Session) -> Value {
-    let frame = session.frame(FrameOptions::default()).expect("a frame");
+    let frame = session.frame(false).expect("a frame");
     let header: Value = serde_json::from_str(&frame.header).expect("a header that is JSON");
     header["scene"].clone()
 }
@@ -45,16 +45,15 @@ fn the_engine_states_its_version_and_backends() {
 }
 
 #[test]
-fn a_growth_frame_adds_one_pair_of_measurements_per_cell() {
+fn a_frame_after_a_mechanical_step_holds_one_pair_of_measurements_per_cell() {
     let mut session = Session::create(&fixture("examples", "colony.run.json"), &on_cpu()).unwrap();
     session.step(40).unwrap();
-    let frame = session.frame_with_growth(FrameOptions::default()).unwrap();
+    let frame = session.frame(false).unwrap();
     let header: Value = serde_json::from_str(&frame.header).unwrap();
     let count = session.state().cell_count as usize;
     for key in ["loaded_rates", "axial_loads"] {
         assert_eq!(header["growth"][key].as_array().unwrap().len(), count);
     }
-    assert_eq!(header["scene"], scene(&session));
 }
 
 #[test]
@@ -100,36 +99,27 @@ fn a_frame_is_a_header_and_the_levels_it_announces() {
     .expect("a session");
     session.step(2).expect("two steps");
 
-    let frame = session
-        .frame(FrameOptions {
-            playing: true,
-            checkpoint_enabled: true,
-            velocity: false,
-        })
-        .unwrap();
+    let frame = session.frame(false).unwrap();
     let header: Value = serde_json::from_str(&frame.header).unwrap();
-    assert_eq!(header["type"], "frame");
     assert_eq!(header["completed_steps"], 2);
-    assert_eq!(header["playing"], true);
-    assert_eq!(header["checkpoint_enabled"], true);
-    assert_eq!(header["scene"]["format"], "microsimulator-scene");
-    assert_eq!(header["scene"]["frame"]["signal_grid"], Value::Null);
-    assert_eq!(header["signal_grid"]["shape"], serde_json::json!([4, 4, 1]));
+    assert_eq!(header["velocity"], false);
+    let scene = &header["scene"];
+    assert_eq!(scene["signal_grid"]["shape"], serde_json::json!([4, 4, 1]));
     assert_eq!(
-        header["signal_grid"]["labels"],
+        scene["channel_metadata"]["signals"],
         serde_json::json!(["Nutrient", "Extracellular cue"])
     );
 
     // Two signals on 4 by 4 by 1 sites, as binary32.
     let levels = frame.levels.expect("levels");
     assert_eq!(levels.len(), 2 * 4 * 4 * 4);
-    assert_eq!(header["signal_grid"]["levels"]["byte_length"], 128);
     assert_eq!(f32::from_le_bytes(levels[..4].try_into().unwrap()), 0.25);
 
     let colony = Session::create(&fixture("examples", "colony.model.json"), &on_cpu()).unwrap();
-    let frame = colony.frame(FrameOptions::default()).unwrap();
+    let frame = colony.frame(false).unwrap();
     assert!(frame.levels.is_none());
-    assert!(frame.header.ends_with("\"signal_grid\":null}"));
+    let header: Value = serde_json::from_str(&frame.header).unwrap();
+    assert_eq!(header["scene"]["signal_grid"], Value::Null);
 }
 
 #[test]

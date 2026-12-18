@@ -3,6 +3,7 @@ from __future__ import annotations
 # ruff: noqa: RUF001 -- explicit Unicode-label coverage.
 import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Any, cast
 
@@ -74,14 +75,12 @@ def test_session_labels_survive_step_reset_and_checkpoint(tmp_path: Path) -> Non
         operation()
         header, levels = session.frame()
         message = cast(dict[str, Any], json.loads(header))
-        # A frame's scene holds the cells and their labels; the signal
-        # grid and its labels travel beside it.
-        frame = parse_scene(json.dumps(message["scene"]))
-        assert frame.channel_metadata.species == LABELS.species
-        assert frame.signal_grid is None
-        grid = cast(dict[str, Any], message["signal_grid"])
-        assert tuple(grid["labels"]) == LABELS.signals
-        assert levels is not None and len(levels) == grid["levels"]["byte_length"]
+        labels = message["scene"]["channel_metadata"]
+        assert tuple(labels["species"]) == LABELS.species
+        assert tuple(labels["signals"]) == LABELS.signals
+        grid = message["scene"]["signal_grid"]
+        assert levels is not None
+        assert len(levels) == 4 * grid["signal_count"] * math.prod(grid["shape"])
     session.save(tmp_path / "live.json")
     assert load_checkpoint_bundle(tmp_path / "live.json").channel_metadata == LABELS
 

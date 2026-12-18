@@ -1,6 +1,5 @@
-// In a session's frame the header's scene is a scene document, and the bytes
-// that follow are the model's own signal levels, of the length and digest the
-// header announces. The frame of one fixed model is also the fixture the
+// In a session's frame the header's scene is the model's captured frame, and the bytes
+// that follow are the model's own signal levels. The frame of one fixed model is also the fixture the
 // desktop app's tests read; given `--write` this program writes that fixture,
 // and otherwise checks that it is current.
 
@@ -17,7 +16,6 @@
 
 #include "microsimulator/microsimulator.hpp"
 #include "microsimulator/session.h"
-#include "microsimulator/sha256.hpp"
 
 namespace {
 
@@ -59,11 +57,10 @@ struct Frame {
 }
 
 [[nodiscard]] Frame frame_of(ms_session* session, bool velocity) {
-  const ms_frame_options options{.playing = false, .checkpoint_enabled = false, .velocity = velocity};
   ms_bytes header{};
   ms_bytes levels{};
   ms_bytes error{};
-  const auto status = ms_session_frame(session, &options, &header, &levels, &error);
+  const auto status = ms_session_frame(session, velocity, &header, &levels, &error);
   assert(status == MS_OK);
   return {.header = taken(header), .levels = taken(levels)};
 }
@@ -75,32 +72,31 @@ struct Frame {
 // Checks a frame against the model it shows, and returns its header.
 ms::JsonValue check_frame(const Frame& frame, const ms::Model& model) {
   const auto header = ms::parse_json(frame.header);
-  assert(header.find("type")->as_string() == "frame");
   assert(header.find("completed_steps")->as_integer_token() ==
          std::to_string(model.completed_steps()));
 
-  // The scene is a scene document: its digest holds and its frame validates.
-  const auto scene = ms::parse_scene(ms::pretty_json(*header.find("scene")));
+  // The scene is what a scene document holds, apart from the grid's levels.
   const auto captured = ms::capture_scene(model);
-  assert(!scene.signal_grid.has_value());
-  assert(scene.cells == captured.cells);
-  assert(scene.constraints == captured.constraints);
-  assert(scene.time == captured.time);
+  const auto whole = ms::parse_json(ms::encode_scene(captured));
+  const auto& scene = *header.find("scene");
+  for (const auto& [name, value] : whole.find("frame")->as_object()) {
+    if (name != "signal_grid") {
+      assert(ms::canonical_json(*scene.find(name)) == ms::canonical_json(value));
+    }
+  }
 
-  const auto& grid = *header.find("signal_grid");
+  const auto& grid = *scene.find("signal_grid");
   if (!captured.signal_grid.has_value()) {
     assert(grid.is_null() && frame.levels.empty());
     return header;
   }
+  for (const auto& [name, value] : whole.find("frame")->find("signal_grid")->as_object()) {
+    const auto* held = grid.find(name);
+    assert(name == "levels" ? held == nullptr
+                            : ms::canonical_json(*held) == ms::canonical_json(value));
+  }
   const auto expected = bytes_of(captured.signal_grid->levels);
-  const auto& levels = *grid.find("levels");
-  assert(levels.find("encoding")->as_string() == "float32-le");
-  assert(levels.find("byte_length")->as_integer_token() == std::to_string(expected.size()));
-  assert(levels.find("sha256")->as_string() == ms::sha256_hex(expected));
   assert(std::string_view(frame.levels).substr(0, expected.size()) == expected);
-  assert(grid.find("signal_count")->as_integer_token() ==
-         std::to_string(captured.signal_grid->signal_count));
-  assert(grid.find("labels")->as_array().size() == captured.signal_grid->signal_count);
   return header;
 }
 
@@ -124,7 +120,7 @@ void test_frames(const fs::path& examples) {
     assert(ms_session_step(session, 3, &error) == MS_OK);
     const auto frame = frame_of(session, true);
     const auto header = check_frame(frame, model_of(document, 0.1F, 3));
-    assert(header.find("signal_grid")->find("velocity_faces") == nullptr);
+    assert(!header.find("velocity")->as_boolean());
     assert(frame.levels.size() == 2 * 4 * 4 * 1 * sizeof(float));
     ms_session_destroy(session);
   }
@@ -137,16 +133,17 @@ void test_frames(const fs::path& examples) {
     const auto model = model_of(document, 0.02F, 2);
     const auto plain = frame_of(session, false);
     const auto plain_header = check_frame(plain, model);
-    assert(plain_header.find("signal_grid")->find("velocity_faces") == nullptr);
+    assert(!plain_header.find("velocity")->as_boolean());
 
     const auto frame = frame_of(session, true);
     const auto header = check_frame(frame, model);
-    const auto* faces = header.find("signal_grid")->find("velocity_faces");
-    assert(faces != nullptr);
-    const auto announced = std::stoull(faces->find("byte_length")->as_integer_token());
-    assert(announced > 0 && frame.levels.size() == plain.levels.size() + announced);
-    assert(faces->find("sha256")->as_string() ==
-           ms::sha256_hex(std::string_view(frame.levels).substr(plain.levels.size())));
+    assert(header.find("velocity")->as_boolean());
+    const auto& shape = ms::capture_scene(model).signal_grid->shape;
+    const auto faces = std::size_t{shape[0] + 1} * shape[1] * shape[2] +
+                       std::size_t{shape[0]} * (shape[1] + 1) * shape[2] +
+                       std::size_t{shape[0]} * shape[1] * (shape[2] + 1);
+    assert(frame.levels.size() == plain.levels.size() + faces * sizeof(float));
+    assert(frame.levels.starts_with(plain.levels));
     ms_session_destroy(session);
   }
   // A colony with no signals: nothing follows the header.

@@ -17,11 +17,10 @@ function bytes(digits: string): ArrayBuffer {
 }
 
 describe("a frame of the session interface", () => {
-  it("is read by the app", async () => {
-    const message = await parseFrame(header, bytes(hex));
+  it("is read by the app", () => {
+    const message = parseFrame(header, bytes(hex));
     expect(message.revision).toBe(0);
     expect(message.completedSteps).toBe(0);
-    expect(message.playing).toBe(false);
     expect(message.frame.cells).toHaveLength(1);
     const grid = message.frame.signalGrid;
     expect(grid?.shape).toEqual([4, 4, 1]);
@@ -35,9 +34,9 @@ describe("a frame of the session interface", () => {
     ]);
   });
 
-  it("is rejected when its levels are not the ones it announces", async () => {
-    const changed = new Uint8Array(bytes(hex));
-    changed[0] = (changed[0] ?? 0) ^ 0xff;
-    await expect(parseFrame(header, changed.buffer)).rejects.toThrow();
+  it("is rejected when its levels do not fill its grid", () => {
+    expect(() => parseFrame(header, bytes(hex.slice(8)))).toThrow(
+      "expected 128 bytes, got 124",
+    );
   });
 });

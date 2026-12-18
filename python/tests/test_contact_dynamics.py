@@ -924,24 +924,22 @@ def test_growth_report_distinguishes_rest_growth_from_compression(backend: Backe
             assert model.last_step.loaded_growth_rates[0] < rate
 
 
-def test_live_growth_arrays_follow_the_current_step_and_are_opt_in() -> None:
+def test_live_growth_arrays_follow_the_current_step() -> None:
     model = _loaded_model(BackendKind.CPU, linear_load(250_000))
     session = ms.Session(model.definition, backend=Backend(BackendKind.CPU), time_step=0.01)
-    assert "growth" not in json.loads(session.frame(growth=True)[0])
+    assert json.loads(session.frame()[0])["growth"] is None
     session.step(10)
     model.run(steps=10, dt=0.01)
-    plain = json.loads(session.frame()[0])
-    held = json.loads(session.frame(growth=True)[0])
+    held = json.loads(session.frame()[0])
     rod = model.cells()[0]
     expected = math.pi * rod.radius**2 * (rod.length + rod.compression + 2 * rod.radius)
-    assert math.isclose(held.pop("biomass"), expected, rel_tol=1e-6)
-    assert held.pop("growth") == {
+    assert math.isclose(held["biomass"], expected, rel_tol=1e-6)
+    assert held["growth"] == {
         "axial_loads": model.last_step.axial_loads,
         "loaded_rates": model.last_step.loaded_growth_rates,
     }
-    assert held == plain
     session.reset()
-    assert "growth" not in json.loads(session.frame(growth=True)[0])
+    assert json.loads(session.frame()[0])["growth"] is None
 
 
 @pytest.mark.parametrize("backend", BACKENDS)

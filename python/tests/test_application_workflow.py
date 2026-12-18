@@ -112,10 +112,10 @@ def test_application_workflow(
     session.save(live_checkpoint)
     session.reset()
     reset_scene = cast(dict[str, Any], json.loads(session.frame()[0])["scene"])
-    assert initial_scene["frame"]["backend"]["kind"] == backend.name.lower()
-    assert stepped_scene["frame"]["time"] == 0.5
-    assert stepped_scene["frame"]["cells"] != initial_scene["frame"]["cells"]
-    assert reset_scene["frame"] == initial_scene["frame"]
+    assert initial_scene["backend"]["kind"] == backend.name.lower()
+    assert stepped_scene["time"] == 0.5
+    assert stepped_scene["cells"] != initial_scene["cells"]
+    assert reset_scene == initial_scene
     live_controller = cast(dict[str, Any], load_checkpoint_bundle(live_checkpoint).controller)
     assert live_controller["kind"] == MODEL_CONTROLLER_KIND
     assert live_controller["completed_steps"] == 2

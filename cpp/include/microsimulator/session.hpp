@@ -65,28 +65,17 @@ struct SessionState {
   bool stop_reached{false};
 };
 
-// What a frame says beside the model's state. The default is a paused frame
-// with no checkpoint command and no velocity field.
-struct FrameOptions {
-  bool playing{false};
-  bool checkpoint_enabled{false};
-  // Also give the staggered velocity field, when the model has one.
-  bool velocity{false};
-  // Include total biomass and, when available, the last substep's per-cell growth and load.
-  bool growth{false};
-};
-
-// The model's state as a frame: a header and the bytes it announces.
+// The model's state as a frame: a header and the bytes that follow it.
 struct SessionFrame {
-  // The frame header as canonical JSON: `type`, `revision`,
-  // `completed_steps`, `playing`, `checkpoint_enabled`, a `scene` document
-  // without its signal grid, and `signal_grid`, which describes the grid or
-  // is null when the model has none. Optional `biomass` holds the total volume
-  // at rest, and `growth` holds two arrays by slot after a mechanical step.
+  // The frame header as canonical JSON: `revision`, `completed_steps`,
+  // `biomass`, the total volume at rest, `growth`, two arrays by slot or null
+  // before a mechanical step, `scene`, a scene document's frame whose signal
+  // grid leaves out its levels, and `velocity`, whether velocity faces follow
+  // the levels.
   std::string header;
-  // What the header's `signal_grid` announces: the grid's levels as
-  // little-endian binary32, followed by the x, y, and z velocity faces when
-  // they were asked for and exist. Empty when the model has no grid.
+  // The grid's levels as little-endian binary32, followed by the x, y, and z
+  // velocity faces when they were asked for and exist. Empty when the model
+  // has no grid.
   std::string levels;
 };
 
@@ -128,7 +117,7 @@ class Session {
   void reset();
 
   [[nodiscard]] SessionState state() const noexcept;
-  [[nodiscard]] SessionFrame frame(const FrameOptions& options = {}) const;
+  [[nodiscard]] SessionFrame frame(bool with_velocity = false) const;
   // Writes the model to a checkpoint file, from which `load` continues it,
   // creating the folders above it. Throws SessionError for an existing file
   // unless `overwrite` is true. `provenance` is an object describing how the

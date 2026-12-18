@@ -5,7 +5,7 @@ use tauri::State;
 use tauri::ipc::Response;
 
 use crate::engine::{
-    Engine, EngineError, EngineInfo, FrameRequest, Opened, Result, SessionRequest, SessionState,
+    Engine, EngineError, EngineInfo, Opened, Result, SessionRequest, SessionState,
 };
 
 #[tauri::command]
@@ -57,8 +57,8 @@ pub fn session_state(engine: State<'_, Engine>) -> Result<SessionState> {
 }
 
 #[tauri::command(async)]
-pub fn session_frame(engine: State<'_, Engine>, request: FrameRequest) -> Result<Response> {
-    engine.frame(request).map(Response::new)
+pub fn session_frame(engine: State<'_, Engine>, velocity: bool) -> Result<Response> {
+    engine.frame(velocity).map(Response::new)
 }
 
 #[tauri::command(async)]

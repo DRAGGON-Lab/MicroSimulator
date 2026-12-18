@@ -161,14 +161,11 @@ struct SceneFrame {
 // labeled by the model's names.
 [[nodiscard]] SceneFrame capture_scene(const Model& model);
 
-// The scene document of a validated frame. Cell and constraint identifiers are
-// decimal strings because they exceed the integer range of JSON consumers
-// that read numbers as float64. The document carries a SHA-256 digest of its
-// frame's RFC 8785 canonical JSON, which detects accidental corruption and is
-// not an authenticity signature.
-[[nodiscard]] JsonValue scene_document(const SceneFrame& frame);
-
-// Encodes a frame's scene document as readable JSON text.
+// Encodes a validated frame as readable JSON text. Cell and constraint
+// identifiers are decimal strings because they exceed the integer range of
+// JSON consumers that read numbers as float64. The document carries a SHA-256
+// digest of its frame's RFC 8785 canonical JSON, which detects accidental
+// corruption and is not an authenticity signature.
 [[nodiscard]] std::string encode_scene(const SceneFrame& frame);
 
 // Decodes scene text. Rejects text that is not strict JSON, objects with

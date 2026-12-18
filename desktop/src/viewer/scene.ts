@@ -434,12 +434,7 @@ function parseSphereConstraint(
   path: string,
 ): SceneSphereConstraint {
   const data = record(value, path);
-  exactKeys(data, path, [
-    "id",
-    "center",
-    "radius",
-    "allowed_region",
-  ]);
+  exactKeys(data, path, ["id", "center", "radius", "allowed_region"]);
   return {
     id: identifier(data.id, `${path}.id`),
     center: tuple3(data.center, `${path}.center`),
@@ -450,12 +445,7 @@ function parseSphereConstraint(
 
 function parseBoxConstraint(value: unknown, path: string): SceneBoxConstraint {
   const data = record(value, path);
-  exactKeys(data, path, [
-    "id",
-    "center",
-    "half_extents",
-    "allowed_region",
-  ]);
+  exactKeys(data, path, ["id", "center", "half_extents", "allowed_region"]);
   return {
     id: identifier(data.id, `${path}.id`),
     center: tuple3(data.center, `${path}.center`),
@@ -624,7 +614,7 @@ export function parseSignalGridLayout(
 }
 
 /** Validate one group's channel labels: `count` entries, each a string or null. */
-export function parseChannelLabels(
+function parseChannelLabels(
   value: unknown,
   path: string,
   count: number,
@@ -667,7 +657,16 @@ function sceneChannelCount(value: unknown, path: string, minimum = 0): number {
   return count;
 }
 
-function parseFrame(value: unknown, path: string, version: number): SceneFrame {
+/**
+ * Validate a scene's frame. `readGrid` reads its signal grid, whose levels a
+ * scene file holds and a session sends as bytes.
+ */
+export function parseSceneFrame(
+  value: unknown,
+  path: string,
+  readGrid: (value: unknown, path: string) => SceneSignalGrid | null,
+  version = SCENE_VERSION,
+): SceneFrame {
   const data = record(value, path);
   exactKeys(data, path, [
     "time",
@@ -702,7 +701,7 @@ function parseFrame(value: unknown, path: string, version: number): SceneFrame {
     }
     identifiers.add(cell.id);
   }
-  const signalGrid = parseSignalGrid(data.signal_grid, `${path}.signal_grid`);
+  const signalGrid = readGrid(data.signal_grid, `${path}.signal_grid`);
   const signalCount = signalGrid?.signalCount ?? 0;
   // Digest verification has already completed against the unmodified source frame.
   const channelMetadata =
@@ -800,5 +799,5 @@ export async function parseScene(source: string): Promise<SceneFrame> {
   if (actualDigest !== expectedDigest) {
     return fail("$.integrity.frame", "frame digest does not match");
   }
-  return parseFrame(root.frame, "$.frame", version);
+  return parseSceneFrame(root.frame, "$.frame", parseSignalGrid, version);
 }

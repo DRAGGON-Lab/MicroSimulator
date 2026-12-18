@@ -83,7 +83,7 @@ export interface Engine {
   step(steps: number): Promise<SessionState>;
   reset(): Promise<SessionState>;
   // The model's present state. `velocity` asks for the flow field too.
-  frame(options: { playing: boolean; velocity: boolean }): Promise<Frame>;
+  frame(velocity: boolean): Promise<Frame>;
   save(path: string, overwrite: boolean): Promise<void>;
 }
 

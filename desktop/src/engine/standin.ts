@@ -222,7 +222,7 @@ export function standInEngine(): Engine {
       current.revision += 1;
       return stateOf(current);
     },
-    frame: async ({ velocity }): Promise<Frame> => {
+    frame: async (velocity): Promise<Frame> => {
       const current = held();
       return {
         revision: current.revision,

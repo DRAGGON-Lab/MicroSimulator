@@ -22,38 +22,12 @@ namespace microsimulator {
 namespace {
 
 using detail::floats_to_json;
-using detail::name_json;
 
 // The bytes a frame carries are the engine's own binary32 values.
 static_assert(std::endian::native == std::endian::little);
 
 [[nodiscard]] std::string_view bytes_of(const std::vector<float>& values) noexcept {
   return {reinterpret_cast<const char*>(values.data()), values.size() * sizeof(float)};
-}
-
-// What a frame header says of bytes that follow it.
-[[nodiscard]] JsonValue announced(std::string_view bytes) {
-  return JsonValue::object({
-      {"encoding", name_json("float32-le")},
-      {"byte_length", JsonValue::integer(std::uint64_t{bytes.size()})},
-      {"sha256", JsonValue::string(sha256_hex(bytes))},
-  });
-}
-
-[[nodiscard]] JsonValue boundary_json(const SceneGridBoundary& boundary) {
-  return JsonValue::object({
-      {"kind", name_json(grid_boundary_kind_name(boundary.kind))},
-      {"values", floats_to_json(boundary.values)},
-  });
-}
-
-template <typename Values, typename Encode>
-[[nodiscard]] JsonValue array_json(const Values& values, Encode&& encode) {
-  JsonValue::Array items;
-  for (const auto& value : values) {
-    items.push_back(encode(value));
-  }
-  return JsonValue::array(std::move(items));
 }
 
 // The run a checkpoint's model is one of.
@@ -180,77 +154,43 @@ SessionState Session::state() const noexcept {
   };
 }
 
-SessionFrame Session::frame(const FrameOptions& options) const {
+SessionFrame Session::frame(bool with_velocity) const {
+  const auto& simulation = detail::ModelAccess::simulation(*model_);
   std::optional<SignalGridVelocityField> velocity;
-  auto frame =
-      capture_scene(detail::ModelAccess::simulation(*model_), detail::channel_metadata(*model_),
-                    options.velocity ? &velocity : nullptr);
+  const auto scene = capture_scene(simulation, detail::channel_metadata(*model_),
+                                   with_velocity ? &velocity : nullptr);
 
-  JsonValue described;
-  SessionFrame result;
-  if (frame.signal_grid.has_value()) {
-    const auto& grid = *frame.signal_grid;
-    const auto real = [](float value) { return JsonValue::number(static_cast<double>(value)); };
-    const auto level_bytes = bytes_of(grid.levels);
-    result.levels.assign(level_bytes);
-    JsonValue::Object members{
-        {"signal_count", JsonValue::integer(std::uint64_t{grid.signal_count})},
-        {"shape",
-         array_json(grid.shape,
-                    [](std::uint32_t sites) { return JsonValue::integer(std::uint64_t{sites}); })},
-        {"origin", array_json(grid.origin, real)},
-        {"spacing", array_json(grid.spacing, real)},
-        {"boundaries", JsonValue::object({
-                           {"x_lower", boundary_json(grid.x_lower)},
-                           {"x_upper", boundary_json(grid.x_upper)},
-                           {"y_lower", boundary_json(grid.y_lower)},
-                           {"y_upper", boundary_json(grid.y_upper)},
-                           {"z_lower", boundary_json(grid.z_lower)},
-                           {"z_upper", boundary_json(grid.z_upper)},
-                       })},
-        {"labels", array_json(frame.channel_metadata.signals.value_or(ChannelMetadata::Labels{}),
-                              [](const std::optional<std::string>& label) {
-                                return label.has_value() ? JsonValue::string(*label) : JsonValue();
-                              })},
-        {"levels", announced(level_bytes)},
-    };
-    if (velocity.has_value()) {
-      std::string faces;
-      for (const auto* values : {&velocity->x_faces, &velocity->y_faces, &velocity->z_faces}) {
-        faces.append(bytes_of(*values));
-      }
-      members.push_back({"velocity_faces", announced(faces)});
-      result.levels.append(faces);
-    }
-    described = JsonValue::object(std::move(members));
-    // The scene of a frame holds no grid: its levels follow as bytes.
-    frame.signal_grid.reset();
-    frame.channel_metadata.signals.reset();
+  // The scene shows the compressed length. Biomass follows the length at rest.
+  const auto compression = simulation.world().compressions();
+  double biomass = 0.0;
+  for (const auto& cell : scene.cells) {
+    biomass += effective_cell_volume(cell.length + compression[cell.slot], cell.radius);
   }
-
-  std::string growth;
-  if (options.growth) {
-    // The scene shows the compressed length. Biomass follows the length at rest.
-    const auto compression = detail::ModelAccess::simulation(*model_).world().compressions();
-    double biomass = 0.0;
-    for (const auto& cell : frame.cells) {
-      biomass += effective_cell_volume(cell.length + compression[cell.slot], cell.radius);
-    }
-    growth = R"(,"biomass":)" + canonical_json(JsonValue::number(biomass));
-    const auto& last = model_->last_step();
-    if (!last.axial_loads.empty()) {
-      growth += R"(,"growth":)" + canonical_json(JsonValue::object({
-                                      {"axial_loads", floats_to_json(last.axial_loads)},
-                                      {"loaded_rates", floats_to_json(last.loaded_growth_rates)},
-                                  }));
+  const auto& last = model_->last_step();
+  SessionFrame result{
+      .header = canonical_json(JsonValue::object({
+          {"revision", JsonValue::integer(revision_)},
+          {"completed_steps", JsonValue::integer(model_->completed_steps())},
+          {"biomass", JsonValue::number(biomass)},
+          {"growth", last.axial_loads.empty()
+                         ? JsonValue()
+                         : JsonValue::object({
+                               {"axial_loads", floats_to_json(last.axial_loads)},
+                               {"loaded_rates", floats_to_json(last.loaded_growth_rates)},
+                           })},
+          {"scene", scene_without_levels(scene)},
+          {"velocity", JsonValue::boolean(velocity.has_value())},
+      })),
+      .levels = {},
+  };
+  if (scene.signal_grid.has_value()) {
+    result.levels.append(bytes_of(scene.signal_grid->levels));
+  }
+  if (velocity.has_value()) {
+    for (const auto* faces : {&velocity->x_faces, &velocity->y_faces, &velocity->z_faces}) {
+      result.levels.append(bytes_of(*faces));
     }
   }
-  result.header = R"({"type":"frame","revision":)" + std::to_string(revision_) +
-                  R"(,"completed_steps":)" + std::to_string(model_->completed_steps()) +
-                  R"(,"playing":)" + (options.playing ? "true" : "false") +
-                  R"(,"checkpoint_enabled":)" + (options.checkpoint_enabled ? "true" : "false") +
-                  growth + R"(,"scene":)" + canonical_json(scene_document(frame)) +
-                  R"(,"signal_grid":)" + canonical_json(described) + "}";
   return result;
 }
 

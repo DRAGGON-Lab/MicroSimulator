@@ -5,7 +5,7 @@
 
 use std::sync::Mutex;
 
-use microsimulator::{Backend, ErrorKind, FrameOptions, Session, SessionOptions, State};
+use microsimulator::{Backend, ErrorKind, Session, SessionOptions, State};
 use serde::{Deserialize, Serialize};
 
 /// A failure, as the window receives it.
@@ -142,16 +142,6 @@ pub struct Opened {
     pub run_document: String,
 }
 
-/// What a frame says of the app beside the model's state.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FrameRequest {
-    #[serde(default)]
-    pub playing: bool,
-    #[serde(default)]
-    pub velocity: bool,
-}
-
 /// The engine as the app holds it: at most one session.
 #[derive(Default)]
 pub struct Engine {
@@ -223,14 +213,10 @@ impl Engine {
     }
 
     /// A frame as one message: the header's length as a little-endian
-    /// unsigned 32-bit integer, the header, and the levels it announces.
-    pub fn frame(&self, request: FrameRequest) -> Result<Vec<u8>> {
+    /// unsigned 32-bit integer, the header, and the levels that follow it.
+    pub fn frame(&self, velocity: bool) -> Result<Vec<u8>> {
         self.with(|session| {
-            let frame = session.frame_with_growth(FrameOptions {
-                playing: request.playing,
-                checkpoint_enabled: true,
-                velocity: request.velocity,
-            })?;
+            let frame = session.frame(velocity)?;
             let header = frame.header.as_bytes();
             let length = u32::try_from(header.len()).map_err(|_| EngineError {
                 kind: "internal",

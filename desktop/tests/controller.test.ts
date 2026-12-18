@@ -148,7 +148,7 @@ describe("a real of a document", () => {
 });
 
 describe("a frame from the engine", () => {
-  it("is read from a length, a header, and its levels", async () => {
+  it("is read from a length, a header, and its levels", () => {
     const [header = "", hex = ""] = frameFixture.split("\n");
     const text = new TextEncoder().encode(header);
     const levels = Uint8Array.from(hex.match(/../g) ?? [], (pair) =>
@@ -159,7 +159,7 @@ describe("a frame from the engine", () => {
     message.set(text, 4);
     message.set(levels, 4 + text.length);
 
-    const frame = await decodeFrame(message.buffer);
+    const frame = decodeFrame(message.buffer);
     expect(frame.completedSteps).toBe(0);
     expect(frame.scene.cells).toHaveLength(1);
     expect(frame.scene.signalGrid?.shape).toEqual([4, 4, 1]);

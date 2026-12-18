@@ -20,10 +20,10 @@ def test_compression_preserves_biomass_without_growth() -> None:
         .build()
     )
     session = ms.Session(model.definition, time_step=0.1)
-    before = json.loads(session.frame(growth=True)[0])
+    before = json.loads(session.frame()[0])
     session.step()
-    after = json.loads(session.frame(growth=True)[0])
-    assert after["scene"]["frame"]["cells"][0]["length"] < 2
+    after = json.loads(session.frame()[0])
+    assert after["scene"]["cells"][0]["length"] < 2
     assert math.isclose(before["biomass"], 0.75 * math.pi, rel_tol=1e-6)
     assert math.isclose(after["biomass"], before["biomass"], rel_tol=1e-6)
 
@@ -37,11 +37,11 @@ def test_division_preserves_biomass_without_mechanics() -> None:
         .build()
     )
     session = ms.Session(model.definition, time_step=0.1)
-    before = json.loads(session.frame(growth=True)[0])
+    before = json.loads(session.frame()[0])
     session.step()
-    after = json.loads(session.frame(growth=True)[0])
+    after = json.loads(session.frame()[0])
     assert session.cell_count == 2
-    assert "growth" not in after
+    assert after["growth"] is None
     assert math.isclose(after["biomass"], before["biomass"], rel_tol=1e-6)
 
 

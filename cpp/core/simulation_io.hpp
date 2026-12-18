@@ -48,4 +48,8 @@ void save_simulation(const Simulation& simulation, const std::filesystem::path& 
                                        const ChannelMetadata& channel_metadata = {},
                                        std::optional<SignalGridVelocityField>* velocity = nullptr);
 
+// A validated frame as a scene document holds it, except that its signal grid
+// leaves out `levels`.
+[[nodiscard]] JsonValue scene_without_levels(const SceneFrame& frame);
+
 }  // namespace microsimulator

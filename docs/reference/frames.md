@@ -58,46 +58,44 @@ Python reads and writes scenes with `capture_scene`, `save_scene`, `load_scene`,
 
 A session frame is the state of a running model, in the form a program draws from many times a second. `ms_session_frame` of the [C interface](session-c-api.md) and `Session::frame` of the [Rust crate](../../rust/README.md) produce one, and the desktop app reads it with `parseFrame` in `desktop/src/viewer/frame.ts`.
 
-A frame has two parts: a header, which is JSON text, and the bytes the header announces.
+A frame has two parts: a header, which is JSON text, and the bytes that follow it.
 
 ```json
 {
-  "type": "frame",
   "revision": 4,
   "completed_steps": 12,
-  "playing": false,
-  "checkpoint_enabled": true,
-  "scene": {},
-  "signal_grid": {
-    "signal_count": 2,
-    "shape": [64, 48, 3],
-    "origin": [0.0, 0.0, 0.0],
-    "spacing": [1.0, 1.0, 1.0],
-    "boundaries": {},
-    "labels": ["Nutrient", null],
-    "levels": { "encoding": "float32-le", "byte_length": 73728, "sha256": "…" }
-  }
+  "biomass": 312.5,
+  "growth": null,
+  "scene": {
+    "time": 0.24,
+    "signal_grid": {
+      "signal_count": 2,
+      "shape": [64, 48, 3],
+      "origin": [0.0, 0.0, 0.0],
+      "spacing": [1.0, 1.0, 1.0],
+      "boundaries": {}
+    }
+  },
+  "velocity": true
 }
 ```
 
 | Member | Meaning |
 | --- | --- |
-| `type` | Always `"frame"`. |
 | `revision` | A count that changes each time the session steps or is reset. |
 | `completed_steps` | The steps the run has taken. |
-| `playing`, `checkpoint_enabled` | What the calling program says it is doing, written as given. |
-| `biomass` | Total biomass volume (µm³) computed from resting lengths. A growth request includes it from the initial frame, even when mechanics is disabled. |
-| `growth` | Optional live measurements requested by the caller. `axial_loads` (pN) and `loaded_rates` (per model time unit) are finite numbers in two arrays, each with one entry per cell in slot order. They refer to the last accepted contact substep and are omitted until a mechanical step has completed. |
-| `scene` | A complete scene document with its integrity value, whose own `signal_grid` is null and whose signal names are empty. |
-| `signal_grid` | A description of the model's signal grid, or null when the model has none. |
+| `biomass` | Total biomass volume (µm³), computed from the cells' lengths at rest. |
+| `growth` | `axial_loads` (pN) and `loaded_rates` (per model time unit), two arrays with one finite number per cell in slot order, from the last accepted contact substep. Null until a mechanical step has completed. |
+| `scene` | The `frame` of a scene document, whole except that its `signal_grid` leaves out `levels`. The example shows two of its members. |
+| `velocity` | Whether the velocity field follows the levels. |
 
-A reader rejects a header with any other member and verifies the scene as it would a scene file.
+A reader rejects a header with any other member and checks the scene as it would a scene file's frame.
 
-The grid's geometry and boundaries are as a scene states them, and `labels` holds one string or null per signal. The levels are the bytes that follow the header: `levels.byte_length` bytes of little-endian IEEE 754 binary32, in the scene's order. They are the engine's own values, so a level reads the same as in a scene file. `levels.sha256` is the lowercase hexadecimal SHA-256 of those bytes. A reader checks the length against the grid and the digest against the bytes, and rejects any value that is not finite. A frame whose `signal_grid` is null has no bytes.
+The levels are the bytes that follow the header: one little-endian IEEE 754 binary32 per signal and site of the scene's grid, in a scene file's order. They are the engine's own values, so a level reads the same as in a scene file. A reader checks their count against the grid and rejects any value that is not finite. A frame whose `signal_grid` is null has no bytes.
 
-Levels travel as bytes because they are most of a frame. A grid of a quarter of a million sites and four signals is 3 MB as binary32 and about 13 MB as decimal text that a reader would parse, canonicalize, and hash on every frame.
+Levels travel as bytes because they are most of a frame. A grid of a quarter of a million sites and four signals is 3 MB as binary32 and about 13 MB as decimal text. A frame carries no digest, since it passes between parts of one program and is not kept.
 
-A program may also ask for the velocity field. When the model has a flow, `signal_grid` then holds `velocity_faces`, with the same three members as `levels`, and its bytes follow the levels. The block holds the x, y, and z face arrays in turn, of shapes $(X{+}1, Y, Z)$, $(X, Y{+}1, Z)$, and $(X, Y, Z{+}1)$, each with `z` varying fastest. Cells, levels, and velocities come from one capture of the model.
+A program may also ask for the velocity field. When the model has a flow, `velocity` is then true, and the x, y, and z face arrays follow the levels in turn, of shapes $(X{+}1, Y, Z)$, $(X, Y{+}1, Z)$, and $(X, Y, Z{+}1)$, each with `z` varying fastest. Cells, levels, and velocities come from one capture of the model.
 
 The desktop app's shell passes a frame to its window as one message: the header's length as a little-endian unsigned 32-bit integer, the header, and then the bytes.
 

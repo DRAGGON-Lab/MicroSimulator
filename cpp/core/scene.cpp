@@ -129,11 +129,11 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
   });
 }
 
-[[nodiscard]] JsonValue frame_json(const SceneFrame& frame) {
+[[nodiscard]] JsonValue frame_json(const SceneFrame& frame, bool with_levels) {
   JsonValue grid;
   if (frame.signal_grid.has_value()) {
     const auto& value = *frame.signal_grid;
-    grid = JsonValue::object({
+    JsonValue::Object members{
         {"signal_count", JsonValue::integer(std::uint64_t{value.signal_count})},
         {"shape", array_json(value.shape,
                              [](std::uint32_t dimension) {
@@ -149,8 +149,11 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
                            {"z_lower", boundary_json(value.z_lower)},
                            {"z_upper", boundary_json(value.z_upper)},
                        })},
-        {"levels", floats_to_json(value.levels)},
-    });
+    };
+    if (with_levels) {
+      members.push_back({"levels", floats_to_json(value.levels)});
+    }
+    grid = JsonValue::object(std::move(members));
   }
   return JsonValue::object({
       {"time", JsonValue::number(frame.time)},
@@ -723,11 +726,16 @@ SceneFrame capture_scene(const Simulation& simulation, const ChannelMetadata& ch
   return frame;
 }
 
-JsonValue scene_document(const SceneFrame& frame) {
+JsonValue scene_without_levels(const SceneFrame& frame) {
   frame.validate();
-  auto payload = frame_json(frame);
+  return frame_json(frame, false);
+}
+
+std::string encode_scene(const SceneFrame& frame) {
+  frame.validate();
+  auto payload = frame_json(frame, true);
   auto digest = sha256_hex(canonical_json(payload));
-  return JsonValue::object({
+  return pretty_json(JsonValue::object({
       {"format", name_json(scene_format)},
       {"version", JsonValue::integer(std::uint64_t{scene_format_version})},
       {"producer", detail::producer_json()},
@@ -736,11 +744,7 @@ JsonValue scene_document(const SceneFrame& frame) {
                         {"frame", JsonValue::string(std::move(digest))},
                     })},
       {"frame", std::move(payload)},
-  });
-}
-
-std::string encode_scene(const SceneFrame& frame) {
-  return pretty_json(scene_document(frame));
+  }));
 }
 
 SceneFrame parse_scene(std::string_view text) {

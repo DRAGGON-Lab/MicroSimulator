@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use microsimulator_desktop::engine::{BackendKind, Engine, FrameRequest, SessionRequest};
+use microsimulator_desktop::engine::{BackendKind, Engine, SessionRequest};
 use serde_json::Value;
 
 fn fixture(name: &str) -> String {
@@ -64,20 +64,12 @@ fn a_frame_is_a_length_a_header_and_its_levels() {
             on_cpu(Some(0.1)),
         )
         .unwrap();
-    let message = engine
-        .frame(FrameRequest {
-            playing: true,
-            velocity: false,
-        })
-        .unwrap();
+    let message = engine.frame(false).unwrap();
 
     let length = u32::from_le_bytes(message[..4].try_into().unwrap()) as usize;
     let header: Value = serde_json::from_slice(&message[4..4 + length]).unwrap();
-    assert_eq!(header["type"], "frame");
-    assert_eq!(header["playing"], true);
-    assert_eq!(header["checkpoint_enabled"], true);
+    assert_eq!(header["completed_steps"], 0);
     // Two signals on 4 by 4 by 1 sites, as binary32.
-    assert_eq!(header["signal_grid"]["levels"]["byte_length"], 128);
     assert_eq!(message.len(), 4 + length + 128);
 
     // A trap with a solved flow: the velocity faces follow the levels when
@@ -88,27 +80,17 @@ fn a_frame_is_a_length_a_header_and_its_levels() {
             on_cpu(Some(0.02)),
         )
         .unwrap();
-    let plain = engine.frame(FrameRequest::default()).unwrap();
-    let flowing = engine
-        .frame(FrameRequest {
-            playing: false,
-            velocity: true,
-        })
-        .unwrap();
+    let plain = engine.frame(false).unwrap();
+    let flowing = engine.frame(true).unwrap();
     let length = u32::from_le_bytes(flowing[..4].try_into().unwrap()) as usize;
     let header: Value = serde_json::from_slice(&flowing[4..4 + length]).unwrap();
-    assert!(
-        header["signal_grid"]["velocity_faces"]["byte_length"]
-            .as_u64()
-            .unwrap()
-            > 0
-    );
+    assert_eq!(header["velocity"], true);
     assert!(flowing.len() > plain.len());
 
     engine
         .open(&fixture("colony.model.json"), on_cpu(None))
         .unwrap();
-    let message = engine.frame(FrameRequest::default()).unwrap();
+    let message = engine.frame(false).unwrap();
     let length = u32::from_le_bytes(message[..4].try_into().unwrap()) as usize;
     assert_eq!(message.len(), 4 + length);
 }

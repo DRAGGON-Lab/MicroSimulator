@@ -312,10 +312,7 @@ export function useController({ engine, files }: Platform): Controller {
 
   const adopt = useCallback(
     async (state: SessionState) => {
-      const frame = await engine.frame({
-        playing: playingRef.current,
-        velocity: wantsFlow.current,
-      });
+      const frame = await engine.frame(wantsFlow.current);
       setSession((current) =>
         current === null ? current : { ...current, state, frame },
       );
@@ -327,7 +324,7 @@ export function useController({ engine, files }: Platform): Controller {
     async (state: SessionState) => {
       // A run's first frame carries its flow, which later flow is compared
       // with.
-      const frame = await engine.frame({ playing: false, velocity: true });
+      const frame = await engine.frame(true);
       sessions.current += 1;
       setSession({
         id: sessions.current,
@@ -714,7 +711,7 @@ export function useController({ engine, files }: Platform): Controller {
   const hasSession = session !== null;
   useEffect(() => {
     if (flowShown && hasSession && !playingRef.current) {
-      engine.frame({ playing: false, velocity: true }).then(
+      engine.frame(true).then(
         (frame) =>
           setSession((current) =>
             current === null ? current : { ...current, frame },
