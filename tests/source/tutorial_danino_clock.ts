@@ -1,14 +1,15 @@
 import {
+  abs,
   cell,
   Expr,
   growthYield,
+  layout,
   max,
   model,
   monod,
   signal,
   species,
   strain,
-  trapChannel,
   uniform,
 } from "@microsimulator/model";
 
@@ -40,15 +41,21 @@ export function build() {
     .startingWith(luxi, uniform(0, 0.2))
     .startingWith(aiia, uniform(0, 0.2))
     .startingWith(gfp, 0);
-  const device = trapChannel({ trap: [120, 30, 6], channelWidth: 40, channelLength: 240 })
+  const device = layout({
+    boxes: [
+      { low: [0, 0, 0], high: [40, 240, 6] },
+      { low: [40, 105, 0], high: [160, 135, 6] },
+    ],
+    size: [160, 240],
+  })
     .flowing(20)
     .carrying(ahl, { diffusion: 10000 })
     .carrying(nutrient, { diffusion: 20, inlet: 10, initial: 10 })
-    .washingOutBeyond(40)
+    .removingCellsWhere(abs(cell.y.minus(120)).greaterThan(40))
     .resolvedAt([4, 4, 3]);
   return model("danino clock")
     .inside(device)
-    .inoculate(clock, [{ position: [115, 0, 0] }])
+    .inoculate(clock, [{ position: [155, 120, 3] }])
     .resolvingFlowEvery(400)
     .refreshingDegradationEvery(10);
 }

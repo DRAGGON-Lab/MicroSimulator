@@ -82,7 +82,7 @@ pub fn build() -> ModelBuilder {
             Medium::default()
                 .inlet(MediumInlet::default().times([1.0, 2.0, 3.0]).values([1.0, 0.5, 0.0]).ramp(true)),
         )
-        .washing_out_beyond(30.0)
+        .removing_cells_where(abs(cell::y()).greater_than(30.0))
         .removing_cells_where(cell::z().greater_than(1.5))
         .resolved_at([2.0, 2.0, 1.0])
         .advecting(SignalAdvection::VanLeer)

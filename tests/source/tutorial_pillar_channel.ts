@@ -1,4 +1,6 @@
 import {
+  abs,
+  cell,
   chamber,
   growthYield,
   model,
@@ -30,7 +32,7 @@ export function build() {
   })
     .flowing(20)
     .carrying(nutrient, { diffusion: 40, inlet: 10, initial: 10 })
-    .washingOutBeyond(110);
+    .removingCellsWhere(abs(cell.y).greaterThan(110));
   return model("pillar channel")
     .inside(device)
     .inoculate(biofilm, [

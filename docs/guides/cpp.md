@@ -54,15 +54,18 @@ auto ecoli = ms::Strain{"E. coli"}
                  .consumes(nutrient, ms::growth_yield(0.5F))
                  .divides_at(ms::uniform(3.2F, 3.8F));
 
-auto chip = ms::TrapChannel{.trap = {40, 20, 1.5F}, .channel_width = 20}
+// A channel 20 wide along y, and a trap 40 deep and 20 wide off its side.
+auto chip = ms::Layout{.boxes = {{.low = {0, 0, 0}, .high = {20, 120, 1.5F}},
+                                 {.low = {20, 50, 0}, .high = {60, 70, 1.5F}}},
+                       .size = {60, 120}}
                 .flowing(20.0F)
                 .carrying(nutrient, {.diffusion = 40, .inlet = 10, .initial = 10})
-                .washing_out_beyond(50.0F);
+                .removing_cells_where(abs(ms::cell::y - 60.0F) > 50.0F);
 
 auto model = ms::Model::builder("trap")
                  .seed(42)
                  .inside(chip)
-                 .inoculate(ecoli, {{.position = {35, 0, 0}}})
+                 .inoculate(ecoli, {{.position = {55, 60, 0.75F}}})
                  .mechanics({.load = ms::linear_load(200.0F)})
                  .resolving_flow_every(
                      5, {.max_volume_fraction = 0.5F})

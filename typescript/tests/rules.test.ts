@@ -25,7 +25,6 @@ const list = (...items: object[]) => ({
 
 const cell = { name: "cell", founders: [{}] };
 const media = [{ signal: "s", diffusion: 1 }];
-const trap = { device: { type: "TrapChannel" }, media, flowSpeed: 5 };
 const constant = { type: "Constant", value: 3 };
 const resolving = { flow: { resolveInterval: 5 } };
 const layout = (ports: object[]) => ({
@@ -34,6 +33,7 @@ const layout = (ports: object[]) => ({
   size: [10, 10],
   ports,
 });
+const channel = { device: layout([]), media, flowSpeed: 5 };
 
 const paths = (document: unknown) =>
   validateDocument(document).map((issue) => issue.path);
@@ -224,7 +224,7 @@ describe("a model that cannot be run", () => {
       "flow re-solved with no media",
       {
         numerics: resolving,
-        environment: { device: { type: "TrapChannel" }, flowSpeed: 5 },
+        environment: { device: layout([]), flowSpeed: 5 },
       },
       "$.spec.numerics.flow.resolveInterval",
     ],
@@ -244,7 +244,7 @@ describe("a model that cannot be run", () => {
         strains: [
           { name: "c", exchange: [{ name: "s", value: { property: "p" } }] },
         ],
-        environment: trap,
+        environment: channel,
       },
       "$.spec.strains[0].exchange",
     ],
@@ -324,10 +324,10 @@ describe("a model that cannot be run", () => {
       },
     ],
     [
-      "flow re-solved in a trap with flow",
+      "flow re-solved in a channel with flow",
       {
         numerics: resolving,
-        environment: trap,
+        environment: channel,
       },
     ],
     [

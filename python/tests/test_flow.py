@@ -213,8 +213,10 @@ def test_a_solved_field_advects_signals_through_the_engine() -> None:
     assert advected > 10.0 * diffused
 
 
-def test_trap_channel_device_supports_a_numerical_field() -> None:
-    device = ms.TrapChannel()
+def test_a_trap_beside_a_channel_supports_a_numerical_field() -> None:
+    device = ms.Layout(
+        boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))], size=(60, 120)
+    )
     medium = ms.Medium(diffusion=40.0, inlet=10.0)
     model = ms.Model.builder("trap").inside(device.carrying(ms.Signal("media"), medium)).build()
     grid = model.simulation._checkpoint().signal_grid
@@ -232,7 +234,7 @@ def test_trap_channel_device_supports_a_numerical_field() -> None:
     channel_speed = max(
         field.y_faces[_y_face(spec, x, mid_face, z)] for x in range(shape.x) for z in range(shape.z)
     )
-    trap_column = int((20.0 - spec.origin.x) / spec.spacing.x)
+    trap_column = int((40.0 - spec.origin.x) / spec.spacing.x)
     trap_speed = max(
         abs(field.y_faces[_y_face(spec, trap_column, mid_face, z)]) for z in range(shape.z)
     )

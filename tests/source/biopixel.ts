@@ -1,7 +1,7 @@
 import {
-  biopixelTrap,
   cell,
   Expr,
+  layout,
   linearLoad,
   min,
   model,
@@ -41,7 +41,13 @@ export function build() {
     .startingWith(plasmids, 8)
     .startingWith(target, uniform(3.2, 3.8))
     .becomes(recipient, when(plasmids.equals(0)));
-  const device = biopixelTrap({})
+  const device = layout({
+    boxes: [
+      { low: [0, 0, 0], high: [100, 300, 10] },
+      { low: [100, 100, 0], high: [185, 200, 1.65] },
+    ],
+    size: [185, 300],
+  })
     .withSurface({ friction: 0.002 })
     .flowing(20)
     .carrying(ahl, { diffusion: 100 });
@@ -49,9 +55,9 @@ export function build() {
     .inside(device)
     .inoculate(
       recipient,
-      [{ position: [20, 0, 0.8] }, { position: [30, 5, 0.8], fixed: true }],
+      [{ position: [120, 150, 0.8] }, { position: [130, 155, 0.8], fixed: true }],
     )
-    .inoculate(donor, [{ position: [40, -5, 0.8], properties: { plasmids: 4 } }])
+    .inoculate(donor, [{ position: [140, 145, 0.8], properties: { plasmids: 4 } }])
     .mechanics({ contactStiffness: 5000, load: linearLoad(8, 1) })
     .refreshingDegradationEvery(5, 3);
 }

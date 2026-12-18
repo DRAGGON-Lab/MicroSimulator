@@ -72,7 +72,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             extracellular_cue,
             ms.Medium(inlet=ms.InletSchedule(times=[1, 2, 3], values=[1, 0.5, 0], ramp=True)),
         )
-        .washing_out_beyond(30)
+        .removing_cells_where(ms.abs(ms.cell.y) > 30)
         .removing_cells_where(ms.cell.z > 1.5)
         .resolved_at((2, 2, 1))
         .advecting(ms.SignalAdvectionKind.VAN_LEER)

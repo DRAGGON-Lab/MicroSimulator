@@ -16,13 +16,14 @@ _EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 _TRAP_CHAMBER = Path(__file__).resolve().parent / "fixtures" / "design" / "trap_chamber.scene.json"
 _MIXER = Path(__file__).resolve().parent / "fixtures" / "design" / "mixer.scene.json"
 
-# The trap example's device: a trap 40 deep from its mouth at x = 0, beside a
-# channel 20 wide and 120 long, all 1.5 high.
-_TRAP_BACK_X = 40.0
+# The trap example's device: a channel 20 wide along y from 0 to 120, and a
+# trap from its mouth at x = 20 back to x = 60 and from y = 50 to 70, all 1.5
+# high above the floor at z = 0.
+_TRAP_MOUTH_X = 20.0
+_TRAP_BACK_X = 60.0
+_TRAP_MIDDLE_Y = 60.0
 _TRAP_HALF_Y = 10.0
-_TRAP_HALF_Z = 0.75
-_CHANNEL_WIDTH = 20.0
-_CHANNEL_HALF_LENGTH = 60.0
+_HEIGHT = 1.5
 
 
 def _example(filename: str, seed: int, backend: ms.BackendKind = ms.BackendKind.CPU) -> ms.Model:
@@ -51,15 +52,16 @@ def test_trap_example_builds_steps_and_transports_nutrient() -> None:
     model.run(steps=20, dt=0.02)
 
     simulation = model.simulation
-    upstream = simulation.sample_signals(
-        ms.Vec3(-_CHANNEL_WIDTH * 0.5, -_CHANNEL_HALF_LENGTH + 10.0, 0.0)
-    )[0]
-    trap_interior = simulation.sample_signals(ms.Vec3(_TRAP_BACK_X * 0.5, 0.0, 0.0))[0]
+    middle_x = (_TRAP_MOUTH_X + _TRAP_BACK_X) * 0.5
+    upstream = simulation.sample_signals(ms.Vec3(_TRAP_MOUTH_X * 0.5, 10.0, _HEIGHT * 0.5))[0]
+    trap_interior = simulation.sample_signals(ms.Vec3(middle_x, _TRAP_MIDDLE_Y, _HEIGHT * 0.5))[0]
     assert upstream > 5.0
     assert trap_interior > 5.0
     assert upstream >= trap_interior - 1.0e-3
     with pytest.raises(ValueError, match="inside a grid obstacle"):
-        simulation.sample_signals(ms.Vec3(_TRAP_BACK_X * 0.5, _TRAP_HALF_Y + 20.0, 0.0))
+        simulation.sample_signals(
+            ms.Vec3(middle_x, _TRAP_MIDDLE_Y + _TRAP_HALF_Y + 20.0, _HEIGHT * 0.5)
+        )
     assert model.cell_count >= 1
 
 
@@ -113,14 +115,16 @@ def test_trap_example_fills_its_trap_within_the_walls() -> None:
     for cell in cells:
         reach = abs(cell.direction.x) * cell.length * 0.5 + cell.radius
         assert cell.position.x + reach <= _TRAP_BACK_X + slack
-        assert abs(cell.position.z) + cell.radius <= _TRAP_HALF_Z + slack
+        assert cell.position.z - cell.radius >= -slack
+        assert cell.position.z + cell.radius <= _HEIGHT + slack
         # Every cell still has fluid to exchange nutrient with.
         assert simulation.sample_signals(cell.position)[0] >= 0.0
     # Growth is slower the deeper a cell sits behind the others.
     positions = model.positions()
     rates = model.growth_rates()
-    deep = positions[:, 0] > 0.75 * _TRAP_BACK_X
-    shallow = positions[:, 0] < 0.25 * _TRAP_BACK_X
+    depth = _TRAP_BACK_X - _TRAP_MOUTH_X
+    deep = positions[:, 0] > _TRAP_MOUTH_X + 0.75 * depth
+    shallow = positions[:, 0] < _TRAP_MOUTH_X + 0.25 * depth
     assert deep.any() and shallow.any()
     assert float(rates[deep].mean()) < float(rates[shallow].mean())
 
@@ -141,12 +145,12 @@ def test_trap_example_builds_its_initial_flow_on_the_selected_backend(
 
 def test_biopixel_example_confines_a_monolayer_under_flow() -> None:
     model = _example("tutorials/biopixel_trap.py", 5)
-    # At x = 0 the upstream part of the mouth admits fluid and the downstream
+    # At the mouth, x = 100, the upstream part admits fluid and the downstream
     # part returns it. The middle of the tall channel is above the trap roof.
     grid = _grid(model)
     assert grid.velocity_field is not None
     nx, ny, nz = grid.shape.x, grid.shape.y, grid.shape.z
-    mouth = round(0.5 - grid.origin.x / grid.spacing.x)
+    mouth = round(0.5 + (100.0 - grid.origin.x) / grid.spacing.x)
     ux = np.asarray(grid.velocity_field.x_faces).reshape(nx + 1, ny, nz)[mouth]
     z = grid.origin.z + np.arange(nz) * grid.spacing.z
     layers = np.flatnonzero((z > 0) & (z < 1.65))
@@ -168,8 +172,8 @@ def test_biopixel_example_confines_a_monolayer_under_flow() -> None:
     assert len(cells) >= 2
     for cell in cells:
         assert 0.0 < cell.position.z < 1.65
-        assert -50.0 < cell.position.y < 50.0
-        assert cell.position.x < 95.0
+        assert 100.0 < cell.position.y < 200.0
+        assert cell.position.x < 195.0
     assert _grid(model).velocity_field is not None
 
 
@@ -211,9 +215,11 @@ def test_inlet_schedule_rejects_invalid_definitions(
 def test_a_scheduled_inlet_changes_the_media_entering_the_channel() -> None:
     def channel(inlet: ms.InletSchedule | float) -> tuple[ms.Model, ms.Signal]:
         dye = ms.Signal("dye")
+        trap = ms.Layout(
+            boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))], size=(60, 120)
+        )
         chip = (
-            ms.TrapChannel()
-            .flowing(20.0)
+            trap.flowing(20.0)
             .carrying(dye, ms.Medium(diffusion=40.0, inlet=inlet))
             .resolved_at((4.0, 4.0, 0.75))
         )
@@ -254,12 +260,12 @@ def _trap_chamber_layout() -> ms.Layout:
 
 def test_a_design_window_projects_as_the_device_stated_by_hand() -> None:
     # The design draws the biopixel cavity and channel that the hand-stated
-    # device has: each must resolve the same walls, and the same walls the same
-    # flow. The two lattices differ only in how far the channel runs past the
-    # cavity before its inlet and outlet.
+    # layout has: each must resolve the same walls, and the same walls the same
+    # flow. The two differ only in how far the channel runs past the cavity
+    # before its inlet and outlet.
     nutrient = ms.Signal("nutrient")
 
-    def projected(device: ms.BiopixelTrap | ms.Layout) -> ms.SignalGridSpec:
+    def projected(device: ms.Layout) -> ms.SignalGridSpec:
         chip = (
             device.flowing(20.0)
             .carrying(nutrient, ms.Medium(diffusion=40.0, inlet=10.0))
@@ -267,7 +273,12 @@ def test_a_design_window_projects_as_the_device_stated_by_hand() -> None:
         )
         return _grid(ms.Model.builder("projection").inside(chip).build())
 
-    stated = projected(ms.BiopixelTrap())
+    stated = projected(
+        ms.Layout(
+            boxes=[((0, 0, 0), (100, 300, 10)), ((100, 100, 0), (185, 200, 1.65))],
+            size=(185, 300),
+        )
+    )
     drawn = projected(_trap_chamber_layout())
     drawn.validate()
 

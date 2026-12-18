@@ -334,31 +334,6 @@ Walls stated one by one, around an optional lattice for signals. Cells go wherev
 
 `allowedRegion` is `Outside` or `Inside`: the side of the surface cells are kept on. `coefficient` is a positive coefficient of the wall's constraint.
 
-#### `TrapChannel`
-
-An open-sided cell trap beside a straight flow channel. The trap is `trap[0]` deep, `trap[1]` wide, and `trap[2]` high, centered on the x axis with its open face at x = 0. The channel runs along y between x = −`channelWidth` and x = 0, at the trap's height, and media flows along +y.
-
-| Member | Type | Default |
-| --- | --- | --- |
-| `trap` | 3 reals | `[40, 20, 1.5]` |
-| `channelWidth` | real | `20` |
-| `channelLength` | real | none: six trap widths. Positive when stated. |
-| `wallThickness` | real | `2` |
-
-#### `BiopixelTrap`
-
-A shallow monolayer cavity beside a tall channel. The cavity spans 0 to `trapDepth` in x with its open face at x = 0, `trapWidth` in y, and `trapHeight` in z above the floor at z = 0. The channel runs along y between x = −`channelWidth` and x = 0 at the full `channelHeight`.
-
-| Member | Type | Default |
-| --- | --- | --- |
-| `trapDepth` | real | `85` |
-| `trapWidth` | real | `100` |
-| `trapHeight` | real | `1.65` |
-| `channelWidth` | real | `100` |
-| `channelHeight` | real | `10` |
-| `channelLength` | real | `300` |
-| `wallThickness` | real | `10` |
-
 #### `Layout`
 
 Fluid drawn as boxes standing on a common floor at z = 0, such as a window of a chip design. The window spans 0 to `size[0]` in x and 0 to `size[1]` in y. Where boxes overlap, the fluid is as high as the tallest. With ports, media enters and leaves through them and the rest of every side is wall. Without ports, media enters through the whole `inlet` face and leaves through the face opposite.

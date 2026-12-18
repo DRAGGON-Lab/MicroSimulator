@@ -448,41 +448,6 @@ export interface ChamberDevice {
   yFlowFaces?: boolean;
 }
 
-/** An open-sided cell trap beside a straight flow channel. */
-export interface TrapChannelDevice {
-  type: "TrapChannel";
-  /**
-   * The trap's depth, width, and height.
-   * @default [40,20,1.5]
-   */
-  trap?: Vec3;
-  /** @default 20 */
-  channelWidth?: number;
-  /** Absent, the channel is six trap widths long. */
-  channelLength?: number;
-  /** @default 2 */
-  wallThickness?: number;
-}
-
-/** A shallow monolayer cavity beside a tall channel. */
-export interface BiopixelTrapDevice {
-  type: "BiopixelTrap";
-  /** @default 85 */
-  trapDepth?: number;
-  /** @default 100 */
-  trapWidth?: number;
-  /** @default 1.65 */
-  trapHeight?: number;
-  /** @default 100 */
-  channelWidth?: number;
-  /** @default 10 */
-  channelHeight?: number;
-  /** @default 300 */
-  channelLength?: number;
-  /** @default 10 */
-  wallThickness?: number;
-}
-
 /** Fluid drawn as boxes on a common floor, such as a window of a chip design. */
 export interface LayoutDevice {
   type: "Layout";
@@ -526,7 +491,7 @@ export interface SubstrateDevice {
 }
 
 /** Where the cells live. */
-export type Device = ChamberDevice | TrapChannelDevice | BiopixelTrapDevice | LayoutDevice | DishDevice | SubstrateDevice;
+export type Device = ChamberDevice | LayoutDevice | DishDevice | SubstrateDevice;
 
 /** How the medium carries one signal. */
 export interface Medium {

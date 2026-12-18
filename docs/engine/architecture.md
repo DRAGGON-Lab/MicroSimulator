@@ -6,7 +6,7 @@ Three ideas carry that picture. A model is declared as data. The engine owns the
 
 ## A model is data
 
-A `Model` is assembled by a `ModelBuilder` from three kinds of value. A `Strain` states what a kind of cell does, in verbs such as `grows`, `expresses`, `secretes`, `consumes`, `divides_at`, `dies_when`, and `becomes`. A device (`TrapChannel`, `BiopixelTrap`, `Layout`, `Dish`, or `Chamber`) states where the cells live, what its medium carries, and how fast the medium flows. Options state the mechanics and how the colony feeds back on the flow. [Write a model](../writing-models.md) covers this vocabulary in full.
+A `Model` is assembled by a `ModelBuilder` from three kinds of value. A `Strain` states what a kind of cell does, in verbs such as `grows`, `expresses`, `secretes`, `consumes`, `divides_at`, `dies_when`, and `becomes`. A device (`Substrate`, `Layout`, `Dish`, or `Chamber`) states where the cells live, what its medium carries, and how fast the medium flows. Options state the mechanics and how the colony feeds back on the flow. [Write a model](../writing-models.md) covers this vocabulary in full.
 
 Every rate and condition in a model is an expression: arithmetic over named `Signal`, `Species`, and `Property` symbols and the terminals of `cell`, such as `cell.length`. An expression is a tree the engine can store, compare, and compile. Nothing in it is addressed by index, and nothing in it is a function in the host language.
 

@@ -7,8 +7,37 @@
   "spec": {
     "environment": {
       "device": {
-        "channelLength": 120.0,
-        "type": "TrapChannel"
+        "boxes": [
+          {
+            "high": [
+              20.0,
+              120.0,
+              1.5
+            ],
+            "low": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "high": [
+              60.0,
+              70.0,
+              1.5
+            ],
+            "low": [
+              20.0,
+              50.0,
+              0.0
+            ]
+          }
+        ],
+        "size": [
+          60.0,
+          120.0
+        ],
+        "type": "Layout"
       },
       "flowSpeed": 20.0,
       "media": [
@@ -26,12 +55,24 @@
           {
             "args": [
               {
-                "cell": "Y"
+                "args": [
+                  {
+                    "cell": "Y"
+                  },
+                  60.0
+                ],
+                "op": "Subtract"
               },
               {
                 "args": [
                   {
-                    "cell": "Y"
+                    "args": [
+                      {
+                        "cell": "Y"
+                      },
+                      60.0
+                    ],
+                    "op": "Subtract"
                   }
                 ],
                 "op": "Negate"
@@ -94,9 +135,9 @@
         "founders": [
           {
             "position": [
-              35.0,
-              0.0,
-              0.0
+              55.0,
+              60.0,
+              0.75
             ]
           }
         ],

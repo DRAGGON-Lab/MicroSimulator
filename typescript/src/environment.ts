@@ -1,14 +1,7 @@
 // Environments: a device, the media it carries, and how its signals are
 // discretized.
 
-import {
-  abs,
-  cell,
-  Expr,
-  ModelError,
-  type ExprLike,
-  type Signal,
-} from "./expr.ts";
+import { Expr, ModelError, type ExprLike, type Signal } from "./expr.ts";
 import type * as documents from "./generated/documents.ts";
 
 // The concentration entering with a medium, as a function of model time.
@@ -126,14 +119,6 @@ export class Environment {
     return this;
   }
 
-  // Cells farther than this along y from the device's center leave the model.
-  washingOutBeyond(distance: number): this {
-    if (!(Number.isFinite(distance) && distance > 0)) {
-      throw new ModelError("a washout distance must be positive and finite");
-    }
-    return this.removingCellsWhere(abs(cell.y).greaterThan(distance));
-  }
-
   // The spacing of the signal lattice along x, y, and z.
   resolvedAt(spacing: documents.Vec3): this {
     if (!spacing.every((value) => Number.isFinite(value) && value > 0)) {
@@ -249,24 +234,6 @@ export class Environment {
     }
     return structuredClone(held);
   }
-}
-
-/**
- * An open-sided cell trap beside a straight flow channel. The trap is
- * `trap[0]` deep, `trap[1]` wide, and `trap[2]` high, with its open face at
- * x = 0, and media flows along +y.
- */
-export function trapChannel(
-  options: Omit<documents.TrapChannelDevice, "type"> = {},
-): Environment {
-  return new Environment({ type: "TrapChannel", ...options });
-}
-
-// A shallow monolayer cavity beside a tall channel.
-export function biopixelTrap(
-  options: Omit<documents.BiopixelTrapDevice, "type"> = {},
-): Environment {
-  return new Environment({ type: "BiopixelTrap", ...options });
 }
 
 /**

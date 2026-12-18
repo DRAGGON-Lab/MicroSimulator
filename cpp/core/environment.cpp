@@ -88,12 +88,6 @@ Environment::Environment(Substrate device) : device_(device) {
 Environment::Environment(Chamber device) : device_(std::move(device)) {
 }
 
-Environment::Environment(TrapChannel device) : device_(device) {
-}
-
-Environment::Environment(BiopixelTrap device) : device_(device) {
-}
-
 Environment::Environment(Layout device) : device_(std::move(device)) {
 }
 
@@ -200,13 +194,6 @@ Environment& Environment::removing_cells_where(Expr condition) {
   return *this;
 }
 
-Environment& Environment::washing_out_beyond(float distance) {
-  if (!std::isfinite(distance) || distance <= 0.0F) {
-    throw ModelError("a washout distance must be positive and finite");
-  }
-  return removing_cells_where(abs(cell::y) > distance);
-}
-
 Environment& Environment::resolved_at(Vec3 spacing) {
   const auto valid = [](float value) { return std::isfinite(value) && value > 0.0F; };
   if (!valid(spacing.x) || !valid(spacing.y) || !valid(spacing.z)) {
@@ -250,21 +237,11 @@ Environment& Environment::solving(SignalSolveParameters parameters) {
     return Environment(*this).with_reservoir(std::move(reservoir));         \
   }
 
-MICROSIMULATOR_ENVIRONMENT_VERBS(TrapChannel)
-MICROSIMULATOR_ENVIRONMENT_VERBS(BiopixelTrap)
 MICROSIMULATOR_ENVIRONMENT_VERBS(Layout)
 MICROSIMULATOR_ENVIRONMENT_VERBS(Dish)
 MICROSIMULATOR_ENVIRONMENT_VERBS(Chamber)
 MICROSIMULATOR_ENVIRONMENT_VERBS(Substrate)
 
 #undef MICROSIMULATOR_ENVIRONMENT_VERBS
-
-Environment TrapChannel::washing_out_beyond(float distance) const {
-  return Environment(*this).washing_out_beyond(distance);
-}
-
-Environment BiopixelTrap::washing_out_beyond(float distance) const {
-  return Environment(*this).washing_out_beyond(distance);
-}
 
 }  // namespace microsimulator

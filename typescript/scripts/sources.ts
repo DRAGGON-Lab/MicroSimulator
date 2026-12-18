@@ -113,7 +113,7 @@ export function everything(): Model {
     .carrying(cue, {
       inlet: { initial: 0, times: [1, 2, 3], values: [1, 0.5, 0], ramp: true },
     })
-    .washingOutBeyond(30)
+    .removingCellsWhere(api.abs(api.cell.y).greaterThan(30))
     .removingCellsWhere(api.cell.z.greaterThan(1.5))
     .resolvedAt([2, 2, 1])
     .advecting("VanLeer")

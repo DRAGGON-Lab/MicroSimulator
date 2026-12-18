@@ -29,19 +29,26 @@ pub fn build() -> ModelBuilder {
         .starting_with(&plasmids, 8.0)
         .starting_with(&target, uniform(3.2, 3.8))
         .becomes(&recipient, when(plasmids.equals(0.0)));
-    let device = biopixel_trap(BiopixelTrapDevice::default())
+    let device = layout(
+        LayoutDevice::default()
+            .boxes([
+                LayoutDeviceBox::default().low([0.0, 0.0, 0.0]).high([100.0, 300.0, 10.0]),
+                LayoutDeviceBox::default().low([100.0, 100.0, 0.0]).high([185.0, 200.0, 1.65]),
+            ])
+            .size([185.0, 300.0]),
+    )
         .with_surface(Surface::default().friction(0.002))
         .flowing(20.0)
         .carrying(&ahl, Medium::default().diffusion(100.0));
     model("biopixel-donors")
         .inside(device)
         .inoculate(&recipient, [
-            Founder::default().position([20.0, 0.0, 0.8]),
-            Founder::default().position([30.0, 5.0, 0.8]).fixed(true),
+            Founder::default().position([120.0, 150.0, 0.8]),
+            Founder::default().position([130.0, 155.0, 0.8]).fixed(true),
         ])
         .inoculate(&donor, [
             Founder::default()
-                .position([40.0, -5.0, 0.8])
+                .position([140.0, 145.0, 0.8])
                 .properties([Named::new("plasmids", 4.0)]),
         ])
         .mechanics(

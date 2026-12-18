@@ -44,17 +44,21 @@ int main(int argc, char** argv) {
                    .starting_with(luxi, ms::uniform(0.0F, 0.2F))
                    .starting_with(aiia, ms::uniform(0.0F, 0.2F));
 
-  auto chip = ms::TrapChannel{.trap = {120, 30, 6}, .channel_width = 40, .channel_length = 240}
+  // A channel 40 wide and 240 long, and a trap 120 deep and 30 wide off its
+  // side halfway along, both 6 deep.
+  auto chip = ms::Layout{.boxes = {{.low = {0, 0, 0}, .high = {40, 240, 6}},
+                                   {.low = {40, 105, 0}, .high = {160, 135, 6}}},
+                         .size = {160, 240}}
                   .flowing(20.0F)
                   .carrying(ahl, {.diffusion = 10'000.0F})
                   .carrying(nutrient, {.diffusion = 20.0F, .inlet = 10, .initial = 10})
-                  .washing_out_beyond(40.0F)
+                  .removing_cells_where(abs(ms::cell::y - 120.0F) > 40.0F)
                   .resolved_at({4, 4, 3});
 
   auto model = ms::Model::builder("quorum clock")
                    .seed(42)
                    .inside(chip)
-                   .inoculate(clock, {{.position = {115, 0, 0}}})
+                   .inoculate(clock, {{.position = {155, 120, 3}}})
                    .refreshing_degradation_every(10)
                    .build();
 

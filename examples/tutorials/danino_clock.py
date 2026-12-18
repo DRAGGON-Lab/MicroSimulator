@@ -13,8 +13,8 @@ from __future__ import annotations
 import microsimulator as ms
 
 FLOW_SPEED = 20.0
-# The trap is 120 deep, 30 wide, and 6 high, beside a channel 40 wide and
-# 240 long.
+# The trap is 120 deep, 30 wide, and 6 high, and opens halfway along the side
+# of a channel 40 wide and 240 long.
 TRAP = (120.0, 30.0, 6.0)
 CHANNEL_WIDTH = 40.0
 CHANNEL_LENGTH = 240.0
@@ -69,6 +69,18 @@ RESOLVE_INTERVAL = 400
 REMOVAL_INTERVAL = 10
 
 
+def _layout() -> ms.Layout:
+    """The channel along y, and the trap off its side halfway along."""
+
+    middle = CHANNEL_LENGTH * 0.5
+    channel = ((0.0, 0.0, 0.0), (CHANNEL_WIDTH, CHANNEL_LENGTH, TRAP[2]))
+    trap = (
+        (CHANNEL_WIDTH, middle - TRAP[1] * 0.5, 0.0),
+        (CHANNEL_WIDTH + TRAP[0], middle + TRAP[1] * 0.5, TRAP[2]),
+    )
+    return ms.Layout(boxes=[channel, trap], size=(CHANNEL_WIDTH + TRAP[0], CHANNEL_LENGTH))
+
+
 def build(context: ms.ModelContext) -> ms.Model:
     ahl = ms.Signal("AHL")
     nutrient = ms.Signal("nutrient")
@@ -103,18 +115,21 @@ def build(context: ms.ModelContext) -> ms.Model:
     # The device is loaded flooded with fresh media before flow starts; AHL
     # starts at zero everywhere.
     chip = (
-        ms.TrapChannel(trap=TRAP, channel_width=CHANNEL_WIDTH, channel_length=CHANNEL_LENGTH)
+        _layout()
         .flowing(FLOW_SPEED)
         .carrying(ahl, ms.Medium(diffusion=AHL_DIFFUSION))
         .carrying(
             nutrient,
             ms.Medium(diffusion=NUTRIENT_DIFFUSION, inlet=NUTRIENT_INLET, initial=NUTRIENT_INLET),
         )
-        .washing_out_beyond(WASHOUT_Y)
+        .removing_cells_where(ms.abs(ms.cell.y - CHANNEL_LENGTH * 0.5) > WASHOUT_Y)
         .resolved_at(SPACING)
     )
-    # The founder sits five micrometers in front of the trap's back wall.
-    founder = ms.Founder(position=(TRAP[0] - 5.0, 0.0, 0.0))
+    # The founder sits five micrometers in front of the trap's back wall,
+    # halfway up it.
+    founder = ms.Founder(
+        position=(CHANNEL_WIDTH + TRAP[0] - 5.0, CHANNEL_LENGTH * 0.5, TRAP[2] * 0.5)
+    )
     return (
         ms.Model.builder("danino clock")
         .on(context.on)

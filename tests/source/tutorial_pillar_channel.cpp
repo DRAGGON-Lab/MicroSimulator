@@ -31,7 +31,7 @@ ms::ModelBuilder build() {
   }
     .flowing(20.0F)
     .carrying(nutrient, {.diffusion = 40.0F, .inlet = 10.0F, .initial = 10.0F})
-    .washing_out_beyond(110.0F);
+    .removing_cells_where(ms::abs(ms::cell::y) > 110.0F);
   return ms::Model::builder("pillar channel")
     .inside(device)
     .inoculate(biofilm, {

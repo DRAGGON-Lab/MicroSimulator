@@ -32,18 +32,19 @@ ecoli = (
     .divides_at(ms.uniform(3.2, 3.8))
 )
 
+# A channel 20 wide along y, and a trap 40 deep and 20 wide off its side.
 chip = (
-    ms.TrapChannel(trap=(40, 20, 1.5), channel_width=20)
+    ms.Layout(boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))], size=(60, 120))
     .flowing(20.0)
     .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, initial=10))
-    .washing_out_beyond(50.0)
+    .removing_cells_where(ms.abs(ms.cell.y - 60) > 50)
 )
 
 model = (
     ms.Model.builder("trap")
     .seed(42)
     .inside(chip)
-    .inoculate(ecoli, [ms.Founder(position=(35, 0, 0))])
+    .inoculate(ecoli, [ms.Founder(position=(55, 60, 0.75))])
     .mechanics(ms.Mechanics(load=ms.linear_load(200.0)))
     .resolving_flow_every(5, ms.FlowFeedback(max_volume_fraction=0.5))
     .build()

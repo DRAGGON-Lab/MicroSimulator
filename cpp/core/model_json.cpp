@@ -642,31 +642,6 @@ struct DeviceEncoder {
     return JsonValue::object({{"type", name_json("Substrate")}});
   }
 
-  [[nodiscard]] JsonValue operator()(const TrapChannel& device) const {
-    Members members;
-    members.put("type", name_json("TrapChannel"));
-    members.put("trap", vec3_to_json(device.trap));
-    members.put("channelWidth", number(device.channel_width));
-    if (device.channel_length != 0.0F) {
-      members.put("channelLength", number(device.channel_length));
-    }
-    members.put("wallThickness", number(device.wall_thickness));
-    return members.done();
-  }
-
-  [[nodiscard]] JsonValue operator()(const BiopixelTrap& device) const {
-    return JsonValue::object({
-        {"type", name_json("BiopixelTrap")},
-        {"trapDepth", number(device.trap_depth)},
-        {"trapWidth", number(device.trap_width)},
-        {"trapHeight", number(device.trap_height)},
-        {"channelWidth", number(device.channel_width)},
-        {"channelHeight", number(device.channel_height)},
-        {"channelLength", number(device.channel_length)},
-        {"wallThickness", number(device.wall_thickness)},
-    });
-  }
-
   [[nodiscard]] JsonValue operator()(const Layout& device) const {
     return JsonValue::object({
         {"type", name_json("Layout")},
@@ -865,30 +840,7 @@ void read_items(ObjectReader& reader, std::string_view key, std::vector<Item>& t
   ObjectReader reader(value, path);
   const auto& type = expect_string(reader.require("type"), reader.at("type"));
   Device device;
-  if (type == "TrapChannel") {
-    TrapChannel trap;
-    read_vec3(reader, "trap", trap.trap);
-    read_real(reader, "channelWidth", trap.channel_width);
-    if (const auto* length = reader.find("channelLength"); length != nullptr) {
-      trap.channel_length = expect_float(*length, reader.at("channelLength"));
-      if (!(trap.channel_length > 0.0F)) {
-        fail(reader.at("channelLength"),
-             "a channel's length must be positive; leave it out for six trap widths");
-      }
-    }
-    read_real(reader, "wallThickness", trap.wall_thickness);
-    device = trap;
-  } else if (type == "BiopixelTrap") {
-    BiopixelTrap trap;
-    read_real(reader, "trapDepth", trap.trap_depth);
-    read_real(reader, "trapWidth", trap.trap_width);
-    read_real(reader, "trapHeight", trap.trap_height);
-    read_real(reader, "channelWidth", trap.channel_width);
-    read_real(reader, "channelHeight", trap.channel_height);
-    read_real(reader, "channelLength", trap.channel_length);
-    read_real(reader, "wallThickness", trap.wall_thickness);
-    device = trap;
-  } else if (type == "Dish") {
+  if (type == "Dish") {
     Dish dish;
     read_real(reader, "radius", dish.radius);
     read_real(reader, "height", dish.height);

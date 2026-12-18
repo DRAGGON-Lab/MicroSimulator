@@ -6,7 +6,7 @@ A device is where a model's cells live. It supplies the walls that confine them,
 
 [`examples/microfluidic_trap.py`](../../examples/microfluidic_trap.py) models a trap 40 micrometers deep, 20 wide, and 1.5 high, open on one side to a channel 20 micrometers wide. Medium runs down the channel and barely enters the trap, so the trap exchanges with the channel chiefly by diffusion. Nutrient therefore falls off from the mouth toward the back wall once a colony is consuming it.
 
-One founder near the back wall grows into several hundred cells, and the thin cavity holds them as a monolayer. Growth and contact are solved together: cells push each other toward the mouth, and a cell's elongation falls linearly with the axial load on it until it stalls. The cells at the back carry the load of everything between them and the mouth, so they slow and stop. Cells at the mouth keep growing, spill into the channel, and are carried away. At seed 42 and a time step of 0.02 the trap fills to about 510 cells by $t = 20$ and then holds that number with continuous turnover.
+One founder near the back wall grows into several hundred cells, and the thin cavity holds them as a monolayer. Growth and contact are solved together: cells push each other toward the mouth, and a cell's elongation falls linearly with the axial load on it until it stalls. The cells at the back carry the load of everything between them and the mouth, so they slow and stop. Cells at the mouth keep growing, spill into the channel, and are carried away. At seed 42 and a time step of 0.02 the model reaches about 950 cells by $t = 20$ and then holds between about 800 and 900 with continuous turnover.
 
 Two of the model's constants set this behavior and are choices, not measurements. The stall load decides how much of the colony keeps growing, and the drag coefficient decides how strongly the colony resists the medium.
 
@@ -16,20 +16,20 @@ The whole device is one expression:
 
 ```python
 chip = (
-    ms.TrapChannel(trap=TRAP, channel_width=CHANNEL_WIDTH, channel_length=CHANNEL_LENGTH)
+    _layout()
     .flowing(FLOW_SPEED)
     .carrying(
         nutrient,
         ms.Medium(diffusion=NUTRIENT_DIFFUSION, inlet=NUTRIENT_INLET, initial=NUTRIENT_INLET),
     )
-    .washing_out_beyond(WASHOUT_Y)
+    .removing_cells_where(ms.abs(ms.cell.y - CHANNEL_LENGTH * 0.5) > WASHOUT_Y)
     .resolved_at(SPACING)
 )
 ```
 
-`trap` gives the trap's depth, width, and height. The trap is centered on the x axis with its mouth at $x = 0$ and its back wall at $x$ equal to the depth. The channel runs along y between $x = -$`channel_width` and $x = 0$, at the trap's height, and medium flows toward $+y$. A `channel_length` of zero stands for six trap widths.
+`_layout()` draws the device as two boxes of fluid on a common floor: the channel, from $x = 0$ to its width and along the whole length in y, and the trap beside it, from the channel's wall at $x = 20$ back 40 micrometers and 20 wide about the channel's middle. Both are 1.5 high. Without ports, medium enters through the lower y face and leaves through the upper one.
 
-Each verb adds one fact. `flowing` gives the mean speed at the inlet. `carrying` makes the medium carry a signal, and its `Medium` gives the signal's diffusion coefficient, the concentration entering at the inlet, the concentration held outside the outlet, and the concentration the fluid starts with. `resolved_at` gives the spacing of the lattice the signals live on. A device without one takes a spacing that puts two sites through its shallowest fluid.
+Each verb adds one fact. `flowing` gives the mean speed at the inlet. `carrying` makes the medium carry a signal, and its `Medium` gives the signal's diffusion coefficient, the concentration entering at the inlet, the concentration held outside the outlet, and the concentration the fluid starts with. `removing_cells_where` takes cells out of the model, here those carried more than `WASHOUT_Y` along the channel from the trap. `resolved_at` gives the spacing of the lattice the signals live on. A device without one takes a spacing that puts two sites through its shallowest fluid.
 
 Cells and chemistry need different representations of the same walls. Contact mechanics uses exact geometric shapes, and signal transport uses a mask that marks each lattice site as fluid or solid and closes every face between the two. A device derives both from its one description, so a wall that stops a cell also stops diffusion and advection. When the model is built, the device lays out the walls, the mask, the inlet and outlet boundaries, and the solved flow, on the backend the model runs on.
 
@@ -38,9 +38,7 @@ Cells and chemistry need different representations of the same walls. Contact me
 | Device | Geometry | Example |
 | --- | --- | --- |
 | `Dish` | a cylinder whose barrel and caps hold the cells | [`culture_dish.py`](../../examples/culture_dish.py) |
-| `TrapChannel` | an open-sided trap beside a straight channel | [`microfluidic_trap.py`](../../examples/microfluidic_trap.py), [`danino_clock.py`](../../examples/tutorials/danino_clock.py) |
-| `BiopixelTrap` | a shallow cavity beside a taller channel | [`biopixel_trap.py`](../../examples/tutorials/biopixel_trap.py) |
-| `Layout` | fluid boxes standing on a common floor, with optional ports | [`mixer_device.py`](../../examples/mixer_device.py) |
+| `Layout` | fluid boxes standing on a common floor, with optional ports | [`microfluidic_trap.py`](../../examples/microfluidic_trap.py), [`biopixel_trap.py`](../../examples/tutorials/biopixel_trap.py), [`mixer_device.py`](../../examples/mixer_device.py) |
 | `Chamber` | walls stated one by one around an optional lattice | [`pillar_channel.py`](../../examples/tutorials/pillar_channel.py) |
 
 A `Chamber` is the general case. It takes lists of planes, spheres, boxes, and cylinders, each with a permitted side, and a `Lattice` for the signals. The pillar channel is one box that keeps cells in and five cylinders that keep them out:
@@ -80,7 +78,7 @@ A `Medium`'s `inlet` is a number for medium of constant composition, or a schedu
 
 ```python
 chip = (
-    ms.TrapChannel(trap=(40.0, 20.0, 1.5), channel_width=20.0)
+    ms.Layout(boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))], size=(60, 120))
     .flowing(20.0)
     .carrying(nutrient, ms.Medium(diffusion=40.0, inlet=10.0, initial=10.0))
     .carrying(inducer, ms.Medium(diffusion=40.0, inlet=ms.pulse(0.0, 2.0, 5.0, 8.0)))
@@ -131,7 +129,7 @@ Cells stick to a device's surfaces where the surface has adhesion: `with_surface
 
 Cells that should stay put whatever pulls on them are fixed. A `Founder(fixed=True)` never moves, and a strain with `anchoring()` treats the founder's position as its lineage's adhesion site: at each division the daughter nearer that site stays fixed and the other is released into the flow. The pillar channel uses this to keep small attached populations in the wakes of its pillars while their released daughters travel downstream. Anchoring is a prescribed rule and makes no prediction about when real cells detach.
 
-Cells leave the model through removal rules. `washing_out_beyond(distance)` removes cells farther than a distance from the origin along the channel, and `removing_cells_where(condition)` takes any condition over a cell, such as `ms.abs(ms.cell.y) > 50`. A strain's `dies_when(condition)` removes cells of that strain alone. Removal keeps stable identifiers and lineage, so analysis can count washout events and trace the ancestry of cells that are gone, and `model.last_step.removals` counts the removals of the last step.
+Cells leave the model through removal rules. A device's `removing_cells_where(condition)` takes any condition over a cell, such as `ms.abs(ms.cell.y - 60) > 50` for cells carried more than 50 micrometers along a channel from its middle. A strain's `dies_when(condition)` removes cells of that strain alone. Removal keeps stable identifiers and lineage, so analysis can count washout events and trace the ancestry of cells that are gone, and `model.last_step.removals` counts the removals of the last step.
 
 ## Devices from a chip design
 
@@ -179,7 +177,7 @@ How far the liquids have mixed is a harder question than how they split, because
 | Supplied CAD drawing | 496 outlines in a 16 × 31 layout, row pitch 0.125 drawing units | confirms the layout and its scale |
 | Model choices | a 100 × 10 × 300 µm channel, 10 µm walls, inlet speed 20, nutrient and drag parameters | a qualitative single-trap run |
 
-`BiopixelTrap` defaults to the published cavity. The cavity spans 0 to `trap_depth` in x with its mouth at $x = 0$ and stands on the floor at $z = 0$, and the channel beside it is taller. The model simulates one cavity under one chosen inlet condition. It does not represent the array's manifold or any coupling between traps.
+The example draws the device as a `Layout` of two boxes: the channel, 100 wide and 10 high, and the cavity off its side halfway along, from its mouth at $x = 100$ back 85 micrometers and 1.65 high. Both stand on the floor at $z = 0$. The model simulates one cavity under one chosen inlet condition. It does not represent the array's manifold or any coupling between traps.
 
 The [drawing](../assets/devices) was supplied with the project, and the repository does not claim that it is the fabrication revision used in the paper. `microsimulator.masks` reads its outlines and returns drawing coordinates unchanged unless the caller supplies a scale:
 

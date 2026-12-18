@@ -41,8 +41,6 @@ const regions = [
 const fresh: Record<DeviceType, documents.Device> = {
   Substrate: { type: "Substrate" },
   Chamber: { type: "Chamber" },
-  TrapChannel: { type: "TrapChannel" },
-  BiopixelTrap: { type: "BiopixelTrap" },
   Dish: { type: "Dish" },
   Layout: {
     type: "Layout",
@@ -56,10 +54,6 @@ const about: Record<DeviceType, string> = {
     "A floor at z = 0 with open space above. An empty chamber allows free movement in 3D.",
   Chamber:
     "Walls stated one by one, around an optional lattice for signals. Cells go wherever the walls let them.",
-  TrapChannel:
-    "An open-sided cell trap beside a straight flow channel. The trap's open face is at x = 0, and media flows along +y.",
-  BiopixelTrap:
-    "A shallow monolayer cavity beside a tall channel, as in a biopixel array.",
   Layout:
     "Fluid drawn as boxes standing on a common floor, such as a window of a chip design.",
   Dish: "A cylinder about the z axis that holds the cells inside it.",
@@ -307,55 +301,6 @@ function Layout() {
 
 function Shape({ type }: { type: DeviceType }) {
   switch (type) {
-    case "TrapChannel":
-      return (
-        <Group title="Dimensions">
-          <VectorAt
-            path={[...device, "trap"]}
-            label="Trap"
-            parts={["deep", "wide", "high"]}
-          />
-          <NumberAt
-            path={[...device, "channelWidth"]}
-            label="Channel width"
-            unit="um"
-          />
-          <NumberAt
-            path={[...device, "channelLength"]}
-            label="Channel length"
-            unit="um"
-            none="Six trap widths"
-          />
-          <NumberAt
-            path={[...device, "wallThickness"]}
-            label="Wall thickness"
-            unit="um"
-          />
-        </Group>
-      );
-    case "BiopixelTrap":
-      return (
-        <Group title="Dimensions">
-          {(
-            [
-              ["trapDepth", "Trap depth"],
-              ["trapWidth", "Trap width"],
-              ["trapHeight", "Trap height"],
-              ["channelWidth", "Channel width"],
-              ["channelHeight", "Channel height"],
-              ["channelLength", "Channel length"],
-              ["wallThickness", "Wall thickness"],
-            ] as const
-          ).map(([member, label]) => (
-            <NumberAt
-              key={member}
-              path={[...device, member]}
-              label={label}
-              unit="um"
-            />
-          ))}
-        </Group>
-      );
     case "Dish":
       return (
         <Group title="Dimensions">

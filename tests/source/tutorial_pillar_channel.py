@@ -29,7 +29,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         )
         .flowing(20)
         .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, initial=10))
-        .washing_out_beyond(110)
+        .removing_cells_where(ms.abs(ms.cell.y) > 110)
     )
     return (
         ms.Model.builder("pillar channel")

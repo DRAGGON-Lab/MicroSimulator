@@ -30,7 +30,6 @@ import {
   signal,
   species,
   strain,
-  trapChannel,
   uniform,
   validateDocument,
   when,
@@ -243,14 +242,21 @@ describe("a strain", () => {
 
 describe("an environment", () => {
   it("holds a device, its media, and what removes cells", () => {
-    const environment = trapChannel({ channelWidth: 30 })
+    const environment = layout({
+      boxes: [{ low: [0, 0, 0], high: [30, 120, 1.5] }],
+      size: [30, 120],
+    })
       .flowing(20)
       .carrying(nutrient, { diffusion: 40, inlet: 10 })
       .carrying(signal("AHL"), { inlet: pulse(0, 5, 10, 20) })
-      .washingOutBeyond(50)
+      .removingCellsWhere(abs(cell.y).greaterThan(50))
       .removingCellsWhere(cell.x.lessThan(-10));
     expect(environment.toJSON()).toEqual({
-      device: { type: "TrapChannel", channelWidth: 30 },
+      device: {
+        type: "Layout",
+        boxes: [{ low: [0, 0, 0], high: [30, 120, 1.5] }],
+        size: [30, 120],
+      },
       flowSpeed: 20,
       media: [
         { signal: "nutrient", diffusion: 40, inlet: { initial: 10 } },
@@ -302,7 +308,6 @@ describe("an environment", () => {
 
   it("rejects what no document can hold", () => {
     expect(() => dish().flowing(Number.NaN)).toThrowError(ModelError);
-    expect(() => dish().washingOutBeyond(0)).toThrowError(ModelError);
     expect(() => dish().resolvedAt([1, 0, 1])).toThrowError(ModelError);
   });
 });
@@ -334,9 +339,7 @@ describe("a model builder", () => {
         "https://identifiers.org/taxonomy/562",
       )
       .reference("Model", "bqmodel:isDescribedBy", "https://doi.org/10.1000/x")
-      .inside(
-        trapChannel().flowing(5).carrying(nutrient).resolvedAt([2, 2, 0.75]),
-      )
+      .inside(dish().flowing(5).carrying(nutrient).resolvedAt([2, 2, 0.75]))
       .inoculate(ecoli, [
         {
           position: [1, 0, 0],

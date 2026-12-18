@@ -224,9 +224,6 @@ function flowsAlongAnAxis(spec: ModelSpec, symbols: Symbols): boolean {
     return false;
   }
   switch (device.type) {
-    case "TrapChannel":
-    case "BiopixelTrap":
-      return true;
     case "Layout":
       return (device.ports ?? []).length === 0;
     case "Chamber":

@@ -16,7 +16,7 @@
         "transitions": [
           { "target": "donor", "neighbors": ["donor"], "probability": 0.02 }
         ],
-        "founders": [{ "position": [20, 0, 0.8] }, { "position": [30, 5, 0.8], "fixed": true }]
+        "founders": [{ "position": [120, 150, 0.8] }, { "position": [130, 155, 0.8], "fixed": true }]
       },
       {
         "name": "donor",
@@ -42,11 +42,18 @@
           { "name": "plasmids", "value": { "type": "Constant", "value": 8 } },
           { "name": "target", "value": { "type": "Uniform", "lower": 3.2, "upper": 3.8 } }
         ],
-        "founders": [{ "position": [40, -5, 0.8], "properties": [{ "name": "plasmids", "value": 4 }] }]
+        "founders": [{ "position": [140, 145, 0.8], "properties": [{ "name": "plasmids", "value": 4 }] }]
       }
     ],
     "environment": {
-      "device": { "type": "BiopixelTrap" },
+      "device": {
+        "type": "Layout",
+        "boxes": [
+          { "low": [0, 0, 0], "high": [100, 300, 10] },
+          { "low": [100, 100, 0], "high": [185, 200, 1.65] }
+        ],
+        "size": [185, 300]
+      },
       "surface": { "friction": 0.002 },
       "flowSpeed": 20,
       "media": [{ "signal": "AHL", "diffusion": 100 }]

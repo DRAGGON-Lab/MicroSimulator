@@ -33,15 +33,18 @@ ms::Model make_trap(ms::Backend backend = {}) {
                    .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
                    .consumes(nutrient, ms::growth_yield(0.5F))
                    .divides_at(ms::uniform(3.2F, 3.8F), ms::Jitter::xy);
-  auto chip = ms::TrapChannel{.trap = {40, 20, 1.5F}, .channel_width = 20}
+  // A channel 20 wide and 120 long, and a trap 40 deep and 20 wide beside it.
+  auto chip = ms::Layout{.boxes = {{.low = {0, 0, 0}, .high = {20, 120, 1.5F}},
+                                   {.low = {20, 50, 0}, .high = {60, 70, 1.5F}}},
+                         .size = {60, 120}}
                   .flowing(20.0F)
                   .carrying(nutrient, {.diffusion = 40, .inlet = 10, .initial = 10})
-                  .washing_out_beyond(50.0F);
+                  .removing_cells_where(ms::abs(ms::cell::y - 60.0F) > 50.0F);
   return ms::Model::builder("trap")
       .on(backend)
       .seed(42)
       .inside(chip)
-      .inoculate(ecoli, {{.position = {35, 0, 0}, .length = 3.5F}})
+      .inoculate(ecoli, {{.position = {55, 60, 0.75F}, .length = 3.5F}})
       .mechanics({.load = ms::linear_load(200.0F)})
       .resolving_flow_every(5, {.max_volume_fraction = 0.5F})
       .build();
@@ -55,7 +58,7 @@ void test_trap_grows_divides_and_feeds_back() {
   assert(model.symbols().properties == std::vector<std::string>{"division length"});
   const ms::Signal nutrient{"nutrient"};
   const auto field = model[nutrient];
-  assert(field.shape().x > 10 && field.shape().z == 6);
+  assert(field.shape().x > 10 && field.shape().z == 4);
 
   // The founder is no longer than the length drawn for it.
   const ms::Property target{"division length"};

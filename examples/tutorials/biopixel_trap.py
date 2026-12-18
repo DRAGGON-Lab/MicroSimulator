@@ -73,6 +73,22 @@ NUTRIENT_YIELD = 0.5
 RESOLVE_INTERVAL = 100
 
 
+def _layout() -> ms.Layout:
+    """The tall channel along y, and the shallow cavity off its side halfway along."""
+
+    middle = CHANNEL_LENGTH * 0.5
+    channel = ((0.0, 0.0, 0.0), (CHANNEL_WIDTH, CHANNEL_LENGTH, CHANNEL_HEIGHT))
+    cavity = (
+        (CHANNEL_WIDTH, middle - TRAP_WIDTH * 0.5, 0.0),
+        (CHANNEL_WIDTH + TRAP_DEPTH, middle + TRAP_WIDTH * 0.5, TRAP_HEIGHT),
+    )
+    return ms.Layout(
+        boxes=[channel, cavity],
+        size=(CHANNEL_WIDTH + TRAP_DEPTH, CHANNEL_LENGTH),
+        wall_thickness=WALL_THICKNESS,
+    )
+
+
 def build(context: ms.ModelContext) -> ms.Model:
     nutrient = ms.Signal("nutrient")
     ecoli = (
@@ -88,26 +104,20 @@ def build(context: ms.ModelContext) -> ms.Model:
     solver.absolute_tolerance = 1.0e-5
     # The device is loaded flooded with fresh media before flow starts.
     chip = (
-        ms.BiopixelTrap(
-            trap_depth=TRAP_DEPTH,
-            trap_width=TRAP_WIDTH,
-            trap_height=TRAP_HEIGHT,
-            channel_width=CHANNEL_WIDTH,
-            channel_height=CHANNEL_HEIGHT,
-            channel_length=CHANNEL_LENGTH,
-            wall_thickness=WALL_THICKNESS,
-        )
+        _layout()
         .flowing(FLOW_SPEED)
         .carrying(
             nutrient,
             ms.Medium(diffusion=NUTRIENT_DIFFUSION, inlet=NUTRIENT_INLET, initial=NUTRIENT_INLET),
         )
-        .washing_out_beyond(WASHOUT_Y)
+        .removing_cells_where(ms.abs(ms.cell.y - CHANNEL_LENGTH * 0.5) > WASHOUT_Y)
         .resolved_at(SPACING)
         .solving(solver)
     )
     # The founder sits at the middle of the cavity, halfway up it.
-    founder = ms.Founder(position=(TRAP_DEPTH * 0.5, 0.0, TRAP_HEIGHT * 0.5))
+    founder = ms.Founder(
+        position=(CHANNEL_WIDTH + TRAP_DEPTH * 0.5, CHANNEL_LENGTH * 0.5, TRAP_HEIGHT * 0.5)
+    )
     return (
         ms.Model.builder("biopixel trap")
         .on(context.on)

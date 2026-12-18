@@ -95,7 +95,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             nutrient,
             ms.Medium(diffusion=NUTRIENT_DIFFUSION, inlet=NUTRIENT_INLET, initial=NUTRIENT_INLET),
         )
-        .washing_out_beyond(WASHOUT_Y)
+        .removing_cells_where(ms.abs(ms.cell.y) > WASHOUT_Y)
     )
     founders = [
         ms.Founder(position=(x, y, 0.0), direction=(0.0, 1.0, 0.0), fixed=True)

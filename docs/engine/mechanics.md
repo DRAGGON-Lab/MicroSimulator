@@ -184,7 +184,7 @@ Daughters inherit fixedness, which would make an attached colony grow without bo
 
 ## Removal and washout
 
-Cells leave a model by rule. A strain's `dies_when(condition)` removes a kind of cell, and a device's `washing_out_beyond(distance)` and `removing_cells_where(condition)` remove cells that reach an outlet or a region. The conditions are evaluated with the step's other rules, and a cell flagged to leave does not divide in that step.
+Cells leave a model by rule. A strain's `dies_when(condition)` removes a kind of cell, and a device's `removing_cells_where(condition)` removes cells that reach an outlet or a region. The conditions are evaluated with the step's other rules, and a cell flagged to leave does not divide in that step.
 
 Removal moves the last cell's arrays into the vacated slot, so storage stays dense and no kernel needs to know that anything happened. The moved cell keeps its identifier. Identifiers are never reused and the lineage keeps every parent record, so the ancestry of a surviving cell still resolves through ancestors that washed out.
 

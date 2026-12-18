@@ -35,15 +35,41 @@
     "description": "One strain grows on a nutrient that the channel supplies and that the colony depletes.",
     "environment": {
       "device": {
-        "channelLength": 120.0,
-        "channelWidth": 20.0,
-        "trap": [
-          40.0,
-          20.0,
-          1.5
+        "boxes": [
+          {
+            "high": [
+              20.0,
+              120.0,
+              1.5
+            ],
+            "low": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "high": [
+              60.0,
+              70.0,
+              1.5
+            ],
+            "low": [
+              20.0,
+              50.0,
+              0.0
+            ]
+          }
         ],
-        "type": "TrapChannel",
-        "wallThickness": 2.0
+        "inlet": "YLower",
+        "ports": [],
+        "resolvedFlow": false,
+        "size": [
+          60.0,
+          120.0
+        ],
+        "type": "Layout",
+        "wallThickness": 10.0
       },
       "flowSpeed": 20.0,
       "fluid": {
@@ -74,7 +100,7 @@
           {
             "cell": "Y"
           },
-          50.0
+          110.0
         ],
         "op": "Greater"
       },
@@ -243,8 +269,8 @@
             "fixed": false,
             "length": 3.5,
             "position": [
-              10.0,
-              0.0,
+              30.0,
+              60.0,
               0.75
             ],
             "properties": [],
@@ -259,8 +285,8 @@
             "fixed": false,
             "length": 3.5,
             "position": [
-              20.0,
-              3.0,
+              40.0,
+              63.0,
               0.75
             ],
             "properties": [],

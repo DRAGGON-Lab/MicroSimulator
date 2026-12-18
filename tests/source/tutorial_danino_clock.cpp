@@ -30,19 +30,21 @@ ms::ModelBuilder build() {
     .starting_with(luxi, ms::uniform(0.0F, 0.2F))
     .starting_with(aiia, ms::uniform(0.0F, 0.2F))
     .starting_with(gfp, 0.0F);
-  auto device = ms::TrapChannel{
-    .trap = {120.0F, 30.0F, 6.0F},
-    .channel_width = 40.0F,
-    .channel_length = 240.0F
+  auto device = ms::Layout{
+    .boxes = {
+      {.low = {0.0F, 0.0F, 0.0F}, .high = {40.0F, 240.0F, 6.0F}},
+      {.low = {40.0F, 105.0F, 0.0F}, .high = {160.0F, 135.0F, 6.0F}}
+    },
+    .size = {160.0F, 240.0F}
   }
     .flowing(20.0F)
     .carrying(ahl, {.diffusion = 10000.0F})
     .carrying(nutrient, {.diffusion = 20.0F, .inlet = 10.0F, .initial = 10.0F})
-    .washing_out_beyond(40.0F)
+    .removing_cells_where(ms::abs(ms::cell::y - 120.0F) > 40.0F)
     .resolved_at({4.0F, 4.0F, 3.0F});
   return ms::Model::builder("danino clock")
     .inside(device)
-    .inoculate(clock, {{.position = {115.0F, 0.0F, 0.0F}}})
+    .inoculate(clock, {{.position = {155.0F, 120.0F, 3.0F}}})
     .resolving_flow_every(400)
     .refreshing_degradation_every(10);
 }

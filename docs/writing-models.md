@@ -41,18 +41,19 @@ ecoli = (
     .divides_at(ms.uniform(3.2, 3.8))
 )
 
+# A channel 20 wide along y, and a trap 40 deep and 20 wide off its side.
 chip = (
-    ms.TrapChannel(trap=(40, 20, 1.5), channel_width=20)
+    ms.Layout(boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))], size=(60, 120))
     .flowing(20.0)
     .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, initial=10))
-    .washing_out_beyond(50.0)
+    .removing_cells_where(ms.abs(ms.cell.y - 60) > 50)
 )
 
 model = (
     ms.Model.builder("trap")
     .seed(42)
     .inside(chip)
-    .inoculate(ecoli, [ms.Founder(position=(35, 0, 0))])
+    .inoculate(ecoli, [ms.Founder(position=(55, 60, 0.75))])
     .mechanics(ms.Mechanics(load=ms.linear_load(200.0)))
     .resolving_flow_every(
         5, ms.FlowFeedback(max_volume_fraction=0.5)
@@ -63,7 +64,7 @@ model = (
 
 `nutrient` is a signal, a dissolved chemical that is named once and then used wherever a rule needs it. The strain grows by Monod kinetics on the nutrient around each cell, takes up nutrient in proportion to the volume it gains, and divides with a small random turn in the plane.
 
-The device is a trap 40 deep, 20 wide, and 1.5 high beside a channel 20 wide. Medium flows at a mean speed of 20 and carries the nutrient in at concentration 10, and the device starts out filled with that medium. Cells carried more than 50 along the channel leave the model. From this one description the device lays out its walls, its lattice, and its boundaries, and it solves its flow when the model is built.
+The device is a layout: boxes of fluid standing on a common floor at $z = 0$. One is a channel 20 wide and 120 long, and the other a trap 40 deep and 20 wide that opens off its side halfway along, both 1.5 high. Medium flows along the channel at a mean speed of 20 and carries the nutrient in at concentration 10, and the device starts out filled with that medium. Cells carried more than 50 along the channel from the trap leave the model. From this one description the device lays out its walls, its lattice, and its boundaries, and it solves its flow when the model is built.
 
 The builder places one founder near the back of the trap. `Mechanics` lets the flow carry cells and slows a cell's growth under load, which is what stops the colony from growing without limit in a closed space. Every 5 steps the flow is solved again around the colony, with the colony's biomass resisting it. [Devices and flow](guides/devices-and-flow.md) explains each of these choices.
 
@@ -205,8 +206,6 @@ A model that omits `.inside(...)` starts on a substrate. A founder that intersec
 | --- | --- |
 | `ms.Substrate()` | a floor at z = 0, open above (default) |
 | `ms.Dish(radius, height)` | a cylinder that holds the cells |
-| `ms.TrapChannel(trap, channel_width, channel_length)` | an open-sided trap beside a straight flow channel |
-| `ms.BiopixelTrap(...)` | a shallow monolayer cavity beside a tall channel |
 | `ms.Layout(boxes, size, ports)` | fluid boxes on a common floor, with optional ports |
 | `ms.Chamber(planes, boxes, cylinders, lattice)` | walls stated one by one around an optional lattice |
 
@@ -216,7 +215,7 @@ Every device takes the same verbs.
 | --- | --- |
 | `flowing(mean_speed)` | medium flows through the device |
 | `carrying(signal, ms.Medium(diffusion, inlet, outlet, initial))` | the medium carries a signal; `inlet` is a number or a schedule such as `ms.pulse(baseline, pulse, start, end)` |
-| `removing_cells_where(condition)`, `washing_out_beyond(distance)` | cells leave the model |
+| `removing_cells_where(condition)` | cells leave the model |
 | `resolved_at(spacing)` | the spacing of the lattice the signals live on |
 
 ### The builder

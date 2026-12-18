@@ -20,15 +20,21 @@ let ecoli = strain("E. coli")
     .consumes(&nutrient, growth_yield(0.5))
     .divides_at(uniform(3.2, 3.8));
 
-let device = TrapChannelDevice::default().trap([40.0, 20.0, 1.5]).channel_width(20.0);
-let chip = trap_channel(device)
+// A channel along y, and a trap off its side halfway along.
+let device = LayoutDevice::default()
+    .boxes([
+        LayoutDeviceBox::default().low([0.0, 0.0, 0.0]).high([20.0, 120.0, 1.5]),
+        LayoutDeviceBox::default().low([20.0, 50.0, 0.0]).high([60.0, 70.0, 1.5]),
+    ])
+    .size([60.0, 120.0]);
+let chip = layout(device)
     .flowing(20.0)
     .carrying(&nutrient, Medium::default().diffusion(40.0).inlet(10.0).initial(10.0))
-    .washing_out_beyond(50.0);
+    .removing_cells_where(abs(cell::y() - 60.0).greater_than(50.0));
 
 let trap = model("trap")
     .inside(chip)
-    .inoculate(&ecoli, [Founder::default().position([35.0, 0.0, 0.0]).length(3.5)])
+    .inoculate(&ecoli, [Founder::default().position([55.0, 60.0, 0.75]).length(3.5)])
     .mechanics(Mechanics::default().load(linear_load(200.0)));
 
 let run = RunOptions::default().seed(42).time_step(0.02).steps(1000).output("trap.json");
@@ -89,9 +95,9 @@ Each verb has the name it has in Python.
 | `ms.uniform`, `ms.normal`, `ms.noisy`, `.at_least`, `.at_most` | the same |
 | `ms.Jitter.XY` | `Jitter::Xy` |
 | `ms.on_contact_with`, `ms.when` | `on_contact_with`, `when` |
-| `ms.TrapChannel(trap=..., channel_width=...)` | `trap_channel(TrapChannelDevice::default().trap(...).channel_width(...))` |
+| `ms.Layout(boxes=..., size=...)` | `layout(LayoutDevice::default().boxes(...).size(...))` |
 | `ms.Substrate()` | `substrate(SubstrateDevice::default())`, the default floor at z = 0 |
-| `ms.BiopixelTrap`, `ms.Layout`, `ms.Dish`, `ms.Chamber` | `biopixel_trap`, `layout`, `dish`, `chamber`, each with its device |
+| `ms.Dish`, `ms.Chamber` | `dish`, `chamber`, each with its device |
 | `ms.Medium(diffusion=1)`, `ms.pulse` | `Medium::default().diffusion(1.0)`, `pulse` |
 | `ms.Founder(length=3)` | `Founder::default().length(3.0)` |
 | `ms.Mechanics()`, `ms.linear_load`, `ms.exponential_load` | `Mechanics::default()`, `linear_load`, `exponential_load` |

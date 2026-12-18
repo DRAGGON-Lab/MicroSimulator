@@ -87,8 +87,7 @@ function Sample({
 }
 
 const devices = [
-  { value: "TrapChannel", label: "Trap and channel" },
-  { value: "BiopixelTrap", label: "Biopixel trap" },
+  { value: "Substrate", label: "Substrate" },
   {
     value: "Layout",
     label: "Layout",
@@ -102,7 +101,7 @@ function Gallery() {
   const theme = useTheme();
   const [on, setOn] = useState(true);
   const [device, setDevice] =
-    useState<(typeof devices)[number]["value"]>("TrapChannel");
+    useState<(typeof devices)[number]["value"]>("Layout");
   const [place, setPlace] = useState<"Model" | "Run">("Run");
   const [axis, setAxis] = useState<"x" | "y" | "z">("z");
   const [tab, setTab] = useState<"run" | "display" | "cell">("display");

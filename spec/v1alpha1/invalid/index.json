@@ -393,7 +393,7 @@
   },
   {
     "file": "unknown-device.json",
-    "reason": "The devices are Chamber, TrapChannel, BiopixelTrap, Layout, and Dish.",
+    "reason": "The devices are Substrate, Chamber, Layout, and Dish.",
     "path": "$.spec.environment.device.type",
     "schema": "model",
     "schemaRejects": true

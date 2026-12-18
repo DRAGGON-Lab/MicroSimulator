@@ -10,13 +10,40 @@
     },
     "environment": {
       "device": {
-        "channelHeight": 10.0,
-        "channelLength": 300.0,
-        "channelWidth": 100.0,
-        "trapDepth": 85.0,
-        "trapHeight": 1.649999976158142,
-        "trapWidth": 100.0,
-        "type": "BiopixelTrap",
+        "boxes": [
+          {
+            "high": [
+              100.0,
+              300.0,
+              10.0
+            ],
+            "low": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "high": [
+              185.0,
+              200.0,
+              1.649999976158142
+            ],
+            "low": [
+              100.0,
+              100.0,
+              0.0
+            ]
+          }
+        ],
+        "inlet": "YLower",
+        "ports": [],
+        "resolvedFlow": false,
+        "size": [
+          185.0,
+          300.0
+        ],
+        "type": "Layout",
         "wallThickness": 10.0
       },
       "flowSpeed": 20.0,
@@ -123,8 +150,8 @@
             "fixed": false,
             "length": 3.5,
             "position": [
-              20.0,
-              0.0,
+              120.0,
+              150.0,
               0.800000011920929
             ],
             "properties": [],
@@ -139,8 +166,8 @@
             "fixed": true,
             "length": 3.5,
             "position": [
-              30.0,
-              5.0,
+              130.0,
+              155.0,
               0.800000011920929
             ],
             "properties": [],
@@ -247,8 +274,8 @@
             "fixed": false,
             "length": 3.5,
             "position": [
-              40.0,
-              -5.0,
+              140.0,
+              145.0,
               0.800000011920929
             ],
             "properties": [

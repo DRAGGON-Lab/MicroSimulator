@@ -16,13 +16,15 @@ A model's `.run()` is the one member that needs the engine.
 
 ```ts
 import {
+  abs,
+  cell,
   growthYield,
+  layout,
   linearLoad,
   model,
   monod,
   signal,
   strain,
-  trapChannel,
   uniform,
 } from "@microsimulator/model";
 
@@ -31,18 +33,21 @@ const ecoli = strain("E. coli")
   .grows(monod(nutrient, { half: 5 }))
   .consumes(nutrient, growthYield(0.5))
   .dividesAt(uniform(3.2, 3.8));
-const chip = trapChannel({
-  trap: [40, 20, 1.5],
-  channelWidth: 20,
-  channelLength: 120,
+// A channel 20 wide along y, and a trap 40 deep and 20 wide off its side.
+const chip = layout({
+  boxes: [
+    { low: [0, 0, 0], high: [20, 120, 1.5] },
+    { low: [20, 50, 0], high: [60, 70, 1.5] },
+  ],
+  size: [60, 120],
 })
   .flowing(20)
   .carrying(nutrient, { diffusion: 40, inlet: 10, initial: 10 })
-  .washingOutBeyond(50)
+  .removingCellsWhere(abs(cell.y.minus(60)).greaterThan(50))
   .resolvedAt([2, 2, 0.75]);
 const trap = model("microfluidic trap")
   .inside(chip)
-  .inoculate(ecoli, [{ position: [35, 0, 0] }])
+  .inoculate(ecoli, [{ position: [55, 60, 0.75] }])
   .mechanics({ load: linearLoad(200) })
   .resolvingFlowEvery(5, {
     maxVolumeFraction: 0.5,
@@ -112,20 +117,20 @@ const rate = Expr.of(4).over(Expr.of(4).plus(repressor.times(repressor)));
 
 Each verb has the name it has in Python, in camel case.
 
-| Python                                                                         | TypeScript                                                        |
-| ------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| `ms.Signal("s")`, `ms.Species("p")`, `ms.Property("n")`                        | `signal("s")`, `species("p")`, `property("n")`                    |
-| `ms.Strain("cell").grows(...)`                                                 | `strain("cell").grows(...)`                                       |
-| `ms.uniform`, `ms.normal`, `ms.noisy`, `.at_least`, `.at_most`                 | `uniform`, `normal`, `noisy`, `.atLeast`, `.atMost`               |
-| `ms.Jitter.XY`                                                                 | `"XY"`                                                            |
-| `ms.on_contact_with`, `ms.when`                                                | `onContactWith`, `when`                                           |
-| `ms.TrapChannel(...)`, `ms.BiopixelTrap`, `ms.Layout`, `ms.Dish`, `ms.Chamber` | `trapChannel({...})`, `biopixelTrap`, `layout`, `dish`, `chamber` |
-| `ms.Medium(diffusion=1)`, `ms.pulse`                                           | `{ diffusion: 1 }`, `pulse`                                       |
-| `ms.Founder(length=3)`                                                         | `{ length: 3 }`                                                   |
-| `ms.Mechanics()`, `ms.linear_load`, `ms.exponential_load`                      | `{}`, `linearLoad`, `exponentialLoad`                             |
-| `ms.Model.builder("name")`                                                     | `model("name")`                                                   |
-| `.build()`                                                                     | `.document()` and `.runDocument({...})`                           |
-| `model.run(steps=..., dt=..., output=...)`                                     | `await model.run({ stop, timeStep, output })`                     |
+| Python                                                         | TypeScript                                          |
+| -------------------------------------------------------------- | --------------------------------------------------- |
+| `ms.Signal("s")`, `ms.Species("p")`, `ms.Property("n")`        | `signal("s")`, `species("p")`, `property("n")`      |
+| `ms.Strain("cell").grows(...)`                                 | `strain("cell").grows(...)`                         |
+| `ms.uniform`, `ms.normal`, `ms.noisy`, `.at_least`, `.at_most` | `uniform`, `normal`, `noisy`, `.atLeast`, `.atMost` |
+| `ms.Jitter.XY`                                                 | `"XY"`                                              |
+| `ms.on_contact_with`, `ms.when`                                | `onContactWith`, `when`                             |
+| `ms.Layout(...)`, `ms.Dish`, `ms.Chamber`                      | `layout({...})`, `dish`, `chamber`                  |
+| `ms.Medium(diffusion=1)`, `ms.pulse`                           | `{ diffusion: 1 }`, `pulse`                         |
+| `ms.Founder(length=3)`                                         | `{ length: 3 }`                                     |
+| `ms.Mechanics()`, `ms.linear_load`, `ms.exponential_load`      | `{}`, `linearLoad`, `exponentialLoad`               |
+| `ms.Model.builder("name")`                                     | `model("name")`                                     |
+| `.build()`                                                     | `.document()` and `.runDocument({...})`             |
+| `model.run(steps=..., dt=..., output=...)`                     | `await model.run({ stop, timeStep, output })`       |
 
 Python's builder makes a running model, so it takes the seed, the backend, and the reserved capacity. Here they belong to the run: `.run({ seed, backend, reservedCapacity })`, and `.runDocument` with the same.
 

@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -94,24 +93,6 @@ bool closed(const ms::GridBoundary& boundary) {
          boundary.patches.empty();
 }
 
-// For each fluid site, the square of its column's count of fluid sites over
-// the largest count, and zero at a solid site: the shape of a grid's gaps.
-std::vector<float> squared_relative_gaps(const ms::SignalGridSpec& grid) {
-  const std::size_t depth = grid.shape.z;
-  const auto columns = grid.site_count() / depth;
-  std::vector<std::uint32_t> gaps(columns, 0);
-  for (std::size_t site = 0; site < grid.site_count(); ++site) {
-    gaps[site / depth] += grid.solid_site(site) ? 0U : 1U;
-  }
-  const auto tallest = static_cast<double>(*std::ranges::max_element(gaps));
-  std::vector<float> squares(grid.site_count(), 0.0F);
-  for (std::size_t site = 0; site < squares.size(); ++site) {
-    const auto relative = gaps[site / depth] / tallest;
-    squares[site] = grid.solid_site(site) ? 0.0F : static_cast<float>(relative * relative);
-  }
-  return squares;
-}
-
 // What every projection with a grid states for the model to fill in.
 void check_grid_defaults(const ms::SignalGridSpec& grid, std::uint32_t signal_count) {
   const ms::SignalGridSpec defaults;
@@ -135,123 +116,6 @@ void check_grid_untouched(const ms::SignalGridSpec& grid) {
   assert(grid.diffusion.empty() && grid.advection.empty() && grid.obstacles.empty());
   assert(closed(grid.x_lower) && closed(grid.x_upper));
   assert(closed(grid.y_lower) && closed(grid.y_upper));
-}
-
-void test_trap_channel() {
-  const ms::TrapChannel device;
-  assert(close(ms::detail::default_spacing(device), {2.0F, 2.0F, 0.75F}));
-
-  const auto projection = ms::detail::project_device(device, true, {2.0F, 2.0F, 0.75F}, 1);
-  const auto& grid = projection.grid;
-  check_grid_defaults(grid, 1);
-  // The channel spans x in [-20, 0] and the trap x in [0, 40], y in [-10, 10];
-  // the fluid is 1.5 deep and the channel 120 long.
-  assert(close(grid.origin, {-23.0F, -63.0F, -1.875F}));
-  assert(same_shape(grid.shape, 35, 64, 6));
-  assert(close(grid.spacing, {2.0F, 2.0F, 0.75F}));
-  assert(solid_count(grid) == 11760);
-
-  // Ten fluid sites across the channel and two through the depth.
-  for (std::uint32_t x = 0; x < grid.shape.x; ++x) {
-    assert(solid(grid, x, 0, 2) == (x < 2 || x >= 12));
-    assert(solid(grid, x, 0, 3) == (x < 2 || x >= 12));
-    // Across the trap the fluid continues to the back wall at x = 40.
-    assert(solid(grid, x, 32, 2) == (x < 2 || x >= 32));
-  }
-  for (std::uint32_t z = 0; z < grid.shape.z; ++z) {
-    assert(solid(grid, 5, 0, z) == (z < 2 || z >= 4));
-  }
-  // The trap is twenty sites long between its side walls at y = -10 and 10.
-  for (std::uint32_t y = 0; y < grid.shape.y; ++y) {
-    assert(solid(grid, 20, y, 2) == (y < 27 || y >= 37));
-    assert(!solid(grid, 5, y, 2));
-  }
-
-  assert(flows_through(projection, ms::GridFace::y_lower, ms::GridFace::y_upper));
-  assert(held_at_zero(grid.y_lower, 1) && held_at_zero(grid.y_upper, 1));
-  assert(closed(grid.x_lower) && closed(grid.x_upper));
-
-  assert(projection.planes.empty() && projection.spheres.empty() && projection.cylinders.empty());
-  assert(projection.boxes.size() == 4);
-  const auto outside = ms::ConstraintRegion::outside;
-  assert(is_box(projection.boxes[0], {21.0F, 35.0F, 0.0F}, {21.0F, 25.0F, 2.75F}, outside));
-  assert(is_box(projection.boxes[1], {21.0F, -35.0F, 0.0F}, {21.0F, 25.0F, 2.75F}, outside));
-  assert(is_box(projection.boxes[2], {41.0F, 0.0F, 0.0F}, {1.0F, 12.0F, 2.75F}, outside));
-  assert(is_box(projection.boxes[3], {11.0F, 0.0F, 0.0F}, {31.0F, 60.0F, 0.75F},
-                ms::ConstraintRegion::inside));
-
-  const auto gaps = squared_relative_gaps(grid);
-  assert(std::abs(std::accumulate(gaps.begin(), gaps.end(), 0.0) - 1680.0) < 1.0e-3);
-
-  const auto walls_only = ms::detail::project_device(device, false, {}, 3);
-  check_grid_untouched(walls_only.grid);
-  assert(walls_only.flow == DeviceFlow::none);
-  assert(walls_only.boxes.size() == 4);
-
-  // A stated channel length replaces six trap widths.
-  const auto shorter = ms::detail::project_device(ms::TrapChannel{.channel_length = 80.0F}, true,
-                                                  {2.0F, 2.0F, 0.75F}, 1);
-  assert(shorter.grid.shape.y == 44 && close(shorter.grid.origin.y, -43.0F));
-  assert(is_box(shorter.boxes[0], {21.0F, 25.0F, 0.0F}, {21.0F, 15.0F, 2.75F}, outside));
-
-  assert(model_error([] {
-           static_cast<void>(
-               ms::detail::project_device(ms::TrapChannel{.channel_width = 0.0F}, false, {}, 0));
-         }) == "a trap channel's dimensions must be positive and finite");
-  assert(model_error([&] {
-           static_cast<void>(ms::detail::project_device(device, true, {2.0F, 0.0F, 0.75F}, 1));
-         }) == "lattice spacing must be positive and finite");
-}
-
-void test_biopixel_trap() {
-  const ms::BiopixelTrap device;
-  assert(close(ms::detail::default_spacing(device), {4.0F, 4.0F, 0.825F}));
-
-  const auto projection =
-      ms::detail::project_device(device, true, ms::detail::default_spacing(device), 2);
-  const auto& grid = projection.grid;
-  check_grid_defaults(grid, 2);
-  assert(close(grid.origin, {-106.0F, -156.0F, -1.2375F}));
-  assert(same_shape(grid.shape, 53, 79, 16));
-  assert(solid_count(grid) == 42242);
-  // Two sites through the cavity beneath its roof at z = 1.65, twelve through
-  // the channel.
-  for (std::uint32_t z = 0; z < grid.shape.z; ++z) {
-    assert(solid(grid, 30, 39, z) == (z < 2 || z >= 4));
-    assert(solid(grid, 10, 39, z) == (z < 2 || z >= 14));
-  }
-
-  assert(flows_through(projection, ms::GridFace::y_lower, ms::GridFace::y_upper));
-  assert(held_at_zero(grid.y_lower, 2) && held_at_zero(grid.y_upper, 2));
-  assert(closed(grid.x_lower) && closed(grid.x_upper));
-
-  assert(projection.planes.size() == 2);
-  assert(is_plane(projection.planes[0], 0.0F, 1.0F));
-  assert(is_plane(projection.planes[1], 10.0F, -1.0F));
-  assert(projection.boxes.size() == 5);
-  const auto outside = ms::ConstraintRegion::outside;
-  // The cavity's roof from z = 1.65 to 20, then the walls beside and behind it.
-  assert(is_box(projection.boxes[0], {47.5F, 0.0F, 10.825F}, {47.5F, 60.0F, 9.175F}, outside));
-  assert(is_box(projection.boxes[1], {47.5F, 100.0F, 5.0F}, {47.5F, 50.0F, 15.0F}, outside));
-  assert(is_box(projection.boxes[2], {47.5F, -100.0F, 5.0F}, {47.5F, 50.0F, 15.0F}, outside));
-  assert(is_box(projection.boxes[3], {90.0F, 0.0F, 5.0F}, {5.0F, 60.0F, 15.0F}, outside));
-  assert(is_box(projection.boxes[4], {-2.5F, 0.0F, 5.0F}, {97.5F, 150.0F, 5.0F},
-                ms::ConstraintRegion::inside));
-
-  // The cavity's two sites against the channel's twelve.
-  const auto gaps = squared_relative_gaps(grid);
-  assert(close(gaps[(((30U * grid.shape.y) + 39U) * grid.shape.z) + 2U], 1.0F / 36.0F));
-  assert(close(gaps[(((10U * grid.shape.y) + 39U) * grid.shape.z) + 2U], 1.0F));
-  assert(std::abs(std::accumulate(gaps.begin(), gaps.end(), 0.0) - 23729.1667) < 1.0e-2);
-
-  const auto walls_only = ms::detail::project_device(device, false, {}, 2);
-  check_grid_untouched(walls_only.grid);
-  assert(walls_only.planes.size() == 2 && walls_only.boxes.size() == 5);
-
-  assert(model_error([] {
-           static_cast<void>(
-               ms::detail::project_device(ms::BiopixelTrap{.trap_height = -1.0F}, false, {}, 0));
-         }) == "a biopixel trap's dimensions must be positive and finite");
 }
 
 // A channel along y, 4 high, with a cavity 2 high off its upper x side that
@@ -561,8 +425,6 @@ void test_chamber() {
 }  // namespace
 
 int main() {
-  test_trap_channel();
-  test_biopixel_trap();
   test_layout_along_an_axis();
   test_layout_with_ports();
   test_layout_validation();

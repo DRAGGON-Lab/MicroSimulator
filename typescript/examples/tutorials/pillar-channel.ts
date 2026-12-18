@@ -8,6 +8,8 @@
 // between the pillars and washes it out at the end of the channel.
 
 import {
+  abs,
+  cell,
   chamber,
   growthYield,
   model,
@@ -94,7 +96,7 @@ export function build(): ModelBuilder {
       inlet: nutrientInlet,
       initial: nutrientInlet,
     })
-    .washingOutBeyond(washoutDistance);
+    .removingCellsWhere(abs(cell.y).greaterThan(washoutDistance));
   return model("pillar channel")
     .inside(channel)
     .inoculate(

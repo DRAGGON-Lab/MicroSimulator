@@ -42,7 +42,7 @@ pub fn build() -> ModelBuilder {
     )
         .flowing(20.0)
         .carrying(&nutrient, Medium::default().diffusion(40.0).inlet(10.0).initial(10.0))
-        .washing_out_beyond(110.0);
+        .removing_cells_where(abs(cell::y()).greater_than(110.0));
     model("pillar channel")
         .inside(device)
         .inoculate(&biofilm, [

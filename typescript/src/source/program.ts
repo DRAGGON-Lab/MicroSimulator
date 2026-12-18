@@ -4,11 +4,9 @@
 
 import {
   chamber,
-  biopixelTrap,
   substrate,
   dish,
   layout,
-  trapChannel,
   Environment,
 } from "../environment.ts";
 import {
@@ -173,9 +171,7 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["tolerance", "num"],
     ["max_iterations", "int"],
   ],
-  fluid: [
-    ["viscosity", "num"],
-  ],
+  fluid: [["viscosity", "num"]],
   surface: [
     ["friction", "num"],
     ["adhesion", { record: "adhesion" }],
@@ -193,21 +189,6 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["max_iterations", "int"],
     ["absolute_tolerance", "num"],
     ["relative_tolerance", "num"],
-  ],
-  trap_channel: [
-    ["trap", vec3],
-    ["channel_width", "num"],
-    ["channel_length", "num"],
-    ["wall_thickness", "num"],
-  ],
-  biopixel_trap: [
-    ["trap_depth", "num"],
-    ["trap_width", "num"],
-    ["trap_height", "num"],
-    ["channel_width", "num"],
-    ["channel_height", "num"],
-    ["channel_length", "num"],
-    ["wall_thickness", "num"],
   ],
   layout: [
     ["boxes", { list: { record: "fluid_box" } }],
@@ -290,14 +271,7 @@ export const records: Record<string, Array<[string, Type]>> = {
   ],
 };
 
-export const devices = [
-  "trap_channel",
-  "biopixel_trap",
-  "layout",
-  "substrate",
-  "dish",
-  "chamber",
-];
+export const devices = ["layout", "substrate", "dish", "chamber"];
 
 // The values of each enum, as a document writes them.
 export const enums: Record<string, string[]> = {
@@ -377,7 +351,6 @@ export const verbs: Record<string, Record<string, Signature>> = {
     flowing: fn(["num"], "env"),
     carrying: fn(["signal", { record: "medium" }], "env", 1),
     removing_cells_where: fn(["expr"], "env"),
-    washing_out_beyond: fn(["num"], "env"),
     resolved_at: fn([vec3], "env"),
     advecting: fn([{ enum: "advection" }], "env"),
     solving: fn([{ record: "solver" }], "env"),
@@ -841,20 +814,7 @@ export function programOf(document: documents.Model | documents.Run): Program {
       }
     }
     for (const condition of conditions) {
-      const far = isOp(condition, "Greater")
-        ? (condition.args as Expression[])
-        : [];
-      if (
-        typeof far[1] === "number" &&
-        same(far[0], {
-          op: "Maximum",
-          args: [{ cell: "Y" }, { op: "Negate", args: [{ cell: "Y" }] }],
-        })
-      ) {
-        state("washing_out_beyond", num(far[1]));
-      } else {
-        state("removing_cells_where", expression(condition));
-      }
+      state("removing_cells_where", expression(condition));
     }
     if (numerics.lattice?.spacing !== undefined) {
       state("resolved_at", {
@@ -1021,8 +981,6 @@ const called: Record<string, (...args: never[]) => unknown> = {
 };
 
 const made: Record<string, (options: never) => Environment> = {
-  trap_channel: trapChannel,
-  biopixel_trap: biopixelTrap,
   layout,
   substrate,
   dish,

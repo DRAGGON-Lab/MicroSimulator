@@ -32,8 +32,7 @@ function divider(name: string, division: readonly [number, number]): Strain {
 }
 
 function transport(environment: Environment): Environment {
-  return environment
-    .solving({ absoluteTolerance: 1e-12 });
+  return environment.solving({ absoluteTolerance: 1e-12 });
 }
 
 // One signal that crosses the membrane of every cell in a strip between two

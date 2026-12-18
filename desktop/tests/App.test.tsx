@@ -65,7 +65,7 @@ describe("the app", () => {
       2,
     );
     const trap = screen.getByRole("button", { name: /Microfluidic trap/ });
-    expect(trap.textContent).toContain("Trap and channel, 1 strain, nutrient");
+    expect(trap.textContent).toContain("Layout, 1 strain, nutrient");
   });
 
   it("introduces named channels and explains the stationary cell and square in About", async () => {

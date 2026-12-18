@@ -51,7 +51,7 @@ function model(): Model {
         },
       ],
       environment: {
-        device: { type: "TrapChannel" },
+        device: { type: "Dish" },
         media: [{ signal: "AHL", diffusion: 1 }],
         removal: { op: "Greater", args: [{ signal: "AHL" }, 9] },
       },

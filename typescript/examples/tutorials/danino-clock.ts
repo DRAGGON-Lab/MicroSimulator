@@ -8,6 +8,7 @@
 // attached to the device.
 
 import {
+  abs,
   cell,
   Expr,
   growthYield,
@@ -18,14 +19,14 @@ import {
   signal,
   species,
   strain,
-  trapChannel,
+  layout,
   uniform,
   type ModelBuilder,
 } from "../../src/index.ts";
 
 const flowSpeed = 20;
-// The trap is 120 deep, 30 wide, and 6 high, beside a channel 40 wide and
-// 240 long.
+// The trap is 120 deep, 30 wide, and 6 high, and opens halfway along the side
+// of a channel 40 wide and 240 long.
 const trap = [120, 30, 6] as const;
 const channelWidth = 40;
 const channelLength = 240;
@@ -58,6 +59,21 @@ const nutrientYield = 0.5;
 const resolveInterval = 400;
 // How often AiiA is spread into the lattice's AHL loss.
 const removalInterval = 10;
+
+// The channel along y, and the trap off its side halfway along.
+function trapLayout() {
+  const middle = channelLength * 0.5;
+  return layout({
+    boxes: [
+      { low: [0, 0, 0], high: [channelWidth, channelLength, trap[2]] },
+      {
+        low: [channelWidth, middle - trap[1] * 0.5, 0],
+        high: [channelWidth + trap[0], middle + trap[1] * 0.5, trap[2]],
+      },
+    ],
+    size: [channelWidth + trap[0], channelLength],
+  });
+}
 
 const n = Expr.of;
 
@@ -98,7 +114,7 @@ export function build(): ModelBuilder {
 
   // The device is loaded flooded with fresh media before flow starts; AHL
   // starts at zero everywhere.
-  const chip = trapChannel({ trap: [...trap], channelWidth, channelLength })
+  const chip = trapLayout()
     .flowing(flowSpeed)
     .carrying(ahl, { diffusion: ahlDiffusion })
     .carrying(nutrient, {
@@ -106,13 +122,24 @@ export function build(): ModelBuilder {
       inlet: nutrientInlet,
       initial: nutrientInlet,
     })
-    .washingOutBeyond(washoutDistance)
+    .removingCellsWhere(
+      abs(cell.y.minus(channelLength * 0.5)).greaterThan(washoutDistance),
+    )
     .resolvedAt([...spacing]);
   return (
     model("danino clock")
       .inside(chip)
-      // The founder sits five micrometers in front of the trap's back wall.
-      .inoculate(clock, [{ position: [trap[0] - 5, 0, 0] }])
+      // The founder sits five micrometers in front of the trap's back wall,
+      // halfway up it.
+      .inoculate(clock, [
+        {
+          position: [
+            channelWidth + trap[0] - 5,
+            channelLength * 0.5,
+            trap[2] * 0.5,
+          ],
+        },
+      ])
       .resolvingFlowEvery(resolveInterval)
       .refreshingDegradationEvery(removalInterval)
   );

@@ -21,20 +21,18 @@ def _trap(seed: int = 42) -> ms.Model:
         .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
     )
     chip = (
-        ms.TrapChannel(trap=(40, 20, 1.5), channel_width=20)
+        ms.Layout(boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))], size=(60, 120))
         .flowing(20.0)
         .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, initial=10))
-        .washing_out_beyond(50.0)
+        .removing_cells_where(ms.abs(ms.cell.y - 60) > 50)
     )
     return (
         ms.Model.builder("trap")
         .seed(seed)
         .inside(chip)
-        .inoculate(ecoli, [ms.Founder(position=(35, 0, 0), length=3.5)])
+        .inoculate(ecoli, [ms.Founder(position=(55, 60, 0.75), length=3.5)])
         .mechanics(ms.Mechanics(load=ms.linear_load(200.0)))
-        .resolving_flow_every(
-            5, ms.FlowFeedback(max_volume_fraction=0.5)
-        )
+        .resolving_flow_every(5, ms.FlowFeedback(max_volume_fraction=0.5))
         .build()
     )
 

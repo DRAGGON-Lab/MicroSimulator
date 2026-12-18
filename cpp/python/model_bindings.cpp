@@ -487,8 +487,6 @@ void bind_model(nb::module_& module) {
   auto environment = nb::class_<ms::Environment>(module, "Environment");
   const auto env_verb = nb::rv_policy::reference;
   environment.def(nb::init<>())
-      .def(nb::init_implicit<ms::TrapChannel>())
-      .def(nb::init_implicit<ms::BiopixelTrap>())
       .def(nb::init_implicit<ms::Layout>())
       .def(nb::init_implicit<ms::Dish>())
       .def(nb::init_implicit<ms::Chamber>())
@@ -510,12 +508,6 @@ void bind_model(nb::module_& module) {
             return self.removing_cells_where(condition);
           },
           "condition"_a, env_verb)
-      .def(
-          "washing_out_beyond",
-          [](ms::Environment& self, float distance) -> ms::Environment& {
-            return self.washing_out_beyond(distance);
-          },
-          "distance"_a, env_verb)
       .def(
           "resolved_at",
           [](ms::Environment& self, const Triple& spacing) -> ms::Environment& {
@@ -555,52 +547,6 @@ void bind_model(nb::module_& module) {
   auto substrate = nb::class_<ms::Substrate>(module, "Substrate");
   substrate.def(nb::init<>());
   def_environment_verbs(substrate);
-
-  auto trap = nb::class_<ms::TrapChannel>(module, "TrapChannel");
-  trap.def(
-          "__init__",
-          [](ms::TrapChannel* self, const Triple& size, float channel_width, float channel_length,
-             float wall_thickness) {
-            new (self) ms::TrapChannel{.trap = vec3(size),
-                                       .channel_width = channel_width,
-                                       .channel_length = channel_length,
-                                       .wall_thickness = wall_thickness};
-          },
-          "trap"_a = Triple{40.0F, 20.0F, 1.5F}, "channel_width"_a = 20.0F,
-          "channel_length"_a = 0.0F, "wall_thickness"_a = 2.0F)
-      .def(
-          "washing_out_beyond",
-          [](const ms::TrapChannel& self, float distance) {
-            return self.washing_out_beyond(distance);
-          },
-          "distance"_a);
-  def_environment_verbs(trap);
-
-  auto biopixel = nb::class_<ms::BiopixelTrap>(module, "BiopixelTrap");
-  biopixel
-      .def(
-          "__init__",
-          [](ms::BiopixelTrap* self, float trap_depth, float trap_width, float trap_height,
-             float channel_width, float channel_height, float channel_length,
-             float wall_thickness) {
-            new (self) ms::BiopixelTrap{.trap_depth = trap_depth,
-                                        .trap_width = trap_width,
-                                        .trap_height = trap_height,
-                                        .channel_width = channel_width,
-                                        .channel_height = channel_height,
-                                        .channel_length = channel_length,
-                                        .wall_thickness = wall_thickness};
-          },
-          "trap_depth"_a = 85.0F, "trap_width"_a = 100.0F, "trap_height"_a = 1.65F,
-          "channel_width"_a = 100.0F, "channel_height"_a = 10.0F, "channel_length"_a = 300.0F,
-          "wall_thickness"_a = 10.0F)
-      .def(
-          "washing_out_beyond",
-          [](const ms::BiopixelTrap& self, float distance) {
-            return self.washing_out_beyond(distance);
-          },
-          "distance"_a);
-  def_environment_verbs(biopixel);
 
   nb::class_<ms::PortSchedule>(module, "PortSchedule")
       .def(

@@ -12,10 +12,16 @@
 //       .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
 //       .consumes(nutrient, ms::growth_yield(0.5F))
 //       .divides_at(ms::uniform(3.2F, 3.8F));
-//   auto chip = ms::TrapChannel{}.flowing(20.0F).carrying(nutrient, {.diffusion = 40, .inlet =
-//   10}); auto model = ms::Model::builder("trap")
+//   // A channel 20 wide and 120 long, and a trap 40 deep and 20 wide beside
+//   // it, both 1.5 high. Media enters through the channel's lower y face.
+//   auto chip = ms::Layout{.boxes = {{.low = {0, 0, 0}, .high = {20, 120, 1.5F}},
+//                                    {.low = {20, 50, 0}, .high = {60, 70, 1.5F}}},
+//                          .size = {60, 120}}
+//                   .flowing(20.0F)
+//                   .carrying(nutrient, {.diffusion = 40, .inlet = 10});
+//   auto model = ms::Model::builder("trap")
 //       .inside(chip)
-//       .inoculate(ecoli, {{.position = {35, 0, 0}}})
+//       .inoculate(ecoli, {{.position = {55, 60, 0.75F}}})
 //       .build();
 //   model.run({.steps = 1000, .dt = 0.02F, .output = "trap.json"});
 

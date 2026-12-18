@@ -10,6 +10,25 @@ fn n(value: f64) -> Expr {
     Expr::from(value)
 }
 
+/// A channel along y, `channel_width` wide and `channel_length` long, and a
+/// trap `trap[0]` deep and `trap[1]` wide off its side halfway along, both
+/// `trap[2]` high.
+fn trap_layout(trap: [f64; 3], channel_width: f64, channel_length: f64) -> LayoutDevice {
+    let middle = channel_length * 0.5;
+    LayoutDevice::default()
+        .boxes([
+            LayoutDeviceBox::default().low([0.0, 0.0, 0.0]).high([
+                channel_width,
+                channel_length,
+                trap[2],
+            ]),
+            LayoutDeviceBox::default()
+                .low([channel_width, middle - trap[1] * 0.5, 0.0])
+                .high([channel_width + trap[0], middle + trap[1] * 0.5, trap[2]]),
+        ])
+        .size([channel_width + trap[0], channel_length])
+}
+
 /// A cell trap fed by a flowing channel.
 pub fn microfluidic_trap() -> ModelBuilder {
     let trap = [40.0, 20.0, 1.5];
@@ -20,24 +39,27 @@ pub fn microfluidic_trap() -> ModelBuilder {
         .grows(monod(&nutrient, 1.0, 5.0))
         .consumes(&nutrient, growth_yield(0.5))
         .divides_at(uniform(3.2, 3.8));
-    let device = TrapChannelDevice::default()
-        .trap(trap)
-        .channel_width(20.0)
-        .channel_length(channel_length);
-    let chip = trap_channel(device)
+    let channel_width = 20.0;
+    let chip = layout(trap_layout(trap, channel_width, channel_length))
         .flowing(20.0)
         .carrying(
             &nutrient,
             Medium::default().diffusion(40.0).inlet(10.0).initial(10.0),
         )
-        .washing_out_beyond(channel_length * 0.5 - 10.0)
+        .removing_cells_where(
+            abs(cell::y() - channel_length * 0.5).greater_than(channel_length * 0.5 - 10.0),
+        )
         .resolved_at([2.0, 2.0, 0.75]);
     model("microfluidic trap")
         .inside(chip)
         .inoculate(
             &ecoli,
             [Founder::default()
-                .position([trap[0] - 5.0, 0.0, 0.0])
+                .position([
+                    channel_width + trap[0] - 5.0,
+                    channel_length * 0.5,
+                    trap[2] * 0.5,
+                ])
                 .length(3.5)],
         )
         .mechanics(Mechanics::default().load(linear_load(200.0)))
@@ -209,25 +231,21 @@ pub fn danino_clock() -> ModelBuilder {
         .starting_with(&luxi, uniform(0.0, 0.2))
         .starting_with(&aiia, uniform(0.0, 0.2))
         .starting_with(&gfp, 0.0);
-    let device = TrapChannelDevice::default()
-        .trap(trap)
-        .channel_width(40.0)
-        .channel_length(240.0);
-    let chip = trap_channel(device)
+    let chip = layout(trap_layout(trap, 40.0, 240.0))
         .flowing(20.0)
         .carrying(&ahl, Medium::default().diffusion(10_000.0))
         .carrying(
             &nutrient,
             Medium::default().diffusion(20.0).inlet(10.0).initial(10.0),
         )
-        .washing_out_beyond(40.0)
+        .removing_cells_where(abs(cell::y() - 120.0).greater_than(40.0))
         .resolved_at([4.0, 4.0, 3.0]);
     model("danino clock")
         .inside(chip)
         .inoculate(
             &clock,
             [Founder::default()
-                .position([trap[0] - 5.0, 0.0, 0.0])
+                .position([40.0 + trap[0] - 5.0, 120.0, trap[2] * 0.5])
                 .length(3.5)],
         )
         .mechanics(Mechanics::default())
@@ -282,7 +300,7 @@ pub fn pillar_channel() -> ModelBuilder {
             &nutrient,
             Medium::default().diffusion(40.0).inlet(10.0).initial(10.0),
         )
-        .washing_out_beyond(half_length - 10.0);
+        .removing_cells_where(abs(cell::y()).greater_than(half_length - 10.0));
     model("pillar channel")
         .inside(channel)
         .inoculate(

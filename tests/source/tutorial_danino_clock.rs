@@ -28,20 +28,22 @@ pub fn build() -> ModelBuilder {
         .starting_with(&luxi, uniform(0.0, 0.2))
         .starting_with(&aiia, uniform(0.0, 0.2))
         .starting_with(&gfp, 0.0);
-    let device = trap_channel(
-        TrapChannelDevice::default()
-            .trap([120.0, 30.0, 6.0])
-            .channel_width(40.0)
-            .channel_length(240.0),
+    let device = layout(
+        LayoutDevice::default()
+            .boxes([
+                LayoutDeviceBox::default().low([0.0, 0.0, 0.0]).high([40.0, 240.0, 6.0]),
+                LayoutDeviceBox::default().low([40.0, 105.0, 0.0]).high([160.0, 135.0, 6.0]),
+            ])
+            .size([160.0, 240.0]),
     )
         .flowing(20.0)
         .carrying(&ahl, Medium::default().diffusion(10000.0))
         .carrying(&nutrient, Medium::default().diffusion(20.0).inlet(10.0).initial(10.0))
-        .washing_out_beyond(40.0)
+        .removing_cells_where(abs(cell::y() - 120.0).greater_than(40.0))
         .resolved_at([4.0, 4.0, 3.0]);
     model("danino clock")
         .inside(device)
-        .inoculate(&clock, [Founder::default().position([115.0, 0.0, 0.0])])
+        .inoculate(&clock, [Founder::default().position([155.0, 120.0, 3.0])])
         .resolving_flow_every(400, FlowFeedback::default())
         .refreshing_degradation_every(10, 4.0)
 }

@@ -17,14 +17,21 @@
 //!     .consumes(&nutrient, growth_yield(0.5))
 //!     .divides_at(uniform(3.2, 3.8));
 //!
-//! let chip = trap_channel(TrapChannelDevice::default().trap([40.0, 20.0, 1.5]).channel_width(20.0))
+//! // A channel along y, and a trap off its side halfway along.
+//! let device = LayoutDevice::default()
+//!     .boxes([
+//!         LayoutDeviceBox::default().low([0.0, 0.0, 0.0]).high([20.0, 120.0, 1.5]),
+//!         LayoutDeviceBox::default().low([20.0, 50.0, 0.0]).high([60.0, 70.0, 1.5]),
+//!     ])
+//!     .size([60.0, 120.0]);
+//! let chip = layout(device)
 //!     .flowing(20.0)
 //!     .carrying(&nutrient, Medium::default().diffusion(40.0).inlet(10.0).initial(10.0))
-//!     .washing_out_beyond(50.0);
+//!     .removing_cells_where(abs(cell::y() - 60.0).greater_than(50.0));
 //!
 //! let report = model("trap")
 //!     .inside(chip)
-//!     .inoculate(&ecoli, [Founder::default().position([35.0, 0.0, 0.0]).length(3.5)])
+//!     .inoculate(&ecoli, [Founder::default().position([55.0, 60.0, 0.75]).length(3.5)])
 //!     .mechanics(Mechanics::default().load(linear_load(200.0)))
 //!     .run(&RunOptions::default().seed(42).time_step(0.02).steps(1000).output("trap.json"))?;
 //! # Ok(())
@@ -59,16 +66,15 @@ use crate::documents::{self, Expression, ExpressionCell, ExpressionOp, Named};
 use crate::{Backend, Result, RunReport, Session, SessionOptions};
 
 pub use crate::documents::{
-    About, AllowedRegion, Author, BiopixelTrapDevice, ChamberDevice, ChamberDeviceBox,
-    ChamberDeviceCylinder, ChamberDeviceLattice, ChamberDevicePlane, ChamberDeviceSphere, Device,
-    DishDevice, Distribution, EnvironmentFluid as Fluid, EnvironmentReservoir as Reservoir,
+    About, AllowedRegion, Author, ChamberDevice, ChamberDeviceBox, ChamberDeviceCylinder,
+    ChamberDeviceLattice, ChamberDevicePlane, ChamberDeviceSphere, Device, DishDevice,
+    Distribution, EnvironmentFluid as Fluid, EnvironmentReservoir as Reservoir,
     EnvironmentSurface as Surface, EnvironmentSurfaceAdhesion as Adhesion, Founder, LayoutDevice,
     LayoutDeviceBox, Mechanics, MechanicsLoad, Medium, MediumInlet,
     ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
     NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
-    NumericsSignalsSolver as SignalSolver, Port,
-    PortSchedule, ReferenceQualifier as Qualifier, Side as Face, StrainJitter as Jitter,
-    SubstrateDevice, TrapChannelDevice,
+    NumericsSignalsSolver as SignalSolver, Port, PortSchedule, ReferenceQualifier as Qualifier,
+    Side as Face, StrainJitter as Jitter, SubstrateDevice,
 };
 
 /// An expression. A comparison is 1 where it holds and 0 elsewhere, and a
@@ -742,12 +748,6 @@ impl Environment {
         self
     }
 
-    /// Cells farther than this along y from the device's center leave the
-    /// model.
-    pub fn washing_out_beyond(self, distance: f64) -> Self {
-        self.removing_cells_where(abs(cell::y()).greater_than(distance))
-    }
-
     /// The spacing of the signal lattice along x, y, and z.
     pub fn resolved_at(mut self, spacing: [f64; 3]) -> Self {
         self.spacing = Some(spacing);
@@ -818,18 +818,6 @@ impl Environment {
             numerics.flow.get_or_insert_default().port_tolerance = Some(tolerance);
         }
     }
-}
-
-/// An open-sided cell trap beside a straight flow channel. The trap is
-/// `trap[0]` deep, `trap[1]` wide, and `trap[2]` high, with its open face at
-/// x = 0, and media flows along +y.
-pub fn trap_channel(device: TrapChannelDevice) -> Environment {
-    Environment::of(device)
-}
-
-/// A shallow monolayer cavity beside a tall channel.
-pub fn biopixel_trap(device: BiopixelTrapDevice) -> Environment {
-    Environment::of(device)
 }
 
 /// Fluid drawn as boxes standing on a common floor at z = 0, such as a

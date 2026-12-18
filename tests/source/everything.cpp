@@ -80,7 +80,7 @@ ms::ModelBuilder build() {
       extracellular_cue,
       {.inlet = ms::InletSchedule(0.0F, {1.0F, 2.0F, 3.0F}, {1.0F, 0.5F, 0.0F}, true)}
     )
-    .washing_out_beyond(30.0F)
+    .removing_cells_where(ms::abs(ms::cell::y) > 30.0F)
     .removing_cells_where(ms::cell::z > 1.5F)
     .resolved_at({2.0F, 2.0F, 1.0F})
     .advecting(ms::SignalAdvectionKind::van_leer)

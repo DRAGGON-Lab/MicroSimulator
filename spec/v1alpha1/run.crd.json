@@ -750,8 +750,6 @@
                                     "type": "string",
                                     "enum": [
                                       "Chamber",
-                                      "TrapChannel",
-                                      "BiopixelTrap",
                                       "Layout",
                                       "Dish",
                                       "Substrate"

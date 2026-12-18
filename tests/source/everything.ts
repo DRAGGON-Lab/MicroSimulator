@@ -95,7 +95,7 @@ export function build() {
       extracellularCue,
       { inlet: { times: [1, 2, 3], values: [1, 0.5, 0], ramp: true } },
     )
-    .washingOutBeyond(30)
+    .removingCellsWhere(abs(cell.y).greaterThan(30))
     .removingCellsWhere(cell.z.greaterThan(1.5))
     .resolvedAt([2, 2, 1])
     .advecting("VanLeer")

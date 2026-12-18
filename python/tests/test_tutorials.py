@@ -227,7 +227,7 @@ def test_danino_tutorial_uses_device_flow_obstacles_and_washout() -> None:
     solid = sum(spec.obstacles)
     assert 0 < solid < len(spec.obstacles)
     assert spec.y_lower.patches[0].values == [0.0, 10.0]
-    assert len(checkpoint.constraints.boxes) == 4
+    assert len(checkpoint.constraints.boxes) == 3
 
     # AiiA in the cells gives the lattice a loss of AHL and of nothing else.
     model.run(steps=20, dt=0.005)

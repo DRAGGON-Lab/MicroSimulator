@@ -183,122 +183,6 @@ void flow_through(DeviceProjection& projection, GridFace inlet, std::uint32_t si
   }
 }
 
-void validate(const TrapChannel& device) {
-  if (!all_positive({device.trap.x, device.trap.y, device.trap.z, device.channel_width,
-                     device.wall_thickness}) ||
-      !std::isfinite(device.channel_length) || device.channel_length < 0.0F) {
-    throw ModelError("a trap channel's dimensions must be positive and finite");
-  }
-}
-
-[[nodiscard]] DeviceProjection project(const TrapChannel& device, bool with_grid, Vec3 spacing,
-                                       std::uint32_t signal_count) {
-  validate(device);
-  const double back_x = device.trap.x;
-  const double half_y = static_cast<double>(device.trap.y) * 0.5;
-  const double half_z = static_cast<double>(device.trap.z) * 0.5;
-  const double far_x = -static_cast<double>(device.channel_width);
-  const double half_length = static_cast<double>(device.length()) * 0.5;
-  const double thickness = device.wall_thickness;
-  const auto outer_x = back_x + thickness;
-
-  DeviceProjection projection;
-  // The walls stand proud of the chamber in z, so the nearest face of a wall
-  // a cell has entered is never one the chamber blocks.
-  const auto wall_top = half_z + thickness;
-  const std::array<Block, 3> walls{{
-      {.low = {0.0, half_y, -wall_top}, .high = {outer_x, half_length, wall_top}},
-      {.low = {0.0, -half_length, -wall_top}, .high = {outer_x, -half_y, wall_top}},
-      {.low = {back_x, -half_y - thickness, -wall_top},
-       .high = {outer_x, half_y + thickness, wall_top}},
-  }};
-  for (const auto& wall : walls) {
-    projection.boxes.push_back(box_between(wall, ConstraintRegion::outside));
-  }
-  projection.boxes.push_back(
-      box_between({.low = {far_x, -half_length, -half_z}, .high = {outer_x, half_length, half_z}},
-                  ConstraintRegion::inside));
-  if (!with_grid) {
-    return projection;
-  }
-
-  require_spacing(spacing);
-  lay_lattice(projection.grid,
-              {padded(far_x, outer_x, spacing.x), padded(-half_length, half_length, spacing.y),
-               padded(-half_z, half_z, spacing.z)},
-              spacing, signal_count);
-  mark_obstacles(projection.grid, [&](double px, double py, double pz) {
-    if (px <= far_x || px >= outer_x || std::abs(pz) >= half_z) {
-      return true;
-    }
-    return (px >= 0.0 && std::abs(py) >= half_y) || px >= back_x;
-  });
-  flow_through(projection, GridFace::y_lower, signal_count);
-  return projection;
-}
-
-void validate(const BiopixelTrap& device) {
-  if (!all_positive({device.trap_depth, device.trap_width, device.trap_height, device.channel_width,
-                     device.channel_height, device.channel_length, device.wall_thickness})) {
-    throw ModelError("a biopixel trap's dimensions must be positive and finite");
-  }
-}
-
-[[nodiscard]] DeviceProjection project(const BiopixelTrap& device, bool with_grid, Vec3 spacing,
-                                       std::uint32_t signal_count) {
-  validate(device);
-  const double depth = device.trap_depth;
-  const double half_y = static_cast<double>(device.trap_width) * 0.5;
-  const double trap_height = device.trap_height;
-  const double channel_width = device.channel_width;
-  const double channel_height = device.channel_height;
-  const double half_length = static_cast<double>(device.channel_length) * 0.5;
-  const double thickness = device.wall_thickness;
-  const auto outer_x = depth + thickness;
-  const auto top = channel_height + thickness;
-
-  DeviceProjection projection;
-  projection.planes.push_back(plane_at(0.0, 1.0F));
-  projection.planes.push_back(plane_at(channel_height, -1.0F));
-  const std::array<Block, 4> walls{{
-      {.low = {0.0, -half_y - thickness, trap_height}, .high = {outer_x, half_y + thickness, top}},
-      {.low = {0.0, half_y, -thickness}, .high = {outer_x, half_length, top}},
-      {.low = {0.0, -half_length, -thickness}, .high = {outer_x, -half_y, top}},
-      {.low = {depth, -half_y - thickness, -thickness}, .high = {outer_x, half_y + thickness, top}},
-  }};
-  for (const auto& wall : walls) {
-    projection.boxes.push_back(box_between(wall, ConstraintRegion::outside));
-  }
-  BoxConstraintInit chamber;
-  chamber.center = narrowed({(depth + thickness - channel_width) * 0.5, 0.0, channel_height * 0.5});
-  chamber.half_extents =
-      narrowed({(channel_width + depth + thickness) * 0.5, half_length, channel_height * 0.5});
-  chamber.coefficient = 1.0F;
-  chamber.allowed_region = ConstraintRegion::inside;
-  projection.boxes.push_back(chamber);
-  if (!with_grid) {
-    return projection;
-  }
-
-  require_spacing(spacing);
-  lay_lattice(
-      projection.grid,
-      {padded(-channel_width, outer_x, spacing.x), padded(-half_length, half_length, spacing.y),
-       padded(0.0, channel_height, spacing.z)},
-      spacing, signal_count);
-  mark_obstacles(projection.grid, [&](double px, double py, double pz) {
-    if (px <= -channel_width || px >= outer_x || pz <= 0.0 || pz >= channel_height) {
-      return true;
-    }
-    if ((px >= 0.0 && std::abs(py) >= half_y) || px >= depth) {
-      return true;
-    }
-    return px >= 0.0 && pz >= trap_height;
-  });
-  flow_through(projection, GridFace::y_lower, signal_count);
-  return projection;
-}
-
 // The gap height over a layout's window, as cells between the edges of its
 // boxes. Cell (i, j) spans xs[i] to xs[i + 1] and ys[j] to ys[j + 1]; its
 // height is that of the tallest box covering it, and zero where no box does.
@@ -907,14 +791,6 @@ namespace {
 struct DefaultSpacing {
   [[nodiscard]] Vec3 operator()(const Substrate&) const {
     return {1.0F, 1.0F, 1.0F};
-  }
-  [[nodiscard]] Vec3 operator()(const TrapChannel& device) const {
-    const auto across = device.channel_width / 10.0F;
-    return {across, across, device.trap.z / 2.0F};
-  }
-  [[nodiscard]] Vec3 operator()(const BiopixelTrap& device) const {
-    const auto across = device.channel_width / 25.0F;
-    return {across, across, device.trap_height / 2.0F};
   }
   [[nodiscard]] Vec3 operator()(const Layout& device) const {
     if (device.boxes.empty()) {

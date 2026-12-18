@@ -7,12 +7,12 @@
 //! `None`. Each type has a method for every member, which states it:
 //!
 //! ```
-//! use microsimulator::documents::{Founder, TrapChannelDevice};
+//! use microsimulator::documents::{DishDevice, Founder};
 //!
 //! let founder = Founder::default().position([35.0, 0.0, 0.0]).length(3.5);
-//! let device = TrapChannelDevice::default().channel_width(20.0);
+//! let device = DishDevice::default().radius(20.0);
 //! assert_eq!(founder.length, Some(3.5));
-//! assert_eq!(serde_json::to_string(&device).unwrap(), r#"{"channelWidth":20.0}"#);
+//! assert_eq!(serde_json::to_string(&device).unwrap(), r#"{"radius":20.0}"#);
 //! ```
 //!
 //! A type checks the shape of a document and not its values: a rate that is

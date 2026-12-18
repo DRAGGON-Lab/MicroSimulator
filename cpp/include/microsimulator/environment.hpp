@@ -123,47 +123,6 @@ struct Surface {
   [[nodiscard]] Environment with_surface(Surface surface) const;                      \
   [[nodiscard]] Environment with_reservoir(Reservoir reservoir) const;
 
-// An open-sided cell trap beside a straight flow channel.
-//
-// The trap is `trap.x` deep, `trap.y` wide, and `trap.z` high, centered on
-// the x axis with its open face at x = 0 and its back wall at x = trap.x. The
-// channel runs along y between x = -channel_width and x = 0, at the trap's
-// height, and media flows along +y. Solid blocks seal the trap's other three
-// sides.
-struct TrapChannel {
-  Vec3 trap{40.0F, 20.0F, 1.5F};
-  float channel_width{20.0F};
-  // Zero stands for six trap widths.
-  float channel_length{0.0F};
-  float wall_thickness{2.0F};
-
-  MICROSIMULATOR_ENVIRONMENT_VERBS
-  // Removes cells carried further than this along the channel from the trap.
-  [[nodiscard]] Environment washing_out_beyond(float distance) const;
-  [[nodiscard]] float length() const noexcept {
-    return channel_length > 0.0F ? channel_length : 6.0F * trap.y;
-  }
-};
-
-// One trap of a biopixel array: a shallow monolayer cavity beside a tall
-// channel. The cavity spans 0 to `trap_depth` in x with its open face at
-// x = 0, `trap_width` in y, and `trap_height` in z above the floor at z = 0.
-// The channel runs along y between x = -channel_width and x = 0 at the full
-// `channel_height`. The default trap is the 100 by 85 by 1.65 micrometer
-// region of Prindle et al. (Nature 481, 39-44, 2012).
-struct BiopixelTrap {
-  float trap_depth{85.0F};
-  float trap_width{100.0F};
-  float trap_height{1.65F};
-  float channel_width{100.0F};
-  float channel_height{10.0F};
-  float channel_length{300.0F};
-  float wall_thickness{10.0F};
-
-  MICROSIMULATOR_ENVIRONMENT_VERBS
-  [[nodiscard]] Environment washing_out_beyond(float distance) const;
-};
-
 // How the speed a port carries, or the pressure it holds, changes over model
 // time. The port has its stated value until `times[0]` and `values[i]` from
 // `times[i]`. With `ramp` it varies linearly from each listed value to the
@@ -265,19 +224,17 @@ struct Chamber {
 
 #undef MICROSIMULATOR_ENVIRONMENT_VERBS
 
-using Device = std::variant<Chamber, TrapChannel, BiopixelTrap, Layout, Dish, Substrate>;
+using Device = std::variant<Chamber, Layout, Dish, Substrate>;
 
 // Where a model's cells live: a device, the media it carries, and how fast
 // the media flows.
 class Environment {
  public:
   Environment() = default;
-  Environment(Substrate device);     // NOLINT(google-explicit-constructor)
-  Environment(Chamber device);       // NOLINT(google-explicit-constructor)
-  Environment(TrapChannel device);   // NOLINT(google-explicit-constructor)
-  Environment(BiopixelTrap device);  // NOLINT(google-explicit-constructor)
-  Environment(Layout device);        // NOLINT(google-explicit-constructor)
-  Environment(Dish device);          // NOLINT(google-explicit-constructor)
+  Environment(Substrate device);  // NOLINT(google-explicit-constructor)
+  Environment(Chamber device);    // NOLINT(google-explicit-constructor)
+  Environment(Layout device);     // NOLINT(google-explicit-constructor)
+  Environment(Dish device);       // NOLINT(google-explicit-constructor)
 
   // Media flows through the device at this mean speed, in model units.
   Environment& flowing(float mean_speed);
@@ -285,9 +242,6 @@ class Environment {
   Environment& carrying(const Signal& signal, Medium medium = {});
   // Cells for which the condition is not zero leave the model.
   Environment& removing_cells_where(Expr condition);
-  // Cells further than this from the origin along y, the axis a trap's
-  // channel runs along, leave the model.
-  Environment& washing_out_beyond(float distance);
   // The spacing of the lattice the signals live on. A device has a default
   // that puts two sites through its shallowest fluid.
   Environment& resolved_at(Vec3 spacing);

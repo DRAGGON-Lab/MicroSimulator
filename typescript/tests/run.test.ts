@@ -8,13 +8,15 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import {
+  abs,
+  cell,
   growthYield,
+  layout,
   linearLoad,
   model,
   monod,
   signal,
   strain,
-  trapChannel,
   uniform,
 } from "../src/index.ts";
 
@@ -29,13 +31,19 @@ function trap() {
     .grows(monod(nutrient, { rate: 1, half: 5 }))
     .consumes(nutrient, growthYield(0.5))
     .dividesAt(uniform(3.2, 3.8), "XY");
-  const chip = trapChannel({ trap: [40, 20, 1.5], channelWidth: 20 })
+  const chip = layout({
+    boxes: [
+      { low: [0, 0, 0], high: [20, 120, 1.5] },
+      { low: [20, 50, 0], high: [60, 70, 1.5] },
+    ],
+    size: [60, 120],
+  })
     .flowing(20)
     .carrying(nutrient, { diffusion: 40, inlet: 10, initial: 10 })
-    .washingOutBeyond(50);
+    .removingCellsWhere(abs(cell.y.minus(60)).greaterThan(50));
   return model("trap")
     .inside(chip)
-    .inoculate(ecoli, [{ position: [35, 0, 0], length: 3.5 }])
+    .inoculate(ecoli, [{ position: [55, 60, 0.75], length: 3.5 }])
     .mechanics({ load: linearLoad(200) });
 }
 
