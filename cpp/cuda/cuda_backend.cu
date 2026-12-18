@@ -19,9 +19,6 @@
 
 #include "core/boundary_values.hpp"
 #include "core/cell_rule_launch.hpp"
-#include "core/contact_response.hpp"
-#include "core/contact_solve_plan.hpp"
-#include "core/contact_solver.hpp"
 #include "core/shared_constants.hpp"
 #include "core/signal_jacobi.hpp"
 #include "cuda_buffer.cuh"
@@ -30,7 +27,6 @@
 #include "cuda_flow.cuh"
 #include "cuda_graph.cuh"
 #include "cuda_packed_inputs.cuh"
-#include "kernels/contact_dynamics.cuh"
 #include "kernels/coupled_rates.cuh"
 #include "kernels/growth.cuh"
 #include "kernels/signals.cuh"
@@ -577,86 +573,6 @@ class CudaBackend final : public ComputeBackend {
     cuda::advance_flow_drift(cell_kernels_, state, grid, dt, parameters, stream_);
   }
 
-  [[nodiscard]] ContactSolveResult solve_contact_forces(
-      const ContactSystem& system, std::span<const float> initial_multipliers,
-      const ContactSolveParameters& parameters) override {
-    activate_device();
-    const auto plan = detail::plan_contact_solve(system, initial_multipliers, parameters.tolerance);
-    ContactSolveResult result;
-    result.multipliers.assign(initial_multipliers.begin(), initial_multipliers.end());
-    const auto solve = as_cuda<cuda::device::ContactSolveData>(plan.data);
-    if (solve.body_count == 0) {
-      return result;
-    }
-    ensure_contact_dynamics_capacity(solve.body_count, std::max<std::uint32_t>(solve.row_count, 1));
-    upload_contact_plan(plan);
-    contact_state_.reserve(1, "contact solve state");
-    if (solve.row_count == 0) {
-      // Without contacts every cell moves with its drift and grows freely.
-      cuda::launch_contact_respond(contact_rows_.data(), contact_bodies_.data(),
-                                   contact_multipliers_[0].data(), contact_gaps_[0].data(),
-                                   contact_incidence_offsets_.data(),
-                                   contact_incidence_entries_.data(), contact_response_.data(),
-                                   contact_state_.data(), solve, 0, stream_);
-      check_cuda(cudaGetLastError(), "failed to launch the CUDA contact-respond kernel");
-      result.response = download_contact_response(solve.body_count);
-      return result;
-    }
-    const auto bound = contact_system_diagonal_bound(system);
-    if (!std::isfinite(bound) || bound <= 0.0F) {
-      throw std::invalid_argument("contact system has no positive diagonal");
-    }
-    const auto first_step_length = 1.0F / bound;
-    if (solve.row_count <= contact_solve_block_rows) {
-      // One block runs the whole solve, so the host waits once.
-      cuda::launch_contact_solve(
-          contact_rows_.data(), contact_bodies_.data(), contact_multipliers_[0].data(),
-          contact_multipliers_[1].data(), contact_gaps_[0].data(), contact_gaps_[1].data(),
-          contact_incidence_offsets_.data(), contact_incidence_entries_.data(),
-          contact_response_.data(), contact_state_.data(), solve, parameters.max_iterations,
-          first_step_length, stream_);
-      check_cuda(cudaGetLastError(), "failed to launch the CUDA contact-solve kernel");
-    } else {
-      // A step at a time over the whole device, a batch of steps per wait.
-      // The device stops itself when the solve is done, so the steps left in
-      // a batch do nothing.
-      float4* const partials[2] = {contact_reduce_[0].data(), contact_reduce_[1].data()};
-      std::size_t current = 0;
-      const auto encode = [&](std::uint32_t project, std::uint32_t initial, float first) {
-        const auto next = 1 - current;
-        cuda::launch_contact_respond(
-            contact_rows_.data(), contact_bodies_.data(), contact_multipliers_[current].data(),
-            contact_gaps_[current].data(), contact_incidence_offsets_.data(),
-            contact_incidence_entries_.data(), contact_response_.data(), contact_state_.data(),
-            solve, project, stream_);
-        cuda::launch_contact_terms(contact_rows_.data(), contact_response_.data(),
-                                   contact_multipliers_[current].data(),
-                                   contact_gaps_[current].data(), contact_multipliers_[next].data(),
-                                   contact_gaps_[next].data(), partials, contact_state_.data(),
-                                   solve, initial, first, parameters.max_iterations, stream_);
-        check_cuda(cudaGetLastError(), "failed to launch the CUDA contact step kernels");
-      };
-      encode(0, 1, first_step_length);
-      for (;;) {
-        for (std::uint32_t index = 0; index < contact_solve_batch; ++index) {
-          encode(1, 0, 0.0F);
-          current = 1 - current;
-        }
-        if (read_contact_state().done != 0) {
-          break;
-        }
-      }
-    }
-    const auto state = read_contact_state();
-    result.report = detail::device_contact_solve_report(
-        state.iterations, state.residual, std::max(parameters.tolerance, state.floor));
-    copy_to_host(result.multipliers, contact_multipliers_[state.iterations % 2],
-                 "failed to download CUDA contact multipliers");
-    check_cuda(cudaStreamSynchronize(stream_), "CUDA contact multiplier download failed");
-    result.response = download_contact_response(solve.body_count);
-    return result;
-  }
-
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
                                       const FlowParameters& parameters) override {
     activate_device();
@@ -1027,21 +943,6 @@ class CudaBackend final : public ComputeBackend {
     return {current, report};
   }
 
-  void ensure_contact_dynamics_capacity(std::size_t body_count, std::size_t row_count) {
-    contact_bodies_.reserve(body_count, "contact bodies");
-    contact_response_.reserve(body_count, "contact response");
-    contact_incidence_offsets_.reserve(body_count + 1, "contact incidence offsets");
-    contact_rows_.reserve(row_count, "contact rows");
-    contact_incidence_entries_.reserve(row_count * 2, "contact incidence entries");
-    const auto partials =
-        (row_count + shared::contact_reduction_width - 1) / shared::contact_reduction_width;
-    for (std::size_t index = 0; index < 2; ++index) {
-      contact_multipliers_[index].reserve(row_count, "contact multipliers");
-      contact_gaps_[index].reserve(2 * row_count, "contact gaps");
-      contact_reduce_[index].reserve(partials, "contact partial sums");
-    }
-  }
-
   // The same bytes as a host-side shared structure, in its CUDA spelling.
   template <typename Cuda, typename Host>
   [[nodiscard]] static Cuda as_cuda(const Host& value) {
@@ -1049,36 +950,6 @@ class CudaBackend final : public ComputeBackend {
     Cuda result;
     std::memcpy(&result, &value, sizeof(result));
     return result;
-  }
-
-  template <typename Cuda, typename Host>
-  void upload_bytes(CudaBuffer<Cuda>& destination, const std::vector<Host>& source,
-                    const char* operation) {
-    static_assert(sizeof(Cuda) == sizeof(Host));
-    check_cuda(cudaMemcpyAsync(destination.data(), source.data(), source.size() * sizeof(Host),
-                               cudaMemcpyHostToDevice, stream_),
-               operation);
-  }
-
-  // Uploads nothing from an empty span.
-  void upload_contact_plan(const detail::ContactSolvePlan& plan) {
-    upload_bytes(contact_rows_, plan.rows, "failed to upload CUDA contact rows");
-    upload_bytes(contact_bodies_, plan.bodies, "failed to upload CUDA contact bodies");
-    upload_bytes(contact_incidence_offsets_, plan.incidence_offsets,
-                 "failed to upload CUDA contact incidence offsets");
-    upload_bytes(contact_incidence_entries_, plan.incidence_entries,
-                 "failed to upload CUDA contact incidence entries");
-    upload_bytes(contact_multipliers_[0], plan.multipliers,
-                 "failed to upload CUDA contact multipliers");
-  }
-
-  [[nodiscard]] cuda::device::ContactSolveState read_contact_state() {
-    cuda::device::ContactSolveState state{};
-    check_cuda(cudaMemcpyAsync(&state, contact_state_.data(), sizeof(state), cudaMemcpyDeviceToHost,
-                               stream_),
-               "failed to download the CUDA contact solve state");
-    check_cuda(cudaStreamSynchronize(stream_), "CUDA contact solve failed");
-    return state;
   }
 
   // These buffers are only read by kernels. An identical representation
@@ -1110,17 +981,6 @@ class CudaBackend final : public ComputeBackend {
                operation);
   }
 
-  [[nodiscard]] ContactResponse download_contact_response(std::uint32_t body_count) {
-    std::vector<device::ContactResponse> packed(body_count);
-    static_assert(sizeof(device::ContactResponse) == sizeof(cuda::device::ContactResponse));
-    check_cuda(cudaMemcpyAsync(packed.data(), contact_response_.data(),
-                               packed.size() * sizeof(cuda::device::ContactResponse),
-                               cudaMemcpyDeviceToHost, stream_),
-               "failed to download the CUDA contact response");
-    check_cuda(cudaStreamSynchronize(stream_), "CUDA contact response download failed");
-    return detail::unpack_contact_response(packed);
-  }
-
   template <typename T>
   void copy_to_host(std::vector<T>& destination, const CudaBuffer<T>& source,
                     const char* operation) {
@@ -1129,11 +989,6 @@ class CudaBackend final : public ComputeBackend {
                operation);
   }
 
-  // Systems of up to this many rows are solved in one block. Above it, the
-  // solve spreads over the whole device a batch of steps at a time.
-  static constexpr std::uint32_t contact_solve_block_rows = 4096;
-  // Steps launched before the host waits, above that size.
-  static constexpr std::uint32_t contact_solve_batch = 32;
   // Start with a short batch and adapt only after a successful solve.
   std::uint32_t next_signal_batch_{4};
 
@@ -1224,16 +1079,7 @@ class CudaBackend final : public ComputeBackend {
   CudaBuffer<float> cell_rule_results_;
   CudaBuffer<std::uint32_t> cell_rule_error_;
 
-  CudaBuffer<cuda::device::ContactRowData> contact_rows_;
-  CudaBuffer<cuda::device::ContactBodyData> contact_bodies_;
-  CudaBuffer<cuda::device::ContactResponse> contact_response_;
-  CudaBuffer<cuda::device::ContactSolveState> contact_state_;
   CudaBuffer<cuda::SignalSweepStateGpu> signal_sweep_state_;
-  CudaBuffer<std::uint32_t> contact_incidence_offsets_;
-  CudaBuffer<std::uint32_t> contact_incidence_entries_;
-  std::array<CudaBuffer<float>, 2> contact_multipliers_;
-  std::array<CudaBuffer<float>, 2> contact_gaps_;
-  std::array<CudaBuffer<float4>, 2> contact_reduce_;
   // Three input bindings for each batch size, plus the initial norm graph.
   std::array<cuda::LaunchGraph, 10> signal_graphs_;
 };

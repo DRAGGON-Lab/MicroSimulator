@@ -42,7 +42,6 @@
     "the drift of cells within a contact substep": ["step_drift_kernel"],
     "the length of a contact substep": ["step_begin_bounds_kernel"],
     "the iteration that finds the contact forces": [
-      "contact_record", "contact_respond", "contact_solve", "contact_step_tree", "contact_tree",
       "step_probe_decide_kernel", "step_probe_rotation_kernel", "step_row_bound_kernel",
       "step_solve_finish_kernel", "step_solve_group_kernel", "step_solve_prepare_kernel",
       "step_solve_record_kernel", "step_solve_respond_kernel", "step_solve_rows_kernel",

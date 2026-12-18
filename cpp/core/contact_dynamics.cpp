@@ -77,10 +77,6 @@ using detail::StepKernel;
                   load_resolution_fraction * load_scale / parameters.contact_stiffness);
 }
 
-[[nodiscard]] bool finite(const Vec3& value) {
-  return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-}
-
 [[nodiscard]] float word_float(std::uint32_t word) {
   return std::bit_cast<float>(word);
 }
@@ -692,40 +688,6 @@ void validate_contact_dynamics_parameters(const ContactDynamicsParameters& param
     throw std::invalid_argument("contact dynamics iteration limit must be positive");
   }
   validate_growth_load_response(parameters.growth);
-}
-
-void validate_contact_system(const ContactSystem& system) {
-  if (!std::isfinite(system.dt) || system.dt <= 0.0F) {
-    throw std::invalid_argument("contact system time step must be finite and positive");
-  }
-  validate_growth_load_response(system.growth);
-  for (const auto& body : system.bodies) {
-    if (!finite(body.axis) || !std::isfinite(body.translational_mobility) ||
-        !std::isfinite(body.transverse_mobility) || !std::isfinite(body.axial_mobility) ||
-        !std::isfinite(body.length_rate) ||
-        !std::ranges::all_of(body.drift, [](float value) { return std::isfinite(value); }) ||
-        !std::isfinite(body.axial_translational_mobility) || body.translational_mobility < 0.0F ||
-        body.translational_mobility + body.axial_translational_mobility < 0.0F ||
-        body.transverse_mobility < 0.0F || body.axial_mobility < 0.0F) {
-      throw std::invalid_argument("contact body is invalid");
-    }
-  }
-  for (const auto& row : system.rows) {
-    if (row.first_slot >= system.bodies.size() ||
-        (row.second_slot != invalid_slot && row.second_slot >= system.bodies.size())) {
-      throw std::invalid_argument("contact row slot is out of range");
-    }
-    auto valid = std::isfinite(row.offset) && std::isfinite(row.compliance) &&
-                 row.compliance >= 0.0F && std::isfinite(row.first_length_lever) &&
-                 std::isfinite(row.second_length_lever) && row.lower <= 0.0F && row.upper >= 0.0F;
-    for (std::size_t index = 0; index < row.first_jacobian.size(); ++index) {
-      valid = valid && std::isfinite(row.first_jacobian[index]) &&
-              std::isfinite(row.second_jacobian[index]);
-    }
-    if (!valid) {
-      throw std::invalid_argument("contact row is invalid");
-    }
-  }
 }
 
 namespace detail {

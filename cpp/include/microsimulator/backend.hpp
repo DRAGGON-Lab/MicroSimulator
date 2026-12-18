@@ -54,11 +54,6 @@ class MechanicsProvider {
   // device, which keep a step's geometry, contacts, and rows there. The
   // backend owns it, and one step uses it at a time.
   [[nodiscard]] virtual detail::ContactStepDevice& contact_step_device() = 0;
-  // Solves one substep's contact system from the given multipliers, and
-  // returns what the multipliers it reaches do to the cells.
-  [[nodiscard]] virtual ContactSolveResult solve_contact_forces(
-      const ContactSystem& system, std::span<const float> initial_multipliers,
-      const ContactSolveParameters& parameters) = 0;
   // The velocity then angular velocity the grid's flow gives each cell over a
   // move of length `dt`, by slot. Fixed cells do not drift.
   [[nodiscard]] virtual std::vector<std::array<float, 6>> flow_drift_rates(const WorldState& state,

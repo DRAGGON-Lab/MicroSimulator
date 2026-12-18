@@ -50,7 +50,6 @@ add_library(microsimulator_core STATIC
   cpp/core/compact_document.cpp
   cpp/core/contact_dynamics.cpp
   cpp/core/contact_graph.cpp
-  cpp/core/contact_solve_plan.cpp
   cpp/core/constraints.cpp
   cpp/core/coupled_rates.cpp
   cpp/core/deposition.cpp
@@ -173,9 +172,6 @@ if(MICROSIMULATOR_ENABLE_METAL)
 
   microsimulator_embed_metal_source(growth cpp/metal/kernels/growth.metal)
   microsimulator_embed_metal_source(species cpp/metal/kernels/species.metal)
-  microsimulator_embed_metal_source(contact_dynamics
-    cpp/shared/contact_blocks.h cpp/metal/kernels/contact_solve.metal
-    cpp/metal/kernels/contact_dynamics.metal)
   microsimulator_embed_metal_source(signals
     cpp/metal/kernels/grid_transport.metal cpp/metal/kernels/signals.metal)
   microsimulator_embed_metal_source(coupled_rates
@@ -221,7 +217,6 @@ if(MICROSIMULATOR_ENABLE_CUDA)
     cpp/cuda/cuda_cell_kernels.cu
     cpp/cuda/cuda_contact_step.cu
     cpp/cuda/cuda_flow.cu
-    cpp/cuda/kernels/contact_dynamics.cu
     cpp/cuda/kernels/scan.cu
     cpp/cuda/kernels/coupled_rates.cu
     cpp/cuda/kernels/growth.cu

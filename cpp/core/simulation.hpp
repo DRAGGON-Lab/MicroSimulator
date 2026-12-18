@@ -87,11 +87,6 @@ class Simulation {
       const ContactParameters& parameters = ContactParameters{});
   [[nodiscard]] ExternalContactGraph find_external_contacts(
       const ConstraintContactParameters& parameters = ConstraintContactParameters{});
-  // Solves a contact system on the selected backend. The system stands on
-  // its own; it need not describe this simulation's cells.
-  [[nodiscard]] ContactSolveResult solve_contact_system(
-      const ContactSystem& system, std::span<const float> initial_multipliers,
-      const ContactSolveParameters& parameters = ContactSolveParameters{});
   // Solves the flow driven through ports: openings in the grid's faces that
   // each carry a stated mean speed or hold a pressure.
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,

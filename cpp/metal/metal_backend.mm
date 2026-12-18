@@ -19,9 +19,6 @@
 
 #include "core/boundary_values.hpp"
 #include "core/cell_rule_launch.hpp"
-#include "core/contact_response.hpp"
-#include "core/contact_solve_plan.hpp"
-#include "core/contact_solver.hpp"
 #include "core/device_types.hpp"
 #include "core/shared_constants.hpp"
 #include "core/signal_jacobi.hpp"
@@ -30,7 +27,6 @@
 #include "metal_contact_step.hpp"
 #include "metal_flow.hpp"
 #include "microsimulator/backend.hpp"
-#include "microsimulator/metal/contact_dynamics_source.hpp"
 #include "microsimulator/metal/coupled_rates_source.hpp"
 #include "microsimulator/metal/growth_source.hpp"
 #include "microsimulator/metal/signals_source.hpp"
@@ -43,11 +39,6 @@ using MetalFloat2 = device::float2;
 using MetalUInt2 = device::uint2;
 using MetalFloat4 = device::float4;
 using MetalUInt4 = device::uint4;
-using MetalContactResponse = device::ContactResponse;
-using MetalContactRow = device::ContactRowData;
-using MetalContactBody = device::ContactBodyData;
-using MetalContactSolve = device::ContactSolveData;
-using MetalContactState = device::ContactSolveState;
 using MetalRateInstruction = device::RateInstruction;
 using MetalGridShape = device::GridShape;
 using MetalSweepState = device::SignalSweepState;
@@ -221,23 +212,6 @@ class MetalBackend final : public ComputeBackend {
           compile_pipeline(device_, coupled_library, @"inclusive_scan_step",
                            "failed to create the Metal inclusive-scan pipeline");
 
-      const auto contact_dynamics_library =
-          compile_library(device_, metal::contact_dynamics_source,
-                          "failed to compile Metal contact dynamics", metal::safe_math_options());
-      contact_respond_pipeline_ =
-          compile_pipeline(device_, contact_dynamics_library, @"contact_respond",
-                           "failed to create the Metal contact-respond pipeline");
-      contact_step_tree_pipeline_ =
-          compile_pipeline(device_, contact_dynamics_library, @"contact_step_tree",
-                           "failed to create the Metal contact-step pipeline");
-      contact_tree_pipeline_ = compile_pipeline(device_, contact_dynamics_library, @"contact_tree",
-                                                "failed to create the Metal contact-tree pipeline");
-      contact_record_pipeline_ =
-          compile_pipeline(device_, contact_dynamics_library, @"contact_record",
-                           "failed to create the Metal contact-record pipeline");
-      contact_solve_pipeline_ =
-          compile_pipeline(device_, contact_dynamics_library, @"contact_solve",
-                           "failed to create the Metal contact-solve pipeline");
       flow_solver_ = std::make_unique<metal::FlowSolver>(device_index_);
       cell_kernels_ = std::make_unique<metal::CellKernels>(device_index_);
     }
@@ -719,47 +693,6 @@ class MetalBackend final : public ComputeBackend {
   void advance_flow_drift(WorldState& state, const SignalGrid& grid, float dt,
                           const FlowDriftParameters& parameters) override {
     cell_kernels_->advance_flow_drift(state, grid, dt, parameters);
-  }
-
-  [[nodiscard]] ContactSolveResult solve_contact_forces(
-      const ContactSystem& system, std::span<const float> initial_multipliers,
-      const ContactSolveParameters& parameters) override {
-    const auto plan = detail::plan_contact_solve(system, initial_multipliers, parameters.tolerance);
-    ContactSolveResult result;
-    result.multipliers.assign(initial_multipliers.begin(), initial_multipliers.end());
-    const auto row_count = plan.data.row_count;
-    const auto body_count = plan.data.body_count;
-    if (body_count == 0) {
-      return result;
-    }
-    ensure_contact_dynamics_capacity(body_count, std::max<std::uint32_t>(row_count, 1));
-    upload_contact_plan(plan);
-    if (row_count == 0) {
-      // Without contacts every cell moves with its drift and grows freely.
-      respond_to_contacts(plan.data);
-      result.response = download_contact_response(body_count);
-      return result;
-    }
-    const auto bound = contact_system_diagonal_bound(system);
-    if (!std::isfinite(bound) || bound <= 0.0F) {
-      throw std::invalid_argument("contact system has no positive diagonal");
-    }
-    const auto first_step_length = 1.0F / bound;
-    const auto group_width = contact_solve_group_width();
-    if (row_count <= contact_solve_group_rows && group_width > 0) {
-      // One threadgroup runs the whole solve, so it costs one command.
-      run_contact_solve(plan.data, parameters.max_iterations, first_step_length, group_width);
-    } else {
-      run_contact_steps(plan.data, parameters.max_iterations, first_step_length);
-    }
-    const auto state = *static_cast<const MetalContactState*>(contact_state_.contents);
-    result.report = detail::device_contact_solve_report(
-        state.iterations, state.residual, std::max(parameters.tolerance, state.floor));
-    const auto* multipliers =
-        static_cast<const float*>(contact_multipliers_[state.iterations % 2].contents);
-    result.multipliers.assign(multipliers, multipliers + row_count);
-    result.response = download_contact_response(body_count);
-    return result;
   }
 
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
@@ -1401,219 +1334,8 @@ class MetalBackend final : public ComputeBackend {
     }
   }
 
-  // Projected-gradient steps encoded in one command buffer. The device stops
-  // itself at convergence, so the steps left in a batch do nothing.
-  static constexpr std::uint32_t contact_solve_batch = 32;
-  // Terms each threadgroup of the step-at-a-time solve sums.
-  static constexpr std::uint32_t contact_reduction_width = shared::contact_reduction_width;
   // Implicit signal sweeps encoded per command. A step takes about a dozen.
   static constexpr std::uint32_t signal_sweep_batch = 16;
-  // Systems of up to this many rows are solved in one threadgroup. Above it,
-  // the solve spreads over the whole device a batch of steps at a time.
-  static constexpr std::uint32_t contact_solve_group_rows = 4096;
-
-  void ensure_contact_dynamics_capacity(std::size_t body_count, std::size_t row_count) {
-    if (body_count > contact_body_capacity_) {
-      const auto capacity = std::bit_ceil(body_count);
-      contact_bodies_ =
-          allocate_shared_buffer(device_, capacity * sizeof(MetalContactBody), "contact bodies");
-      contact_response_ = allocate_shared_buffer(device_, capacity * sizeof(MetalContactResponse),
-                                                 "contact response");
-      contact_incidence_offsets_ = allocate_shared_buffer(
-          device_, (capacity + 1) * sizeof(std::uint32_t), "contact incidence offsets");
-      contact_body_capacity_ = capacity;
-    }
-    if (row_count > contact_row_capacity_) {
-      const auto capacity = std::bit_ceil(row_count);
-      contact_rows_ =
-          allocate_shared_buffer(device_, capacity * sizeof(MetalContactRow), "contact rows");
-      contact_incidence_entries_ = allocate_shared_buffer(
-          device_, capacity * 2 * sizeof(std::uint32_t), "contact incidence entries");
-      const auto partials = (capacity + contact_reduction_width - 1) / contact_reduction_width;
-      for (std::size_t index = 0; index < 2; ++index) {
-        contact_multipliers_[index] =
-            allocate_shared_buffer(device_, capacity * sizeof(float), "contact multipliers");
-        contact_gaps_[index] =
-            allocate_shared_buffer(device_, 2 * capacity * sizeof(float), "contact gaps");
-        contact_reduce_[index] =
-            allocate_shared_buffer(device_, partials * sizeof(MetalFloat4), "contact partial sums");
-      }
-      contact_row_capacity_ = capacity;
-    }
-    if (contact_state_ == nil) {
-      contact_state_ =
-          allocate_shared_buffer(device_, sizeof(MetalContactState), "contact solve state");
-    }
-  }
-
-  void upload_contact_plan(const detail::ContactSolvePlan& plan) {
-    std::memcpy(contact_rows_.contents, plan.rows.data(),
-                plan.rows.size() * sizeof(MetalContactRow));
-    std::memcpy(contact_bodies_.contents, plan.bodies.data(),
-                plan.bodies.size() * sizeof(MetalContactBody));
-    std::memcpy(contact_incidence_offsets_.contents, plan.incidence_offsets.data(),
-                plan.incidence_offsets.size() * sizeof(std::uint32_t));
-    std::memcpy(contact_incidence_entries_.contents, plan.incidence_entries.data(),
-                plan.incidence_entries.size() * sizeof(std::uint32_t));
-    std::memcpy(contact_multipliers_[0].contents, plan.multipliers.data(),
-                plan.multipliers.size() * sizeof(float));
-  }
-
-  // The width of the single-group solve's threadgroup: the largest multiple of
-  // the reduction width the pipeline allows, up to 1024, or zero when it
-  // allows less than one.
-  [[nodiscard]] std::uint32_t contact_solve_group_width() const {
-    const auto allowed =
-        std::min<NSUInteger>(contact_solve_pipeline_.maxTotalThreadsPerThreadgroup, 1024);
-    return static_cast<std::uint32_t>(allowed / contact_reduction_width * contact_reduction_width);
-  }
-
-  // Runs the whole solve from the multipliers in pair zero in one threadgroup.
-  void run_contact_solve(const MetalContactSolve& solve, std::uint32_t max_iterations,
-                         float first_step_length, std::uint32_t width) {
-    @autoreleasepool {
-      id<MTLCommandBuffer> command_buffer = [queue_ commandBuffer];
-      id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
-      if (command_buffer == nil || encoder == nil) {
-        throw std::runtime_error("failed to create a Metal contact solve command");
-      }
-      [encoder setComputePipelineState:contact_solve_pipeline_];
-      [encoder setBuffer:contact_rows_ offset:0 atIndex:0];
-      [encoder setBuffer:contact_bodies_ offset:0 atIndex:1];
-      [encoder setBuffer:contact_multipliers_[0] offset:0 atIndex:2];
-      [encoder setBuffer:contact_multipliers_[1] offset:0 atIndex:3];
-      [encoder setBuffer:contact_gaps_[0] offset:0 atIndex:4];
-      [encoder setBuffer:contact_gaps_[1] offset:0 atIndex:5];
-      [encoder setBuffer:contact_incidence_offsets_ offset:0 atIndex:6];
-      [encoder setBuffer:contact_incidence_entries_ offset:0 atIndex:7];
-      [encoder setBuffer:contact_response_ offset:0 atIndex:8];
-      [encoder setBuffer:contact_state_ offset:0 atIndex:9];
-      [encoder setBytes:&solve length:sizeof(solve) atIndex:10];
-      [encoder setBytes:&max_iterations length:sizeof(max_iterations) atIndex:11];
-      [encoder setBytes:&first_step_length length:sizeof(first_step_length) atIndex:12];
-      [encoder dispatchThreadgroups:MTLSizeMake(1, 1, 1)
-              threadsPerThreadgroup:MTLSizeMake(width, 1, 1)];
-      [encoder endEncoding];
-      wait_for_command(command_buffer, "Metal contact solve failed");
-    }
-  }
-
-  // The response to the multipliers in pair zero, without a solve.
-  void respond_to_contacts(const MetalContactSolve& solve) {
-    @autoreleasepool {
-      id<MTLCommandBuffer> command_buffer = [queue_ commandBuffer];
-      id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
-      if (command_buffer == nil || encoder == nil) {
-        throw std::runtime_error("failed to create a Metal contact response command");
-      }
-      encode_contact_respond(encoder, solve, 0, 0);
-      [encoder endEncoding];
-      wait_for_command(command_buffer, "Metal contact response failed");
-    }
-  }
-
-  [[nodiscard]] ContactResponse download_contact_response(std::uint32_t body_count) const {
-    const auto* packed = static_cast<const MetalContactResponse*>(contact_response_.contents);
-    return detail::unpack_contact_response({packed, body_count});
-  }
-
-  void encode_contact_respond(id<MTLComputeCommandEncoder> encoder, const MetalContactSolve& solve,
-                              std::size_t current, std::uint32_t project) {
-    [encoder setComputePipelineState:contact_respond_pipeline_];
-    [encoder setBuffer:contact_rows_ offset:0 atIndex:0];
-    [encoder setBuffer:contact_bodies_ offset:0 atIndex:1];
-    [encoder setBuffer:contact_multipliers_[current] offset:0 atIndex:2];
-    [encoder setBuffer:contact_gaps_[current] offset:0 atIndex:3];
-    [encoder setBuffer:contact_incidence_offsets_ offset:0 atIndex:4];
-    [encoder setBuffer:contact_incidence_entries_ offset:0 atIndex:5];
-    [encoder setBuffer:contact_response_ offset:0 atIndex:6];
-    [encoder setBuffer:contact_state_ offset:0 atIndex:7];
-    [encoder setBytes:&solve length:sizeof(solve) atIndex:8];
-    [encoder setBytes:&project length:sizeof(project) atIndex:9];
-    dispatch_1d(encoder, contact_respond_pipeline_, solve.body_count);
-    [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
-  }
-
-  // Encodes one evaluation of the rows: the initial gaps of pair zero, or the
-  // projected step from pair `current`. Their terms are summed level by level
-  // and recorded in the solve state.
-  void encode_contact_terms(id<MTLComputeCommandEncoder> encoder, const MetalContactSolve& solve,
-                            std::size_t current, std::uint32_t initial, float first_step_length,
-                            std::uint32_t max_iterations) {
-    const auto next = 1 - current;
-    auto count = (solve.row_count + contact_reduction_width - 1) / contact_reduction_width;
-    [encoder setComputePipelineState:contact_step_tree_pipeline_];
-    [encoder setBuffer:contact_rows_ offset:0 atIndex:0];
-    [encoder setBuffer:contact_response_ offset:0 atIndex:1];
-    [encoder setBuffer:contact_multipliers_[current] offset:0 atIndex:2];
-    [encoder setBuffer:contact_gaps_[current] offset:0 atIndex:3];
-    [encoder setBuffer:contact_multipliers_[next] offset:0 atIndex:4];
-    [encoder setBuffer:contact_gaps_[next] offset:0 atIndex:5];
-    [encoder setBuffer:contact_reduce_[0] offset:0 atIndex:6];
-    [encoder setBuffer:contact_state_ offset:0 atIndex:7];
-    [encoder setBytes:&solve length:sizeof(solve) atIndex:8];
-    [encoder setBytes:&initial length:sizeof(initial) atIndex:9];
-    [encoder dispatchThreadgroups:MTLSizeMake(count, 1, 1)
-            threadsPerThreadgroup:MTLSizeMake(contact_reduction_width, 1, 1)];
-    [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
-    std::size_t input = 0;
-    while (count > 1) {
-      const auto output_count = (count + contact_reduction_width - 1) / contact_reduction_width;
-      [encoder setComputePipelineState:contact_tree_pipeline_];
-      [encoder setBuffer:contact_reduce_[input] offset:0 atIndex:0];
-      [encoder setBuffer:contact_reduce_[1 - input] offset:0 atIndex:1];
-      [encoder setBytes:&count length:sizeof(count) atIndex:2];
-      [encoder setBuffer:contact_state_ offset:0 atIndex:3];
-      [encoder setBytes:&initial length:sizeof(initial) atIndex:4];
-      [encoder dispatchThreadgroups:MTLSizeMake(output_count, 1, 1)
-              threadsPerThreadgroup:MTLSizeMake(contact_reduction_width, 1, 1)];
-      [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
-      input = 1 - input;
-      count = output_count;
-    }
-    [encoder setComputePipelineState:contact_record_pipeline_];
-    [encoder setBuffer:contact_reduce_[input] offset:0 atIndex:0];
-    [encoder setBuffer:contact_state_ offset:0 atIndex:1];
-    [encoder setBytes:&solve length:sizeof(solve) atIndex:2];
-    [encoder setBytes:&initial length:sizeof(initial) atIndex:3];
-    [encoder setBytes:&first_step_length length:sizeof(first_step_length) atIndex:4];
-    [encoder setBytes:&max_iterations length:sizeof(max_iterations) atIndex:5];
-    dispatch_1d(encoder, contact_record_pipeline_, 1);
-    [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
-  }
-
-  // Runs the solve a step at a time over the whole device, in batches of
-  // steps that each cost one command. The device stops itself when the solve
-  // is done, so the steps left in a batch do nothing.
-  void run_contact_steps(const MetalContactSolve& solve, std::uint32_t max_iterations,
-                         float first_step_length) {
-    std::size_t current = 0;
-    auto initial = true;
-    for (;;) {
-      @autoreleasepool {
-        id<MTLCommandBuffer> command_buffer = [queue_ commandBuffer];
-        id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
-        if (command_buffer == nil || encoder == nil) {
-          throw std::runtime_error("failed to create a Metal contact iteration command");
-        }
-        if (initial) {
-          encode_contact_respond(encoder, solve, 0, 0);
-          encode_contact_terms(encoder, solve, 0, 1, first_step_length, max_iterations);
-          initial = false;
-        }
-        for (std::uint32_t index = 0; index < contact_solve_batch; ++index) {
-          encode_contact_respond(encoder, solve, current, 1);
-          encode_contact_terms(encoder, solve, current, 0, 0.0F, max_iterations);
-          current = 1 - current;
-        }
-        [encoder endEncoding];
-        wait_for_command(command_buffer, "Metal contact solve iteration failed");
-      }
-      if (static_cast<const MetalContactState*>(contact_state_.contents)->done != 0) {
-        return;
-      }
-    }
-  }
 
   std::uint32_t device_index_{0};
   id<MTLDevice> device_{nil};
@@ -1638,11 +1360,6 @@ class MetalBackend final : public ComputeBackend {
   id<MTLComputePipelineState> cell_rules_pipeline_{nil};
   // The buffers of a cell rule evaluation, in the order its kernel binds them.
   std::array<id<MTLBuffer>, 14> cell_rule_buffers_{};
-  id<MTLComputePipelineState> contact_respond_pipeline_{nil};
-  id<MTLComputePipelineState> contact_step_tree_pipeline_{nil};
-  id<MTLComputePipelineState> contact_tree_pipeline_{nil};
-  id<MTLComputePipelineState> contact_record_pipeline_{nil};
-  id<MTLComputePipelineState> contact_solve_pipeline_{nil};
   std::unique_ptr<metal::FlowSolver> flow_solver_;
   std::unique_ptr<metal::CellKernels> cell_kernels_;
   std::unique_ptr<detail::ContactStepDevice> step_device_;
@@ -1726,18 +1443,6 @@ class MetalBackend final : public ComputeBackend {
   id<MTLBuffer> coupled_scatter_scan_b_{nil};
   std::size_t coupled_scatter_cell_capacity_{0};
   std::size_t coupled_scatter_site_capacity_{0};
-
-  id<MTLBuffer> contact_rows_{nil};
-  id<MTLBuffer> contact_bodies_{nil};
-  id<MTLBuffer> contact_response_{nil};
-  id<MTLBuffer> contact_incidence_offsets_{nil};
-  id<MTLBuffer> contact_incidence_entries_{nil};
-  std::array<id<MTLBuffer>, 2> contact_multipliers_{};
-  std::array<id<MTLBuffer>, 2> contact_gaps_{};
-  std::array<id<MTLBuffer>, 2> contact_reduce_{};
-  id<MTLBuffer> contact_state_{nil};
-  std::size_t contact_body_capacity_{0};
-  std::size_t contact_row_capacity_{0};
 };
 
 // A backend that leaves out any provider method is abstract.

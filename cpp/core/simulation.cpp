@@ -378,12 +378,6 @@ ExternalContactGraph Simulation::find_external_contacts(
   return backend_->find_external_contacts(state_, constraints_, parameters);
 }
 
-ContactSolveResult Simulation::solve_contact_system(const ContactSystem& system,
-                                                    std::span<const float> initial_multipliers,
-                                                    const ContactSolveParameters& parameters) {
-  return backend_->solve_contact_forces(system, initial_multipliers, parameters);
-}
-
 FlowResult Simulation::solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
                                   const FlowParameters& parameters) {
   return backend_->solve_flow(spec, ports, parameters);

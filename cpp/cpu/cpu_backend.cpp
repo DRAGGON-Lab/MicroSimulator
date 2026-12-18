@@ -73,12 +73,6 @@ class CpuBackend final : public ComputeBackend {
     return find_external_contact_faces_cpu(state, constraints, parameters);
   }
 
-  [[nodiscard]] ContactSolveResult solve_contact_forces(
-      const ContactSystem& system, std::span<const float> initial_multipliers,
-      const ContactSolveParameters& parameters) override {
-    return solve_contact_system_cpu(system, initial_multipliers, parameters);
-  }
-
   [[nodiscard]] std::vector<std::array<float, 6>> flow_drift_rates(const WorldState& state,
                                                                    const SignalGrid& grid,
                                                                    float dt) override {
