@@ -1,0 +1,106 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "simbol-bba-0002"
+  },
+  "spec": {
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 3.5,
+          "type": "Uniform",
+          "upper": 3.505000114440918
+        },
+        "expression": [
+          {
+            "name": "RFP",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    16.0,
+                    {
+                      "args": [
+                        16.0,
+                        {
+                          "args": [
+                            {
+                              "args": [
+                                {
+                                  "species": "TetR"
+                                },
+                                1.0
+                              ],
+                              "op": "Multiply"
+                            },
+                            4.0
+                          ],
+                          "op": "Power"
+                        }
+                      ],
+                      "op": "Add"
+                    }
+                  ],
+                  "op": "Divide"
+                },
+                {
+                  "args": [
+                    0.05000000074505806,
+                    {
+                      "species": "RFP"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Subtract"
+            }
+          },
+          {
+            "name": "TetR",
+            "value": {
+              "args": [
+                1.0,
+                {
+                  "args": [
+                    0.05000000074505806,
+                    {
+                      "species": "TetR"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Subtract"
+            }
+          }
+        ],
+        "founders": [
+          {
+            "length": 3.0
+          }
+        ],
+        "growth": 1.0,
+        "initialSpecies": [
+          {
+            "name": "RFP",
+            "value": {
+              "type": "Constant",
+              "value": 2.0
+            }
+          },
+          {
+            "name": "TetR",
+            "value": {
+              "type": "Constant",
+              "value": 1.0
+            }
+          }
+        ],
+        "name": "cell"
+      }
+    ],
+    "title": "simbol bba_0002"
+  }
+}

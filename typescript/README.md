@@ -134,8 +134,6 @@ Each verb has the name it has in Python, in camel case.
 
 Python's builder makes a running model, so it takes the seed, the backend, and the reserved capacity. Here they belong to the run: `.run({ seed, backend, reservedCapacity })`, and `.runDocument` with the same.
 
-The programs under [`examples/`](examples) are the Python examples of the same names. The tests require each to declare the model its Python twin does, byte for byte. Three place their founders with random draws from a seed, and a draw in another language is another number, so those are held to the same model but for where their founders lie.
-
 ## Read, normalize, and resolve
 
 ```ts

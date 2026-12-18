@@ -1,0 +1,292 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "signaling-communication"
+  },
+  "spec": {
+    "environment": {
+      "device": {
+        "lattice": {
+          "origin": [
+            -128.0,
+            -18.0,
+            -8.0
+          ],
+          "shape": [
+            64,
+            10,
+            12
+          ],
+          "spacing": [
+            4.0,
+            4.0,
+            4.0
+          ]
+        },
+        "planes": [
+          {
+            "point": [
+              0.0,
+              -16.0,
+              0.0
+            ]
+          },
+          {
+            "inwardNormal": [
+              0.0,
+              -1.0,
+              0.0
+            ],
+            "point": [
+              0.0,
+              16.0,
+              0.0
+            ]
+          }
+        ],
+        "type": "Chamber"
+      },
+      "media": [
+        {
+          "diffusion": 10.0,
+          "signal": "signal"
+        }
+      ]
+    },
+    "numerics": {
+      "signals": {
+        "solver": {
+          "absoluteTolerance": 9.999999960041972e-13
+        }
+      }
+    },
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 2.5,
+          "type": "Uniform",
+          "upper": 3.0
+        },
+        "exchange": [
+          {
+            "name": "signal",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "args": [
+                        0.10000000149011612,
+                        {
+                          "args": [
+                            {
+                              "signal": "signal"
+                            },
+                            {
+                              "species": "signal inside"
+                            }
+                          ],
+                          "op": "Subtract"
+                        }
+                      ],
+                      "op": "Multiply"
+                    },
+                    {
+                      "cell": "SurfaceArea"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Negate"
+            }
+          }
+        ],
+        "expression": [
+          {
+            "name": "signal inside",
+            "value": {
+              "args": [
+                1.0,
+                {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "args": [
+                            0.10000000149011612,
+                            {
+                              "args": [
+                                {
+                                  "signal": "signal"
+                                },
+                                {
+                                  "species": "signal inside"
+                                }
+                              ],
+                              "op": "Subtract"
+                            }
+                          ],
+                          "op": "Multiply"
+                        },
+                        {
+                          "cell": "SurfaceArea"
+                        }
+                      ],
+                      "op": "Multiply"
+                    },
+                    64.0
+                  ],
+                  "op": "Divide"
+                }
+              ],
+              "op": "Add"
+            }
+          },
+          {
+            "name": "sender marker",
+            "value": 1.0
+          }
+        ],
+        "founders": [
+          {
+            "position": [
+              -10.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "growth": 2.0,
+        "name": "sender"
+      },
+      {
+        "divisionLength": {
+          "lower": 2.5,
+          "type": "Uniform",
+          "upper": 3.0
+        },
+        "exchange": [
+          {
+            "name": "signal",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "args": [
+                        0.10000000149011612,
+                        {
+                          "args": [
+                            {
+                              "signal": "signal"
+                            },
+                            {
+                              "species": "signal inside"
+                            }
+                          ],
+                          "op": "Subtract"
+                        }
+                      ],
+                      "op": "Multiply"
+                    },
+                    {
+                      "cell": "SurfaceArea"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Negate"
+            }
+          }
+        ],
+        "expression": [
+          {
+            "name": "signal inside",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "args": [
+                        0.10000000149011612,
+                        {
+                          "args": [
+                            {
+                              "signal": "signal"
+                            },
+                            {
+                              "species": "signal inside"
+                            }
+                          ],
+                          "op": "Subtract"
+                        }
+                      ],
+                      "op": "Multiply"
+                    },
+                    {
+                      "cell": "SurfaceArea"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                64.0
+              ],
+              "op": "Divide"
+            }
+          },
+          {
+            "name": "reporter",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "species": "signal inside"
+                    },
+                    {
+                      "species": "signal inside"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "args": [
+                    4.999999873689376e-05,
+                    {
+                      "args": [
+                        {
+                          "species": "signal inside"
+                        },
+                        {
+                          "species": "signal inside"
+                        }
+                      ],
+                      "op": "Multiply"
+                    }
+                  ],
+                  "op": "Add"
+                }
+              ],
+              "op": "Divide"
+            }
+          }
+        ],
+        "founders": [
+          {
+            "position": [
+              10.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "growth": 2.0,
+        "name": "receiver"
+      }
+    ],
+    "title": "signaling communication"
+  }
+}

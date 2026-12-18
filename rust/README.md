@@ -114,7 +114,7 @@ Three things differ from Python:
 - The limits of the contact solve and of the flow solve are their own verbs, `contact(...)` and `solving_flow_to(tolerance, max_iterations)`, where Python holds them in `Mechanics` and `FlowFeedback`.
 - The seed, the backend, and the reserved capacity belong to the run, as they do in a `Run` document: `RunOptions::default().seed(42)`.
 
-The tests state the fourteen models of the Python examples and hold each to the fixture of the specification that the Python program declares.
+The tests build the programs the source generator writes for the specification's fixtures and hold each to the model it was written from.
 
 ## Documents
 

@@ -1,0 +1,88 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "biophysics-box"
+  },
+  "spec": {
+    "environment": {
+      "device": {
+        "planes": [
+          {
+            "inwardNormal": [
+              0.0,
+              0.0,
+              1.0
+            ]
+          },
+          {
+            "inwardNormal": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "point": [
+              10.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "inwardNormal": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "point": [
+              -10.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "inwardNormal": [
+              0.0,
+              -1.0,
+              0.0
+            ],
+            "point": [
+              0.0,
+              10.0,
+              0.0
+            ]
+          },
+          {
+            "point": [
+              0.0,
+              -10.0,
+              0.0
+            ]
+          }
+        ],
+        "type": "Chamber"
+      }
+    },
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 3.0,
+          "type": "Uniform",
+          "upper": 3.5
+        },
+        "founders": [
+          {
+            "position": [
+              0.0,
+              0.0,
+              0.5
+            ]
+          }
+        ],
+        "growth": 1.0,
+        "jitter": "XYZ",
+        "name": "cell"
+      }
+    ],
+    "title": "biophysics box"
+  }
+}

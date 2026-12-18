@@ -1,0 +1,234 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "simbol-bba-i5200"
+  },
+  "spec": {
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 3.5,
+          "type": "Uniform",
+          "upper": 3.505000114440918
+        },
+        "expression": [
+          {
+            "name": "cI",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    2.0,
+                    {
+                      "args": [
+                        16.0,
+                        {
+                          "args": [
+                            16.0,
+                            {
+                              "args": [
+                                {
+                                  "species": "TetR"
+                                },
+                                4.0
+                              ],
+                              "op": "Power"
+                            }
+                          ],
+                          "op": "Add"
+                        }
+                      ],
+                      "op": "Divide"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "args": [
+                    0.10000000149011612,
+                    {
+                      "species": "cI"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Subtract"
+            }
+          },
+          {
+            "name": "GFP",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    2.0,
+                    {
+                      "args": [
+                        16.0,
+                        {
+                          "args": [
+                            16.0,
+                            {
+                              "args": [
+                                {
+                                  "species": "LacI"
+                                },
+                                4.0
+                              ],
+                              "op": "Power"
+                            }
+                          ],
+                          "op": "Add"
+                        }
+                      ],
+                      "op": "Divide"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "args": [
+                    0.10000000149011612,
+                    {
+                      "species": "GFP"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Subtract"
+            }
+          },
+          {
+            "name": "LacI",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    2.0,
+                    {
+                      "args": [
+                        16.0,
+                        {
+                          "args": [
+                            16.0,
+                            {
+                              "args": [
+                                {
+                                  "species": "cI"
+                                },
+                                4.0
+                              ],
+                              "op": "Power"
+                            }
+                          ],
+                          "op": "Add"
+                        }
+                      ],
+                      "op": "Divide"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "args": [
+                    0.10000000149011612,
+                    {
+                      "species": "LacI"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Subtract"
+            }
+          },
+          {
+            "name": "TetR",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    2.0,
+                    {
+                      "args": [
+                        16.0,
+                        {
+                          "args": [
+                            16.0,
+                            {
+                              "args": [
+                                {
+                                  "species": "LacI"
+                                },
+                                4.0
+                              ],
+                              "op": "Power"
+                            }
+                          ],
+                          "op": "Add"
+                        }
+                      ],
+                      "op": "Divide"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "args": [
+                    0.10000000149011612,
+                    {
+                      "species": "TetR"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Subtract"
+            }
+          }
+        ],
+        "founders": [
+          {
+            "length": 3.0
+          }
+        ],
+        "growth": 1.0,
+        "initialSpecies": [
+          {
+            "name": "cI",
+            "value": {
+              "type": "Constant",
+              "value": 1.0
+            }
+          },
+          {
+            "name": "GFP",
+            "value": {
+              "type": "Constant",
+              "value": 0.0
+            }
+          },
+          {
+            "name": "LacI",
+            "value": {
+              "type": "Constant",
+              "value": 0.0
+            }
+          },
+          {
+            "name": "TetR",
+            "value": {
+              "type": "Constant",
+              "value": 0.0
+            }
+          }
+        ],
+        "name": "cell"
+      }
+    ],
+    "title": "simbol bba_i5200"
+  }
+}

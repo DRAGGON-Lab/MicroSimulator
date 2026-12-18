@@ -1,0 +1,33 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "gene-expression-dilution"
+  },
+  "spec": {
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 2.5,
+          "type": "Uniform",
+          "upper": 3.0
+        },
+        "founders": [
+          {}
+        ],
+        "growth": 2.0,
+        "initialSpecies": [
+          {
+            "name": "protein",
+            "value": {
+              "type": "Constant",
+              "value": 10.0
+            }
+          }
+        ],
+        "name": "cell"
+      }
+    ],
+    "title": "gene expression dilution"
+  }
+}

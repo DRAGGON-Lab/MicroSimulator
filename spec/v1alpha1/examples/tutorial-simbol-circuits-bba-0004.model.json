@@ -1,0 +1,112 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "simbol-bba-0004"
+  },
+  "spec": {
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 3.5,
+          "type": "Uniform",
+          "upper": 3.505000114440918
+        },
+        "expression": [
+          {
+            "name": "LacI",
+            "value": {
+              "args": [
+                2.0,
+                {
+                  "args": [
+                    0.10000000149011612,
+                    {
+                      "species": "LacI"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Subtract"
+            }
+          },
+          {
+            "name": "GFP",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    2.0,
+                    {
+                      "args": [
+                        16.0,
+                        {
+                          "args": [
+                            16.0,
+                            {
+                              "args": [
+                                {
+                                  "args": [
+                                    {
+                                      "species": "LacI"
+                                    },
+                                    0.9411764740943909
+                                  ],
+                                  "op": "Multiply"
+                                },
+                                4.0
+                              ],
+                              "op": "Power"
+                            }
+                          ],
+                          "op": "Add"
+                        }
+                      ],
+                      "op": "Divide"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "args": [
+                    0.10000000149011612,
+                    {
+                      "species": "GFP"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Subtract"
+            }
+          }
+        ],
+        "founders": [
+          {
+            "length": 3.0
+          }
+        ],
+        "growth": 1.0,
+        "initialSpecies": [
+          {
+            "name": "LacI",
+            "value": {
+              "type": "Constant",
+              "value": 0.0
+            }
+          },
+          {
+            "name": "GFP",
+            "value": {
+              "type": "Constant",
+              "value": 0.0
+            }
+          }
+        ],
+        "name": "cell"
+      }
+    ],
+    "title": "simbol bba_0004"
+  }
+}

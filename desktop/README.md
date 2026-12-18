@@ -13,7 +13,7 @@ The stage draws cells colored by strain, growth rate, the level of one species, 
 
 The app also opens what a run saved, with no model open: a scene file, or the folder of a recording that `microsimulator export-replay` wrote, to move through frame by frame.
 
-The welcome screen holds a library of models to begin from. Each is stated by one of the programs under [`typescript/examples`](../typescript/examples), in each of the scenarios the program has.
+The welcome screen holds a library of models to begin from. They are the fixtures of the [specification](../spec/README.md#fixtures) that hold the models of the programs under [`examples`](../examples), in each of the scenarios a program has.
 
 ## Composing a model
 
