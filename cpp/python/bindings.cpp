@@ -674,10 +674,6 @@ NB_MODULE(_core, module) {
           },
           "slot"_a);
 
-  nb::class_<microsimulator::FlowDriftParameters>(module, "FlowDriftParameters")
-      .def(nb::init<>())
-      .def_rw("max_rotation_radians", &microsimulator::FlowDriftParameters::max_rotation_radians);
-
   nb::class_<microsimulator::GrowthLoadResponse>(module, "GrowthLoadResponse")
       .def(nb::init<>())
       .def_rw("law", &microsimulator::GrowthLoadResponse::law)
@@ -773,9 +769,6 @@ NB_MODULE(_core, module) {
            "cell"_a)
       .def("remove_cell",
            microsimulator::python::exclusive(&microsimulator::Simulation::remove_cell), "id"_a)
-      .def("apply_flow_drift",
-           microsimulator::python::released(&microsimulator::Simulation::apply_flow_drift), "dt"_a,
-           "parameters"_a = microsimulator::FlowDriftParameters{})
       .def("add_plane_constraint",
            microsimulator::python::exclusive(&microsimulator::Simulation::add_plane_constraint),
            "plane"_a)

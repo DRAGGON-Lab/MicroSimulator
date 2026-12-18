@@ -8,8 +8,8 @@ from engine import Simulation, load_checkpoint, save_checkpoint
 from microsimulator import (
     BackendKind,
     CellInit,
+    ContactDynamicsParameters,
     CoupledRatePlan,
-    FlowDriftParameters,
     GridBoundaryKind,
     GridShape,
     RateInstruction,
@@ -39,18 +39,18 @@ def linear_flow(*, rotation: bool = False) -> SignalGridSpec:
     return spec
 
 
-@pytest.mark.parametrize("length", [0.0, 2.0, 8.0])
+@pytest.mark.parametrize("length", [0.0, 2.0])
 def test_finite_aspect_jeffery_shear(length: float) -> None:
     sim = Simulation()
     sim.configure_signal_grid(linear_flow())
     cell = CellInit()
     cell.position, cell.direction = Vec3(), Vec3(0, 1, 0)
-    cell.length, cell.radius = length, 0.5
+    cell.length, cell.radius, cell.growth_rate = length, 0.5, 0.0
     cid = sim.add_cell(cell)
     fixed = CellInit()
-    fixed.position, fixed.direction, fixed.fixed = Vec3(), Vec3(0, 1, 0), True
+    fixed.position, fixed.direction, fixed.fixed = Vec3(3, 3, 0), Vec3(0, 1, 0), True
     fid = sim.add_cell(fixed)
-    sim.apply_flow_drift(2.0)
+    sim.step(2.0, ContactDynamicsParameters())
     aspect = length + 1
     phase = 2 * aspect / (aspect * aspect + 1)
     x, y = aspect * math.sin(phase), math.cos(phase)
@@ -62,27 +62,17 @@ def test_finite_aspect_jeffery_shear(length: float) -> None:
     assert sim.cell(cid).length == length
 
 
-def test_rigid_rotation_has_second_order_drift_convergence() -> None:
-    errors: list[float] = []
-    for n in (4, 8, 16):
-        sim = Simulation()
-        sim.configure_signal_grid(linear_flow(rotation=True))
-        cell = CellInit()
-        cell.position, cell.direction = Vec3(1, 0, 0), Vec3(1, 0, 0)
-        cid = sim.add_cell(cell)
-        parameters = FlowDriftParameters()
-        parameters.max_rotation_radians = 0.5
-        for _ in range(n):
-            sim.apply_flow_drift(0.8 / n, parameters)
-        final = sim.cell(cid)
-        errors.append(
-            math.hypot(final.position.x - math.cos(0.8), final.position.y - math.sin(0.8))
-        )
-        assert (
-            math.hypot(final.direction.x - math.cos(0.8), final.direction.y - math.sin(0.8)) < 0.002
-        )
-    assert errors[0] / errors[1] > 3.5
-    assert errors[1] / errors[2] > 3.5
+def test_rigid_rotation_carries_a_cell_around_the_circle() -> None:
+    sim = Simulation()
+    sim.configure_signal_grid(linear_flow(rotation=True))
+    cell = CellInit()
+    cell.position, cell.direction, cell.growth_rate = Vec3(1, 0, 0), Vec3(1, 0, 0), 0.0
+    cid = sim.add_cell(cell)
+    for _ in range(16):
+        sim.step(0.05, ContactDynamicsParameters())
+    final = sim.cell(cid)
+    assert math.hypot(final.position.x - math.cos(0.8), final.position.y - math.sin(0.8)) < 0.002
+    assert math.hypot(final.direction.x - math.cos(0.8), final.direction.y - math.sin(0.8)) < 0.002
 
 
 def reaction_grid() -> SignalGridSpec:

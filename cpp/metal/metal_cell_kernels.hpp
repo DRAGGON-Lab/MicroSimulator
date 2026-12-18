@@ -9,7 +9,6 @@
 #include "microsimulator/constraints.hpp"
 #include "microsimulator/contact_graph.hpp"
 #include "microsimulator/deposition.hpp"
-#include "microsimulator/mechanics.hpp"
 #include "microsimulator/signals.hpp"
 #include "microsimulator/world_state.hpp"
 
@@ -32,12 +31,6 @@ class CellKernels {
   [[nodiscard]] ExternalContactGraph external_contacts(
       const WorldState& state, const ConstraintSet& constraints,
       const ConstraintContactParameters& parameters, bool every_face);
-  [[nodiscard]] std::vector<std::array<float, 6>> flow_drift_rates(const WorldState& state,
-                                                                   const SignalGrid& grid,
-                                                                   float dt);
-  void advance_flow_drift(WorldState& state, const SignalGrid& grid, float dt,
-                          const FlowDriftParameters& parameters);
-
   // A drift kernel run by its name on the inputs of `probe`, as the
   // conformance tests hold it to its specification.
   [[nodiscard]] detail::ProbeOutputs probe(const detail::KernelProbe& probe);

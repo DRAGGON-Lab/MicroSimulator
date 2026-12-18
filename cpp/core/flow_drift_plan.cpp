@@ -9,8 +9,7 @@
 
 namespace microsimulator::detail {
 
-FlowDriftPlan plan_flow_drift(const WorldState& state, const SignalGrid& grid, float dt,
-                              float max_rotation_radians) {
+FlowDriftPlan plan_flow_drift(const WorldState& state, const SignalGrid& grid, float dt) {
   const auto& spec = grid.spec();
   if (!spec.velocity_field.has_value()) {
     throw std::logic_error("flow drift requires a signal grid with a velocity field");
@@ -24,7 +23,7 @@ FlowDriftPlan plan_flow_drift(const WorldState& state, const SignalGrid& grid, f
   FlowDriftPlan plan;
   const auto spatial_step = 0.25F * std::min({spec.spacing.x, spec.spacing.y, spec.spacing.z});
   plan.data.shape = {spec.shape.x, spec.shape.y, spec.shape.z, spec.has_obstacles() ? 1U : 0U};
-  plan.data.origin = {spec.origin.x, spec.origin.y, spec.origin.z, max_rotation_radians};
+  plan.data.origin = {spec.origin.x, spec.origin.y, spec.origin.z, 0.0F};
   plan.data.spacing = {spec.spacing.x, spec.spacing.y, spec.spacing.z, spatial_step};
   plan.data.cell_count = static_cast<std::uint32_t>(geometry.size());
   plan.data.dt = dt;
@@ -67,29 +66,6 @@ void check_flow_drift_status(std::span<const std::uint32_t> status) {
       default:
         throw std::invalid_argument("cell direction must be finite and non-zero");
     }
-  }
-}
-
-std::vector<std::array<float, 6>> unpack_flow_drift_rates(std::span<const float> rates,
-                                                          std::size_t cell_count) {
-  std::vector<std::array<float, 6>> result(cell_count);
-  for (std::size_t cell = 0; cell < cell_count; ++cell) {
-    std::ranges::copy(rates.subspan(6 * cell, 6), result[cell].begin());
-  }
-  return result;
-}
-
-void apply_flow_drift_moves(WorldState& state, std::span<const device::float4> centers,
-                            std::span<const device::float4> axes) {
-  const auto geometry = state.geometry_state();
-  const auto attributes = state.cell_attributes();
-  for (std::size_t slot = 0; slot < geometry.size(); ++slot) {
-    if (attributes.fixed[slot] != 0) {
-      continue;
-    }
-    state.set_cell_geometry(static_cast<Slot>(slot),
-                            Vec3{centers[slot].x, centers[slot].y, centers[slot].z},
-                            Vec3{axes[slot].x, axes[slot].y, axes[slot].z}, geometry.lengths[slot]);
   }
 }
 

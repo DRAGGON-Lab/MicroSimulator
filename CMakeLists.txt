@@ -62,7 +62,6 @@ add_library(microsimulator_core STATIC
   cpp/core/flow_drift_plan.cpp
   cpp/core/json.cpp
   cpp/core/masks.cpp
-  cpp/core/mechanics_integration.cpp
   cpp/core/model.cpp
   cpp/core/model_json.cpp
   cpp/core/names.cpp
@@ -90,7 +89,6 @@ add_library(microsimulator_core STATIC
   cpp/cpu/cpu_contact_step.cpp
   cpp/cpu/cpu_coupled.cpp
   cpp/cpu/cpu_deposition.cpp
-  cpp/cpu/cpu_flow_drift.cpp
   cpp/cpu/cpu_flow.cpp
   cpp/cpu/cpu_kernel_probe.cpp
   cpp/cpu/cpu_species.cpp

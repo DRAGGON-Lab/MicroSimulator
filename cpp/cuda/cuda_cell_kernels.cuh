@@ -9,7 +9,6 @@
 #include "microsimulator/constraints.hpp"
 #include "microsimulator/contact_graph.hpp"
 #include "microsimulator/deposition.hpp"
-#include "microsimulator/mechanics.hpp"
 #include "microsimulator/signals.hpp"
 #include "microsimulator/world_state.hpp"
 
@@ -40,13 +39,5 @@ class CellKernelState {
                                                      const ConstraintSet& constraints,
                                                      const ConstraintContactParameters& parameters,
                                                      bool every_face, cudaStream_t stream);
-
-[[nodiscard]] std::vector<std::array<float, 6>> flow_drift_rates(CellKernelState& storage,
-                                                                 const WorldState& state,
-                                                                 const SignalGrid& grid, float dt,
-                                                                 cudaStream_t stream);
-
-void advance_flow_drift(CellKernelState& storage, WorldState& state, const SignalGrid& grid,
-                        float dt, const FlowDriftParameters& parameters, cudaStream_t stream);
 
 }  // namespace microsimulator::cuda

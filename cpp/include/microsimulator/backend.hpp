@@ -12,7 +12,6 @@
 #include "microsimulator/coupled_rates.hpp"
 #include "microsimulator/deposition.hpp"
 #include "microsimulator/flow.hpp"
-#include "microsimulator/mechanics.hpp"
 #include "microsimulator/signals.hpp"
 #include "microsimulator/species.hpp"
 #include "microsimulator/types.hpp"
@@ -54,16 +53,6 @@ class MechanicsProvider {
   // device, which keep a step's geometry, contacts, and rows there. The
   // backend owns it, and one step uses it at a time.
   [[nodiscard]] virtual detail::ContactStepDevice& contact_step_device() = 0;
-  // The velocity then angular velocity the grid's flow gives each cell over a
-  // move of length `dt`, by slot. Fixed cells do not drift.
-  [[nodiscard]] virtual std::vector<std::array<float, 6>> flow_drift_rates(const WorldState& state,
-                                                                           const SignalGrid& grid,
-                                                                           float dt) = 0;
-  // Carries every free cell with the grid's flow over `dt`, in substeps that
-  // move it at most a quarter of the smallest spacing and turn it at most the
-  // parameters' rotation limit. The state is unchanged if this throws.
-  virtual void advance_flow_drift(WorldState& state, const SignalGrid& grid, float dt,
-                                  const FlowDriftParameters& parameters) = 0;
 };
 
 // Intracellular species, extracellular transport, and exchange between them.

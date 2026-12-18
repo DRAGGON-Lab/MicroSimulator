@@ -560,19 +560,6 @@ class CudaBackend final : public ComputeBackend {
     return cuda::external_contacts(cell_kernels_, state, constraints, parameters, true, stream_);
   }
 
-  [[nodiscard]] std::vector<std::array<float, 6>> flow_drift_rates(const WorldState& state,
-                                                                   const SignalGrid& grid,
-                                                                   float dt) override {
-    activate_device();
-    return cuda::flow_drift_rates(cell_kernels_, state, grid, dt, stream_);
-  }
-
-  void advance_flow_drift(WorldState& state, const SignalGrid& grid, float dt,
-                          const FlowDriftParameters& parameters) override {
-    activate_device();
-    cuda::advance_flow_drift(cell_kernels_, state, grid, dt, parameters, stream_);
-  }
-
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
                                       const FlowParameters& parameters) override {
     activate_device();

@@ -128,24 +128,6 @@ void Simulation::remove_cell(CellId id) {
   state_.remove_cell(id);
 }
 
-std::vector<std::array<float, 6>> Simulation::flow_drift_rates(float dt) const {
-  return backend_->flow_drift_rates(state_, *signal_grid_, dt);
-}
-
-void Simulation::apply_flow_drift(float dt, const FlowDriftParameters& parameters) {
-  if (!std::isfinite(dt) || dt < 0.0F) {
-    throw std::invalid_argument("time step must be finite and non-negative");
-  }
-  validate_flow_drift_parameters(parameters);
-  if (!signal_grid_.has_value() || !signal_grid_->spec().velocity_field.has_value()) {
-    throw std::logic_error("flow drift requires a signal grid with a velocity field");
-  }
-  if (dt == 0.0F || state_.empty()) {
-    return;
-  }
-  backend_->advance_flow_drift(state_, *signal_grid_, dt, parameters);
-}
-
 ConstraintId Simulation::add_plane_constraint(const PlaneConstraintInit& plane) {
   return constraints_.add_plane(plane);
 }

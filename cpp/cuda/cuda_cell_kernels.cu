@@ -516,19 +516,6 @@ __global__ void drift_rates(kernels::FlowDriftData data, const float4* centers, 
   }
 }
 
-__global__ void drift_advance(kernels::FlowDriftData data, const float4* centers,
-                              const float4* axes, const unsigned char* fixed_cells,
-                              const unsigned char* solid, const float* x_faces,
-                              const float* y_faces, const float* z_faces, float4* moved_centers,
-                              float4* moved_axes, unsigned int* status) {
-  const auto cell = element_index();
-  if (cell < data.cell_count) {
-    status[cell] =
-        kernels::flow_drift_advance_cell(cell, data, centers, axes, fixed_cells, solid, x_faces,
-                                         y_faces, z_faces, moved_centers, moved_axes);
-  }
-}
-
 void check_launch(const char* operation) {
   check_cuda(cudaGetLastError(), operation);
 }
@@ -596,7 +583,6 @@ struct DriftInputs {
 
 }  // namespace
 struct CellKernelState::Impl {
-  DriftInputs inputs;
   DeviceArray<unsigned char> scan;
   struct ContactsState {
     DeviceArray<float4> centers;
@@ -633,13 +619,6 @@ struct CellKernelState::Impl {
     DeviceArray<unsigned int> counts;
     DeviceArray<kernels::ExternalContactRecord> records;
   } external;
-  struct RatesState {
-    DeviceArray<float> rates;
-  } rates;
-  struct MovesState {
-    DeviceArray<float4> moved_centers;
-    DeviceArray<float4> moved_axes;
-  } moves;
 };
 CellKernelState::CellKernelState() : impl_(std::make_unique<Impl>()) {
 }
@@ -883,57 +862,6 @@ ExternalContactGraph external_contacts(CellKernelState& storage, const WorldStat
   const auto host_records = records.download<microsimulator::device::ExternalContactRecord>(
       total, stream, "failed to download CUDA contact records");
   return detail::finish_external_contacts(plan, host_records);
-}
-
-std::vector<std::array<float, 6>> flow_drift_rates(CellKernelState& storage,
-                                                   const WorldState& state, const SignalGrid& grid,
-                                                   float dt, cudaStream_t stream) {
-  const auto plan = detail::plan_flow_drift(state, grid, dt, 0.0F);
-  const auto cells = plan.data.cell_count;
-  const auto data = as_device<kernels::FlowDriftData>(plan.data);
-  auto& inputs = storage.impl().inputs;
-  inputs.prepare(plan, stream);
-  auto& rates = storage.impl().rates.rates;
-  rates.resize(6 * plan.centers.size(), "failed to allocate CUDA drift rates");
-  if (cells > 0) {
-    drift_rates<<<blocks(cells), block_size, 0, stream>>>(
-        data, inputs.centers.data(), inputs.axes.data(), inputs.fixed.data(), inputs.solid.data(),
-        inputs.x_faces.data(), inputs.y_faces.data(), inputs.z_faces.data(), rates.data(),
-        inputs.status.data());
-    check_launch("failed to launch the CUDA drift-rates kernel");
-  }
-  detail::check_flow_drift_status(
-      inputs.status.download<std::uint32_t>(cells, stream, "failed to download CUDA drift status"));
-  const auto host_rates = rates.download<float>(6 * static_cast<std::size_t>(cells), stream,
-                                                "failed to download CUDA drift rates");
-  return detail::unpack_flow_drift_rates(host_rates, cells);
-}
-
-void advance_flow_drift(CellKernelState& storage, WorldState& state, const SignalGrid& grid,
-                        float dt, const FlowDriftParameters& parameters, cudaStream_t stream) {
-  const auto plan = detail::plan_flow_drift(state, grid, dt, parameters.max_rotation_radians);
-  const auto cells = plan.data.cell_count;
-  const auto data = as_device<kernels::FlowDriftData>(plan.data);
-  auto& inputs = storage.impl().inputs;
-  inputs.prepare(plan, stream);
-  auto& moved_centers = storage.impl().moves.moved_centers;
-  moved_centers.resize(plan.centers.size(), "failed to allocate CUDA drift centers");
-  auto& moved_axes = storage.impl().moves.moved_axes;
-  moved_axes.resize(plan.axes.size(), "failed to allocate CUDA drift axes");
-  if (cells > 0) {
-    drift_advance<<<blocks(cells), block_size, 0, stream>>>(
-        data, inputs.centers.data(), inputs.axes.data(), inputs.fixed.data(), inputs.solid.data(),
-        inputs.x_faces.data(), inputs.y_faces.data(), inputs.z_faces.data(), moved_centers.data(),
-        moved_axes.data(), inputs.status.data());
-    check_launch("failed to launch the CUDA drift-advance kernel");
-  }
-  detail::check_flow_drift_status(
-      inputs.status.download<std::uint32_t>(cells, stream, "failed to download CUDA drift status"));
-  const auto centers = moved_centers.download<microsimulator::device::float4>(
-      cells, stream, "failed to download CUDA drift centers");
-  const auto axes = moved_axes.download<microsimulator::device::float4>(
-      cells, stream, "failed to download CUDA drift axes");
-  detail::apply_flow_drift_moves(state, centers, axes);
 }
 
 detail::ProbeOutputs probe_drift_kernel(std::uint32_t device_index,

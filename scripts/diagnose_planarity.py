@@ -282,7 +282,7 @@ def fixtures(backend, seed, dt):
     simulation.configure_signal_grid(spec)
     add(simulation, position=(0, 0, 1), length=1.0)
     trace = Trace(simulation, plane_z=1.0)
-    trace.observe("flow_drift", lambda: simulation.apply_flow_drift(dt))
+    trace.observe("flow_drift", lambda: simulation.step(dt, ContactDynamicsParameters()))
     results["vertical_flow"] = dict(
         classification="expected prescribed 3D advection",
         prescribed_velocity=[0.0, 0.0, 0.2],

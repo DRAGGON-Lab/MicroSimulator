@@ -38,7 +38,7 @@
       "external_count", "external_fill", "step_wall_count_kernel", "step_wall_fill_kernel"
     ],
     "the drag of a spheroid, and what crowding adds to it": ["step_bodies_kernel"],
-    "the turn of a cell's axis": ["drift_advance", "step_move_kernel"],
+    "the turn of a cell's axis": ["step_move_kernel"],
     "the drift of cells within a contact substep": ["step_drift_kernel"],
     "the length of a contact substep": ["step_begin_bounds_kernel"],
     "the iteration that finds the contact forces": [

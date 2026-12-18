@@ -431,200 +431,6 @@ void test_container_faces(const ContactReference& reference) {
   require(corner, "a cell in a corner meets two faces");
 }
 
-// A drifting colony in a channel past a block, with a velocity field that
-// shears and turns.
-struct DriftScene {
-  microsimulator::WorldState state;
-  std::optional<microsimulator::SignalGrid> grid;
-};
-
-DriftScene drift_scene() {
-  auto spec = box(30, 40, 3);
-  spec.obstacles.assign(spec.site_count(), 0);
-  for (std::uint32_t x = 12; x < 16; ++x) {
-    for (std::uint32_t y = 18; y < 22; ++y) {
-      for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
-        spec.obstacles[site(spec, x, y, z)] = 1;
-      }
-    }
-  }
-  microsimulator::SignalGridVelocityField field;
-  field.x_faces.resize(spec.x_face_count());
-  field.y_faces.resize(spec.y_face_count());
-  field.z_faces.assign(spec.z_face_count(), 0.0F);
-  for (std::uint32_t x = 0; x <= spec.shape.x; ++x) {
-    for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
-      for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
-        const auto boundary = x == 0 || x == spec.shape.x;
-        field.x_faces[(static_cast<std::size_t>(x) * spec.shape.y + y) * spec.shape.z + z] =
-            boundary ? 0.0F
-                     : 0.3F * std::sin(0.2F * static_cast<float>(y)) *
-                           (1.0F + 0.1F * static_cast<float>(z));
-      }
-    }
-  }
-  for (std::uint32_t x = 0; x < spec.shape.x; ++x) {
-    for (std::uint32_t y = 0; y <= spec.shape.y; ++y) {
-      for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
-        field.y_faces[(static_cast<std::size_t>(x) * (spec.shape.y + 1) + y) * spec.shape.z + z] =
-            2.0F + 0.05F * static_cast<float>(x) * static_cast<float>(x);
-      }
-    }
-  }
-  // The field vanishes on every face of a solid site.
-  for (std::uint32_t x = 0; x < spec.shape.x; ++x) {
-    for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
-      for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
-        if (spec.obstacles[site(spec, x, y, z)] == 0) {
-          continue;
-        }
-        const auto yz = static_cast<std::size_t>(spec.shape.z);
-        field.x_faces[(static_cast<std::size_t>(x) * spec.shape.y + y) * yz + z] = 0.0F;
-        field.x_faces[(static_cast<std::size_t>(x + 1) * spec.shape.y + y) * yz + z] = 0.0F;
-        field.y_faces[(static_cast<std::size_t>(x) * (spec.shape.y + 1) + y) * yz + z] = 0.0F;
-        field.y_faces[(static_cast<std::size_t>(x) * (spec.shape.y + 1) + y + 1) * yz + z] = 0.0F;
-      }
-    }
-  }
-  // Fluid enters and leaves through the y faces.
-  spec.y_lower = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
-  spec.y_upper = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
-  spec.velocity_field = std::move(field);
-  DriftScene scene{microsimulator::WorldState(300), {}};
-  scene.grid.emplace(spec);
-  std::uint32_t state = 99;
-  const auto next = [&state] {
-    state = state * 1664525U + 1013904223U;
-    return static_cast<float>(state >> 8) / static_cast<float>(1U << 24);
-  };
-  for (std::size_t cell = 0; cell < 250; ++cell) {
-    Vec3 position{spec.origin.x + 29.0F * next(), spec.origin.y + 39.0F * next(), 2.0F * next()};
-    if (position.x > -3.5F && position.x < 1.5F && position.y > -2.5F && position.y < 2.5F) {
-      position.x -= 6.0F;
-    }
-    const auto angle = 6.2831853F * next();
-    scene.state.add_cell({.position = position,
-                          .direction = {std::cos(angle), std::sin(angle), 0.0F},
-                          .length = 1.0F + 3.0F * next(),
-                          .radius = 0.5F,
-                          .fixed = cell % 11 == 0});
-  }
-  return scene;
-}
-
-struct DriftReference {
-  std::vector<std::array<float, 6>> rates;
-  std::vector<microsimulator::CellSnapshot> moved;
-};
-
-DriftReference run_drift(BackendKind backend, std::uint32_t device_index) {
-  auto scene = drift_scene();
-  auto compute = microsimulator::make_compute_backend(backend, device_index);
-  DriftReference result;
-  result.rates = compute->flow_drift_rates(scene.state, *scene.grid, 0.05F);
-  compute->advance_flow_drift(scene.state, *scene.grid, 0.4F, {});
-  result.moved = scene.state.cells();
-  return result;
-}
-
-bool same_drift(const DriftReference& left, const DriftReference& right) {
-  if (left.rates != right.rates || left.moved.size() != right.moved.size()) {
-    return false;
-  }
-  for (std::size_t index = 0; index < left.moved.size(); ++index) {
-    const auto& a = left.moved[index];
-    const auto& b = right.moved[index];
-    if (a.position.x != b.position.x || a.position.y != b.position.y ||
-        a.position.z != b.position.z || a.direction.x != b.direction.x ||
-        a.direction.y != b.direction.y || a.direction.z != b.direction.z) {
-      return false;
-    }
-  }
-  return true;
-}
-
-void require_close_drift(const DriftReference& actual, const DriftReference& expected,
-                         const std::string& label) {
-  require_near(flatten(actual.rates), flatten(expected.rates), backend_tolerance,
-               label + " drift rates");
-  require(actual.moved.size() == expected.moved.size(), label + ": drifted cells differ");
-  std::vector<float> a;
-  std::vector<float> b;
-  for (std::size_t index = 0; index < actual.moved.size(); ++index) {
-    for (const auto* cell : {&actual.moved[index], &expected.moved[index]}) {
-      auto& values = cell == &actual.moved[index] ? a : b;
-      values.insert(values.end(), {cell->position.x, cell->position.y, cell->position.z,
-                                   cell->direction.x, cell->direction.y, cell->direction.z});
-    }
-  }
-  require_near(a, b, backend_tolerance, label + " drifted geometry");
-}
-
-// Free cells move downstream and fixed cells stay where they are.
-void test_drift_moves_free_cells(const DriftReference& reference) {
-  const auto initial = drift_scene().state.cells();
-  for (std::size_t index = 0; index < initial.size(); ++index) {
-    const auto& before = initial[index];
-    const auto& after = reference.moved[index];
-    if (before.fixed) {
-      require(before.position.x == after.position.x && before.position.y == after.position.y,
-              "a fixed cell does not drift");
-    } else {
-      require(after.position.y > before.position.y, "a free cell drifts downstream");
-    }
-  }
-}
-
-// In fluid that turns as a rigid body at one radian a unit of time, a cell goes
-// around with it and its axis turns by the same angle, whatever its shape. A
-// midpoint step through the angle a turns the axis by a (1 + a^2 / 24) and takes
-// the cell around by a (1 + a^2 / 6). At the greatest angle of one step these
-// are 3 and 13 parts in ten thousand too far.
-void test_drift_turns_with_rotating_fluid(BackendKind backend, std::uint32_t device_index,
-                                          const std::string& label) {
-  auto spec = box(12, 12, 1);
-  const microsimulator::GridBoundary open{.kind = microsimulator::GridBoundaryKind::fixed,
-                                          .values = {0.0F}};
-  spec.x_lower = spec.x_upper = spec.y_lower = spec.y_upper = open;
-  microsimulator::SignalGridVelocityField field;
-  field.x_faces.resize(spec.x_face_count());
-  field.y_faces.resize(spec.y_face_count());
-  field.z_faces.assign(spec.z_face_count(), 0.0F);
-  for (std::uint32_t along = 0; along <= 12; ++along) {
-    for (std::uint32_t across = 0; across < 12; ++across) {
-      const auto offset = static_cast<float>(across) - 5.5F;
-      field.x_faces[(static_cast<std::size_t>(along) * 12) + across] = -offset;
-      field.y_faces[(static_cast<std::size_t>(across) * 13) + along] = offset;
-    }
-  }
-  spec.velocity_field = std::move(field);
-  std::optional<microsimulator::SignalGrid> grid;
-  grid.emplace(spec);
-  microsimulator::WorldState state(3);
-  state.add_cell({.position = {0, 0, 0}, .direction = {1, 0, 0}, .length = 3.0F, .radius = 0.5F});
-  state.add_cell({.position = {2, 0, 0}, .direction = {0, 1, 0}, .length = 0.0F, .radius = 0.5F});
-  state.add_cell({.position = {2, 0, 0},
-                  .direction = {1, 0, 0},
-                  .length = 1.0F,
-                  .radius = 0.5F,
-                  .fixed = true});
-  const float turn = 1.0F;
-  microsimulator::make_compute_backend(backend, device_index)
-      ->advance_flow_drift(state, *grid, turn, {});
-  const auto cells = state.cells();
-  const auto expect = [&](double actual, double expected, const std::string& what,
-                          double tolerance = 5.0e-4) {
-    require_close(actual, expected, tolerance, label + ": in rotating fluid, " + what);
-  };
-  expect(std::atan2(cells[0].direction.y, cells[0].direction.x), turn, "a rod turns");
-  expect(std::atan2(-cells[1].direction.x, cells[1].direction.y), turn, "a sphere turns");
-  expect(cells[0].position.x, 0.0, "a cell at the center stays");
-  expect(cells[1].position.x / 2.0, std::cos(turn), "a cell goes around, along x", 1.5e-3);
-  expect(cells[1].position.y / 2.0, std::sin(turn), "a cell goes around, along y", 1.5e-3);
-  expect(cells[2].position.x, 2.0, "a fixed cell stays");
-  expect(cells[2].direction.x, 1.0, "a fixed cell does not turn");
-}
-
 }  // namespace
 
 // Colonies that exercise the cell contact detection: random cells in a slab,
@@ -758,9 +564,7 @@ int main() {
   microsimulator::set_cpu_thread_count(1);
   const auto reference = run(BackendKind::cpu, 0);
   const auto contacts = run_contacts(BackendKind::cpu, 0);
-  const auto drift = run_drift(BackendKind::cpu, 0);
   test_container_faces(contacts);
-  test_drift_moves_free_cells(drift);
   const auto cell_contacts = run_cell_contacts(BackendKind::cpu, 0);
   test_cell_contacts_are_complete(cell_contacts);
   // The CPU gives the same bits on any number of threads.
@@ -771,7 +575,6 @@ int main() {
     const auto other = run_contacts(BackendKind::cpu, 0);
     require(same_contacts(contacts.nearest, other.nearest), label + ": nearest-face contacts differ");
     require(same_contacts(contacts.faces, other.faces), label + ": every-face contacts differ");
-    require(same_drift(drift, run_drift(BackendKind::cpu, 0)), label + ": flow drift differs");
     const auto graphs = run_cell_contacts(BackendKind::cpu, 0);
     for (std::size_t scene = 0; scene < graphs.size(); ++scene) {
       require(same_cell_contacts(cell_contacts[scene], graphs[scene]),
@@ -794,11 +597,6 @@ int main() {
             label + ": contacts differ on a second run");
     require_close_contacts(device_contacts.nearest, contacts.nearest, label + " nearest-face");
     require_close_contacts(device_contacts.faces, contacts.faces, label + " every-face");
-    test_drift_turns_with_rotating_fluid(backend, index, label);
-    const auto device_drift = run_drift(backend, index);
-    require(same_drift(device_drift, run_drift(backend, index)),
-            label + ": flow drift differs on a second run");
-    require_close_drift(device_drift, drift, label);
     const auto graphs = run_cell_contacts(backend, index);
     const auto repeated_graphs = run_cell_contacts(backend, index);
     for (std::size_t scene = 0; scene < graphs.size(); ++scene) {

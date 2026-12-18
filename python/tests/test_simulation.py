@@ -15,7 +15,6 @@ from microsimulator import (
     ContactParameters,
     CoupledRatePlan,
     ExternalConstraintKind,
-    FlowDriftParameters,
     GridBoundaryKind,
     GridShape,
     PlaneConstraintInit,
@@ -540,9 +539,10 @@ def test_flow_drift_clamps_endpoints_on_any_lattice(origin: float, spacing: floa
     cell.direction = Vec3(1.0, 0.0, 0.0)
     cell.length = 2.0 * spacing
     cell.radius = 0.3
+    cell.growth_rate = 0.0
     cell_id = simulation.add_cell(cell)
 
-    simulation.apply_flow_drift(0.1)
+    simulation.step(0.1, ContactDynamicsParameters())
 
     assert math.isclose(
         simulation.cell(cell_id).position.x,
@@ -550,48 +550,6 @@ def test_flow_drift_clamps_endpoints_on_any_lattice(origin: float, spacing: floa
         rel_tol=1.0e-5,
         abs_tol=1.0e-5,
     )
-
-
-def test_flow_drift_substeps_instead_of_clipping_the_total_rotation() -> None:
-    shape = GridShape()
-    shape.x, shape.y, shape.z = 3, 3, 1
-    grid = SignalGridSpec()
-    grid.signal_count = 1
-    grid.shape = shape
-    grid.spacing = Vec3(1.0, 1.0, 1.0)
-    grid.diffusion = [0.0]
-    grid.advection = [Vec3()]
-    grid.x_lower.kind = GridBoundaryKind.FIXED
-    grid.x_lower.values = [0.0]
-    grid.x_upper.kind = GridBoundaryKind.FIXED
-    grid.x_upper.values = [0.0]
-    field = SignalGridVelocityField()
-    field.x_faces = [float(y) for _ in range(4) for y in range(3)]
-    field.y_faces = [0.0] * 12
-    field.z_faces = [0.0] * 18
-    grid.velocity_field = field
-
-    cell = CellInit()
-    cell.position = Vec3(1.0, 1.0, 0.0)
-    cell.direction = Vec3(0.0, 1.0, 0.0)
-    cell.length = 2.0
-    cell.radius = 0.3
-
-    capped = Simulation()
-    capped.configure_signal_grid(grid)
-    capped_id = capped.add_cell(cell)
-    capped.apply_flow_drift(1.0)
-    limit = FlowDriftParameters().max_rotation_radians
-    assert capped.cell(capped_id).direction.x > 3 * math.sin(limit)
-
-    frozen = Simulation()
-    frozen.configure_signal_grid(grid)
-    frozen_id = frozen.add_cell(cell)
-    integration = FlowDriftParameters()
-    integration.max_rotation_radians = 0.0
-    frozen.apply_flow_drift(1.0, integration)
-    assert math.isclose(frozen.cell(frozen_id).direction.x, 0.0, abs_tol=1.0e-6)
-    assert math.isclose(frozen.cell(frozen_id).direction.y, 1.0, abs_tol=1.0e-6)
 
 
 def test_a_cell_inside_a_wall_samples_no_flow_and_does_not_drift() -> None:
@@ -619,9 +577,10 @@ def test_a_cell_inside_a_wall_samples_no_flow_and_does_not_drift() -> None:
     buried.direction = Vec3(1.0, 0.0, 0.0)
     buried.length = 0.0
     buried.radius = 0.3
+    buried.growth_rate = 0.0
     buried_id = simulation.add_cell(buried)
 
-    simulation.apply_flow_drift(0.5)
+    simulation.step(0.5, ContactDynamicsParameters())
 
     assert simulation.cell(buried_id).position.x == 2.0
     with pytest.raises(ValueError, match="inside a grid obstacle"):

@@ -18,7 +18,6 @@
 #include "core/external_contact_plan.hpp"
 #include "core/flow_drift_plan.hpp"
 #include "core/shared_constants.hpp"
-#include "microsimulator/mechanics.hpp"
 
 namespace microsimulator {
 namespace {
@@ -210,7 +209,7 @@ class ResidentStep {
     upload(StepBuffer::link_tension, std::vector<float>(links.size(), 0.0F));
     params_.link_count = link_count_;
     if (drift.grid != nullptr) {
-      const auto plan = detail::plan_flow_drift(state, *drift.grid, 0.0F, 0.0F);
+      const auto plan = detail::plan_flow_drift(state, *drift.grid, 0.0F);
       params_.has_drift = 1;
       params_.drift = plan.data;
       upload(StepBuffer::solid, plan.solid);

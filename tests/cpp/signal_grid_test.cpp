@@ -384,15 +384,17 @@ int main() {
     mover.position = {1.0F, 0.0F, 0.0F};
     mover.length = 0.0F;
     mover.radius = 0.4F;
+    mover.growth_rate = 0.0F;
     const auto mover_id = simulation.add_cell(mover);
     microsimulator::CellInit anchored = mover;
-    anchored.position = {0.5F, 0.0F, 0.0F};
+    anchored.position = {0.0F, 0.0F, 0.0F};
+    anchored.radius = 0.2F;
     anchored.fixed = true;
     const auto anchored_id = simulation.add_cell(anchored);
 
-    simulation.apply_flow_drift(0.25F);
+    simulation.step(0.25F, microsimulator::ContactDynamicsParameters{});
     assert_close(simulation.cell(mover_id).position.x, 1.25F);
-    assert_close(simulation.cell(anchored_id).position.x, 0.5F);
+    assert_close(simulation.cell(anchored_id).position.x, 0.0F);
   }
 
   {
@@ -423,9 +425,10 @@ int main() {
     rod.direction = {0.0F, 1.0F, 0.0F};
     rod.length = 1.0F;
     rod.radius = 0.3F;
+    rod.growth_rate = 0.0F;
     const auto rod_id = simulation.add_cell(rod);
 
-    simulation.apply_flow_drift(0.1F);
+    simulation.step(0.1F, microsimulator::ContactDynamicsParameters{});
     const auto drifted = simulation.cell(rod_id);
     assert(drifted.position.x > 1.0F);
     assert(drifted.direction.x > 0.04F);
@@ -468,15 +471,14 @@ int main() {
     drifter.direction = {1.0F, 0.0F, 0.0F};
     drifter.length = 1.0F;
     drifter.radius = 0.3F;
+    drifter.growth_rate = 0.0F;
     const auto drifter_id = simulation.add_cell(drifter);
-    assert_throws<std::logic_error>([&simulation] { simulation.apply_flow_drift(0.1F); });
-    assert_close(simulation.cell(drifter_id).position.x, 1.5F);
     simulation.set_velocity_field(microsimulator::SignalGridVelocityField{
         .x_faces = std::vector<float>(4, 2.0F),
         .y_faces = std::vector<float>(6, 0.0F),
         .z_faces = std::vector<float>(6, 0.0F),
     });
-    simulation.apply_flow_drift(0.1F);
+    simulation.step(0.1F, microsimulator::ContactDynamicsParameters{});
     assert_close(simulation.cell(drifter_id).position.x, 1.7F);
 
     microsimulator::Simulation bare;
@@ -484,13 +486,15 @@ int main() {
 
     // A rod whose tip pokes past the outermost site center drifts by sampling
     // the nearest in-grid point instead of erroring.
+    simulation.remove_cell(drifter_id);
     microsimulator::CellInit poking;
     poking.position = {2.5F, 0.0F, 0.0F};
     poking.direction = {1.0F, 0.0F, 0.0F};
     poking.length = 1.5F;
     poking.radius = 0.3F;
+    poking.growth_rate = 0.0F;
     const auto poking_id = simulation.add_cell(poking);
-    simulation.apply_flow_drift(0.1F);
+    simulation.step(0.1F, microsimulator::ContactDynamicsParameters{});
     assert_close(simulation.cell(poking_id).position.x, 2.7F);
   }
 
@@ -518,56 +522,12 @@ int main() {
     poking.direction = {1.0F, 0.0F, 0.0F};
     poking.length = 2.0F;
     poking.radius = 0.3F;
+    poking.growth_rate = 0.0F;
     const auto poking_id = simulation.add_cell(poking);
-    simulation.apply_flow_drift(0.1F);
+    simulation.step(0.1F, microsimulator::ContactDynamicsParameters{});
     assert_close(simulation.cell(poking_id).position.x, 9.9F);
   }
 
-  {
-    // The angular limit controls internal substeps, not the total motion.
-    microsimulator::SignalGridSpec spec;
-    spec.signal_count = 1;
-    spec.shape = {.x = 3, .y = 3, .z = 1};
-    spec.diffusion = {0.0F};
-    spec.advection = {{0.0F, 0.0F, 0.0F}};
-    spec.x_lower.kind = microsimulator::GridBoundaryKind::fixed;
-    spec.x_lower.values = {0.0F};
-    spec.x_upper.kind = microsimulator::GridBoundaryKind::fixed;
-    spec.x_upper.values = {0.0F};
-    std::vector<float> x_faces(12, 0.0F);
-    for (std::uint32_t fx = 0; fx < 4; ++fx) {
-      for (std::uint32_t y = 0; y < 3; ++y) {
-        x_faces[(fx * 3) + y] = static_cast<float>(y);
-      }
-    }
-    spec.velocity_field = microsimulator::SignalGridVelocityField{
-        .x_faces = x_faces,
-        .y_faces = std::vector<float>(12, 0.0F),
-        .z_faces = std::vector<float>(18, 0.0F),
-    };
-
-    microsimulator::CellInit rod;
-    rod.position = {1.0F, 1.0F, 0.0F};
-    rod.direction = {0.0F, 1.0F, 0.0F};
-    rod.length = 2.0F;
-    rod.radius = 0.3F;
-
-    microsimulator::Simulation capped;
-    capped.configure_signal_grid(spec);
-    const auto capped_id = capped.add_cell(rod);
-    capped.apply_flow_drift(1.0F);
-    const auto limit = microsimulator::FlowDriftParameters{}.max_rotation_radians;
-    assert(capped.cell(capped_id).direction.x > 3 * std::sin(limit));
-    assert_close(microsimulator::norm(capped.cell(capped_id).direction), 1.0F);
-
-    microsimulator::Simulation frozen;
-    frozen.configure_signal_grid(spec);
-    const auto frozen_id = frozen.add_cell(rod);
-    frozen.apply_flow_drift(
-        1.0F, microsimulator::FlowDriftParameters{.max_rotation_radians = 0.0F});
-    assert_close(frozen.cell(frozen_id).direction.x, 0.0F);
-    assert_close(frozen.cell(frozen_id).direction.y, 1.0F);
-  }
   {
     // A lattice fine enough through the depth that the implicit operator's
     // diagonal is several times the identity. The residual of a field near

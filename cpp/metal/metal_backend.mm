@@ -684,17 +684,6 @@ class MetalBackend final : public ComputeBackend {
     return cell_kernels_->external_contacts(state, constraints, parameters, true);
   }
 
-  [[nodiscard]] std::vector<std::array<float, 6>> flow_drift_rates(const WorldState& state,
-                                                                   const SignalGrid& grid,
-                                                                   float dt) override {
-    return cell_kernels_->flow_drift_rates(state, grid, dt);
-  }
-
-  void advance_flow_drift(WorldState& state, const SignalGrid& grid, float dt,
-                          const FlowDriftParameters& parameters) override {
-    cell_kernels_->advance_flow_drift(state, grid, dt, parameters);
-  }
-
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
                                       const FlowParameters& parameters) override {
     return flow_solver_->solve(spec, ports, parameters);

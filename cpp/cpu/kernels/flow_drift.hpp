@@ -26,9 +26,6 @@ using namespace shared;
 //
 // A cell's center holds its length in w, and its axis its radius in w.
 
-// The most substeps one cell's drift over a step may take.
-inline constexpr uint drift_substep_limit = 100000u;
-
 // The unit vector along `value`, or the zero vector when it has no
 // direction.
 inline Vec3f drift_normalized(Vec3f value) {
@@ -258,88 +255,6 @@ inline uint flow_drift_rates_cell(uint cell, FlowDriftData data, const float4* c
   out[3] = angular.x;
   out[4] = angular.y;
   out[5] = angular.z;
-  return drift_ok;
-}
-
-// Carries `cell` with the flow over `data.dt` by midpoint substeps that move
-// it no further than `data.spacing.w` and turn it no more than
-// `data.origin.w`, and writes its new center and axis to `moved_centers` and
-// `moved_axes`. Returns a status.
-inline uint flow_drift_advance_cell(uint cell, FlowDriftData data, const float4* centers,
-                                    const float4* axes, const uchar* fixed_cells,
-                                    const uchar* solid, const float* x_faces, const float* y_faces,
-                                    const float* z_faces, float4* moved_centers,
-                                    float4* moved_axes) {
-  const float4 center = centers[cell];
-  const float4 rod = axes[cell];
-  moved_centers[cell] = center;
-  moved_axes[cell] = rod;
-  if (fixed_cells[cell] != 0u) {
-    return drift_ok;
-  }
-  Vec3f position = Vec3f{center.x, center.y, center.z};
-  Vec3f direction = Vec3f{rod.x, rod.y, rod.z};
-  const float lambda = drift_shape_factor(center.w, rod.w);
-  const float max_rotation = data.origin.w;
-  const bool rotates = max_rotation != 0.0f;
-  const float spatial_step = data.spacing.w;
-  float remaining = data.dt;
-  uint steps = 0u;
-  while (remaining > 0.0f) {
-    if (++steps > drift_substep_limit) {
-      return drift_too_many_substeps;
-    }
-    const DriftDerivative start = drift_derivative(position, direction, lambda, rotates, data,
-                                                   solid, x_faces, y_faces, z_faces);
-    float step = remaining;
-    const float speed = length(start.velocity);
-    if (speed > 0.0f && spatial_step / speed < step) {
-      step = spatial_step / speed;
-    }
-    const float turning = length(start.orientation);
-    if (turning > 0.0f && max_rotation / turning < step) {
-      step = max_rotation / turning;
-    }
-    DriftDerivative middle;
-    while (true) {
-      const float half_step = step * 0.5f;
-      const Vec3f midpoint = (position + (start.velocity * half_step));
-      const Vec3f mid_direction = drift_normalized((direction + (start.orientation * half_step)));
-      if (dot(mid_direction, mid_direction) == 0.0f) {
-        return drift_degenerate_direction;
-      }
-      middle = drift_derivative(midpoint, mid_direction, lambda, rotates, data, solid, x_faces,
-                                y_faces, z_faces);
-      if (step * length(middle.velocity) <= spatial_step * 1.001f &&
-          (!rotates || step * length(middle.orientation) <= max_rotation * 1.001f)) {
-        break;
-      }
-      step *= 0.5f;
-      if (step <= 0.0f) {
-        return drift_substep_underflow;
-      }
-    }
-    if (!(step > 0.0f) || step * 0.0f != 0.0f) {
-      return drift_invalid_substep;
-    }
-    position = (position + (middle.velocity * step));
-    direction = drift_normalized((direction + (middle.orientation * step)));
-    if (dot(direction, direction) == 0.0f) {
-      return drift_degenerate_direction;
-    }
-    remaining = remaining - step > 0.0f ? remaining - step : 0.0f;
-  }
-  if (!drift_finite(position)) {
-    return drift_non_finite;
-  }
-  float4* moved_center = moved_centers + cell;
-  moved_center->x = position.x;
-  moved_center->y = position.y;
-  moved_center->z = position.z;
-  float4* moved_axis = moved_axes + cell;
-  moved_axis->x = direction.x;
-  moved_axis->y = direction.y;
-  moved_axis->z = direction.z;
   return drift_ok;
 }
 

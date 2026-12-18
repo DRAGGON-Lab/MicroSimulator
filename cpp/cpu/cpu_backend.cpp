@@ -4,7 +4,6 @@
 
 #include "cpu/cpu_contact_step.hpp"
 #include "cpu/cpu_deposition.hpp"
-#include "cpu/cpu_flow_drift.hpp"
 #include "microsimulator/backend.hpp"
 
 namespace microsimulator {
@@ -71,17 +70,6 @@ class CpuBackend final : public ComputeBackend {
       const WorldState& state, const ConstraintSet& constraints,
       const ConstraintContactParameters& parameters) override {
     return find_external_contact_faces_cpu(state, constraints, parameters);
-  }
-
-  [[nodiscard]] std::vector<std::array<float, 6>> flow_drift_rates(const WorldState& state,
-                                                                   const SignalGrid& grid,
-                                                                   float dt) override {
-    return flow_drift_rates_cpu(state, grid, dt);
-  }
-
-  void advance_flow_drift(WorldState& state, const SignalGrid& grid, float dt,
-                          const FlowDriftParameters& parameters) override {
-    advance_flow_drift_cpu(state, grid, dt, parameters);
   }
 
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,

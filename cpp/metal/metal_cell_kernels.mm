@@ -171,7 +171,6 @@ struct CellKernels::Impl {
   id<MTLComputePipelineState> external_count;
   id<MTLComputePipelineState> external_fill;
   id<MTLComputePipelineState> drift_rates;
-  id<MTLComputePipelineState> drift_advance;
   id<MTLComputePipelineState> zero_values;
   id<MTLComputePipelineState> cell_bounds;
   id<MTLComputePipelineState> cell_width_leaf;
@@ -188,7 +187,7 @@ struct CellKernels::Impl {
   Buffer contact_centers, contact_axes, contact_constraints, pair_counts, pair_scan_totals,
       contact_records;
   Buffer drift_centers, drift_axes, drift_fixed, drift_solid, drift_x_faces, drift_y_faces,
-      drift_z_faces, drift_output, drift_moved_centers, drift_moved_axes, drift_status;
+      drift_z_faces, drift_output, drift_status;
   Buffer cell_centers, cell_axes, cell_ids, cell_lower, cell_upper, cell_width_a, cell_width_b,
       cell_coordinates, bucket_counts, bucket_cursors, bucket_scan_totals, bucket_members,
       candidate_counts, candidate_scan_totals, candidates, pair_contact_counts,
@@ -271,7 +270,6 @@ CellKernels::CellKernels(std::uint32_t device_index) : impl_(std::make_unique<Im
     impl.external_count = make_pipeline(impl.device, library, @"external_count");
     impl.external_fill = make_pipeline(impl.device, library, @"external_fill");
     impl.drift_rates = make_pipeline(impl.device, library, @"drift_rates");
-    impl.drift_advance = make_pipeline(impl.device, library, @"drift_advance");
     impl.zero_values = make_pipeline(impl.device, library, @"zero_values");
     impl.cell_bounds = make_pipeline(impl.device, library, @"cell_bounds_kernel");
     impl.cell_width_leaf = make_pipeline(impl.device, library, @"cell_width_leaf_kernel");
@@ -621,70 +619,6 @@ ContactGraph CellKernels::cell_contacts(const WorldState& state,
         static_cast<const device::CellContactRecord*>(impl.cell_records.get().contents);
     return detail::finish_cell_contacts(plan, {records, contact_total});
   }
-}
-
-std::vector<std::array<float, 6>> CellKernels::flow_drift_rates(const WorldState& state,
-                                                                const SignalGrid& grid, float dt) {
-  const auto plan = detail::plan_flow_drift(state, grid, dt, 0.0F);
-  const auto cells = plan.data.cell_count;
-  auto& impl = *impl_;
-  @autoreleasepool {
-    impl.load_drift(plan);
-    impl.drift_output.reserve(impl.device, 6 * plan.centers.size() * sizeof(float), "drift rates");
-    id<MTLCommandBuffer> command = [impl.queue commandBuffer];
-    id<MTLComputeCommandEncoder> encoder = [command computeCommandEncoder];
-    if (command == nil || encoder == nil) {
-      throw std::runtime_error("failed to create a Metal drift command");
-    }
-    impl.bind_drift_inputs(encoder);
-    [encoder setBuffer:impl.drift_output.get() offset:0 atIndex:7];
-    [encoder setBuffer:impl.drift_status.get() offset:0 atIndex:8];
-    [encoder setBytes:&plan.data length:sizeof(plan.data) atIndex:9];
-    dispatch(encoder, impl.drift_rates, cells);
-    [encoder endEncoding];
-    [command commit];
-    [command waitUntilCompleted];
-    if (command.status == MTLCommandBufferStatusError) {
-      throw_metal_error("Metal drift command failed", command.error);
-    }
-  }
-  detail::check_flow_drift_status(impl.drift_status.read<std::uint32_t>(cells));
-  const auto rates = impl.drift_output.read<float>(6 * static_cast<std::size_t>(cells));
-  return detail::unpack_flow_drift_rates(rates, cells);
-}
-
-void CellKernels::advance_flow_drift(WorldState& state, const SignalGrid& grid, float dt,
-                                     const FlowDriftParameters& parameters) {
-  const auto plan = detail::plan_flow_drift(state, grid, dt, parameters.max_rotation_radians);
-  const auto cells = plan.data.cell_count;
-  auto& impl = *impl_;
-  @autoreleasepool {
-    impl.load_drift(plan);
-    const auto bytes = plan.centers.size() * sizeof(device::float4);
-    impl.drift_moved_centers.reserve(impl.device, bytes, "drift moved centers");
-    impl.drift_moved_axes.reserve(impl.device, bytes, "drift moved axes");
-    id<MTLCommandBuffer> command = [impl.queue commandBuffer];
-    id<MTLComputeCommandEncoder> encoder = [command computeCommandEncoder];
-    if (command == nil || encoder == nil) {
-      throw std::runtime_error("failed to create a Metal drift command");
-    }
-    impl.bind_drift_inputs(encoder);
-    [encoder setBuffer:impl.drift_moved_centers.get() offset:0 atIndex:7];
-    [encoder setBuffer:impl.drift_moved_axes.get() offset:0 atIndex:8];
-    [encoder setBuffer:impl.drift_status.get() offset:0 atIndex:9];
-    [encoder setBytes:&plan.data length:sizeof(plan.data) atIndex:10];
-    dispatch(encoder, impl.drift_advance, cells);
-    [encoder endEncoding];
-    [command commit];
-    [command waitUntilCompleted];
-    if (command.status == MTLCommandBufferStatusError) {
-      throw_metal_error("Metal drift command failed", command.error);
-    }
-  }
-  detail::check_flow_drift_status(impl.drift_status.read<std::uint32_t>(cells));
-  const auto centers = impl.drift_moved_centers.read<device::float4>(cells);
-  const auto axes = impl.drift_moved_axes.read<device::float4>(cells);
-  detail::apply_flow_drift_moves(state, centers, axes);
 }
 
 detail::ProbeOutputs CellKernels::probe(const detail::KernelProbe& probe) {
