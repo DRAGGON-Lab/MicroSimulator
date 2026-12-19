@@ -22,7 +22,7 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 ### Worked examples
 
-The flow solvers' operators, their assembly, the resolved solve, the combination of ports, the drift of cells, a step of transport, growth and dilution, the binding of links, and a contact substep at given forces have worked examples. [The coverage list](../tests/conformance/README.md#coverage) names the quantities that have none, which are tested by other means.
+The flow solvers' operators, their assembly, the resolved solve, the wall shear of a solved field, the combination of ports, the drift of cells, a step of transport, growth and dilution, the binding of links, and a contact substep at given forces have worked examples. [The coverage list](../tests/conformance/README.md#coverage) names the quantities that have none, which are tested by other means.
 
 | Package | Delivers | Size |
 | --- | --- | --- |

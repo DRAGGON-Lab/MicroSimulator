@@ -237,6 +237,43 @@ def test_danino_tutorial_uses_device_flow_obstacles_and_washout() -> None:
     assert nutrient_loss.sum() == 0.0
 
 
+def test_wall_shear_example_reads_the_stress_on_the_floor() -> None:
+    model, _ = _build("../wall_shear.py", 0)
+    shear = model.wall_shear_stress()
+    # The lattice reaches one solid site past the device on every side.
+    assert shear.shape == (42, 122, 10)
+    # The lowest and the highest fluid sites stand beside the floor and the
+    # roof, which bear alike.
+    floor, roof = shear[:, :, 1], shear[:, :, -2]
+    assert np.allclose(floor, roof, rtol=1.0e-3, atol=1.0e-4)
+    # At mid-channel the floor bears a little more than plates 8 apart do at
+    # the section's mean speed, 6 viscosity u / H, because the side walls
+    # slow the fluid beside them: more so in the throat, a quarter as wide.
+    wide = 6.0 * 1.0e-3 * 500.0 / 8.0
+    assert 1.0 < floor[21, 21] / wide < 1.2
+    assert 1.1 < floor[21, 61] / (4.0 * wide) < 1.4
+    # A site in the middle of the fluid touches no wall.
+    assert shear[21, 21, 5] == 0.0
+    # The stress follows the speed of the flow.
+    assert math.isclose(floor[21, 61] / floor[21, 21], 4.4, rel_tol=0.05)
+
+    shallow = (
+        ms.Model.builder("shallow")
+        .inside(
+            ms.Layout(
+                boxes=[((0.0, 0.0, 0.0), (20.0, 40.0, 4.0))],
+                size=(20.0, 40.0),
+                ports=[ms.Port(ms.GridFace.Y_LOWER, speed=10.0), ms.Port(ms.GridFace.Y_UPPER)],
+            ).carrying(ms.Signal("dye"), ms.Medium(diffusion=1.0))
+        )
+        .build()
+    )
+    with pytest.raises(ms.ModelError, match="needs resolved flow"):
+        shallow.wall_shear_stress()
+    with pytest.raises(ms.ModelError, match="needs a device with a flow"):
+        ms.Model.builder("dry").inoculate(ms.Strain("cell")).build().wall_shear_stress()
+
+
 def test_pillar_channel_anchors_sheds_and_washes_out() -> None:
     model, _ = _build("pillar_channel.py", 7)
     # 250 steps crosses the flow re-solve cadence at step 100 and sheds

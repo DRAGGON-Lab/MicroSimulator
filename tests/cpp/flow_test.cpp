@@ -460,6 +460,21 @@ int main() {
     // of the discrete one.
     assert(std::abs(gradient - (12.0F * viscosity * mean_speed)) <=
            0.01F * 12.0F * viscosity * mean_speed);
+
+    auto solved = spec;
+    solved.velocity_field = result.field;
+    const auto shear = microsimulator::wall_shear_stress(solved, viscosity);
+    assert(shear.size() == spec.site_count());
+    for (std::uint32_t x = 0; x < nx; ++x) {
+      for (std::uint32_t y = 0; y < ny; ++y) {
+        const auto value = shear[(static_cast<std::size_t>(x) * ny) + y];
+        if (x == 0 || x + 1 == nx) {
+          assert(std::abs(value - (0.5F * gradient)) <= 2.0e-3F * gradient);
+        } else {
+          assert(value == 0.0F);
+        }
+      }
+    }
 }
 
   {

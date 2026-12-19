@@ -90,11 +90,15 @@ The velocity field a solve returns holds what each face carries through a whole 
 
 With stated walls, the conductance of a plane channel whose walls fall between sites, the conductance of a round pipe, and the pressure lost past a round pillar all converge at second order, where walls on the faces between sites give errors of several percent that do not fall steadily. The velocity at the few faces nearest a curved or slanted wall converges at first order: a wall that cuts a site diagonally passes fluid between two faces that the grid does not join, and the solve carries that volume through the nearest face it does join. Quantities summed over a section or a surface do not show this, and values at single sites beside such a wall do.
 
-## Pressure
+## Pressure and wall shear
 
 Every solve takes the fluid's viscosity and returns the pressure at each site beside the velocity. With lengths in micrometers and the viscosity in pN·T/µm², for a model time unit T, pressures are in pascals, because one pascal is one piconewton per square micrometer. A pressure port states its pressure in pascals, and each port of a solved field reports the pressure held outside it.
 
 The two solvers take pressure from different balances. The resolved solver balances the pressure gradient against viscous stress on the grid. The shallow solver gives each column the mobility of flow between parallel plates, $H^2 / (12\mu)$ for gap height $H$ and viscosity $\mu$, so its pressures are those of a gap whose floor and roof carry all the resistance.
+
+`Model.wall_shear_stress` returns the largest shear stress that a wall exerts on the fluid of each site, in pascals, from the flow the model last solved. A wall is a solid neighbor or a closed side of the grid. The velocity along a wall is taken at the site's center and falls to zero at the wall, half a grid spacing away, which is the stress the resolved momentum balance exerts through its no-slip condition. The wall stresses of a resolved field therefore balance its pressure forces exactly on the grid, and in plane Poiseuille flow they differ from the analytic $6\mu\bar u/H$ by a relative $2h^2/H^2$ at spacing $h$. On a grid that states its [distance from its walls](#walls-between-sites), as a `Layout` with resolved flow does, a solid neighbor's wall stands at the stated distance from the site's center, in any direction, and the whole velocity at the center falls to zero over it. In a round pipe 32 sites across, the mean of that stress over the sites beside the wall is within 5% of the exact value.
+
+The stress is computed on the host from the solved field, whichever backend solved it, because it is read between steps and no step depends on it. It needs a resolved field. A field from the shallow solver carries one mean speed for each column and no profile across the gap, so the model refuses to report a wall shear for it: the floor and roof of a shallow column bear the parallel-plate value $6\mu\bar u/H$. [`examples/wall_shear.py`](../../examples/wall_shear.py) reads the stress on the floor of a channel with a throat.
 
 ## Choosing a solver
 

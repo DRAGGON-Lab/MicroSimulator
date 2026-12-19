@@ -766,6 +766,139 @@ struct PressurePreconditioner {
   return result;
 }
 
+// What the wall shear of a grid's velocity field is measured from: the
+// velocity at the center of every face, and for every site the distance of
+// its center from a solid wall beside it. The distance is zero where no solid
+// site stands beside a site and on a grid that states no distance, whose
+// walls stand half a spacing from a site's center.
+struct WallShearInputs {
+  std::vector<float> velocity;
+  std::vector<float> reach;
+};
+
+[[nodiscard]] inline WallShearInputs wall_shear_inputs(const SignalGridSpec& spec,
+                                                       const FlowGridLayout& layout) {
+  const auto& field = *spec.velocity_field;
+  WallShearInputs inputs;
+  inputs.velocity.reserve(layout.total_face_count());
+  inputs.velocity.insert(inputs.velocity.end(), field.x_faces.begin(), field.x_faces.end());
+  inputs.velocity.insert(inputs.velocity.end(), field.y_faces.begin(), field.y_faces.end());
+  inputs.velocity.insert(inputs.velocity.end(), field.z_faces.begin(), field.z_faces.end());
+  inputs.reach.assign(layout.site_count(), 0.0F);
+  const WallGeometry walls(spec, layout);
+  if (!walls.stated()) {
+    return inputs;
+  }
+  // The field holds what each face carries through a whole face of the grid.
+  for (std::size_t index = 0; index < inputs.velocity.size(); ++index) {
+    if (inputs.velocity[index] != 0.0F) {
+      inputs.velocity[index] = static_cast<float>(static_cast<double>(inputs.velocity[index]) /
+                                                  walls.flux_weight(index));
+    }
+  }
+  const auto nearest = wall_reach_floor * static_cast<double>(*std::min_element(
+                                              layout.spacing().begin(), layout.spacing().end()));
+  for (std::size_t site = 0; site < inputs.reach.size(); ++site) {
+    if (spec.solid_site(site)) {
+      continue;
+    }
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      for (const auto offset : {-1, 1}) {
+        const auto neighbor = layout.neighbor_site(site, axis, offset);
+        if (layout.dimensions()[axis] > 1 && neighbor.has_value() && spec.solid_site(*neighbor)) {
+          inputs.reach[site] =
+              static_cast<float>(std::max(static_cast<double>(spec.wall_distance[site]), nearest));
+        }
+      }
+    }
+  }
+  return inputs;
+}
+
+// The largest shear stress a wall exerts on the fluid of one site. A wall is a
+// solid neighbor or an exterior face that carries no flow. The velocity along
+// a wall is the mean of the site's two opposing faces in each tangential
+// direction, and it falls to zero at the wall, half a spacing from the site's
+// center. That slope is the stress the resolved
+// momentum operator exerts through its reflected wall values, so the wall
+// stresses of a solved field balance its pressure forces. Where `reach`
+// states how far a solid wall stands from the site's center, the stress is
+// that of the whole velocity falling to zero over that distance.
+[[nodiscard]] inline float site_wall_shear(const SignalGridSpec& spec, const FlowGridLayout& layout,
+                                           const std::array<std::span<const float>, 3>& faces,
+                                           std::size_t site, float viscosity, float reach) {
+  if (spec.solid_site(site)) {
+    return 0.0F;
+  }
+  const auto dimensions = layout.dimensions();
+  const auto at = layout.site_coordinates(site);
+  std::array<float, 3> center{};
+  for (std::size_t component = 0; component < 3; ++component) {
+    auto upper = at;
+    ++upper[component];
+    const auto low = layout.local_face_index(component, at[0], at[1], at[2]);
+    const auto high = layout.local_face_index(component, upper[0], upper[1], upper[2]);
+    center[component] = 0.5F * (faces[component][low] + faces[component][high]);
+  }
+  float largest = 0.0F;
+  for (std::size_t normal = 0; normal < 3; ++normal) {
+    // A single layer of sites is a direction of invariance with no walls.
+    if (dimensions[normal] == 1) {
+      continue;
+    }
+    for (const auto offset : {-1, 1}) {
+      const auto neighbor = layout.neighbor_site(site, normal, offset);
+      bool wall = false;
+      if (neighbor.has_value()) {
+        wall = spec.solid_site(*neighbor);
+      } else {
+        auto face = at;
+        if (offset > 0) {
+          ++face[normal];
+        }
+        wall = faces[normal][layout.local_face_index(normal, face[0], face[1], face[2])] == 0.0F;
+      }
+      if (!wall) {
+        continue;
+      }
+      if (neighbor.has_value() && reach > 0.0F) {
+        const auto square =
+            (center[0] * center[0]) + (center[1] * center[1]) + (center[2] * center[2]);
+        largest = std::max(largest, viscosity * std::sqrt(square) / reach);
+        continue;
+      }
+      float square = 0.0F;
+      for (std::size_t tangent = 0; tangent < 3; ++tangent) {
+        if (tangent != normal) {
+          square += center[tangent] * center[tangent];
+        }
+      }
+      largest = std::max(largest, 2.0F * viscosity * std::sqrt(square) / layout.spacing()[normal]);
+    }
+  }
+  return largest;
+}
+
+// The wall shear of every site of a grid, from the inputs above.
+[[nodiscard]] inline std::vector<float> wall_shear_of(const SignalGridSpec& spec,
+                                                      const FlowGridLayout& layout,
+                                                      const WallShearInputs& inputs,
+                                                      float viscosity) {
+  const std::span<const float> velocity(inputs.velocity);
+  const auto offsets = layout.face_offsets();
+  const auto counts = layout.face_counts();
+  const std::array<std::span<const float>, 3> faces{velocity.subspan(offsets[0], counts[0]),
+                                                    velocity.subspan(offsets[1], counts[1]),
+                                                    velocity.subspan(offsets[2], counts[2])};
+  std::vector<float> shear(layout.site_count(), 0.0F);
+  parallel_for(shear.size(), flow_grain, [&](std::size_t begin, std::size_t end) {
+    for (std::size_t site = begin; site < end; ++site) {
+      shear[site] = site_wall_shear(spec, layout, faces, site, viscosity, inputs.reach[site]);
+    }
+  });
+  return shear;
+}
+
 // How far a block solve goes. The outer FGMRES iteration holds the answer to
 // `relative_tolerance` whatever the inner solves reach, so the inner
 // tolerance sets only how the work divides between them, and 10^-2 does the

@@ -42,6 +42,7 @@ from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
     signal_boundary_region_count,
     signal_boundary_region_offsets,
     simulation_of,
+    wall_shear_stress,
 )
 from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
     save_checkpoint as _save_checkpoint,
@@ -132,4 +133,5 @@ __all__ = [
     "signal_boundary_region_count",
     "signal_boundary_region_offsets",
     "simulation_of",
+    "wall_shear_stress",
 ]

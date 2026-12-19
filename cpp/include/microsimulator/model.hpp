@@ -455,6 +455,12 @@ class Model {
   // Every signal's concentration at a point, in the order of the signals.
   // Throws for a point outside the lattice or inside a wall.
   [[nodiscard]] std::vector<float> sample_signals(Vec3 position) const;
+  // The largest shear stress a wall exerts on the fluid of each site of the
+  // device's lattice, in Pa, from its flow as last solved: x outermost, then
+  // y, then z, with zero at a site that touches no wall. Throws ModelError
+  // unless the device's flow is resolved, because the shallow solver carries
+  // no profile across its gap.
+  [[nodiscard]] std::vector<float> wall_shear_stress() const;
   // The document a checkpoint of this model holds.
   [[nodiscard]] struct CheckpointDocument checkpoint_document(
       const JsonValue& provenance = JsonValue::object({})) const;

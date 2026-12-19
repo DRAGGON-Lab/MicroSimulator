@@ -1119,7 +1119,13 @@ void bind_model(nb::module_& module) {
             const auto shape = view.shape();
             return array_of<float, 3>(view.data(), {shape.x, shape.y, shape.z});
           },
-          "signal"_a);
+          "signal"_a)
+      .def("wall_shear_stress", [](const ms::Model& model) {
+        BusyObjects::require_idle(&model);
+        const auto shear = model.wall_shear_stress();
+        const auto shape = ms::detail::ModelAccess::simulation(model).signal_grid()->spec().shape;
+        return array_of<float, 3>(std::span<const float>(shear), {shape.x, shape.y, shape.z});
+      });
 
   module.attr("API_VERSION") = std::string(ms::document_api_version);
   // The library version, which is also the version documents record as their producer.

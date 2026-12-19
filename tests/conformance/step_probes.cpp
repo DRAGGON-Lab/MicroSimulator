@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "core/contact_step_device.hpp"
+#include "core/flow_resolved_system.hpp"
 #include "core/links.hpp"
 #include "core/shared_constants.hpp"
 #include "microsimulator/rate_plan.hpp"
@@ -325,6 +326,21 @@ ProbeOutputs probe_cell_growth(ComputeBackend& /*backend*/, const KernelProbe& p
   return {{"lengths", {grown.begin(), grown.end()}}};
 }
 
+ProbeOutputs probe_wall_shear(ComputeBackend& /*backend*/, const KernelProbe& probe) {
+  auto spec = probe.spec;
+  const auto fluid = probe.mask("fluid");
+  spec.obstacles.assign(fluid.size(), 0);
+  for (std::size_t site = 0; site < fluid.size(); ++site) {
+    spec.obstacles[site] = fluid[site] == 0 ? 1 : 0;
+  }
+  const detail::FlowGridLayout layout(spec);
+  const auto shear =
+      detail::wall_shear_of(spec, layout,
+                            {.velocity = probe.floats("velocity"), .reach = probe.floats("reach")},
+                            probe.scalar("viscosity"));
+  return {{"shear", detail::widen(shear)}};
+}
+
 // Steps `signals` copies of the signal the probe gives, and returns the last.
 ProbeOutputs step_transport(ComputeBackend& backend, const KernelProbe& probe,
                             std::size_t signals) {
@@ -425,6 +441,7 @@ const std::map<std::string, Probe>& probes() {
       {"contact_substep_by_steps", probe_contact_substep_by_steps},
       {"drift_rates", probe_drift_rates},
       {"cell_growth", probe_cell_growth},
+      {"wall_shear", probe_wall_shear},
       {"transport_step", probe_transport_step},
       {"transport_step_by_sweeps", probe_transport_step_by_sweeps},
       {"link_binding", probe_link_binding},

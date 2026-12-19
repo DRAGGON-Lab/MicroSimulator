@@ -25,6 +25,7 @@ NB_MODULE(_core, module) {
   module.doc() = "MicroSimulator native simulation core";
 
   module.def("backend_device_count", &microsimulator::backend_device_count, "backend"_a);
+  module.def("wall_shear_stress", &microsimulator::wall_shear_stress, "spec"_a, "viscosity"_a);
   module.def(
       "signal_boundary_region_offsets",
       [](const microsimulator::SignalGridSpec& spec) {

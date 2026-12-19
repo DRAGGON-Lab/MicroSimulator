@@ -133,6 +133,14 @@ struct FlowResult {
   FlowPortBasis basis;
 };
 
+// The largest shear stress a wall exerts on the fluid of each site, in Pa,
+// from the velocity field of `spec`, which a resolved solve gave. A wall is a
+// solid site or a closed side of the grid, and it stands half a spacing from
+// the velocities beside it, or where the grid states its walls. A site that
+// touches no wall has none. A field from the shallow solver carries no
+// profile across its gap, and this is not its wall shear.
+[[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity);
+
 // Checks that a grid and its ports state a solvable flow: the port faces are
 // fixed boundaries, the ports lie on their faces without
 // overlapping, each opens onto fluid, at least one holds a pressure, and every

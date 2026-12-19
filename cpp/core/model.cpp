@@ -2293,6 +2293,20 @@ std::vector<float> Model::sample_signals(Vec3 position) const {
   return impl_->simulation->sample_signals(position);
 }
 
+std::vector<float> Model::wall_shear_stress() const {
+  const auto* grid = impl_->simulation->signal_grid();
+  if (grid == nullptr || !grid->spec().velocity_field.has_value()) {
+    throw ModelError("wall shear stress needs a device with a flow");
+  }
+  if (impl_->flow_solver != FlowSolverKind::resolved) {
+    throw ModelError(
+        "wall shear stress needs resolved flow: the shallow solver carries no "
+        "profile across its gap, whose floor and roof bear 6 viscosity u / H at a "
+        "column's mean speed u and height H");
+  }
+  return microsimulator::wall_shear_stress(grid->spec(), impl_->fluid().viscosity);
+}
+
 Simulation& detail::ModelAccess::simulation(Model& model) noexcept {
   return *model.impl_->simulation;
 }

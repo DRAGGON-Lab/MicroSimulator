@@ -25,6 +25,7 @@
     "contact_substep_by_steps": ["step_solve_respond_kernel", "step_solve_rows_kernel"],
     "link_binding": [],
     "cell_growth": [],
+    "wall_shear": [],
     "dilution": [],
     "transport_step": [
       "implicit_jacobi", "implicit_residual_terms", "reduce_signal_sum_pairs", "reduce_sum_pairs",

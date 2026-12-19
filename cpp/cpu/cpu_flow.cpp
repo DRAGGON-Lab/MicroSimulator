@@ -231,6 +231,16 @@ void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> p
   }
 }
 
+std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity) {
+  spec.validate();
+  validate_viscosity(viscosity);
+  if (!spec.velocity_field.has_value()) {
+    throw std::invalid_argument("wall shear stress needs a velocity field");
+  }
+  const detail::FlowGridLayout layout(spec);
+  return detail::wall_shear_of(spec, layout, detail::wall_shear_inputs(spec, layout), viscosity);
+}
+
 namespace {
 
 // Everything a solve needs of a block system's operator and not of its

@@ -129,6 +129,13 @@ A model with mechanics lets the device's flow carry every cell that is not fixed
 
 Cells stick to a device's surfaces where the surface has adhesion: `with_surface(ms.Surface(adhesion=ms.Adhesion(strength=..., binding_rate=..., unbinding_rate=..., force_scale=..., sites=...)))`. A pole that comes within reach of a wall binds links that hold it there, each link lets go sooner the harder the flow pulls on it, and a cell whose links have all let go is carried away. `model.links()` lists what holds each pole and the force it carried. [Adhesion](../engine/mechanics.md#adhesion) gives the rules.
 
+How hard the flow pulls on a surface is its wall shear stress. `model.wall_shear_stress()` returns it in pascals for every site of the lattice, as an array of the lattice's shape that is zero wherever a site touches no wall. It needs a `Layout` with `resolved_flow=True`, because the shallow solver carries no profile across the gap. [`examples/wall_shear.py`](../../examples/wall_shear.py) reads the stress on the floor of a channel that narrows to a throat, where the fluid moves four times as fast and pulls on the floor over four times as hard:
+
+```python
+shear = model.wall_shear_stress()
+floor = shear[:, :, 1]  # the lowest fluid sites, beside the floor
+```
+
 Cells that should stay put whatever pulls on them are fixed. A `Founder(fixed=True)` never moves, and a strain with `anchoring()` treats the founder's position as its lineage's adhesion site: at each division the daughter nearer that site stays fixed and the other is released into the flow. The pillar channel uses this to keep small attached populations in the wakes of its pillars while their released daughters travel downstream. Anchoring is a prescribed rule and makes no prediction about when real cells detach.
 
 Cells leave the model through removal rules. A device's `removing_cells_where(condition)` takes any condition over a cell, such as `ms.abs(ms.cell.y - 60) > 50` for cells carried more than 50 micrometers along a channel from its middle. A strain's `dies_when(condition)` removes cells of that strain alone. Removal keeps stable identifiers and lineage, so analysis can count washout events and trace the ancestry of cells that are gone, and `model.last_step.removals` counts the removals of the last step.

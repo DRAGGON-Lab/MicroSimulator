@@ -7,7 +7,7 @@ import math
 import microsimulator as ms
 import numpy as np
 import pytest
-from engine import Simulation, simulation_of
+from engine import Simulation, simulation_of, wall_shear_stress
 from flow_reference import (
     channel_ends,
     conductance_error,
@@ -68,6 +68,26 @@ def test_every_backend_places_walls_where_the_grid_states_them(backend: BackendK
         )
         assert float(np.max(np.abs(difference))) < 1.0e-4 * scale
     assert actual.report.divergence_rms < 2.0e-5
+
+
+def test_the_wall_of_a_round_pipe_bears_the_shear_of_its_flow() -> None:
+    n = 32
+    radius = 0.41
+    spec, distance, _ = round_pipe(n)
+    result = solve_along_y(_CPU, stated_walls(spec, distance))
+    spec.velocity_field = result.field
+    shear = np.asarray(wall_shear_stress(spec, 1.0)).reshape(n, 6, n)[:, 3, :]
+    volume = float(np.asarray(result.field.y_faces).reshape(n, 7, n)[:, 3, :].sum()) / n**2
+    # A pipe carrying the volume Q bears 4 viscosity Q / (pi R^3) at its wall.
+    exact = 4.0 * volume / (math.pi * radius**3)
+    fluid = distance[:, 3, :] > 0.0
+    solid = ~fluid
+    beside = fluid & (
+        np.roll(solid, 1, 0) | np.roll(solid, -1, 0) | np.roll(solid, 1, 1) | np.roll(solid, -1, 1)
+    )
+    assert abs(float(shear[beside].mean()) / exact - 1.0) < 0.05
+    assert float(shear[beside].max()) / exact < 1.06
+    assert float(shear[~beside].max()) == 0.0
 
 
 def test_walls_stated_half_a_spacing_away_are_the_walls_between_sites() -> None:
