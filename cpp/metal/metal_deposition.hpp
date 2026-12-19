@@ -1,5 +1,7 @@
 #pragma once
 
+#import <Metal/Metal.h>
+
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -13,7 +15,7 @@ namespace microsimulator::metal {
 // The Metal kernels of one device that deposit biomass on a grid.
 class Deposition {
  public:
-  explicit Deposition(std::uint32_t device_index);
+  Deposition(id<MTLDevice> device, id<MTLCommandQueue> queue);
   ~Deposition();
 
   Deposition(const Deposition&) = delete;

@@ -26,8 +26,8 @@
 #include "core/flow_solve.hpp"
 #include "core/flow_solve_probe.hpp"
 #include "core/shared_constants.hpp"
-#include "metal_compile_options.hpp"
 #include "metal_flow.hpp"
+#include "metal_support.hpp"
 #include "microsimulator/metal/depth_flow_source.hpp"
 #include "microsimulator/metal/flow_source.hpp"
 
@@ -92,65 +92,6 @@ MetalDepthFlowScales depth_flow_scales(const MetalFloat4& spacing) {
   };
 }
 
-[[noreturn]] void throw_metal_error(const char* operation, NSError* error) {
-  const char* detail = error == nil ? "unknown Metal error" : error.localizedDescription.UTF8String;
-  throw std::runtime_error(std::string(operation) + ": " + detail);
-}
-
-id<MTLLibrary> compile_library(id<MTLDevice> device, const char* text, MTLCompileOptions* options,
-                               const char* operation) {
-  NSString* source = [NSString stringWithUTF8String:text];
-  if (source == nil) {
-    throw std::runtime_error(std::string(operation) + ": source is not valid UTF-8");
-  }
-  NSError* error = nil;
-  id<MTLLibrary> library = [device newLibraryWithSource:source options:options error:&error];
-  if (library == nil) {
-    throw_metal_error(operation, error);
-  }
-  return library;
-}
-
-id<MTLDevice> select_device(std::uint32_t device_index) {
-  NSArray<id<MTLDevice>>* devices = MTLCopyAllDevices();
-  if (devices.count == 0) {
-    id<MTLDevice> default_device = MTLCreateSystemDefaultDevice();
-    if (device_index == 0 && default_device != nil) {
-      return default_device;
-    }
-    if (default_device == nil) {
-      throw std::runtime_error("Metal is unavailable on this system");
-    }
-  }
-  if (static_cast<NSUInteger>(device_index) >= devices.count) {
-    throw std::out_of_range("Metal device index is unavailable");
-  }
-  return devices[device_index];
-}
-
-id<MTLComputePipelineState> make_pipeline(id<MTLDevice> device, id<MTLLibrary> library,
-                                          NSString* name) {
-  id<MTLFunction> function = [library newFunctionWithName:name];
-  if (function == nil) {
-    throw std::runtime_error(std::string("Metal flow function is missing: ") + name.UTF8String);
-  }
-  NSError* error = nil;
-  id<MTLComputePipelineState> pipeline = [device newComputePipelineStateWithFunction:function
-                                                                               error:&error];
-  if (pipeline == nil) {
-    throw_metal_error("failed to create a Metal flow pipeline", error);
-  }
-  return pipeline;
-}
-
-void wait_for_command(id<MTLCommandBuffer> command, const char* operation) {
-  [command commit];
-  [command waitUntilCompleted];
-  if (command.status == MTLCommandBufferStatusError) {
-    throw_metal_error(operation, command.error);
-  }
-}
-
 std::uint32_t checked_count(std::size_t count, const char* description) {
   if (count == 0 || count > std::numeric_limits<std::uint32_t>::max()) {
     throw std::overflow_error(std::string("Metal flow ") + description +
@@ -199,14 +140,10 @@ struct FlowSolver::Impl {
   explicit Impl(std::uint32_t device_index) {
     @autoreleasepool {
       device = select_device(device_index);
-      queue = [device newCommandQueue];
-      if (queue == nil) {
-        throw std::runtime_error("failed to create a Metal flow command queue");
-      }
-      id<MTLLibrary> library =
-          compile_library(device, flow_source, safe_math_options(), "failed to compile Metal flow");
-      id<MTLLibrary> depth_library = compile_library(device, depth_flow_source, safe_math_options(),
-                                                     "failed to compile Metal depth flow");
+      queue = make_queue(device);
+      id<MTLLibrary> library = compile_library(device, flow_source, "flow", safe_math_options());
+      id<MTLLibrary> depth_library =
+          compile_library(device, depth_flow_source, "depth flow", safe_math_options());
       depth_operator = make_pipeline(device, depth_library, @"depth_pair_operator");
       depth_velocity = make_pipeline(device, depth_library, @"depth_pair_velocity");
       depth_initialize = make_pipeline(device, depth_library, @"depth_pair_initialize");
@@ -258,12 +195,7 @@ struct FlowSolver::Impl {
   }
 
   id<MTLBuffer> allocate(std::size_t byte_count, const char* description) const {
-    id<MTLBuffer> buffer = [device newBufferWithLength:byte_count
-                                               options:MTLResourceStorageModeShared];
-    if (buffer == nil) {
-      throw std::runtime_error(std::string("failed to allocate Metal flow ") + description);
-    }
-    return buffer;
+    return allocate_buffer(device, byte_count, description);
   }
 
   template <typename T>
@@ -289,11 +221,8 @@ struct FlowSolver::Impl {
       if (command == nil || encoder == nil) {
         throw std::runtime_error(std::string(operation) + ": failed to create a command");
       }
-      [encoder setComputePipelineState:pipeline];
       bind(encoder);
-      const auto width = std::min<NSUInteger>(pipeline.maxTotalThreadsPerThreadgroup, 256);
-      [encoder dispatchThreads:MTLSizeMake(count, 1, 1)
-          threadsPerThreadgroup:MTLSizeMake(width, 1, 1)];
+      metal::dispatch(encoder, pipeline, count);
       [encoder endEncoding];
       wait_for_command(command, operation);
     }

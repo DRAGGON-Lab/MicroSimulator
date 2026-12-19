@@ -1,8 +1,8 @@
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 
-#include "metal_compile_options.hpp"
 #include "metal_deposition.hpp"
+#include "metal_support.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -20,53 +20,6 @@
 
 namespace microsimulator::metal {
 namespace {
-
-[[noreturn]] void throw_metal_error(const char* operation, NSError* error) {
-  const char* detail = error == nil ? "unknown Metal error" : error.localizedDescription.UTF8String;
-  throw std::runtime_error(std::string(operation) + ": " + detail);
-}
-
-id<MTLDevice> select_device(std::uint32_t device_index) {
-  NSArray<id<MTLDevice>>* devices = MTLCopyAllDevices();
-  if (devices.count == 0) {
-    id<MTLDevice> default_device = MTLCreateSystemDefaultDevice();
-    if (device_index == 0 && default_device != nil) {
-      return default_device;
-    }
-    throw std::runtime_error("Metal is unavailable on this system");
-  }
-  if (static_cast<NSUInteger>(device_index) >= devices.count) {
-    throw std::out_of_range("Metal device index is unavailable");
-  }
-  return devices[device_index];
-}
-
-id<MTLComputePipelineState> make_pipeline(id<MTLDevice> device, id<MTLLibrary> library,
-                                          NSString* name) {
-  id<MTLFunction> function = [library newFunctionWithName:name];
-  if (function == nil) {
-    throw std::runtime_error(std::string("Metal cell kernel function is missing: ") +
-                             name.UTF8String);
-  }
-  NSError* error = nil;
-  id<MTLComputePipelineState> pipeline = [device newComputePipelineStateWithFunction:function
-                                                                               error:&error];
-  if (pipeline == nil) {
-    throw_metal_error("failed to create a Metal cell kernel pipeline", error);
-  }
-  return pipeline;
-}
-
-void dispatch(id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> pipeline,
-              std::uint32_t count) {
-  if (count == 0) {
-    return;
-  }
-  const auto width = std::min<NSUInteger>(pipeline.maxTotalThreadsPerThreadgroup, 256);
-  [encoder setComputePipelineState:pipeline];
-  [encoder dispatchThreads:MTLSizeMake(count, 1, 1) threadsPerThreadgroup:MTLSizeMake(width, 1, 1)];
-  [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
-}
 
 // Encodes the inclusive prefix sum of the `count` values at `offset` in
 // `values`, in place. Each threadgroup scans a block and records its total at
@@ -112,46 +65,6 @@ void encode_scan(id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineStat
   return total * sizeof(std::uint32_t);
 }
 
-// A shared-storage buffer that grows to the largest size asked of it.
-class Buffer {
- public:
-  void reserve(id<MTLDevice> device, std::size_t bytes, const char* description) {
-    bytes = std::max<std::size_t>(bytes, sizeof(float));
-    if (buffer_ != nil && buffer_.length >= bytes) {
-      return;
-    }
-    buffer_ = [device newBufferWithLength:std::bit_ceil(bytes)
-                                  options:MTLResourceStorageModeShared];
-    if (buffer_ == nil) {
-      throw std::runtime_error(std::string("failed to allocate Metal ") + description);
-    }
-  }
-
-  template <typename T>
-  void write(id<MTLDevice> device, const std::vector<T>& values, const char* description) {
-    reserve(device, values.size() * sizeof(T), description);
-    std::memcpy(buffer_.contents, values.data(), values.size() * sizeof(T));
-  }
-
-  void zero(id<MTLDevice> device, std::size_t bytes, const char* description) {
-    reserve(device, bytes, description);
-    std::memset(buffer_.contents, 0, bytes);
-  }
-
-  template <typename T>
-  [[nodiscard]] std::vector<T> read(std::size_t count) const {
-    const auto* values = static_cast<const T*>(buffer_.contents);
-    return std::vector<T>(values, values + count);
-  }
-
-  [[nodiscard]] id<MTLBuffer> get() const noexcept {
-    return buffer_;
-  }
-
- private:
-  id<MTLBuffer> buffer_ = nil;
-};
-
 }  // namespace
 
 struct Deposition::Impl {
@@ -177,22 +90,14 @@ struct Deposition::Impl {
   }
 };
 
-Deposition::Deposition(std::uint32_t device_index) : impl_(std::make_unique<Impl>()) {
+Deposition::Deposition(id<MTLDevice> device, id<MTLCommandQueue> queue)
+    : impl_(std::make_unique<Impl>()) {
   @autoreleasepool {
     auto& impl = *impl_;
-    impl.device = select_device(device_index);
-    impl.queue = [impl.device newCommandQueue];
-    if (impl.queue == nil) {
-      throw std::runtime_error("failed to create a Metal deposition command queue");
-    }
-    NSString* source = [NSString stringWithUTF8String:deposition_source];
-    NSError* error = nil;
-    id<MTLLibrary> library = [impl.device newLibraryWithSource:source
-                                                       options:safe_math_options()
-                                                         error:&error];
-    if (library == nil) {
-      throw_metal_error("failed to compile the Metal cell kernels", error);
-    }
+    impl.device = device;
+    impl.queue = queue;
+    id<MTLLibrary> library =
+        compile_library(device, deposition_source, "deposition", safe_math_options());
     impl.weights = make_pipeline(impl.device, library, @"deposit_weights");
     impl.gather = make_pipeline(impl.device, library, @"deposit_gather");
     impl.count = make_pipeline(impl.device, library, @"deposit_count");
@@ -246,58 +151,53 @@ BiomassDeposit Deposition::deposit(const SignalGridSpec& spec, const DepositCell
     }
     const auto& grid = plan.grid;
 
-    [encoder setBuffer:impl.centers.get() offset:0 atIndex:0];
-    [encoder setBuffer:impl.solid.get() offset:0 atIndex:1];
-    [encoder setBuffer:impl.boxes.get() offset:0 atIndex:2];
-    [encoder setBuffer:impl.cell_weights.get() offset:0 atIndex:3];
-    [encoder setBuffer:impl.status.get() offset:0 atIndex:4];
+    [encoder setBuffer:impl.centers offset:0 atIndex:0];
+    [encoder setBuffer:impl.solid offset:0 atIndex:1];
+    [encoder setBuffer:impl.boxes offset:0 atIndex:2];
+    [encoder setBuffer:impl.cell_weights offset:0 atIndex:3];
+    [encoder setBuffer:impl.status offset:0 atIndex:4];
     [encoder setBytes:&grid length:sizeof(grid) atIndex:5];
     dispatch(encoder, impl.weights, cell_count);
 
     if (sampled_values != 0) {
-      [encoder setBuffer:impl.boxes.get() offset:0 atIndex:0];
-      [encoder setBuffer:impl.cell_weights.get() offset:0 atIndex:1];
-      [encoder setBuffer:impl.samples.get() offset:0 atIndex:2];
-      [encoder setBuffer:impl.sampled.get() offset:0 atIndex:3];
+      [encoder setBuffer:impl.boxes offset:0 atIndex:0];
+      [encoder setBuffer:impl.cell_weights offset:0 atIndex:1];
+      [encoder setBuffer:impl.samples offset:0 atIndex:2];
+      [encoder setBuffer:impl.sampled offset:0 atIndex:3];
       [encoder setBytes:&grid length:sizeof(grid) atIndex:4];
       dispatch(encoder, impl.gather, cell_count);
     }
 
-    [encoder setBuffer:impl.boxes.get() offset:0 atIndex:0];
-    [encoder setBuffer:impl.cell_weights.get() offset:0 atIndex:1];
-    [encoder setBuffer:impl.counts.get() offset:0 atIndex:2];
+    [encoder setBuffer:impl.boxes offset:0 atIndex:0];
+    [encoder setBuffer:impl.cell_weights offset:0 atIndex:1];
+    [encoder setBuffer:impl.counts offset:0 atIndex:2];
     [encoder setBytes:&grid length:sizeof(grid) atIndex:3];
     dispatch(encoder, impl.count, cell_count);
 
-    id<MTLBuffer> ends =
-        impl.encode_scan(encoder, impl.counts.get(), impl.scan_totals.get(), site_count);
+    id<MTLBuffer> ends = impl.encode_scan(encoder, impl.counts, impl.scan_totals, site_count);
 
-    [encoder setBuffer:impl.boxes.get() offset:0 atIndex:0];
-    [encoder setBuffer:impl.cell_weights.get() offset:0 atIndex:1];
+    [encoder setBuffer:impl.boxes offset:0 atIndex:0];
+    [encoder setBuffer:impl.cell_weights offset:0 atIndex:1];
     [encoder setBuffer:ends offset:0 atIndex:2];
-    [encoder setBuffer:impl.cursors.get() offset:0 atIndex:3];
-    [encoder setBuffer:impl.entries.get() offset:0 atIndex:4];
+    [encoder setBuffer:impl.cursors offset:0 atIndex:3];
+    [encoder setBuffer:impl.entries offset:0 atIndex:4];
     [encoder setBytes:&grid length:sizeof(grid) atIndex:5];
     dispatch(encoder, impl.fill, cell_count);
 
     [encoder setBuffer:ends offset:0 atIndex:0];
-    [encoder setBuffer:impl.entries.get() offset:0 atIndex:1];
-    [encoder setBuffer:impl.boxes.get() offset:0 atIndex:2];
-    [encoder setBuffer:impl.cell_weights.get() offset:0 atIndex:3];
-    [encoder setBuffer:impl.centers.get() offset:0 atIndex:4];
-    [encoder setBuffer:impl.radii.get() offset:0 atIndex:5];
-    [encoder setBuffer:impl.channels.get() offset:0 atIndex:6];
-    [encoder setBuffer:impl.density.get() offset:0 atIndex:7];
-    [encoder setBuffer:impl.channel_density.get() offset:0 atIndex:8];
+    [encoder setBuffer:impl.entries offset:0 atIndex:1];
+    [encoder setBuffer:impl.boxes offset:0 atIndex:2];
+    [encoder setBuffer:impl.cell_weights offset:0 atIndex:3];
+    [encoder setBuffer:impl.centers offset:0 atIndex:4];
+    [encoder setBuffer:impl.radii offset:0 atIndex:5];
+    [encoder setBuffer:impl.channels offset:0 atIndex:6];
+    [encoder setBuffer:impl.density offset:0 atIndex:7];
+    [encoder setBuffer:impl.channel_density offset:0 atIndex:8];
     [encoder setBytes:&grid length:sizeof(grid) atIndex:9];
     dispatch(encoder, impl.sites, site_count);
 
     [encoder endEncoding];
-    [command commit];
-    [command waitUntilCompleted];
-    if (command.status == MTLCommandBufferStatusError) {
-      throw_metal_error("Metal deposition command failed", command.error);
-    }
+    wait_for_command(command, "Metal deposition command failed");
   }
   detail::check_deposit_status(impl.status.read<std::uint32_t>(cell_count));
   BiomassDeposit result;

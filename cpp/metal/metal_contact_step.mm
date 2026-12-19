@@ -16,7 +16,7 @@
 
 #include "core/contact_step_device.hpp"
 #include "core/shared_constants.hpp"
-#include "metal_compile_options.hpp"
+#include "metal_support.hpp"
 #include "microsimulator/metal/contact_step_source.hpp"
 
 namespace microsimulator::metal {
@@ -34,40 +34,13 @@ constexpr std::uint32_t group_rows = 4096;
 // is done.
 constexpr std::uint32_t solve_batch = 32;
 
-[[noreturn]] void throw_metal_error(const char* operation, NSError* error) {
-  const char* detail = error == nil ? "unknown Metal error" : error.localizedDescription.UTF8String;
-  throw std::runtime_error(std::string(operation) + ": " + detail);
-}
-
-id<MTLComputePipelineState> make_pipeline(id<MTLDevice> device, id<MTLLibrary> library,
-                                          NSString* name) {
-  id<MTLFunction> function = [library newFunctionWithName:name];
-  if (function == nil) {
-    throw std::runtime_error(std::string("Metal contact step function is missing: ") +
-                             name.UTF8String);
-  }
-  NSError* error = nil;
-  id<MTLComputePipelineState> pipeline = [device newComputePipelineStateWithFunction:function
-                                                                               error:&error];
-  if (pipeline == nil) {
-    throw_metal_error("failed to create a Metal contact step pipeline", error);
-  }
-  return pipeline;
-}
-
 class MetalContactStepDevice final : public detail::ContactStepDevice {
  public:
   MetalContactStepDevice(id<MTLDevice> device, id<MTLCommandQueue> queue)
       : device_(device), queue_(queue) {
     @autoreleasepool {
-      NSString* source = [NSString stringWithUTF8String:contact_step_source];
-      NSError* error = nil;
-      id<MTLLibrary> library = [device_ newLibraryWithSource:source
-                                                     options:safe_math_options()
-                                                       error:&error];
-      if (library == nil) {
-        throw_metal_error("failed to compile the Metal contact step", error);
-      }
+      id<MTLLibrary> library =
+          compile_library(device_, contact_step_source, "contact step", safe_math_options());
       std::size_t index = 0;
 #define MS_METAL_STEP_PIPELINE(name, extent) \
   pipelines_[index++] = make_pipeline(device_, library, @"step_" #name "_kernel");
@@ -97,11 +70,8 @@ class MetalContactStepDevice final : public detail::ContactStepDevice {
     }
     @autoreleasepool {
       flush();
-      id<MTLBuffer> replacement = [device_ newBufferWithLength:std::bit_ceil(bytes)
-                                                       options:MTLResourceStorageModeShared];
-      if (replacement == nil) {
-        throw std::runtime_error("failed to allocate a Metal contact step buffer");
-      }
+      id<MTLBuffer> replacement =
+          allocate_buffer(device_, std::bit_ceil(bytes), "contact step buffer");
       if (preserve && buffers_[index] != nil) {
         std::memcpy(replacement.contents, buffers_[index].contents, buffers_[index].length);
       }
@@ -250,15 +220,10 @@ class MetalContactStepDevice final : public detail::ContactStepDevice {
       return;
     }
     [encoder_ endEncoding];
-    [command_ commit];
-    [command_ waitUntilCompleted];
-    const auto failed = command_.status == MTLCommandBufferStatusError;
-    NSError* error = command_.error;
+    id<MTLCommandBuffer> command = command_;
     encoder_ = nil;
     command_ = nil;
-    if (failed) {
-      throw_metal_error("Metal contact step command failed", error);
-    }
+    wait_for_command(command, "Metal contact step command failed");
   }
 
   void bind(){
