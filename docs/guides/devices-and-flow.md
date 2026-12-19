@@ -52,7 +52,7 @@ return ms.Chamber(
 )
 ```
 
-`walls_block_signals` marks every lattice site outside the box or inside a pillar as solid, which gives the chamber the same agreement between walls and mask that the other devices have by construction. Its ports open the lattice's whole lower and upper y sides, as the trap's do. A chamber's port that states a span gives it in model coordinates. Curved walls become staircases on the lattice, so narrow gaps between pillars need a spacing fine enough to resolve them.
+`walls_block_signals` marks every lattice site outside the box or inside a pillar as solid, which gives the chamber the same agreement between walls and mask that the other devices have by construction. Its ports open the lattice's whole lower and upper y sides, as the trap's do. A chamber's port always opens a whole side; a `Layout` takes ports that open part of one. Curved walls become staircases on the lattice, so narrow gaps between pillars need a spacing fine enough to resolve them.
 
 ## Flow
 

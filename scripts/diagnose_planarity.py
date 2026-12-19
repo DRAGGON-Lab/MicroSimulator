@@ -29,7 +29,7 @@ from microsimulator import (
     build_model,
     cell,
 )
-from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]  # pyright: ignore[reportMissingModuleSource]
+from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
     CellInit,
     ContactDynamicsParameters,
     GridBoundary,

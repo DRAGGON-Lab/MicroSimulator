@@ -1,6 +1,6 @@
 # ADR 0007: explicit daughter fractions
 
-- Status: accepted
+- Status: accepted in part; every division is equal, and `divide` takes no fraction
 - Date: 2026-08-14
 
 ## Context

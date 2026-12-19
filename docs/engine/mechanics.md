@@ -124,7 +124,7 @@ A model step first updates scheduled ports, fluid motion and inlet conditions. I
 2. Strain changes take effect. Divisions and then removals run in ascending cell ID order.
 3. Growth and contact are solved together.
 4. Species and signal updates use the material growth from the step.
-5. The controller updates reservoirs and reported quantities and solves the flow again when due.
+5. The model updates reservoirs and reported quantities and solves the flow again when due.
 
 If any stage fails, [rollback](../../cpp/core/step_rollback.hpp) restores the last accepted state, including cell IDs, lineage, links, signal grid, flow, reservoirs, time, step count and reports. A smaller retry starts from that state. During `Model.run`, any earlier successful steps remain in effect.
 

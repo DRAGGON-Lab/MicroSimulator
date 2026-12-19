@@ -25,7 +25,7 @@ from microsimulator import (
     GridFace,
     Vec3,
 )
-from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]  # pyright: ignore[reportMissingModuleSource]
+from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
     BiomassDeposit,
     BiomassDepositParameters,
     CellInit,

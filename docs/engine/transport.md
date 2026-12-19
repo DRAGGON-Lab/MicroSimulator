@@ -113,7 +113,7 @@ Reservoir concentrations are part of a model's state. A checkpoint records them,
 
 ## What is verified
 
-Tests compare closed-face stencils with hand calculations, check conservation and positivity on masked and patched grids, measure refinement toward analytic advection-diffusion solutions, and compare every backend with the CPU reference for each integrator and scheme. [Testing and validation](../development/validation.md) describes the test layers, and the [numerical contract](numerics.md) states what agrees exactly and what agrees to tolerance across backends.
+Tests compare closed-face stencils with hand calculations, check conservation and positivity on masked and patched grids, measure refinement toward analytic advection-diffusion solutions, and compare every backend with the CPU reference for each scheme. [Testing and validation](../development/validation.md) describes the test layers, and the [numerical contract](numerics.md) states what agrees exactly and what agrees to tolerance across backends.
 
 Five tests measure how much mixing the schemes add to what the fluid's diffusivity gives, on every backend. Each is a case with a closed-form answer, and each fails when the measured value leaves the stated band.
 

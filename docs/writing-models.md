@@ -214,7 +214,7 @@ A model that omits `.inside(...)` starts on a substrate. A founder that intersec
 | `ms.Layout(boxes, size, ports)` | fluid boxes on a common floor |
 | `ms.Chamber(planes, boxes, cylinders, lattice, ports)` | walls stated one by one around an optional lattice |
 
-Media enters and leaves a layout or a chamber through its ports. `ms.Port(side, speed=...)` carries a mean speed, positive into the device, and `ms.Port(side)` holds a pressure; each opens its whole side unless `low` and `high` state a span.
+Media enters and leaves a layout or a chamber through its ports. `ms.Port(side, speed=...)` carries a mean speed, positive into the device, and `ms.Port(side)` holds a pressure; each opens its whole side, unless `low` and `high` state a span of a layout's.
 
 Every device takes the same verbs.
 

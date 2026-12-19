@@ -3,9 +3,9 @@
 
 Runs the benchmark suite for both solvers of `Simulation.solve_flow` - the
 depth-averaged Hele-Shaw closure and the staggered MAC Stokes-Brinkman
-solver - and prints a
-table of computed values against their references. Exits nonzero if any
-benchmark exceeds its tolerance, so the script doubles as a CI gate.
+solver - and prints a table of computed values against their references.
+Exits nonzero if any benchmark exceeds its tolerance, so the script doubles
+as a CI gate.
 
 The reference solutions and their citations live in
 `python/tests/flow_reference.py`, so this script and the test suite measure
@@ -31,7 +31,7 @@ from microsimulator import (
     BackendKind,
     backend_available,
 )
-from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]  # pyright: ignore[reportMissingModuleSource]
+from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
     FlowParameters,
     FlowSolverKind,
     SignalGridSpec,
