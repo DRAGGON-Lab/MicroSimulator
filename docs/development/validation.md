@@ -62,9 +62,9 @@ uv run --no-sync python -m pytest python/tests/test_tutorial_commands.py -v
 
 POSIX examples run in `sh`, Bash, and Zsh where installed, and PowerShell examples run in `pwsh` 7.3 or newer with `$PSNativeCommandArgumentPassing = 'Standard'`. A missing shell or an unavailable GPU is reported as skipped and never counted as a pass. Setting `MICROSIMULATOR_COMMAND_REPORT` to a new directory keeps a JSON report per shell. A command that succeeds here shows that the command line behaves as documented, and backend support still requires the conformance gates below.
 
-## Backend contract
+## Conformance
 
-Every test-enabled build runs the shared scenarios against every enumerated device compiled into that build. `backend_contract_conformance` requires each constructed device to advertise growth, species, contacts, mechanics, constraints, signals, coupled rates, depth-averaged flow, and resolved flow. Capability guards in individual tests may help diagnose partial development builds, but they cannot turn a missing capability into a green complete-backend result.
+Every test-enabled build runs the shared scenarios against every enumerated device compiled into that build.
 
 `trajectory_conformance` composes coupled rates and transport, contact and constraint geometry, fixed-cell mechanics, integration, and division over three steps. It catches cross-feature errors that isolated one-step tests cannot expose. The exact scenarios, problem sizes, and numerical tolerances are maintained in the [conformance test reference](../../tests/conformance/README.md).
 

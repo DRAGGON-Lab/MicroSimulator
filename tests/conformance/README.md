@@ -16,15 +16,11 @@ A second growth scenario gives one of the 513 cells a growth rate whose step wou
 
 A backend only earns conformance when this executable passes with that native backend enabled on its real hardware. A CPU-only run validates the scenario and reference implementation, but says nothing about GPU conformance.
 
-## Backend contract
-
-The backend contract scenario constructs every enumerated device and requires it to advertise growth, species, cell contacts, cell mechanics, external constraints, signals, coupled rates, depth-averaged flow, and resolved flow. Individual scientific fixtures may retain capability guards to diagnose partially implemented development builds, but a feature-complete Metal or CUDA build cannot pass the conformance suite by opting out of one of those fixtures.
-
 ## Flow
 
 The flow scenario exercises two native domain operations. The depth-averaged case uses a 5-by-8-by-2 anisotropic grid with an internal obstacle and spatially varying drag. The resolved case uses a 6-by-7-by-2 anisotropic grid with a two-layer Brinkman drag field. Every backend solves through its own matrix-free operator and Krylov kernels, reports convergence, and returns all face components. Velocity fields are compared with the CPU reference using absolute and relative tolerances of `8e-4`; the resolved divergence RMS must remain below `5e-5`, and the minimum transverse gap is exact. A second depth-averaged case solves a 64-by-64 sheet whose drag divides its mobility by up to a thousand around square pillars. Single-precision conjugate gradient drifts by more than `1e-4` of the peak speed on that system, so its velocities must match the CPU reference within `1e-6` of the peak speed: every backend runs the depth-averaged solve at double precision, which Metal provides through double-word arithmetic. CPU-only execution validates the reference fixture, Metal conformance requires execution on an Apple GPU, and CUDA conformance requires execution on an NVIDIA GPU.
 
-`python/tests/test_flow_walls.py` holds every backend to walls between sites. On a 32-by-64 channel around a round pillar whose grid states its distance from the pillar, each backend's face velocities must match the CPU's within `1e-4` of the peak speed, with a divergence RMS below `2e-5`. In a round pipe 32 sites across, each backend's mean wall shear over the sites beside the wall must be within 5% of the exact value.
+`python/tests/test_flow_walls.py` holds every backend to walls between sites. On a 32-by-64 channel around a round pillar whose grid states its distance from the pillar, each backend's face velocities must match the CPU's within `1e-4` of the peak speed, with a divergence RMS below `2e-5`.
 
 Port solves have a case for each solver. The depth-averaged case drives a 12-by-10-by-2 grid, with an obstacle and varying drag, through two inlets on one face at different speeds, a port on a perpendicular face that draws fluid out, and one outlet. The resolved case drives an 8-by-9-by-2 grid, with an obstacle and a layer of drag, through a main inlet, a side inlet and one outlet. Fields are compared with the CPU reference at the same `8e-4`, and each port's flux, mean speed and pressure must agree.
 

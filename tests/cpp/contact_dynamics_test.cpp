@@ -1,11 +1,7 @@
-#include <algorithm>
 #include <cassert>
 #include <cmath>
-#include <cstdint>
-#include <numbers>
 #include <stdexcept>
 #include <tuple>
-#include <vector>
 
 #include "microsimulator/contact_dynamics.hpp"
 #include "core/simulation.hpp"
@@ -39,62 +35,6 @@ void squeeze_between_plates(Simulation& simulation, float radius = 0.5F) {
   roof.point = {0.0F, 0.0F, radius - 0.005F};
   roof.inward_normal = {0.0F, 0.0F, -1.0F};
   simulation.add_plane_constraint(roof);
-}
-
-// Deterministic angles in (-scale, scale) for perturbing daughter directions.
-class Jitter {
- public:
-  float next(float scale) {
-    state_ = state_ * 6364136223846793005ULL + 1442695040888963407ULL;
-    const auto unit = static_cast<float>((state_ >> 40U) & 0xFFFFFFU) / 16777216.0F;
-    return (2.0F * unit - 1.0F) * scale;
-  }
-
- private:
-  std::uint64_t state_{0x9E3779B97F4A7C15ULL};
-};
-
-// Divides every cell at least `division_length` long, turning each daughter by
-// a small angle in the plane so that a line of cells can buckle.
-void divide_long_cells(Simulation& simulation, float division_length, Jitter& jitter) {
-  for (const auto& cell : simulation.cells()) {
-    if (cell.length < division_length) {
-      continue;
-    }
-    const auto [first, second] = simulation.divide(cell.id);
-    for (const auto id : {first, second}) {
-      const auto daughter = simulation.cell(id);
-      const auto angle = jitter.next(0.02F);
-      const Vec3 direction{
-          daughter.direction.x * std::cos(angle) - daughter.direction.y * std::sin(angle),
-          daughter.direction.x * std::sin(angle) + daughter.direction.y * std::cos(angle),
-          daughter.direction.z,
-      };
-      simulation.set_cell_geometry(id, daughter.position, direction, daughter.length);
-    }
-  }
-}
-
-float deepest_overlap(Simulation& simulation) {
-  auto overlap = 0.0F;
-  const auto pairs = simulation.find_cell_contacts();
-  for (const auto& contact : pairs.contacts()) {
-    overlap = std::max(overlap, -contact.signed_separation);
-  }
-  const auto walls = simulation.find_external_contacts();
-  for (const auto& contact : walls.contacts()) {
-    overlap = std::max(overlap, -contact.signed_separation);
-  }
-  return overlap;
-}
-
-float footprint(const Simulation& simulation) {
-  auto area = 0.0F;
-  for (const auto& cell : simulation.cells()) {
-    area += std::numbers::pi_v<float> * cell.radius * cell.radius +
-            2.0F * cell.radius * cell.length;
-  }
-  return area;
 }
 
 void test_growth_load_factor_follows_each_law() {
@@ -237,87 +177,6 @@ void test_fixed_cell_holds_its_place() {
   assert(close(pushed.position.x, 1.5F + 0.2F, 2.0F * parameters.overlap_tolerance));
 }
 
-void test_closed_chamber_fills_and_holds() {
-  Simulation simulation;
-  microsimulator::BoxConstraintInit chamber;
-  // The floor and roof squeeze the cells, and so rub them.
-  chamber.half_extents = {2.0F, 2.0F, 0.395F};
-  chamber.allowed_region = microsimulator::ConstraintRegion::inside;
-  simulation.add_box_constraint(chamber);
-  CellInit founder;
-  founder.length = 1.0F;
-  founder.radius = 0.4F;
-  simulation.add_cell(founder);
-
-  ContactDynamicsParameters parameters;
-  parameters.surface_friction = plate_friction;
-  parameters.growth.law = GrowthLoadLaw::linear;
-  parameters.growth.stall_load = 2.0F;
-  Jitter jitter;
-  const auto run = [&](int steps) {
-    for (int step = 0; step < steps; ++step) {
-      divide_long_cells(simulation, 2.0F, jitter);
-      std::ignore = simulation.step(0.05F, parameters);
-    }
-  };
-  run(300);
-  const auto filled_count = simulation.cell_count();
-  const auto filled_footprint = footprint(simulation);
-  run(300);
-
-  // The population and its footprint stop changing once the floor is full.
-  assert(simulation.cell_count() == filled_count);
-  assert(close(footprint(simulation), filled_footprint, 0.02F));
-  const auto cover = footprint(simulation) / 16.0F;
-  assert(cover > 0.6F);
-  assert(cover < 1.0F);
-  assert(deepest_overlap(simulation) < 0.01F);
-  for (const auto& cell : simulation.cells()) {
-    assert(std::abs(cell.position.x) + 0.0F <= 2.0F);
-    assert(std::abs(cell.position.y) <= 2.0F);
-    assert(close(cell.position.z, 0.0F, 1.0e-3F));
-  }
-}
-
-void test_unconfined_colony_grows_in_full_without_overlap() {
-  Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 512});
-  CellInit founder;
-  founder.length = 2.0F;
-  simulation.add_cell(founder);
-  // The same cells with no mechanics: growth and division alone.
-  Simulation reference({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 512});
-  reference.add_cell(founder);
-
-  squeeze_between_plates(simulation);
-  ContactDynamicsParameters parameters;
-  parameters.surface_friction = plate_friction;
-  Jitter jitter;
-  Jitter reference_jitter;
-  auto worst = 0.0F;
-  for (int step = 0; step < 110; ++step) {
-    divide_long_cells(simulation, 4.0F, jitter);
-    divide_long_cells(reference, 4.0F, reference_jitter);
-    const auto result = simulation.step(0.05F, parameters);
-    reference.step(0.05F);
-    worst = std::max(worst, result.report.max_overlap);
-  }
-  assert(simulation.cell_count() == reference.cell_count());
-  assert(simulation.cell_count() >= 32);
-  auto length = 0.0F;
-  auto reference_length = 0.0F;
-  for (const auto& cell : simulation.cells()) {
-    length += cell.length;
-    assert(close(cell.position.z, 0.0F, 1.0e-4F));
-  }
-  for (const auto& cell : reference.cells()) {
-    reference_length += cell.length;
-  }
-  assert(close(length, reference_length, 1.0e-3F * reference_length));
-  // Overlap stays at what the contact forces press into the cells.
-  assert(worst < 0.01F);
-  assert(deepest_overlap(simulation) < 0.01F);
-}
-
 void test_failed_step_leaves_the_simulation_unchanged() {
   Simulation simulation;
   CellInit cell;
@@ -370,8 +229,6 @@ int main() {
   test_end_to_end_cells_push_apart_and_keep_growing();
   test_cell_between_walls_stalls_at_the_stall_load();
   test_fixed_cell_holds_its_place();
-  test_closed_chamber_fills_and_holds();
-  test_unconfined_colony_grows_in_full_without_overlap();
   test_failed_step_leaves_the_simulation_unchanged();
   return 0;
 }

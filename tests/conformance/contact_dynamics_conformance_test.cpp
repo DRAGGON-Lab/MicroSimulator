@@ -187,7 +187,7 @@ void run_free_colony(BackendKind backend, std::uint32_t device_index) {
   std::uint32_t counter = 0;
   std::uint32_t reference_counter = 0;
   auto worst = 0.0F;
-  for (int step = 0; step < 100; ++step) {
+  for (int step = 0; step < 110; ++step) {
     divide_long_cells(simulation, 4.0F, counter);
     divide_long_cells(reference, 4.0F, reference_counter);
     const auto result = simulation.step(0.05F, parameters);
@@ -196,7 +196,7 @@ void run_free_colony(BackendKind backend, std::uint32_t device_index) {
   }
   // Growth without a load response is the growth of cells that never touch.
   assert(simulation.cell_count() == reference.cell_count());
-  assert(simulation.cell_count() >= 16);
+  assert(simulation.cell_count() >= 32);
   auto length = 0.0F;
   auto reference_length = 0.0F;
   for (const auto& cell : simulation.cells()) {
@@ -213,9 +213,6 @@ void run_free_colony(BackendKind backend, std::uint32_t device_index) {
 }  // namespace
 
 
-// A colony that fills a closed chamber follows the CPU's trajectory bit for
-// bit: contact detection, the solve, and the stepping between them run the
-// same operations on every backend.
 // A chamber filled by division over 300 steps. A backend repeats its own
 // trajectory exactly; its trajectory and the CPU's part ways at rounding
 // level and grow apart, so they are compared by what the colony does: it
