@@ -9,9 +9,9 @@ import type {
   Run,
 } from "../src/generated/documents.ts";
 
-describe("the generated sources", () => {
+describe("the generated types", () => {
   it("are what the schemas give", () => {
-    expect(stale()).toEqual([]);
+    expect(stale()).toBe(false);
   });
 
   it("type the documents of the specification", () => {

@@ -1,22 +1,16 @@
-// Writes src/generated from the schemas of spec/v1alpha1: the document types,
-// and the schemas themselves as a module. With --check, writes nothing and
-// fails when a generated file differs from what the schemas give.
+// Writes src/generated/documents.ts, the document types, from the schemas of
+// spec/v1alpha1. With --check, writes nothing and fails when the file differs
+// from what the schemas give.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import type { Schema } from "../src/schema.ts";
+import { modelSchema, runSchema } from "../src/schemas.ts";
 
-const specification = new URL("../../spec/v1alpha1/", import.meta.url);
-const output = new URL("../src/generated/", import.meta.url);
+const output = new URL("../src/generated/documents.ts", import.meta.url);
 const header =
   "// Written by scripts/generate.ts from the schemas of spec/v1alpha1. Do not edit.\n";
-
-function readSchema(file: string): Schema {
-  return JSON.parse(
-    readFileSync(new URL(file, specification), "utf8"),
-  ) as Schema;
-}
 
 function pascal(name: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
@@ -177,6 +171,7 @@ class Types {
   }
 }
 
+// The document types the schemas give, as the text of their module.
 function documents(model: Schema, run: Schema): string {
   const definitions = model.$defs ?? {};
   const types = new Types(definitions);
@@ -194,52 +189,16 @@ function documents(model: Schema, run: Schema): string {
   return parts.join("\n");
 }
 
-function schemas(model: Schema, run: Schema): string {
-  const constant = (name: string, schema: Schema): string =>
-    `export const ${name}: Schema = ${JSON.stringify(schema, null, 2)};\n`;
-  return [
-    `${header}\nimport type { Schema } from "../schema.ts";\n`,
-    constant("modelSchema", model),
-    constant("runSchema", run),
-  ].join("\n");
-}
-
-// Each generated file's name and the text the schemas give it.
-export function generated(): Map<string, string> {
-  const model = readSchema("model.schema.json");
-  const run = readSchema("run.schema.json");
-  return new Map([
-    ["documents.ts", documents(model, run)],
-    ["schemas.ts", schemas(model, run)],
-  ]);
-}
-
-// The names of the generated files whose text on disk is not current.
-export function stale(): string[] {
-  const names: string[] = [];
-  for (const [name, text] of generated()) {
-    let present: string | undefined;
-    try {
-      present = readFileSync(new URL(name, output), "utf8");
-    } catch {
-      present = undefined;
-    }
-    if (present !== text) {
-      names.push(name);
-    }
-  }
-  return names;
+// Whether the generated file differs from what the schemas give.
+export function stale(): boolean {
+  return readFileSync(output, "utf8") !== documents(modelSchema, runSchema);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  if (process.argv.includes("--check")) {
-    const names = stale();
-    for (const name of names) {
-      console.error(`src/generated/${name} is stale; run: pnpm generate`);
-    }
-    process.exit(names.length === 0 ? 0 : 1);
-  }
-  for (const [name, text] of generated()) {
-    writeFileSync(new URL(name, output), text);
+  if (!process.argv.includes("--check")) {
+    writeFileSync(output, documents(modelSchema, runSchema));
+  } else if (stale()) {
+    console.error("src/generated/documents.ts is stale; run: pnpm generate");
+    process.exit(1);
   }
 }

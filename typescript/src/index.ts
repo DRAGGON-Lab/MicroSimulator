@@ -13,7 +13,7 @@ export type {
   ModelSpec,
   Run,
 } from "./generated/documents.ts";
-export { modelSchema, runSchema } from "./generated/schemas.ts";
+export { modelSchema, runSchema } from "./schemas.ts";
 
 export {
   canonicalJson,

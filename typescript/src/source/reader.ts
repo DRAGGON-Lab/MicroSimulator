@@ -3,7 +3,7 @@
 // language can say, such as a loop or a function of the program's own, is an
 // error at the place it stands.
 
-import { modelSchema } from "../generated/schemas.ts";
+import { modelSchema } from "../schemas.ts";
 import type { JsonValue } from "../json.ts";
 import {
   contactMembers,

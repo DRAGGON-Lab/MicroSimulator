@@ -214,7 +214,7 @@ The tests hold the text to the languages themselves. The programs under [`tests/
 
 ## How it follows the specification
 
-The schemas in `spec/v1alpha1` are the one authority. `scripts/generate.ts` writes [`src/generated`](src/generated) from them: the document types, and the schemas as a module. The reader in `src/schema.ts` holds a document to those schemas, which is where every type, bound, and default comes from. `src/rules.ts` holds the rules no schema can state.
+The schemas in `spec/v1alpha1` are the one authority. The package imports them, and `scripts/generate.ts` writes the document types in [`src/generated`](src/generated) from them. The reader in `src/schema.ts` holds a document to those schemas, which is where every type, bound, and default comes from. `src/rules.ts` holds the rules no schema can state.
 
 The tests hold the package to the fixtures of the specification, as [`spec/README.md`](../spec/README.md#conformance) defines conformance:
 

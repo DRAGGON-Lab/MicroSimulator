@@ -1,7 +1,6 @@
 // The normalized form of a document, and the run a document describes.
 
 import type { Model, ModelSpec, Run } from "./generated/documents.ts";
-import { modelSchema, runSchema } from "./generated/schemas.ts";
 import {
   canonicalJson,
   isObject,
@@ -10,6 +9,7 @@ import {
 } from "./json.ts";
 import { checkStated } from "./rules.ts";
 import { fail, SchemaReader, type Schema } from "./schema.ts";
+import { modelSchema, runSchema } from "./schemas.ts";
 
 export const apiVersion = "microsimulator.org/v1alpha1";
 
