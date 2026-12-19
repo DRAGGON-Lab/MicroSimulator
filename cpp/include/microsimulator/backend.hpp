@@ -53,10 +53,8 @@ class TransportProvider {
  public:
   virtual ~TransportProvider() = default;
 
-  [[nodiscard]] virtual SignalSolveReport advance_signal_grid(SignalGrid& grid, float dt) = 0;
-  // Moves every cell's species by the plan, and, when the plan has signals,
-  // the grid by its implicit step with the cells' releases. The grid is
-  // null when the simulation has none.
+  // Moves every cell's species by the plan, and the grid, when there is one,
+  // by its implicit step with what the cells release under the plan.
   [[nodiscard]] virtual std::optional<SignalSolveReport> advance_rates(
       WorldState& state, SignalGrid* grid, const RatePlan& plan,
       std::span<const float> previous_lengths, std::span<const float> increments, float dt) = 0;

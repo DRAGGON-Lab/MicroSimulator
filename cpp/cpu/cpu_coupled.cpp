@@ -22,7 +22,8 @@ constexpr std::size_t cell_grain = 256;
 }  // namespace
 
 void validate_rate_step(const WorldState& state, const SignalGrid* grid, const RatePlan& plan,
-                        std::span<const float> previous_lengths, float dt) {
+                        std::span<const float> previous_lengths, std::span<const float> increments,
+                        float dt) {
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("rate step must be finite and non-negative");
   }
@@ -40,6 +41,9 @@ void validate_rate_step(const WorldState& state, const SignalGrid* grid, const R
   }
   if (previous_lengths.size() != state.size()) {
     throw std::invalid_argument("previous cell lengths and world state cell counts disagree");
+  }
+  if (increments.size() != state.size()) {
+    throw std::invalid_argument("one material increment is required per cell");
   }
   if (!std::ranges::all_of(previous_lengths,
                            [](float value) { return std::isfinite(value) && value >= 0.0F; })) {
@@ -65,20 +69,14 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
                                                    const RatePlan& plan,
                                                    std::span<const float> previous_lengths,
                                                    std::span<const float> increments, float dt) {
-  validate_rate_step(state, grid, plan, previous_lengths, dt);
-  if (increments.size() != state.size()) {
-    throw std::invalid_argument("one material increment is required per cell");
-  }
-  // Without signals the grid, if any, takes no part.
-  if (plan.signal_count() == 0) {
-    grid = nullptr;
-  }
+  validate_rate_step(state, grid, plan, previous_lengths, increments, dt);
 
   const auto geometry = state.geometry_state();
   const auto attributes = state.cell_attributes();
   auto species_state = state.species_state();
-  const SignalGridSpec* grid_spec = grid != nullptr ? &grid->spec() : nullptr;
-  const auto old_grid = grid != nullptr ? grid->levels() : std::span<const float>{};
+  // The cells meet the grid only through the plan's signals.
+  const SignalGridSpec* grid_spec = plan.signal_count() != 0 ? &grid->spec() : nullptr;
+  const auto old_grid = grid_spec != nullptr ? grid->levels() : std::span<const float>{};
   const auto site_count = grid_spec != nullptr ? grid_spec->site_count() : 0;
 
   const auto species_count = state.species_count();
@@ -151,8 +149,8 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
     return std::nullopt;
   }
   // Cells share grid sites, so the sources are summed one cell at a time.
-  std::vector<float> signal_sources(grid_spec->level_count(), 0.0F);
-  for (std::size_t cell = 0; cell < state.size(); ++cell) {
+  std::vector<float> signal_sources(grid_spec != nullptr ? grid_spec->level_count() : 0, 0.0F);
+  for (std::size_t cell = 0; signal_count != 0 && cell < state.size(); ++cell) {
     const auto& stencil = stencils[cell];
     for (std::size_t signal = 0; signal < signal_count; ++signal) {
       const auto concentration_rate = exchange[(cell * signal_count) + signal];
@@ -162,17 +160,9 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
       }
     }
   }
-
-  auto result = signal_grid_implicit_candidate(*grid, dt, signal_sources);
-  const auto signal_report = result.report;
-  if (!signal_report.converged) {
-    throw std::runtime_error(signal_solve_failure("Implicit coupled signal solve", *grid_spec,
-                                                  signal_report.iterations));
-  }
-  auto next_grid = std::move(result.levels);
   // The grid refuses levels it cannot hold, so it takes its own before the
   // species take theirs: a refused step changes neither.
-  grid->accept_step(std::move(next_grid));
+  const auto signal_report = advance_signal_grid_cpu(*grid, dt, signal_sources);
   std::ranges::copy(next_species, species_state.levels.begin());
   return signal_report;
 }

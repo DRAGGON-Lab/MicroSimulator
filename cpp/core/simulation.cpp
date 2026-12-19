@@ -244,11 +244,12 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
   }
   const auto geometry = state_.geometry_state();
   validate_rate_step(state_, signal_grid_ ? &*signal_grid_ : nullptr, rate_plan_, geometry.lengths,
-                     dt);
+                     geometry.lengths, dt);
   // Division precedes motion. The initial lengths for dilution belong to
   // the cells about to move, which may differ from the saved population.
   std::vector<float> initial_rest;
-  if (rate_plan_.signal_count() != 0 || state_.species_count() != 0) {
+  const auto has_rates = signal_grid_.has_value() || state_.species_count() != 0;
+  if (has_rates) {
     const auto compression = state_.compressions();
     initial_rest.resize(state_.size());
     for (std::size_t i = 0; i < state_.size(); ++i) {
@@ -289,12 +290,9 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
   }
   const auto& increments = result.rest_length_increments;
   last_signal_solve_report_.reset();
-  if (rate_plan_.signal_count() != 0 || state_.species_count() != 0) {
+  if (has_rates) {
     last_signal_solve_report_ = backend_->advance_rates(
         state_, signal_grid_ ? &*signal_grid_ : nullptr, rate_plan_, initial_rest, increments, dt);
-  }
-  if (signal_grid_.has_value() && rate_plan_.signal_count() == 0) {
-    last_signal_solve_report_ = backend_->advance_signal_grid(*signal_grid_, dt);
   }
   if (last_signal_solve_report_.has_value()) {
     last_signal_solve_report_->boundary_amounts =

@@ -71,6 +71,7 @@ add_library(microsimulator_core STATIC
   cpp/core/session.cpp
   cpp/core/session_c.cpp
   cpp/core/sha256.cpp
+  cpp/core/rate_launch.cpp
   cpp/core/signals.cpp
   cpp/core/rate_plan.cpp
   cpp/core/strain.cpp

@@ -21,10 +21,6 @@ class CpuBackend final : public ComputeBackend {
     };
   }
 
-  SignalSolveReport advance_signal_grid(SignalGrid& grid, float dt) override {
-    return advance_signal_grid_cpu(grid, dt);
-  }
-
   std::optional<SignalSolveReport> advance_rates(WorldState& state, SignalGrid* grid,
                                                  const RatePlan& plan,
                                                  std::span<const float> previous_lengths,

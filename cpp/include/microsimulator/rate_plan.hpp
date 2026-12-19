@@ -82,14 +82,15 @@ struct MaterialBalance {
                                                float radius) noexcept;
 
 // Checks a step of a plan: the plan's counts match the state's and, when the
-// plan has signals, the grid's, and every cell that samples the grid lies
-// outside its obstacles.
+// plan has signals, the grid's, there is one length and one increment per
+// cell, and every cell that samples the grid lies outside its obstacles.
 void validate_rate_step(const WorldState& state, const SignalGrid* grid, const RatePlan& plan,
-                        std::span<const float> previous_lengths, float dt);
+                        std::span<const float> previous_lengths, std::span<const float> increments,
+                        float dt);
 
 // Dilutes every cell's species by its growth, then moves them by the plan's
-// rates over `dt`. With a grid, the cells' releases enter the grid's implicit
-// step, whose report this returns.
+// rates over `dt`. A grid takes its implicit step, which the cells' releases
+// enter, and whose report this returns.
 std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid* grid,
                                                    const RatePlan& plan,
                                                    std::span<const float> previous_lengths,

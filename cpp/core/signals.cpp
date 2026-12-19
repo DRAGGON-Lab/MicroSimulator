@@ -1117,8 +1117,8 @@ SignalSolveResult signal_grid_implicit_candidate(const SignalGrid& grid, float d
       .right_hand_side_rms = [&] { return rms(grid, right_hand_side); },
       .operator_scale = operator_scale,
       .begin_sweeps = [] {},
-      .sweep =
-          [&] {
+      .sweep_batch =
+          [&](std::uint32_t, float) {
             for_each_level([&](std::size_t index, std::size_t entry) {
               const auto remainder = rates[index] - (diagonal[entry] * current[index]);
               const auto update =
@@ -1126,10 +1126,8 @@ SignalSolveResult signal_grid_implicit_candidate(const SignalGrid& grid, float d
               next[index] = current[index] + (relaxation * (update - current[index]));
             });
             current.swap(next);
-            return detail::SignalSweepResult{.residual_rms = residual_rms()};
+            return detail::SignalSweepBatch{.iterations = 1, .residual_rms = residual_rms()};
           },
-      .sweep_batch = {},
-      .batch = 1,
   };
   const auto report = detail::solve_signal_jacobi(operations, spec.solver);
   return {.levels = std::move(current), .report = report};
@@ -1216,8 +1214,9 @@ std::vector<double> signal_boundary_amounts(const SignalGridSpec& spec,
   return amounts;
 }
 
-SignalSolveReport advance_signal_grid_cpu(SignalGrid& grid, float dt) {
-  auto result = signal_grid_implicit_candidate(grid, dt);
+SignalSolveReport advance_signal_grid_cpu(SignalGrid& grid, float dt,
+                                          std::span<const float> source_rates) {
+  auto result = signal_grid_implicit_candidate(grid, dt, source_rates);
   if (!result.report.converged) {
     throw std::runtime_error(
         signal_solve_failure("Implicit signal solve", grid.spec(), result.report.iterations));

@@ -46,6 +46,31 @@ struct SignalFluidGpu {
   std::uint32_t count;
 };
 
+// The implicit operator of a grid's step: everything transport reads of the
+// grid besides its levels.
+struct SignalOperatorGpu {
+  const float* diffusion;
+  const float* fixed_values;
+  const float* reaction_source;
+  const float* reaction_loss;
+  const std::uint8_t* obstacles;
+  const float* x_faces;
+  const float* y_faces;
+  const float* z_faces;
+  SignalFluidGpu fluid;
+  SignalGridBoundariesGpu boundaries;
+  SignalGridShapeGpu shape;
+  float4 spacing;
+  float dt;
+  std::uint32_t has_velocity_field;
+  std::uint32_t signal_count;
+
+  // The fluid levels of every signal.
+  __host__ __device__ std::uint32_t level_count() const {
+    return signal_count * fluid.count;
+  }
+};
+
 // The level a transport thread works on.
 __device__ inline std::uint32_t fluid_level(SignalFluidGpu fluid, std::uint32_t grid_sites,
                                             std::uint32_t entry) {
@@ -180,24 +205,17 @@ __device__ inline GridFaceState grid_face_state(SignalGridShapeGpu shape,
 }
 
 // Writes the squares of a field's fluid levels, one term per fluid level.
-void launch_signal_square_terms(const float* input, float* terms, std::uint32_t signal_count,
-                                std::uint32_t grid_sites, SignalFluidGpu fluid,
+void launch_signal_square_terms(const float* input, float* terms, const SignalOperatorGpu& grid,
                                 cudaStream_t stream);
-void launch_signal_implicit_jacobi(
-    const float* current, float* output, const float* right_hand_side, const float* diffusion,
-    const float* fixed_values, const float* reaction_source, const float* reaction_loss,
-    const std::uint8_t* obstacles, const float* x_faces, const float* y_faces, const float* z_faces,
-    std::uint32_t has_velocity_field, std::uint32_t* error, SignalGridBoundariesGpu boundaries,
-    SignalGridShapeGpu shape, float4 spacing, float dt, std::uint32_t signal_count,
-    SignalFluidGpu fluid, cudaStream_t stream, const std::uint32_t* gate = nullptr);
+void launch_signal_implicit_jacobi(const float* current, float* output,
+                                   const float* right_hand_side, const SignalOperatorGpu& grid,
+                                   std::uint32_t* error, cudaStream_t stream,
+                                   const std::uint32_t* gate = nullptr);
 // Writes one sum of squared residuals per tile of fluid levels.
-void launch_signal_implicit_residual_terms(
-    const float* current, const float* right_hand_side, float* terms, const float* diffusion,
-    const float* fixed_values, const float* reaction_source, const float* reaction_loss,
-    const std::uint8_t* obstacles, const float* x_faces, const float* y_faces, const float* z_faces,
-    std::uint32_t has_velocity_field, SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape,
-    float4 spacing, float dt, std::uint32_t signal_count, SignalFluidGpu fluid, cudaStream_t stream,
-    const std::uint32_t* gate = nullptr);
+void launch_signal_implicit_residual_terms(const float* current, const float* right_hand_side,
+                                           float* terms, const SignalOperatorGpu& grid,
+                                           cudaStream_t stream,
+                                           const std::uint32_t* gate = nullptr);
 
 inline constexpr std::uint32_t signal_tile = 256;
 // With graph replay, multi-block sweeps won from 1,792 active levels.
@@ -219,14 +237,8 @@ struct SignalSweepStateGpu {
 };
 
 void launch_signal_grouped(const float* current, float* first, float* second,
-                           const float* right_hand_side, const float* diffusion,
-                           const float* fixed_values, const float* reaction_source,
-                           const float* reaction_loss, const std::uint8_t* obstacles,
-                           const float* x_faces, const float* y_faces, const float* z_faces,
-                           std::uint32_t has_velocity_field, std::uint32_t* error,
-                           SignalGridBoundariesGpu boundaries, SignalGridShapeGpu shape,
-                           float4 spacing, float dt, std::uint32_t signal_count,
-                           SignalFluidGpu fluid, SignalSweepStateGpu* state, float threshold,
+                           const float* right_hand_side, const SignalOperatorGpu& grid,
+                           std::uint32_t* error, SignalSweepStateGpu* state, float threshold,
                            std::uint32_t level_count, std::uint32_t sweeps, cudaStream_t stream);
 
 // Reduce up to signal_tile remaining partial sums and finish the

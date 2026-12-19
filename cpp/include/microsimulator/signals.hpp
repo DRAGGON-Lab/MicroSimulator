@@ -279,7 +279,10 @@ void validate_signal_levels(const SignalGridSpec& spec, std::span<const float> l
 // field's largest level become zero. Every other level is left as it is.
 void settle_step_levels(const SignalGridSpec& spec, std::vector<float>& levels);
 
-[[nodiscard]] SignalSolveReport advance_signal_grid_cpu(SignalGrid& grid, float dt);
+// Moves the grid by its implicit step, with a concentration rate for every
+// level added when `source_rates` is not empty.
+[[nodiscard]] SignalSolveReport advance_signal_grid_cpu(SignalGrid& grid, float dt,
+                                                        std::span<const float> source_rates = {});
 
 // The regions of a grid's boundaries that hold their own concentrations: for
 // each face in GridFace order, the face outside its patches and then each of
