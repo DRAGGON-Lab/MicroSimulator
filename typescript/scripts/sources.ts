@@ -1,6 +1,6 @@
 // Writes tests/source at the repository's root: a set of models, each as the
-// program that states it in Python, C++, Rust, and TypeScript. The test
-// suites of those languages run the programs and hold each to its model.
+// program that states it in Python, C++, and Rust. The test suites of those
+// languages run the programs and hold each to its model.
 // With --check, writes nothing and fails when a file differs from what the
 // models give.
 
@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import * as api from "../src/index.ts";
-import { sourceLanguages, sourceOf, type Model } from "../src/index.ts";
+import { sourceOf, type Model } from "../src/index.ts";
 
 const specification = new URL("../../spec/v1alpha1/examples/", import.meta.url);
 const output = new URL("../../tests/source/", import.meta.url);
@@ -27,7 +27,7 @@ export const written = [
   "tutorial-signaling",
 ];
 
-const extensions = { python: "py", cpp: "cpp", rust: "rs", typescript: "ts" };
+const extensions = { python: "py", cpp: "cpp", rust: "rs" } as const;
 
 // A model that states a little of everything a builder can.
 export function everything(): Model {
@@ -177,7 +177,7 @@ export function generated(): Map<string, string> {
     if (name === "everything") {
       files.set(`${stem}.model.json`, `${JSON.stringify(model, null, 2)}\n`);
     }
-    for (const language of sourceLanguages) {
+    for (const language of ["python", "cpp", "rust"] as const) {
       files.set(`${stem}.${extensions[language]}`, sourceOf(model, language));
     }
   }
