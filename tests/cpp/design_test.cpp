@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -80,7 +81,13 @@ void test_a_malformed_scene_is_refused() {
   };
   refused("{", "not valid JSON");
   refused("[]", "the scene must be a JSON object");
-  refused(with(comb, "\"0.6.2\"", "\"0.7.0\""), "this reader takes 0.6.0 and later patches");
+  for (const std::string_view taken : {"\"0.6.0\"", "\"0.6.12\""}) {
+    assert(ms::parse_design_scene(with(comb, "\"0.6.2\"", taken)).passes);
+  }
+  for (const std::string_view other :
+       {"\"0.5.0\"", "\"0.7.0\"", "\"1.6.0\"", "\"0.6\"", "\"0.6.0-rc1\"", "\"v0.6.0\"", "null"}) {
+    refused(with(comb, "\"0.6.2\"", other), "this reader takes 0.6.0 and later patches");
+  }
   refused(with(comb, "\"0.6.2\"", "\"0.06.2\""), "is not a semantic version");
   refused(with(comb, "\"0.6.2\"", "6"), "states no semantic version");
   refused(with(comb, "\"passes\": true", "\"passes\": 1"), "passes must be true or false");
@@ -116,14 +123,26 @@ void test_a_window_holds_clipped_fluid_in_its_own_coordinates() {
 }
 
 void test_a_row_is_turned_then_stepped_and_placed_only_where_it_reaches() {
-  // One quarter turn takes the tooth from (0,0)-(25,2) to (-2,0)-(0,25).
-  auto turned = with(comb, "\"quarter_turns\": 0", "\"quarter_turns\": 1");
-  turned = with(turned, "\"origin\": [1100, 600]", "\"origin\": [500, 500]");
-  turned = with(turned, "\"step\": [0, 10]", "\"step\": [-40, 30]");
-  const auto window = ms::parse_design_scene(turned).window({0.0, 0.0}, {1000.0, 1000.0});
-  for (int at = 0; at < 4; ++at) {
-    assert(holds(window, {.low = {498.0 - 40.0 * at, 500.0 + 30.0 * at, 0.0},
-                          .high = {500.0 - 40.0 * at, 525.0 + 30.0 * at, 1.0}}));
+  // The tooth (0,0)-(25,2) after each number of quarter turns about its origin.
+  struct Turn {
+    std::string_view count;
+    ms::DesignPoint low;
+    ms::DesignPoint high;
+  };
+  for (const auto& turn : {Turn{"0", {0.0, 0.0}, {25.0, 2.0}}, Turn{"1", {-2.0, 0.0}, {0.0, 25.0}},
+                           Turn{"2", {-25.0, -2.0}, {0.0, 0.0}},
+                           Turn{"3", {0.0, -25.0}, {2.0, 0.0}}}) {
+    auto turned =
+        with(comb, "\"quarter_turns\": 0", "\"quarter_turns\": " + std::string(turn.count));
+    turned = with(turned, "\"origin\": [1100, 600]", "\"origin\": [500, 500]");
+    turned = with(turned, "\"step\": [0, 10]", "\"step\": [-40, 30]");
+    const auto window = ms::parse_design_scene(turned).window({0.0, 0.0}, {1000.0, 1000.0});
+    for (int at = 0; at < 4; ++at) {
+      const double x = 500.0 - 40.0 * at;
+      const double y = 500.0 + 30.0 * at;
+      assert(holds(window, {.low = {x + turn.low[0], y + turn.low[1], 0.0},
+                            .high = {x + turn.high[0], y + turn.high[1], 1.0}}));
+    }
   }
 
   // A row of a million million teeth costs what the window holds of it.
@@ -137,6 +156,13 @@ void test_a_row_is_turned_then_stepped_and_placed_only_where_it_reaches() {
             .window({0.0, 0.0}, {1.0, 1.0});
       },
       "row 'lane.right' places unknown outline 'x'");
+  assert_refused(
+      [] {
+        (void)ms::parse_design_scene(with(comb, "\"layer\": \"flow\", \"rect\"",
+                                          "\"layer\": \"metal\", \"rect\""))
+            .window({0.0, 0.0}, {1.0, 1.0});
+      },
+      "unknown layer");
 }
 
 void test_a_window_reports_where_channels_cross_its_sides() {
@@ -160,6 +186,35 @@ void test_a_window_reports_where_channels_cross_its_sides() {
     assert(teeth[index].high == 7.0 + 10.0 * static_cast<double>(index));
     assert(teeth[index].height == 20.0 && teeth[index].path == "lane.channel");
   }
+
+  // Of a chip with these rectangles and no row, the crossings of a window.
+  const auto crossings = [](std::string_view shapes) {
+    auto text = with(comb, R"({"path": "lane.channel", "layer": "flow", "rect": [1000, 500, 1100, 900]})",
+                     shapes);
+    text = with(text, "\"count\": 4", "\"count\": 0");
+    return ms::parse_design_scene(text).window({0.0, 300.0}, {400.0, 800.0}).crossings;
+  };
+  const auto crosses = [](const std::vector<ms::DesignCrossing>& held, ms::GridFace side,
+                          std::string_view path, double low, double high) {
+    return std::ranges::any_of(held, [&](const ms::DesignCrossing& crossing) {
+      return crossing.side == side && crossing.path == path && crossing.low == low &&
+             crossing.high == high && crossing.height == 20.0;
+    });
+  };
+  // A channel runs up the page, a side channel joins it from the right, and a
+  // shallow chamber touches the window's right side with only wall beyond.
+  const auto joined = crossings(R"({"path": "main", "layer": "flow", "rect": [100, 0, 200, 1000]},
+      {"path": "side", "layer": "flow", "rect": [200, 400, 900, 450]},
+      {"path": "chamber", "layer": "trench", "rect": [200, 600, 400, 700]},
+      {"path": "beyond", "layer": "flow", "rect": [400, 100, 500, 200]})");
+  assert(joined.size() == 3);
+  assert(crosses(joined, ms::GridFace::y_lower, "main", 100.0, 200.0));
+  assert(crosses(joined, ms::GridFace::y_upper, "main", 100.0, 200.0));
+  assert(crosses(joined, ms::GridFace::x_upper, "side", 100.0, 150.0));
+  // Two rectangles that meet end to end at a side cross it as one does.
+  const auto met = crossings(R"({"path": "inside", "layer": "flow", "rect": [100, 300, 200, 800]},
+      {"path": "outside", "layer": "trench", "rect": [120, 100, 260, 300]})");
+  assert(met.size() == 1 && crosses(met, ms::GridFace::y_lower, "inside", 120.0, 200.0));
 }
 
 void test_the_design_tool_scene_gives_the_trap_chamber_window(const std::filesystem::path& file) {
@@ -175,6 +230,13 @@ void test_the_design_tool_scene_gives_the_trap_chamber_window(const std::filesys
   assert(window.crossings.size() == 2);
   assert(window.crossings[0].side == ms::GridFace::y_lower && window.crossings[0].high == 100.0);
   assert(window.crossings[1].side == ms::GridFace::y_upper && window.crossings[1].high == 100.0);
+
+  // What the design says of how the chip is run comes with the geometry:
+  // 0.01 uL/min through the 100 by 10 um channel.
+  const auto through = scene.flows_of("trap");
+  assert(through.size() == 1 && std::abs(through[0].flow_ul_min - 0.01) < 1.0e-12);
+  assert(std::abs(through[0].velocity_mm_s - 0.01e-9 / 60.0 / (100e-6 * 10e-6) * 1e3) < 1.0e-9);
+  assert(std::abs(scene.fraction("nutrient", through[0].start) - 1.0) < 1.0e-9);
 
   assert_refused([&] { (void)ms::load_design_scene(file, 64); }, "exceeds the 64-byte limit");
   assert_refused([&] { (void)ms::load_design_scene(file.parent_path() / "absent.json"); },
