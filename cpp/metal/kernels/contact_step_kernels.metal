@@ -981,17 +981,8 @@ inline void step_overlap_flags(uint index, constant ContactStepBindings& b, Cont
   b.found_flags[index] = touch.point.w < -allowed ? 1u : 0u;
 }
 
-// The rows of the overlapping contacts go after the rows already solved.
-inline void step_append_check(uint index, constant ContactStepBindings& b, ContactStepParams p) {
-  if (index != 0u || step_gated(b)) {
-    return;
-  }
-  if (b.status[MS_STEP_ROWS] + b.status[MS_STEP_OVERLAPPING] > p.row_capacity) {
-    b.status[MS_STEP_OVERFLOW] = MS_STEP_STAGE_APPEND;
-  }
-}
-
-// Each new row is linearized where it was found, its offset set so that the
+// The rows of the overlapping contacts go after the rows already solved, for
+// which the host has made room. Each is linearized where it was found, its offset set so that the
 // multipliers that produced the move predict the gap the move left.
 inline void step_append(uint index, constant ContactStepBindings& b, ContactStepParams p) {
   if (index >= p.touch_capacity || step_gated(b) || index >= b.status[MS_STEP_FOUND] ||

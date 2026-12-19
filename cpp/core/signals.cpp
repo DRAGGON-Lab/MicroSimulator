@@ -86,7 +86,7 @@ struct AxisWeights {
 };
 
 AxisWeights interpolation_axis(float position, float origin, float spacing, std::uint32_t dimension,
-                               const char* axis, GridSampleBound bound) {
+                               const char* axis) {
   if (!std::isfinite(position)) {
     throw std::invalid_argument("signal sample position must be finite");
   }
@@ -94,14 +94,10 @@ AxisWeights interpolation_axis(float position, float origin, float spacing, std:
     return {};
   }
 
-  auto coordinate =
+  const auto coordinate =
       (static_cast<double>(position) - static_cast<double>(origin)) / static_cast<double>(spacing);
   const auto upper_bound = static_cast<double>(dimension - 1);
-  if (bound == GridSampleBound::clamped) {
-    // Clamping happens in lattice coordinates, the same space the bound is
-    // tested in, so a clamped position always lands inside the lattice.
-    coordinate = std::clamp(coordinate, 0.0, upper_bound);
-  } else if (coordinate < 0.0 || coordinate > upper_bound) {
+  if (coordinate < 0.0 || coordinate > upper_bound) {
     throw std::out_of_range(std::string("signal sample is outside the ") + axis + " grid bound");
   }
   const auto lower = static_cast<std::uint32_t>(std::floor(coordinate));
@@ -317,15 +313,11 @@ float rms(const SignalGrid& grid, std::span<const float> values) {
 
 }  // namespace
 
-SignalGridStencil signal_grid_stencil(const SignalGridSpec& spec, Vec3 position,
-                                      GridSampleBound bound) {
+SignalGridStencil signal_grid_stencil(const SignalGridSpec& spec, Vec3 position) {
   spec.validate_lattice();
-  const auto x =
-      interpolation_axis(position.x, spec.origin.x, spec.spacing.x, spec.shape.x, "x", bound);
-  const auto y =
-      interpolation_axis(position.y, spec.origin.y, spec.spacing.y, spec.shape.y, "y", bound);
-  const auto z =
-      interpolation_axis(position.z, spec.origin.z, spec.spacing.z, spec.shape.z, "z", bound);
+  const auto x = interpolation_axis(position.x, spec.origin.x, spec.spacing.x, spec.shape.x, "x");
+  const auto y = interpolation_axis(position.y, spec.origin.y, spec.spacing.y, spec.shape.y, "y");
+  const auto z = interpolation_axis(position.z, spec.origin.z, spec.spacing.z, spec.shape.z, "z");
   SignalGridStencil result;
   std::array<std::array<std::uint32_t, 3>, 8> coordinates{};
   for (std::size_t xi = 0; xi < x.count; ++xi) {
@@ -382,21 +374,6 @@ SignalGridStencil signal_grid_stencil(const SignalGridSpec& spec, Vec3 position,
     for (std::size_t i = 0; i < result.count; ++i) result.weights[i] /= total;
   }
   return result;
-}
-
-float signal_implicit_operator_scale(const SignalGridSpec& spec, float implicit_dt) {
-  auto scale = 1.0F;
-  for (std::size_t signal = 0; signal < spec.signal_count; ++signal) {
-    for (std::uint32_t x = 0; x < spec.shape.x; ++x) {
-      for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
-        for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
-          scale = std::max(scale,
-                           1.0F - (implicit_dt * signal_operator_diagonal(spec, signal, x, y, z)));
-        }
-      }
-    }
-  }
-  return scale;
 }
 
 std::span<const float> GridBoundary::values_at(std::uint32_t first,
@@ -810,41 +787,6 @@ std::vector<float> SignalGrid::sample(Vec3 position) const {
     for (std::size_t signal = 0; signal < spec_.signal_count; ++signal) {
       result[signal] += stencil.weights[entry] * levels_[(signal * sites) + stencil.sites[entry]];
     }
-  }
-  return result;
-}
-
-Vec3 SignalGrid::sample_velocity(Vec3 position, GridSampleBound bound) const {
-  if (!spec_.velocity_field.has_value()) {
-    throw std::logic_error("signal grid does not declare a velocity field");
-  }
-  const auto stencil = signal_grid_stencil(spec_, position, bound);
-  // The field is zero on every face of a solid site, so a stencil with no
-  // fluid in it samples zero: a cell that mechanics has pressed into a wall
-  // does not drift.
-  const auto& field = *spec_.velocity_field;
-  Vec3 result{};
-  for (std::size_t entry = 0; entry < stencil.count; ++entry) {
-    const auto site = stencil.sites[entry];
-    const auto weight = stencil.weights[entry];
-    if (weight == 0.0F) {
-      continue;
-    }
-    const auto z = site % spec_.shape.z;
-    const auto y = (site / spec_.shape.z) % spec_.shape.y;
-    const auto x = site / (static_cast<std::size_t>(spec_.shape.y) * spec_.shape.z);
-    const auto fx = static_cast<std::uint32_t>(x);
-    const auto fy = static_cast<std::uint32_t>(y);
-    const auto fz = static_cast<std::uint32_t>(z);
-    result.x += weight * 0.5F *
-                (field.x_faces[x_face_index(spec_.shape, fx, fy, fz)] +
-                 field.x_faces[x_face_index(spec_.shape, fx + 1, fy, fz)]);
-    result.y += weight * 0.5F *
-                (field.y_faces[y_face_index(spec_.shape, fx, fy, fz)] +
-                 field.y_faces[y_face_index(spec_.shape, fx, fy + 1, fz)]);
-    result.z += weight * 0.5F *
-                (field.z_faces[z_face_index(spec_.shape, fx, fy, fz)] +
-                 field.z_faces[z_face_index(spec_.shape, fx, fy, fz + 1)]);
   }
   return result;
 }

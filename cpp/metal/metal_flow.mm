@@ -193,11 +193,6 @@ MetalFlowGridParameters make_grid_parameters(const detail::FlowGridLayout& layou
   };
 }
 
-struct PcgReport {
-  std::uint32_t iterations{0};
-  float relative_residual{0.0F};
-};
-
 }  // namespace
 
 struct FlowSolver::Impl {
@@ -445,8 +440,7 @@ struct FlowSolver::Impl {
   // Solves one depth-averaged pressure system for the velocity on every face
   // of its grid and the pressure at every site.
   detail::DepthSystemSolve solve_depth_system(const detail::DepthAveragedFlowSystem& system,
-                                              float tolerance, std::uint32_t max_iterations,
-                                              PcgReport& report) const {
+                                              float tolerance, std::uint32_t max_iterations) const {
     const auto grid = make_grid_parameters(system.layout());
     const auto& active = system.active();
     const auto count = static_cast<std::uint32_t>(active.size());
@@ -462,9 +456,9 @@ struct FlowSolver::Impl {
     const auto face_pressure_buffer = upload<float>(system.face_pressure(), "depth face pressure");
     const auto solution_buffer = pair_buffer(count, "depth active pressure");
     const auto velocity_buffer = float_buffer(grid.total_face_count, "depth velocity");
-    report = solve_depth_pcg(rhs_buffer, diagonal_buffer, neighbor_buffer, conductance_buffer,
-                             boundary_buffer, solution_buffer, count, grid.spacing, tolerance,
-                             max_iterations);
+    const auto report = solve_depth_pcg(rhs_buffer, diagonal_buffer, neighbor_buffer,
+                                        conductance_buffer, boundary_buffer, solution_buffer, count,
+                                        grid.spacing, tolerance, max_iterations);
     // The velocity kernel reads a pressure at every site of the grid; a new
     // buffer is zero, which is the pressure of a site that is not active.
     const auto pressure_buffer = pair_buffer(grid.site_count, "depth pressure");
@@ -482,8 +476,11 @@ struct FlowSolver::Impl {
                [encoder setBuffer:face_pressure_buffer offset:0 atIndex:5];
              });
     const auto* values = static_cast<const float*>(velocity_buffer.contents);
-    detail::DepthSystemSolve result{.velocity = {values, values + grid.total_face_count},
-                                    .pressure = std::vector<double>(grid.site_count, 0.0)};
+    detail::DepthSystemSolve result{
+        .velocity = {values, values + grid.total_face_count},
+        .pressure = std::vector<double>(grid.site_count, 0.0),
+        .iterations = report.iterations,
+        .relative_residual = static_cast<float>(report.relative_residual)};
     for (std::uint32_t index = 0; index < count; ++index) {
       result.pressure[active.sites[index]] =
           static_cast<double>(solved[index].high) + static_cast<double>(solved[index].low);
@@ -495,11 +492,13 @@ struct FlowSolver::Impl {
   // double-word vectors, which follow the double-precision vectors of the CPU
   // and CUDA backends. The solve's scalars stay on the device, so the host
   // waits once for each batch of iterations.
-  PcgReport solve_depth_pcg(id<MTLBuffer> right_hand_side, id<MTLBuffer> diagonal,
-                            id<MTLBuffer> neighbors, id<MTLBuffer> conductance,
-                            id<MTLBuffer> boundary_conductance, id<MTLBuffer> solution,
-                            std::uint32_t count, const MetalFloat4& spacing, float tolerance,
-                            std::uint32_t max_iterations) const {
+  detail::ConjugateGradientReport solve_depth_pcg(id<MTLBuffer> right_hand_side,
+                                                  id<MTLBuffer> diagonal, id<MTLBuffer> neighbors,
+                                                  id<MTLBuffer> conductance,
+                                                  id<MTLBuffer> boundary_conductance,
+                                                  id<MTLBuffer> solution, std::uint32_t count,
+                                                  const MetalFloat4& spacing, float tolerance,
+                                                  std::uint32_t max_iterations) const {
     const auto scales = depth_flow_scales(spacing);
     // A system of up to this many sites is solved in one threadgroup, every
     // iteration in one command.
@@ -644,11 +643,9 @@ struct FlowSolver::Impl {
               };
             },
     };
-    const auto report = detail::batched_conjugate_gradient(
-        operations, tolerance, max_iterations, in_one_group ? max_iterations : depth_batch,
-        "Metal depth-averaged flow");
-    return {.iterations = report.iterations,
-            .relative_residual = static_cast<float>(report.relative_residual)};
+    return detail::batched_conjugate_gradient(operations, tolerance, max_iterations,
+                                              in_one_group ? max_iterations : depth_batch,
+                                              "Metal depth-averaged flow");
   }
 
   void combine(id<MTLBuffer> source, id<MTLBuffer> target, float alpha, float beta,
@@ -1124,19 +1121,8 @@ struct FlowSolver::Impl {
   std::uint32_t settle(Solve& solve, std::uint32_t limit, const char* label) const {
     const auto* counters = static_cast<const std::uint32_t*>(solve.counters.contents);
     const auto iterations = counters[shared_iterations];
-    static constexpr std::array<const char*, 6> failures{
-        "",
-        "encountered non-positive curvature",
-        "produced a non-finite step",
-        "produced a non-finite residual",
-        "encountered a preconditioner breakdown",
-        "produced a non-finite direction",
-    };
-    const auto failure = counters[shared_failure];
-    if (failure != 0) {
-      throw std::runtime_error(std::string(label) + " conjugate gradient " +
-                               failures[std::min<std::uint32_t>(failure, 5)]);
-    }
+    detail::check_conjugate_gradient(
+        static_cast<detail::ConjugateGradientFailure>(counters[shared_failure]), label);
     if (counters[shared_converged] != 0) {
       solve.budget = iterations + std::max<std::uint32_t>(2, iterations / 4);
     } else {
@@ -1297,11 +1283,6 @@ struct FlowSolver::Impl {
     ops.dot = [&](const Vector& a, const Vector& b) {
       return dot(a->buffer, b->buffer, total, held.partials);
     };
-    ops.apply = [&](const Vector& input, Vector& output) {
-      run_command("Metal resolved-flow operator failed", [&](id<MTLComputeCommandEncoder> encoder) {
-        encode_block_operator(encoder, held, input->buffer, output->buffer);
-      });
-    };
     std::uint64_t inner_iterations = 0;
     const auto settle_all = [&] {
       inner_iterations +=
@@ -1309,14 +1290,6 @@ struct FlowSolver::Impl {
       inner_iterations +=
           settle(held.pressure_second, parameters.max_inner_iterations, "Metal pressure");
       inner_iterations += settle(held.momentum, parameters.max_inner_iterations, "Metal momentum");
-    };
-    ops.precondition = [&](const Vector& input, Vector& output) {
-      run_command("Metal resolved-flow preconditioner failed",
-                  [&](id<MTLComputeCommandEncoder> encoder) {
-                    encode_precondition(encoder, held, input->buffer, output->buffer,
-                                        parameters.inner_relative_tolerance);
-                  });
-      settle_all();
     };
     ops.arnoldi = [&](const std::vector<Vector>& basis, Vector& direction, Vector& next) {
       if (basis.size() > projection_stride) {
@@ -1429,8 +1402,6 @@ struct FlowSolver::Impl {
         .outer_iterations = solution.iterations,
         .inner_iterations = inner_iterations,
         .relative_residual = static_cast<float>(solution.relative_residual),
-        .momentum_relative_residual = 0.0F,
-        .divergence_rms = 0.0,
     };
   }
 
@@ -1473,12 +1444,7 @@ struct FlowSolver::Impl {
   id<MTLComputePipelineState> vector_project_dot;
   id<MTLComputePipelineState> scalar_inverse_root;
   id<MTLComputePipelineState> vector_scale;
-  // Where the device's conjugate-gradient kernels keep a solve's scalars and
-  // counters.
-  static constexpr std::uint32_t shared_rho = 0;
-  static constexpr std::uint32_t shared_curvature = 1;
-  static constexpr std::uint32_t shared_residual_squared = 2;
-  static constexpr std::uint32_t shared_next_rho = 3;
+  // Where the device's conjugate-gradient kernels keep a solve's counters.
   static constexpr std::uint32_t shared_iterations = 0;
   static constexpr std::uint32_t shared_converged = 2;
   static constexpr std::uint32_t shared_failure = 3;
@@ -1503,11 +1469,7 @@ FlowResult FlowSolver::solve(const SignalGridSpec& spec, std::span<const FlowPor
       spec, ports, parameters,
       [&](const detail::DepthAveragedFlowSystem& system, float tolerance,
           std::uint32_t max_iterations) {
-        PcgReport report;
-        auto solved = impl_->solve_depth_system(system, tolerance, max_iterations, report);
-        solved.iterations = report.iterations;
-        solved.relative_residual = report.relative_residual;
-        return solved;
+        return impl_->solve_depth_system(system, tolerance, max_iterations);
       },
       [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
         return impl_->solve_resolved_system(system, controls);

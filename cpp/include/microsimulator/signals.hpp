@@ -172,18 +172,7 @@ struct SignalGridStencil {
   bool entirely_solid{false};
 };
 
-// Whether a sample position outside the lattice of site centers is an error or
-// is drawn in to the nearest in-lattice point.
-enum class GridSampleBound : std::uint8_t { inside, clamped };
-
-[[nodiscard]] SignalGridStencil signal_grid_stencil(
-    const SignalGridSpec& spec, Vec3 position, GridSampleBound bound = GridSampleBound::inside);
-
-// Largest diagonal entry of the operator an implicit step of `implicit_dt`
-// solves, I - implicit_dt * L, where L is the grid's transport and loss
-// operator. It is at least one, and grows with diffusion over the squared
-// spacing, outflow, and loss.
-[[nodiscard]] float signal_implicit_operator_scale(const SignalGridSpec& spec, float implicit_dt);
+[[nodiscard]] SignalGridStencil signal_grid_stencil(const SignalGridSpec& spec, Vec3 position);
 
 // What transport derives from a grid's specification and reuses from step to
 // step. Transport visits the fluid sites alone, so a step costs what the
@@ -197,8 +186,10 @@ struct SignalGridLayout {
   // The least of the diagonal and zero.
   float least_diagonal = 0.0F;
 
-  // The scale of the implicit operator I - implicit_dt * A, as
-  // signal_implicit_operator_scale gives it.
+  // The largest diagonal entry of the operator an implicit step of
+  // `implicit_dt` solves, I - implicit_dt * L, where L is the grid's
+  // transport and loss operator. It is at least one, and grows with diffusion
+  // over the squared spacing, outflow, and loss.
   [[nodiscard]] float implicit_operator_scale(float implicit_dt) const noexcept;
 };
 
@@ -226,8 +217,6 @@ class SignalGrid {
   [[nodiscard]] std::span<const float> levels() const& noexcept;
   [[nodiscard]] std::span<const float> levels() && = delete;
   [[nodiscard]] std::vector<float> sample(Vec3 position) const;
-  [[nodiscard]] Vec3 sample_velocity(Vec3 position,
-                                     GridSampleBound bound = GridSampleBound::inside) const;
   [[nodiscard]] SignalGridCheckpoint checkpoint() const;
   void set_levels(std::span<const float> levels);
   void replace_levels(std::vector<float> levels);

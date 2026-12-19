@@ -147,26 +147,15 @@ void test_contact_graph_has_no_per_cell_limit() {
   assert(graph.incident_contact_indices(0).size() > 24);
 }
 
-void test_sweep_and_prune_stages_only_overlapping_bounds() {
+void test_distant_cells_do_not_touch() {
   microsimulator::WorldState sparse;
   constexpr std::size_t capsule_count = 2048;
   for (std::size_t index = 0; index < capsule_count; ++index) {
     add_capsule(sparse, {static_cast<float>(index) * 10.0F, 0.0F, 0.0F},
                 {1.0F, 0.0F, 0.0F});
   }
-  assert(microsimulator::find_cell_contact_candidates(sparse).empty());
   assert(microsimulator::find_cell_contacts_cpu(sparse).empty());
 
-  microsimulator::WorldState dense;
-  for (std::size_t index = 0; index < 31; ++index) {
-    add_capsule(dense, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F});
-  }
-  const auto candidates = microsimulator::find_cell_contact_candidates(dense);
-  const auto geometry = dense.geometry_state();
-  assert(candidates.size() == 31 * 30 / 2);
-  for (const auto& candidate : candidates) {
-    assert(geometry.ids[candidate.first_slot] < geometry.ids[candidate.second_slot]);
-  }
 }
 
 void test_sweep_and_prune_matches_exhaustive_oracle() {
@@ -277,7 +266,7 @@ int main() {
   test_neighbor_lookup_checks_slot_bounds();
   test_skew_and_coincident_contacts_have_finite_normals();
   test_contact_graph_has_no_per_cell_limit();
-  test_sweep_and_prune_stages_only_overlapping_bounds();
+  test_distant_cells_do_not_touch();
   test_sweep_and_prune_matches_exhaustive_oracle();
   test_contacts_are_sorted_by_stable_identity();
   test_pair_order_reverses_the_contact_normal();

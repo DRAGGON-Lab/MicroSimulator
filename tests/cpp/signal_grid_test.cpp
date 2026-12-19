@@ -420,14 +420,12 @@ int main() {
     spec.x_upper.values = {0.0F};
 
     microsimulator::SignalGrid grid(spec);
-    assert_throws<std::logic_error>(
-        [&grid] { (void)grid.sample_velocity({1.5F, 0.0F, 0.0F}); });
     grid.set_velocity_field(microsimulator::SignalGridVelocityField{
         .x_faces = std::vector<float>(4, 2.0F),
         .y_faces = std::vector<float>(6, 0.0F),
         .z_faces = std::vector<float>(6, 0.0F),
     });
-    assert_close(grid.sample_velocity({1.5F, 0.0F, 0.0F}).x, 2.0F);
+    assert(grid.spec().velocity_field->x_faces == std::vector<float>(4, 2.0F));
     assert_throws<std::invalid_argument>([&grid] {
       grid.set_velocity_field(microsimulator::SignalGridVelocityField{
           .x_faces = std::vector<float>(5, 0.0F),
@@ -435,10 +433,9 @@ int main() {
           .z_faces = std::vector<float>(6, 0.0F),
       });
     });
-    assert_close(grid.sample_velocity({1.5F, 0.0F, 0.0F}).x, 2.0F);
+    assert(grid.spec().velocity_field->x_faces == std::vector<float>(4, 2.0F));
     grid.set_velocity_field(std::nullopt);
-    assert_throws<std::logic_error>(
-        [&grid] { (void)grid.sample_velocity({1.5F, 0.0F, 0.0F}); });
+    assert(!grid.spec().velocity_field.has_value());
 
     microsimulator::Simulation simulation;
     simulation.configure_signal_grid(spec);
@@ -520,7 +517,7 @@ int main() {
     spec.y_upper.values = {0.0F};
     const auto dt = 0.02F;
     const auto interior_diagonal = 2.0F * 40.0F * (0.25F + 0.25F + (1.0F / 0.5625F));
-    const auto scale = microsimulator::signal_implicit_operator_scale(spec, dt);
+    const auto scale = microsimulator::SignalGrid(spec).layout().implicit_operator_scale(dt);
     assert(scale >= 1.0F + (dt * interior_diagonal));
     assert(scale <= 1.0F + (dt * (interior_diagonal + 20.0F)) + 1.0e-3F);
 

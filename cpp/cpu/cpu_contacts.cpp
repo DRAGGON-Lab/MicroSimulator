@@ -137,13 +137,6 @@ std::vector<device::CellContactRecord> narrow_phase(detail::CellContactPlan& pla
 
 }  // namespace
 
-std::vector<ContactCandidate> find_cell_contact_candidates(const WorldState& state,
-                                                           const ContactParameters& parameters) {
-  auto plan = detail::plan_cell_contacts(state, parameters);
-  const auto candidates = broad_phase(plan);
-  return detail::finish_cell_candidates(plan, candidates);
-}
-
 ContactGraph find_cell_contacts_cpu(const WorldState& state, const ContactParameters& parameters) {
   auto plan = detail::plan_cell_contacts(state, parameters);
   const auto candidates = broad_phase(plan);

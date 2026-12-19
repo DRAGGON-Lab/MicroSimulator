@@ -326,7 +326,6 @@ class ResidentStep {
         row_capacity_ = grown(words[MS_STEP_ROWS] + words[MS_STEP_OVERLAPPING]);
         reserve_rows(true);
       }
-      run(StepKernel::append_check, 1, with_capacities(p));
       run(StepKernel::append, touch_capacity(), with_capacities(p));
       run(StepKernel::append_commit, 1, p);
       run(StepKernel::round_begin, 1, p);

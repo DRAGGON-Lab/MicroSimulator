@@ -524,15 +524,6 @@ class ResolvedFlowSystem {
     return result;
   }
 
-  // The velocity at each face's center, from the volume the face carries.
-  [[nodiscard]] std::vector<float> point_velocity(std::span<const float> flux) const {
-    std::vector<float> result(flux.begin(), flux.end());
-    for (std::size_t index = 0; index < result.size(); ++index) {
-      result[index] /= flux_weight_[index];
-    }
-    return result;
-  }
-
   [[nodiscard]] const FlowGridLayout& layout() const noexcept {
     return layout_;
   }
@@ -648,25 +639,6 @@ class ResolvedFlowSystem {
       system.continuity_[site] = fluid_[site] != 0 ? static_cast<float>(continuity[site]) : 0.0F;
     }
     return system;
-  }
-
-  // This system with more forcing on every face that carries flow.
-  [[nodiscard]] ResolvedFlowSystem forced(std::span<const double> force) const {
-    auto system = *this;
-    system.add_force(force);
-    return system;
-  }
-
-  // Adds to the forcing of every face that carries flow.
-  void add_force(std::span<const double> force) {
-    if (force.size() != layout_.total_face_count()) {
-      throw std::invalid_argument("resolved-flow face vector has the wrong size");
-    }
-    for (std::size_t index = 0; index < force_.size(); ++index) {
-      if (active_[index] != 0) {
-        force_[index] = static_cast<float>(static_cast<double>(force_[index]) + force[index]);
-      }
-    }
   }
 
   // The sites whose pressure an open face holds: those a path of active faces
@@ -826,8 +798,6 @@ struct ResolvedSystemSolve {
   std::uint32_t outer_iterations{0};
   std::uint64_t inner_iterations{0};
   float relative_residual{0.0F};
-  float momentum_relative_residual{0.0F};
-  double divergence_rms{0.0};
 };
 
 // The tolerance each solve on a backend is held to inside a refined solve. A
@@ -915,14 +885,6 @@ template <typename SolveSystem>
     result.outer_iterations += solved.outer_iterations;
     result.inner_iterations += solved.inner_iterations;
   }
-  std::size_t fluid_count = 0;
-  for (std::size_t site = 0; site < site_count; ++site) {
-    fluid_count += system.fluid()[site] != 0 ? 1 : 0;
-  }
-  result.momentum_relative_residual = static_cast<float>(std::sqrt(momentum_square / force_square));
-  result.divergence_rms =
-      fluid_count == 0 ? 0.0
-                       : std::sqrt(continuity_square / static_cast<double>(fluid_count)) / scale;
   result.velocity.resize(face_count);
   for (std::size_t face = 0; face < face_count; ++face) {
     result.velocity[face] =
@@ -942,16 +904,7 @@ template <typename SolveSystem>
                                                   SolveSystem&& solve_system) {
   validate_flow_ports(spec, ports);
   const FlowGridLayout layout(spec);
-  std::vector<PortFaces> faces;
-  for (const auto& port : ports) {
-    std::vector<std::size_t> open;
-    for_each_port_face(layout, port, [&](std::size_t face, std::size_t site) {
-      if (!spec.solid_site(site)) {
-        open.push_back(face);
-      }
-    });
-    faces.push_back(make_port_faces(layout, port, std::move(open)));
-  }
+  const auto faces = open_port_faces(spec, layout, ports);
   const ResolvedSolveControls controls{
       .relative_tolerance = parameters.relative_tolerance,
       .max_outer_iterations = parameters.max_iterations,
@@ -961,8 +914,6 @@ template <typename SolveSystem>
     report.iterations += solved.outer_iterations;
     report.inner_iterations += solved.inner_iterations;
     report.relative_residual = std::max(report.relative_residual, solved.relative_residual);
-    report.momentum_relative_residual =
-        std::max(report.momentum_relative_residual, solved.momentum_relative_residual);
   };
   // The drag is part of every solve. What the cells' force drives with every
   // port at zero pressure adds to the flow the ports drive.

@@ -255,7 +255,6 @@ NB_MODULE(_core, module) {
       .def_ro("iterations", &microsimulator::FlowReport::iterations)
       .def_ro("inner_iterations", &microsimulator::FlowReport::inner_iterations)
       .def_ro("relative_residual", &microsimulator::FlowReport::relative_residual)
-      .def_ro("momentum_relative_residual", &microsimulator::FlowReport::momentum_relative_residual)
       .def_ro("divergence_rms", &microsimulator::FlowReport::divergence_rms)
       .def_ro("max_speed", &microsimulator::FlowReport::max_speed)
       .def_ro("min_gap_voxels", &microsimulator::FlowReport::min_gap_voxels);

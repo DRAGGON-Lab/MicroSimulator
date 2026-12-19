@@ -190,16 +190,12 @@ int main() {
     assert(std::abs(dot(u, av) - dot(au, v)) < 1e-10);
     assert(dot(u, au) > 0);
     const auto carried = system.flux(point);
-    const auto returned = system.point_velocity(carried);
     const std::vector<double> volumes(carried.begin(), carried.end());
     const std::vector<double> rounded(point.begin(), point.end());
     const auto of_velocity = system.divergence(rounded);
     const auto of_volume = system.flux_divergence(volumes);
     for (std::size_t site = 0; site < of_velocity.size(); ++site) {
       assert(std::abs(of_velocity[site] - of_volume[site]) < 1e-5);
-    }
-    for (std::size_t i = 0; i < point.size(); ++i) {
-      assert(std::abs(returned[i] - point[i]) < 1e-6F);
     }
 
     // A solve through the selected backend carries the same volume through

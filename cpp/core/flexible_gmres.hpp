@@ -13,12 +13,8 @@ namespace microsimulator::detail {
 
 // What flexible GMRES needs of a backend's vectors, which may live on the host
 // or on a device. The solver's own control is scalar and runs on the host.
-// `apply` must be a fixed linear map; only `precondition` may vary between
-// calls.
-//
-// The last three operations are optional. Each does on a backend, without the
-// host between its parts, what the solver otherwise composes from the first
-// six, and must give the same result.
+// The system's operator K must be a fixed linear map; only its preconditioner M,
+// which stands in for K's inverse, may vary between calls.
 template <class Vector>
 struct FlexibleKrylovOperations {
   // A new vector of zeros.
@@ -29,10 +25,6 @@ struct FlexibleKrylovOperations {
   std::function<void(Vector&, double, const Vector&)> axpy;
   // The dot product of two vectors.
   std::function<double(const Vector&, const Vector&)> dot;
-  // output = K input, for the system's operator K.
-  std::function<void(const Vector&, Vector&)> apply;
-  // output = M input, for a preconditioner M that stands in for K's inverse.
-  std::function<void(const Vector&, Vector&)> precondition;
   // One Arnoldi step. direction = M v for the last vector v of the basis;
   // K direction is made orthogonal to every vector of the basis, twice; and
   // next = that remainder over its norm, or zero if the norm is at most 1e-14.
@@ -58,7 +50,6 @@ FlexibleKrylovResult<Vector> flexible_gmres(const FlexibleKrylovOperations<Vecto
                                             std::uint32_t max_iterations) {
   auto solution = op.make_zero();
   auto residual = op.make_zero();
-  auto work = op.make_zero();
   const double rhs_norm = std::sqrt(op.dot(rhs, rhs));
   if (!std::isfinite(rhs_norm)) throw std::runtime_error("FGMRES non-finite right-hand side");
   if (rhs_norm == 0) return {std::move(solution), 0, 0};
@@ -71,13 +62,8 @@ FlexibleKrylovResult<Vector> flexible_gmres(const FlexibleKrylovOperations<Vecto
     if (!started) {
       op.copy(rhs, residual);
       started = true;
-    } else if (op.residual) {
-      beta = std::sqrt(op.residual(solution, rhs, residual));
     } else {
-      op.apply(solution, work);
-      op.copy(rhs, residual);
-      op.axpy(residual, -1, work);
-      beta = std::sqrt(op.dot(residual, residual));
+      beta = std::sqrt(op.residual(solution, rhs, residual));
     }
     if (!std::isfinite(beta)) throw std::runtime_error("FGMRES non-finite true residual");
     if (beta <= tolerance * rhs_norm) return {std::move(solution), iterations, beta / rhs_norm};
@@ -96,27 +82,12 @@ FlexibleKrylovResult<Vector> flexible_gmres(const FlexibleKrylovOperations<Vecto
     for (std::uint32_t j = 0; j < count; ++j) {
       auto direction = op.make_zero();
       auto next = op.make_zero();
-      if (op.arnoldi) {
-        const auto column = op.arnoldi(basis, direction, next);
-        for (std::uint32_t i = 0; i <= j + 1; ++i) {
-          h[i][j] = column[i];
-        }
-      } else {
-        op.precondition(basis[j], direction);
-        op.apply(direction, work);
-        // Twice-modified Gram-Schmidt limits loss of orthogonality in binary32.
-        for (unsigned pass = 0; pass < 2; ++pass) {
-          for (std::uint32_t i = 0; i <= j; ++i) {
-            const double projection = op.dot(basis[i], work);
-            h[i][j] += projection;
-            op.axpy(work, -projection, basis[i]);
-          }
-        }
-        h[j + 1][j] = std::sqrt(op.dot(work, work));
+      const auto column = op.arnoldi(basis, direction, next);
+      for (std::uint32_t i = 0; i <= j + 1; ++i) {
+        h[i][j] = column[i];
       }
       if (!std::isfinite(h[j + 1][j])) throw std::runtime_error("FGMRES non-finite Arnoldi vector");
       const bool happy = h[j + 1][j] <= 1e-14;
-      if (!op.arnoldi && !happy) op.axpy(next, 1 / h[j + 1][j], work);
       basis.push_back(std::move(next));
       directions.push_back(std::move(direction));
       for (std::uint32_t i = 0; i < j; ++i) {
@@ -142,11 +113,7 @@ FlexibleKrylovResult<Vector> flexible_gmres(const FlexibleKrylovOperations<Vecto
       for (std::uint32_t j = i + 1; j < used; ++j) value -= h[i][j] * weights[j];
       weights[i] = value / h[i][i];
     }
-    if (op.advance) {
-      op.advance(solution, weights, directions);
-    } else {
-      for (std::uint32_t i = 0; i < used; ++i) op.axpy(solution, weights[i], directions[i]);
-    }
+    op.advance(solution, weights, directions);
   }
 }
 

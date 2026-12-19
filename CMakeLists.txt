@@ -212,7 +212,6 @@ if(MICROSIMULATOR_ENABLE_CUDA)
     cpp/cuda/cuda_cell_kernels.cu
     cpp/cuda/cuda_contact_step.cu
     cpp/cuda/cuda_flow.cu
-    cpp/cuda/kernels/scan.cu
     cpp/cuda/kernels/coupled_rates.cu
     cpp/cuda/kernels/growth.cu
     cpp/cuda/kernels/flow.cu

@@ -102,20 +102,4 @@ template <typename Value, typename Body, typename Combine>
   return result;
 }
 
-// Joins the outputs of pieces computed in parallel into one vector, in piece
-// order.
-template <typename Value>
-[[nodiscard]] std::vector<Value> concatenate(const std::vector<std::vector<Value>>& pieces) {
-  auto total = std::size_t{0};
-  for (const auto& piece : pieces) {
-    total += piece.size();
-  }
-  std::vector<Value> result;
-  result.reserve(total);
-  for (const auto& piece : pieces) {
-    result.insert(result.end(), piece.begin(), piece.end());
-  }
-  return result;
-}
-
 }  // namespace microsimulator::detail

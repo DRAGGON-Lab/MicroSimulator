@@ -26,11 +26,6 @@ struct CellContactPlan {
 [[nodiscard]] CellContactPlan plan_cell_contacts(const WorldState& state,
                                                  const ContactParameters& parameters);
 
-// The candidate pairs the broad phase wrote, ordered by the ids of the first
-// and second cell.
-[[nodiscard]] std::vector<ContactCandidate> finish_cell_candidates(
-    const CellContactPlan& plan, std::span<const device::uint2> candidates);
-
 // The contact graph of the records the narrow phase wrote, ordered by the ids
 // of the first and second cell and the ordinal.
 [[nodiscard]] ContactGraph finish_cell_contacts(const CellContactPlan& plan,

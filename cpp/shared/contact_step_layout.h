@@ -133,8 +133,7 @@ struct ContactStepBindings {
 #define MS_STEP_BREAKDOWN 2u
 // The stage that ran out of room.
 #define MS_STEP_STAGE_DETECT_BASE 1u
-#define MS_STEP_STAGE_APPEND 2u
-#define MS_STEP_STAGE_DETECT_TRIAL 3u
+#define MS_STEP_STAGE_DETECT_TRIAL 2u
 // The scans of a substep.
 #define MS_STEP_SCAN_BUCKETS 0u
 #define MS_STEP_SCAN_CANDIDATES 1u
@@ -250,7 +249,6 @@ struct ContactStepParams {
   X(move, MS_STEP_EXTENT_CELLS)              \
   X(move_check, MS_STEP_EXTENT_ONE)          \
   X(overlap_flags, MS_STEP_EXTENT_FOUND)     \
-  X(append_check, MS_STEP_EXTENT_ONE)        \
   X(append, MS_STEP_EXTENT_FOUND)            \
   X(append_commit, MS_STEP_EXTENT_ONE)       \
   X(accept, MS_STEP_EXTENT_ACCEPT)           \

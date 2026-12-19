@@ -142,11 +142,6 @@ std::vector<T> download(const DeviceBuffer<T>& source, cudaStream_t stream, cons
   return result;
 }
 
-struct PcgReport {
-  std::uint32_t iterations{0};
-  float relative_residual{0.0F};
-};
-
 struct DepthProgress {
   double scalars[depth_scalar_count];
   std::uint32_t counters[depth_counter_count];
@@ -196,11 +191,11 @@ constexpr std::uint32_t depth_batch = 64;
 constexpr std::uint32_t depth_resident_batch = 512;
 
 // The depth-averaged pressure solve over a system's active sites.
-PcgReport solve_depth_pcg(LaunchGraph& graph, const double* right_hand_side, const float* diagonal,
-                          const std::uint32_t* neighbors, const float* conductance,
-                          const float* boundary_conductance, double* solution,
-                          DepthPcgWorkspace& workspace, DepthFlowScales scales, std::uint32_t count,
-                          float tolerance, std::uint32_t max_iterations, cudaStream_t stream) {
+detail::ConjugateGradientReport solve_depth_pcg(
+    LaunchGraph& graph, const double* right_hand_side, const float* diagonal,
+    const std::uint32_t* neighbors, const float* conductance, const float* boundary_conductance,
+    double* solution, DepthPcgWorkspace& workspace, DepthFlowScales scales, std::uint32_t count,
+    float tolerance, std::uint32_t max_iterations, cudaStream_t stream) {
   const bool eligible = count > depth_group_sites && count <= depth_cooperative_sites;
   if (eligible && workspace.cooperative_capacity < 0)
     check_cuda(depth_cooperative_capacity(workspace.cooperative_capacity),
@@ -282,11 +277,9 @@ PcgReport solve_depth_pcg(LaunchGraph& graph, const double* right_hand_side, con
             };
           },
   };
-  const auto report = detail::batched_conjugate_gradient(
-      operations, tolerance, max_iterations, cooperative ? depth_resident_batch : depth_batch,
-      "CUDA depth-averaged flow");
-  return {.iterations = report.iterations,
-          .relative_residual = static_cast<float>(report.relative_residual)};
+  return detail::batched_conjugate_gradient(operations, tolerance, max_iterations,
+                                            cooperative ? depth_resident_batch : depth_batch,
+                                            "CUDA depth-averaged flow");
 }
 
 }  // namespace
@@ -310,7 +303,7 @@ namespace {
 detail::DepthSystemSolve solve_depth_system(DepthFlowState::Impl& buffers,
                                             const detail::DepthAveragedFlowSystem& system,
                                             float tolerance, std::uint32_t max_iterations,
-                                            PcgReport& report, cudaStream_t stream) {
+                                            cudaStream_t stream) {
   const auto grid = make_grid_parameters(system.layout());
   const auto& active = system.active();
   const auto count = checked_count(active.size(), "depth active site count");
@@ -353,9 +346,9 @@ detail::DepthSystemSolve solve_depth_system(DepthFlowState::Impl& buffers,
   const auto scales = depth_flow_scales(system.layout());
   auto& workspace = buffers.workspace;
   workspace.resize(count);
-  report = solve_depth_pcg(buffers.graph, forcing, diagonal, neighbor_buffer.data(), conductance,
-                           boundary, solution_buffer.data(), workspace, scales, count, tolerance,
-                           max_iterations, stream);
+  const auto report = solve_depth_pcg(buffers.graph, forcing, diagonal, neighbor_buffer.data(),
+                                      conductance, boundary, solution_buffer.data(), workspace,
+                                      scales, count, tolerance, max_iterations, stream);
   // The velocity kernel reads a pressure at every site of the grid; it is
   // zero at a site that is not active.
   check_cuda(cudaMemsetAsync(pressure_buffer.data(), 0, grid.site_count * sizeof(double), stream),
@@ -367,6 +360,8 @@ detail::DepthSystemSolve solve_depth_system(DepthFlowState::Impl& buffers,
                                     face_pressure, velocity_buffer.data(), grid, stream);
   check_launch("failed to launch CUDA depth-averaged velocity reconstruction");
   detail::DepthSystemSolve result;
+  result.iterations = report.iterations;
+  result.relative_residual = static_cast<float>(report.relative_residual);
   result.velocity.resize(velocity_buffer.count());
   result.pressure.resize(pressure_buffer.count());
   check_cuda(
@@ -755,19 +750,8 @@ void launch_solve(Prepared& system, const float* right_hand_side, float* solutio
 std::uint32_t settle(Solve& solve, const std::uint32_t* counters, std::uint32_t limit,
                      const char* label) {
   const auto iterations = counters[flow_iterations];
-  static constexpr std::array<const char*, 6> failures{
-      "",
-      "encountered non-positive curvature",
-      "produced a non-finite step",
-      "produced a non-finite residual",
-      "encountered a preconditioner breakdown",
-      "produced a non-finite direction",
-  };
-  const auto failure = counters[flow_failure];
-  if (failure != 0) {
-    throw std::runtime_error(std::string(label) + " conjugate gradient " +
-                             failures[std::min<std::uint32_t>(failure, 5)]);
-  }
+  detail::check_conjugate_gradient(
+      static_cast<detail::ConjugateGradientFailure>(counters[flow_failure]), label);
   if (counters[flow_converged] != 0) {
     solve.budget = iterations + std::max<std::uint32_t>(2, iterations / 4);
   } else {
@@ -925,9 +909,6 @@ detail::ResolvedSystemSolve solve_resolved_system(ResolvedFlowState& state,
     check_launch("failed to launch CUDA flow reduction");
     return read_partials();
   };
-  ops.apply = [&](const Vector& input, Vector& output) {
-    launch_block_operator(held, input->buffer->data(), output->buffer->data(), stream);
-  };
   std::uint64_t inner_iterations = 0;
   std::array<std::uint32_t, Impl::solve_count * flow_counter_count> counters{};
   // Waits for what was launched and reads how the three inner solves went.
@@ -943,11 +924,6 @@ detail::ResolvedSystemSolve solve_resolved_system(ResolvedFlowState& state,
                                parameters.max_inner_iterations, "CUDA pressure");
     inner_iterations += settle(held.pressure_second, counters.data() + 2 * flow_counter_count,
                                parameters.max_inner_iterations, "CUDA pressure");
-  };
-  ops.precondition = [&](const Vector& input, Vector& output) {
-    launch_precondition(held, input->buffer->data(), output->buffer->data(),
-                        parameters.inner_relative_tolerance, stream);
-    settle_all();
   };
   std::array<float, Impl::max_projections> projections{};
   ops.arnoldi = [&](const std::vector<Vector>& basis, Vector& direction, Vector& next) {
@@ -1037,8 +1013,6 @@ detail::ResolvedSystemSolve solve_resolved_system(ResolvedFlowState& state,
       .outer_iterations = solution.iterations,
       .inner_iterations = inner_iterations,
       .relative_residual = static_cast<float>(solution.relative_residual),
-      .momentum_relative_residual = 0.0F,
-      .divergence_rms = 0.0,
   };
 }
 
@@ -1051,12 +1025,7 @@ FlowResult solve_flow(DepthFlowState& depth, ResolvedFlowState& resolved,
       spec, ports, parameters,
       [&](const detail::DepthAveragedFlowSystem& system, float tolerance,
           std::uint32_t max_iterations) {
-        PcgReport report;
-        auto solved =
-            solve_depth_system(depth.impl(), system, tolerance, max_iterations, report, stream);
-        solved.iterations = report.iterations;
-        solved.relative_residual = report.relative_residual;
-        return solved;
+        return solve_depth_system(depth.impl(), system, tolerance, max_iterations, stream);
       },
       [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
         return solve_resolved_system(resolved, system, controls, stream);

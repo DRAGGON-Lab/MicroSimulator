@@ -37,22 +37,6 @@ CellContactPlan plan_cell_contacts(const WorldState& state, const ContactParamet
   return plan;
 }
 
-std::vector<ContactCandidate> finish_cell_candidates(const CellContactPlan& plan,
-                                                     std::span<const device::uint2> candidates) {
-  std::vector<ContactCandidate> result;
-  result.reserve(candidates.size());
-  for (const auto& candidate : candidates) {
-    result.push_back({static_cast<Slot>(candidate.x), static_cast<Slot>(candidate.y)});
-  }
-  const auto key = [&plan](const ContactCandidate& candidate) {
-    return std::tuple{plan.ids[candidate.first_slot], plan.ids[candidate.second_slot]};
-  };
-  if (!std::ranges::is_sorted(result, {}, key)) {
-    std::ranges::sort(result, {}, key);
-  }
-  return result;
-}
-
 ContactGraph finish_cell_contacts(const CellContactPlan& plan,
                                   std::span<const device::CellContactRecord> records) {
   std::vector<CellContact> contacts;

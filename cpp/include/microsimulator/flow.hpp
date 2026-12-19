@@ -109,16 +109,15 @@ struct FlowParameters {
 };
 
 // `iterations` and `inner_iterations` sum, and the residuals are the largest
-// over, the `solves` solves whose combination is the field. The momentum
-// residual, the inner iterations, `divergence_rms` of the combined field, and
-// `min_gap_voxels`, the narrowest passage in voxels, are those of resolved
-// flow, and zero in shallow flow.
+// over, the `solves` solves whose combination is the field. The inner
+// iterations, `divergence_rms` of the combined field, and `min_gap_voxels`, the
+// narrowest passage in voxels, are those of resolved flow, and zero in shallow
+// flow.
 struct FlowReport {
   std::uint32_t solves{0};
   std::uint32_t iterations{0};
   std::uint64_t inner_iterations{0};
   float relative_residual{0.0F};
-  float momentum_relative_residual{0.0F};
   float divergence_rms{0.0F};
   float max_speed{0.0F};
   std::uint32_t min_gap_voxels{0};

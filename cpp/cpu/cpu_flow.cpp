@@ -322,8 +322,7 @@ ResolvedSystemSolve solve_resolved_system(const ResolvedFlowSystem& system,
     return result.solution;
   };
 
-  const double continuity_scale =
-      1.0 / *std::min_element(system.layout().spacing().begin(), system.layout().spacing().end());
+  const double continuity_scale = system.continuity_scale();
   const auto nu = system.layout().total_face_count();
   const auto np = system.layout().site_count();
   using Vector = std::vector<double>;
@@ -334,7 +333,7 @@ ResolvedSystemSolve solve_resolved_system(const ResolvedFlowSystem& system,
     for_each_entry(target.size(), [&](std::size_t i) { target[i] += alpha * source[i]; });
   };
   ops.dot = [](const Vector& a, const Vector& b) { return dot_product(a, b); };
-  ops.apply = [&](const Vector& input, Vector& output) {
+  const auto apply = [&](const Vector& input, Vector& output) {
     detail::apply_resolved_block_operator(system.layout(), system.active(), system.exists(),
                                           system.face_drag(), system.fluid(), system.flux_weight(),
                                           continuity_scale, input, output);
@@ -370,7 +369,7 @@ ResolvedSystemSolve solve_resolved_system(const ResolvedFlowSystem& system,
     inner_iterations += result.iterations;
     return result.solution;
   };
-  ops.precondition = [&](const Vector& input, Vector& output) {
+  const auto precondition = [&](const Vector& input, Vector& output) {
     const auto residual = std::span<const double>(input).subspan(nu);
     const auto first = solve_pressure(residual);
     Vector carried;
@@ -391,47 +390,55 @@ ResolvedSystemSolve solve_resolved_system(const ResolvedFlowSystem& system,
     std::copy(u.begin(), u.end(), output.begin());
     std::copy(pressure.begin(), pressure.end(), output.begin() + static_cast<std::ptrdiff_t>(nu));
   };
+  ops.arnoldi = [&](const std::vector<Vector>& basis, Vector& direction, Vector& next) {
+    precondition(basis.back(), direction);
+    apply(direction, next);
+    std::vector<double> column(basis.size() + 1, 0.0);
+    for (unsigned pass = 0; pass < 2; ++pass) {
+      for (std::size_t i = 0; i < basis.size(); ++i) {
+        const double projection = ops.dot(basis[i], next);
+        column[i] += projection;
+        ops.axpy(next, -projection, basis[i]);
+      }
+    }
+    const double norm = std::sqrt(ops.dot(next, next));
+    column.back() = norm;
+    const double inverse = norm <= 1e-14 ? 0.0 : 1.0 / norm;
+    for_each_entry(next.size(), [&](std::size_t i) { next[i] *= inverse; });
+    return column;
+  };
+  ops.residual = [&](const Vector& solution, const Vector& right, Vector& residual) {
+    Vector applied(solution.size());
+    apply(solution, applied);
+    for_each_entry(residual.size(), [&](std::size_t i) { residual[i] = right[i] - applied[i]; });
+    return ops.dot(residual, residual);
+  };
+  ops.advance = [&](Vector& solution, const std::vector<double>& weights,
+                    const std::vector<Vector>& directions) {
+    for (std::size_t i = 0; i < weights.size(); ++i) {
+      ops.axpy(solution, weights[i], directions[i]);
+    }
+  };
   auto rhs = ops.make_zero();
   std::copy(system.force().begin(), system.force().end(), rhs.begin());
   std::copy(system.continuity().begin(), system.continuity().end(),
             rhs.begin() + static_cast<std::ptrdiff_t>(nu));
   const auto solution = detail::flexible_gmres(ops, rhs, parameters.relative_tolerance,
                                                parameters.max_outer_iterations);
-  Vector velocity(solution.solution.begin(),
-                  solution.solution.begin() + static_cast<std::ptrdiff_t>(nu));
-  Vector residual = ops.make_zero();
-  ops.apply(solution.solution, residual);
-  double momentum_square = 0.0, force_square = 0.0;
-  for (std::size_t i = 0; i < nu; ++i) {
-    momentum_square += (residual[i] - rhs[i]) * (residual[i] - rhs[i]);
-    force_square += rhs[i] * rhs[i];
-  }
-  const auto divergence = system.divergence(velocity);
-  double divergence_square_sum = 0.0;
-  std::size_t fluid_count = 0;
-  for (std::size_t site = 0; site < divergence.size(); ++site) {
-    if (system.fluid()[site] != 0) {
-      divergence_square_sum += divergence[site] * divergence[site];
-      ++fluid_count;
-    }
-  }
-  const auto divergence_rms =
-      fluid_count == 0 ? 0.0 : std::sqrt(divergence_square_sum / static_cast<double>(fluid_count));
-  std::vector<float> unscaled(velocity.size());
-  std::transform(velocity.begin(), velocity.end(), unscaled.begin(),
+  std::vector<float> velocity(nu);
+  std::transform(solution.solution.begin(),
+                 solution.solution.begin() + static_cast<std::ptrdiff_t>(nu), velocity.begin(),
                  [](double value) { return static_cast<float>(value); });
   std::vector<float> pressure(np);
   std::transform(solution.solution.begin() + static_cast<std::ptrdiff_t>(nu),
                  solution.solution.end(), pressure.begin(),
                  [](double value) { return static_cast<float>(value); });
   return {
-      .velocity = std::move(unscaled),
+      .velocity = std::move(velocity),
       .pressure = std::move(pressure),
       .outer_iterations = solution.iterations,
       .inner_iterations = inner_iterations,
       .relative_residual = static_cast<float>(solution.relative_residual),
-      .momentum_relative_residual = static_cast<float>(std::sqrt(momentum_square / force_square)),
-      .divergence_rms = divergence_rms,
   };
 }
 

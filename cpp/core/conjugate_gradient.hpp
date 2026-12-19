@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
-#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -28,8 +27,6 @@ struct ConjugateGradientOperations {
   std::function<void()> precondition;
   // p = z + beta p.
   std::function<void(double)> update_direction;
-  // Largest step magnitude the backend's vector arithmetic can represent.
-  double step_limit{std::numeric_limits<double>::infinity()};
 };
 
 struct ConjugateGradientReport {
@@ -60,7 +57,7 @@ struct ConjugateGradientReport {
       throw fail("encountered non-positive curvature");
     }
     const auto alpha = rho / curvature;
-    if (!std::isfinite(alpha) || std::abs(alpha) > operations.step_limit) {
+    if (!std::isfinite(alpha)) {
       throw fail("produced a non-finite step");
     }
     operations.update(alpha);
@@ -77,7 +74,7 @@ struct ConjugateGradientReport {
       throw fail("encountered a preconditioner breakdown");
     }
     const auto beta = next_rho / rho;
-    if (!std::isfinite(beta) || std::abs(beta) > operations.step_limit) {
+    if (!std::isfinite(beta)) {
       throw fail("produced a non-finite direction");
     }
     operations.update_direction(beta);
@@ -96,6 +93,31 @@ enum class ConjugateGradientFailure : std::uint32_t {
   breakdown = 4,
   direction = 5,
 };
+
+// Throws what preconditioned_conjugate_gradient throws for a failure.
+inline void check_conjugate_gradient(ConjugateGradientFailure failure, std::string_view label) {
+  const auto* detail = "";
+  switch (failure) {
+    case ConjugateGradientFailure::none:
+      return;
+    case ConjugateGradientFailure::curvature:
+      detail = "encountered non-positive curvature";
+      break;
+    case ConjugateGradientFailure::step:
+      detail = "produced a non-finite step";
+      break;
+    case ConjugateGradientFailure::residual:
+      detail = "produced a non-finite residual";
+      break;
+    case ConjugateGradientFailure::breakdown:
+      detail = "encountered a preconditioner breakdown";
+      break;
+    case ConjugateGradientFailure::direction:
+      detail = "produced a non-finite direction";
+      break;
+  }
+  throw std::runtime_error(std::string(label) + " conjugate gradient " + detail);
+}
 
 // Where a solve that iterates on the device stands after a batch.
 struct ConjugateGradientProgress {
@@ -126,9 +148,6 @@ struct BatchedConjugateGradientOperations {
 [[nodiscard]] inline ConjugateGradientReport batched_conjugate_gradient(
     const BatchedConjugateGradientOperations& operations, float tolerance,
     std::uint32_t max_iterations, std::uint32_t batch, std::string_view label) {
-  const auto fail = [&](const char* detail) {
-    return std::runtime_error(std::string(label) + " conjugate gradient " + detail);
-  };
   const auto rhs_norm_squared = operations.initialize();
   if (rhs_norm_squared == 0.0) {
     return {};
@@ -142,20 +161,7 @@ struct BatchedConjugateGradientOperations {
     const auto count = std::min(batch, max_iterations - encoded);
     const auto progress = operations.iterate(count, threshold);
     encoded += count;
-    switch (progress.failure) {
-      case ConjugateGradientFailure::none:
-        break;
-      case ConjugateGradientFailure::curvature:
-        throw fail("encountered non-positive curvature");
-      case ConjugateGradientFailure::step:
-        throw fail("produced a non-finite step");
-      case ConjugateGradientFailure::residual:
-        throw fail("produced a non-finite residual");
-      case ConjugateGradientFailure::breakdown:
-        throw fail("encountered a preconditioner breakdown");
-      case ConjugateGradientFailure::direction:
-        throw fail("produced a non-finite direction");
-    }
+    check_conjugate_gradient(progress.failure, label);
     relative = std::sqrt(std::max(0.0, progress.residual_squared)) / rhs_norm;
     if (progress.converged) {
       return {.iterations = progress.iterations, .relative_residual = relative};

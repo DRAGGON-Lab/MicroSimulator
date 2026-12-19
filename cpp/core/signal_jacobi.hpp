@@ -35,7 +35,7 @@ struct SignalJacobiOperations {
   std::function<float()> initial_residual_rms;
   std::function<float()> right_hand_side_rms;
   // Largest diagonal entry of the implicit operator, from
-  // signal_implicit_operator_scale.
+  // SignalGridLayout::implicit_operator_scale.
   float operator_scale{1.0F};
   // Called once, before the first sweep, when the starting iterate is not
   // already converged.

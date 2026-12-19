@@ -31,15 +31,7 @@ struct CellContact {
   float signed_separation{0.0F};
 };
 
-struct ContactCandidate {
-  Slot first_slot{invalid_slot};
-  Slot second_slot{invalid_slot};
-};
-
 void validate_contact_parameters(const ContactParameters& parameters);
-
-[[nodiscard]] std::vector<ContactCandidate> find_cell_contact_candidates(
-    const WorldState& state, const ContactParameters& parameters = ContactParameters{});
 
 class ContactGraph {
  public:
