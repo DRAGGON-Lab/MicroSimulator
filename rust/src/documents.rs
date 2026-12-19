@@ -19,8 +19,6 @@
 //! not finite, or a name that nothing declares, is found by
 //! [`validate`](crate::validate).
 
-use std::collections::BTreeMap;
-
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;

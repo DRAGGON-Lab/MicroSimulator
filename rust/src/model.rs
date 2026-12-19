@@ -1169,10 +1169,7 @@ impl ModelBuilder {
                 .spec(self.spec()),
         );
         documents::Run {
-            metadata: documents::Metadata {
-                name,
-                ..Default::default()
-            },
+            metadata: documents::Metadata { name },
             spec,
             ..Default::default()
         }
