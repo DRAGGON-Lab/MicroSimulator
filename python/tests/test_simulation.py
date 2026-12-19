@@ -24,7 +24,6 @@ from microsimulator import (
     ExternalConstraintKind,
     PlaneConstraintInit,
     RodContactLocation,
-    RodEndpoint,
     Vec3,
     backend_available,
     backend_device_count,
@@ -344,11 +343,6 @@ def test_plane_constraint_graph_is_typed_and_incident(backend: BackendKind) -> N
     assert [contact.location for contact in graph.contacts] == [
         RodContactLocation.NEGATIVE,
         RodContactLocation.POSITIVE,
-    ]
-    assert RodEndpoint is RodContactLocation
-    assert [contact.endpoint for contact in graph.contacts] == [
-        RodEndpoint.NEGATIVE,
-        RodEndpoint.POSITIVE,
     ]
     assert all(math.isclose(contact.signed_separation, -0.25) for contact in graph.contacts)
     assert all(math.isclose(contact.normal.y, -1.0) for contact in graph.contacts)

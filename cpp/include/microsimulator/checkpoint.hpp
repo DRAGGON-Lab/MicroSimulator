@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstdint>
 #include <optional>
 
 #include "microsimulator/constraints.hpp"
@@ -9,10 +8,7 @@
 
 namespace microsimulator {
 
-inline constexpr std::uint32_t checkpoint_schema_version = 8;
-
 struct SimulationCheckpoint {
-  std::uint32_t schema_version{checkpoint_schema_version};
   double time{0.0};
   WorldStateCheckpoint world;
   ConstraintSetCheckpoint constraints;

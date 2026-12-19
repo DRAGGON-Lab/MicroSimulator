@@ -470,7 +470,7 @@ void verify_digest(const JsonValue& integrity, std::string_view member, const Js
   const auto integrity_path = root["integrity"];
   const auto path = integrity_path[member];
   const auto& expected = expect_string(*integrity.find(member), path);
-  if (!digests_equal(sha256_hex(canonical_json(payload)), expected)) {
+  if (sha256_hex(canonical_json(payload)) != expected) {
     fail(path, message);
   }
 }

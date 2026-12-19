@@ -43,7 +43,6 @@ void assert_cells_equal(const microsimulator::CellSnapshot& actual,
 
 void assert_checkpoints_equal(const microsimulator::SimulationCheckpoint& actual,
                               const microsimulator::SimulationCheckpoint& expected) {
-  assert(actual.schema_version == expected.schema_version);
   assert(actual.time == expected.time);
   assert(actual.world.species_count == expected.world.species_count);
   assert(actual.world.next_id == expected.world.next_id);
@@ -152,7 +151,6 @@ int main() {
   original.step(0.03125F);
 
   const auto saved = original.checkpoint();
-  assert(saved.schema_version == microsimulator::checkpoint_schema_version);
   assert(saved.world.next_id == 5);
   assert(saved.constraints.next_id == 3);
   assert(saved.world.lineage.size() == 2);
@@ -181,12 +179,6 @@ int main() {
   original.step(0.0625F);
   restored.step(0.0625F);
   assert_checkpoints_equal(restored.checkpoint(), original.checkpoint());
-
-  auto invalid_version = saved;
-  invalid_version.schema_version += 1;
-  assert_invalid([&] {
-    microsimulator::Simulation rejected(invalid_version, microsimulator::Backend::cpu());
-  });
 
   auto invalid_slot = saved;
   invalid_slot.world.cells.front().slot = 1;

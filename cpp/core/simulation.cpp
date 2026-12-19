@@ -378,7 +378,6 @@ std::vector<float> Simulation::sample_signals(Vec3 position) const {
 SimulationCheckpoint Simulation::checkpoint() const {
   validate();
   SimulationCheckpoint result{
-      .schema_version = checkpoint_schema_version,
       .time = time_,
       .world = state_.checkpoint(),
       .constraints = constraints_.checkpoint(),

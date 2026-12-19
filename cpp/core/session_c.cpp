@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/json_reader.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/backend.hpp"
 #include "microsimulator/checkpoint_file.hpp"
@@ -158,15 +159,6 @@ ms_status guarded(ms_bytes* error, Body&& body) noexcept {
   return chosen;
 }
 
-template <typename Values, typename Encode>
-[[nodiscard]] JsonValue array_json(const Values& values, Encode&& encode) {
-  JsonValue::Array items;
-  for (const auto& value : values) {
-    items.push_back(encode(value));
-  }
-  return JsonValue::array(std::move(items));
-}
-
 [[nodiscard]] const char* stop_reason_name(ms::StopReason reason) noexcept {
   switch (reason) {
     case ms::StopReason::step_limit:
@@ -218,7 +210,8 @@ ms_status ms_validate_document(const char* json, size_t size, ms_bytes* issues_j
   return guarded(error, [&] {
     require(json != nullptr && issues_json != nullptr, "a null argument");
     const auto issues = ms::validate_document(ms::parse_json(std::string_view(json, size)));
-    give(issues_json, ms::canonical_json(array_json(issues, [](const ms::DocumentIssue& issue) {
+    give(issues_json,
+         ms::canonical_json(ms::detail::array_json(issues, [](const ms::DocumentIssue& issue) {
            return JsonValue::object({
                {"path", JsonValue::string(issue.path)},
                {"message", JsonValue::string(issue.message)},
@@ -286,7 +279,8 @@ ms_status ms_session_run(ms_session* session, bool overwrite, ms_bytes* report_j
              {"time", JsonValue::number(report.time)},
              {"cell_count", JsonValue::integer(std::uint64_t{report.cell_count})},
              {"output", report.output.empty() ? JsonValue{} : path_json(report.output)},
-             {"periodic_checkpoints", array_json(report.periodic_checkpoints, path_json)},
+             {"periodic_checkpoints",
+              ms::detail::array_json(report.periodic_checkpoints, path_json)},
          })));
   });
 }

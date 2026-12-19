@@ -94,7 +94,7 @@ void test_perpendicular_plane_emits_one_endpoint() {
   const auto graph = microsimulator::test::find_external_contacts(state, constraints);
   assert(graph.size() == 1);
   assert(graph.contacts()[0].location == microsimulator::RodContactLocation::negative);
-  assert(graph.contacts()[0].location == microsimulator::RodEndpoint::negative);
+  assert(graph.contacts()[0].location == microsimulator::RodContactLocation::negative);
   assert(close(graph.contacts()[0].signed_separation, -0.5F));
 }
 

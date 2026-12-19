@@ -4,7 +4,6 @@
 #include <string>
 
 int main() {
-  using microsimulator::digests_equal;
   using microsimulator::sha256_hex;
 
   // FIPS 180-4 examples, plus lengths on each side of the padding boundaries.
@@ -21,9 +20,5 @@ int main() {
   assert(sha256_hex(std::string(1'000'000, 'a')) ==
          "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
 
-  assert(digests_equal("abc", "abc"));
-  assert(!digests_equal("abc", "abd"));
-  assert(!digests_equal("abc", "abcd"));
-  assert(digests_equal("", ""));
   return 0;
 }

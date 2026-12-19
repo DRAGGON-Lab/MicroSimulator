@@ -122,7 +122,6 @@ void validate_contact_dynamics_parameters(const ContactDynamicsParameters& param
 struct ContactDynamicsReport {
   std::uint32_t substeps{0};
   std::uint32_t halvings{0};
-  std::uint32_t refinements{0};
   std::uint64_t iterations{0};
   std::size_t max_rows{0};
   // Deepest overlap between cells or with a constraint after the step.

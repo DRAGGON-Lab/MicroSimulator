@@ -113,7 +113,6 @@ NB_MODULE(_core, module) {
       .value("NEGATIVE", microsimulator::RodContactLocation::negative)
       .value("POSITIVE", microsimulator::RodContactLocation::positive)
       .value("INTERIOR", microsimulator::RodContactLocation::interior);
-  module.attr("RodEndpoint") = module.attr("RodContactLocation");
 
   nb::enum_<microsimulator::GrowthLoadLaw>(module, "GrowthLoadLaw")
       .value("NONE", microsimulator::GrowthLoadLaw::none)
@@ -579,7 +578,6 @@ NB_MODULE(_core, module) {
 
   nb::class_<microsimulator::SimulationCheckpoint>(module, "_SimulationCheckpoint")
       .def(nb::init<>())
-      .def_rw("schema_version", &microsimulator::SimulationCheckpoint::schema_version)
       .def_rw("time", &microsimulator::SimulationCheckpoint::time)
       .def_rw("world", &microsimulator::SimulationCheckpoint::world)
       .def_rw("constraints", &microsimulator::SimulationCheckpoint::constraints)
@@ -596,8 +594,6 @@ NB_MODULE(_core, module) {
       .def_ro("constraint_id", &microsimulator::ExternalContact::constraint_id)
       .def_ro("constraint_kind", &microsimulator::ExternalContact::constraint_kind)
       .def_ro("location", &microsimulator::ExternalContact::location)
-      .def_prop_ro("endpoint",
-                   [](const microsimulator::ExternalContact& contact) { return contact.location; })
       .def_ro("point_on_cell", &microsimulator::ExternalContact::point_on_cell)
       .def_ro("normal", &microsimulator::ExternalContact::normal)
       .def_ro("signed_separation", &microsimulator::ExternalContact::signed_separation);
@@ -646,7 +642,6 @@ NB_MODULE(_core, module) {
   nb::class_<microsimulator::ContactDynamicsReport>(module, "ContactDynamicsReport")
       .def_ro("substeps", &microsimulator::ContactDynamicsReport::substeps)
       .def_ro("halvings", &microsimulator::ContactDynamicsReport::halvings)
-      .def_ro("refinements", &microsimulator::ContactDynamicsReport::refinements)
       .def_ro("iterations", &microsimulator::ContactDynamicsReport::iterations)
       .def_ro("max_rows", &microsimulator::ContactDynamicsReport::max_rows)
       .def_ro("max_overlap", &microsimulator::ContactDynamicsReport::max_overlap);
@@ -655,7 +650,6 @@ NB_MODULE(_core, module) {
       .def_ro("report", &microsimulator::ContactDynamicsResult::report)
       .def_ro("center_velocities", &microsimulator::ContactDynamicsResult::center_velocities)
       .def_ro("hydrodynamic_forces", &microsimulator::ContactDynamicsResult::hydrodynamic_forces)
-      .def_ro("fluid_drags", &microsimulator::ContactDynamicsResult::fluid_drags)
       .def_ro("axial_loads", &microsimulator::ContactDynamicsResult::axial_loads)
       .def_ro("rest_length_increments",
               &microsimulator::ContactDynamicsResult::rest_length_increments)

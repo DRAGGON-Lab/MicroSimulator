@@ -31,8 +31,6 @@ enum class RodContactLocation : std::uint8_t {
   interior,
 };
 
-using RodEndpoint = RodContactLocation;
-
 struct PlaneConstraintInit {
   Vec3 point{};
   Vec3 inward_normal{0.0F, 1.0F, 0.0F};

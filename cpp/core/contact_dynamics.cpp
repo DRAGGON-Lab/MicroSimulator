@@ -653,7 +653,6 @@ ContactDynamicsResult advance_contact_dynamics(WorldState& state, const Constrai
     remaining -= static_cast<double>(length);
     proven = std::max(proven, length);
     ++result.report.substeps;
-    result.report.refinements += attempt.refinements;
     result.report.max_rows = std::max<std::size_t>(result.report.max_rows, attempt.rows);
     result.report.max_overlap = attempt.max_overlap;
     // A substep that settled in few rounds has room to lengthen, unless
