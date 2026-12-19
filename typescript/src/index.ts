@@ -28,7 +28,6 @@ export {
   normalizeDocument,
   resolveDocument,
   type Document,
-  type List,
 } from "./normalize.ts";
 export { DocumentError, type Schema } from "./schema.ts";
 export {

@@ -137,7 +137,7 @@ function settingsOf(run: Run): RunSettings {
   const spec = run.spec;
   return {
     seed: spec.seed ?? "0",
-    timeStep: spec.timeStep ?? spec.model?.spec?.numerics?.timeStep,
+    timeStep: spec.timeStep ?? spec.model.spec?.numerics?.timeStep,
     stopSteps: spec.stop?.steps,
     stopCells: spec.stop?.cellCount,
     backend: spec.backend?.type ?? "CPU",

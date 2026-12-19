@@ -23,10 +23,9 @@ A schema is necessary and not sufficient. It rejects what a schema can state. A 
 
 ## Fixtures
 
-A file under `examples/` named `<name>.model.json`, `<name>.run.json`, or `<name>.list.json` is a valid document.
+A file under `examples/` named `<name>.model.json` or `<name>.run.json` is a valid document.
 
 - `<name>.<kind>.normalized.json`, when present, is its normalized form. Without this sibling, the document is a compact export of an example program. Normalizing it and omitting schema defaults must reproduce the saved document.
-- `<name>.list.resolved.json` is the run a list resolves to.
 
 The documents named `example-*`, `tutorial-*`, and `cpp-*` are the models of the programs under `examples/`, written by `scripts/generate_model_fixtures.py`. A test fails when one differs from what its program declares. The others are written by hand, and several leave members out to exercise the defaults.
 
@@ -46,8 +45,7 @@ An implementation conforms to a version when, for that version's fixtures:
 
 1. it reads every valid document and reproduces the supplied normalized form or compact export, compared as RFC 8785 canonical JSON;
 2. normalizing a normalized form leaves it unchanged, and compacting then normalizing preserves that form;
-3. it resolves every list to the run given for it;
-4. it rejects every invalid document, and one that reports where reports the `path` given.
+3. it rejects every invalid document, and one that reports where reports the `path` given.
 
 The engine's conformance tests are `tests/cpp/model_spec_test.cpp` and `python/tests/test_model_spec.py`. The second also checks the schemas against the fixtures, and checks that filling a document in from the schemas' defaults alone gives the engine's normalized form.
 

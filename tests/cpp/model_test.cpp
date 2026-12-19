@@ -423,28 +423,21 @@ void test_definition_json_round_trip() {
   empty.name = "empty";
   assert(ms::model_definition_to_json(empty) == defaults);
 
-  // A model document resolves to a run of it, and a list supplies the model a
-  // run names.
-  const auto listed = ms::parse_json(
-      R"({"apiVersion": "v1", "kind": "List", "items": [
-            {"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
-             "metadata": {"name": "colony"},
-             "spec": {"strains": [{"name": "cell", "founders": [{}]}],
-                      "numerics": {"timeStep": 0.05}}},
-            {"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
-             "metadata": {"name": "colony-seed-7"},
-             "spec": {"modelRef": {"name": "colony"}, "seed": "7", "timeStep": 0.1,
-                      "stop": {"steps": 3.0}}}]})");
-  const auto resolved = ms::resolve_document(listed);
-  assert(resolved.model.has_value() && resolved.model_ref.empty());
+  // A run document's own settings win over its model's.
+  const auto stated = ms::parse_json(
+      R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
+          "metadata": {"name": "colony-seed-7"},
+          "spec": {"model": {"metadata": {"name": "colony"},
+                             "spec": {"strains": [{"name": "cell", "founders": [{}]}],
+                                      "numerics": {"timeStep": 0.05}}},
+                   "seed": "7", "timeStep": 0.1, "stop": {"steps": 3.0}}})");
+  const auto resolved = ms::resolve_document(stated);
   assert(resolved.seed == 7 && resolved.stop.steps == 3U);
-  assert(resolved.model->time_step == 0.05F);
+  assert(resolved.model.time_step == 0.05F);
   ms::Model built(resolved);
   assert(built.definition().seed == 7 && built.definition().time_step == 0.1F);
   assert(built.cell_count() == 1);
   assert(built.run_definition().metadata.name == "colony-seed-7");
-  const auto items = ms::normalize_document(listed).find("items")->as_array();
-  assert(items[1].find("spec")->find("modelRef") != nullptr);
 
   const auto rejects = [](std::string_view text, std::string_view path) {
     try {
@@ -469,8 +462,8 @@ void test_definition_json_round_trip() {
                      "spec": {"numerics": {"signals": {"solver": {"maxIterations": 0}}}}})",
                  "$.spec.numerics.signals.solver.maxIterations"));
   assert(rejects(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
-                     "metadata": {"name": "x"}, "spec": {"modelRef": {"name": "gone"}}})",
-                 "$.spec.modelRef"));
+                     "metadata": {"name": "x"}, "spec": {"seed": "7"}})",
+                 "$.spec"));
   assert(rejects(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
                      "metadata": {"name": "x"}, "spec": {"model": {}, "seed": 7}})",
                  "$.spec.seed"));
@@ -486,7 +479,7 @@ void test_definition_json_round_trip() {
   // rejects, and a rule the model cannot run.
   assert(ms::validate_document(encoded).empty());
   assert(ms::validate_document(run).empty());
-  assert(ms::validate_document(listed).empty());
+  assert(ms::validate_document(stated).empty());
   const auto issues = [](std::string_view text) {
     return ms::validate_document(ms::parse_json(text));
   };
@@ -507,16 +500,6 @@ void test_definition_json_round_trip() {
                  "metadata": {"name": "x"},
                  "spec": {"model": {"spec": {"strains": [{"name": "a"}, {"name": "a"}]}}}})");
   assert(inline_run.size() == 1 && inline_run[0].path == "$.spec.model.spec.strains[1].name");
-  const auto in_list = issues(
-      R"({"apiVersion": "v1", "kind": "List", "items": [
-            {"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
-             "metadata": {"name": "r"}, "spec": {"modelRef": {"name": "absent"}}},
-            {"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
-             "metadata": {"name": "m"},
-             "spec": {"mechanics": {"contactStiffness": -1}, "strains": [{"name": "a"}]}}]})");
-  assert(in_list.size() == 2);
-  assert(in_list[0].path == "$.items[1].spec.mechanics");
-  assert(in_list[1].path == "$.items[0].spec.modelRef.name");
 
   bool rejected = false;
   try {

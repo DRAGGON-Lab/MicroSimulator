@@ -97,15 +97,7 @@ JsonValue compact_document(const JsonValue& document) {
   if (!kind || !kind->is_string()) return document;
   if (kind->as_string() == "Model") return compact(document, model_schema());
   if (kind->as_string() == "Run") return compact(document, run_schema());
-  if (kind->as_string() != "List") return document;
-  auto members = document.as_object();
-  for (auto& [key, value] : members) {
-    if (key != "items" || !value.is_array()) continue;
-    JsonValue::Array items;
-    for (const auto& item : value.as_array()) items.push_back(compact_document(item));
-    value = JsonValue::array(std::move(items));
-  }
-  return JsonValue::object(std::move(members));
+  return document;
 }
 
 }  // namespace microsimulator

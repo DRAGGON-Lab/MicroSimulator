@@ -54,19 +54,12 @@ _VALIDATORS = {kind: _validator(schema) for kind, schema in _SCHEMAS.items()}
 
 def _documents() -> list[Path]:
     return sorted(
-        path
-        for path in _EXAMPLES.iterdir()
-        if path.name.endswith((".model.json", ".run.json", ".list.json"))
+        path for path in _EXAMPLES.iterdir() if path.name.endswith((".model.json", ".run.json"))
     )
 
 
 def _sibling(document: Path, form: str) -> Path:
     return document.with_name(f"{document.name.removesuffix('.json')}.{form}.json")
-
-
-def _resources(document: Json) -> list[Json]:
-    """The models and runs a document holds: itself, or a list's items."""
-    return cast(list[Json], document["items"]) if document["kind"] == "List" else [document]
 
 
 def _schema_errors(resource: Json) -> list[str]:
@@ -92,15 +85,8 @@ def test_valid_document_normalizes_builds_and_satisfies_its_schema(path: Path) -
         assert ms.normalize_document(compact) == normalized
     assert [(issue.path, issue.message) for issue in ms.validate_document(document)] == []
 
-    for resource in (*_resources(_read(path)), *_resources(normalized)):
+    for resource in (_read(path), normalized):
         assert _schema_errors(resource) == []
-
-    resolved = _sibling(path, "resolved")
-    assert resolved.exists() == path.name.endswith(".list.json")
-    if resolved.exists():
-        assert ms.resolve_document(document) == _read(resolved)
-        # A run that names its model resolves to the run that holds it inline.
-        assert ms.Model.from_definition(document).run_definition == _read(resolved)
 
 
 def test_saves_omit_defaults_and_preserve_explicit_choices(tmp_path: Path) -> None:
@@ -144,17 +130,6 @@ def test_compaction_respects_schema_boundaries() -> None:
     assert saved["spec"]["mechanics"] == {"enabled": False, "axialStiffness": 500}
     assert saved["spec"]["environment"]["device"] == {"type": "Chamber", "planes": [{}]}
     assert saved["spec"]["extensions"] == before["spec"]["extensions"]
-
-
-def test_a_list_and_its_inline_twin_run_the_same_model() -> None:
-    listed = ms.Model.from_definition(ms.read_document(_EXAMPLES / "sweep.list.json"))
-    inline = ms.Model.from_definition(
-        ms.read_document(_EXAMPLES / "sweep.list.resolved.json"), ms.Backend()
-    )
-    for model in (listed, inline):
-        model.run(steps=80, dt=0.05)
-    assert listed.cell_count == inline.cell_count > 1
-    assert listed.lengths().tolist() == inline.lengths().tolist()
 
 
 def test_the_example_models_are_the_fixtures_generated_from_them() -> None:
@@ -314,7 +289,7 @@ def _filled(resource: Json, filler: _Filler) -> Json:
     # an inline model's name to its run's.
     if kind == "model":
         filled["spec"].setdefault("title", filled["metadata"]["name"])
-    elif "model" in filled["spec"]:
+    else:
         model = filled["spec"]["model"]
         model["metadata"] = _kept_metadata(
             {"name": filled["metadata"]["name"], **model.get("metadata", {})}
@@ -328,9 +303,7 @@ def test_the_defaults_in_the_schemas_are_the_defaults_the_engine_fills_in() -> N
     filler = _Filler()
     for path in _documents():
         document = _read(path)
-        normalized = _resources(ms.normalize_document(document))
-        for resource, expected in zip(_resources(document), normalized, strict=True):
-            assert _filled(resource, filler) == expected, path.name
+        assert _filled(document, filler) == ms.normalize_document(document), path.name
 
     # Every default a schema states is one some document above left out.
     assert sorted(_default_locations() - filler.applied) == []

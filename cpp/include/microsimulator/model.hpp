@@ -336,9 +336,7 @@ struct StopRule {
 // One execution of a model, as a run document states it.
 struct RunDefinition {
   ResourceMetadata metadata;
-  // The model, either held inline or named. Exactly one is set.
-  std::optional<ModelDefinition> model;
-  std::string model_ref;
+  ModelDefinition model;
   std::uint64_t seed{0};
   // Overrides the model's time step.
   std::optional<float> time_step;
@@ -496,16 +494,14 @@ inline constexpr std::string_view document_api_version = "microsimulator.org/v1a
 // Reads a run document. Throws JsonError for anything else.
 [[nodiscard]] RunDefinition run_definition_from_json(const JsonValue& value);
 
-// A model document, a run document, or a list of them, with every default
-// written out and nothing else changed. A reference to a model stays one.
+// A model or run document with every default written out and nothing else
+// changed.
 [[nodiscard]] JsonValue normalize_document(const JsonValue& document);
-// Omit optional fields equal to their schema defaults. Keep identity,
-// references and application-defined data, including explicit overrides.
+// Omit optional fields equal to their schema defaults. Keep identity
+// and application-defined data, including explicit overrides.
 [[nodiscard]] JsonValue compact_document(const JsonValue& document);
-// The run a document describes, holding its model inline. A model document
-// gives a run of that model with default settings. A list gives its one run,
-// taking a model the run names from the list. Throws JsonError for a run
-// whose model cannot be found.
+// The run a document describes. A model document gives a run of that model
+// with default settings.
 [[nodiscard]] RunDefinition resolve_document(const JsonValue& document);
 
 // The options that run a model as its run states: the run's stop rule,
@@ -544,9 +540,9 @@ struct DocumentIssue {
   [[nodiscard]] bool operator==(const DocumentIssue&) const = default;
 };
 
-// Checks a model document, a run document, or a list of them by reading it
-// and building each model it holds on the CPU backend. Returns nothing for a
-// document that builds, and otherwise the first issue of each resource.
+// Checks a model or run document by reading it and building its model on the
+// CPU backend. Returns nothing for a document that builds, and otherwise the
+// first issue found.
 [[nodiscard]] std::vector<DocumentIssue> validate_document(const JsonValue& document);
 
 // The resource name made from a title: its letters and digits in lower case,

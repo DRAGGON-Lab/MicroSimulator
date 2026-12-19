@@ -280,8 +280,8 @@ pub fn version() -> &'static str {
         .unwrap_or("")
 }
 
-/// Checks a `Model`, a `Run`, or a `List` by reading it and building each
-/// model it holds on the CPU. Returns a JSON array of `{"path", "message"}`
+/// Checks a `Model` or a `Run` by reading it and building its model on the
+/// CPU. Returns a JSON array of `{"path", "message"}`
 /// objects, which is `[]` for a document that can be run.
 ///
 /// Text that is not JSON is an [`ErrorKind::InvalidDocument`] error.
@@ -301,8 +301,8 @@ pub fn validate(document: &str) -> Result<String> {
     Ok(issues.text())
 }
 
-/// A `Model`, a `Run`, or a `List` with every default written out and
-/// nothing else changed, as canonical JSON: members in a fixed order, no
+/// A `Model` or a `Run` with every default written out and nothing else
+/// changed, as canonical JSON: members in a fixed order, no
 /// white space, and each number in its shortest form. Two documents that
 /// state the same thing normalize to the same text.
 pub fn normalize(document: &str) -> Result<String> {
@@ -395,8 +395,7 @@ impl Session {
             })
     }
 
-    /// Makes a session of the one run a `Model`, a `Run`, or a `List`
-    /// describes, at step zero.
+    /// Makes a session of the run a `Model` or a `Run` describes, at step zero.
     pub fn create(document: &str, options: &SessionOptions) -> Result<Self> {
         let mut raw = ptr::null_mut();
         let mut error = Bytes::new();

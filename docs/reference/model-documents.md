@@ -2,7 +2,7 @@
 
 A model, and a run of one, are each a JSON document. A Model document states what is computed: the strains and their founders, the device and its media, the constants of mechanics, and the numerics. A Run document states one execution of a model: the seed, the backend, the time step, when the run stops, and what it writes. Read this page when you want to store a model as data, hand one to the desktop app or another language, or check a document before running it.
 
-Both documents are shaped as Kubernetes resources of the API group `microsimulator.org`, at version `v1alpha1`. Their [specification](../../spec/README.md) defines every member, the schemas, and what conformance means. A Run either names its Model or holds it inline, and a `List` document can carry a Run beside the Model it names.
+Both documents are shaped as Kubernetes resources of the API group `microsimulator.org`, at version `v1alpha1`. Their [specification](../../spec/README.md) defines every member, the schemas, and what conformance means. A Run holds the model it runs.
 
 ## In the library
 
@@ -46,7 +46,7 @@ uv run microsimulator validate trap.run.json
 uv run microsimulator run --definition trap.run.json --dt 0.02 --steps 100 --output results/trap.json
 ```
 
-`--definition` takes a Model, a Run, or a List holding a Run and its Model. A Run supplies the seed, backend, stopping rule, checkpoint cadence, output, and time step, and the corresponding flags override it. The [command line reference](command-line.md) covers the rest.
+`--definition` takes a Model or a Run. A Run supplies the seed, backend, stopping rule, checkpoint cadence, output, and time step, and the corresponding flags override it. The [command line reference](command-line.md) covers the rest.
 
 ## Where documents travel
 

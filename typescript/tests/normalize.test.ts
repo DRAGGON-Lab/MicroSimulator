@@ -6,7 +6,6 @@ import {
   normalizeDocument,
   resolveDocument,
 } from "../src/normalize.ts";
-import { DocumentError } from "../src/schema.ts";
 import { fixture, fixtureNames, sibling, validDocuments } from "./fixtures.ts";
 
 const present = new Set(fixtureNames("examples"));
@@ -30,16 +29,6 @@ describe("a valid document of the specification", () => {
       canonicalJson(normalized),
     );
   });
-
-  it.each(validDocuments().filter((name) => name.endsWith(".list.json")))(
-    "%s resolves to the run given for it",
-    (name) => {
-      const expected = fixture("examples", sibling(name, "resolved"));
-      expect(canonicalJson(resolveDocument(fixture("examples", name)))).toBe(
-        canonicalJson(expected),
-      );
-    },
-  );
 
   it("is read without being changed", () => {
     const document = fixture("examples", "colony.run.json");
@@ -71,41 +60,6 @@ describe("resolving", () => {
         spec: (normalizeDocument(model) as { spec: unknown }).spec,
       }),
     );
-  });
-
-  const reference = {
-    apiVersion: "microsimulator.org/v1alpha1",
-    kind: "Run",
-    metadata: { name: "colony-seed-7" },
-    spec: { modelRef: { name: "colony" } },
-  };
-  const list = (...items: unknown[]) => ({
-    apiVersion: "v1",
-    kind: "List",
-    items,
-  });
-
-  it.each([
-    ["a run that names a model outside a list", reference, "$.spec.modelRef"],
-    ["a list with no run", list(model), "$.items"],
-    ["a list with two runs", list(model, reference, reference), "$.items"],
-    [
-      "a list without the named model",
-      list(reference),
-      "$.items[0].spec.modelRef.name",
-    ],
-    [
-      "a list that holds a model twice",
-      list(model, model, reference),
-      "$.items[1].metadata.name",
-    ],
-  ])("rejects %s", (_, document, path) => {
-    expect(() => resolveDocument(document)).toThrowError(DocumentError);
-    try {
-      resolveDocument(document);
-    } catch (error) {
-      expect((error as DocumentError).path).toBe(path);
-    }
   });
 });
 

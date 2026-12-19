@@ -149,7 +149,7 @@ import {
 const document = parseDocument(text); // strict JSON: no key twice, no NaN
 const normalized = normalizeDocument(document); // every default written out
 const saved = JSON.stringify(compactDocument(normalized), null, 2);
-const run = resolveDocument(document); // the one Run a Model, Run, or List describes
+const run = resolveDocument(document); // the Run a Model or Run describes
 const bytes = canonicalJson(normalized); // RFC 8785, what two implementations compare
 const { signals, species, properties } = symbolsOf(trap.document().spec ?? {});
 ```
@@ -219,7 +219,6 @@ The schemas in `spec/v1alpha1` are the one authority. `scripts/generate.ts` writ
 The tests hold the package to the fixtures of the specification, as [`spec/README.md`](../spec/README.md#conformance) defines conformance:
 
 - every valid document normalizes to the form given for it, byte for byte, and normalizing that form leaves it unchanged;
-- every list resolves to the run given for it;
 - every invalid document is rejected at the path its index gives;
 - the generated sources are what the schemas give.
 

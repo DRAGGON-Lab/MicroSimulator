@@ -152,7 +152,7 @@ session.save("trap.json", false)?;
 
 | Call | What it does |
 | --- | --- |
-| `Session::create(document, &options)` | Makes a session of the one run a `Model`, a `Run`, or a `List` describes, at step zero. |
+| `Session::create(document, &options)` | Makes a session of the run a `Model` or a `Run` describes, at step zero. |
 | `Session::load(path, &options)` | Continues the model a checkpoint file holds. |
 | `session.step(steps)` | Advances the model. When a step fails, the steps before it stay taken. |
 | `session.run(overwrite)` | Runs the model to the end of its run, writes the checkpoints the run states, and reports where it arrived. |

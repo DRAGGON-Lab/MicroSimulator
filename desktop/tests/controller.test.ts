@@ -60,10 +60,10 @@ describe("reading a document", () => {
     ).toThrowError("no Model and no Run");
     expect(() =>
       readDocument(
-        '{"apiVersion":"microsimulator.org/v1alpha1","kind":"Run","metadata":{"name":"r"},"spec":{"modelRef":{"name":"m"}}}',
+        '{"apiVersion":"microsimulator.org/v1alpha1","kind":"Run","metadata":{"name":"r"},"spec":{}}',
         null,
       ),
-    ).toThrowError("in another file");
+    ).toThrowError("holds no model");
   });
 });
 

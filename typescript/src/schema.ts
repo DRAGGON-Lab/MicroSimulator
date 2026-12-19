@@ -260,16 +260,6 @@ export class SchemaReader {
         fail(path, `unknown member '${key}'`);
       }
     }
-    const exclusive = (schema.oneOf ?? []).map(
-      (variant) => variant.required?.[0] as string,
-    );
-    if (
-      exclusive.length > 0 &&
-      exclusive.filter((key) => Object.hasOwn(value, key)).length !== 1
-    ) {
-      const names = exclusive.map((name) => `'${name}'`).join(" and ");
-      fail(path, `expected exactly one of ${names}`);
-    }
     for (const key of schema.required ?? []) {
       if (!Object.hasOwn(value, key)) {
         fail(path, `missing member '${key}'`);

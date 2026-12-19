@@ -17,12 +17,6 @@ const run = (spec: object, name = "r") => ({
   metadata: { name },
   spec,
 });
-const list = (...items: object[]) => ({
-  apiVersion: "v1",
-  kind: "List",
-  items,
-});
-
 const cell = { name: "cell", founders: [{}] };
 const media = [{ signal: "s", diffusion: 1 }];
 const constant = { type: "Constant", value: 3 };
@@ -153,12 +147,7 @@ describe("a document that cannot be read", () => {
       run({ model: { metadata: { name: "Bad" } } }),
       "$.spec.model.metadata.name",
     ],
-    ["a list with no items", { apiVersion: "v1", kind: "List" }, "$"],
-    [
-      "a list of another version",
-      { ...list(), apiVersion: "v2" },
-      "$.apiVersion",
-    ],
+    ["a document of another kind", { ...model({}), kind: "List" }, "$.kind"],
     [
       "an expression with two forms",
       model({
@@ -379,7 +368,7 @@ describe("a model that cannot be run", () => {
   });
 });
 
-describe("a run and a list", () => {
+describe("a run", () => {
   it("reports the model a run holds at the model's place in the run", () => {
     expect(paths(run({ model: { spec: { strains: [cell, cell] } } }))).toEqual([
       "$.spec.model.spec.strains[1].name",
@@ -388,33 +377,6 @@ describe("a run and a list", () => {
 
   it("takes the largest 64-bit seed", () => {
     expect(paths(run({ model: {}, seed: "18446744073709551615" }))).toEqual([]);
-  });
-
-  it("cannot check a run whose model is elsewhere", () => {
-    expect(paths(run({ modelRef: { name: "m" } }))).toEqual([
-      "$.spec.modelRef",
-    ]);
-  });
-
-  it("checks each item of a list, and a named model with its run", () => {
-    expect(paths(list(model({}), run({ modelRef: { name: "m" } })))).toEqual(
-      [],
-    );
-    expect(
-      paths(
-        list(
-          model({ strains: [cell, cell] }),
-          model({ x: 1 }, "n"),
-          run({ modelRef: { name: "zz" } }),
-          run({ modelRef: { name: "m" } }, "r2"),
-        ),
-      ),
-    ).toEqual([
-      "$.items[1].spec",
-      "$.items[0].spec.strains[1].name",
-      "$.items[2].spec.modelRef.name",
-      "$.items[0].spec.strains[1].name",
-    ]);
   });
 });
 

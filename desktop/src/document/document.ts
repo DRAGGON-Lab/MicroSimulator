@@ -163,10 +163,8 @@ export function readDocument(text: string, path: string | null): OpenDocument {
   if (kind !== "Model" && kind !== "Run") {
     throw new Error("The file holds no Model and no Run");
   }
-  if (kind === "Run" && (document as Run).spec?.model === undefined) {
-    throw new Error(
-      "The run names a model that is in another file. Open the model, or a run that holds its model.",
-    );
+  if (kind === "Run" && !(document as Partial<Run>).spec?.model) {
+    throw new Error("The run holds no model");
   }
   return describe(document, path);
 }

@@ -1764,24 +1764,9 @@ export const runSchema: Schema = {
     "spec": {
       "type": "object",
       "properties": {
-        "modelRef": {
-          "type": "object",
-          "description": "The resource name of the model to run.",
-          "properties": {
-            "name": {
-              "type": "string",
-              "maxLength": 253,
-              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
-            }
-          },
-          "required": [
-            "name"
-          ],
-          "additionalProperties": false
-        },
         "model": {
           "type": "object",
-          "description": "The model to run, held inline. Its name, when absent, is the run's.",
+          "description": "The model to run. Its name, when absent, is the run's.",
           "properties": {
             "metadata": {
               "$ref": "model.schema.json#/$defs/metadata"
@@ -1879,17 +1864,8 @@ export const runSchema: Schema = {
           "default": 0
         }
       },
-      "oneOf": [
-        {
-          "required": [
-            "modelRef"
-          ]
-        },
-        {
-          "required": [
-            "model"
-          ]
-        }
+      "required": [
+        "model"
       ],
       "additionalProperties": false
     },

@@ -154,20 +154,6 @@
     "schemaRejects": true
   },
   {
-    "file": "list-item-of-unknown-kind.json",
-    "reason": "A list's items are Models and Runs.",
-    "path": "$.items[0].kind",
-    "schema": null,
-    "schemaRejects": false
-  },
-  {
-    "file": "list-without-the-named-model.json",
-    "reason": "A run's modelRef resolves against the models in the same list.",
-    "path": "$.items[0].spec.modelRef.name",
-    "schema": null,
-    "schemaRejects": false
-  },
-  {
     "file": "missing-name.json",
     "reason": "A resource needs a name.",
     "path": "$.metadata",
@@ -273,13 +259,6 @@
     "schemaRejects": false
   },
   {
-    "file": "run-names-and-holds-a-model.json",
-    "reason": "A run names its model with exactly one of modelRef and model.",
-    "path": "$.spec",
-    "schema": "run",
-    "schemaRejects": true
-  },
-  {
     "file": "run-output-without-a-path.json",
     "reason": "An output states a path.",
     "path": "$.spec.output",
@@ -309,7 +288,7 @@
   },
   {
     "file": "run-without-a-model.json",
-    "reason": "A run names its model with exactly one of modelRef and model.",
+    "reason": "A run holds the model it runs.",
     "path": "$.spec",
     "schema": "run",
     "schemaRejects": true

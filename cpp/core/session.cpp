@@ -67,7 +67,7 @@ void Session::configure(const SessionOptions& options) {
   if (options.time_step > 0.0F) {
     run_.time_step = options.time_step;
   }
-  const auto step = run_.time_step.has_value() ? run_.time_step : run_.model->time_step;
+  const auto step = run_.time_step.has_value() ? run_.time_step : run_.model.time_step;
   if (!step.has_value()) {
     throw SessionError(SessionError::Kind::missing_time_step,
                        "neither the run nor its model states a time step; give one");

@@ -18,6 +18,12 @@ export interface Run {
   kind: "Run";
   metadata: Metadata & Required<Pick<Metadata, "name">>;
   spec: {
+    /** The model to run. Its name, when absent, is the run's. */
+    model: {
+      metadata?: Metadata;
+      /** @default {} */
+      spec?: ModelSpec;
+    };
     /**
      * The seed of every random draw, an unsigned 64-bit integer in decimal.
      * @default "0"
@@ -54,24 +60,7 @@ export interface Run {
      * @default 0
      */
     reservedCapacity?: number;
-  } & (
-    | {
-        /** The resource name of the model to run. */
-        modelRef: {
-          name: string;
-        };
-        model?: never;
-      }
-    | {
-        modelRef?: never;
-        /** The model to run, held inline. Its name, when absent, is the run's. */
-        model: {
-          metadata?: Metadata;
-          /** @default {} */
-          spec?: ModelSpec;
-        };
-      }
-  );
+  };
   /** What an engine has computed. A reader ignores it. */
   status?: JsonObject;
 }

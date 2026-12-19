@@ -46,8 +46,6 @@ using detail::vec3_to_json;
 
 constexpr std::string_view model_kind = "Model";
 constexpr std::string_view run_kind = "Run";
-constexpr std::string_view list_kind = "List";
-constexpr std::string_view list_api_version = "v1";
 constexpr std::string_view length_unit = "um";
 
 // Members of Kubernetes object metadata that a cluster fills in. A reader
@@ -1662,15 +1660,11 @@ namespace {
 
 [[nodiscard]] JsonValue run_spec_json(const RunDefinition& run) {
   Members spec;
-  if (run.model.has_value()) {
-    spec.put("model",
-             JsonValue::object({
-                 {"metadata", metadata_json(run.model->metadata, model_resource_name(*run.model))},
-                 {"spec", model_spec_json(*run.model)},
-             }));
-  } else {
-    spec.put("modelRef", JsonValue::object({{"name", text(run.model_ref)}}));
-  }
+  spec.put("model",
+           JsonValue::object({
+               {"metadata", metadata_json(run.model.metadata, model_resource_name(run.model))},
+               {"spec", model_spec_json(run.model)},
+           }));
   spec.put("seed", JsonValue::string(std::to_string(run.seed)));
   if (run.time_step.has_value()) {
     spec.put("timeStep", number(*run.time_step));
@@ -1699,10 +1693,7 @@ namespace {
 }
 
 [[nodiscard]] std::string run_resource_name(const RunDefinition& run) {
-  if (!run.metadata.name.empty()) {
-    return run.metadata.name;
-  }
-  return run.model.has_value() ? model_resource_name(*run.model) : run.model_ref;
+  return run.metadata.name.empty() ? model_resource_name(run.model) : run.metadata.name;
 }
 
 [[nodiscard]] BackendKind decode_backend_type(const JsonValue& value, const JsonPath& path) {
@@ -1716,29 +1707,15 @@ namespace {
   const auto& spec = read_resource(resource, run_kind, run.metadata, true);
   ObjectReader reader(spec, resource.at("spec"));
 
-  const auto* reference = reader.find("modelRef");
-  const auto* inline_model = reader.find("model");
-  if ((reference == nullptr) == (inline_model == nullptr)) {
-    fail(reader.path(), "a run names its model with exactly one of modelRef and model");
-  }
-  if (reference != nullptr) {
-    ObjectReader reference_reader(*reference, reader.at("modelRef"));
-    run.model_ref = expect_string(reference_reader.require("name"), reference_reader.at("name"));
-    if (!is_dns_subdomain(run.model_ref)) {
-      fail(reference_reader.at("name"), "expected the resource name of a model");
-    }
-    reference_reader.finish();
-  } else {
-    ObjectReader model_reader(*inline_model, reader.at("model"));
-    const auto* metadata = model_reader.find("metadata");
-    const auto* model_spec = model_reader.find("spec");
-    auto held = metadata == nullptr
-                    ? ResourceMetadata{.name = run.metadata.name}
-                    : decode_metadata(*metadata, model_reader.at("metadata"), run.metadata.name);
-    model_reader.finish();
-    run.model = decode_model_spec(model_spec == nullptr ? empty_object() : *model_spec,
-                                  model_reader.at("spec"), std::move(held));
-  }
+  ObjectReader model_reader(reader.require("model"), reader.at("model"));
+  const auto* metadata = model_reader.find("metadata");
+  const auto* model_spec = model_reader.find("spec");
+  auto held = metadata == nullptr
+                  ? ResourceMetadata{.name = run.metadata.name}
+                  : decode_metadata(*metadata, model_reader.at("metadata"), run.metadata.name);
+  model_reader.finish();
+  run.model = decode_model_spec(model_spec == nullptr ? empty_object() : *model_spec,
+                                model_reader.at("spec"), std::move(held));
 
   reader.read("seed", run.seed, decode_seed);
   if (const auto* step = reader.find("timeStep"); step != nullptr) {
@@ -1791,31 +1768,6 @@ namespace {
   return expect_string(*kind, path["kind"]);
 }
 
-// The items of a list document, which holds models and runs.
-[[nodiscard]] const JsonValue::Array& list_items(const JsonValue& document, const JsonPath& path) {
-  ObjectReader reader(document, path);
-  const auto& version = expect_string(reader.require("apiVersion"), reader.at("apiVersion"));
-  if (version != list_api_version) {
-    fail(reader.at("apiVersion"), "a list's API version is 'v1'");
-  }
-  static_cast<void>(reader.require("kind"));
-  static_cast<void>(reader.find("metadata"));
-  const auto& items = expect_array(reader.require("items"), reader.at("items"));
-  reader.finish();
-  return items;
-}
-
-[[nodiscard]] JsonValue normalize_at(const JsonValue& document, const JsonPath& path) {
-  const auto& kind = kind_of(document, path);
-  if (kind == model_kind) {
-    return model_definition_to_json(decode_model(document, path));
-  }
-  if (kind == run_kind) {
-    return run_definition_to_json(decode_run(document, path));
-  }
-  fail(path["kind"], "unknown kind '" + kind + "'");
-}
-
 }  // namespace
 
 std::string resource_name_from(std::string_view title) {
@@ -1866,21 +1818,14 @@ RunDefinition run_definition_from_json(const JsonValue& value) {
 
 JsonValue normalize_document(const JsonValue& document) {
   const JsonPath root;
-  if (kind_of(document, root) != list_kind) {
-    return normalize_at(document, root);
+  const auto& kind = kind_of(document, root);
+  if (kind == model_kind) {
+    return model_definition_to_json(decode_model(document, root));
   }
-  const auto& items = list_items(document, root);
-  const auto items_path = root["items"];
-  JsonValue::Array normalized;
-  normalized.reserve(items.size());
-  for (std::size_t index = 0; index < items.size(); ++index) {
-    normalized.push_back(normalize_at(items[index], items_path[index]));
+  if (kind == run_kind) {
+    return run_definition_to_json(decode_run(document, root));
   }
-  return JsonValue::object({
-      {"apiVersion", name_json(list_api_version)},
-      {"kind", name_json(list_kind)},
-      {"items", JsonValue::array(std::move(normalized))},
-  });
+  fail(root["kind"], "unknown kind '" + kind + "'");
 }
 
 RunDefinition resolve_document(const JsonValue& document) {
@@ -1890,63 +1835,9 @@ RunDefinition resolve_document(const JsonValue& document) {
     return run_of(decode_model(document, root), Backend{});
   }
   if (kind == run_kind) {
-    auto run = decode_run(document, root);
-    if (!run.model.has_value()) {
-      const auto spec_path = root["spec"];
-      fail(spec_path["modelRef"],
-           "model '" + run.model_ref +
-               "' is not in this document; put the run and the model in one List");
-    }
-    return run;
+    return decode_run(document, root);
   }
-  if (kind != list_kind) {
-    fail(root["kind"], "unknown kind '" + kind + "'");
-  }
-
-  const auto& items = list_items(document, root);
-  const auto items_path = root["items"];
-  std::optional<RunDefinition> run;
-  std::size_t run_index = 0;
-  std::vector<ModelDefinition> models;
-  for (std::size_t index = 0; index < items.size(); ++index) {
-    const auto item_path = items_path[index];
-    const auto& item_kind = kind_of(items[index], item_path);
-    if (item_kind == model_kind) {
-      auto model = decode_model(items[index], item_path);
-      for (const auto& other : models) {
-        if (other.metadata.name == model.metadata.name) {
-          const auto metadata_path = item_path["metadata"];
-          fail(metadata_path["name"], "model '" + model.metadata.name + "' is in the list twice");
-        }
-      }
-      models.push_back(std::move(model));
-    } else if (item_kind == run_kind) {
-      if (run.has_value()) {
-        fail(items_path, "a list holds exactly one run to be resolved");
-      }
-      run = decode_run(items[index], item_path);
-      run_index = index;
-    } else {
-      fail(item_path["kind"], "unknown kind '" + item_kind + "'");
-    }
-  }
-  if (!run.has_value()) {
-    fail(items_path, "a list holds exactly one run to be resolved");
-  }
-  if (!run->model.has_value()) {
-    const auto found = std::ranges::find_if(models, [&](const ModelDefinition& model) {
-      return model.metadata.name == run->model_ref;
-    });
-    if (found == models.end()) {
-      const auto run_path = items_path[run_index];
-      const auto spec_path = run_path["spec"];
-      const auto reference_path = spec_path["modelRef"];
-      fail(reference_path["name"], "the list holds no model named '" + run->model_ref + "'");
-    }
-    run->model = std::move(*found);
-    run->model_ref.clear();
-  }
-  return std::move(*run);
+  fail(root["kind"], "unknown kind '" + kind + "'");
 }
 
 JsonValue read_document(const std::filesystem::path& path) {
@@ -1962,116 +1853,28 @@ void write_document(const std::filesystem::path& path, const JsonValue& document
   write_file_atomically(path, pretty_json(compact_document(document)));
 }
 
-namespace {
-
-// Builds the model a run holds and reports what stops it, at a path under the
-// place the model's spec sits in the document.
-void check_build(const RunDefinition& run, const std::string& spec_path,
-                 std::vector<DocumentIssue>& issues) {
-  try {
-    auto checked = run;
-    checked.backend = Backend::cpu();
-    static_cast<void>(Model(checked));
-  } catch (const ModelError& error) {
-    issues.push_back({.path = spec_path + error.path(), .message = error.what()});
-  } catch (const std::exception& error) {
-    issues.push_back({.path = spec_path, .message = error.what()});
-  }
-}
-
-[[nodiscard]] DocumentIssue issue_of(const detail::LocatedJsonError& error) {
-  return {.path = error.path(), .message = error.reason()};
-}
-
-}  // namespace
-
 std::vector<DocumentIssue> validate_document(const JsonValue& document) {
-  std::vector<DocumentIssue> issues;
-  const JsonPath root;
+  RunDefinition run;
   try {
-    const auto& kind = kind_of(document, root);
-    if (kind == model_kind) {
-      check_build(run_of(decode_model(document, root), Backend::cpu()), "$.spec", issues);
-      return issues;
-    }
-    if (kind == run_kind) {
-      const auto run = decode_run(document, root);
-      if (!run.model.has_value()) {
-        issues.push_back({.path = "$.spec.modelRef",
-                          .message = "model '" + run.model_ref +
-                                     "' is not in this document; put the run and the model in "
-                                     "one List"});
-      } else {
-        check_build(run, "$.spec.model.spec", issues);
-      }
-      return issues;
-    }
-    if (kind != list_kind) {
-      fail(root["kind"], "unknown kind '" + kind + "'");
-    }
+    run = resolve_document(document);
   } catch (const detail::LocatedJsonError& error) {
-    issues.push_back(issue_of(error));
-    return issues;
+    return {{.path = error.path(), .message = error.reason()}};
   }
-
-  // A list: each model is checked alone, and each run with the model it
-  // holds or names.
-  struct ListedModel {
-    std::size_t index;
-    ModelDefinition definition;
-  };
-  std::vector<ListedModel> models;
-  std::vector<std::pair<std::size_t, RunDefinition>> runs;
+  run.backend = Backend::cpu();
+  const std::string spec_path =
+      document.find("kind")->as_string() == model_kind ? "$.spec" : "$.spec.model.spec";
   try {
-    const auto& items = list_items(document, root);
-    const auto items_path = root["items"];
-    for (std::size_t index = 0; index < items.size(); ++index) {
-      const auto item_path = items_path[index];
-      try {
-        const auto& kind = kind_of(items[index], item_path);
-        if (kind == model_kind) {
-          models.push_back({index, decode_model(items[index], item_path)});
-        } else if (kind == run_kind) {
-          runs.emplace_back(index, decode_run(items[index], item_path));
-        } else {
-          fail(item_path["kind"], "unknown kind '" + kind + "'");
-        }
-      } catch (const detail::LocatedJsonError& error) {
-        issues.push_back(issue_of(error));
-      }
-    }
-  } catch (const detail::LocatedJsonError& error) {
-    issues.push_back(issue_of(error));
-    return issues;
+    static_cast<void>(Model(run));
+  } catch (const ModelError& error) {
+    return {{.path = spec_path + error.path(), .message = error.what()}};
+  } catch (const std::exception& error) {
+    return {{.path = spec_path, .message = error.what()}};
   }
-  const auto item_at = [](std::size_t index) { return "$.items[" + std::to_string(index) + "]"; };
-  for (const auto& model : models) {
-    check_build(run_of(model.definition, Backend::cpu()), item_at(model.index) + ".spec", issues);
-  }
-  for (auto& [index, run] : runs) {
-    if (run.model.has_value()) {
-      check_build(run, item_at(index) + ".spec.model.spec", issues);
-      continue;
-    }
-    const auto found = std::ranges::find_if(models, [&](const ListedModel& model) {
-      return model.definition.metadata.name == run.model_ref;
-    });
-    if (found == models.end()) {
-      issues.push_back({.path = item_at(index) + ".spec.modelRef.name",
-                        .message = "the list holds no model named '" + run.model_ref + "'"});
-      continue;
-    }
-    run.model = found->definition;
-    check_build(run, item_at(found->index) + ".spec", issues);
-  }
-  return issues;
+  return {};
 }
 
 ModelDefinition run_model_definition(const RunDefinition& run) {
-  if (!run.model.has_value()) {
-    throw ModelError("the run names model '" + run.model_ref + "' and holds none");
-  }
-  auto definition = *run.model;
+  auto definition = run.model;
   definition.seed = run.seed;
   definition.reserved_capacity = run.reserved_capacity;
   if (run.time_step.has_value()) {

@@ -91,20 +91,20 @@ size_t ms_backend_device_count(ms_backend backend);
 /* Releases what a function handed out and zeroes the value. */
 void ms_bytes_free(ms_bytes* bytes);
 
-/* Checks a Model, a Run, or a List by reading it and building each model it
+/* Checks a Model or a Run by reading it and building the model it
  * holds on the CPU. `issues_json` receives a JSON array of
  * {"path", "message"} objects, empty for a document that can be run. Text
  * that is not JSON is MS_INVALID_DOCUMENT. */
 ms_status ms_validate_document(const char* json, size_t size, ms_bytes* issues_json,
                                ms_bytes* error);
 
-/* A Model, a Run, or a List with every default written out and nothing else
+/* A Model or a Run with every default written out and nothing else
  * changed, as canonical JSON: members in a fixed order, no white space, and
  * each number in its shortest form. A reference to a model stays one. Text
  * that is not a document is MS_INVALID_DOCUMENT. */
 ms_status ms_normalize_document(const char* json, size_t size, ms_bytes* normalized_json,
                                 ms_bytes* error);
-/* Makes a session of the one run a Model, a Run, or a List describes, at
+/* Makes a session of the run a Model or a Run describes, at
  * step zero. `options` may be null. */
 ms_status ms_session_create(const char* json, size_t size, const ms_session_options* options,
                             ms_session** session, ms_bytes* error);

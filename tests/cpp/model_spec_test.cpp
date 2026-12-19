@@ -53,8 +53,7 @@ void check(bool held, const fs::path& file, std::string_view what) {
 std::size_t test_valid_documents(const fs::path& examples) {
   std::size_t checked = 0;
   for (const auto& file : files_of(examples)) {
-    const bool list = ends_with(file, ".list.json");
-    if (!list && !ends_with(file, ".model.json") && !ends_with(file, ".run.json")) {
+    if (!ends_with(file, ".model.json") && !ends_with(file, ".run.json")) {
       continue;
     }
     const auto document = ms::read_document(file);
@@ -73,16 +72,6 @@ std::size_t test_valid_documents(const fs::path& examples) {
           "normalizing the normalized form changes it");
     const auto issues = ms::validate_document(document);
     check(issues.empty(), file, issues.empty() ? "" : issues.front().message);
-
-    const auto resolved_file = sibling(file, "resolved");
-    if (list) {
-      check(fs::exists(resolved_file), file, "a list has no expected resolved form");
-    }
-    if (fs::exists(resolved_file)) {
-      const auto resolved = ms::run_definition_to_json(ms::resolve_document(document));
-      check(ms::canonical_json(resolved) == ms::canonical_json(ms::read_document(resolved_file)),
-            file, "the resolved run differs from the expected one");
-    }
     ++checked;
   }
   return checked;
@@ -137,7 +126,7 @@ std::size_t test_example_models(const fs::path& checkpoints, const fs::path& exa
     const auto run = ms::Model::load(file).run_definition();
     const auto fixture = examples / (file.stem().string() + ".model.json");
     check(fs::exists(fixture), fixture, "the example's model has no fixture");
-    check(ms::canonical_json(ms::compact_document(ms::model_definition_to_json(*run.model))) ==
+    check(ms::canonical_json(ms::compact_document(ms::model_definition_to_json(run.model))) ==
               ms::canonical_json(ms::read_document(fixture)),
           fixture, "the example declares a different model");
     ++checked;

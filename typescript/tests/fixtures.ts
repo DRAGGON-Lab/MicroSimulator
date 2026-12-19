@@ -22,7 +22,7 @@ export function fixtureNames(directory: string): string[] {
 // of another.
 export function validDocuments(): string[] {
   return fixtureNames("examples").filter((name) =>
-    /^[^.]+\.(model|run|list)\.json$/.test(name),
+    /^[^.]+\.(model|run)\.json$/.test(name),
   );
 }
 

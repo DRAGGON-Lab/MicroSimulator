@@ -2075,8 +2075,8 @@ RunOptions run_options(const RunDefinition& run, const std::filesystem::path& di
     throw ModelError("an output path is required unless the run states one");
   }
   auto dt = overrides.dt.has_value() ? overrides.dt : run.time_step;
-  if (!dt.has_value() && run.model.has_value()) {
-    dt = run.model->time_step;
+  if (!dt.has_value()) {
+    dt = run.model.time_step;
   }
   if (!dt.has_value()) {
     throw ModelError("a time step is required unless the model or run states one");

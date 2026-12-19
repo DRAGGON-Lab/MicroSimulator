@@ -45,21 +45,6 @@ function taggedVariants(schema: Schema): Map<string, Schema> | undefined {
   return variants.size > 0 ? variants : undefined;
 }
 
-// The members of which an object states exactly one, when its `oneOf` only
-// requires one member in each branch.
-function exclusiveMembers(schema: Schema): string[] {
-  const members: string[] = [];
-  for (const variant of schema.oneOf ?? []) {
-    const keys = Object.keys(variant);
-    const required = variant.required;
-    if (keys.length !== 1 || required === undefined || required.length !== 1) {
-      return [];
-    }
-    members.push(required[0] as string);
-  }
-  return members;
-}
-
 class Types {
   readonly #definitions: Readonly<Record<string, Schema>>;
 
@@ -95,30 +80,12 @@ class Types {
   #object(schema: Schema, indent: string): string {
     const properties = schema.properties ?? {};
     const required = new Set(schema.required ?? []);
-    const exclusive = exclusiveMembers(schema);
     const inner = `${indent}  `;
     let body = "{\n";
     for (const [name, member] of Object.entries(properties)) {
-      if (!exclusive.includes(name)) {
-        body += this.#member(name, member, required.has(name), inner);
-      }
+      body += this.#member(name, member, required.has(name), inner);
     }
-    body += `${indent}}`;
-    if (exclusive.length === 0) {
-      return body;
-    }
-    const branches = exclusive.map((stated) => {
-      let branch = `${inner}| {\n`;
-      for (const name of exclusive) {
-        const member = properties[name] as Schema;
-        branch +=
-          name === stated
-            ? this.#member(name, member, true, `${inner}    `)
-            : `${inner}    ${name}?: never;\n`;
-      }
-      return `${branch}${inner}  }`;
-    });
-    return `${body} & (\n${branches.join("\n")}\n${indent})`;
+    return `${body}${indent}}`;
   }
 
   #reference(schema: Schema): string {
@@ -205,10 +172,7 @@ class Types {
     }
     const { default: _, ...plain } = schema;
     if (schema.type === "object" && schema.properties !== undefined) {
-      const body = this.#object(schema, "");
-      return body.endsWith("}")
-        ? `${this.#comment(plain, "")}export interface ${name} ${body}\n`
-        : `${this.#comment(plain, "")}export type ${name} = ${body};\n`;
+      return `${this.#comment(plain, "")}export interface ${name} ${this.#object(schema, "")}\n`;
     }
     const type = this.type(schema, "");
     const separator = type.startsWith("\n") ? "=" : "= ";

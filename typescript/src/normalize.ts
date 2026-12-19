@@ -1,4 +1,4 @@
-// The normalized form of a document, and the one run a document describes.
+// The normalized form of a document, and the run a document describes.
 
 import type { Model, ModelSpec, Run } from "./generated/documents.ts";
 import { modelSchema, runSchema } from "./generated/schemas.ts";
@@ -9,26 +9,11 @@ import {
   type JsonValue,
 } from "./json.ts";
 import { checkStated } from "./rules.ts";
-import {
-  fail,
-  itemPath,
-  memberPath,
-  SchemaReader,
-  type Schema,
-} from "./schema.ts";
+import { fail, SchemaReader, type Schema } from "./schema.ts";
 
 export const apiVersion = "microsimulator.org/v1alpha1";
-export const listApiVersion = "v1";
 
-// A Run and the Model it names, or several of either, in one document.
-export interface List {
-  apiVersion: "v1";
-  kind: "List";
-  metadata?: JsonObject;
-  items: Array<Model | Run>;
-}
-
-export type Document = Model | Run | List;
+export type Document = Model | Run;
 
 const maxSeed = 2n ** 64n - 1n;
 const modelFile = "model.schema.json";
@@ -113,88 +98,50 @@ function finishModelSpec(spec: JsonObject, name: string): void {
   }
 }
 
-function normalizeModel(document: JsonValue, path: string): JsonObject {
-  const read = schemas.read(modelFile, "", document, path) as JsonObject;
+function normalizeModel(document: JsonValue): JsonObject {
+  const read = schemas.read(modelFile, "", document, "$") as JsonObject;
   const metadata = keptMetadata(read["metadata"] as JsonObject);
   const spec = read["spec"] as JsonObject;
-  checkStated(spec as ModelSpec, `${path}.spec`);
+  checkStated(spec as ModelSpec, "$.spec");
   finishModelSpec(spec, metadata["name"] as string);
   return { apiVersion, kind: "Model", metadata, spec };
 }
 
-function normalizeRun(document: JsonValue, path: string): JsonObject {
-  const read = schemas.read(runFile, "", document, path) as JsonObject;
+function normalizeRun(document: JsonValue): JsonObject {
+  const read = schemas.read(runFile, "", document, "$") as JsonObject;
   const metadata = keptMetadata(read["metadata"] as JsonObject);
   const spec = read["spec"] as JsonObject;
   if (BigInt(spec["seed"] as string) > maxSeed) {
-    fail(`${path}.spec.seed`, "a seed is an unsigned 64-bit integer");
+    fail("$.spec.seed", "a seed is an unsigned 64-bit integer");
   }
   if (isEmpty(spec["stop"])) {
     delete spec["stop"];
   }
-  const model = spec["model"];
-  if (isObject(model)) {
-    const held = keptMetadata({
-      name: metadata["name"] as string,
-      ...(model["metadata"] as JsonObject | undefined),
-    });
-    const modelSpec = model["spec"] as JsonObject;
-    checkStated(modelSpec as ModelSpec, `${path}.spec.model.spec`);
-    finishModelSpec(modelSpec, held["name"] as string);
-    spec["model"] = { metadata: held, spec: modelSpec };
-  }
+  const model = spec["model"] as JsonObject;
+  const held = keptMetadata({
+    name: metadata["name"] as string,
+    ...(model["metadata"] as JsonObject | undefined),
+  });
+  const modelSpec = model["spec"] as JsonObject;
+  checkStated(modelSpec as ModelSpec, "$.spec.model.spec");
+  finishModelSpec(modelSpec, held["name"] as string);
+  spec["model"] = { metadata: held, spec: modelSpec };
   return { apiVersion, kind: "Run", metadata, spec };
 }
 
-// The kind a document states.
-export function kindOf(document: JsonValue, path: string): string {
+// The kind a document states, which is Model or Run.
+export function kindOf(document: JsonValue): "Model" | "Run" {
   if (!isObject(document)) {
-    fail(path, "expected an object");
+    fail("$", "expected an object");
   }
   const kind = document["kind"];
   if (kind === undefined) {
-    fail(path, "missing member 'kind'");
+    fail("$", "missing member 'kind'");
   }
-  if (typeof kind !== "string") {
-    fail(memberPath(path, "kind"), "expected a string");
+  if (kind !== "Model" && kind !== "Run") {
+    fail("$.kind", `unknown kind ${JSON.stringify(kind)}`);
   }
   return kind;
-}
-
-// The items of a list document.
-export function listItems(document: JsonValue, path: string): JsonValue[] {
-  const list = document as JsonObject;
-  for (const key of Object.keys(list)) {
-    if (!["apiVersion", "kind", "metadata", "items"].includes(key)) {
-      fail(path, `unknown member '${key}'`);
-    }
-  }
-  if (list["apiVersion"] === undefined) {
-    fail(path, "missing member 'apiVersion'");
-  }
-  if (list["apiVersion"] !== listApiVersion) {
-    fail(memberPath(path, "apiVersion"), "a list's API version is 'v1'");
-  }
-  const items = list["items"];
-  if (items === undefined) {
-    fail(path, "missing member 'items'");
-  }
-  if (!Array.isArray(items)) {
-    fail(memberPath(path, "items"), "expected an array");
-  }
-  return items;
-}
-
-// The normalized form of a Model or a Run at a path of a document.
-export function normalizeAt(document: JsonValue, path: string): JsonObject {
-  const kind = kindOf(document, path);
-  if (kind === "Model") {
-    return normalizeModel(document, path);
-  }
-  if (kind === "Run") {
-    return normalizeRun(document, path);
-  }
-  fail(memberPath(path, "kind"), `unknown kind '${kind}'`);
 }
 
 /**
@@ -208,13 +155,9 @@ export function normalizeAt(document: JsonValue, path: string): JsonObject {
  */
 export function normalizeDocument(document: unknown): Document {
   const value = document as JsonValue;
-  if (kindOf(value, "$") !== "List") {
-    return normalizeAt(value, "$") as unknown as Model | Run;
-  }
-  const items = listItems(value, "$").map((item, index) =>
-    normalizeAt(item, itemPath("$.items", index)),
-  );
-  return { apiVersion: listApiVersion, kind: "List", items } as unknown as List;
+  const normalized =
+    kindOf(value) === "Model" ? normalizeModel(value) : normalizeRun(value);
+  return normalized as unknown as Document;
 }
 
 // Compare both the schema spelling and the exact binary32 value exported by
@@ -260,114 +203,32 @@ function compactValue(value: JsonValue, node: Schema, from: string): JsonValue {
   return result;
 }
 
-/** Omit optional schema defaults without normalizing away metadata, extensions
- * or references. Array entries are never removed, even empty founders. */
-export function compactDocument(document: Model | Run): Model | Run;
-export function compactDocument(document: Document): Document;
+/** Omit optional schema defaults without normalizing away metadata, extensions.
+ * Array entries are never removed, even empty founders. */
 export function compactDocument(document: Document): Document {
-  if (document.kind === "List")
-    return {
-      ...document,
-      items: document.items.map((item) => compactDocument(item)),
-    };
   const file = document.kind === "Model" ? modelFile : runFile;
   return compactValue(
     document as unknown as JsonObject,
     { $ref: file + "#" },
     file,
-  ) as unknown as Model | Run;
-}
-
-// A run of a normalized model, named as the model is, with every other member
-// at its default.
-function runOf(model: JsonObject): JsonObject {
-  const metadata = model["metadata"] as JsonObject;
-  return normalizeRun(
-    {
-      apiVersion,
-      kind: "Run",
-      metadata: { name: metadata["name"] as string },
-      spec: { model: { metadata, spec: model["spec"] as JsonObject } },
-    },
-    "$",
-  );
+  ) as unknown as Document;
 }
 
 /**
- * The one run a document describes, normalized, with its model inline: a Run
- * that holds its model, a run of a Model, or the one Run of a List with the
- * model it names taken from the list.
- *
- * Throws a `DocumentError` for a document that describes no one run.
+ * The run a document describes, normalized: a Run itself, or a run of a Model,
+ * named as the model is, with every other member at its default.
  */
 export function resolveDocument(document: unknown): Run {
   const value = document as JsonValue;
-  const kind = kindOf(value, "$");
-  if (kind === "Model") {
-    return runOf(normalizeModel(value, "$")) as unknown as Run;
+  if (kindOf(value) === "Run") {
+    return normalizeRun(value) as unknown as Run;
   }
-  if (kind === "Run") {
-    const run = normalizeRun(value, "$");
-    const reference = (run["spec"] as JsonObject)["modelRef"];
-    if (isObject(reference)) {
-      fail(
-        "$.spec.modelRef",
-        `model '${reference["name"] as string}' is not in this document; put the run and the model in one List`,
-      );
-    }
-    return run as unknown as Run;
-  }
-  if (kind !== "List") {
-    fail("$.kind", `unknown kind '${kind}'`);
-  }
-
-  const itemsPath = "$.items";
-  let run: JsonObject | undefined;
-  let runPath = "";
-  const models: JsonObject[] = [];
-  for (const [index, item] of listItems(value, "$").entries()) {
-    const path = itemPath(itemsPath, index);
-    const itemKind = kindOf(item, path);
-    if (itemKind === "Model") {
-      const model = normalizeModel(item, path);
-      const name = (model["metadata"] as JsonObject)["name"] as string;
-      if (models.some((other) => nameOf(other) === name)) {
-        fail(`${path}.metadata.name`, `model '${name}' is in the list twice`);
-      }
-      models.push(model);
-    } else if (itemKind === "Run") {
-      if (run !== undefined) {
-        fail(itemsPath, "a list holds exactly one run to be resolved");
-      }
-      run = normalizeRun(item, path);
-      runPath = path;
-    } else {
-      fail(memberPath(path, "kind"), `unknown kind '${itemKind}'`);
-    }
-  }
-  if (run === undefined) {
-    fail(itemsPath, "a list holds exactly one run to be resolved");
-  }
-  const spec = run["spec"] as JsonObject;
-  const reference = spec["modelRef"];
-  if (isObject(reference)) {
-    const name = reference["name"] as string;
-    const model = models.find((candidate) => nameOf(candidate) === name);
-    if (model === undefined) {
-      fail(
-        `${runPath}.spec.modelRef.name`,
-        `the list holds no model named '${name}'`,
-      );
-    }
-    delete spec["modelRef"];
-    spec["model"] = {
-      metadata: model["metadata"] as JsonObject,
-      spec: model["spec"] as JsonObject,
-    };
-  }
-  return run as unknown as Run;
-}
-
-function nameOf(resource: JsonObject): string {
-  return (resource["metadata"] as JsonObject)["name"] as string;
+  const model = normalizeModel(value);
+  const metadata = model["metadata"] as JsonObject;
+  return normalizeRun({
+    apiVersion,
+    kind: "Run",
+    metadata: { name: metadata["name"] as string },
+    spec: { model: { metadata, spec: model["spec"] as JsonObject } },
+  }) as unknown as Run;
 }

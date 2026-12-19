@@ -530,7 +530,7 @@ export function StrainPage({
   const strains =
     open.document.kind === "Model"
       ? (open.document.spec?.strains ?? [])
-      : (open.document.spec.model?.spec?.strains ?? []);
+      : (open.document.spec.model.spec?.strains ?? []);
   const strain = strains[index];
   if (strain === undefined) {
     return null;

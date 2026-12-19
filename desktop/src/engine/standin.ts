@@ -170,7 +170,7 @@ export function standInEngine(): Engine {
       throw new EngineError("invalidDocument", String(thrown));
     }
     const timeStep =
-      run.spec.timeStep ?? run.spec.model?.spec?.numerics?.timeStep;
+      run.spec.timeStep ?? run.spec.model.spec?.numerics?.timeStep;
     if (timeStep === undefined) {
       throw new EngineError(
         "invalidDocument",

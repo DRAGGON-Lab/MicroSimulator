@@ -168,10 +168,7 @@ export const memberNames: Record<Language, Record<string, string>> = {
 };
 
 // The members of a mechanics record that Rust states with `contact`.
-export const contactMembers = [
-  "overlap_tolerance",
-  "max_iterations",
-];
+export const contactMembers = ["overlap_tolerance", "max_iterations"];
 
 // The words of a value written in upper case, each capitalized and an
 // acronym as one word: the variant a Rust enum gives it.
@@ -827,7 +824,10 @@ function forRust(program: Program): Program {
       return {
         ...node,
         on,
-        args: [first as Node, { k: "record", type: "flow_feedback", fields: [] }],
+        args: [
+          first as Node,
+          { k: "record", type: "flow_feedback", fields: [] },
+        ],
       };
     }
     if (node.verb === "refreshing_degradation_every" && second === undefined) {
