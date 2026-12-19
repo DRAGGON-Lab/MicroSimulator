@@ -44,7 +44,7 @@ inline ExternalContactData step_wall_data(ContactStepParams p) {
   ExternalContactData data;
   data.cell_count = p.cell_count;
   data.constraint_count = p.constraint_count;
-  data.every_face = 1u;
+  data.every_face = p.every_face;
   data.padding0 = 0u;
   data.activation_margin = p.margin;
   data.degeneracy_epsilon = p.constraint_degeneracy;

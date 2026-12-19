@@ -57,9 +57,4 @@ class ContactGraph {
   std::vector<CellId> neighbor_ids_;
 };
 
-[[nodiscard]] ContactGraph find_cell_contacts_cpu(
-    const WorldState& state, const ContactParameters& parameters = ContactParameters{});
-[[nodiscard]] ContactGraph find_cell_contacts_cpu_exhaustive(
-    const WorldState& state, const ContactParameters& parameters = ContactParameters{});
-
 }  // namespace microsimulator

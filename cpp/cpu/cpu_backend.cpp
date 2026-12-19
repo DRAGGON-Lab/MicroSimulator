@@ -42,17 +42,6 @@ class CpuBackend final : public ComputeBackend {
     return *step_device_;
   }
 
-  [[nodiscard]] ContactGraph find_cell_contacts(const WorldState& state,
-                                                const ContactParameters& parameters) override {
-    return find_cell_contacts_cpu(state, parameters);
-  }
-
-  [[nodiscard]] ExternalContactGraph find_external_contacts(
-      const WorldState& state, const ConstraintSet& constraints,
-      const ConstraintContactParameters& parameters) override {
-    return find_external_contacts_cpu(state, constraints, parameters);
-  }
-
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
                                       const FlowParameters& parameters) override {
     return solve_flow_cpu(spec, ports, parameters);

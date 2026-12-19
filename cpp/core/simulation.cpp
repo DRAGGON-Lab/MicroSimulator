@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <tuple>
 
+#include "core/contact_detection.hpp"
 #include "core/contact_stepper.hpp"
 #include "core/links.hpp"
 #include "core/step_rollback.hpp"
@@ -271,7 +272,8 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
       state_.set_link_tensions(result.link_tensions);
       const ConstraintContactParameters within_reach{.activation_margin = adhesion.reach};
       detail::advance_links(state_,
-                            backend_->find_external_contacts(state_, constraints_, within_reach),
+                            detail::find_external_contacts(backend_->contact_step_device(), state_,
+                                                           constraints_, within_reach),
                             adhesion, dt, time_);
     }
   } else {
@@ -307,12 +309,13 @@ std::vector<float> Simulation::evaluate_cell_rules(const CellRulePlan& plan) {
 }
 
 ContactGraph Simulation::find_cell_contacts(const ContactParameters& parameters) {
-  return backend_->find_cell_contacts(state_, parameters);
+  return detail::find_cell_contacts(backend_->contact_step_device(), state_, parameters);
 }
 
 ExternalContactGraph Simulation::find_external_contacts(
     const ConstraintContactParameters& parameters) {
-  return backend_->find_external_contacts(state_, constraints_, parameters);
+  return detail::find_external_contacts(backend_->contact_step_device(), state_, constraints_,
+                                        parameters);
 }
 
 FlowResult Simulation::solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,

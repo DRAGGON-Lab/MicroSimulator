@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <tuple>
 
+#include "../find_contacts.hpp"
 #include "microsimulator/contact_graph.hpp"
 #include "core/simulation.hpp"
 
@@ -30,7 +31,7 @@ void test_separated_capsules_have_no_contact() {
   add_capsule(state, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F});
   add_capsule(state, {4.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F});
 
-  const auto graph = microsimulator::find_cell_contacts_cpu(state);
+  const auto graph = microsimulator::test::find_cell_contacts(state);
   assert(graph.cell_count() == 2);
   assert(graph.empty());
   assert(graph.incident_contact_indices(0).empty());
@@ -42,7 +43,7 @@ void test_end_on_contact_has_signed_separation() {
   add_capsule(state, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F});
   add_capsule(state, {2.9F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F});
 
-  const auto graph = microsimulator::find_cell_contacts_cpu(state);
+  const auto graph = microsimulator::test::find_cell_contacts(state);
   assert(graph.size() == 1);
   const auto& contact = graph.contacts().front();
   assert(contact.first_id == 1);
@@ -58,7 +59,7 @@ void test_parallel_overlap_uses_two_weighted_contacts() {
   add_capsule(state, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
   add_capsule(state, {0.0F, 0.8F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
 
-  const auto graph = microsimulator::find_cell_contacts_cpu(state);
+  const auto graph = microsimulator::test::find_cell_contacts(state);
   assert(graph.size() == 2);
   const auto contacts = graph.contacts();
   assert(contacts[0].ordinal == 0);
@@ -84,7 +85,7 @@ void test_neighbors_use_sorted_stable_ids_after_division() {
       add_capsule(state, {0.0F, 0.8F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
   const auto [first_daughter, second_daughter] = state.divide(parent);
 
-  const auto graph = microsimulator::find_cell_contacts_cpu(state);
+  const auto graph = microsimulator::test::find_cell_contacts(state);
   assert(state.cell(first_daughter).slot == 0);
   assert(first_daughter > neighbor);
   assert(second_daughter > first_daughter);
@@ -113,7 +114,7 @@ void test_skew_and_coincident_contacts_have_finite_normals() {
   microsimulator::WorldState skew;
   add_capsule(skew, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F});
   add_capsule(skew, {0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F});
-  const auto skew_graph = microsimulator::find_cell_contacts_cpu(skew);
+  const auto skew_graph = microsimulator::test::find_cell_contacts(skew);
   const auto skew_contact = skew_graph.contacts().front();
   assert(close(skew_contact.normal.z, 1.0F));
   assert(close(microsimulator::norm(skew_contact.normal), 1.0F));
@@ -121,7 +122,7 @@ void test_skew_and_coincident_contacts_have_finite_normals() {
   microsimulator::WorldState coincident;
   add_capsule(coincident, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
   add_capsule(coincident, {0.0F, 0.0F, 0.0F}, {-1.0F, 0.0F, 0.0F}, 4.0F);
-  const auto graph = microsimulator::find_cell_contacts_cpu(coincident);
+  const auto graph = microsimulator::test::find_cell_contacts(coincident);
   const auto contacts = graph.contacts();
   assert(contacts.size() == 2);
   for (const auto& contact : contacts) {
@@ -140,7 +141,7 @@ void test_contact_graph_has_no_per_cell_limit() {
     add_capsule(state, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F});
   }
 
-  const auto graph = microsimulator::find_cell_contacts_cpu(state);
+  const auto graph = microsimulator::test::find_cell_contacts(state);
   const auto pair_count = capsule_count * (capsule_count - 1) / 2;
   assert(graph.size() == pair_count * 2);
   assert(graph.incident_contact_indices(0).size() == (capsule_count - 1) * 2);
@@ -154,7 +155,7 @@ void test_distant_cells_do_not_touch() {
     add_capsule(sparse, {static_cast<float>(index) * 10.0F, 0.0F, 0.0F},
                 {1.0F, 0.0F, 0.0F});
   }
-  assert(microsimulator::find_cell_contacts_cpu(sparse).empty());
+  assert(microsimulator::test::find_cell_contacts(sparse).empty());
 
 }
 
@@ -176,8 +177,8 @@ void test_sweep_and_prune_matches_exhaustive_oracle() {
   for (const auto margin : {0.0F, 0.01F, 0.5F}) {
     microsimulator::ContactParameters parameters;
     parameters.activation_margin = margin;
-    const auto actual = microsimulator::find_cell_contacts_cpu(state, parameters);
-    const auto expected = microsimulator::find_cell_contacts_cpu_exhaustive(state, parameters);
+    const auto actual = microsimulator::test::find_cell_contacts(state, parameters);
+    const auto expected = microsimulator::test::find_cell_contacts_exhaustive(state, parameters);
     assert(actual.size() == expected.size());
     for (std::size_t index = 0; index < expected.size(); ++index) {
       assert(actual.contacts()[index].first_id == expected.contacts()[index].first_id);
@@ -195,7 +196,7 @@ void test_contacts_are_sorted_by_stable_identity() {
   add_capsule(state, {0.0F, 0.2F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
   static_cast<void>(state.divide(old));
 
-  const auto graph = microsimulator::find_cell_contacts_cpu(state);
+  const auto graph = microsimulator::test::find_cell_contacts(state);
   const auto contacts = graph.contacts();
   auto previous =
       std::tuple{microsimulator::invalid_cell_id, microsimulator::invalid_cell_id, std::uint8_t{0}};
@@ -211,12 +212,12 @@ void test_pair_order_reverses_the_contact_normal() {
   microsimulator::WorldState forward;
   add_capsule(forward, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
   add_capsule(forward, {0.0F, 0.8F, 0.0F}, {-1.0F, 0.0F, 0.0F}, 4.0F);
-  const auto forward_graph = microsimulator::find_cell_contacts_cpu(forward);
+  const auto forward_graph = microsimulator::test::find_cell_contacts(forward);
 
   microsimulator::WorldState reversed;
   add_capsule(reversed, {0.0F, 0.8F, 0.0F}, {-1.0F, 0.0F, 0.0F}, 4.0F);
   add_capsule(reversed, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
-  const auto reversed_graph = microsimulator::find_cell_contacts_cpu(reversed);
+  const auto reversed_graph = microsimulator::test::find_cell_contacts(reversed);
 
   assert(forward_graph.size() == reversed_graph.size());
   for (std::size_t index = 0; index < forward_graph.size(); ++index) {
@@ -235,7 +236,7 @@ void test_invalid_parameters_are_rejected() {
   parameters.activation_margin = -1.0F;
   bool rejected = false;
   try {
-    static_cast<void>(microsimulator::find_cell_contacts_cpu(state, parameters));
+    static_cast<void>(microsimulator::test::find_cell_contacts(state, parameters));
   } catch (const std::invalid_argument&) {
     rejected = true;
   }

@@ -420,28 +420,3 @@ inline void external_pair_fill(uint pair, ExternalContactData data, device const
     ++output;
   }
 }
-
-kernel void external_count(device const float4* centers [[buffer(0)]],
-                           device const float4* axes [[buffer(1)]],
-                           device const ExternalConstraint* constraints [[buffer(2)]],
-                           device uint* counts [[buffer(3)]],
-                           constant ExternalContactData& data [[buffer(4)]],
-                           uint pair [[thread_position_in_grid]]) {
-  if (pair >= data.cell_count * data.constraint_count) {
-    return;
-  }
-  counts[pair] = external_pair_count(pair, data, centers, axes, constraints);
-}
-
-kernel void external_fill(device const float4* centers [[buffer(0)]],
-                          device const float4* axes [[buffer(1)]],
-                          device const ExternalConstraint* constraints [[buffer(2)]],
-                          device const uint* ends [[buffer(3)]],
-                          device ExternalContactRecord* records [[buffer(4)]],
-                          constant ExternalContactData& data [[buffer(5)]],
-                          uint pair [[thread_position_in_grid]]) {
-  if (pair >= data.cell_count * data.constraint_count) {
-    return;
-  }
-  external_pair_fill(pair, data, centers, axes, constraints, ends, records);
-}

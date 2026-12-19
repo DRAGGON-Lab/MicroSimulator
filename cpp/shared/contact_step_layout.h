@@ -167,6 +167,9 @@ struct ContactStepParams {
   uint has_fluid;
   uint round;
   uint project;
+  // One to make a contact with every face of a box or cylinder that a cell
+  // inside it is near, zero for its nearest face alone.
+  uint every_face;
   float margin;
   float parallel_sine_threshold;
   float contact_degeneracy;

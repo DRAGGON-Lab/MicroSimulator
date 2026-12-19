@@ -23,9 +23,9 @@
 #include "core/rate_launch.hpp"
 #include "core/shared_constants.hpp"
 #include "core/signal_jacobi.hpp"
-#include "metal_cell_kernels.hpp"
 #include "metal_compile_options.hpp"
 #include "metal_contact_step.hpp"
+#include "metal_deposition.hpp"
 #include "metal_flow.hpp"
 #include "microsimulator/backend.hpp"
 #include "microsimulator/metal/coupled_rates_source.hpp"
@@ -202,7 +202,7 @@ class MetalBackend final : public ComputeBackend {
                            "failed to create the Metal inclusive-scan pipeline");
 
       flow_solver_ = std::make_unique<metal::FlowSolver>(device_index_);
-      cell_kernels_ = std::make_unique<metal::CellKernels>(device_index_);
+      deposition_ = std::make_unique<metal::Deposition>(device_index_);
     }
   }
 
@@ -406,17 +406,6 @@ class MetalBackend final : public ComputeBackend {
     return *step_device_;
   }
 
-  [[nodiscard]] ContactGraph find_cell_contacts(const WorldState& state,
-                                                const ContactParameters& parameters) override {
-    return cell_kernels_->cell_contacts(state, parameters);
-  }
-
-  [[nodiscard]] ExternalContactGraph find_external_contacts(
-      const WorldState& state, const ConstraintSet& constraints,
-      const ConstraintContactParameters& parameters) override {
-    return cell_kernels_->external_contacts(state, constraints, parameters);
-  }
-
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
                                       const FlowParameters& parameters) override {
     return flow_solver_->solve(spec, ports, parameters);
@@ -425,7 +414,7 @@ class MetalBackend final : public ComputeBackend {
   [[nodiscard]] BiomassDeposit deposit_biomass(
       const SignalGridSpec& spec, const DepositCells& cells,
       const BiomassDepositParameters& parameters) override {
-    return cell_kernels_->deposit(spec, cells, parameters);
+    return deposition_->deposit(spec, cells, parameters);
   }
 
  private:
@@ -976,7 +965,7 @@ class MetalBackend final : public ComputeBackend {
   // The buffers of a cell rule evaluation, in the order its kernel binds them.
   std::array<id<MTLBuffer>, 14> cell_rule_buffers_{};
   std::unique_ptr<metal::FlowSolver> flow_solver_;
-  std::unique_ptr<metal::CellKernels> cell_kernels_;
+  std::unique_ptr<metal::Deposition> deposition_;
   std::unique_ptr<detail::ContactStepDevice> step_device_;
 
   id<MTLBuffer> signal_diffusion_{nil};

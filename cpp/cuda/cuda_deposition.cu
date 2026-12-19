@@ -13,16 +13,12 @@
 #include <utility>
 #include <vector>
 
-#include "core/cell_contact_plan.hpp"
 #include "core/deposition_plan.hpp"
-#include "core/external_contact_plan.hpp"
 #include "cuda_buffer.cuh"
-#include "cuda_cell_kernels.cuh"
+#include "cuda_deposition.cuh"
 #include "cuda_packed_inputs.cuh"
 #include "device_types.cuh"
-#include "kernels/cell_contacts.cuh"
 #include "kernels/contributors.cuh"
-#include "kernels/external_contacts.cuh"
 
 namespace microsimulator::cuda {
 namespace {
@@ -397,110 +393,6 @@ __global__ void deposit_sites(kernels::DepositGrid grid, const unsigned int* end
   }
 }
 
-__global__ void cell_bounds_kernel(kernels::CellContactData data, const float4* centers,
-                                   const float4* axes, float4* lower, float4* upper) {
-  const auto cell = element_index();
-  if (cell < data.cell_count) {
-    kernels::cell_bounds(cell, data, centers, axes, lower, upper);
-  }
-}
-
-__global__ void cell_width_leaf_kernel(unsigned int count, const float4* lower, const float4* upper,
-                                       float4* output) {
-  const auto index = element_index();
-  if (index < (count + 1) / 2) {
-    kernels::cell_width_leaf(index, count, lower, upper, output);
-  }
-}
-
-__global__ void cell_width_pair_kernel(unsigned int count, const float4* input, float4* output) {
-  const auto index = element_index();
-  if (index < (count + 1) / 2) {
-    kernels::cell_width_pair(index, count, input, output);
-  }
-}
-
-__global__ void cell_grid_place_kernel(kernels::CellContactData data, const float4* lower,
-                                       const float4* upper, const float4* widest,
-                                       uint4* coordinates, unsigned int* bucket_counts) {
-  const auto cell = element_index();
-  if (cell < data.cell_count) {
-    kernels::cell_grid_place(cell, data, lower, upper, widest, coordinates, bucket_counts);
-  }
-}
-
-__global__ void cell_grid_fill_kernel(kernels::CellContactData data, const uint4* coordinates,
-                                      const unsigned int* bucket_ends, unsigned int* bucket_cursors,
-                                      unsigned int* members) {
-  const auto cell = element_index();
-  if (cell < data.cell_count) {
-    kernels::cell_grid_fill(cell, coordinates, bucket_ends, bucket_cursors, members);
-  }
-}
-
-__global__ void cell_candidate_count_kernel(kernels::CellContactData data,
-                                            const unsigned long long* ids, const float4* lower,
-                                            const float4* upper, const uint4* coordinates,
-                                            const unsigned int* bucket_ends,
-                                            const unsigned int* members, uint2* candidates,
-                                            unsigned int* counts) {
-  const auto cell = element_index();
-  if (cell < data.cell_count) {
-    counts[cell] = kernels::cell_candidate_count(cell, data, ids, lower, upper, coordinates,
-                                                 bucket_ends, members, candidates);
-  }
-}
-
-__global__ void cell_candidate_fill_kernel(kernels::CellContactData data,
-                                           const unsigned long long* ids, const float4* lower,
-                                           const float4* upper, const uint4* coordinates,
-                                           const unsigned int* bucket_ends,
-                                           const unsigned int* members, const unsigned int* ends,
-                                           uint2* candidates) {
-  const auto cell = element_index();
-  if (cell < data.cell_count) {
-    kernels::cell_candidate_fill(cell, data, ids, lower, upper, coordinates, bucket_ends, members,
-                                 ends, candidates);
-  }
-}
-
-__global__ void cell_pair_count_kernel(kernels::CellContactData data, unsigned int total,
-                                       const float4* centers, const float4* axes,
-                                       const uint2* candidates, unsigned int* counts) {
-  const auto candidate = element_index();
-  if (candidate < total) {
-    counts[candidate] = kernels::cell_pair_count(candidate, total, data, centers, axes, candidates);
-  }
-}
-
-__global__ void cell_pair_fill_kernel(kernels::CellContactData data, unsigned int total,
-                                      const float4* centers, const float4* axes,
-                                      const uint2* candidates, const unsigned int* ends,
-                                      kernels::CellContactRecord* records) {
-  const auto candidate = element_index();
-  if (candidate < total) {
-    kernels::cell_pair_fill(candidate, total, data, centers, axes, candidates, ends, records);
-  }
-}
-
-__global__ void external_count(kernels::ExternalContactData data, const float4* centers,
-                               const float4* axes, const kernels::ExternalConstraint* constraints,
-                               unsigned int* counts) {
-  const auto pair = element_index();
-  if (pair < data.cell_count * data.constraint_count) {
-    counts[pair] = kernels::external_pair_count(pair, data, centers, axes, constraints);
-  }
-}
-
-__global__ void external_fill(kernels::ExternalContactData data, const float4* centers,
-                              const float4* axes, const kernels::ExternalConstraint* constraints,
-                              const unsigned int* ends, kernels::ExternalContactRecord* records) {
-  const auto pair = element_index();
-  if (pair < data.cell_count * data.constraint_count) {
-    kernels::external_pair_fill(pair, data, centers, axes, constraints, ends, records);
-  }
-}
-
 void check_launch(const char* operation) {
   check_cuda(cudaGetLastError(), operation);
 }
@@ -522,38 +414,10 @@ unsigned int* encode_scan(DeviceArray<unsigned char>& storage, unsigned int* val
   return values;
 }
 
-[[nodiscard]] std::uint32_t last_value(const unsigned int* ends, std::uint32_t count,
-                                       cudaStream_t stream) {
-  unsigned int total = 0;
-  check_cuda(
-      cudaMemcpyAsync(&total, ends + (count - 1), sizeof(total), cudaMemcpyDeviceToHost, stream),
-      "failed to download a CUDA scan total");
-  check_cuda(cudaStreamSynchronize(stream), "failed to download a CUDA scan total");
-  return total;
-}
-
 }  // namespace
 
-struct CellKernelState::Impl {
+struct DepositionState::Impl {
   DeviceArray<unsigned char> scan;
-  struct ContactsState {
-    DeviceArray<float4> centers;
-    DeviceArray<float4> axes;
-    DeviceArray<unsigned long long> ids;
-    DeviceArray<float4> lower;
-    DeviceArray<float4> upper;
-    DeviceArray<float4> width_a;
-    DeviceArray<float4> width_b;
-    DeviceArray<uint4> coordinates;
-    DeviceArray<unsigned int> bucket_counts;
-    DeviceArray<unsigned int> bucket_cursors;
-    DeviceArray<unsigned int> members;
-    DeviceArray<unsigned int> candidate_counts;
-    DeviceArray<uint2> unused;
-    DeviceArray<uint2> candidates;
-    DeviceArray<unsigned int> pair_counts;
-    DeviceArray<kernels::CellContactRecord> records;
-  } contacts;
   struct DepositState {
     PackedInputs inputs;
     CudaBuffer<std::uint32_t> output;
@@ -564,125 +428,12 @@ struct CellKernelState::Impl {
     DeviceArray<unsigned int> cursors;
     DeviceArray<unsigned int> entries, merge;
   } deposit;
-  struct ExternalState {
-    DeviceArray<float4> centers;
-    DeviceArray<float4> axes;
-    DeviceArray<kernels::ExternalConstraint> packed;
-    DeviceArray<unsigned int> counts;
-    DeviceArray<kernels::ExternalContactRecord> records;
-  } external;
 };
-CellKernelState::CellKernelState() : impl_(std::make_unique<Impl>()) {
+DepositionState::DepositionState() : impl_(std::make_unique<Impl>()) {
 }
-CellKernelState::~CellKernelState() = default;
+DepositionState::~DepositionState() = default;
 
-ContactGraph cell_contacts(CellKernelState& storage, const WorldState& state,
-                           const ContactParameters& parameters, cudaStream_t stream) {
-  auto plan = detail::plan_cell_contacts(state, parameters);
-  const auto cells = plan.data.cell_count;
-  if (cells < 2) {
-    return detail::finish_cell_contacts(plan, {});
-  }
-  const auto buckets = plan.data.bucket_count;
-  auto& centers = storage.impl().contacts.centers;
-  centers.resize(cells, "failed to allocate CUDA cell centers");
-  auto& axes = storage.impl().contacts.axes;
-  axes.resize(cells, "failed to allocate CUDA cell axes");
-  auto& ids = storage.impl().contacts.ids;
-  ids.resize(cells, "failed to allocate CUDA cell ids");
-  auto& lower = storage.impl().contacts.lower;
-  lower.resize(cells, "failed to allocate CUDA cell boxes");
-  auto& upper = storage.impl().contacts.upper;
-  upper.resize(cells, "failed to allocate CUDA cell boxes");
-  auto& width_a = storage.impl().contacts.width_a;
-  width_a.resize(cells, "failed to allocate CUDA box widths");
-  auto& width_b = storage.impl().contacts.width_b;
-  width_b.resize(cells, "failed to allocate CUDA box widths");
-  auto& coordinates = storage.impl().contacts.coordinates;
-  coordinates.resize(cells, "failed to allocate CUDA grid boxes");
-  auto& bucket_counts = storage.impl().contacts.bucket_counts;
-  bucket_counts.resize(buckets, "failed to allocate CUDA bucket counts");
-  auto& bucket_cursors = storage.impl().contacts.bucket_cursors;
-  bucket_cursors.resize(buckets, "failed to allocate CUDA bucket cursors");
-  auto& members = storage.impl().contacts.members;
-  members.resize(cells, "failed to allocate CUDA grid members");
-  auto& candidate_counts = storage.impl().contacts.candidate_counts;
-  candidate_counts.resize(cells, "failed to allocate CUDA candidate counts");
-  centers.upload(plan.centers, stream, "failed to upload CUDA cell centers");
-  axes.upload(plan.axes, stream, "failed to upload CUDA cell axes");
-  ids.upload(plan.ids, stream, "failed to upload CUDA cell ids");
-  bucket_counts.zero(stream, "failed to clear CUDA bucket counts");
-  bucket_cursors.zero(stream, "failed to clear CUDA bucket cursors");
-
-  auto data = as_device<kernels::CellContactData>(plan.data);
-  cell_bounds_kernel<<<blocks(cells), block_size, 0, stream>>>(data, centers.data(), axes.data(),
-                                                               lower.data(), upper.data());
-  check_launch("failed to launch the CUDA cell-bounds kernel");
-  auto width_count = cells;
-  cell_width_leaf_kernel<<<blocks((width_count + 1) / 2), block_size, 0, stream>>>(
-      width_count, lower.data(), upper.data(), width_a.data());
-  check_launch("failed to launch the CUDA box-width kernel");
-  width_count = (width_count + 1) / 2;
-  float4* widest = width_a.data();
-  float4* spare = width_b.data();
-  while (width_count > 1) {
-    cell_width_pair_kernel<<<blocks((width_count + 1) / 2), block_size, 0, stream>>>(width_count,
-                                                                                     widest, spare);
-    check_launch("failed to launch the CUDA box-width kernel");
-    width_count = (width_count + 1) / 2;
-    std::swap(widest, spare);
-  }
-  cell_grid_place_kernel<<<blocks(cells), block_size, 0, stream>>>(
-      data, lower.data(), upper.data(), widest, coordinates.data(), bucket_counts.data());
-  check_launch("failed to launch the CUDA grid-place kernel");
-  const auto* bucket_ends = encode_scan(storage.impl().scan, bucket_counts.data(), buckets, stream);
-  cell_grid_fill_kernel<<<blocks(cells), block_size, 0, stream>>>(
-      data, coordinates.data(), bucket_ends, bucket_cursors.data(), members.data());
-  check_launch("failed to launch the CUDA grid-fill kernel");
-
-  auto& unused = storage.impl().contacts.unused;
-  unused.resize(1, "failed to allocate CUDA candidates");
-  cell_candidate_count_kernel<<<blocks(cells), block_size, 0, stream>>>(
-      data, ids.data(), lower.data(), upper.data(), coordinates.data(), bucket_ends, members.data(),
-      unused.data(), candidate_counts.data());
-  check_launch("failed to launch the CUDA candidate-count kernel");
-  const auto* candidate_ends =
-      encode_scan(storage.impl().scan, candidate_counts.data(), cells, stream);
-  const auto candidate_total = last_value(candidate_ends, cells, stream);
-  if (candidate_total == 0) {
-    return detail::finish_cell_contacts(plan, {});
-  }
-  plan.data.candidate_capacity = candidate_total;
-  data = as_device<kernels::CellContactData>(plan.data);
-  auto& candidates = storage.impl().contacts.candidates;
-  candidates.resize(candidate_total, "failed to allocate CUDA candidates");
-  cell_candidate_fill_kernel<<<blocks(cells), block_size, 0, stream>>>(
-      data, ids.data(), lower.data(), upper.data(), coordinates.data(), bucket_ends, members.data(),
-      candidate_ends, candidates.data());
-  check_launch("failed to launch the CUDA candidate-fill kernel");
-
-  auto& pair_counts = storage.impl().contacts.pair_counts;
-  pair_counts.resize(candidate_total, "failed to allocate CUDA contact counts");
-  cell_pair_count_kernel<<<blocks(candidate_total), block_size, 0, stream>>>(
-      data, candidate_total, centers.data(), axes.data(), candidates.data(), pair_counts.data());
-  check_launch("failed to launch the CUDA cell-pair-count kernel");
-  const auto* contact_ends =
-      encode_scan(storage.impl().scan, pair_counts.data(), candidate_total, stream);
-  const auto contact_total = last_value(contact_ends, candidate_total, stream);
-  plan.data.contact_capacity = contact_total;
-  data = as_device<kernels::CellContactData>(plan.data);
-  auto& records = storage.impl().contacts.records;
-  records.resize(contact_total, "failed to allocate CUDA cell contacts");
-  cell_pair_fill_kernel<<<blocks(candidate_total), block_size, 0, stream>>>(
-      data, candidate_total, centers.data(), axes.data(), candidates.data(), contact_ends,
-      records.data());
-  check_launch("failed to launch the CUDA cell-pair-fill kernel");
-  const auto host_records = records.download<microsimulator::device::CellContactRecord>(
-      contact_total, stream, "failed to download CUDA cell contacts");
-  return detail::finish_cell_contacts(plan, host_records);
-}
-
-BiomassDeposit deposit_biomass(CellKernelState& storage, const SignalGridSpec& spec,
+BiomassDeposit deposit_biomass(DepositionState& storage, const SignalGridSpec& spec,
                                const DepositCells& cells,
                                const BiomassDepositParameters& parameters, cudaStream_t stream) {
   const auto plan = detail::plan_deposit(spec, cells, parameters);
@@ -773,47 +524,6 @@ BiomassDeposit deposit_biomass(CellKernelState& storage, const SignalGridSpec& s
   unpack(result.channels, base, channel_values);
   unpack(result.sampled, base + channel_values, sampled_values);
   return result;
-}
-
-ExternalContactGraph external_contacts(CellKernelState& storage, const WorldState& state,
-                                       const ConstraintSet& constraints,
-                                       const ConstraintContactParameters& parameters,
-                                       cudaStream_t stream) {
-  const auto plan = detail::plan_external_contacts(state, constraints, parameters, false);
-  const auto pairs = plan.pair_count();
-  if (pairs == 0) {
-    return ExternalContactGraph(plan.data.cell_count, {});
-  }
-  const auto data = as_device<kernels::ExternalContactData>(plan.data);
-  const auto pair_count = static_cast<std::uint32_t>(pairs);
-  auto& centers = storage.impl().external.centers;
-  centers.resize(plan.centers.size(), "failed to allocate CUDA contact centers");
-  auto& axes = storage.impl().external.axes;
-  axes.resize(plan.axes.size(), "failed to allocate CUDA contact axes");
-  auto& packed = storage.impl().external.packed;
-  packed.resize(plan.constraints.size(), "failed to allocate CUDA constraints");
-  auto& counts = storage.impl().external.counts;
-  counts.resize(pairs, "failed to allocate CUDA contact counts");
-  // A pair makes at most shared::external_pair_capacity contacts.
-  auto& records = storage.impl().external.records;
-  records.resize(pairs * 12, "failed to allocate CUDA contact records");
-  centers.upload(plan.centers, stream, "failed to upload CUDA contact centers");
-  axes.upload(plan.axes, stream, "failed to upload CUDA contact axes");
-  packed.upload(plan.constraints, stream, "failed to upload CUDA constraints");
-  external_count<<<blocks(pair_count), block_size, 0, stream>>>(data, centers.data(), axes.data(),
-                                                                packed.data(), counts.data());
-  check_launch("failed to launch the CUDA external-count kernel");
-  unsigned int* ends = encode_scan(storage.impl().scan, counts.data(), pair_count, stream);
-  external_fill<<<blocks(pair_count), block_size, 0, stream>>>(data, centers.data(), axes.data(),
-                                                               packed.data(), ends, records.data());
-  check_launch("failed to launch the CUDA external-fill kernel");
-  unsigned int total = 0;
-  check_cuda(cudaMemcpyAsync(&total, ends + (pair_count - 1), sizeof(total), cudaMemcpyDeviceToHost,
-                             stream),
-             "failed to download the CUDA contact count");
-  const auto host_records = records.download<microsimulator::device::ExternalContactRecord>(
-      total, stream, "failed to download CUDA contact records");
-  return detail::finish_external_contacts(plan, host_records);
 }
 
 }  // namespace microsimulator::cuda

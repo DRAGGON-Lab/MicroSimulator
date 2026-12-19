@@ -165,8 +165,4 @@ class ExternalContactGraph {
   std::vector<std::size_t> incidence_contact_indices_;
 };
 
-[[nodiscard]] ExternalContactGraph find_external_contacts_cpu(
-    const WorldState& state, const ConstraintSet& constraints,
-    const ConstraintContactParameters& parameters = ConstraintContactParameters{});
-
 }  // namespace microsimulator

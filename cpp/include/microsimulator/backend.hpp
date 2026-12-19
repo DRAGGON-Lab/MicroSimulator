@@ -35,16 +35,10 @@ class MechanicsProvider {
  public:
   virtual ~MechanicsProvider() = default;
 
-  [[nodiscard]] virtual ContactGraph find_cell_contacts(const WorldState& state,
-                                                        const ContactParameters& parameters) = 0;
-  // One contact per wall a cell end is near; a box or cylinder container
-  // counts as its nearest face.
-  [[nodiscard]] virtual ExternalContactGraph find_external_contacts(
-      const WorldState& state, const ConstraintSet& constraints,
-      const ConstraintContactParameters& parameters) = 0;
   // The storage and stages of contact dynamics substeps on this backend's
-  // device, which keep a step's geometry, contacts, and rows there. The
-  // backend owns it, and one step uses it at a time.
+  // device, which keep a step's geometry, contacts, and rows there, and which
+  // find the contacts of a state between steps. The backend owns it, and one
+  // step or query uses it at a time.
   [[nodiscard]] virtual detail::ContactStepDevice& contact_step_device() = 0;
 };
 

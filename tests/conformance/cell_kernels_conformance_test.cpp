@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "../find_contacts.hpp"
 #include "backend_devices.hpp"
 #include "microsimulator/backend.hpp"
 #include "core/simulation.hpp"
@@ -393,7 +394,8 @@ microsimulator::ExternalContactGraph run_contacts(BackendKind backend, std::uint
   const auto scene = contact_scene();
   const microsimulator::ConstraintContactParameters parameters{.activation_margin = 0.3F};
   auto compute = microsimulator::make_compute_backend(backend, device_index);
-  return compute->find_external_contacts(scene.state, scene.constraints, parameters);
+  return microsimulator::detail::find_external_contacts(compute->contact_step_device(), scene.state,
+                                                        scene.constraints, parameters);
 }
 
 }  // namespace
@@ -477,7 +479,7 @@ std::vector<microsimulator::ContactGraph> run_cell_contacts(BackendKind backend,
   auto compute = microsimulator::make_compute_backend(backend, device_index);
   std::vector<microsimulator::ContactGraph> graphs;
   for (const auto& scene : cell_contact_scenes()) {
-    graphs.push_back(compute->find_cell_contacts(scene, parameters));
+    graphs.push_back(microsimulator::detail::find_cell_contacts(compute->contact_step_device(), scene, parameters));
   }
   return graphs;
 }
@@ -489,7 +491,7 @@ void test_cell_contacts_are_complete(const std::vector<microsimulator::ContactGr
   const auto scenes = cell_contact_scenes();
   for (std::size_t index = 0; index < scenes.size(); ++index) {
     const auto exhaustive =
-        microsimulator::find_cell_contacts_cpu_exhaustive(scenes[index], parameters);
+        microsimulator::test::find_cell_contacts_exhaustive(scenes[index], parameters);
     require(!exhaustive.empty(), "cell contact scene " + std::to_string(index) + " has contacts");
     require(same_cell_contacts(graphs[index], exhaustive),
             "cell contacts of scene " + std::to_string(index) + " differ from the exhaustive search");

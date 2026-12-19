@@ -255,32 +255,6 @@ __device__ inline float cell_larger(float left, float right) {
   return left < right ? right : left;
 }
 
-// One level of the reduction of box widths to their largest along each axis:
-// element `index` of the output takes the larger of input elements 2 index
-// and 2 index + 1. The first level reads the boxes themselves.
-__device__ inline void cell_width_leaf(uint index, uint count, const float4* lower,
-                                       const float4* upper, float4* output) {
-  float4 result = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
-  for (uint member = 2u * index; member < 2u * index + 2u && member < count; ++member) {
-    result.x = cell_larger(result.x, upper[member].x - lower[member].x);
-    result.y = cell_larger(result.y, upper[member].y - lower[member].y);
-    result.z = cell_larger(result.z, upper[member].z - lower[member].z);
-  }
-  output[index] = result;
-}
-
-__device__ inline void cell_width_pair(uint index, uint count, const float4* input,
-                                       float4* output) {
-  float4 result = input[2u * index];
-  if (2u * index + 1u < count) {
-    float4 other = input[2u * index + 1u];
-    result.x = cell_larger(result.x, other.x);
-    result.y = cell_larger(result.y, other.y);
-    result.z = cell_larger(result.z, other.z);
-  }
-  output[index] = result;
-}
-
 // The width of a grid box along one axis, from the widest cell box. The
 // margin keeps rounding from placing overlapping boxes two grid boxes apart.
 __device__ inline float cell_grid_width(float widest) {
@@ -298,20 +272,6 @@ __device__ inline int cell_grid_coordinate(float lower, float upper, float width
 __device__ inline uint cell_bucket(int x, int y, int z, uint bucket_count) {
   return ((uint(x) * 73856093u) ^ (uint(y) * 19349663u) ^ (uint(z) * 83492791u)) &
          (bucket_count - 1u);
-}
-
-// A cell's grid box, stored with its bucket in w, and its count in that
-// bucket.
-__device__ inline void cell_grid_place(uint cell, CellContactData data, const float4* lower,
-                                       const float4* upper, const float4* widest,
-                                       uint4* coordinates, unsigned int* bucket_counts) {
-  float4 width = widest[0];
-  int x = cell_grid_coordinate(lower[cell].x, upper[cell].x, cell_grid_width(width.x));
-  int y = cell_grid_coordinate(lower[cell].y, upper[cell].y, cell_grid_width(width.y));
-  int z = cell_grid_coordinate(lower[cell].z, upper[cell].z, cell_grid_width(width.z));
-  uint bucket = cell_bucket(x, y, z, data.bucket_count);
-  coordinates[cell] = make_uint4(uint(x), uint(y), uint(z), bucket);
-  atomicAdd(&bucket_counts[bucket], 1u);
 }
 
 // Files a cell under its bucket. Members of a bucket land in any order; the

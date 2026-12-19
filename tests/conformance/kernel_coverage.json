@@ -30,11 +30,11 @@
   },
   "without_examples": {
     "where cells touch each other": [
-      "cell_pair_count_kernel", "cell_pair_fill_kernel", "step_overlap_flags_kernel",
+      "step_overlap_flags_kernel",
       "step_pair_count_kernel", "step_pair_fill_kernel"
     ],
     "where cells touch walls": [
-      "external_count", "external_fill", "step_wall_count_kernel", "step_wall_fill_kernel"
+      "step_wall_count_kernel", "step_wall_fill_kernel"
     ],
     "the drag of a spheroid, and what crowding adds to it": ["step_bodies_kernel"],
     "the turn of a cell's axis": ["step_move_kernel"],
@@ -75,9 +75,7 @@
     "the division of a cell": []
   },
   "without_mathematics": [
-    "cell_bounds_kernel", "cell_candidate_count_kernel", "cell_candidate_fill_kernel",
-    "cell_grid_fill_kernel", "cell_grid_place_kernel", "cell_width_leaf_kernel",
-    "cell_width_pair_kernel", "coupled_scatter_count", "coupled_scatter_fill",
+    "coupled_scatter_count", "coupled_scatter_fill",
     "coupled_scatter_sort", "deposit_count", "deposit_fill",
     "depth_flow_scatter", "inclusive_scan_step", "scan_add", "scan_blocks",
     "sort_long_lists", "step_accept_commit_kernel", "step_append_commit_kernel", "step_append_kernel",
@@ -88,6 +86,6 @@
     "step_place_kernel", "step_round_begin_kernel", "step_rows_clear_kernel",
     "step_rows_commit_kernel", "step_scan_kernel", "step_solve_copy_kernel",
     "step_substep_begin_kernel", "step_touches_fill_kernel", "step_touches_total_kernel",
-    "step_width_kernel", "zero_values"
+    "step_width_kernel"
   ]
 }

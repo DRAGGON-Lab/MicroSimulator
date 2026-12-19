@@ -243,32 +243,6 @@ inline float cell_larger(float left, float right) {
   return left < right ? right : left;
 }
 
-// One level of the reduction of box widths to their largest along each axis:
-// element `index` of the output takes the larger of input elements 2 index
-// and 2 index + 1. The first level reads the boxes themselves.
-inline void cell_width_leaf(uint index, uint count, device const float4* lower,
-                            device const float4* upper, device float4* output) {
-  float4 result = float4(0.0f, 0.0f, 0.0f, 0.0f);
-  for (uint member = 2u * index; member < 2u * index + 2u && member < count; ++member) {
-    result.x = cell_larger(result.x, upper[member].x - lower[member].x);
-    result.y = cell_larger(result.y, upper[member].y - lower[member].y);
-    result.z = cell_larger(result.z, upper[member].z - lower[member].z);
-  }
-  output[index] = result;
-}
-
-inline void cell_width_pair(uint index, uint count, device const float4* input,
-                            device float4* output) {
-  float4 result = input[2u * index];
-  if (2u * index + 1u < count) {
-    float4 other = input[2u * index + 1u];
-    result.x = cell_larger(result.x, other.x);
-    result.y = cell_larger(result.y, other.y);
-    result.z = cell_larger(result.z, other.z);
-  }
-  output[index] = result;
-}
-
 // The width of a grid box along one axis, from the widest cell box. The
 // margin keeps rounding from placing overlapping boxes two grid boxes apart.
 inline float cell_grid_width(float widest) {
@@ -286,20 +260,6 @@ inline int cell_grid_coordinate(float lower, float upper, float width) {
 inline uint cell_bucket(int x, int y, int z, uint bucket_count) {
   return ((uint(x) * 73856093u) ^ (uint(y) * 19349663u) ^ (uint(z) * 83492791u)) &
          (bucket_count - 1u);
-}
-
-// A cell's grid box, stored with its bucket in w, and its count in that
-// bucket.
-inline void cell_grid_place(uint cell, CellContactData data, device const float4* lower,
-                            device const float4* upper, device const float4* widest,
-                            device uint4* coordinates, device atomic_uint* bucket_counts) {
-  float4 width = widest[0];
-  int x = cell_grid_coordinate(lower[cell].x, upper[cell].x, cell_grid_width(width.x));
-  int y = cell_grid_coordinate(lower[cell].y, upper[cell].y, cell_grid_width(width.y));
-  int z = cell_grid_coordinate(lower[cell].z, upper[cell].z, cell_grid_width(width.z));
-  uint bucket = cell_bucket(x, y, z, data.bucket_count);
-  coordinates[cell] = uint4(uint(x), uint(y), uint(z), bucket);
-  atomic_fetch_add_explicit(&bucket_counts[bucket], 1u, memory_order_relaxed);
 }
 
 // Files a cell under its bucket. Members of a bucket land in any order; the
@@ -425,127 +385,4 @@ inline void cell_pair_fill(uint candidate, uint total, CellContactData data,
   for (uint index = 0u; index < evaluation.count; ++index) {
     records[start + index] = evaluation.records[index];
   }
-}
-
-kernel void zero_values(device uint* values [[buffer(0)]], constant uint& count [[buffer(1)]],
-                        uint index [[thread_position_in_grid]]) {
-  if (index < count) {
-    values[index] = 0u;
-  }
-}
-
-kernel void cell_bounds_kernel(device const float4* centers [[buffer(0)]],
-                               device const float4* axes [[buffer(1)]],
-                               device float4* lower [[buffer(2)]],
-                               device float4* upper [[buffer(3)]],
-                               constant CellContactData& data [[buffer(4)]],
-                               uint cell [[thread_position_in_grid]]) {
-  if (cell >= data.cell_count) {
-    return;
-  }
-  cell_bounds(cell, data, centers, axes, lower, upper);
-}
-
-kernel void cell_width_leaf_kernel(device const float4* lower [[buffer(0)]],
-                                   device const float4* upper [[buffer(1)]],
-                                   device float4* output [[buffer(2)]],
-                                   constant uint& count [[buffer(3)]],
-                                   uint index [[thread_position_in_grid]]) {
-  if (index >= (count + 1u) / 2u) {
-    return;
-  }
-  cell_width_leaf(index, count, lower, upper, output);
-}
-
-kernel void cell_width_pair_kernel(device const float4* input [[buffer(0)]],
-                                   device float4* output [[buffer(1)]],
-                                   constant uint& count [[buffer(2)]],
-                                   uint index [[thread_position_in_grid]]) {
-  if (index >= (count + 1u) / 2u) {
-    return;
-  }
-  cell_width_pair(index, count, input, output);
-}
-
-kernel void cell_grid_place_kernel(device const float4* lower [[buffer(0)]],
-                                   device const float4* upper [[buffer(1)]],
-                                   device const float4* widest [[buffer(2)]],
-                                   device uint4* coordinates [[buffer(3)]],
-                                   device atomic_uint* bucket_counts [[buffer(4)]],
-                                   constant CellContactData& data [[buffer(5)]],
-                                   uint cell [[thread_position_in_grid]]) {
-  if (cell >= data.cell_count) {
-    return;
-  }
-  cell_grid_place(cell, data, lower, upper, widest, coordinates, bucket_counts);
-}
-
-kernel void cell_grid_fill_kernel(device const uint4* coordinates [[buffer(0)]],
-                                  device const uint* bucket_ends [[buffer(1)]],
-                                  device atomic_uint* bucket_cursors [[buffer(2)]],
-                                  device uint* members [[buffer(3)]],
-                                  constant CellContactData& data [[buffer(4)]],
-                                  uint cell [[thread_position_in_grid]]) {
-  if (cell >= data.cell_count) {
-    return;
-  }
-  cell_grid_fill(cell, coordinates, bucket_ends, bucket_cursors, members);
-}
-
-kernel void cell_candidate_count_kernel(
-    device const ulong* ids [[buffer(0)]], device const float4* lower [[buffer(1)]],
-    device const float4* upper [[buffer(2)]], device const uint4* coordinates [[buffer(3)]],
-    device const uint* bucket_ends [[buffer(4)]], device const uint* members [[buffer(5)]],
-    device uint2* candidates [[buffer(6)]], device uint* counts [[buffer(7)]],
-    constant CellContactData& data [[buffer(8)]], uint cell [[thread_position_in_grid]]) {
-  if (cell >= data.cell_count) {
-    return;
-  }
-  counts[cell] = cell_candidate_count(cell, data, ids, lower, upper, coordinates, bucket_ends,
-                                      members, candidates);
-}
-
-kernel void cell_candidate_fill_kernel(
-    device const ulong* ids [[buffer(0)]], device const float4* lower [[buffer(1)]],
-    device const float4* upper [[buffer(2)]], device const uint4* coordinates [[buffer(3)]],
-    device const uint* bucket_ends [[buffer(4)]], device const uint* members [[buffer(5)]],
-    device const uint* ends [[buffer(6)]], device uint2* candidates [[buffer(7)]],
-    constant CellContactData& data [[buffer(8)]], uint cell [[thread_position_in_grid]]) {
-  if (cell >= data.cell_count) {
-    return;
-  }
-  cell_candidate_fill(cell, data, ids, lower, upper, coordinates, bucket_ends, members, ends,
-                      candidates);
-}
-
-// The candidates the broad phase wrote, of its capacity.
-uint cell_candidate_total(device const uint* candidate_ends, constant CellContactData& data) {
-  uint total = data.cell_count == 0u ? 0u : candidate_ends[data.cell_count - 1u];
-  return min(total, data.candidate_capacity);
-}
-
-kernel void cell_pair_count_kernel(device const float4* centers [[buffer(0)]],
-                                   device const float4* axes [[buffer(1)]],
-                                   device const uint2* candidates [[buffer(2)]],
-                                   device const uint* candidate_ends [[buffer(3)]],
-                                   device uint* counts [[buffer(4)]],
-                                   constant CellContactData& data [[buffer(5)]],
-                                   uint candidate [[thread_position_in_grid]]) {
-  if (candidate >= data.candidate_capacity) {
-    return;
-  }
-  counts[candidate] = cell_pair_count(candidate, cell_candidate_total(candidate_ends, data), data,
-                                      centers, axes, candidates);
-}
-
-kernel void cell_pair_fill_kernel(
-    device const float4* centers [[buffer(0)]], device const float4* axes [[buffer(1)]],
-    device const uint2* candidates [[buffer(2)]], device const uint* candidate_ends [[buffer(3)]],
-    device const uint* ends [[buffer(4)]], device CellContactRecord* records [[buffer(5)]],
-    constant CellContactData& data [[buffer(6)]], uint candidate [[thread_position_in_grid]]) {
-  if (candidate >= data.candidate_capacity) {
-    return;
-  }
-  cell_pair_fill(candidate, cell_candidate_total(candidate_ends, data), data, centers, axes,
-                 candidates, ends, records);
 }

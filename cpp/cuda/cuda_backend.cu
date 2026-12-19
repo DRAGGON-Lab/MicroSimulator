@@ -23,8 +23,8 @@
 #include "core/shared_constants.hpp"
 #include "core/signal_jacobi.hpp"
 #include "cuda_buffer.cuh"
-#include "cuda_cell_kernels.cuh"
 #include "cuda_contact_step.cuh"
+#include "cuda_deposition.cuh"
 #include "cuda_flow.cuh"
 #include "cuda_graph.cuh"
 #include "cuda_packed_inputs.cuh"
@@ -281,19 +281,6 @@ class CudaBackend final : public ComputeBackend {
     return *step_device_;
   }
 
-  [[nodiscard]] ContactGraph find_cell_contacts(const WorldState& state,
-                                                const ContactParameters& parameters) override {
-    activate_device();
-    return cuda::cell_contacts(cell_kernels_, state, parameters, stream_);
-  }
-
-  [[nodiscard]] ExternalContactGraph find_external_contacts(
-      const WorldState& state, const ConstraintSet& constraints,
-      const ConstraintContactParameters& parameters) override {
-    activate_device();
-    return cuda::external_contacts(cell_kernels_, state, constraints, parameters, stream_);
-  }
-
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
                                       const FlowParameters& parameters) override {
     activate_device();
@@ -304,7 +291,7 @@ class CudaBackend final : public ComputeBackend {
       const SignalGridSpec& spec, const DepositCells& cells,
       const BiomassDepositParameters& parameters) override {
     activate_device();
-    return cuda::deposit_biomass(cell_kernels_, spec, cells, parameters, stream_);
+    return cuda::deposit_biomass(deposition_, spec, cells, parameters, stream_);
   }
 
  private:
@@ -677,7 +664,7 @@ class CudaBackend final : public ComputeBackend {
   cudaStream_t stream_{nullptr};
   std::unique_ptr<detail::ContactStepDevice> step_device_;
   cuda::DepthFlowState depth_flow_;
-  cuda::CellKernelState cell_kernels_;
+  cuda::DepositionState deposition_;
   cuda::ResolvedFlowState resolved_flow_;
 
   PlanBuffer<float> signal_diffusion_;
