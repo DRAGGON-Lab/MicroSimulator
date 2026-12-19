@@ -38,10 +38,9 @@ from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
     SignalGridSpec,
     SignalGridVelocityField,
     Simulation,
-    capture_simulation_scene,
+    dumps_simulation_scene,
     simulation_of,
 )
-from microsimulator.scene import dumps_scene
 
 
 def cells(simulation):
@@ -64,7 +63,7 @@ class Trace:
         self.tolerance = tolerance
         self.events = []
         self.first_event = None
-        self.initial = json.loads(dumps_scene(capture_simulation_scene(simulation)))["frame"]
+        self.initial = json.loads(dumps_simulation_scene(simulation))["frame"]
         self.record("initialization", [], cells(simulation))
 
     def record(self, stage, before, after, **details):

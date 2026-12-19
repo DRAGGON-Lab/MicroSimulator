@@ -100,7 +100,7 @@ def test_application_workflow(
     actual = load_checkpoint(resumed)
     assert _document(resumed)["simulation"] == _document(uninterrupted)["simulation"]
     assert actual.model == load_checkpoint(uninterrupted).model
-    assert actual.source_backend.kind == backend.name.lower()
+    assert actual.source_backend.kind is backend
     assert actual.source_backend.device_index == device_index
 
     live_checkpoint = tmp_path / "live.json"

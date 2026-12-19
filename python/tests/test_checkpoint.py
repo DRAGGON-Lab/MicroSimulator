@@ -213,7 +213,7 @@ def test_checkpoint_bundle_reports_validated_source_metadata(tmp_path: Path) -> 
 
     bundle = load_checkpoint(path)
 
-    assert bundle.source_backend.kind == "cpu"
+    assert bundle.source_backend.kind is BackendKind.CPU
     assert bundle.source_backend.name == "cpu-reference"
     assert bundle.source_backend.device == "host"
     assert bundle.source_backend.device_index == 0

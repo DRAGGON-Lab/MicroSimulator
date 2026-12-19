@@ -1,17 +1,15 @@
 from __future__ import annotations
 
 # ruff: noqa: RUF001 -- explicit Unicode-label coverage.
-import hashlib
 import json
 import math
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
-import rfc8785
 from engine import (
     Simulation,
-    capture_simulation_scene,
+    dumps_simulation_scene,
     load_checkpoint,
     load_simulation,
     save_checkpoint,
@@ -28,10 +26,6 @@ from microsimulator import (
     SceneError,
     Session,
     build_model,
-    dumps_scene,
-    load_scene,
-    parse_scene,
-    save_scene,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,6 +33,12 @@ EXAMPLE = ROOT / "examples/named_channels.py"
 LABELS = ChannelMetadata(
     species=("Green reporter", "Red reporter"), signals=("Nutrient", "Extracellular cue")
 )
+
+
+def _scene_labels(simulation: Simulation, labels: ChannelMetadata) -> ChannelMetadata:
+    frame = json.loads(dumps_simulation_scene(simulation, channel_metadata=labels))["frame"]
+    written = frame["channel_metadata"]
+    return ChannelMetadata(tuple(written["species"]), tuple(written["signals"]))
 
 
 def _build() -> tuple[Model, dict[str, Any]]:
@@ -63,10 +63,7 @@ def test_named_model_periodic_checkpoint_resume_and_standalone_export(tmp_path: 
     assert continued.simulation().signal_levels == simulation_of(model).signal_levels
     assert continued.simulation().cell(1).species == simulation_of(model).cell(1).species
     # Only data and the bundle API are needed to export; no model import/execute.
-    destination = tmp_path / "named.scene.json"
-    frame = capture_simulation_scene(bundle.simulation(), channel_metadata=LABELS)
-    save_scene(frame, destination)
-    assert load_scene(destination).channel_metadata == LABELS
+    assert _scene_labels(bundle.simulation(), LABELS) == LABELS
 
 
 def test_session_labels_survive_step_reset_and_checkpoint(tmp_path: Path) -> None:
@@ -89,7 +86,7 @@ def test_metadata_counts_must_match() -> None:
     model, _ = _build()
     short = ChannelMetadata(species=("only one",))
     with pytest.raises(ChannelMetadataError, match=r"species: expected 2 labels"):
-        capture_simulation_scene(simulation_of(model), channel_metadata=short)
+        dumps_simulation_scene(simulation_of(model), channel_metadata=short)
     with pytest.raises(ChannelMetadataError, match=r"signals: expected 2 labels"):
         ChannelMetadata(signals=()).resolved(2, 2)
 
@@ -97,8 +94,7 @@ def test_metadata_counts_must_match() -> None:
 def test_missing_duplicate_unicode_empty_and_markup_labels_roundtrip() -> None:
     model, _ = _build()
     labels = ChannelMetadata(species=("<b>α 🧪</b>", "<b>α 🧪</b>"), signals=(None, " "))
-    frame = capture_simulation_scene(simulation_of(model), channel_metadata=labels)
-    assert parse_scene(dumps_scene(frame)).channel_metadata == labels
+    assert _scene_labels(simulation_of(model), labels) == labels
     with pytest.raises(ChannelMetadataError, match="invalid Unicode"):
         ChannelMetadata(species=("\ud800",))
     with pytest.raises(ChannelMetadataError, match="expected a string"):
@@ -124,7 +120,7 @@ def test_checkpoint_holds_more_channels_than_a_scene_presents(tmp_path: Path) ->
     restored = load_simulation(path)
     assert restored.species_count == MAX_SCENE_CHANNELS + 1
     with pytest.raises(SceneError, match="scene presentation channel budget of 4096"):
-        capture_simulation_scene(restored)
+        dumps_simulation_scene(restored)
 
     # Untrusted input must pass its integrity validation before it is decoded.
     document = json.loads(path.read_text())
@@ -134,29 +130,10 @@ def test_checkpoint_holds_more_channels_than_a_scene_presents(tmp_path: Path) ->
         load_checkpoint(path)
 
 
-def test_scene_rejects_tampered_payload_and_invalid_labels() -> None:
-    model, _ = _build()
-    frame = capture_simulation_scene(simulation_of(model), channel_metadata=LABELS)
-    document = json.loads(dumps_scene(frame))
-    document["frame"]["time"] = 999
-    with pytest.raises(SceneError, match="frame digest does not match"):
-        parse_scene(json.dumps(document))
-    document["frame"]["channel_metadata"] = {"species": [], "signals": [None, None]}
-    document["integrity"]["frame"] = hashlib.sha256(rfc8785.dumps(document["frame"])).hexdigest()
-    with pytest.raises(SceneError, match="species: expected 2 labels"):
-        parse_scene(json.dumps(document))
-
-
 def test_unnamed_native_state_and_closed_channel_schema() -> None:
     simulation = Simulation(species_count=2)
-    assert capture_simulation_scene(simulation).channel_metadata == ChannelMetadata(
+    assert _scene_labels(simulation, ChannelMetadata()) == ChannelMetadata(
         species=(None, None), signals=()
     )
     with pytest.raises(ChannelMetadataError, match="exactly species and signals"):
         ChannelMetadata.from_json({"species": [], "signals": [], "extra": []}, 0, 0)
-
-
-def test_shared_python_typescript_v3_fixture() -> None:
-    frame = load_scene(ROOT / "desktop/tests/fixtures/channels-v3.scene.json")
-    assert frame.channel_metadata.species == ("<b>α 🧪</b>", "<b>α 🧪</b>")
-    assert frame.channel_metadata.signals == (None, " ")

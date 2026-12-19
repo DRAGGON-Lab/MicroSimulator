@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import math
-import pickle
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 import rfc8785
@@ -16,26 +14,24 @@ from engine import (
     GridShape,
     SignalGridSpec,
     Simulation,
-    capture_simulation_scene,
+    dumps_simulation_scene,
 )
 from microsimulator import (
+    MAX_SCENE_CHANNELS,
     SCENE_FORMAT,
     SCENE_VERSION,
     BackendKind,
     BoxConstraintInit,
     ConstraintRegion,
     CylinderConstraintInit,
+    Founder,
+    Model,
     PlaneConstraintInit,
-    SceneBackend,
-    SceneCell,
-    SceneConstraints,
     SceneError,
-    SceneFrame,
+    Strain,
     Vec3,
     backend_available,
     dumps_scene,
-    load_scene,
-    parse_scene,
     save_scene,
 )
 
@@ -100,168 +96,79 @@ def _simulation(backend: BackendKind = BackendKind.CPU) -> Simulation:
     return simulation
 
 
-def _semantic_frame(frame: SceneFrame) -> SceneFrame:
-    return frame.replace(
-        backend=SceneBackend(
-            kind="cpu",
-            name="normalized",
-            device="normalized",
-            device_index=0,
-            native=False,
-        ),
-    )
+def _frame(backend: BackendKind = BackendKind.CPU) -> dict[str, Any]:
+    frame: dict[str, Any] = json.loads(dumps_simulation_scene(_simulation(backend)))["frame"]
+    return frame
 
 
-def _resign(document: dict[str, Any]) -> str:
-    canonical = rfc8785.dumps(document["frame"])
-    document["integrity"]["frame"] = hashlib.sha256(canonical).hexdigest()
-    return json.dumps(document)
+def test_a_scene_is_backend_neutral_and_complete() -> None:
+    reference = _frame()
+    assert reference["time"] == 0.125
+    assert reference["species_count"] == 2
+    cells = reference["cells"]
+    assert [cell["slot"] for cell in cells] == [0, 1, 2]
+    assert [cell["id"] for cell in cells] == ["3", "2", "4"]
+    assert [cell["parent_id"] for cell in cells] == ["1", None, "1"]
+    assert cells[0]["fixed"]
+    assert cells[0]["species"] == [3.0, -0.25]
+    assert math.isclose(math.hypot(*cells[0]["direction"]), 1.0, abs_tol=1.0e-6)
 
+    constraints = reference["constraints"]
+    assert constraints["spheres"] == []
+    (plane,) = constraints["planes"]
+    assert plane["id"] == "1"
+    assert plane["point"] == [0.0, 0.0, -1.0]
+    assert math.isclose(plane["inward_normal"][2], 1.0, abs_tol=1.0e-6)
+    assert constraints["boxes"] == [
+        {
+            "id": "2",
+            "center": [4.0, -1.0, 0.5],
+            "half_extents": [1.5, 0.5, 2.0],
+            "allowed_region": "outside",
+        }
+    ]
+    (cylinder,) = constraints["cylinders"]
+    assert (cylinder["id"], cylinder["radius"]) == ("3", 6.0)
+    assert cylinder["allowed_region"] == "inside"
 
-def test_capture_scene_is_backend_neutral_and_complete() -> None:
-    reference = capture_simulation_scene(_simulation())
-    assert reference.time == 0.125
-    assert reference.species_count == 2
-    assert [cell.slot for cell in reference.cells] == [0, 1, 2]
-    assert [cell.id for cell in reference.cells] == [3, 2, 4]
-    assert reference.cells[0].parent_id == 1
-    assert reference.cells[2].parent_id == 1
-    assert reference.cells[0].fixed
-    assert reference.cells[0].species == (3.0, -0.25)
-    assert math.isclose(
-        sum(value * value for value in reference.cells[0].direction),
-        1.0,
-        abs_tol=1.0e-6,
-    )
-
-    constraints = reference.constraints
-    assert [plane.id for plane in constraints.planes] == [1]
-    assert constraints.planes[0].point == (0.0, 0.0, -1.0)
-    assert math.isclose(constraints.planes[0].inward_normal[2], 1.0, abs_tol=1.0e-6)
-    assert constraints.spheres == ()
-    assert [box.id for box in constraints.boxes] == [2]
-    assert constraints.boxes[0].center == (4.0, -1.0, 0.5)
-    assert constraints.boxes[0].half_extents == (1.5, 0.5, 2.0)
-    assert constraints.boxes[0].allowed_region == "outside"
-    assert [cylinder.id for cylinder in constraints.cylinders] == [3]
-    assert constraints.cylinders[0].radius == 6.0
-    assert constraints.cylinders[0].allowed_region == "inside"
-
-    grid = reference.signal_grid
-    assert grid is not None
-    assert grid.signal_count == 2
-    assert grid.shape == (2, 2, 1)
-    assert grid.origin == (-1.0, -2.0, 0.5)
-    assert grid.spacing == (0.5, 0.75, 1.25)
-    assert grid.x_lower.kind == "fixed"
-    assert grid.x_lower.values == (0.25, 0.5)
-    assert grid.levels == tuple(float(index) for index in range(8))
+    grid = reference["signal_grid"]
+    assert grid["signal_count"] == 2
+    assert grid["shape"] == [2, 2, 1]
+    assert grid["origin"] == [-1.0, -2.0, 0.5]
+    assert grid["spacing"] == [0.5, 0.75, 1.25]
+    assert grid["boundaries"]["x_lower"] == {"kind": "fixed", "values": [0.25, 0.5]}
+    assert grid["levels"] == [float(index) for index in range(8)]
 
     for backend in BackendKind:
         if backend is BackendKind.CPU or not backend_available(backend):
             continue
-        frame = capture_simulation_scene(_simulation(backend))
-        assert _semantic_frame(frame) == _semantic_frame(reference)
+        assert {**_frame(backend), "backend": None} == {**reference, "backend": None}
 
 
-def test_scene_round_trip_is_exact_and_uses_decimal_identifiers(tmp_path: Path) -> None:
-    frame = capture_simulation_scene(_simulation())
-    encoded = dumps_scene(frame)
-    document = cast(dict[str, Any], json.loads(encoded))
-    assert document["format"] == SCENE_FORMAT
-    assert document["version"] == SCENE_VERSION
-    assert [cell["id"] for cell in document["frame"]["cells"]] == ["3", "2", "4"]
-    assert document["frame"]["cells"][0]["parent_id"] == "1"
-    assert parse_scene(json.dumps(document)) == frame
-    document["frame"]["time"] += 1.0
-    with pytest.raises(SceneError, match="digest"):
-        parse_scene(json.dumps(document))
-
+def test_a_models_scene_carries_its_digest_and_saves_atomically(tmp_path: Path) -> None:
+    model = Model.builder("colony").inoculate(Strain("cells"), [Founder()]).build()
+    encoded = dumps_scene(model)
+    document = json.loads(encoded)
+    assert (document["format"], document["version"]) == (SCENE_FORMAT, SCENE_VERSION)
+    digest = hashlib.sha256(rfc8785.dumps(document["frame"])).hexdigest()
+    assert document["integrity"] == {"algorithm": "sha256", "frame": digest}
     path = tmp_path / "colony.scene.json"
-    save_scene(frame, path)
-    assert load_scene(path) == frame
-    assert list(tmp_path.glob(".*.tmp")) == []
+    save_scene(model, path)
+    save_scene(model, path)
+    assert path.read_text() == encoded
+    assert list(tmp_path.iterdir()) == [path]
 
 
-def test_scene_preserves_identifiers_outside_javascript_integer_range() -> None:
-    identifier = (1 << 64) - 1
-    frame = SceneFrame(
-        time=0.0,
-        backend=SceneBackend("cpu", "CPU reference", "host", 0, False),
-        species_count=0,
-        cells=(
-            SceneCell(
-                id=identifier,
-                parent_id=identifier - 1,
-                slot=0,
-                position=(0.0, 0.0, 0.0),
-                direction=(1.0, 0.0, 0.0),
-                length=1.0,
-                radius=0.5,
-                growth_rate=0.0,
-                cell_type=0,
-                fixed=False,
-                species=(),
-            ),
-        ),
-        constraints=SceneConstraints(planes=(), spheres=(), boxes=(), cylinders=()),
-        signal_grid=None,
-    )
-    encoded = dumps_scene(frame)
-    assert f'"id": "{identifier}"' in encoded
-    assert parse_scene(encoded) == frame
-
-
-def test_scene_rejects_tampering_unknown_fields_and_duplicate_keys() -> None:
-    frame = capture_simulation_scene(_simulation())
-    document = cast(dict[str, Any], json.loads(dumps_scene(frame)))
-    document["frame"]["time"] = 3.0
-    with pytest.raises(SceneError, match="digest"):
-        parse_scene(json.dumps(document))
-
-    frame = capture_simulation_scene(_simulation())
-    document = cast(dict[str, Any], json.loads(dumps_scene(frame)))
-    document["frame"]["cells"][0]["color"] = [1.0, 0.0, 0.0]
-    with pytest.raises(SceneError, match=r"unknown keys.*color"):
-        parse_scene(_resign(document))
-
-    with pytest.raises(SceneError, match="duplicate key"):
-        parse_scene('{"format":"first","format":"second"}')
-
-
-def test_scene_rejects_invalid_geometry_and_grid_shape() -> None:
-    frame = capture_simulation_scene(_simulation())
-    bad_direction = frame.replace(
-        cells=(frame.cells[0].replace(direction=(2.0, 0.0, 0.0)), *frame.cells[1:]),
-    )
-    with pytest.raises(SceneError, match="normalized"):
-        dumps_scene(bad_direction)
-
-    assert frame.signal_grid is not None
-    bad_levels = frame.replace(signal_grid=frame.signal_grid.replace(levels=(1.0,)))
-    with pytest.raises(SceneError, match="expected 8 values"):
-        dumps_scene(bad_levels)
-
-
-@pytest.mark.parametrize("source", ["", b"\xff", "[1, 2, 3]"])
-def test_scene_rejects_malformed_input(source: str | bytes) -> None:
-    with pytest.raises(SceneError):
-        parse_scene(source)
-
-
-def test_scene_records_copy_and_pickle_by_value() -> None:
-    frame = capture_simulation_scene(_simulation())
-    assert copy.copy(frame) == frame
-    assert copy.deepcopy(frame) == frame
-    assert pickle.loads(pickle.dumps(frame)) == frame
-    labels = frame.channel_metadata
-    assert pickle.loads(pickle.dumps(labels)) == labels
-
-
-def test_parse_scene_accepts_bytes_like_and_rejects_unencodable_text() -> None:
-    frame = capture_simulation_scene(_simulation())
-    encoded = dumps_scene(frame)
-    assert parse_scene(bytearray(encoded.encode())) == frame
-    assert parse_scene(memoryview(encoded.encode())) == frame
-    with pytest.raises(SceneError, match="not valid JSON"):
-        parse_scene(encoded + "\udc80")
+@pytest.mark.parametrize("group", ["species", "signals"])
+def test_capture_bounds_channel_counts(group: str) -> None:
+    count = MAX_SCENE_CHANNELS + 1
+    if group == "species":
+        simulation = Simulation(species_count=count)
+    else:
+        simulation = Simulation()
+        spec = SignalGridSpec()
+        spec.signal_count = count
+        spec.diffusion = [0.0] * count
+        simulation.configure_signal_grid(spec, [0.0] * count)
+    with pytest.raises(SceneError, match="scene presentation channel budget of 4096"):
+        dumps_simulation_scene(simulation)
