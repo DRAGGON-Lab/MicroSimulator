@@ -307,7 +307,7 @@ ProbeOutputs probe_drift_rates(ComputeBackend& backend, const KernelProbe& probe
   return {{"rates", detail::widen(rates)}};
 }
 
-ProbeOutputs probe_cell_growth(ComputeBackend& backend, const KernelProbe& probe) {
+ProbeOutputs probe_cell_growth(ComputeBackend& /*backend*/, const KernelProbe& probe) {
   const auto lengths = probe.floats("lengths");
   const auto compressions = probe.floats("compressions");
   const auto rates = probe.floats("growth_rates");
@@ -320,7 +320,7 @@ ProbeOutputs probe_cell_growth(ComputeBackend& backend, const KernelProbe& probe
                     .properties = {},
                     .compression = compressions[index]});
   }
-  backend.advance_growth(state, probe.scalar("dt"));
+  state.advance_growth(probe.scalar("dt"));
   const auto grown = state.geometry_state().lengths;
   return {{"lengths", {grown.begin(), grown.end()}}};
 }

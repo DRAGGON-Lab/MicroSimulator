@@ -28,7 +28,6 @@
 #include "cuda_graph.cuh"
 #include "cuda_packed_inputs.cuh"
 #include "kernels/coupled_rates.cuh"
-#include "kernels/growth.cuh"
 #include "kernels/signals.cuh"
 #include "microsimulator/backend.hpp"
 
@@ -90,43 +89,6 @@ class CudaBackend final : public ComputeBackend {
         .device_index = static_cast<std::uint32_t>(device_index_),
         .native = true,
     };
-  }
-
-  void advance_growth(WorldState& state, float dt) override {
-    activate_device();
-    if (!std::isfinite(dt) || dt < 0.0F) {
-      throw std::invalid_argument("time step must be finite and non-negative");
-    }
-    if (dt == 0.0F) {
-      return;
-    }
-    // Upload the resting lengths so the growth kernel needs no extra buffer.
-    state.release_compression();
-    auto view = state.growth_state();
-    if (view.lengths.empty()) {
-      return;
-    }
-    if (view.lengths.size() > std::numeric_limits<std::uint32_t>::max()) {
-      throw std::overflow_error("CUDA growth launch exceeds the uint32 index space");
-    }
-    lengths_.reserve(view.lengths.size(), "growth lengths");
-    growth_rates_.reserve(view.growth_rates.size(), "growth rates");
-
-    const auto byte_count = view.lengths.size_bytes();
-    check_cuda(cudaMemcpyAsync(lengths_.data(), view.lengths.data(), byte_count,
-                               cudaMemcpyHostToDevice, stream_),
-               "failed to upload CUDA growth lengths");
-    check_cuda(cudaMemcpyAsync(growth_rates_.data(), view.growth_rates.data(), byte_count,
-                               cudaMemcpyHostToDevice, stream_),
-               "failed to upload CUDA growth rates");
-
-    cuda::launch_growth(lengths_.data(), growth_rates_.data(), dt,
-                        static_cast<std::uint32_t>(view.lengths.size()), stream_);
-    check_cuda(cudaGetLastError(), "failed to launch the CUDA growth kernel");
-    check_cuda(cudaMemcpyAsync(view.lengths.data(), lengths_.data(), byte_count,
-                               cudaMemcpyDeviceToHost, stream_),
-               "failed to download CUDA growth lengths");
-    check_cuda(cudaStreamSynchronize(stream_), "CUDA growth execution failed");
   }
 
   SignalSolveReport advance_signal_grid(SignalGrid& grid, float dt) override {
@@ -869,8 +831,6 @@ class CudaBackend final : public ComputeBackend {
 
   std::vector<float4> rate_centers_, rate_shapes_;
   std::vector<cuda::RateInstructionGpu> rate_instructions_;
-  CudaBuffer<float> lengths_;
-  CudaBuffer<float> growth_rates_;
 
   CudaBuffer<float> signal_levels_;
   PlanBuffer<float> signal_diffusion_;

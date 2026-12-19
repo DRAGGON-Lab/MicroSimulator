@@ -274,7 +274,7 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
                             adhesion, dt, time_);
     }
   } else {
-    backend_->advance_growth(state_, dt);
+    state_.advance_growth(dt);
     result.rest_length_increments.resize(initial_rest.size());
     const auto growth = state_.cell_attributes().growth_rates;
     // Use the same increment as unloaded growth. Subtracting rounded

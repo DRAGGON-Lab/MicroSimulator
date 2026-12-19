@@ -21,10 +21,6 @@ class CpuBackend final : public ComputeBackend {
     };
   }
 
-  void advance_growth(WorldState& state, float dt) override {
-    state.advance_growth(dt);
-  }
-
   SignalSolveReport advance_signal_grid(SignalGrid& grid, float dt) override {
     return advance_signal_grid_cpu(grid, dt);
   }

@@ -30,12 +30,11 @@ class ContactStepDevice;
 // method here, so that the CPU, CUDA, and Metal backends each implement all
 // of them.
 
-// Growth, contact detection, and the contact force solve.
+// Contact detection and the contact force solve.
 class MechanicsProvider {
  public:
   virtual ~MechanicsProvider() = default;
 
-  virtual void advance_growth(WorldState& state, float dt) = 0;
   [[nodiscard]] virtual ContactGraph find_cell_contacts(const WorldState& state,
                                                         const ContactParameters& parameters) = 0;
   // One contact per wall a cell end is near; a box or cylinder container

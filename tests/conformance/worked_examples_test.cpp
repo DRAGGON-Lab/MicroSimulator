@@ -348,7 +348,7 @@ const std::vector<KernelOfExamples>& kernels() {
                   {"growth_rates", {"growth rates"}},
                   {"dt", {"step"}}},
        .outputs = {{"lengths", {"lengths after"}, counted}},
-       .precision = in_binary32},
+       .precision = on_the_host},
       {.file = "dilution",
        .kernel = "dilution",
        .inputs = {{"lengths", {"lengths"}}, {"added", {"added"}}, {"radii", {"radii"}}},

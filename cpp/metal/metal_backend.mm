@@ -28,7 +28,6 @@
 #include "metal_flow.hpp"
 #include "microsimulator/backend.hpp"
 #include "microsimulator/metal/coupled_rates_source.hpp"
-#include "microsimulator/metal/growth_source.hpp"
 #include "microsimulator/metal/signals_source.hpp"
 
 namespace microsimulator {
@@ -154,11 +153,6 @@ class MetalBackend final : public ComputeBackend {
         throw std::runtime_error("failed to create a Metal command queue");
       }
 
-      const auto growth_library =
-          compile_library(device_, metal::growth_source, "failed to compile Metal growth");
-      growth_pipeline_ = compile_pipeline(device_, growth_library, @"advance_growth",
-                                          "failed to create the Metal growth pipeline");
-
       const auto signals_library =
           compile_library(device_, metal::signals_source, "failed to compile Metal signals");
       signals_implicit_jacobi_pipeline_ =
@@ -222,52 +216,6 @@ class MetalBackend final : public ComputeBackend {
           .native = true,
       };
     }
-  }
-
-  void advance_growth(WorldState& state, float dt) override {
-    if (!std::isfinite(dt) || dt < 0.0F) {
-      throw std::invalid_argument("time step must be finite and non-negative");
-    }
-    if (dt == 0.0F) {
-      return;
-    }
-    // Upload the resting lengths so the growth kernel needs no extra buffer.
-    state.release_compression();
-    auto view = state.growth_state();
-    if (view.lengths.empty()) {
-      return;
-    }
-    if (view.lengths.size() > std::numeric_limits<std::uint32_t>::max()) {
-      throw std::overflow_error("Metal growth launch exceeds the uint32 index space");
-    }
-    ensure_growth_capacity(view.lengths.size());
-
-    const auto byte_count = view.lengths.size_bytes();
-    std::memcpy(lengths_.contents, view.lengths.data(), byte_count);
-    std::memcpy(growth_rates_.contents, view.growth_rates.data(), byte_count);
-
-    @autoreleasepool {
-      id<MTLCommandBuffer> command_buffer = [queue_ commandBuffer];
-      id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
-      if (command_buffer == nil || encoder == nil) {
-        throw std::runtime_error("failed to create a Metal growth command");
-      }
-
-      const auto count = static_cast<std::uint32_t>(view.lengths.size());
-      [encoder setComputePipelineState:growth_pipeline_];
-      [encoder setBuffer:lengths_ offset:0 atIndex:0];
-      [encoder setBuffer:growth_rates_ offset:0 atIndex:1];
-      [encoder setBytes:&dt length:sizeof(dt) atIndex:2];
-      [encoder setBytes:&count length:sizeof(count) atIndex:3];
-
-      const auto width = std::min<NSUInteger>(growth_pipeline_.maxTotalThreadsPerThreadgroup, 256);
-      [encoder dispatchThreads:MTLSizeMake(count, 1, 1)
-          threadsPerThreadgroup:MTLSizeMake(width, 1, 1)];
-      [encoder endEncoding];
-      wait_for_command(command_buffer, "Metal growth command failed");
-    }
-
-    std::memcpy(view.lengths.data(), lengths_.contents, byte_count);
   }
 
   [[nodiscard]] std::vector<float> evaluate_cell_rules(const WorldState& state,
@@ -603,17 +551,6 @@ class MetalBackend final : public ComputeBackend {
   }
 
  private:
-  void ensure_growth_capacity(std::size_t count) {
-    if (count <= growth_capacity_) {
-      return;
-    }
-    const auto growth_capacity = std::bit_ceil(count);
-    const auto byte_count = growth_capacity * sizeof(float);
-    lengths_ = allocate_shared_buffer(device_, byte_count, "growth lengths");
-    growth_rates_ = allocate_shared_buffer(device_, byte_count, "growth rates");
-    growth_capacity_ = growth_capacity;
-  }
-
   static std::size_t largest_face_count(const SignalGridSpec& spec) {
     return std::max({spec.x_face_count(), spec.y_face_count(), spec.z_face_count(),
                      static_cast<std::size_t>(1)});
@@ -1179,7 +1116,6 @@ class MetalBackend final : public ComputeBackend {
   std::uint32_t device_index_{0};
   id<MTLDevice> device_{nil};
   id<MTLCommandQueue> queue_{nil};
-  id<MTLComputePipelineState> growth_pipeline_{nil};
   id<MTLComputePipelineState> signals_implicit_jacobi_pipeline_{nil};
   id<MTLComputePipelineState> signals_implicit_residual_pipeline_{nil};
   id<MTLComputePipelineState> signals_square_pipeline_{nil};
@@ -1201,10 +1137,6 @@ class MetalBackend final : public ComputeBackend {
   std::unique_ptr<metal::FlowSolver> flow_solver_;
   std::unique_ptr<metal::CellKernels> cell_kernels_;
   std::unique_ptr<detail::ContactStepDevice> step_device_;
-
-  id<MTLBuffer> lengths_{nil};
-  id<MTLBuffer> growth_rates_{nil};
-  std::size_t growth_capacity_{0};
 
   id<MTLBuffer> signal_levels_{nil};
   id<MTLBuffer> signal_diffusion_{nil};

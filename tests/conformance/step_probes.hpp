@@ -16,7 +16,7 @@ namespace microsimulator::test {
 //   contact_substep_by_steps
 //                    the same, with the kernels that solve a large system
 //   drift_rates      the velocity and turn that a flow gives each cell
-//   cell_growth      the growth of cells that nothing touches
+//   cell_growth      the growth of cells that nothing touches, on the host
 //   transport_step   one explicit step of a signal grid
 //   link_binding     the anchor of a group that new links join, on the host
 //   dilution         the dilution of a cell that lengthens, on the host

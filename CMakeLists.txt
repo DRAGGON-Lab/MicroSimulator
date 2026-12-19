@@ -165,7 +165,6 @@ if(MICROSIMULATOR_ENABLE_METAL)
     target_sources(microsimulator_core PRIVATE "${output}")
   endfunction()
 
-  microsimulator_embed_metal_source(growth cpp/metal/kernels/growth.metal)
   microsimulator_embed_metal_source(signals
     cpp/metal/kernels/grid_transport.metal cpp/metal/kernels/signals.metal)
   microsimulator_embed_metal_source(coupled_rates
@@ -211,7 +210,6 @@ if(MICROSIMULATOR_ENABLE_CUDA)
     cpp/cuda/cuda_contact_step.cu
     cpp/cuda/cuda_flow.cu
     cpp/cuda/kernels/coupled_rates.cu
-    cpp/cuda/kernels/growth.cu
     cpp/cuda/kernels/flow.cu
     cpp/cuda/kernels/flow_depth.cu
     cpp/cuda/kernels/signals.cu
@@ -562,10 +560,6 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_test(NAME checkpoint COMMAND microsimulator_checkpoint_test)
   set_tests_properties(checkpoint PROPERTIES LABELS conformance)
 
-  add_executable(microsimulator_growth_conformance_test tests/conformance/growth_conformance_test.cpp)
-  target_link_libraries(microsimulator_growth_conformance_test PRIVATE microsimulator::internal)
-  add_test(NAME growth_conformance COMMAND microsimulator_growth_conformance_test)
-  set_tests_properties(growth_conformance PROPERTIES LABELS conformance)
 
 
   add_executable(microsimulator_species_conformance_test

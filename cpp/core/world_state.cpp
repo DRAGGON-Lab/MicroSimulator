@@ -440,13 +440,6 @@ void WorldState::remove_cell(CellId id) {
   id_to_slot_.erase(id);
 }
 
-void WorldState::release_compression() noexcept {
-  for (std::size_t index = 0; index < size(); ++index) {
-    length_[index] += compression_[index];
-    compression_[index] = 0.0F;
-  }
-}
-
 void WorldState::advance_growth(float dt) {
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("time step must be finite and non-negative");
@@ -567,13 +560,6 @@ void WorldState::set_growth_rates(std::span<const float> growth_rates) {
 
 void WorldState::set_cell_type(CellId id, std::int32_t cell_type) {
   cell_type_[static_cast<std::size_t>(slot_for(id))] = cell_type;
-}
-
-GrowthStateView WorldState::growth_state() noexcept {
-  return {
-      .lengths = length_,
-      .growth_rates = growth_rate_,
-  };
 }
 
 CellGeometryView WorldState::geometry_state() const noexcept {
