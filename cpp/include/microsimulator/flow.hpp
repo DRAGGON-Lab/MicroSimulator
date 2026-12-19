@@ -96,7 +96,7 @@ struct FlowParameters {
   float viscosity{1.0F};
   float relative_tolerance{1.0e-6F};
   // The most iterations of each solve: of conjugate gradient in shallow flow,
-  // and of FGMRES in resolved flow.
+  // and of FGMRES in resolved flow, which allows no more than 500.
   std::uint32_t max_iterations{50'000};
 
   // What resists and drives the fluid besides its walls: the drag of the
@@ -137,10 +137,8 @@ struct FlowResult {
 // fixed boundaries, the ports lie on their faces without
 // overlapping, each opens onto fluid, at least one holds a pressure, and every
 // speed port reaches a pressure port through fluid. Ports that state no speed
-// and hold one pressure drive nothing, and are rejected unless `driven` says
-// that the force of cells moves the fluid.
-void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> ports,
-                         bool driven = false);
+// and hold one pressure drive nothing, and are rejected.
+void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> ports);
 
 // The flow driven through ports, by the solver the parameters name.
 [[nodiscard]] FlowResult solve_flow_cpu(const SignalGridSpec& spec, std::span<const FlowPort> ports,

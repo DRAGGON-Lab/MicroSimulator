@@ -54,7 +54,7 @@ def test_finite_aspect_jeffery_shear(length: float) -> None:
     fixed = CellInit()
     fixed.position, fixed.direction, fixed.fixed = Vec3(3, 3, 0), Vec3(0, 1, 0), True
     fid = sim.add_cell(fixed)
-    sim.step(2.0, ContactDynamicsParameters())
+    report = sim.step(2.0, ContactDynamicsParameters()).report
     aspect = length + 1
     phase = 2 * aspect / (aspect * aspect + 1)
     x, y = aspect * math.sin(phase), math.cos(phase)
@@ -62,6 +62,8 @@ def test_finite_aspect_jeffery_shear(length: float) -> None:
     direction = sim.cell(cid).direction
     assert abs(direction.x - x / scale) < 0.002
     assert abs(direction.y - y / scale) < 0.002
+    # No substep turns a cell by more than half a radian.
+    assert report.substeps >= math.atan2(x, y) / 0.5
     assert sim.cell(fid).direction.y == 1
     assert sim.cell(cid).length == length
 

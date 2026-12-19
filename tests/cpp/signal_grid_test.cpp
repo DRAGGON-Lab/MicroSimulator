@@ -39,6 +39,12 @@ void assert_close(float actual, float expected,
   assert(std::abs(actual - expected) <= 1.0e-6F);
 }
 
+std::vector<float> rates_of(const microsimulator::SignalGrid& grid) {
+  std::vector<float> rates;
+  microsimulator::signal_grid_rates(grid, grid.levels(), rates);
+  return rates;
+}
+
 }  // namespace
 
 int main() {
@@ -592,7 +598,7 @@ int main() {
     // From an empty grid, diffusion draws each boundary site toward the
     // reservoir beyond it and leaves the far column untouched.
     microsimulator::SignalGrid grid(spec, std::vector<float>(8, 0.0F));
-    const auto rates = microsimulator::signal_grid_rates(grid, grid.levels());
+    const auto rates = rates_of(grid);
     assert_close(rates[0], 2.0F);
     assert_close(rates[1], 6.0F);
     assert_close(rates[2], 10.0F);
@@ -612,7 +618,7 @@ int main() {
         .z_faces = std::vector<float>(flowing.z_face_count(), 0.0F),
     };
     microsimulator::SignalGrid carried(flowing, std::vector<float>(8, 0.0F));
-    const auto inflow = microsimulator::signal_grid_rates(carried, carried.levels());
+    const auto inflow = rates_of(carried);
     assert_close(inflow[0], 1.0F);
     assert_close(inflow[1], 3.0F);
     assert_close(inflow[2], 5.0F);
@@ -722,7 +728,7 @@ int main() {
         levels[site] = profile(site);
       }
       microsimulator::SignalGrid grid(spec, levels);
-      const auto rates = microsimulator::signal_grid_rates(grid, grid.levels());
+      const auto rates = rates_of(grid);
       double error = 0.0;
       for (std::uint32_t site = 2; site + 1 < count; ++site) {
         // The exact rate of a site's mean under unit speed.
@@ -779,7 +785,7 @@ int main() {
       auto chosen = spec;
       chosen.advection_scheme = scheme;
       microsimulator::SignalGrid grid(chosen, field);
-      return microsimulator::signal_grid_rates(grid, grid.levels());
+      return rates_of(grid);
     };
     const auto upwind = rates_with(SignalAdvectionKind::upwind, levels);
     const auto limited = rates_with(SignalAdvectionKind::van_leer, levels);
@@ -799,7 +805,7 @@ int main() {
     closed.x_upper = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {2.5F}};
     closed.advection_scheme = SignalAdvectionKind::van_leer;
     microsimulator::SignalGrid still(closed, uniform);
-    for (const auto rate : microsimulator::signal_grid_rates(still, still.levels())) {
+    for (const auto rate : rates_of(still)) {
       assert(rate == 0.0F);
     }
   }

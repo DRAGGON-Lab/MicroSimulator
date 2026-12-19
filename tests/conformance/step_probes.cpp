@@ -325,12 +325,22 @@ ProbeOutputs probe_cell_growth(ComputeBackend& /*backend*/, const KernelProbe& p
   return {{"lengths", {grown.begin(), grown.end()}}};
 }
 
-ProbeOutputs probe_transport_rates(ComputeBackend& /*backend*/, const KernelProbe& probe) {
+// Steps `signals` copies of the signal the probe gives, and returns the last.
+ProbeOutputs step_transport(ComputeBackend& backend, const KernelProbe& probe,
+                            std::size_t signals) {
+  const auto copies = [&](const std::vector<float>& values) {
+    std::vector<float> repeated;
+    for (std::size_t signal = 0; signal < signals; ++signal) {
+      repeated.insert(repeated.end(), values.begin(), values.end());
+    }
+    return repeated;
+  };
   auto spec = probe.spec;
+  spec.signal_count = signals;
   spec.obstacles = probe.mask("obstacles");
-  spec.diffusion = {probe.scalar("diffusion")};
-  spec.reaction = SignalGridAffineReaction{.source_rates = probe.floats("source_rates"),
-                                           .loss_rates = probe.floats("loss_rates")};
+  spec.diffusion = copies(probe.floats("diffusion"));
+  spec.reaction = SignalGridAffineReaction{.source_rates = copies(probe.floats("source_rates")),
+                                           .loss_rates = copies(probe.floats("loss_rates"))};
   const auto faces = probe.floats("velocity");
   const auto x_end = faces.begin() + static_cast<std::ptrdiff_t>(spec.x_face_count());
   const auto y_end = x_end + static_cast<std::ptrdiff_t>(spec.y_face_count());
@@ -341,12 +351,30 @@ ProbeOutputs probe_transport_rates(ComputeBackend& /*backend*/, const KernelProb
       probe.scalar("limited") != 0.0F ? SignalAdvectionKind::van_leer : SignalAdvectionKind::upwind;
   if (probe.scalar("open") != 0.0F) {
     const auto reservoirs = probe.floats("reservoirs");
-    spec.x_lower = {.kind = GridBoundaryKind::fixed, .values = {reservoirs[0]}, .patches = {}};
-    spec.x_upper = {.kind = GridBoundaryKind::fixed, .values = {reservoirs[1]}, .patches = {}};
+    const auto held = [&](float value) {
+      return GridBoundary{
+          .kind = GridBoundaryKind::fixed, .values = copies({value}), .patches = {}};
+    };
+    spec.x_lower = held(reservoirs[0]);
+    spec.x_upper = held(reservoirs[1]);
   }
-  const SignalGrid grid(spec, probe.floats("levels"));
-  const auto rates = signal_grid_rates(grid, grid.levels());
-  return {{"rates", {rates.begin(), rates.end()}}};
+  // As near the solution as binary32 brings the solve.
+  spec.solver.absolute_tolerance = 0.0F;
+  spec.solver.relative_tolerance = 0x1p-22F;
+  SignalGrid grid(spec, copies(probe.floats("levels")));
+  WorldState state;
+  (void)backend.advance_rates(state, &grid, RatePlan::zero(0), {}, {}, probe.scalar("dt"));
+  const auto last = grid.levels().last(spec.site_count());
+  return {{"levels", {last.begin(), last.end()}}};
+}
+
+ProbeOutputs probe_transport_step(ComputeBackend& backend, const KernelProbe& probe) {
+  return step_transport(backend, probe, 1);
+}
+
+// With more levels than CUDA takes in one group.
+ProbeOutputs probe_transport_step_by_sweeps(ComputeBackend& backend, const KernelProbe& probe) {
+  return step_transport(backend, probe, 128);
 }
 
 // Binds links to a pole at a rate that leaves nothing to chance.
@@ -397,7 +425,8 @@ const std::map<std::string, Probe>& probes() {
       {"contact_substep_by_steps", probe_contact_substep_by_steps},
       {"drift_rates", probe_drift_rates},
       {"cell_growth", probe_cell_growth},
-      {"transport_rates", probe_transport_rates},
+      {"transport_step", probe_transport_step},
+      {"transport_step_by_sweeps", probe_transport_step_by_sweeps},
       {"link_binding", probe_link_binding},
       {"dilution", probe_dilution}};
   return table;

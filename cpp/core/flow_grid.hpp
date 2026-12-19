@@ -184,23 +184,6 @@ struct FlowBoundary {
   std::vector<float> pressure;
 };
 
-// Opens both ends of one axis: the lower at pressure one and the upper at zero.
-[[nodiscard]] inline FlowBoundary axis_flow_boundary(const FlowGridLayout& layout,
-                                                     std::size_t axis) {
-  FlowBoundary boundary(layout.total_face_count());
-  const auto begin = layout.face_offsets()[axis];
-  for (std::size_t index = begin; index < begin + layout.face_count(axis); ++index) {
-    const auto face = layout.face_coordinates(index).second;
-    if (face[axis] == 0) {
-      boundary.open[index] = 1;
-      boundary.pressure[index] = 1.0F;
-    } else if (face[axis] == layout.dimensions()[axis]) {
-      boundary.open[index] = 1;
-    }
-  }
-  return boundary;
-}
-
 // Where a port's face lies: the axis it is normal to, whether it is that
 // axis's upper face, and its two in-plane axes in x, y, z order.
 struct PortFaceGeometry {

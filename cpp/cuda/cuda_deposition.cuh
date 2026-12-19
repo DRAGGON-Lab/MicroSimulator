@@ -2,9 +2,7 @@
 
 #include <cuda_runtime_api.h>
 
-#include <array>
 #include <memory>
-#include <vector>
 
 #include "microsimulator/deposition.hpp"
 #include "microsimulator/signals.hpp"

@@ -151,7 +151,6 @@ __device__ float cell_scatter_weight(float4 center, SignalGridShapeGpu shape, fl
   const auto count_z = shape.z == 1 || lower_z == shape.z - 1 ? 1U : 2U;
   const auto component = stencil_component(center, shape, origin, spacing, obstacles);
   float fluid_weight = 0.0F;
-  if (raw == 0.0f) return 0.0f;
   unsigned target_bit = ((x - lower_x) << 2) | ((y - lower_y) << 1) | (z - lower_z);
   if ((component & (1u << target_bit)) == 0u) return 0.0f;
   bool dropped = false;
@@ -474,8 +473,7 @@ __global__ void advance_coupled_grid(const float* levels, float* output, const f
                                      const float* cell_signal_rates, const std::uint8_t* obstacles,
                                      std::uint32_t* error, SignalGridShapeGpu shape, float4 origin,
                                      float4 spacing, float dt, std::uint32_t signal_count,
-                                     std::uint32_t cell_count, std::uint32_t level_count,
-                                     const std::uint32_t* scatter_ends,
+                                     std::uint32_t level_count, const std::uint32_t* scatter_ends,
                                      const std::uint32_t* scatter_cells) {
   const auto index = (blockIdx.x * blockDim.x) + threadIdx.x;
   if (index >= level_count) {
@@ -496,15 +494,13 @@ __global__ void advance_coupled_grid(const float* levels, float* output, const f
 
   float source = 0.0F;
   const auto inverse_voxel_volume = 1.0F / (spacing.x * spacing.y * spacing.z);
-  if (cell_count != 0) {
-    const auto first = site == 0 ? 0U : scatter_ends[site - 1];
-    const auto last = scatter_ends[site];
-    for (auto entry = first; entry < last; ++entry) {
-      const auto cell = scatter_cells[entry];
-      const auto weight =
-          cell_scatter_weight(centers[cell], shape, origin, spacing, obstacles, x, y, z);
-      source += weight * cell_signal_rates[cell * signal_count + signal] * inverse_voxel_volume;
-    }
+  const auto first = site == 0 ? 0U : scatter_ends[site - 1];
+  const auto last = scatter_ends[site];
+  for (auto entry = first; entry < last; ++entry) {
+    const auto cell = scatter_cells[entry];
+    const auto weight =
+        cell_scatter_weight(centers[cell], shape, origin, spacing, obstacles, x, y, z);
+    source += weight * cell_signal_rates[cell * signal_count + signal] * inverse_voxel_volume;
   }
   const auto candidate = current + dt * source;
   output[index] = candidate;
@@ -595,7 +591,7 @@ cudaError_t launch_advance_coupled(
   const auto grid_blocks = ((level_count - 1) / threads_per_block) + 1;
   advance_coupled_grid<<<grid_blocks, threads_per_block, 0, stream>>>(
       grid_levels, grid_output, centers, cell_signal_rates, obstacles, error, shape, origin,
-      spacing, dt, signal_count, cell_count, level_count, scatter_ends, scatter_cells);
+      spacing, dt, signal_count, level_count, scatter_ends, scatter_cells);
   return cudaGetLastError();
 }
 

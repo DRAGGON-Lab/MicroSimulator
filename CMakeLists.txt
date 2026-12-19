@@ -559,8 +559,6 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_test(NAME checkpoint COMMAND microsimulator_checkpoint_test)
   set_tests_properties(checkpoint PROPERTIES LABELS conformance)
 
-
-
   add_executable(microsimulator_species_conformance_test
     tests/conformance/species_conformance_test.cpp
   )

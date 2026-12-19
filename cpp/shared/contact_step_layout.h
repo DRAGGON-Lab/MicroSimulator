@@ -191,6 +191,8 @@ struct ContactStepParams {
   float viscosity;
   // The strain of a cell's length per unit of its axial load.
   float axial_compliance;
+  // Every byte is stated, so that equal parameters compare equal as bytes.
+  uint padding[3];
   ContactSolveData solve;
   FlowDriftData drift;
 };

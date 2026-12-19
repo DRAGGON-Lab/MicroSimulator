@@ -265,9 +265,41 @@ void run_chamber_repeats_and_fills(BackendKind backend, std::uint32_t device_ind
   }
 }
 
+// A cell whose two ends are near one face of a container and whose positive end
+// also touches another meets three faces, where the nearest face of each end
+// would be two.
+void run_container_corners(BackendKind kind, std::uint32_t device_index) {
+  using namespace microsimulator;
+  CellInit cell;
+  cell.length = 1.0F;
+  cell.radius = 0.4F;
+  const auto rows = [&](const auto& add_container, Vec3 position) {
+    Simulation simulation({.backend = {.kind = kind, .device_index = device_index}});
+    add_container(simulation);
+    cell.position = position;
+    simulation.add_cell(cell);
+    return simulation.step(0.01F, ContactDynamicsParameters{}).report.max_rows;
+  };
+  const auto box = [](Simulation& simulation) {
+    BoxConstraintInit container;
+    container.half_extents = {2.0F, 2.0F, 0.6F};
+    container.allowed_region = ConstraintRegion::inside;
+    simulation.add_box_constraint(container);
+  };
+  const auto cylinder = [](Simulation& simulation) {
+    CylinderConstraintInit container;
+    container.radius = 2.0F;
+    container.half_height = 2.0F;
+    container.allowed_region = ConstraintRegion::inside;
+    simulation.add_cylinder_constraint(container);
+  };
+  assert(rows(box, {1.1F, 1.55F, 0.0F}) == 3);
+  assert(rows(cylinder, {1.1F, 0.0F, 1.55F}) == 3);
+}
+
 // The first step estimates four rows per cell. These sparse rows make it
 // possible to cross the staged solve's 4096-row dispatch cutover cheaply.
-void run_cuda_staged_cutover(std::uint32_t device_index) {
+void run_staged_cutover(BackendKind kind, std::uint32_t device_index) {
   using namespace microsimulator;
   const auto run = [](Backend backend, std::uint32_t count) {
     Simulation simulation({.backend = backend});
@@ -288,9 +320,9 @@ void run_cuda_staged_cutover(std::uint32_t device_index) {
     assert(report.max_overlap < 0.01F);
     return simulation.cells();
   };
-  const Backend cuda{.kind = BackendKind::cuda, .device_index = device_index};
-  const auto single_group = run(cuda, 1024);
-  const auto staged = run(cuda, 1025);
+  const Backend device{.kind = kind, .device_index = device_index};
+  const auto single_group = run(device, 1024);
+  const auto staged = run(device, 1025);
   const auto expected = run(Backend::cpu(), 1025);
   for (std::size_t index = 0; index < staged.size(); ++index) {
     assert(staged[index].position.z > 0.0F);
@@ -301,15 +333,64 @@ void run_cuda_staged_cutover(std::uint32_t device_index) {
   }
 }
 
+// A block of growing cells, each touching its neighbors end to end and side by
+// side between a floor and a roof, so that one solve couples all of them. The
+// smaller block fits a device's single-group solve and the larger does not.
+void run_dense_block(BackendKind kind, std::uint32_t device_index, std::uint32_t columns,
+                     std::uint32_t rows) {
+  using namespace microsimulator;
+  const auto run = [&](Backend backend) {
+    Simulation simulation({.backend = backend});
+    for (const float side : {-1.0F, 1.0F}) {
+      PlaneConstraintInit plane;
+      plane.point = {0.0F, 0.0F, 0.495F * side};
+      plane.inward_normal = {0.0F, 0.0F, -side};
+      simulation.add_plane_constraint(plane);
+    }
+    CellInit cell;
+    cell.length = 2.0F;
+    cell.radius = 0.5F;
+    for (std::uint32_t index = 0; index < columns * rows; ++index) {
+      const auto angle = 0.001F * (static_cast<float>((index * 5U) % 9U) - 4.0F);
+      cell.position = {2.995F * static_cast<float>(index / rows),
+                       0.998F * static_cast<float>(index % rows), 0.0F};
+      cell.direction = {std::cos(angle), std::sin(angle), 0.0F};
+      cell.growth_rate = 0.5F + (0.1F * static_cast<float>((index * 7U) % 11U));
+      simulation.add_cell(cell);
+    }
+    const auto report = simulation.step(0.01F, {.surface_friction = 5.0e-3F}).report;
+    assert(report.max_rows > columns * rows);
+    return simulation.cells();
+  };
+  const Backend device{.kind = kind, .device_index = device_index};
+  const auto actual = run(device);
+  const auto repeated = run(device);
+  const auto expected = run(Backend::cpu());
+  // Both solves stop within the overlap tolerance, which bounds how far their
+  // cells differ.
+  constexpr float tolerance = 2.0e-3F;
+  for (std::size_t index = 0; index < actual.size(); ++index) {
+    assert(actual[index].position.x == repeated[index].position.x);
+    assert(actual[index].position.y == repeated[index].position.y);
+    assert(actual[index].length == repeated[index].length);
+    assert(std::abs(actual[index].position.x - expected[index].position.x) <= tolerance);
+    assert(std::abs(actual[index].position.y - expected[index].position.y) <= tolerance);
+    assert(std::abs(actual[index].length - expected[index].length) <= tolerance);
+  }
+}
+
 int main() {
   microsimulator::test::for_each_backend_device(
       [](BackendKind backend, std::uint32_t device_index) {
         run_closed_chamber(backend, device_index);
         run_free_colony(backend, device_index);
+        run_container_corners(backend, device_index);
         run_adhering_colony(backend, device_index);
         run_chamber_repeats_and_fills(backend, device_index);
-        if (backend == BackendKind::cuda) {
-          run_cuda_staged_cutover(device_index);
+        if (backend != BackendKind::cpu) {
+          run_staged_cutover(backend, device_index);
+          run_dense_block(backend, device_index, 12, 16);
+          run_dense_block(backend, device_index, 30, 36);
         }
       });
   return 0;

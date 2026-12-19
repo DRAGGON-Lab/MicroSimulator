@@ -28,10 +28,6 @@ __device__ inline float3 drift_normalized(float3 value) {
   return (value * (1.0f / magnitude));
 }
 
-__device__ inline bool drift_finite(float3 value) {
-  return value.x * 0.0f == 0.0f && value.y * 0.0f == 0.0f && value.z * 0.0f == 0.0f;
-}
-
 // The interpolation of one axis: the lower site and the weight of the site
 // above it, with the position drawn in to the lattice of site centers.
 struct DriftAxis {

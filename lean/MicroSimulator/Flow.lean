@@ -34,6 +34,7 @@ public import MicroSimulator.Flow.Drift.Sampling
 
 The flow of fluid through a device. `Stokes` states the equations of slow flow and its exact
 solutions in channels, and `Resolved` the same balance on a grid of faces and sites. `Shallow` is
-the flow of a thin gap, averaged over its height. `Ports` holds the pressures and fluxes at the ends of a device, and `Drift` how a cell
-is carried and turned. `Drag` is the force of the fluid on a cell.
+the flow of a thin gap, averaged over its height. `Ports` holds the pressures and fluxes at the ends
+of a device, and `Drift` how a cell is carried and turned. `Drag` is the force of the fluid on a
+cell.
 -/

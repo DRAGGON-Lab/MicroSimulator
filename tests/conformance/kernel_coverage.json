@@ -26,7 +26,16 @@
     "link_binding": [],
     "cell_growth": [],
     "dilution": [],
-    "transport_rates": []
+    "transport_step": [
+      "implicit_jacobi", "implicit_residual_terms", "reduce_signal_sum_pairs", "reduce_sum_pairs",
+      "signal_grouped", "signal_implicit_residual_terms", "signal_square_terms",
+      "signal_sweep_check"
+    ],
+    "transport_step_by_sweeps": [
+      "implicit_jacobi", "implicit_residual_terms", "reduce_signal_sum_pairs", "reduce_sum_pairs",
+      "signal_implicit_jacobi", "signal_implicit_residual_terms", "signal_square_terms",
+      "signal_sweep_check"
+    ]
   },
   "without_examples": {
     "where cells touch each other": [
@@ -58,11 +67,6 @@
       "depth_pair_fold", "depth_pair_initialize", "depth_pair_precondition", "depth_pair_solve",
       "depth_pair_step_length", "depth_pair_step_weight", "depth_pair_sum", "depth_pair_update",
       "depth_update_tiles"
-    ],
-    "the implicit step of a signal": [
-      "implicit_jacobi", "implicit_residual_terms", "reduce_signal_sum_pairs", "reduce_sum_pairs",
-      "signal_grouped", "signal_implicit_jacobi", "signal_implicit_residual_terms",
-      "signal_square_terms", "signal_sweep_check"
     ],
     "the rates of species, and of signals coupled to cells": [
       "advance_coupled_cells", "advance_coupled_grid",

@@ -226,9 +226,9 @@ struct ExternalContactData {
 };
 
 // One contact between a cell and a constraint: the point on the cell's
-// surface with the separation in w, the normal out of the constraint with
-// the row's weight in w, the cell's slot, the constraint's index among the
-// constraints in ascending id order, and the location on the rod.
+// surface with the separation in w, the normal out of the constraint, the
+// cell's slot, the constraint's index among the constraints in ascending id
+// order, and the location on the rod.
 struct ExternalContactRecord {
   float4 point;
   float4 normal;
@@ -253,9 +253,8 @@ struct CellContactData {
 };
 
 // One contact between two cells: the point on the first cell's surface with
-// the separation in w, the unit normal from the first cell to the second with
-// the contact's weight in w, the two slots, and the contact's ordinal among
-// the pair's contact points.
+// the separation in w, the unit normal from the first cell to the second,
+// the two slots, and the contact's ordinal among the pair's contact points.
 struct CellContactRecord {
   float4 point;
   float4 normal;
@@ -266,10 +265,10 @@ struct CellContactRecord {
 };
 
 // A contact a substep's rows are made from: the point on the first cell's
-// surface with the separation in w, the unit normal with the weight in w,
-// the first cell's slot, the second cell's slot or 0xffffffff for a wall,
-// and the partner that identifies the contact from one substep to the next,
-// the second slot or the constraint id, as two words.
+// surface with the separation in w, the unit normal, the first cell's
+// slot, the second cell's slot or 0xffffffff for a wall, and the partner that
+// identifies the contact from one substep to the next, the second slot or the
+// constraint id, as two words.
 struct ContactTouch {
   float4 point;
   float4 normal;

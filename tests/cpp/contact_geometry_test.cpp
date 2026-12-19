@@ -54,7 +54,7 @@ void test_end_on_contact_has_signed_separation() {
   assert(close(contact.point_on_first.x, 1.5F));
 }
 
-void test_parallel_overlap_uses_two_weighted_contacts() {
+void test_parallel_overlap_uses_two_contacts() {
   microsimulator::WorldState state;
   add_capsule(state, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
   add_capsule(state, {0.0F, 0.8F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
@@ -262,7 +262,7 @@ void test_simulation_exposes_the_backend_contact_contract() {
 int main() {
   test_separated_capsules_have_no_contact();
   test_end_on_contact_has_signed_separation();
-  test_parallel_overlap_uses_two_weighted_contacts();
+  test_parallel_overlap_uses_two_contacts();
   test_neighbors_use_sorted_stable_ids_after_division();
   test_neighbor_lookup_checks_slot_bounds();
   test_skew_and_coincident_contacts_have_finite_normals();

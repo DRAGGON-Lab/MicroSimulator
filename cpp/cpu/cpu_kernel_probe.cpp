@@ -134,8 +134,8 @@ ProbeOutputs probe_cpu_flow_kernel(const KernelProbe& probe) {
     }
     FlowBoundary boundary(layout.total_face_count());
     boundary.open = probe.mask("open");
-    const ResolvedFlowSystem system(spec, probe.floats("drag"), boundary, {},
-                                    FlowDrag{.drag = probe.floats("cell_drag"), .source = {}});
+    const ResolvedFlowSystem system(spec, boundary, {},
+                                    FlowDrag{.drag = probe.floats("drag"), .source = {}});
     return {{"fluid", widen(system.fluid())},
             {"exists", widen(system.exists())},
             {"active", widen(system.active())},

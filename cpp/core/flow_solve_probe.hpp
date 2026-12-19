@@ -10,6 +10,23 @@
 
 namespace microsimulator::detail {
 
+// Opens both ends of one axis: the lower at pressure one and the upper at zero.
+[[nodiscard]] inline FlowBoundary axis_flow_boundary(const FlowGridLayout& layout,
+                                                     std::size_t axis) {
+  FlowBoundary boundary(layout.total_face_count());
+  const auto begin = layout.face_offsets()[axis];
+  for (std::size_t index = begin; index < begin + layout.face_count(axis); ++index) {
+    const auto face = layout.face_coordinates(index).second;
+    if (face[axis] == 0) {
+      boundary.open[index] = 1;
+      boundary.pressure[index] = 1.0F;
+    } else if (face[axis] == layout.dimensions()[axis]) {
+      boundary.open[index] = 1;
+    }
+  }
+  return boundary;
+}
+
 // The resolved solve of flow along one axis, run on inputs the caller gives.
 // The sites the probe's fluid mask leaves out are obstacles, and the two ends
 // of the axis are open, at pressure one below and zero above. The system
@@ -41,8 +58,8 @@ template <typename SolveSystem>
     profile[site] =
         1.0 - ((static_cast<double>(layout.site_coordinates(site)[axis]) + 1.0) / (count + 1.0));
   }
-  const ResolvedFlowSystem system(spec, probe.floats("drag"), axis_flow_boundary(layout, axis),
-                                  profile);
+  const ResolvedFlowSystem system(spec, axis_flow_boundary(layout, axis), profile,
+                                  FlowDrag{.drag = probe.floats("drag"), .source = {}});
   ResolvedSolveControls controls;
   controls.relative_tolerance = probe.scalar("relative_tolerance");
   const auto solved = solve_refined(system, controls, std::forward<SolveSystem>(solve_system));

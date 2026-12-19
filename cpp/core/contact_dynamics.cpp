@@ -111,7 +111,7 @@ class ResidentStep : private detail::ContactDetection {
   ResidentStep(ComputeBackend& backend, const WorldState& state, const ConstraintSet& constraints,
                const ContactDynamicsParameters& parameters, const detail::ContactDrift& drift,
                float dt)
-      : ResidentStep(backend, state, detail::plan_cell_contacts(state, {}),
+      : ResidentStep(backend, state, detail::plan_cell_contacts(state),
                      detail::plan_external_contacts(state, constraints, {}), parameters, drift,
                      dt) {
   }
@@ -254,10 +254,10 @@ class ResidentStep : private detail::ContactDetection {
                const detail::CellContactPlan& cells, const detail::ExternalContactPlan& walls,
                const ContactDynamicsParameters& parameters, const detail::ContactDrift& drift,
                float dt)
-      : ContactDetection(backend.contact_step_device(), cells.data.cell_count,
-                         cells.data.bucket_count, walls.constraint_count),
+      : ContactDetection(backend.contact_step_device(), cells.cell_count, cells.bucket_count,
+                         walls.constraint_count),
         parameters_(parameters),
-        cell_count_(cells.data.cell_count) {
+        cell_count_(cells.cell_count) {
     row_capacity = grown(2 * touch_capacity() + cell_count_ +
                          3 * static_cast<std::uint32_t>(state.links().size()));
     rows_hint_ = 4 * cell_count_;

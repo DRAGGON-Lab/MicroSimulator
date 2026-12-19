@@ -2,10 +2,7 @@
 
 #import <Metal/Metal.h>
 
-#include <array>
-#include <cstdint>
 #include <memory>
-#include <vector>
 
 #include "microsimulator/deposition.hpp"
 #include "microsimulator/signals.hpp"

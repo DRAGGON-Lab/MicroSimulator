@@ -63,7 +63,7 @@ void test_external_contact_graph_rejects_invalid_location_tag() {
   assert(rejected);
 }
 
-void test_parallel_plane_contact_uses_two_weighted_endpoints() {
+void test_parallel_plane_contact_uses_two_endpoints() {
   microsimulator::WorldState state;
   add_capsule(state, {0.0F, 0.4F, 0.0F}, {1.0F, 0.0F, 0.0F});
   microsimulator::ConstraintSet constraints;
@@ -195,7 +195,7 @@ void test_box_ids_validation_and_checkpoint() {
   assert(close(restored.boxes()[0].half_extents.z, 3.0F));
 }
 
-void test_outside_box_face_contact_uses_two_weighted_endpoints() {
+void test_outside_box_face_contact_uses_two_endpoints() {
   microsimulator::WorldState state;
   add_capsule(state, {1.4F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F});
   microsimulator::ConstraintSet constraints;
@@ -394,7 +394,7 @@ void test_cylinder_ids_validation_and_checkpoint() {
   assert(close(restored.cylinders()[0].radius, 2.0F));
 }
 
-void test_outside_cylinder_barrel_contact_uses_two_weighted_endpoints() {
+void test_outside_cylinder_barrel_contact_uses_two_endpoints() {
   microsimulator::WorldState state;
   add_capsule(state, {1.4F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F});
   microsimulator::ConstraintSet constraints;
@@ -521,13 +521,13 @@ void test_simulation_exposes_cpu_constraint_graph() {
 int main() {
   test_constraint_ids_and_validation();
   test_external_contact_graph_rejects_invalid_location_tag();
-  test_parallel_plane_contact_uses_two_weighted_endpoints();
+  test_parallel_plane_contact_uses_two_endpoints();
   test_perpendicular_plane_emits_one_endpoint();
   test_outside_and_inside_spheres_have_typed_orientation();
   test_degenerate_sphere_normal_is_finite_and_deterministic();
   test_outside_sphere_detects_midspan_capsule_contact();
   test_box_ids_validation_and_checkpoint();
-  test_outside_box_face_contact_uses_two_weighted_endpoints();
+  test_outside_box_face_contact_uses_two_endpoints();
   test_outside_box_corner_contact_has_diagonal_normal();
   test_box_interior_endpoint_escapes_toward_nearest_face();
   test_inside_box_confines_like_a_chamber();
@@ -537,7 +537,7 @@ int main() {
   test_outside_box_tilted_face_contact_keeps_both_endpoints();
   test_outside_box_clear_endpoint_emits_no_row();
   test_cylinder_ids_validation_and_checkpoint();
-  test_outside_cylinder_barrel_contact_uses_two_weighted_endpoints();
+  test_outside_cylinder_barrel_contact_uses_two_endpoints();
   test_outside_cylinder_rim_contact_has_blended_normal();
   test_outside_cylinder_cap_contact_points_axially();
   test_inside_cylinder_confines_like_a_dish();

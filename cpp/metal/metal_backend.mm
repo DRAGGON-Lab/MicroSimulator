@@ -233,19 +233,18 @@ class MetalBackend final : public ComputeBackend {
               encode_coupled_scatter_lists(encoder, shape, origin, spacing, cell_count);
           [encoder setBuffer:coupled_grid_levels_ offset:0 atIndex:0];
           [encoder setBuffer:coupled_grid_output_ offset:0 atIndex:1];
-          [encoder setBuffer:coupled_centers_ offset:0 atIndex:5];
-          [encoder setBuffer:coupled_cell_signal_rates_ offset:0 atIndex:6];
-          [encoder setBuffer:coupled_error_ offset:0 atIndex:7];
-          [encoder setBytes:&shape length:sizeof(shape) atIndex:9];
-          [encoder setBytes:&origin length:sizeof(origin) atIndex:10];
-          [encoder setBytes:&spacing length:sizeof(spacing) atIndex:11];
-          [encoder setBytes:&dt length:sizeof(dt) atIndex:12];
-          [encoder setBytes:&signal_count length:sizeof(signal_count) atIndex:13];
-          [encoder setBytes:&cell_count length:sizeof(cell_count) atIndex:14];
-          [encoder setBytes:&level_count length:sizeof(level_count) atIndex:15];
-          [encoder setBuffer:signal_obstacles_ offset:0 atIndex:19];
-          [encoder setBuffer:scatter_ends offset:0 atIndex:24];
-          [encoder setBuffer:coupled_scatter_cells_ offset:0 atIndex:25];
+          [encoder setBuffer:coupled_centers_ offset:0 atIndex:2];
+          [encoder setBuffer:coupled_cell_signal_rates_ offset:0 atIndex:3];
+          [encoder setBuffer:coupled_error_ offset:0 atIndex:4];
+          [encoder setBytes:&shape length:sizeof(shape) atIndex:5];
+          [encoder setBytes:&origin length:sizeof(origin) atIndex:6];
+          [encoder setBytes:&spacing length:sizeof(spacing) atIndex:7];
+          [encoder setBytes:&dt length:sizeof(dt) atIndex:8];
+          [encoder setBytes:&signal_count length:sizeof(signal_count) atIndex:9];
+          [encoder setBytes:&level_count length:sizeof(level_count) atIndex:10];
+          [encoder setBuffer:signal_obstacles_ offset:0 atIndex:11];
+          [encoder setBuffer:scatter_ends offset:0 atIndex:12];
+          [encoder setBuffer:coupled_scatter_cells_ offset:0 atIndex:13];
           dispatch(encoder, coupled_grid_pipeline_, level_count);
         }
         [encoder endEncoding];
@@ -351,7 +350,7 @@ class MetalBackend final : public ComputeBackend {
       std::fill_n(obstacles, sites, std::uint8_t{0});
     }
     if (obstacles_differ) {
-      for (id<MTLBuffer> buffer : {signal_cn_a_, signal_cn_b_}) {
+      for (id<MTLBuffer> buffer : {signal_solve_a_, signal_solve_b_}) {
         if (buffer != nil) {
           std::memset(buffer.contents, 0, buffer.length);
         }
@@ -381,8 +380,8 @@ class MetalBackend final : public ComputeBackend {
   // nothing while `gate` holds a nonzero value.
   id<MTLBuffer> encode_signal_reduction(id<MTLComputeCommandEncoder> encoder,
                                         std::uint32_t element_count, id<MTLBuffer> gate) {
-    id<MTLBuffer> input = signal_cn_terms_;
-    id<MTLBuffer> output = signal_cn_reduce_a_;
+    id<MTLBuffer> input = signal_solve_terms_;
+    id<MTLBuffer> output = signal_solve_reduce_a_;
     auto count = element_count;
     while (count > 1) {
       const auto output_count = (count + 1) / 2;
@@ -392,7 +391,7 @@ class MetalBackend final : public ComputeBackend {
       [encoder setBuffer:gate offset:0 atIndex:3];
       dispatch(encoder, signals_reduce_pipeline_, output_count);
       input = output;
-      output = output == signal_cn_reduce_a_ ? signal_cn_reduce_b_ : signal_cn_reduce_a_;
+      output = output == signal_solve_reduce_a_ ? signal_solve_reduce_b_ : signal_solve_reduce_a_;
       count = output_count;
     }
     return input;
@@ -409,18 +408,17 @@ class MetalBackend final : public ComputeBackend {
     [encoder setBytes:&grid.spacing length:sizeof(grid.spacing) atIndex:first + 2];
     [encoder setBytes:&dt length:sizeof(dt) atIndex:first + 3];
     [encoder setBytes:&grid.signal_count length:sizeof(grid.signal_count) atIndex:first + 4];
-    [encoder setBytes:&grid.level_count length:sizeof(grid.level_count) atIndex:first + 5];
-    [encoder setBuffer:signal_reaction_source_ offset:0 atIndex:first + 6];
-    [encoder setBuffer:signal_reaction_loss_ offset:0 atIndex:first + 7];
-    [encoder setBuffer:signal_obstacles_ offset:0 atIndex:first + 8];
-    [encoder setBuffer:signal_x_faces_ offset:0 atIndex:first + 9];
-    [encoder setBuffer:signal_y_faces_ offset:0 atIndex:first + 10];
-    [encoder setBuffer:signal_z_faces_ offset:0 atIndex:first + 11];
+    [encoder setBuffer:signal_reaction_source_ offset:0 atIndex:first + 5];
+    [encoder setBuffer:signal_reaction_loss_ offset:0 atIndex:first + 6];
+    [encoder setBuffer:signal_obstacles_ offset:0 atIndex:first + 7];
+    [encoder setBuffer:signal_x_faces_ offset:0 atIndex:first + 8];
+    [encoder setBuffer:signal_y_faces_ offset:0 atIndex:first + 9];
+    [encoder setBuffer:signal_z_faces_ offset:0 atIndex:first + 10];
     [encoder setBytes:&grid.has_velocity_field
                length:sizeof(grid.has_velocity_field)
-              atIndex:first + 12];
-    [encoder setBuffer:signal_fluid_sites_ offset:0 atIndex:first + 13];
-    [encoder setBytes:&grid.fluid_count length:sizeof(grid.fluid_count) atIndex:first + 14];
+              atIndex:first + 11];
+    [encoder setBuffer:signal_fluid_sites_ offset:0 atIndex:first + 12];
+    [encoder setBytes:&grid.fluid_count length:sizeof(grid.fluid_count) atIndex:first + 13];
   }
 
   // Encodes the sum of an iterate's squared residuals, which does nothing
@@ -430,11 +428,11 @@ class MetalBackend final : public ComputeBackend {
                                        id<MTLBuffer> gate) {
     [encoder setBuffer:current offset:0 atIndex:0];
     [encoder setBuffer:right_hand_side offset:0 atIndex:1];
-    [encoder setBuffer:signal_cn_terms_ offset:0 atIndex:2];
+    [encoder setBuffer:signal_solve_terms_ offset:0 atIndex:2];
     [encoder setBuffer:signal_diffusion_ offset:0 atIndex:3];
     [encoder setBuffer:signal_fixed_values_ offset:0 atIndex:4];
     bind_grid_constants(encoder, dt, 5);
-    [encoder setBuffer:gate offset:0 atIndex:20];
+    [encoder setBuffer:gate offset:0 atIndex:19];
     dispatch(encoder, signals_implicit_residual_pipeline_, grid_statics_.fluid_level_count());
     return encode_signal_reduction(encoder, grid_statics_.fluid_level_count(), gate);
   }
@@ -466,10 +464,10 @@ class MetalBackend final : public ComputeBackend {
   [[nodiscard]] std::pair<id<MTLBuffer>, SignalSolveReport> solve_signal_implicit(
       const SignalGrid& grid, id<MTLBuffer> initial, id<MTLBuffer> right_hand_side,
       id<MTLBuffer> error, float dt) {
-    const auto& statics = sync_grid(grid);
+    const auto& statics = grid_statics_;
     const auto fluid_level_count = statics.fluid_level_count();
-    for (Buffer* buffer : {&signal_cn_a_, &signal_cn_b_, &signal_cn_terms_, &signal_cn_reduce_a_,
-                           &signal_cn_reduce_b_}) {
+    for (Buffer* buffer : {&signal_solve_a_, &signal_solve_b_, &signal_solve_terms_,
+                           &signal_solve_reduce_a_, &signal_solve_reduce_b_}) {
       buffer->reserve(device_, statics.level_count * sizeof(float), "signal solve");
     }
     id<MTLBuffer> current = initial;
@@ -485,7 +483,7 @@ class MetalBackend final : public ComputeBackend {
       [encoder setBuffer:signal_fixed_values_ offset:0 atIndex:4];
       [encoder setBuffer:error offset:0 atIndex:5];
       bind_grid_constants(encoder, dt, 6);
-      [encoder setBuffer:signal_sweep_state_ offset:0 atIndex:21];
+      [encoder setBuffer:signal_sweep_state_ offset:0 atIndex:20];
       dispatch(encoder, signals_implicit_jacobi_pipeline_, fluid_level_count);
       return encode_signal_residual(encoder, to, right_hand_side, dt, signal_sweep_state_);
     };
@@ -501,7 +499,7 @@ class MetalBackend final : public ComputeBackend {
             [&] {
               return signal_rms([&](id<MTLComputeCommandEncoder> encoder) {
                 [encoder setBuffer:right_hand_side offset:0 atIndex:0];
-                [encoder setBuffer:signal_cn_terms_ offset:0 atIndex:1];
+                [encoder setBuffer:signal_solve_terms_ offset:0 atIndex:1];
                 [encoder setBytes:&fluid_level_count length:sizeof(fluid_level_count) atIndex:2];
                 [encoder setBuffer:signal_fluid_sites_ offset:0 atIndex:3];
                 [encoder setBytes:&statics.fluid_count
@@ -524,7 +522,8 @@ class MetalBackend final : public ComputeBackend {
               // solve started from.
               std::vector<id<MTLBuffer>> iterates{current};
               for (std::uint32_t sweep = 0; sweep < count; ++sweep) {
-                iterates.push_back(iterates.back() == signal_cn_a_ ? signal_cn_b_ : signal_cn_a_);
+                iterates.push_back(iterates.back() == signal_solve_a_ ? signal_solve_b_
+                                                                      : signal_solve_a_);
               }
               @autoreleasepool {
                 id<MTLCommandBuffer> command_buffer = [queue_ commandBuffer];
@@ -684,11 +683,11 @@ class MetalBackend final : public ComputeBackend {
   GridStatics grid_statics_;
   // The site count of the obstacle mask on the device, zero for none.
   std::size_t grid_site_count_{0};
-  Buffer signal_cn_a_;
-  Buffer signal_cn_b_;
-  Buffer signal_cn_terms_;
-  Buffer signal_cn_reduce_a_;
-  Buffer signal_cn_reduce_b_;
+  Buffer signal_solve_a_;
+  Buffer signal_solve_b_;
+  Buffer signal_solve_terms_;
+  Buffer signal_solve_reduce_a_;
+  Buffer signal_solve_reduce_b_;
 
   Buffer coupled_species_levels_;
   Buffer coupled_centers_;
@@ -713,8 +712,8 @@ class MetalBackend final : public ComputeBackend {
   Buffer coupled_scatter_scan_b_;
 };
 
-// A backend that leaves out any provider method is abstract.
-static_assert(!std::is_abstract_v<MetalBackend>, "the Metal backend must implement every provider");
+// A backend that leaves out any method is abstract.
+static_assert(!std::is_abstract_v<MetalBackend>, "the Metal backend must implement every method");
 
 }  // namespace
 

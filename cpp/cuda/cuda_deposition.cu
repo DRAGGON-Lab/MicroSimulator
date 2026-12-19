@@ -5,12 +5,10 @@
 #include <cstdint>
 #include <cstring>
 #include <cub/device/device_scan.cuh>
-#include <limits>
 #include <memory>
 #include <span>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "core/deposition_plan.hpp"
@@ -65,18 +63,6 @@ class DeviceArray {
 
   void zero(cudaStream_t stream, const char* operation) {
     check_cuda(cudaMemsetAsync(data(), 0, count_ * sizeof(T), stream), operation);
-  }
-
-  template <typename Host>
-  [[nodiscard]] std::vector<Host> download(std::size_t count, cudaStream_t stream,
-                                           const char* operation) {
-    static_assert(sizeof(Host) == sizeof(T));
-    std::vector<Host> result(count);
-    check_cuda(
-        cudaMemcpyAsync(result.data(), data(), count * sizeof(T), cudaMemcpyDeviceToHost, stream),
-        operation);
-    check_cuda(cudaStreamSynchronize(stream), operation);
-    return result;
   }
 
  private:

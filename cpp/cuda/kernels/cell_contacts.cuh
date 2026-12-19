@@ -251,10 +251,6 @@ __device__ inline void cell_bounds(uint cell, CellContactData data, const float4
   upper[cell] = make_float4(center.x + extent_x, center.y + extent_y, center.z + extent_z, 0.0f);
 }
 
-__device__ inline float cell_larger(float left, float right) {
-  return left < right ? right : left;
-}
-
 // The width of a grid box along one axis, from the widest cell box. The
 // margin keeps rounding from placing overlapping boxes two grid boxes apart.
 __device__ inline float cell_grid_width(float widest) {

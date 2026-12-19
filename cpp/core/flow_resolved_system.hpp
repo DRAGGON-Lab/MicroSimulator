@@ -373,11 +373,10 @@ class ResolvedFlowSystem {
   // it, which converges in fewer iterations and keeps the differences of
   // nearly equal pressures out of binary32.
   //
-  // `cells` adds the drag of the device's cells to `drag`, and the force they
-  // exert besides to the forcing.
-  ResolvedFlowSystem(const SignalGridSpec& spec, std::span<const float> drag,
-                     const FlowBoundary& boundary, std::span<const double> known_pressure = {},
-                     const FlowDrag& cells = {})
+  // `forcing` is the drag on the fluid at each site, and the force on it
+  // besides.
+  ResolvedFlowSystem(const SignalGridSpec& spec, const FlowBoundary& boundary,
+                     std::span<const double> known_pressure = {}, const FlowDrag& forcing = {})
       : spec_(spec),
         layout_(spec),
         fluid_(layout_.site_count(), 1),
@@ -395,19 +394,11 @@ class ResolvedFlowSystem {
     if (!known_pressure.empty() && known_pressure.size() != layout_.site_count()) {
       throw std::logic_error("a known pressure must hold one value per grid site");
     }
-    if (!drag.empty()) {
-      if (drag.size() != layout_.site_count()) {
-        throw std::invalid_argument("flow drag must hold one value per grid site");
-      }
-      std::copy(drag.begin(), drag.end(), drag_.begin());
-    }
-    if ((!cells.drag.empty() && cells.drag.size() != layout_.site_count()) ||
-        (!cells.source.empty() && cells.source.size() != layout_.site_count())) {
+    if ((!forcing.drag.empty() && forcing.drag.size() != layout_.site_count()) ||
+        (!forcing.source.empty() && forcing.source.size() != layout_.site_count())) {
       throw std::invalid_argument("flow drag must hold one value per grid site");
     }
-    for (std::size_t site = 0; site < cells.drag.size(); ++site) {
-      drag_[site] += cells.drag[site];
-    }
+    std::ranges::copy(forcing.drag, drag_.begin());
     for (std::size_t site = 0; site < layout_.site_count(); ++site) {
       fluid_[site] = spec_.solid_site(site) ? 0 : 1;
       if (!std::isfinite(drag_[site]) || drag_[site] < 0.0F) {
@@ -454,7 +445,7 @@ class ResolvedFlowSystem {
       flux_weight_[index] = static_cast<float>(walls.flux_weight(index));
     }
     force_ =
-        resolved_force(layout_, fluid_, active_, boundary.pressure, known_pressure, cells.source);
+        resolved_force(layout_, fluid_, active_, boundary.pressure, known_pressure, forcing.source);
     if (!walls.stated()) {
       return;
     }
@@ -747,7 +738,6 @@ class ResolvedFlowSystem {
   std::vector<float> continuity_;
 };
 
-// How far one resolved block solve iterates.
 // What preconditions the pressure of a resolved block system. The Schur
 // complement D A^-1 G is taken as L (D M^-1 A M^-1 G)^-1 L, the least-squares
 // commutator, with M the momentum diagonal and L = D M^-1 G, whose diagonal
@@ -779,7 +769,8 @@ struct PressurePreconditioner {
 // How far a block solve goes. The outer FGMRES iteration holds the answer to
 // `relative_tolerance` whatever the inner solves reach, so the inner
 // tolerance sets only how the work divides between them, and 10^-2 does the
-// least of it.
+// least of it. An outer iteration holds many of conjugate gradient's, so few
+// of them are allowed.
 struct ResolvedSolveControls {
   float relative_tolerance{1.0e-6F};
   std::uint32_t max_outer_iterations{500};
@@ -905,10 +896,9 @@ template <typename SolveSystem>
   validate_flow_ports(spec, ports);
   const FlowGridLayout layout(spec);
   const auto faces = open_port_faces(spec, layout, ports);
-  const ResolvedSolveControls controls{
-      .relative_tolerance = parameters.relative_tolerance,
-      .max_outer_iterations = parameters.max_iterations,
-  };
+  ResolvedSolveControls controls{.relative_tolerance = parameters.relative_tolerance};
+  controls.max_outer_iterations =
+      std::min(controls.max_outer_iterations, parameters.max_iterations);
   FlowReport report;
   const auto measure = [&](const ResolvedSystemSolve& solved) {
     report.iterations += solved.outer_iterations;
@@ -921,7 +911,7 @@ template <typename SolveSystem>
   std::optional<PortFlowSolve> by_cells;
   if (!parameters.forcing.source.empty()) {
     const std::vector<float> at_rest(ports.size(), 0.0F);
-    const ResolvedFlowSystem forced(spec, {}, port_flow_boundary(layout, ports, at_rest), {},
+    const ResolvedFlowSystem forced(spec, port_flow_boundary(layout, ports, at_rest), {},
                                     parameters.forcing);
     ResolvedSystemSolve solved = solve_refined(forced, controls, solve_system);
     measure(solved);
@@ -937,8 +927,8 @@ template <typename SolveSystem>
         // Where the geometry allows, solve for the correction to the shallow
         // flow's pressure, which already carries the drop along each channel.
         const auto known = shallow_port_pressure(spec, ports, pressures);
-        const ResolvedFlowSystem system(spec, {}, port_flow_boundary(layout, ports, pressures),
-                                        known, dragging);
+        const ResolvedFlowSystem system(spec, port_flow_boundary(layout, ports, pressures), known,
+                                        dragging);
         ResolvedSystemSolve solved = solve_refined(system, controls, solve_system);
         measure(solved);
         PortFlowSolve result{.velocity = std::move(solved.velocity),
@@ -956,8 +946,7 @@ template <typename SolveSystem>
   // The divergence of the combined field and the gaps of the geometry do not
   // depend on the pressures the ports hold.
   const std::vector<float> at_rest(ports.size(), 0.0F);
-  const ResolvedFlowSystem system(spec, {}, port_flow_boundary(layout, ports, at_rest), {},
-                                  dragging);
+  const ResolvedFlowSystem system(spec, port_flow_boundary(layout, ports, at_rest), {}, dragging);
   const std::vector<double> velocity(solution.velocity.begin(), solution.velocity.end());
   const auto divergence = system.flux_divergence(velocity);
   double square_sum = 0.0;

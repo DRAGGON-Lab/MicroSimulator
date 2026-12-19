@@ -133,7 +133,6 @@ float cell_scatter_weight(float4 center, GridShape shape, float4 origin, float4 
   uint count_z = shape.z == 1u || lower_z == shape.z - 1u ? 1u : 2u;
   const auto component = stencil_component(center, shape, origin, spacing, obstacles);
   float fluid_weight = 0.0f;
-  if (raw == 0.0f) return 0.0f;
   unsigned target_bit = ((x - lower_x) << 2) | ((y - lower_y) << 1) | (z - lower_z);
   if ((component & (1u << target_bit)) == 0u) return 0.0f;
   bool dropped = false;
@@ -427,13 +426,13 @@ kernel void advance_coupled_cells(
 // reach of its site add over the step.
 kernel void advance_coupled_grid(
     device const float* levels [[buffer(0)]], device float* output [[buffer(1)]],
-    device const float4* centers [[buffer(5)]], device const float* cell_signal_rates [[buffer(6)]],
-    device atomic_uint* error [[buffer(7)]], constant GridShape& shape [[buffer(9)]],
-    constant float4& origin [[buffer(10)]], constant float4& spacing [[buffer(11)]],
-    constant float& dt [[buffer(12)]], constant uint& signal_count [[buffer(13)]],
-    constant uint& cell_count [[buffer(14)]], constant uint& level_count [[buffer(15)]],
-    device const uchar* obstacles [[buffer(19)]], device const uint* scatter_ends [[buffer(24)]],
-    device const uint* scatter_cells [[buffer(25)]], uint index [[thread_position_in_grid]]) {
+    device const float4* centers [[buffer(2)]], device const float* cell_signal_rates [[buffer(3)]],
+    device atomic_uint* error [[buffer(4)]], constant GridShape& shape [[buffer(5)]],
+    constant float4& origin [[buffer(6)]], constant float4& spacing [[buffer(7)]],
+    constant float& dt [[buffer(8)]], constant uint& signal_count [[buffer(9)]],
+    constant uint& level_count [[buffer(10)]], device const uchar* obstacles [[buffer(11)]],
+    device const uint* scatter_ends [[buffer(12)]], device const uint* scatter_cells [[buffer(13)]],
+    uint index [[thread_position_in_grid]]) {
   if (index >= level_count) {
     return;
   }
@@ -451,14 +450,12 @@ kernel void advance_coupled_grid(
 
   float source = 0.0f;
   float inverse_voxel_volume = 1.0f / (spacing.x * spacing.y * spacing.z);
-  if (cell_count != 0u) {
-    uint first = site == 0u ? 0u : scatter_ends[site - 1u];
-    uint last = scatter_ends[site];
-    for (uint entry = first; entry < last; ++entry) {
-      uint cell = scatter_cells[entry];
-      float weight = cell_scatter_weight(centers[cell], shape, origin, spacing, obstacles, x, y, z);
-      source += weight * cell_signal_rates[cell * signal_count + signal] * inverse_voxel_volume;
-    }
+  uint first = site == 0u ? 0u : scatter_ends[site - 1u];
+  uint last = scatter_ends[site];
+  for (uint entry = first; entry < last; ++entry) {
+    uint cell = scatter_cells[entry];
+    float weight = cell_scatter_weight(centers[cell], shape, origin, spacing, obstacles, x, y, z);
+    source += weight * cell_signal_rates[cell * signal_count + signal] * inverse_voxel_volume;
   }
   float candidate = current + dt * source;
   output[index] = candidate;

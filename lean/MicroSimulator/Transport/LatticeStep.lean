@@ -5,25 +5,22 @@ public import MicroSimulator.Transport.Lattice /- latticeTransportGrid -/
 public import MicroSimulator.Transport.Limited /- limitedRate, vanLeerFaceValue -/
 
 /-!
-# The rate of transport on the lattice
+# A step of transport on the lattice
 
 `FaceFlux` and `Limited` give the rate of change of a concentration from the conductance and the
 flow between two sites, whatever the sites are. This module says what both are on a lattice whose
-faces carry a velocity, and evaluates the rate there.
+faces carry a velocity, and works out backward Euler steps there.
 
-A face of velocity `w` along an axis of spacing `h` carries the volume `w / h` per unit time and
-unit site volume from the site below it to the site above it. At the two ends along `x` the sites
-share a face with a reservoir.
-
-The limited scheme needs the site *beyond* the upwind one, on its far side from the face. Where that
-site is solid, or past the edge of the lattice, the face carries the upwind value alone.
+A backward Euler step is an equation for the new concentrations, and an example of one needs them
+exactly. It therefore chooses the concentrations after the step, and the equation gives those before
+it, `Case.before`.
 -/
 
 @[expose] public section
 
 namespace MicroSimulator
 
-namespace LatticeRate
+namespace LatticeStep
 
 variable {s : Shape}
 
@@ -84,6 +81,8 @@ structure Case (s : Shape) where
   held : ℚ × ℚ := (3, 1 / 2)
   /-- the diffusivity, as the square of a number, which is therefore not negative -/
   rootD : ℚ := 1 / 2
+  /-- the length of the step -/
+  Δt : ℚ := 1 / 4
 
 namespace Case
 
@@ -105,20 +104,35 @@ def velocity (x : s.Face) : ℚ :=
     ((seed ^ 2 + above) % 17 : ℕ) / 8 - 1
   else 0
 
-/-- The concentration: zero in a solid, and rising and falling from site to site elsewhere. -/
-def c (t : s.Sites) : ℚ := if ex.fluid t then FluidGrid.scatter 23 2 t / 8 else 0
+/-- **The concentration after the step**: zero in a solid, and elsewhere a term of each coordinate.
+The second differences of the terms are powers of two, which the limiter of van Leer divides by, so
+the concentration before the step is exact in binary. Along `x` every ratio of successive
+differences is positive and the limiter acts; along `y` it meets an extremum. -/
+def after (t : s.Sites) : ℚ :=
+  if ex.fluid t then
+    (([0, 1, 4, 9, 12, 13].getD t.1 0 + [6, 3, 2, 5, 6].getD t.2.1 0 + 3 * t.2.2 + 8 : ℕ) : ℚ) / 8
+  else 0
 
-/-- The loss rate, zero in a solid. -/
-def lossRate (t : s.Sites) : ℚ := |if ex.fluid t then FluidGrid.scatter 5 1 t / 4 else 0|
+/-- The loss rate, zero in a solid. Where more flows into a site than out of it, it is larger by the
+difference, so that each row of the step's equations has a positive sum. -/
+def lossRate (t : s.Sites) : ℚ :=
+  if ex.fluid t then
+    let gain := ∑ axis, (ex.velocity ⟨axis, s.lowerFace axis t⟩ -
+      ex.velocity ⟨axis, s.upperFace axis t⟩) / ex.h axis
+    |FluidGrid.scatter 5 1 t / 4 + max 0 gain|
+  else 0
 
-/-- The source, zero in a solid. -/
-def source (t : s.Sites) : ℚ := if ex.fluid t then FluidGrid.scatter 7 5 t / 2 else 0
+theorem lossRate_nonneg (t : s.Sites) : 0 ≤ ex.lossRate t := by
+  unfold lossRate
+  split
+  · exact abs_nonneg _
+  · exact le_rfl
 
 /-- The grid with its faces closed at the ends. -/
 def closed : TransportGrid s.Sites ℚ :=
   latticeTransportGrid (ex.rootD * ex.rootD) ex.h (mul_self_nonneg _)
     (fun t => ex.fluid t = true) (flow ex.h ex.velocity)
-    (flow_antisymm ex.h ex.velocity) ex.lossRate fun _ => abs_nonneg _
+    (flow_antisymm ex.h ex.velocity) ex.lossRate ex.lossRate_nonneg
 
 /-- Whether a site shares a face with a reservoir below it, or with one above it. -/
 def onReservoir (up : Bool) (t : s.Sites) : Bool :=
@@ -144,29 +158,50 @@ def edgeValue (t : s.Sites) : ℚ :=
 def grid : TransportGrid s.Sites ℚ :=
   ex.closed.withBoundary ex.edgeConductance ex.edgeFlow fun _ => abs_nonneg _
 
-/-- **The worked example of a rate**: `rate(c)` at each fluid site. -/
+/-- What the reservoirs feed each site. -/
+def fed : s.Sites → ℚ :=
+  TransportGrid.boundarySource ex.edgeConductance ex.edgeFlow ex.edgeValue
+
+/-- The source, zero in a solid. -/
+def source (t : s.Sites) : ℚ := if ex.fluid t then FluidGrid.scatter 5 2 t / 4 else 0
+
+/-- **The concentration before the step**: that after it, less what the step adds at the rate of
+change there. It is zero in a solid. -/
+def before (limited : Bool) (t : s.Sites) : ℚ :=
+  if ex.fluid t then
+    ex.after t - ex.Δt * ex.grid.limitedRate (faceValue limited ex.fluid ex.after) ex.after
+      (fun i => ex.source i + ex.fed i) t
+  else 0
+
+/-- **The worked example of a step**: the concentrations that solve its equations.
+
+The error of a computed solution is bounded by the residual it leaves. Each row of the equations has
+its only positive entry on the diagonal, and a sum of at least one, so under the upwind scheme no
+error exceeds the largest residual. The scale is therefore the same at every fluid site: the largest
+sum of the sizes of the terms of an equation. -/
 def worked (name : String) (limited : Bool) : Example :=
-  let φ := faceValue limited ex.fluid ex.c
-  let fed := TransportGrid.boundarySource ex.edgeConductance ex.edgeFlow ex.edgeValue
-  let rate (t : s.Sites) : ℚ :=
-    if ex.fluid t then ex.grid.limitedRate φ ex.c (fun i => ex.source i + fed i) t
-    else 0
+  let φ := faceValue limited ex.fluid ex.after
+  let before := ex.before limited
+  let fed := ex.fed
   let size (t : s.Sites) : ℚ :=
     if ex.fluid t then
-      ∑ j, (ex.grid.k t j * (|ex.c t| + |ex.c j|) +
-        |ex.grid.u t j| * (|φ t j| + |φ j t|)) + ex.grid.lam t * |ex.c t| +
-        |ex.source t| + |fed t|
+      |ex.after t| + |before t| + ex.Δt * (
+        ∑ j, (ex.grid.k t j * (|ex.after t| + |ex.after j|) +
+          |ex.grid.u t j| * (|φ t j| + |φ j t|)) + ex.grid.lam t * |ex.after t| +
+          |ex.source t| + |fed t|)
     else 0
+  let largest := (s.sites.map size).foldl max 0
   let flag (b : Bool) : ℚ := if b then 1 else 0
   { name := name, shape := s, h := ex.h
     inputs := [
       ("solid", .sites (indicator fun t => !ex.fluid t)), ("velocity", .faces ex.velocity),
-      ("concentration", .sites ex.c), ("source", .sites ex.source),
+      ("concentration before", .sites before), ("source", .sites ex.source),
       ("loss rate", .sites ex.lossRate), ("diffusivity", .number (ex.rootD * ex.rootD)),
       ("open to reservoirs", .number (flag ex.reservoirs)),
       ("reservoirs", .list [ex.held.1, ex.held.2]),
-      ("limited", .number (flag limited))]
-    answers := [("rate of change", ⟨.sites rate, .sites size⟩)] }
+      ("limited", .number (flag limited)), ("step", .number ex.Δt)]
+    answers := [("concentration after",
+      ⟨.sites ex.after, .sites fun t => if ex.fluid t then largest else 0⟩)] }
 
 end Case
 
@@ -182,13 +217,13 @@ def layer : Case ⟨4, 5, 1⟩ where
   fluid t := !(t.1.val = 1 && t.2.1.val = 3)
   reservoirs := false
 
-/-- **The worked examples of the rate of transport**, under each scheme. -/
+/-- **The worked examples of a step of transport**, under each scheme. -/
 def examples : List Example := [
   channel.worked "a channel between reservoirs, upwind" false,
   channel.worked "a channel between reservoirs, limited" true,
   layer.worked "a closed layer, upwind" false,
   layer.worked "a closed layer, limited" true]
 
-end LatticeRate
+end LatticeStep
 
 end MicroSimulator

@@ -26,11 +26,11 @@ The trajectory scenario composes coupled intracellular/extracellular rates, grow
 
 ## Signal grid
 
-The signal-grid scenario uses two fields on a 9-by-7-by-5 anisotropic lattice, mixed diffusion, a uniform flow through every open face, fixed reservoirs on the x and z faces, and no-flux y boundaries. One native transport step and an interior trilinear sample are compared with the CPU reference using absolute and relative tolerances of `5e-6`. Every variant runs again under the van Leer advection scheme. A further variant makes every face a fixed reservoir, gives three of them patches with their own concentrations, each indexed by a different pair of axes, and sends a velocity field through all six. An available backend is skipped until it advertises native signal-grid support; after that advertisement this executable is its hardware conformance gate.
+The signal-grid scenario uses two fields on a 9-by-7-by-5 anisotropic lattice, mixed diffusion, a uniform flow through every open face, fixed reservoirs on the x and z faces, and no-flux y boundaries. One native transport step and an interior trilinear sample are compared with the CPU reference using absolute and relative tolerances of `5e-6`. Every variant runs again under the van Leer advection scheme. A further variant makes every face a fixed reservoir, gives three of them patches with their own concentrations, each indexed by a different pair of axes, and sends a velocity field through all six.
 
 ## Coupled rates
 
-The coupled scenario uses 513 heterogeneous cells, three intracellular species, and two signals on a 9-by-7-by-5 anisotropic lattice. It combines post-growth dilution, fractional old-field sampling, typed species and signal outputs, transport, and repeated trilinear scatter destinations in one step. Cell state uses an absolute tolerance of `2e-5` and grid state uses `1e-4` to allow backend-specific floating-point accumulation order. A crowded scenario places 400 cells on a 6-by-1-by-4 lattice with one obstacle: most share a single voxel, and the rest sit on lattice planes and on the upper domain faces, so many cells scatter into the same few sites and stencils with one site per axis are exercised. An available backend is skipped until it advertises the complete native coupled operation; after advertisement this executable becomes its hardware gate.
+The coupled scenario uses 513 heterogeneous cells, three intracellular species, and two signals on a 9-by-7-by-5 anisotropic lattice. It combines post-growth dilution, fractional old-field sampling, typed species and signal outputs, transport, and repeated trilinear scatter destinations in one step. Cell state uses an absolute tolerance of `2e-5` and grid state uses `1e-4` to allow backend-specific floating-point accumulation order. A crowded scenario places 400 cells on a 6-by-1-by-4 lattice with one obstacle: most share a single voxel, and the rest sit on lattice planes and on the upper domain faces, so many cells scatter into the same few sites and stencils with one site per axis are exercised.
 
 ## Checkpoint resume
 
@@ -46,7 +46,17 @@ The external-constraint scenario compares every typed field and per-cell inciden
 
 ## Contact dynamics
 
-The contact dynamics scenario solves the same contact systems on each backend and on the CPU reference: a pair, and chains of cells pressed together against a wall with a fixed cell at the far end, an inactive row, mixed compliances, and each growth load law, and the same chains with each pair also tied by rows that pull and hold up to a strength, of which some hold and some give way. Both solves must converge, the backend's multipliers must lie within their rows' bounds and satisfy the complementarity conditions to twice the solve tolerance, and the velocities, elongation rates, and loads they produce must match the reference, whose solution is unique. A solve restarted from its own solution takes no iterations, an iteration limit is reported with the multipliers reached, and an empty system is accepted. The scenario then runs a colony whose poles bind to a floor and let go, which must repeat its links and positions exactly on each backend and hold within 15% as many links over the run as the CPU does, a closed chamber until it fills and holds, and an unconfined colony that must elongate exactly as the same lineage does without contact. A larger chamber filled by division over 300 steps must repeat exactly on each backend, every step taking the same solver iterations, and fill to within 15% of the CPU's population. The same executable is the native Metal and CUDA hardware acceptance gate.
+The contact dynamics scenario steps the same colonies on each backend:
+
+- A closed chamber, which grows until it fills and then holds.
+- A free colony, which must elongate exactly as the same lineage does without contact.
+- A cell in the corner of a box and of a cylinder, which must meet three faces.
+- A colony whose poles bind to a floor and let go, which must repeat its links and positions exactly and hold within 15% as many links over the run as the CPU does.
+- A larger chamber filled by division over 300 steps, which must repeat exactly, every step taking the same solver iterations, and fill to within 15% of the CPU's population.
+- On a device, sparse cells on a floor on both sides of the size at which the solve is staged, which must agree with the CPU and with each other to `1e-5`.
+- On a device, two blocks of growing cells in which every cell touches its neighbors, one below that size and one above it, which must repeat exactly and agree with the CPU within `2e-3` in position and length.
+
+The same executable is the native Metal and CUDA hardware acceptance gate.
 
 ## Worked examples
 
@@ -61,6 +71,8 @@ Each exact value is held as the unevaluated sum of two binary64 numbers, within 
 The probes of the flow solvers are `cpp/cpu/cpu_kernel_probe.cpp`, `metal::FlowSolver::probe`, and `cuda::probe_flow_kernel`. The probes in `step_probes.cpp` serve every backend, because they go through the interface that a simulation runs a step by: the stages of a contact substep, the drift of cells in a flow, growth, a step of a signal grid, the binding of links, and dilution. A probe calls the code that the solver runs. A file that no entry reads fails the test. Continuous integration writes the files again and fails if they differ from the committed ones.
 
 The contact substep is evaluated at forces that the example gives, so it tests everything that the solve's answer is made of and not the iteration that finds the forces. The example also gives the drag on each cell, because that of a spheroid is not rational, and the turn of a cell's axis is not compared for the same reason. Its probe runs twice, once with the kernels that solve a small system in one group and once with those that solve a large one step by step.
+
+The step of a signal grid is an iterative solve whose answer is known. Its example chooses the concentrations after a backward Euler step, and the equations of the step give those before it. Each row of the equations has a positive sum of at least one, so under the upwind scheme an error in the answer is no larger than the largest residual. The limited scheme is held to the same allowance. The solve is asked for a residual as small as binary32 allows. Its probe also runs twice: once on the example as it stands, and once on 128 copies of its signal, which is more than CUDA solves in one group.
 
 ### Coverage
 

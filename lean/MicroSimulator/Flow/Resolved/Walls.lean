@@ -27,8 +27,7 @@ wall the velocity is taken to fall linearly to zero, and the share is what that 
 the wall to halfway toward the next face, `wallWeight`. Between two walls it is a parabola, which
 carries `gapWeight`.
 
-*The drag of a face* is then the mean drag of the fluid sites beside it, of porous material and of
-cells, with the wall drag.
+*The drag of a face* is then the mean drag of the fluid sites beside it, with the wall drag.
 -/
 
 @[expose] public section
@@ -269,20 +268,19 @@ def channelBetweenWalls (shape : Shape) (h : Fin 3 → ℚ) :
   ⟨around shape h solid opened, distance⟩
 
 /-- **The assembly of the solver's grid**, worked out: the masks, the drag and the share of each
-face, from the solid sites and the drags of porous material and of cells. -/
+face, from the solid sites and the drag of the cells. -/
 def assemblyOf (name : String) (g : FluidGrid ℚ) (opened : g.shape.Face → Bool)
     (distance : Option (g.shape.Sites → ℚ)) : Example where
   name := name
   shape := g.shape
   h := g.h
   inputs :=
-    let drag (seed : ℕ) (t : g.shape.Sites) := scatter 23 seed t / 8
     [("solid", .sites (indicator (!g.fluid ·))), ("opened", .faces (indicator opened)),
       ("knows its walls", .number (if distance.isSome then 1 else 0)),
       ("distance to a wall", .sites (distance.getD fun t => scatter 11 4 t / 4)),
-      ("porous drag", .sites (drag 1)), ("drag of cells", .sites (drag 2))]
+      ("drag of cells", .sites fun t => scatter 23 1 t / 8)]
   answers :=
-    let drag (t : g.shape.Sites) : Rounded := (scatter 23 1 t / 8 : ℚ) + (scatter 23 2 t / 8 : ℚ)
+    let drag (t : g.shape.Sites) : Rounded := (scatter 23 1 t / 8 : ℚ)
     let distance := distance.map fun r t => (r t : Rounded)
     [("fluid", .known (.sites (indicator g.fluid))),
       ("carries flow", .known (.faces (indicator g.carries))),

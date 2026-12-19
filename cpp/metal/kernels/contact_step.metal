@@ -50,9 +50,10 @@ kernel void step_scan_kernel(constant ContactStepBindings& b [[buffer(0)]],
 }
 
 // Reduces each contact_reduction_width-wide block of `lanes` into its first
-// element, as contact_reduction_tree does for a block of `count` terms. Every
-// thread of the group passes the same `limit`, the largest count among the
-// blocks, so the strides no block takes are skipped by all of them.
+// element: for stride = width / 2, ..., 1, element i takes element i + stride
+// whenever i < stride and i + stride < count. Every thread of the group passes
+// the same `limit`, the largest count among the blocks, so the strides no block
+// takes are skipped by all of them.
 void step_tree_blocks(threadgroup float4* lanes, uint lane, uint count, uint limit) {
   uint position = lane % contact_reduction_width;
   for (uint stride = contact_reduction_width / 2u; stride > 0u; stride /= 2u) {

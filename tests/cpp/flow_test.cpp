@@ -9,6 +9,7 @@
 
 #include "../../cpp/core/flow_multigrid.hpp"
 #include "../../cpp/core/flow_resolved_system.hpp"
+#include "../../cpp/core/flow_solve_probe.hpp"
 #include "../../cpp/cpu/cpu_flow_multigrid.hpp"
 #include "core/simulation.hpp"
 
@@ -113,7 +114,8 @@ int main() {
     spec.obstacles.assign(spec.site_count(), 0);
     spec.obstacles[22] = 1;
     std::vector<float> drag(spec.site_count(), 0.3F);
-    const microsimulator::detail::ResolvedFlowSystem system(spec, drag, y_boundary(spec));
+    const microsimulator::detail::ResolvedFlowSystem system(spec, y_boundary(spec), {},
+                                                                {.drag = drag, .source = {}});
     std::vector<double> u(system.active().size()), v(u.size()), p(spec.site_count());
     for (std::size_t i = 0; i < u.size(); ++i) {
       u[i] = system.active()[i] ? std::sin(static_cast<double>(i)) : 0;
@@ -166,7 +168,7 @@ int main() {
     assert(std::abs(walls.flux_weight(last) - (0.9 * 0.9 / 0.8)) < 1e-6);
     assert(walls.flux_weight(middle) == 1.0);
 
-    const microsimulator::detail::ResolvedFlowSystem system(spec, {}, y_boundary(spec));
+    const microsimulator::detail::ResolvedFlowSystem system(spec, y_boundary(spec));
     assert(std::abs(system.wall_hold(first, 0, -1) - 5.0) < 1e-5);
     // The wall half a spacing away, where the faces between sites put it,
     // holds twice the face's value.
@@ -205,7 +207,7 @@ int main() {
     assert(largest_divergence(spec, solved.field) < 1e-4F);
     auto between = spec;
     between.wall_distance.clear();
-    const microsimulator::detail::ResolvedFlowSystem plain(between, {}, y_boundary(between));
+    const microsimulator::detail::ResolvedFlowSystem plain(between, y_boundary(between));
     assert(std::ranges::all_of(plain.flux_weight(), [](float weight) { return weight == 1.0F; }));
     assert(plain.wall_drag(first) == 0.0F);
   }
@@ -228,7 +230,8 @@ int main() {
     }
     spec.obstacles[at(0, 9, 0)] = 1;
     std::vector<float> drag(spec.site_count(), 0.3F);
-    const microsimulator::detail::ResolvedFlowSystem system(spec, drag, y_boundary(spec));
+    const microsimulator::detail::ResolvedFlowSystem system(spec, y_boundary(spec), {},
+                                                                {.drag = drag, .source = {}});
     const auto commutator = microsimulator::detail::pressure_preconditioner(system);
     const auto pocket = at(2, 5, 1);
     assert(commutator.held[pocket] == 0.0F);

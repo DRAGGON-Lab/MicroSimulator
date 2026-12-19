@@ -232,7 +232,6 @@ class SignalGrid {
   // Replaces the per-signal values of one patch of a fixed boundary, such as
   // the composition of the media entering at one of several inlets on a face.
   void set_boundary_patch_values(GridFace face, std::size_t patch, std::span<const float> values);
-  void validate_step(float dt) const;
   void validate() const;
 
  private:
@@ -300,9 +299,10 @@ void settle_step_levels(const SignalGridSpec& spec, std::vector<float>& levels);
 // last patch that holds it.
 [[nodiscard]] std::vector<double> signal_boundary_amounts(const SignalGridSpec& spec,
                                                           std::span<const float> after, float dt);
-// The rate of change of each level under transport and the grid's reaction.
-[[nodiscard]] std::vector<float> signal_grid_rates(const SignalGrid& grid,
-                                                   std::span<const float> levels);
+// Leaves in `rates` the rate of change of each level under transport and the
+// grid's reaction.
+void signal_grid_rates(const SignalGrid& grid, std::span<const float> levels,
+                       std::vector<float>& rates);
 [[nodiscard]] SignalSolveResult signal_grid_implicit_candidate(
     const SignalGrid& grid, float dt, std::span<const float> source_rates = {});
 

@@ -248,8 +248,7 @@ const std::vector<KernelOfExamples>& kernels() {
        .inputs = {{"obstacles", {"solid"}},
                   {"stated", {"knows its walls"}},
                   {"wall_distance", {"distance to a wall"}},
-                  {"drag", {"porous drag"}},
-                  {"cell_drag", {"drag of cells"}},
+                  {"drag", {"drag of cells"}},
                   {"open", {"opened"}}},
        .outputs = {{"fluid", {"fluid"}, 0},
                    {"active", {"carries flow"}, 0},
@@ -354,24 +353,43 @@ const std::vector<KernelOfExamples>& kernels() {
        .inputs = {{"lengths", {"lengths"}}, {"added", {"added"}}, {"radii", {"radii"}}},
        .outputs = {{"dilution", {"dilution"}, counted}},
        .precision = on_the_host},
-      // The longest path to a rate goes through a conductance (three
-      // roundings), the difference of a diffusive flux (three) and its product
-      // with the conductance, the increment of the limiter (five) and its
+      // The answer solves the equations of a step, and its error is at most the
+      // residual the solve leaves, which is measured in the largest size of an
+      // equation. Evaluating a residual rounds a conductance (three), a
+      // diffusive flux (four), the increment of the limiter (five) and its
       // product with a velocity over a spacing (three), the nine additions of
-      // three axes, and the reaction (four at most).
+      // three axes, and the reaction and the step (six). The solve stops at a
+      // root mean square of two roundings of the right-hand side and four of
+      // the first residual, and over the 60 sites of the larger example no
+      // residual is more than eight times that.
       {.file = "transport",
-       .kernel = "transport_rates",
+       .kernel = "transport_step",
        .inputs = {{"obstacles", {"solid"}},
                   {"velocity", {"velocity"}},
-                  {"levels", {"concentration"}},
+                  {"levels", {"concentration before"}},
                   {"source_rates", {"source"}},
                   {"loss_rates", {"loss rate"}},
                   {"diffusion", {"diffusivity"}},
                   {"open", {"open to reservoirs"}},
                   {"reservoirs", {"reservoirs"}},
-                  {"limited", {"limited"}}},
-       .outputs = {{"rates", {"rate of change"}, 3 + 3 + 1 + 5 + 3 + 9 + 4}},
-       .precision = on_the_host},
+                  {"limited", {"limited"}},
+                  {"dt", {"step"}}},
+       .outputs = {{"levels", {"concentration after"}, 3 + 4 + 5 + 3 + 9 + 6 + (8 * (2 + 4))}},
+       .precision = in_binary32},
+      {.file = "transport",
+       .kernel = "transport_step_by_sweeps",
+       .inputs = {{"obstacles", {"solid"}},
+                  {"velocity", {"velocity"}},
+                  {"levels", {"concentration before"}},
+                  {"source_rates", {"source"}},
+                  {"loss_rates", {"loss rate"}},
+                  {"diffusion", {"diffusivity"}},
+                  {"open", {"open to reservoirs"}},
+                  {"reservoirs", {"reservoirs"}},
+                  {"limited", {"limited"}},
+                  {"dt", {"step"}}},
+       .outputs = {{"levels", {"concentration after"}, 3 + 4 + 5 + 3 + 9 + 6 + (8 * (2 + 4))}},
+       .precision = in_binary32},
   };
   return table;
 }

@@ -266,28 +266,6 @@ float signal_operator_diagonal(const SignalGridSpec& spec, std::size_t signal, s
   return diagonal;
 }
 
-// Transport rates of a grid whose invariants the caller has already validated.
-void transport_rates_into(const SignalGrid& grid, std::span<const float> levels,
-                          std::vector<float>& rates);
-
-// Transport plus affine reaction rates of an already validated grid.
-void operator_rates_into(const SignalGrid& grid, std::span<const float> levels,
-                         std::vector<float>& rates) {
-  transport_rates_into(grid, levels, rates);
-  const auto& reaction = grid.spec().reaction;
-  if (!reaction.has_value()) {
-    return;
-  }
-  const auto sites = grid.spec().site_count();
-  for_each_fluid(
-      grid.spec(), grid.layout().fluid_sites,
-      [&](std::size_t signal, std::size_t site, std::uint32_t, std::uint32_t, std::uint32_t) {
-        const auto index = (signal * sites) + site;
-        rates[index] +=
-            reaction->source_rates[index] - (reaction->loss_rates[index] * levels[index]);
-      });
-}
-
 // The root mean square, over every level of the grid, of values that are zero
 // at obstacle sites.
 float rms(const SignalGrid& grid, std::span<const float> values) {
@@ -899,25 +877,14 @@ void SignalGrid::set_reaction(std::optional<SignalGridAffineReaction> reaction) 
   revision_ = next_revision();
 }
 
-void SignalGrid::validate_step(float dt) const {
-  if (!std::isfinite(dt) || dt < 0.0F) {
-    throw std::invalid_argument("time step must be finite and non-negative");
-  }
-}
-
 void SignalGrid::validate() const {
   spec_.validate();
   validate_signal_levels(spec_, levels_);
 }
 
-std::vector<float> signal_grid_rates(const SignalGrid& grid, std::span<const float> levels) {
-  std::vector<float> rates;
-  operator_rates_into(grid, levels, rates);
-  return rates;
-}
-
 namespace {
 
+// Transport rates of a grid whose invariants the caller has already validated.
 void transport_rates_into(const SignalGrid& grid, std::span<const float> levels,
                           std::vector<float>& rates) {
   const auto& spec = grid.spec();
@@ -1055,6 +1022,25 @@ void transport_rates_into(const SignalGrid& grid, std::span<const float> levels,
 
 }  // namespace
 
+void signal_grid_rates(const SignalGrid& grid, std::span<const float> levels,
+                       std::vector<float>& rates) {
+  transport_rates_into(grid, levels, rates);
+  const auto& reaction = grid.spec().reaction;
+  if (!reaction.has_value()) {
+    return;
+  }
+  const auto sites = grid.spec().site_count();
+  for_each_fluid(
+      grid.spec(), grid.layout().fluid_sites,
+      [&](std::size_t signal, std::size_t site, std::uint32_t, std::uint32_t, std::uint32_t) {
+        const auto index = (signal * sites) + site;
+        rates[index] +=
+            reaction->source_rates[index] - (reaction->loss_rates[index] * levels[index]);
+      });
+}
+
+namespace {}  // namespace
+
 SignalSolveResult signal_grid_implicit_candidate(const SignalGrid& grid, float dt,
                                                  std::span<const float> source_rates) {
   if (!std::isfinite(dt) || dt < 0.0F) {
@@ -1106,7 +1092,7 @@ SignalSolveResult signal_grid_implicit_candidate(const SignalGrid& grid, float d
   // Leaves the operator rates of the current iterate in `rates`, which the
   // next sweep reuses.
   const auto residual_rms = [&] {
-    operator_rates_into(grid, current, rates);
+    signal_grid_rates(grid, current, rates);
     for_each_level([&](std::size_t index, std::size_t) {
       residual[index] = right_hand_side[index] - current[index] + (dt * rates[index]);
     });

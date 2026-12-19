@@ -277,16 +277,6 @@ void require_near(const std::vector<float>& actual, const std::vector<float>& ex
   }
 }
 
-template <std::size_t N>
-std::vector<float> flatten(const std::vector<std::array<float, N>>& rows) {
-  std::vector<float> values;
-  values.reserve(N * rows.size());
-  for (const auto& row : rows) {
-    values.insert(values.end(), row.begin(), row.end());
-  }
-  return values;
-}
-
 constexpr double backend_tolerance = 1e-5;
 
 void require_close(const Reference& actual, const Reference& expected, const std::string& label) {

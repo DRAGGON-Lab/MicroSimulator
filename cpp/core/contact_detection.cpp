@@ -153,11 +153,12 @@ void ContactDetection::upload_bytes(StepBuffer buffer, const void* data, std::si
 
 ContactGraph find_cell_contacts(ContactStepDevice& device, const WorldState& state,
                                 const ContactParameters& parameters) {
-  const auto plan = plan_cell_contacts(state, parameters);
-  if (plan.data.cell_count < 2) {
-    return ContactGraph(plan.data.cell_count, {});
+  validate_contact_parameters(parameters);
+  const auto plan = plan_cell_contacts(state);
+  if (plan.cell_count < 2) {
+    return ContactGraph(plan.cell_count, {});
   }
-  ContactDetection detection(device, plan.data.cell_count, plan.data.bucket_count, 0);
+  ContactDetection detection(device, plan.cell_count, plan.bucket_count, 0);
   detection.params.margin = parameters.activation_margin;
   detection.load_cells(plan.centers, plan.axes, plan.ids);
   const auto words = find_all(

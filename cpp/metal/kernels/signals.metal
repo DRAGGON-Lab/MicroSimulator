@@ -113,13 +113,12 @@ kernel void implicit_jacobi(
     device const float* fixed_values [[buffer(4)]], device atomic_uint* error [[buffer(5)]],
     constant uint* boundary_kinds [[buffer(6)]], constant GridShape& shape [[buffer(7)]],
     constant float4& spacing [[buffer(8)]], constant float& dt [[buffer(9)]],
-    constant uint& signal_count [[buffer(10)]], constant uint& level_count [[buffer(11)]],
-    device const float* reaction_source [[buffer(12)]],
-    device const float* reaction_loss [[buffer(13)]], device const uchar* obstacles [[buffer(14)]],
-    device const float* x_faces [[buffer(15)]], device const float* y_faces [[buffer(16)]],
-    device const float* z_faces [[buffer(17)]], constant uint& has_velocity_field [[buffer(18)]],
-    device const uint* fluid_sites [[buffer(19)]], constant uint& fluid_count [[buffer(20)]],
-    device const uint* gate [[buffer(21)]], uint entry [[thread_position_in_grid]]) {
+    constant uint& signal_count [[buffer(10)]], device const float* reaction_source [[buffer(11)]],
+    device const float* reaction_loss [[buffer(12)]], device const uchar* obstacles [[buffer(13)]],
+    device const float* x_faces [[buffer(14)]], device const float* y_faces [[buffer(15)]],
+    device const float* z_faces [[buffer(16)]], constant uint& has_velocity_field [[buffer(17)]],
+    device const uint* fluid_sites [[buffer(18)]], constant uint& fluid_count [[buffer(19)]],
+    device const uint* gate [[buffer(20)]], uint entry [[thread_position_in_grid]]) {
   if (entry >= signal_count * fluid_count || gate[0] != 0u) {
     return;
   }
@@ -143,12 +142,12 @@ kernel void implicit_residual_terms(
     device const float* fixed_values [[buffer(4)]], constant uint* boundary_kinds [[buffer(5)]],
     constant GridShape& shape [[buffer(6)]], constant float4& spacing [[buffer(7)]],
     constant float& dt [[buffer(8)]], constant uint& signal_count [[buffer(9)]],
-    constant uint& level_count [[buffer(10)]], device const float* reaction_source [[buffer(11)]],
-    device const float* reaction_loss [[buffer(12)]], device const uchar* obstacles [[buffer(13)]],
-    device const float* x_faces [[buffer(14)]], device const float* y_faces [[buffer(15)]],
-    device const float* z_faces [[buffer(16)]], constant uint& has_velocity_field [[buffer(17)]],
-    device const uint* fluid_sites [[buffer(18)]], constant uint& fluid_count [[buffer(19)]],
-    device const uint* gate [[buffer(20)]], uint entry [[thread_position_in_grid]]) {
+    device const float* reaction_source [[buffer(10)]],
+    device const float* reaction_loss [[buffer(11)]], device const uchar* obstacles [[buffer(12)]],
+    device const float* x_faces [[buffer(13)]], device const float* y_faces [[buffer(14)]],
+    device const float* z_faces [[buffer(15)]], constant uint& has_velocity_field [[buffer(16)]],
+    device const uint* fluid_sites [[buffer(17)]], constant uint& fluid_count [[buffer(18)]],
+    device const uint* gate [[buffer(19)]], uint entry [[thread_position_in_grid]]) {
   if (entry >= signal_count * fluid_count || gate[0] != 0u) {
     return;
   }

@@ -520,7 +520,7 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
       for (const auto& command : pending_) submit(command);
     };
     try {
-      if (pending_.size() < 8) {
+      if (pending_.size() < 16) {
         launch();
       } else if (previous_round_ == pending_) {
         round_graph_.run(stream_, launch);

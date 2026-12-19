@@ -36,9 +36,6 @@ void validate_rate_step(const WorldState& state, const SignalGrid* grid, const R
       (grid == nullptr || plan.signal_count() != grid->spec().signal_count)) {
     throw std::invalid_argument("rate plan and signal grid counts disagree");
   }
-  if (grid != nullptr) {
-    grid->validate_step(dt);
-  }
   if (previous_lengths.size() != state.size()) {
     throw std::invalid_argument("previous cell lengths and world state cell counts disagree");
   }

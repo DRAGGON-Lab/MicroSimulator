@@ -244,8 +244,10 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
     throw std::invalid_argument("time step must be finite and non-negative");
   }
   const auto geometry = state_.geometry_state();
-  validate_rate_step(state_, signal_grid_ ? &*signal_grid_ : nullptr, rate_plan_, geometry.lengths,
-                     geometry.lengths, dt);
+  if (rate_plan_.signal_count() != 0) {
+    validate_rate_step(state_, signal_grid_ ? &*signal_grid_ : nullptr, rate_plan_,
+                       geometry.lengths, geometry.lengths, dt);
+  }
   // Division precedes motion. The initial lengths for dilution belong to
   // the cells about to move, which may differ from the saved population.
   std::vector<float> initial_rest;

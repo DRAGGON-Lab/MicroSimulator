@@ -29,10 +29,15 @@ inline ExternalContactGraph find_external_contacts(
 // The contacts of every pair of cells, with no broad phase to miss one.
 inline ContactGraph find_cell_contacts_exhaustive(const WorldState& state,
                                                   const ContactParameters& parameters = {}) {
-  auto plan = detail::plan_cell_contacts(state, parameters);
+  const auto plan = detail::plan_cell_contacts(state);
+  device::CellContactData data{};
+  data.cell_count = plan.cell_count;
+  data.activation_margin = parameters.activation_margin;
+  data.parallel_sine_threshold = contact_parallel_sine_threshold;
+  data.degeneracy_epsilon = contact_degeneracy_epsilon;
   std::vector<device::uint2> candidates;
-  for (std::uint32_t first = 0; first < plan.data.cell_count; ++first) {
-    for (std::uint32_t second = first + 1; second < plan.data.cell_count; ++second) {
+  for (std::uint32_t first = 0; first < plan.cell_count; ++first) {
+    for (std::uint32_t second = first + 1; second < plan.cell_count; ++second) {
       const bool ordered = plan.ids[first] < plan.ids[second];
       candidates.push_back({ordered ? first : second, ordered ? second : first});
     }
@@ -41,14 +46,14 @@ inline ContactGraph find_cell_contacts_exhaustive(const WorldState& state,
   std::vector<std::uint32_t> ends(total);
   std::uint32_t contacts = 0;
   for (std::uint32_t pair = 0; pair < total; ++pair) {
-    contacts += device::cell_pair_count(pair, total, plan.data, plan.centers.data(),
+    contacts += device::cell_pair_count(pair, total, data, plan.centers.data(),
                                         plan.axes.data(), candidates.data());
     ends[pair] = contacts;
   }
-  plan.data.contact_capacity = contacts;
+  data.contact_capacity = contacts;
   std::vector<device::CellContactRecord> records(contacts);
   for (std::uint32_t pair = 0; pair < total; ++pair) {
-    device::cell_pair_fill(pair, total, plan.data, plan.centers.data(), plan.axes.data(),
+    device::cell_pair_fill(pair, total, data, plan.centers.data(), plan.axes.data(),
                            candidates.data(), ends.data(), records.data());
   }
   return detail::finish_cell_contacts(plan, records);

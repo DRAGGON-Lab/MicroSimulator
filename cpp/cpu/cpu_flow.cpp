@@ -144,7 +144,7 @@ void FlowParameters::validate() const {
   }
 }
 
-void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> ports, bool driven) {
+void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> ports) {
   spec.validate();
   if (ports.empty()) {
     throw std::invalid_argument("flow needs at least one port");
@@ -199,7 +199,7 @@ void validate_flow_ports(const SignalGridSpec& spec, std::span<const FlowPort> p
                            return other.kind == FlowPortKind::pressure;
                          })->value;
   };
-  if (!driven && std::none_of(ports.begin(), ports.end(), drives)) {
+  if (std::none_of(ports.begin(), ports.end(), drives)) {
     throw std::invalid_argument(
         "flow ports state no speed and hold one pressure, so nothing flows");
   }

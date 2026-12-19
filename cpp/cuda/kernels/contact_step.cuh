@@ -1179,28 +1179,4 @@ __device__ inline void step_scan_total(const ContactStepBindings& b, ContactStep
   }
 }
 
-// The elements of `extent` with work, of the `dispatched` enqueued. The
-// elements beyond them return at once.
-__device__ inline uint step_live_count(uint extent, const ContactStepBindings& b,
-                                       ContactStepParams p, uint dispatched) {
-  uint live = dispatched;
-  if (extent == MS_STEP_EXTENT_ONE) {
-    live = 1u;
-  } else if (extent == MS_STEP_EXTENT_CELLS) {
-    live = p.cell_count;
-  } else if (extent == MS_STEP_EXTENT_CANDIDATES) {
-    live = step_min(b.status[MS_STEP_CANDIDATES], p.candidate_capacity);
-  } else if (extent == MS_STEP_EXTENT_DETECTED) {
-    live = b.status[MS_STEP_CELL_CONTACTS] + b.status[MS_STEP_WALL_CONTACTS];
-  } else if (extent == MS_STEP_EXTENT_ROWS) {
-    live = b.status[MS_STEP_ROWS];
-  } else if (extent == MS_STEP_EXTENT_FOUND) {
-    live = b.status[MS_STEP_FOUND];
-  } else if (extent == MS_STEP_EXTENT_ACCEPT) {
-    uint rows = b.status[MS_STEP_ROWS];
-    live = rows > p.cell_count + 1u ? rows : p.cell_count + 1u;
-  }
-  return step_min(live, dispatched);
-}
-
 }  // namespace microsimulator::cuda::device
