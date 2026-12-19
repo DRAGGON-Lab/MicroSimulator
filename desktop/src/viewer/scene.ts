@@ -1,7 +1,7 @@
 import canonicalize from "canonicalize";
 
-export const SCENE_FORMAT = "microsimulator-scene";
-export const SCENE_VERSION = 3;
+const SCENE_FORMAT = "microsimulator-scene";
+const SCENE_VERSION = 3;
 export const MAX_SCENE_BYTES = 1 << 30;
 
 export type BackendKind = "cpu" | "metal" | "cuda";

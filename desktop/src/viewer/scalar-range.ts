@@ -1,7 +1,6 @@
 export type ScalarRangeConfig =
   | Readonly<{ mode: "automatic" }>
   | Readonly<{ mode: "fixed"; minimum: number; maximum: number }>;
-export type FixedScalarRange = Extract<ScalarRangeConfig, { mode: "fixed" }>;
 export interface ResolvedScalarRange {
   readonly mode: ScalarRangeConfig["mode"];
   readonly minimum: number | null;

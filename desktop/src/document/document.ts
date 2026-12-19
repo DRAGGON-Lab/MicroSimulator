@@ -39,6 +39,8 @@ export interface OpenDocument {
   symbols: Symbols;
   // What the engine last found to stop the document from running.
   issues: DocumentIssue[];
+  // Whether the engine has checked the document as it now stands.
+  checked: boolean;
   // Whether the document differs from what its file holds.
   dirty: boolean;
 }
@@ -152,6 +154,7 @@ export function describe(
     effective,
     symbols: symbolsOf(modelOf(document).spec ?? {}),
     issues: previous?.issues ?? [],
+    checked: false,
     dirty: previous !== undefined,
   };
 }

@@ -49,7 +49,7 @@ export function StagePane({
   return (
     <div className="relative size-full min-h-0 min-w-0 bg-stage">
       {session === null ? (
-        app.open?.run === null ? (
+        app.open?.run === null || (app.open?.issues.length ?? 0) > 0 ? (
           <EmptyState
             onStage
             art={<LogoMark size={44} />}

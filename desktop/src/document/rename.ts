@@ -132,8 +132,12 @@ export function rename(
           medium.signal = to;
         }
       }
+      for (const reservoir of spec.environment?.reservoirs ?? []) {
+        renameIn(reservoir.initial, from, to);
+        renameIn(reservoir.feed, from, to);
+      }
       const device = spec.environment?.device;
-      if (device?.type === "Layout") {
+      if (device?.type === "Layout" || device?.type === "Chamber") {
         for (const port of device.ports ?? []) {
           renameIn(port.media, from, to);
         }

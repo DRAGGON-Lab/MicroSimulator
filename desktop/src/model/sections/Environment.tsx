@@ -105,6 +105,7 @@ function Chamber() {
   const { open, set } = useEditor();
   const held = open.effective.spec?.environment?.device;
   const lattice = held?.type === "Chamber" && held.lattice !== undefined;
+  const ports = held?.type === "Chamber" && (held.ports ?? []).length > 0;
   return (
     <>
       <Group
@@ -146,8 +147,8 @@ function Chamber() {
           </>
         ) : null}
       </Group>
-      {lattice ? (
-        <Ports about="Openings in the lattice's sides, with spans in model coordinates. Media enters and leaves through them." />
+      {lattice || ports ? (
+        <Ports about="Whole sides of the lattice that media enters and leaves through." />
       ) : null}
       <Walls member="planes" title="Planes" noun="plane">
         {(path) => (
@@ -242,13 +243,17 @@ function Layout() {
           </Entry>
         ))}
       </Group>
-      <Ports about="Openings in the window's sides, with spans measured from its corner. Media enters and leaves through them, and the rest of every side is wall." />
+      <Ports
+        spans
+        about="Openings in the window's sides, with spans measured from its corner. Media enters and leaves through them, and the rest of every side is wall."
+      />
     </>
   );
 }
 
-// The ports of a device. A port that states no span opens its whole side.
-function Ports({ about }: { about: string }) {
+// The ports of a device, which open part of a side only where the device
+// takes spans.
+function Ports({ about, spans = false }: { about: string; spans?: boolean }) {
   const { open } = useEditor();
   const ports = useList<documents.Port>([...device, "ports"]);
   return (
@@ -267,18 +272,22 @@ function Ports({ about }: { about: string }) {
             onRemove={() => ports.remove(index)}
           >
             <SelectAt path={[...path, "side"]} label="Side" options={faces} />
-            <NumberAt
-              path={[...path, "low"]}
-              label="From"
-              unit="um"
-              none="The whole side"
-            />
-            <NumberAt
-              path={[...path, "high"]}
-              label="To"
-              unit="um"
-              none="The whole side"
-            />
+            {spans ? (
+              <>
+                <NumberAt
+                  path={[...path, "low"]}
+                  label="From"
+                  unit="um"
+                  none="The whole side"
+                />
+                <NumberAt
+                  path={[...path, "high"]}
+                  label="To"
+                  unit="um"
+                  none="The whole side"
+                />
+              </>
+            ) : null}
             <NumberAt
               path={[...path, "speed"]}
               label="Speed"

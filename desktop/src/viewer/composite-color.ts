@@ -23,7 +23,7 @@ export interface CompositeChannelLegend {
   readonly range: ResolvedScalarRange;
 }
 
-export function validateTint(tint: string): void {
+function validateTint(tint: string): void {
   if (!/^#[0-9a-fA-F]{6}$/.test(tint))
     throw new RangeError(
       "Use a six-digit hexadecimal tint, for example #ff0000.",

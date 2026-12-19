@@ -55,7 +55,18 @@ function model(): Model {
         },
       ],
       environment: {
-        device: { type: "Dish" },
+        device: {
+          type: "Chamber",
+          ports: [{ side: "YLower", media: [{ name: "AHL", value: 1 }] }],
+        },
+        reservoirs: [
+          {
+            name: "feed",
+            volume: 1,
+            initial: [{ name: "AHL", value: 2 }],
+            feed: [{ name: "AHL", value: 3 }],
+          },
+        ],
         media: [{ signal: "AHL", diffusion: 1 }],
         removal: { op: "Greater", args: [{ signal: "AHL" }, 9] },
       },

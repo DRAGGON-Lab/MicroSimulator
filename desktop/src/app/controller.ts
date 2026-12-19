@@ -293,7 +293,9 @@ export function useController({ engine, files }: Platform): Controller {
     engine.validate(JSON.stringify(stated)).then(
       (issues) =>
         setOpen((current) =>
-          current?.document === stated ? { ...current, issues } : current,
+          current?.document === stated
+            ? { ...current, issues, checked: true }
+            : current,
         ),
       (thrown) => setProblem(messageOf(thrown)),
     );
@@ -662,8 +664,19 @@ export function useController({ engine, files }: Platform): Controller {
     void turn();
   }, [adopt, engine, stop]);
 
+  // Whether the session runs the document and the settings as they stand, or
+  // has taken steps that a new one would lose.
+  const current = useCallback(
+    () =>
+      session !== null &&
+      (session.state.completedSteps > 0 ||
+        (begun.current?.run === open?.run &&
+          begun.current?.settings === settings)),
+    [open, session, settings],
+  );
+
   const play = useCallback(() => {
-    if (session !== null) {
+    if (current()) {
       loop();
     } else {
       void start().then((started) => {
@@ -672,7 +685,7 @@ export function useController({ engine, files }: Platform): Controller {
         }
       });
     }
-  }, [loop, session, start]);
+  }, [current, loop, start]);
 
   const prepare = useCallback(() => {
     if (busy || playingRef.current || open === null || settings === null) {
@@ -681,7 +694,7 @@ export function useController({ engine, files }: Platform): Controller {
     if (open.run === null || typeof runWith(open.run, settings) === "string") {
       return;
     }
-    if (session !== null && session.state.completedSteps > 0) {
+    if (!open.checked || open.issues.length > 0 || current()) {
       return;
     }
     const last = begun.current;
@@ -689,7 +702,7 @@ export function useController({ engine, files }: Platform): Controller {
       return;
     }
     void start();
-  }, [busy, open, session, settings, start]);
+  }, [busy, current, open, settings, start]);
 
   const saveCheckpoint = useCallback(
     () =>
