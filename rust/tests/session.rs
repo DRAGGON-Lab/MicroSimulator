@@ -4,8 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use microsimulator::{
-    Backend, ErrorKind, Session, SessionOptions, StopReason, normalize, validate,
-    version,
+    Backend, ErrorKind, Session, SessionOptions, StopReason, normalize, validate, version,
 };
 use serde_json::Value;
 

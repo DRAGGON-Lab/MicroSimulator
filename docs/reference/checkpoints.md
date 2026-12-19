@@ -13,14 +13,13 @@ A checkpoint is data only. It contains no source text, callback, or pickled obje
 | Lineage | The complete parent map, including ancestors that are no longer active, and the next cell identifier to allocate. |
 | Links | Every group of adhesive links: the cell and pole that hold it, the point it holds the pole's end at, and how many links it stands for. The force a group carried is not stored: the next step solves it. |
 | Constraints | The plane, sphere, box, and cylinder constraints, and the next constraint identifier. |
-| Chemistry | The species rate plan and its outputs, and the coupled cell and grid rate plan when the model has one. |
 | Signal grid | When the model has one: its specification and solver parameters, affine source and loss field, obstacle mask, face velocity field, and the full concentration field. |
 | Model | The record `{"completed_steps": N, "reservoirs": [...], "flow": {...}, "definition": {...}}`. Its `definition` is the model's [Run document](model-documents.md) with the Model inline, which also names every channel, and `reservoirs` holds the concentration of every signal in each reservoir of the environment, in the order of its reservoirs and signals. `flow` holds the steps since the flow was solved around the cells and what the cells exerted on it then, so a run resumes between solves, and under `fluid`, for any device with ports, what each port last carried and the speed or pressure each port holds at present, so a run resumes with the values its flow was solved for. |
 | Provenance | The producer, the backend that wrote the file, and whatever the caller supplied, such as the model file's path and digest. |
 
 Identifier counters are stored and never inferred. The largest identifier among living cells says nothing about cells that have been removed, so the file records the exact next identifier and a resumed run allocates as the original would have.
 
-Anything a backend can rebuild is left out: device buffers, command queues, compiled pipelines, contact graphs, and mechanics workspaces. The selected backend reconstructs them on first use.
+Anything the model definition or a backend can rebuild is left out: rate plans, device buffers, command queues, compiled pipelines, contact graphs, and mechanics workspaces. Loading builds the rate plans from the definition, and the selected backend reconstructs the rest on first use.
 
 ## The file
 

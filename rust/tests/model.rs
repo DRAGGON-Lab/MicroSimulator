@@ -117,7 +117,7 @@ fn a_run_document_holds_the_model_inline() {
     let run = builder.run_document(&options);
     assert_eq!(run.metadata.name.as_deref(), Some("colony-seed-7"));
     assert_eq!(run.spec.seed.as_deref(), Some("18446744073709551615"));
-    let inline = run.spec.model.as_ref().expect("a model held inline");
+    let inline = &run.spec.model;
     assert_eq!(
         inline.metadata.as_ref().unwrap().name.as_deref(),
         Some("my-colony")
