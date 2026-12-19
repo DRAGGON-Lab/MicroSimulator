@@ -70,12 +70,8 @@ class Simulation {
   // Advances growth and contact together: cells elongate, push each other
   // and the constraints apart, and slow under the load that puts on them.
   // Species, coupled, and signal updates then see the elongation that
-  // happened. The activation margins of the contact parameters are replaced
-  // by the candidate margin of the dynamics parameters.
-  ContactDynamicsResult step(
-      float dt, const ContactDynamicsParameters& dynamics_parameters,
-      const ContactParameters& contact_parameters = ContactParameters{},
-      const ConstraintContactParameters& constraint_parameters = ConstraintContactParameters{});
+  // happened.
+  ContactDynamicsResult step(float dt, const ContactDynamicsParameters& parameters);
   // Every output of a cell rule plan for every cell, cell by cell, from the
   // state as it stands, on the selected backend.
   [[nodiscard]] std::vector<float> evaluate_cell_rules(const CellRulePlan& plan);
@@ -114,9 +110,7 @@ class Simulation {
  private:
   friend class detail::SimulationStep;
 
-  ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics,
-                                const ContactParameters& contacts,
-                                const ConstraintContactParameters& constraints);
+  ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics);
 
   WorldState state_;
   ConstraintSet constraints_;

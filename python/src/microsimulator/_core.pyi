@@ -699,8 +699,6 @@ class Simulation:
         self,
         dt: float,
         dynamics_parameters: ContactDynamicsParameters,
-        contact_parameters: ContactParameters = ...,
-        constraint_parameters: ConstraintContactParameters = ...,
     ) -> ContactDynamicsResult: ...
     def find_cell_contacts(self, parameters: ContactParameters = ...) -> ContactGraph: ...
     def find_external_contacts(

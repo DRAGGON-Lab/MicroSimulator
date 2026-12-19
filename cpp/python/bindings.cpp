@@ -780,13 +780,9 @@ NB_MODULE(_core, module) {
       .def("step",
            microsimulator::python::released(
                static_cast<microsimulator::ContactDynamicsResult (microsimulator::Simulation::*)(
-                   float, const microsimulator::ContactDynamicsParameters&,
-                   const microsimulator::ContactParameters&,
-                   const microsimulator::ConstraintContactParameters&)>(
+                   float, const microsimulator::ContactDynamicsParameters&)>(
                    &microsimulator::Simulation::step)),
-           "dt"_a, "dynamics_parameters"_a,
-           "contact_parameters"_a = microsimulator::ContactParameters{},
-           "constraint_parameters"_a = microsimulator::ConstraintContactParameters{})
+           "dt"_a, "dynamics_parameters"_a)
       .def("find_cell_contacts",
            microsimulator::python::released(&microsimulator::Simulation::find_cell_contacts),
            "parameters"_a = microsimulator::ContactParameters{})

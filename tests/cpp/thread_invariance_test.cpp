@@ -70,7 +70,7 @@ std::vector<float> contact_dynamics() {
   simulation.add_plane_constraint(floor);
   std::vector<float> values;
   for (int step = 0; step < 3; ++step) {
-    const auto result = simulation.step(0.02F, {}, {}, {});
+    const auto result = simulation.step(0.02F, microsimulator::ContactDynamicsParameters{});
     assert(result.report.max_rows > 2000);
     values.insert(values.end(), result.axial_loads.begin(), result.axial_loads.end());
     values.push_back(static_cast<float>(result.report.iterations));

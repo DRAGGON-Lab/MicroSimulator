@@ -231,19 +231,14 @@ void Simulation::step(float dt) {
   std::ignore = step.advance(dt);
 }
 
-ContactDynamicsResult Simulation::step(float dt,
-                                       const ContactDynamicsParameters& dynamics_parameters,
-                                       const ContactParameters& contact_parameters,
-                                       const ConstraintContactParameters& constraint_parameters) {
+ContactDynamicsResult Simulation::step(float dt, const ContactDynamicsParameters& parameters) {
   detail::SimulationStep step(*this);
   auto material = step.protect_material();
   auto pose = step.protect_pose(true);
-  return step.advance(dt, &dynamics_parameters, contact_parameters, constraint_parameters);
+  return step.advance(dt, &parameters);
 }
 
-ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParameters* dynamics,
-                                          const ContactParameters& contacts,
-                                          const ConstraintContactParameters& constraints) {
+ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParameters* dynamics) {
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("time step must be finite and non-negative");
   }
@@ -268,13 +263,12 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
       drift.grid = &*signal_grid_;
       drift.travel_limit = 0.25F * std::min({spacing.x, spacing.y, spacing.z});
     }
-    result = detail::advance_contact_dynamics(state_, constraints_, *backend_, dt, *dynamics,
-                                              contacts, constraints, drift);
+    result =
+        detail::advance_contact_dynamics(state_, constraints_, *backend_, dt, *dynamics, drift);
     const auto& adhesion = dynamics->adhesion;
     if (adhesion.strength > 0.0F && dt > 0.0F) {
       state_.set_link_tensions(result.link_tensions);
-      auto within_reach = constraints;
-      within_reach.activation_margin = adhesion.reach;
+      const ConstraintContactParameters within_reach{.activation_margin = adhesion.reach};
       detail::advance_links(state_,
                             backend_->find_external_contacts(state_, constraints_, within_reach),
                             adhesion, dt, time_);

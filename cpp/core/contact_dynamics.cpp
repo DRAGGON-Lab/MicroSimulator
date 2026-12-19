@@ -117,15 +117,11 @@ struct Attempt {
 class ResidentStep {
  public:
   ResidentStep(ComputeBackend& backend, const WorldState& state, const ConstraintSet& constraints,
-               const ContactDynamicsParameters& parameters,
-               const ContactParameters& contact_parameters,
-               const ConstraintContactParameters& constraint_parameters,
-               const detail::ContactDrift& drift, float dt)
+               const ContactDynamicsParameters& parameters, const detail::ContactDrift& drift,
+               float dt)
       : device_(&backend.contact_step_device()), parameters_(parameters) {
-    const auto cells = detail::plan_cell_contacts(state, contact_parameters);
-    auto wall_parameters = constraint_parameters;
-    wall_parameters.activation_margin = candidate_margin;
-    const auto walls = detail::plan_external_contacts(state, constraints, wall_parameters, true);
+    const auto cells = detail::plan_cell_contacts(state, {});
+    const auto walls = detail::plan_external_contacts(state, constraints, {}, true);
     cell_count_ = cells.data.cell_count;
     bucket_count_ = cells.data.bucket_count;
     constraint_count_ = walls.data.constraint_count;
@@ -702,16 +698,14 @@ void validate_contact_dynamics_parameters(const ContactDynamicsParameters& param
 
 namespace detail {
 
-ContactDynamicsResult advance_contact_dynamics(
-    WorldState& state, const ConstraintSet& constraints, ComputeBackend& backend, float dt,
-    const ContactDynamicsParameters& parameters, const ContactParameters& contact_parameters,
-    const ConstraintContactParameters& constraint_parameters, const ContactDrift& drift) {
+ContactDynamicsResult advance_contact_dynamics(WorldState& state, const ConstraintSet& constraints,
+                                               ComputeBackend& backend, float dt,
+                                               const ContactDynamicsParameters& parameters,
+                                               const ContactDrift& drift) {
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("time step must be finite and non-negative");
   }
   validate_contact_dynamics_parameters(parameters);
-  validate_contact_parameters(contact_parameters);
-  validate_constraint_contact_parameters(constraint_parameters);
   state.validate();
 
   ContactDynamicsResult result;
@@ -726,8 +720,7 @@ ContactDynamicsResult advance_contact_dynamics(
   }
 
   // The state holds the step's starting geometry until the step succeeds.
-  ResidentStep step(backend, state, constraints, parameters, contact_parameters,
-                    constraint_parameters, drift, dt);
+  ResidentStep step(backend, state, constraints, parameters, drift, dt);
   // The first substep is as long as the growth and drift bounds allow.
   const auto pieces = step.pieces(dt, drift.travel_limit);
   if (!std::isfinite(pieces)) {

@@ -233,8 +233,6 @@ struct Model::Impl {
   bool scheduled_inlets{false};
 
   std::optional<ContactDynamicsParameters> dynamics;
-  ContactParameters contact_parameters;
-  ConstraintContactParameters constraint_parameters;
 
   std::uint64_t completed_steps{0};
   // The run the model was built from, when it was built from one.
@@ -1760,9 +1758,9 @@ void Model::Impl::step(float dt) {
     if (definition.flow_resolve_interval != 0) {
       auto sampled = *dynamics;
       sample_surroundings(sampled);
-      motion = step.advance(dt, &sampled, contact_parameters, constraint_parameters);
+      motion = step.advance(dt, &sampled);
     } else {
-      motion = step.advance(dt, &*dynamics, contact_parameters, constraint_parameters);
+      motion = step.advance(dt, &*dynamics);
     }
     report.contacts = motion.report;
     if (dt > 0.0F) {
