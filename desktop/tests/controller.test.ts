@@ -41,16 +41,6 @@ describe("reading a document", () => {
     expect(open.run?.spec.seed).toBe("0");
     expect(open.effective.spec?.title).toBe("colony");
     expect(open.dirty).toBe(false);
-    expect(open.issues).toEqual([]);
-  });
-
-  it("keeps a model that cannot run, with what stops it", () => {
-    const twice = JSON.parse(colony);
-    twice.spec.strains.push(twice.spec.strains[0]);
-    const open = readDocument(JSON.stringify(twice), null);
-    expect(open.issues.map((issue) => issue.path)).toEqual([
-      "$.spec.strains[1].name",
-    ]);
   });
 
   it("rejects what is no Model and no Run", () => {

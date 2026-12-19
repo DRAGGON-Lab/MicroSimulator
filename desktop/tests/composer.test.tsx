@@ -33,12 +33,12 @@ const colony = {
   },
 };
 
-async function compose() {
+async function compose(engine = standInEngine()) {
   const files = standInFiles({ [path]: JSON.stringify(colony) });
   files.next = path;
   render(
     <KitProvider theme="dark">
-      <App platform={{ engine: standInEngine(), files, native: false }} />
+      <App platform={{ engine, files, native: false }} />
     </KitProvider>,
   );
   const user = userEvent.setup();
@@ -158,16 +158,28 @@ describe("the composer", () => {
   });
 
   it("adds a strain, and reports one that cannot run where it is", async () => {
-    const { user, outline } = await compose();
+    const twice = {
+      path: "$.spec.strains[1].name",
+      message: "strain 'cell' is named twice",
+    };
+    const { user, outline } = await compose({
+      ...standInEngine(),
+      validate: async (document) => {
+        const names = JSON.parse(document).spec.strains.map(
+          (strain: { name: string }) => strain.name,
+        );
+        return new Set(names).size < names.length ? [twice] : [];
+      },
+    });
     await user.click(outline.getByRole("button", { name: "Add a strain" }));
     expect(screen.getByRole("heading", { name: "strain" })).toBeTruthy();
 
     await retype(user, screen.getByLabelText("Name"), "cell");
-    expect(screen.getByText("strain 'cell' is named twice")).toBeTruthy();
+    expect(await screen.findByText(twice.message)).toBeTruthy();
     expect(screen.getAllByText("1 issue").length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole("button", { name: /Remove strain/ }));
-    expect(screen.queryByText("strain 'cell' is named twice")).toBeNull();
+    await waitFor(() => expect(screen.queryByText(twice.message)).toBeNull());
     expect(outline.getAllByText("cell")).toHaveLength(1);
   });
 

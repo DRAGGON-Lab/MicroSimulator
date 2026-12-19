@@ -129,7 +129,7 @@ def test_build_model_names_what_is_wrong_with_a_model_file(tmp_path: Path) -> No
         ms.build_model(
             _write_model(tmp_path / "none.py", "def build(context):\n    return None\n"), context
         )
-    with pytest.raises(ms.BatchError, match="failed: strain 'cell' is inoculated twice"):
+    with pytest.raises(ms.BatchError, match="failed: strain 'cell' is named twice"):
         ms.build_model(
             _write_model(
                 tmp_path / "twice.py",

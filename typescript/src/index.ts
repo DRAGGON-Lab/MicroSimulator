@@ -40,4 +40,3 @@ export {
   type Language as SourceLanguage,
 } from "./source/index.ts";
 export { symbolsOf, type Symbols } from "./symbols.ts";
-export { validateDocument, type DocumentIssue } from "./validate.ts";

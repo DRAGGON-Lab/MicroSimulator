@@ -372,7 +372,7 @@ def test_a_model_document_says_what_the_builder_stated_and_builds_the_same_model
 
     issues = ms.validate_document({**document, "spec": {**spec, "strains": [{"name": "cell"}] * 2}})
     assert [(issue.path, issue.message) for issue in issues] == [
-        ("$.spec.strains[1].name", "strain 'cell' is inoculated twice")
+        ("$.spec.strains[1].name", "strain 'cell' is named twice")
     ]
     with pytest.raises(ValueError, match=r"\$\.spec\.units\.time: unknown time unit 'day'"):
         ms.normalize_document({**document, "spec": {**spec, "units": {"time": "day"}}})

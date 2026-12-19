@@ -314,7 +314,6 @@ describe("a program written by hand", () => {
 
   it.each(sourceLanguages)("states the same trap in %s", (language) => {
     const read = documentFrom(written[language], language, empty);
-    expect(api.validateDocument(read)).toEqual([]);
     expect(sameDocument(read, stated)).toBe(true);
   });
 

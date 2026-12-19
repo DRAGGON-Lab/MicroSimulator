@@ -1,12 +1,12 @@
 // The engine linked into the app, reached through the window's commands.
 
-import type { DocumentIssue } from "@microsimulator/model";
 import { parseFrame } from "../viewer/frame.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
 import {
   EngineError,
+  type DocumentIssue,
   type Engine,
   type EngineErrorKind,
   type EngineInfo,

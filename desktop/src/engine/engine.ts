@@ -2,7 +2,6 @@
 // frames. The window's Rust side implements it over the linked engine, and a
 // stand-in implements it where there is no engine.
 
-import type { DocumentIssue } from "@microsimulator/model";
 import type { SceneFrame } from "../viewer/scene.ts";
 
 export type BackendKind = "CPU" | "Metal" | "CUDA";
@@ -11,6 +10,13 @@ export interface BackendInfo {
   kind: BackendKind;
   available: boolean;
   deviceCount: number;
+}
+
+// What stops a document from being run.
+export interface DocumentIssue {
+  // The JSONPath of the member at fault, such as `$.spec.strains[1].name`.
+  path: string;
+  message: string;
 }
 
 export interface EngineInfo {

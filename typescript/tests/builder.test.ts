@@ -31,7 +31,6 @@ import {
   species,
   strain,
   uniform,
-  validateDocument,
   when,
 } from "../src/index.ts";
 
@@ -433,7 +432,7 @@ describe("a model builder", () => {
     });
     expect(builder.runDocument().metadata).toEqual({ name: "colony" });
     expect(builder.runDocument({ seed: 42 }).spec.seed).toBe("42");
-    expect(validateDocument(run)).toEqual([]);
+    expect(() => normalizeDocument(run)).not.toThrowError();
   });
 
   it("writes documents the specification accepts", () => {
@@ -441,7 +440,6 @@ describe("a model builder", () => {
       .inside(dish({ radius: 20 }))
       .inoculate(ecoli, [{}])
       .document();
-    expect(validateDocument(document)).toEqual([]);
     expect(normalizeDocument(document)).toMatchObject({
       spec: {
         environment: { device: { type: "Dish", radius: 20, height: 2 } },
@@ -451,7 +449,7 @@ describe("a model builder", () => {
       .inside(chamber({ planes: [{ point: [0, -5, 0] }] }))
       .inoculate(ecoli, [{}])
       .mechanics({ load: linearLoad(200) });
-    expect(validateDocument(walled.document())).toEqual([]);
+    expect(() => normalizeDocument(walled.document())).not.toThrowError();
   });
 
   it("names a resource from a title", () => {

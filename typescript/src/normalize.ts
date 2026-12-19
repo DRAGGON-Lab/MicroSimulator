@@ -1,13 +1,12 @@
 // The normalized form of a document, and the run a document describes.
 
-import type { Model, ModelSpec, Run } from "./generated/documents.ts";
+import type { Model, Run } from "./generated/documents.ts";
 import {
   canonicalJson,
   isObject,
   type JsonObject,
   type JsonValue,
 } from "./json.ts";
-import { checkStated } from "./rules.ts";
 import { fail, SchemaReader, type Schema } from "./schema.ts";
 import { modelSchema, runSchema } from "./schemas.ts";
 
@@ -87,7 +86,6 @@ function normalizeModel(document: JsonValue): JsonObject {
   const read = schemas.read(modelFile, "", document, "$") as JsonObject;
   const metadata = read["metadata"] as JsonObject;
   const spec = read["spec"] as JsonObject;
-  checkStated(spec as ModelSpec, "$.spec");
   finishModelSpec(spec, metadata["name"] as string);
   return { apiVersion, kind: "Model", metadata, spec };
 }
@@ -108,7 +106,6 @@ function normalizeRun(document: JsonValue): JsonObject {
     ...(model["metadata"] as JsonObject | undefined),
   };
   const modelSpec = model["spec"] as JsonObject;
-  checkStated(modelSpec as ModelSpec, "$.spec.model.spec");
   finishModelSpec(modelSpec, held["name"] as string);
   spec["model"] = { metadata: held, spec: modelSpec };
   return { apiVersion, kind: "Run", metadata, spec };

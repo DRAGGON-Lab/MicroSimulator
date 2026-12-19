@@ -283,6 +283,22 @@ export function useController({ engine, files }: Platform): Controller {
     engine.info().then(setInfo, (thrown) => setProblem(messageOf(thrown)));
   }, [engine]);
 
+  // The engine checks the document whenever it changes. An answer about a
+  // document that has changed since is dropped.
+  const stated = open?.document;
+  useEffect(() => {
+    if (stated === undefined) {
+      return;
+    }
+    engine.validate(JSON.stringify(stated)).then(
+      (issues) =>
+        setOpen((current) =>
+          current?.document === stated ? { ...current, issues } : current,
+        ),
+      (thrown) => setProblem(messageOf(thrown)),
+    );
+  }, [engine, stated]);
+
   // Runs one thing at a time against the engine, and reports what it throws.
   // Whether the work was done.
   const carryOut = useCallback(async (work: () => Promise<void>) => {

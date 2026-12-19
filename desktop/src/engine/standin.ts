@@ -3,8 +3,8 @@
 // fixed rule. It shows the interface at work and computes no model.
 
 import {
+  DocumentError,
   resolveDocument,
-  validateDocument,
   type Run,
 } from "@microsimulator/model";
 import type { SceneCell, SceneFrame } from "../viewer/scene.ts";
@@ -195,7 +195,19 @@ export function standInEngine(): Engine {
       backends: [{ kind: "CPU", available: true, deviceCount: 1 }],
       simulates: false,
     }),
-    validate: async (document) => validateDocument(JSON.parse(document)),
+    // The form of the document alone. Only an engine knows whether the model
+    // it states can be built.
+    validate: async (document) => {
+      try {
+        resolveDocument(JSON.parse(document));
+        return [];
+      } catch (thrown) {
+        if (thrown instanceof DocumentError) {
+          return [{ path: thrown.path, message: thrown.reason }];
+        }
+        throw thrown;
+      }
+    },
     open: async (document) => start(document),
     load: async () => {
       throw new EngineError("io", "the stand-in engine reads no checkpoints");

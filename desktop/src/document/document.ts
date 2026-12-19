@@ -6,14 +6,13 @@ import {
   parseDocument,
   resolveDocument,
   symbolsOf,
-  validateDocument,
-  type DocumentIssue,
   type JsonValue,
   type Model,
   type ModelSpec,
   type Run,
   type Symbols,
 } from "@microsimulator/model";
+import type { DocumentIssue } from "../engine/engine.ts";
 
 // Where a member sits in a model: the keys and indices that lead to it from
 // the model's resource, as in ["spec", "strains", 0, "growth"].
@@ -38,6 +37,7 @@ export interface OpenDocument {
   // form shows these where the document states nothing.
   effective: ModelResource;
   symbols: Symbols;
+  // What the engine last found to stop the document from running.
   issues: DocumentIssue[];
   // Whether the document differs from what its file holds.
   dirty: boolean;
@@ -139,7 +139,7 @@ export function describe(
   try {
     run = resolveDocument(document);
   } catch {
-    // The issues say why.
+    // The engine says why.
   }
   const effective: ModelResource =
     run === null
@@ -151,7 +151,7 @@ export function describe(
     run,
     effective,
     symbols: symbolsOf(modelOf(document).spec ?? {}),
-    issues: validateDocument(document),
+    issues: previous?.issues ?? [],
     dirty: previous !== undefined,
   };
 }

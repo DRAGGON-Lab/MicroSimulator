@@ -389,7 +389,7 @@ void test_declaration_errors_name_what_was_written() {
            const ms::Strain twice{"twice"};
            static_cast<void>(
                ms::Model::builder("double").inoculate(twice).inoculate(twice).build());
-         }) == "strain 'twice' is inoculated twice");
+         }) == "strain 'twice' is named twice");
   assert(!model_error([] { static_cast<void>(ms::Strain{""}); }).empty());
   assert(!model_error([] { static_cast<void>(ms::uniform(2.0F, 1.0F)); }).empty());
   assert(!model_error([] { static_cast<void>(ms::growth_yield(0.0F)); }).empty());
@@ -500,6 +500,81 @@ void test_definition_json_round_trip() {
                  "metadata": {"name": "x"},
                  "spec": {"model": {"spec": {"strains": [{"name": "a"}, {"name": "a"}]}}}})");
   assert(inline_run.size() == 1 && inline_run[0].path == "$.spec.model.spec.strains[1].name");
+
+  // Each spec, and the path of what stops it, or nothing for one that runs.
+  const std::vector<std::pair<std::string, std::string_view>> specs{
+      // A founder that names a species twice.
+      {R"({"strains": [{"name": "c", "founders": [{"species": [{"name": "a", "value": 1}, {"name": "a", "value": 2}]}]}]})", "$.spec.strains[0].founders[0].species[1].name"},
+      // A port that names a signal twice.
+      {R"({"environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"low": 1, "high": 2, "media": [{"name": "s", "value": 1}, {"name": "s", "value": 1}]}]}, "media": [{"signal": "s", "diffusion": 1}]}})", "$.spec.environment.device.ports[0].media[1].name"},
+      // A normal distribution with a negative deviation.
+      {R"({"strains": [{"name": "c", "initialSpecies": [{"name": "a", "value": {"type": "Normal", "mean": 1, "deviation": -1}}]}]})", "$.spec.strains[0].initialSpecies[0].value"},
+      // A distribution whose bounds are reversed.
+      {R"({"strains": [{"name": "c", "inheritance": [{"name": "a", "value": {"type": "Constant", "value": 3, "minimum": 2, "maximum": 1}}]}]})", "$.spec.strains[0].inheritance[0].value"},
+      // A transition with no trigger.
+      {R"({"strains": [{"name": "c", "transitions": [{"target": "c"}]}]})", "$.spec.strains[0].transitions[0]"},
+      // A negative inlet concentration.
+      {R"({"environment": {"media": [{"signal": "s", "inlet": {"initial": -1}}]}})", "$.spec.environment.media[0].inlet"},
+      // A negative outlet concentration.
+      {R"({"environment": {"media": [{"signal": "s", "outlet": -1}]}})", "$.spec.environment.media[0]"},
+      // A lattice spacing of zero.
+      {R"({"numerics": {"lattice": {"spacing": [1, 0, 1]}}})", "$.spec.numerics.lattice.spacing"},
+      // A negative solver tolerance.
+      {R"({"numerics": {"signals": {"solver": {"absoluteTolerance": -1}}}})", "$.spec.numerics.signals.solver"},
+      // A strain named twice.
+      {R"({"strains": [{"name": "cell", "founders": [{}]}, {"name": "cell", "founders": [{}]}]})", "$.spec.strains[1].name"},
+      // Mechanics with no stiffness.
+      {R"({"mechanics": {"contactStiffness": 0}})", "$.spec.mechanics"},
+      // A contact solve with no iterations.
+      {R"({"numerics": {"contact": {"maxIterations": 0}}})", "$.spec.mechanics"},
+      // A stall load below the free load.
+      {R"({"mechanics": {"load": {"freeLoad": 2, "stallLoad": 1}}})", "$.spec.mechanics"},
+      // Flow re-solved in a dish.
+      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Dish"}, "media": [{"signal": "s", "diffusion": 1}]}})", "$.spec.numerics.flow.resolveInterval"},
+      // Flow re-solved with no media.
+      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}}})", "$.spec.numerics.flow.resolveInterval"},
+      // A chamber that carries signals with no lattice.
+      {R"({"environment": {"media": [{"signal": "s", "diffusion": 1}]}})", "$.spec"},
+      // A strain that degrades a signal no medium carries.
+      {R"({"strains": [{"name": "c", "degradation": [{"name": "s", "value": 1}]}]})", "$.spec.strains[0].degradation"},
+      // An exchange that reads a property.
+      {R"({"strains": [{"name": "c", "exchange": [{"name": "s", "value": {"property": "p"}}]}], "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})", "$.spec.strains[0].exchange"},
+      // A death that reads a signal no medium carries.
+      {R"({"strains": [{"name": "c", "death": {"signal": "x"}}]})", "$.spec.strains[0].death"},
+      // A division condition that reads a signal no medium carries.
+      {R"({"strains": [{"name": "c", "divisionCondition": {"signal": "x"}}]})", "$.spec.strains[0].divisionCondition"},
+      // A removal that reads a signal no medium carries.
+      {R"({"environment": {"removal": {"signal": "x"}}})", "$.spec.environment.removal"},
+      // A transition whose condition reads a signal no medium carries.
+      {R"({"strains": [{"name": "c", "transitions": [{"target": "c", "condition": {"signal": "x"}}]}]})", "$.spec.strains[0].transitions"},
+      // A reserved property in a partition.
+      {R"({"strains": [{"name": "c", "partitions": [["anchor x"]]}]})", "$.spec.strains[0].partitions"},
+      // A reserved property on a founder.
+      {R"({"strains": [{"name": "c", "founders": [{"properties": [{"name": "anchor z", "value": 1}]}]}]})", "$.spec.strains[0].founders"},
+      // A port that carries a signal no medium carries.
+      {R"({"environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"low": 1, "high": 5, "speed": 1, "media": [{"name": "x", "value": 1}]}, {"side": "YUpper", "low": 1, "high": 5}]}, "media": [{"signal": "s", "diffusion": 1}]}})", "$.spec"},
+      // An empty model.
+      {R"({})", ""},
+      // Mechanics that are off, whatever they state.
+      {R"({"mechanics": {"enabled": false, "contactStiffness": -1}})", ""},
+      // Flow re-solved in a channel with flow.
+      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})", ""},
+      // Flow re-solved through a chamber's ports.
+      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Chamber", "lattice": {"shape": [4, 4, 2]}, "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})", ""},
+      // A division condition that a division length replaces.
+      {R"({"strains": [{"name": "c", "divisionLength": {"type": "Constant", "value": 3}, "divisionCondition": {"signal": "x"}}]})", ""},
+      // A reference to the division length.
+      {R"({"strains": [{"name": "c", "divisionLength": {"type": "Constant", "value": 3}}], "references": [{"subject": {"type": "Property", "name": "division length"}, "qualifier": "bqbiol:is", "resource": "https://example.org/length"}]})", ""},
+      // A count written as a real.
+      {R"({"numerics": {"contact": {"maxIterations": 5}}})", ""},
+  };
+  for (const auto& [spec, path] : specs) {
+    const auto found =
+        issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+                   "metadata": {"name": "x"}, "spec": )" +
+               spec + "}");
+    assert(found.empty() == path.empty() && (path.empty() || found[0].path == path));
+  }
 
   bool rejected = false;
   try {

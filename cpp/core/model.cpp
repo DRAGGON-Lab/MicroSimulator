@@ -344,8 +344,7 @@ void Model::Impl::validate_definition() const {
   for (std::size_t index = 0; index < definition.strains.size(); ++index) {
     const auto& entry = definition.strains[index];
     if (!names.insert(entry.name()).second) {
-      throw ModelError("strain '" + entry.name() + "' is inoculated twice",
-                       strain_path(index, "name"));
+      throw ModelError("strain '" + entry.name() + "' is named twice", strain_path(index, "name"));
     }
   }
   for (std::size_t index = 0; index < definition.strains.size(); ++index) {

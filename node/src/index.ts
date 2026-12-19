@@ -46,8 +46,15 @@ export class EngineError extends Error {
   }
 }
 
+// A failure of the addon as an EngineError.
+function engineError(failure: unknown): EngineError {
+  const { code, message } = failure as { code: EngineErrorCode } & Error;
+  return new EngineError(code, message);
+}
+
 interface Addon {
   version(): string;
+  validate(document: string): string;
   startRun(
     document: string,
     overwrite: boolean,
@@ -91,8 +98,31 @@ export function version(): string {
   return addon().version();
 }
 
+const textOf = (document: object | string): string =>
+  typeof document === "string" ? document : JSON.stringify(document);
+
+// What stops a document from being run.
+export interface DocumentIssue {
+  // The JSONPath of the member at fault, such as `$.spec.strains[1].name`.
+  path: string;
+  message: string;
+}
+
 /**
- * Runs the one run a Model, a Run, or a List document describes, to the end
+ * Checks a Model or a Run document, as an object or JSON text, by building
+ * its model. An empty list means the document can be run. Text that is not
+ * JSON throws an EngineError.
+ */
+export function validateDocument(document: object | string): DocumentIssue[] {
+  try {
+    return JSON.parse(addon().validate(textOf(document))) as DocumentIssue[];
+  } catch (failure) {
+    throw engineError(failure);
+  }
+}
+
+/**
+ * Runs the run a Model or a Run document describes, to the end
  * its `stop.steps` and `stop.cellCount` state, and writes the checkpoints it
  * states. The document is an object or JSON text. A relative output path is
  * relative to the working directory. The run is taken off the JavaScript
@@ -102,10 +132,11 @@ export async function run(
   document: object | string,
   settings: RunSettings = {},
 ): Promise<RunReport> {
-  const text =
-    typeof document === "string" ? document : JSON.stringify(document);
   const { signal } = settings;
-  const started = addon().startRun(text, settings.overwrite ?? false);
+  const started = addon().startRun(
+    textOf(document),
+    settings.overwrite ?? false,
+  );
   const interrupt = (): void => started.interrupt();
   if (signal?.aborted) {
     interrupt();
@@ -122,8 +153,7 @@ export async function run(
       periodicCheckpoints: report.periodic_checkpoints,
     };
   } catch (failure) {
-    const { code, message } = failure as { code: EngineErrorCode } & Error;
-    throw new EngineError(code, message);
+    throw engineError(failure);
   } finally {
     signal?.removeEventListener("abort", interrupt);
   }

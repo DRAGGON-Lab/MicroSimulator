@@ -49,4 +49,4 @@ An implementation conforms to a version when, for that version's fixtures:
 
 The engine's conformance tests are `tests/cpp/model_spec_test.cpp` and `python/tests/test_model_spec.py`. The second also checks the schemas against the fixtures, and checks that filling a document in from the schemas' defaults alone gives the engine's normalized form.
 
-The [TypeScript model API](../typescript/README.md) is a second implementation. It reads, normalizes, resolves, and validates documents without the engine, and its tests under `typescript/tests` hold it to the same fixtures.
+The [TypeScript model API](../typescript/README.md) reads, normalizes, and resolves documents without the engine, and its tests under `typescript/tests` hold it to the same fixtures. It holds a document to the schemas and leaves the rules that span members to the engine, so it meets the first two requirements above and the part of the third that the schemas state.

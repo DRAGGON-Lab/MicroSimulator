@@ -7,7 +7,6 @@ The package holds four things:
 - **builders** that state a model with the verbs of the Python and C++ model API;
 - **document types** for `Model`, `Run`, and everything inside them, generated from the specification's JSON Schemas;
 - **normalization and resolution**: every default written out, and the one run a document describes;
-- **validation** that says what stops a document from being run, at the path of the member at fault;
 - **source text**: a model as the program that states it in Python, C++, Rust, or TypeScript, and the model such a program states.
 
 A model's `.run()` is the one member that needs the engine.
@@ -160,19 +159,7 @@ const { signals, species, properties } = symbolsOf(trap.document().spec ?? {});
 
 ## Validate
 
-```ts
-import { validateDocument } from "@microsimulator/model";
-
-for (const { path, message } of validateDocument(document)) {
-  console.error(`${path}: ${message}`); // $.spec.strains[1].name: strain 'cell' is named twice
-}
-```
-
-An empty list means the document has the form the specification gives it and satisfies the rules that span its members: names that are unique, strains and signals that exist where they are named, expressions that read only what they may where they are used, and features asked only of a device that has them.
-
-Validation needs no engine, so it does not build the device. An engine checks what only the geometry decides: that every founder lies where the device's signals can be sampled, that a founder has a direction and a length a cell can have, and that the device's dimensions describe something that can be built.
-
-A path is the one the engine reports for the same document. Four faults are reported more exactly here, at the member a schema bounds, where the engine reports the object around it: a medium's negative `diffusion`, a medium's empty `signal`, a wall's `coefficient` that is not positive, and a `Layout` with no boxes.
+`normalizeDocument` and `resolveDocument` throw a `DocumentError` for a document that does not have the form the specification gives it, with the `path` of the member at fault. Whether the model it states can be built is for an engine to say: that names are unique, that strains and signals exist where they are named, and that the device's dimensions and founders make something that can run. Under Node.js, `validateDocument` of [`@microsimulator/engine`](../node/README.md#check-a-document) answers that.
 
 ## A model as source text
 
@@ -214,12 +201,12 @@ The tests hold the text to the languages themselves. The programs under [`tests/
 
 ## How it follows the specification
 
-The schemas in `spec/v1alpha1` are the one authority. The package imports them, and `scripts/generate.ts` writes the document types in [`src/generated`](src/generated) from them. The reader in `src/schema.ts` holds a document to those schemas, which is where every type, bound, and default comes from. `src/rules.ts` holds the rules no schema can state.
+The schemas in `spec/v1alpha1` are the one authority. The package imports them, and `scripts/generate.ts` writes the document types in [`src/generated`](src/generated) from them. The reader in `src/schema.ts` holds a document to those schemas, which is where every type, bound, and default comes from.
 
 The tests hold the package to the fixtures of the specification, as [`spec/README.md`](../spec/README.md#conformance) defines conformance:
 
 - every valid document normalizes to the form given for it, byte for byte, and normalizing that form leaves it unchanged;
-- every invalid document is rejected at the path its index gives;
+- every document a schema rejects is rejected at the path the index gives;
 - the generated sources are what the schemas give.
 
 ## Develop

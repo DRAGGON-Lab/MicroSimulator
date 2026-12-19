@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { EngineError, run, version } from "../src/index.ts";
+import { EngineError, run, validateDocument, version } from "../src/index.ts";
 
 const examples = join(import.meta.dirname, "../../spec/v1alpha1/examples");
 const scratch = mkdtempSync(join(tmpdir(), "microsimulator-engine-"));
@@ -41,6 +41,20 @@ function colony(name?: string): Colony {
 describe("the engine", () => {
   it("states its version", () => {
     expect(version()).toMatch(/^\d+\.\d+\.\d+/);
+  });
+
+  it("says what stops a document from being run", () => {
+    expect(validateDocument(colony())).toEqual([]);
+    const twice = {
+      apiVersion: "microsimulator.org/v1alpha1",
+      kind: "Model",
+      metadata: { name: "twice" },
+      spec: { strains: [{ name: "cell" }, { name: "cell" }] },
+    };
+    const [issue] = validateDocument(JSON.stringify(twice));
+    expect(issue?.path).toBe("$.spec.strains[1].name");
+    expect(issue?.message).toContain("named twice");
+    expect(() => validateDocument("{")).toThrowError(EngineError);
   });
 
   it("runs a run to its end and writes its checkpoints", async () => {

@@ -43,7 +43,7 @@ const report = await run({
 });
 ```
 
-`run` takes a `Model`, a `Run`, or a `List` as an object or as JSON text, and gives a report when the run ends.
+`run` takes a `Model` or a `Run` as an object or as JSON text, and gives a report when the run ends.
 
 | Member                | Meaning                                                       |
 | --------------------- | ------------------------------------------------------------- |
@@ -57,6 +57,18 @@ const report = await run({
 The run ends at the first of `stop.steps` and `stop.cellCount` it reaches, and `stop.steps` is required. It writes a checkpoint every `checkpoint.every` steps and one at the end, at `output.path`, and none when the run states no output. A relative path is relative to the working directory.
 
 The run is taken on a worker thread of Node.js, so the JavaScript thread stays free while it runs. Each call makes its own session, and several runs may be in progress at once.
+
+## Check a document
+
+```ts
+import { validateDocument } from "@microsimulator/engine";
+
+for (const { path, message } of validateDocument(document)) {
+  console.error(`${path}: ${message}`); // $.spec.strains[1].name: strain 'cell' is named twice
+}
+```
+
+`validateDocument` builds the document's model on the CPU and gives what stops it from being run. An empty list means the document can be run.
 
 ## Settings
 

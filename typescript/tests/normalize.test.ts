@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { canonicalJson } from "../src/json.ts";
+import { canonicalJson, JsonSyntaxError, parseDocument } from "../src/json.ts";
 import {
   compactDocument,
   normalizeDocument,
   resolveDocument,
 } from "../src/normalize.ts";
-import { fixture, fixtureNames, sibling, validDocuments } from "./fixtures.ts";
+import {
+  fixture,
+  fixtureNames,
+  fixtureText,
+  sibling,
+  validDocuments,
+} from "./fixtures.ts";
 
 const present = new Set(fixtureNames("examples"));
 
@@ -36,6 +42,30 @@ describe("a valid document of the specification", () => {
     normalizeDocument(document);
     resolveDocument(document);
     expect(canonicalJson(document)).toBe(before);
+  });
+});
+
+interface IndexEntry {
+  file: string;
+  path: string | null;
+  schemaRejects: boolean;
+}
+
+describe("an invalid document of the specification", () => {
+  const index = fixture("invalid", "index.json") as unknown as IndexEntry[];
+  it.each(
+    index
+      .filter((entry) => entry.path === null || entry.schemaRejects)
+      .map((entry) => [entry.file, entry.path] as const),
+  )("%s is rejected where the index says", (file, path) => {
+    const text = fixtureText("invalid", file);
+    if (path === null) {
+      expect(() => parseDocument(text)).toThrowError(JsonSyntaxError);
+    } else {
+      expect(() => normalizeDocument(parseDocument(text))).toThrowError(
+        expect.objectContaining({ name: "DocumentError", path }),
+      );
+    }
   });
 });
 
