@@ -4,9 +4,7 @@
 use tauri::State;
 use tauri::ipc::Response;
 
-use crate::engine::{
-    Engine, EngineError, EngineInfo, Opened, Result, SessionRequest, SessionState,
-};
+use crate::engine::{Engine, EngineError, EngineInfo, Opened, Result, SessionState};
 
 #[tauri::command]
 pub fn engine_info() -> EngineInfo {
@@ -19,21 +17,13 @@ pub fn validate_document(document: String) -> Result<String> {
 }
 
 #[tauri::command(async)]
-pub fn open_session(
-    engine: State<'_, Engine>,
-    document: String,
-    request: SessionRequest,
-) -> Result<Opened> {
-    engine.open(&document, request)
+pub fn open_session(engine: State<'_, Engine>, document: String) -> Result<Opened> {
+    engine.open(&document)
 }
 
 #[tauri::command(async)]
-pub fn load_session(
-    engine: State<'_, Engine>,
-    path: String,
-    request: SessionRequest,
-) -> Result<Opened> {
-    engine.load(&path, request)
+pub fn load_session(engine: State<'_, Engine>, path: String) -> Result<Opened> {
+    engine.load(&path)
 }
 
 #[tauri::command(async)]
@@ -49,11 +39,6 @@ pub fn step_session(engine: State<'_, Engine>, steps: u64) -> Result<SessionStat
 #[tauri::command(async)]
 pub fn reset_session(engine: State<'_, Engine>) -> Result<SessionState> {
     engine.reset()
-}
-
-#[tauri::command(async)]
-pub fn session_state(engine: State<'_, Engine>) -> Result<SessionState> {
-    engine.state()
 }
 
 #[tauri::command(async)]

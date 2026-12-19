@@ -21,13 +21,6 @@ export interface EngineInfo {
   simulates: boolean;
 }
 
-// How a run is started. What is left out is the run's own.
-export interface SessionRequest {
-  backend?: BackendKind;
-  deviceIndex?: number;
-  timeStep?: number;
-}
-
 // Where a run stands.
 export interface SessionState {
   completedSteps: number;
@@ -76,9 +69,9 @@ export interface Engine {
   // What stops a document from being run, as the engine finds by building it.
   validate(document: string): Promise<DocumentIssue[]>;
   // Runs a document, in place of whatever was running.
-  open(document: string, request: SessionRequest): Promise<Opened>;
+  open(document: string): Promise<Opened>;
   // Continues a checkpoint file, in place of whatever was running.
-  load(path: string, request: SessionRequest): Promise<Opened>;
+  load(path: string): Promise<Opened>;
   close(): Promise<void>;
   step(steps: number): Promise<SessionState>;
   reset(): Promise<SessionState>;

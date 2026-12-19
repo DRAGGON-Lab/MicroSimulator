@@ -15,7 +15,6 @@ import {
   type Files,
   type Frame,
   type Opened,
-  type SessionRequest,
   type SessionState,
 } from "./engine.ts";
 
@@ -163,7 +162,7 @@ export function standInEngine(): Engine {
           current.cells.length >= stop.cellCount),
     };
   };
-  const start = (document: string, request: SessionRequest): Opened => {
+  const start = (document: string): Opened => {
     let run: Run;
     try {
       run = resolveDocument(JSON.parse(document));
@@ -171,9 +170,7 @@ export function standInEngine(): Engine {
       throw new EngineError("invalidDocument", String(thrown));
     }
     const timeStep =
-      request.timeStep ??
-      run.spec.timeStep ??
-      run.spec.model?.spec?.numerics?.timeStep;
+      run.spec.timeStep ?? run.spec.model?.spec?.numerics?.timeStep;
     if (timeStep === undefined) {
       throw new EngineError(
         "invalidDocument",
@@ -199,7 +196,7 @@ export function standInEngine(): Engine {
       simulates: false,
     }),
     validate: async (document) => validateDocument(JSON.parse(document)),
-    open: async (document, request) => start(document, request),
+    open: async (document) => start(document),
     load: async () => {
       throw new EngineError("io", "the stand-in engine reads no checkpoints");
     },

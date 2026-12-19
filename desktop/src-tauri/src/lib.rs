@@ -16,7 +16,6 @@ pub fn run() {
             commands::close_session,
             commands::step_session,
             commands::reset_session,
-            commands::session_state,
             commands::session_frame,
             commands::save_session,
             commands::report_problem,

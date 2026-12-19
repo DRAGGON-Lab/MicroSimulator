@@ -555,7 +555,7 @@ export function useController({ engine, files }: Platform): Controller {
           return;
         }
         stop();
-        const opened = await engine.load(path, {});
+        const opened = await engine.load(path);
         const next = readDocument(opened.runDocument, null);
         const restored = next.run === null ? null : settingsOf(next.run);
         setOpen(next);
@@ -597,7 +597,7 @@ export function useController({ engine, files }: Platform): Controller {
         if (typeof run === "string") {
           throw new Error(run);
         }
-        const opened = await engine.open(JSON.stringify(run), {});
+        const opened = await engine.open(JSON.stringify(run));
         await begin(opened.state);
       }),
     [begin, carryOut, engine, open, settings, stop],

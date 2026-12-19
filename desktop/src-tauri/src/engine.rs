@@ -6,7 +6,7 @@
 use std::sync::Mutex;
 
 use microsimulator::{Backend, ErrorKind, Session, SessionOptions, State};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 /// A failure, as the window receives it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -54,7 +54,7 @@ impl From<microsimulator::Error> for EngineError {
 pub type Result<T> = std::result::Result<T, EngineError>;
 
 /// A backend as the window names it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum BackendKind {
     #[serde(rename = "CPU")]
     Cpu,
@@ -86,25 +86,6 @@ pub struct BackendInfo {
 pub struct EngineInfo {
     pub version: String,
     pub backends: Vec<BackendInfo>,
-}
-
-/// How the window asks for a session. What it leaves out is the run's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionRequest {
-    pub backend: Option<BackendKind>,
-    #[serde(default)]
-    pub device_index: u32,
-    pub time_step: Option<f32>,
-}
-
-impl SessionRequest {
-    fn options(self) -> SessionOptions {
-        SessionOptions {
-            backend: self.backend.map(|kind| kind.on(self.device_index)),
-            time_step: self.time_step,
-        }
-    }
 }
 
 /// Where the session's model stands.
@@ -180,13 +161,13 @@ impl Engine {
     }
 
     /// Runs a document, in place of whatever was running.
-    pub fn open(&self, document: &str, request: SessionRequest) -> Result<Opened> {
-        self.adopt(Session::create(document, &request.options())?)
+    pub fn open(&self, document: &str) -> Result<Opened> {
+        self.adopt(Session::create(document, &SessionOptions::default())?)
     }
 
     /// Continues a checkpoint, in place of whatever was running.
-    pub fn load(&self, path: &str, request: SessionRequest) -> Result<Opened> {
-        self.adopt(Session::load(path, &request.options())?)
+    pub fn load(&self, path: &str) -> Result<Opened> {
+        self.adopt(Session::load(path, &SessionOptions::default())?)
     }
 
     pub fn close(&self) {
@@ -206,10 +187,6 @@ impl Engine {
             session.reset()?;
             Ok(session.state().into())
         })
-    }
-
-    pub fn state(&self) -> Result<SessionState> {
-        self.with(|session| Ok(session.state().into()))
     }
 
     /// A frame as one message: the header's length as a little-endian

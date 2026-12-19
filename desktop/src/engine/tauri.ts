@@ -14,7 +14,6 @@ import {
   type Files,
   type Frame,
   type Opened,
-  type SessionRequest,
   type SessionState,
 } from "./engine.ts";
 
@@ -65,10 +64,8 @@ export const tauriEngine: Engine = {
     const issues = await call<string>("validate_document", { document });
     return JSON.parse(issues) as DocumentIssue[];
   },
-  open: (document: string, request: SessionRequest) =>
-    call<Opened>("open_session", { document, request }),
-  load: (path: string, request: SessionRequest) =>
-    call<Opened>("load_session", { path, request }),
+  open: (document: string) => call<Opened>("open_session", { document }),
+  load: (path: string) => call<Opened>("load_session", { path }),
   close: () => call<void>("close_session"),
   step: (steps: number) => call<SessionState>("step_session", { steps }),
   reset: () => call<SessionState>("reset_session"),
