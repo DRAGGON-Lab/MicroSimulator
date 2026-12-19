@@ -100,8 +100,8 @@ ms_status ms_validate_document(const char* json, size_t size, ms_bytes* issues_j
 
 /* A Model or a Run with every default written out and nothing else
  * changed, as canonical JSON: members in a fixed order, no white space, and
- * each number in its shortest form. A reference to a model stays one. Text
- * that is not a document is MS_INVALID_DOCUMENT. */
+ * each number in its shortest form. Text that is not a document is
+ * MS_INVALID_DOCUMENT. */
 ms_status ms_normalize_document(const char* json, size_t size, ms_bytes* normalized_json,
                                 ms_bytes* error);
 /* Makes a session of the run a Model or a Run describes, at

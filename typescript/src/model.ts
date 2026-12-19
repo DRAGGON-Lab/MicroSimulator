@@ -119,11 +119,11 @@ export function exponentialLoad(sensitivity: number): Load {
 }
 
 const resourceName =
-  /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/;
+  /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$/;
 
 /**
  * The resource name a title gives: its letters in lower case and its digits,
- * with each run of anything else as one hyphen.
+ * with each run of anything else as one hyphen, and at most 63 characters.
  */
 export function resourceNameFrom(title: string): string {
   let name = "";
@@ -136,7 +136,7 @@ export function resourceNameFrom(title: string): string {
       name += "-";
     }
   }
-  name = name.slice(0, 253).replace(/-+$/, "");
+  name = name.slice(0, 63).replace(/-+$/, "");
   return name === "" ? "model" : name;
 }
 
@@ -272,7 +272,7 @@ export class ModelBuilder {
   resourceName(name: string): this {
     if (name.length > 253 || !resourceName.test(name)) {
       throw new ModelError(
-        "a resource name is lower-case letters, digits, hyphens, and dots, at most 253 characters",
+        "a resource name is lower-case letters, digits, hyphens, and dots, at most 253 characters and 63 between dots",
       );
     }
     this.#name = name;
@@ -384,7 +384,7 @@ export class ModelBuilder {
 
   /**
    * The Model document of what has been stated. It holds only the members
-   * that were stated: `normalizeDocument` writes out the rest, and
+   * that were stated: `normalizeDocument` writes out the rest, and the engine's
    * `validateDocument` says what stops the model from being run.
    */
   document(): documents.Model {

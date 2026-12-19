@@ -846,7 +846,8 @@ pub fn exponential_load(sensitivity: f64) -> MechanicsLoad {
 }
 
 /// The resource name a title gives: its letters in lower case and its
-/// digits, with each run of anything else as one hyphen.
+/// digits, with each run of anything else as one hyphen, and at most 63
+/// characters.
 pub fn resource_name_from(title: &str) -> String {
     let mut name = String::new();
     for letter in title.chars() {
@@ -856,7 +857,7 @@ pub fn resource_name_from(title: &str) -> String {
             name.push('-');
         }
     }
-    name.truncate(253);
+    name.truncate(63);
     let name = name.trim_end_matches('-');
     if name.is_empty() {
         "model".into()

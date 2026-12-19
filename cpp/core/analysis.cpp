@@ -502,7 +502,7 @@ AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::
   stated.push_back({"dataset_id", JsonValue::string(dataset_id)});
   write_file(stage.path() / "manifest.json", pretty_json(JsonValue::object(std::move(stated))));
   check_vacant();
-  stage.publish();
+  stage.publish(options.replace);
 
   return {.output = output,
           .dataset_id = dataset_id,

@@ -178,7 +178,7 @@ const edited = documentFrom(
 
 `sourceOf` writes a function `build` of builder calls. A `Run` is written as the model it holds inline. In Python the text is a model file that `microsimulator run --model` runs.
 
-`documentFrom` reads such a program and gives the document with the model the program states in place of its own. What no builder states is kept from that document: a model's extensions, its labels and annotations, and a run's own settings.
+`documentFrom` reads such a program and gives the document with the model the program states in place of its own. What no builder states is kept from that document: a model's extensions, and a run's own settings.
 
 | Function                             | What it gives                                                                                          |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------ |

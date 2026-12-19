@@ -224,10 +224,9 @@ struct Model::Impl {
   std::vector<std::size_t> port_reservoirs;
   bool scheduled_ports{false};
   FlowPortBasis port_basis;
-  // What the cells exerted on the fluid when the flow was last solved.
+  // What the cells exerted on the fluid when the flow was last solved, as the
+  // solver took it and as the deposit held it, and the steps since.
   FlowDrag solved_drag;
-  // What the cells exerted on the fluid when the flow was last solved, as
-  // the deposit held it, and the steps since.
   std::vector<float> solved_deposit;
   std::uint64_t steps_since_flow{0};
   bool scheduled_inlets{false};
@@ -290,9 +289,9 @@ struct Model::Impl {
   void combine_ports(SignalGridSpec& spec);
   // Takes up the coupling of cells and flow where a checkpoint left it: the
   // steps since the flow was solved, what the cells exerted on it then, and
-  // the motion of a fluid with inertia.
+  // what its ports hold.
   void restore_flow(const JsonValue& held);
-  // The motion of a fluid with inertia and what its ports last carried.
+  // What the ports last carried and hold at present.
   [[nodiscard]] JsonValue fluid_json() const;
   // Gives the ports the speeds and pressures of the present time, and the
   // device the flow they drive.
@@ -785,21 +784,26 @@ void Model::Impl::compile() {
           "re-solving the flow needs mechanics, which give the force of the fluid on each cell",
           ".numerics.flow.resolveInterval");
     }
-    const auto& feedback = definition.flow_feedback;
-    const auto positive = [](float value) { return std::isfinite(value) && value > 0.0F; };
-    if (!positive(feedback.averaging_radius)) {
-      throw ModelError("the averaging radius must be finite and positive", ".flowFeedback");
-    }
-    if (!std::isfinite(feedback.hindrance) || feedback.hindrance < 0.0F) {
-      throw ModelError("hindrance must be finite and not negative", ".flowFeedback");
-    }
-    if (!positive(feedback.max_volume_fraction) || feedback.max_volume_fraction >= 1.0F) {
-      throw ModelError("the largest volume fraction must lie between zero and one",
-                       ".flowFeedback");
-    }
-    if (!std::isfinite(feedback.coupling_tolerance) || feedback.coupling_tolerance < 0.0F) {
-      throw ModelError("the coupling tolerance must be finite and not negative", ".flowFeedback");
-    }
+  }
+  const auto& feedback = definition.flow_feedback;
+  const auto positive = [](float value) { return std::isfinite(value) && value > 0.0F; };
+  if (!positive(definition.flow_tolerance)) {
+    throw ModelError("the flow tolerance must be finite and positive", ".numerics.flow.tolerance");
+  }
+  if (!positive(feedback.averaging_radius)) {
+    throw ModelError("the averaging radius must be finite and positive",
+                     ".flowFeedback.averagingRadius");
+  }
+  if (!std::isfinite(feedback.hindrance) || feedback.hindrance < 0.0F) {
+    throw ModelError("hindrance must be finite and not negative", ".flowFeedback.hindrance");
+  }
+  if (!positive(feedback.max_volume_fraction) || feedback.max_volume_fraction >= 1.0F) {
+    throw ModelError("the largest volume fraction must lie between zero and one",
+                     ".flowFeedback.maxVolumeFraction");
+  }
+  if (!std::isfinite(feedback.coupling_tolerance) || feedback.coupling_tolerance < 0.0F) {
+    throw ModelError("the coupling tolerance must be finite and not negative",
+                     ".flowFeedback.couplingTolerance");
   }
 }
 
@@ -815,6 +819,7 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
     return;
   }
   const auto fluxes = port_fluxes(spec);
+  const auto in_chamber = std::holds_alternative<Chamber>(definition.environment.device());
   std::array<std::size_t, 6> patch_of_face{};
   for (const auto face : faces) {
     if (spec.boundary(face).kind == GridBoundaryKind::fixed) {
@@ -824,11 +829,14 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
   for (const auto& port : stated_ports) {
     auto& boundary = spec.boundary(port.side);
     auto& patch = boundary.patches.at(patch_of_face[static_cast<std::size_t>(port.side)]++);
-    // Media enters where the port's flow runs into the device, and without a
-    // flow through every port that states a speed.
+    // Media enters where the port's flow runs into the device. A port that
+    // states a speed says so itself, and the solved flow says it for a port
+    // that holds a pressure. The inlet medium also stands at a side of a
+    // chamber that is an inlet at rest, and diffuses in.
     const auto index = static_cast<std::size_t>(&port - stated_ports.data());
+    const auto held = ports[index].value;
     const auto inward =
-        spec.velocity_field.has_value() ? fluxes[index] > 0.0 : port.speed.has_value();
+        port.speed.has_value() ? held > 0.0F || (in_chamber && held == 0.0F) : fluxes[index] > 0.0;
     patch.values = inward ? entering : leaving;
     if (index < port_reservoirs.size() && port_reservoirs[index] < reservoir_levels.size()) {
       // A reservoir stands just outside its ports whichever way they flow.

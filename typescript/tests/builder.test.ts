@@ -456,6 +456,7 @@ describe("a model builder", () => {
     expect(resourceNameFrom("Microfluidic trap")).toBe("microfluidic-trap");
     expect(resourceNameFrom("  E. coli / LuxI (v2)  ")).toBe("e-coli-luxi-v2");
     expect(resourceNameFrom("!!!")).toBe("model");
+    expect(resourceNameFrom(`${"a".repeat(62)} colony`)).toBe("a".repeat(62));
     expect(resourceNameFrom("é".repeat(3) + "a")).toBe("a");
   });
 

@@ -137,6 +137,11 @@ fn a_run_document_holds_the_model_inline() {
         Some("model")
     );
     assert_eq!(resource_name_from("  E. coli -- K12 "), "e-coli-k12");
+    // A part of a resource name has at most 63 characters.
+    assert_eq!(
+        resource_name_from(&format!("{} colony", "a".repeat(62))),
+        "a".repeat(62)
+    );
 }
 
 #[test]

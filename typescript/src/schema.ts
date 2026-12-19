@@ -52,11 +52,11 @@ export function fail(path: string, reason: string): never {
   throw new DocumentError(path, reason);
 }
 
-export function memberPath(path: string, key: string): string {
+function memberPath(path: string, key: string): string {
   return `${path}.${key}`;
 }
 
-export function itemPath(path: string, index: number): string {
+function itemPath(path: string, index: number): string {
   return `${path}[${index}]`;
 }
 

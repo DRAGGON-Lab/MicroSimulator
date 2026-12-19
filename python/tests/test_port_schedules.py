@@ -138,6 +138,39 @@ def test_a_port_that_reverses_carries_the_media_of_the_way_it_flows() -> None:
     assert max(simulation_of(model).signal_levels) > 2.0
 
 
+@pytest.mark.parametrize(
+    ("speed", "schedule", "enters"),
+    [
+        (0.0, ms.PortSchedule(), False),
+        (0.0, ms.PortSchedule([0.2], [30.0]), False),
+        (30.0, ms.PortSchedule([0.05], [0.0]), True),
+        (30.0, ms.PortSchedule(), True),
+    ],
+)
+def test_the_inlet_medium_enters_where_a_speed_runs_inward(
+    speed: float, schedule: ms.PortSchedule, enters: bool
+) -> None:
+    dye = ms.Signal("dye")
+    device = ms.Layout(
+        boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
+        size=(_WIDTH, _LENGTH),
+        ports=[
+            ms.Port(ms.GridFace.Y_LOWER, 0.0, _WIDTH, speed=speed, schedule=schedule),
+            ms.Port(ms.GridFace.Y_UPPER, 0.0, _WIDTH),
+        ],
+    )
+    environment = (
+        ms.Environment(device)
+        .carrying(dye, ms.Medium(diffusion=5.0, inlet=1.0))
+        .resolved_at((2.0, 2.0, 2.0))
+    )
+    model = (
+        ms.Model.builder("inlet").inside(environment).time_unit("s").without_mechanics().build()
+    )
+    _advance(model, 0.04)
+    assert (max(simulation_of(model).signal_levels) > 0.0) is enters
+
+
 def test_a_run_resumes_in_the_middle_of_a_schedule(tmp_path: Path) -> None:
     def build() -> ms.Model:
         return _junction(

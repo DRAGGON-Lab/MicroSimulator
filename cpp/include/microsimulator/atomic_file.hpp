@@ -39,9 +39,10 @@ class StagedFolder {
     return path_;
   }
 
-  // Moves the folder to the destination. What is there moves aside first,
-  // returns if the move fails, and is removed once it succeeds.
-  void publish();
+  // Moves the folder to the destination, which must be vacant unless `replace`
+  // is set. What is there then moves aside first, returns if the move fails,
+  // and is removed once it succeeds.
+  void publish(bool replace = false);
 
  private:
   std::filesystem::path destination_;

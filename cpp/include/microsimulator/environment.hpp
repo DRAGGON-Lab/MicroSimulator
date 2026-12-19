@@ -205,7 +205,7 @@ struct Dish {
 
 // Walls stated one by one, around an optional lattice for signals. Cells go
 // wherever the walls let them, and the lattice's faces are closed except
-// where a port opens them. A port's span is in model coordinates.
+// where a port opens them. Each port opens a whole side.
 struct Chamber {
   std::vector<PlaneConstraintInit> planes;
   std::vector<SphereConstraintInit> spheres;

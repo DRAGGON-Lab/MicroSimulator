@@ -171,6 +171,15 @@ def test_invalid_document_is_rejected_where_the_index_says(entry: dict[str, Any]
         assert rejects == entry["schemaRejects"]
 
 
+def test_normalizing_keeps_half_a_port_span_for_the_engine_to_reject() -> None:
+    document = ms.read_document(_INVALID / "port-with-half-a-span.json")
+    normalized = cast(Any, ms.normalize_document(document))
+    port = normalized["spec"]["environment"]["device"]["ports"][0]
+    assert port["low"] == 2.0 and "high" not in port
+    with pytest.raises(ValueError, match="both ends of its span or neither"):
+        ms.Model.from_definition(normalized)
+
+
 def test_the_schemas_are_schemas() -> None:
     for schema in _SCHEMAS.values():
         Draft202012Validator.check_schema(schema)

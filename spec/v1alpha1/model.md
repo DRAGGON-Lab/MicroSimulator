@@ -311,7 +311,7 @@ An explicit `{"type": "Chamber"}` selects free three-dimensional space. Previous
 
 #### `Chamber`
 
-Walls stated one by one, around an optional lattice for signals. Cells go wherever the walls let them, and media enters and leaves the lattice through its [ports](#ports), whose spans are in model coordinates.
+Walls stated one by one, around an optional lattice for signals. Cells go wherever the walls let them, and media enters and leaves the lattice through its [ports](#ports), each of which opens a whole side.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -344,12 +344,12 @@ A port is an opening in one side of a device. A device with ports has one that h
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `side` | face | `YLower` | A lower or upper x or y face. |
-| `low`, `high` | real | the whole side | The span of the opening along its side: along y on an x side and along x on a y side. A port states both or neither. |
+| `low`, `high` | real | the whole side | The span of the opening along its side: along y on an x side and along x on a y side. A port states both or neither, and a `Chamber`'s port states neither. |
 | `speed` | real | none | The mean speed through the port, positive into the device. Left out, the port holds `pressure`. |
 | `pressure` | real | `0` | The pressure the port holds, in Pa, where it states no speed. |
 | `schedule` | object | `{}` | How the port's speed, or its pressure where it states no speed, changes over model time: `times`, strictly increasing; `values`, one for each time; and `ramp`, `false` by default. The port has its stated value until the first time and each listed value from its time. With `ramp` the value varies linearly from each listed value to the next and holds the last one afterwards. |
 | `reservoir` | name | none | The reservoir the port opens onto. The media just outside the port are then the reservoir's, whichever way the port flows, and what the port carries enters or leaves the reservoir. A port onto a reservoir names no `media`. |
-| `media` | named reals | `[]` | The concentration of each named signal just outside the port. A signal not named takes its medium's inlet where the port's flow runs inward and its outlet elsewhere. |
+| `media` | named reals | `[]` | The concentration of each named signal just outside the port. A signal not named takes its medium's inlet where the port's flow runs inward and its outlet elsewhere. At a `Chamber`'s port whose speed is zero it takes the inlet, which diffuses in. |
 
 A face is `XLower`, `XUpper`, `YLower`, `YUpper`, `ZLower`, or `ZUpper`.
 
@@ -424,7 +424,7 @@ The discretization the model is computed with. These settings change what the mo
 | `contact.maxIterations` | count | `20000` | At most 2^32 − 1. |
 | `flow.resolveInterval` | count | `0` | Re-solves the flow around the colony at least every this many steps. Zero leaves the flow as it was first solved. Not zero only in a model with mechanics and a device that media flows through. |
 | `flow.tolerance` | real | `1e-6` | The relative tolerance of every flow solve. |
-| `flow.maxIterations` | count | `50000` | At least 1, at most 2^32 − 1. |
+| `flow.maxIterations` | count | `50000` | At least 1, at most 2^32 − 1. Resolved flow takes no more than 500. |
 | `degradation.interval` | count | `1` | At least 1. Refreshes what the cells degrade every this many steps. |
 
 ## What a model computes
@@ -466,7 +466,7 @@ Beyond the rules stated with each member, a model MUST satisfy these to be run:
 - a transition's `target` and each of its `neighbors` is a strain of the model;
 - a strain's `exchange` and `degradation` name signals the media carry;
 - no strain both expresses and assigns one species;
-- a `Layout` port's `media` name signals the media carry;
+- a port's `media` name signals the media carry;
 - every founder lies where the device's signals can be sampled;
 - the device's dimensions describe something that can be built.
 

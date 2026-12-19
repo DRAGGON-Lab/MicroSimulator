@@ -217,10 +217,10 @@ StagedFolder::~StagedFolder() {
   }
 }
 
-void StagedFolder::publish() {
+void StagedFolder::publish(bool replace) {
   std::error_code ignored;
   std::filesystem::path aside;
-  if (std::filesystem::exists(std::filesystem::symlink_status(destination_, ignored))) {
+  if (replace && std::filesystem::exists(std::filesystem::symlink_status(destination_, ignored))) {
     aside = sibling(destination_);
     std::filesystem::rename(destination_, aside);
   }

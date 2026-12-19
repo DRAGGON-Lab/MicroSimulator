@@ -112,7 +112,7 @@ function normalizeRun(document: JsonValue): JsonObject {
 }
 
 // The kind a document states, which is Model or Run.
-export function kindOf(document: JsonValue): "Model" | "Run" {
+function kindOf(document: JsonValue): "Model" | "Run" {
   if (!isObject(document)) {
     fail("$", "expected an object");
   }
@@ -133,7 +133,7 @@ export function kindOf(document: JsonValue): "Model" | "Run" {
  *
  * Throws a `DocumentError` naming the member at fault when the document does
  * not have the form the specification gives it. Rules that span members are
- * `validateDocument`'s to check.
+ * the engine's to check.
  */
 export function normalizeDocument(document: unknown): Document {
   const value = document as JsonValue;
@@ -185,7 +185,7 @@ function compactValue(value: JsonValue, node: Schema, from: string): JsonValue {
   return result;
 }
 
-/** Omit optional schema defaults without normalizing away metadata, extensions.
+/** Omits optional members that hold their schema's default, and keeps metadata and extensions.
  * Array entries are never removed, even empty founders. */
 export function compactDocument(document: Document): Document {
   const file = document.kind === "Model" ? modelFile : runFile;

@@ -40,10 +40,6 @@ using Triple = std::array<float, 3>;
   return {value[0], value[1], value[2]};
 }
 
-[[nodiscard]] Triple triple(const ms::Vec3& value) {
-  return {value.x, value.y, value.z};
-}
-
 // A new NumPy array holding a copy of the values, in the given shape.
 template <typename Value, std::size_t Dimensions>
 [[nodiscard]] nb::object array_of(std::span<const Value> values,
@@ -1001,16 +997,8 @@ void bind_model(nb::module_& module) {
              BusyObjects::require_idle(&model);
              return model.links();
            })
-      .def("find_cell_contacts",
-           [](const ms::Model& model) {
-             BusyObjects::require_idle(&model);
-             return model.find_cell_contacts();
-           })
-      .def("find_external_contacts",
-           [](const ms::Model& model) {
-             BusyObjects::require_idle(&model);
-             return model.find_external_contacts();
-           })
+      .def("find_cell_contacts", ms::python::released(&ms::Model::find_cell_contacts))
+      .def("find_external_contacts", ms::python::released(&ms::Model::find_external_contacts))
       .def(
           "lineage_parent",
           [](const ms::Model& model, ms::CellId id) {

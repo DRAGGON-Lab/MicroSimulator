@@ -395,6 +395,15 @@ def test_checkpoint_holds_its_model(tmp_path: Path) -> None:
         Model.load(tmp_path / "absent.json")
 
 
+def test_a_model_with_a_long_title_loads_again(tmp_path: Path) -> None:
+    # A title's resource name is one part, which has at most 63 characters.
+    title = "Microcolony growth under nutrient limitation in a shallow pillar channel"
+    model = Model.builder(title).inoculate(Strain("cell"), [Founder()]).build()
+    path = tmp_path / "model.json"
+    model.save(path)
+    assert Model.load(path).name == title
+
+
 def test_checkpoint_rejects_corruption_and_invalid_state(tmp_path: Path) -> None:
     simulation, _, _ = _make_simulation()
     path = tmp_path / "colony.json"

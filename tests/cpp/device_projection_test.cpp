@@ -72,8 +72,6 @@ bool held_at_zero(const ms::GridBoundary& boundary, std::size_t signal_count) {
          boundary.values == std::vector<float>(signal_count, 0.0F);
 }
 
-// Media runs through the whole `inlet` face, a speed port the model gives its
-// speed, and out through the whole face opposite, a pressure port.
 // Whether media runs from a speed port across the whole of one side to a
 // pressure port across the whole of another, each opening the sites from
 // `begin` up to `end` of its face.
@@ -431,6 +429,13 @@ void test_chamber() {
   assert(flows_through(projection, ms::GridFace::y_lower, ms::GridFace::y_upper, {0, 0}, {10, 4}));
   assert(held_at_zero(grid.y_lower, 2) && held_at_zero(grid.y_upper, 2));
   assert(closed(grid.x_lower) && closed(grid.x_upper));
+
+  // A chamber has no wall beside a partial opening, so it takes none.
+  chamber.ports[0].low = 2.0F;
+  chamber.ports[0].high = 5.0F;
+  assert(model_error([&] {
+           static_cast<void>(ms::detail::project_device(chamber, true, {1.0F, 1.0F, 1.0F}, 2));
+         }) == "a chamber's port opens its whole side and states no span");
 }
 
 }  // namespace

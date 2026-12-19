@@ -18,16 +18,10 @@ import {
 import { everything, stale } from "../scripts/sources.ts";
 import { fixture, validDocuments } from "./fixtures.ts";
 
-const documents = validDocuments()
-  .filter((name) => !name.endsWith(".list.json"))
-  .map(
-    (name) =>
-      [name, fixture("examples", name) as unknown as Model | Run] as const,
-  )
-  .filter(
-    ([, document]) =>
-      document.kind === "Model" || document.spec.model !== undefined,
-  );
+const documents = validDocuments().map(
+  (name) =>
+    [name, fixture("examples", name) as unknown as Model | Run] as const,
+);
 
 // Runs a TypeScript program against the builders and gives the model it
 // states.

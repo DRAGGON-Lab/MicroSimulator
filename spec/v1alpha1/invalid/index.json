@@ -21,6 +21,13 @@
     "schemaRejects": false
   },
   {
+    "file": "chamber-port-with-a-span.json",
+    "reason": "A chamber's port opens its whole side.",
+    "path": "$.spec",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "distribution-as-a-number.json",
     "reason": "A distribution is always an object with a type.",
     "path": "$.spec.strains[0].divisionLength",
@@ -98,6 +105,13 @@
     "schemaRejects": true
   },
   {
+    "file": "flow-feedback-negative-hindrance.json",
+    "reason": "Hindrance is not negative, whether or not the flow is re-solved.",
+    "path": "$.spec.flowFeedback.hindrance",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
     "file": "flow-resolved-without-flow.json",
     "reason": "The flow is re-solved only in a device that media flows through.",
     "path": "$.spec.numerics.flow.resolveInterval",
@@ -110,6 +124,13 @@
     "path": "$.spec.numerics.flow.resolveInterval",
     "schema": "model",
     "schemaRejects": false
+  },
+  {
+    "file": "flow-tolerance-negative.json",
+    "reason": "The tolerance of a flow solve is positive.",
+    "path": "$.spec.numerics.flow.tolerance",
+    "schema": "model",
+    "schemaRejects": true
   },
   {
     "file": "fluid-viscosity-zero.json",
@@ -189,9 +210,23 @@
     "schemaRejects": true
   },
   {
+    "file": "partition-with-an-empty-name.json",
+    "reason": "A name is not empty.",
+    "path": "$.spec.strains[0].partitions[0][0]",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
     "file": "port-onto-missing-reservoir.json",
     "reason": "A port opens onto a reservoir the environment holds.",
     "path": "$.spec.environment.device.ports[0].reservoir",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "port-with-half-a-span.json",
+    "reason": "A port states both ends of its span or neither.",
+    "path": "$.spec",
     "schema": "model",
     "schemaRejects": false
   },

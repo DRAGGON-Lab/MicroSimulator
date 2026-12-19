@@ -397,7 +397,7 @@ export interface ChamberDevice {
    */
   wallsBlockSignals?: boolean;
   /**
-   * Openings in the lattice's sides, with spans in model coordinates.
+   * Openings in the lattice's sides. Each opens a whole side and states no span.
    * @default []
    */
   ports?: Port[];

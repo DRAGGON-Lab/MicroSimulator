@@ -583,9 +583,7 @@ void open_ports(DeviceProjection& projection, std::span<const Port> stated,
       auto& edges = on_x_side(sides[side]) ? y_edges : x_edges;
       for (const auto& span : open[side]) {
         for (const auto end : {span.low, span.high}) {
-          if (std::isfinite(end)) {
-            edges.push_back(end);
-          }
+          edges.push_back(end);
         }
       }
     }
@@ -710,6 +708,11 @@ template <typename Wall>
   projection.cylinders = device.cylinders;
   if (!device.ports.empty() && !device.lattice.has_value()) {
     throw ModelError("a chamber with ports needs a lattice");
+  }
+  // The sites beside a partial opening would exchange signals with the
+  // reservoir outside, since nothing walls off the edge of the lattice.
+  if (std::ranges::any_of(device.ports, [](const Port& port) { return port.low || port.high; })) {
+    throw ModelError("a chamber's port opens its whole side and states no span");
   }
   // A whole side of the lattice spans its sites' voxels.
   const auto spans =

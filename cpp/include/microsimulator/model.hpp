@@ -418,7 +418,7 @@ class Model {
   Model& operator=(Model&&) noexcept;
   ~Model();
 
-  // Advances the rules, population, physics and controller together. A
+  // Advances the rules, the population and the physics together. A
   // rejected step preserves the previous state and last accepted report.
   void step(float dt);
   // Advances up to `options.steps` steps, writing checkpoints as asked. A
@@ -479,8 +479,6 @@ inline constexpr std::string_view document_api_version = "microsimulator.org/v1a
 
 // The run document of a run, in the same complete form.
 [[nodiscard]] JsonValue run_definition_to_json(const RunDefinition& run);
-// Reads a run document. Throws JsonError for anything else.
-[[nodiscard]] RunDefinition run_definition_from_json(const JsonValue& value);
 
 // A model or run document with every default written out and nothing else
 // changed.

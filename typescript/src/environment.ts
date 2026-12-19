@@ -267,7 +267,7 @@ export function substrate(
 }
 
 // Walls stated one by one, around an optional lattice for signals, whose
-// ports' spans are in model coordinates.
+// ports each open a whole side.
 export function chamber(options: ChamberOptions = {}): Environment {
   const { ports, ...rest } = options;
   const device: documents.ChamberDevice = { type: "Chamber", ...rest };

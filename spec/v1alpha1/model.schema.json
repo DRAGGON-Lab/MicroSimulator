@@ -911,7 +911,7 @@
               "default": false
             },
             "ports": {
-              "description": "Openings in the lattice's sides, with spans in model coordinates.",
+              "description": "Openings in the lattice's sides. Each opens a whole side and states no span.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/port"
@@ -1409,6 +1409,7 @@
             "tolerance": {
               "description": "The relative tolerance of every flow solve.",
               "$ref": "#/$defs/real",
+              "exclusiveMinimum": 0,
               "default": 1e-06
             },
             "maxIterations": {

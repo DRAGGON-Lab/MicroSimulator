@@ -104,7 +104,7 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("--overwrite", action="store_true")
 
     validate = commands.add_parser(
-        "validate", help="check a Model, Run, or List document and say where it goes wrong"
+        "validate", help="check a Model or Run document and say where it goes wrong"
     )
     validate.add_argument("document", type=Path)
 
@@ -123,7 +123,7 @@ def _add_source_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--definition",
         type=Path,
-        help="Model, Run, or List document to build the model from; no code is executed",
+        help="Model or Run document to build the model from; no code is executed",
     )
     parser.add_argument(
         "--backend",

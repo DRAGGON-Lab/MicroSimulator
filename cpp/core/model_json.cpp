@@ -151,6 +151,8 @@ void put_expr(Members& members, std::string_view key, const std::optional<Expr>&
   return (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9');
 }
 
+constexpr std::size_t max_label_length = 63;
+
 [[nodiscard]] bool alphanumeric(char letter) noexcept {
   return lower_alphanumeric(letter) || (letter >= 'A' && letter <= 'Z');
 }
@@ -158,7 +160,7 @@ void put_expr(Members& members, std::string_view key, const std::optional<Expr>&
 // A DNS label: lower-case letters, digits, and hyphens, starting and ending
 // with a letter or digit, at most 63 characters.
 [[nodiscard]] bool is_dns_label(std::string_view name) noexcept {
-  if (name.empty() || name.size() > 63 || !lower_alphanumeric(name.front()) ||
+  if (name.empty() || name.size() > max_label_length || !lower_alphanumeric(name.front()) ||
       !lower_alphanumeric(name.back())) {
     return false;
   }
@@ -195,7 +197,7 @@ void put_expr(Members& members, std::string_view key, const std::optional<Expr>&
   if (!is_dns_subdomain(name)) {
     fail(reader.at("name"),
          "a resource name is lower-case letters, digits, hyphens, and dots, at most 253 "
-         "characters");
+         "characters and 63 between dots");
   }
   reader.finish();
   return name;
@@ -309,7 +311,11 @@ void read_named(ObjectReader& reader, std::string_view key,
 
 [[nodiscard]] std::vector<std::string> decode_names(const JsonValue& value, const JsonPath& path) {
   return decode_array(value, path, [](const JsonValue& item, const JsonPath& item_path) {
-    return expect_string(item, item_path);
+    auto name = expect_string(item, item_path);
+    if (name.empty()) {
+      fail(item_path, "a name must not be empty");
+    }
+    return name;
   });
 }
 
@@ -502,8 +508,10 @@ struct DecodedStrain {
 [[nodiscard]] JsonValue port_json(const Port& port) {
   Members members;
   members.put("side", face_json(port.side));
-  if (port.low.has_value() && port.high.has_value()) {
+  if (port.low.has_value()) {
     members.put("low", number(*port.low));
+  }
+  if (port.high.has_value()) {
     members.put("high", number(*port.high));
   }
   if (port.speed.has_value()) {
@@ -1372,9 +1380,6 @@ namespace {
                                                               const JsonPath& path) {
   auto names = decode_names(value, path);
   for (std::size_t index = 0; index < names.size(); ++index) {
-    if (names[index].empty()) {
-      fail(path[index], "an extension needs a name");
-    }
     for (std::size_t earlier = 0; earlier < index; ++earlier) {
       if (names[earlier] == names[index]) {
         fail(path[index], "'" + names[index] + "' is named twice");
@@ -1696,8 +1701,8 @@ std::string resource_name_from(std::string_view title) {
       name += '-';
     }
   }
-  if (name.size() > 253) {
-    name.resize(253);
+  if (name.size() > max_label_length) {
+    name.resize(max_label_length);
   }
   while (!name.empty() && name.back() == '-') {
     name.pop_back();
@@ -1725,10 +1730,6 @@ JsonValue run_definition_to_json(const RunDefinition& run) {
       {"metadata", metadata_json(run_resource_name(run))},
       {"spec", run_spec_json(run)},
   });
-}
-
-RunDefinition run_definition_from_json(const JsonValue& value) {
-  return decode_run(value, JsonPath{});
 }
 
 JsonValue normalize_document(const JsonValue& document) {

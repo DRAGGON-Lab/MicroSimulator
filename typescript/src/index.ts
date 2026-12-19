@@ -1,5 +1,5 @@
 // The model API: builders that state a model, and the documents they write,
-// read, normalize, resolve, and check as the specification in spec/ gives.
+// read, normalize, and resolve as the specification in spec/ gives.
 
 export * from "./expr.ts";
 export * from "./strain.ts";
