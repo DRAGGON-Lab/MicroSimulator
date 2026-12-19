@@ -17,9 +17,7 @@
 #include "core/cell_contact_plan.hpp"
 #include "core/deposition_plan.hpp"
 #include "core/device_types.hpp"
-#include "core/drift_probe.hpp"
 #include "core/external_contact_plan.hpp"
-#include "core/flow_drift_plan.hpp"
 #include "microsimulator/metal/cell_kernels_source.hpp"
 
 namespace microsimulator::metal {
@@ -170,7 +168,6 @@ struct CellKernels::Impl {
   id<MTLComputePipelineState> sites;
   id<MTLComputePipelineState> external_count;
   id<MTLComputePipelineState> external_fill;
-  id<MTLComputePipelineState> drift_rates;
   id<MTLComputePipelineState> zero_values;
   id<MTLComputePipelineState> cell_bounds;
   id<MTLComputePipelineState> cell_width_leaf;
@@ -186,8 +183,6 @@ struct CellKernels::Impl {
       entries, density, channel_density, samples, sampled;
   Buffer contact_centers, contact_axes, contact_constraints, pair_counts, pair_scan_totals,
       contact_records;
-  Buffer drift_centers, drift_axes, drift_fixed, drift_solid, drift_x_faces, drift_y_faces,
-      drift_z_faces, drift_output, drift_status;
   Buffer cell_centers, cell_axes, cell_ids, cell_lower, cell_upper, cell_width_a, cell_width_b,
       cell_coordinates, bucket_counts, bucket_cursors, bucket_scan_totals, bucket_members,
       candidate_counts, candidate_scan_totals, candidates, pair_contact_counts,
@@ -197,36 +192,6 @@ struct CellKernels::Impl {
   std::uint32_t contact_capacity{0};
   // The revision of the grid whose obstacles and velocity field the drift
   // buffers hold, and whether they hold any.
-  std::uint64_t drift_revision{0};
-  bool drift_loaded{false};
-
-  // Uploads a drift's cells, and its grid's obstacles and velocity field when
-  // they are not the ones the buffers hold.
-  void load_drift(const detail::FlowDriftPlan& plan) {
-    drift_centers.write(device, plan.centers, "drift centers");
-    drift_axes.write(device, plan.axes, "drift axes");
-    drift_fixed.write(device, plan.fixed, "drift fixed flags");
-    drift_status.zero(device, plan.centers.size() * sizeof(std::uint32_t), "drift status");
-    if (drift_loaded && drift_revision == plan.revision) {
-      return;
-    }
-    drift_solid.write(device, plan.solid, "drift obstacles");
-    drift_x_faces.write(device, plan.field->x_faces, "drift x faces");
-    drift_y_faces.write(device, plan.field->y_faces, "drift y faces");
-    drift_z_faces.write(device, plan.field->z_faces, "drift z faces");
-    drift_revision = plan.revision;
-    drift_loaded = true;
-  }
-
-  void bind_drift_inputs(id<MTLComputeCommandEncoder> encoder) {
-    [encoder setBuffer:drift_centers.get() offset:0 atIndex:0];
-    [encoder setBuffer:drift_axes.get() offset:0 atIndex:1];
-    [encoder setBuffer:drift_fixed.get() offset:0 atIndex:2];
-    [encoder setBuffer:drift_solid.get() offset:0 atIndex:3];
-    [encoder setBuffer:drift_x_faces.get() offset:0 atIndex:4];
-    [encoder setBuffer:drift_y_faces.get() offset:0 atIndex:5];
-    [encoder setBuffer:drift_z_faces.get() offset:0 atIndex:6];
-  }
 
   void encode_zero(id<MTLComputeCommandEncoder> encoder, id<MTLBuffer> values,
                    std::uint32_t count) {
@@ -269,7 +234,6 @@ CellKernels::CellKernels(std::uint32_t device_index) : impl_(std::make_unique<Im
     impl.sites = make_pipeline(impl.device, library, @"deposit_sites");
     impl.external_count = make_pipeline(impl.device, library, @"external_count");
     impl.external_fill = make_pipeline(impl.device, library, @"external_fill");
-    impl.drift_rates = make_pipeline(impl.device, library, @"drift_rates");
     impl.zero_values = make_pipeline(impl.device, library, @"zero_values");
     impl.cell_bounds = make_pipeline(impl.device, library, @"cell_bounds_kernel");
     impl.cell_width_leaf = make_pipeline(impl.device, library, @"cell_width_leaf_kernel");
@@ -618,41 +582,6 @@ ContactGraph CellKernels::cell_contacts(const WorldState& state,
         static_cast<const device::CellContactRecord*>(impl.cell_records.get().contents);
     return detail::finish_cell_contacts(plan, {records, contact_total});
   }
-}
-
-detail::ProbeOutputs CellKernels::probe(const detail::KernelProbe& probe) {
-  if (probe.kernel != "drift_rates") {
-    throw detail::unknown_probe_kernel("Metal", probe.kernel);
-  }
-  SignalGridVelocityField field;
-  const auto plan = detail::drift_probe_plan(probe, field);
-  const auto cells = plan.data.cell_count;
-  auto& impl = *impl_;
-  detail::DriftRatesProbe outputs;
-  @autoreleasepool {
-    impl.drift_loaded = false;
-    impl.load_drift(plan);
-    impl.drift_output.reserve(impl.device, 6 * plan.centers.size() * sizeof(float), "drift rates");
-    id<MTLCommandBuffer> command = [impl.queue commandBuffer];
-    id<MTLComputeCommandEncoder> encoder = [command computeCommandEncoder];
-    if (command == nil || encoder == nil) {
-      throw std::runtime_error("failed to create a Metal drift command");
-    }
-    impl.bind_drift_inputs(encoder);
-    [encoder setBuffer:impl.drift_output.get() offset:0 atIndex:7];
-    [encoder setBuffer:impl.drift_status.get() offset:0 atIndex:8];
-    [encoder setBytes:&plan.data length:sizeof(plan.data) atIndex:9];
-    dispatch(encoder, impl.drift_rates, cells);
-    [encoder endEncoding];
-    [command commit];
-    [command waitUntilCompleted];
-    if (command.status == MTLCommandBufferStatusError) {
-      throw_metal_error("Metal drift command failed", command.error);
-    }
-  }
-  outputs.status = impl.drift_status.read<std::uint32_t>(cells);
-  outputs.rates = impl.drift_output.read<float>(6 * static_cast<std::size_t>(cells));
-  return detail::drift_rates_outputs(outputs);
 }
 
 }  // namespace microsimulator::metal

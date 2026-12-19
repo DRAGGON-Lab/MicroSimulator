@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -16,8 +17,8 @@
 #include "core/contact_step_device.hpp"
 #include "core/contact_stepper.hpp"
 #include "core/external_contact_plan.hpp"
-#include "core/flow_drift_plan.hpp"
 #include "core/shared_constants.hpp"
+#include "microsimulator/signals.hpp"
 
 namespace microsimulator {
 namespace {
@@ -222,13 +223,21 @@ class ResidentStep {
     upload(StepBuffer::link_tension, std::vector<float>(links.size(), 0.0F));
     params_.link_count = link_count_;
     if (drift.grid != nullptr) {
-      const auto plan = detail::plan_flow_drift(state, *drift.grid, 0.0F);
+      const auto& spec = drift.grid->spec();
+      if (spec.site_count() > std::numeric_limits<std::uint32_t>::max() / 4) {
+        throw std::overflow_error("flow drift exceeds the uint32 index space");
+      }
+      const auto& field = spec.velocity_field.value();
       params_.has_drift = 1;
-      params_.drift = plan.data;
-      upload(StepBuffer::solid, plan.solid);
-      upload(StepBuffer::x_faces, plan.field->x_faces);
-      upload(StepBuffer::y_faces, plan.field->y_faces);
-      upload(StepBuffer::z_faces, plan.field->z_faces);
+      params_.drift.shape = {spec.shape.x, spec.shape.y, spec.shape.z,
+                             spec.has_obstacles() ? 1U : 0U};
+      params_.drift.origin = {spec.origin.x, spec.origin.y, spec.origin.z, 0.0F};
+      params_.drift.spacing = {spec.spacing.x, spec.spacing.y, spec.spacing.z, 0.0F};
+      upload(StepBuffer::solid,
+             spec.obstacles.empty() ? std::vector<std::uint8_t>(1, 0) : spec.obstacles);
+      upload(StepBuffer::x_faces, field.x_faces);
+      upload(StepBuffer::y_faces, field.y_faces);
+      upload(StepBuffer::z_faces, field.z_faces);
     } else {
       const std::array<std::uint8_t, 1> none{};
       const std::array<float, 1> zero{};
@@ -507,8 +516,7 @@ class ResidentStep {
 
   static void check_drift(const std::array<std::uint32_t, MS_STEP_WORDS>& words) {
     if (words[MS_STEP_DRIFT_ERROR] != 0) {
-      const std::array<std::uint32_t, 1> code{words[MS_STEP_DRIFT_ERROR]};
-      detail::check_flow_drift_status(code);
+      throw std::invalid_argument("cell direction must be finite and non-zero");
     }
   }
 

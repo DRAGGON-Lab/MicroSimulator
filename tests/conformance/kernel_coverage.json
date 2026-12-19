@@ -16,7 +16,7 @@
     "depth_flow_velocity": ["depth_flow_velocity_double", "depth_pair_velocity"],
     "port_flow_combination": [],
     "port_superposition": [],
-    "drift_rates": ["drift_rates"],
+    "drift_rates": ["step_drift_kernel"],
     "contact_substep": [
       "step_accept_kernel", "step_bodies_kernel", "step_limit_links_kernel",
       "step_link_rows_kernel", "step_move_kernel", "step_rows_build_kernel",
@@ -38,7 +38,6 @@
     ],
     "the drag of a spheroid, and what crowding adds to it": ["step_bodies_kernel"],
     "the turn of a cell's axis": ["step_move_kernel"],
-    "the drift of cells within a contact substep": ["step_drift_kernel"],
     "the length of a contact substep": ["step_begin_bounds_kernel"],
     "the iteration that finds the contact forces": [
       "step_probe_decide_kernel", "step_probe_rotation_kernel", "step_row_bound_kernel",

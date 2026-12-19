@@ -5,7 +5,6 @@
 #include <memory>
 #include <vector>
 
-#include "core/kernel_probe.hpp"
 #include "microsimulator/constraints.hpp"
 #include "microsimulator/contact_graph.hpp"
 #include "microsimulator/deposition.hpp"
@@ -14,8 +13,8 @@
 
 namespace microsimulator::metal {
 
-// The per-cell Metal kernels of one device: biomass deposition, cell and
-// external contacts, and flow drift.
+// The per-cell Metal kernels of one device: biomass deposition, and cell
+// and external contacts.
 class CellKernels {
  public:
   explicit CellKernels(std::uint32_t device_index);
@@ -31,9 +30,6 @@ class CellKernels {
   [[nodiscard]] ExternalContactGraph external_contacts(
       const WorldState& state, const ConstraintSet& constraints,
       const ConstraintContactParameters& parameters);
-  // A drift kernel run by its name on the inputs of `probe`, as the
-  // conformance tests hold it to its specification.
-  [[nodiscard]] detail::ProbeOutputs probe(const detail::KernelProbe& probe);
 
  private:
   struct Impl;

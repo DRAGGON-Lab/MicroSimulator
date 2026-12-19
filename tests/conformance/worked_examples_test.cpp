@@ -38,11 +38,9 @@
 #include "step_probes.hpp"
 
 #if defined(MICROSIMULATOR_HAS_METAL)
-#include "metal/metal_cell_kernels.hpp"
 #include "metal/metal_flow.hpp"
 #endif
 #if defined(MICROSIMULATOR_HAS_CUDA)
-#include "cuda/cuda_drift_probe.hpp"
 #include "cuda/cuda_flow_kernels.hpp"
 #endif
 
@@ -557,12 +555,7 @@ ProbeOutputs run_probe(BackendKind backend, [[maybe_unused]] std::uint32_t devic
     const auto compute = microsimulator::make_compute_backend(backend, device_index);
     return microsimulator::test::probe_step(*compute, probe);
   }
-  const bool drift = probe.kernel == "drift_rates";
 #if defined(MICROSIMULATOR_HAS_METAL)
-  if (backend == BackendKind::metal && drift) {
-    microsimulator::metal::CellKernels kernels(device_index);
-    return kernels.probe(probe);
-  }
   if (backend == BackendKind::metal) {
     microsimulator::metal::FlowSolver solver(device_index);
     return solver.probe(probe);
@@ -570,15 +563,13 @@ ProbeOutputs run_probe(BackendKind backend, [[maybe_unused]] std::uint32_t devic
 #endif
 #if defined(MICROSIMULATOR_HAS_CUDA)
   if (backend == BackendKind::cuda) {
-    return drift ? microsimulator::cuda::probe_drift_kernel(device_index, probe)
-                 : microsimulator::cuda::probe_flow_kernel(device_index, probe);
+    return microsimulator::cuda::probe_flow_kernel(device_index, probe);
   }
 #endif
   if (backend != BackendKind::cpu) {
     throw std::logic_error("a backend device is enumerated that this test was not built for");
   }
-  return drift ? microsimulator::detail::probe_cpu_drift_kernel(probe)
-               : microsimulator::detail::probe_cpu_flow_kernel(probe);
+  return microsimulator::detail::probe_cpu_flow_kernel(probe);
 }
 
 std::string backend_name(BackendKind backend) {

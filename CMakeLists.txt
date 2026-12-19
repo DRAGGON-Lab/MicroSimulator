@@ -58,7 +58,6 @@ add_library(microsimulator_core STATIC
   cpp/core/device_projection.cpp
   cpp/core/expression.cpp
   cpp/core/external_contact_plan.cpp
-  cpp/core/flow_drift_plan.cpp
   cpp/core/json.cpp
   cpp/core/masks.cpp
   cpp/core/model.cpp
@@ -176,8 +175,7 @@ if(MICROSIMULATOR_ENABLE_METAL)
     cpp/metal/kernels/flow_grid.metal cpp/metal/kernels/flow_depth.metal)
   microsimulator_embed_metal_source(cell_kernels
     cpp/metal/kernels/scan.metal cpp/metal/kernels/deposition.metal
-    cpp/metal/kernels/external_contacts.metal cpp/metal/kernels/cell_contacts.metal
-    cpp/metal/kernels/flow_drift.metal)
+    cpp/metal/kernels/external_contacts.metal cpp/metal/kernels/cell_contacts.metal)
   microsimulator_embed_metal_source(contact_step
     cpp/shared/contact_step_layout.h cpp/metal/kernels/scan.metal cpp/metal/kernels/external_contacts.metal
     cpp/metal/kernels/cell_contacts.metal cpp/shared/contact_blocks.h cpp/metal/kernels/contact_solve.metal

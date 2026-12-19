@@ -267,6 +267,46 @@ ProbeOutputs probe_contact_substep_by_steps(ComputeBackend& backend, const Kerne
   return run_contact_substep(backend, probe, std::numeric_limits<std::uint32_t>::max());
 }
 
+ProbeOutputs probe_drift_rates(ComputeBackend& backend, const KernelProbe& probe) {
+  const auto centers = vectors(probe.floats("centers"));
+  const auto fixed = probe.mask("fixed_cells");
+  const auto cells = centers.size();
+  const auto& shape = probe.spec.shape;
+  const auto& spacing = probe.spec.spacing;
+  device::ContactStepParams params{};
+  params.cell_count = static_cast<std::uint32_t>(cells);
+  params.has_drift = 1;
+  params.drift.shape = {shape.x, shape.y, shape.z, probe.scalar("obstacles") != 0.0F ? 1U : 0U};
+  params.drift.origin = {probe.scalar("origin_x"), probe.scalar("origin_y"),
+                         probe.scalar("origin_z"), 0.0F};
+  params.drift.spacing = {spacing.x, spacing.y, spacing.z, 0.0F};
+  params.drift.dt = probe.scalar("dt");
+
+  Substep step(backend.contact_step_device());
+  step.upload(StepBuffer::base_centers, centers);
+  step.upload(StepBuffer::base_axes, vectors(probe.floats("axes")));
+  step.upload(StepBuffer::fixed_cells, fixed);
+  step.upload(StepBuffer::solid, probe.mask("solid"));
+  const auto faces = probe.floats("faces");
+  const auto x_end = faces.begin() + static_cast<std::ptrdiff_t>(probe.spec.x_face_count());
+  const auto y_end = x_end + static_cast<std::ptrdiff_t>(probe.spec.y_face_count());
+  step.upload(StepBuffer::x_faces, std::vector<float>(faces.begin(), x_end));
+  step.upload(StepBuffer::y_faces, std::vector<float>(x_end, y_end));
+  step.upload(StepBuffer::z_faces, std::vector<float>(y_end, faces.end()));
+  step.reserve<float>(StepBuffer::drift, 6 * cells);
+  step.upload(StepBuffer::status, std::vector<std::uint32_t>(MS_STEP_WORDS, 0));
+  step.run(StepKernel::drift, cells, params);
+  auto rates = step.download<float>(StepBuffer::drift, 6 * cells);
+  for (std::size_t cell = 0; cell < cells; ++cell) {
+    if (fixed[cell] != 0) {
+      // The step keeps the velocity of the fluid that passes a held cell,
+      // and the example gives the motion of the cell.
+      std::fill_n(rates.begin() + static_cast<std::ptrdiff_t>(6 * cell), 3, 0.0F);
+    }
+  }
+  return {{"rates", detail::widen(rates)}};
+}
+
 ProbeOutputs probe_cell_growth(ComputeBackend& backend, const KernelProbe& probe) {
   const auto lengths = probe.floats("lengths");
   const auto compressions = probe.floats("compressions");
@@ -355,6 +395,7 @@ const std::map<std::string, Probe>& probes() {
   static const std::map<std::string, Probe> table{
       {"contact_substep", probe_contact_substep},
       {"contact_substep_by_steps", probe_contact_substep_by_steps},
+      {"drift_rates", probe_drift_rates},
       {"cell_growth", probe_cell_growth},
       {"transport_rates", probe_transport_rates},
       {"link_binding", probe_link_binding},

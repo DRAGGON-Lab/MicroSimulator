@@ -243,17 +243,3 @@ inline uint flow_drift_rates_cell(uint cell, FlowDriftData data, device const fl
   out[5] = angular.z;
   return drift_ok;
 }
-
-kernel void drift_rates(
-    device const float4* centers [[buffer(0)]], device const float4* axes [[buffer(1)]],
-    device const uchar* fixed_cells [[buffer(2)]], device const uchar* solid [[buffer(3)]],
-    device const float* x_faces [[buffer(4)]], device const float* y_faces [[buffer(5)]],
-    device const float* z_faces [[buffer(6)]], device float* rates [[buffer(7)]],
-    device uint* status [[buffer(8)]], constant FlowDriftData& data [[buffer(9)]],
-    uint cell [[thread_position_in_grid]]) {
-  if (cell >= data.cell_count) {
-    return;
-  }
-  status[cell] = flow_drift_rates_cell(cell, data, centers, axes, fixed_cells, solid, x_faces,
-                                       y_faces, z_faces, rates);
-}

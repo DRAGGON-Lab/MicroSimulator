@@ -284,15 +284,13 @@ struct ContactTouch {
 struct FlowDriftData {
   // Site counts along x, y, and z; w is one when the grid has obstacles.
   uint4 shape;
-  // Lower corner of the first site's center; w is the largest turn of one
-  // drift substep, or zero for a cell that only translates.
+  // The first site's center and the site spacing; w is unused.
   float4 origin;
-  // Site spacing; w is the furthest one drift substep carries a cell.
   float4 spacing;
-  uint cell_count;
   float dt;
   uint padding0;
   uint padding1;
+  uint padding2;
 };
 
 // Progress of a batch of implicit signal sweeps, kept on the device so that a

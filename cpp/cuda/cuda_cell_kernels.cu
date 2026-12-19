@@ -15,18 +15,14 @@
 
 #include "core/cell_contact_plan.hpp"
 #include "core/deposition_plan.hpp"
-#include "core/drift_probe.hpp"
 #include "core/external_contact_plan.hpp"
-#include "core/flow_drift_plan.hpp"
 #include "cuda_buffer.cuh"
 #include "cuda_cell_kernels.cuh"
-#include "cuda_drift_probe.hpp"
 #include "cuda_packed_inputs.cuh"
 #include "device_types.cuh"
 #include "kernels/cell_contacts.cuh"
 #include "kernels/contributors.cuh"
 #include "kernels/external_contacts.cuh"
-#include "kernels/flow_drift.cuh"
 
 namespace microsimulator::cuda {
 namespace {
@@ -505,17 +501,6 @@ __global__ void external_fill(kernels::ExternalContactData data, const float4* c
   }
 }
 
-__global__ void drift_rates(kernels::FlowDriftData data, const float4* centers, const float4* axes,
-                            const unsigned char* fixed_cells, const unsigned char* solid,
-                            const float* x_faces, const float* y_faces, const float* z_faces,
-                            float* rates, unsigned int* status) {
-  const auto cell = element_index();
-  if (cell < data.cell_count) {
-    status[cell] = kernels::flow_drift_rates_cell(cell, data, centers, axes, fixed_cells, solid,
-                                                  x_faces, y_faces, z_faces, rates);
-  }
-}
-
 void check_launch(const char* operation) {
   check_cuda(cudaGetLastError(), operation);
 }
@@ -549,39 +534,6 @@ unsigned int* encode_scan(DeviceArray<unsigned char>& storage, unsigned int* val
 
 }  // namespace
 
-namespace {
-// A drift's cells, and its grid's obstacles and velocity field, on the device.
-struct DriftInputs {
-  void prepare(const detail::FlowDriftPlan& plan, cudaStream_t stream) {
-    centers.resize(plan.centers.size(), "failed to allocate CUDA drift centers");
-    axes.resize(plan.axes.size(), "failed to allocate CUDA drift axes");
-    fixed.resize(plan.fixed.size(), "failed to allocate CUDA drift fixed flags");
-    solid.resize(plan.solid.size(), "failed to allocate CUDA drift obstacles");
-    x_faces.resize(plan.field->x_faces.size(), "failed to allocate CUDA drift x faces");
-    y_faces.resize(plan.field->y_faces.size(), "failed to allocate CUDA drift y faces");
-    z_faces.resize(plan.field->z_faces.size(), "failed to allocate CUDA drift z faces");
-    status.resize(plan.centers.size(), "failed to allocate CUDA drift status");
-    centers.upload(plan.centers, stream, "failed to upload CUDA drift centers");
-    axes.upload(plan.axes, stream, "failed to upload CUDA drift axes");
-    fixed.upload(plan.fixed, stream, "failed to upload CUDA drift fixed flags");
-    solid.upload(plan.solid, stream, "failed to upload CUDA drift obstacles");
-    x_faces.upload(plan.field->x_faces, stream, "failed to upload CUDA drift x faces");
-    y_faces.upload(plan.field->y_faces, stream, "failed to upload CUDA drift y faces");
-    z_faces.upload(plan.field->z_faces, stream, "failed to upload CUDA drift z faces");
-    status.zero(stream, "failed to clear CUDA drift status");
-  }
-
-  DeviceArray<float4> centers;
-  DeviceArray<float4> axes;
-  DeviceArray<unsigned char> fixed;
-  DeviceArray<unsigned char> solid;
-  DeviceArray<float> x_faces;
-  DeviceArray<float> y_faces;
-  DeviceArray<float> z_faces;
-  DeviceArray<unsigned int> status;
-};
-
-}  // namespace
 struct CellKernelState::Impl {
   DeviceArray<unsigned char> scan;
   struct ContactsState {
@@ -862,39 +814,6 @@ ExternalContactGraph external_contacts(CellKernelState& storage, const WorldStat
   const auto host_records = records.download<microsimulator::device::ExternalContactRecord>(
       total, stream, "failed to download CUDA contact records");
   return detail::finish_external_contacts(plan, host_records);
-}
-
-detail::ProbeOutputs probe_drift_kernel(std::uint32_t device_index,
-                                        const detail::KernelProbe& probe) {
-  if (probe.kernel != "drift_rates") {
-    throw detail::unknown_probe_kernel("CUDA", probe.kernel);
-  }
-  check_cuda(cudaSetDevice(static_cast<int>(device_index)), "failed to select the CUDA device");
-  cudaStream_t stream = nullptr;
-  check_cuda(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking),
-             "failed to create a CUDA probe stream");
-  const std::unique_ptr<CUstream_st, decltype(&cudaStreamDestroy)> owned(stream,
-                                                                         &cudaStreamDestroy);
-  SignalGridVelocityField field;
-  const auto plan = detail::drift_probe_plan(probe, field);
-  const auto cells = plan.data.cell_count;
-  const auto data = as_device<kernels::FlowDriftData>(plan.data);
-  DriftInputs inputs;
-  inputs.prepare(plan, stream);
-  DeviceArray<float> rates(6 * plan.centers.size(), "failed to allocate CUDA drift rates");
-  if (cells > 0) {
-    drift_rates<<<blocks(cells), block_size, 0, stream>>>(
-        data, inputs.centers.data(), inputs.axes.data(), inputs.fixed.data(), inputs.solid.data(),
-        inputs.x_faces.data(), inputs.y_faces.data(), inputs.z_faces.data(), rates.data(),
-        inputs.status.data());
-    check_launch("failed to launch the CUDA drift-rates probe");
-  }
-  detail::DriftRatesProbe outputs;
-  outputs.status =
-      inputs.status.download<std::uint32_t>(cells, stream, "failed to download CUDA drift status");
-  outputs.rates = rates.download<float>(6 * static_cast<std::size_t>(cells), stream,
-                                        "failed to download CUDA drift rates");
-  return detail::drift_rates_outputs(outputs);
 }
 
 }  // namespace microsimulator::cuda
