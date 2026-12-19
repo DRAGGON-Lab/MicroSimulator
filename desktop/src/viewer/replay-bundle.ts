@@ -1,8 +1,8 @@
 import canonicalize from "canonicalize";
 import {
   MAX_SCENE_BYTES,
+  fromEngine,
   parseScene,
-  parseSceneBackend,
   type SceneBackend,
   type SceneFrame,
 } from "./scene.ts";
@@ -169,18 +169,12 @@ export async function parseReplayManifest(
           entry.checkpoint_sha256,
           `${path}.checkpoint_sha256`,
         ),
-        sourceBackend: parseSceneBackend(
-          entry.source_backend,
-          `${path}.source_backend`,
-        ),
+        sourceBackend: fromEngine(entry.source_backend) as SceneBackend,
       };
     },
   );
   return {
-    exportBackend: parseSceneBackend(
-      recording.export_backend,
-      "manifest.export_backend",
-    ),
+    exportBackend: fromEngine(recording.export_backend) as SceneBackend,
     frames,
   };
 }
@@ -217,7 +211,7 @@ export class ReplayBundle {
       signal.throwIfAborted();
       if (frame.time !== entry.time)
         throw new Error("scene time does not match manifest");
-      if (JSON.stringify(frame.backend) !== JSON.stringify(entry.sourceBackend))
+      if (canonicalize(frame.backend) !== canonicalize(entry.sourceBackend))
         throw new Error("scene source backend does not match manifest");
       return frame;
     } catch (error) {

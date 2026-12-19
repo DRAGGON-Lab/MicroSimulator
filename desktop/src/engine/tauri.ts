@@ -43,11 +43,7 @@ async function call<T>(
 export function decodeFrame(message: ArrayBuffer): Frame {
   const length = new DataView(message).getUint32(0, true);
   const header = new TextDecoder().decode(new Uint8Array(message, 4, length));
-  const levels = message.slice(4 + length);
-  const parsed = parseFrame(
-    header,
-    levels.byteLength === 0 ? undefined : levels,
-  );
+  const parsed = parseFrame(header, message.slice(4 + length));
   return {
     revision: parsed.revision,
     completedSteps: parsed.completedSteps,

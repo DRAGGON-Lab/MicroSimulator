@@ -18,7 +18,7 @@ A scene is UTF-8 JSON with five root members:
 }
 ```
 
-`integrity.frame` is the SHA-256 of the frame in RFC 8785 canonical JSON, which C++ and browser readers compute alike. The digest detects corruption and does not identify a publisher. Readers reject missing, duplicate, and unknown members, non-finite numbers, and documents over 1 GiB.
+`integrity.frame` is the SHA-256 of the frame in RFC 8785 canonical JSON, which C++ and browser readers compute alike. The digest detects corruption and does not identify a publisher. The desktop app rejects a document over 1 GiB, of another format or version, or whose digest does not match, and takes the frame of any other as the engine wrote it.
 
 The frame holds the state itself:
 
@@ -50,7 +50,7 @@ Every channel is present. Which channel and slice to show is the viewer's own st
 
 `channel_metadata.species` has exactly `species_count` entries and `channel_metadata.signals` has exactly `signal_grid.signal_count`, or none when the grid is null. An entry is a string or `null`, where null means the model gave the channel no name. Duplicate, empty, and whitespace-only names are valid and kept as written. A channel is identified by its index, never by its name, and a viewer renders names as text.
 
-A scene presents at most 4096 species and 4096 signals, counted separately (`max_scene_channels` in C++, `MAX_SCENE_CHANNELS` in Python and TypeScript). Readers check each claimed count before allocating anything for it, and writers refuse a larger scene. The budget applies to scenes only. Simulations and checkpoints are not limited by it.
+A scene presents at most 4096 species and 4096 signals, counted separately (`max_scene_channels` in C++, `MAX_SCENE_CHANNELS` in Python). Writers refuse a larger scene. The budget applies to scenes only. Simulations and checkpoints are not limited by it.
 
 Python writes a model's scene with `dumps_scene` and `save_scene`, and C++ with `microsimulator/scene.hpp`. The desktop app reads scenes, of version 3 only. A program that reads one parses its JSON.
 
@@ -89,9 +89,7 @@ A frame has two parts: a header, which is JSON text, and the bytes that follow i
 | `scene` | The `frame` of a scene document, whole except that its `signal_grid` leaves out `levels`. The example shows two of its members. |
 | `velocity` | Whether the velocity field follows the levels. |
 
-A reader rejects a header with any other member and checks the scene as it would a scene file's frame.
-
-The levels are the bytes that follow the header: one little-endian IEEE 754 binary32 per signal and site of the scene's grid, in a scene file's order. They are the engine's own values, so a level reads the same as in a scene file. A reader checks their count against the grid and rejects any value that is not finite. A frame whose `signal_grid` is null has no bytes.
+The levels are the bytes that follow the header: one little-endian IEEE 754 binary32 per signal and site of the scene's grid, in a scene file's order. They are the engine's own values, so a level reads the same as in a scene file. A reader checks their count against the grid. A frame whose `signal_grid` is null has no bytes.
 
 Levels travel as bytes because they are most of a frame. A grid of a quarter of a million sites and four signals is 3 MB as binary32 and about 13 MB as decimal text. A frame carries no digest, since it passes between parts of one program and is not kept.
 

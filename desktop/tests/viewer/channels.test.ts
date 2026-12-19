@@ -135,17 +135,4 @@ describe("channel metadata", () => {
       "Lone surrogate",
     );
   });
-
-  it.each([
-    { species: [null], signals: [null, null] },
-    { species: [null, 3], signals: [null, null] },
-    { species: [null, null], signals: [null, null], extra: true },
-  ])(
-    "rejects malformed metadata after valid integrity verification: %j",
-    async (metadata) => {
-      const invalid = document();
-      invalid.frame.channel_metadata = metadata;
-      await expect(parseScene(await sign(invalid.frame))).rejects.toThrow();
-    },
-  );
 });
