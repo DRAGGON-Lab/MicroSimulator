@@ -1039,8 +1039,6 @@ void signal_grid_rates(const SignalGrid& grid, std::span<const float> levels,
       });
 }
 
-namespace {}  // namespace
-
 SignalSolveResult signal_grid_implicit_candidate(const SignalGrid& grid, float dt,
                                                  std::span<const float> source_rates) {
   if (!std::isfinite(dt) || dt < 0.0F) {

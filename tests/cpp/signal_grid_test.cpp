@@ -2,13 +2,16 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <source_location>
 #include <stdexcept>
 #include <vector>
 
-#include "microsimulator/signals.hpp"
+#include "core/signal_jacobi.hpp"
 #include "core/simulation.hpp"
+#include "microsimulator/signals.hpp"
 #include "uniform_flow.hpp"
 
 namespace {
@@ -35,7 +38,8 @@ void assert_throws(Function&& function) {
 void assert_close(float actual, float expected,
                   const std::source_location location = std::source_location::current()) {
   if (std::abs(actual - expected) > 1.0e-6F)
-    std::fprintf(stderr, "line %u: actual %.9g, expected %.9g\n", location.line(), actual, expected);
+    std::fprintf(stderr, "line %u: actual %.9g, expected %.9g\n", location.line(), actual,
+                 expected);
   assert(std::abs(actual - expected) <= 1.0e-6F);
 }
 
@@ -45,9 +49,46 @@ std::vector<float> rates_of(const microsimulator::SignalGrid& grid) {
   return rates;
 }
 
+// A solve of a field of one, whose residual falls by half each sweep and then
+// stays at `stall` rounding floors.
+microsimulator::SignalSolveReport stalled_solve(float stall, std::uint32_t batch) {
+  constexpr auto floor = std::numeric_limits<float>::epsilon();
+  auto residual = 1.0F;
+  const microsimulator::detail::SignalJacobiOperations operations{
+      .initial_residual_rms = [&] { return residual; },
+      .right_hand_side_rms = [] { return 1.0F; },
+      .operator_scale = 1.0F,
+      .begin_sweeps = [] {},
+      .sweep_batch =
+          [&](std::uint32_t count, float threshold) {
+            microsimulator::detail::SignalSweepBatch taken;
+            while (taken.iterations < count && residual > threshold) {
+              residual = std::max(0.5F * residual, stall * floor);
+              ++taken.iterations;
+            }
+            taken.residual_rms = residual;
+            return taken;
+          },
+      .batch = batch,
+  };
+  return microsimulator::detail::solve_signal_jacobi(
+      operations, {.max_iterations = 1000, .absolute_tolerance = 0.0F, .relative_tolerance = 0.0F});
+}
+
 }  // namespace
 
 int main() {
+  for (const std::uint32_t batch : {1U, 16U}) {
+    // A residual that reaches the floor ends the solve there, one that rounding
+    // holds just above it ends it once it stops falling, and one held well
+    // above it is a solve that failed.
+    const auto reached = stalled_solve(0.5F, batch);
+    assert(reached.converged && reached.iterations < 30);
+    const auto held = stalled_solve(2.0F, batch);
+    assert(held.converged && held.iterations > 64 && held.iterations < 120);
+    const auto failed = stalled_solve(8.0F, batch);
+    assert(!failed.converged && failed.iterations == 1000);
+  }
   {
     // A column of four sites with a reservoir below it. The step carries the
     // diffusive flux D (b - c) / h and the advective flux u b of the levels
@@ -739,8 +780,8 @@ int main() {
       }
       return error / (count - 3);
     };
-    const auto upwind_order = mean_error(SignalAdvectionKind::upwind, 32) /
-                              mean_error(SignalAdvectionKind::upwind, 64);
+    const auto upwind_order =
+        mean_error(SignalAdvectionKind::upwind, 32) / mean_error(SignalAdvectionKind::upwind, 64);
     const auto limited_order = mean_error(SignalAdvectionKind::van_leer, 32) /
                                mean_error(SignalAdvectionKind::van_leer, 64);
     assert(upwind_order > 1.8 && upwind_order < 2.2);
@@ -832,5 +873,4 @@ int main() {
     assert(grid.levels()[10] > 0.99F);
     assert(grid.levels()[59] < 0.5F);
   }
-
 }
