@@ -57,50 +57,14 @@
       "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$"
     },
     "metadata": {
-      "description": "Kubernetes object metadata. A reader keeps name, namespace, labels, and annotations, and accepts and drops the members a cluster fills in.",
+      "description": "The resource's identity.",
       "type": "object",
       "properties": {
         "name": {
           "type": "string",
           "maxLength": 253,
-          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
-        },
-        "namespace": {
-          "type": "string",
-          "maxLength": 63,
-          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
-        },
-        "labels": {
-          "type": "object",
-          "propertyNames": {
-            "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$"
-          },
-          "additionalProperties": {
-            "type": "string",
-            "maxLength": 63,
-            "pattern": "^([A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?)?$"
-          }
-        },
-        "annotations": {
-          "type": "object",
-          "propertyNames": {
-            "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$"
-          },
-          "additionalProperties": {
-            "type": "string"
-          }
-        },
-        "uid": {},
-        "resourceVersion": {},
-        "generation": {},
-        "creationTimestamp": {},
-        "deletionTimestamp": {},
-        "deletionGracePeriodSeconds": {},
-        "finalizers": {},
-        "ownerReferences": {},
-        "managedFields": {},
-        "generateName": {},
-        "selfLink": {}
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$"
+        }
       },
       "additionalProperties": false
     },

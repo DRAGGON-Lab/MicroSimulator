@@ -1882,7 +1882,7 @@ ModelBuilder& ModelBuilder::resource_name(std::string name) {
         "a resource name is lower-case letters, digits, hyphens, and dots, at most "
         "253 characters");
   }
-  definition_.metadata.name = std::move(name);
+  definition_.resource_name = std::move(name);
   return *this;
 }
 

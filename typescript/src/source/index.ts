@@ -24,7 +24,7 @@ export function sourceOf(document: Document, language: Language): string {
 /**
  * Reads a program as the model it states, and gives `base` with that model in
  * place of its own. What no builder states is kept from `base`: a model's
- * extensions, its labels and annotations, and a run's own settings.
+ * extensions and a run's own settings.
  *
  * Throws SourceError, with the place in the text, for text that is not a
  * program of builder calls, and ModelError for a program no builder accepts.

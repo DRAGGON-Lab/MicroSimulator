@@ -2,11 +2,7 @@
   "apiVersion": "microsimulator.org/v1alpha1",
   "kind": "Model",
   "metadata": {
-    "name": "walled-chamber",
-    "uid": "0b4e7e2c-7c1b-4d7e-9f0a-2f6f6c1d9a11",
-    "resourceVersion": "48213",
-    "generation": 2,
-    "creationTimestamp": "2026-11-28T09:30:00Z"
+    "name": "walled-chamber"
   },
   "spec": {
     "strains": [

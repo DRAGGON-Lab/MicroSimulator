@@ -1,6 +1,6 @@
 // Written by scripts/generate.ts from the schemas of spec/v1alpha1. Do not edit.
 
-import type { JsonObject, JsonValue } from "../json.ts";
+import type { JsonObject } from "../json.ts";
 
 /** What is computed: strains, a device, physical constants, and numerics. */
 export interface Model {
@@ -68,23 +68,9 @@ export interface Run {
 /** Three reals: x, y, and z. */
 export type Vec3 = [number, number, number];
 
-/** Kubernetes object metadata. A reader keeps name, namespace, labels, and annotations, and accepts and drops the members a cluster fills in. */
+/** The resource's identity. */
 export interface Metadata {
   name?: string;
-  namespace?: string;
-  labels?: Record<string, string>;
-  annotations?: Record<string, string>;
-  uid?: JsonValue;
-  resourceVersion?: JsonValue;
-  generation?: JsonValue;
-  creationTimestamp?: JsonValue;
-  deletionTimestamp?: JsonValue;
-  deletionGracePeriodSeconds?: JsonValue;
-  finalizers?: JsonValue;
-  ownerReferences?: JsonValue;
-  managedFields?: JsonValue;
-  generateName?: JsonValue;
-  selfLink?: JsonValue;
 }
 
 /** Arithmetic over signals, species, properties, and what a cell knows about itself. A comparison is 1 where it holds and 0 elsewhere. */

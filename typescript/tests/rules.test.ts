@@ -130,9 +130,14 @@ describe("a document that cannot be read", () => {
       "$.spec.numerics.signals.solver",
     ],
     [
-      "a label key that is no qualified name",
-      { ...model({}), metadata: { name: "m", labels: { "bad key": "v" } } },
-      "$.metadata.labels.bad key",
+      "a name with a part longer than 63 characters",
+      { ...model({}), metadata: { name: "a".repeat(64) } },
+      "$.metadata.name",
+    ],
+    [
+      "a label in the metadata",
+      { ...model({}), metadata: { name: "m", labels: {} } },
+      "$.metadata",
     ],
     ["a document with no kind", { apiVersion: version }, "$"],
     ["a document that is no object", [1], "$"],

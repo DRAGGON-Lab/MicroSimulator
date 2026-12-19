@@ -2,11 +2,7 @@
   "apiVersion": "microsimulator.org/v1alpha1",
   "kind": "Model",
   "metadata": {
-    "name": "nutrient-trap",
-    "namespace": "tutorials",
-    "annotations": {
-      "example.org/reviewed-by": "the tutorial authors"
-    }
+    "name": "nutrient-trap"
   },
   "spec": {
     "title": "Nutrient-limited growth in a trap",

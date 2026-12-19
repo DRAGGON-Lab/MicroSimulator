@@ -8,7 +8,7 @@ The key words MUST, MUST NOT, SHOULD, and MAY are to be read as in RFC 2119.
 
 ## Document
 
-A Model is a JSON object (RFC 8259) shaped as a Kubernetes resource.
+A Model is a JSON object (RFC 8259).
 
 ```json
 {
@@ -42,7 +42,7 @@ A reader MUST reject a document that:
 
 - is not strict JSON, holds an object with a key twice, or holds `NaN` or `Infinity`;
 - states an `apiVersion` the reader does not implement;
-- holds a member this specification does not name, at any depth outside `extensions`, `metadata.labels`, `metadata.annotations`, and `status`;
+- holds a member this specification does not name, at any depth outside `extensions` and `status`;
 - holds `null`. A member with no value is left out;
 - holds a value outside the type and bounds given for its member.
 
@@ -73,9 +73,8 @@ For a valid Model or Run, normalizing the compact form MUST give the same result
 The **normalized form** of a document is the document with:
 
 - every member that has a default written out;
-- every member with no value left out, including an empty `description`, `about`, `references`, `extensions`, `extensionsRequired`, `labels`, or `annotations`;
+- every member with no value left out, including an empty `description`, `about`, `references`, `extensions`, or `extensionsRequired`;
 - `spec.title` written out, as `metadata.name` when the document states none;
-- `metadata` reduced to `name`, `namespace`, `labels`, and `annotations`;
 - `status` removed;
 - each real spelled as the shortest decimal that round-trips the binary64 holding its binary32 value exactly, so `0.1` is written `0.10000000149011612`;
 - each count spelled as an integer;
@@ -85,16 +84,9 @@ Serialized as RFC 8785 canonical JSON, the normalized form is the byte sequence 
 
 ## Metadata
 
-`metadata` is Kubernetes object metadata.
-
 | Member | Required | Rule |
 | --- | --- | --- |
-| `name` | yes | A DNS subdomain: lower-case letters, digits, `-`, and `.`, starting and ending with a letter or digit, at most 253 characters. |
-| `namespace` | no | A DNS label, at most 63 characters. |
-| `labels` | no | An object of strings. Keys and values follow Kubernetes label syntax. |
-| `annotations` | no | An object of strings. Keys follow Kubernetes label-key syntax; values are free. |
-
-A reader accepts the members a cluster fills in (`uid`, `resourceVersion`, `generation`, `creationTimestamp`, `deletionTimestamp`, `deletionGracePeriodSeconds`, `finalizers`, `ownerReferences`, `managedFields`, `generateName`, `selfLink`) and keeps none of them.
+| `name` | yes | Lower-case letters, digits, `-`, and `.`, at most 253 characters. Each part between dots starts and ends with a letter or digit and has at most 63 characters. |
 
 ## Spec
 

@@ -26,21 +26,6 @@ export const schemas = new SchemaReader({
 
 const definition = (name: string): string => `/$defs/${name}`;
 
-// The members a reader keeps of a resource's metadata.
-function keptMetadata(metadata: JsonObject): JsonObject {
-  const kept: JsonObject = { name: metadata["name"] as string };
-  if (metadata["namespace"] !== undefined) {
-    kept["namespace"] = metadata["namespace"];
-  }
-  for (const key of ["labels", "annotations"]) {
-    const held = metadata[key];
-    if (isObject(held) && Object.keys(held).length > 0) {
-      kept[key] = held;
-    }
-  }
-  return kept;
-}
-
 function isEmpty(value: JsonValue | undefined): boolean {
   return (
     value === undefined ||
@@ -100,7 +85,7 @@ function finishModelSpec(spec: JsonObject, name: string): void {
 
 function normalizeModel(document: JsonValue): JsonObject {
   const read = schemas.read(modelFile, "", document, "$") as JsonObject;
-  const metadata = keptMetadata(read["metadata"] as JsonObject);
+  const metadata = read["metadata"] as JsonObject;
   const spec = read["spec"] as JsonObject;
   checkStated(spec as ModelSpec, "$.spec");
   finishModelSpec(spec, metadata["name"] as string);
@@ -109,7 +94,7 @@ function normalizeModel(document: JsonValue): JsonObject {
 
 function normalizeRun(document: JsonValue): JsonObject {
   const read = schemas.read(runFile, "", document, "$") as JsonObject;
-  const metadata = keptMetadata(read["metadata"] as JsonObject);
+  const metadata = read["metadata"] as JsonObject;
   const spec = read["spec"] as JsonObject;
   if (BigInt(spec["seed"] as string) > maxSeed) {
     fail("$.spec.seed", "a seed is an unsigned 64-bit integer");
@@ -118,10 +103,10 @@ function normalizeRun(document: JsonValue): JsonObject {
     delete spec["stop"];
   }
   const model = spec["model"] as JsonObject;
-  const held = keptMetadata({
+  const held: JsonObject = {
     name: metadata["name"] as string,
     ...(model["metadata"] as JsonObject | undefined),
-  });
+  };
   const modelSpec = model["spec"] as JsonObject;
   checkStated(modelSpec as ModelSpec, "$.spec.model.spec");
   finishModelSpec(modelSpec, held["name"] as string);

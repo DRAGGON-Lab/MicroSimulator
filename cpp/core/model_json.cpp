@@ -17,12 +17,11 @@
 #include "microsimulator/model.hpp"
 #include "microsimulator/names.hpp"
 
-// The model and run documents: Kubernetes-style resources of API group
-// microsimulator.org. Every decoder starts from a default-constructed value
-// and replaces only the members a document states, so the defaults a document
-// may leave out are the ones the engine's own types hold. Every encoder
-// writes each member that has a default and leaves out a member with no
-// value, which makes its output the normalized form of a document.
+// The model and run documents: resources of API group microsimulator.org. Every decoder starts from
+// a default-constructed value and replaces only the members a document states, so the defaults a
+// document may leave out are the ones the engine's own types hold. Every encoder writes each member
+// that has a default and leaves out a member with no value, which makes its output the normalized
+// form of a document.
 namespace microsimulator {
 namespace {
 
@@ -47,22 +46,6 @@ using detail::vec3_to_json;
 constexpr std::string_view model_kind = "Model";
 constexpr std::string_view run_kind = "Run";
 constexpr std::string_view length_unit = "um";
-
-// Members of Kubernetes object metadata that a cluster fills in. A reader
-// accepts them and keeps none of them.
-constexpr std::array<std::string_view, 11> server_metadata{
-    "uid",
-    "resourceVersion",
-    "generation",
-    "creationTimestamp",
-    "deletionTimestamp",
-    "deletionGracePeriodSeconds",
-    "finalizers",
-    "ownerReferences",
-    "managedFields",
-    "generateName",
-    "selfLink",
-};
 
 constexpr std::array<std::string_view, 3> distribution_types{"Constant", "Uniform", "Normal"};
 constexpr std::array<std::string_view, 3> jitter_names{"None", "XY", "XYZ"};
@@ -162,7 +145,7 @@ void put_expr(Members& members, std::string_view key, const std::optional<Expr>&
   }
 }
 
-// --- Kubernetes names -------------------------------------------------------
+// --- Resource names ---------------------------------------------------------
 
 [[nodiscard]] bool lower_alphanumeric(char letter) noexcept {
   return (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9');
@@ -200,98 +183,31 @@ void put_expr(Members& members, std::string_view key, const std::optional<Expr>&
   }
 }
 
-// The name part of a label key, and a label value that is not empty.
-[[nodiscard]] bool is_label_name(std::string_view name) noexcept {
-  if (name.empty() || name.size() > 63 || !alphanumeric(name.front()) ||
-      !alphanumeric(name.back())) {
-    return false;
-  }
-  return std::ranges::all_of(name, [](char letter) {
-    return alphanumeric(letter) || letter == '-' || letter == '_' || letter == '.';
-  });
-}
-
-// A label or annotation key: a name, optionally after a DNS subdomain and a
-// slash.
-[[nodiscard]] bool is_qualified_name(std::string_view key) noexcept {
-  const auto slash = key.find('/');
-  if (slash == std::string_view::npos) {
-    return is_label_name(key);
-  }
-  return is_dns_subdomain(key.substr(0, slash)) && is_label_name(key.substr(slash + 1));
-}
-
-[[nodiscard]] JsonValue decode_string_map(const JsonValue& value, const JsonPath& path,
-                                          bool label_values) {
-  if (!value.is_object()) {
-    fail(path, "expected an object");
-  }
-  for (const auto& member : value.as_object()) {
-    const auto member_path = path[member.key];
-    if (!is_qualified_name(member.key)) {
-      fail(member_path, "the key is not a Kubernetes qualified name");
-    }
-    const auto& held = expect_string(member.value, member_path);
-    if (label_values && !held.empty() && !is_label_name(held)) {
-      fail(member_path, "the value is not a Kubernetes label value");
-    }
-  }
-  return value;
-}
-
-[[nodiscard]] ResourceMetadata decode_metadata(const JsonValue& value, const JsonPath& path,
-                                               std::string_view fallback_name) {
+[[nodiscard]] std::string decode_metadata(const JsonValue& value, const JsonPath& path,
+                                          std::string_view fallback_name) {
   ObjectReader reader(value, path);
-  ResourceMetadata metadata;
-  metadata.name = std::string(fallback_name);
+  std::string name(fallback_name);
   const bool named = reader.find("name") != nullptr;
-  reader.read("name", metadata.name, expect_string);
+  reader.read("name", name, expect_string);
   if (!named && fallback_name.empty()) {
     fail(path, "missing keys ['name']");
   }
-  if (!is_dns_subdomain(metadata.name)) {
+  if (!is_dns_subdomain(name)) {
     fail(reader.at("name"),
          "a resource name is lower-case letters, digits, hyphens, and dots, at most 253 "
          "characters");
   }
-  const bool spaced = reader.find("namespace") != nullptr;
-  reader.read("namespace", metadata.name_space, expect_string);
-  if (spaced && !is_dns_label(metadata.name_space)) {
-    fail(reader.at("namespace"),
-         "a namespace is lower-case letters, digits, and hyphens, at most 63 characters");
-  }
-  reader.read("labels", metadata.labels, [](const JsonValue& labels, const JsonPath& at) {
-    return decode_string_map(labels, at, true);
-  });
-  reader.read("annotations", metadata.annotations,
-              [](const JsonValue& annotations, const JsonPath& at) {
-                return decode_string_map(annotations, at, false);
-              });
-  for (const auto key : server_metadata) {
-    static_cast<void>(reader.find(key));
-  }
   reader.finish();
-  return metadata;
+  return name;
 }
 
-[[nodiscard]] JsonValue metadata_json(const ResourceMetadata& metadata, std::string_view name) {
-  Members members;
-  members.put("name", JsonValue::string(std::string(name)));
-  if (!metadata.name_space.empty()) {
-    members.put("namespace", text(metadata.name_space));
-  }
-  if (!metadata.labels.as_object().empty()) {
-    members.put("labels", metadata.labels);
-  }
-  if (!metadata.annotations.as_object().empty()) {
-    members.put("annotations", metadata.annotations);
-  }
-  return members.done();
+[[nodiscard]] JsonValue metadata_json(std::string name) {
+  return JsonValue::object({{"name", JsonValue::string(std::move(name))}});
 }
 
 [[nodiscard]] std::string model_resource_name(const ModelDefinition& definition) {
-  return definition.metadata.name.empty() ? resource_name_from(definition.name)
-                                          : definition.metadata.name;
+  return definition.resource_name.empty() ? resource_name_from(definition.name)
+                                          : definition.resource_name;
 }
 
 // --- Distributions and named entries ----------------------------------------
@@ -1524,11 +1440,11 @@ namespace {
 }
 
 [[nodiscard]] ModelDefinition decode_model_spec(const JsonValue& value, const JsonPath& path,
-                                                ResourceMetadata metadata) {
+                                                std::string resource_name) {
   ObjectReader reader(value, path);
   ModelDefinition definition;
-  definition.name = metadata.name;
-  definition.metadata = std::move(metadata);
+  definition.name = resource_name;
+  definition.resource_name = std::move(resource_name);
   reader.read("title", definition.name, expect_string);
   if (definition.name.empty()) {
     fail(reader.at("title"), "a model needs a title");
@@ -1620,7 +1536,7 @@ namespace {
 // Reads the members every resource has and returns its spec, or an empty
 // object for a resource that states none.
 [[nodiscard]] const JsonValue& read_resource(ObjectReader& reader, std::string_view kind,
-                                             ResourceMetadata& metadata, bool spec_required) {
+                                             std::string& name, bool spec_required) {
   const auto& version = expect_string(reader.require("apiVersion"), reader.at("apiVersion"));
   if (version != document_api_version) {
     fail(reader.at("apiVersion"), "unsupported API version '" + version + "'; this reader reads " +
@@ -1630,7 +1546,7 @@ namespace {
   if (held_kind != kind) {
     fail(reader.at("kind"), "expected kind '" + std::string(kind) + "'");
   }
-  metadata = decode_metadata(reader.require("metadata"), reader.at("metadata"), {});
+  name = decode_metadata(reader.require("metadata"), reader.at("metadata"), {});
   if (const auto* status = reader.find("status"); status != nullptr && !status->is_object()) {
     fail(reader.at("status"), "expected an object");
   }
@@ -1641,9 +1557,9 @@ namespace {
 
 [[nodiscard]] ModelDefinition decode_model(const JsonValue& value, const JsonPath& path) {
   ObjectReader reader(value, path);
-  ResourceMetadata metadata;
-  const auto& spec = read_resource(reader, model_kind, metadata, false);
-  return decode_model_spec(spec, reader.at("spec"), std::move(metadata));
+  std::string name;
+  const auto& spec = read_resource(reader, model_kind, name, false);
+  return decode_model_spec(spec, reader.at("spec"), std::move(name));
 }
 
 // --- Run --------------------------------------------------------------------
@@ -1660,11 +1576,10 @@ namespace {
 
 [[nodiscard]] JsonValue run_spec_json(const RunDefinition& run) {
   Members spec;
-  spec.put("model",
-           JsonValue::object({
-               {"metadata", metadata_json(run.model.metadata, model_resource_name(run.model))},
-               {"spec", model_spec_json(run.model)},
-           }));
+  spec.put("model", JsonValue::object({
+                        {"metadata", metadata_json(model_resource_name(run.model))},
+                        {"spec", model_spec_json(run.model)},
+                    }));
   spec.put("seed", JsonValue::string(std::to_string(run.seed)));
   if (run.time_step.has_value()) {
     spec.put("timeStep", number(*run.time_step));
@@ -1693,7 +1608,7 @@ namespace {
 }
 
 [[nodiscard]] std::string run_resource_name(const RunDefinition& run) {
-  return run.metadata.name.empty() ? model_resource_name(run.model) : run.metadata.name;
+  return run.resource_name.empty() ? model_resource_name(run.model) : run.resource_name;
 }
 
 [[nodiscard]] BackendKind decode_backend_type(const JsonValue& value, const JsonPath& path) {
@@ -1704,15 +1619,15 @@ namespace {
 [[nodiscard]] RunDefinition decode_run(const JsonValue& value, const JsonPath& path) {
   ObjectReader resource(value, path);
   RunDefinition run;
-  const auto& spec = read_resource(resource, run_kind, run.metadata, true);
+  const auto& spec = read_resource(resource, run_kind, run.resource_name, true);
   ObjectReader reader(spec, resource.at("spec"));
 
   ObjectReader model_reader(reader.require("model"), reader.at("model"));
   const auto* metadata = model_reader.find("metadata");
   const auto* model_spec = model_reader.find("spec");
   auto held = metadata == nullptr
-                  ? ResourceMetadata{.name = run.metadata.name}
-                  : decode_metadata(*metadata, model_reader.at("metadata"), run.metadata.name);
+                  ? run.resource_name
+                  : decode_metadata(*metadata, model_reader.at("metadata"), run.resource_name);
   model_reader.finish();
   run.model = decode_model_spec(model_spec == nullptr ? empty_object() : *model_spec,
                                 model_reader.at("spec"), std::move(held));
@@ -1794,7 +1709,7 @@ JsonValue model_definition_to_json(const ModelDefinition& definition) {
   return JsonValue::object({
       {"apiVersion", name_json(document_api_version)},
       {"kind", name_json(model_kind)},
-      {"metadata", metadata_json(definition.metadata, model_resource_name(definition))},
+      {"metadata", metadata_json(model_resource_name(definition))},
       {"spec", model_spec_json(definition)},
   });
 }
@@ -1807,7 +1722,7 @@ JsonValue run_definition_to_json(const RunDefinition& run) {
   return JsonValue::object({
       {"apiVersion", name_json(document_api_version)},
       {"kind", name_json(run_kind)},
-      {"metadata", metadata_json(run.metadata, run_resource_name(run))},
+      {"metadata", metadata_json(run_resource_name(run))},
       {"spec", run_spec_json(run)},
   });
 }
@@ -1885,7 +1800,7 @@ ModelDefinition run_model_definition(const RunDefinition& run) {
 
 RunDefinition run_of(const ModelDefinition& definition, Backend backend) {
   RunDefinition run;
-  run.metadata.name = model_resource_name(definition);
+  run.resource_name = model_resource_name(definition);
   run.model = definition;
   run.seed = definition.seed;
   run.backend = backend;

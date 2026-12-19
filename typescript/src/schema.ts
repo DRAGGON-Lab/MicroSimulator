@@ -15,8 +15,7 @@ export interface Schema {
     "object" | "array" | "string" | "number" | "integer" | "boolean";
   readonly properties?: Readonly<Record<string, Schema>>;
   readonly required?: readonly string[];
-  readonly additionalProperties?: boolean | Schema;
-  readonly propertyNames?: Schema;
+  readonly additionalProperties?: boolean;
   readonly items?: Schema;
   readonly minItems?: number;
   readonly maxItems?: number;
@@ -240,20 +239,7 @@ export class SchemaReader {
     }
     const properties = schema.properties;
     if (properties === undefined) {
-      const members = schema.additionalProperties;
-      if (typeof members !== "object") {
-        return value;
-      }
-      const names = schema.propertyNames?.pattern;
-      const held: JsonObject = {};
-      for (const [key, member] of Object.entries(value)) {
-        const at = memberPath(path, key);
-        if (names !== undefined && !this.#pattern(names).test(key)) {
-          fail(at, "the key is not a Kubernetes qualified name");
-        }
-        held[key] = this.#read(members, file, member, at);
-      }
-      return held;
+      return value;
     }
     for (const key of Object.keys(value)) {
       if (!Object.hasOwn(properties, key)) {

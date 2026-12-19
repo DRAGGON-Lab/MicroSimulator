@@ -437,7 +437,7 @@ void test_definition_json_round_trip() {
   ms::Model built(resolved);
   assert(built.definition().seed == 7 && built.definition().time_step == 0.1F);
   assert(built.cell_count() == 1);
-  assert(built.run_definition().metadata.name == "colony-seed-7");
+  assert(built.run_definition().resource_name == "colony-seed-7");
 
   const auto rejects = [](std::string_view text, std::string_view path) {
     try {

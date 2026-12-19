@@ -2,9 +2,6 @@
   "apiVersion": "microsimulator.org/v1alpha1",
   "kind": "Run",
   "metadata": {
-    "labels": {
-      "study": "seed-sweep"
-    },
     "name": "colony-seed-42"
   },
   "spec": {

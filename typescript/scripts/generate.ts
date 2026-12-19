@@ -128,9 +128,6 @@ class Types {
         if (schema.properties !== undefined) {
           return this.#object(schema, indent);
         }
-        if (typeof schema.additionalProperties === "object") {
-          return `Record<string, ${this.type(schema.additionalProperties, indent)}>`;
-        }
         return "JsonObject";
       case "array": {
         const item = this.type(schema.items ?? {}, indent);
@@ -185,7 +182,7 @@ function documents(model: Schema, run: Schema): string {
   const types = new Types(definitions);
   const { $defs: _, ...modelRoot } = model;
   const parts = [
-    `${header}\nimport type { JsonObject, JsonValue } from "../json.ts";\n`,
+    `${header}\nimport type { JsonObject } from "../json.ts";\n`,
     types.declaration(model.title as string, modelRoot),
     types.declaration(run.title as string, run),
   ];

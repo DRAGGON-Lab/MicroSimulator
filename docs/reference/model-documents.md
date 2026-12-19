@@ -2,7 +2,7 @@
 
 A model, and a run of one, are each a JSON document. A Model document states what is computed: the strains and their founders, the device and its media, the constants of mechanics, and the numerics. A Run document states one execution of a model: the seed, the backend, the time step, when the run stops, and what it writes. Read this page when you want to store a model as data, hand one to the desktop app or another language, or check a document before running it.
 
-Both documents are shaped as Kubernetes resources of the API group `microsimulator.org`, at version `v1alpha1`. Their [specification](../../spec/README.md) defines every member, the schemas, and what conformance means. A Run holds the model it runs.
+Both documents state an `apiVersion` of `microsimulator.org/v1alpha1`, a `kind`, a name, and a `spec`. Their [specification](../../spec/README.md) defines every member, the schemas, and what conformance means. A Run holds the model it runs.
 
 ## In the library
 

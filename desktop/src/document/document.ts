@@ -22,7 +22,7 @@ export type Path = ReadonlyArray<string | number>;
 // A model as a resource: its metadata and its spec, as a Model document holds
 // them and as a Run holds them inline.
 export interface ModelResource {
-  metadata?: { name?: string; [key: string]: unknown };
+  metadata?: { name?: string };
   spec?: ModelSpec;
 }
 

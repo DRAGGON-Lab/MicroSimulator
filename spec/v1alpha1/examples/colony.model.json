@@ -2,11 +2,7 @@
   "apiVersion": "microsimulator.org/v1alpha1",
   "kind": "Model",
   "metadata": {
-    "name": "colony",
-    "labels": {
-      "device": "dish",
-      "microsimulator.org/tier": "tutorial"
-    }
+    "name": "colony"
   },
   "spec": {
     "title": "A colony in a dish",

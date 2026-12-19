@@ -121,24 +121,12 @@ describe("the normalized form", () => {
     expect(spec["numerics"].contact.maxIterations).toBe(20000);
   });
 
-  it("keeps the name, namespace, labels, and annotations of metadata", () => {
+  it("drops the status", () => {
     const normalized = normalizeDocument({
       ...colony({}),
-      metadata: {
-        name: "colony",
-        namespace: "lab",
-        labels: {},
-        annotations: { "example.org/note": "kept" },
-        uid: "9a1f",
-        creationTimestamp: null,
-      },
       status: { anything: null },
     });
     expect(normalized).not.toHaveProperty("status");
-    expect(normalized.metadata).toEqual({
-      name: "colony",
-      namespace: "lab",
-      annotations: { "example.org/note": "kept" },
-    });
+    expect(normalized.metadata).toEqual({ name: "colony" });
   });
 });

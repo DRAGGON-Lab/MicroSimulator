@@ -249,18 +249,6 @@ class FieldView {
   std::span<const float> data_;
 };
 
-// The identity a document gives a resource, as Kubernetes object metadata.
-struct ResourceMetadata {
-  // A DNS subdomain name. Empty takes a name made from the model's title.
-  std::string name;
-  std::string name_space{};
-  // Objects of string members.
-  JsonValue labels{JsonValue::object({})};
-  JsonValue annotations{JsonValue::object({})};
-
-  [[nodiscard]] bool operator==(const ResourceMetadata&) const = default;
-};
-
 // The physical duration of one unit of model time.
 enum class TimeUnit : std::uint8_t { second, minute, hour };
 
@@ -309,7 +297,7 @@ struct ModelDefinition {
   std::optional<float> time_step;
 
   // What a model document says about the model besides what it computes.
-  ResourceMetadata metadata;
+  std::string resource_name;
   std::string description;
   // What one unit of model time lasts. Rates, speeds, and time steps are per
   // this unit.
@@ -335,7 +323,7 @@ struct StopRule {
 
 // One execution of a model, as a run document states it.
 struct RunDefinition {
-  ResourceMetadata metadata;
+  std::string resource_name;
   ModelDefinition model;
   std::uint64_t seed{0};
   // Overrides the model's time step.

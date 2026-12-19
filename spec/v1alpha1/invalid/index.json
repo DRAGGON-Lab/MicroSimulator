@@ -147,13 +147,6 @@
     "schemaRejects": false
   },
   {
-    "file": "label-value-not-a-label.json",
-    "reason": "Label values follow Kubernetes label syntax.",
-    "path": "$.metadata.labels.tier",
-    "schema": "model",
-    "schemaRejects": true
-  },
-  {
     "file": "missing-name.json",
     "reason": "A resource needs a name.",
     "path": "$.metadata",

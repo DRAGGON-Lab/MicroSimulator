@@ -271,29 +271,18 @@ def _default_locations() -> set[_Location]:
     return found
 
 
-def _kept_metadata(metadata: Json) -> Json:
-    return {
-        key: value
-        for key, value in metadata.items()
-        if key in ("name", "namespace", "labels", "annotations")
-    }
-
-
 def _filled(resource: Json, filler: _Filler) -> Json:
     """A resource as the specification normalizes it, using only the schemas."""
     kind = resource["kind"].lower()
     filled = filler.fill(_SCHEMAS[kind], resource, (f"{kind}.schema.json", ""))
     filled.pop("status", None)
-    filled["metadata"] = _kept_metadata(filled["metadata"])
     # What the schemas cannot state: a model's title defaults to its name, and
     # an inline model's name to its run's.
     if kind == "model":
         filled["spec"].setdefault("title", filled["metadata"]["name"])
     else:
         model = filled["spec"]["model"]
-        model["metadata"] = _kept_metadata(
-            {"name": filled["metadata"]["name"], **model.get("metadata", {})}
-        )
+        model["metadata"] = {"name": filled["metadata"]["name"], **model.get("metadata", {})}
         model["spec"].setdefault("title", model["metadata"]["name"])
         filled["spec"]["model"] = {"metadata": model["metadata"], "spec": model["spec"]}
     return filled
