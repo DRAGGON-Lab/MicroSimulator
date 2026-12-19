@@ -595,9 +595,10 @@ impl Strain {
         self
     }
 
-    /// Divides in two equal daughters on reaching a length drawn afresh for
-    /// every cell. Each daughter's axis takes a small random turn,
-    /// which [`with_jitter`](Self::with_jitter) sets.
+    /// Divides in two on reaching a length drawn afresh for every cell. The
+    /// daughters are equal unless [`splitting_at`](Self::splitting_at) says
+    /// otherwise. Each daughter's axis takes a small random turn, which
+    /// [`with_jitter`](Self::with_jitter) sets.
     pub fn divides_at(self, length: impl Into<Distribution>) -> Self {
         self.divides(Some(length.into()), false, None)
     }
@@ -616,6 +617,14 @@ impl Strain {
     /// strain that states none turns in the x/y plane.
     pub fn with_jitter(mut self, jitter: Jitter) -> Self {
         self.rules.jitter = Some(jitter);
+        self
+    }
+
+    /// Divides unevenly: the daughter at the parent's lower end takes a share,
+    /// drawn afresh at every division, of the centerline the division
+    /// leaves. Every draw has to lie strictly between zero and one.
+    pub fn splitting_at(mut self, fraction: impl Into<Distribution>) -> Self {
+        self.rules.division_fraction = Some(fraction.into());
         self
     }
 

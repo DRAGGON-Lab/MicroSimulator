@@ -56,6 +56,7 @@ export function everything(): Model {
     .degrades(cue, api.abs(api.cell.x.minus(1)))
     .reports(ratio, copies.over(10))
     .dividesAfterAdding(api.normal(1.9, 0.45).atLeast(0.1).atMost(4), "XYZ")
+    .splittingAt(api.uniform(0.4, 0.6))
     .inheriting([gfp], api.noisy(0.9, 1.1))
     .partitioning([copies])
     .anchoring()

@@ -173,6 +173,57 @@ void test_dish_colony_without_signals() {
   }
 }
 
+void test_uneven_division_draws_each_fraction_from_the_strain() {
+  const auto colony = [](std::uint64_t seed) {
+    auto cell = ms::Strain{"cell"}
+                    .grows(1.0F)
+                    .divides_at(4.0F, ms::Jitter::none)
+                    .splitting_at(ms::uniform(0.2F, 0.4F));
+    auto model = ms::Model::builder("uneven")
+                     .seed(seed)
+                     .inoculate(cell, {{.position = {0, 0, 0}, .length = 3.9F}})
+                     .without_mechanics()
+                     .build();
+    // The founder passes its division length in the first step, and the
+    // rules divide it in the second.
+    model.step(0.05F);
+    model.step(0.05F);
+    return model;
+  };
+  const auto model = colony(7);
+  assert(model.cell_count() == 2);
+  // The daughters share what the two new caps leave of the parent's
+  // centerline, the one at its lower end taking the drawn share.
+  const auto lower = model.cells()[0].position().x < model.cells()[1].position().x ? 0U : 1U;
+  const auto first = model.cells()[lower].length();
+  const auto second = model.cells()[1U - lower].length();
+  const auto fraction = first / (first + second);
+  assert(fraction >= 0.2F && fraction <= 0.4F);
+  assert(colony(7).cells()[lower].length() == first);
+  assert(colony(8).cells()[lower].length() != first);
+
+  // The rule is part of the definition a document holds.
+  const auto document = ms::model_definition_to_json(model.definition());
+  assert(ms::model_definition_from_json(document).strains[0].rules().division_fraction->second ==
+         0.4F);
+
+  // A draw that could reach zero or one divides nothing a cell could be.
+  for (const auto& fraction_rule : {ms::Distribution{0.0F}, ms::uniform(0.5F, 1.0F),
+                                    ms::normal(0.5F, 0.1F)}) {
+    auto rules = ms::Strain{"cell"}.grows(1.0F).rules();
+    rules.division_fraction = fraction_rule;
+    bool rejected = false;
+    try {
+      static_cast<void>(
+          ms::Model::builder("uneven").inoculate(ms::Strain::from_rules(rules), {{}}).build());
+    } catch (const ms::ModelError& error) {
+      rejected = error.path() == ".strains[0].divisionFraction";
+    }
+    assert(rejected);
+  }
+  static_cast<void>(ms::Strain{"cell"}.splitting_at(ms::normal(0.5F, 0.1F).at_least(0.3F).at_most(0.7F)));
+}
+
 void test_species_inheritance_reports_and_degradation() {
   const ms::Signal ahl{"AHL"};
   const ms::Species luxi{"LuxI"};
@@ -626,6 +677,7 @@ int main() {
   test_runs_repeat_and_resume_exactly();
   test_periodic_checkpoints_and_cell_count_stop();
   test_dish_colony_without_signals();
+  test_uneven_division_draws_each_fraction_from_the_strain();
   test_species_inheritance_reports_and_degradation();
   test_strains_change_on_contact_and_partition_counts();
   test_condition_transition_death_and_inlet_schedule();

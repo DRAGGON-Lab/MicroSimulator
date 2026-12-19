@@ -765,7 +765,7 @@ NB_MODULE(_core, module) {
           },
           "face"_a, "patch"_a, "values"_a)
       .def("divide", microsimulator::python::exclusive(&microsimulator::Simulation::divide),
-           "parent_id"_a)
+           "parent_id"_a, "first_fraction"_a = 0.5F)
       .def(
           "step",
           microsimulator::python::released(static_cast<void (microsimulator::Simulation::*)(float)>(

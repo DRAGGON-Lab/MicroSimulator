@@ -418,6 +418,9 @@ void read_named(ObjectReader& reader, std::string_view key,
   }
   members.put("addsLength", JsonValue::boolean(rules.adds_length));
   put_expr(members, "divisionCondition", rules.division_condition);
+  if (rules.division_fraction.has_value()) {
+    members.put("divisionFraction", distribution_json(*rules.division_fraction));
+  }
   members.put("jitter", name_json(jitter_names[static_cast<std::size_t>(rules.jitter)]));
   members.put("inheritance", named_json(rules.inheritance, distribution_json));
   members.put("partitions", partitions_json(rules.partitions));
@@ -457,6 +460,9 @@ struct DecodedStrain {
   }
   read_flag(reader, "addsLength", rules.adds_length);
   read_expr(reader, "divisionCondition", rules.division_condition);
+  if (const auto* fraction = reader.find("divisionFraction"); fraction != nullptr) {
+    rules.division_fraction = decode_distribution(*fraction, reader.at("divisionFraction"));
+  }
   reader.read("jitter", rules.jitter, [](const JsonValue& jitter, const JsonPath& at) {
     return static_cast<Jitter>(index_of(jitter_names, expect_string(jitter, at), at, "jitter"));
   });

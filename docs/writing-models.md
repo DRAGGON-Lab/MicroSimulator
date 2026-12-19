@@ -192,6 +192,7 @@ A model with no `inside(...)` has no walls, and its cells grow in open space. [P
 | `divides_at(length, jitter)` | divides on reaching a length drawn for each cell |
 | `divides_after_adding(length, jitter)` | divides after growing by a drawn length |
 | `divides_when(condition, jitter)` | divides when a condition holds |
+| `splitting_at(fraction)` | divides unevenly, the daughter at the parent's lower end taking a drawn share |
 | `inheriting(species, factor)` | each daughter takes the parent's level times a draw |
 | `partitioning(counts)` | doubles whole counts and deals them between the daughters |
 | `anchoring()` | a fixed lineage stays where it was fixed and releases its other daughters |

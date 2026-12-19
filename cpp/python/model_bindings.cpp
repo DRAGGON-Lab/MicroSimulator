@@ -367,6 +367,12 @@ void bind_model(nb::module_& module) {
           },
           "condition"_a, "jitter"_a = ms::Jitter::xy, verb)
       .def(
+          "splitting_at",
+          [](ms::Strain& self, const ms::Distribution& fraction) -> ms::Strain& {
+            return self.splitting_at(fraction);
+          },
+          "fraction"_a, verb)
+      .def(
           "inheriting",
           [](ms::Strain& self, const std::vector<ms::Species>& what,
              const ms::Distribution& factor) -> ms::Strain& {

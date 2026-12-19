@@ -128,6 +128,42 @@ def test_the_same_seed_repeats_and_another_differs() -> None:
     )
 
 
+def test_a_strain_splits_its_cells_at_a_drawn_fraction() -> None:
+    def colony(seed: int) -> ms.Model:
+        cell = (
+            ms.Strain("cell")
+            .grows(1.0)
+            .divides_at(4.0, ms.Jitter.NONE)
+            .splitting_at(ms.uniform(0.2, 0.4))
+        )
+        model = (
+            ms.Model.builder("uneven")
+            .seed(seed)
+            .inoculate(cell, [ms.Founder(position=(0, 0, 0), length=3.9)])
+            .without_mechanics()
+            .build()
+        )
+        model.run(steps=2, dt=0.05)
+        return model
+
+    model = colony(7)
+    assert model.cell_count == 2
+    # The daughter at the parent's lower end takes the drawn share of what the
+    # two new caps leave of the parent's centerline.
+    lower = int(np.argmin(model.positions()[:, 0]))
+    lengths = model.lengths()
+    fraction = float(lengths[lower] / lengths.sum())
+    assert 0.2 <= fraction <= 0.4
+    assert np.array_equal(colony(7).lengths(), lengths)
+    assert not np.array_equal(colony(8).lengths(), lengths)
+
+    with pytest.raises(ms.ModelError, match="strictly between zero and one"):
+        ms.Strain("cell").splitting_at(ms.uniform(0.5, 1.0))
+    with pytest.raises(ms.ModelError, match="strictly between zero and one"):
+        ms.Strain("cell").splitting_at(ms.normal(0.5, 0.1))
+    ms.Strain("cell").splitting_at(ms.normal(0.5, 0.1).at_least(0.3).at_most(0.7))
+
+
 def test_strains_species_and_devices_take_keywords() -> None:
     ahl = ms.Signal("AHL")
     luxi = ms.Species("LuxI")

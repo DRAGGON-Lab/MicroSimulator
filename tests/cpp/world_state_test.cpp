@@ -126,6 +126,53 @@ void test_division_preserves_capsule_extent() {
   simulation.validate();
 }
 
+void test_uneven_division_shares_the_centerline_by_its_fraction() {
+  microsimulator::Simulation simulation;
+  microsimulator::CellInit initial;
+  initial.position = {2.0F, 3.0F, 0.0F};
+  initial.direction = {2.0F, 0.0F, 0.0F};
+  initial.length = 6.0F;
+  initial.radius = 0.5F;
+
+  const auto parent = simulation.add_cell(initial);
+  const auto [first, second] = simulation.divide(parent, 0.25F);
+  const auto first_cell = simulation.cell(first);
+  const auto second_cell = simulation.cell(second);
+
+  assert(close(first_cell.length, 1.25F));
+  assert(close(second_cell.length, 3.75F));
+  assert(close(first_cell.position.x, -0.375F));
+  assert(close(second_cell.position.x, 3.125F));
+  // The outer tips are the parent's, and the inner caps touch.
+  assert(close(first_cell.position.x - (first_cell.length * 0.5F), -1.0F));
+  assert(close(second_cell.position.x + (second_cell.length * 0.5F), 5.0F));
+  assert(close((second_cell.position.x - (second_cell.length * 0.5F)) -
+                   (first_cell.position.x + (first_cell.length * 0.5F)),
+               1.0F));
+  simulation.validate();
+}
+
+void test_a_fraction_outside_zero_and_one_divides_nothing() {
+  microsimulator::Simulation simulation;
+  microsimulator::CellInit initial;
+  initial.length = 6.0F;
+  const auto parent = simulation.add_cell(initial);
+
+  for (const auto fraction :
+       {0.0F, 1.0F, -0.25F, 1.25F, std::numeric_limits<float>::quiet_NaN()}) {
+    bool rejected = false;
+    try {
+      static_cast<void>(simulation.divide(parent, fraction));
+    } catch (const std::invalid_argument&) {
+      rejected = true;
+    }
+    assert(rejected);
+    assert(simulation.cell_count() == 1);
+    assert(close(simulation.cell(parent).length, 6.0F));
+  }
+  simulation.validate();
+}
+
 void test_invalid_state_fails_explicitly() {
   microsimulator::Simulation simulation;
   microsimulator::CellInit invalid;
@@ -321,6 +368,8 @@ int main() {
   test_invalid_growth_result_is_rejected_atomically();
   test_division_reuses_slot_but_not_identity();
   test_division_preserves_capsule_extent();
+  test_uneven_division_shares_the_centerline_by_its_fraction();
+  test_a_fraction_outside_zero_and_one_divides_nothing();
   test_invalid_state_fails_explicitly();
   test_geometry_can_be_updated_by_stable_id();
   test_fixed_state_is_mutable_persistent_and_inherited();

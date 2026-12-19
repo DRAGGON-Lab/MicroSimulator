@@ -27,6 +27,7 @@ ms::ModelBuilder build() {
         .at_most(4.0F),
       ms::Jitter::xyz
     )
+    .splitting_at(ms::uniform(0.4F, 0.6F))
     .inheriting({gfp}, ms::uniform(0.9F, 1.1F))
     .partitioning({copies})
     .anchoring()

@@ -169,6 +169,7 @@ describe("a strain", () => {
       .degrades(nutrient, 0.1)
       .reports(species("report"), gfp)
       .dividesAfterAdding(2, "XYZ")
+      .splittingAt(uniform(0.4, 0.6))
       .inheriting([gfp], noisy(0.4, 0.6))
       .partitioning([copies])
       .anchoring()
@@ -187,6 +188,7 @@ describe("a strain", () => {
       assignment: [{ name: "report", value: { species: "GFP" } }],
       divisionLength: { type: "Constant", value: 2 },
       addsLength: true,
+      divisionFraction: json(uniform(0.4, 0.6)),
       jitter: "XYZ",
       inheritance: [{ name: "GFP", value: json(uniform(0.4, 0.6)) }],
       partitions: [["copies"]],

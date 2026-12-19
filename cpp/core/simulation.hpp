@@ -64,8 +64,10 @@ class Simulation {
   void set_signal_boundary_values(GridFace face, std::span<const float> values);
   void set_signal_boundary_patch_values(GridFace face, std::size_t patch,
                                         std::span<const float> values);
-  // Divides a cell into two daughters of equal length.
-  std::pair<CellId, CellId> divide(CellId parent_id);
+  // Divides a cell into two daughters end to end. The first, at the parent's
+  // lower end, takes `first_fraction` of the centerline the two new caps
+  // leave, and the second takes the rest.
+  std::pair<CellId, CellId> divide(CellId parent_id, float first_fraction = 0.5F);
   void step(float dt);
   // Advances growth and contact together: cells elongate, push each other
   // and the constraints apart, and slow under the load that puts on them.

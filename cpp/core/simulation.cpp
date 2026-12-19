@@ -222,8 +222,8 @@ void Simulation::set_signal_boundary_patch_values(GridFace face, std::size_t pat
   signal_grid_->set_boundary_patch_values(face, patch, values);
 }
 
-std::pair<CellId, CellId> Simulation::divide(CellId parent_id) {
-  return state_.divide(parent_id);
+std::pair<CellId, CellId> Simulation::divide(CellId parent_id, float first_fraction) {
+  return state_.divide(parent_id, first_fraction);
 }
 
 void Simulation::step(float dt) {

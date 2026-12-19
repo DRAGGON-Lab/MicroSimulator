@@ -144,8 +144,10 @@ class WorldState {
 
   CellId add_cell(const CellInit& cell);
   void remove_cell(CellId id);
-  // Divides a cell into two daughters of equal length.
-  std::pair<CellId, CellId> divide(CellId parent_id);
+  // Divides a cell into two daughters end to end. The first, at the parent's
+  // lower end, takes `first_fraction` of the centerline the two new caps
+  // leave, and the second takes the rest.
+  std::pair<CellId, CellId> divide(CellId parent_id, float first_fraction = 0.5F);
   // Lengthens every cell from its resting length, with nothing touching it.
   void advance_growth(float dt);
   void set_cell_geometry(Slot slot, Vec3 position, Vec3 direction, float length);

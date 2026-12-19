@@ -22,6 +22,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             .at_most(4),
             ms.Jitter.XYZ,
         )
+        .splitting_at(ms.uniform(0.4, 0.6))
         .inheriting([gfp], ms.uniform(0.9, 1.1))
         .partitioning([copies])
         .anchoring()

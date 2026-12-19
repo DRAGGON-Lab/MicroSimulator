@@ -75,7 +75,10 @@ function Division({ path, strain }: { path: Path; strain: Strain }) {
       }
     });
   return (
-    <Group title="Division" about="A cell divides into two equal daughters.">
+    <Group
+      title="Division"
+      about="A cell divides into two daughters, equal unless the model states a division fraction."
+    >
       <Field label="Divides">
         <Select<DivisionMode>
           value={mode}

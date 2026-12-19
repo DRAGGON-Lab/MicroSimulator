@@ -49,6 +49,13 @@
     "schemaRejects": true
   },
   {
+    "file": "division-fraction-reaches-one.json",
+    "reason": "Every draw of a division fraction lies strictly between zero and one.",
+    "path": "$.spec.strains[0].divisionFraction",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "duplicate-key.json",
     "reason": "An object holds each key once.",
     "path": null,

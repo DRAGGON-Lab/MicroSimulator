@@ -242,6 +242,8 @@ export interface Strain {
   addsLength?: boolean;
   /** A cell divides when this is not zero. */
   divisionCondition?: Expression;
+  /** The share of the centerline a division leaves that the daughter at the parent's lower end takes, drawn afresh at every division. Every draw lies strictly between zero and one. Without it the daughters are equal. */
+  divisionFraction?: Distribution;
   /**
    * The small random turn a daughter's axis takes at division.
    * @default "XY"

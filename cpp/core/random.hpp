@@ -23,6 +23,7 @@ enum class DrawPurpose : std::uint32_t {
   founder = 6,
   link_release = 7,
   link_binding = 8,
+  division_fraction = 9,
 };
 
 struct DrawKey {

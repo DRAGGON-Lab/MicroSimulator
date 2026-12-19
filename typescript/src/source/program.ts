@@ -320,6 +320,7 @@ export const verbs: Record<string, Record<string, Signature>> = {
     divides_at: fn(["dist", jitter], "strain", 1),
     divides_after_adding: fn(["dist", jitter], "strain", 1),
     divides_when: fn(["expr", jitter], "strain", 1),
+    splitting_at: fn(["dist"], "strain"),
     inheriting: fn([{ list: "species" }, "dist"], "strain"),
     partitioning: fn([{ list: "property" }], "strain"),
     anchoring: fn([], "strain"),
@@ -681,6 +682,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
       );
     } else if (rules.divisionCondition !== undefined) {
       state("divides_when", expression(rules.divisionCondition), ...turn);
+    }
+    if (rules.divisionFraction !== undefined) {
+      state("splitting_at", distribution(rules.divisionFraction));
     }
     // Species that inherit by the same draw are stated together.
     const inherited: Array<{

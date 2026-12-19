@@ -348,6 +348,14 @@ void Model::Impl::validate_definition() const {
   }
   for (std::size_t index = 0; index < definition.strains.size(); ++index) {
     const auto& rules = definition.strains[index].rules();
+    if (rules.division_fraction.has_value()) {
+      try {
+        validate_division_fraction(*rules.division_fraction);
+      } catch (const ModelError& error) {
+        throw ModelError("strain '" + rules.name + "': " + error.what(),
+                         strain_path(index, "divisionFraction"));
+      }
+    }
     for (std::size_t item = 0; item < rules.transitions.size(); ++item) {
       const auto& [target, trigger] = rules.transitions[item];
       const auto path = strain_path(index, "transitions") + "[" + std::to_string(item) + "]";
@@ -1569,7 +1577,13 @@ void Model::Impl::settle_daughter(CellId id, const CellSnapshot& parent) {
 void Model::Impl::divide(CellId parent_id) {
   const auto parent = simulation->cell(parent_id);
   const auto& rules = strain(static_cast<std::size_t>(parent.cell_type));
-  const auto [first, second] = simulation->divide(parent_id);
+  const auto fraction =
+      rules.division_fraction.has_value()
+          ? detail::draw(*rules.division_fraction, {.seed = definition.seed,
+                                                    .cell = parent_id,
+                                                    .purpose = DrawPurpose::division_fraction})
+          : 0.5F;
+  const auto [first, second] = simulation->divide(parent_id, fraction);
   settle_daughter(first, parent);
   settle_daughter(second, parent);
   if (rules.anchors && parent.fixed) {
