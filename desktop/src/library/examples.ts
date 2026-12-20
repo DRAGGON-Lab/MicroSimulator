@@ -161,6 +161,12 @@ export const examples: Example[] = [
     "tutorial-gene-expression-oscillator",
   ),
   entry(
+    "One gene in two colors",
+    "Gene circuits",
+    0.5,
+    "tutorial-gene-noise",
+  ),
+  entry(
     "BioBrick 0001: a reporter",
     "Gene circuits",
     0.01,

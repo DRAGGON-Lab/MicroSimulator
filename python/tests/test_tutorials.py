@@ -35,6 +35,7 @@ _MODELS: tuple[tuple[str, dict[str, JSONValue]], ...] = (
         ("simbol_circuits.py", {"circuit": circuit})
         for circuit in ("bba_0001", "bba_0002", "bba_0003", "bba_0004", "bba_0005", "bba_i5200")
     ),
+    ("gene_noise.py", {}),
     ("plasmid_segregation.py", {"copies_per_cell": 10}),
     ("conjugation.py", {"transfer_probability": 0.1}),
     ("chemotaxis.py", {}),
