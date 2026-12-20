@@ -21,6 +21,13 @@
     "schemaRejects": false
   },
   {
+    "file": "chain-that-turns-its-daughters.json",
+    "reason": "The daughters of a cell in a chain keep its axis.",
+    "path": "$.spec.strains[0].jointStrength",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "chamber-port-with-a-span.json",
     "reason": "A chamber's port opens its whole side.",
     "path": "$.spec",

@@ -363,6 +363,12 @@ NB_MODULE(_core, module) {
       .def_rw("count", &microsimulator::Link::count)
       .def_rw("tension", &microsimulator::Link::tension);
 
+  nb::class_<microsimulator::Joint>(module, "Joint")
+      .def(nb::init<>())
+      .def_rw("cell", &microsimulator::Joint::cell)
+      .def_rw("next", &microsimulator::Joint::next)
+      .def_rw("tension", &microsimulator::Joint::tension);
+
   nb::class_<microsimulator::Adhesion>(module, "Adhesion")
       .def(
           "__init__",
@@ -402,6 +408,7 @@ NB_MODULE(_core, module) {
       .def_rw("cells", &microsimulator::WorldStateCheckpoint::cells)
       .def_rw("lineage", &microsimulator::WorldStateCheckpoint::lineage)
       .def_rw("links", &microsimulator::WorldStateCheckpoint::links)
+      .def_rw("joints", &microsimulator::WorldStateCheckpoint::joints)
       .def("validate", &microsimulator::WorldStateCheckpoint::validate);
 
   nb::class_<microsimulator::RateInstruction>(module, "RateInstruction")
@@ -642,6 +649,7 @@ NB_MODULE(_core, module) {
       .def_rw("viscosity", &microsimulator::ContactDynamicsParameters::viscosity)
       .def_rw("crowding", &microsimulator::ContactDynamicsParameters::crowding)
       .def_rw("holds", &microsimulator::ContactDynamicsParameters::holds)
+      .def_rw("joint_strengths", &microsimulator::ContactDynamicsParameters::joint_strengths)
       .def_rw("contact_stiffness", &microsimulator::ContactDynamicsParameters::contact_stiffness)
       .def_rw("wall_stiffness", &microsimulator::ContactDynamicsParameters::wall_stiffness)
       .def_rw("overlap_tolerance", &microsimulator::ContactDynamicsParameters::overlap_tolerance)
@@ -665,7 +673,8 @@ NB_MODULE(_core, module) {
       .def_ro("rest_length_increments",
               &microsimulator::ContactDynamicsResult::rest_length_increments)
       .def_ro("length_increments", &microsimulator::ContactDynamicsResult::length_increments)
-      .def_ro("link_tensions", &microsimulator::ContactDynamicsResult::link_tensions);
+      .def_ro("link_tensions", &microsimulator::ContactDynamicsResult::link_tensions)
+      .def_ro("joint_tensions", &microsimulator::ContactDynamicsResult::joint_tensions);
 
   nb::class_<microsimulator::Simulation>(module, "Simulation")
       .def(
@@ -776,7 +785,7 @@ NB_MODULE(_core, module) {
           },
           "face"_a, "patch"_a, "values"_a)
       .def("divide", microsimulator::python::exclusive(&microsimulator::Simulation::divide),
-           "parent_id"_a, "first_fraction"_a = 0.5F)
+           "parent_id"_a, "first_fraction"_a = 0.5F, "joined"_a = false)
       .def(
           "step",
           microsimulator::python::released(static_cast<void (microsimulator::Simulation::*)(float)>(
@@ -817,6 +826,7 @@ NB_MODULE(_core, module) {
       .def("links", microsimulator::python::exclusive(&microsimulator::Simulation::links))
       .def("set_links", microsimulator::python::exclusive(&microsimulator::Simulation::set_links),
            "links"_a)
+      .def("joints", microsimulator::python::exclusive(&microsimulator::Simulation::joints))
       .def("lineage_parent",
            microsimulator::python::exclusive(&microsimulator::Simulation::lineage_parent), "id"_a)
       .def_prop_ro("signal_levels",

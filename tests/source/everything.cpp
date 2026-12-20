@@ -49,7 +49,9 @@ ms::ModelBuilder build() {
       ms::on_contact_with({ms::Strain{"other"}, ms::Strain{"E. coli K-12"}}, 0.1F)
     )
     .becomes(ms::Strain{"other"}, ms::when(copies < 1.0F));
-  auto other = ms::Strain{"other"}.grows(0.25F);
+  auto other = ms::Strain{"other"}
+    .grows(0.25F)
+    .chains(800.0F);
   auto device = ms::Layout{
     .boxes = {
       {.low = {0.0F, 0.0F, 0.0F}, .high = {40.0F, 20.0F, 2.0F}},

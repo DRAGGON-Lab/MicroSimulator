@@ -37,7 +37,7 @@ export function everything(): Model {
   const ratio = api.species("ratio");
   const copies = api.property("copies");
   const messages = api.property("messages");
-  const other = api.strain("other").grows(0.25);
+  const other = api.strain("other").grows(0.25).chains(800);
   const cell = api
     .strain("E. coli K-12")
     .withRadius(0.4)

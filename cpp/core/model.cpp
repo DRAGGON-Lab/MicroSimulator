@@ -374,6 +374,21 @@ void Model::Impl::validate_definition() const {
         }
       }
     }
+    if (rules.joint_strength > 0.0F) {
+      const auto refuse = [&](const char* why) {
+        throw ModelError("strain '" + rules.name + "' grows in chains, " + why,
+                         strain_path(index, "jointStrength"));
+      };
+      if (!definition.mechanics.has_value()) {
+        refuse("which needs the model's mechanics");
+      }
+      if (rules.division_axis != DivisionAxis::same) {
+        refuse("so its daughters must keep their parent's axis");
+      }
+      if (rules.tumbling.has_value()) {
+        refuse("so its cells cannot tumble");
+      }
+    }
     for (std::size_t item = 0; item < rules.cohesion.size(); ++item) {
       const auto& target = rules.cohesion[item].first;
       const auto path = strain_path(index, "cohesion") + "[" + std::to_string(item) + "].name";
@@ -842,6 +857,10 @@ void Model::Impl::compile() {
     dynamics->adhesion.seed = definition.seed;
     const auto strains = definition.strains.size();
     for (std::size_t index = 0; index < strains; ++index) {
+      if (const auto strength = strain(index).joint_strength; strength > 0.0F) {
+        dynamics->joint_strengths.resize(strains, 0.0F);
+        dynamics->joint_strengths[index] = strength;
+      }
       for (const auto& [target, force] : strain(index).cohesion) {
         const auto other =
             static_cast<std::size_t>(std::ranges::find(definition.strains, target, &Strain::name) -
@@ -1789,7 +1808,7 @@ void Model::Impl::divide(CellId parent_id) {
                                                     .cell = parent_id,
                                                     .purpose = DrawPurpose::division_fraction})
           : 0.5F;
-  const auto [first, second] = simulation->divide(parent_id, fraction);
+  const auto [first, second] = simulation->divide(parent_id, fraction, rules.joint_strength > 0.0F);
   settle_daughter(first, parent);
   settle_daughter(second, parent);
   if (rules.anchors && parent.fixed) {
@@ -2515,6 +2534,10 @@ ExternalContactGraph Model::find_external_contacts() const {
 
 std::vector<Link> Model::links() const {
   return impl_->simulation->links();
+}
+
+std::vector<Joint> Model::joints() const {
+  return impl_->simulation->joints();
 }
 
 std::optional<CellId> Model::lineage_parent(CellId id) const noexcept {

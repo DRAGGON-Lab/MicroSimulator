@@ -735,6 +735,17 @@ export function StrainPage({
       <Partitions path={[...path, "partitions"]} />
       <Shares path={[...path, "shares"]} />
       <Group
+        title="Growing in chains"
+        about="The daughters of a division stay joined end to end, and the chain bends where the caps of its cells press on each other."
+      >
+        <NumberAt
+          path={[...path, "jointStrength"]}
+          label="Pull that parts a joint"
+          unit="pN"
+          hint="At zero the daughters part as they divide. A chain needs daughters that keep their parent's axis, and no tumbling."
+        />
+      </Group>
+      <Group
         title="Holding on to other cells"
         about="Cells that touch stay together until something pulls them apart harder than this, as the polymers on their surfaces hold them."
       >

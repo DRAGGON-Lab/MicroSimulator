@@ -274,6 +274,14 @@ Strain& Strain::sticks_to(const Strain& other, float force) {
   return *this;
 }
 
+Strain& Strain::chains(float strength) {
+  if (!std::isfinite(strength) || strength <= 0.0F) {
+    throw ModelError("the strength of a chain's joints must be positive and finite");
+  }
+  rules_.joint_strength = strength;
+  return *this;
+}
+
 Strain& Strain::dies_when(Expr condition) {
   rules_.death = std::move(condition);
   return *this;

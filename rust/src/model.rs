@@ -729,6 +729,14 @@ impl Strain {
         self
     }
 
+    /// Grows as a chain: the daughters of a division stay joined end to end,
+    /// until something pulls them apart with `strength`, in pN. A chain bends
+    /// at its joints, where the caps of its cells press on each other.
+    pub fn chains(mut self, strength: f64) -> Self {
+        self.rules.joint_strength = Some(strength);
+        self
+    }
+
     /// Leaves the model when the condition is not zero.
     pub fn dies_when(mut self, condition: impl Into<Expr>) -> Self {
         self.rules.death = Some(condition.into().0);

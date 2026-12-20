@@ -172,6 +172,7 @@
         "addsLength": false,
         "anchors": false,
         "cohesion": [],
+        "jointStrength": 0,
         "tumblesInPlane": false,
         "assignment": [],
         "degradation": [],

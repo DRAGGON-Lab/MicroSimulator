@@ -175,6 +175,7 @@ describe("a strain", () => {
       .partitioning([copies])
       .sharing([property("mRNA")])
       .sticksTo("cell", 4)
+      .chains(800)
       .reacts({ mRNA: 1 }, copies.times(2))
       .anchoring()
       .swims(20)
@@ -201,6 +202,7 @@ describe("a strain", () => {
       partitions: [["copies"]],
       shares: ["mRNA"],
       cohesion: [{ name: "cell", value: 4 }],
+      jointStrength: 800,
       reactions: [
         {
           changes: [{ name: "mRNA", value: 1 }],

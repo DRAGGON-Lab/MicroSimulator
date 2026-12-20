@@ -346,6 +346,19 @@ export class Strain {
     return this;
   }
 
+  // Grows as a chain: the daughters of a division stay joined end to end,
+  // until something pulls them apart with `strength`, in pN. A chain bends at
+  // its joints, where the caps of its cells press on each other.
+  chains(strength: number): this {
+    if (!Number.isFinite(strength) || strength <= 0) {
+      throw new ModelError(
+        "the strength of a chain's joints must be positive and finite",
+      );
+    }
+    this.#rules.jointStrength = strength;
+    return this;
+  }
+
   // Leaves the model when the condition is not zero.
   diesWhen(condition: ExprLike): this {
     this.#rules.death = Expr.of(condition).toJSON();

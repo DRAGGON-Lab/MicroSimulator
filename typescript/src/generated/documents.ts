@@ -310,6 +310,11 @@ export interface Strain {
     name: string;
     value: number;
   }[];
+  /**
+   * The most force, in pN, that the joint between the two daughters of a division carries. Zero parts daughters at division.
+   * @default 0
+   */
+  jointStrength?: number;
   /** A cell leaves the model when this is not zero. */
   death?: Expression;
   /** @default [] */

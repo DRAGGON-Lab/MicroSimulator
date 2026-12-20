@@ -450,6 +450,8 @@ class Model {
   // The link groups that hold cells' poles to surfaces, ordered by cell and
   // pole.
   [[nodiscard]] std::vector<Link> links() const;
+  // The joints that hold the cells of chains together, ordered by `cell`.
+  [[nodiscard]] std::vector<Joint> joints() const;
   // The cell a cell was divided from, or none for a founder.
   [[nodiscard]] std::optional<CellId> lineage_parent(CellId id) const noexcept;
   // Every signal's concentration at a point, in the order of the signals.

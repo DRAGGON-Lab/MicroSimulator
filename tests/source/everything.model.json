@@ -518,6 +518,7 @@
       {
         "name": "other",
         "growth": 0.25,
+        "jointStrength": 800,
         "founders": []
       }
     ],

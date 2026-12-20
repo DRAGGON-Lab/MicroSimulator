@@ -439,6 +439,10 @@ void bind_model(nb::module_& module) {
           },
           "other"_a, "force"_a, verb)
       .def(
+          "chains",
+          [](ms::Strain& self, float strength) -> ms::Strain& { return self.chains(strength); },
+          "strength"_a, verb)
+      .def(
           "dies_when",
           [](ms::Strain& self, const ms::Expr& condition) -> ms::Strain& {
             return self.dies_when(condition);
@@ -1044,6 +1048,11 @@ void bind_model(nb::module_& module) {
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);
              return model.links();
+           })
+      .def("joints",
+           [](const ms::Model& model) {
+             BusyObjects::require_idle(&model);
+             return model.joints();
            })
       .def("find_cell_contacts", ms::python::released(&ms::Model::find_cell_contacts))
       .def("find_external_contacts", ms::python::released(&ms::Model::find_external_contacts))

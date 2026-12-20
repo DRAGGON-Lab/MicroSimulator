@@ -45,7 +45,11 @@ def build(context: ms.ModelContext) -> ms.Model:
         )
         .becomes(ms.Strain("other"), ms.when(copies < 1))
     )
-    other = ms.Strain("other").grows(0.25)
+    other = (
+        ms.Strain("other")
+        .grows(0.25)
+        .chains(800)
+    )
     device = (
         ms.Layout(
             boxes=[((0, 0, 0), (40, 20, 2)), ((40, 5, 0), (80, 15, 2))],

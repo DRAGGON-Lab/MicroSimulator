@@ -332,6 +332,7 @@ export const verbs: Record<string, Record<string, Signature>> = {
     tumbles: fn(["expr"], "strain"),
     tumbles_in_plane: fn(["expr"], "strain"),
     sticks_to: fn(["strain", "num"], "strain"),
+    chains: fn(["num"], "strain"),
     dies_when: fn(["expr"], "strain"),
     becomes: fn(["strain", "trigger"], "strain"),
     starting_with: fn(["symbol", "dist"], "strain"),
@@ -756,6 +757,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
     }
     for (const { name, value } of rules.cohesion ?? []) {
       state("sticks_to", strainRef(name), num(value));
+    }
+    if ((rules.jointStrength ?? 0) > 0) {
+      state("chains", num(rules.jointStrength ?? 0));
     }
     if (rules.death !== undefined) {
       state("dies_when", expression(rules.death));

@@ -48,7 +48,9 @@ pub fn build() -> ModelBuilder {
             on_contact_with([&strain("other"), &strain("E. coli K-12")], 0.1),
         )
         .becomes(&strain("other"), when(copies.less_than(1.0)));
-    let other = strain("other").grows(0.25);
+    let other = strain("other")
+        .grows(0.25)
+        .chains(800.0);
     let device = layout(
         LayoutDevice::default()
             .boxes([

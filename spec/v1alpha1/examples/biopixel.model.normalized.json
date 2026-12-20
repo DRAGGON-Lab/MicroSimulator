@@ -144,6 +144,7 @@
         "addsLength": true,
         "anchors": false,
         "cohesion": [],
+        "jointStrength": 0,
         "tumblesInPlane": false,
         "assignment": [],
         "degradation": [],
@@ -221,6 +222,7 @@
         "addsLength": false,
         "anchors": true,
         "cohesion": [],
+        "jointStrength": 0,
         "tumblesInPlane": false,
         "assignment": [
           {

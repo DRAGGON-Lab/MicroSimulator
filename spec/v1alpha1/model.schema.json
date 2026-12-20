@@ -677,6 +677,12 @@
           },
           "default": []
         },
+        "jointStrength": {
+          "description": "The most force, in pN, that the joint between the two daughters of a division carries. Zero parts daughters at division.",
+          "$ref": "#/$defs/real",
+          "minimum": 0,
+          "default": 0
+        },
         "death": {
           "description": "A cell leaves the model when this is not zero.",
           "$ref": "#/$defs/expression"

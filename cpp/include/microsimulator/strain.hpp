@@ -165,6 +165,9 @@ struct StrainRules {
   // The most that a cell pulls, in pN, at a touching cell of each strain named
   // here to stay together with it. The other cell pulls back as hard.
   std::vector<std::pair<std::string, float>> cohesion;
+  // The most, in pN, that the joint between two daughters carries. Zero parts
+  // them at division.
+  float joint_strength{0.0F};
 
   std::optional<Expr> death;
   std::vector<std::pair<std::string, Trigger>> transitions;
@@ -254,6 +257,11 @@ class Strain {
   // two of them. A strain may hold on to its own kind. Either strain of a pair
   // states the force for both.
   Strain& sticks_to(const Strain& other, float force);
+
+  // Grows as a chain: the daughters of a division stay joined end to end,
+  // until something pulls them apart with `strength`, in pN. A chain bends at
+  // its joints, where the caps of its cells press on each other.
+  Strain& chains(float strength);
 
   // A cell for which the condition is not zero leaves the model.
   Strain& dies_when(Expr condition);
