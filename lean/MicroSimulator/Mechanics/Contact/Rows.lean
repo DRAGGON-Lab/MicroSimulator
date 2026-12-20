@@ -48,7 +48,9 @@ A contact with unit normal `n` out of the first cell pushes that cell along `-n`
 along `n`. Its *lever* on a cell is the share of the cell's elongation that closes it: for a
 contact at `t l` along a centerline of length `l`, `|t| ≤ 1/2`, with outward normal `m`, it is
 `max(0, t ⟪p, m⟫)`. It is one half at a cap pushed along the axis and zero for a contact on the
-side.
+side. Both ends of a sphere's centerline are at its center, and of the two it is the one that
+elongation moves toward the contact that closes it, so the lever of a sphere is `|⟪p, m⟫| / 2`
+(`sphereLever_eq`).
 
 An overlap is closed over several substeps, at most `D` in each: the offset is held to `-D`. The
 compliance is raised in proportion, so the force of the overlap, offset over compliance, is the
@@ -119,6 +121,11 @@ section Definitions
 
 variable {K : Type*} [Neg K] [Mul K] [Div K]
 
+/-- **The lever of a contact on a sphere**, `|a| / 2`, for the part `a` of its normal along the
+axis the sphere elongates on. -/
+def sphereLever [Max K] [OfNat K 2] (a : K) : K :=
+  max (a / 2) (-(a / 2))
+
 /-- **The offset of a contact**: its signed distance `φ`, held to the most `D` that a substep
 closes. -/
 def recoveredOffset [Max K] (φ D : K) : K :=
@@ -130,6 +137,19 @@ def recoveredCompliance [LT K] [DecidableLT K] (c φ D : K) : K :=
   if φ < -D then c * D / -φ else c
 
 end Definitions
+
+/-- **The lever of a sphere is that of the end which elongation moves toward the contact**, the
+larger of those of its two ends. -/
+theorem sphereLever_eq (p m : ℝ³) :
+    sphereLever ⟪p, m⟫ = max (contactLever p m (1 / 2)) (contactLever p m (-(1 / 2))) := by
+  unfold sphereLever contactLever
+  rcases le_total 0 ⟪p, m⟫ with along | against
+  · rw [max_eq_left (by linarith), max_eq_right (by linarith : 0 ≤ 1 / 2 * ⟪p, m⟫),
+      max_eq_left (by linarith : -(1 / 2) * ⟪p, m⟫ ≤ 0), max_eq_left (by linarith)]
+    ring
+  · rw [max_eq_right (by linarith), max_eq_left (by linarith : 1 / 2 * ⟪p, m⟫ ≤ 0),
+      max_eq_right (by linarith : 0 ≤ -(1 / 2) * ⟪p, m⟫), max_eq_right (by linarith)]
+    ring
 
 /-- **The limit on recovery leaves the force of an overlap as it is.** -/
 theorem recoveredOffset_div_recoveredCompliance {c φ D : ℝ} (D_pos : 0 < D) :

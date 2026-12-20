@@ -1,9 +1,10 @@
 module
 
+public import MicroSimulator.Coordinates /- dotThree, crossThree -/
 public import MicroSimulator.Example /- Example, Rounded -/
-public import MicroSimulator.Flow.Drift.Rates /- dotThree, crossThree -/
+public import MicroSimulator.Growth.GrowthStep /- elongationRate -/
 public import MicroSimulator.Growth.YieldingLength /- yieldPerLoad, heldLoad -/
-public import MicroSimulator.Mechanics.Contact.Rows /- Colony, linkRow, contactLever -/
+public import MicroSimulator.Mechanics.Contact.Rows /- Colony, linkRow, contactLever, sphereLever -/
 public import MicroSimulator.Mechanics.Links /- LinkGroup -/
 
 /-!
@@ -65,12 +66,14 @@ structure RowSide (K : Type*) where
 /-- **A contact on one of its cells**, of center `x`, axis `p`, centerline `l` and radius `r`. The
 contact is at `y` on the surface of the cell, with the normal `m` out of it, and its force acts at
 `place`. -/
-def contactSide [Max K] [Min K] (x p : Fin 3 → K) (l r : K) (place y m : Fin 3 → K) : RowSide K :=
+def contactSide [Max K] [Min K] [LE K] [DecidableLE K] (x p : Fin 3 → K) (l r : K)
+    (place y m : Fin 3 → K) : RowSide K :=
   let push i := -m i
   let t := dotThree p (fun i => y i - r * m i - x i) / l
   { force := push
     torque := crossThree (fun i => place i - x i) push
-    lever := max 0 (max (-(1 / 2)) (min (1 / 2) t) * dotThree p m) }
+    lever := if l ≤ 0 then sphereLever (dotThree p m)
+      else max 0 (max (-(1 / 2)) (min (1 / 2) t) * dotThree p m) }
 
 /-- **The end of the centerline** of a cell on the side `σ`. -/
 def poleEnd (x p : Fin 3 → K) (l σ : K) : Fin 3 → K := fun i => x i + σ * l / 2 * p i
@@ -108,11 +111,6 @@ end Definitions
 
 variable {x p m y : Fin 3 → ℝ} {l r σ S : ℝ}
 
-/-- The inner product in coordinates. -/
-theorem inner_toLp (a b : Fin 3 → ℝ) : ⟪WithLp.toLp 2 a, WithLp.toLp 2 b⟫ = dotThree a b := by
-  simp only [PiLp.inner_apply, RCLike.inner_apply, conj_trivial, Fin.sum_univ_three, dotThree]
-  ring
-
 /-- **The map symmetric about an axis** is that of `Drag.Mobility`. -/
 theorem axialThree_eq (p w : Fin 3 → ℝ) (a c : ℝ) :
     WithLp.toLp 2 (axialThree p a c w) = axial (WithLp.toLp 2 p) a c (WithLp.toLp 2 w) := by
@@ -137,11 +135,17 @@ theorem crossThree_eq_torqueOf (arm F : Fin 3 → ℝ) :
   rfl
 
 /-- **The lever of a contact** is that of `Rows`, at the place on the centerline nearest to it. -/
-theorem contactSide_lever (place : Fin 3 → ℝ) :
+theorem contactSide_lever (place : Fin 3 → ℝ) (l_pos : 0 < l) :
     (contactSide x p l r place y m).lever = contactLever (WithLp.toLp 2 p) (WithLp.toLp 2 m)
       (max (-(1 / 2)) (min (1 / 2) (dotThree p (fun i => y i - r * m i - x i) / l))) := by
   rw [contactLever, inner_toLp]
-  rfl
+  exact ite_eq_right l_pos.not_ge
+
+/-- **The lever of a contact on a sphere** is that of `Rows`. -/
+theorem contactSide_lever_sphere (place : Fin 3 → ℝ) :
+    (contactSide x p 0 r place y m).lever = sphereLever ⟪WithLp.toLp 2 p, WithLp.toLp 2 m⟫ := by
+  rw [inner_toLp]
+  exact ite_eq_left le_rfl
 
 /-- **One axis of a group of links** is the row of `Rows`. -/
 theorem linkSide_eq {κ : Type*} [DecidableEq κ] (cell : κ) (axis : Fin 3)
@@ -374,8 +378,8 @@ def outcome (index : ℕ) (b : Cell) : Outcome :=
   { v := fun i => if b.held then 0 else pushed i + carried i
     ω := fun i => if b.held then 0 else twisted i + b.ζ 3 / tumble * b.Ω i
     load := load
-    rate := loadedRate (b.growth * R) f (yieldPerLoad R state.stiffness state.h)
-      (heldLoad R b.C state.stiffness) load
+    rate := loadedRate (elongationRate (b.growth : Rounded) b.r R) f
+      (yieldPerLoad R state.stiffness state.h) (heldLoad R b.C state.stiffness) load
     f := f }
 
 /-- **The worked example of a substep**, from the rows to the state it ends in. -/
@@ -391,7 +395,8 @@ def worked (name : String) : Example :=
   let opening (row : Row) := total (row.sides.filterMap fun (cell, side) =>
     outcomes[cell]?.map fun (_, o) => side.opening o.v o.ω o.rate)
   let length (b : Cell) (o : Outcome) := (b.l : Rounded) + h * o.rate
-  let grown (b : Cell) (o : Outcome) := h * (b.growth * ((b.l : Rounded) + b.C) * o.f)
+  let grown (b : Cell) (o : Outcome) :=
+    h * (elongationRate (b.growth : Rounded) b.r ((b.l : Rounded) + b.C) * o.f)
   { name := name, shape := ⟨1, 1, 1⟩, h := ![1, 1, 1]
     inputs := [
       ("substep", .number state.h), ("friction", .number state.friction),

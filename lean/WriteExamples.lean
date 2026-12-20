@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import MicroSimulator.Cells.Division
 import MicroSimulator.Flow.Resolved.System
 import MicroSimulator.Flow.Resolved.WallShear
 import MicroSimulator.Flow.Resolved.Walls
@@ -40,6 +41,7 @@ def files : List (String × List Example) := [
   ("drift", FluidGrid.driftExamples),
   ("contact_substep", Substep.examples),
   ("link_anchor", anchorExamples),
+  ("division", divisionExamples),
   ("growth", growthExamples),
   ("dilution", dilutionExamples),
   ("transport", LatticeStep.examples)]
