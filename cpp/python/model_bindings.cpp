@@ -433,6 +433,12 @@ void bind_model(nb::module_& module) {
           },
           "rate"_a, verb)
       .def(
+          "sticks_to",
+          [](ms::Strain& self, const ms::Strain& other, float force) -> ms::Strain& {
+            return self.sticks_to(other, force);
+          },
+          "other"_a, "force"_a, verb)
+      .def(
           "dies_when",
           [](ms::Strain& self, const ms::Expr& condition) -> ms::Strain& {
             return self.dies_when(condition);

@@ -67,6 +67,8 @@ export function everything(): Model {
     .anchoring()
     .swims(api.cell.length.times(0.1))
     .tumblesInPlane(api.select(gfp.greaterThan(1), 0.1, 1))
+    .sticksTo("E. coli K-12", 4)
+    .sticksTo(other, 1.5)
     .diesWhen(
       api.cell.length
         .atMost(0.5)

@@ -28,6 +28,20 @@
     "schemaRejects": false
   },
   {
+    "file": "cohesion-stated-twice.json",
+    "reason": "One strain of a pair states how hard the two hold on to each other.",
+    "path": "$.spec.strains[1].cohesion[0].name",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "cohesion-with-no-force.json",
+    "reason": "The force that holds two cells together is positive.",
+    "path": "$.spec.strains[0].cohesion[0].value",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
     "file": "count-copied-and-shared.json",
     "reason": "A count is copied before division or shared out, not both.",
     "path": "$.spec.strains[0].shares",

@@ -612,6 +612,11 @@ void validate_contact_dynamics_parameters(const ContactDynamicsParameters& param
         throw std::invalid_argument(
             "the holds of cells on each other must be finite, not negative, and mutual");
       }
+      if (hold >= parameters.contact_stiffness * candidate_margin) {
+        throw std::invalid_argument(
+            "cells hold on to each other harder than a contact can pull: the force must stay "
+            "below 0.1 of the contact stiffness");
+      }
     }
   }
   if (!(parameters.axial_stiffness > 0.0F)) {
@@ -685,7 +690,11 @@ ContactDynamicsResult advance_contact_dynamics(WorldState& state, const Constrai
       result.report.halvings += halvings;
       if (length < shortest) {
         throw std::runtime_error("contact dynamics did not resolve the contacts of a substep of " +
-                                 std::to_string(failed));
+                                 std::to_string(failed) +
+                                 (parameters.holds.empty()
+                                      ? ""
+                                      : "; cells that hold on to each other may need a more "
+                                        "viscous fluid or less force"));
       }
       continue;
     }

@@ -432,6 +432,18 @@ void test_declaration_errors_name_what_was_written() {
          "a reaction of strain 'E. coli' changes nothing");
   assert(build(ms::Strain{"E. coli"}.reacts({{target, 0.5F}}, 1.0F)) ==
          "a reaction of strain 'E. coli' changes 'target' by an amount that is not a whole number");
+  const ms::Strain coli{"E. coli"};
+  assert(build(ms::Strain{"E. coli"}.sticks_to(ms::Strain{"S. mutans"}, 1.0F)) ==
+         "strain 'E. coli' holds on to 'S. mutans', which the model does not inoculate");
+  assert(build(ms::Strain{"E. coli"}.sticks_to(coli, 1.0e3F)) ==
+         "cells hold on to each other harder than a contact can pull: the force must stay below "
+         "0.1 of the contact stiffness");
+  assert(model_error([&] {
+           static_cast<void>(ms::Model::builder("broken")
+                                 .without_mechanics()
+                                 .inoculate(ms::Strain{"E. coli"}.sticks_to(coli, 1.0F))
+                                 .build());
+         }) == "strain 'E. coli' holds on to other cells, which needs the model's mechanics");
   assert(build(ms::Strain{"E. coli"}.partitioning({target}).sharing({target})) ==
          "strain 'E. coli' both copies and shares out 'target' at division");
   assert(build(ms::Strain{"E. coli"}.grows(ms::cell::volume_change_rate)) ==

@@ -162,6 +162,10 @@ struct StrainRules {
   // first fixed stays fixed and the other is released.
   bool anchors{false};
 
+  // The most that a cell pulls, in pN, at a touching cell of each strain named
+  // here to stay together with it. The other cell pulls back as hard.
+  std::vector<std::pair<std::string, float>> cohesion;
+
   std::optional<Expr> death;
   std::vector<std::pair<std::string, Trigger>> transitions;
   // The level of a species in a founder that states none.
@@ -244,6 +248,12 @@ class Strain {
   // daughter nearer that place stays fixed and the other is released into
   // the medium. Without this both daughters of a fixed cell are fixed.
   Strain& anchoring();
+
+  // Holds on to the cells of a strain that it touches, as through the polymers
+  // on their surfaces: it takes a pull of more than `force`, in pN, to part
+  // two of them. A strain may hold on to its own kind. Either strain of a pair
+  // states the force for both.
+  Strain& sticks_to(const Strain& other, float force);
 
   // A cell for which the condition is not zero leaves the model.
   Strain& dies_when(Expr condition);

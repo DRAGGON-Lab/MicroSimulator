@@ -279,7 +279,14 @@ template <typename Symbol, typename Value, typename Encode>
 [[nodiscard]] JsonValue named_json(const std::vector<std::pair<Symbol, Value>>& entries,
                                    Encode&& encode) {
   return array_json(entries, [&](const std::pair<Symbol, Value>& entry) {
-    return JsonValue::object({{"name", text(entry.first.name)}, {"value", encode(entry.second)}});
+    const auto& name = [&]() -> const std::string& {
+      if constexpr (std::is_same_v<Symbol, std::string>) {
+        return entry.first;
+      } else {
+        return entry.first.name;
+      }
+    }();
+    return JsonValue::object({{"name", text(name)}, {"value", encode(entry.second)}});
   });
 }
 
@@ -453,6 +460,7 @@ void read_named(ObjectReader& reader, std::string_view key,
   put_expr(members, "swimming", rules.swimming);
   put_expr(members, "tumbling", rules.tumbling);
   members.put("tumblesInPlane", JsonValue::boolean(rules.tumbles_in_plane));
+  members.put("cohesion", named_json(rules.cohesion, number));
   put_expr(members, "death", rules.death);
   members.put("transitions", array_json(rules.transitions, transition_json));
   members.put("initialSpecies", named_json(rules.initial_species, distribution_json));
@@ -514,6 +522,13 @@ struct DecodedStrain {
   read_expr(reader, "swimming", rules.swimming);
   read_expr(reader, "tumbling", rules.tumbling);
   read_flag(reader, "tumblesInPlane", rules.tumbles_in_plane);
+  read_named(reader, "cohesion", rules.cohesion, [](const JsonValue& force, const JsonPath& at) {
+    const auto held = expect_float(force, at);
+    if (!(held > 0.0F)) {
+      fail(at, "the force that holds two cells together must be positive");
+    }
+    return held;
+  });
   read_expr(reader, "death", rules.death);
   reader.read("transitions", rules.transitions, [](const JsonValue& items, const JsonPath& at) {
     return decode_array(items, at, decode_transition);

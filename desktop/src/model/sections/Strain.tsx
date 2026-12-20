@@ -734,6 +734,18 @@ export function StrainPage({
       />
       <Partitions path={[...path, "partitions"]} />
       <Shares path={[...path, "shares"]} />
+      <Group
+        title="Holding on to other cells"
+        about="Cells that touch stay together until something pulls them apart harder than this, as the polymers on their surfaces hold them."
+      >
+        <NamedNumbersAt
+          path={[...path, "cohesion"]}
+          label="Holds on to"
+          hint="The force in pN, for cells of each strain. A strain can hold on to its own kind. State a pair of strains on one of the two."
+          noun="strain"
+          names={strains.map((other) => other.name)}
+        />
+      </Group>
       <Group title="Death">
         <FormulaAt
           path={[...path, "death"]}

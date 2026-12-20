@@ -655,6 +655,28 @@
           "type": "boolean",
           "default": false
         },
+        "cohesion": {
+          "description": "The most force, in pN, with which a cell and a touching cell of the strain an entry names pull at each other to stay together. A pair of strains is stated by one of the two. Names are unique within the list, and their order is kept.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "value": {
+                "$ref": "#/$defs/real",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "default": []
+        },
         "death": {
           "description": "A cell leaves the model when this is not zero.",
           "$ref": "#/$defs/expression"

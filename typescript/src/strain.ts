@@ -328,6 +328,24 @@ export class Strain {
     return this;
   }
 
+  // Holds on to the cells of a strain that it touches, as through the polymers
+  // on their surfaces: it takes a pull of more than `force`, in pN, to part
+  // two of them. A strain may hold on to its own kind. Either strain of a pair
+  // states the force for both.
+  sticksTo(other: Strain | string, force: number): this {
+    if (!Number.isFinite(force) || force <= 0) {
+      throw new ModelError(
+        "the force that holds two cells together must be positive and finite",
+      );
+    }
+    put(
+      (this.#rules.cohesion ??= []),
+      typeof other === "string" ? other : other.name,
+      force,
+    );
+    return this;
+  }
+
   // Leaves the model when the condition is not zero.
   diesWhen(condition: ExprLike): this {
     this.#rules.death = Expr.of(condition).toJSON();

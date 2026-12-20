@@ -374,6 +374,30 @@ void Model::Impl::validate_definition() const {
         }
       }
     }
+    for (std::size_t item = 0; item < rules.cohesion.size(); ++item) {
+      const auto& target = rules.cohesion[item].first;
+      const auto path = strain_path(index, "cohesion") + "[" + std::to_string(item) + "].name";
+      if (!names.contains(target)) {
+        throw ModelError("strain '" + rules.name + "' holds on to '" + target +
+                             "', which the model does not inoculate",
+                         path);
+      }
+      if (!definition.mechanics.has_value()) {
+        throw ModelError("strain '" + rules.name +
+                             "' holds on to other cells, which needs the model's mechanics",
+                         path);
+      }
+      for (std::size_t other = 0; other < index; ++other) {
+        const auto& earlier = definition.strains[other].rules();
+        if (earlier.name == target &&
+            std::ranges::contains(earlier.cohesion, rules.name,
+                                  &std::pair<std::string, float>::first)) {
+          throw ModelError("strains '" + target + "' and '" + rules.name +
+                               "' both state how hard they hold on to each other",
+                           path);
+        }
+      }
+    }
   }
   if (definition.degradation_interval == 0) {
     throw ModelError("degradation must be refreshed at least every step",
@@ -816,6 +840,17 @@ void Model::Impl::compile() {
         .growth = mechanics.load,
     };
     dynamics->adhesion.seed = definition.seed;
+    const auto strains = definition.strains.size();
+    for (std::size_t index = 0; index < strains; ++index) {
+      for (const auto& [target, force] : strain(index).cohesion) {
+        const auto other =
+            static_cast<std::size_t>(std::ranges::find(definition.strains, target, &Strain::name) -
+                                     definition.strains.begin());
+        dynamics->holds.resize(strains * strains, 0.0F);
+        dynamics->holds[(index * strains) + other] = force;
+        dynamics->holds[(other * strains) + index] = force;
+      }
+    }
     try {
       validate_contact_dynamics_parameters(*dynamics);
     } catch (const std::invalid_argument& error) {

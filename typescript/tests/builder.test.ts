@@ -174,6 +174,7 @@ describe("a strain", () => {
       .inheriting([gfp], noisy(0.4, 0.6))
       .partitioning([copies])
       .sharing([property("mRNA")])
+      .sticksTo("cell", 4)
       .reacts({ mRNA: 1 }, copies.times(2))
       .anchoring()
       .swims(20)
@@ -199,6 +200,7 @@ describe("a strain", () => {
       inheritance: [{ name: "GFP", value: json(uniform(0.4, 0.6)) }],
       partitions: [["copies"]],
       shares: ["mRNA"],
+      cohesion: [{ name: "cell", value: 4 }],
       reactions: [
         {
           changes: [{ name: "mRNA", value: 1 }],

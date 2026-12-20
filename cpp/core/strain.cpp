@@ -260,6 +260,20 @@ Strain& Strain::tumbles_in_plane(Expr rate) {
   return *this;
 }
 
+Strain& Strain::sticks_to(const Strain& other, float force) {
+  if (!std::isfinite(force) || force <= 0.0F) {
+    throw ModelError("the force that holds two cells together must be positive and finite");
+  }
+  for (auto& [name, held] : rules_.cohesion) {
+    if (name == other.name()) {
+      held = force;
+      return *this;
+    }
+  }
+  rules_.cohesion.emplace_back(other.name(), force);
+  return *this;
+}
+
 Strain& Strain::dies_when(Expr condition) {
   rules_.death = std::move(condition);
   return *this;

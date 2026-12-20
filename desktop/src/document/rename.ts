@@ -123,6 +123,7 @@ export function rename(
         if (strain.name === from) {
           strain.name = to;
         }
+        renameIn(strain.cohesion, from, to);
         for (const transition of strain.transitions ?? []) {
           if (transition.target === from) {
             transition.target = to;

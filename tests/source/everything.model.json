@@ -361,6 +361,16 @@
           ]
         },
         "tumblesInPlane": true,
+        "cohesion": [
+          {
+            "name": "E. coli K-12",
+            "value": 4
+          },
+          {
+            "name": "other",
+            "value": 1.5
+          }
+        ],
         "death": {
           "op": "Select",
           "args": [

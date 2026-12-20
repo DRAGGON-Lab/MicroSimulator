@@ -719,6 +719,16 @@ impl Strain {
         self
     }
 
+    /// Holds on to the cells of a strain that it touches, as through the
+    /// polymers on their surfaces: it takes a pull of more than `force`, in
+    /// pN, to part two of them. A strain may hold on to its own kind. Either
+    /// strain of a pair states the force for both. The other strain is a
+    /// strain or the name of one.
+    pub fn sticks_to(mut self, other: impl Into<String>, force: f64) -> Self {
+        put(&mut self.rules.cohesion, &other.into(), force);
+        self
+    }
+
     /// Leaves the model when the condition is not zero.
     pub fn dies_when(mut self, condition: impl Into<Expr>) -> Self {
         self.rules.death = Some(condition.into().0);

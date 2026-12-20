@@ -143,6 +143,7 @@
       {
         "addsLength": true,
         "anchors": false,
+        "cohesion": [],
         "tumblesInPlane": false,
         "assignment": [],
         "degradation": [],
@@ -219,6 +220,7 @@
       {
         "addsLength": false,
         "anchors": true,
+        "cohesion": [],
         "tumblesInPlane": false,
         "assignment": [
           {

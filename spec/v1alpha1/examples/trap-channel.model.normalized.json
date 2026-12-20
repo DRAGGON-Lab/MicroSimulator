@@ -224,6 +224,7 @@
       {
         "addsLength": false,
         "anchors": false,
+        "cohesion": [],
         "tumblesInPlane": false,
         "assignment": [],
         "degradation": [],

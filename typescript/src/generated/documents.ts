@@ -302,6 +302,14 @@ export interface Strain {
    * @default false
    */
   tumblesInPlane?: boolean;
+  /**
+   * The most force, in pN, with which a cell and a touching cell of the strain an entry names pull at each other to stay together. A pair of strains is stated by one of the two. Names are unique within the list, and their order is kept.
+   * @default []
+   */
+  cohesion?: {
+    name: string;
+    value: number;
+  }[];
   /** A cell leaves the model when this is not zero. */
   death?: Expression;
   /** @default [] */

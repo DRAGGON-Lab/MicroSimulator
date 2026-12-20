@@ -188,6 +188,7 @@ A strain is a kind of cell and what it does.
 | `swimming` | expression | none | The speed, in length per unit time, at which a cell swims along its axis through fluid that nothing else disturbs. A cell swims by a thrust, its drag along its axis times this speed, so friction and neighbors slow it and a wall can stop it. The cell pushes the fluid backward as hard as the fluid pushes it on. Needs the model's mechanics. |
 | `tumbling` | expression | none | The rate, per unit time, at which a cell turns to a new direction, as it does at once. Over a step `dt` a cell turns with the probability `1 - exp(-rate dt)`, at the start of the step. A negative rate is none. A fixed cell does not turn. Needs the model's mechanics. |
 | `tumblesInPlane` | boolean | `false` | Whether a tumble draws the new direction in the x/y plane. Otherwise it draws from all directions alike. |
+| `cohesion` | named reals | `[]` | The most force, in pN and positive, with which a cell and a touching cell of the strain an entry names pull at each other to stay together. A strain MAY name itself. A pair of strains is stated by one of the two. Two cells count as touching while their surfaces are at most 0.1 apart. Needs the model's mechanics. |
 | `death` | expression | none | A cell leaves the model when this is not zero. |
 | `transitions` | list | `[]` | See [Transitions](#transitions). |
 | `initialSpecies` | named distributions | `[]` | The level of a species in a founder that states none. |
@@ -483,6 +484,7 @@ Beyond the rules stated with each member, a model MUST satisfy these to be run:
 
 - no two strains share a name;
 - a transition's `target` and each of its `neighbors` is a strain of the model;
+- each entry of a strain's `cohesion` names a strain of the model, and no two strains both name each other;
 - a strain's `exchange` and `degradation` name signals the media carry;
 - no strain both expresses and assigns one species;
 - a port's `media` name signals the media carry;

@@ -331,6 +331,7 @@ export const verbs: Record<string, Record<string, Signature>> = {
     swims: fn(["expr"], "strain"),
     tumbles: fn(["expr"], "strain"),
     tumbles_in_plane: fn(["expr"], "strain"),
+    sticks_to: fn(["strain", "num"], "strain"),
     dies_when: fn(["expr"], "strain"),
     becomes: fn(["strain", "trigger"], "strain"),
     starting_with: fn(["symbol", "dist"], "strain"),
@@ -752,6 +753,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
         rules.tumblesInPlane === true ? "tumbles_in_plane" : "tumbles",
         expression(rules.tumbling),
       );
+    }
+    for (const { name, value } of rules.cohesion ?? []) {
+      state("sticks_to", strainRef(name), num(value));
     }
     if (rules.death !== undefined) {
       state("dies_when", expression(rules.death));
