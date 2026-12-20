@@ -453,7 +453,7 @@ void WorldState::advance_growth(float dt) {
   }
   const auto grown = [&](std::size_t index) {
     const auto rest = length_[index] + compression_[index];
-    return rest + (growth_rate_[index] * rest * dt);
+    return rest + (elongation_rate(growth_rate_[index], rest, radius_[index]) * dt);
   };
   for (std::size_t index = 0; index < size(); ++index) {
     const auto candidate = grown(index);

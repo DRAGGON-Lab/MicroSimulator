@@ -134,7 +134,7 @@ inline void step_begin_bounds(uint cell, constant ContactStepBindings& b, Contac
     return;
   }
   float4 rates = b.cell_rates[cell];
-  float growth = fabs(rates.x) * b.base_centers[cell].w * 0.5f * p.step_dt / b.base_axes[cell].w;
+  float growth = fabs(rates.x) * 0.5f * p.step_dt / b.base_axes[cell].w;
   step_raise(b, MS_STEP_GROWTH, isfinite(growth) ? growth : INFINITY);
   if (p.has_drift != 0u) {
     device const float* rate = b.drift + 6u * cell;
@@ -254,7 +254,7 @@ inline void step_bodies(uint cell, constant ContactStepBindings& b, ContactStepP
   float4 rates = b.cell_rates[cell];
   ContactBodyData body;
   body.axis_mobility = float4(axis.x, axis.y, axis.z, 0.0f);
-  body.rates = float4(0.0f, 0.0f, rates.x * rates.y, 0.0f);
+  body.rates = float4(0.0f, 0.0f, rates.x, 0.0f);
   body.drift_linear = float4(0.0f, 0.0f, 0.0f, 0.0f);
   body.drift_angular = float4(0.0f, 0.0f, 0.0f, 0.0f);
   if (p.has_drift != 0u) {
@@ -457,13 +457,15 @@ inline float step_compliance(ContactTouch touch, ContactStepParams p) {
 
 // The fraction of a cell's elongation that closes a contact whose centerline
 // point is `point` and whose normal points out of the cell. The cylinder
-// stretches uniformly about its center and the caps ride on its ends.
+// stretches uniformly about its center and the caps ride on its ends. The
+// ends of a sphere are both at its center, and the one that moves toward the
+// contact closes it.
 inline float step_length_lever(float4 center, float4 axis, float3 point, float3 outward) {
   float length = center.w;
-  if (length <= 1.0e-6f) {
-    return 0.0f;
-  }
   float3 direction = float3(axis.x, axis.y, axis.z);
+  if (length <= 1.0e-6f) {
+    return 0.5f * fabs(dot(direction, outward));
+  }
   float3 position = float3(center.x, center.y, center.z);
   float coordinate = dot(direction, (point - position)) / length;
   float lever = clamp(coordinate, -0.5f, 0.5f) * dot(direction, outward);

@@ -126,6 +126,14 @@ struct ConstPropertyStateView {
   std::size_t property_count{0};
 };
 
+// How fast a cell of this length at rest lengthens while its biomass grows at
+// `growth_rate`. The biomass is that of the centerline and both caps, and the
+// radius keeps, so a sphere lengthens too.
+[[nodiscard]] constexpr float elongation_rate(float growth_rate, float rest_length,
+                                              float radius) noexcept {
+  return growth_rate * (rest_length + (2.0F * radius));
+}
+
 namespace detail {
 class SimulationStep;
 }

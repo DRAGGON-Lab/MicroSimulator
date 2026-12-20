@@ -24,7 +24,7 @@ void test_growth_uses_stable_ids() {
 
   assert(id == 1);
   assert(simulation.cell_count() == 1);
-  assert(close(simulation.cell(id).length, 4.5F));
+  assert(close(simulation.cell(id).length, 4.625F));
   assert(std::abs(simulation.time() - 0.5) <= 1.0e-12);
   simulation.validate();
 }
@@ -225,7 +225,7 @@ void test_fixed_state_is_mutable_persistent_and_inherited() {
   assert(!simulation.cell(parent).fixed);
   simulation.set_cell_fixed(parent, true);
   simulation.step(0.5F);
-  assert(close(simulation.cell(parent).length, 4.5F));
+  assert(close(simulation.cell(parent).length, 4.625F));
 
   const auto [first, second] = simulation.divide(parent);
   assert(simulation.cell(first).fixed);

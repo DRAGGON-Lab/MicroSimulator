@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "core/contact_step_device.hpp"
+#include "core/division.hpp"
 #include "core/flow_resolved_system.hpp"
 #include "core/links.hpp"
 #include "core/shared_constants.hpp"
@@ -147,7 +148,11 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
   for (const auto buffer : {StepBuffer::base_axes, StepBuffer::trial_axes}) {
     step.upload(buffer, axes);
   }
-  step.upload(StepBuffer::cell_rates, vectors(probe.floats("rates")));
+  auto rates = vectors(probe.floats("rates"));
+  for (std::size_t cell = 0; cell < cells; ++cell) {
+    rates[cell].x = elongation_rate(rates[cell].x, rates[cell].y, axes[cell].w);
+  }
+  step.upload(StepBuffer::cell_rates, rates);
   step.upload(StepBuffer::fixed_cells, probe.mask("fixed_cells"));
   step.upload(StepBuffer::crowding, std::vector<float>(cells, 0.0F));
   step.upload(StepBuffer::drift, probe.floats("drift"));
@@ -312,10 +317,12 @@ ProbeOutputs probe_cell_growth(ComputeBackend& /*backend*/, const KernelProbe& p
   const auto lengths = probe.floats("lengths");
   const auto compressions = probe.floats("compressions");
   const auto rates = probe.floats("growth_rates");
+  const auto radii = probe.floats("radii");
   WorldState state;
   for (std::size_t index = 0; index < lengths.size(); ++index) {
     state.add_cell({.position = {4.0F * static_cast<float>(index), 0.0F, 0.0F},
                     .length = lengths[index],
+                    .radius = radii[index],
                     .growth_rate = rates[index],
                     .species = {},
                     .properties = {},
@@ -324,6 +331,38 @@ ProbeOutputs probe_cell_growth(ComputeBackend& /*backend*/, const KernelProbe& p
   state.advance_growth(probe.scalar("dt"));
   const auto grown = state.geometry_state().lengths;
   return {{"lengths", {grown.begin(), grown.end()}}};
+}
+
+ProbeOutputs probe_division(ComputeBackend& /*backend*/, const KernelProbe& probe) {
+  const auto center = probe.floats("center");
+  const auto axis = probe.floats("axis");
+  const auto& draws = probe.input("draws");
+  const auto way = static_cast<DivisionAxis>(probe.indices("way").front());
+  WorldState state;
+  const auto parent = state.add_cell({.position = {center[0], center[1], center[2]},
+                                      .direction = {axis[0], axis[1], axis[2]},
+                                      .length = probe.scalar("length"),
+                                      .radius = probe.scalar("radius"),
+                                      .species = {},
+                                      .properties = {}});
+  const auto direction = state.cell(parent).direction;
+  const auto [first, second] = state.divide(parent, probe.scalar("fraction"));
+  ProbeOutputs outputs;
+  std::size_t draw = 0;
+  for (const auto id : {first, second}) {
+    const auto daughter = state.cell(id);
+    const auto turned =
+        detail::daughter_axis(way, direction, {draws[draw], draws[draw + 1], draws[draw + 2]});
+    draw += 3;
+    outputs["lengths"].push_back(daughter.length);
+    for (const auto value : {daughter.position.x, daughter.position.y, daughter.position.z}) {
+      outputs["centers"].push_back(value);
+    }
+    for (const auto value : {turned.x, turned.y, turned.z}) {
+      outputs["axes"].push_back(value);
+    }
+  }
+  return outputs;
 }
 
 ProbeOutputs probe_wall_shear(ComputeBackend& /*backend*/, const KernelProbe& probe) {
@@ -441,6 +480,7 @@ const std::map<std::string, Probe>& probes() {
       {"contact_substep_by_steps", probe_contact_substep_by_steps},
       {"drift_rates", probe_drift_rates},
       {"cell_growth", probe_cell_growth},
+      {"cell_division", probe_division},
       {"wall_shear", probe_wall_shear},
       {"transport_step", probe_transport_step},
       {"transport_step_by_sweeps", probe_transport_step_by_sweeps},

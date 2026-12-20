@@ -80,8 +80,8 @@ void test_old_grid_sampling_follows_post_growth_dilution() {
 
   simulation.step(0.25F);
 
-  assert(close(simulation.cell(id).length, 2.5F));
-  assert(close(simulation.cell(id).species[0], (4.0F * 3.0F / 3.5F) + 0.5F));
+  assert(close(simulation.cell(id).length, 2.75F));
+  assert(close(simulation.cell(id).species[0], (4.0F * 3.0F / 3.75F) + 0.5F));
   const auto levels = simulation.signal_levels();
   assert(close(levels[0], 2.0F / 7.0F, 1.0e-5F));
   assert(close(levels[1], 10.0F / 7.0F, 1.0e-5F));

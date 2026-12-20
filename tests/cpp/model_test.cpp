@@ -197,7 +197,9 @@ void test_uneven_division_draws_each_fraction_from_the_strain() {
   const auto lower = model.cells()[0].position().x < model.cells()[1].position().x ? 0U : 1U;
   const auto first = model.cells()[lower].length();
   const auto second = model.cells()[1U - lower].length();
-  const auto fraction = first / (first + second);
+  // The daughters have grown for one step since, from these lengths.
+  const auto born = [](float length) { return ((length + 1.0F) / 1.05F) - 1.0F; };
+  const auto fraction = born(first) / (born(first) + born(second));
   assert(fraction >= 0.2F && fraction <= 0.4F);
   assert(colony(7).cells()[lower].length() == first);
   assert(colony(8).cells()[lower].length() != first);

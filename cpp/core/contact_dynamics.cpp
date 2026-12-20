@@ -285,10 +285,11 @@ class ResidentStep : private detail::ContactDetection {
     std::vector<device::float4> rates(std::max<std::size_t>(cell_count_, 1));
     std::vector<std::uint8_t> fixed(rates.size(), 0);
     for (std::size_t slot = 0; slot < cell_count_; ++slot) {
-      // A cell elongates at its rate times its length at rest as the step
-      // begins.
-      rates[slot] = {attributes.growth_rates[slot], geometry.lengths[slot] + compressions[slot],
-                     compressions[slot], 0.0F};
+      // A cell elongates as it does at its length at rest as the step begins.
+      rates[slot] = {
+          elongation_rate(attributes.growth_rates[slot],
+                          geometry.lengths[slot] + compressions[slot], geometry.radii[slot]),
+          0.0F, compressions[slot], 0.0F};
       fixed[slot] = attributes.fixed[slot] != 0 ? 1 : 0;
     }
     initial_lengths_.assign(geometry.lengths.begin(), geometry.lengths.end());

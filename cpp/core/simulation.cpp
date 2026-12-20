@@ -282,10 +282,12 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
     state_.advance_growth(dt);
     result.rest_length_increments.resize(initial_rest.size());
     const auto growth = state_.cell_attributes().growth_rates;
+    const auto radii = state_.geometry_state().radii;
     // Use the same increment as unloaded growth. Subtracting rounded
     // lengths can erase it, and the initial rest length includes recoil.
     for (std::size_t i = 0; i < initial_rest.size(); ++i) {
-      result.rest_length_increments[i] = dt > 0.0F ? growth[i] * initial_rest[i] * dt : 0.0F;
+      result.rest_length_increments[i] =
+          dt > 0.0F ? elongation_rate(growth[i], initial_rest[i], radii[i]) * dt : 0.0F;
     }
   }
   if (!std::ranges::all_of(state_.geometry_state().lengths,
