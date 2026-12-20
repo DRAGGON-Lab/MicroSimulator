@@ -363,7 +363,7 @@ export class Strain {
   // to go around them or through them. Inside a cell it diffuses at the share
   // `inside` of its diffusivity in the medium, from zero, which nothing enters,
   // to one.
-  slowsDiffusion(inside = 0): this {
+  slowsDiffusion(inside: number): this {
     if (!(inside >= 0 && inside <= 1)) {
       throw new ModelError(
         "the diffusivity inside a cell must be a share, from zero to one",

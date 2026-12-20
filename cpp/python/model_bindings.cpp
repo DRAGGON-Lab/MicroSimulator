@@ -447,7 +447,7 @@ void bind_model(nb::module_& module) {
           [](ms::Strain& self, float inside) -> ms::Strain& {
             return self.slows_diffusion(inside);
           },
-          "inside"_a = 0.0F, verb)
+          "inside"_a, verb)
       .def(
           "sheds",
           [](ms::Strain& self, const ms::Strain& matrix, const ms::Expr& rate) -> ms::Strain& {

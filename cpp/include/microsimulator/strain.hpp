@@ -275,7 +275,7 @@ class Strain {
   // to go around them or through them. Inside a cell it diffuses at the share
   // `inside` of its diffusivity in the medium, from zero, which nothing enters,
   // to one.
-  Strain& slows_diffusion(float inside = 0.0F);
+  Strain& slows_diffusion(float inside);
 
   // Sheds matrix, as a biofilm's cells shed the polymers they live in: round
   // particles that are cells of the strain `matrix` and start where they touch
