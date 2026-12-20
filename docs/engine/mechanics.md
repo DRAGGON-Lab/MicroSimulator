@@ -22,7 +22,7 @@ Growing rods in contact are a hard problem because two requirements pull against
 
 ### The problem of one substep
 
-Each candidate contact is a row with a multiplier $g_i \ge 0$, the magnitude of its contact force along the normal. Collect the multipliers in a vector $g$. Let $\phi$ be the current signed gaps, $J$ the matrix that turns multipliers into forces and torques on cells, $M$ the drag of each cell, and $h$ the length of the substep. The gap predicted at the end of the substep is
+Each candidate contact is a row with a multiplier $g_i$, its contact force along the normal, which is positive where it pushes. Collect the multipliers in a vector $g$. Let $\phi$ be the current signed gaps, $J$ the matrix that turns multipliers into forces and torques on cells, $M$ the drag of each cell, and $h$ the length of the substep. The gap predicted at the end of the substep is
 
 $$
 \mathrm{gap}(g) = \phi + h\,J^{\mathsf T} M^{-1} J\,g \;-\; h\,\Lambda^{\mathsf T}\bigl(\rho \circ f(\Lambda g)\bigr) + c \circ g .
@@ -35,10 +35,10 @@ The third term is the gap that growth closes. $\Lambda g$ is the axial load on e
 The solution satisfies, for every row,
 
 $$
-g_i \ge 0, \qquad \mathrm{gap}_i \ge 0, \qquad g_i\,\mathrm{gap}_i = 0 .
+g_i \ge -H_i, \qquad \mathrm{gap}_i \ge 0, \qquad (g_i + H_i)\,\mathrm{gap}_i = 0 ,
 $$
 
-A force acts only where a gap is closed, and forces only push. Because $f$ never increases with load, these are the optimality conditions of a convex energy, so the problem has a well-defined minimum. In a full space the multipliers rise until the loads stop growth.
+where $H_i$ is the most the contact pulls. It is zero for a wall and for cells that do not [hold on to each other](#cells-that-hold-on-to-each-other). There a force acts only where a gap is closed, and it only pushes. Because $f$ never increases with load, these are the optimality conditions of a convex energy, so the problem has a well-defined minimum. In a full space the multipliers rise until the loads stop growth.
 
 The growth load response is chosen in `Mechanics` as `load`. With none, elongation ignores load. The exponential response is $f = e^{-s\,\text{load}}$ for a sensitivity $s$. The linear response is one up to a free load and falls linearly to zero at a stall load. Loads are forces in piconewtons. Shrinkage is never scaled.
 
@@ -81,7 +81,7 @@ Since $Z\mathbf p = \zeta_\parallel\mathbf p$, this is the balance of a cell tha
 
 The force reported for a cell that swims is the drag and the thrust together, $Z(\mathbf u + w\mathbf p - \mathbf v)$, because the fluid takes the opposite of both. A cell that nothing touches exerts no net force on the fluid at any speed. What it does stir, by pushing at one end and dragging at the other, falls off faster with distance than the flow a force makes, and the model leaves it out.
 
-A strain's `tumbles` turns cells at the start of a step, each with the probability $1 - e^{-\alpha\,\Delta t}$ for its rate $\alpha$. Two steps then leave a run whole as often as the one step that covers them. The new direction is drawn from all directions alike, or in the x/y plane with `tumbles_in_plane`. The turn is immediate and does not look for room.
+A strain's `tumbles` turns cells at the start of a step, each with the probability $1 - e^{-\alpha\,\Delta t}$ for its rate $\alpha$. Two steps then leave a run whole as often as the one step that covers them. The new direction is drawn from all directions alike, or in the x/y plane with `tumbles_in_plane`. The turn is immediate and does not look for room. It also takes no account of what holds the cell, so it can part two cells that [hold on to each other](#cells-that-hold-on-to-each-other).
 
 ### Compliance
 
@@ -149,6 +149,16 @@ Uptake tied to volume change is therefore charged for the growth that contact al
 A device confines cells with constraints: planes, spheres, axis-aligned boxes, and cylinders whose axis is along $z$. A plane permits the half-space on its inward side. Each finite constraint states whether cells live inside or outside it, so a closed chamber is one inside box, a dish is one inside cylinder, and a wall or pillar is an outside box or cylinder. Oriented boxes and tilted cylinders are not provided.
 
 Constraints become rows in the same solve as cell contacts, with the wall stiffness. For a region cells live inside, both ends of the capsule are tested, and each face an end is near contributes its own row, which keeps an end in a corner from crossing the second wall. For an obstacle cells live outside, the engine minimizes the signed distance to the obstacle over the whole centerline, so a rod that straddles a thin wall or pillar at mid-span is caught even when both ends are clear. A rod lying against a flat face at a slight angle gets a row at each end, which stops the solve from turning its shallow end further in.
+
+### Cells that hold on to each other
+
+Many bacteria stick to their neighbors, through proteins on their surfaces or through the polymers they shed. A strain's `sticks_to` states the most force $H$, in piconewtons, with which a cell and a touching cell of a strain pull at each other to stay together. It only lowers the bound of the contact between them from zero to $-H$, so what holds two cells is solved together with what pushes them apart, and no step is too long for it.
+
+The same spring carries the pull. A contact pulled with a force $f < H$ is open by $f/k$, and one pulled with $H$ lets the cells part at the speed that the rest of the force gives them. It goes on pulling with $H$ until their surfaces are more than 0.1 apart, which is how far the contacts of a substep reach, and then it is gone. A force that stretches the spring that far could not be reached, so $H$ has to stay below 0.1 of the contact stiffness, 1,000 pN at its default. Two cells hold on from the moment they touch, and as hard each time. Two nearly parallel cells touch in two places and hold on at both.
+
+A pull acts along the contact's normal. Cells that hold on to each other still slide over one another without friction, and only the drag of the fluid resists that. A pull does not stretch a cell: like the pull of a link it relieves compression, and the load on elongation is never below zero.
+
+That makes the fluid matter. In water, a clump of growing cells that slide almost freely is a problem the solve does not resolve much beyond a hundred cells, and the step fails with an error that says so. Cells that stick live among polymers far more viscous than water, and the device's fluid states that. With a pull of 5 pN, a doubling time of 30 minutes and 1,000 cocci, a step takes about ten times the iterations of cells that do not stick at 1 Pa·s, a thousand times the viscosity of water. Rods at 10 Pa·s take less than a third of what they take at 1 Pa·s.
 
 ## Adhesion
 
@@ -220,7 +230,7 @@ Strict planar mechanics, with every center at one height and every axis in the p
 
 ## Limits
 
-Contacts between cells are frictionless, and a surface's friction on a cell rises with the cell's speed and has no threshold to overcome, so a cell that a surface rubs creeps under any force unless links hold it. Cells stick to surfaces and not to each other. Links at the loads of a dead-end channel are solved together with a surface's friction: where only the fluid resists the cells, the solve does not resolve links that hold a tenth of a micronewton. A cell's length yields to its axial load and its width does not, so cells are rigid across their axis apart from the contact compliance. Bending and cell-scale hydrodynamic interactions are outside the model.
+Contacts between cells are frictionless, and a surface's friction on a cell rises with the cell's speed and has no threshold to overcome, so a cell that a surface rubs creeps under any force unless links hold it. Cells that stick to each other do so along the contact's normal alone, and the force that parts them does not depend on how long they have touched or how fast they are pulled. Links at the loads of a dead-end channel are solved together with a surface's friction: where only the fluid resists the cells, the solve does not resolve links that hold a tenth of a micronewton. A cell's length yields to its axial load and its width does not, so cells are rigid across their axis apart from the contact compliance. Bending and cell-scale hydrodynamic interactions are outside the model.
 
 Contact stiffness trades overlap against cost. In an unconfined colony of 2,000 cells without load response, ten times the stiffness leaves a fifth of the overlap and takes about eight times the iterations. Loads grow with the size of a colony whose growth ignores them, so the stiffness needed to keep overlaps small grows with the colony.
 
