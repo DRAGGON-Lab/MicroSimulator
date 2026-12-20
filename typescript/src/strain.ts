@@ -267,6 +267,29 @@ export class Strain {
     return this;
   }
 
+  // Swims along its axis at this speed, in length per unit time, through fluid
+  // that nothing else disturbs. Friction and neighbors slow it, and a wall can
+  // stop it.
+  swims(speed: ExprLike): this {
+    this.#rules.swimming = Expr.of(speed).toJSON();
+    return this;
+  }
+
+  // Turns at once to a direction drawn from all directions alike, at this rate
+  // per unit time. A negative rate is none.
+  tumbles(rate: ExprLike): this {
+    this.#rules.tumbling = Expr.of(rate).toJSON();
+    delete this.#rules.tumblesInPlane;
+    return this;
+  }
+
+  // Tumbles to a direction drawn in the x/y plane.
+  tumblesInPlane(rate: ExprLike): this {
+    this.#rules.tumbling = Expr.of(rate).toJSON();
+    this.#rules.tumblesInPlane = true;
+    return this;
+  }
+
   // Leaves the model when the condition is not zero.
   diesWhen(condition: ExprLike): this {
     this.#rules.death = Expr.of(condition).toJSON();

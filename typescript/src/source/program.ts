@@ -326,6 +326,9 @@ export const verbs: Record<string, Record<string, Signature>> = {
     inheriting: fn([{ list: "species" }, "dist"], "strain"),
     partitioning: fn([{ list: "property" }], "strain"),
     anchoring: fn([], "strain"),
+    swims: fn(["expr"], "strain"),
+    tumbles: fn(["expr"], "strain"),
+    tumbles_in_plane: fn(["expr"], "strain"),
     dies_when: fn(["expr"], "strain"),
     becomes: fn(["strain", "trigger"], "strain"),
     starting_with: fn(["symbol", "dist"], "strain"),
@@ -719,6 +722,15 @@ export function programOf(document: documents.Model | documents.Run): Program {
     }
     if (rules.anchors === true) {
       state("anchoring");
+    }
+    if (rules.swimming !== undefined) {
+      state("swims", expression(rules.swimming));
+    }
+    if (rules.tumbling !== undefined) {
+      state(
+        rules.tumblesInPlane === true ? "tumbles_in_plane" : "tumbles",
+        expression(rules.tumbling),
+      );
     }
     if (rules.death !== undefined) {
       state("dies_when", expression(rules.death));

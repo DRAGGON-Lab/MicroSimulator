@@ -47,7 +47,13 @@ function renameInExpressions(
   const change = (expression: Expression | undefined) =>
     expression === undefined ? undefined : renamed(expression, key, from, to);
   for (const strain of spec.strains ?? []) {
-    for (const member of ["growth", "divisionCondition", "death"] as const) {
+    for (const member of [
+      "growth",
+      "swimming",
+      "tumbling",
+      "divisionCondition",
+      "death",
+    ] as const) {
       const next = change(strain[member]);
       if (next !== undefined) {
         strain[member] = next;

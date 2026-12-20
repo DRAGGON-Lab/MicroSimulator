@@ -183,6 +183,9 @@ A strain is a kind of cell and what it does.
 | `inheritance` | named distributions | `[]` | Each daughter takes the parent's level of a species times a draw. |
 | `partitions` | list of lists of strings | `[]` | Groups of properties that are whole counts of things a cell copies before dividing. Each is doubled and the copies are dealt at random, so each daughter holds as many in all as its parent did. A group holds at least one property. |
 | `anchors` | boolean | `false` | When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released. Otherwise both daughters of a fixed cell are fixed. |
+| `swimming` | expression | none | The speed, in length per unit time, at which a cell swims along its axis through fluid that nothing else disturbs. A cell swims by a thrust, its drag along its axis times this speed, so friction and neighbors slow it and a wall can stop it. The cell pushes the fluid backward as hard as the fluid pushes it on. Needs the model's mechanics. |
+| `tumbling` | expression | none | The rate, per unit time, at which a cell turns to a new direction, as it does at once. Over a step `dt` a cell turns with the probability `1 - exp(-rate dt)`, at the start of the step. A negative rate is none. A fixed cell does not turn. Needs the model's mechanics. |
+| `tumblesInPlane` | boolean | `false` | Whether a tumble draws the new direction in the x/y plane. Otherwise it draws from all directions alike. |
 | `death` | expression | none | A cell leaves the model when this is not zero. |
 | `transitions` | list | `[]` | See [Transitions](#transitions). |
 | `initialSpecies` | named distributions | `[]` | The level of a species in a founder that states none. |
@@ -437,7 +440,7 @@ A model's signals, species, and properties are numbered in the order the documen
 
 - **Signals** take the order of `environment.media`.
 - **Properties** start with `division length` when any strain states a `divisionLength`, then `anchor x`, `anchor y`, `anchor z` when any strain has `anchors`.
-- **Species and properties** are then named strain by strain, in the order of `strains`. Within a strain the order is: `initialSpecies`; each `expression` entry's name and then what its value reads; each `assignment` entry's name and then what its value reads; `inheritance`; `initialProperties`; `partitions`; what the `exchange` values read; what the `degradation` values read; what `growth`, `divisionCondition`, and `death` read; what the transitions' conditions read; and each founder's `species` and then `properties`.
+- **Species and properties** are then named strain by strain, in the order of `strains`. Within a strain the order is: `initialSpecies`; each `expression` entry's name and then what its value reads; each `assignment` entry's name and then what its value reads; `inheritance`; `initialProperties`; `partitions`; what the `exchange` values read; what the `degradation` values read; what `growth`, `swimming`, `tumbling`, `divisionCondition`, and `death` read; what the transitions' conditions read; and each founder's `species` and then `properties`.
 - Last comes what `environment.removal` reads.
 
 An expression names what it reads depth first, an operation before its operands and the operands in order.

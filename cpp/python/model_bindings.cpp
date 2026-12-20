@@ -407,6 +407,20 @@ void bind_model(nb::module_& module) {
       .def(
           "anchoring", [](ms::Strain& self) -> ms::Strain& { return self.anchoring(); }, verb)
       .def(
+          "swims",
+          [](ms::Strain& self, const ms::Expr& speed) -> ms::Strain& { return self.swims(speed); },
+          "speed"_a, verb)
+      .def(
+          "tumbles",
+          [](ms::Strain& self, const ms::Expr& rate) -> ms::Strain& { return self.tumbles(rate); },
+          "rate"_a, verb)
+      .def(
+          "tumbles_in_plane",
+          [](ms::Strain& self, const ms::Expr& rate) -> ms::Strain& {
+            return self.tumbles_in_plane(rate);
+          },
+          "rate"_a, verb)
+      .def(
           "dies_when",
           [](ms::Strain& self, const ms::Expr& condition) -> ms::Strain& {
             return self.dies_when(condition);

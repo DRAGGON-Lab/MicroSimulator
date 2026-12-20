@@ -32,6 +32,8 @@ ms::ModelBuilder build() {
     .inheriting({gfp}, ms::uniform(0.9F, 1.1F))
     .partitioning({copies})
     .anchoring()
+    .swims(ms::cell::length * 0.1F)
+    .tumbles_in_plane(ms::select(gfp > 1.0F, 0.1F, 1.0F))
     .dies_when((ms::cell::length <= 0.5F || copies != 3.0F) && ms::cell::y != -2.0F)
     .starting_with(gfp, ms::Distribution(1.0F).at_least(0.0F))
     .starting_with(copies, 10.0F)

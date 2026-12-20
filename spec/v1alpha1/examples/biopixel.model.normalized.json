@@ -143,6 +143,7 @@
       {
         "addsLength": true,
         "anchors": false,
+        "tumblesInPlane": false,
         "assignment": [],
         "degradation": [],
         "divisionLength": {
@@ -216,6 +217,7 @@
       {
         "addsLength": false,
         "anchors": true,
+        "tumblesInPlane": false,
         "assignment": [
           {
             "name": "GFP",

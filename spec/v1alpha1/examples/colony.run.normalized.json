@@ -88,6 +88,7 @@
           {
             "addsLength": false,
             "anchors": false,
+            "tumblesInPlane": false,
             "assignment": [],
             "degradation": [],
             "divisionAxis": "Same",

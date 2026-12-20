@@ -284,6 +284,32 @@
           ]
         ],
         "anchors": true,
+        "swimming": {
+          "op": "Multiply",
+          "args": [
+            {
+              "cell": "Length"
+            },
+            0.1
+          ]
+        },
+        "tumbling": {
+          "op": "Select",
+          "args": [
+            {
+              "op": "Greater",
+              "args": [
+                {
+                  "species": "GFP"
+                },
+                1
+              ]
+            },
+            0.1,
+            1
+          ]
+        },
+        "tumblesInPlane": true,
         "death": {
           "op": "Select",
           "args": [

@@ -174,6 +174,8 @@ describe("a strain", () => {
       .inheriting([gfp], noisy(0.4, 0.6))
       .partitioning([copies])
       .anchoring()
+      .swims(20)
+      .tumblesInPlane(gfp.times(3))
       .diesWhen(gfp.greaterThan(9))
       .becomes(sender, onContactWith([sender], 0.25))
       .becomes("sender", when(copies.equals(0)))
@@ -195,6 +197,9 @@ describe("a strain", () => {
       inheritance: [{ name: "GFP", value: json(uniform(0.4, 0.6)) }],
       partitions: [["copies"]],
       anchors: true,
+      swimming: 20,
+      tumbling: json(gfp.times(3)),
+      tumblesInPlane: true,
       death: json(gfp.greaterThan(9)),
       transitions: [
         { target: "sender", neighbors: ["sender"], probability: 0.25 },

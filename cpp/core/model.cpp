@@ -201,6 +201,10 @@ struct Model::Impl {
   std::vector<ConditionTransition> condition_transitions;
   // The signal each degradation output removes.
   std::vector<std::pair<std::size_t, std::size_t>> degradation_outputs;
+  // Evaluated for the cells that are about to move.
+  CellRulePlan motility;
+  std::optional<std::size_t> swimming_output;
+  std::optional<std::size_t> tumbling_output;
   CellRulePlan assignments;
   std::vector<std::size_t> assigned_species;
   bool contact_transitions{false};
@@ -281,6 +285,9 @@ struct Model::Impl {
   // Sets what the next contact step takes from the grid around each cell:
   // what crowding multiplies the fluid's drag by, and the fluid's velocity,
   // averaged as the cell's force on the fluid is spread.
+  // Turns the cells that tumble over `dt` and gives the speed at which each
+  // cell swims, by slot, or nothing where no strain swims.
+  [[nodiscard]] std::vector<float> steer_cells(float dt);
   void sample_surroundings(ContactDynamicsParameters& motion);
   // Solves the device's flow with what its cells exert on it.
   void solve_flow(const FlowDrag& cells);
@@ -313,7 +320,8 @@ struct Model::Impl {
   void advance_reservoirs(float dt, std::span<const double> overflows, const StepReport& report);
   // Deposits what the last contact step's cells exert on the fluid, and
   // solves the flow again when it is due.
-  void couple_flow(const ContactDynamicsResult& motion, StepReport& report);
+  void couple_flow(const ContactDynamicsResult& motion, std::span<const float> swim_speeds,
+                   StepReport& report);
   void divide(CellId parent_id);
   void settle_daughter(CellId id, const CellSnapshot& parent);
   [[nodiscard]] float division_target(const StrainRules& rules, CellId id, float length) const;
@@ -479,7 +487,8 @@ void Model::Impl::declare_symbols() {
     for (const auto& [signal, rate] : rules.degradation) {
       collect(rate, symbols);
     }
-    for (const auto* rule : {&rules.growth, &rules.division_condition, &rules.death}) {
+    for (const auto* rule : {&rules.growth, &rules.swimming, &rules.tumbling,
+                             &rules.division_condition, &rules.death}) {
       if (rule->has_value()) {
         collect(**rule, symbols);
       }
@@ -686,6 +695,34 @@ void Model::Impl::compile() {
   }
   rules = CellRulePlan(symbols.species.size(), symbols.signals.size(), symbols.properties.size(),
                        compiler.take_instructions(), std::move(outputs));
+
+  ExprCompiler motility_compiler(symbols);
+  std::vector<std::uint32_t> motility_outputs;
+  const auto compile_motility = [&](std::optional<Expr> StrainRules::* member,
+                                    const std::string& verb, const std::string& name) {
+    std::vector<std::optional<Expr>> per_strain(strain_count);
+    bool any = false;
+    for (std::size_t index = 0; index < strain_count; ++index) {
+      if (const auto& found = strain(index).*member; found.has_value()) {
+        if (!definition.mechanics.has_value()) {
+          throw ModelError(said(index, verb + ", and a model without mechanics moves no cells"),
+                           strain_path(index, name));
+        }
+        check(*found, symbols, rule, said(index, verb), strain_path(index, name));
+        per_strain[index] = found;
+        any = true;
+      }
+    }
+    if (!any) {
+      return std::optional<std::size_t>{};
+    }
+    motility_outputs.push_back(motility_compiler.add(by_strain(per_strain, Expr(0.0F))));
+    return std::optional{motility_outputs.size() - 1};
+  };
+  swimming_output = compile_motility(&StrainRules::swimming, "swims", "swimming");
+  tumbling_output = compile_motility(&StrainRules::tumbling, "tumbles", "tumbling");
+  motility = CellRulePlan(symbols.species.size(), symbols.signals.size(), symbols.properties.size(),
+                          motility_compiler.take_instructions(), std::move(motility_outputs));
 
   ExprCompiler assignment_compiler(symbols);
   std::vector<std::uint32_t> assignment_outputs;
@@ -1119,6 +1156,51 @@ DepositCells Model::Impl::deposit_cells() const {
   return cells;
 }
 
+std::vector<float> Model::Impl::steer_cells(float dt) {
+  const auto width = motility.outputs().size();
+  const auto count = simulation->cell_count();
+  if (width == 0 || count == 0) {
+    return {};
+  }
+  const auto values = simulation->evaluate_cell_rules(motility);
+  if (tumbling_output.has_value()) {
+    const auto& world = simulation->world();
+    const std::vector<CellId> ids(world.geometry_state().ids.begin(),
+                                  world.geometry_state().ids.end());
+    for (std::size_t slot = 0; slot < count; ++slot) {
+      const auto rate = static_cast<double>(values[(slot * width) + *tumbling_output]);
+      DrawKey key{.seed = definition.seed,
+                  .cell = ids[slot],
+                  .step = completed_steps,
+                  .purpose = DrawPurpose::tumble};
+      // The chance that a run ends within the step is one less what is left
+      // of runs that end at this rate.
+      if (!(detail::draw_unit(key) < -std::expm1(-rate * static_cast<double>(dt)))) {
+        continue;
+      }
+      const auto cell = simulation->cell(ids[slot]);
+      if (cell.fixed) {
+        continue;
+      }
+      ++key.index;
+      const auto planar = strain(static_cast<std::size_t>(cell.cell_type)).tumbles_in_plane;
+      const auto toward = detail::draw_direction(key, planar);
+      simulation->set_cell_geometry(cell.id, cell.position,
+                                    {static_cast<float>(toward[0]), static_cast<float>(toward[1]),
+                                     static_cast<float>(toward[2])},
+                                    cell.length);
+    }
+  }
+  std::vector<float> speeds;
+  if (swimming_output.has_value()) {
+    speeds.resize(count);
+    for (std::size_t slot = 0; slot < count; ++slot) {
+      speeds[slot] = values[(slot * width) + *swimming_output];
+    }
+  }
+  return speeds;
+}
+
 void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion) {
   const auto& feedback = definition.flow_feedback;
   const auto& spec = simulation->signal_grid()->spec();
@@ -1444,7 +1526,8 @@ void Model::Impl::apply_ports() {
   push_boundaries();
 }
 
-void Model::Impl::couple_flow(const ContactDynamicsResult& motion, StepReport& report) {
+void Model::Impl::couple_flow(const ContactDynamicsResult& motion,
+                              std::span<const float> swim_speeds, StepReport& report) {
   const auto& feedback = definition.flow_feedback;
   ++steps_since_flow;
   const auto due = steps_since_flow >= definition.flow_resolve_interval;
@@ -1479,14 +1562,15 @@ void Model::Impl::couple_flow(const ContactDynamicsResult& motion, StepReport& r
     const std::array<float, 3> pushed{force.x, force.y, force.z};
     const std::array<float, 3> velocity{moved.x, moved.y, moved.z};
     // The fluid's velocity at the cell is the cell's own plus what its drag
-    // turns the force into.
+    // turns the force into, less what the cell swims.
+    const auto swum = swim_speeds.empty() ? 0.0F : swim_speeds[cell];
     const auto along = (axis[0] * pushed[0]) + (axis[1] * pushed[1]) + (axis[2] * pushed[2]);
     const auto mean = (drag[0] + (2.0F * drag[1])) / 3.0F;
     cells.channels[cell] = mean / biomass;
     for (std::size_t component = 0; component < 3; ++component) {
       const auto past = (pushed[component] / drag[1]) +
                         (((1.0F / drag[0]) - (1.0F / drag[1])) * along * axis[component]);
-      const auto fluid = velocity[component] + past;
+      const auto fluid = velocity[component] + past - (swum * axis[component]);
       cells.channels[((component + 1) * count) + cell] =
           ((mean * fluid) - pushed[component]) / biomass;
       total[component] += pushed[component];
@@ -1787,15 +1871,16 @@ void Model::Impl::step(float dt) {
   report.removals = leaving.size();
 
   ContactDynamicsResult motion;
+  std::vector<float> swim_speeds;
   if (dynamics.has_value()) {
-    // Per-cell flow samples belong to this trial's population.
+    // What is given cell by cell belongs to this trial's population.
+    auto moving = *dynamics;
+    swim_speeds = steer_cells(dt);
+    moving.swim_speeds = swim_speeds;
     if (definition.flow_resolve_interval != 0) {
-      auto sampled = *dynamics;
-      sample_surroundings(sampled);
-      motion = step.advance(dt, &sampled);
-    } else {
-      motion = step.advance(dt, &*dynamics);
+      sample_surroundings(moving);
     }
+    motion = step.advance(dt, &moving);
     report.contacts = motion.report;
     if (dt > 0.0F) {
       report.axial_loads = std::move(motion.axial_loads);
@@ -1828,7 +1913,7 @@ void Model::Impl::step(float dt) {
 
   apply_assignments();
   if (definition.flow_resolve_interval != 0 && dt > 0.0F) {
-    couple_flow(motion, report);
+    couple_flow(motion, swim_speeds, report);
   }
   static_assert(std::is_nothrow_move_assignable_v<StepReport>);
   last = std::move(report);

@@ -272,6 +272,15 @@ export interface Strain {
    * @default false
    */
   anchors?: boolean;
+  /** The speed, in length per unit time, at which a cell swims along its axis through fluid that nothing else disturbs. */
+  swimming?: Expression;
+  /** The rate, per unit time, at which a cell turns to a new direction. A negative rate is none. */
+  tumbling?: Expression;
+  /**
+   * Whether a tumble draws the new direction in the x/y plane. Otherwise it draws from all directions alike.
+   * @default false
+   */
+  tumblesInPlane?: boolean;
   /** A cell leaves the model when this is not zero. */
   death?: Expression;
   /** @default [] */

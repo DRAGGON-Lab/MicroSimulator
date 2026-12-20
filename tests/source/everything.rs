@@ -26,6 +26,8 @@ pub fn build() -> ModelBuilder {
         .inheriting([&gfp], uniform(0.9, 1.1))
         .partitioning([&copies])
         .anchoring()
+        .swims(cell::length() * 0.1)
+        .tumbles_in_plane(select(gfp.greater_than(1.0), 0.1, 1.0))
         .dies_when(
             cell::length().at_most(0.5).or(copies.not_equals(3.0)).and(cell::y().not_equals(-2.0)),
         )

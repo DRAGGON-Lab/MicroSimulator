@@ -111,6 +111,11 @@ struct StrainRules {
   std::string name;
   float radius{0.5F};
   std::optional<Expr> growth;
+  // The speed at which a cell swims along its axis, and the rate at which it
+  // tumbles to a new direction, drawn in the x/y plane or from all.
+  std::optional<Expr> swimming;
+  std::optional<Expr> tumbling;
+  bool tumbles_in_plane{false};
   std::vector<std::pair<Species, Expr>> expression;
   // Amount per unit time each cell adds to a signal; uptake is negative.
   std::vector<std::pair<Signal, Expr>> exchange;
@@ -166,6 +171,15 @@ class Strain {
   // The rate, per unit time, at which a cell's biomass grows as a fraction of
   // itself. A cell keeps its radius and lengthens.
   Strain& grows(Expr rate);
+  // Swims along its axis at this speed, in length per unit time, through fluid
+  // that nothing else disturbs. A cell swims by a thrust, so friction and
+  // neighbors slow it and a wall can stop it.
+  Strain& swims(Expr speed);
+  // Turns at once to a direction drawn from all directions alike, at this
+  // rate per unit time. A negative rate is none.
+  Strain& tumbles(Expr rate);
+  // Tumbles to a direction drawn in the x/y plane.
+  Strain& tumbles_in_plane(Expr rate);
   // The rate of change of an intracellular concentration. Growth dilutes the
   // concentration besides.
   Strain& expresses(const Species& species, Expr rate);

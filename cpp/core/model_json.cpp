@@ -428,6 +428,9 @@ void read_named(ObjectReader& reader, std::string_view key,
   members.put("inheritance", named_json(rules.inheritance, distribution_json));
   members.put("partitions", partitions_json(rules.partitions));
   members.put("anchors", JsonValue::boolean(rules.anchors));
+  put_expr(members, "swimming", rules.swimming);
+  put_expr(members, "tumbling", rules.tumbling);
+  members.put("tumblesInPlane", JsonValue::boolean(rules.tumbles_in_plane));
   put_expr(members, "death", rules.death);
   members.put("transitions", array_json(rules.transitions, transition_json));
   members.put("initialSpecies", named_json(rules.initial_species, distribution_json));
@@ -476,6 +479,9 @@ struct DecodedStrain {
   read_named(reader, "inheritance", rules.inheritance, decode_distribution);
   reader.read("partitions", rules.partitions, decode_partitions);
   read_flag(reader, "anchors", rules.anchors);
+  read_expr(reader, "swimming", rules.swimming);
+  read_expr(reader, "tumbling", rules.tumbling);
+  read_flag(reader, "tumblesInPlane", rules.tumbles_in_plane);
   read_expr(reader, "death", rules.death);
   reader.read("transitions", rules.transitions, [](const JsonValue& items, const JsonPath& at) {
     return decode_array(items, at, decode_transition);

@@ -590,6 +590,19 @@
           "type": "boolean",
           "default": false
         },
+        "swimming": {
+          "description": "The speed, in length per unit time, at which a cell swims along its axis through fluid that nothing else disturbs.",
+          "$ref": "#/$defs/expression"
+        },
+        "tumbling": {
+          "description": "The rate, per unit time, at which a cell turns to a new direction. A negative rate is none.",
+          "$ref": "#/$defs/expression"
+        },
+        "tumblesInPlane": {
+          "description": "Whether a tumble draws the new direction in the x/y plane. Otherwise it draws from all directions alike.",
+          "type": "boolean",
+          "default": false
+        },
         "death": {
           "description": "A cell leaves the model when this is not zero.",
           "$ref": "#/$defs/expression"

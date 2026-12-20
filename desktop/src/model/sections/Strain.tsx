@@ -579,6 +579,22 @@ export function StrainPage({
           hint="How fast a cell's biomass grows, per unit time, as a fraction of itself."
         />
       </Group>
+      <Group title="Swimming">
+        <FormulaAt
+          path={[...path, "swimming"]}
+          label="Speed"
+          hint="How fast a cell swims along its axis where nothing is in its way, in um per unit time."
+        />
+        <FormulaAt
+          path={[...path, "tumbling"]}
+          label="Tumbles at"
+          hint="How often, per unit time, a cell turns to a new direction."
+        />
+        <SwitchAt
+          path={[...path, "tumblesInPlane"]}
+          label="New directions lie in the x/y plane"
+        />
+      </Group>
       <Division path={path} strain={strain} />
       <Rules
         path={[...path, "expression"]}

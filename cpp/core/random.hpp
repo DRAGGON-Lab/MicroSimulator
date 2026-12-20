@@ -26,6 +26,7 @@ enum class DrawPurpose : std::uint32_t {
   link_binding = 8,
   division_fraction = 9,
   division_axis = 10,
+  tumble = 11,
 };
 
 struct DrawKey {

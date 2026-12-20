@@ -87,6 +87,8 @@ export function symbolsOf(spec: ModelSpec): Symbols {
       }
     }
     collect(strain.growth, symbols);
+    collect(strain.swimming, symbols);
+    collect(strain.tumbling, symbols);
     collect(strain.divisionCondition, symbols);
     collect(strain.death, symbols);
     for (const transition of strain.transitions ?? []) {

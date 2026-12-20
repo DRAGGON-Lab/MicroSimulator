@@ -229,6 +229,23 @@ Strain& Strain::anchoring() {
   return *this;
 }
 
+Strain& Strain::swims(Expr speed) {
+  rules_.swimming = std::move(speed);
+  return *this;
+}
+
+Strain& Strain::tumbles(Expr rate) {
+  rules_.tumbling = std::move(rate);
+  rules_.tumbles_in_plane = false;
+  return *this;
+}
+
+Strain& Strain::tumbles_in_plane(Expr rate) {
+  rules_.tumbling = std::move(rate);
+  rules_.tumbles_in_plane = true;
+  return *this;
+}
+
 Strain& Strain::dies_when(Expr condition) {
   rules_.death = std::move(condition);
   return *this;

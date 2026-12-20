@@ -27,6 +27,8 @@ def build(context: ms.ModelContext) -> ms.Model:
         .inheriting([gfp], ms.uniform(0.9, 1.1))
         .partitioning([copies])
         .anchoring()
+        .swims(ms.cell.length * 0.1)
+        .tumbles_in_plane(ms.select(gfp > 1, 0.1, 1))
         .dies_when(((ms.cell.length <= 0.5) | (copies != 3)) & (ms.cell.y != -2))
         .starting_with(gfp, ms.Distribution(1).at_least(0))
         .starting_with(copies, 10)

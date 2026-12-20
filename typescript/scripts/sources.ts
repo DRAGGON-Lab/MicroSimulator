@@ -61,6 +61,8 @@ export function everything(): Model {
     .inheriting([gfp], api.noisy(0.9, 1.1))
     .partitioning([copies])
     .anchoring()
+    .swims(api.cell.length.times(0.1))
+    .tumblesInPlane(api.select(gfp.greaterThan(1), 0.1, 1))
     .diesWhen(
       api.cell.length
         .atMost(0.5)

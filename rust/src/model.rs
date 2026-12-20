@@ -77,7 +77,8 @@ pub use crate::documents::{
     ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
     NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
     NumericsSignalsSolver as SignalSolver, Port, PortSchedule, PortSide as Face,
-    ReferenceQualifier as Qualifier, StrainDivisionAxis as DivisionAxis, StrainJitter as Jitter, SubstrateDevice,
+    ReferenceQualifier as Qualifier, StrainDivisionAxis as DivisionAxis, StrainJitter as Jitter,
+    SubstrateDevice,
 };
 
 /// An expression. A comparison is 1 where it holds and 0 elsewhere, and a
@@ -659,6 +660,29 @@ impl Strain {
     /// was first fixed stays fixed and the other is released.
     pub fn anchoring(mut self) -> Self {
         self.rules.anchors = Some(true);
+        self
+    }
+
+    /// Swims along its axis at this speed, in length per unit time, through
+    /// fluid that nothing else disturbs. Friction and neighbors slow it, and
+    /// a wall can stop it.
+    pub fn swims(mut self, speed: impl Into<Expr>) -> Self {
+        self.rules.swimming = Some(speed.into().0);
+        self
+    }
+
+    /// Turns at once to a direction drawn from all directions alike, at this
+    /// rate per unit time. A negative rate is none.
+    pub fn tumbles(mut self, rate: impl Into<Expr>) -> Self {
+        self.rules.tumbling = Some(rate.into().0);
+        self.rules.tumbles_in_plane = None;
+        self
+    }
+
+    /// Tumbles to a direction drawn in the x/y plane.
+    pub fn tumbles_in_plane(mut self, rate: impl Into<Expr>) -> Self {
+        self.rules.tumbling = Some(rate.into().0);
+        self.rules.tumbles_in_plane = Some(true);
         self
     }
 
