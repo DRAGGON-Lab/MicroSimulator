@@ -49,7 +49,21 @@ Each step advances growth and chemistry in a fixed order:
 
 Dilution is therefore part of the step and is never written into a rate: a protein with constant production settles where production balances growth. The update is explicit Euler, which is first order in time and can overshoot when a rate is fast compared with the step. A finite negative concentration is kept as computed, since clamping it would change the model's dynamics without notice; a non-finite value fails the step. Choosing a stable time step is the model's responsibility, and halving the step is the direct check.
 
-At division both daughters receive the parent's concentrations. Since their biomasses sum to the parent's, the total amount of every species is conserved. Discrete contents such as plasmid copies are cell properties with their own partitioning rules, described in [plasmids and contacts](../guides/plasmids-and-contacts.md).
+At division both daughters receive the parent's concentrations. Since their biomasses sum to the parent's, the total amount of every species is conserved. Whole numbers of things, such as plasmids and messages, are cell properties with rules of their own for division.
+
+## Reactions among a few molecules
+
+A concentration that follows a rate equation is an average. A bacterium often holds one or two copies of a gene and a handful of its messages, and then no cell is at the average. A strain describes such molecules with `reacts(changes, propensity)`, where each kind is a `Property` that counts it. While a cell holds the counts $n$, reaction $j$ happens next with the probability $a_j(n)$ per unit time, its propensity, and then adds $\nu_j$ to the counts.
+
+The engine plays these reactions out one at a time by Gillespie's direct method ([J. Phys. Chem. 81, 1977](https://doi.org/10.1021/j100540a008)), which samples the stochastic process without any error of discretization. With $a = \sum_j a_j$, the cell waits a time drawn from the exponential distribution of rate $a$, the reaction that ends the wait is $j$ with the probability $a_j/a$, and the propensities are evaluated again at the new counts. During a step everything but the counts holds still. The time step therefore has to resolve how signals, species, and the cell's size change, and not how fast the reactions are. A wait that the end of a step cuts short is drawn anew in the next one, which changes nothing, because what is left of an exponential wait is distributed as a whole one.
+
+A propensity is an ordinary expression, so it can follow a signal, a species, or a Hill function of another count. One molecule of a kind that decays at the rate $\gamma$ gives $\gamma n$. Two of one kind meet in $n(n-1)/2$ ways and not in $n^2/2$, because a molecule does not meet itself, and for small counts the difference is large. A reaction that the counts do not allow does not happen.
+
+At division `sharing(counts)` deals each molecule to a daughter at random, with the probability of that daughter's share of the biomass, so the first daughter's count is binomial with the mean $n B_1/B$. The daughters hold between them what the parent held. Things that a cell copies before it divides, such as plasmids, follow `partitioning` in its place, as [plasmids and contacts](../guides/plasmids-and-contacts.md) describes. A property that a strain neither shares nor partitions passes whole to both daughters, which suits the state of a gene.
+
+Each cell draws from a stream of random numbers of its own, which the model's seed, the cell, and the step determine. The exponential waits come from comparisons of uniform numbers alone (von Neumann, 1951), so no backend's logarithm enters them. Counts are held in single precision, which is exact below $2^{24}$. A step in which a count reaches that, or in which a cell may expect more than $2^{20}$ reactions, fails and leaves the state as it was.
+
+The method is stated in [Lean](../../lean/README.md), with a worked example for each kind of network that every backend must reproduce molecule for molecule. The Python tests hold each backend to distributions that are known exactly: the Poisson distribution of a molecule that is made and decays, the equilibrium of a molecule that pairs with its own kind, and the noise of a protein that is made in bursts.
 
 ## Importing SBML
 

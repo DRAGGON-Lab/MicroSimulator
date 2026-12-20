@@ -189,6 +189,7 @@ A model with no `inside(...)` has no walls, and its cells grow in open space. [P
 | `secretes(signal, rate)`, `consumes(signal, rate)` | amount per unit time each cell releases or takes up |
 | `degrades(signal, rate)` | first-order removal of a signal where the cell's biomass is |
 | `reports(species, value)` | holds a species at a value in place of a rate |
+| `reacts(changes, propensity)` | a reaction among whole numbers of molecules, which happens at random at this rate per unit time |
 | `divides_at(length, jitter)` | divides on reaching a length drawn for each cell |
 | `divides_after_adding(length, jitter)` | divides after growing by a drawn length |
 | `divides_when(condition, jitter)` | divides when a condition holds |
@@ -196,6 +197,7 @@ A model with no `inside(...)` has no walls, and its cells grow in open space. [P
 | `reorienting(axis)` | each daughter's axis points along the parent's, across it, or any way |
 | `inheriting(species, factor)` | each daughter takes the parent's level times a draw |
 | `partitioning(counts)` | doubles whole counts and deals them between the daughters |
+| `sharing(counts)` | deals each molecule to a daughter at random, by the daughters' biomass |
 | `anchoring()` | a fixed lineage stays where it was fixed and releases its other daughters |
 | `swims(speed)` | swims along its axis at a speed, by a thrust that walls and neighbors can resist |
 | `tumbles(rate)`, `tumbles_in_plane(rate)` | turns to a new random direction, at a rate per unit time |
@@ -205,7 +207,7 @@ A model with no `inside(...)` has no walls, and its cells grow in open space. [P
 
 A draw is `ms.uniform(low, high)`, `ms.normal(mean, deviation)`, or a plain number, and takes `.at_least(bound)` and `.at_most(bound)`.
 
-Two kinds of rule read slightly different things. A rate (`expresses`, `secretes`, `consumes`) may read `ms.cell.volume_change_rate`, which exists only inside a step, and may not read a `Property`. Every other rule may read a `Property` and may not read the volume change rate.
+Every rule may read signals, species, and properties. A rate (`expresses`, `secretes`, `consumes`) may read `ms.cell.volume_change_rate`, which exists only inside a step. Every other rule may not.
 
 ### Devices
 

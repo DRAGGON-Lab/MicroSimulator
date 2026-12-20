@@ -68,6 +68,28 @@ activator_rate = (
 
 Whether the circuit sustains a limit cycle depends on its parameters, on dilution, on the starting levels, and on the time step. A single frame cannot show an oscillation, so plot a time course before drawing a conclusion.
 
+## One gene in two colors
+
+The circuits above treat a concentration as a smooth quantity, which is right when a cell holds many of every molecule. Genes are not like that. A cell carries a copy or two of each, reads it into a message now and then, and makes some tens of proteins from a message before it decays. Two sister cells with the same genes in the same medium then come to hold different amounts of the same protein.
+
+Elowitz and others measured this by giving *E. coli* one gene twice, in cyan and in yellow ([Science 297, 2002](https://doi.org/10.1126/science.1070919)). Whatever the two copies share, such as the size of the cell, moves both colors together. What differs between the colors within one cell can only come from the chance of the reactions themselves. [`examples/tutorials/gene_noise.py`](../../examples/tutorials/gene_noise.py) does the same to a colony that grows from one cell. In the app it is **One gene in two colors**. Time is in minutes, the cells double every 30, and the step is 0.5.
+
+Each color counts two kinds of molecule, and three reactions change them:
+
+```python
+cell = (
+    cell.reacts({message: 1}, PROTEINS_MADE / burst)
+    .reacts({message: -1}, MESSAGE_DECAY * message)
+    .reacts({protein: 1}, burst * MESSAGE_DECAY * message)
+    .sharing([message, protein])
+    .reports(ms.Species(color), protein / ms.cell.volume)
+)
+```
+
+`reacts` takes what one occurrence adds to each count, and the probability per unit time that it happens next. The counts are a `Property` each, so growth does not dilute them. Division does that job: `sharing` deals every molecule to one daughter or the other at random. The last line turns the count into the concentration a microscope would see, which the app can color the cells by.
+
+A message makes `burst` proteins on average before it decays, and the gene is read `PROTEINS_MADE / burst` times a minute, so every colony makes five proteins a minute of each color whatever the burst. After 270 minutes, with 593 cells from seed 42, the proteins of one color number about 240 in a cell. With one protein from each message the two colors differ by about 9% within a cell. With twenty they differ by 29%. The average does not show this, and a rate equation for it could not.
+
 ## Reading a time course
 
 Checkpoints taken at intervals become a table of every cell's species over time:
@@ -141,6 +163,7 @@ def build(context: ms.ModelContext) -> ms.Model:
 
 ## Experiments
 
+- Grow the two-color colony with `--parameter burst=1.0` and then `20.0`, and plot cyan against yellow for every cell. The spread across the diagonal is the noise of the reactions.
 - Multiply constitutive production by `ms.cell.growth_rate` and test whether the differences in concentration across the colony shrink.
 - Add first-order degradation to the constitutive circuit and derive the steady concentration you expect at a fixed growth rate.
 - Halve the oscillator's time step before interpreting a drift in phase. Numerical error and biological desynchronization look alike in one run.
