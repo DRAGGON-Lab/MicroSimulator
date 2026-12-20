@@ -970,11 +970,12 @@ export function programOf(document: documents.Model | documents.Run): Program {
       num(numerics.flow.maxIterations ?? 50000),
     );
   }
-  if (numerics.degradation?.interval !== undefined) {
-    const radius = spec.degradation?.averagingRadius;
+  const interval = numerics.degradation?.interval;
+  const radius = spec.degradation?.averagingRadius;
+  if (interval !== undefined || radius !== undefined) {
     state(
       "refreshing_degradation_every",
-      num(numerics.degradation.interval),
+      num(interval ?? 1),
       ...(radius === undefined || radius === 4 ? [] : [num(radius)]),
     );
   }
