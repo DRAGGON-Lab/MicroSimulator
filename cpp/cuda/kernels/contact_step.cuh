@@ -141,8 +141,25 @@ __device__ inline void step_drift(uint cell, const ContactStepBindings& b, Conta
   }
 }
 
-// The largest growth of a cell end over the step, in radii, and the fastest
-// drift, which together bound the first substep's length.
+// The velocity in which a cell of the given axis is carried: that of the fluid
+// it is in, and the speed at which it swims along its axis. The thrust of a
+// cell that swims moves it as fluid of that velocity would.
+__device__ inline float4 step_carried(uint cell, float4 axis, const ContactStepBindings& b,
+                                      ContactStepParams p) {
+  float swim = b.cell_rates[cell].y;
+  float4 carried = make_float4(swim * axis.x, swim * axis.y, swim * axis.z, 0.0f);
+  if (p.has_drift != 0u) {
+    const float* rate = b.drift + 6u * cell;
+    carried.x += rate[0];
+    carried.y += rate[1];
+    carried.z += rate[2];
+  }
+  return carried;
+}
+
+// The largest growth of a cell end over the step and the farthest a cell swims
+// in it, both in radii, and the fastest drift, which together bound the first
+// substep's length.
 __device__ inline void step_begin_bounds(uint cell, const ContactStepBindings& b,
                                          ContactStepParams p) {
   if (cell >= p.cell_count) {
@@ -151,6 +168,8 @@ __device__ inline void step_begin_bounds(uint cell, const ContactStepBindings& b
   float4 rates = b.cell_rates[cell];
   float growth = fabsf(rates.x) * 0.5f * p.step_dt / b.base_axes[cell].w;
   step_raise(b, MS_STEP_GROWTH, isfinite(growth) ? growth : INFINITY);
+  float swum = b.fixed_cells[cell] == 0u ? fabsf(rates.y) * p.step_dt / b.base_axes[cell].w : 0.0f;
+  step_raise(b, MS_STEP_SWUM, isfinite(swum) ? swum : INFINITY);
   if (p.has_drift != 0u) {
     const float* rate = b.drift + 6u * cell;
     float speed = length(make_float3(rate[0], rate[1], rate[2]));
@@ -225,9 +244,9 @@ __device__ inline float4 step_crowded_drag(float4 open, float crowding, float to
 
 // The mobilities of a cell that the fluid drags with `fluid` and surfaces
 // rub with `friction`, a force per unit speed, and the velocity it has
-// without contact, from the fluid velocity `body` holds as its drift. A
-// surface resists a cell as it does a rod dragged over it, and the fluid as
-// it does a spheroid. The two add.
+// without contact, from the velocity it is carried in, which `body` holds as
+// its drift. A surface resists a cell as it does a rod dragged over it, and
+// the fluid as it does a spheroid. The two add.
 __device__ inline ContactBodyData step_resisted(ContactBodyData body, float4 fluid, float friction,
                                                 float total_length, float radius) {
   float4 axis = body.axis_mobility;
@@ -270,11 +289,10 @@ __device__ inline void step_bodies(uint cell, const ContactStepBindings& b, Cont
   ContactBodyData body;
   body.axis_mobility = make_float4(axis.x, axis.y, axis.z, 0.0f);
   body.rates = make_float4(0.0f, 0.0f, rates.x, 0.0f);
-  body.drift_linear = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
+  body.drift_linear = step_carried(cell, axis, b, p);
   body.drift_angular = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
   if (p.has_drift != 0u) {
     const float* rate = b.drift + 6u * cell;
-    body.drift_linear = make_float4(rate[0], rate[1], rate[2], 0.0f);
     body.drift_angular = make_float4(rate[3], rate[4], rate[5], 0.0f);
   }
   // The cell's length yields to its axial load by the compliance of its
@@ -772,11 +790,11 @@ __device__ inline void step_surface(uint cell, const ContactStepBindings& b, Con
     return;
   }
   ContactBodyData body = b.bodies[cell];
-  body.drift_linear = make_float4(0.0f, 0.0f, 0.0f, body.drift_linear.w);
+  float4 carried = step_carried(cell, b.base_axes[cell], b, p);
+  body.drift_linear = make_float4(carried.x, carried.y, carried.z, body.drift_linear.w);
   body.drift_angular = make_float4(0.0f, 0.0f, 0.0f, body.drift_angular.w);
   if (p.has_drift != 0u) {
     const float* rate = b.drift + 6u * cell;
-    body.drift_linear = make_float4(rate[0], rate[1], rate[2], body.drift_linear.w);
     body.drift_angular = make_float4(rate[3], rate[4], rate[5], body.drift_angular.w);
   }
   float radius = b.base_axes[cell].w;
@@ -1071,19 +1089,14 @@ __device__ inline void step_accept(uint index, const ContactStepBindings& b, Con
     b.base_axes[index] = b.trial_axes[index];
     b.accepted_response[index] = b.response[index];
     // The force the fluid exerts on the cell: its drag on the velocity of the
-    // fluid past the cell.
+    // fluid past the cell, and the thrust of a cell that swims.
     float4 drag = b.fluid_drag[index];
     float4 along = b.bodies[index].axis_mobility;
     float4 moved = b.response[index].linear_length;
-    float past_x = -moved.x;
-    float past_y = -moved.y;
-    float past_z = -moved.z;
-    if (p.has_drift != 0u) {
-      const float* fluid = b.drift + 6u * index;
-      past_x += fluid[0];
-      past_y += fluid[1];
-      past_z += fluid[2];
-    }
+    float4 carried = step_carried(index, along, b, p);
+    float past_x = carried.x - moved.x;
+    float past_y = carried.y - moved.y;
+    float past_z = carried.z - moved.z;
     float extra = (drag.x - drag.y) * (along.x * past_x + along.y * past_y + along.z * past_z);
     b.hydro[index] =
         make_float4(drag.y * past_x + extra * along.x, drag.y * past_y + extra * along.y,

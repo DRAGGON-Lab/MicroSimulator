@@ -116,7 +116,7 @@ class ResidentStep : private detail::ContactDetection {
                      dt) {
   }
 
-  // The number of pieces the step's growth and drift bound it to.
+  // The number of pieces the step's growth, swimming and drift bound it to.
   [[nodiscard]] float pieces(float dt, float travel_limit) {
     if (params.has_drift != 0) {
       auto p = params;
@@ -127,7 +127,10 @@ class ResidentStep : private detail::ContactDetection {
     const auto words = read_status();
     check_drift(words);
     const auto growth = word_float(words[MS_STEP_GROWTH]);
-    auto pieces = std::max(1.0F, std::ceil(growth / max_growth_fraction));
+    // A cell swims no farther than its radius in a substep, so that it cannot
+    // pass through another between two detections.
+    auto pieces = std::max({1.0F, std::ceil(growth / max_growth_fraction),
+                            std::ceil(word_float(words[MS_STEP_SWUM]))});
     if (params.has_drift != 0 && travel_limit > 0.0F) {
       const auto speed = word_float(words[MS_STEP_DRIFT_SPEED]);
       pieces = std::max(pieces, std::ceil(speed * dt / travel_limit));
@@ -279,6 +282,9 @@ class ResidentStep : private detail::ContactDetection {
     params.solve.free_load = parameters.growth.free_load;
     params.solve.stall_load = parameters.growth.stall_load;
 
+    if (!parameters.swim_speeds.empty() && parameters.swim_speeds.size() != cell_count_) {
+      throw std::invalid_argument("the swimming speeds must hold one value per cell slot");
+    }
     const auto geometry = state.geometry_state();
     const auto attributes = state.cell_attributes();
     const auto compressions = state.compressions();
@@ -289,7 +295,8 @@ class ResidentStep : private detail::ContactDetection {
       rates[slot] = {
           elongation_rate(attributes.growth_rates[slot],
                           geometry.lengths[slot] + compressions[slot], geometry.radii[slot]),
-          0.0F, compressions[slot], 0.0F};
+          parameters.swim_speeds.empty() ? 0.0F : parameters.swim_speeds[slot], compressions[slot],
+          0.0F};
       fixed[slot] = attributes.fixed[slot] != 0 ? 1 : 0;
     }
     initial_lengths_.assign(geometry.lengths.begin(), geometry.lengths.end());
@@ -616,7 +623,7 @@ ContactDynamicsResult advance_contact_dynamics(WorldState& state, const Constrai
 
   // The state holds the step's starting geometry until the step succeeds.
   ResidentStep step(backend, state, constraints, parameters, drift, dt);
-  // The first substep is as long as the growth and drift bounds allow.
+  // The first substep is as long as the growth, swimming and drift bounds allow.
   const auto pieces = step.pieces(dt, drift.travel_limit);
   if (!std::isfinite(pieces)) {
     throw std::runtime_error("contact dynamics growth per step is not finite");

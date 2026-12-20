@@ -149,8 +149,10 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
     step.upload(buffer, axes);
   }
   auto rates = vectors(probe.floats("rates"));
+  const auto swim_speeds = probe.floats("swim_speeds");
   for (std::size_t cell = 0; cell < cells; ++cell) {
     rates[cell].x = elongation_rate(rates[cell].x, rates[cell].y, axes[cell].w);
+    rates[cell].y = swim_speeds[cell];
   }
   step.upload(StepBuffer::cell_rates, rates);
   step.upload(StepBuffer::fixed_cells, probe.mask("fixed_cells"));

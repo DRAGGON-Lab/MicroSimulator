@@ -170,6 +170,7 @@ const std::vector<Input>& contact_inputs() {
                                          {"drift", {"fluid"}},
                                          {"drags", {"drags"}},
                                          {"rates", {"growth"}},
+                                         {"swim_speeds", {"swimming"}},
                                          {"contact_cells", {"contact cells"}},
                                          {"contact_places", {"contact places"}},
                                          {"contact_normals", {"contact normals"}},

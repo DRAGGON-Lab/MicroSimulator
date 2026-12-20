@@ -104,6 +104,11 @@ struct ContactDynamicsParameters {
   // it as it spreads the cells' forces on the fluid. Where it is empty each
   // cell reads the velocity field at its center.
   std::vector<Vec3> fluid_velocity{};
+  // The speed at which each cell swims along its axis, by slot, through fluid
+  // that nothing else disturbs. A cell swims by a thrust, its drag along its
+  // axis times this speed, so friction slows it and a contact can stop it.
+  // No cell swims where it is empty.
+  std::vector<float> swim_speeds{};
   // Contact force per unit overlap. Contacts are unilateral springs solved
   // implicitly, so a resting contact under force f overlaps by f / stiffness.
   float contact_stiffness{1.0e4F};
@@ -133,9 +138,9 @@ struct ContactDynamicsResult {
   // Center velocity of each cell, by slot, over the last accepted substep.
   std::vector<Vec3> center_velocities;
   // The force the fluid exerted on each cell, by slot, over the last accepted
-  // substep: its drag on the fluid's velocity past the cell. A cell that
-  // moves with the fluid feels none, and a cell held against a flow feels
-  // the drag of the whole flow.
+  // substep: its drag on the fluid's velocity past the cell, and the thrust
+  // of a cell that swims. A cell that nothing touches feels none, and a cell
+  // held against a flow feels the drag of the whole flow.
   std::vector<Vec3> hydrodynamic_forces;
   // The fluid's drag on each cell, by slot: the force per unit speed along
   // its axis and across it.
