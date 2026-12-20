@@ -428,7 +428,7 @@
           "default": 0.5
         },
         "growth": {
-          "description": "The elongation rate of a cell, per unit time, as a fraction of its length.",
+          "description": "The rate, per unit time, at which a cell's biomass grows as a fraction of itself. The cell keeps its radius and lengthens.",
           "$ref": "#/$defs/expression"
         },
         "expression": {
@@ -541,6 +541,16 @@
             "XYZ"
           ],
           "default": "XY"
+        },
+        "divisionAxis": {
+          "description": "Which way a daughter's axis points, before the jitter turns it: along the parent's, across it, or any way.",
+          "type": "string",
+          "enum": [
+            "Same",
+            "Across",
+            "Any"
+          ],
+          "default": "Same"
         },
         "inheritance": {
           "description": "Each daughter takes the parent's level of a species times a draw. Names are unique within the list, and their order is kept.",

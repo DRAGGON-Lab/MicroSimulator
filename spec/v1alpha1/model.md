@@ -169,7 +169,7 @@ A strain is a kind of cell and what it does.
 | --- | --- | --- | --- |
 | `name` | string | required | Not empty. |
 | `radius` | real | `0.5` | Positive. The radius of a founder that states none. |
-| `growth` | [expression](#expressions) | none | The elongation rate of a cell, per unit time, as a fraction of its length. |
+| `growth` | [expression](#expressions) | none | The rate, per unit time, at which a cell's biomass grows as a fraction of itself. The cell keeps its radius `r` and lengthens, at this rate times its length at rest plus `2r`. |
 | `expression` | named expressions | `[]` | The rate of change of each intracellular species. Growth dilutes the species besides. |
 | `exchange` | named expressions | `[]` | The amount per unit time each cell adds to a signal. Uptake is negative. |
 | `degradation` | named expressions | `[]` | The rate, per unit time and per unit of the signal, at which a cell's biomass removes a signal from the medium it sits in. |
@@ -179,6 +179,7 @@ A strain is a kind of cell and what it does.
 | `divisionCondition` | expression | none | A cell divides when this is not zero. |
 | `divisionFraction` | distribution | none | A division puts two new caps on the parent, which take two radii from its centerline. The daughter at the parent's lower end takes this share of what is left, drawn afresh at every division, and the other daughter the rest. Every draw lies strictly between zero and one, so a `Normal` distribution states a `minimum` and a `maximum`. Without it the daughters are equal. |
 | `jitter` | `None`, `XY`, `XYZ` | `XY` | The small random turn a daughter's axis takes at division: none, in the x/y plane, or in all three directions. |
+| `divisionAxis` | `Same`, `Across`, `Any` | `Same` | Which way a daughter's axis points, before the jitter turns it: along the parent's, across it, or any way. A new axis is drawn for each daughter, in the x/y plane where `jitter` is `XY` and in all three directions otherwise. |
 | `inheritance` | named distributions | `[]` | Each daughter takes the parent's level of a species times a draw. |
 | `partitions` | list of lists of strings | `[]` | Groups of properties that are whole counts of things a cell copies before dividing. Each is doubled and the copies are dealt at random, so each daughter holds as many in all as its parent did. A group holds at least one property. |
 | `anchors` | boolean | `false` | When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released. Otherwise both daughters of a fixed cell are fixed. |

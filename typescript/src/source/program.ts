@@ -260,6 +260,7 @@ export const devices = ["layout", "substrate", "dish", "chamber"];
 // The values of each enum, as a document writes them.
 export const enums: Record<string, string[]> = {
   jitter: ["None", "XY", "XYZ"],
+  division_axis: ["Same", "Across", "Any"],
   face: ["XLower", "XUpper", "YLower", "YUpper", "ZLower", "ZUpper"],
   region: ["Outside", "Inside"],
   advection: ["Upwind", "VanLeer"],
@@ -321,6 +322,7 @@ export const verbs: Record<string, Record<string, Signature>> = {
     divides_after_adding: fn(["dist", jitter], "strain", 1),
     divides_when: fn(["expr", jitter], "strain", 1),
     splitting_at: fn(["dist"], "strain"),
+    reorienting: fn([{ enum: "division_axis" }], "strain"),
     inheriting: fn([{ list: "species" }, "dist"], "strain"),
     partitioning: fn([{ list: "property" }], "strain"),
     anchoring: fn([], "strain"),
@@ -685,6 +687,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
     }
     if (rules.divisionFraction !== undefined) {
       state("splitting_at", distribution(rules.divisionFraction));
+    }
+    if (rules.divisionAxis !== undefined && rules.divisionAxis !== "Same") {
+      state("reorienting", enumOf("division_axis", rules.divisionAxis));
     }
     // Species that inherit by the same draw are stated together.
     const inherited: Array<{

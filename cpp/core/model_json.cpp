@@ -49,6 +49,7 @@ constexpr std::string_view length_unit = "um";
 
 constexpr std::array<std::string_view, 3> distribution_types{"Constant", "Uniform", "Normal"};
 constexpr std::array<std::string_view, 3> jitter_names{"None", "XY", "XYZ"};
+constexpr std::array<std::string_view, 3> division_axis_names{"Same", "Across", "Any"};
 constexpr std::array<std::string_view, 3> load_types{"None", "Exponential", "Linear"};
 constexpr std::array<std::string_view, 3> backend_types{"CPU", "Metal", "CUDA"};
 constexpr std::array<std::string_view, 3> time_units{"s", "min", "h"};
@@ -422,6 +423,8 @@ void read_named(ObjectReader& reader, std::string_view key,
     members.put("divisionFraction", distribution_json(*rules.division_fraction));
   }
   members.put("jitter", name_json(jitter_names[static_cast<std::size_t>(rules.jitter)]));
+  members.put("divisionAxis",
+              name_json(division_axis_names[static_cast<std::size_t>(rules.division_axis)]));
   members.put("inheritance", named_json(rules.inheritance, distribution_json));
   members.put("partitions", partitions_json(rules.partitions));
   members.put("anchors", JsonValue::boolean(rules.anchors));
@@ -465,6 +468,10 @@ struct DecodedStrain {
   }
   reader.read("jitter", rules.jitter, [](const JsonValue& jitter, const JsonPath& at) {
     return static_cast<Jitter>(index_of(jitter_names, expect_string(jitter, at), at, "jitter"));
+  });
+  reader.read("divisionAxis", rules.division_axis, [](const JsonValue& axis, const JsonPath& at) {
+    return static_cast<DivisionAxis>(
+        index_of(division_axis_names, expect_string(axis, at), at, "divisionAxis"));
   });
   read_named(reader, "inheritance", rules.inheritance, decode_distribution);
   reader.read("partitions", rules.partitions, decode_partitions);

@@ -294,6 +294,10 @@ void bind_model(nb::module_& module) {
       .value("NONE", ms::Jitter::none)
       .value("XY", ms::Jitter::xy)
       .value("XYZ", ms::Jitter::xyz);
+  nb::enum_<ms::DivisionAxis>(module, "DivisionAxis")
+      .value("SAME", ms::DivisionAxis::same)
+      .value("ACROSS", ms::DivisionAxis::across)
+      .value("ANY", ms::DivisionAxis::any);
 
   nb::class_<ms::Trigger>(module, "Trigger");
   auto strain = nb::class_<ms::Strain>(module, "Strain");
@@ -372,6 +376,12 @@ void bind_model(nb::module_& module) {
             return self.splitting_at(fraction);
           },
           "fraction"_a, verb)
+      .def(
+          "reorienting",
+          [](ms::Strain& self, ms::DivisionAxis axis) -> ms::Strain& {
+            return self.reorienting(axis);
+          },
+          "axis"_a, verb)
       .def(
           "inheriting",
           [](ms::Strain& self, const std::vector<ms::Species>& what,

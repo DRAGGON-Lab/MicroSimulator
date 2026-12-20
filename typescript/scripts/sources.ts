@@ -57,6 +57,7 @@ export function everything(): Model {
     .reports(ratio, copies.over(10))
     .dividesAfterAdding(api.normal(1.9, 0.45).atLeast(0.1).atMost(4), "XYZ")
     .splittingAt(api.uniform(0.4, 0.6))
+    .reorienting("Across")
     .inheriting([gfp], api.noisy(0.9, 1.1))
     .partitioning([copies])
     .anchoring()

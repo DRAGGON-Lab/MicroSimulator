@@ -91,6 +91,7 @@
         "initialProperties": [],
         "initialSpecies": [],
         "jitter": "XY",
+        "divisionAxis": "Same",
         "name": "cell",
         "partitions": [],
         "radius": 0.5,

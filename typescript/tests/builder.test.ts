@@ -170,6 +170,7 @@ describe("a strain", () => {
       .reports(species("report"), gfp)
       .dividesAfterAdding(2, "XYZ")
       .splittingAt(uniform(0.4, 0.6))
+      .reorienting("Any")
       .inheriting([gfp], noisy(0.4, 0.6))
       .partitioning([copies])
       .anchoring()
@@ -190,6 +191,7 @@ describe("a strain", () => {
       addsLength: true,
       divisionFraction: json(uniform(0.4, 0.6)),
       jitter: "XYZ",
+      divisionAxis: "Any",
       inheritance: [{ name: "GFP", value: json(uniform(0.4, 0.6)) }],
       partitions: [["copies"]],
       anchors: true,

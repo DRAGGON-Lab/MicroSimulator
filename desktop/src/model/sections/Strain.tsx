@@ -126,6 +126,16 @@ function Division({ path, strain }: { path: Path; strain: Strain }) {
               { value: "XYZ", label: "In all three directions" },
             ]}
           />
+          <SelectAt
+            path={[...path, "divisionAxis"]}
+            label="Daughters point"
+            hint="The way a daughter's axis points, before the small turn."
+            options={[
+              { value: "Same", label: "Along the parent" },
+              { value: "Across", label: "Across the parent" },
+              { value: "Any", label: "Any way" },
+            ]}
+          />
           <SwitchAt
             path={[...path, "anchors"]}
             label="A fixed cell keeps one daughter fixed, where its lineage began"
@@ -566,7 +576,7 @@ export function StrainPage({
         <FormulaAt
           path={[...path, "growth"]}
           label="Growth"
-          hint="How fast a cell elongates, per unit time, as a fraction of its length."
+          hint="How fast a cell's biomass grows, per unit time, as a fraction of itself."
         />
       </Group>
       <Division path={path} strain={strain} />

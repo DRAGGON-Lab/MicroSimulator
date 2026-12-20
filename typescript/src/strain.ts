@@ -11,6 +11,7 @@ import {
 import type * as documents from "./generated/documents.ts";
 
 export type Jitter = NonNullable<documents.Strain["jitter"]>;
+export type DivisionAxis = NonNullable<documents.Strain["divisionAxis"]>;
 
 // A random quantity drawn afresh wherever it is used.
 export class Distribution {
@@ -147,7 +148,7 @@ export class Strain {
     this.#rules = { name };
   }
 
-  // Elongates at this rate, per unit time, as a fraction of its length.
+  // Grows at this rate, per unit time, as a fraction of its biomass.
   grows(rate: ExprLike): this {
     this.#rules.growth = Expr.of(rate).toJSON();
     return this;
@@ -228,6 +229,12 @@ export class Strain {
   // Every draw has to lie strictly between zero and one.
   splittingAt(fraction: Distribution | number): this {
     this.#rules.divisionFraction = Distribution.of(fraction).toJSON();
+    return this;
+  }
+
+  // Gives each daughter a new axis, as a coccus divides in a new plane.
+  reorienting(axis: DivisionAxis): this {
+    this.#rules.divisionAxis = axis;
     return this;
   }
 

@@ -12,6 +12,7 @@
 #include <type_traits>
 #include <unordered_set>
 
+#include "core/division.hpp"
 #include "core/flow_grid.hpp"
 #include "core/model_access.hpp"
 #include "core/model_documents.hpp"
@@ -1547,19 +1548,31 @@ void Model::Impl::settle_daughter(CellId id, const CellSnapshot& parent) {
   if (rules.division_length.has_value()) {
     simulation->set_property(id, *division_property, division_target(rules, id, daughter.length));
   }
+  auto direction = daughter.direction;
+  if (rules.division_axis != DivisionAxis::same) {
+    auto axis_key = key;
+    axis_key.purpose = DrawPurpose::division_axis;
+    direction = detail::daughter_axis(rules.division_axis, parent.direction,
+                                      detail::draw_direction(axis_key, rules.jitter == Jitter::xy));
+    // A draw along the parent's axis gives no way across it.
+    if (norm(direction) == 0.0F) {
+      direction = daughter.direction;
+    }
+  }
+  std::array<float, 3> turn{};
   if (rules.jitter != Jitter::none) {
     auto jitter_key = key;
     jitter_key.purpose = DrawPurpose::jitter;
-    std::array<float, 3> turn{};
     const std::size_t axes = rules.jitter == Jitter::xyz ? 3 : 2;
     for (std::size_t axis = 0; axis < axes; ++axis) {
       jitter_key.index = static_cast<std::uint32_t>(axis);
       turn[axis] = static_cast<float>((detail::draw_unit(jitter_key) * 2.0e-3) - 1.0e-3);
     }
-    simulation->set_cell_geometry(id, daughter.position,
-                                  {daughter.direction.x + turn[0], daughter.direction.y + turn[1],
-                                   daughter.direction.z + turn[2]},
-                                  daughter.length);
+  }
+  if (rules.division_axis != DivisionAxis::same || rules.jitter != Jitter::none) {
+    simulation->set_cell_geometry(
+        id, daughter.position,
+        {direction.x + turn[0], direction.y + turn[1], direction.z + turn[2]}, daughter.length);
   }
   if (!rules.inheritance.empty()) {
     auto levels = parent.species;

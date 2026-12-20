@@ -22,6 +22,7 @@ pub fn build() -> ModelBuilder {
         )
         .with_jitter(Jitter::Xyz)
         .splitting_at(uniform(0.4, 0.6))
+        .reorienting(DivisionAxis::Across)
         .inheriting([&gfp], uniform(0.9, 1.1))
         .partitioning([&copies])
         .anchoring()

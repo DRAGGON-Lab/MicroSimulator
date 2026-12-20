@@ -203,6 +203,11 @@ Strain& Strain::splitting_at(Distribution fraction) {
   return *this;
 }
 
+Strain& Strain::reorienting(DivisionAxis axis) {
+  rules_.division_axis = axis;
+  return *this;
+}
+
 Strain& Strain::inheriting(std::initializer_list<Species> species, Distribution factor) {
   factor.validate();
   for (const auto& entry : species) {

@@ -346,6 +346,7 @@
           }
         ],
         "jitter": "XY",
+        "divisionAxis": "Same",
         "name": "E. coli",
         "partitions": [],
         "radius": 0.5,

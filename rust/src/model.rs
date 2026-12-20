@@ -77,7 +77,7 @@ pub use crate::documents::{
     ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
     NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
     NumericsSignalsSolver as SignalSolver, Port, PortSchedule, PortSide as Face,
-    ReferenceQualifier as Qualifier, StrainJitter as Jitter, SubstrateDevice,
+    ReferenceQualifier as Qualifier, StrainDivisionAxis as DivisionAxis, StrainJitter as Jitter, SubstrateDevice,
 };
 
 /// An expression. A comparison is 1 where it holds and 0 elsewhere, and a
@@ -546,7 +546,7 @@ impl Strain {
         &self.rules
     }
 
-    /// Elongates at this rate, per unit time, as a fraction of its length.
+    /// Grows at this rate, per unit time, as a fraction of its biomass.
     pub fn grows(mut self, rate: impl Into<Expr>) -> Self {
         self.rules.growth = Some(rate.into().0);
         self
@@ -625,6 +625,12 @@ impl Strain {
     /// leaves. Every draw has to lie strictly between zero and one.
     pub fn splitting_at(mut self, fraction: impl Into<Distribution>) -> Self {
         self.rules.division_fraction = Some(fraction.into());
+        self
+    }
+
+    /// Gives each daughter a new axis, as a coccus divides in a new plane.
+    pub fn reorienting(mut self, axis: DivisionAxis) -> Self {
+        self.rules.division_axis = Some(axis);
         self
     }
 

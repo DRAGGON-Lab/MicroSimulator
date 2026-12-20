@@ -199,7 +199,7 @@ export interface Strain {
    * @default 0.5
    */
   radius?: number;
-  /** The elongation rate of a cell, per unit time, as a fraction of its length. */
+  /** The rate, per unit time, at which a cell's biomass grows as a fraction of itself. The cell keeps its radius and lengthens. */
   growth?: Expression;
   /**
    * The rate of change of each intracellular species. Growth dilutes it besides. Names are unique within the list, and their order is kept.
@@ -249,6 +249,11 @@ export interface Strain {
    * @default "XY"
    */
   jitter?: "None" | "XY" | "XYZ";
+  /**
+   * Which way a daughter's axis points, before the jitter turns it: along the parent's, across it, or any way.
+   * @default "Same"
+   */
+  divisionAxis?: "Same" | "Across" | "Any";
   /**
    * Each daughter takes the parent's level of a species times a draw. Names are unique within the list, and their order is kept.
    * @default []

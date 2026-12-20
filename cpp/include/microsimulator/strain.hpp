@@ -63,6 +63,18 @@ enum class Jitter : std::uint8_t {
   xyz,
 };
 
+// Which way a daughter's axis points, before the jitter turns it. A new axis
+// is drawn for each daughter, in the x/y plane where the jitter is and in all
+// three directions otherwise.
+enum class DivisionAxis : std::uint8_t {
+  // Along the parent's.
+  same,
+  // Across the parent's.
+  across,
+  // Any way.
+  any,
+};
+
 struct MonodParameters {
   // The rate where the signal is plentiful.
   float rate{1.0F};
@@ -119,6 +131,7 @@ struct StrainRules {
   // the daughters are equal.
   std::optional<Distribution> division_fraction;
   Jitter jitter{Jitter::xy};
+  DivisionAxis division_axis{DivisionAxis::same};
   // Each daughter takes the parent's level of a species times a draw.
   std::vector<std::pair<Species, Distribution>> inheritance;
   // Counts that are doubled and dealt between the daughters, each daughter
@@ -150,7 +163,8 @@ class Strain {
  public:
   explicit Strain(std::string name);
 
-  // The elongation rate of a cell, per unit time, as a fraction of its length.
+  // The rate, per unit time, at which a cell's biomass grows as a fraction of
+  // itself. A cell keeps its radius and lengthens.
   Strain& grows(Expr rate);
   // The rate of change of an intracellular concentration. Growth dilutes the
   // concentration besides.
@@ -177,6 +191,8 @@ class Strain {
   // and the other daughter takes the rest. Every draw has to lie strictly
   // between zero and one, so a normal draw needs bounds.
   Strain& splitting_at(Distribution fraction);
+  // Gives each daughter a new axis, as a coccus divides in a new plane.
+  Strain& reorienting(DivisionAxis axis);
   // Each daughter's level of these species is the parent's times a draw.
   Strain& inheriting(std::initializer_list<Species> species, Distribution factor);
   // Treats these properties as whole counts of things a cell copies before

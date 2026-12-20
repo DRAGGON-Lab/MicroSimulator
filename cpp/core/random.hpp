@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
@@ -24,6 +25,7 @@ enum class DrawPurpose : std::uint32_t {
   link_release = 7,
   link_binding = 8,
   division_fraction = 9,
+  division_axis = 10,
 };
 
 struct DrawKey {
@@ -63,6 +65,19 @@ struct DrawKey {
   const auto radius = std::sqrt(-2.0 * std::log(1.0 - draw_unit(key)));
   ++key.index;
   return radius * std::cos(2.0 * std::numbers::pi * draw_unit(key));
+}
+
+// A vector of length one that points every way alike, or every way in the x/y
+// plane. It uses the draw at `key.index` and the one after it.
+[[nodiscard]] inline std::array<double, 3> draw_direction(DrawKey key, bool planar) noexcept {
+  const auto angle = 2.0 * std::numbers::pi * draw_unit(key);
+  if (planar) {
+    return {std::cos(angle), std::sin(angle), 0.0};
+  }
+  ++key.index;
+  const auto height = (2.0 * draw_unit(key)) - 1.0;
+  const auto width = std::sqrt(1.0 - (height * height));
+  return {width * std::cos(angle), width * std::sin(angle), height};
 }
 
 // A draw from a distribution. It uses up to two consecutive indices.
