@@ -1,6 +1,6 @@
 # Growth and chemistry
 
-A cell in MicroSimulator is a rod that elongates, carries dissolved species, and trades nutrient and signals with the medium around it. This page explains the accounting that holds those processes together: how much biomass a rod contains, how growth changes it, how intracellular concentrations follow, and how reaction networks reach the engine. It matters whenever totals are compared, such as nutrient consumed against biomass produced.
+A cell in MicroSimulator is a capsule that elongates, carries dissolved species, and trades nutrient and signals with the medium around it. This page explains the accounting that holds those processes together: how much biomass a rod contains, how growth changes it, how intracellular concentrations follow, and how reaction networks reach the engine. It matters whenever totals are compared, such as nutrient consumed against biomass produced.
 
 ## Biomass
 
@@ -18,7 +18,15 @@ Biomass is a bookkeeping volume. The rod geometry is a coarse picture of a divid
 
 ## From a growth rate to a longer cell
 
-A strain's growth rule is an expression that evaluates to a rate $g$ for each cell, for example a Monod function of the local nutrient. With no external load the resting length grows at $dR/dt=gR$ and biomass grows at $dB/dt=\pi r^2 gR$.
+A strain's growth rule is an expression that evaluates to a rate $g$ for each cell, for example a Monod function of the local nutrient. It is the rate at which the cell's biomass grows as a fraction of itself, so with no external load
+
+$$
+\frac{dB}{dt} = gB, \qquad \frac{dR}{dt} = g\,(R + 2r).
+$$
+
+A cell therefore doubles its biomass in $\ln 2/g$ whatever its shape, and a strain's growth rate can be taken directly from its measured doubling time. The radius does not change. A step of length $\Delta t$ multiplies the full length $R+2r$ by $1+g\Delta t$.
+
+The law holds for a cell with no cylinder at all. A coccus is born as a sphere, with $R=0$, and elongates at $2rg$. It has doubled its biomass when its centerline is as long as it is wide, $R=2r$, and divides there into two spheres.
 
 The [contact solve](mechanics.md) can limit growth under load. Each accepted substep contributes its growth increment to `rest_length_increments`. The visible length change in `length_increments` also includes elastic compression and rebound. Only growth dilutes the cell and contributes to growth-linked exchange.
 

@@ -7,6 +7,7 @@ Before a model has flow or chemistry, it has cells that grow, divide, and push o
 | `basics` | One strain growing | 42 | 0.05 |
 | `two_types` | Two types side by side | 42 | 0.02 |
 | `short_cells` | Short, round cells | 42 | 0.01 |
+| `cocci` | Cocci in chains and clusters | 42 | 0.02 |
 | `competition` | Three types competing | 7 | 0.01 |
 | `box` | A colony in an open box | 42 | 0.01 |
 
@@ -14,7 +15,7 @@ From the command line, pass the scenario as a parameter: `--parameter scenario='
 
 ## A cell
 
-A cell is a rod with rounded ends, a capsule. Its `length` is the length of its straight centerline, so the cell measures `length + 2 * radius` from end to end. A strain's `with_radius` sets the radius, which defaults to 0.5, and `grows(rate)` gives the rate of elongation per unit time as a fraction of length. Left alone, a cell's length grows exponentially.
+A cell is a rod with rounded ends, a capsule. Its `length` is the length of its straight centerline, so the cell measures `length + 2 * radius` from end to end. A strain's `with_radius` sets the radius, which defaults to 0.5, and `grows(rate)` gives the rate per unit time at which the cell's biomass grows as a fraction of itself. Left alone, a cell of any shape doubles its biomass in $\ln 2$ divided by that rate. It does so by getting longer, and its radius stays the same.
 
 A `Founder` is a cell the model starts with. Its `position` is the capsule's center and defaults to the origin, its `direction` defaults to the x axis, its `length` defaults to 3.5, and it takes its strain's radius unless it states one.
 
@@ -67,7 +68,25 @@ A cell's type is its strain. `two_types` inoculates two strains that differ only
 
 Short cells grow fast and long cells slowly, and every cell grows at its strain's rate wherever it lies. Growth rate alone does not decide which strain wins. Shape, orientation, the pattern of contacts, and position all affect which lineages reach the edge of the colony, where there is room to expand. Compare abundances at a fixed cell count, since a wall-clock comparison would favor whichever run happened to advance further.
 
-`short_cells` draws division lengths between 1.0 and 1.5 to produce nearly round rods. They are still capsules. The engine has no separate spherical cell.
+`short_cells` draws division lengths between 1.0 and 1.5 to produce nearly round rods.
+
+## Round cells
+
+A coccus is a capsule that starts with no cylinder. A founder with `length=0.0` is a sphere, and as it grows its two caps move apart. By the time its centerline is as long as the cell is wide it holds twice the biomass, and dividing there gives two spheres again. With the default radius of 0.5 that length is 1.0, the shortest at which a cell of that radius can divide.
+
+What distinguishes one coccus from another is where the next division plane falls. `reorienting` states it:
+
+```python
+chains = ms.Strain("chains").grows(1.0).divides_at(ms.uniform(1.0, 1.1), ms.Jitter.XYZ)
+clusters = (
+    ms.Strain("clusters")
+    .grows(1.0)
+    .divides_at(ms.uniform(1.0, 1.1), ms.Jitter.XYZ)
+    .reorienting(ms.DivisionAxis.ANY)
+)
+```
+
+`DivisionAxis.SAME`, which every strain has unless it says otherwise, keeps the parent's axis, so the daughters of a streptococcus line up in a row. `ACROSS` turns the axis by a right angle to a random side, and `ANY` draws it from every direction, which heaps the cells up as staphylococci do. The `cocci` scenario grows a chain and a cluster beside each other. Nothing holds the daughters together except their neighbors, so a growing chain buckles and breaks up.
 
 ## Walls and load
 
