@@ -38,6 +38,7 @@ _MODELS: tuple[tuple[str, dict[str, JSONValue]], ...] = (
     ("gene_noise.py", {}),
     ("sticky_mat.py", {}),
     ("filament.py", {}),
+    ("biofilm.py", {}),
     ("plasmid_segregation.py", {"copies_per_cell": 10}),
     ("conjugation.py", {"transfer_probability": 0.1}),
     ("chemotaxis.py", {}),

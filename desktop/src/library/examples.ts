@@ -120,6 +120,12 @@ export const examples: Example[] = [
     "tutorial-filament",
   ),
   entry(
+    "A biofilm in its matrix",
+    "Growth and mechanics",
+    0.5,
+    "tutorial-biofilm",
+  ),
+  entry(
     "Three types competing",
     "Growth and mechanics",
     0.01,

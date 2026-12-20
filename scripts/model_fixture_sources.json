@@ -154,6 +154,12 @@
     "parameters": {}
   },
   {
+    "fixture": "tutorial-biofilm",
+    "model": "examples/tutorials/biofilm.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
     "fixture": "tutorial-pillar-channel",
     "model": "examples/tutorials/pillar_channel.py",
     "seed": 42,

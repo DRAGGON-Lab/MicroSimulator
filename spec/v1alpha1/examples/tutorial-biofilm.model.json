@@ -1,0 +1,319 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "biofilm"
+  },
+  "spec": {
+    "degradation": {
+      "averagingRadius": 2.0
+    },
+    "environment": {
+      "device": {
+        "boxes": [
+          {
+            "allowedRegion": "Inside",
+            "center": [
+              0.0,
+              32.0,
+              0.0
+            ],
+            "halfExtents": [
+              30.0,
+              32.0,
+              0.5
+            ]
+          }
+        ],
+        "lattice": {
+          "origin": [
+            -31.0,
+            -1.0,
+            0.0
+          ],
+          "shape": [
+            32,
+            31,
+            1
+          ],
+          "spacing": [
+            2.0,
+            2.0,
+            1.0
+          ]
+        },
+        "ports": [
+          {
+            "side": "YUpper"
+          }
+        ],
+        "type": "Chamber",
+        "wallsBlockSignals": true
+      },
+      "fluid": {
+        "viscosity": 10.0
+      },
+      "media": [
+        {
+          "diffusion": 40.0,
+          "initial": 1.0,
+          "inlet": {
+            "initial": 1.0
+          },
+          "outlet": 1.0,
+          "signal": "oxygen"
+        }
+      ],
+      "removal": {
+        "args": [
+          {
+            "cell": "Y"
+          },
+          55.0
+        ],
+        "op": "Greater"
+      }
+    },
+    "numerics": {
+      "timeStep": 0.5
+    },
+    "strains": [
+      {
+        "cohesion": [
+          {
+            "name": "matrix",
+            "value": 20.0
+          }
+        ],
+        "diffusionInside": 0.30000001192092896,
+        "divisionLength": {
+          "lower": 3.200000047683716,
+          "type": "Uniform",
+          "upper": 3.799999952316284
+        },
+        "exchange": [
+          {
+            "name": "oxygen",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "cell": "VolumeChangeRate"
+                    },
+                    0.20000000298023224
+                  ],
+                  "op": "Divide"
+                }
+              ],
+              "op": "Negate"
+            }
+          }
+        ],
+        "founders": [
+          {
+            "length": 2.0,
+            "position": [
+              -27.5,
+              0.5,
+              0.0
+            ]
+          },
+          {
+            "length": 2.0,
+            "position": [
+              -22.5,
+              0.5,
+              0.0
+            ]
+          },
+          {
+            "length": 2.0,
+            "position": [
+              -17.5,
+              0.5,
+              0.0
+            ]
+          },
+          {
+            "length": 2.0,
+            "position": [
+              -12.5,
+              0.5,
+              0.0
+            ]
+          },
+          {
+            "length": 2.0,
+            "position": [
+              -7.5,
+              0.5,
+              0.0
+            ]
+          },
+          {
+            "length": 2.0,
+            "position": [
+              -2.5,
+              0.5,
+              0.0
+            ]
+          },
+          {
+            "length": 2.0,
+            "position": [
+              2.5,
+              0.5,
+              0.0
+            ]
+          },
+          {
+            "length": 2.0,
+            "position": [
+              7.5,
+              0.5,
+              0.0
+            ]
+          },
+          {
+            "length": 2.0,
+            "position": [
+              12.5,
+              0.5,
+              0.0
+            ]
+          },
+          {
+            "length": 2.0,
+            "position": [
+              17.5,
+              0.5,
+              0.0
+            ]
+          },
+          {
+            "length": 2.0,
+            "position": [
+              22.5,
+              0.5,
+              0.0
+            ]
+          },
+          {
+            "length": 2.0,
+            "position": [
+              27.5,
+              0.5,
+              0.0
+            ]
+          }
+        ],
+        "growth": {
+          "args": [
+            0.02310490608215332,
+            {
+              "args": [
+                {
+                  "args": [
+                    1.0,
+                    {
+                      "args": [
+                        {
+                          "signal": "oxygen"
+                        },
+                        0.0
+                      ],
+                      "op": "Maximum"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "args": [
+                    1.0,
+                    {
+                      "args": [
+                        {
+                          "signal": "oxygen"
+                        },
+                        0.0
+                      ],
+                      "op": "Maximum"
+                    }
+                  ],
+                  "op": "Add"
+                }
+              ],
+              "op": "Divide"
+            }
+          ],
+          "op": "Multiply"
+        },
+        "name": "cell",
+        "shedding": [
+          {
+            "name": "matrix",
+            "value": {
+              "args": [
+                0.5,
+                {
+                  "args": [
+                    0.02310490608215332,
+                    {
+                      "args": [
+                        {
+                          "args": [
+                            1.0,
+                            {
+                              "args": [
+                                {
+                                  "signal": "oxygen"
+                                },
+                                0.0
+                              ],
+                              "op": "Maximum"
+                            }
+                          ],
+                          "op": "Multiply"
+                        },
+                        {
+                          "args": [
+                            1.0,
+                            {
+                              "args": [
+                                {
+                                  "signal": "oxygen"
+                                },
+                                0.0
+                              ],
+                              "op": "Maximum"
+                            }
+                          ],
+                          "op": "Add"
+                        }
+                      ],
+                      "op": "Divide"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Multiply"
+            }
+          }
+        ]
+      },
+      {
+        "cohesion": [
+          {
+            "name": "matrix",
+            "value": 20.0
+          }
+        ],
+        "diffusionInside": 0.5,
+        "name": "matrix"
+      }
+    ],
+    "title": "biofilm"
+  }
+}
