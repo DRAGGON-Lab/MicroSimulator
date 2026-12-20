@@ -130,7 +130,7 @@ void assert_parse_rejected(std::string_view text, std::string_view fragment) {
   simulation.add_cylinder_constraint({.center = {-9.0F, 0.0F, 0.0F}, .radius = 1.5F});
 
   simulation.step(0.125F);
-  static_cast<void>(simulation.divide(first_id));
+  static_cast<void>(simulation.divide(first_id, 0.5F, true));
   simulation.step(0.03125F);
   // Links that hold a pole of a cell where it bound to a surface.
   simulation.set_links({{.cell = simulation.cells().front().id,

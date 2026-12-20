@@ -62,6 +62,11 @@ center, with `σ = 1` at one pole and `-1` at the other. The lever is `σ p_e / 
 whether the force presses on the cell or pulls at it. With that lever the row opens exactly as fast
 as the end of the pole falls behind its anchor (`linkRow_opening`): elongation moves the end too,
 and it is resisted by the links like any other motion of the end.
+
+A joint of a chain holds the upper tip of one cell and the lower tip of the next together in the
+same way (`jointRow`). Its unit force is `-e` on the first and `e` on the second, and it opens as
+fast as the two tips part (`jointRow_opening`). The two forces add to nothing, and while the tips
+meet so do their torques about that point, so a joint moves no chain as a whole.
 -/
 
 @[expose] public section
@@ -190,6 +195,45 @@ theorem linkRow_opening {κ : Type*} [DecidableEq κ] (cell : κ) (p v ω : ℝ�
   simp only [linkRow, ite_true, torqueOf, PiLp.inner_apply, RCLike.inner_apply, conj_trivial,
     Fin.sum_univ_three, cross_apply]
   fin_cases axis <;> simp <;> ring
+
+/-- **One axis of a joint** between the upper tip of the cell `cell`, of axis `p`, full length `L`,
+and the lower tip of the cell `next`, of axis `p'` and full length `L'`. The second tip is `offset`
+ahead of the first along the axis. -/
+noncomputable def jointRow {κ : Type*} [DecidableEq κ] (cell next : κ) (p p' : ℝ³) (L L' : ℝ)
+    (axis : Fin 3) (offset compliance : ℝ) (compliance_nonneg : 0 ≤ compliance) :
+    ContactRow κ where
+  force b := if b = cell then -EuclideanSpace.single axis 1 else
+    if b = next then EuclideanSpace.single axis 1 else 0
+  torque b := if b = cell then torqueOf ((L / 2) • p) (-EuclideanSpace.single axis 1) else
+    if b = next then torqueOf (-(L' / 2) • p') (EuclideanSpace.single axis 1) else 0
+  lever b := if b = cell then p axis / 2 else if b = next then p' axis / 2 else 0
+  offset := offset
+  compliance := compliance
+  compliance_nonneg := compliance_nonneg
+
+/-- **A joint opens as fast as its tips part.** In the velocities `v` and `v'`, the turnings `ω` and
+`ω'`, and the elongations `rate` and `rate'` of the two cells, the row opens at the velocity of the
+second tip, `v' - ω' × (L'/2) p' - (rate'/2) p'`, less that of the first, `v + ω × (L/2) p +
+(rate/2) p`, along the axis. -/
+theorem jointRow_opening {κ : Type*} [DecidableEq κ] {cell next : κ} (apart : next ≠ cell)
+    (p p' v v' ω ω' : ℝ³) (L L' rate rate' : ℝ) (axis : Fin 3) (offset compliance : ℝ)
+    (compliance_nonneg : 0 ≤ compliance) :
+    let row := jointRow cell next p p' L L' axis offset compliance compliance_nonneg
+    (⟪row.force cell, v⟫ + ⟪row.torque cell, ω⟫ - row.lever cell * rate) +
+        (⟪row.force next, v'⟫ + ⟪row.torque next, ω'⟫ - row.lever next * rate') =
+      ((v' - torqueOf ω' ((L' / 2) • p') - (rate' / 2) • p') -
+        (v + torqueOf ω ((L / 2) • p) + (rate / 2) • p)) axis := by
+  simp only [jointRow, ite_true, apart, ite_false, torqueOf, PiLp.inner_apply,
+    RCLike.inner_apply, conj_trivial, Fin.sum_univ_three, cross_apply]
+  fin_cases axis <;> simp <;> ring
+
+/-- **A joint pulls its two cells with opposite forces.** -/
+theorem jointRow_force_add {κ : Type*} [DecidableEq κ] {cell next : κ} (apart : next ≠ cell)
+    (p p' : ℝ³) (L L' : ℝ) (axis : Fin 3) (offset compliance : ℝ)
+    (compliance_nonneg : 0 ≤ compliance) :
+    let row := jointRow cell next p p' L L' axis offset compliance compliance_nonneg
+    row.force cell + row.force next = 0 := by
+  simp [jointRow, apart]
 
 /-! ## The load responses are continuous -/
 

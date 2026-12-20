@@ -71,7 +71,8 @@ class SimulationStep {
   }
 
   [[nodiscard]] auto protect_material() {
-    return StepRollback(true, world_.length_, world_.compression_, world_.species_, world_.links_);
+    return StepRollback(true, world_.length_, world_.compression_, world_.species_, world_.links_,
+                        world_.joints_);
   }
 
   [[nodiscard]] auto protect_pose(bool needed) {

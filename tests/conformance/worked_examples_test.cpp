@@ -181,6 +181,8 @@ const std::vector<Input>& contact_inputs() {
                                          {"link_anchors", {"link anchors"}},
                                          {"link_compliances", {"link compliances"}},
                                          {"link_capacities", {"link capacities"}},
+                                         {"joint_cells", {"joint cells"}},
+                                         {"joint_compliances", {"joint compliances"}},
                                          {"multipliers", {"forces"}}};
   return inputs;
 }

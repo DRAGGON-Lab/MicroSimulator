@@ -153,6 +153,13 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                                                {"count", unsigned_json(link.count)},
                                            });
                                          })},
+                    {"joints", array_json(checkpoint.world.joints,
+                                          [](const Joint& joint) {
+                                            return JsonValue::object({
+                                                {"cell", unsigned_json(joint.cell)},
+                                                {"next", unsigned_json(joint.next)},
+                                            });
+                                          })},
                 })},
       {"constraints",
        JsonValue::object({
@@ -365,8 +372,9 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
 
   const auto& world = *value.find("world");
   const auto world_path = path["world"];
-  expect_object(world, world_path,
-                {"species_count", "property_count", "next_id", "cells", "lineage", "links"});
+  expect_object(
+      world, world_path,
+      {"species_count", "property_count", "next_id", "cells", "lineage", "links", "joints"});
   checkpoint.world.species_count = static_cast<std::size_t>(
       expect_unsigned(*world.find("species_count"), world_path["species_count"], 0,
                       std::numeric_limits<std::size_t>::max()));
@@ -394,6 +402,15 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                          .point = expect_vec3(*item.find("point"), item_path["point"]),
                          .count = decode_uint32(*item.find("count"), item_path["count"]),
                          .tension = 0.0F,
+                     };
+                   });
+  checkpoint.world.joints =
+      decode_array(*world.find("joints"), world_path["joints"],
+                   [](const JsonValue& item, const JsonPath& item_path) {
+                     expect_object(item, item_path, {"cell", "next"});
+                     return Joint{
+                         .cell = decode_id(*item.find("cell"), item_path["cell"]),
+                         .next = decode_id(*item.find("next"), item_path["next"]),
                      };
                    });
 

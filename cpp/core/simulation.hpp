@@ -66,8 +66,10 @@ class Simulation {
                                         std::span<const float> values);
   // Divides a cell into two daughters end to end. The first, at the parent's
   // lower end, takes `first_fraction` of the centerline the two new caps
-  // leave, and the second takes the rest.
-  std::pair<CellId, CellId> divide(CellId parent_id, float first_fraction = 0.5F);
+  // leave, and the second takes the rest. `joined` daughters stay together
+  // as cells of a chain.
+  std::pair<CellId, CellId> divide(CellId parent_id, float first_fraction = 0.5F,
+                                   bool joined = false);
   void step(float dt);
   // Advances growth and contact together: cells elongate, push each other
   // and the constraints apart, and slow under the load that puts on them.
@@ -108,6 +110,8 @@ class Simulation {
   [[nodiscard]] std::vector<Link> links() const;
   // Replaces the link groups. No pole of a cell holds more than one.
   void set_links(std::vector<Link> links);
+  // The joints that hold the cells of chains together, ordered by `cell`.
+  [[nodiscard]] std::vector<Joint> joints() const;
   [[nodiscard]] std::optional<CellId> lineage_parent(CellId id) const noexcept;
   [[nodiscard]] std::vector<float> signal_levels() const;
   [[nodiscard]] std::vector<float> sample_signals(Vec3 position) const;

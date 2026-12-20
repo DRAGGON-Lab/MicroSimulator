@@ -65,6 +65,17 @@ struct Link {
   float tension{0.0F};
 };
 
+// What holds two cells of a chain together: the tip at the positive end of
+// `cell`'s axis to the tip at the negative end of `next`'s. Each tip is in at
+// most one joint.
+struct Joint {
+  CellId cell{invalid_cell_id};
+  CellId next{invalid_cell_id};
+  // What the joint pulled or pushed with over the last contact step. It is
+  // zero until a step has run, and a checkpoint does not hold it.
+  float tension{0.0F};
+};
+
 struct WorldStateCheckpoint {
   std::size_t species_count{0};
   std::size_t property_count{0};
@@ -73,6 +84,8 @@ struct WorldStateCheckpoint {
   std::vector<LineageEntry> lineage;
   // Ordered by cell and then by pole.
   std::vector<Link> links;
+  // Ordered by `cell`.
+  std::vector<Joint> joints;
 
   void validate() const;
 };
@@ -155,7 +168,8 @@ class WorldState {
   // Divides a cell into two daughters end to end. The first, at the parent's
   // lower end, takes `first_fraction` of the centerline the two new caps
   // leave, and the second takes the rest.
-  std::pair<CellId, CellId> divide(CellId parent_id, float first_fraction = 0.5F);
+  std::pair<CellId, CellId> divide(CellId parent_id, float first_fraction = 0.5F,
+                                   bool joined = false);
   // Lengthens every cell from its resting length, with nothing touching it.
   void advance_growth(float dt);
   void set_cell_geometry(Slot slot, Vec3 position, Vec3 direction, float length);
@@ -183,6 +197,12 @@ class WorldState {
   void set_links(std::vector<Link> links);
   // Records what each group pulled with, in the order of `links()`.
   void set_link_tensions(std::span<const float> tensions);
+
+  // The joints of the world's chains, ordered by `cell`.
+  [[nodiscard]] std::span<const Joint> joints() const noexcept;
+  // Replaces the joints. Each names two cells of the world, and no tip is in
+  // two of them.
+  void set_joints(std::vector<Joint> joints);
 
   [[nodiscard]] CellSnapshot cell(CellId id) const;
   [[nodiscard]] std::vector<CellSnapshot> cells() const;
@@ -220,6 +240,7 @@ class WorldState {
   std::unordered_map<CellId, Slot> id_to_slot_;
   std::unordered_map<CellId, CellId> lineage_;
   std::vector<Link> links_;
+  std::vector<Joint> joints_;
 };
 
 }  // namespace microsimulator

@@ -586,7 +586,8 @@ __device__ inline void step_rows_build(uint index, const ContactStepBindings& b,
 // holds the end of a cell's centerline at the group's point. Each row pulls or
 // pushes the end back toward that point with a force that rises with its
 // displacement, up to the most the group carries. The links hold a point, so
-// they leave the cell free to turn about it.
+// they leave the cell free to turn about it. A joint is the same spring between
+// the tips of two cells, half a width beyond the ends of their centerlines.
 __device__ inline void step_link_rows(uint index, const ContactStepBindings& b,
                                       ContactStepParams p) {
   if (index >= 3u * p.link_count || step_gated(b)) {
@@ -596,7 +597,8 @@ __device__ inline void step_link_rows(uint index, const ContactStepBindings& b,
   ContactLinkData link = b.links[index / 3u];
   float4 center = b.base_centers[link.slot];
   float4 direction = b.base_axes[link.slot];
-  float reach = 0.5f * link.pole * center.w;
+  bool joint = link.next != MS_STEP_NO_SECOND;
+  float reach = 0.5f * link.pole * center.w + (joint ? direction.w : 0.0f);
   float arm_x = reach * direction.x;
   float arm_y = reach * direction.y;
   float arm_z = reach * direction.z;
@@ -623,9 +625,27 @@ __device__ inline void step_link_rows(uint index, const ContactStepBindings& b,
                   -(arm_x * along_y - arm_y * along_x), offset);
   row.second_linear = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
   row.second_angular = make_float4(0.0f, 0.0f, 0.0f, link.compliance);
+  if (joint) {
+    float4 next_center = b.base_centers[link.next];
+    float4 next_direction = b.base_axes[link.next];
+    float next_reach = -(0.5f * next_center.w + next_direction.w);
+    float next_x = next_reach * next_direction.x;
+    float next_y = next_reach * next_direction.y;
+    float next_z = next_reach * next_direction.z;
+    row.first_angular.w = along_x * ((next_center.x - center.x) + (next_x - arm_x)) +
+                          along_y * ((next_center.y - center.y) + (next_y - arm_y)) +
+                          along_z * ((next_center.z - center.z) + (next_z - arm_z));
+    row.second_slot = link.next;
+    float next_component =
+        axis == 0u ? next_direction.x : (axis == 1u ? next_direction.y : next_direction.z);
+    row.second_linear = make_float4(along_x, along_y, along_z, 0.5f * next_component);
+    row.second_angular =
+        make_float4(next_y * along_z - next_z * along_y, next_z * along_x - next_x * along_z,
+                    next_x * along_y - next_y * along_x, link.compliance);
+  }
   uint at = b.status[MS_STEP_TOUCHES] + index;
   b.rows[at] = row;
-  b.keys[at] = make_uint4(link.slot, link.pole > 0.0f ? 3u : 2u, axis, 0u);
+  b.keys[at] = make_uint4(link.slot, joint ? 4u : (link.pole > 0.0f ? 3u : 2u), axis, 0u);
 }
 
 __device__ inline void step_limit_links(uint index, const ContactStepBindings& b,

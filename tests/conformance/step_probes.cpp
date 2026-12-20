@@ -96,7 +96,10 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
   const auto multipliers = probe.floats("multipliers");
   const auto cells = centers.size();
   const auto contacts = places.size();
-  const auto groups = link_cells.size();
+  const auto joint_cells = probe.indices("joint_cells");
+  const auto joint_compliances = probe.floats("joint_compliances");
+  const auto joints = joint_compliances.size();
+  const auto groups = link_cells.size() + joints;
   const auto rows = contacts + 3 * groups;
 
   std::vector<device::ContactTouch> touches(contacts);
@@ -111,13 +114,24 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
         .partner_high = 0};
   }
   std::vector<device::ContactLinkData> links(groups);
-  for (std::size_t index = 0; index < groups; ++index) {
+  for (std::size_t index = 0; index < joints; ++index) {
+    links[link_cells.size() + index] = {.point = {},
+                                        .slot = joint_cells[2 * index],
+                                        .pole = 1.0F,
+                                        .compliance = joint_compliances[index],
+                                        .lower = -std::numeric_limits<float>::infinity(),
+                                        .next = joint_cells[2 * index + 1],
+                                        .padding = {}};
+  }
+  for (std::size_t index = 0; index < link_cells.size(); ++index) {
     links[index] = {
         .point = {anchors[3 * index], anchors[3 * index + 1], anchors[3 * index + 2], 0.0F},
         .slot = link_cells[index],
         .pole = poles[index],
         .compliance = link_compliances[index],
-        .lower = -capacities[index]};
+        .lower = -capacities[index],
+        .next = MS_STEP_NO_SECOND,
+        .padding = {}};
   }
 
   device::ContactStepParams params{};
@@ -250,7 +264,7 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
     outputs["first_lever"].push_back(row.first_linear.w);
     outputs["second_lever"].push_back(row.second_linear.w);
     outputs["offset"].push_back(row.first_angular.w);
-    outputs["most_pull"].push_back(-row.lower);
+    if (std::isfinite(row.lower)) outputs["most_pull"].push_back(-row.lower);
     outputs["compliance"].push_back(row.second_angular.w);
   }
   outputs["multipliers"] = detail::widen(step.download<float>(StepBuffer::multipliers, rows));

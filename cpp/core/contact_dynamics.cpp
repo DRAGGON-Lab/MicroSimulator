@@ -18,6 +18,7 @@
 #include "core/contact_step_device.hpp"
 #include "core/contact_stepper.hpp"
 #include "core/external_contact_plan.hpp"
+#include "core/links.hpp"
 #include "core/shared_constants.hpp"
 #include "microsimulator/signals.hpp"
 
@@ -52,6 +53,10 @@ constexpr float planned_substep_rotation = 0.8F * maximum_substep_rotation;
 constexpr std::uint32_t rotation_probe_iterations = 128;
 // Pairs and walls closer than this enter the solve as candidate rows.
 constexpr float candidate_margin = 0.1F;
+// The stiffness of a joint between two cells of a chain, as a share of a
+// contact's. The joint and the contact of the two caps beside it work against
+// each other, and the stiffer the joint, the more iterations that takes.
+constexpr float joint_stiffness = 0.1F;
 // Existing overlap that a pair free to move recovers per substep at most. A
 // pair that cannot move is pressed apart with the full contact force of its
 // overlap.
@@ -245,11 +250,13 @@ class ResidentStep : private detail::ContactDetection {
       result.rest_length_increments[slot] = rates[slot].w;
     }
     state.set_compressions(compressions);
-    result.link_tensions.assign(link_count_, 0.0F);
+    std::vector<float> tensions(link_count_, 0.0F);
     if (link_count_ != 0) {
-      device->download(StepBuffer::link_tension, result.link_tensions.data(),
-                       result.link_tensions.size() * sizeof(float));
+      device->download(StepBuffer::link_tension, tensions.data(), tensions.size() * sizeof(float));
     }
+    const auto joints = tensions.end() - static_cast<std::ptrdiff_t>(state.joints().size());
+    result.link_tensions.assign(tensions.begin(), joints);
+    result.joint_tensions.assign(joints, tensions.end());
   }
 
  private:
@@ -261,8 +268,9 @@ class ResidentStep : private detail::ContactDetection {
                          walls.constraint_count),
         parameters_(parameters),
         cell_count_(cells.cell_count) {
-    row_capacity = grown(2 * touch_capacity() + cell_count_ +
-                         3 * static_cast<std::uint32_t>(state.links().size()));
+    row_capacity =
+        grown(2 * touch_capacity() + cell_count_ +
+              3 * static_cast<std::uint32_t>(state.links().size() + state.joints().size()));
     rows_hint_ = 4 * cell_count_;
 
     params.every_face = 1;
@@ -350,8 +358,9 @@ class ResidentStep : private detail::ContactDetection {
     // Each link group is a spring whose stiffness and strength are those of
     // its links together. Links of no strength hold nothing and make no rows.
     const auto held = parameters.adhesion.strength > 0.0F ? state.links() : std::span<const Link>{};
-    link_count_ = static_cast<std::uint32_t>(held.size());
-    std::vector<device::ContactLinkData> links(std::max<std::size_t>(held.size(), 1));
+    const auto joints = state.joints();
+    link_count_ = static_cast<std::uint32_t>(held.size() + joints.size());
+    std::vector<device::ContactLinkData> links(std::max<std::size_t>(link_count_, 1));
     for (std::size_t index = 0; index < held.size(); ++index) {
       const auto& link = held[index];
       const auto count = static_cast<float>(link.count);
@@ -361,6 +370,21 @@ class ResidentStep : private detail::ContactDetection {
           .pole = static_cast<float>(link.pole),
           .compliance = 1.0F / (count * parameters.adhesion.stiffness),
           .lower = -count * parameters.adhesion.strength,
+          .next = MS_STEP_NO_SECOND,
+          .padding = {},
+      };
+    }
+    // The joints of chains go after the links.
+    for (std::size_t index = 0; index < joints.size(); ++index) {
+      const auto& joint = joints[index];
+      links[held.size() + index] = {
+          .point = {},
+          .slot = state.cell(joint.cell).slot,
+          .pole = 1.0F,
+          .compliance = 1.0F / (joint_stiffness * parameters.contact_stiffness),
+          .lower = -std::numeric_limits<float>::infinity(),
+          .next = state.cell(joint.next).slot,
+          .padding = {},
       };
     }
     upload(StepBuffer::links, links);
@@ -598,6 +622,11 @@ void validate_contact_dynamics_parameters(const ContactDynamicsParameters& param
   if (!std::ranges::all_of(parameters.crowding,
                            [](float value) { return std::isfinite(value) && value >= 0.0F; })) {
     throw std::invalid_argument("the crowding of a cell must be finite and not negative");
+  }
+  if (!std::ranges::all_of(parameters.joint_strengths, [](float strength) {
+        return std::isfinite(strength) && strength >= 0.0F;
+      })) {
+    throw std::invalid_argument("the strength of a joint must be finite and not negative");
   }
   const auto& holds = parameters.holds;
   const auto strains =

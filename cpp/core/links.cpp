@@ -1,9 +1,11 @@
 #include "core/links.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -35,6 +37,37 @@ constexpr std::uint32_t pole_draws = 1U << 16U;
 }
 
 }  // namespace
+
+float joint_strength(const WorldState& state, const Joint& joint,
+                     const ContactDynamicsParameters& parameters) {
+  const auto strength = [&](CellId id) {
+    const auto type = state.cell_attributes().cell_types[state.cell(id).slot];
+    return type >= 0 && static_cast<std::size_t>(type) < parameters.joint_strengths.size()
+               ? parameters.joint_strengths[static_cast<std::size_t>(type)]
+               : 0.0F;
+  };
+  return std::min(strength(joint.cell), strength(joint.next));
+}
+
+void release_joints(WorldState& state, const ContactDynamicsParameters& parameters,
+                    std::span<const float> tensions) {
+  if (state.joints().empty()) {
+    return;
+  }
+  std::vector<Joint> held;
+  held.reserve(state.joints().size());
+  for (std::size_t index = 0; index < state.joints().size(); ++index) {
+    auto joint = state.joints()[index];
+    if (!tensions.empty()) {
+      joint.tension = tensions[index];
+    }
+    const auto strength = joint_strength(state, joint, parameters);
+    if (strength > 0.0F && joint.tension <= strength) {
+      held.push_back(joint);
+    }
+  }
+  state.set_joints(std::move(held));
+}
 
 void advance_links(WorldState& state, const ExternalContactGraph& touching,
                    const Adhesion& adhesion, float dt, double time) {

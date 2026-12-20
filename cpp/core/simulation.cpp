@@ -225,8 +225,8 @@ void Simulation::set_signal_boundary_patch_values(GridFace face, std::size_t pat
   signal_grid_->set_boundary_patch_values(face, patch, values);
 }
 
-std::pair<CellId, CellId> Simulation::divide(CellId parent_id, float first_fraction) {
-  return state_.divide(parent_id, first_fraction);
+std::pair<CellId, CellId> Simulation::divide(CellId parent_id, float first_fraction, bool joined) {
+  return state_.divide(parent_id, first_fraction, joined);
 }
 
 void Simulation::step(float dt) {
@@ -270,8 +270,13 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
       drift.grid = &*signal_grid_;
       drift.travel_limit = 0.25F * std::min({spacing.x, spacing.y, spacing.z});
     }
+    // A cell that has become one of a strain that forms no chains lets go.
+    detail::release_joints(state_, *dynamics, {});
     result =
         detail::advance_contact_dynamics(state_, constraints_, *backend_, dt, *dynamics, drift);
+    if (dt > 0.0F) {
+      detail::release_joints(state_, *dynamics, result.joint_tensions);
+    }
     const auto& adhesion = dynamics->adhesion;
     if (adhesion.strength > 0.0F && dt > 0.0F) {
       state_.set_link_tensions(result.link_tensions);
@@ -370,6 +375,11 @@ std::vector<Link> Simulation::links() const {
 
 void Simulation::set_links(std::vector<Link> links) {
   state_.set_links(std::move(links));
+}
+
+std::vector<Joint> Simulation::joints() const {
+  const auto held = state_.joints();
+  return {held.begin(), held.end()};
 }
 
 std::optional<CellId> Simulation::lineage_parent(CellId id) const noexcept {

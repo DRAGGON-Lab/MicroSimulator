@@ -47,18 +47,23 @@ struct ContactRowData {
   float link_scale;
 };
 
-// A group of links that hold one pole of a cell to a surface.
+// A group of links that hold one pole of a cell to a surface, or a joint of a
+// chain, which holds the tip at the positive end of a cell's axis to the tip
+// at the negative end of the next cell's.
 struct ContactLinkData {
-  // Where the links hold the end of the cell's centerline.
+  // Where the links hold the end of the cell's centerline. A joint has none.
   float4 point;
   uint slot;
   // Minus one for the pole at the negative end of the cell's axis, one for
-  // the pole at its positive end.
+  // the pole at its positive end. One for a joint.
   float pole;
   // The stretch per unit of tension, and the most tension the group
   // carries in any direction, negated.
   float compliance;
   float lower;
+  // The next cell of the chain, or MS_STEP_NO_SECOND for links.
+  uint next;
+  uint padding[3];
 };
 
 struct ContactBodyData {

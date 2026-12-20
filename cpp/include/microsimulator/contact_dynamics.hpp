@@ -114,6 +114,12 @@ struct ContactDynamicsParameters {
   // equals. A contact pulls at cells up to the 0.1 at which contacts are made.
   // No cell holds on to another where it is empty.
   std::vector<float> holds{};
+  // The most that a joint between two cells of a chain carries, by cell type.
+  // A joint between two types carries the less of the two, and one of no
+  // strength lets go. Where it is empty no joint holds. A joint holds through
+  // a step whatever it carries, with a tenth of a contact's stiffness, and one
+  // that carried more than its strength lets go as the step ends.
+  std::vector<float> joint_strengths{};
   // Contact force per unit overlap. Contacts are unilateral springs solved
   // implicitly, so a resting contact under force f overlaps by f / stiffness.
   float contact_stiffness{1.0e4F};
@@ -159,6 +165,8 @@ struct ContactDynamicsResult {
   // What each link group pulled with over the last accepted substep, in the
   // order of the world's links as the step began.
   std::vector<float> link_tensions;
+  // What each joint of a chain carried, in the same way.
+  std::vector<float> joint_tensions;
 };
 
 }  // namespace microsimulator

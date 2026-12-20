@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Mechanics.Chains
 public import MicroSimulator.Mechanics.Contact.Complementarity
 public import MicroSimulator.Mechanics.Contact.TwoWalls
 public import MicroSimulator.Mechanics.Links
@@ -19,5 +20,6 @@ public import MicroSimulator.Mechanics.Swimming
 # Mechanics
 
 The mechanics of cells in contact: the drag on a cell and the motion a force gives it, the contact
-problem of a colony and its solution, the walls that confine it, and the links that hold it.
+problem of a colony and its solution, the walls that confine it, the links that hold it, and
+the joints that keep its cells in chains.
 -/
