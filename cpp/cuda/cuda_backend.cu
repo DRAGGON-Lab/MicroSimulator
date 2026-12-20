@@ -399,6 +399,7 @@ class CudaBackend final : public ComputeBackend {
     // A refresh usually changes only values. Reuse the graph when all its
     // bindings survive. Value arguments are checked by the graph key.
     if (signal_count > signal_diffusion_.capacity() ||
+        spec.diffusion_share.size() > signal_diffusion_share_.capacity() ||
         level_count > signal_reaction_source_.capacity() ||
         spec.site_count() > signal_obstacles_.capacity() ||
         spec.x_face_count() > signal_x_faces_.capacity() ||
@@ -409,6 +410,8 @@ class CudaBackend final : public ComputeBackend {
       for (auto& graph : signal_graphs_) graph.reset();
     }
     signal_diffusion_.reserve(signal_count, "signal-grid diffusion");
+    signal_diffusion_share_.reserve(std::max<std::size_t>(spec.diffusion_share.size(), 1),
+                                    "signal-grid diffusion share");
     signal_reaction_source_.reserve(level_count, "signal-grid affine sources");
     signal_reaction_loss_.reserve(level_count, "signal-grid affine losses");
     signal_obstacles_.reserve(spec.site_count(), "signal-grid obstacles");
@@ -430,6 +433,10 @@ class CudaBackend final : public ComputeBackend {
     signal_fluid_sites_.reserve(std::max<std::size_t>(fluid.size(), 1), "signal-grid fluid sites");
 
     upload_cached(signal_diffusion_, spec.diffusion, "failed to upload CUDA signal-grid diffusion");
+    if (!spec.diffusion_share.empty()) {
+      upload_cached(signal_diffusion_share_, spec.diffusion_share,
+                    "failed to upload CUDA signal-grid diffusion share");
+    }
     upload_cached(signal_fixed_values_, boundary_table.values,
                   "failed to upload CUDA signal-grid boundary values");
     upload_cached(signal_reaction_source_, reaction_source,
@@ -475,6 +482,8 @@ class CudaBackend final : public ComputeBackend {
     grid_operator_.has_velocity_field = static_cast<std::uint32_t>(spec.velocity_field.has_value());
     grid_operator_.signal_count = static_cast<std::uint32_t>(signal_count);
     grid_operator_.diffusion = signal_diffusion_.data();
+    grid_operator_.diffusion_share =
+        spec.diffusion_share.empty() ? nullptr : signal_diffusion_share_.data();
     grid_operator_.fixed_values = signal_fixed_values_.data();
     grid_operator_.reaction_source = signal_reaction_source_.data();
     grid_operator_.reaction_loss = signal_reaction_loss_.data();
@@ -730,6 +739,7 @@ class CudaBackend final : public ComputeBackend {
   cuda::ResolvedFlowState resolved_flow_;
 
   PlanBuffer<float> signal_diffusion_;
+  PlanBuffer<float> signal_diffusion_share_;
   PlanBuffer<float> signal_fixed_values_;
   PlanBuffer<float> signal_reaction_source_;
   PlanBuffer<float> signal_reaction_loss_;

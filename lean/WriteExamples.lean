@@ -49,6 +49,7 @@ def files : List (String × List Example) := [
   ("sharing", Reactions.sharingExamples),
   ("growth", growthExamples),
   ("dilution", dilutionExamples),
+  ("crowding", crowdingExamples),
   ("transport", LatticeStep.examples)]
 
 def number (a : ℚ) : Json := toString a

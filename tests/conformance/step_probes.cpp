@@ -18,6 +18,7 @@
 #include "core/flow_resolved_system.hpp"
 #include "core/links.hpp"
 #include "core/shared_constants.hpp"
+#include "core/crowding.hpp"
 #include "core/shedding.hpp"
 #include "microsimulator/rate_plan.hpp"
 #include "microsimulator/reactions.hpp"
@@ -391,6 +392,18 @@ ProbeOutputs probe_division(ComputeBackend& /*backend*/, const KernelProbe& prob
   return outputs;
 }
 
+ProbeOutputs probe_crowding(ComputeBackend& /*backend*/, const KernelProbe& probe) {
+  const auto& inside = probe.input("inside");
+  const auto& fractions = probe.input("fraction");
+  double hindered = 0.0;
+  double filled = 0.0;
+  for (std::size_t cell = 0; cell < inside.size(); ++cell) {
+    hindered += detail::hindrance(inside[cell]) * fractions[cell];
+    filled += fractions[cell];
+  }
+  return {{"share", {detail::crowded_diffusivity(hindered, filled)}}};
+}
+
 ProbeOutputs probe_shedding(ComputeBackend& /*backend*/, const KernelProbe& probe) {
   const auto center = probe.floats("center");
   const auto axis = probe.floats("axis");
@@ -435,6 +448,7 @@ ProbeOutputs step_transport(ComputeBackend& backend, const KernelProbe& probe,
   spec.signal_count = signals;
   spec.obstacles = probe.mask("obstacles");
   spec.diffusion = copies(probe.floats("diffusion"));
+  spec.diffusion_share = probe.floats("diffusion_share");
   spec.reaction = SignalGridAffineReaction{.source_rates = copies(probe.floats("source_rates")),
                                            .loss_rates = copies(probe.floats("loss_rates"))};
   const auto faces = probe.floats("velocity");
@@ -597,6 +611,7 @@ const std::map<std::string, Probe>& probes() {
       {"cell_growth", probe_cell_growth},
       {"cell_division", probe_division},
       {"matrix_shedding", probe_shedding},
+      {"crowded_diffusivity", probe_crowding},
       {"wall_shear", probe_wall_shear},
       {"transport_step", probe_transport_step},
       {"transport_step_by_sweeps", probe_transport_step_by_sweeps},

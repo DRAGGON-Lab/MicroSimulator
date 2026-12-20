@@ -210,6 +210,13 @@ void Simulation::set_signal_reaction(std::optional<SignalGridAffineReaction> rea
   signal_grid_->set_reaction(std::move(reaction));
 }
 
+void Simulation::set_diffusion_share(std::vector<float> share) {
+  if (!signal_grid_.has_value()) {
+    throw std::logic_error("simulation does not have a signal grid");
+  }
+  signal_grid_->set_diffusion_share(std::move(share));
+}
+
 void Simulation::set_signal_boundary_values(GridFace face, std::span<const float> values) {
   if (!signal_grid_.has_value()) {
     throw std::logic_error("simulation does not have a signal grid");

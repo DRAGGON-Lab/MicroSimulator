@@ -27,6 +27,7 @@
     "cell_growth": [],
     "cell_division": [],
     "matrix_shedding": [],
+    "crowded_diffusivity": [],
     "reactions": ["advance_reactions"],
     "sharing": [],
     "wall_shear": [],

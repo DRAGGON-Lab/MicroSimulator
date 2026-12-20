@@ -61,6 +61,7 @@ class Simulation {
   void set_signal_levels(std::span<const float> levels);
   void set_velocity_field(std::optional<SignalGridVelocityField> field);
   void set_signal_reaction(std::optional<SignalGridAffineReaction> reaction);
+  void set_diffusion_share(std::vector<float> share);
   void set_signal_boundary_values(GridFace face, std::span<const float> values);
   void set_signal_boundary_patch_values(GridFace face, std::size_t patch,
                                         std::span<const float> values);

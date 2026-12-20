@@ -81,6 +81,8 @@ structure Case (s : Shape) where
   held : ℚ × ℚ := (3, 1 / 2)
   /-- the diffusivity, as the square of a number, which is therefore not negative -/
   rootD : ℚ := 1 / 2
+  /-- whether cells slow diffusion in some sites more than in others -/
+  crowded : Bool := false
   /-- the length of the step -/
   Δt : ℚ := 1 / 4
 
@@ -128,9 +130,19 @@ theorem lossRate_nonneg (t : s.Sites) : 0 ≤ ex.lossRate t := by
   · exact abs_nonneg _
   · exact le_rfl
 
+/-- **The share of the diffusivity that a site keeps.** Where a medium is crowded it is a quarter or
+three quarters, whose harmonic mean is three eighths and therefore exact in binary. -/
+def share (t : s.Sites) : ℚ :=
+  if ex.crowded then (if (t.1.val + t.2.1.val ^ 2 + t.2.2.val) % 3 = 0 then 1 / 4 else 3 / 4) else 1
+
+/-- A site keeps no less than nothing. -/
+theorem share_nonneg (t : s.Sites) : 0 ≤ ex.share t := by
+  unfold share
+  split_ifs <;> norm_num
+
 /-- The grid with its faces closed at the ends. -/
 def closed : TransportGrid s.Sites ℚ :=
-  latticeTransportGrid (ex.rootD * ex.rootD) ex.h (mul_self_nonneg _)
+  latticeTransportGrid (ex.rootD * ex.rootD) ex.h (mul_self_nonneg _) ex.share ex.share_nonneg
     (fun t => ex.fluid t = true) (flow ex.h ex.velocity)
     (flow_antisymm ex.h ex.velocity) ex.lossRate ex.lossRate_nonneg
 
@@ -142,7 +154,7 @@ def onReservoir (up : Bool) (t : s.Sites) : Bool :=
 /-- The conductance of the face to a reservoir. -/
 def edgeConductance (t : s.Sites) : ℚ :=
   |if ex.onReservoir false t || ex.onReservoir true t then
-    ex.rootD * ex.rootD / ex.h 0 ^ 2 else 0|
+    ex.rootD * ex.rootD * ex.share t / ex.h 0 ^ 2 else 0|
 
 /-- The flow out to a reservoir. -/
 def edgeFlow (t : s.Sites) : ℚ :=
@@ -197,6 +209,7 @@ def worked (name : String) (limited : Bool) : Example :=
       ("solid", .sites (indicator fun t => !ex.fluid t)), ("velocity", .faces ex.velocity),
       ("concentration before", .sites before), ("source", .sites ex.source),
       ("loss rate", .sites ex.lossRate), ("diffusivity", .number (ex.rootD * ex.rootD)),
+      ("share of the diffusivity", .sites ex.share),
       ("open to reservoirs", .number (flag ex.reservoirs)),
       ("reservoirs", .list [ex.held.1, ex.held.2]),
       ("limited", .number (flag limited)), ("step", .number ex.Δt)]
@@ -211,6 +224,9 @@ def channel : Case ⟨6, 5, 2⟩ where
   fluid t := !((t.1.val = 2 && t.2.1.val = 2) || (t.1.val = 4 && t.2.1.val = 3 && t.2.2.val = 1))
   reservoirs := true
 
+/-- The same channel with cells that slow diffusion in it. -/
+def biofilm : Case ⟨6, 5, 2⟩ := { channel with crowded := true }
+
 /-- A closed layer with one solid site. -/
 def layer : Case ⟨4, 5, 1⟩ where
   h := ![1 / 2, 1, 1]
@@ -221,6 +237,7 @@ def layer : Case ⟨4, 5, 1⟩ where
 def examples : List Example := [
   channel.worked "a channel between reservoirs, upwind" false,
   channel.worked "a channel between reservoirs, limited" true,
+  biofilm.worked "a channel crowded with cells" false,
   layer.worked "a closed layer, upwind" false,
   layer.worked "a closed layer, limited" true]
 

@@ -53,13 +53,13 @@ using metal::wait_for_command;
 // transport kernels read them, growing `buffer` to hold the concentrations.
 // The result is the six boundary kinds, the six block offsets of
 // detail::FixedBoundaryTable, and the grid's advection scheme.
-std::array<std::uint32_t, 13> write_boundaries(id<MTLDevice> device, const SignalGridSpec& spec,
+std::array<std::uint32_t, 14> write_boundaries(id<MTLDevice> device, const SignalGridSpec& spec,
                                                Buffer& buffer) {
   const auto table = detail::fixed_boundary_table(spec);
   buffer.write(device, table.values, "signal-grid boundary values");
   constexpr std::array<GridFace, 6> faces{GridFace::x_lower, GridFace::x_upper, GridFace::y_lower,
                                           GridFace::y_upper, GridFace::z_lower, GridFace::z_upper};
-  std::array<std::uint32_t, 13> boundaries{};
+  std::array<std::uint32_t, 14> boundaries{};
   for (std::size_t face = 0; face < faces.size(); ++face) {
     boundaries[face] = static_cast<std::uint32_t>(spec.boundary(faces[face]).kind);
     boundaries[faces.size() + face] = table.offsets[face];
@@ -348,7 +348,7 @@ class MetalBackend final : public ComputeBackend {
   struct GridStatics {
     // The six boundary kinds, the six block offsets of
     // detail::FixedBoundaryTable, and the advection scheme.
-    std::array<std::uint32_t, 13> boundary_kinds{};
+    std::array<std::uint32_t, 14> boundary_kinds{};
     std::uint32_t has_velocity_field{0};
     std::uint32_t fluid_count{0};
     std::uint32_t signal_count{0};
@@ -413,6 +413,10 @@ class MetalBackend final : public ComputeBackend {
     signal_y_faces_.write(device_, field.y_faces, "signal-grid y faces");
     signal_z_faces_.write(device_, field.z_faces, "signal-grid z faces");
     grid_statics_.boundary_kinds = write_boundaries(device_, spec, signal_fixed_values_);
+    grid_statics_.boundary_kinds[13] = spec.diffusion_share.empty() ? 0U : 1U;
+    signal_diffusion_share_.write(
+        device_, spec.diffusion_share.empty() ? std::vector<float>{1.0F} : spec.diffusion_share,
+        "signal-grid diffusion share");
     grid_statics_.has_velocity_field = static_cast<std::uint32_t>(spec.velocity_field.has_value());
     const std::span<const std::uint32_t> fluid = grid.layout().fluid_sites;
     signal_fluid_sites_.write(device_, fluid, "signal-grid fluid sites");
@@ -470,6 +474,7 @@ class MetalBackend final : public ComputeBackend {
               atIndex:first + 11];
     [encoder setBuffer:signal_fluid_sites_ offset:0 atIndex:first + 12];
     [encoder setBytes:&grid.fluid_count length:sizeof(grid.fluid_count) atIndex:first + 13];
+    [encoder setBuffer:signal_diffusion_share_ offset:0 atIndex:first + 14];
   }
 
   // Encodes the sum of an iterate's squared residuals, which does nothing
@@ -483,7 +488,7 @@ class MetalBackend final : public ComputeBackend {
     [encoder setBuffer:signal_diffusion_ offset:0 atIndex:3];
     [encoder setBuffer:signal_fixed_values_ offset:0 atIndex:4];
     bind_grid_constants(encoder, dt, 5);
-    [encoder setBuffer:gate offset:0 atIndex:19];
+    [encoder setBuffer:gate offset:0 atIndex:20];
     dispatch(encoder, signals_implicit_residual_pipeline_, grid_statics_.fluid_level_count());
     return encode_signal_reduction(encoder, grid_statics_.fluid_level_count(), gate);
   }
@@ -534,7 +539,7 @@ class MetalBackend final : public ComputeBackend {
       [encoder setBuffer:signal_fixed_values_ offset:0 atIndex:4];
       [encoder setBuffer:error offset:0 atIndex:5];
       bind_grid_constants(encoder, dt, 6);
-      [encoder setBuffer:signal_sweep_state_ offset:0 atIndex:20];
+      [encoder setBuffer:signal_sweep_state_ offset:0 atIndex:21];
       dispatch(encoder, signals_implicit_jacobi_pipeline_, fluid_level_count);
       return encode_signal_residual(encoder, to, right_hand_side, dt, signal_sweep_state_);
     };
@@ -724,6 +729,7 @@ class MetalBackend final : public ComputeBackend {
   std::unique_ptr<detail::ContactStepDevice> step_device_;
 
   Buffer signal_diffusion_;
+  Buffer signal_diffusion_share_;
   Buffer signal_fixed_values_;
   Buffer signal_reaction_source_;
   Buffer signal_reaction_loss_;

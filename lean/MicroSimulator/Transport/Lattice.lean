@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.Grid.Lattice /- Lattice -/
 public import MicroSimulator.Transport.FaceFlux /- TransportGrid -/
+public import MicroSimulator.Transport.Crowding /- faceShare -/
 public import Mathlib.Data.Nat.Dist /- Nat.dist -/
 
 /-!
@@ -62,19 +63,23 @@ end Lattice
 
 open MicroSimulator.Lattice
 
-/-- **The transport grid of a lattice**, with a spacing `h` along each axis and the flow a velocity
-field states through each face. -/
+/-- **The transport grid of a lattice**, with a spacing `h` along each axis, the share `g` of the
+diffusivity `D` that each site keeps, and the flow a velocity field states through each face. -/
 def latticeTransportGrid {K : Type} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
     {nx ny nz : ℕ} (D : K) (h : Fin 3 → K) (D_nonneg : 0 ≤ D)
+    (g : Lattice nx ny nz → K) (g_nonneg : ∀ a, 0 ≤ g a)
     (fluid : Lattice nx ny nz → Prop) [DecidablePred fluid]
     (flow : Lattice nx ny nz → Lattice nx ny nz → K) (flow_antisymm : ∀ a b, flow a b = -flow b a)
     (lam : Lattice nx ny nz → K) (lam_nonneg : ∀ a, 0 ≤ lam a) :
     TransportGrid (Lattice nx ny nz) K where
-  k a b := if IsOpen fluid a b then D / spacing h a b ^ 2 else 0
+  k a b := if IsOpen fluid a b then D * faceShare (g a) (g b) / spacing h a b ^ 2 else 0
   u a b := if IsOpen fluid a b then flow a b else 0
   lam := lam
-  k_symm a b := by simp only [isOpen_comm fluid a b, spacing_comm h a b]
-  k_nonneg a b := by split_ifs <;> positivity
+  k_symm a b := by
+    simp only [isOpen_comm fluid a b, spacing_comm h a b, faceShare_comm (g a) (g b)]
+  k_nonneg a b := by
+    have share := faceShare_nonneg (g_nonneg a) (g_nonneg b)
+    split_ifs <;> positivity
   u_antisymm a b := by
     simp only [isOpen_comm fluid a b]
     split_ifs
