@@ -160,6 +160,16 @@ A pull acts along the contact's normal. Cells that hold on to each other still s
 
 That makes the fluid matter. In water, a clump of growing cells that slide almost freely is a problem the solve does not resolve much beyond a hundred cells, and the step fails with an error that says so. Cells that stick live among polymers far more viscous than water, and the device's fluid states that. With a pull of 5 pN, a doubling time of 30 minutes and 1,000 cocci, a step takes about ten times the iterations of cells that do not stick at 1 Pa·s, a thousand times the viscosity of water. Rods at 10 Pa·s take less than a third of what they take at 1 Pa·s.
 
+### Cells that stay joined
+
+A strain's `chains` states the strength, in piconewtons, of a joint between the two daughters of a division. A joint is a spring between the tip at the upper end of one cell's axis and the tip at the lower end of the next cell's, the points where the two caps touch when the cells lie in line. It is three rows of the contact solve, one along each axis, like a group of links, with the second cell where the links have a fixed point. The tips of two daughters coincide at division, so a joint starts at rest. The joints of the parent go to the daughters that inherit its tips, which keeps the cells of a chain in order however often they divide.
+
+The spring is a tenth as stiff as a contact, 1,000 pN/µm at the default, so a joint that carries 100 pN is open by 0.1 µm. The solve sets no limit on what a joint carries. One that carried more than its strength over a step lets go as the step ends, and so does one where a cell has become one of a strain that forms no chains. A joint between two strains carries the less of their strengths.
+
+A joint holds two points together and carries no torque. What resists a bend is the contact between the two caps beside it: with their tips together, caps of radius $r$ whose axes make an angle $\theta$ overlap by $2r(1 - \cos(\theta/2))$, about $r\theta^2/4$. Small bends are therefore almost free and large ones are not. The bending stiffness of a real filament's wall is not modeled.
+
+The joint and the contact beside it work against each other, which takes the solver many iterations, and the more so the less the fluid resists. A growing chain of 1,024 cells at 1 Pa·s takes about 5,000 iterations a step, twice what as many free cells take. In water a chain of 128 cells takes about 20,000, where free cells take about 200.
+
 ## Adhesion
 
 The poles of cells stick to a device's surfaces through links, which the environment's surface `adhesion` describes. A pole whose surface comes within `reach` of a wall binds links to it: over a step of length $\Delta t$, each of the pole's free `sites` binds with probability $1 - e^{-k_{\text{on}} \Delta t}$ for the `binding_rate` $k_{\text{on}}$. This is the adhesive dynamics of [Hammer and Apte](https://doi.org/10.1016/S0006-3495(92)81577-1), with links at the poles as [Duvernoy and colleagues](https://doi.org/10.1038/s41467-018-03446-y) found them for *E. coli*.

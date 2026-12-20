@@ -107,12 +107,38 @@ uv run microsimulator run \
   --seed 42 \
   --steps 420 \
   --dt 0.5 \
-  --output runs/sticky-mat
+  --output results/sticky-mat.json
 ```
 
 With `force=0` nothing keeps a free cell, and the stream carries each one off soon after its birth. From 150 to 210 minutes the channel holds 25 cells on average, the sixteen that are fixed and those on their way out. At 20 pN it holds 34 and at 100 pN, which is what the model takes unless told otherwise, 70. The cells then bridge the gaps between the fixed ones, and what leaves is a clump rather than a cell. One run differs a good deal from the next, because a clump that tears off takes a large part of the mat with it.
 
 The medium is a thousand times as viscous as water, as a stand-in for the polymers that cells which stick live in. Give a model with sticky cells such a fluid. The drag of water barely resists cells that slide over one another in a clump, and the solver fails on clumps of more than about a hundred cells there. The [mechanics chapter](../engine/mechanics.md#cells-that-hold-on-to-each-other) gives the limits of the force. The stream is solved once, for the empty channel, so a mat feels it and does not slow it.
+
+## Cells that grow in chains
+
+Many rods do not part when they divide. *Bacillus subtilis*, for one, grows into filaments in which a cell stays attached to the one it divided from. `chains` states the pull in piconewtons that parts two such cells:
+
+```python
+cell = ms.Strain("cell").grows(growth).divides_at(ms.uniform(3.2, 3.8)).chains(500.0)
+```
+
+[`filament.py`](../../examples/tutorials/filament.py) grows one such cell in a plane, in a medium a thousand times as viscous as water:
+
+```console
+uv run microsimulator run \
+  --model examples/tutorials/filament.py \
+  --backend cpu \
+  --seed 42 \
+  --steps 600 \
+  --dt 0.5 \
+  --output results/filament.json
+```
+
+After 300 minutes there are 1,024 cells in one filament almost 3 mm long, folded into a patch 168 µm across. A filament grows along its whole length, so the longer it is, the faster its ends have to move, and the drag on them presses it together. It is straight for the first two hours, then it buckles, and the loops it makes run into each other and lie side by side. With `--parameter strength=0` the daughters part, and the same number of cells makes a patch 66 µm across.
+
+The joints of this filament carry up to about 50 pN, so a much weaker one breaks: at `strength=50` the same run ends with 12 filaments. `model.joints()` lists the joints that hold, each with its two cells and what it carried over the last step, so the cells of a filament can be followed from one end to the other.
+
+A chain bends freely at its joints until the caps of two cells press on each other. Its cells keep their parent's axis at division and do not tumble. They can be `anchoring`, which leaves a chain tied to the place its first cell was fixed, and they can swim, stick to each other and stick to walls.
 
 ## Walls and load
 

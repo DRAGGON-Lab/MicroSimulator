@@ -54,7 +54,7 @@ The directories of `MicroSimulator` are listed in an order in which each imports
 
 **Transport.** The scheme conserves what the equation conserves, and it keeps concentrations from going negative under conditions on the time step. The backward Euler step exists, and the sweeps that compute it converge. Convergence is not proved for the limited scheme.
 
-**Mechanics.** The contacts and links of a colony make a problem that, where each is a spring, has exactly one solution, the minimum of a convex energy. A contact pushes without limit and pulls no harder than its two cells hold on to each other, and a link group pulls in any direction up to its capacity. The iteration that looks for it rests only at that solution. Nothing is proved about how fast it gets there, or about how far the point where it stops is from the solution.
+**Mechanics.** The contacts and links of a colony make a problem that, where each is a spring, has exactly one solution, the minimum of a convex energy. A contact pushes without limit and pulls no harder than its two cells hold on to each other, and a link group pulls in any direction up to its capacity. The tips of two daughters of a division coincide, so the joint that keeps them in a chain begins at rest, and each of a joint's rows pushes its two cells with opposite forces. The iteration that looks for it rests only at that solution. Nothing is proved about how fast it gets there, or about how far the point where it stops is from the solution.
 
 **Coupling.** Cells and fluid exert opposite forces on each other, and spreading a quantity over the grid conserves it. That the coupled model has a solution is open.
 

@@ -202,6 +202,7 @@ A model with no `inside(...)` has no walls, and its cells grow in open space. [P
 | `swims(speed)` | swims along its axis at a speed, by a thrust that walls and neighbors can resist |
 | `tumbles(rate)`, `tumbles_in_plane(rate)` | turns to a new random direction, at a rate per unit time |
 | `sticks_to(strain, force)` | holds on to the cells of a strain that it touches, up to a pull in pN |
+| `chains(strength)` | stays joined to its sister after a division, until a pull in pN parts them |
 | `dies_when(condition)` | the cell leaves the model |
 | `becomes(strain, trigger)` | the cell changes strain, on `ms.on_contact_with(...)` or `ms.when(condition)` |
 | `starting_with(symbol, level)`, `with_radius(radius)` | what a founder starts with |
