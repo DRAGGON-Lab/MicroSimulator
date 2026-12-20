@@ -176,6 +176,7 @@ describe("a strain", () => {
       .sharing([property("mRNA")])
       .sticksTo("cell", 4)
       .chains(800)
+      .sheds("slime", Expr.of(0.5))
       .reacts({ mRNA: 1 }, copies.times(2))
       .anchoring()
       .swims(20)
@@ -203,6 +204,7 @@ describe("a strain", () => {
       shares: ["mRNA"],
       cohesion: [{ name: "cell", value: 4 }],
       jointStrength: 800,
+      shedding: [{ name: "slime", value: Expr.of(0.5).toJSON() }],
       reactions: [
         {
           changes: [{ name: "mRNA", value: 1 }],

@@ -737,6 +737,15 @@ impl Strain {
         self
     }
 
+    /// Sheds matrix, as a biofilm's cells shed the polymers they live in: round
+    /// particles that are cells of the strain `matrix` and start where they touch
+    /// the cell, anywhere on its surface. The rate is the biomass of matrix per
+    /// unit time as a fraction of the cell's own. It takes nothing from the cell.
+    pub fn sheds(mut self, matrix: impl Into<String>, rate: impl Into<Expr>) -> Self {
+        put(&mut self.rules.shedding, &matrix.into(), rate.into().0);
+        self
+    }
+
     /// Leaves the model when the condition is not zero.
     pub fn dies_when(mut self, condition: impl Into<Expr>) -> Self {
         self.rules.death = Some(condition.into().0);

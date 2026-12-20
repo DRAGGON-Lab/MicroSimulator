@@ -95,6 +95,9 @@ export function symbolsOf(spec: ModelSpec): Symbols {
         collect(value, symbols);
       }
     }
+    for (const { value } of strain.shedding ?? []) {
+      collect(value, symbols);
+    }
     collect(strain.growth, symbols);
     collect(strain.swimming, symbols);
     collect(strain.tumbling, symbols);

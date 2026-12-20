@@ -359,6 +359,19 @@ export class Strain {
     return this;
   }
 
+  // Sheds matrix, as a biofilm's cells shed the polymers they live in: round
+  // particles that are cells of the strain `matrix` and start where they touch
+  // the cell, anywhere on its surface. The rate is the biomass of matrix per
+  // unit time as a fraction of the cell's own. It takes nothing from the cell.
+  sheds(matrix: Strain | string, rate: ExprLike): this {
+    const name = typeof matrix === "string" ? matrix : matrix.name;
+    if (name === this.name) {
+      throw new ModelError("a strain cannot shed cells of its own kind");
+    }
+    put((this.#rules.shedding ??= []), name, Expr.of(rate).toJSON());
+    return this;
+  }
+
   // Leaves the model when the condition is not zero.
   diesWhen(condition: ExprLike): this {
     this.#rules.death = Expr.of(condition).toJSON();

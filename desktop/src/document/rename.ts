@@ -64,6 +64,7 @@ function renameInExpressions(
       "exchange",
       "degradation",
       "assignment",
+      "shedding",
     ] as const) {
       for (const entry of strain[member] ?? []) {
         entry.value = renamed(entry.value, key, from, to);
@@ -124,6 +125,7 @@ export function rename(
           strain.name = to;
         }
         renameIn(strain.cohesion, from, to);
+        renameIn(strain.shedding, from, to);
         for (const transition of strain.transitions ?? []) {
           if (transition.target === from) {
             transition.target = to;

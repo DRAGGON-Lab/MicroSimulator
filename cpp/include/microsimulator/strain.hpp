@@ -169,6 +169,10 @@ struct StrainRules {
   // them at division.
   float joint_strength{0.0F};
 
+  // Strains whose cells are particles of matrix that a cell sheds, and the rate
+  // at which it sheds each, per unit time, as a fraction of its biomass.
+  std::vector<std::pair<std::string, Expr>> shedding;
+
   std::optional<Expr> death;
   std::vector<std::pair<std::string, Trigger>> transitions;
   // The level of a species in a founder that states none.
@@ -262,6 +266,13 @@ class Strain {
   // until something pulls them apart with `strength`, in pN. A chain bends at
   // its joints, where the caps of its cells press on each other.
   Strain& chains(float strength);
+
+  // Sheds matrix, as a biofilm's cells shed the polymers they live in: round
+  // particles that are cells of the strain `matrix` and start where they touch
+  // the cell, anywhere on its surface. The rate is the biomass of matrix per
+  // unit time as a fraction of the cell's own. It takes nothing from the
+  // cell, whose rate of growth has to leave out what goes into the matrix.
+  Strain& sheds(const Strain& matrix, Expr rate);
 
   // A cell for which the condition is not zero leaves the model.
   Strain& dies_when(Expr condition);

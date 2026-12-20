@@ -333,6 +333,7 @@ export const verbs: Record<string, Record<string, Signature>> = {
     tumbles_in_plane: fn(["expr"], "strain"),
     sticks_to: fn(["strain", "num"], "strain"),
     chains: fn(["num"], "strain"),
+    sheds: fn(["strain", "expr"], "strain"),
     dies_when: fn(["expr"], "strain"),
     becomes: fn(["strain", "trigger"], "strain"),
     starting_with: fn(["symbol", "dist"], "strain"),
@@ -760,6 +761,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
     }
     if ((rules.jointStrength ?? 0) > 0) {
       state("chains", num(rules.jointStrength ?? 0));
+    }
+    for (const { name, value } of rules.shedding ?? []) {
+      state("sheds", strainRef(name), expression(value));
     }
     if (rules.death !== undefined) {
       state("dies_when", expression(rules.death));

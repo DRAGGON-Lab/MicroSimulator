@@ -462,6 +462,7 @@ void read_named(ObjectReader& reader, std::string_view key,
   members.put("tumblesInPlane", JsonValue::boolean(rules.tumbles_in_plane));
   members.put("cohesion", named_json(rules.cohesion, number));
   members.put("jointStrength", number(rules.joint_strength));
+  members.put("shedding", named_json(rules.shedding, expression_to_json));
   put_expr(members, "death", rules.death);
   members.put("transitions", array_json(rules.transitions, transition_json));
   members.put("initialSpecies", named_json(rules.initial_species, distribution_json));
@@ -534,6 +535,7 @@ struct DecodedStrain {
   if (!(rules.joint_strength >= 0.0F)) {
     fail(reader.at("jointStrength"), "the strength of a joint must not be negative");
   }
+  read_named(reader, "shedding", rules.shedding, decode_expr);
   read_expr(reader, "death", rules.death);
   reader.read("transitions", rules.transitions, [](const JsonValue& items, const JsonPath& at) {
     return decode_array(items, at, decode_transition);

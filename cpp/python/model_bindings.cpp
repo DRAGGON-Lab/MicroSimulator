@@ -443,6 +443,12 @@ void bind_model(nb::module_& module) {
           [](ms::Strain& self, float strength) -> ms::Strain& { return self.chains(strength); },
           "strength"_a, verb)
       .def(
+          "sheds",
+          [](ms::Strain& self, const ms::Strain& matrix, const ms::Expr& rate) -> ms::Strain& {
+            return self.sheds(matrix, rate);
+          },
+          "matrix"_a, "rate"_a, verb)
+      .def(
           "dies_when",
           [](ms::Strain& self, const ms::Expr& condition) -> ms::Strain& {
             return self.dies_when(condition);

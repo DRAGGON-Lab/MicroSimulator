@@ -36,6 +36,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .tumbles_in_plane(ms.select(gfp > 1, 0.1, 1))
         .sticks_to(ms.Strain("E. coli K-12"), 4)
         .sticks_to(ms.Strain("other"), 1.5)
+        .sheds(ms.Strain("other"), 0.5)
         .dies_when(((ms.cell.length <= 0.5) | (copies != 3)) & (ms.cell.y != -2))
         .starting_with(gfp, ms.Distribution(1).at_least(0))
         .starting_with(copies, 10)

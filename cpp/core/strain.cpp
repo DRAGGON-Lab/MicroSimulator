@@ -282,6 +282,20 @@ Strain& Strain::chains(float strength) {
   return *this;
 }
 
+Strain& Strain::sheds(const Strain& matrix, Expr rate) {
+  if (matrix.name() == name()) {
+    throw ModelError("a strain cannot shed cells of its own kind");
+  }
+  const auto stated =
+      std::ranges::find(rules_.shedding, matrix.name(), &std::pair<std::string, Expr>::first);
+  if (stated != rules_.shedding.end()) {
+    stated->second = std::move(rate);
+  } else {
+    rules_.shedding.emplace_back(matrix.name(), std::move(rate));
+  }
+  return *this;
+}
+
 Strain& Strain::dies_when(Expr condition) {
   rules_.death = std::move(condition);
   return *this;

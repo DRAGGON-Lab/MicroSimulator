@@ -338,6 +338,29 @@ ExternalContactGraph Simulation::find_external_contacts(
                                         parameters);
 }
 
+std::vector<bool> Simulation::clear_of_walls(std::span<const Vec3> centers, float radius) {
+  std::vector<bool> clear(centers.size(), true);
+  if (centers.empty() || constraints_.empty()) {
+    return clear;
+  }
+  WorldState spheres(centers.size());
+  for (const auto& center : centers) {
+    CellInit sphere;
+    sphere.position = center;
+    sphere.length = 0.0F;
+    sphere.radius = radius;
+    static_cast<void>(spheres.add_cell(sphere));
+  }
+  const auto graph =
+      detail::find_external_contacts(backend_->contact_step_device(), spheres, constraints_, {});
+  for (const auto& contact : graph.contacts()) {
+    if (contact.signed_separation < -radius) {
+      clear[contact.cell_slot] = false;
+    }
+  }
+  return clear;
+}
+
 FlowResult Simulation::solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
                                   const FlowParameters& parameters) {
   return backend_->solve_flow(spec, ports, parameters);

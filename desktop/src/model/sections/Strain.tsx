@@ -757,6 +757,14 @@ export function StrainPage({
           names={strains.map((other) => other.name)}
         />
       </Group>
+      <Rules
+        path={[...path, "shedding"]}
+        title="Matrix it sheds"
+        about="Round particles that are cells of another strain and start where they touch the cell. The rate is the biomass of matrix per unit time, as a fraction of the cell's own."
+        noun="strain"
+        names={strains.map((other) => other.name)}
+        add="Add a matrix"
+      />
       <Group title="Death">
         <FormulaAt
           path={[...path, "death"]}

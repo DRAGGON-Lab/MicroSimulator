@@ -315,6 +315,14 @@ export interface Strain {
    * @default 0
    */
   jointStrength?: number;
+  /**
+   * The rate at which a cell sheds matrix, per unit time, as a fraction of its own biomass. Each entry names the strain whose cells are the particles. Names are unique within the list, and their order is kept.
+   * @default []
+   */
+  shedding?: {
+    name: string;
+    value: Expression;
+  }[];
   /** A cell leaves the model when this is not zero. */
   death?: Expression;
   /** @default [] */

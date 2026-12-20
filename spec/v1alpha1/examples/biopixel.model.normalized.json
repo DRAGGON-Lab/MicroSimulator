@@ -208,6 +208,7 @@
         "radius": 0.44999998807907104,
         "reactions": [],
         "shares": [],
+        "shedding": [],
         "transitions": [
           {
             "neighbors": [
@@ -346,6 +347,7 @@
         "radius": 0.44999998807907104,
         "reactions": [],
         "shares": [],
+        "shedding": [],
         "transitions": [
           {
             "condition": {

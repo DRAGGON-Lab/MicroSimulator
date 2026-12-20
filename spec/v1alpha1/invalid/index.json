@@ -203,6 +203,13 @@
     "schemaRejects": false
   },
   {
+    "file": "matrix-that-no-strain-is.json",
+    "reason": "A cell sheds particles of a strain that the model names.",
+    "path": "$.spec.strains[0].shedding[0].name",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "missing-name.json",
     "reason": "A resource needs a name.",
     "path": "$.metadata",

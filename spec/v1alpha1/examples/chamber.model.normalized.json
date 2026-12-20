@@ -216,6 +216,7 @@
         "radius": 0.5,
         "reactions": [],
         "shares": [],
+        "shedding": [],
         "transitions": []
       }
     ],
