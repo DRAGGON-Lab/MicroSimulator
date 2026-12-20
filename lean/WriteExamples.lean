@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import MicroSimulator.Cells.Division
+import MicroSimulator.Cells.Reactions
 import MicroSimulator.Flow.Resolved.System
 import MicroSimulator.Flow.Resolved.WallShear
 import MicroSimulator.Flow.Resolved.Walls
@@ -42,6 +43,8 @@ def files : List (String × List Example) := [
   ("contact_substep", Substep.examples),
   ("link_anchor", anchorExamples),
   ("division", divisionExamples),
+  ("reactions", Reactions.examples),
+  ("sharing", Reactions.sharingExamples),
   ("growth", growthExamples),
   ("dilution", dilutionExamples),
   ("transport", LatticeStep.examples)]
