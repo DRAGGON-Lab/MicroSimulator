@@ -160,6 +160,11 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
   step.upload(StepBuffer::fixed_cells, probe.mask("fixed_cells"));
   step.upload(StepBuffer::crowding, std::vector<float>(cells, 0.0F));
   step.upload(StepBuffer::drift, probe.floats("drift"));
+  step.upload(StepBuffer::strains, probe.indices("strains"));
+  const auto holds = probe.floats("holds");
+  step.upload(StepBuffer::holds, holds);
+  params.strain_count =
+      static_cast<std::uint32_t>(std::lround(std::sqrt(static_cast<double>(holds.size()))));
   step.upload(StepBuffer::touches, touches);
   step.upload(StepBuffer::links, links);
   step.upload(StepBuffer::link_tension, std::vector<float>(groups, 0.0F));
@@ -196,7 +201,8 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
   step.run(StepKernel::round_begin, 1, params);
   step.run(StepKernel::bodies, cells, params);
   // The drags of the example stand for those of a spheroid, which are not
-  // rational.
+  // rational. The surface stage takes them up for the cells that a wall
+  // presses on, which is every cell of an example that moves.
   step.upload(StepBuffer::fluid_drag, vectors(probe.floats("drags")));
   status = step.download<std::uint32_t>(StepBuffer::status, MS_STEP_WORDS);
   status[MS_STEP_TOUCHES] = static_cast<std::uint32_t>(contacts);
@@ -244,6 +250,7 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
     outputs["first_lever"].push_back(row.first_linear.w);
     outputs["second_lever"].push_back(row.second_linear.w);
     outputs["offset"].push_back(row.first_angular.w);
+    outputs["most_pull"].push_back(-row.lower);
     outputs["compliance"].push_back(row.second_angular.w);
   }
   outputs["multipliers"] = detail::widen(step.download<float>(StepBuffer::multipliers, rows));

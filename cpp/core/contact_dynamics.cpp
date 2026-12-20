@@ -330,6 +330,22 @@ class ResidentStep : private detail::ContactDetection {
       params.has_fluid = 1;
     }
     upload(StepBuffer::fluid_given, fluid_given);
+    // The table is validated to be square.
+    params.strain_count = static_cast<std::uint32_t>(
+        std::lround(std::sqrt(static_cast<double>(parameters.holds.size()))));
+    std::vector<std::uint32_t> strains(rates.size(), 0);
+    if (params.strain_count != 0) {
+      for (std::size_t slot = 0; slot < cell_count_; ++slot) {
+        const auto type = attributes.cell_types[slot];
+        if (type < 0 || static_cast<std::uint32_t>(type) >= params.strain_count) {
+          throw std::invalid_argument("a cell's type has no place in the table of holds");
+        }
+        strains[slot] = static_cast<std::uint32_t>(type);
+      }
+    }
+    upload(StepBuffer::strains, strains);
+    upload(StepBuffer::holds,
+           parameters.holds.empty() ? std::vector<float>(1, 0.0F) : parameters.holds);
     upload(StepBuffer::constraints, walls.constraints);
     // Each link group is a spring whose stiffness and strength are those of
     // its links together. Links of no strength hold nothing and make no rows.
@@ -582,6 +598,21 @@ void validate_contact_dynamics_parameters(const ContactDynamicsParameters& param
   if (!std::ranges::all_of(parameters.crowding,
                            [](float value) { return std::isfinite(value) && value >= 0.0F; })) {
     throw std::invalid_argument("the crowding of a cell must be finite and not negative");
+  }
+  const auto& holds = parameters.holds;
+  const auto strains =
+      static_cast<std::size_t>(std::lround(std::sqrt(static_cast<double>(holds.size()))));
+  if (strains * strains != holds.size()) {
+    throw std::invalid_argument("the holds of cells on each other must form a square table");
+  }
+  for (std::size_t first = 0; first < strains; ++first) {
+    for (std::size_t second = 0; second < strains; ++second) {
+      const auto hold = holds[(first * strains) + second];
+      if (!std::isfinite(hold) || hold < 0.0F || hold != holds[(second * strains) + first]) {
+        throw std::invalid_argument(
+            "the holds of cells on each other must be finite, not negative, and mutual");
+      }
+    }
   }
   if (!(parameters.axial_stiffness > 0.0F)) {
     throw std::invalid_argument("the axial stiffness of a cell must be positive");

@@ -519,11 +519,21 @@ inline float step_length_lever(float4 center, float4 axis, Vec3f point, Vec3f ou
   return lever > 0.0f ? lever : 0.0f;
 }
 
+// The most that the two cells of a touch pull at each other, by their
+// strains. A wall holds no cell.
+inline float step_hold(ContactTouch touch, const ContactStepBindings& b, ContactStepParams p) {
+  if (p.strain_count == 0u || touch.second == MS_STEP_NO_SECOND) {
+    return 0.0f;
+  }
+  return b.holds[b.strains[touch.first] * p.strain_count + b.strains[touch.second]];
+}
+
 // The row of a touch at the geometry of `centers` and `axes`. A contact
 // deeper than the recovery limit asks for only that much separation, and is
 // stiffened in proportion so that a pair unable to separate still meets the
 // full contact force of its overlap.
-inline ContactRowData step_make_row(ContactTouch touch, const float4* centers, const float4* axes,
+inline ContactRowData step_make_row(ContactTouch touch, const ContactStepBindings& b,
+                                    const float4* centers, const float4* axes,
                                     ContactStepParams p) {
   float separation = touch.point.w;
   float compliance = step_compliance(touch, p);
@@ -534,7 +544,7 @@ inline ContactRowData step_make_row(ContactTouch touch, const float4* centers, c
   ContactRowData row = {};
   row.first_slot = touch.first;
   row.second_slot = touch.second;
-  row.lower = 0.0f;
+  row.lower = -step_hold(touch, b, p);
   row.upper = INFINITY;
   float offset = separation > -p.recovery ? separation : -p.recovery;
   float row_compliance =
@@ -566,7 +576,7 @@ inline void step_rows_build(uint index, const ContactStepBindings& b, ContactSte
     return;
   }
   ContactTouch touch = b.touches[index];
-  b.rows[index] = step_make_row(touch, b.base_centers, b.base_axes, p);
+  b.rows[index] = step_make_row(touch, b, b.base_centers, b.base_axes, p);
   b.keys[index] = step_key(touch);
   float depth = -touch.point.w;
   if (depth > 0.0f) {
@@ -1023,8 +1033,8 @@ inline void step_overlap_flags(uint index, const ContactStepBindings& b, Contact
   }
   // A solve that stopped at the residual of rounding leaves overlaps of its
   // size, which no further row would resolve.
-  float allowed = step_word_float(b, MS_STEP_SLACK) + force * step_compliance(touch, p) +
-                  b.solve_state[0].floor;
+  float allowed = step_word_float(b, MS_STEP_SLACK) +
+                  std::max(force, 0.0f) * step_compliance(touch, p) + b.solve_state[0].floor;
   b.found_flags[index] = touch.point.w < -allowed ? 1u : 0u;
 }
 
@@ -1038,7 +1048,7 @@ inline void step_append(uint index, const ContactStepBindings& b, ContactStepPar
   }
   uint row = b.status[MS_STEP_ROWS] + b.found_ends[index] - 1u;
   ContactTouch touch = b.found[index];
-  ContactRowData data = step_make_row(touch, b.trial_centers, b.trial_axes, p);
+  ContactRowData data = step_make_row(touch, b, b.trial_centers, b.trial_axes, p);
   float rate =
       contact_side_rate(data.first_linear, data.first_angular, b.response[data.first_slot]);
   if (data.second_slot != MS_STEP_NO_SECOND) {

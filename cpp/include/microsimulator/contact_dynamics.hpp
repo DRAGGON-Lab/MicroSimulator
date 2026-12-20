@@ -109,6 +109,11 @@ struct ContactDynamicsParameters {
   // axis times this speed, so friction slows it and a contact can stop it.
   // No cell swims where it is empty.
   std::vector<float> swim_speeds{};
+  // The most that two cells in contact pull at each other to stay together,
+  // by their cell types, as a square table in row order that its transpose
+  // equals. A contact pulls at cells up to the 0.1 at which contacts are made.
+  // No cell holds on to another where it is empty.
+  std::vector<float> holds{};
   // Contact force per unit overlap. Contacts are unilateral springs solved
   // implicitly, so a resting contact under force f overlaps by f / stiffness.
   float contact_stiffness{1.0e4F};

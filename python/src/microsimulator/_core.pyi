@@ -596,6 +596,7 @@ class ContactDynamicsParameters:
     surface_friction: float
     viscosity: float
     crowding: list[float]
+    holds: list[float]
     contact_stiffness: float
     wall_stiffness: float
     overlap_tolerance: float

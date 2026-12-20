@@ -221,6 +221,8 @@ structure Colony (ι l κ : Type*) where
   h : ℝ
   /-- the contacts and the axes of the links -/
   row : ι ⊕ l × Fin 3 → ContactRow κ
+  /-- `H`, the most each contact pulls -/
+  hold : ι → ℝ
   /-- the most the links of each group carry together -/
   capacity : l → ℝ
   /-- what resists each cell -/
@@ -243,6 +245,8 @@ structure Colony (ι l κ : Type*) where
   ρ_nonneg : ∀ b, 0 ≤ ρ b
   /-- a load never lengthens a cell -/
   elastic_nonneg : ∀ b, 0 ≤ elastic b
+  /-- a hold pulls the cells together -/
+  hold_nonneg : ∀ j, 0 ≤ hold j
   /-- links carry force -/
   capacity_nonneg : ∀ group, 0 ≤ capacity group
 
@@ -344,7 +348,7 @@ noncomputable def problem : ContactProblem (ι ⊕ l × Fin 3) κ where
   elastic := colony.elastic
   held := colony.held
   c j := (colony.row j).compliance
-  allowed := allowedForces ι colony.capacity
+  allowed := allowedForces colony.hold colony.capacity
   h_pos := colony.h_pos
   posSemidef_A := colony.posSemidef_separation
   ρ_nonneg := colony.ρ_nonneg
@@ -352,7 +356,7 @@ noncomputable def problem : ContactProblem (ι ⊕ l × Fin 3) κ where
   c_nonneg j := (colony.row j).compliance_nonneg
   convex_allowed := convex_allowedForces
   isClosed_allowed := isClosed_allowedForces
-  nonempty_allowed := ⟨0, zero_mem_allowedForces colony.capacity_nonneg⟩
+  nonempty_allowed := ⟨0, zero_mem_allowedForces colony.hold_nonneg colony.capacity_nonneg⟩
 
 /-- **The gap of the problem is the gap the motion leaves**: the offset of a row, what the motion
 of the cells opens over the substep, what their change of length closes, and what the row's

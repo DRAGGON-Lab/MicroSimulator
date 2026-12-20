@@ -21,7 +21,9 @@ links exert, and goes through these steps.
 
 1. *Rows.* Each contact and each axis of each group of links gives a force, a torque and a lever on
    the cells it acts on (`contactSide`, `linkSide`), with an offset and a compliance.
-2. *Limits.* The force of a group of links is held to its capacity (`limitedForce`).
+2. *Limits.* A contact pulls at most with the force that the strains of its two cells hold on to
+   each other with (`State.hold`), and the force of a group of links is held to its capacity
+   (`limitedForce`).
 3. *Resistance.* The walls that a cell overlaps rub it. A wall that presses with the force `P` rubs
    half the cell's length `L` with the force `κ P L / 2` per unit speed (`wallFriction`), which adds
    to the fluid's drags.
@@ -247,6 +249,8 @@ structure Cell where
   grown : ℚ := 0
   /-- the drags of the fluid: along the axis, across it, to spin, and to tumbling -/
   ζ : Fin 4 → ℚ
+  /-- the strain of the cell -/
+  strain : ℕ := 0
   /-- whether the cell is held in place -/
   held : Bool := false
 
@@ -292,6 +296,8 @@ structure State where
   recovery : ℚ := 1 / 8
   /-- the friction of a wall -/
   friction : ℚ := 1 / 2
+  /-- the force with which a cell of each strain holds on to one of each other -/
+  holds : List (List ℚ) := [[0]]
   /-- the axial stiffness of a cell -/
   stiffness : ℚ := 16
   /-- the load up to which growth is free -/
@@ -315,6 +321,8 @@ structure Row where
   compliance : Rounded
   /-- the multiplier -/
   g : Rounded
+  /-- the most the row pulls -/
+  limit : Rounded
 
 /-- What a substep does to one cell. -/
 structure Outcome where
@@ -340,6 +348,12 @@ def total (a : List Rounded) : Rounded := a.foldl (· + ·) 0
 def totals (a : List (Fin 3 → Rounded)) : Fin 3 → Rounded :=
   fun i => total (a.map (· i))
 
+/-- The force with which two cells hold on to each other, by their strains. A wall holds no cell. -/
+def hold (c : Contact) : ℚ :=
+  let strain (cell : ℕ) := (state.cells[cell]?.map (·.strain)).getD 0
+  (c.second.bind fun second =>
+    state.holds[strain c.first]?.bind (·[strain second]?)).getD 0
+
 /-- The rows of the contacts. -/
 def contactRows : List Row := state.contacts.map fun c =>
   let compliance : ℚ := if c.second.isSome then state.contactCompliance else state.wallCompliance
@@ -351,7 +365,8 @@ def contactRows : List Row := state.contacts.map fun c =>
   { sides := ([side c.first (c.y ·) (c.n ·), c.second.bind facing]).filterMap id
     offset := recoveredOffset c.φ state.recovery
     compliance := recoveredCompliance compliance c.φ state.recovery
-    g := c.g }
+    g := c.g
+    limit := state.hold c }
 
 /-- The rows of the links, each axis of each group. -/
 def linkRows : List Row := state.links.flatMap fun group =>
@@ -360,7 +375,8 @@ def linkRows : List Row := state.links.flatMap fun group =>
     { sides := [(group.cell, linkSide (b.p ·) b.l group.σ axis)]
       offset := group.anchor axis - poleEnd (b.x ·) (b.p ·) b.l group.σ axis
       compliance := group.compliance
-      g := force axis }
+      g := force axis
+      limit := group.capacity }
 
 /-- All rows, the contacts first. -/
 def rows : List Row := state.contactRows ++ state.linkRows
@@ -427,6 +443,8 @@ def worked (name : String) : Example :=
       ("drags", .list (state.cells.flatMap fun b => [b.ζ 0, b.ζ 1, b.ζ 2, b.ζ 3])),
       ("swimming", .list (state.cells.map (·.swim))),
       ("growth", .list (state.cells.flatMap fun b => [b.growth, b.l + b.C, b.C, b.grown])),
+      ("strains", .list (state.cells.map fun b => (b.strain : ℚ))),
+      ("holds", .list state.holds.flatten),
       ("contact cells", .list (state.contacts.flatMap fun c =>
         [(c.first : ℚ), (c.second.map (Nat.cast : ℕ → ℚ)).getD (-1)])),
       ("contact places", .list (state.contacts.flatMap fun c => rational c.y ++ [c.φ])),
@@ -447,6 +465,7 @@ def worked (name : String) : Example :=
       ("lever on the second cell", .ofList (state.rows.map (side · 1 |>.lever))),
       ("offset", .ofList (state.rows.map (·.offset))),
       ("compliance", .ofList (state.rows.map (·.compliance))),
+      ("most pull", .ofList (state.rows.map (·.limit))),
       ("limited forces", .ofList (state.rows.map (·.g))),
       ("velocity", .ofList (outcomes.flatMap fun (_, o) => vector o.v)),
       ("turning", .ofList (outcomes.flatMap fun (_, o) => vector o.ω)),
@@ -519,11 +538,43 @@ def pulledAndStalled : State where
     { cell := 1, σ := -1, anchor := ![5 / 2, 0, 1], compliance := 1 / 8, capacity := 8
       g := ![6, 2, 3] }]
 
-/-- **The worked examples of a substep.** The axes and normals need not be unit vectors for the
+/-- Three cells in a row, of two strains. The middle one holds on to both of the others, and its
+contact with one of them pulls, which takes off it some of the load of its contact with the other.
+A wall presses on each of them and holds none. -/
+def holding : State where
+  holds := [[3, 1 / 2], [1 / 2, 0]]
+  cells := [
+    { x := ![0, 0, 0], p := ![1, 0, 0], l := 2, r := 1 / 2, u := ![1 / 4, 0, 0]
+      Ω := ![0, 0, 1 / 2], growth := 1 / 2, C := 1 / 4
+      ζ := ![1 / 16, 5 / 16, 5 / 128, 25 / 256] },
+    { x := ![3, 0, 0], p := ![1, 0, 0], l := 2, r := 1 / 2, u := ![0, 1 / 2, 0]
+      Ω := ![0, 1 / 4, 0], growth := 3 / 4, C := 1 / 8, ζ := ![1 / 8, 5 / 8, 1 / 64, 25 / 128] },
+    { x := ![5, 1 / 4, 0], p := ![0, 1, 0], l := 1, r := 1 / 4, u := ![0, 0, 1 / 2]
+      Ω := ![1 / 2, 0, 0], growth := 1 / 2, C := 0, strain := 1
+      ζ := ![1 / 64, 5 / 64, 5 / 2048, 25 / 4096] }]
+  contacts := [
+    { first := 0, second := some 1, y := ![3 / 2, 0, 0], n := ![1, 0, 0], φ := 1 / 16
+      g := -5 / 2 },
+    { first := 2, second := some 1, y := ![19 / 4, 1 / 8, 0], n := ![-1, 0, 0], φ := 1 / 32
+      g := -1 / 4 },
+    { first := 0, y := ![1 / 2, 0, -1 / 2], n := ![0, 0, -1], φ := -1 / 16, g := 1 / 2 },
+    { first := 1, second := some 2, y := ![19 / 4, -1 / 8, 0], n := ![1, 0, 0], φ := 1 / 16
+      g := -1 / 2 },
+    { first := 1, y := ![7 / 2, 0, 1 / 2], n := ![0, 0, 1], φ := -1 / 8, g := 3 / 2 },
+    { first := 2, y := ![5, 0, -1 / 4], n := ![0, 0, -1], φ := -1 / 32, g := 1 / 4 },
+    { first := 1, second := some 0, y := ![9 / 4, 1 / 4, 0], n := ![-3 / 4, 1 / 4, 0], φ := -1 / 16
+      g := 4 }]
+  links := [
+    { cell := 2, σ := 1, anchor := ![5, 7 / 8, 0], compliance := 1 / 8, capacity := 2
+      g := ![1 / 2, -3 / 8, 0] }]
+
+/-- **The worked examples of a substep.** A wall presses on every cell that moves, so each has a
+wall's friction beside the fluid's drag. The axes and normals need not be unit vectors for the
 formulas to be asked, and some are not, so that every component has a part. -/
 def examples : List Example := [
   colony.worked "cells among walls, held by links",
-  pulledAndStalled.worked "a cell that is pulled and a cell that has stalled"]
+  pulledAndStalled.worked "a cell that is pulled and a cell that has stalled",
+  holding.worked "cells that hold on to each other"]
 
 end Substep
 
