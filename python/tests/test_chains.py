@@ -73,7 +73,7 @@ def test_a_joint_holds_up_to_its_strength(backend: ms.BackendKind) -> None:
     distance, joints = swum(1.02 * thrust)
     # The spring of the joint, a tenth as stiff as a contact, stretches by the
     # thrust over its stiffness.
-    assert distance == pytest.approx(thrust / 1.0e3, rel=0.02)
+    assert abs(distance - thrust / 1.0e3) < 0.02 * thrust / 1.0e3
     assert joints == 1
     distance, joints = swum(0.98 * thrust)
     assert distance > 0.8 * SPEED
