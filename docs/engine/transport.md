@@ -89,7 +89,17 @@ An explicit cell sink has a consequence: uptake must be affordable at the chosen
 
 ## Cell-occupied volume
 
-Transport stores concentration per whole non-wall voxel: cells do not displace the medium they sit in.
+Transport stores concentration per whole non-wall voxel: cells do not displace the medium they sit in. They can slow what diffuses through it. A strain that states `slows_diffusion(d)` says that a signal diffuses inside its cells $d$ times as fast as in the medium, and the engine takes the medium and the cells in a voxel together as one material that diffuses
+
+$$
+g = \frac{1 - 2S}{1 + S}, \qquad S = \sum_k \frac{1 - d_k}{2 + d_k}\,\phi_k
+$$
+
+times as fast as the medium, where $\phi_k$ is the share of the voxel that the cells of strain $k$ fill. This is Maxwell's result for a dilute suspension of spheres, and for particles that nothing enters it is $(1-\phi)/(1+\phi/2)$. It is exact where a voxel is empty and where one kind of cell fills it. Cells that overlap, or whose volume is spread over nearby voxels, can add up to more than a voxel holds, and $S$ is then divided by the sum of the $\phi_k$, so $g$ always lies between zero and one.
+
+The factor scales the diffusion coefficient of every signal at its site. A face between two sites takes the harmonic mean of their factors, $2 g_a g_b / (g_a + g_b)$, which is what two half spacings in series conduct, and a face to a reservoir takes the factor of its site. Both sides of a face use the same number, so transport stays conservative. The flow's advection is not changed. The volume fractions come from the same deposit as a strain's `degrades` rule, with the radius and the interval that `refreshing_degradation_every` sets, and the factors are frozen between refreshes.
+
+Cells packed tightly enough close their sites when $d$ is zero. A signal that those cells also take up is then not resupplied, and an uptake that was affordable in open medium can overdraw the site and fail the step. Small molecules such as oxygen and glucose do enter biofilms, so a positive $d$ is the usual choice.
 
 ## What crosses the boundaries
 
