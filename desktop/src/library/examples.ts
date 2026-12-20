@@ -192,6 +192,12 @@ export const examples: Example[] = [
   ),
 
   entry(
+    "Cells that climb a gradient",
+    "Signals between cells",
+    0.1,
+    "tutorial-chemotaxis",
+  ),
+  entry(
     "A signal every cell makes",
     "Signals between cells",
     0.01,

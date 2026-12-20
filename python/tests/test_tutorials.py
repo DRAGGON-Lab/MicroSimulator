@@ -37,6 +37,7 @@ _MODELS: tuple[tuple[str, dict[str, JSONValue]], ...] = (
     ),
     ("plasmid_segregation.py", {"copies_per_cell": 10}),
     ("conjugation.py", {"transfer_probability": 0.1}),
+    ("chemotaxis.py", {}),
     ("danino_clock.py", {}),
     ("biopixel_trap.py", {}),
     ("pillar_channel.py", {}),
@@ -44,7 +45,7 @@ _MODELS: tuple[tuple[str, dict[str, JSONValue]], ...] = (
 
 # Every model whose cells divide at a length drawn for each of them.
 _FOUNDER_MODELS: tuple[tuple[str, dict[str, JSONValue]], ...] = (
-    *_MODELS,
+    *(entry for entry in _MODELS if entry[0] != "chemotaxis.py"),
     ("../culture_dish.py", {}),
     ("../microfluidic_trap.py", {}),
 )
