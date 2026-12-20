@@ -4,8 +4,6 @@
     "resolved_flow_divergence": ["resolved_flow_divergence"],
     "resolved_flow_gradient": ["resolved_flow_gradient"],
     "resolved_flow_block_operator": ["resolved_flow_block_operator"],
-    "resolved_flow_convection": ["resolved_flow_convection"],
-    "resolved_flow_wall_shear": ["resolved_flow_wall_shear"],
     "resolved_flow_solve": [
       "flow_dot_partial", "flow_partial_reduce", "flow_pcg_begin", "flow_pcg_initialize",
       "flow_pcg_precondition", "flow_pcg_step", "flow_pcg_step_length", "flow_pcg_step_weight",
@@ -16,10 +14,9 @@
     "pressure_operator_dot": ["pressure_operator_dot"],
     "depth_flow_operator": ["depth_flow_operator_double", "depth_pair_operator"],
     "depth_flow_velocity": ["depth_flow_velocity_double", "depth_pair_velocity"],
-    "inertial_two_step": [],
     "port_flow_combination": [],
     "port_superposition": [],
-    "drift_rates": ["drift_rates"],
+    "drift_rates": ["step_drift_kernel"],
     "contact_substep": [
       "step_accept_kernel", "step_bodies_kernel", "step_limit_links_kernel",
       "step_link_rows_kernel", "step_move_kernel", "step_rows_build_kernel",
@@ -27,24 +24,32 @@
     ],
     "contact_substep_by_steps": ["step_solve_respond_kernel", "step_solve_rows_kernel"],
     "link_binding": [],
-    "cell_growth": ["advance_growth"],
+    "cell_growth": [],
+    "wall_shear": [],
     "dilution": [],
-    "transport_step": ["advance_signal_grid"]
+    "transport_step": [
+      "implicit_jacobi", "implicit_residual_terms", "reduce_signal_sum_pairs", "reduce_sum_pairs",
+      "signal_grouped", "signal_implicit_residual_terms", "signal_square_terms",
+      "signal_sweep_check"
+    ],
+    "transport_step_by_sweeps": [
+      "implicit_jacobi", "implicit_residual_terms", "reduce_signal_sum_pairs", "reduce_sum_pairs",
+      "signal_implicit_jacobi", "signal_implicit_residual_terms", "signal_square_terms",
+      "signal_sweep_check"
+    ]
   },
   "without_examples": {
     "where cells touch each other": [
-      "cell_pair_count_kernel", "cell_pair_fill_kernel", "step_overlap_flags_kernel",
+      "step_overlap_flags_kernel",
       "step_pair_count_kernel", "step_pair_fill_kernel"
     ],
     "where cells touch walls": [
-      "external_count", "external_fill", "step_wall_count_kernel", "step_wall_fill_kernel"
+      "step_wall_count_kernel", "step_wall_fill_kernel"
     ],
     "the drag of a spheroid, and what crowding adds to it": ["step_bodies_kernel"],
-    "the turn of a cell's axis": ["drift_advance", "step_move_kernel"],
-    "the drift of cells within a contact substep": ["step_drift_kernel"],
+    "the turn of a cell's axis": ["step_move_kernel"],
     "the length of a contact substep": ["step_begin_bounds_kernel"],
     "the iteration that finds the contact forces": [
-      "contact_record", "contact_respond", "contact_solve", "contact_step_tree", "contact_tree",
       "step_probe_decide_kernel", "step_probe_rotation_kernel", "step_row_bound_kernel",
       "step_solve_finish_kernel", "step_solve_group_kernel", "step_solve_prepare_kernel",
       "step_solve_record_kernel", "step_solve_respond_kernel", "step_solve_rows_kernel",
@@ -64,36 +69,21 @@
       "depth_pair_step_length", "depth_pair_step_weight", "depth_pair_sum", "depth_pair_update",
       "depth_update_tiles"
     ],
-    "the Crank-Nicolson step of a signal": [
-      "crank_nicolson_jacobi", "crank_nicolson_residual_terms", "reduce_signal_sum_pairs",
-      "reduce_sum_pairs", "signal_crank_nicolson_jacobi", "signal_crank_nicolson_residual_terms",
-      "signal_grouped", "signal_square_terms", "signal_sweep_check"
-    ],
     "the rates of species, and of signals coupled to cells": [
-      "advance_coupled_cells", "advance_coupled_grid", "advance_species",
+      "advance_coupled_cells", "advance_coupled_grid",
       "coupled_scatter_stencils", "evaluate_cell_rules"
     ],
     "the share of a cell in each voxel, and its reading of a field there": [
       "deposit_gather", "deposit_sites", "deposit_weights"
     ],
-    "the porosity of a colony and the closure of its occupied volume": [
-      "occupancy_assemble", "occupancy_component_sums", "occupancy_concentration",
-      "occupancy_face", "occupancy_finish", "occupancy_geometry", "occupancy_jacobi",
-      "occupancy_normalize", "occupancy_product", "occupancy_residual", "occupancy_sum",
-      "occupancy_volumes"
-    ],
     "the rates at which links bind and let go": [],
     "the division of a cell": []
   },
   "without_mathematics": [
-    "cell_bounds_kernel", "cell_candidate_count_kernel", "cell_candidate_fill_kernel",
-    "cell_grid_fill_kernel", "cell_grid_place_kernel", "cell_width_leaf_kernel",
-    "cell_width_pair_kernel", "coupled_scatter_count", "coupled_scatter_fill",
+    "coupled_scatter_count", "coupled_scatter_fill",
     "coupled_scatter_sort", "deposit_count", "deposit_fill",
-    "depth_flow_scatter", "inclusive_scan_step", "occupancy_labels_init",
-    "occupancy_labels_step", "occupancy_remap", "scan_add", "scan_blocks",
-    "sort_long_lists", "step_accept_commit_kernel", "step_append_check_kernel",
-    "step_append_commit_kernel", "step_append_kernel",
+    "depth_flow_scatter", "inclusive_scan_step", "scan_add", "scan_blocks",
+    "sort_long_lists", "step_accept_commit_kernel", "step_append_commit_kernel", "step_append_kernel",
     "step_bounds_kernel", "step_candidate_count_kernel", "step_candidate_fill_kernel",
     "step_detect_clear_kernel", "step_grid_fill_kernel", "step_incidence_count_kernel",
     "step_incidence_fill_kernel", "step_incidence_sort_kernel", "step_keyed_count_kernel",
@@ -101,6 +91,6 @@
     "step_place_kernel", "step_round_begin_kernel", "step_rows_clear_kernel",
     "step_rows_commit_kernel", "step_scan_kernel", "step_solve_copy_kernel",
     "step_substep_begin_kernel", "step_touches_fill_kernel", "step_touches_total_kernel",
-    "step_width_kernel", "zero_values"
+    "step_width_kernel"
   ]
 }

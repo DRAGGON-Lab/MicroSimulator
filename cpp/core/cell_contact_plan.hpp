@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cstddef>
+#include <cstdint>
 #include <span>
 #include <vector>
 
@@ -10,11 +10,11 @@
 
 namespace microsimulator::detail {
 
-// What every backend's cell contact kernels read, in the layout of
-// shared/device_types.h. The capacities start at
-// zero; a backend sets them to the storage it holds.
+// The cells as every backend's contact kernels read them, and the number of
+// buckets they hash the cells into.
 struct CellContactPlan {
-  device::CellContactData data{};
+  std::uint32_t cell_count{0};
+  std::uint32_t bucket_count{0};
   // Each cell's center with its length in w, and its axis with its radius
   // in w, by slot.
   std::vector<device::float4> centers;
@@ -22,14 +22,7 @@ struct CellContactPlan {
   std::vector<CellId> ids;
 };
 
-// Validates a detection and lays it out for the kernels.
-[[nodiscard]] CellContactPlan plan_cell_contacts(const WorldState& state,
-                                                 const ContactParameters& parameters);
-
-// The candidate pairs the broad phase wrote, ordered by the ids of the first
-// and second cell.
-[[nodiscard]] std::vector<ContactCandidate> finish_cell_candidates(
-    const CellContactPlan& plan, std::span<const device::uint2> candidates);
+[[nodiscard]] CellContactPlan plan_cell_contacts(const WorldState& state);
 
 // The contact graph of the records the narrow phase wrote, ordered by the ids
 // of the first and second cell and the ordinal.

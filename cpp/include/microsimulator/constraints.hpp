@@ -18,8 +18,6 @@ enum class ConstraintRegion : std::uint8_t {
   inside,
 };
 
-using SphereRegion = ConstraintRegion;
-
 enum class ExternalConstraintKind : std::uint8_t {
   plane,
   sphere,
@@ -33,25 +31,20 @@ enum class RodContactLocation : std::uint8_t {
   interior,
 };
 
-using RodEndpoint = RodContactLocation;
-
 struct PlaneConstraintInit {
   Vec3 point{};
   Vec3 inward_normal{0.0F, 1.0F, 0.0F};
-  float coefficient{1.0F};
 };
 
 struct SphereConstraintInit {
   Vec3 center{};
   float radius{1.0F};
-  float coefficient{1.0F};
-  SphereRegion allowed_region{SphereRegion::outside};
+  ConstraintRegion allowed_region{ConstraintRegion::outside};
 };
 
 struct BoxConstraintInit {
   Vec3 center{};
   Vec3 half_extents{1.0F, 1.0F, 1.0F};
-  float coefficient{1.0F};
   ConstraintRegion allowed_region{ConstraintRegion::outside};
 };
 
@@ -59,7 +52,6 @@ struct CylinderConstraintInit {
   Vec3 center{};
   float radius{1.0F};
   float half_height{1.0F};
-  float coefficient{1.0F};
   ConstraintRegion allowed_region{ConstraintRegion::outside};
 };
 
@@ -67,22 +59,19 @@ struct PlaneConstraint {
   ConstraintId id{invalid_constraint_id};
   Vec3 point{};
   Vec3 inward_normal{0.0F, 1.0F, 0.0F};
-  float coefficient{1.0F};
 };
 
 struct SphereConstraint {
   ConstraintId id{invalid_constraint_id};
   Vec3 center{};
   float radius{1.0F};
-  float coefficient{1.0F};
-  SphereRegion allowed_region{SphereRegion::outside};
+  ConstraintRegion allowed_region{ConstraintRegion::outside};
 };
 
 struct BoxConstraint {
   ConstraintId id{invalid_constraint_id};
   Vec3 center{};
   Vec3 half_extents{1.0F, 1.0F, 1.0F};
-  float coefficient{1.0F};
   ConstraintRegion allowed_region{ConstraintRegion::outside};
 };
 
@@ -91,7 +80,6 @@ struct CylinderConstraint {
   Vec3 center{};
   float radius{1.0F};
   float half_height{1.0F};
-  float coefficient{1.0F};
   ConstraintRegion allowed_region{ConstraintRegion::outside};
 };
 
@@ -140,7 +128,6 @@ class ConstraintSet {
 
 struct ConstraintContactParameters {
   float activation_margin{0.0F};
-  float degeneracy_epsilon{1.0e-6F};
 };
 
 struct ExternalContact {
@@ -152,7 +139,6 @@ struct ExternalContact {
   Vec3 point_on_cell{};
   Vec3 normal{};
   float signed_separation{0.0F};
-  float weight{1.0F};
 };
 
 void validate_constraint_contact_parameters(const ConstraintContactParameters& parameters);
@@ -176,18 +162,5 @@ class ExternalContactGraph {
   std::vector<std::size_t> incidence_offsets_{0};
   std::vector<std::size_t> incidence_contact_indices_;
 };
-
-[[nodiscard]] ExternalContactGraph find_external_contacts_cpu(
-    const WorldState& state, const ConstraintSet& constraints,
-    const ConstraintContactParameters& parameters = ConstraintContactParameters{});
-
-// The contacts of `find_external_contacts_cpu`, except that a box or cylinder
-// that cells live inside reports one contact for every face a cell end is
-// near rather than for the nearest face alone. Each face of a container is an
-// independent half-space, which is what a solve with unilateral rows needs to
-// hold a cell in a corner.
-[[nodiscard]] ExternalContactGraph find_external_contact_faces_cpu(
-    const WorldState& state, const ConstraintSet& constraints,
-    const ConstraintContactParameters& parameters = ConstraintContactParameters{});
 
 }  // namespace microsimulator

@@ -1,12 +1,15 @@
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 #include "microsimulator/threads.hpp"
+#include "uniform_flow.hpp"
 
 // Every scenario here is large enough that each threaded loop it reaches is
 // split into several pieces, and must produce the same bits on any number of
@@ -67,7 +70,7 @@ std::vector<float> contact_dynamics() {
   simulation.add_plane_constraint(floor);
   std::vector<float> values;
   for (int step = 0; step < 3; ++step) {
-    const auto result = simulation.step(0.02F, {}, {}, {});
+    const auto result = simulation.step(0.02F, microsimulator::ContactDynamicsParameters{});
     assert(result.report.max_rows > 2000);
     values.insert(values.end(), result.axial_loads.begin(), result.axial_loads.end());
     values.push_back(static_cast<float>(result.report.iterations));
@@ -88,12 +91,12 @@ SignalGridSpec grid(std::uint32_t nx, std::uint32_t ny, std::uint32_t nz) {
   spec.shape = {.x = nx, .y = ny, .z = nz};
   spec.spacing = {1.0F, 1.0F, 1.0F};
   spec.diffusion = {0.6F, 0.2F};
-  spec.advection = {{0.1F, 0.0F, 0.0F}, {0.0F, -0.05F, 0.0F}};
   spec.x_lower = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {2.0F, 0.5F}};
   spec.obstacles.assign(spec.site_count(), 0);
   for (std::size_t site = 0; site < spec.site_count(); site += 37) {
     spec.obstacles[site] = 1;
   }
+  spec.velocity_field = uniform_flow(spec, {0.1F, -0.05F, 0.0F});
   return spec;
 }
 
@@ -106,9 +109,8 @@ std::vector<float> initial_levels(const SignalGridSpec& spec) {
   return levels;
 }
 
-std::vector<float> signal_grid(microsimulator::SignalIntegrationKind integration, float dt) {
+std::vector<float> signal_grid(float dt) {
   auto spec = grid(28, 26, 24);
-  spec.integration = integration;
   Simulation simulation;
   simulation.configure_signal_grid(spec, initial_levels(spec));
   for (int step = 0; step < 3; ++step) {
@@ -122,14 +124,13 @@ std::vector<float> signal_grid(microsimulator::SignalIntegrationKind integration
   return values;
 }
 
-std::vector<float> coupled_rates(microsimulator::SignalIntegrationKind integration) {
+std::vector<float> coupled_rates() {
   auto spec = grid(40, 40, 4);
   spec.obstacles.clear();
-  spec.integration = integration;
   Simulation simulation({.backend = microsimulator::Backend::cpu(), .species_count = 2});
   simulation.configure_signal_grid(spec, initial_levels(spec));
   add_packed_cells(simulation, 12, 36, {1.5F, 1.5F, 1.5F}, {1.0F, 3.0F});
-  simulation.set_coupled_rate_plan(microsimulator::CoupledRatePlan(
+  simulation.set_rate_plan(microsimulator::RatePlan(
       2, 2,
       {
           {.operation = RateOp::signal, .first = 0},
@@ -153,8 +154,8 @@ std::vector<float> coupled_rates(microsimulator::SignalIntegrationKind integrati
 std::vector<float> species_rates() {
   Simulation simulation({.backend = microsimulator::Backend::cpu(), .species_count = 2});
   add_packed_cells(simulation, 12, 36, {0.0F, 0.0F, 0.0F}, {1.0F, 3.0F});
-  simulation.set_species_rate_plan(microsimulator::SpeciesRatePlan(
-      2,
+  simulation.set_rate_plan(microsimulator::RatePlan(
+      2, 0,
       {
           {.operation = RateOp::species, .first = 0},
           {.operation = RateOp::species, .first = 1},
@@ -162,7 +163,7 @@ std::vector<float> species_rates() {
           {.operation = RateOp::cell_length},
           {.operation = RateOp::subtract, .first = 3, .second = 2},
       },
-      {4, 2}));
+      {4, 2}, {}));
   for (int step = 0; step < 3; ++step) {
     simulation.step(0.01F);
   }
@@ -177,7 +178,6 @@ SignalGridSpec duct(std::uint32_t nx, std::uint32_t ny, std::uint32_t nz) {
   spec.shape = {.x = nx, .y = ny, .z = nz};
   spec.spacing = {0.7F, 1.1F, 0.6F};
   spec.diffusion = {0.0F};
-  spec.advection = {{0.0F, 0.0F, 0.0F}};
   spec.y_lower = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
   spec.y_upper = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
   spec.obstacles.assign(spec.site_count(), 0);
@@ -189,19 +189,29 @@ SignalGridSpec duct(std::uint32_t nx, std::uint32_t ny, std::uint32_t nz) {
   return spec;
 }
 
+// A port across the whole lower y face that carries `speed` into the grid,
+// and one across the whole upper y face held at zero pressure.
+std::array<microsimulator::FlowPort, 2> along_y(const SignalGridSpec& spec, float speed) {
+  const microsimulator::GridFacePatch whole{.begin = {0, 0}, .end = {spec.shape.x, spec.shape.z}};
+  return {microsimulator::FlowPort{.face = microsimulator::GridFace::y_lower,
+                                   .patch = whole,
+                                   .kind = microsimulator::FlowPortKind::speed,
+                                   .value = speed},
+          microsimulator::FlowPort{.face = microsimulator::GridFace::y_upper,
+                                   .patch = whole,
+                                   .kind = microsimulator::FlowPortKind::pressure,
+                                   .value = 0.0F}};
+}
+
 std::vector<float> depth_averaged_flow() {
   const auto spec = duct(80, 72, 2);
-  std::vector<float> mobility(spec.site_count());
-  for (std::size_t site = 0; site < mobility.size(); ++site) {
-    // Mobility is uniform through the depth of each column.
-    const auto column = site / spec.shape.z;
-    mobility[site] = spec.solid_site(site) ? 0.0F : 0.4F + 0.01F * static_cast<float>(column % 17);
+  microsimulator::FlowParameters parameters;
+  parameters.forcing.drag.resize(spec.site_count());
+  for (std::size_t site = 0; site < spec.site_count(); ++site) {
+    parameters.forcing.drag[site] = 0.25F * static_cast<float>((site / spec.shape.z) % 17);
   }
-  microsimulator::DepthAveragedFlowParameters parameters;
-  parameters.mean_inlet_speed = 3.5F;
-  parameters.relative_tolerance = 1.0e-6F;
   Simulation simulation;
-  const auto result = simulation.solve_depth_averaged_flow(spec, mobility, parameters);
+  const auto result = simulation.solve_flow(spec, along_y(spec, 3.5F), parameters);
   std::vector<float> values{static_cast<float>(result.report.iterations),
                             result.report.relative_residual};
   append(values, result.field);
@@ -214,13 +224,12 @@ std::vector<float> resolved_flow() {
   for (std::size_t site = 0; site < drag.size(); site += 5) {
     drag[site] = 12.0F;
   }
-  microsimulator::ResolvedFlowParameters parameters;
-  parameters.mean_inlet_speed = 2.0F;
-  parameters.relative_tolerance = 1.0e-5F;
-  parameters.inner_relative_tolerance = 1.0e-5F;
+  microsimulator::FlowParameters parameters{.solver = microsimulator::FlowSolverKind::resolved,
+                                            .relative_tolerance = 1.0e-5F};
+  parameters.forcing.drag = std::move(drag);
   Simulation simulation;
-  const auto result = simulation.solve_resolved_flow(spec, drag, parameters);
-  std::vector<float> values{static_cast<float>(result.report.outer_iterations),
+  const auto result = simulation.solve_flow(spec, along_y(spec, 2.0F), parameters);
+  std::vector<float> values{static_cast<float>(result.report.iterations),
                             static_cast<float>(result.report.inner_iterations),
                             result.report.relative_residual};
   append(values, result.field);
@@ -242,13 +251,9 @@ void require_thread_invariance(const Scenario& scenario) {
 }  // namespace
 
 int main() {
-  using microsimulator::SignalIntegrationKind;
   require_thread_invariance(contact_dynamics);
-  require_thread_invariance([] { return signal_grid(SignalIntegrationKind::forward_euler, 0.05F); });
-  require_thread_invariance([] { return signal_grid(SignalIntegrationKind::crank_nicolson, 0.5F); });
-  require_thread_invariance([] { return signal_grid(SignalIntegrationKind::backward_euler, 0.5F); });
-  require_thread_invariance([] { return coupled_rates(SignalIntegrationKind::forward_euler); });
-  require_thread_invariance([] { return coupled_rates(SignalIntegrationKind::crank_nicolson); });
+  require_thread_invariance([] { return signal_grid(0.5F); });
+  require_thread_invariance(coupled_rates);
   require_thread_invariance(species_rates);
   require_thread_invariance(depth_averaged_flow);
   require_thread_invariance(resolved_flow);

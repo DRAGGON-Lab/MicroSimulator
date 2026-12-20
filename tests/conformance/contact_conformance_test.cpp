@@ -4,7 +4,7 @@
 #include <cstdint>
 
 #include "backend_devices.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace {
 
@@ -45,7 +45,6 @@ void compare_graphs(const microsimulator::ContactGraph& actual,
     assert(close(actual_contact.normal.y, expected_contact.normal.y));
     assert(close(actual_contact.normal.z, expected_contact.normal.z));
     assert(close(actual_contact.signed_separation, expected_contact.signed_separation));
-    assert(close(actual_contact.weight, expected_contact.weight));
   }
   for (std::size_t slot = 0; slot < expected.cell_count(); ++slot) {
     const auto actual_indices =
@@ -135,7 +134,7 @@ void run_compacted_identity_geometry(microsimulator::BackendKind backend,
     microsimulator::CellInit second = first;
     second.position.y = 0.2F;
     simulation->add_cell(second);
-    simulation->divide_equal(parent);
+    simulation->divide(parent);
   }
   compare_graphs(candidate.find_cell_contacts(), reference.find_cell_contacts());
 }
@@ -145,10 +144,6 @@ void run_compacted_identity_geometry(microsimulator::BackendKind backend,
 int main() {
   microsimulator::test::for_each_backend_device(
       [](microsimulator::BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation capability_probe({.backend = {.kind = backend, .device_index = device_index}});
-        if (!capability_probe.supports(microsimulator::BackendFeature::cell_contacts)) {
-          return;
-        }
         run_empty_and_single_cell(backend, device_index);
         run_mixed_geometry(backend, device_index);
         run_dense_geometry(backend, device_index);

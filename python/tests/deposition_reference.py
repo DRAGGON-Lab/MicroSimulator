@@ -12,7 +12,12 @@ from collections.abc import Iterable
 from typing import Protocol
 
 import numpy as np
-from microsimulator import SignalGridSpec, Vec3
+from engine import (
+    SignalGridSpec,
+)
+from microsimulator import (
+    Vec3,
+)
 from native_flow import biomass_volume
 from numpy.typing import NDArray
 

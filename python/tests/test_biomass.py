@@ -7,6 +7,11 @@ from pathlib import Path
 
 import microsimulator as ms
 import pytest
+from engine import (
+    CellInit,
+    Simulation,
+    simulation_of,
+)
 
 
 def _biomass_volume(length: float, radius: float) -> float:
@@ -21,14 +26,13 @@ def _capsule_volume(length: float, radius: float) -> float:
     return _biomass_volume(length, radius) - (2.0 / 3.0) * math.pi * radius**3
 
 
-@pytest.mark.parametrize("fraction", [0.2, 0.5, 0.8])
-def test_division_preserves_biomass_and_intracellular_amount(fraction: float) -> None:
-    simulation = ms.Simulation(species_count=1)
-    cell = ms.CellInit()
+def test_division_preserves_biomass_and_intracellular_amount() -> None:
+    simulation = Simulation(species_count=1)
+    cell = CellInit()
     cell.length, cell.radius, cell.species = 6, 0.5, [3]
     parent = simulation.add_cell(cell)
     initial = _biomass_volume(cell.length, cell.radius)
-    daughters = [simulation.cell(i) for i in simulation.divide(parent, fraction)]
+    daughters = [simulation.cell(i) for i in simulation.divide(parent)]
     assert math.isclose(
         sum(_biomass_volume(c.length, c.radius) for c in daughters), initial, rel_tol=1e-6
     )
@@ -43,20 +47,17 @@ def test_division_preserves_biomass_and_intracellular_amount(fraction: float) ->
 
 
 @pytest.mark.parametrize("backend", list(ms.BackendKind))
-@pytest.mark.parametrize("integration", list(ms.SignalIntegrationKind))
 def test_realized_growth_consumes_exactly_its_yield_on_every_backend(
-    backend: ms.BackendKind, integration: ms.SignalIntegrationKind, tmp_path: Path
+    backend: ms.BackendKind, tmp_path: Path
 ) -> None:
     if not ms.backend_available(backend):
         pytest.skip("backend unavailable")
     nutrient = ms.Signal("nutrient")
     marker = ms.Species("marker")
     # One voxel of medium, 4 on a side, that nothing enters or leaves.
-    bath = (
-        ms.Chamber(lattice=ms.Lattice(origin=(-2, -2, -2), shape=(1, 1, 1), spacing=(4, 4, 4)))
-        .carrying(nutrient, ms.Medium(initial=10.0))
-        .integrating(integration)
-    )
+    bath = ms.Chamber(
+        lattice=ms.Lattice(origin=(-2, -2, -2), shape=(1, 1, 1), spacing=(4, 4, 4))
+    ).carrying(nutrient, ms.Medium(initial=10.0))
     cell = (
         ms.Strain("cell")
         .grows(0.7)
@@ -87,4 +88,4 @@ def test_realized_growth_consumes_exactly_its_yield_on_every_backend(
     restored = ms.Model.load(tmp_path / "biomass.json", ms.Backend(backend))
     model.step(0.02)
     restored.step(0.02)
-    assert restored.simulation.signal_levels == model.simulation.signal_levels
+    assert simulation_of(restored).signal_levels == simulation_of(model).signal_levels

@@ -108,7 +108,6 @@
             0.0,
             0.0
           ],
-          "coefficient": 1.0,
           "half_height": 1.0,
           "id": "1",
           "radius": 60.0
@@ -123,7 +122,7 @@
   },
   "integrity": {
     "algorithm": "sha256",
-    "frame": "170474d738e3f46e3d4dec9528788cb611db7f410072044888277dacb59b7ba2"
+    "frame": "c82187e02c98f53c67de5498ad6a2da00481f39d27ef92dfda914452d4d1d9bd"
   },
   "producer": {
     "name": "microsimulator",

@@ -25,7 +25,6 @@ ms::ModelBuilder build() {
     }
   }
     .carrying(signal_, {.diffusion = 10.0F})
-    .integrating(ms::SignalIntegrationKind::crank_nicolson)
     .solving({.absolute_tolerance = 1.0e-12F});
   return ms::Model::builder("signaling single_gene")
     .inside(device)

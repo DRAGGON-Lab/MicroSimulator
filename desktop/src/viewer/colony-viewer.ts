@@ -59,7 +59,6 @@ import {
   interpolateViewOrientation,
   shortestViewQuaternion,
   targetDirection,
-  DEFAULT_VIEW_CUBE_PALETTE,
   ViewCube,
   type ViewCubePalette,
   type ViewCubeTarget,
@@ -92,21 +91,6 @@ export interface StagePalette {
   readonly highlight: number;
   readonly viewCube: ViewCubePalette;
 }
-
-export const DEFAULT_STAGE_PALETTE: StagePalette = {
-  ground: "dark",
-  background: 0x0b0f0e,
-  gridCenter: 0x34413c,
-  gridLines: 0x222b27,
-  fillLight: 0x8be0bd,
-  wall: 0xd7e8e3,
-  chamber: 0xcfdcea,
-  wallEdge: 0x9adbc8,
-  deviceOpacity: 1,
-  signalOpacity: 0.74,
-  highlight: 0xffffff,
-  viewCube: DEFAULT_VIEW_CUBE_PALETTE,
-};
 
 interface CameraTransition {
   readonly startedAt: number;
@@ -176,7 +160,7 @@ export class ColonyViewer {
     host: HTMLElement,
     viewCubeElement: HTMLElement,
     onSelection: SelectionCallback,
-    palette: StagePalette = DEFAULT_STAGE_PALETTE,
+    palette: StagePalette,
   ) {
     this.onSelection = onSelection;
     this.palette = palette;

@@ -21,20 +21,25 @@ from pathlib import Path
 import numpy as np
 from microsimulator import (
     BackendKind,
+    CellSnapshot,
+    GridFace,
+    Vec3,
+)
+from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
     BiomassDeposit,
     BiomassDepositParameters,
     CellInit,
-    CellSnapshot,
     DepositCells,
-    DepthAveragedFlowParameters,
+    FlowParameters,
+    FlowPort,
+    FlowPortKind,
     GridBoundaryKind,
+    GridFacePatch,
     GridShape,
     SignalGridAffineReaction,
     SignalGridSpec,
     SignalGridVelocityField,
-    SignalIntegrationKind,
     Simulation,
-    Vec3,
 )
 
 WIDTH, LENGTH, HEIGHT = 20.0, 40.0, 4.0
@@ -74,8 +79,6 @@ def channel_grid(nx: int, ny: int, h: float) -> SignalGridSpec:
     spec.spacing = Vec3(h, h, HEIGHT)
     spec.origin = Vec3(h / 2, h / 2, HEIGHT / 2)
     spec.diffusion = [DIFFUSION]
-    spec.advection = [Vec3()]
-    spec.integration = SignalIntegrationKind.BACKWARD_EULER
     for name, level in (("y_lower", 1.0), ("y_upper", 0.0)):
         boundary = getattr(spec, name)
         boundary.kind = GridBoundaryKind.FIXED
@@ -106,27 +109,33 @@ def deposit_biomass(
     return sim.deposit_biomass(spec, rods, parameters)
 
 
-def biomass_mobility(deposit: BiomassDeposit) -> list[float]:
-    """The relative mobility 1 / (1 + d) of each site under the drag of its biomass.
+def biomass_drag(deposit: BiomassDeposit, height: float) -> list[float]:
+    """The drag of each site's biomass that divides its column's mobility by 1 + D.
 
     Biomass at volume fraction f, capped at MAX_VOLUME_FRACTION, resists flow
-    with the drag d = DRAG f^2 / (1 - f)^3. The grid is one site deep, so a
-    site's density is its column's fraction.
+    by D = DRAG f^2 / (1 - f)^3. A gap of height H divides its mobility by
+    1 + H^2 d / 12 under the drag d, so d = 12 D / H^2. The grid is one site
+    deep, so a site's density is its column's fraction.
     """
 
     fraction = np.minimum(np.asarray(deposit.density, dtype=np.float64), MAX_VOLUME_FRACTION)
-    drag = DRAG * fraction**2 / (1 - fraction) ** 3
-    return (1 / (1 + drag)).tolist()
+    resistance = DRAG * fraction**2 / (1 - fraction) ** 3
+    return (12 * resistance / height**2).tolist()
 
 
 def solve_flow(
-    sim: Simulation, spec: SignalGridSpec, mobility: Sequence[float] = ()
+    sim: Simulation, spec: SignalGridSpec, drag: Sequence[float] = ()
 ) -> SignalGridVelocityField:
     """The depth-averaged channel flow at the mean inlet speed."""
 
-    parameters = DepthAveragedFlowParameters()
-    parameters.mean_inlet_speed = SPEED
-    return sim.solve_depth_averaged_flow(spec, list(mobility), parameters).field
+    across = GridFacePatch((0, 0), (spec.shape.x, spec.shape.z))
+    ports = [
+        FlowPort(GridFace.Y_LOWER, across, FlowPortKind.SPEED, SPEED),
+        FlowPort(GridFace.Y_UPPER, across, FlowPortKind.PRESSURE, 0.0),
+    ]
+    parameters = FlowParameters()
+    parameters.forcing.drag = list(drag)
+    return sim.solve_flow(spec, ports, parameters).field
 
 
 def run(h: float, dt: float, refresh: float, duration: float, backend: BackendKind) -> Result:
@@ -166,8 +175,8 @@ def run(h: float, dt: float, refresh: float, duration: float, backend: BackendKi
         time = step * dt
         cells = sim.cells()
         if time + 1e-9 >= next_refresh:
-            mobility = biomass_mobility(deposit_biomass(sim, spec, cells))
-            field = solve_flow(sim, spec, mobility)
+            drag = biomass_drag(deposit_biomass(sim, spec, cells), spec.spacing.z * spec.shape.z)
+            field = solve_flow(sim, spec, drag)
             sim.set_velocity_field(field)
             next_refresh += refresh
         old = np.asarray(sim.signal_levels, dtype=np.float64)

@@ -9,9 +9,9 @@ import type {
   Run,
 } from "../src/generated/documents.ts";
 
-describe("the generated sources", () => {
+describe("the generated types", () => {
   it("are what the schemas give", () => {
-    expect(stale()).toEqual([]);
+    expect(stale()).toBe(false);
   });
 
   it("type the documents of the specification", () => {
@@ -44,14 +44,14 @@ describe("the generated sources", () => {
         stop: { steps: 200 },
       },
     };
-    expect(run.spec.model?.spec?.strains?.[0]?.name).toBe("cell");
+    expect(run.spec.model.spec?.strains?.[0]?.name).toBe("cell");
 
     // @ts-expect-error An operation takes exactly as many operands as it has.
     const arity: Expression = { op: "Add", args: [1] };
     // @ts-expect-error A device is one of the five the specification names.
     const device: Device = { type: "Flask" };
-    // @ts-expect-error A run names its model or holds it, and never both.
-    const both: Run["spec"] = { modelRef: { name: "colony" }, model: {} };
-    expect([arity, device, both]).toHaveLength(3);
+    // @ts-expect-error A run holds its model.
+    const modelless: Run["spec"] = { seed: "7" };
+    expect([arity, device, modelless]).toHaveLength(3);
   });
 });

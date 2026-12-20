@@ -6,14 +6,13 @@ import {
   parseDocument,
   resolveDocument,
   symbolsOf,
-  validateDocument,
-  type DocumentIssue,
   type JsonValue,
   type Model,
   type ModelSpec,
   type Run,
   type Symbols,
 } from "@microsimulator/model";
+import type { DocumentIssue } from "../engine/engine.ts";
 
 // Where a member sits in a model: the keys and indices that lead to it from
 // the model's resource, as in ["spec", "strains", 0, "growth"].
@@ -22,7 +21,7 @@ export type Path = ReadonlyArray<string | number>;
 // A model as a resource: its metadata and its spec, as a Model document holds
 // them and as a Run holds them inline.
 export interface ModelResource {
-  metadata?: { name?: string; [key: string]: unknown };
+  metadata?: { name?: string };
   spec?: ModelSpec;
 }
 
@@ -38,7 +37,10 @@ export interface OpenDocument {
   // form shows these where the document states nothing.
   effective: ModelResource;
   symbols: Symbols;
+  // What the engine last found to stop the document from running.
   issues: DocumentIssue[];
+  // Whether the engine has checked the document as it now stands.
+  checked: boolean;
   // Whether the document differs from what its file holds.
   dirty: boolean;
 }
@@ -139,7 +141,7 @@ export function describe(
   try {
     run = resolveDocument(document);
   } catch {
-    // The issues say why.
+    // The engine says why.
   }
   const effective: ModelResource =
     run === null
@@ -151,7 +153,8 @@ export function describe(
     run,
     effective,
     symbols: symbolsOf(modelOf(document).spec ?? {}),
-    issues: validateDocument(document),
+    issues: previous?.issues ?? [],
+    checked: false,
     dirty: previous !== undefined,
   };
 }
@@ -163,10 +166,8 @@ export function readDocument(text: string, path: string | null): OpenDocument {
   if (kind !== "Model" && kind !== "Run") {
     throw new Error("The file holds no Model and no Run");
   }
-  if (kind === "Run" && (document as Run).spec?.model === undefined) {
-    throw new Error(
-      "The run names a model that is in another file. Open the model, or a run that holds its model.",
-    );
+  if (kind === "Run" && !(document as Partial<Run>).spec?.model) {
+    throw new Error("The run holds no model");
   }
   return describe(document, path);
 }

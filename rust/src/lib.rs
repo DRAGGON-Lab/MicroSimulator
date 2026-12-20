@@ -26,13 +26,13 @@
 //! A session runs a document from anywhere:
 //!
 //! ```no_run
-//! use microsimulator::{FrameOptions, Session, SessionOptions};
+//! use microsimulator::{Session, SessionOptions};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let document = std::fs::read_to_string("trap.run.json")?;
 //! let mut session = Session::create(&document, &SessionOptions::default())?;
 //! session.step(10)?;
-//! let frame = session.frame(FrameOptions::default())?;
+//! let frame = session.frame(false)?;
 //! println!("{} cells, {} bytes of header", session.state().cell_count, frame.header.len());
 //! session.save("trap.json", false)?;
 //! # Ok(())
@@ -123,24 +123,15 @@ pub struct State {
     pub stop_reached: bool,
 }
 
-/// What a frame says beside the model's state.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct FrameOptions {
-    pub playing: bool,
-    pub checkpoint_enabled: bool,
-    /// Also give the staggered velocity field, when the model has one.
-    pub velocity: bool,
-}
-
-/// A model's state at one instant: a header and the bytes it announces.
+/// A model's state at one instant: a header and the bytes that follow it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
-    /// The frame header, as JSON: a scene document without its signal grid,
-    /// and beside it a description of the grid.
+    /// The frame header, as JSON. Its `scene` is a scene document's frame
+    /// whose signal grid leaves out the levels.
     pub header: String,
-    /// What the header's `signal_grid` announces: the grid's levels as
-    /// little-endian binary32, followed by the velocity faces when they were
-    /// asked for and exist. `None` for a model with no grid.
+    /// The grid's levels as little-endian binary32, followed by the velocity
+    /// faces when they were asked for and exist. `None` for a model with no
+    /// grid.
     pub levels: Option<Vec<u8>>,
 }
 
@@ -289,8 +280,8 @@ pub fn version() -> &'static str {
         .unwrap_or("")
 }
 
-/// Checks a `Model`, a `Run`, or a `List` by reading it and building each
-/// model it holds on the CPU. Returns a JSON array of `{"path", "message"}`
+/// Checks a `Model` or a `Run` by reading it and building its model on the
+/// CPU. Returns a JSON array of `{"path", "message"}`
 /// objects, which is `[]` for a document that can be run.
 ///
 /// Text that is not JSON is an [`ErrorKind::InvalidDocument`] error.
@@ -310,8 +301,8 @@ pub fn validate(document: &str) -> Result<String> {
     Ok(issues.text())
 }
 
-/// A `Model`, a `Run`, or a `List` with every default written out and
-/// nothing else changed, as canonical JSON: members in a fixed order, no
+/// A `Model` or a `Run` with every default written out and nothing else
+/// changed, as canonical JSON: members in a fixed order, no
 /// white space, and each number in its shortest form. Two documents that
 /// state the same thing normalize to the same text.
 pub fn normalize(document: &str) -> Result<String> {
@@ -404,8 +395,7 @@ impl Session {
             })
     }
 
-    /// Makes a session of the one run a `Model`, a `Run`, or a `List`
-    /// describes, at step zero.
+    /// Makes a session of the run a `Model` or a `Run` describes, at step zero.
     pub fn create(document: &str, options: &SessionOptions) -> Result<Self> {
         let mut raw = ptr::null_mut();
         let mut error = Bytes::new();
@@ -499,35 +489,17 @@ impl Session {
         }
     }
 
-    /// The model's present state, as a viewer reads it.
-    pub fn frame(&self, options: FrameOptions) -> Result<Frame> {
-        self.read_frame(options, false)
-    }
-
-    /// Include total biomass and, when available, the last substep's load and growth per cell.
-    pub fn frame_with_growth(&self, options: FrameOptions) -> Result<Frame> {
-        self.read_frame(options, true)
-    }
-
-    fn read_frame(&self, options: FrameOptions, growth: bool) -> Result<Frame> {
-        let read = if growth {
-            ffi::ms_session_frame_with_growth
-        } else {
-            ffi::ms_session_frame
-        };
-        let options = ffi::ms_frame_options {
-            playing: options.playing,
-            checkpoint_enabled: options.checkpoint_enabled,
-            velocity: options.velocity,
-        };
+    /// The model's present state, as a viewer reads it. `velocity` also gives
+    /// the staggered velocity field, when the model has one.
+    pub fn frame(&self, velocity: bool) -> Result<Frame> {
         let mut header = Bytes::new();
         let mut levels = Bytes::new();
         let mut error = Bytes::new();
         // SAFETY: the session is live, and the outputs are ours.
         let status = unsafe {
-            read(
+            ffi::ms_session_frame(
                 self.raw.as_ptr(),
-                &options,
+                velocity,
                 &mut header.0,
                 &mut levels.0,
                 &mut error.0,

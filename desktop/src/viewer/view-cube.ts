@@ -172,23 +172,6 @@ export function interpolateViewOrientation(
     .normalize();
 }
 
-export function interpolateViewDirection(
-  start: Vector3,
-  end: Vector3,
-  fraction: number,
-  result = new Vector3(),
-): Vector3 {
-  const from = start.clone().normalize();
-  const to = end.clone().normalize();
-  const rotation = new Quaternion().setFromUnitVectors(from, to);
-  const partial = new Quaternion().slerpQuaternions(
-    new Quaternion(),
-    rotation,
-    Math.min(Math.max(fraction, 0), 1),
-  );
-  return result.copy(from).applyQuaternion(partial).normalize();
-}
-
 export function dragOrbitOffset(
   offset: Vector3,
   up: Vector3,
@@ -225,16 +208,6 @@ export interface ViewCubePalette {
   readonly label: number;
   readonly axisLabel: number;
 }
-
-export const DEFAULT_VIEW_CUBE_PALETTE: ViewCubePalette = {
-  background: 0x141918,
-  face: 0x35423d,
-  corner: 0x60736b,
-  hover: 0x5ea98c,
-  edge: 0x9adbc8,
-  label: 0xf2f5f3,
-  axisLabel: 0x8be0bd,
-};
 
 function cssColor(color: number): string {
   return `#${color.toString(16).padStart(6, "0")}`;
@@ -382,7 +355,7 @@ export class ViewCube {
       alignLabel: boolean,
     ) => void,
     private readonly onDrag: (deltaX: number, deltaY: number) => void,
-    private palette: ViewCubePalette = DEFAULT_VIEW_CUBE_PALETTE,
+    private palette: ViewCubePalette,
   ) {
     this.scene.background = new Color(palette.background);
     this.camera.position.set(0, 0, 5);

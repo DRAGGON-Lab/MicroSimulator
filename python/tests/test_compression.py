@@ -6,18 +6,18 @@ import math
 
 import microsimulator as ms
 import pytest
-from microsimulator import (
-    BackendFeature,
-    BackendKind,
+from engine import (
     CellInit,
     ContactDynamicsParameters,
     GridBoundaryKind,
     GridShape,
+    SignalGridSpec,
+    Simulation,
+)
+from microsimulator import (
+    BackendKind,
     GrowthLoadLaw,
     PlaneConstraintInit,
-    SignalGridSpec,
-    SignalIntegrationKind,
-    Simulation,
     Vec3,
     backend_available,
 )
@@ -29,8 +29,6 @@ def _simulation(backend: BackendKind) -> Simulation:
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
-    if not simulation.supports(BackendFeature.CONTACT_DYNAMICS):
-        pytest.skip("backend does not implement contact dynamics")
     return simulation
 
 
@@ -142,9 +140,9 @@ def test_daughters_share_what_was_pressed_out_of_their_parent() -> None:
     cell = _rod(4.0)
     cell.compression = 0.3
     parent = simulation.add_cell(cell)
-    first, second = simulation.divide(parent, 0.25)
-    assert math.isclose(simulation.cell(first).compression, 0.075, rel_tol=1e-6)
-    assert math.isclose(simulation.cell(second).compression, 0.225, rel_tol=1e-6)
+    first, second = simulation.divide(parent)
+    assert math.isclose(simulation.cell(first).compression, 0.15, rel_tol=1e-6)
+    assert math.isclose(simulation.cell(second).compression, 0.15, rel_tol=1e-6)
 
     with pytest.raises(ValueError, match="compression must be finite and non-negative"):
         negative = _rod()
@@ -162,12 +160,10 @@ def test_a_refused_step_leaves_what_is_pressed_out_of_each_cell() -> None:
     grid.signal_count = 1
     grid.shape = shape
     grid.diffusion = [50.0]
-    grid.advection = [Vec3()]
     grid.x_lower.kind = GridBoundaryKind.FIXED
     grid.x_lower.values = [1.0]
     grid.x_upper.kind = GridBoundaryKind.FIXED
     grid.x_upper.values = [0.0]
-    grid.integration = SignalIntegrationKind.BACKWARD_EULER
     # A solve that cannot reach its tolerance, so the step is refused after
     # its cells have moved.
     solver = grid.solver

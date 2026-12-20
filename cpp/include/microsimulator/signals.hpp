@@ -16,7 +16,6 @@ namespace microsimulator {
 
 enum class GridBoundaryKind : std::uint8_t {
   no_flux,
-  periodic,
   fixed,
 };
 
@@ -28,12 +27,6 @@ enum class GridFace : std::uint8_t {
   y_upper,
   z_lower,
   z_upper,
-};
-
-enum class SignalIntegrationKind : std::uint8_t {
-  forward_euler,
-  crank_nicolson,
-  backward_euler,
 };
 
 // How a face's advective flux takes its concentration. `upwind` takes the
@@ -129,7 +122,6 @@ struct SignalGridSpec {
   Vec3 origin;
   Vec3 spacing{1.0F, 1.0F, 1.0F};
   std::vector<float> diffusion;
-  std::vector<Vec3> advection;
   std::optional<SignalGridAffineReaction> reaction;
   std::vector<std::uint8_t> obstacles;
   // The distance of each site's center from the nearest wall, in the grid's
@@ -138,7 +130,6 @@ struct SignalGridSpec {
   // places its walls by it, within a spacing of those faces.
   std::vector<float> wall_distance;
   std::optional<SignalGridVelocityField> velocity_field;
-  SignalIntegrationKind integration{SignalIntegrationKind::forward_euler};
   SignalAdvectionKind advection_scheme{SignalAdvectionKind::upwind};
   SignalSolveParameters solver;
   GridBoundary x_lower;
@@ -181,18 +172,7 @@ struct SignalGridStencil {
   bool entirely_solid{false};
 };
 
-// Whether a sample position outside the lattice of site centers is an error or
-// is drawn in to the nearest in-lattice point.
-enum class GridSampleBound : std::uint8_t { inside, clamped };
-
-[[nodiscard]] SignalGridStencil signal_grid_stencil(
-    const SignalGridSpec& spec, Vec3 position, GridSampleBound bound = GridSampleBound::inside);
-
-// Largest diagonal entry of the operator an implicit step of `implicit_dt`
-// solves, I - implicit_dt * L, where L is the grid's transport and loss
-// operator. It is at least one, and grows with diffusion over the squared
-// spacing, outflow, and loss.
-[[nodiscard]] float signal_implicit_operator_scale(const SignalGridSpec& spec, float implicit_dt);
+[[nodiscard]] SignalGridStencil signal_grid_stencil(const SignalGridSpec& spec, Vec3 position);
 
 // What transport derives from a grid's specification and reuses from step to
 // step. Transport visits the fluid sites alone, so a step costs what the
@@ -205,11 +185,11 @@ struct SignalGridLayout {
   std::vector<float> diagonal;
   // The least of the diagonal and zero.
   float least_diagonal = 0.0F;
-  // The greatest rate at which a velocity field empties any one site.
-  double greatest_outflow = 0.0;
 
-  // The scale of the implicit operator I - implicit_dt * A, as
-  // signal_implicit_operator_scale gives it.
+  // The largest diagonal entry of the operator an implicit step of
+  // `implicit_dt` solves, I - implicit_dt * L, where L is the grid's
+  // transport and loss operator. It is at least one, and grows with diffusion
+  // over the squared spacing, outflow, and loss.
   [[nodiscard]] float implicit_operator_scale(float implicit_dt) const noexcept;
 };
 
@@ -237,8 +217,6 @@ class SignalGrid {
   [[nodiscard]] std::span<const float> levels() const& noexcept;
   [[nodiscard]] std::span<const float> levels() && = delete;
   [[nodiscard]] std::vector<float> sample(Vec3 position) const;
-  [[nodiscard]] Vec3 sample_velocity(Vec3 position,
-                                     GridSampleBound bound = GridSampleBound::inside) const;
   [[nodiscard]] SignalGridCheckpoint checkpoint() const;
   void set_levels(std::span<const float> levels);
   void replace_levels(std::vector<float> levels);
@@ -254,7 +232,6 @@ class SignalGrid {
   // Replaces the per-signal values of one patch of a fixed boundary, such as
   // the composition of the media entering at one of several inlets on a face.
   void set_boundary_patch_values(GridFace face, std::size_t patch, std::span<const float> values);
-  void validate_step(float dt) const;
   void validate() const;
 
  private:
@@ -301,7 +278,10 @@ void validate_signal_levels(const SignalGridSpec& spec, std::span<const float> l
 // field's largest level become zero. Every other level is left as it is.
 void settle_step_levels(const SignalGridSpec& spec, std::vector<float>& levels);
 
-[[nodiscard]] SignalSolveReport advance_signal_grid_cpu(SignalGrid& grid, float dt);
+// Moves the grid by its implicit step, with a concentration rate for every
+// level added when `source_rates` is not empty.
+[[nodiscard]] SignalSolveReport advance_signal_grid_cpu(SignalGrid& grid, float dt,
+                                                        std::span<const float> source_rates = {});
 
 // The regions of a grid's boundaries that hold their own concentrations: for
 // each face in GridFace order, the face outside its patches and then each of
@@ -311,21 +291,19 @@ void settle_step_levels(const SignalGridSpec& spec, std::vector<float>& levels);
 [[nodiscard]] std::size_t signal_boundary_region_count(const SignalGridSpec& spec);
 
 // The amount of each signal that entered the grid through each region of its
-// fixed boundaries over a step of `dt` that took the levels from `before` to
-// `after`, at [region * signal count + signal]. An amount is a concentration
-// times a volume, and it is negative where the signal left. Each exterior
-// face carries the diffusive and advective flux that the step's integration
-// gave it: at the levels before the step for forward Euler, after it for
-// backward Euler, and at the mean of the two for Crank-Nicolson. A boundary
-// site in a patch counts toward the last patch that holds it.
+// fixed boundaries over a step of `dt` that ended at the levels `after`, at
+// [region * signal count + signal]. An amount is a concentration times a
+// volume, and it is negative where the signal left. Each exterior face
+// carries the diffusive and advective flux of the levels after the step, as
+// the implicit step gives it. A boundary site in a patch counts toward the
+// last patch that holds it.
 [[nodiscard]] std::vector<double> signal_boundary_amounts(const SignalGridSpec& spec,
-                                                          std::span<const float> before,
                                                           std::span<const float> after, float dt);
-[[nodiscard]] std::vector<float> signal_grid_forward_euler_candidate(const SignalGrid& grid,
-                                                                     float dt);
-[[nodiscard]] std::vector<float> signal_grid_transport_rates(const SignalGrid& grid,
-                                                             std::span<const float> levels);
-[[nodiscard]] SignalSolveResult signal_grid_crank_nicolson_candidate(
+// Leaves in `rates` the rate of change of each level under transport and the
+// grid's reaction.
+void signal_grid_rates(const SignalGrid& grid, std::span<const float> levels,
+                       std::vector<float>& rates);
+[[nodiscard]] SignalSolveResult signal_grid_implicit_candidate(
     const SignalGrid& grid, float dt, std::span<const float> source_rates = {});
 
 }  // namespace microsimulator

@@ -8,31 +8,21 @@
 #include <utility>
 
 #include "core/json_reader.hpp"
+#include "core/model_access.hpp"
 #include "core/producer.hpp"
+#include "core/simulation_io.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/names.hpp"
 #include "microsimulator/sha256.hpp"
-#include "microsimulator/simulation.hpp"
 
 namespace microsimulator {
 namespace {
 
 using detail::array_json;
 using detail::boundary_names;
-using detail::decode_array;
-using detail::expect_array;
-using detail::expect_boolean;
-using detail::expect_float;
-using detail::expect_floats;
-using detail::expect_int32;
-using detail::expect_number;
-using detail::expect_object;
-using detail::expect_string;
-using detail::expect_unsigned;
 using detail::floats_to_json;
 using detail::JsonPath;
 using detail::name_json;
-using detail::uint32_max;
 
 [[noreturn]] void scene_fail(const JsonPath& path, std::string_view message) {
   throw SceneError(path.str() + ": " + std::string(message));
@@ -128,11 +118,11 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
   });
 }
 
-[[nodiscard]] JsonValue frame_json(const SceneFrame& frame) {
+[[nodiscard]] JsonValue frame_json(const SceneFrame& frame, bool with_levels) {
   JsonValue grid;
   if (frame.signal_grid.has_value()) {
     const auto& value = *frame.signal_grid;
-    grid = JsonValue::object({
+    JsonValue::Object members{
         {"signal_count", JsonValue::integer(std::uint64_t{value.signal_count})},
         {"shape", array_json(value.shape,
                              [](std::uint32_t dimension) {
@@ -148,8 +138,11 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
                            {"z_lower", boundary_json(value.z_lower)},
                            {"z_upper", boundary_json(value.z_upper)},
                        })},
-        {"levels", floats_to_json(value.levels)},
-    });
+    };
+    if (with_levels) {
+      members.push_back({"levels", floats_to_json(value.levels)});
+    }
+    grid = JsonValue::object(std::move(members));
   }
   return JsonValue::object({
       {"time", JsonValue::number(frame.time)},
@@ -187,7 +180,6 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
                                        {"id", id_json(plane.id)},
                                        {"point", vector_json(plane.point)},
                                        {"inward_normal", vector_json(plane.inward_normal)},
-                                       {"coefficient", JsonValue::number(plane.coefficient)},
                                    });
                                  })},
            {"spheres", array_json(frame.constraints.spheres,
@@ -196,7 +188,6 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
                                         {"id", id_json(sphere.id)},
                                         {"center", vector_json(sphere.center)},
                                         {"radius", JsonValue::number(sphere.radius)},
-                                        {"coefficient", JsonValue::number(sphere.coefficient)},
                                         {"allowed_region",
                                          name_json(constraint_region_name(sphere.allowed_region))},
                                     });
@@ -207,7 +198,6 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
                                       {"id", id_json(box.id)},
                                       {"center", vector_json(box.center)},
                                       {"half_extents", vector_json(box.half_extents)},
-                                      {"coefficient", JsonValue::number(box.coefficient)},
                                       {"allowed_region",
                                        name_json(constraint_region_name(box.allowed_region))},
                                   });
@@ -219,7 +209,6 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
                                           {"center", vector_json(cylinder.center)},
                                           {"radius", JsonValue::number(cylinder.radius)},
                                           {"half_height", JsonValue::number(cylinder.half_height)},
-                                          {"coefficient", JsonValue::number(cylinder.coefficient)},
                                           {"allowed_region", name_json(constraint_region_name(
                                                                  cylinder.allowed_region))},
                                       });
@@ -233,249 +222,7 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
   });
 }
 
-[[nodiscard]] std::uint64_t decode_id(const JsonValue& value, const JsonPath& path) {
-  const std::string_view text = expect_string(value, path);
-  bool canonical = !text.empty() && text.front() != '0';
-  for (const char digit : text) {
-    canonical = canonical && digit >= '0' && digit <= '9';
-  }
-  if (!canonical) {
-    detail::fail(path, "expected a canonical positive decimal uint64 string");
-  }
-  std::uint64_t id = 0;
-  if (!detail::parse_uint64(text, id)) {
-    detail::fail(path, "identifier is outside the positive uint64 range");
-  }
-  return id;
-}
-
-[[nodiscard]] SceneVector decode_vector(const JsonValue& value, const JsonPath& path) {
-  const auto& items = expect_array(value, path);
-  if (items.size() != 3) {
-    detail::fail(path, "expected exactly three values");
-  }
-  return {expect_float(items[0], path[0]), expect_float(items[1], path[1]),
-          expect_float(items[2], path[2])};
-}
-
-[[nodiscard]] ConstraintRegion decode_region(const JsonValue& value, const JsonPath& path) {
-  const auto& name = expect_string(value, path);
-  const auto region = parse_constraint_region(name);
-  if (!region.has_value()) {
-    detail::fail(path, "unknown region kind '" + name + "'");
-  }
-  return *region;
-}
-
-[[nodiscard]] std::uint32_t decode_channel_count(const JsonValue& value, const JsonPath& path,
-                                                 std::uint64_t minimum) {
-  const auto count = expect_unsigned(value, path, minimum, uint32_max);
-  check_channel_budget(count, path);
-  return static_cast<std::uint32_t>(count);
-}
-
-[[nodiscard]] SceneGridBoundary decode_boundary(const JsonValue& value, const JsonPath& path) {
-  expect_object(value, path, {"kind", "values"});
-  const auto& name = expect_string(*value.find("kind"), path["kind"]);
-  const auto kind = parse_grid_boundary_kind(name);
-  if (!kind.has_value()) {
-    detail::fail(path["kind"], "unknown boundary kind '" + name + "'");
-  }
-  return {.kind = *kind, .values = expect_floats(*value.find("values"), path["values"])};
-}
-
-[[nodiscard]] std::optional<SceneSignalGrid> decode_signal_grid(const JsonValue& value,
-                                                                const JsonPath& path) {
-  if (value.is_null()) {
-    return std::nullopt;
-  }
-  expect_object(value, path,
-                {"signal_count", "shape", "origin", "spacing", "boundaries", "levels"});
-  SceneSignalGrid grid;
-  grid.signal_count = decode_channel_count(*value.find("signal_count"), path["signal_count"], 1);
-  const auto shape_path = path["shape"];
-  const auto& shape = expect_array(*value.find("shape"), shape_path);
-  if (shape.size() != 3) {
-    detail::fail(shape_path, "expected exactly three dimensions");
-  }
-  for (std::size_t index = 0; index < 3; ++index) {
-    grid.shape[index] =
-        static_cast<std::uint32_t>(expect_unsigned(shape[index], shape_path[index], 1, uint32_max));
-  }
-  grid.origin = decode_vector(*value.find("origin"), path["origin"]);
-  grid.spacing = decode_vector(*value.find("spacing"), path["spacing"]);
-  const auto& boundaries = *value.find("boundaries");
-  const auto boundaries_path = path["boundaries"];
-  expect_object(boundaries, boundaries_path,
-                {"x_lower", "x_upper", "y_lower", "y_upper", "z_lower", "z_upper"});
-  const std::array<SceneGridBoundary*, 6> targets{&grid.x_lower, &grid.x_upper, &grid.y_lower,
-                                                  &grid.y_upper, &grid.z_lower, &grid.z_upper};
-  for (std::size_t index = 0; index < targets.size(); ++index) {
-    const auto name = boundary_names[index];
-    *targets[index] = decode_boundary(*boundaries.find(name), boundaries_path[name]);
-  }
-  grid.levels = expect_floats(*value.find("levels"), path["levels"]);
-  return grid;
-}
-
-[[nodiscard]] SceneFrame decode_frame(const JsonValue& value, const JsonPath& path) {
-  expect_object(value, path,
-                {"time", "backend", "species_count", "cells", "constraints", "signal_grid",
-                 "channel_metadata"});
-  SceneFrame frame;
-  // Channel counts are bounded before any per-channel array is decoded.
-  frame.species_count =
-      decode_channel_count(*value.find("species_count"), path["species_count"], 0);
-  frame.signal_grid = decode_signal_grid(*value.find("signal_grid"), path["signal_grid"]);
-  frame.channel_metadata = channel_metadata_from_json(
-      *value.find("channel_metadata"), frame.species_count,
-      frame.signal_grid.has_value() ? frame.signal_grid->signal_count : 0);
-  frame.time = expect_number(*value.find("time"), path["time"]);
-
-  const auto& backend = *value.find("backend");
-  const auto backend_path = path["backend"];
-  expect_object(backend, backend_path, {"kind", "name", "device", "device_index", "native"});
-  const auto& kind_name = expect_string(*backend.find("kind"), backend_path["kind"]);
-  const auto kind = parse_backend_kind(kind_name);
-  if (!kind.has_value()) {
-    detail::fail(backend_path["kind"], "unknown backend kind '" + kind_name + "'");
-  }
-  frame.backend = {
-      .kind = *kind,
-      .name = expect_string(*backend.find("name"), backend_path["name"]),
-      .device = expect_string(*backend.find("device"), backend_path["device"]),
-      .device_index = static_cast<std::uint32_t>(expect_unsigned(
-          *backend.find("device_index"), backend_path["device_index"], 0, uint32_max)),
-      .native = expect_boolean(*backend.find("native"), backend_path["native"]),
-  };
-
-  frame.cells = decode_array(
-      *value.find("cells"), path["cells"], [](const JsonValue& item, const JsonPath& item_path) {
-        expect_object(item, item_path,
-                      {"id", "parent_id", "slot", "position", "direction", "length", "radius",
-                       "growth_rate", "cell_type", "fixed", "species"});
-        SceneCell cell;
-        cell.id = decode_id(*item.find("id"), item_path["id"]);
-        const auto& parent = *item.find("parent_id");
-        if (!parent.is_null()) {
-          cell.parent_id = decode_id(parent, item_path["parent_id"]);
-        }
-        cell.slot = static_cast<Slot>(
-            expect_unsigned(*item.find("slot"), item_path["slot"], 0, uint32_max - 1));
-        cell.position = decode_vector(*item.find("position"), item_path["position"]);
-        cell.direction = decode_vector(*item.find("direction"), item_path["direction"]);
-        cell.length = expect_float(*item.find("length"), item_path["length"]);
-        cell.radius = expect_float(*item.find("radius"), item_path["radius"]);
-        cell.growth_rate = expect_float(*item.find("growth_rate"), item_path["growth_rate"]);
-        cell.cell_type = expect_int32(*item.find("cell_type"), item_path["cell_type"]);
-        cell.fixed = expect_boolean(*item.find("fixed"), item_path["fixed"]);
-        cell.species = expect_floats(*item.find("species"), item_path["species"]);
-        return cell;
-      });
-
-  const auto& constraints = *value.find("constraints");
-  const auto constraints_path = path["constraints"];
-  expect_object(constraints, constraints_path, {"planes", "spheres", "boxes", "cylinders"});
-  frame.constraints.planes = decode_array(
-      *constraints.find("planes"), constraints_path["planes"],
-      [](const JsonValue& item, const JsonPath& item_path) {
-        expect_object(item, item_path, {"id", "point", "inward_normal", "coefficient"});
-        return ScenePlaneConstraint{
-            .id = decode_id(*item.find("id"), item_path["id"]),
-            .point = decode_vector(*item.find("point"), item_path["point"]),
-            .inward_normal = decode_vector(*item.find("inward_normal"), item_path["inward_normal"]),
-            .coefficient = expect_float(*item.find("coefficient"), item_path["coefficient"]),
-        };
-      });
-  frame.constraints.spheres = decode_array(
-      *constraints.find("spheres"), constraints_path["spheres"],
-      [](const JsonValue& item, const JsonPath& item_path) {
-        expect_object(item, item_path, {"id", "center", "radius", "coefficient", "allowed_region"});
-        return SceneSphereConstraint{
-            .id = decode_id(*item.find("id"), item_path["id"]),
-            .center = decode_vector(*item.find("center"), item_path["center"]),
-            .radius = expect_float(*item.find("radius"), item_path["radius"]),
-            .coefficient = expect_float(*item.find("coefficient"), item_path["coefficient"]),
-            .allowed_region =
-                decode_region(*item.find("allowed_region"), item_path["allowed_region"]),
-        };
-      });
-  frame.constraints.boxes = decode_array(
-      *constraints.find("boxes"), constraints_path["boxes"],
-      [](const JsonValue& item, const JsonPath& item_path) {
-        expect_object(item, item_path,
-                      {"id", "center", "half_extents", "coefficient", "allowed_region"});
-        return SceneBoxConstraint{
-            .id = decode_id(*item.find("id"), item_path["id"]),
-            .center = decode_vector(*item.find("center"), item_path["center"]),
-            .half_extents = decode_vector(*item.find("half_extents"), item_path["half_extents"]),
-            .coefficient = expect_float(*item.find("coefficient"), item_path["coefficient"]),
-            .allowed_region =
-                decode_region(*item.find("allowed_region"), item_path["allowed_region"]),
-        };
-      });
-  frame.constraints.cylinders = decode_array(
-      *constraints.find("cylinders"), constraints_path["cylinders"],
-      [](const JsonValue& item, const JsonPath& item_path) {
-        expect_object(item, item_path,
-                      {"id", "center", "radius", "half_height", "coefficient", "allowed_region"});
-        return SceneCylinderConstraint{
-            .id = decode_id(*item.find("id"), item_path["id"]),
-            .center = decode_vector(*item.find("center"), item_path["center"]),
-            .radius = expect_float(*item.find("radius"), item_path["radius"]),
-            .half_height = expect_float(*item.find("half_height"), item_path["half_height"]),
-            .coefficient = expect_float(*item.find("coefficient"), item_path["coefficient"]),
-            .allowed_region =
-                decode_region(*item.find("allowed_region"), item_path["allowed_region"]),
-        };
-      });
-  return frame;
-}
-
-[[nodiscard]] SceneFrame decode_document(const JsonValue& root) {
-  const JsonPath path;
-  expect_object(root, path, {"format", "version", "producer", "integrity", "frame"});
-  if (expect_string(*root.find("format"), path["format"]) != scene_format) {
-    detail::fail(path["format"], "not a MicroSimulator scene");
-  }
-  const auto version = expect_unsigned(*root.find("version"), path["version"], 0, uint32_max);
-  if (version != scene_format_version) {
-    detail::fail(path["version"], "unsupported scene version " + std::to_string(version));
-  }
-  const auto& producer = *root.find("producer");
-  const auto producer_path = path["producer"];
-  expect_object(producer, producer_path, {"name", "version"});
-  static_cast<void>(expect_string(*producer.find("name"), producer_path["name"]));
-  static_cast<void>(expect_string(*producer.find("version"), producer_path["version"]));
-
-  const auto& integrity = *root.find("integrity");
-  const auto integrity_path = path["integrity"];
-  expect_object(integrity, integrity_path, {"algorithm", "frame"});
-  if (expect_string(*integrity.find("algorithm"), integrity_path["algorithm"]) != "sha256") {
-    detail::fail(integrity_path["algorithm"], "unsupported integrity algorithm");
-  }
-  const auto& expected = expect_string(*integrity.find("frame"), integrity_path["frame"]);
-  if (!digests_equal(sha256_hex(canonical_json(*root.find("frame"))), expected)) {
-    detail::fail(integrity_path["frame"], "frame digest does not match");
-  }
-  auto frame = decode_frame(*root.find("frame"), path["frame"]);
-  frame.validate();
-  return frame;
-}
-
 }  // namespace
-
-void SceneFrame::resolve_channels() {
-  const JsonPath root;
-  const auto frame_path = root["frame"];
-  check_channel_budget(species_count, frame_path["species_count"]);
-  if (signal_grid.has_value()) {
-    const auto grid_path = frame_path["signal_grid"];
-    check_channel_budget(signal_grid->signal_count, grid_path["signal_count"]);
-  }
-  channel_metadata = channel_metadata.resolved(
-      species_count, signal_grid.has_value() ? signal_grid->signal_count : 0);
-}
 
 void SceneFrame::validate() const {
   const JsonPath root;
@@ -566,7 +313,6 @@ void SceneFrame::validate() const {
     check_vector(plane.point, item_path["point"]);
     check_vector(plane.inward_normal, item_path["inward_normal"]);
     check_normalized(plane.inward_normal, item_path["inward_normal"]);
-    check_positive(plane.coefficient, item_path["coefficient"]);
   }
   const auto spheres_path = constraints_path["spheres"];
   for (std::size_t index = 0; index < constraints.spheres.size(); ++index) {
@@ -575,7 +321,6 @@ void SceneFrame::validate() const {
     check_id(sphere.id, item_path["id"]);
     check_vector(sphere.center, item_path["center"]);
     check_positive(sphere.radius, item_path["radius"]);
-    check_positive(sphere.coefficient, item_path["coefficient"]);
   }
   const auto boxes_path = constraints_path["boxes"];
   for (std::size_t index = 0; index < constraints.boxes.size(); ++index) {
@@ -589,7 +334,6 @@ void SceneFrame::validate() const {
         scene_fail(item_path["half_extents"], "values must be positive");
       }
     }
-    check_positive(box.coefficient, item_path["coefficient"]);
   }
   const auto cylinders_path = constraints_path["cylinders"];
   for (std::size_t index = 0; index < constraints.cylinders.size(); ++index) {
@@ -599,7 +343,6 @@ void SceneFrame::validate() const {
     check_vector(cylinder.center, item_path["center"]);
     check_positive(cylinder.radius, item_path["radius"]);
     check_positive(cylinder.half_height, item_path["half_height"]);
-    check_positive(cylinder.coefficient, item_path["coefficient"]);
   }
 
   if (!signal_grid.has_value()) {
@@ -683,7 +426,6 @@ SceneFrame capture_scene(const Simulation& simulation, const ChannelMetadata& ch
         .id = plane.id,
         .point = to_scene_vector(plane.point),
         .inward_normal = to_scene_vector(plane.inward_normal),
-        .coefficient = plane.coefficient,
     });
   }
   for (const auto& sphere : checkpoint.constraints.spheres) {
@@ -691,7 +433,6 @@ SceneFrame capture_scene(const Simulation& simulation, const ChannelMetadata& ch
         .id = sphere.id,
         .center = to_scene_vector(sphere.center),
         .radius = sphere.radius,
-        .coefficient = sphere.coefficient,
         .allowed_region = sphere.allowed_region,
     });
   }
@@ -700,7 +441,6 @@ SceneFrame capture_scene(const Simulation& simulation, const ChannelMetadata& ch
         .id = box.id,
         .center = to_scene_vector(box.center),
         .half_extents = to_scene_vector(box.half_extents),
-        .coefficient = box.coefficient,
         .allowed_region = box.allowed_region,
     });
   }
@@ -710,7 +450,6 @@ SceneFrame capture_scene(const Simulation& simulation, const ChannelMetadata& ch
         .center = to_scene_vector(cylinder.center),
         .radius = cylinder.radius,
         .half_height = cylinder.half_height,
-        .coefficient = cylinder.coefficient,
         .allowed_region = cylinder.allowed_region,
     });
   }
@@ -740,11 +479,16 @@ SceneFrame capture_scene(const Simulation& simulation, const ChannelMetadata& ch
   return frame;
 }
 
-JsonValue scene_document(const SceneFrame& frame) {
+JsonValue scene_without_levels(const SceneFrame& frame) {
   frame.validate();
-  auto payload = frame_json(frame);
+  return frame_json(frame, false);
+}
+
+std::string encode_scene(const SceneFrame& frame) {
+  frame.validate();
+  auto payload = frame_json(frame, true);
   auto digest = sha256_hex(canonical_json(payload));
-  return JsonValue::object({
+  return pretty_json(JsonValue::object({
       {"format", name_json(scene_format)},
       {"version", JsonValue::integer(std::uint64_t{scene_format_version})},
       {"producer", detail::producer_json()},
@@ -753,35 +497,7 @@ JsonValue scene_document(const SceneFrame& frame) {
                         {"frame", JsonValue::string(std::move(digest))},
                     })},
       {"frame", std::move(payload)},
-  });
-}
-
-std::string encode_scene(const SceneFrame& frame) {
-  return pretty_json(scene_document(frame));
-}
-
-SceneFrame parse_scene(std::string_view text) {
-  if (text.empty()) {
-    throw SceneError("scene is empty");
-  }
-  if (text.size() > max_scene_bytes) {
-    throw SceneError("scene exceeds the " + std::to_string(max_scene_bytes) + "-byte limit");
-  }
-  JsonValue root;
-  try {
-    root = parse_json(text);
-  } catch (const JsonError& error) {
-    throw SceneError(std::string("scene is not valid JSON: ") + error.what());
-  }
-  try {
-    return decode_document(root);
-  } catch (const SceneError&) {
-    throw;
-  } catch (const JsonError& error) {
-    throw SceneError(error.what());
-  } catch (const ChannelMetadataError& error) {
-    throw SceneError(error.what());
-  }
+  }));
 }
 
 void save_scene(const std::filesystem::path& path, const SceneFrame& frame) {
@@ -796,14 +512,8 @@ void save_scene(const std::filesystem::path& path, const SceneFrame& frame) {
   }
 }
 
-SceneFrame load_scene(const std::filesystem::path& path) {
-  std::string encoded;
-  try {
-    encoded = read_file_prefix(path, max_scene_bytes + 1);
-  } catch (const FileError& error) {
-    throw SceneError("could not read scene " + path_text(path) + ": " + error.what());
-  }
-  return parse_scene(encoded);
+SceneFrame capture_scene(const Model& model) {
+  return capture_scene(detail::ModelAccess::simulation(model), detail::channel_metadata(model));
 }
 
 }  // namespace microsimulator

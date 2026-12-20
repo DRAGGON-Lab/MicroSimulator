@@ -3,7 +3,7 @@
 // language can say, such as a loop or a function of the program's own, is an
 // error at the place it stands.
 
-import { modelSchema } from "../generated/schemas.ts";
+import { modelSchema } from "../schemas.ts";
 import type { JsonValue } from "../json.ts";
 import {
   contactMembers,
@@ -783,14 +783,8 @@ function fromRust(node: Node): Node {
   const fieldsOf = (value: Node | undefined) =>
     value?.k === "record" ? value.fields : [];
   for (const link of links) {
-    const [first, second] = link.args;
-    if (
-      link.verb === "solving_ports_to" &&
-      base.k === "record" &&
-      first !== undefined
-    ) {
-      base = { ...base, fields: [...base.fields, ["flow_tolerance", first]] };
-    } else if (link.verb === "contact" || link.verb === "mechanics") {
+    const [first] = link.args;
+    if (link.verb === "contact" || link.verb === "mechanics") {
       const held = kept.find((other) => other.verb === "mechanics");
       const fields = [...fieldsOf(held?.args[0]), ...fieldsOf(first)];
       const order = (records["mechanics"] ?? []).map(([member]) => member);
@@ -802,25 +796,6 @@ function fromRust(node: Node): Node {
         kept.push({ ...link, verb: "mechanics", args: [stated] });
       } else {
         held.args = [stated];
-      }
-    } else if (link.verb === "solving_flow_to") {
-      const held = kept.find((other) => other.verb === "resolving_flow_every");
-      if (held !== undefined && first !== undefined && second !== undefined) {
-        const fields = fieldsOf(held.args[1]).filter(
-          ([name]) => name !== "tolerance" && name !== "max_iterations",
-        );
-        held.args = [
-          held.args[0] as Node,
-          {
-            k: "record",
-            type: "flow_feedback",
-            fields: [
-              ...fields,
-              ["tolerance", first],
-              ["max_iterations", second],
-            ],
-          },
-        ];
       }
     } else if (link.verb === "with_jitter") {
       turn = first;

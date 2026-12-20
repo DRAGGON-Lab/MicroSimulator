@@ -5,13 +5,13 @@ from dataclasses import dataclass
 
 import numpy as np
 import pytest
+from engine import Simulation
 from flow_reference import duct_grid
-from microsimulator import BackendKind, Simulation, Vec3, backend_available
+from microsimulator import BackendKind, Vec3, backend_available
 from native_flow import (
     biomass_volume,
     colony_volume_fraction,
     solve_flow_field,
-    solve_stokes_field,
 )
 from numpy.typing import NDArray
 
@@ -58,21 +58,13 @@ def test_variable_depth_lift_conserves_uniform_tracer(backend: BackendKind) -> N
     assert max(abs(a - b) for a, b in zip(initial, simulation.signal_levels, strict=True)) < 2e-6
 
 
-def test_shallow_model_rejects_vertical_variation_and_overhangs() -> None:
+def test_shallow_model_rejects_overhangs() -> None:
     spec = duct_grid(2, 6, 3, (1, 1, 1))
-    with pytest.raises(ValueError, match="constant through"):
-        solve_flow_field(spec, mean_inlet_speed=1, mobility=[1, 2, 3] * 12)
     solid = [0] * 36
     solid[1] = 1
     spec.obstacles = solid
     with pytest.raises(ValueError, match="contiguous"):
         solve_flow_field(spec, mean_inlet_speed=1)
-
-
-def test_zero_mobility_barrier_is_rejected() -> None:
-    spec = duct_grid(2, 6, 1, (1, 1, 1))
-    with pytest.raises(RuntimeError, match="unreachable"):
-        solve_flow_field(spec, mean_inlet_speed=1, mobility=[1, 1, 0, 1, 1, 1] * 2)
 
 
 def test_biomass_deposition_conserves_amount_across_refinement() -> None:
@@ -91,18 +83,3 @@ def test_biomass_deposition_conserves_amount_across_refinement() -> None:
     fine_to_coarse = densities[2].reshape(4, 4, 4, 4, 4, 4).mean(axis=(1, 3, 5))
     assert float(np.max(np.abs(fine_to_coarse - densities[0]))) < 2e-6
     assert float(densities[2].max()) > 0.9
-
-
-@pytest.mark.parametrize("backend", list(BackendKind))
-def test_inexact_preconditioner_preserves_true_stokes_solution(backend: BackendKind) -> None:
-    if not backend_available(backend):
-        pytest.skip("backend unavailable")
-    spec = duct_grid(5, 8, 4, (0.7, 1.1, 0.6))
-    drag = [0.2 + 0.01 * i for i in range(spec.site_count)]
-    expected, _ = solve_stokes_field(spec, mean_inlet_speed=1, drag=drag)
-    actual, report = solve_stokes_field(
-        spec, mean_inlet_speed=1, drag=drag, backend=backend, inner_tolerance=0.05
-    )
-    assert report.relative_residual <= 1e-6
-    assert report.momentum_relative_residual <= 1e-6
-    assert max(abs(a - b) for a, b in zip(actual.y_faces, expected.y_faces, strict=True)) < 1e-4

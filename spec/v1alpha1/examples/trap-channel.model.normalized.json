@@ -2,11 +2,7 @@
   "apiVersion": "microsimulator.org/v1alpha1",
   "kind": "Model",
   "metadata": {
-    "annotations": {
-      "example.org/reviewed-by": "the tutorial authors"
-    },
-    "name": "nutrient-trap",
-    "namespace": "tutorials"
+    "name": "nutrient-trap"
   },
   "spec": {
     "about": {
@@ -35,19 +31,64 @@
     "description": "One strain grows on a nutrient that the channel supplies and that the colony depletes.",
     "environment": {
       "device": {
-        "channelLength": 120.0,
-        "channelWidth": 20.0,
-        "trap": [
-          40.0,
-          20.0,
-          1.5
+        "boxes": [
+          {
+            "high": [
+              20.0,
+              120.0,
+              1.5
+            ],
+            "low": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "high": [
+              60.0,
+              70.0,
+              1.5
+            ],
+            "low": [
+              20.0,
+              50.0,
+              0.0
+            ]
+          }
         ],
-        "type": "TrapChannel",
-        "wallThickness": 2.0
+        "ports": [
+          {
+            "media": [],
+            "pressure": 0.0,
+            "schedule": {
+              "ramp": false,
+              "times": [],
+              "values": []
+            },
+            "side": "YLower",
+            "speed": 20.0
+          },
+          {
+            "media": [],
+            "pressure": 0.0,
+            "schedule": {
+              "ramp": false,
+              "times": [],
+              "values": []
+            },
+            "side": "YUpper"
+          }
+        ],
+        "resolvedFlow": false,
+        "size": [
+          60.0,
+          120.0
+        ],
+        "type": "Layout",
+        "wallThickness": 10.0
       },
-      "flowSpeed": 20.0,
       "fluid": {
-        "density": 0.0,
         "viscosity": 0.0010000000474974513
       },
       "media": [
@@ -75,7 +116,7 @@
           {
             "cell": "Y"
           },
-          50.0
+          110.0
         ],
         "op": "Greater"
       },
@@ -118,23 +159,14 @@
     },
     "numerics": {
       "contact": {
-        "candidateMargin": 0.10000000149011612,
-        "constraintDegeneracyEpsilon": 9.999999974752427e-07,
-        "contactDegeneracyEpsilon": 9.999999974752427e-07,
-        "maxGrowthFraction": 0.25,
         "maxIterations": 20000,
-        "maxOverlapRecovery": 0.05000000074505806,
-        "maxRefinements": 10,
-        "maxStepHalvings": 12,
-        "overlapTolerance": 0.0010000000474974513,
-        "parallelSineThreshold": 0.10000000149011612
+        "overlapTolerance": 0.0010000000474974513
       },
       "degradation": {
         "interval": 1
       },
       "flow": {
         "maxIterations": 20000,
-        "portTolerance": 9.999999974752427e-07,
         "resolveInterval": 20,
         "tolerance": 9.999999747378752e-06
       },
@@ -147,7 +179,6 @@
       },
       "signals": {
         "advection": "VanLeer",
-        "integration": "CrankNicolson",
         "solver": {
           "absoluteTolerance": 1.0000000116860974e-07,
           "maxIterations": 20000,
@@ -245,8 +276,8 @@
             "fixed": false,
             "length": 3.5,
             "position": [
-              10.0,
-              0.0,
+              30.0,
+              60.0,
               0.75
             ],
             "properties": [],
@@ -261,8 +292,8 @@
             "fixed": false,
             "length": 3.5,
             "position": [
-              20.0,
-              3.0,
+              40.0,
+              63.0,
               0.75
             ],
             "properties": [],

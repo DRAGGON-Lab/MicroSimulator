@@ -42,8 +42,7 @@ void validate_contact(const CellContact& contact, std::size_t cell_count) {
     throw std::invalid_argument("cell contact ordinal exceeds the capsule-pair contract");
   }
   if (!finite(contact.point_on_first) || !finite(contact.normal) ||
-      !std::isfinite(contact.signed_separation) || !std::isfinite(contact.weight) ||
-      contact.weight <= 0.0F) {
+      !std::isfinite(contact.signed_separation)) {
     throw std::invalid_argument("contact contains a non-finite or invalid field");
   }
   if (std::abs(norm(contact.normal) - 1.0F) > 1.0e-4F) {
@@ -56,13 +55,6 @@ void validate_contact(const CellContact& contact, std::size_t cell_count) {
 void validate_contact_parameters(const ContactParameters& parameters) {
   if (!std::isfinite(parameters.activation_margin) || parameters.activation_margin < 0.0F) {
     throw std::invalid_argument("contact activation margin must be finite and non-negative");
-  }
-  if (!std::isfinite(parameters.parallel_sine_threshold) ||
-      parameters.parallel_sine_threshold < 0.0F || parameters.parallel_sine_threshold > 1.0F) {
-    throw std::invalid_argument("contact parallel threshold must be between zero and one");
-  }
-  if (!std::isfinite(parameters.degeneracy_epsilon) || parameters.degeneracy_epsilon <= 0.0F) {
-    throw std::invalid_argument("contact degeneracy epsilon must be finite and positive");
   }
 }
 

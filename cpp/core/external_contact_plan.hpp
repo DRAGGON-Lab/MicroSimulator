@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <vector>
 
@@ -10,10 +11,11 @@
 
 namespace microsimulator::detail {
 
-// What every backend's external contact kernels read, in the layout of
+// What a detection reads of cells and constraints, in the layout of
 // shared/device_types.h.
 struct ExternalContactPlan {
-  device::ExternalContactData data{};
+  std::uint32_t cell_count{0};
+  std::uint32_t constraint_count{0};
   // Each cell's center with its length in w, and its axis with its radius
   // in w, by slot.
   std::vector<device::float4> centers;
@@ -23,15 +25,14 @@ struct ExternalContactPlan {
   std::vector<CellId> cell_ids;
 
   [[nodiscard]] std::size_t pair_count() const noexcept {
-    return static_cast<std::size_t>(data.cell_count) * data.constraint_count;
+    return static_cast<std::size_t>(cell_count) * constraint_count;
   }
 };
 
-// Validates a detection and lays it out for the kernels. With `every_face`,
-// a cell inside a box or cylinder makes a row for every face it is near.
+// Validates a detection and lays it out for the kernels.
 [[nodiscard]] ExternalContactPlan plan_external_contacts(
     const WorldState& state, const ConstraintSet& constraints,
-    const ConstraintContactParameters& parameters, bool every_face);
+    const ConstraintContactParameters& parameters);
 
 // The contact graph of the records the fill pass wrote, which follow pair
 // order. Contacts are ordered by cell id, constraint id, and location, each

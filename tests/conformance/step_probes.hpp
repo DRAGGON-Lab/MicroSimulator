@@ -15,8 +15,11 @@ namespace microsimulator::test {
 //                    contact dynamics substep, at multipliers that are given
 //   contact_substep_by_steps
 //                    the same, with the kernels that solve a large system
-//   cell_growth      the growth of cells that nothing touches
-//   transport_step   one explicit step of a signal grid
+//   drift_rates      the velocity and turn that a flow gives each cell
+//   cell_growth      the growth of cells that nothing touches, on the host
+//   transport_step   a backward Euler step of a signal grid, solved to rounding
+//   transport_step_by_sweeps
+//                    the same, with the kernels that solve a large system
 //   link_binding     the anchor of a group that new links join, on the host
 //   dilution         the dilution of a cell that lengthens, on the host
 [[nodiscard]] detail::ProbeOutputs probe_step(ComputeBackend& backend,

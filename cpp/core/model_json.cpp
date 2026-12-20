@@ -17,12 +17,11 @@
 #include "microsimulator/model.hpp"
 #include "microsimulator/names.hpp"
 
-// The model and run documents: Kubernetes-style resources of API group
-// microsimulator.org. Every decoder starts from a default-constructed value
-// and replaces only the members a document states, so the defaults a document
-// may leave out are the ones the engine's own types hold. Every encoder
-// writes each member that has a default and leaves out a member with no
-// value, which makes its output the normalized form of a document.
+// The model and run documents: resources of API group microsimulator.org. Every decoder starts from
+// a default-constructed value and replaces only the members a document states, so the defaults a
+// document may leave out are the ones the engine's own types hold. Every encoder writes each member
+// that has a default and leaves out a member with no value, which makes its output the normalized
+// form of a document.
 namespace microsimulator {
 namespace {
 
@@ -46,25 +45,7 @@ using detail::vec3_to_json;
 
 constexpr std::string_view model_kind = "Model";
 constexpr std::string_view run_kind = "Run";
-constexpr std::string_view list_kind = "List";
-constexpr std::string_view list_api_version = "v1";
 constexpr std::string_view length_unit = "um";
-
-// Members of Kubernetes object metadata that a cluster fills in. A reader
-// accepts them and keeps none of them.
-constexpr std::array<std::string_view, 11> server_metadata{
-    "uid",
-    "resourceVersion",
-    "generation",
-    "creationTimestamp",
-    "deletionTimestamp",
-    "deletionGracePeriodSeconds",
-    "finalizers",
-    "ownerReferences",
-    "managedFields",
-    "generateName",
-    "selfLink",
-};
 
 constexpr std::array<std::string_view, 3> distribution_types{"Constant", "Uniform", "Normal"};
 constexpr std::array<std::string_view, 3> jitter_names{"None", "XY", "XYZ"};
@@ -164,11 +145,13 @@ void put_expr(Members& members, std::string_view key, const std::optional<Expr>&
   }
 }
 
-// --- Kubernetes names -------------------------------------------------------
+// --- Resource names ---------------------------------------------------------
 
 [[nodiscard]] bool lower_alphanumeric(char letter) noexcept {
   return (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9');
 }
+
+constexpr std::size_t max_label_length = 63;
 
 [[nodiscard]] bool alphanumeric(char letter) noexcept {
   return lower_alphanumeric(letter) || (letter >= 'A' && letter <= 'Z');
@@ -177,7 +160,7 @@ void put_expr(Members& members, std::string_view key, const std::optional<Expr>&
 // A DNS label: lower-case letters, digits, and hyphens, starting and ending
 // with a letter or digit, at most 63 characters.
 [[nodiscard]] bool is_dns_label(std::string_view name) noexcept {
-  if (name.empty() || name.size() > 63 || !lower_alphanumeric(name.front()) ||
+  if (name.empty() || name.size() > max_label_length || !lower_alphanumeric(name.front()) ||
       !lower_alphanumeric(name.back())) {
     return false;
   }
@@ -202,98 +185,31 @@ void put_expr(Members& members, std::string_view key, const std::optional<Expr>&
   }
 }
 
-// The name part of a label key, and a label value that is not empty.
-[[nodiscard]] bool is_label_name(std::string_view name) noexcept {
-  if (name.empty() || name.size() > 63 || !alphanumeric(name.front()) ||
-      !alphanumeric(name.back())) {
-    return false;
-  }
-  return std::ranges::all_of(name, [](char letter) {
-    return alphanumeric(letter) || letter == '-' || letter == '_' || letter == '.';
-  });
-}
-
-// A label or annotation key: a name, optionally after a DNS subdomain and a
-// slash.
-[[nodiscard]] bool is_qualified_name(std::string_view key) noexcept {
-  const auto slash = key.find('/');
-  if (slash == std::string_view::npos) {
-    return is_label_name(key);
-  }
-  return is_dns_subdomain(key.substr(0, slash)) && is_label_name(key.substr(slash + 1));
-}
-
-[[nodiscard]] JsonValue decode_string_map(const JsonValue& value, const JsonPath& path,
-                                          bool label_values) {
-  if (!value.is_object()) {
-    fail(path, "expected an object");
-  }
-  for (const auto& member : value.as_object()) {
-    const auto member_path = path[member.key];
-    if (!is_qualified_name(member.key)) {
-      fail(member_path, "the key is not a Kubernetes qualified name");
-    }
-    const auto& held = expect_string(member.value, member_path);
-    if (label_values && !held.empty() && !is_label_name(held)) {
-      fail(member_path, "the value is not a Kubernetes label value");
-    }
-  }
-  return value;
-}
-
-[[nodiscard]] ResourceMetadata decode_metadata(const JsonValue& value, const JsonPath& path,
-                                               std::string_view fallback_name) {
+[[nodiscard]] std::string decode_metadata(const JsonValue& value, const JsonPath& path,
+                                          std::string_view fallback_name) {
   ObjectReader reader(value, path);
-  ResourceMetadata metadata;
-  metadata.name = std::string(fallback_name);
+  std::string name(fallback_name);
   const bool named = reader.find("name") != nullptr;
-  reader.read("name", metadata.name, expect_string);
+  reader.read("name", name, expect_string);
   if (!named && fallback_name.empty()) {
     fail(path, "missing keys ['name']");
   }
-  if (!is_dns_subdomain(metadata.name)) {
+  if (!is_dns_subdomain(name)) {
     fail(reader.at("name"),
          "a resource name is lower-case letters, digits, hyphens, and dots, at most 253 "
-         "characters");
-  }
-  const bool spaced = reader.find("namespace") != nullptr;
-  reader.read("namespace", metadata.name_space, expect_string);
-  if (spaced && !is_dns_label(metadata.name_space)) {
-    fail(reader.at("namespace"),
-         "a namespace is lower-case letters, digits, and hyphens, at most 63 characters");
-  }
-  reader.read("labels", metadata.labels, [](const JsonValue& labels, const JsonPath& at) {
-    return decode_string_map(labels, at, true);
-  });
-  reader.read("annotations", metadata.annotations,
-              [](const JsonValue& annotations, const JsonPath& at) {
-                return decode_string_map(annotations, at, false);
-              });
-  for (const auto key : server_metadata) {
-    static_cast<void>(reader.find(key));
+         "characters and 63 between dots");
   }
   reader.finish();
-  return metadata;
+  return name;
 }
 
-[[nodiscard]] JsonValue metadata_json(const ResourceMetadata& metadata, std::string_view name) {
-  Members members;
-  members.put("name", JsonValue::string(std::string(name)));
-  if (!metadata.name_space.empty()) {
-    members.put("namespace", text(metadata.name_space));
-  }
-  if (!metadata.labels.as_object().empty()) {
-    members.put("labels", metadata.labels);
-  }
-  if (!metadata.annotations.as_object().empty()) {
-    members.put("annotations", metadata.annotations);
-  }
-  return members.done();
+[[nodiscard]] JsonValue metadata_json(std::string name) {
+  return JsonValue::object({{"name", JsonValue::string(std::move(name))}});
 }
 
 [[nodiscard]] std::string model_resource_name(const ModelDefinition& definition) {
-  return definition.metadata.name.empty() ? resource_name_from(definition.name)
-                                          : definition.metadata.name;
+  return definition.resource_name.empty() ? resource_name_from(definition.name)
+                                          : definition.resource_name;
 }
 
 // --- Distributions and named entries ----------------------------------------
@@ -395,7 +311,11 @@ void read_named(ObjectReader& reader, std::string_view key,
 
 [[nodiscard]] std::vector<std::string> decode_names(const JsonValue& value, const JsonPath& path) {
   return decode_array(value, path, [](const JsonValue& item, const JsonPath& item_path) {
-    return expect_string(item, item_path);
+    auto name = expect_string(item, item_path);
+    if (name.empty()) {
+      fail(item_path, "a name must not be empty");
+    }
+    return name;
   });
 }
 
@@ -498,6 +418,9 @@ void read_named(ObjectReader& reader, std::string_view key,
   }
   members.put("addsLength", JsonValue::boolean(rules.adds_length));
   put_expr(members, "divisionCondition", rules.division_condition);
+  if (rules.division_fraction.has_value()) {
+    members.put("divisionFraction", distribution_json(*rules.division_fraction));
+  }
   members.put("jitter", name_json(jitter_names[static_cast<std::size_t>(rules.jitter)]));
   members.put("inheritance", named_json(rules.inheritance, distribution_json));
   members.put("partitions", partitions_json(rules.partitions));
@@ -537,6 +460,9 @@ struct DecodedStrain {
   }
   read_flag(reader, "addsLength", rules.adds_length);
   read_expr(reader, "divisionCondition", rules.division_condition);
+  if (const auto* fraction = reader.find("divisionFraction"); fraction != nullptr) {
+    rules.division_fraction = decode_distribution(*fraction, reader.at("divisionFraction"));
+  }
   reader.read("jitter", rules.jitter, [](const JsonValue& jitter, const JsonPath& at) {
     return static_cast<Jitter>(index_of(jitter_names, expect_string(jitter, at), at, "jitter"));
   });
@@ -585,11 +511,15 @@ struct DecodedStrain {
   return *region;
 }
 
-[[nodiscard]] JsonValue port_json(const LayoutPort& port) {
+[[nodiscard]] JsonValue port_json(const Port& port) {
   Members members;
   members.put("side", face_json(port.side));
-  members.put("low", number(port.low));
-  members.put("high", number(port.high));
+  if (port.low.has_value()) {
+    members.put("low", number(*port.low));
+  }
+  if (port.high.has_value()) {
+    members.put("high", number(*port.high));
+  }
   if (port.speed.has_value()) {
     members.put("speed", number(*port.speed));
   }
@@ -606,12 +536,16 @@ struct DecodedStrain {
   return members.done();
 }
 
-[[nodiscard]] LayoutPort decode_port(const JsonValue& value, const JsonPath& path) {
+[[nodiscard]] Port decode_port(const JsonValue& value, const JsonPath& path) {
   ObjectReader reader(value, path);
-  LayoutPort port;
+  Port port;
   reader.read("side", port.side, decode_face);
-  port.low = expect_float(reader.require("low"), reader.at("low"));
-  port.high = expect_float(reader.require("high"), reader.at("high"));
+  if (const auto* low = reader.find("low"); low != nullptr) {
+    port.low = expect_float(*low, reader.at("low"));
+  }
+  if (const auto* high = reader.find("high"); high != nullptr) {
+    port.high = expect_float(*high, reader.at("high"));
+  }
   if (const auto* speed = reader.find("speed"); speed != nullptr) {
     port.speed = expect_float(*speed, reader.at("speed"));
   }
@@ -642,31 +576,6 @@ struct DeviceEncoder {
     return JsonValue::object({{"type", name_json("Substrate")}});
   }
 
-  [[nodiscard]] JsonValue operator()(const TrapChannel& device) const {
-    Members members;
-    members.put("type", name_json("TrapChannel"));
-    members.put("trap", vec3_to_json(device.trap));
-    members.put("channelWidth", number(device.channel_width));
-    if (device.channel_length != 0.0F) {
-      members.put("channelLength", number(device.channel_length));
-    }
-    members.put("wallThickness", number(device.wall_thickness));
-    return members.done();
-  }
-
-  [[nodiscard]] JsonValue operator()(const BiopixelTrap& device) const {
-    return JsonValue::object({
-        {"type", name_json("BiopixelTrap")},
-        {"trapDepth", number(device.trap_depth)},
-        {"trapWidth", number(device.trap_width)},
-        {"trapHeight", number(device.trap_height)},
-        {"channelWidth", number(device.channel_width)},
-        {"channelHeight", number(device.channel_height)},
-        {"channelLength", number(device.channel_length)},
-        {"wallThickness", number(device.wall_thickness)},
-    });
-  }
-
   [[nodiscard]] JsonValue operator()(const Layout& device) const {
     return JsonValue::object({
         {"type", name_json("Layout")},
@@ -676,7 +585,6 @@ struct DeviceEncoder {
                                                          {"high", vec3_to_json(box.high)}});
                              })},
         {"size", JsonValue::array({number(device.size[0]), number(device.size[1])})},
-        {"inlet", face_json(device.inlet)},
         {"wallThickness", number(device.wall_thickness)},
         {"ports", array_json(device.ports, port_json)},
         {"resolvedFlow", JsonValue::boolean(device.resolved_flow)},
@@ -699,14 +607,12 @@ struct DeviceEncoder {
                   return JsonValue::object({
                       {"point", vec3_to_json(plane.point)},
                       {"inwardNormal", vec3_to_json(plane.inward_normal)},
-                      {"coefficient", number(plane.coefficient)},
                   });
                 }));
     members.put("spheres", array_json(device.spheres, [](const SphereConstraintInit& sphere) {
                   return JsonValue::object({
                       {"center", vec3_to_json(sphere.center)},
                       {"radius", number(sphere.radius)},
-                      {"coefficient", number(sphere.coefficient)},
                       {"allowedRegion", region_json(sphere.allowed_region)},
                   });
                 }));
@@ -714,7 +620,6 @@ struct DeviceEncoder {
                   return JsonValue::object({
                       {"center", vec3_to_json(box.center)},
                       {"halfExtents", vec3_to_json(box.half_extents)},
-                      {"coefficient", number(box.coefficient)},
                       {"allowedRegion", region_json(box.allowed_region)},
                   });
                 }));
@@ -724,7 +629,6 @@ struct DeviceEncoder {
                       {"center", vec3_to_json(cylinder.center)},
                       {"radius", number(cylinder.radius)},
                       {"halfHeight", number(cylinder.half_height)},
-                      {"coefficient", number(cylinder.coefficient)},
                       {"allowedRegion", region_json(cylinder.allowed_region)},
                   });
                 }));
@@ -740,7 +644,7 @@ struct DeviceEncoder {
                              }));
     }
     members.put("wallsBlockSignals", JsonValue::boolean(device.walls_block_signals));
-    members.put("yFlowFaces", JsonValue::boolean(device.y_flow_faces));
+    members.put("ports", array_json(device.ports, port_json));
     return members.done();
   }
 };
@@ -768,7 +672,6 @@ struct DeviceEncoder {
   PlaneConstraintInit plane;
   read_vec3(reader, "point", plane.point);
   read_vec3(reader, "inwardNormal", plane.inward_normal);
-  read_real(reader, "coefficient", plane.coefficient);
   reader.finish();
   return plane;
 }
@@ -778,7 +681,6 @@ struct DeviceEncoder {
   SphereConstraintInit sphere;
   read_vec3(reader, "center", sphere.center);
   read_real(reader, "radius", sphere.radius);
-  read_real(reader, "coefficient", sphere.coefficient);
   reader.read("allowedRegion", sphere.allowed_region, decode_region);
   reader.finish();
   return sphere;
@@ -789,7 +691,6 @@ struct DeviceEncoder {
   BoxConstraintInit box;
   read_vec3(reader, "center", box.center);
   read_vec3(reader, "halfExtents", box.half_extents);
-  read_real(reader, "coefficient", box.coefficient);
   reader.read("allowedRegion", box.allowed_region, decode_region);
   reader.finish();
   return box;
@@ -801,7 +702,6 @@ struct DeviceEncoder {
   read_vec3(reader, "center", cylinder.center);
   read_real(reader, "radius", cylinder.radius);
   read_real(reader, "halfHeight", cylinder.half_height);
-  read_real(reader, "coefficient", cylinder.coefficient);
   reader.read("allowedRegion", cylinder.allowed_region, decode_region);
   reader.finish();
   return cylinder;
@@ -826,7 +726,7 @@ void read_items(ObjectReader& reader, std::string_view key, std::vector<Item>& t
     chamber.lattice = decode_lattice(*lattice, reader.at("lattice"));
   }
   read_flag(reader, "wallsBlockSignals", chamber.walls_block_signals);
-  read_flag(reader, "yFlowFaces", chamber.y_flow_faces);
+  read_items(reader, "ports", chamber.ports, decode_port);
   return chamber;
 }
 
@@ -840,7 +740,7 @@ void read_items(ObjectReader& reader, std::string_view key, std::vector<Item>& t
   return box;
 }
 
-[[nodiscard]] Layout decode_layout(ObjectReader& reader, float port_tolerance) {
+[[nodiscard]] Layout decode_layout(ObjectReader& reader) {
   Layout layout;
   // A layout has no fluid and no window to default to.
   layout.boxes = decode_array(reader.require("boxes"), reader.at("boxes"), decode_fluid_box);
@@ -850,52 +750,24 @@ void read_items(ObjectReader& reader, std::string_view key, std::vector<Item>& t
     fail(size_path, "expected exactly two values");
   }
   layout.size = {expect_float(size[0], size_path[0]), expect_float(size[1], size_path[1])};
-  reader.read("inlet", layout.inlet, decode_face);
   read_real(reader, "wallThickness", layout.wall_thickness);
   read_items(reader, "ports", layout.ports, decode_port);
   read_flag(reader, "resolvedFlow", layout.resolved_flow);
-  layout.flow_tolerance = port_tolerance;
   return layout;
 }
 
-// A layout's port tolerance is a numerical setting, stated apart from the
-// device and passed in here.
-[[nodiscard]] Device decode_device(const JsonValue& value, const JsonPath& path,
-                                   float port_tolerance) {
+[[nodiscard]] Device decode_device(const JsonValue& value, const JsonPath& path) {
   ObjectReader reader(value, path);
   const auto& type = expect_string(reader.require("type"), reader.at("type"));
   Device device;
-  if (type == "TrapChannel") {
-    TrapChannel trap;
-    read_vec3(reader, "trap", trap.trap);
-    read_real(reader, "channelWidth", trap.channel_width);
-    if (const auto* length = reader.find("channelLength"); length != nullptr) {
-      trap.channel_length = expect_float(*length, reader.at("channelLength"));
-      if (!(trap.channel_length > 0.0F)) {
-        fail(reader.at("channelLength"),
-             "a channel's length must be positive; leave it out for six trap widths");
-      }
-    }
-    read_real(reader, "wallThickness", trap.wall_thickness);
-    device = trap;
-  } else if (type == "BiopixelTrap") {
-    BiopixelTrap trap;
-    read_real(reader, "trapDepth", trap.trap_depth);
-    read_real(reader, "trapWidth", trap.trap_width);
-    read_real(reader, "trapHeight", trap.trap_height);
-    read_real(reader, "channelWidth", trap.channel_width);
-    read_real(reader, "channelHeight", trap.channel_height);
-    read_real(reader, "channelLength", trap.channel_length);
-    read_real(reader, "wallThickness", trap.wall_thickness);
-    device = trap;
-  } else if (type == "Dish") {
+  if (type == "Dish") {
     Dish dish;
     read_real(reader, "radius", dish.radius);
     read_real(reader, "height", dish.height);
     read_vec3(reader, "center", dish.center);
     device = dish;
   } else if (type == "Layout") {
-    device = decode_layout(reader, port_tolerance);
+    device = decode_layout(reader);
   } else if (type == "Substrate") {
     device = Substrate{};
   } else if (type == "Chamber") {
@@ -914,15 +786,13 @@ void read_items(ObjectReader& reader, std::string_view key, std::vector<Item>& t
 struct Numerics {
   std::optional<float> time_step;
   std::optional<Vec3> spacing;
-  SignalIntegrationKind integration{Environment{}.integration()};
   SignalAdvectionKind advection{Environment{}.advection()};
   SignalSolveParameters solver{};
   // The contact solve's members of the mechanics.
   Mechanics contact{};
   std::uint64_t resolve_interval{ModelDefinition{}.flow_resolve_interval};
-  float flow_tolerance{FlowFeedback{}.tolerance};
-  std::uint32_t flow_max_iterations{FlowFeedback{}.max_iterations};
-  float port_tolerance{Layout{}.flow_tolerance};
+  float flow_tolerance{ModelDefinition{}.flow_tolerance};
+  std::uint32_t flow_max_iterations{ModelDefinition{}.flow_max_iterations};
   std::uint64_t degradation_interval{ModelDefinition{}.degradation_interval};
 };
 
@@ -931,17 +801,13 @@ struct Numerics {
   Numerics numerics;
   numerics.time_step = definition.time_step;
   numerics.spacing = environment.spacing();
-  numerics.integration = environment.integration();
   numerics.advection = environment.advection();
   numerics.solver = environment.solver();
   numerics.contact = definition.mechanics.value_or(Mechanics{});
   numerics.resolve_interval = definition.flow_resolve_interval;
-  numerics.flow_tolerance = definition.flow_feedback.tolerance;
-  numerics.flow_max_iterations = definition.flow_feedback.max_iterations;
+  numerics.flow_tolerance = definition.flow_tolerance;
+  numerics.flow_max_iterations = definition.flow_max_iterations;
   numerics.degradation_interval = definition.degradation_interval;
-  if (const auto* layout = std::get_if<Layout>(&environment.device()); layout != nullptr) {
-    numerics.port_tolerance = layout->flow_tolerance;
-  }
   return numerics;
 }
 
@@ -955,38 +821,25 @@ struct Numerics {
     lattice.put("spacing", vec3_to_json(*numerics.spacing));
   }
   members.put("lattice", lattice.done());
-  members.put(
-      "signals",
-      JsonValue::object({
-          {"integration",
-           JsonValue::string(pascal_case(signal_integration_kind_name(numerics.integration)))},
-          {"advection",
-           JsonValue::string(pascal_case(signal_advection_kind_name(numerics.advection)))},
-          {"solver", JsonValue::object({
-                         {"maxIterations", count_json(numerics.solver.max_iterations)},
-                         {"absoluteTolerance", number(numerics.solver.absolute_tolerance)},
-                         {"relativeTolerance", number(numerics.solver.relative_tolerance)},
-                     })},
-      }));
-  const auto& contact = numerics.contact;
-  members.put("contact",
+  members.put("signals",
               JsonValue::object({
-                  {"overlapTolerance", number(contact.overlap_tolerance)},
-                  {"candidateMargin", number(contact.candidate_margin)},
-                  {"maxOverlapRecovery", number(contact.max_overlap_recovery)},
-                  {"maxGrowthFraction", number(contact.max_growth_fraction)},
-                  {"maxIterations", count_json(contact.max_iterations)},
-                  {"maxRefinements", count_json(contact.max_refinements)},
-                  {"maxStepHalvings", count_json(contact.max_step_halvings)},
-                  {"parallelSineThreshold", number(contact.contact_parallel_sine_threshold)},
-                  {"contactDegeneracyEpsilon", number(contact.contact_degeneracy_epsilon)},
-                  {"constraintDegeneracyEpsilon", number(contact.constraint_degeneracy_epsilon)},
+                  {"advection",
+                   JsonValue::string(pascal_case(signal_advection_kind_name(numerics.advection)))},
+                  {"solver", JsonValue::object({
+                                 {"maxIterations", count_json(numerics.solver.max_iterations)},
+                                 {"absoluteTolerance", number(numerics.solver.absolute_tolerance)},
+                                 {"relativeTolerance", number(numerics.solver.relative_tolerance)},
+                             })},
               }));
+  const auto& contact = numerics.contact;
+  members.put("contact", JsonValue::object({
+                             {"overlapTolerance", number(contact.overlap_tolerance)},
+                             {"maxIterations", count_json(contact.max_iterations)},
+                         }));
   members.put("flow", JsonValue::object({
                           {"resolveInterval", count_json(numerics.resolve_interval)},
                           {"tolerance", number(numerics.flow_tolerance)},
                           {"maxIterations", count_json(numerics.flow_max_iterations)},
-                          {"portTolerance", number(numerics.port_tolerance)},
                       }));
   members.put("degradation",
               JsonValue::object({{"interval", count_json(numerics.degradation_interval)}}));
@@ -999,16 +852,6 @@ struct Numerics {
     fail(path, "a time step must be positive");
   }
   return step;
-}
-
-[[nodiscard]] SignalIntegrationKind decode_integration(const JsonValue& value,
-                                                       const JsonPath& path) {
-  const auto& name = expect_string(value, path);
-  const auto parsed = parse_pascal(name, parse_signal_integration_kind);
-  if (!parsed.has_value()) {
-    fail(path, "unknown signal integration '" + name + "'");
-  }
-  return *parsed;
 }
 
 [[nodiscard]] SignalAdvectionKind decode_advection(const JsonValue& value, const JsonPath& path) {
@@ -1035,7 +878,6 @@ struct Numerics {
   }
   if (const auto* signals = reader.find("signals"); signals != nullptr) {
     ObjectReader signals_reader(*signals, reader.at("signals"));
-    signals_reader.read("integration", numerics.integration, decode_integration);
     signals_reader.read("advection", numerics.advection, decode_advection);
     if (const auto* solver = signals_reader.find("solver"); solver != nullptr) {
       ObjectReader solver_reader(*solver, signals_reader.at("solver"));
@@ -1050,15 +892,7 @@ struct Numerics {
     ObjectReader contact_reader(*contact, reader.at("contact"));
     auto& held = numerics.contact;
     read_real(contact_reader, "overlapTolerance", held.overlap_tolerance);
-    read_real(contact_reader, "candidateMargin", held.candidate_margin);
-    read_real(contact_reader, "maxOverlapRecovery", held.max_overlap_recovery);
-    read_real(contact_reader, "maxGrowthFraction", held.max_growth_fraction);
     read_count(contact_reader, "maxIterations", held.max_iterations, 0, uint32_max);
-    read_count(contact_reader, "maxRefinements", held.max_refinements, 0, uint32_max);
-    read_count(contact_reader, "maxStepHalvings", held.max_step_halvings, 0, uint32_max);
-    read_real(contact_reader, "parallelSineThreshold", held.contact_parallel_sine_threshold);
-    read_real(contact_reader, "contactDegeneracyEpsilon", held.contact_degeneracy_epsilon);
-    read_real(contact_reader, "constraintDegeneracyEpsilon", held.constraint_degeneracy_epsilon);
     contact_reader.finish();
   }
   if (const auto* flow = reader.find("flow"); flow != nullptr) {
@@ -1066,7 +900,6 @@ struct Numerics {
     read_count(flow_reader, "resolveInterval", numerics.resolve_interval, 0, max_safe_integer);
     read_real(flow_reader, "tolerance", numerics.flow_tolerance);
     read_count(flow_reader, "maxIterations", numerics.flow_max_iterations, 1, uint32_max);
-    read_real(flow_reader, "portTolerance", numerics.port_tolerance);
     flow_reader.finish();
   }
   if (const auto* degradation = reader.find("degradation"); degradation != nullptr) {
@@ -1101,7 +934,6 @@ struct Numerics {
   members.put("device", std::visit(DeviceEncoder{}, environment.device()));
   members.put("fluid", JsonValue::object({
                            {"viscosity", number(environment.fluid().viscosity)},
-                           {"density", number(environment.fluid().density)},
                        }));
   const auto& adhesion = environment.surface().adhesion;
   members.put("surface",
@@ -1117,7 +949,6 @@ struct Numerics {
                                    {"sites", JsonValue::integer(std::int64_t{adhesion.sites})},
                                })},
               }));
-  members.put("flowSpeed", number(environment.flow_speed()));
   members.put("reservoirs", array_json(environment.reservoirs(), [](const Reservoir& reservoir) {
                 return JsonValue::object({
                     {"name", text(reservoir.name)},
@@ -1162,8 +993,7 @@ void at_path(const JsonPath& path, Step&& step) {
   return schedule;
 }
 
-[[nodiscard]] Environment decode_environment(const JsonValue* value, const JsonPath& path,
-                                             float port_tolerance) {
+[[nodiscard]] Environment decode_environment(const JsonValue* value, const JsonPath& path) {
   if (value == nullptr) {
     return Environment{};
   }
@@ -1171,20 +1001,16 @@ void at_path(const JsonPath& path, Step&& step) {
   Environment environment;
   if (const auto* device = reader.find("device"); device != nullptr) {
     environment = std::visit([](auto held) { return Environment(std::move(held)); },
-                             decode_device(*device, reader.at("device"), port_tolerance));
+                             decode_device(*device, reader.at("device")));
   }
   if (const auto* fluid = reader.find("fluid"); fluid != nullptr) {
     const auto fluid_path = reader.at("fluid");
     ObjectReader fluid_reader(*fluid, fluid_path);
     Fluid held;
     read_real(fluid_reader, "viscosity", held.viscosity);
-    read_real(fluid_reader, "density", held.density);
     fluid_reader.finish();
     if (held.viscosity <= 0.0F) {
       fail(fluid_reader.at("viscosity"), "a fluid needs a positive viscosity");
-    }
-    if (held.density < 0.0F) {
-      fail(fluid_reader.at("density"), "a fluid needs a density that is not negative");
     }
     at_path(fluid_path, [&] { environment.with_fluid(held); });
   }
@@ -1226,11 +1052,6 @@ void at_path(const JsonPath& path, Step&& step) {
       fail(surface_reader.at("friction"), "a surface needs a friction that is not negative");
     }
     at_path(surface_path, [&] { environment.with_surface(held); });
-  }
-  if (const auto* speed = reader.find("flowSpeed"); speed != nullptr) {
-    const auto speed_path = reader.at("flowSpeed");
-    const float held = expect_float(*speed, speed_path);
-    at_path(speed_path, [&] { environment.flowing(held); });
   }
   if (const auto* media = reader.find("media"); media != nullptr) {
     const auto media_path = reader.at("media");
@@ -1565,9 +1386,6 @@ namespace {
                                                               const JsonPath& path) {
   auto names = decode_names(value, path);
   for (std::size_t index = 0; index < names.size(); ++index) {
-    if (names[index].empty()) {
-      fail(path[index], "an extension needs a name");
-    }
     for (std::size_t earlier = 0; earlier < index; ++earlier) {
       if (names[earlier] == names[index]) {
         fail(path[index], "'" + names[index] + "' is named twice");
@@ -1633,11 +1451,11 @@ namespace {
 }
 
 [[nodiscard]] ModelDefinition decode_model_spec(const JsonValue& value, const JsonPath& path,
-                                                ResourceMetadata metadata) {
+                                                std::string resource_name) {
   ObjectReader reader(value, path);
   ModelDefinition definition;
-  definition.name = metadata.name;
-  definition.metadata = std::move(metadata);
+  definition.name = resource_name;
+  definition.resource_name = std::move(resource_name);
   reader.read("title", definition.name, expect_string);
   if (definition.name.empty()) {
     fail(reader.at("title"), "a model needs a title");
@@ -1683,16 +1501,13 @@ namespace {
     }
   }
 
-  definition.environment = decode_environment(reader.find("environment"), reader.at("environment"),
-                                              numerics.port_tolerance);
+  definition.environment = decode_environment(reader.find("environment"), reader.at("environment"));
   const auto signals_path = numerics_path["signals"];
   if (numerics.spacing.has_value()) {
     const auto lattice_path = numerics_path["lattice"];
     at_path(lattice_path["spacing"],
             [&] { definition.environment.resolved_at(*numerics.spacing); });
   }
-  at_path(signals_path["integration"],
-          [&] { definition.environment.integrating(numerics.integration); });
   at_path(signals_path["advection"], [&] { definition.environment.advecting(numerics.advection); });
   at_path(signals_path["solver"], [&] { definition.environment.solving(numerics.solver); });
 
@@ -1712,8 +1527,8 @@ namespace {
     read_real(feedback_reader, "couplingTolerance", feedback.coupling_tolerance);
     feedback_reader.finish();
   }
-  feedback.tolerance = numerics.flow_tolerance;
-  feedback.max_iterations = numerics.flow_max_iterations;
+  definition.flow_tolerance = numerics.flow_tolerance;
+  definition.flow_max_iterations = numerics.flow_max_iterations;
 
   if (const auto* held = reader.find("degradation"); held != nullptr) {
     ObjectReader degradation_reader(*held, reader.at("degradation"));
@@ -1732,7 +1547,7 @@ namespace {
 // Reads the members every resource has and returns its spec, or an empty
 // object for a resource that states none.
 [[nodiscard]] const JsonValue& read_resource(ObjectReader& reader, std::string_view kind,
-                                             ResourceMetadata& metadata, bool spec_required) {
+                                             std::string& name, bool spec_required) {
   const auto& version = expect_string(reader.require("apiVersion"), reader.at("apiVersion"));
   if (version != document_api_version) {
     fail(reader.at("apiVersion"), "unsupported API version '" + version + "'; this reader reads " +
@@ -1742,7 +1557,7 @@ namespace {
   if (held_kind != kind) {
     fail(reader.at("kind"), "expected kind '" + std::string(kind) + "'");
   }
-  metadata = decode_metadata(reader.require("metadata"), reader.at("metadata"), {});
+  name = decode_metadata(reader.require("metadata"), reader.at("metadata"), {});
   if (const auto* status = reader.find("status"); status != nullptr && !status->is_object()) {
     fail(reader.at("status"), "expected an object");
   }
@@ -1753,9 +1568,9 @@ namespace {
 
 [[nodiscard]] ModelDefinition decode_model(const JsonValue& value, const JsonPath& path) {
   ObjectReader reader(value, path);
-  ResourceMetadata metadata;
-  const auto& spec = read_resource(reader, model_kind, metadata, false);
-  return decode_model_spec(spec, reader.at("spec"), std::move(metadata));
+  std::string name;
+  const auto& spec = read_resource(reader, model_kind, name, false);
+  return decode_model_spec(spec, reader.at("spec"), std::move(name));
 }
 
 // --- Run --------------------------------------------------------------------
@@ -1772,15 +1587,10 @@ namespace {
 
 [[nodiscard]] JsonValue run_spec_json(const RunDefinition& run) {
   Members spec;
-  if (run.model.has_value()) {
-    spec.put("model",
-             JsonValue::object({
-                 {"metadata", metadata_json(run.model->metadata, model_resource_name(*run.model))},
-                 {"spec", model_spec_json(*run.model)},
-             }));
-  } else {
-    spec.put("modelRef", JsonValue::object({{"name", text(run.model_ref)}}));
-  }
+  spec.put("model", JsonValue::object({
+                        {"metadata", metadata_json(model_resource_name(run.model))},
+                        {"spec", model_spec_json(run.model)},
+                    }));
   spec.put("seed", JsonValue::string(std::to_string(run.seed)));
   if (run.time_step.has_value()) {
     spec.put("timeStep", number(*run.time_step));
@@ -1809,10 +1619,7 @@ namespace {
 }
 
 [[nodiscard]] std::string run_resource_name(const RunDefinition& run) {
-  if (!run.metadata.name.empty()) {
-    return run.metadata.name;
-  }
-  return run.model.has_value() ? model_resource_name(*run.model) : run.model_ref;
+  return run.resource_name.empty() ? model_resource_name(run.model) : run.resource_name;
 }
 
 [[nodiscard]] BackendKind decode_backend_type(const JsonValue& value, const JsonPath& path) {
@@ -1823,32 +1630,18 @@ namespace {
 [[nodiscard]] RunDefinition decode_run(const JsonValue& value, const JsonPath& path) {
   ObjectReader resource(value, path);
   RunDefinition run;
-  const auto& spec = read_resource(resource, run_kind, run.metadata, true);
+  const auto& spec = read_resource(resource, run_kind, run.resource_name, true);
   ObjectReader reader(spec, resource.at("spec"));
 
-  const auto* reference = reader.find("modelRef");
-  const auto* inline_model = reader.find("model");
-  if ((reference == nullptr) == (inline_model == nullptr)) {
-    fail(reader.path(), "a run names its model with exactly one of modelRef and model");
-  }
-  if (reference != nullptr) {
-    ObjectReader reference_reader(*reference, reader.at("modelRef"));
-    run.model_ref = expect_string(reference_reader.require("name"), reference_reader.at("name"));
-    if (!is_dns_subdomain(run.model_ref)) {
-      fail(reference_reader.at("name"), "expected the resource name of a model");
-    }
-    reference_reader.finish();
-  } else {
-    ObjectReader model_reader(*inline_model, reader.at("model"));
-    const auto* metadata = model_reader.find("metadata");
-    const auto* model_spec = model_reader.find("spec");
-    auto held = metadata == nullptr
-                    ? ResourceMetadata{.name = run.metadata.name}
-                    : decode_metadata(*metadata, model_reader.at("metadata"), run.metadata.name);
-    model_reader.finish();
-    run.model = decode_model_spec(model_spec == nullptr ? empty_object() : *model_spec,
-                                  model_reader.at("spec"), std::move(held));
-  }
+  ObjectReader model_reader(reader.require("model"), reader.at("model"));
+  const auto* metadata = model_reader.find("metadata");
+  const auto* model_spec = model_reader.find("spec");
+  auto held = metadata == nullptr
+                  ? run.resource_name
+                  : decode_metadata(*metadata, model_reader.at("metadata"), run.resource_name);
+  model_reader.finish();
+  run.model = decode_model_spec(model_spec == nullptr ? empty_object() : *model_spec,
+                                model_reader.at("spec"), std::move(held));
 
   reader.read("seed", run.seed, decode_seed);
   if (const auto* step = reader.find("timeStep"); step != nullptr) {
@@ -1901,31 +1694,6 @@ namespace {
   return expect_string(*kind, path["kind"]);
 }
 
-// The items of a list document, which holds models and runs.
-[[nodiscard]] const JsonValue::Array& list_items(const JsonValue& document, const JsonPath& path) {
-  ObjectReader reader(document, path);
-  const auto& version = expect_string(reader.require("apiVersion"), reader.at("apiVersion"));
-  if (version != list_api_version) {
-    fail(reader.at("apiVersion"), "a list's API version is 'v1'");
-  }
-  static_cast<void>(reader.require("kind"));
-  static_cast<void>(reader.find("metadata"));
-  const auto& items = expect_array(reader.require("items"), reader.at("items"));
-  reader.finish();
-  return items;
-}
-
-[[nodiscard]] JsonValue normalize_at(const JsonValue& document, const JsonPath& path) {
-  const auto& kind = kind_of(document, path);
-  if (kind == model_kind) {
-    return model_definition_to_json(decode_model(document, path));
-  }
-  if (kind == run_kind) {
-    return run_definition_to_json(decode_run(document, path));
-  }
-  fail(path["kind"], "unknown kind '" + kind + "'");
-}
-
 }  // namespace
 
 std::string resource_name_from(std::string_view title) {
@@ -1939,8 +1707,8 @@ std::string resource_name_from(std::string_view title) {
       name += '-';
     }
   }
-  if (name.size() > 253) {
-    name.resize(253);
+  if (name.size() > max_label_length) {
+    name.resize(max_label_length);
   }
   while (!name.empty() && name.back() == '-') {
     name.pop_back();
@@ -1952,7 +1720,7 @@ JsonValue model_definition_to_json(const ModelDefinition& definition) {
   return JsonValue::object({
       {"apiVersion", name_json(document_api_version)},
       {"kind", name_json(model_kind)},
-      {"metadata", metadata_json(definition.metadata, model_resource_name(definition))},
+      {"metadata", metadata_json(model_resource_name(definition))},
       {"spec", model_spec_json(definition)},
   });
 }
@@ -1965,32 +1733,21 @@ JsonValue run_definition_to_json(const RunDefinition& run) {
   return JsonValue::object({
       {"apiVersion", name_json(document_api_version)},
       {"kind", name_json(run_kind)},
-      {"metadata", metadata_json(run.metadata, run_resource_name(run))},
+      {"metadata", metadata_json(run_resource_name(run))},
       {"spec", run_spec_json(run)},
   });
 }
 
-RunDefinition run_definition_from_json(const JsonValue& value) {
-  return decode_run(value, JsonPath{});
-}
-
 JsonValue normalize_document(const JsonValue& document) {
   const JsonPath root;
-  if (kind_of(document, root) != list_kind) {
-    return normalize_at(document, root);
+  const auto& kind = kind_of(document, root);
+  if (kind == model_kind) {
+    return model_definition_to_json(decode_model(document, root));
   }
-  const auto& items = list_items(document, root);
-  const auto items_path = root["items"];
-  JsonValue::Array normalized;
-  normalized.reserve(items.size());
-  for (std::size_t index = 0; index < items.size(); ++index) {
-    normalized.push_back(normalize_at(items[index], items_path[index]));
+  if (kind == run_kind) {
+    return run_definition_to_json(decode_run(document, root));
   }
-  return JsonValue::object({
-      {"apiVersion", name_json(list_api_version)},
-      {"kind", name_json(list_kind)},
-      {"items", JsonValue::array(std::move(normalized))},
-  });
+  fail(root["kind"], "unknown kind '" + kind + "'");
 }
 
 RunDefinition resolve_document(const JsonValue& document) {
@@ -2000,63 +1757,9 @@ RunDefinition resolve_document(const JsonValue& document) {
     return run_of(decode_model(document, root), Backend{});
   }
   if (kind == run_kind) {
-    auto run = decode_run(document, root);
-    if (!run.model.has_value()) {
-      const auto spec_path = root["spec"];
-      fail(spec_path["modelRef"],
-           "model '" + run.model_ref +
-               "' is not in this document; put the run and the model in one List");
-    }
-    return run;
+    return decode_run(document, root);
   }
-  if (kind != list_kind) {
-    fail(root["kind"], "unknown kind '" + kind + "'");
-  }
-
-  const auto& items = list_items(document, root);
-  const auto items_path = root["items"];
-  std::optional<RunDefinition> run;
-  std::size_t run_index = 0;
-  std::vector<ModelDefinition> models;
-  for (std::size_t index = 0; index < items.size(); ++index) {
-    const auto item_path = items_path[index];
-    const auto& item_kind = kind_of(items[index], item_path);
-    if (item_kind == model_kind) {
-      auto model = decode_model(items[index], item_path);
-      for (const auto& other : models) {
-        if (other.metadata.name == model.metadata.name) {
-          const auto metadata_path = item_path["metadata"];
-          fail(metadata_path["name"], "model '" + model.metadata.name + "' is in the list twice");
-        }
-      }
-      models.push_back(std::move(model));
-    } else if (item_kind == run_kind) {
-      if (run.has_value()) {
-        fail(items_path, "a list holds exactly one run to be resolved");
-      }
-      run = decode_run(items[index], item_path);
-      run_index = index;
-    } else {
-      fail(item_path["kind"], "unknown kind '" + item_kind + "'");
-    }
-  }
-  if (!run.has_value()) {
-    fail(items_path, "a list holds exactly one run to be resolved");
-  }
-  if (!run->model.has_value()) {
-    const auto found = std::ranges::find_if(models, [&](const ModelDefinition& model) {
-      return model.metadata.name == run->model_ref;
-    });
-    if (found == models.end()) {
-      const auto run_path = items_path[run_index];
-      const auto spec_path = run_path["spec"];
-      const auto reference_path = spec_path["modelRef"];
-      fail(reference_path["name"], "the list holds no model named '" + run->model_ref + "'");
-    }
-    run->model = std::move(*found);
-    run->model_ref.clear();
-  }
-  return std::move(*run);
+  fail(root["kind"], "unknown kind '" + kind + "'");
 }
 
 JsonValue read_document(const std::filesystem::path& path) {
@@ -2072,116 +1775,28 @@ void write_document(const std::filesystem::path& path, const JsonValue& document
   write_file_atomically(path, pretty_json(compact_document(document)));
 }
 
-namespace {
-
-// Builds the model a run holds and reports what stops it, at a path under the
-// place the model's spec sits in the document.
-void check_build(const RunDefinition& run, const std::string& spec_path,
-                 std::vector<DocumentIssue>& issues) {
-  try {
-    auto checked = run;
-    checked.backend = Backend::cpu();
-    static_cast<void>(Model(checked));
-  } catch (const ModelError& error) {
-    issues.push_back({.path = spec_path + error.path(), .message = error.what()});
-  } catch (const std::exception& error) {
-    issues.push_back({.path = spec_path, .message = error.what()});
-  }
-}
-
-[[nodiscard]] DocumentIssue issue_of(const detail::LocatedJsonError& error) {
-  return {.path = error.path(), .message = error.reason()};
-}
-
-}  // namespace
-
 std::vector<DocumentIssue> validate_document(const JsonValue& document) {
-  std::vector<DocumentIssue> issues;
-  const JsonPath root;
+  RunDefinition run;
   try {
-    const auto& kind = kind_of(document, root);
-    if (kind == model_kind) {
-      check_build(run_of(decode_model(document, root), Backend::cpu()), "$.spec", issues);
-      return issues;
-    }
-    if (kind == run_kind) {
-      const auto run = decode_run(document, root);
-      if (!run.model.has_value()) {
-        issues.push_back({.path = "$.spec.modelRef",
-                          .message = "model '" + run.model_ref +
-                                     "' is not in this document; put the run and the model in "
-                                     "one List"});
-      } else {
-        check_build(run, "$.spec.model.spec", issues);
-      }
-      return issues;
-    }
-    if (kind != list_kind) {
-      fail(root["kind"], "unknown kind '" + kind + "'");
-    }
+    run = resolve_document(document);
   } catch (const detail::LocatedJsonError& error) {
-    issues.push_back(issue_of(error));
-    return issues;
+    return {{.path = error.path(), .message = error.reason()}};
   }
-
-  // A list: each model is checked alone, and each run with the model it
-  // holds or names.
-  struct ListedModel {
-    std::size_t index;
-    ModelDefinition definition;
-  };
-  std::vector<ListedModel> models;
-  std::vector<std::pair<std::size_t, RunDefinition>> runs;
+  run.backend = Backend::cpu();
+  const std::string spec_path =
+      document.find("kind")->as_string() == model_kind ? "$.spec" : "$.spec.model.spec";
   try {
-    const auto& items = list_items(document, root);
-    const auto items_path = root["items"];
-    for (std::size_t index = 0; index < items.size(); ++index) {
-      const auto item_path = items_path[index];
-      try {
-        const auto& kind = kind_of(items[index], item_path);
-        if (kind == model_kind) {
-          models.push_back({index, decode_model(items[index], item_path)});
-        } else if (kind == run_kind) {
-          runs.emplace_back(index, decode_run(items[index], item_path));
-        } else {
-          fail(item_path["kind"], "unknown kind '" + kind + "'");
-        }
-      } catch (const detail::LocatedJsonError& error) {
-        issues.push_back(issue_of(error));
-      }
-    }
-  } catch (const detail::LocatedJsonError& error) {
-    issues.push_back(issue_of(error));
-    return issues;
+    static_cast<void>(Model(run));
+  } catch (const ModelError& error) {
+    return {{.path = spec_path + error.path(), .message = error.what()}};
+  } catch (const std::exception& error) {
+    return {{.path = spec_path, .message = error.what()}};
   }
-  const auto item_at = [](std::size_t index) { return "$.items[" + std::to_string(index) + "]"; };
-  for (const auto& model : models) {
-    check_build(run_of(model.definition, Backend::cpu()), item_at(model.index) + ".spec", issues);
-  }
-  for (auto& [index, run] : runs) {
-    if (run.model.has_value()) {
-      check_build(run, item_at(index) + ".spec.model.spec", issues);
-      continue;
-    }
-    const auto found = std::ranges::find_if(models, [&](const ListedModel& model) {
-      return model.definition.metadata.name == run.model_ref;
-    });
-    if (found == models.end()) {
-      issues.push_back({.path = item_at(index) + ".spec.modelRef.name",
-                        .message = "the list holds no model named '" + run.model_ref + "'"});
-      continue;
-    }
-    run.model = found->definition;
-    check_build(run, item_at(found->index) + ".spec", issues);
-  }
-  return issues;
+  return {};
 }
 
 ModelDefinition run_model_definition(const RunDefinition& run) {
-  if (!run.model.has_value()) {
-    throw ModelError("the run names model '" + run.model_ref + "' and holds none");
-  }
-  auto definition = *run.model;
+  auto definition = run.model;
   definition.seed = run.seed;
   definition.reserved_capacity = run.reserved_capacity;
   if (run.time_step.has_value()) {
@@ -2192,7 +1807,7 @@ ModelDefinition run_model_definition(const RunDefinition& run) {
 
 RunDefinition run_of(const ModelDefinition& definition, Backend backend) {
   RunDefinition run;
-  run.metadata.name = model_resource_name(definition);
+  run.resource_name = model_resource_name(definition);
   run.model = definition;
   run.seed = definition.seed;
   run.backend = backend;

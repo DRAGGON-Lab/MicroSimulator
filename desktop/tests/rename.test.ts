@@ -1,4 +1,8 @@
-import { symbolsOf, validateDocument, type Model } from "@microsimulator/model";
+import {
+  normalizeDocument,
+  symbolsOf,
+  type Model,
+} from "@microsimulator/model";
 import { describe, expect, it } from "vitest";
 
 import { modelOf } from "../src/document/document.ts";
@@ -51,7 +55,18 @@ function model(): Model {
         },
       ],
       environment: {
-        device: { type: "TrapChannel" },
+        device: {
+          type: "Chamber",
+          ports: [{ side: "YLower", media: [{ name: "AHL", value: 1 }] }],
+        },
+        reservoirs: [
+          {
+            name: "feed",
+            volume: 1,
+            initial: [{ name: "AHL", value: 2 }],
+            feed: [{ name: "AHL", value: 3 }],
+          },
+        ],
         media: [{ signal: "AHL", diffusion: 1 }],
         removal: { op: "Greater", args: [{ signal: "AHL" }, 9] },
       },
@@ -81,12 +96,12 @@ describe("renaming what a model names", () => {
     ["property", "copies", "plasmids"],
   ] as const)("changes a %s wherever the model names it", (kind, from, to) => {
     const document = model();
-    expect(validateDocument(document)).toEqual([]);
+    expect(() => normalizeDocument(document)).not.toThrowError();
     rename(document, kind, from, to);
     // The old name is gone, and the model still says the same thing.
     expect(text(document)).not.toContain(`"${from}"`);
     expect(text(document)).toContain(`"${to}"`);
-    expect(validateDocument(document)).toEqual([]);
+    expect(() => normalizeDocument(document)).not.toThrowError();
     expect(text(document).replaceAll(`"${to}"`, `"${from}"`)).toBe(
       text(model()),
     );

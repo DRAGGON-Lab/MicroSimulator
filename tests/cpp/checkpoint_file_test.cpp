@@ -7,15 +7,27 @@
 #include <string_view>
 #include <utility>
 
+#include "core/simulation.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/sha256.hpp"
-#include "microsimulator/simulation.hpp"
 
 namespace {
 
 using microsimulator::CheckpointDocument;
 using microsimulator::CheckpointError;
 using microsimulator::JsonValue;
+
+microsimulator::RatePlan rate_plan() {
+  using enum microsimulator::RateOp;
+  return microsimulator::RatePlan(2, 0,
+                                  {
+                                      {.operation = species, .first = 0},
+                                      {.operation = constant, .value = 0.125F},
+                                      {.operation = add, .first = 0, .second = 1},
+                                      {.operation = negate, .first = 0},
+                                  },
+                                  {2, 3}, {});
+}
 
 template <typename Function>
 void assert_rejected(Function&& function, std::string_view fragment) {
@@ -68,22 +80,13 @@ void assert_parse_rejected(std::string_view text, std::string_view fragment) {
                                          .reserved_capacity = 8,
                                          .species_count = 2,
                                          .property_count = 1});
-  simulation.set_species_rate_plan(
-      microsimulator::SpeciesRatePlan(2,
-                                      {
-                                          {.operation = species, .first = 0},
-                                          {.operation = constant, .value = 0.125F},
-                                          {.operation = add, .first = 0, .second = 1},
-                                          {.operation = negate, .first = 0},
-                                      },
-                                      {2, 3}));
+  simulation.set_rate_plan(rate_plan());
 
   microsimulator::SignalGridSpec spec;
   spec.signal_count = 2;
   spec.shape = {3, 2, 2};
   spec.spacing = {1.0F, 1.0F, 1.0F};
   spec.diffusion = {0.05F, 0.02F};
-  spec.advection = {{0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 0.0F}};
   spec.x_lower = {
       .kind = microsimulator::GridBoundaryKind::fixed,
       .values = {1.0F, 0.5F},
@@ -119,16 +122,15 @@ void assert_parse_rejected(std::string_view text, std::string_view fragment) {
   second.species = {0.1F, 4.0F};
   simulation.add_cell(second);
 
-  simulation.add_plane_constraint({.point = {0.0F, -3.0F, 0.0F}, .coefficient = 1.25F});
+  simulation.add_plane_constraint({.point = {0.0F, -3.0F, 0.0F}});
   simulation.add_sphere_constraint({.center = {1.0F, 2.0F, 3.0F},
                                     .radius = 8.0F,
-                                    .coefficient = 0.75F,
                                     .allowed_region = microsimulator::ConstraintRegion::inside});
   simulation.add_box_constraint({.center = {9.0F, 9.0F, 9.0F}, .half_extents = {1.0F, 2.0F, 3.0F}});
   simulation.add_cylinder_constraint({.center = {-9.0F, 0.0F, 0.0F}, .radius = 1.5F});
 
   simulation.step(0.125F);
-  static_cast<void>(simulation.divide_equal(first_id));
+  static_cast<void>(simulation.divide(first_id));
   simulation.step(0.03125F);
   // Links that hold a pole of a cell where it bound to a surface.
   simulation.set_links({{.cell = simulation.cells().front().id,
@@ -166,24 +168,21 @@ int main() {
   CheckpointDocument document;
   document.simulation = original.checkpoint();
   document.source_backend = original.backend_info();
-  document.controller = microsimulator::parse_json(
+  document.model = microsimulator::parse_json(
       R"({"completed_steps":18446744073709551615,"ratio":2.0,
           "nested":{"labels":["a",null,true],"x":-0.1}})");
   document.provenance = microsimulator::parse_json(R"({"model":{"seed":7,"name":"é🧪"}})");
-  document.channel_metadata.species =
-      microsimulator::ChannelMetadata::Labels{std::string("<b>α 🧪</b>"), std::nullopt};
 
   const auto text = microsimulator::encode_checkpoint(document);
   assert(text == microsimulator::encode_checkpoint(document));
   const auto decoded = microsimulator::parse_checkpoint(text);
   assert_states_equal(decoded.simulation, document.simulation);
-  assert(decoded.controller == document.controller);
-  assert(decoded.controller.find("completed_steps")->as_integer_token() == "18446744073709551615");
-  assert(decoded.controller.find("ratio")->is_number());
+  assert(decoded.model == document.model);
+  assert(decoded.model.find("completed_steps")->as_integer_token() == "18446744073709551615");
+  assert(decoded.model.find("ratio")->is_number());
   assert(decoded.provenance == document.provenance);
   assert(decoded.source_backend.kind == microsimulator::BackendKind::cpu);
   assert(decoded.source_backend.name == document.source_backend.name);
-  assert(decoded.channel_metadata == document.channel_metadata.resolved(2, 2));
   assert(microsimulator::encode_checkpoint(decoded) == text);
 
   // A fixed boundary's patches are part of the saved grid.
@@ -195,6 +194,7 @@ int main() {
 
   // A restored simulation continues exactly as the original does.
   microsimulator::Simulation restored(decoded.simulation, microsimulator::Backend::cpu());
+  restored.set_rate_plan(rate_plan());
   original.step(0.0625F);
   restored.step(0.0625F);
   assert_states_equal(restored.checkpoint(), original.checkpoint());
@@ -217,26 +217,6 @@ int main() {
       [&] { microsimulator::save_checkpoint(directory / "missing" / "run.json", document); },
       "could not write checkpoint");
 
-  // A simulation is saved with what is held beside it, and restored with it.
-  const auto held = directory / "held.json";
-  microsimulator::save_simulation(original, held, document.provenance, document.controller,
-                                  document.channel_metadata);
-  auto bundle = microsimulator::restore_checkpoint(held);
-  assert_states_equal(bundle.simulation.checkpoint(), original.checkpoint());
-  assert(bundle.controller == document.controller);
-  assert(bundle.provenance == document.provenance);
-  assert(bundle.source_backend.name == original.backend_info().name);
-  assert(bundle.channel_metadata == document.channel_metadata.resolved(2, 2));
-  // A bare simulation is loaded alone, and one that holds more is refused.
-  assert_rejected([&] { static_cast<void>(microsimulator::load_simulation(held)); },
-                  "contains controller state");
-  microsimulator::save_simulation(original, held, JsonValue::object({}), JsonValue(),
-                                  document.channel_metadata);
-  assert_rejected([&] { static_cast<void>(microsimulator::load_simulation(held)); },
-                  "contains channel metadata");
-  microsimulator::save_simulation(original, held);
-  assert_states_equal(microsimulator::load_simulation(held).checkpoint(), original.checkpoint());
-
   microsimulator::write_file_atomically(path, "");
   assert_rejected([&] { static_cast<void>(microsimulator::load_checkpoint(path)); }, "is empty");
   std::filesystem::remove_all(directory);
@@ -246,19 +226,17 @@ int main() {
   assert_parse_rejected("{", "not valid JSON");
   assert_parse_rejected("[]", "$: expected an object");
   assert_parse_rejected("{}", "$: missing keys ['version']");
-  assert_parse_rejected(replaced(text, "\"version\": 13", "\"version\": 12"),
-                        "$.version: unsupported checkpoint version 12");
-  assert_parse_rejected(replaced(text, "\"version\": 13", "\"version\": 14"),
+  assert_parse_rejected(replaced(text, "\"version\": 15", "\"version\": 14"),
                         "$.version: unsupported checkpoint version 14");
+  assert_parse_rejected(replaced(text, "\"version\": 15", "\"version\": 16"),
+                        "$.version: unsupported checkpoint version 16");
   assert_parse_rejected(replaced(text, "{\n", "{\n  \"extra\": 1,\n"), "$: unknown keys ['extra']");
   assert_parse_rejected(replaced(text, "microsimulator-checkpoint", "other-format"),
                         "$.format: not a MicroSimulator checkpoint");
   assert_parse_rejected(replaced(text, "\"next_id\": 5", "\"next_id\": 6"),
                         "$.integrity.simulation: state digest does not match");
   assert_parse_rejected(replaced(text, "\"ratio\": 2.0", "\"ratio\": 2.5"),
-                        "$.integrity.controller: controller digest does not match");
-  assert_parse_rejected(replaced(text, "<b>α 🧪</b>", "renamed"),
-                        "$.integrity.channel_metadata: channel metadata digest does not match");
+                        "$.integrity.model: model digest does not match");
   assert_parse_rejected(replaced(text, "\"sha256\"", "\"md5\""), "unsupported integrity algorithm");
   assert_parse_rejected(replaced(text, "\"kind\": \"cpu\"", "\"kind\": \"abacus\""),
                         "$.source_backend.kind: unknown backend kind 'abacus'");
@@ -307,25 +285,26 @@ int main() {
   assert_parse_rejected(resigned(root, with_member(state, "time", JsonValue::string("now"))),
                         "$.simulation.time: expected a number");
 
-  // Encoding refuses state and labels that could not be loaded again.
+  // Encoding refuses what could not be loaded again.
   auto invalid = document;
   invalid.simulation.world.cells[0].slot = 5;
   assert_rejected([&] { static_cast<void>(microsimulator::encode_checkpoint(invalid)); },
                   "checkpoint state is invalid");
-  auto mislabeled = document;
-  mislabeled.channel_metadata.species = microsimulator::ChannelMetadata::Labels{std::nullopt};
-  assert_rejected([&] { static_cast<void>(microsimulator::encode_checkpoint(mislabeled)); },
-                  "channel_metadata.species: expected 2 labels, got 1");
   auto deep = document;
-  deep.controller = JsonValue::array({});
+  auto nested = JsonValue::array({});
   for (int depth = 1; depth < 256; ++depth) {
-    deep.controller = JsonValue::array({std::move(deep.controller)});
+    nested = JsonValue::array({std::move(nested)});
   }
+  deep.model = JsonValue::object({{"nested", std::move(nested)}});
   assert_rejected([&] { static_cast<void>(microsimulator::encode_checkpoint(deep)); },
                   "checkpoint cannot be encoded: nesting is too deep");
   auto bad_provenance = document;
   bad_provenance.provenance = JsonValue::array({});
   assert_rejected([&] { static_cast<void>(microsimulator::encode_checkpoint(bad_provenance)); },
                   "provenance must be a JSON object");
+  auto no_model = document;
+  no_model.model = JsonValue();
+  assert_rejected([&] { static_cast<void>(microsimulator::encode_checkpoint(no_model)); },
+                  "model must be a JSON object");
   return 0;
 }

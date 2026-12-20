@@ -7,13 +7,13 @@
 #include <stdexcept>
 
 #include "backend_devices.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace {
 
-microsimulator::SpeciesRatePlan make_rate_plan() {
+microsimulator::RatePlan make_rate_plan() {
   using enum microsimulator::RateOp;
-  return microsimulator::SpeciesRatePlan(2,
+  return microsimulator::RatePlan(2, 0,
                                          {
                                              {.operation = species, .first = 0},
                                              {.operation = species, .first = 1},
@@ -21,7 +21,7 @@ microsimulator::SpeciesRatePlan make_rate_plan() {
                                              {.operation = add, .first = 0, .second = 2},
                                              {.operation = negate, .first = 1},
                                          },
-                                         {3, 4});
+                                         {3, 4}, {});
 }
 
 void assert_cells_equal(const microsimulator::CellSnapshot& actual,
@@ -41,28 +41,8 @@ void assert_cells_equal(const microsimulator::CellSnapshot& actual,
   assert(actual.species == expected.species);
 }
 
-void assert_rate_plans_equal(const microsimulator::SpeciesRatePlan& actual,
-                             const microsimulator::SpeciesRatePlan& expected) {
-  assert(actual.species_count() == expected.species_count());
-  assert(actual.outputs().size() == expected.outputs().size());
-  for (std::size_t index = 0; index < actual.outputs().size(); ++index) {
-    assert(actual.outputs()[index] == expected.outputs()[index]);
-  }
-  assert(actual.instructions().size() == expected.instructions().size());
-  for (std::size_t index = 0; index < actual.instructions().size(); ++index) {
-    const auto& left = actual.instructions()[index];
-    const auto& right = expected.instructions()[index];
-    assert(left.operation == right.operation);
-    assert(left.first == right.first);
-    assert(left.second == right.second);
-    assert(left.third == right.third);
-    assert(left.value == right.value);
-  }
-}
-
 void assert_checkpoints_equal(const microsimulator::SimulationCheckpoint& actual,
                               const microsimulator::SimulationCheckpoint& expected) {
-  assert(actual.schema_version == expected.schema_version);
   assert(actual.time == expected.time);
   assert(actual.world.species_count == expected.world.species_count);
   assert(actual.world.next_id == expected.world.next_id);
@@ -88,7 +68,6 @@ void assert_checkpoints_equal(const microsimulator::SimulationCheckpoint& actual
     assert(left.inward_normal.x == right.inward_normal.x);
     assert(left.inward_normal.y == right.inward_normal.y);
     assert(left.inward_normal.z == right.inward_normal.z);
-    assert(left.coefficient == right.coefficient);
   }
   for (std::size_t index = 0; index < actual.constraints.spheres.size(); ++index) {
     const auto& left = actual.constraints.spheres[index];
@@ -98,10 +77,8 @@ void assert_checkpoints_equal(const microsimulator::SimulationCheckpoint& actual
     assert(left.center.y == right.center.y);
     assert(left.center.z == right.center.z);
     assert(left.radius == right.radius);
-    assert(left.coefficient == right.coefficient);
     assert(left.allowed_region == right.allowed_region);
   }
-  assert_rate_plans_equal(actual.species_rate_plan, expected.species_rate_plan);
 }
 
 void assert_resumed_step_close(const microsimulator::Simulation& actual,
@@ -137,7 +114,7 @@ void assert_invalid(Function&& function) {
 
 int main() {
   microsimulator::Simulation original({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 8, .species_count = 2});
-  original.set_species_rate_plan(make_rate_plan());
+  original.set_rate_plan(make_rate_plan());
 
   microsimulator::CellInit first;
   first.position = {1.25F, -2.5F, 0.75F};
@@ -162,27 +139,26 @@ int main() {
   microsimulator::PlaneConstraintInit plane;
   plane.point = {0.0F, -3.0F, 0.0F};
   plane.inward_normal = {0.0F, 2.0F, 0.0F};
-  plane.coefficient = 1.25F;
   assert(original.add_plane_constraint(plane) == 1);
   microsimulator::SphereConstraintInit sphere;
   sphere.center = {1.0F, 2.0F, 3.0F};
   sphere.radius = 8.0F;
-  sphere.coefficient = 0.75F;
-  sphere.allowed_region = microsimulator::SphereRegion::inside;
+  sphere.allowed_region = microsimulator::ConstraintRegion::inside;
   assert(original.add_sphere_constraint(sphere) == 2);
 
   original.step(0.125F);
-  const auto [daughter_a, daughter_b] = original.divide_equal(first_id);
+  const auto [daughter_a, daughter_b] = original.divide(first_id);
   original.step(0.03125F);
 
   const auto saved = original.checkpoint();
-  assert(saved.schema_version == microsimulator::checkpoint_schema_version);
   assert(saved.world.next_id == 5);
   assert(saved.constraints.next_id == 3);
   assert(saved.world.lineage.size() == 2);
 
   microsimulator::Simulation restored(saved, microsimulator::Backend::cpu());
   assert_checkpoints_equal(restored.checkpoint(), saved);
+  // A checkpoint holds state only; the plan comes from the model.
+  restored.set_rate_plan(make_rate_plan());
   assert(restored.lineage_parent(daughter_a) == first_id);
   assert(restored.lineage_parent(daughter_b) == first_id);
 
@@ -204,12 +180,6 @@ int main() {
   restored.step(0.0625F);
   assert_checkpoints_equal(restored.checkpoint(), original.checkpoint());
 
-  auto invalid_version = saved;
-  invalid_version.schema_version += 1;
-  assert_invalid([&] {
-    microsimulator::Simulation rejected(invalid_version, microsimulator::Backend::cpu());
-  });
-
   auto invalid_slot = saved;
   invalid_slot.world.cells.front().slot = 1;
   assert_invalid(
@@ -220,9 +190,4 @@ int main() {
   assert_invalid([&] {
     microsimulator::Simulation rejected(invalid_next_id, microsimulator::Backend::cpu());
   });
-
-  auto invalid_plan = saved;
-  invalid_plan.species_rate_plan = microsimulator::SpeciesRatePlan::zero(1);
-  assert_invalid(
-      [&] { microsimulator::Simulation rejected(invalid_plan, microsimulator::Backend::cpu()); });
 }

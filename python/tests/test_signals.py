@@ -4,29 +4,31 @@ import math
 from pathlib import Path
 
 import pytest
-from microsimulator import (
-    BackendFeature,
-    BackendKind,
+from engine import (
     CellInit,
-    CoupledRatePlan,
     FlowPort,
     FlowPortKind,
     GridBoundary,
     GridBoundaryKind,
     GridBoundaryPatch,
-    GridFace,
     GridFacePatch,
     GridShape,
     RateInstruction,
     RateOp,
-    SignalAdvectionKind,
+    RatePlan,
     SignalGridSpec,
-    SignalIntegrationKind,
+    SignalGridVelocityField,
     Simulation,
+    load_simulation,
+    save_checkpoint,
+)
+from microsimulator import (
+    BackendKind,
+    GridFace,
+    SignalAdvectionKind,
     Vec3,
     backend_available,
 )
-from microsimulator.checkpoint import load_checkpoint, save_checkpoint
 from native_flow import solve_port_flow_field
 
 
@@ -39,14 +41,13 @@ def _line_spec(length: int = 3) -> SignalGridSpec:
     spec.signal_count = 1
     spec.shape = shape
     spec.diffusion = [1.0]
-    spec.advection = [Vec3()]
     return spec
 
 
-def _assert_levels(actual: list[float], expected: list[float]) -> None:
+def _assert_levels(actual: list[float], expected: list[float], tolerance: float = 1.0e-6) -> None:
     assert len(actual) == len(expected)
     for left, right in zip(actual, expected, strict=True):
-        assert math.isclose(left, right, rel_tol=1.0e-6, abs_tol=1.0e-6)
+        assert math.isclose(left, right, rel_tol=tolerance, abs_tol=tolerance)
 
 
 def _instruction(
@@ -60,31 +61,8 @@ def _instruction(
     return instruction
 
 
-def test_cpu_signal_transport_sampling_and_stability() -> None:
-    simulation = Simulation()
-    simulation.configure_signal_grid(_line_spec(), [0.0, 1.0, 0.0])
-
-    assert simulation.has_signal_grid
-    assert simulation.signal_count == 1
-    assert simulation.supports(BackendFeature.SIGNALS)
-    assert simulation.sample_signals(Vec3(0.5, 0.0, 0.0)) == [0.5]
-
-    simulation.step(0.25)
-    _assert_levels(simulation.signal_levels, [0.25, 0.5, 0.25])
-    assert math.isclose(sum(simulation.signal_levels), 1.0)
-    before = simulation.signal_levels
-    before_time = simulation.time
-    with pytest.raises(ValueError, match="stability"):
-        simulation.step(0.51)
-    assert simulation.signal_levels == before
-    assert simulation.time == before_time
-    with pytest.raises(IndexError, match="outside"):
-        simulation.sample_signals(Vec3(3.0, 0.0, 0.0))
-
-
-def test_cpu_crank_nicolson_accepts_a_step_beyond_the_euler_bound() -> None:
+def test_cpu_signal_transport_and_sampling() -> None:
     spec = _line_spec()
-    spec.integration = SignalIntegrationKind.CRANK_NICOLSON
     # The relative tolerance asks for a reduction of the residual the step
     # starts with, so it sets how closely the committed field approaches the
     # exact one: this solve is checked to a millionth, so it asks for rather
@@ -93,21 +71,28 @@ def test_cpu_crank_nicolson_accepts_a_step_beyond_the_euler_bound() -> None:
     simulation = Simulation()
     simulation.configure_signal_grid(spec, [0.0, 1.0, 0.0])
 
+    assert simulation.has_signal_grid
+    assert simulation.signal_count == 1
+    assert simulation.sample_signals(Vec3(0.5, 0.0, 0.0)) == [0.5]
+
     simulation.step(1.0)
 
-    _assert_levels(simulation.signal_levels, [0.4, 0.2, 0.4])
+    _assert_levels(simulation.signal_levels, [0.25, 0.5, 0.25])
+    assert math.isclose(sum(simulation.signal_levels), 1.0, rel_tol=1.0e-6)
     report = simulation.last_signal_solve_report
     assert report is not None
     assert report.converged
     assert report.iterations > 0
     assert report.residual_rms <= 2.0e-5
+    with pytest.raises(IndexError, match="outside"):
+        simulation.sample_signals(Vec3(3.0, 0.0, 0.0))
 
 
-def _uptake_removed(background: float, integration: SignalIntegrationKind) -> float:
+def _uptake_removed(background: float) -> float:
     """Total signal a single growing cell removes from a uniform field in one step."""
 
     # The signal rate is minus the growth rate times the cell volume.
-    plan = CoupledRatePlan(
+    plan = RatePlan(
         0,
         1,
         [
@@ -127,12 +112,10 @@ def _uptake_removed(background: float, integration: SignalIntegrationKind) -> fl
     spec.shape = shape
     spec.spacing = Vec3(4.0, 4.0, 4.0)
     spec.diffusion = [0.0]
-    spec.advection = [Vec3()]
-    spec.integration = integration
 
     simulation = Simulation()
     simulation.configure_signal_grid(spec, [background] * 64)
-    simulation.set_coupled_rate_plan(plan)
+    simulation.set_rate_plan(plan)
     cell = CellInit()
     cell.position = Vec3(4.0, 4.0, 4.0)
     cell.length = 2.6
@@ -153,14 +136,13 @@ def test_cell_sources_reach_the_grid_at_any_resolvable_background(background: fl
     small next to a well-stocked field. Judging that residual against the field
     would let the contribution fall under the threshold and be dropped, leaving
     the model silently inert, so it is judged against the residual the step
-    starts with instead. Forward Euler applies its sources unconditionally and
-    is the reference here.
+    starts with instead. The amount removed from a lightly stocked field is the
+    reference here.
     """
 
-    explicit = _uptake_removed(background, SignalIntegrationKind.FORWARD_EULER)
-    implicit = _uptake_removed(background, SignalIntegrationKind.CRANK_NICOLSON)
-    assert math.isclose(implicit, explicit, rel_tol=1.0e-3)
-    assert implicit > 0.0
+    removed = _uptake_removed(background)
+    assert math.isclose(removed, _uptake_removed(1.0), rel_tol=1.0e-3)
+    assert removed > 0.0
 
 
 def test_a_source_below_the_field_noise_commits_a_converged_step() -> None:
@@ -170,24 +152,20 @@ def test_a_source_below_the_field_noise_commits_a_converged_step() -> None:
     moves the field by less than its own representable resolution leaves no
     residual to detect. The step still converges and commits rather than
     failing; a model whose exchange is that small next to its background needs
-    forward Euler or a concentration scale that resolves it.
+    a concentration scale that resolves it.
     """
 
-    removed = _uptake_removed(1.0e4, SignalIntegrationKind.CRANK_NICOLSON)
+    removed = _uptake_removed(1.0e4)
     assert removed == 0.0
 
 
 def test_cell_sources_match_their_declared_amount() -> None:
     cell_volume = math.pi * 0.5**2 * (2.6 + 2.0 * 0.5)
     expected = 0.02 * 0.667 * cell_volume
-    for integration in (
-        SignalIntegrationKind.FORWARD_EULER,
-        SignalIntegrationKind.CRANK_NICOLSON,
-    ):
-        assert math.isclose(_uptake_removed(10.0, integration), expected, rel_tol=0.02)
+    assert math.isclose(_uptake_removed(10.0), expected, rel_tol=0.02)
 
 
-def test_fixed_and_periodic_boundaries_are_explicit() -> None:
+def test_fixed_boundaries() -> None:
     fixed = _line_spec(2)
     lower = GridBoundary()
     lower.kind = GridBoundaryKind.FIXED
@@ -196,21 +174,7 @@ def test_fixed_and_periodic_boundaries_are_explicit() -> None:
     simulation = Simulation()
     simulation.configure_signal_grid(fixed, [0.0, 0.0])
     simulation.step(0.25)
-    _assert_levels(simulation.signal_levels, [0.5, 0.0])
-
-    periodic = _line_spec(4)
-    periodic.diffusion = [0.0]
-    periodic.advection = [Vec3(1.0, 0.0, 0.0)]
-    lower = GridBoundary()
-    lower.kind = GridBoundaryKind.PERIODIC
-    upper = GridBoundary()
-    upper.kind = GridBoundaryKind.PERIODIC
-    periodic.x_lower = lower
-    periodic.x_upper = upper
-    simulation = Simulation()
-    simulation.configure_signal_grid(periodic, [1.0, 0.0, 0.0, 0.0])
-    simulation.step(0.5)
-    _assert_levels(simulation.signal_levels, [0.5, 0.5, 0.0, 0.0])
+    _assert_levels(simulation.signal_levels, [0.5 / 1.45, 0.1 / 1.45], 1.0e-5)
 
 
 def _inlet_line(inlet: float, backend: BackendKind = BackendKind.CPU) -> Simulation:
@@ -279,7 +243,7 @@ def test_boundary_values_set_during_a_run_survive_a_checkpoint(tmp_path: Path) -
     simulation.step(0.1)
     path = tmp_path / "inlet.msim"
     save_checkpoint(simulation, path)
-    restored = load_checkpoint(path)
+    restored = load_simulation(path)
     for _ in range(4):
         simulation.step(0.1)
         restored.step(0.1)
@@ -303,8 +267,6 @@ def _patched_sheet(
     spec.signal_count = 1
     spec.shape = shape
     spec.diffusion = [1.0]
-    spec.advection = [Vec3()]
-    spec.integration = SignalIntegrationKind.BACKWARD_EULER
     lower = GridBoundary()
     lower.kind = GridBoundaryKind.FIXED
     lower.values = [1.0]
@@ -367,7 +329,6 @@ def test_boundary_patches_are_validated_and_survive_a_checkpoint(tmp_path: Path)
     lower.patches = [GridBoundaryPatch(GridFacePatch((0, 0), (2, 1)), [1.0])]
     spec.x_lower = lower
     spec.diffusion = [1.0]
-    spec.advection = [Vec3()]
     with pytest.raises(ValueError, match="must lie on their face"):
         spec.validate()
 
@@ -375,7 +336,7 @@ def test_boundary_patches_are_validated_and_survive_a_checkpoint(tmp_path: Path)
     simulation.step(0.05)
     path = tmp_path / "patched.msim"
     save_checkpoint(simulation, path)
-    restored = load_checkpoint(path)
+    restored = load_simulation(path)
     for _ in range(4):
         simulation.step(0.05)
         restored.step(0.05)
@@ -389,12 +350,15 @@ def test_an_inlet_pulse_is_carried_downstream_by_the_flow(backend: BackendKind) 
     length, speed, dt = 40, 2.0, 0.05
     spec = _line_spec(length)
     spec.diffusion = [0.01]
-    spec.advection = [Vec3(speed, 0.0, 0.0)]
     for name in ("x_lower", "x_upper"):
         boundary = GridBoundary()
         boundary.kind = GridBoundaryKind.FIXED
         boundary.values = [0.0]
         setattr(spec, name, boundary)
+    flow = SignalGridVelocityField()
+    flow.x_faces = [speed] * (length + 1)
+    flow.y_faces = flow.z_faces = [0.0] * (2 * length)
+    spec.velocity_field = flow
     simulation = Simulation(backend)
     simulation.configure_signal_grid(spec, [0.0] * length)
 
@@ -425,7 +389,7 @@ def test_an_inlet_pulse_is_carried_downstream_by_the_flow(backend: BackendKind) 
     assert simulation.signal_levels[probe] < 0.01
 
 
-def test_gpu_signal_paths_are_native_or_fail_before_mutation() -> None:
+def test_gpu_signal_paths_match_the_cpu() -> None:
     spec = _line_spec()
     reference = Simulation()
     reference.configure_signal_grid(spec, [0.0, 1.0, 0.0])
@@ -435,18 +399,12 @@ def test_gpu_signal_paths_are_native_or_fail_before_mutation() -> None:
             continue
         simulation = Simulation(backend)
         simulation.configure_signal_grid(spec, [0.0, 1.0, 0.0])
-        if simulation.supports(BackendFeature.SIGNALS):
-            simulation.step(0.25)
-            _assert_levels(simulation.signal_levels, reference.signal_levels)
-            assert simulation.time == reference.time
-        else:
-            with pytest.raises(RuntimeError, match="does not implement signal grid"):
-                simulation.step(0.25)
-            assert simulation.time == 0.0
-            assert simulation.signal_levels == [0.0, 1.0, 0.0]
+        simulation.step(0.25)
+        _assert_levels(simulation.signal_levels, reference.signal_levels)
+        assert simulation.time == reference.time
 
 
-def test_gpu_coupling_is_native_or_fails_before_growth() -> None:
+def test_gpu_coupling_matches_the_cpu() -> None:
     for backend in BackendKind:
         if not backend_available(backend):
             continue
@@ -457,8 +415,8 @@ def test_gpu_coupling_is_native_or_fails_before_growth() -> None:
         cell.growth_rate = 0.0
         cell.species = [1.0]
         cell_id = simulation.add_cell(cell)
-        simulation.set_coupled_rate_plan(
-            CoupledRatePlan(
+        simulation.set_rate_plan(
+            RatePlan(
                 1,
                 1,
                 [
@@ -469,15 +427,9 @@ def test_gpu_coupling_is_native_or_fails_before_growth() -> None:
                 [1],
             )
         )
-        if simulation.supports(BackendFeature.COUPLED_RATES):
-            simulation.step(0.25)
-            assert math.isclose(simulation.cell(cell_id).species[0], 1.25)
-            _assert_levels(simulation.signal_levels, [0.25, 0.5, 0.25])
-        else:
-            with pytest.raises(RuntimeError, match="does not implement coupled rates"):
-                simulation.step(0.25)
-            assert simulation.cell(cell_id).species == [1.0]
-            assert simulation.signal_levels == [0.0, 1.0, 0.0]
+        simulation.step(0.25)
+        assert math.isclose(simulation.cell(cell_id).species[0], 1.25)
+        _assert_levels(simulation.signal_levels, [1 / 7, 5 / 7, 1 / 7], 1.0e-5)
 
 
 def test_native_coupling_handles_empty_grids_and_atomic_failure() -> None:
@@ -486,13 +438,9 @@ def test_native_coupling_handles_empty_grids_and_atomic_failure() -> None:
             continue
         empty = Simulation(backend)
         empty.configure_signal_grid(_line_spec(), [0.0, 1.0, 0.0])
-        empty.set_coupled_rate_plan(
-            CoupledRatePlan(0, 1, [_instruction(RateOp.CONSTANT, value=0.0)], [], [0])
-        )
-        if not empty.supports(BackendFeature.COUPLED_RATES):
-            continue
+        empty.set_rate_plan(RatePlan(0, 1, [_instruction(RateOp.CONSTANT, value=0.0)], [], [0]))
         empty.step(0.25)
-        _assert_levels(empty.signal_levels, [0.25, 0.5, 0.25])
+        _assert_levels(empty.signal_levels, [1 / 7, 5 / 7, 1 / 7], 1.0e-5)
 
         failing = Simulation(backend, species_count=1)
         spec = _line_spec()
@@ -503,8 +451,8 @@ def test_native_coupling_handles_empty_grids_and_atomic_failure() -> None:
         cell.growth_rate = 0.0
         cell.species = [2.0]
         cell_id = failing.add_cell(cell)
-        failing.set_coupled_rate_plan(
-            CoupledRatePlan(
+        failing.set_rate_plan(
+            RatePlan(
                 1,
                 1,
                 [
@@ -539,8 +487,6 @@ def _two_streams_through_a_bend(
     spec.signal_count = 1
     spec.shape = shape
     spec.diffusion = [0.002]
-    spec.advection = [Vec3()]
-    spec.integration = SignalIntegrationKind.BACKWARD_EULER
     spec.advection_scheme = scheme
     spec.obstacles = [
         0 if y < width or x >= count - width else 1 for x in range(count) for y in range(count)
@@ -622,7 +568,7 @@ def test_the_advection_scheme_is_checked_saved_and_explains_a_step_too_long(
         simulation.step(2.0)
     path = tmp_path / "bend.msim"
     save_checkpoint(simulation, path)
-    restored = load_checkpoint(path)
+    restored = load_simulation(path)
     assert '"advection_scheme": "van_leer"' in path.read_text(encoding="utf-8")
     for _ in range(5):
         simulation.step(2.0)
@@ -657,8 +603,6 @@ def test_streams_in_a_straight_channel_mix_at_the_rate_diffusion_sets(
     spec.signal_count = 1
     spec.shape = shape
     spec.diffusion = [diffusivity]
-    spec.advection = [Vec3()]
-    spec.integration = SignalIntegrationKind.BACKWARD_EULER
     spec.advection_scheme = scheme
     inlet = spec.y_lower
     inlet.kind = GridBoundaryKind.FIXED

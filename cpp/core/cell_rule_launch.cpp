@@ -4,7 +4,8 @@
 #include <limits>
 #include <stdexcept>
 
-#include "microsimulator/species.hpp"
+#include "core/rate_launch.hpp"
+#include "microsimulator/rate_plan.hpp"
 
 namespace microsimulator::detail {
 
@@ -68,16 +69,7 @@ CellRuleLaunch plan_cell_rules(const WorldState& state, const SignalGrid* grid,
   launch.cell_types = attributes.cell_types;
   launch.species = state.species_state().levels;
   launch.properties = state.property_state().values;
-  launch.instructions.reserve(plan.instructions().size());
-  for (const auto& instruction : plan.instructions()) {
-    launch.instructions.push_back({
-        .operation = static_cast<std::uint32_t>(instruction.operation),
-        .first = instruction.first,
-        .second = instruction.second,
-        .third = instruction.third,
-        .value = instruction.value,
-    });
-  }
+  launch.instructions = device_instructions(plan.instructions());
   launch.outputs = plan.outputs();
   return launch;
 }

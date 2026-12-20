@@ -176,15 +176,6 @@ struct PressureLevelData {
   uint padding1;
 };
 
-// What the wall shear stress of a velocity field needs besides its grid:
-// which axes are periodic, and so have no exterior walls, and the viscosity.
-struct WallShearData {
-  uint periodic_x;
-  uint periodic_y;
-  uint periodic_z;
-  float viscosity;
-};
-
 // 1 / spacing^2 per axis as a double-word value.
 struct DepthFlowScales {
   float4 inverse_square_high;
@@ -235,9 +226,9 @@ struct ExternalContactData {
 };
 
 // One contact between a cell and a constraint: the point on the cell's
-// surface with the separation in w, the normal out of the constraint with
-// the row's weight in w, the cell's slot, the constraint's index among the
-// constraints in ascending id order, and the location on the rod.
+// surface with the separation in w, the normal out of the constraint, the
+// cell's slot, the constraint's index among the constraints in ascending id
+// order, and the location on the rod.
 struct ExternalContactRecord {
   float4 point;
   float4 normal;
@@ -262,9 +253,8 @@ struct CellContactData {
 };
 
 // One contact between two cells: the point on the first cell's surface with
-// the separation in w, the unit normal from the first cell to the second with
-// the contact's weight in w, the two slots, and the contact's ordinal among
-// the pair's contact points.
+// the separation in w, the unit normal from the first cell to the second,
+// the two slots, and the contact's ordinal among the pair's contact points.
 struct CellContactRecord {
   float4 point;
   float4 normal;
@@ -275,10 +265,10 @@ struct CellContactRecord {
 };
 
 // A contact a substep's rows are made from: the point on the first cell's
-// surface with the separation in w, the unit normal with the weight in w,
-// the first cell's slot, the second cell's slot or 0xffffffff for a wall,
-// and the partner that identifies the contact from one substep to the next,
-// the second slot or the constraint id, as two words.
+// surface with the separation in w, the unit normal, the first cell's
+// slot, the second cell's slot or 0xffffffff for a wall, and the partner that
+// identifies the contact from one substep to the next, the second slot or the
+// constraint id, as two words.
 struct ContactTouch {
   float4 point;
   float4 normal;
@@ -293,15 +283,13 @@ struct ContactTouch {
 struct FlowDriftData {
   // Site counts along x, y, and z; w is one when the grid has obstacles.
   uint4 shape;
-  // Lower corner of the first site's center; w is the largest turn of one
-  // drift substep, or zero for a cell that only translates.
+  // The first site's center and the site spacing; w is unused.
   float4 origin;
-  // Site spacing; w is the furthest one drift substep carries a cell.
   float4 spacing;
-  uint cell_count;
   float dt;
   uint padding0;
   uint padding1;
+  uint padding2;
 };
 
 // Progress of a batch of implicit signal sweeps, kept on the device so that a

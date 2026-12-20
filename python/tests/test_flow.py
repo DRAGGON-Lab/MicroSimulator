@@ -6,27 +6,27 @@ from dataclasses import dataclass
 import microsimulator as ms
 import numpy as np
 import pytest
-from microsimulator import (
-    BackendFeature,
-    BackendKind,
+from engine import (
     FlowPort,
     FlowPortKind,
     GridBoundaryKind,
     GridBoundaryPatch,
-    GridFace,
     GridFacePatch,
     GridShape,
     SignalGridAffineReaction,
     SignalGridSpec,
     SignalGridVelocityField,
-    SignalIntegrationKind,
     Simulation,
+    simulation_of,
+)
+from microsimulator import (
+    BackendKind,
+    GridFace,
     Vec3,
     backend_available,
 )
 from native_flow import (
     colony_species_density,
-    gap_mobility,
     solve_flow_field,
     solve_port_flow_field,
 )
@@ -40,7 +40,6 @@ def _duct(nx: int = 4, ny: int = 8, nz: int = 3) -> SignalGridSpec:
     spec.shape = shape
     spec.spacing = Vec3(1.0, 1.0, 1.0)
     spec.diffusion = [1.0]
-    spec.advection = [Vec3()]
     for name in ("y_lower", "y_upper"):
         boundary = getattr(spec, name)
         boundary.kind = GridBoundaryKind.FIXED
@@ -86,9 +85,8 @@ def test_depth_averaged_flow_uses_the_selected_native_backend(backend: BackendKi
     spec = _duct(nx=3, ny=5, nz=1)
     expected, _ = solve_flow_field(spec, mean_inlet_speed=2.0)
     simulation = Simulation(backend)
-    assert simulation.supports(BackendFeature.DEPTH_AVERAGED_FLOW)
     actual, report = solve_flow_field(spec, mean_inlet_speed=2.0, simulation=simulation)
-    assert report.residual <= 1.0e-6
+    assert report.relative_residual <= 1.0e-6
     assert all(
         math.isclose(observed, reference, abs_tol=5.0e-4, rel_tol=5.0e-4)
         for observed, reference in zip(actual.y_faces, expected.y_faces, strict=True)
@@ -97,8 +95,9 @@ def test_depth_averaged_flow_uses_the_selected_native_backend(backend: BackendKi
 
 def test_parallel_channels_split_flux_in_the_mobility_ratio() -> None:
     spec = _duct(nx=2, ny=6, nz=1)
-    mobility = [1.0 if x == 0 else 3.0 for x in range(2) for _ in range(6)]
-    field, _ = solve_flow_field(spec, mean_inlet_speed=4.0, mobility=mobility)
+    # Over a gap of one, a drag of 24 divides the slow channel's mobility by 1 + 24 / 12 = 3.
+    drag = [24.0 if x == 0 else 0.0 for x in range(2) for _ in range(6)]
+    field, _ = solve_flow_field(spec, mean_inlet_speed=4.0, drag=drag)
     slow = field.y_faces[_y_face(spec, 0, 3, 0)]
     fast = field.y_faces[_y_face(spec, 1, 3, 0)]
     assert math.isclose(fast / slow, 3.0, rel_tol=1.0e-5)
@@ -125,12 +124,12 @@ def test_a_pillar_routes_flow_around_itself_conservatively() -> None:
     spec.validate()
 
 
-def test_low_mobility_diverts_flux_from_a_porous_region() -> None:
+def test_drag_diverts_flux_from_a_porous_region() -> None:
     spec = _duct(nx=2, ny=6, nz=1)
-    mobility = [1.0] * (2 * 6)
+    drag = [0.0] * (2 * 6)
     for y in (2, 3):
-        mobility[_site(spec, 1, y, 0)] = 0.05
-    field, _ = solve_flow_field(spec, mean_inlet_speed=4.0, mobility=mobility)
+        drag[_site(spec, 1, y, 0)] = 228.0
+    field, _ = solve_flow_field(spec, mean_inlet_speed=4.0, drag=drag)
     open_flux = field.y_faces[_y_face(spec, 0, 3, 0)]
     porous_flux = field.y_faces[_y_face(spec, 1, 3, 0)]
     assert porous_flux > 0.0
@@ -142,22 +141,12 @@ def test_low_mobility_diverts_flux_from_a_porous_region() -> None:
 
 def test_ill_posed_problems_are_rejected() -> None:
     spec = _duct()
-    with pytest.raises(ValueError, match="finite and nonzero"):
-        solve_flow_field(spec, mean_inlet_speed=0.0)
-    with pytest.raises(ValueError, match="must be fixed"):
+    with pytest.raises(ValueError, match="finite"):
+        solve_flow_field(spec, mean_inlet_speed=math.inf)
+    with pytest.raises(ValueError, match="must open a fixed boundary"):
         solve_flow_field(spec, mean_inlet_speed=1.0, axis="x")
     with pytest.raises(ValueError, match="one value per grid site"):
-        solve_flow_field(spec, mean_inlet_speed=1.0, mobility=[1.0])
-
-    periodic = _duct()
-    boundary = periodic.x_lower
-    boundary.kind = GridBoundaryKind.PERIODIC
-    periodic.x_lower = boundary
-    boundary = periodic.x_upper
-    boundary.kind = GridBoundaryKind.PERIODIC
-    periodic.x_upper = boundary
-    with pytest.raises(ValueError, match="periodic"):
-        solve_flow_field(periodic, mean_inlet_speed=1.0)
+        solve_flow_field(spec, mean_inlet_speed=1.0, drag=[1.0])
 
     blocked_inlet = _duct(nx=3, ny=4, nz=1)
     obstacles = [0] * (3 * 4)
@@ -172,21 +161,8 @@ def test_ill_posed_problems_are_rejected() -> None:
     for x in range(3):
         obstacles[_site(dead_end, x, 2, 0)] = 1
     dead_end.obstacles = obstacles
-    with pytest.raises(RuntimeError, match="no through-flow"):
+    with pytest.raises(RuntimeError, match="no pressure port is reachable"):
         solve_flow_field(dead_end, mean_inlet_speed=1.0)
-
-
-def test_gap_mobility_scales_with_the_squared_gap_height() -> None:
-    spec = _duct(nx=2, ny=4, nz=4)
-    obstacles = [0] * (2 * 4 * 4)
-    for y in range(4):
-        for z in range(1, 4):
-            obstacles[_site(spec, 1, y, z)] = 1
-    spec.obstacles = obstacles
-    mobility = gap_mobility(spec)
-    assert mobility[_site(spec, 0, 0, 0)] == 1.0
-    assert math.isclose(mobility[_site(spec, 1, 0, 0)], 0.0625)
-    assert mobility[_site(spec, 1, 0, 2)] == 0.0
 
 
 def test_simulation_swaps_the_solved_field_at_runtime() -> None:
@@ -209,7 +185,6 @@ def test_a_solved_field_advects_signals_through_the_engine() -> None:
     def _mid_level(with_flow: bool) -> float:
         spec = _duct(nx=1, ny=12, nz=1)
         spec.diffusion = [0.01]
-        spec.integration = SignalIntegrationKind.CRANK_NICOLSON
         boundary = spec.y_lower
         boundary.values = [10.0]
         spec.y_lower = boundary
@@ -228,11 +203,15 @@ def test_a_solved_field_advects_signals_through_the_engine() -> None:
     assert advected > 10.0 * diffused
 
 
-def test_trap_channel_device_supports_a_numerical_field() -> None:
-    device = ms.TrapChannel()
+def test_a_trap_beside_a_channel_supports_a_numerical_field() -> None:
+    device = ms.Layout(
+        boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))],
+        size=(60, 120),
+        ports=[ms.Port(ms.GridFace.Y_LOWER, speed=20.0), ms.Port(ms.GridFace.Y_UPPER)],
+    )
     medium = ms.Medium(diffusion=40.0, inlet=10.0)
     model = ms.Model.builder("trap").inside(device.carrying(ms.Signal("media"), medium)).build()
-    grid = model.simulation._checkpoint().signal_grid
+    grid = simulation_of(model)._checkpoint().signal_grid
     assert grid is not None
     spec = grid.spec
     shape = spec.shape
@@ -247,7 +226,7 @@ def test_trap_channel_device_supports_a_numerical_field() -> None:
     channel_speed = max(
         field.y_faces[_y_face(spec, x, mid_face, z)] for x in range(shape.x) for z in range(shape.z)
     )
-    trap_column = int((20.0 - spec.origin.x) / spec.spacing.x)
+    trap_column = int((40.0 - spec.origin.x) / spec.spacing.x)
     trap_speed = max(
         abs(field.y_faces[_y_face(spec, trap_column, mid_face, z)]) for z in range(shape.z)
     )
@@ -272,7 +251,6 @@ def test_anisotropic_spacing_scales_the_solved_speeds() -> None:
     spec.shape = shape
     spec.spacing = Vec3(5.0, 0.4, 1.65)
     spec.diffusion = [1.0]
-    spec.advection = [Vec3()]
     for name in ("y_lower", "y_upper"):
         boundary = getattr(spec, name)
         boundary.kind = GridBoundaryKind.FIXED
@@ -379,7 +357,6 @@ def test_a_running_simulation_swaps_its_signal_reaction() -> None:
         boundary.values = []
         setattr(spec, name, boundary)
     spec.diffusion = [0.0]
-    spec.integration = SignalIntegrationKind.CRANK_NICOLSON
 
     simulation = Simulation()
     simulation.configure_signal_grid(spec, [4.0, 4.0, 4.0])
@@ -396,8 +373,8 @@ def test_a_running_simulation_swaps_its_signal_reaction() -> None:
     assert levels[1] == 4.0
 
     # Transport takes the reaction into its implicit diagonal, so a loss that
-    # would remove more than a site holds in one explicit step is still stable.
-    # Crank-Nicolson stays positive while the loss times the step is under two.
+    # would remove more than a site holds in one explicit step is still stable
+    # and positive.
     reaction.loss_rates = [3.0, 0.0, 0.0]
     simulation.set_signal_reaction(reaction)
     before_strong = simulation.signal_levels[0]
@@ -472,8 +449,6 @@ def test_two_inlets_on_one_face_meet_in_their_flow_shares(backend: BackendKind) 
     spec = _duct(8, 24, 1)
     spec.signal_count = 2
     spec.diffusion = [0.1, 0.1]
-    spec.advection = [Vec3(), Vec3()]
-    spec.integration = SignalIntegrationKind.BACKWARD_EULER
     obstacles = [0] * (8 * 24)
     obstacles[_site(spec, 3, 0, 0)] = obstacles[_site(spec, 4, 0, 0)] = 1
     spec.obstacles = obstacles

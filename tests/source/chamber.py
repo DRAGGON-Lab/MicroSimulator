@@ -10,11 +10,10 @@ def build(context: ms.ModelContext) -> ms.Model:
     waste = ms.Signal("waste")
     device = (
         ms.Chamber(
-            planes=[ms.PlaneConstraintInit(inward_normal=(0, 0, 1)), ms.PlaneConstraintInit(
-                point=(0, 0, 1.2),
-                inward_normal=(0, 0, -1),
-                coefficient=0.5,
-            )],
+            planes=[
+                ms.PlaneConstraintInit(inward_normal=(0, 0, 1)),
+                ms.PlaneConstraintInit(point=(0, 0, 1.2), inward_normal=(0, 0, -1)),
+            ],
             spheres=[ms.SphereConstraintInit(
                 center=(0, 0, 0.5),
                 radius=25,

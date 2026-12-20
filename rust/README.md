@@ -20,15 +20,24 @@ let ecoli = strain("E. coli")
     .consumes(&nutrient, growth_yield(0.5))
     .divides_at(uniform(3.2, 3.8));
 
-let device = TrapChannelDevice::default().trap([40.0, 20.0, 1.5]).channel_width(20.0);
-let chip = trap_channel(device)
-    .flowing(20.0)
+// A channel along y, and a trap off its side halfway along.
+let device = LayoutDevice::default()
+    .boxes([
+        LayoutDeviceBox::default().low([0.0, 0.0, 0.0]).high([20.0, 120.0, 1.5]),
+        LayoutDeviceBox::default().low([20.0, 50.0, 0.0]).high([60.0, 70.0, 1.5]),
+    ])
+    .size([60.0, 120.0])
+    .ports([
+        Port::default().side(Face::YLower).speed(20.0),
+        Port::default().side(Face::YUpper),
+    ]);
+let chip = layout(device)
     .carrying(&nutrient, Medium::default().diffusion(40.0).inlet(10.0).initial(10.0))
-    .washing_out_beyond(50.0);
+    .removing_cells_where(abs(cell::y() - 60.0).greater_than(50.0));
 
 let trap = model("trap")
     .inside(chip)
-    .inoculate(&ecoli, [Founder::default().position([35.0, 0.0, 0.0]).length(3.5)])
+    .inoculate(&ecoli, [Founder::default().position([55.0, 60.0, 0.75]).length(3.5)])
     .mechanics(Mechanics::default().load(linear_load(200.0)));
 
 let run = RunOptions::default().seed(42).time_step(0.02).steps(1000).output("trap.json");
@@ -89,9 +98,9 @@ Each verb has the name it has in Python.
 | `ms.uniform`, `ms.normal`, `ms.noisy`, `.at_least`, `.at_most` | the same |
 | `ms.Jitter.XY` | `Jitter::Xy` |
 | `ms.on_contact_with`, `ms.when` | `on_contact_with`, `when` |
-| `ms.TrapChannel(trap=..., channel_width=...)` | `trap_channel(TrapChannelDevice::default().trap(...).channel_width(...))` |
+| `ms.Layout(boxes=..., size=...)` | `layout(LayoutDevice::default().boxes(...).size(...))` |
 | `ms.Substrate()` | `substrate(SubstrateDevice::default())`, the default floor at z = 0 |
-| `ms.BiopixelTrap`, `ms.Layout`, `ms.Dish`, `ms.Chamber` | `biopixel_trap`, `layout`, `dish`, `chamber`, each with its device |
+| `ms.Dish`, `ms.Chamber` | `dish`, `chamber`, each with its device |
 | `ms.Medium(diffusion=1)`, `ms.pulse` | `Medium::default().diffusion(1.0)`, `pulse` |
 | `ms.Founder(length=3)` | `Founder::default().length(3.0)` |
 | `ms.Mechanics()`, `ms.linear_load`, `ms.exponential_load` | `Mechanics::default()`, `linear_load`, `exponential_load` |
@@ -105,7 +114,7 @@ Three things differ from Python:
 - The limits of the contact solve and of the flow solve are their own verbs, `contact(...)` and `solving_flow_to(tolerance, max_iterations)`, where Python holds them in `Mechanics` and `FlowFeedback`.
 - The seed, the backend, and the reserved capacity belong to the run, as they do in a `Run` document: `RunOptions::default().seed(42)`.
 
-The tests state the fourteen models of the Python examples and hold each to the fixture of the specification that the Python program declares.
+The tests build the programs the source generator writes for the specification's fixtures and hold each to the model it was written from.
 
 ## Documents
 
@@ -128,7 +137,7 @@ A type checks the shape of a document and not its values. `validate` finds a rat
 ## Run a document
 
 ```rust
-use microsimulator::{FrameOptions, Session, SessionOptions};
+use microsimulator::{Session, SessionOptions};
 
 let document = std::fs::read_to_string("trap.run.json")?;
 let mut session = Session::create(&document, &SessionOptions::default())?;
@@ -137,20 +146,20 @@ session.step(10)?;
 let state = session.state();
 println!("step {} time {} cells {}", state.completed_steps, state.time, state.cell_count);
 
-let frame = session.frame(FrameOptions::default())?;
+let frame = session.frame(false)?;
 session.save("trap.json", false)?;
 ```
 
 | Call | What it does |
 | --- | --- |
-| `Session::create(document, &options)` | Makes a session of the one run a `Model`, a `Run`, or a `List` describes, at step zero. |
+| `Session::create(document, &options)` | Makes a session of the run a `Model` or a `Run` describes, at step zero. |
 | `Session::load(path, &options)` | Continues the model a checkpoint file holds. |
 | `session.step(steps)` | Advances the model. When a step fails, the steps before it stay taken. |
 | `session.run(overwrite)` | Runs the model to the end of its run, writes the checkpoints the run states, and reports where it arrived. |
 | `session.interrupter()` | A handle that ends the session's run or batch of steps from any thread. |
 | `session.reset()` | Returns the model to where the session started: step zero of its run, or the checkpoint it was loaded from. |
 | `session.state()` | Completed steps, model time, cell count, time step, and whether the run's stop rule holds. |
-| `session.frame(options)` | The model's present state, as a viewer reads it. |
+| `session.frame(velocity)` | The model's present state, as a viewer reads it. |
 | `session.save(path, overwrite)` | Writes a checkpoint. |
 | `session.run_document()` | The session's run as a `Run` document, with the backend and time step it uses. |
 | `validate(document)` | What stops a document from being run, as a JSON array of `{"path", "message"}`. |
@@ -172,9 +181,9 @@ A model that states no time step, in a run that states none, needs one from the 
 
 ### Frames
 
-A frame is a [session frame](../docs/reference/frames.md#session-frames): `frame.header` is the JSON header, holding a scene document, and `frame.levels` is the bytes that follow it, the signal grid's levels as little-endian binary32. The [desktop app](../desktop/README.md) reads them with `parseFrame(header, levels)`, so a program passes a frame to it unchanged.
+A frame is a [session frame](../docs/reference/frames.md#session-frames): `frame.header` is the JSON header, holding the scene, and `frame.levels` is the bytes that follow it, the signal grid's levels as little-endian binary32. The [desktop app](../desktop/README.md) reads them with `parseFrame(header, levels)`, so a program passes a frame to it unchanged.
 
-`FrameOptions` sets the header's `playing` and `checkpoint_enabled`, which say what the program is doing and not what the model is, and asks for the velocity field.
+`frame(true)` asks for the velocity field too, whose faces follow the levels when the model has a flow.
 
 ### Stopping
 

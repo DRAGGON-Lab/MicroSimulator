@@ -22,15 +22,6 @@ class DepthFlowState {
   std::unique_ptr<Impl> impl_;
 };
 
-[[nodiscard]] DepthAveragedFlowResult solve_depth_averaged_flow(
-    DepthFlowState& storage, const SignalGridSpec& spec, std::span<const float> mobility,
-    const DepthAveragedFlowParameters& parameters, cudaStream_t stream);
-
-[[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
-    DepthFlowState& storage, const SignalGridSpec& spec, std::span<const FlowPort> ports,
-    std::span<const float> mobility, const DepthAveragedPortFlowParameters& parameters,
-    cudaStream_t stream);
-
 // What the device keeps of a resolved block system between solves: the
 // masks, the hierarchies and the vectors of its solves. Solves of one
 // operator share them. It is released while its device is current.
@@ -51,22 +42,10 @@ class ResolvedFlowState {
   std::unique_ptr<Impl> impl_;
 };
 
-[[nodiscard]] ResolvedFlowResult solve_resolved_flow(ResolvedFlowState& state,
-                                                     const SignalGridSpec& spec,
-                                                     std::span<const float> drag,
-                                                     const ResolvedFlowParameters& parameters,
-                                                     cudaStream_t stream);
-
-[[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow(
-    ResolvedFlowState& state, const SignalGridSpec& spec, std::span<const FlowPort> ports,
-    std::span<const float> drag, const ResolvedPortFlowParameters& parameters, cudaStream_t stream);
-
-[[nodiscard]] InertialFlowResult advance_inertial_flow(
-    ResolvedFlowState& state, const SignalGridSpec& spec, std::span<const FlowPort> ports,
-    std::span<const float> drag, const FlowState& flow, const InertialFlowParameters& parameters,
-    cudaStream_t stream);
-
-[[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity,
-                                                   cudaStream_t stream);
+// The flow driven through ports, with what the device keeps of each solver's
+// systems between solves.
+[[nodiscard]] FlowResult solve_flow(DepthFlowState& depth, ResolvedFlowState& resolved,
+                                    const SignalGridSpec& spec, std::span<const FlowPort> ports,
+                                    const FlowParameters& parameters, cudaStream_t stream);
 
 }  // namespace microsimulator::cuda

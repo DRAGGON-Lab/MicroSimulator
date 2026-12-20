@@ -1,6 +1,6 @@
 # ADR 0025: conservative extracellular storage with coarse geometric porosity
 
-- Status: selected numerical design; CPU reference and standalone native Metal/CUDA primitives
+- Status: withdrawn; the engine has no occupancy solver
 - Date: 2026-09-24
 - Scope: issue #13. Standalone numerical primitives are implemented; enabling this model in simulations remains separate work.
 

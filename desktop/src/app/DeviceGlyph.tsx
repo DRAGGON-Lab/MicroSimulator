@@ -14,23 +14,6 @@ const drawings: Record<DeviceType, React.ReactNode> = {
   Chamber: (
     <rect x="6" y="6" width="16" height="16" rx="2" strokeDasharray="3 2.5" />
   ),
-  // A channel along one side, and a trap that opens onto it.
-  TrapChannel: (
-    <>
-      <path d="M8 4V24" />
-      <path d="M4 4V24" />
-      <path d="M8 9H22V19H8" />
-    </>
-  ),
-  // A wide, shallow cavity beside a channel.
-  BiopixelTrap: (
-    <>
-      <path d="M7 4V24" />
-      <path d="M4 4V24" />
-      <path d="M7 7H24V21H7" />
-      <path d="M11.5 11H19.5M11.5 14H19.5M11.5 17H19.5" strokeWidth="1" />
-    </>
-  ),
   // Fluid drawn as boxes: channels that meet.
   Layout: (
     <>

@@ -1,0 +1,64 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "biophysics-competition"
+  },
+  "spec": {
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 1.0,
+          "type": "Uniform",
+          "upper": 1.5
+        },
+        "founders": [
+          {
+            "length": 2.0
+          }
+        ],
+        "growth": 2.0,
+        "name": "type 0"
+      },
+      {
+        "divisionLength": {
+          "lower": 2.0,
+          "type": "Uniform",
+          "upper": 2.5
+        },
+        "founders": [
+          {
+            "length": 2.0,
+            "position": [
+              6.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "growth": 1.100000023841858,
+        "name": "type 1"
+      },
+      {
+        "divisionLength": {
+          "lower": 3.5,
+          "type": "Uniform",
+          "upper": 4.0
+        },
+        "founders": [
+          {
+            "length": 2.0,
+            "position": [
+              -6.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "growth": 0.800000011920929,
+        "name": "type 2"
+      }
+    ],
+    "title": "biophysics competition"
+  }
+}

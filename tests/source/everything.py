@@ -22,6 +22,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             .at_most(4),
             ms.Jitter.XYZ,
         )
+        .splitting_at(ms.uniform(0.4, 0.6))
         .inheriting([gfp], ms.uniform(0.9, 1.1))
         .partitioning([copies])
         .anchoring()
@@ -39,10 +40,9 @@ def build(context: ms.ModelContext) -> ms.Model:
         ms.Layout(
             boxes=[((0, 0, 0), (40, 20, 2)), ((40, 5, 0), (80, 15, 2))],
             size=(80, 20),
-            inlet=ms.GridFace.X_LOWER,
             wall_thickness=2,
             ports=[
-                ms.LayoutPort(
+                ms.Port(
                     side=ms.GridFace.X_LOWER,
                     low=0,
                     high=20,
@@ -50,10 +50,9 @@ def build(context: ms.ModelContext) -> ms.Model:
                     schedule=ms.PortSchedule(times=[1, 2], values=[8, 5], ramp=True),
                     media={nutrient: 10},
                 ),
-                ms.LayoutPort(side=ms.GridFace.X_UPPER, low=5, high=15),
+                ms.Port(side=ms.GridFace.X_UPPER),
             ],
             resolved_flow=True,
-            flow_tolerance=0.00001,
         )
         .with_fluid(ms.Fluid(viscosity=0.002))
         .with_surface(ms.Surface(friction=0.002, adhesion=ms.Adhesion(
@@ -63,7 +62,6 @@ def build(context: ms.ModelContext) -> ms.Model:
             force_scale=4,
             sites=3,
         )))
-        .flowing(12.5)
         .carrying(
             nutrient,
             ms.Medium(diffusion=40, inlet=ms.pulse(1, 10, 2, 4), outlet=0.5, initial=1),
@@ -72,10 +70,9 @@ def build(context: ms.ModelContext) -> ms.Model:
             extracellular_cue,
             ms.Medium(inlet=ms.InletSchedule(times=[1, 2, 3], values=[1, 0.5, 0], ramp=True)),
         )
-        .washing_out_beyond(30)
+        .removing_cells_where(ms.abs(ms.cell.y) > 30)
         .removing_cells_where(ms.cell.z > 1.5)
         .resolved_at((2, 2, 1))
-        .integrating(ms.SignalIntegrationKind.CRANK_NICOLSON)
         .advecting(ms.SignalAdvectionKind.VAN_LEER)
         .solving(ms.SignalSolveParameters(max_iterations=500, absolute_tolerance=1e-9))
     )
@@ -125,8 +122,8 @@ def build(context: ms.ModelContext) -> ms.Model:
             overlap_tolerance=0.002,
             max_iterations=100,
             load=ms.exponential_load(0.01),
-            contact_parallel_sine_threshold=0.2,
         ))
+        .solving_flow_to(0.00001, 50000)
         .refreshing_degradation_every(20, 3)
         .stepping_by(0.01)
         .build()

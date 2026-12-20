@@ -6,7 +6,7 @@
 #include <type_traits>
 #include <utility>
 
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace microsimulator::detail {
 
@@ -92,10 +92,8 @@ class SimulationStep {
                         world_.properties_);
   }
 
-  ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics = nullptr,
-                                const ContactParameters& contacts = {},
-                                const ConstraintContactParameters& constraints = {}) {
-    return sim_.advance(dt, dynamics, contacts, constraints, levels_);
+  ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics = nullptr) {
+    return sim_.advance(dt, dynamics);
   }
 
  private:

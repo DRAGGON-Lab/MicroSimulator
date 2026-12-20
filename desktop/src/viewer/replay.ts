@@ -177,11 +177,6 @@ export class ReplayController {
     this.pause();
     this.request(ordinal);
   }
-  public step(delta: -1 | 1): void {
-    this.seek(
-      Math.max(0, Math.min(this.frameCount - 1, this.requestedIndex + delta)),
-    );
-  }
   private request(ordinal: number): void {
     if (this.disposed) return;
     this.clearTimer();

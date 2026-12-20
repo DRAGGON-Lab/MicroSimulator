@@ -75,7 +75,10 @@ function Division({ path, strain }: { path: Path; strain: Strain }) {
       }
     });
   return (
-    <Group title="Division" about="A cell divides into two equal daughters.">
+    <Group
+      title="Division"
+      about="A cell divides into two daughters, equal unless the model states a division fraction."
+    >
       <Field label="Divides">
         <Select<DivisionMode>
           value={mode}
@@ -530,7 +533,7 @@ export function StrainPage({
   const strains =
     open.document.kind === "Model"
       ? (open.document.spec?.strains ?? [])
-      : (open.document.spec.model?.spec?.strains ?? []);
+      : (open.document.spec.model.spec?.strains ?? []);
   const strain = strains[index];
   if (strain === undefined) {
     return null;

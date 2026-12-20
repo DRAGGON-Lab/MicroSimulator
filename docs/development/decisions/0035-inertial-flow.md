@@ -1,6 +1,6 @@
 # ADR 0035: inertia as steps of the resolved block solve
 
-- Status: accepted
+- Status: withdrawn; the engine has no flow with inertia
 - Date: 2026-12-02
 
 ## Context

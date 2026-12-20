@@ -1,6 +1,6 @@
 // Written by scripts/generate.ts from the schemas of spec/v1alpha1. Do not edit.
 
-import type { JsonObject, JsonValue } from "../json.ts";
+import type { JsonObject } from "../json.ts";
 
 /** What is computed: strains, a device, physical constants, and numerics. */
 export interface Model {
@@ -18,6 +18,12 @@ export interface Run {
   kind: "Run";
   metadata: Metadata & Required<Pick<Metadata, "name">>;
   spec: {
+    /** The model to run. Its name, when absent, is the run's. */
+    model: {
+      metadata?: Metadata;
+      /** @default {} */
+      spec?: ModelSpec;
+    };
     /**
      * The seed of every random draw, an unsigned 64-bit integer in decimal.
      * @default "0"
@@ -54,24 +60,7 @@ export interface Run {
      * @default 0
      */
     reservedCapacity?: number;
-  } & (
-    | {
-        /** The resource name of the model to run. */
-        modelRef: {
-          name: string;
-        };
-        model?: never;
-      }
-    | {
-        modelRef?: never;
-        /** The model to run, held inline. Its name, when absent, is the run's. */
-        model: {
-          metadata?: Metadata;
-          /** @default {} */
-          spec?: ModelSpec;
-        };
-      }
-  );
+  };
   /** What an engine has computed. A reader ignores it. */
   status?: JsonObject;
 }
@@ -79,23 +68,9 @@ export interface Run {
 /** Three reals: x, y, and z. */
 export type Vec3 = [number, number, number];
 
-/** Kubernetes object metadata. A reader keeps name, namespace, labels, and annotations, and accepts and drops the members a cluster fills in. */
+/** The resource's identity. */
 export interface Metadata {
   name?: string;
-  namespace?: string;
-  labels?: Record<string, string>;
-  annotations?: Record<string, string>;
-  uid?: JsonValue;
-  resourceVersion?: JsonValue;
-  generation?: JsonValue;
-  creationTimestamp?: JsonValue;
-  deletionTimestamp?: JsonValue;
-  deletionGracePeriodSeconds?: JsonValue;
-  finalizers?: JsonValue;
-  ownerReferences?: JsonValue;
-  managedFields?: JsonValue;
-  generateName?: JsonValue;
-  selfLink?: JsonValue;
 }
 
 /** Arithmetic over signals, species, properties, and what a cell knows about itself. A comparison is 1 where it holds and 0 elsewhere. */
@@ -267,6 +242,8 @@ export interface Strain {
   addsLength?: boolean;
   /** A cell divides when this is not zero. */
   divisionCondition?: Expression;
+  /** The share of the centerline a division leaves that the daughter at the parent's lower end takes, drawn afresh at every division. Every draw lies strictly between zero and one. Without it the daughters are equal. */
+  divisionFraction?: Distribution;
   /**
    * The small random turn a daughter's axis takes at division.
    * @default "XY"
@@ -314,14 +291,14 @@ export interface Strain {
   founders?: Founder[];
 }
 
-/** An opening in one side of a layout. */
+/** An opening in one side of a device. A port that states neither end of its span opens the whole side. */
 export interface Port {
   /** @default "YLower" */
   side?: "XLower" | "XUpper" | "YLower" | "YUpper" | "ZLower" | "ZUpper";
-  /** Where the opening starts along its side. */
-  low: number;
-  /** Where the opening ends along its side. */
-  high: number;
+  /** Where the opening starts along its side, stated with `high`. */
+  low?: number;
+  /** Where the opening ends along its side, stated with `low`. */
+  high?: number;
   /** The mean speed through the port, positive into the device. Absent, the port holds its pressure. */
   speed?: number;
   /** @default 0 */
@@ -368,11 +345,6 @@ export interface ChamberDevice {
     point?: Vec3;
     /** @default [0,1,0] */
     inwardNormal?: Vec3;
-    /**
-     * A positive coefficient of the wall's constraint.
-     * @default 1
-     */
-    coefficient?: number;
   }[];
   /** @default [] */
   spheres?: Array<{
@@ -385,11 +357,6 @@ export interface ChamberDevice {
      * @default "Outside"
      */
     allowedRegion?: "Outside" | "Inside";
-    /**
-     * A positive coefficient of the wall's constraint.
-     * @default 1
-     */
-    coefficient?: number;
   }>;
   /** @default [] */
   boxes?: Array<{
@@ -402,11 +369,6 @@ export interface ChamberDevice {
      * @default "Outside"
      */
     allowedRegion?: "Outside" | "Inside";
-    /**
-     * A positive coefficient of the wall's constraint.
-     * @default 1
-     */
-    coefficient?: number;
   }>;
   /** @default [] */
   cylinders?: Array<{
@@ -421,11 +383,6 @@ export interface ChamberDevice {
      * @default "Outside"
      */
     allowedRegion?: "Outside" | "Inside";
-    /**
-     * A positive coefficient of the wall's constraint.
-     * @default 1
-     */
-    coefficient?: number;
   }>;
   /** The lattice the chamber's signals live on. Absent, the chamber carries no signal lattice of its own. */
   lattice?: {
@@ -442,45 +399,10 @@ export interface ChamberDevice {
    */
   wallsBlockSignals?: boolean;
   /**
-   * The lower and upper y faces hold each medium's inlet and outlet concentrations, and flow runs between them.
-   * @default false
+   * Openings in the lattice's sides. Each opens a whole side and states no span.
+   * @default []
    */
-  yFlowFaces?: boolean;
-}
-
-/** An open-sided cell trap beside a straight flow channel. */
-export interface TrapChannelDevice {
-  type: "TrapChannel";
-  /**
-   * The trap's depth, width, and height.
-   * @default [40,20,1.5]
-   */
-  trap?: Vec3;
-  /** @default 20 */
-  channelWidth?: number;
-  /** Absent, the channel is six trap widths long. */
-  channelLength?: number;
-  /** @default 2 */
-  wallThickness?: number;
-}
-
-/** A shallow monolayer cavity beside a tall channel. */
-export interface BiopixelTrapDevice {
-  type: "BiopixelTrap";
-  /** @default 85 */
-  trapDepth?: number;
-  /** @default 100 */
-  trapWidth?: number;
-  /** @default 1.65 */
-  trapHeight?: number;
-  /** @default 100 */
-  channelWidth?: number;
-  /** @default 10 */
-  channelHeight?: number;
-  /** @default 300 */
-  channelLength?: number;
-  /** @default 10 */
-  wallThickness?: number;
+  ports?: Port[];
 }
 
 /** Fluid drawn as boxes on a common floor, such as a window of a chip design. */
@@ -493,14 +415,12 @@ export interface LayoutDevice {
   }[];
   /** The extent of the window in x and y. */
   size: [number, number];
-  /**
-   * The face media enters through when there are no ports.
-   * @default "YLower"
-   */
-  inlet?: "XLower" | "XUpper" | "YLower" | "YUpper" | "ZLower" | "ZUpper";
   /** @default 10 */
   wallThickness?: number;
-  /** @default [] */
+  /**
+   * Openings in the window's sides, with spans measured from its corner.
+   * @default []
+   */
   ports?: Port[];
   /**
    * Solves the resolved Stokes flow through the ports in place of the shallow depth-averaged flow.
@@ -526,7 +446,7 @@ export interface SubstrateDevice {
 }
 
 /** Where the cells live. */
-export type Device = ChamberDevice | TrapChannelDevice | BiopixelTrapDevice | LayoutDevice | DishDevice | SubstrateDevice;
+export type Device = ChamberDevice | LayoutDevice | DishDevice | SubstrateDevice;
 
 /** How the medium carries one signal. */
 export interface Medium {
@@ -534,7 +454,7 @@ export interface Medium {
   /** @default 0 */
   diffusion?: number;
   /**
-   * The concentration entering with the media, as a function of model time.
+   * The concentration of media entering through a port that names none, as a function of model time.
    * @default {}
    */
   inlet?: {
@@ -560,7 +480,7 @@ export interface Medium {
     ramp?: boolean;
   };
   /**
-   * The concentration held just outside the device's outlet.
+   * The concentration just outside a port that names none, where media leaves through it.
    * @default 0
    */
   outlet?: number;
@@ -584,11 +504,6 @@ export interface Environment {
      * @default 0.001
      */
     viscosity?: number;
-    /**
-     * Density in kg/m³. Zero leaves inertia out of the flow.
-     * @default 0
-     */
-    density?: number;
   };
   /**
    * What the device's walls, floor, and roof are to a cell they press on.
@@ -642,11 +557,6 @@ export interface Environment {
       sites?: number;
     };
   };
-  /**
-   * The mean speed of the media through the device.
-   * @default 0
-   */
-  flowSpeed?: number;
   /**
    * Well-mixed volumes of liquid outside the device, behind its ports. Reservoirs are unique by name.
    * @default []
@@ -735,8 +645,6 @@ export interface Numerics {
   };
   /** @default {} */
   signals?: {
-    /** @default "BackwardEuler" */
-    integration?: "ForwardEuler" | "CrankNicolson" | "BackwardEuler";
     /** @default "Upwind" */
     advection?: "Upwind" | "VanLeer";
     /** @default {} */
@@ -756,24 +664,8 @@ export interface Numerics {
   contact?: {
     /** @default 0.001 */
     overlapTolerance?: number;
-    /** @default 0.1 */
-    candidateMargin?: number;
-    /** @default 0.05 */
-    maxOverlapRecovery?: number;
-    /** @default 0.25 */
-    maxGrowthFraction?: number;
     /** @default 20000 */
     maxIterations?: number;
-    /** @default 10 */
-    maxRefinements?: number;
-    /** @default 12 */
-    maxStepHalvings?: number;
-    /** @default 0.1 */
-    parallelSineThreshold?: number;
-    /** @default 0.000001 */
-    contactDegeneracyEpsilon?: number;
-    /** @default 0.000001 */
-    constraintDegeneracyEpsilon?: number;
   };
   /** @default {} */
   flow?: {
@@ -782,15 +674,13 @@ export interface Numerics {
      * @default 0
      */
     resolveInterval?: number;
-    /** @default 0.000001 */
+    /**
+     * The relative tolerance of every flow solve.
+     * @default 0.000001
+     */
     tolerance?: number;
     /** @default 50000 */
     maxIterations?: number;
-    /**
-     * The tolerance of the flow through a layout's ports.
-     * @default 0.000001
-     */
-    portTolerance?: number;
   };
   /** @default {} */
   degradation?: {

@@ -3,13 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <format>
-#include <fstream>
 #include <optional>
-#include <random>
 #include <system_error>
 #include <utility>
 #include <vector>
 
+#include "core/json_reader.hpp"
+#include "core/model_access.hpp"
+#include "core/simulation_io.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 #include "microsimulator/json.hpp"
@@ -24,6 +25,7 @@ namespace microsimulator {
 namespace {
 
 namespace fs = std::filesystem;
+using detail::array_json;
 using detail::ParquetColumn;
 using detail::ParquetType;
 
@@ -128,7 +130,7 @@ class Table {
 // The columns that close both contact tables: where a contact is and how deep.
 void append_contact_geometry(std::vector<ParquetColumn>& columns) {
   for (const auto* name : {"point_x", "point_y", "point_z", "normal_x", "normal_y", "normal_z",
-                           "signed_separation", "overlap", "weight"}) {
+                           "signed_separation", "overlap"}) {
     columns.push_back(column(name, ParquetType::float32));
   }
 }
@@ -186,15 +188,6 @@ void append_contact_geometry(std::vector<ParquetColumn>& columns) {
 
 [[nodiscard]] JsonValue count(std::size_t value) {
   return JsonValue::integer(std::uint64_t{value});
-}
-
-template <typename Values, typename Encode>
-[[nodiscard]] JsonValue array_json(const Values& values, Encode&& encode) {
-  JsonValue::Array items;
-  for (const auto& value : values) {
-    items.push_back(encode(value));
-  }
-  return JsonValue::array(std::move(items));
 }
 
 [[nodiscard]] JsonValue boundary_json(const SceneGridBoundary& boundary) {
@@ -286,76 +279,6 @@ template <typename Value>
   });
 }
 
-void write_bytes(const fs::path& path, std::string_view bytes) {
-  std::ofstream file(path, std::ios::binary | std::ios::trunc);
-  file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-  file.flush();
-  if (!file) {
-    throw FileError("could not write " + path_text(path));
-  }
-}
-
-// A folder beside the destination that is removed unless it is moved into
-// place.
-class Stage {
- public:
-  Stage(const fs::path& destination, std::string_view role) {
-    std::random_device entropy;
-    path_ = sibling(destination, role, entropy);
-    fs::create_directory(path_);
-  }
-  Stage(const Stage&) = delete;
-  Stage& operator=(const Stage&) = delete;
-  ~Stage() {
-    if (!path_.empty()) {
-      std::error_code ignored;
-      fs::remove_all(path_, ignored);
-    }
-  }
-
-  [[nodiscard]] const fs::path& path() const noexcept {
-    return path_;
-  }
-
-  // Moves the folder to the destination. With `replace`, what is there moves
-  // aside first, returns if the move fails, and is removed once it succeeds.
-  void publish(const fs::path& destination, bool replace) {
-    std::error_code ignored;
-    const bool occupied = fs::exists(fs::symlink_status(destination, ignored));
-    if (occupied && !replace) {
-      throw AnalysisError("output already exists: " + path_text(destination));
-    }
-    fs::path backup;
-    if (occupied) {
-      std::random_device entropy;
-      backup = sibling(destination, "backup-", entropy);
-      fs::rename(destination, backup);
-    }
-    try {
-      fs::rename(path_, destination);
-    } catch (...) {
-      if (!backup.empty()) {
-        fs::rename(backup, destination, ignored);
-      }
-      throw;
-    }
-    path_.clear();
-    if (!backup.empty()) {
-      fs::remove_all(backup, ignored);
-    }
-  }
-
- private:
-  [[nodiscard]] static fs::path sibling(const fs::path& destination, std::string_view role,
-                                        std::random_device& entropy) {
-    return destination.parent_path() / std::format(".{}.{}{:08x}{:08x}",
-                                                   destination.filename().string(), role, entropy(),
-                                                   entropy());
-  }
-
-  fs::path path_;
-};
-
 [[nodiscard]] JsonValue backend_name(BackendKind kind) {
   return JsonValue::string(std::string(backend_kind_name(kind)));
 }
@@ -364,13 +287,13 @@ class Stage {
 
 AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::path& output,
                                const AnalysisOptions& options) {
-  const auto occupied = [&output] {
+  const auto check_vacant = [&output, &options] {
     std::error_code ignored;
-    return fs::exists(fs::symlink_status(output, ignored));
+    if (!options.replace && fs::exists(fs::symlink_status(output, ignored))) {
+      throw AnalysisError("output already exists: " + path_text(output));
+    }
   };
-  if (occupied() && !options.replace) {
-    throw AnalysisError("output already exists: " + path_text(output));
-  }
+  check_vacant();
   if (checkpoints.empty()) {
     throw AnalysisError("at least one checkpoint is required");
   }
@@ -387,7 +310,7 @@ AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::
   bool previous_had_grid = false;
   std::optional<double> previous_time;
 
-  Stage stage(destination, "tmp-");
+  StagedFolder stage(destination);
   std::optional<detail::ZarrStore> store;
   JsonValue::Array epoch_records;
   // An epoch is written once the frame after it is known not to extend it.
@@ -420,7 +343,7 @@ AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::
     const auto document = parse_checkpoint(encoded);
     encoded = {};
     Simulation simulation(document.simulation, options.backend);
-    const auto scene = capture_scene(simulation, document.channel_metadata);
+    const auto scene = capture_scene(simulation, detail::channel_metadata(document));
     if (previous_time.has_value() && scene.time < *previous_time) {
       throw AnalysisError(std::format("checkpoint {} has time {:.9g}, before prior time {:.9g}",
                                       path_text(path), scene.time, *previous_time));
@@ -448,7 +371,7 @@ AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::
                         contact.second_slot, contact.ordinal, contact.point_on_first.x,
                         contact.point_on_first.y, contact.point_on_first.z, contact.normal.x,
                         contact.normal.y, contact.normal.z, contact.signed_separation,
-                        std::max(0.0F, -contact.signed_separation), contact.weight);
+                        std::max(0.0F, -contact.signed_separation));
       }
       contact_count = graph.size();
     }
@@ -461,7 +384,7 @@ AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::
                                  location_name(contact.location), contact.point_on_cell.x,
                                  contact.point_on_cell.y, contact.point_on_cell.z, contact.normal.x,
                                  contact.normal.y, contact.normal.z, contact.signed_separation,
-                                 std::max(0.0F, -contact.signed_separation), contact.weight);
+                                 std::max(0.0F, -contact.signed_separation));
       }
       external_count = graph.size();
     }
@@ -514,7 +437,7 @@ AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::
   JsonValue::Object table_records;
   for (const auto* table : tables) {
     const auto encoded = detail::encode_parquet(table->columns());
-    write_bytes(stage.path() / table->file(), encoded);
+    write_file(stage.path() / table->file(), encoded);
     table_records.push_back(
         {table->file(),
          JsonValue::object({
@@ -552,16 +475,12 @@ AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::
        options.include_contacts
            ? JsonValue::object({
                  {"activation_margin", real(options.contact_parameters.activation_margin)},
-                 {"parallel_sine_threshold",
-                  real(options.contact_parameters.parallel_sine_threshold)},
-                 {"degeneracy_epsilon", real(options.contact_parameters.degeneracy_epsilon)},
              })
            : JsonValue()},
       {"constraint_contact_parameters",
        options.include_external_contacts
            ? JsonValue::object({
                  {"activation_margin", real(options.constraint_parameters.activation_margin)},
-                 {"degeneracy_epsilon", real(options.constraint_parameters.degeneracy_epsilon)},
              })
            : JsonValue()},
       {"contact_conformance",
@@ -581,8 +500,9 @@ AnalysisSummary export_dataset(std::span<const fs::path> checkpoints, const fs::
   };
   const auto dataset_id = sha256_hex(canonical_json(JsonValue::object(stated)));
   stated.push_back({"dataset_id", JsonValue::string(dataset_id)});
-  write_bytes(stage.path() / "manifest.json", pretty_json(JsonValue::object(std::move(stated))));
-  stage.publish(destination, options.replace);
+  write_file(stage.path() / "manifest.json", pretty_json(JsonValue::object(std::move(stated))));
+  check_vacant();
+  stage.publish(options.replace);
 
   return {.output = output,
           .dataset_id = dataset_id,

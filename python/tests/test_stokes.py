@@ -4,6 +4,13 @@ import math
 
 import numpy as np
 import pytest
+from engine import (
+    FlowPort,
+    FlowPortKind,
+    GridBoundaryKind,
+    GridFacePatch,
+    Simulation,
+)
 from flow_reference import (
     SQUARE_DUCT_PEAK_TO_MEAN,
     centerline_value,
@@ -13,18 +20,11 @@ from flow_reference import (
     two_layer_brinkman,
 )
 from microsimulator import (
-    BackendFeature,
     BackendKind,
-    FlowPort,
-    FlowPortKind,
-    GridBoundaryKind,
     GridFace,
-    GridFacePatch,
-    Simulation,
     backend_available,
 )
 from native_flow import (
-    gap_mobility,
     solve_flow_field,
     solve_port_stokes_field,
     solve_stokes_field,
@@ -55,7 +55,6 @@ def test_resolved_flow_uses_the_selected_native_backend(backend: BackendKind) ->
     spec = duct_grid(6, 5, 1, (1.0 / 6.0, 0.25, 1.0))
     expected, _ = solve_stokes_field(spec, mean_inlet_speed=1.0)
     simulation = Simulation(backend)
-    assert simulation.supports(BackendFeature.RESOLVED_FLOW)
     actual, report = solve_stokes_field(spec, mean_inlet_speed=1.0, simulation=simulation)
     assert report.divergence_rms < 2.0e-5
     assert all(
@@ -142,7 +141,7 @@ def test_thin_gap_stokes_depth_averages_to_the_hele_shaw_solution() -> None:
     spec.obstacles = obstacles
 
     stokes_field, _ = solve_stokes_field(spec, mean_inlet_speed=1.0, tolerance=1.0e-6)
-    hele_shaw_field, _ = solve_flow_field(spec, mean_inlet_speed=1.0, mobility=gap_mobility(spec))
+    hele_shaw_field, _ = solve_flow_field(spec, mean_inlet_speed=1.0)
 
     def column_flux(field_values: list[float], x: int, fy: int) -> float:
         return sum(field_values[(x * (ny + 1) + fy) * nz + z] for z in range(nz))
@@ -162,9 +161,9 @@ def test_thin_gap_stokes_depth_averages_to_the_hele_shaw_solution() -> None:
 
 def test_ill_posed_stokes_problems_are_rejected() -> None:
     spec = duct_grid(4, 6, 1, (1.0, 1.0, 1.0))
-    with pytest.raises(ValueError, match="finite and nonzero"):
-        solve_stokes_field(spec, mean_inlet_speed=0.0)
-    with pytest.raises(ValueError, match="must be fixed"):
+    with pytest.raises(ValueError, match="finite"):
+        solve_stokes_field(spec, mean_inlet_speed=math.inf)
+    with pytest.raises(ValueError, match="must open a fixed boundary"):
         solve_stokes_field(spec, mean_inlet_speed=1.0, axis="x")
     with pytest.raises(ValueError, match="one value per grid site"):
         solve_stokes_field(spec, mean_inlet_speed=1.0, drag=[1.0])
@@ -174,7 +173,7 @@ def test_ill_posed_stokes_problems_are_rejected() -> None:
     for x in range(3):
         obstacles[site_index(blocked, x, 2, 0)] = 1
     blocked.obstacles = obstacles
-    with pytest.raises(RuntimeError, match="no through-flow"):
+    with pytest.raises(RuntimeError, match="no pressure port is reachable"):
         solve_stokes_field(blocked, mean_inlet_speed=1.0)
 
 
@@ -332,7 +331,7 @@ def _pillar_channel_iterations(backend: BackendKind, ny: int) -> tuple[int, int]
         obstacles[nx // 4 : nx // 2 + (row % 2) * nx // 8, 16 * row + 6 : 16 * row + 10, :] = 1
     spec.obstacles = obstacles.ravel().tolist()
     _, report = solve_stokes_field(spec, mean_inlet_speed=1.0, tolerance=1.0e-5, backend=backend)
-    return report.outer_iterations, report.inner_iterations
+    return report.iterations, report.inner_iterations
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))

@@ -38,11 +38,9 @@
 #include "step_probes.hpp"
 
 #if defined(MICROSIMULATOR_HAS_METAL)
-#include "metal/metal_cell_kernels.hpp"
 #include "metal/metal_flow.hpp"
 #endif
 #if defined(MICROSIMULATOR_HAS_CUDA)
-#include "cuda/cuda_drift_probe.hpp"
 #include "cuda/cuda_flow_kernels.hpp"
 #endif
 
@@ -245,31 +243,12 @@ const std::vector<KernelOfExamples>& kernels() {
                   constant("relative_tolerance", solve_tolerance)},
        .outputs = {{"velocity", {}, 1}, {"pressure", {}, 1}},
        .precision = in_binary32},
-      {.file = "convection",
-       .kernel = "resolved_flow_convection",
-       .inputs = {{"velocity", {"velocity"}},
-                  {"active", {"carries flow"}},
-                  {"exists", {"touches fluid"}}},
-       .outputs = {{"output", {"convection"}, counted}}},
-      {.file = "wall_shear",
-       .kernel = "resolved_flow_wall_shear",
-       .inputs = {{"velocity", {"velocity"}},
-                  {"fluid", {"fluid"}},
-                  {"periodic_x", {"repeats along x"}},
-                  {"periodic_y", {"repeats along y"}},
-                  {"periodic_z", {"repeats along z"}},
-                  {"viscosity", {"viscosity"}},
-                  {"reach", {"distance to a solid"}}},
-       .outputs = {{"shear", {"wall shear"}, counted}},
-       .precision = in_binary32},
       {.file = "walls",
        .kernel = "resolved_flow_assembly",
        .inputs = {{"obstacles", {"solid"}},
                   {"stated", {"knows its walls"}},
                   {"wall_distance", {"distance to a wall"}},
-                  {"drag", {"porous drag"}},
-                  {"cell_drag", {"drag of cells"}},
-                  {"inertia", {"inertia"}},
+                  {"drag", {"drag of cells"}},
                   {"open", {"opened"}}},
        .outputs = {{"fluid", {"fluid"}, 0},
                    {"active", {"carries flow"}, 0},
@@ -318,21 +297,6 @@ const std::vector<KernelOfExamples>& kernels() {
                   {"face_pressure", {"held pressure"}}},
        .outputs = {{"velocity", {"velocity"}, counted}},
        .precision = in_binary32},
-      {.file = "two_step",
-       .kernel = "inertial_two_step",
-       .inputs = {{"density", {"density"}},
-                  {"viscosity", {"viscosity"}},
-                  {"step", {"step"}},
-                  {"has_previous", {"has a step before"}},
-                  {"previous_step", {"step before"}},
-                  {"moving", {"last velocity"}},
-                  {"before", {"velocity before"}},
-                  {"carried", {"last carried"}},
-                  {"previous_carried", {"carried before"}}},
-       .outputs = {{"second_order", {"differences over two"}, 0},
-                   {"inertia", {"inertia"}, counted},
-                   {"inherited", {"inherited"}, counted}},
-       .precision = {.cpu = 53, .metal = 0, .cuda = 0}},
       // One combines flows that were kept, the other solves for them anew.
       {.file = "ports",
        .kernel = "port_flow_combination",
@@ -383,31 +347,56 @@ const std::vector<KernelOfExamples>& kernels() {
                   {"growth_rates", {"growth rates"}},
                   {"dt", {"step"}}},
        .outputs = {{"lengths", {"lengths after"}, counted}},
-       .precision = in_binary32},
+       .precision = on_the_host},
+      {.file = "wall_shear",
+       .kernel = "wall_shear",
+       .inputs = {{"velocity", {"velocity"}},
+                  {"fluid", {"fluid"}},
+                  {"viscosity", {"viscosity"}},
+                  {"reach", {"distance to a solid"}}},
+       .outputs = {{"shear", {"wall shear"}, counted}},
+       .precision = on_the_host},
       {.file = "dilution",
        .kernel = "dilution",
        .inputs = {{"lengths", {"lengths"}}, {"added", {"added"}}, {"radii", {"radii"}}},
        .outputs = {{"dilution", {"dilution"}, counted}},
        .precision = on_the_host},
-      // The longest path to a level goes through a conductance (three
-      // roundings), the difference of a diffusive flux (three) and its product
-      // with the conductance, the increment of the limiter (five) and its
+      // The answer solves the equations of a step, and its error is at most the
+      // residual the solve leaves, which is measured in the largest size of an
+      // equation. Evaluating a residual rounds a conductance (three), a
+      // diffusive flux (four), the increment of the limiter (five) and its
       // product with a velocity over a spacing (three), the nine additions of
-      // three axes, and the reaction and the step (four).
+      // three axes, and the reaction and the step (six). The solve stops at a
+      // root mean square of two roundings of the right-hand side and four of
+      // the first residual, and over the 60 sites of the larger example no
+      // residual is more than eight times that.
       {.file = "transport",
        .kernel = "transport_step",
        .inputs = {{"obstacles", {"solid"}},
                   {"velocity", {"velocity"}},
-                  {"levels", {"concentration"}},
+                  {"levels", {"concentration before"}},
                   {"source_rates", {"source"}},
                   {"loss_rates", {"loss rate"}},
                   {"diffusion", {"diffusivity"}},
-                  {"periodic", {"periodic"}},
                   {"open", {"open to reservoirs"}},
                   {"reservoirs", {"reservoirs"}},
                   {"limited", {"limited"}},
                   {"dt", {"step"}}},
-       .outputs = {{"levels", {"concentration after"}, 3 + 3 + 1 + 5 + 3 + 9 + 4}},
+       .outputs = {{"levels", {"concentration after"}, 3 + 4 + 5 + 3 + 9 + 6 + (8 * (2 + 4))}},
+       .precision = in_binary32},
+      {.file = "transport",
+       .kernel = "transport_step_by_sweeps",
+       .inputs = {{"obstacles", {"solid"}},
+                  {"velocity", {"velocity"}},
+                  {"levels", {"concentration before"}},
+                  {"source_rates", {"source"}},
+                  {"loss_rates", {"loss rate"}},
+                  {"diffusion", {"diffusivity"}},
+                  {"open", {"open to reservoirs"}},
+                  {"reservoirs", {"reservoirs"}},
+                  {"limited", {"limited"}},
+                  {"dt", {"step"}}},
+       .outputs = {{"levels", {"concentration after"}, 3 + 4 + 5 + 3 + 9 + 6 + (8 * (2 + 4))}},
        .precision = in_binary32},
   };
   return table;
@@ -583,7 +572,6 @@ microsimulator::SignalGridSpec grid_spec(const JsonValue& example) {
   spec.shape = {.x = sites(0), .y = sites(1), .z = sites(2)};
   spec.spacing = {h(0), h(1), h(2)};
   spec.diffusion = {0.0F};
-  spec.advection = {{0.0F, 0.0F, 0.0F}};
   return spec;
 }
 
@@ -593,12 +581,7 @@ ProbeOutputs run_probe(BackendKind backend, [[maybe_unused]] std::uint32_t devic
     const auto compute = microsimulator::make_compute_backend(backend, device_index);
     return microsimulator::test::probe_step(*compute, probe);
   }
-  const bool drift = probe.kernel == "drift_rates";
 #if defined(MICROSIMULATOR_HAS_METAL)
-  if (backend == BackendKind::metal && drift) {
-    microsimulator::metal::CellKernels kernels(device_index);
-    return kernels.probe(probe);
-  }
   if (backend == BackendKind::metal) {
     microsimulator::metal::FlowSolver solver(device_index);
     return solver.probe(probe);
@@ -606,15 +589,13 @@ ProbeOutputs run_probe(BackendKind backend, [[maybe_unused]] std::uint32_t devic
 #endif
 #if defined(MICROSIMULATOR_HAS_CUDA)
   if (backend == BackendKind::cuda) {
-    return drift ? microsimulator::cuda::probe_drift_kernel(device_index, probe)
-                 : microsimulator::cuda::probe_flow_kernel(device_index, probe);
+    return microsimulator::cuda::probe_flow_kernel(device_index, probe);
   }
 #endif
   if (backend != BackendKind::cpu) {
     throw std::logic_error("a backend device is enumerated that this test was not built for");
   }
-  return drift ? microsimulator::detail::probe_cpu_drift_kernel(probe)
-               : microsimulator::detail::probe_cpu_flow_kernel(probe);
+  return microsimulator::detail::probe_cpu_flow_kernel(probe);
 }
 
 std::string backend_name(BackendKind backend) {

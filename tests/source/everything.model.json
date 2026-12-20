@@ -262,6 +262,11 @@
         },
         "addsLength": true,
         "jitter": "XYZ",
+        "divisionFraction": {
+          "type": "Uniform",
+          "lower": 0.4,
+          "upper": 0.6
+        },
         "inheritance": [
           {
             "name": "GFP",
@@ -461,7 +466,6 @@
           80,
           20
         ],
-        "inlet": "XLower",
         "wallThickness": 2,
         "resolvedFlow": true,
         "ports": [
@@ -490,8 +494,6 @@
           },
           {
             "side": "XUpper",
-            "low": 5,
-            "high": 15,
             "pressure": 0
           }
         ]
@@ -509,7 +511,6 @@
           "sites": 3
         }
       },
-      "flowSpeed": 12.5,
       "media": [
         {
           "signal": "nutrient",
@@ -609,21 +610,20 @@
         ]
       },
       "signals": {
-        "integration": "CrankNicolson",
         "advection": "VanLeer",
         "solver": {
           "maxIterations": 500,
           "absoluteTolerance": 1e-9
         }
       },
-      "flow": {
-        "portTolerance": 0.00001
-      },
       "timeStep": 0.01,
       "contact": {
         "overlapTolerance": 0.002,
-        "maxIterations": 100,
-        "parallelSineThreshold": 0.2
+        "maxIterations": 100
+      },
+      "flow": {
+        "tolerance": 0.00001,
+        "maxIterations": 50000
       },
       "degradation": {
         "interval": 20

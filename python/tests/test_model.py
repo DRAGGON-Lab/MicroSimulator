@@ -10,6 +10,7 @@ from typing import Any, cast
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import simulation_of
 
 
 def _trap(seed: int = 42) -> ms.Model:
@@ -21,20 +22,21 @@ def _trap(seed: int = 42) -> ms.Model:
         .divides_at(ms.uniform(3.2, 3.8), ms.Jitter.XY)
     )
     chip = (
-        ms.TrapChannel(trap=(40, 20, 1.5), channel_width=20)
-        .flowing(20.0)
+        ms.Layout(
+            boxes=[((0, 0, 0), (20, 120, 1.5)), ((20, 50, 0), (60, 70, 1.5))],
+            size=(60, 120),
+            ports=[ms.Port(ms.GridFace.Y_LOWER, speed=20.0), ms.Port(ms.GridFace.Y_UPPER)],
+        )
         .carrying(nutrient, ms.Medium(diffusion=40, inlet=10, initial=10))
-        .washing_out_beyond(50.0)
+        .removing_cells_where(ms.abs(ms.cell.y - 60) > 50)
     )
     return (
         ms.Model.builder("trap")
         .seed(seed)
         .inside(chip)
-        .inoculate(ecoli, [ms.Founder(position=(35, 0, 0), length=3.5)])
+        .inoculate(ecoli, [ms.Founder(position=(55, 60, 0.75), length=3.5)])
         .mechanics(ms.Mechanics(load=ms.linear_load(200.0)))
-        .resolving_flow_every(
-            5, ms.FlowFeedback(max_volume_fraction=0.5)
-        )
+        .resolving_flow_every(5, ms.FlowFeedback(max_volume_fraction=0.5))
         .build()
     )
 
@@ -126,6 +128,42 @@ def test_the_same_seed_repeats_and_another_differs() -> None:
     )
 
 
+def test_a_strain_splits_its_cells_at_a_drawn_fraction() -> None:
+    def colony(seed: int) -> ms.Model:
+        cell = (
+            ms.Strain("cell")
+            .grows(1.0)
+            .divides_at(4.0, ms.Jitter.NONE)
+            .splitting_at(ms.uniform(0.2, 0.4))
+        )
+        model = (
+            ms.Model.builder("uneven")
+            .seed(seed)
+            .inoculate(cell, [ms.Founder(position=(0, 0, 0), length=3.9)])
+            .without_mechanics()
+            .build()
+        )
+        model.run(steps=2, dt=0.05)
+        return model
+
+    model = colony(7)
+    assert model.cell_count == 2
+    # The daughter at the parent's lower end takes the drawn share of what the
+    # two new caps leave of the parent's centerline.
+    lower = int(np.argmin(model.positions()[:, 0]))
+    lengths = model.lengths()
+    fraction = float(lengths[lower] / lengths.sum())
+    assert 0.2 <= fraction <= 0.4
+    assert np.array_equal(colony(7).lengths(), lengths)
+    assert not np.array_equal(colony(8).lengths(), lengths)
+
+    with pytest.raises(ms.ModelError, match="strictly between zero and one"):
+        ms.Strain("cell").splitting_at(ms.uniform(0.5, 1.0))
+    with pytest.raises(ms.ModelError, match="strictly between zero and one"):
+        ms.Strain("cell").splitting_at(ms.normal(0.5, 0.1))
+    ms.Strain("cell").splitting_at(ms.normal(0.5, 0.1).at_least(0.3).at_most(0.7))
+
+
 def test_strains_species_and_devices_take_keywords() -> None:
     ahl = ms.Signal("AHL")
     luxi = ms.Species("LuxI")
@@ -181,7 +219,7 @@ def test_a_step_reports_its_divisions_and_removals_together() -> None:
     assert (model.last_step.divisions, model.last_step.removals) == (1, 1)
     assert model.ids().tolist() == [3, 4]
     assert model.lengths().tolist() == [1.25, 1.25]
-    assert [model.simulation.lineage_parent(cell) for cell in (3, 4)] == [1, 1]
+    assert [model.lineage_parent(cell) for cell in (3, 4)] == [1, 1]
     assert model.completed_steps == 1 and model.time == 0.0
 
     # A cell that would both divide and die only dies.
@@ -223,7 +261,7 @@ def test_failed_step_restores_parent_and_retry_matches_clean_step(
     if not ms.backend_available(backend):
         pytest.skip("backend unavailable")
     model = _retry_model(backend, mechanics)
-    sim = model.simulation
+    sim = simulation_of(model)
     before = tmp_path / "before.json"
     after = tmp_path / "after.json"
     model.save(before)
@@ -370,7 +408,7 @@ def test_a_model_document_says_what_the_builder_stated_and_builds_the_same_model
 
     issues = ms.validate_document({**document, "spec": {**spec, "strains": [{"name": "cell"}] * 2}})
     assert [(issue.path, issue.message) for issue in issues] == [
-        ("$.spec.strains[1].name", "strain 'cell' is inoculated twice")
+        ("$.spec.strains[1].name", "strain 'cell' is named twice")
     ]
     with pytest.raises(ValueError, match=r"\$\.spec\.units\.time: unknown time unit 'day'"):
         ms.normalize_document({**document, "spec": {**spec, "units": {"time": "day"}}})
@@ -431,7 +469,7 @@ def test_floor_contact_recovers_after_resume_and_leaves_room_above(
 
     # Restore a small penetration as saved. Ordinary contact resolves it gradually.
     i = int(np.argmin(model.positions()[:, 2]))
-    model.simulation.set_cell_geometry(
+    simulation_of(model).set_cell_geometry(
         int(model.ids()[i]), ms.Vec3(10, 0, 0.4), ms.Vec3(1, 0, 0), 3.5
     )
     path = tmp_path / "floor.json"

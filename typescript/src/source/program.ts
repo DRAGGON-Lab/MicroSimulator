@@ -4,11 +4,9 @@
 
 import {
   chamber,
-  biopixelTrap,
   substrate,
   dish,
   layout,
-  trapChannel,
   Environment,
 } from "../environment.ts";
 import {
@@ -154,29 +152,16 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["wall_stiffness", "num"],
     ["axial_stiffness", "num"],
     ["overlap_tolerance", "num"],
-    ["candidate_margin", "num"],
-    ["max_overlap_recovery", "num"],
-    ["max_growth_fraction", "num"],
     ["max_iterations", "int"],
-    ["max_refinements", "int"],
-    ["max_step_halvings", "int"],
     ["load", { record: "load" }],
-    ["parallel_sine_threshold", "num"],
-    ["contact_degeneracy_epsilon", "num"],
-    ["constraint_degeneracy_epsilon", "num"],
   ],
   flow_feedback: [
     ["averaging_radius", "num"],
     ["hindrance", "num"],
     ["max_volume_fraction", "num"],
     ["coupling_tolerance", "num"],
-    ["tolerance", "num"],
-    ["max_iterations", "int"],
   ],
-  fluid: [
-    ["viscosity", "num"],
-    ["density", "num"],
-  ],
+  fluid: [["viscosity", "num"]],
   surface: [
     ["friction", "num"],
     ["adhesion", { record: "adhesion" }],
@@ -195,29 +180,12 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["absolute_tolerance", "num"],
     ["relative_tolerance", "num"],
   ],
-  trap_channel: [
-    ["trap", vec3],
-    ["channel_width", "num"],
-    ["channel_length", "num"],
-    ["wall_thickness", "num"],
-  ],
-  biopixel_trap: [
-    ["trap_depth", "num"],
-    ["trap_width", "num"],
-    ["trap_height", "num"],
-    ["channel_width", "num"],
-    ["channel_height", "num"],
-    ["channel_length", "num"],
-    ["wall_thickness", "num"],
-  ],
   layout: [
     ["boxes", { list: { record: "fluid_box" } }],
     ["size", { vec: 2, of: "num" }],
-    ["inlet", { enum: "face" }],
     ["wall_thickness", "num"],
     ["ports", { list: { record: "port" } }],
     ["resolved_flow", "bool"],
-    ["flow_tolerance", "num"],
   ],
   substrate: [],
   dish: [
@@ -232,7 +200,7 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["cylinders", { list: { record: "cylinder" } }],
     ["lattice", { record: "lattice" }],
     ["walls_block_signals", "bool"],
-    ["y_flow_faces", "bool"],
+    ["ports", { list: { record: "port" } }],
   ],
   fluid_box: [
     ["low", vec3],
@@ -263,25 +231,21 @@ export const records: Record<string, Array<[string, Type]>> = {
   plane: [
     ["point", vec3],
     ["inward_normal", vec3],
-    ["coefficient", "num"],
   ],
   sphere: [
     ["center", vec3],
     ["radius", "num"],
-    ["coefficient", "num"],
     ["allowed_region", region],
   ],
   box: [
     ["center", vec3],
     ["half_extents", vec3],
-    ["coefficient", "num"],
     ["allowed_region", region],
   ],
   cylinder: [
     ["center", vec3],
     ["radius", "num"],
     ["half_height", "num"],
-    ["coefficient", "num"],
     ["allowed_region", region],
   ],
   lattice: [
@@ -291,21 +255,13 @@ export const records: Record<string, Array<[string, Type]>> = {
   ],
 };
 
-export const devices = [
-  "trap_channel",
-  "biopixel_trap",
-  "layout",
-  "substrate",
-  "dish",
-  "chamber",
-];
+export const devices = ["layout", "substrate", "dish", "chamber"];
 
 // The values of each enum, as a document writes them.
 export const enums: Record<string, string[]> = {
   jitter: ["None", "XY", "XYZ"],
   face: ["XLower", "XUpper", "YLower", "YUpper", "ZLower", "ZUpper"],
   region: ["Outside", "Inside"],
-  integration: ["ForwardEuler", "CrankNicolson", "BackwardEuler"],
   advection: ["Upwind", "VanLeer"],
   time_unit: ["s", "min", "h"],
   subject: ["Model", "Strain", "Signal", "Species", "Property"],
@@ -364,6 +320,7 @@ export const verbs: Record<string, Record<string, Signature>> = {
     divides_at: fn(["dist", jitter], "strain", 1),
     divides_after_adding: fn(["dist", jitter], "strain", 1),
     divides_when: fn(["expr", jitter], "strain", 1),
+    splitting_at: fn(["dist"], "strain"),
     inheriting: fn([{ list: "species" }, "dist"], "strain"),
     partitioning: fn([{ list: "property" }], "strain"),
     anchoring: fn([], "strain"),
@@ -376,12 +333,9 @@ export const verbs: Record<string, Record<string, Signature>> = {
     at_most: fn(["num"], "dist"),
   },
   env: {
-    flowing: fn(["num"], "env"),
     carrying: fn(["signal", { record: "medium" }], "env", 1),
     removing_cells_where: fn(["expr"], "env"),
-    washing_out_beyond: fn(["num"], "env"),
     resolved_at: fn([vec3], "env"),
-    integrating: fn([{ enum: "integration" }], "env"),
     advecting: fn([{ enum: "advection" }], "env"),
     solving: fn([{ record: "solver" }], "env"),
     with_fluid: fn([{ record: "fluid" }], "env"),
@@ -399,6 +353,7 @@ export const verbs: Record<string, Record<string, Signature>> = {
     mechanics: fn([{ record: "mechanics" }], "model"),
     without_mechanics: fn([], "model"),
     resolving_flow_every: fn(["int", { record: "flow_feedback" }], "model", 1),
+    solving_flow_to: fn(["num", "int"], "model"),
     refreshing_degradation_every: fn(["int", "num"], "model", 1),
     stepping_by: fn(["num"], "model"),
   },
@@ -728,6 +683,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
     } else if (rules.divisionCondition !== undefined) {
       state("divides_when", expression(rules.divisionCondition), ...turn);
     }
+    if (rules.divisionFraction !== undefined) {
+      state("splitting_at", distribution(rules.divisionFraction));
+    }
     // Species that inherit by the same draw are stated together.
     const inherited: Array<{
       factor: documents.Distribution;
@@ -794,11 +752,7 @@ export function programOf(document: documents.Model | documents.Run): Program {
       node = call("environment");
     } else {
       const { type, ...members } = held.device;
-      const stated: Record<string, unknown> = { ...members };
-      if (numerics.flow?.portTolerance !== undefined) {
-        stated["flowTolerance"] = numerics.flow.portTolerance;
-      }
-      node = record(snake(type).slice(1), stated);
+      node = record(snake(type).slice(1), { ...members });
     }
     const state = (name: string, ...args: Node[]) => {
       node = verb(node, name, ...args);
@@ -811,9 +765,6 @@ export function programOf(document: documents.Model | documents.Run): Program {
     }
     for (const reservoir of held.reservoirs ?? []) {
       state("with_reservoir", record("reservoir", reservoir));
-    }
-    if (held.flowSpeed !== undefined) {
-      state("flowing", num(held.flowSpeed));
     }
     for (const { signal: name, ...medium } of held.media ?? []) {
       const stated = record("medium", medium);
@@ -844,29 +795,13 @@ export function programOf(document: documents.Model | documents.Run): Program {
       }
     }
     for (const condition of conditions) {
-      const far = isOp(condition, "Greater")
-        ? (condition.args as Expression[])
-        : [];
-      if (
-        typeof far[1] === "number" &&
-        same(far[0], {
-          op: "Maximum",
-          args: [{ cell: "Y" }, { op: "Negate", args: [{ cell: "Y" }] }],
-        })
-      ) {
-        state("washing_out_beyond", num(far[1]));
-      } else {
-        state("removing_cells_where", expression(condition));
-      }
+      state("removing_cells_where", expression(condition));
     }
     if (numerics.lattice?.spacing !== undefined) {
       state("resolved_at", {
         k: "list",
         items: numerics.lattice.spacing.map(num),
       });
-    }
-    if (numerics.signals?.integration !== undefined) {
-      state("integrating", enumOf("integration", numerics.signals.integration));
     }
     if (numerics.signals?.advection !== undefined) {
       state("advecting", enumOf("advection", numerics.signals.advection));
@@ -962,18 +897,23 @@ export function programOf(document: documents.Model | documents.Run): Program {
     numerics.flow?.resolveInterval !== undefined &&
     numerics.flow.resolveInterval > 0
   ) {
-    const { tolerance, maxIterations } = numerics.flow;
-    const feedback = record("flow_feedback", {
-      ...spec.flowFeedback,
-      tolerance,
-      maxIterations,
-    });
+    const feedback = record("flow_feedback", { ...spec.flowFeedback });
     state(
       "resolving_flow_every",
       num(numerics.flow.resolveInterval),
       ...(feedback.k === "record" && feedback.fields.length === 0
         ? []
         : [feedback]),
+    );
+  }
+  if (
+    numerics.flow?.tolerance !== undefined ||
+    numerics.flow?.maxIterations !== undefined
+  ) {
+    state(
+      "solving_flow_to",
+      num(numerics.flow.tolerance ?? 1e-6),
+      num(numerics.flow.maxIterations ?? 50000),
     );
   }
   if (numerics.degradation?.interval !== undefined) {
@@ -1027,8 +967,6 @@ const called: Record<string, (...args: never[]) => unknown> = {
 };
 
 const made: Record<string, (options: never) => Environment> = {
-  trap_channel: trapChannel,
-  biopixel_trap: biopixelTrap,
   layout,
   substrate,
   dish,

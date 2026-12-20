@@ -57,50 +57,14 @@
       "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$"
     },
     "metadata": {
-      "description": "Kubernetes object metadata. A reader keeps name, namespace, labels, and annotations, and accepts and drops the members a cluster fills in.",
+      "description": "The resource's identity.",
       "type": "object",
       "properties": {
         "name": {
           "type": "string",
           "maxLength": 253,
-          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
-        },
-        "namespace": {
-          "type": "string",
-          "maxLength": 63,
-          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
-        },
-        "labels": {
-          "type": "object",
-          "propertyNames": {
-            "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$"
-          },
-          "additionalProperties": {
-            "type": "string",
-            "maxLength": 63,
-            "pattern": "^([A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?)?$"
-          }
-        },
-        "annotations": {
-          "type": "object",
-          "propertyNames": {
-            "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$"
-          },
-          "additionalProperties": {
-            "type": "string"
-          }
-        },
-        "uid": {},
-        "resourceVersion": {},
-        "generation": {},
-        "creationTimestamp": {},
-        "deletionTimestamp": {},
-        "deletionGracePeriodSeconds": {},
-        "finalizers": {},
-        "ownerReferences": {},
-        "managedFields": {},
-        "generateName": {},
-        "selfLink": {}
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$"
+        }
       },
       "additionalProperties": false
     },
@@ -564,6 +528,10 @@
           "description": "A cell divides when this is not zero.",
           "$ref": "#/$defs/expression"
         },
+        "divisionFraction": {
+          "description": "The share of the centerline a division leaves that the daughter at the parent's lower end takes, drawn afresh at every division. Every draw lies strictly between zero and one. Without it the daughters are equal.",
+          "$ref": "#/$defs/distribution"
+        },
         "jitter": {
           "description": "The small random turn a daughter's axis takes at division.",
           "type": "string",
@@ -680,7 +648,7 @@
     },
     "port": {
       "type": "object",
-      "description": "An opening in one side of a layout.",
+      "description": "An opening in one side of a device. A port that states neither end of its span opens the whole side.",
       "properties": {
         "side": {
           "type": "string",
@@ -695,11 +663,11 @@
           "default": "YLower"
         },
         "low": {
-          "description": "Where the opening starts along its side.",
+          "description": "Where the opening starts along its side, stated with `high`.",
           "$ref": "#/$defs/real"
         },
         "high": {
-          "description": "Where the opening ends along its side.",
+          "description": "Where the opening ends along its side, stated with `low`.",
           "$ref": "#/$defs/real"
         },
         "speed": {
@@ -765,10 +733,6 @@
           "default": []
         }
       },
-      "required": [
-        "low",
-        "high"
-      ],
       "additionalProperties": false
     },
     "device": {
@@ -801,12 +765,6 @@
                       1,
                       0
                     ]
-                  },
-                  "coefficient": {
-                    "description": "A positive coefficient of the wall's constraint.",
-                    "$ref": "#/$defs/real",
-                    "exclusiveMinimum": 0,
-                    "default": 1
                   }
                 },
                 "additionalProperties": false
@@ -838,12 +796,6 @@
                       "Inside"
                     ],
                     "default": "Outside"
-                  },
-                  "coefficient": {
-                    "description": "A positive coefficient of the wall's constraint.",
-                    "$ref": "#/$defs/real",
-                    "exclusiveMinimum": 0,
-                    "default": 1
                   }
                 },
                 "additionalProperties": false
@@ -879,12 +831,6 @@
                       "Inside"
                     ],
                     "default": "Outside"
-                  },
-                  "coefficient": {
-                    "description": "A positive coefficient of the wall's constraint.",
-                    "$ref": "#/$defs/real",
-                    "exclusiveMinimum": 0,
-                    "default": 1
                   }
                 },
                 "additionalProperties": false
@@ -920,12 +866,6 @@
                       "Inside"
                     ],
                     "default": "Outside"
-                  },
-                  "coefficient": {
-                    "description": "A positive coefficient of the wall's constraint.",
-                    "$ref": "#/$defs/real",
-                    "exclusiveMinimum": 0,
-                    "default": 1
                   }
                 },
                 "additionalProperties": false
@@ -974,86 +914,13 @@
               "type": "boolean",
               "default": false
             },
-            "yFlowFaces": {
-              "description": "The lower and upper y faces hold each medium's inlet and outlet concentrations, and flow runs between them.",
-              "type": "boolean",
-              "default": false
-            }
-          },
-          "required": [
-            "type"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "description": "An open-sided cell trap beside a straight flow channel.",
-          "properties": {
-            "type": {
-              "const": "TrapChannel"
-            },
-            "trap": {
-              "description": "The trap's depth, width, and height.",
-              "$ref": "#/$defs/vec3",
-              "default": [
-                40,
-                20,
-                1.5
-              ]
-            },
-            "channelWidth": {
-              "$ref": "#/$defs/real",
-              "default": 20
-            },
-            "channelLength": {
-              "description": "Absent, the channel is six trap widths long.",
-              "$ref": "#/$defs/real",
-              "exclusiveMinimum": 0
-            },
-            "wallThickness": {
-              "$ref": "#/$defs/real",
-              "default": 2
-            }
-          },
-          "required": [
-            "type"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "description": "A shallow monolayer cavity beside a tall channel.",
-          "properties": {
-            "type": {
-              "const": "BiopixelTrap"
-            },
-            "trapDepth": {
-              "$ref": "#/$defs/real",
-              "default": 85
-            },
-            "trapWidth": {
-              "$ref": "#/$defs/real",
-              "default": 100
-            },
-            "trapHeight": {
-              "$ref": "#/$defs/real",
-              "default": 1.65
-            },
-            "channelWidth": {
-              "$ref": "#/$defs/real",
-              "default": 100
-            },
-            "channelHeight": {
-              "$ref": "#/$defs/real",
-              "default": 10
-            },
-            "channelLength": {
-              "$ref": "#/$defs/real",
-              "default": 300
-            },
-            "wallThickness": {
-              "$ref": "#/$defs/real",
-              "default": 10
+            "ports": {
+              "description": "Openings in the lattice's sides. Each opens a whole side and states no span.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/port"
+              },
+              "default": []
             }
           },
           "required": [
@@ -1098,19 +965,6 @@
               "minItems": 2,
               "maxItems": 2
             },
-            "inlet": {
-              "description": "The face media enters through when there are no ports.",
-              "type": "string",
-              "enum": [
-                "XLower",
-                "XUpper",
-                "YLower",
-                "YUpper",
-                "ZLower",
-                "ZUpper"
-              ],
-              "default": "YLower"
-            },
             "wallThickness": {
               "$ref": "#/$defs/real",
               "default": 10
@@ -1120,7 +974,8 @@
               "items": {
                 "$ref": "#/$defs/port"
               },
-              "default": []
+              "default": [],
+              "description": "Openings in the window's sides, with spans measured from its corner."
             },
             "resolvedFlow": {
               "description": "Solves the resolved Stokes flow through the ports in place of the shallow depth-averaged flow.",
@@ -1192,7 +1047,7 @@
           "default": 0
         },
         "inlet": {
-          "description": "The concentration entering with the media, as a function of model time.",
+          "description": "The concentration of media entering through a port that names none, as a function of model time.",
           "type": "object",
           "properties": {
             "initial": {
@@ -1226,7 +1081,7 @@
           "default": {}
         },
         "outlet": {
-          "description": "The concentration held just outside the device's outlet.",
+          "description": "The concentration just outside a port that names none, where media leaves through it.",
           "$ref": "#/$defs/real",
           "default": 0
         },
@@ -1259,12 +1114,6 @@
               "$ref": "#/$defs/real",
               "exclusiveMinimum": 0,
               "default": 0.001
-            },
-            "density": {
-              "description": "Density in kg/m³. Zero leaves inertia out of the flow.",
-              "$ref": "#/$defs/real",
-              "minimum": 0,
-              "default": 0
             }
           },
           "additionalProperties": false,
@@ -1334,11 +1183,6 @@
           },
           "additionalProperties": false,
           "default": {}
-        },
-        "flowSpeed": {
-          "description": "The mean speed of the media through the device.",
-          "$ref": "#/$defs/real",
-          "default": 0
         },
         "reservoirs": {
           "description": "Well-mixed volumes of liquid outside the device, behind its ports. Reservoirs are unique by name.",
@@ -1505,15 +1349,6 @@
         "signals": {
           "type": "object",
           "properties": {
-            "integration": {
-              "type": "string",
-              "enum": [
-                "ForwardEuler",
-                "CrankNicolson",
-                "BackwardEuler"
-              ],
-              "default": "BackwardEuler"
-            },
             "advection": {
               "type": "string",
               "enum": [
@@ -1555,47 +1390,11 @@
               "$ref": "#/$defs/real",
               "default": 0.001
             },
-            "candidateMargin": {
-              "$ref": "#/$defs/real",
-              "default": 0.1
-            },
-            "maxOverlapRecovery": {
-              "$ref": "#/$defs/real",
-              "default": 0.05
-            },
-            "maxGrowthFraction": {
-              "$ref": "#/$defs/real",
-              "default": 0.25
-            },
             "maxIterations": {
               "type": "integer",
               "minimum": 0,
               "maximum": 4294967295,
               "default": 20000
-            },
-            "maxRefinements": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 4294967295,
-              "default": 10
-            },
-            "maxStepHalvings": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 4294967295,
-              "default": 12
-            },
-            "parallelSineThreshold": {
-              "$ref": "#/$defs/real",
-              "default": 0.1
-            },
-            "contactDegeneracyEpsilon": {
-              "$ref": "#/$defs/real",
-              "default": 1e-06
-            },
-            "constraintDegeneracyEpsilon": {
-              "$ref": "#/$defs/real",
-              "default": 1e-06
             }
           },
           "additionalProperties": false,
@@ -1612,7 +1411,9 @@
               "default": 0
             },
             "tolerance": {
+              "description": "The relative tolerance of every flow solve.",
               "$ref": "#/$defs/real",
+              "exclusiveMinimum": 0,
               "default": 1e-06
             },
             "maxIterations": {
@@ -1620,11 +1421,6 @@
               "minimum": 1,
               "maximum": 4294967295,
               "default": 50000
-            },
-            "portTolerance": {
-              "description": "The tolerance of the flow through a layout's ports.",
-              "$ref": "#/$defs/real",
-              "default": 1e-06
             }
           },
           "additionalProperties": false,

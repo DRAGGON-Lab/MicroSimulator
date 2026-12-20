@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -13,12 +14,12 @@
 #include <vector>
 
 #include "core/cell_contact_plan.hpp"
+#include "core/contact_detection.hpp"
 #include "core/contact_step_device.hpp"
 #include "core/contact_stepper.hpp"
 #include "core/external_contact_plan.hpp"
-#include "core/flow_drift_plan.hpp"
 #include "core/shared_constants.hpp"
-#include "microsimulator/mechanics.hpp"
+#include "microsimulator/signals.hpp"
 
 namespace microsimulator {
 namespace {
@@ -49,12 +50,20 @@ constexpr float planned_substep_rotation = 0.8F * maximum_substep_rotation;
 // turns under the forces of its own neighbors, which settle long before the
 // pressure across a colony does.
 constexpr std::uint32_t rotation_probe_iterations = 128;
-// The contacts a cell is first given room for, and the rows it may add in a
-// round before its storage grows.
-constexpr std::uint32_t candidates_per_cell = 8;
-constexpr std::uint32_t walls_per_cell = 4;
-constexpr std::uint32_t minimum_capacity = 64;
+// Pairs and walls closer than this enter the solve as candidate rows.
+constexpr float candidate_margin = 0.1F;
+// Existing overlap that a pair free to move recovers per substep at most. A
+// pair that cannot move is pressed apart with the full contact force of its
+// overlap.
+constexpr float max_overlap_recovery = 0.05F;
+// Elongation of one cell end per substep at most, in cell radii.
+constexpr float max_growth_fraction = 0.25F;
+// Rounds that append rows for the overlaps a solve leaves before a substep is
+// halved, and the halvings of the first substep before the step fails.
+constexpr std::uint32_t max_refinements = 10;
+constexpr std::uint32_t max_step_halvings = 12;
 
+using detail::grown;
 using detail::StepBuffer;
 using detail::StepKernel;
 
@@ -77,16 +86,8 @@ using detail::StepKernel;
                   load_resolution_fraction * load_scale / parameters.contact_stiffness);
 }
 
-[[nodiscard]] bool finite(const Vec3& value) {
-  return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-}
-
 [[nodiscard]] float word_float(std::uint32_t word) {
   return std::bit_cast<float>(word);
-}
-
-[[nodiscard]] std::uint32_t grown(std::uint32_t needed) {
-  return std::bit_ceil(std::max(minimum_capacity, needed + needed / 4));
 }
 
 // What an attempt at a substep came to. `rotation` is the largest angle any
@@ -105,147 +106,29 @@ struct Attempt {
 // of the step, the rows of the substep being solved, and the forces of the
 // last accepted substep. Each refinement round is enqueued whole, and its
 // status is read back once.
-class ResidentStep {
+class ResidentStep : private detail::ContactDetection {
  public:
   ResidentStep(ComputeBackend& backend, const WorldState& state, const ConstraintSet& constraints,
-               const ContactDynamicsParameters& parameters,
-               const ContactParameters& contact_parameters,
-               const ConstraintContactParameters& constraint_parameters,
-               const detail::ContactDrift& drift, float dt)
-      : device_(&backend.contact_step_device()), parameters_(parameters) {
-    const auto cells = detail::plan_cell_contacts(state, contact_parameters);
-    auto wall_parameters = constraint_parameters;
-    wall_parameters.activation_margin = parameters.candidate_margin;
-    const auto walls = detail::plan_external_contacts(state, constraints, wall_parameters, true);
-    cell_count_ = cells.data.cell_count;
-    bucket_count_ = cells.data.bucket_count;
-    constraint_count_ = walls.data.constraint_count;
-    candidate_capacity_ = grown(candidates_per_cell * cell_count_);
-    wall_capacity_ = constraint_count_ == 0 ? 1 : grown(walls_per_cell * cell_count_);
-    row_capacity_ = grown(2 * touch_capacity() + cell_count_ +
-                          3 * static_cast<std::uint32_t>(state.links().size()));
-    rows_hint_ = 4 * cell_count_;
-
-    params_.cell_count = cell_count_;
-    params_.constraint_count = constraint_count_;
-    params_.bucket_count = bucket_count_;
-    params_.parallel_sine_threshold = contact_parameters.parallel_sine_threshold;
-    params_.contact_degeneracy = contact_parameters.degeneracy_epsilon;
-    params_.constraint_degeneracy = constraint_parameters.degeneracy_epsilon;
-    params_.contact_compliance = 1.0F / parameters.contact_stiffness;
-    params_.wall_compliance = 1.0F / parameters.wall_stiffness;
-    params_.recovery = parameters.max_overlap_recovery;
-    params_.tolerance = effective_overlap_tolerance(parameters);
-    params_.max_rotation = maximum_substep_rotation;
-    params_.step_dt = dt;
-    params_.surface_friction = parameters.surface_friction;
-    params_.viscosity = parameters.viscosity;
-    params_.axial_compliance = 1.0F / parameters.axial_stiffness;
-    params_.max_iterations = parameters.max_iterations;
-    params_.solve.tolerance = solve_tolerance_fraction * params_.tolerance;
-    params_.solve.law = static_cast<std::uint32_t>(parameters.growth.law);
-    params_.solve.sensitivity = parameters.growth.sensitivity;
-    params_.solve.free_load = parameters.growth.free_load;
-    params_.solve.stall_load = parameters.growth.stall_load;
-
-    const auto geometry = state.geometry_state();
-    const auto attributes = state.cell_attributes();
-    const auto compressions = state.compressions();
-    std::vector<device::float4> rates(std::max<std::size_t>(cell_count_, 1));
-    std::vector<std::uint8_t> fixed(rates.size(), 0);
-    for (std::size_t slot = 0; slot < cell_count_; ++slot) {
-      // A cell elongates at its rate times its length at rest as the step
-      // begins.
-      rates[slot] = {attributes.growth_rates[slot], geometry.lengths[slot] + compressions[slot],
-                     compressions[slot], 0.0F};
-      fixed[slot] = attributes.fixed[slot] != 0 ? 1 : 0;
-    }
-    initial_lengths_.assign(geometry.lengths.begin(), geometry.lengths.end());
-
-    reserve_cells();
-    reserve_detection();
-    reserve_rows(false);
-    upload(StepBuffer::base_centers, cells.centers);
-    upload(StepBuffer::base_axes, cells.axes);
-    upload(StepBuffer::trial_centers, cells.centers);
-    upload(StepBuffer::trial_axes, cells.axes);
-    upload(StepBuffer::ids, cells.ids);
-    upload(StepBuffer::cell_rates, rates);
-    upload(StepBuffer::fixed_cells, fixed);
-    std::vector<float> crowding(rates.size(), 0.0F);
-    if (!parameters.crowding.empty()) {
-      if (parameters.crowding.size() != cell_count_) {
-        throw std::invalid_argument("the crowding must hold one value per cell slot");
-      }
-      std::copy(parameters.crowding.begin(), parameters.crowding.end(), crowding.begin());
-    }
-    upload(StepBuffer::crowding, crowding);
-    std::vector<device::float4> fluid_given(rates.size());
-    if (!parameters.fluid_velocity.empty()) {
-      if (parameters.fluid_velocity.size() != cell_count_ || drift.grid == nullptr) {
-        throw std::invalid_argument(
-            "fluid velocities need one value per cell slot and a velocity field");
-      }
-      for (std::size_t slot = 0; slot < cell_count_; ++slot) {
-        const auto& given = parameters.fluid_velocity[slot];
-        fluid_given[slot] = {given.x, given.y, given.z, 0.0F};
-      }
-      params_.has_fluid = 1;
-    }
-    upload(StepBuffer::fluid_given, fluid_given);
-    upload(StepBuffer::constraints, walls.constraints);
-    // Each link group is a spring whose stiffness and strength are those of
-    // its links together. Links of no strength hold nothing and make no rows.
-    const auto held = parameters.adhesion.strength > 0.0F ? state.links() : std::span<const Link>{};
-    link_count_ = static_cast<std::uint32_t>(held.size());
-    std::vector<device::ContactLinkData> links(std::max<std::size_t>(held.size(), 1));
-    for (std::size_t index = 0; index < held.size(); ++index) {
-      const auto& link = held[index];
-      const auto count = static_cast<float>(link.count);
-      links[index] = {
-          .point = {link.point.x, link.point.y, link.point.z, 0.0F},
-          .slot = state.cell(link.cell).slot,
-          .pole = static_cast<float>(link.pole),
-          .compliance = 1.0F / (count * parameters.adhesion.stiffness),
-          .lower = -count * parameters.adhesion.strength,
-      };
-    }
-    upload(StepBuffer::links, links);
-    upload(StepBuffer::link_tension, std::vector<float>(links.size(), 0.0F));
-    params_.link_count = link_count_;
-    if (drift.grid != nullptr) {
-      const auto plan = detail::plan_flow_drift(state, *drift.grid, 0.0F, 0.0F);
-      params_.has_drift = 1;
-      params_.drift = plan.data;
-      upload(StepBuffer::solid, plan.solid);
-      upload(StepBuffer::x_faces, plan.field->x_faces);
-      upload(StepBuffer::y_faces, plan.field->y_faces);
-      upload(StepBuffer::z_faces, plan.field->z_faces);
-    } else {
-      const std::array<std::uint8_t, 1> none{};
-      const std::array<float, 1> zero{};
-      upload_bytes(StepBuffer::solid, none.data(), sizeof(none));
-      upload_bytes(StepBuffer::x_faces, zero.data(), sizeof(zero));
-      upload_bytes(StepBuffer::y_faces, zero.data(), sizeof(zero));
-      upload_bytes(StepBuffer::z_faces, zero.data(), sizeof(zero));
-    }
-    const std::array<std::uint32_t, MS_STEP_WORDS> words{};
-    upload_bytes(StepBuffer::status, words.data(), sizeof(words));
+               const ContactDynamicsParameters& parameters, const detail::ContactDrift& drift,
+               float dt)
+      : ResidentStep(backend, state, detail::plan_cell_contacts(state),
+                     detail::plan_external_contacts(state, constraints, {}), parameters, drift,
+                     dt) {
   }
 
   // The number of pieces the step's growth and drift bound it to.
   [[nodiscard]] float pieces(float dt, float travel_limit) {
-    if (params_.has_drift != 0) {
-      auto p = params_;
+    if (params.has_drift != 0) {
+      auto p = params;
       p.drift.dt = 0.0F;
       run(StepKernel::drift, cell_count_, p);
     }
-    run(StepKernel::begin_bounds, cell_count_, params_);
+    run(StepKernel::begin_bounds, cell_count_, params);
     const auto words = read_status();
     check_drift(words);
     const auto growth = word_float(words[MS_STEP_GROWTH]);
-    auto pieces = std::max(1.0F, std::ceil(growth / parameters_.max_growth_fraction));
-    if (params_.has_drift != 0 && travel_limit > 0.0F) {
+    auto pieces = std::max(1.0F, std::ceil(growth / max_growth_fraction));
+    if (params.has_drift != 0 && travel_limit > 0.0F) {
       const auto speed = word_float(words[MS_STEP_DRIFT_SPEED]);
       pieces = std::max(pieces, std::ceil(speed * dt / travel_limit));
     }
@@ -256,13 +139,13 @@ class ResidentStep {
   // `probe`, an attempt whose cells turn too far is given up after the first
   // few solver iterations rather than solved to the end and then discarded.
   [[nodiscard]] Attempt attempt(float dt, bool probe) {
-    auto p = params_;
+    auto p = params;
     p.dt = dt;
     p.solve.dt = dt;
     p.drift.dt = dt;
     p.round = 0;
     const auto probing = probe && parameters_.max_iterations > rotation_probe_iterations;
-    std::array<std::uint32_t, MS_STEP_WORDS> words{};
+    Status words{};
     // A first round that runs out of room runs again whole: nothing it
     // changed is an input to it.
     for (;;) {
@@ -272,7 +155,7 @@ class ResidentStep {
         run(StepKernel::drift, cell_count_, p);
       }
       run(StepKernel::bodies, cell_count_, p);
-      detect(p, 0, parameters_.candidate_margin, MS_STEP_STAGE_DETECT_BASE);
+      detect(p, 0, candidate_margin, MS_STEP_STAGE_DETECT_BASE);
       run(StepKernel::rows_build, touch_capacity(), with_capacities(p));
       run(StepKernel::link_rows, 3 * link_count_, with_capacities(p));
       run(StepKernel::rows_commit, 1, p);
@@ -308,17 +191,16 @@ class ResidentStep {
         accept(p);
         return result;
       }
-      if (refinement == parameters_.max_refinements) {
+      if (refinement == max_refinements) {
         return result;
       }
       // The next round appends a row for each overlapping contact and solves
       // again from the multipliers the last solve reached.
       p.round = refinement + 1;
-      if (words[MS_STEP_ROWS] + words[MS_STEP_OVERLAPPING] > row_capacity_) {
-        row_capacity_ = grown(words[MS_STEP_ROWS] + words[MS_STEP_OVERLAPPING]);
+      if (words[MS_STEP_ROWS] + words[MS_STEP_OVERLAPPING] > row_capacity) {
+        row_capacity = grown(words[MS_STEP_ROWS] + words[MS_STEP_OVERLAPPING]);
         reserve_rows(true);
       }
-      run(StepKernel::append_check, 1, with_capacities(p));
       run(StepKernel::append, touch_capacity(), with_capacities(p));
       run(StepKernel::append_commit, 1, p);
       run(StepKernel::round_begin, 1, p);
@@ -335,13 +217,12 @@ class ResidentStep {
     std::vector<device::ContactResponse> response(cell_count_);
     std::vector<device::float4> hydro(cell_count_);
     std::vector<device::float4> drag(cell_count_);
-    device_->download(StepBuffer::hydro, hydro.data(), hydro.size() * sizeof(hydro[0]));
-    device_->download(StepBuffer::fluid_drag, drag.data(), drag.size() * sizeof(drag[0]));
-    device_->download(StepBuffer::base_centers, centers.data(),
-                      centers.size() * sizeof(centers[0]));
-    device_->download(StepBuffer::base_axes, axes.data(), axes.size() * sizeof(axes[0]));
-    device_->download(StepBuffer::accepted_response, response.data(),
-                      response.size() * sizeof(response[0]));
+    device->download(StepBuffer::hydro, hydro.data(), hydro.size() * sizeof(hydro[0]));
+    device->download(StepBuffer::fluid_drag, drag.data(), drag.size() * sizeof(drag[0]));
+    device->download(StepBuffer::base_centers, centers.data(), centers.size() * sizeof(centers[0]));
+    device->download(StepBuffer::base_axes, axes.data(), axes.size() * sizeof(axes[0]));
+    device->download(StepBuffer::accepted_response, response.data(),
+                     response.size() * sizeof(response[0]));
     for (std::size_t slot = 0; slot < cell_count_; ++slot) {
       state.set_cell_geometry(static_cast<Slot>(slot),
                               {centers[slot].x, centers[slot].y, centers[slot].z},
@@ -354,7 +235,7 @@ class ResidentStep {
       result.length_increments[slot] = centers[slot].w - initial_lengths_[slot];
     }
     std::vector<device::float4> rates(cell_count_);
-    device_->download(StepBuffer::cell_rates, rates.data(), rates.size() * sizeof(rates[0]));
+    device->download(StepBuffer::cell_rates, rates.data(), rates.size() * sizeof(rates[0]));
     std::vector<float> compressions(cell_count_);
     for (std::size_t slot = 0; slot < cell_count_; ++slot) {
       compressions[slot] = rates[slot].z;
@@ -363,41 +244,134 @@ class ResidentStep {
     state.set_compressions(compressions);
     result.link_tensions.assign(link_count_, 0.0F);
     if (link_count_ != 0) {
-      device_->download(StepBuffer::link_tension, result.link_tensions.data(),
-                        result.link_tensions.size() * sizeof(float));
+      device->download(StepBuffer::link_tension, result.link_tensions.data(),
+                       result.link_tensions.size() * sizeof(float));
     }
   }
 
  private:
-  [[nodiscard]] std::uint32_t touch_capacity() const {
-    return 2 * candidate_capacity_ + wall_capacity_;
-  }
+  ResidentStep(ComputeBackend& backend, const WorldState& state,
+               const detail::CellContactPlan& cells, const detail::ExternalContactPlan& walls,
+               const ContactDynamicsParameters& parameters, const detail::ContactDrift& drift,
+               float dt)
+      : ContactDetection(backend.contact_step_device(), cells.cell_count, cells.bucket_count,
+                         walls.constraint_count),
+        parameters_(parameters),
+        cell_count_(cells.cell_count) {
+    row_capacity = grown(2 * touch_capacity() + cell_count_ +
+                         3 * static_cast<std::uint32_t>(state.links().size()));
+    rows_hint_ = 4 * cell_count_;
 
-  [[nodiscard]] device::ContactStepParams with_capacities(device::ContactStepParams p) const {
-    p.candidate_capacity = candidate_capacity_;
-    p.wall_capacity = wall_capacity_;
-    p.touch_capacity = touch_capacity();
-    p.row_capacity = row_capacity_;
-    return p;
-  }
+    params.every_face = 1;
+    params.contact_compliance = 1.0F / parameters.contact_stiffness;
+    params.wall_compliance = 1.0F / parameters.wall_stiffness;
+    params.recovery = max_overlap_recovery;
+    params.tolerance = effective_overlap_tolerance(parameters);
+    params.max_rotation = maximum_substep_rotation;
+    params.step_dt = dt;
+    params.surface_friction = parameters.surface_friction;
+    params.viscosity = parameters.viscosity;
+    params.axial_compliance = 1.0F / parameters.axial_stiffness;
+    params.max_iterations = parameters.max_iterations;
+    params.solve.tolerance = solve_tolerance_fraction * params.tolerance;
+    params.solve.law = static_cast<std::uint32_t>(parameters.growth.law);
+    params.solve.sensitivity = parameters.growth.sensitivity;
+    params.solve.free_load = parameters.growth.free_load;
+    params.solve.stall_load = parameters.growth.stall_load;
 
-  void run(StepKernel kernel, std::uint32_t count, const device::ContactStepParams& p) {
-    if (count != 0) {
-      device_->run(kernel, count, with_capacities(p));
+    const auto geometry = state.geometry_state();
+    const auto attributes = state.cell_attributes();
+    const auto compressions = state.compressions();
+    std::vector<device::float4> rates(std::max<std::size_t>(cell_count_, 1));
+    std::vector<std::uint8_t> fixed(rates.size(), 0);
+    for (std::size_t slot = 0; slot < cell_count_; ++slot) {
+      // A cell elongates at its rate times its length at rest as the step
+      // begins.
+      rates[slot] = {attributes.growth_rates[slot], geometry.lengths[slot] + compressions[slot],
+                     compressions[slot], 0.0F};
+      fixed[slot] = attributes.fixed[slot] != 0 ? 1 : 0;
+    }
+    initial_lengths_.assign(geometry.lengths.begin(), geometry.lengths.end());
+
+    reserve_cells();
+    reserve_touches();
+    reserve_rows(false);
+    load_cells(cells.centers, cells.axes, cells.ids);
+    upload(StepBuffer::trial_centers, cells.centers);
+    upload(StepBuffer::trial_axes, cells.axes);
+    upload(StepBuffer::cell_rates, rates);
+    upload(StepBuffer::fixed_cells, fixed);
+    std::vector<float> crowding(rates.size(), 0.0F);
+    if (!parameters.crowding.empty()) {
+      if (parameters.crowding.size() != cell_count_) {
+        throw std::invalid_argument("the crowding must hold one value per cell slot");
+      }
+      std::copy(parameters.crowding.begin(), parameters.crowding.end(), crowding.begin());
+    }
+    upload(StepBuffer::crowding, crowding);
+    std::vector<device::float4> fluid_given(rates.size());
+    if (!parameters.fluid_velocity.empty()) {
+      if (parameters.fluid_velocity.size() != cell_count_ || drift.grid == nullptr) {
+        throw std::invalid_argument(
+            "fluid velocities need one value per cell slot and a velocity field");
+      }
+      for (std::size_t slot = 0; slot < cell_count_; ++slot) {
+        const auto& given = parameters.fluid_velocity[slot];
+        fluid_given[slot] = {given.x, given.y, given.z, 0.0F};
+      }
+      params.has_fluid = 1;
+    }
+    upload(StepBuffer::fluid_given, fluid_given);
+    upload(StepBuffer::constraints, walls.constraints);
+    // Each link group is a spring whose stiffness and strength are those of
+    // its links together. Links of no strength hold nothing and make no rows.
+    const auto held = parameters.adhesion.strength > 0.0F ? state.links() : std::span<const Link>{};
+    link_count_ = static_cast<std::uint32_t>(held.size());
+    std::vector<device::ContactLinkData> links(std::max<std::size_t>(held.size(), 1));
+    for (std::size_t index = 0; index < held.size(); ++index) {
+      const auto& link = held[index];
+      const auto count = static_cast<float>(link.count);
+      links[index] = {
+          .point = {link.point.x, link.point.y, link.point.z, 0.0F},
+          .slot = state.cell(link.cell).slot,
+          .pole = static_cast<float>(link.pole),
+          .compliance = 1.0F / (count * parameters.adhesion.stiffness),
+          .lower = -count * parameters.adhesion.strength,
+      };
+    }
+    upload(StepBuffer::links, links);
+    upload(StepBuffer::link_tension, std::vector<float>(links.size(), 0.0F));
+    params.link_count = link_count_;
+    if (drift.grid != nullptr) {
+      const auto& spec = drift.grid->spec();
+      if (spec.site_count() > std::numeric_limits<std::uint32_t>::max() / 4) {
+        throw std::overflow_error("flow drift exceeds the uint32 index space");
+      }
+      const auto& field = spec.velocity_field.value();
+      params.has_drift = 1;
+      params.drift.shape = {spec.shape.x, spec.shape.y, spec.shape.z,
+                            spec.has_obstacles() ? 1U : 0U};
+      params.drift.origin = {spec.origin.x, spec.origin.y, spec.origin.z, 0.0F};
+      params.drift.spacing = {spec.spacing.x, spec.spacing.y, spec.spacing.z, 0.0F};
+      upload(StepBuffer::solid,
+             spec.obstacles.empty() ? std::vector<std::uint8_t>(1, 0) : spec.obstacles);
+      upload(StepBuffer::x_faces, field.x_faces);
+      upload(StepBuffer::y_faces, field.y_faces);
+      upload(StepBuffer::z_faces, field.z_faces);
+    } else {
+      const std::array<std::uint8_t, 1> none{};
+      const std::array<float, 1> zero{};
+      upload_bytes(StepBuffer::solid, none.data(), sizeof(none));
+      upload_bytes(StepBuffer::x_faces, zero.data(), sizeof(zero));
+      upload_bytes(StepBuffer::y_faces, zero.data(), sizeof(zero));
+      upload_bytes(StepBuffer::z_faces, zero.data(), sizeof(zero));
     }
   }
 
-  void scan(device::ContactStepParams p, std::uint32_t kind, std::uint32_t stage) {
-    p = with_capacities(p);
-    p.scan = kind;
-    p.stage = stage;
-    device_->scan(p);
-  }
-
   void solve(const device::ContactStepParams& p) {
-    device_->solve(with_capacities(p), rows_hint_);
+    device->solve(with_capacities(p), rows_hint_);
     run(StepKernel::solve_finish, 1, p);
-    run(StepKernel::solve_copy, row_capacity_, p);
+    run(StepKernel::solve_copy, row_capacity, p);
   }
 
   // The contacts of the base (0) or trial (1) geometry within `margin`, into
@@ -407,23 +381,9 @@ class ResidentStep {
     p.geometry = geometry;
     p.output = geometry;
     p.margin = margin;
-    run(StepKernel::detect_clear, std::max(bucket_count_, 1U), p);
-    run(StepKernel::bounds, cell_count_, p);
-    run(StepKernel::width, cell_count_, p);
-    run(StepKernel::place, cell_count_, p);
-    scan(p, MS_STEP_SCAN_BUCKETS, stage);
-    run(StepKernel::grid_fill, cell_count_, p);
-    run(StepKernel::candidate_count, cell_count_, p);
-    scan(p, MS_STEP_SCAN_CANDIDATES, stage);
-    run(StepKernel::candidate_fill, cell_count_, p);
-    run(StepKernel::pair_count, candidate_capacity_, p);
-    scan(p, MS_STEP_SCAN_PAIRS, stage);
-    run(StepKernel::pair_fill, candidate_capacity_, p);
-    if (constraint_count_ != 0) {
-      run(StepKernel::wall_count, cell_count_ * constraint_count_, p);
-      scan(p, MS_STEP_SCAN_WALLS, stage);
-      run(StepKernel::wall_fill, cell_count_ * constraint_count_, p);
-    }
+    run(StepKernel::detect_clear, p.bucket_count, p);
+    find_cells(p, stage);
+    find_walls(p, stage);
     run(StepKernel::touches_total, 1, p);
     run(StepKernel::touches_fill, touch_capacity(), p);
   }
@@ -432,32 +392,31 @@ class ResidentStep {
   // the first round's rows, and sets the solve's first step length.
   void index_rows(const device::ContactStepParams& p, bool warm_start) {
     run(StepKernel::rows_clear, cell_count_ + 1, p);
-    run(StepKernel::keyed_count, row_capacity_, p);
+    run(StepKernel::keyed_count, row_capacity, p);
     scan(p, MS_STEP_SCAN_KEYED, 0);
-    run(StepKernel::keyed_fill, row_capacity_, p);
+    run(StepKernel::keyed_fill, row_capacity, p);
     run(StepKernel::keyed_sort, cell_count_, p);
     if (warm_start) {
-      run(StepKernel::warm_start, row_capacity_, p);
+      run(StepKernel::warm_start, row_capacity, p);
       if (link_count_ > 0) {
         run(StepKernel::limit_links, link_count_, p);
       }
     }
-    run(StepKernel::incidence_count, row_capacity_, p);
+    run(StepKernel::incidence_count, row_capacity, p);
     scan(p, MS_STEP_SCAN_INCIDENCE, 0);
-    run(StepKernel::incidence_fill, row_capacity_, p);
+    run(StepKernel::incidence_fill, row_capacity, p);
     run(StepKernel::incidence_sort, cell_count_, p);
     if (p.surface_friction > 0.0F) {
       run(StepKernel::surface, cell_count_, p);
     }
-    run(StepKernel::row_bound, row_capacity_, p);
+    run(StepKernel::row_bound, row_capacity, p);
     run(StepKernel::solve_prepare, 1, p);
   }
 
   // Solves the round's rows, moves the cells, finds the contacts the move
   // leaves overlapping, and reads the round's status. A detection that runs
   // out of room runs again with more.
-  [[nodiscard]] std::array<std::uint32_t, MS_STEP_WORDS> finish_round(
-      const device::ContactStepParams& p) {
+  [[nodiscard]] Status finish_round(const device::ContactStepParams& p) {
     solve(p);
     run(StepKernel::move, cell_count_, p);
     run(StepKernel::move_check, 1, p);
@@ -480,62 +439,32 @@ class ResidentStep {
   }
 
   void accept(const device::ContactStepParams& p) {
-    run(StepKernel::accept, std::max(cell_count_ + 1, row_capacity_), p);
+    run(StepKernel::accept, std::max(cell_count_ + 1, row_capacity), p);
     run(StepKernel::accept_commit, 1, p);
   }
 
-  void grow_detection(const std::array<std::uint32_t, MS_STEP_WORDS>& words) {
-    if (words[MS_STEP_CANDIDATES] > candidate_capacity_) {
-      candidate_capacity_ = grown(words[MS_STEP_CANDIDATES]);
-    }
-    if (words[MS_STEP_WALL_CONTACTS] > wall_capacity_) {
-      wall_capacity_ = grown(words[MS_STEP_WALL_CONTACTS]);
-    }
-    reserve_detection();
-    if (row_capacity_ < touch_capacity() + cell_count_ + 3 * link_count_) {
-      row_capacity_ = grown(touch_capacity() + cell_count_ + 3 * link_count_);
+  void grow_detection(const Status& words) {
+    grow(words);
+    reserve_touches();
+    if (row_capacity < touch_capacity() + cell_count_ + 3 * link_count_) {
+      row_capacity = grown(touch_capacity() + cell_count_ + 3 * link_count_);
       reserve_rows(true);
     }
   }
 
-  static void check_drift(const std::array<std::uint32_t, MS_STEP_WORDS>& words) {
+  static void check_drift(const Status& words) {
     if (words[MS_STEP_DRIFT_ERROR] != 0) {
-      const std::array<std::uint32_t, 1> code{words[MS_STEP_DRIFT_ERROR]};
-      detail::check_flow_drift_status(code);
+      throw std::invalid_argument("cell direction must be finite and non-zero");
     }
-  }
-
-  [[nodiscard]] std::array<std::uint32_t, MS_STEP_WORDS> read_status() {
-    std::array<std::uint32_t, MS_STEP_WORDS> words{};
-    device_->download(StepBuffer::status, words.data(), sizeof(words));
-    return words;
-  }
-
-  template <typename T>
-  void upload(StepBuffer buffer, const std::vector<T>& values) {
-    upload_bytes(buffer, values.data(), values.size() * sizeof(T));
-  }
-
-  void upload_bytes(StepBuffer buffer, const void* data, std::size_t bytes,
-                    std::size_t offset = 0) {
-    device_->reserve(buffer, offset + bytes, true);
-    device_->upload(buffer, data, bytes, offset);
-  }
-
-  template <typename T>
-  void reserve(StepBuffer buffer, std::size_t count, bool preserve = false) {
-    device_->reserve(buffer, std::max<std::size_t>(count, 1) * sizeof(T), preserve);
   }
 
   void reserve_cells() {
     const std::size_t cells = cell_count_;
     for (const auto buffer :
-         {StepBuffer::base_centers, StepBuffer::base_axes, StepBuffer::trial_centers,
-          StepBuffer::trial_axes, StepBuffer::cell_rates, StepBuffer::lower, StepBuffer::upper}) {
+         {StepBuffer::trial_centers, StepBuffer::trial_axes, StepBuffer::cell_rates}) {
       reserve<device::float4>(buffer, cells);
     }
     reserve<std::uint8_t>(StepBuffer::fixed_cells, cells);
-    reserve<std::uint64_t>(StepBuffer::ids, cells);
     reserve<device::ContactBodyData>(StepBuffer::bodies, cells);
     reserve<device::float4>(StepBuffer::fluid_drag, cells);
     reserve<float>(StepBuffer::crowding, cells);
@@ -544,35 +473,18 @@ class ResidentStep {
     reserve<float>(StepBuffer::drift, 6 * cells);
     reserve<device::ContactResponse>(StepBuffer::response, cells);
     reserve<device::ContactResponse>(StepBuffer::accepted_response, cells);
-    reserve<device::uint4>(StepBuffer::coordinates, cells);
-    for (const auto buffer :
-         {StepBuffer::members, StepBuffer::candidate_counts, StepBuffer::candidate_ends,
-          StepBuffer::keyed_counts, StepBuffer::keyed_cursors, StepBuffer::incidence_counts,
-          StepBuffer::incidence_cursors}) {
+    for (const auto buffer : {StepBuffer::keyed_counts, StepBuffer::keyed_cursors,
+                              StepBuffer::incidence_counts, StepBuffer::incidence_cursors}) {
       reserve<std::uint32_t>(buffer, cells);
     }
     for (const auto buffer : {StepBuffer::keyed_offsets, StepBuffer::incidence_offsets,
                               StepBuffer::remembered_offsets}) {
       reserve<std::uint32_t>(buffer, cells + 1);
     }
-    for (const auto buffer :
-         {StepBuffer::bucket_counts, StepBuffer::bucket_ends, StepBuffer::bucket_cursors}) {
-      reserve<std::uint32_t>(buffer, bucket_count_);
-    }
-    reserve<std::uint32_t>(StepBuffer::wall_counts,
-                           static_cast<std::size_t>(cell_count_) * constraint_count_);
-    reserve<std::uint32_t>(StepBuffer::wall_ends,
-                           static_cast<std::size_t>(cell_count_) * constraint_count_);
     reserve<device::ContactSolveState>(StepBuffer::solve_state, 1);
-    reserve<std::uint32_t>(StepBuffer::status, MS_STEP_WORDS);
   }
 
-  void reserve_detection() {
-    reserve<device::uint2>(StepBuffer::candidates, candidate_capacity_);
-    reserve<std::uint32_t>(StepBuffer::pair_counts, candidate_capacity_);
-    reserve<std::uint32_t>(StepBuffer::pair_ends, candidate_capacity_);
-    reserve<device::CellContactRecord>(StepBuffer::cell_records, 2 * candidate_capacity_);
-    reserve<device::ExternalContactRecord>(StepBuffer::wall_records, wall_capacity_);
+  void reserve_touches() {
     const auto touches = touch_capacity();
     reserve<device::ContactTouch>(StepBuffer::touches, touches);
     reserve<device::ContactTouch>(StepBuffer::found, touches);
@@ -581,7 +493,7 @@ class ResidentStep {
   }
 
   void reserve_rows(bool preserve) {
-    const std::size_t rows = row_capacity_;
+    const std::size_t rows = row_capacity;
     reserve<device::ContactRowData>(StepBuffer::rows, rows, preserve);
     reserve<device::uint4>(StepBuffer::keys, rows, preserve);
     reserve<float>(StepBuffer::multipliers, rows, preserve);
@@ -597,17 +509,10 @@ class ResidentStep {
     reserve<std::uint32_t>(StepBuffer::remembered_rows, rows, true);
   }
 
-  detail::ContactStepDevice* device_;
   const ContactDynamicsParameters& parameters_;
-  device::ContactStepParams params_{};
   std::vector<float> initial_lengths_;
   std::uint32_t cell_count_{0};
   std::uint32_t link_count_{0};
-  std::uint32_t bucket_count_{0};
-  std::uint32_t constraint_count_{0};
-  std::uint32_t candidate_capacity_{0};
-  std::uint32_t wall_capacity_{0};
-  std::uint32_t row_capacity_{0};
   std::uint32_t rows_hint_{0};
 };
 
@@ -679,67 +584,22 @@ void validate_contact_dynamics_parameters(const ContactDynamicsParameters& param
   if (!positive(parameters.overlap_tolerance)) {
     throw std::invalid_argument("contact overlap tolerance must be finite and positive");
   }
-  if (!std::isfinite(parameters.candidate_margin) || parameters.candidate_margin < 0.0F) {
-    throw std::invalid_argument("contact candidate margin must be finite and non-negative");
-  }
-  if (!positive(parameters.max_overlap_recovery)) {
-    throw std::invalid_argument("contact overlap recovery must be finite and positive");
-  }
-  if (!positive(parameters.max_growth_fraction)) {
-    throw std::invalid_argument("contact growth fraction must be finite and positive");
-  }
   if (parameters.max_iterations == 0) {
     throw std::invalid_argument("contact dynamics iteration limit must be positive");
   }
   validate_growth_load_response(parameters.growth);
 }
 
-void validate_contact_system(const ContactSystem& system) {
-  if (!std::isfinite(system.dt) || system.dt <= 0.0F) {
-    throw std::invalid_argument("contact system time step must be finite and positive");
-  }
-  validate_growth_load_response(system.growth);
-  for (const auto& body : system.bodies) {
-    if (!finite(body.axis) || !std::isfinite(body.translational_mobility) ||
-        !std::isfinite(body.transverse_mobility) || !std::isfinite(body.axial_mobility) ||
-        !std::isfinite(body.length_rate) ||
-        !std::ranges::all_of(body.drift, [](float value) { return std::isfinite(value); }) ||
-        !std::isfinite(body.axial_translational_mobility) || body.translational_mobility < 0.0F ||
-        body.translational_mobility + body.axial_translational_mobility < 0.0F ||
-        body.transverse_mobility < 0.0F || body.axial_mobility < 0.0F) {
-      throw std::invalid_argument("contact body is invalid");
-    }
-  }
-  for (const auto& row : system.rows) {
-    if (row.first_slot >= system.bodies.size() ||
-        (row.second_slot != invalid_slot && row.second_slot >= system.bodies.size())) {
-      throw std::invalid_argument("contact row slot is out of range");
-    }
-    auto valid = std::isfinite(row.offset) && std::isfinite(row.compliance) &&
-                 row.compliance >= 0.0F && std::isfinite(row.first_length_lever) &&
-                 std::isfinite(row.second_length_lever) && row.lower <= 0.0F && row.upper >= 0.0F;
-    for (std::size_t index = 0; index < row.first_jacobian.size(); ++index) {
-      valid = valid && std::isfinite(row.first_jacobian[index]) &&
-              std::isfinite(row.second_jacobian[index]);
-    }
-    if (!valid) {
-      throw std::invalid_argument("contact row is invalid");
-    }
-  }
-}
-
 namespace detail {
 
-ContactDynamicsResult advance_contact_dynamics(
-    WorldState& state, const ConstraintSet& constraints, ComputeBackend& backend, float dt,
-    const ContactDynamicsParameters& parameters, const ContactParameters& contact_parameters,
-    const ConstraintContactParameters& constraint_parameters, const ContactDrift& drift) {
+ContactDynamicsResult advance_contact_dynamics(WorldState& state, const ConstraintSet& constraints,
+                                               ComputeBackend& backend, float dt,
+                                               const ContactDynamicsParameters& parameters,
+                                               const ContactDrift& drift) {
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("time step must be finite and non-negative");
   }
   validate_contact_dynamics_parameters(parameters);
-  validate_contact_parameters(contact_parameters);
-  validate_constraint_contact_parameters(constraint_parameters);
   state.validate();
 
   ContactDynamicsResult result;
@@ -754,15 +614,14 @@ ContactDynamicsResult advance_contact_dynamics(
   }
 
   // The state holds the step's starting geometry until the step succeeds.
-  ResidentStep step(backend, state, constraints, parameters, contact_parameters,
-                    constraint_parameters, drift, dt);
+  ResidentStep step(backend, state, constraints, parameters, drift, dt);
   // The first substep is as long as the growth and drift bounds allow.
   const auto pieces = step.pieces(dt, drift.travel_limit);
   if (!std::isfinite(pieces)) {
     throw std::runtime_error("contact dynamics growth per step is not finite");
   }
   const auto longest = dt / pieces;
-  const auto shortest = std::ldexp(longest, -static_cast<int>(parameters.max_step_halvings));
+  const auto shortest = std::ldexp(longest, -static_cast<int>(max_step_halvings));
 
   auto remaining = static_cast<double>(dt);
   auto length = longest;
@@ -794,7 +653,6 @@ ContactDynamicsResult advance_contact_dynamics(
     remaining -= static_cast<double>(length);
     proven = std::max(proven, length);
     ++result.report.substeps;
-    result.report.refinements += attempt.refinements;
     result.report.max_rows = std::max<std::size_t>(result.report.max_rows, attempt.rows);
     result.report.max_overlap = attempt.max_overlap;
     // A substep that settled in few rounds has room to lengthen, unless

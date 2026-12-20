@@ -6,38 +6,41 @@ import math
 
 import microsimulator as ms
 import pytest
+from engine import (
+    GridBoundary,
+    GridBoundaryKind,
+    GridBoundaryPatch,
+    GridFacePatch,
+    GridShape,
+    SignalGridSpec,
+    Simulation,
+    signal_boundary_region_count,
+    signal_boundary_region_offsets,
+)
+from native_flow import solve_flow_field
 
-_INTEGRATIONS = [
-    ms.SignalIntegrationKind.FORWARD_EULER,
-    ms.SignalIntegrationKind.BACKWARD_EULER,
-    ms.SignalIntegrationKind.CRANK_NICOLSON,
-]
 _SCHEMES = [ms.SignalAdvectionKind.UPWIND, ms.SignalAdvectionKind.VAN_LEER]
 
 
-def _fixed(values: list[float]) -> ms.GridBoundary:
-    boundary = ms.GridBoundary()
-    boundary.kind = ms.GridBoundaryKind.FIXED
+def _fixed(values: list[float]) -> GridBoundary:
+    boundary = GridBoundary()
+    boundary.kind = GridBoundaryKind.FIXED
     boundary.values = values
     return boundary
 
 
-def _duct(
-    integration: ms.SignalIntegrationKind, scheme: ms.SignalAdvectionKind
-) -> ms.SignalGridSpec:
+def _duct(scheme: ms.SignalAdvectionKind) -> SignalGridSpec:
     """A duct along y with a pillar, two signals, and a patch on its inlet."""
-    shape = ms.GridShape()
+    shape = GridShape()
     shape.x, shape.y, shape.z = 6, 12, 2
-    spec = ms.SignalGridSpec()
+    spec = SignalGridSpec()
     spec.signal_count = 2
     spec.shape = shape
     spec.spacing = ms.Vec3(1.0, 0.5, 0.75)
     spec.diffusion = [0.4, 0.05]
-    spec.advection = [ms.Vec3(), ms.Vec3()]
-    spec.integration = integration
     spec.advection_scheme = scheme
     inlet = _fixed([1.0, 0.25])
-    inlet.patches = [ms.GridBoundaryPatch(ms.GridFacePatch((0, 0), (3, 2)), [3.0, 0.0])]
+    inlet.patches = [GridBoundaryPatch(GridFacePatch((0, 0), (3, 2)), [3.0, 0.0])]
     spec.y_lower = inlet
     spec.y_upper = _fixed([0.0, 0.5])
     obstacles = [0] * (6 * 12 * 2)
@@ -54,7 +57,7 @@ def _duct(
     return spec
 
 
-def _totals(spec: ms.SignalGridSpec, levels: list[float]) -> list[float]:
+def _totals(spec: SignalGridSpec, levels: list[float]) -> list[float]:
     """The amount of each signal in the grid."""
     sites = len(levels) // spec.signal_count
     volume = spec.voxel_volume
@@ -65,26 +68,23 @@ def _totals(spec: ms.SignalGridSpec, levels: list[float]) -> list[float]:
 
 
 @pytest.mark.parametrize("backend", list(ms.BackendKind))
-@pytest.mark.parametrize("integration", _INTEGRATIONS)
 @pytest.mark.parametrize("scheme", _SCHEMES)
 def test_the_amounts_through_the_boundaries_are_the_change_in_the_grid(
     backend: ms.BackendKind,
-    integration: ms.SignalIntegrationKind,
     scheme: ms.SignalAdvectionKind,
 ) -> None:
     if not ms.backend_available(backend):
         pytest.skip(f"{backend.name} backend is unavailable")
-    spec = _duct(integration, scheme)
-    simulation = ms.Simulation(backend)
-    parameters = ms.DepthAveragedFlowParameters()
-    parameters.mean_inlet_speed = 0.8
-    spec.velocity_field = simulation.solve_depth_averaged_flow(spec, [], parameters).field
+    spec = _duct(scheme)
+    simulation = Simulation(backend)
+    field, _ = solve_flow_field(spec, mean_inlet_speed=0.8, simulation=simulation)
+    spec.velocity_field = field
     levels = [0.0 if solid else 0.2 for solid in spec.obstacles] * 2
     simulation.configure_signal_grid(spec, levels)
     grid_spec = spec
-    offsets = ms.signal_boundary_region_offsets(grid_spec)
+    offsets = signal_boundary_region_offsets(grid_spec)
     assert offsets == [0, 1, 2, 4, 5, 6]
-    regions = ms.signal_boundary_region_count(grid_spec)
+    regions = signal_boundary_region_count(grid_spec)
     assert regions == 7
 
     dt = 0.02
@@ -120,10 +120,10 @@ def test_the_amounts_through_the_boundaries_are_the_change_in_the_grid(
 
 
 def test_a_reservoir_at_the_level_inside_exchanges_nothing_without_flow() -> None:
-    spec = _duct(ms.SignalIntegrationKind.BACKWARD_EULER, ms.SignalAdvectionKind.UPWIND)
+    spec = _duct(ms.SignalAdvectionKind.UPWIND)
     spec.y_lower = _fixed([0.5, 0.5])
     spec.y_upper = _fixed([0.5, 0.5])
-    simulation = ms.Simulation()
+    simulation = Simulation()
     simulation.configure_signal_grid(spec, [0.0 if solid else 0.5 for solid in spec.obstacles] * 2)
     simulation.step(0.1)
     report = simulation.last_signal_solve_report

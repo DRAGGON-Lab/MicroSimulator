@@ -80,18 +80,6 @@ struct Backend {
   [[nodiscard]] bool operator==(const Backend&) const = default;
 };
 
-enum class BackendFeature : std::uint8_t {
-  growth,
-  species,
-  cell_contacts,
-  external_constraints,
-  signals,
-  coupled_rates,
-  depth_averaged_flow,
-  resolved_flow,
-  contact_dynamics,
-};
-
 struct BackendInfo {
   BackendKind kind{BackendKind::cpu};
   std::string name;

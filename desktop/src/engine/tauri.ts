@@ -1,12 +1,12 @@
 // The engine linked into the app, reached through the window's commands.
 
-import type { DocumentIssue } from "@microsimulator/model";
 import { parseFrame } from "../viewer/frame.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
 import {
   EngineError,
+  type DocumentIssue,
   type Engine,
   type EngineErrorKind,
   type EngineInfo,
@@ -14,7 +14,6 @@ import {
   type Files,
   type Frame,
   type Opened,
-  type SessionRequest,
   type SessionState,
 } from "./engine.ts";
 
@@ -39,16 +38,12 @@ async function call<T>(
 
 /**
  * The frame a message holds: the header's length as a little-endian unsigned
- * 32-bit integer, the header, and the levels the header announces.
+ * 32-bit integer, the header, and the levels that follow it.
  */
-export async function decodeFrame(message: ArrayBuffer): Promise<Frame> {
+export function decodeFrame(message: ArrayBuffer): Frame {
   const length = new DataView(message).getUint32(0, true);
   const header = new TextDecoder().decode(new Uint8Array(message, 4, length));
-  const levels = message.slice(4 + length);
-  const parsed = await parseFrame(
-    header,
-    levels.byteLength === 0 ? undefined : levels,
-  );
+  const parsed = parseFrame(header, message.slice(4 + length));
   return {
     revision: parsed.revision,
     completedSteps: parsed.completedSteps,
@@ -65,18 +60,13 @@ export const tauriEngine: Engine = {
     const issues = await call<string>("validate_document", { document });
     return JSON.parse(issues) as DocumentIssue[];
   },
-  open: (document: string, request: SessionRequest) =>
-    call<Opened>("open_session", { document, request }),
-  load: (path: string, request: SessionRequest) =>
-    call<Opened>("load_session", { path, request }),
+  open: (document: string) => call<Opened>("open_session", { document }),
+  load: (path: string) => call<Opened>("load_session", { path }),
   close: () => call<void>("close_session"),
   step: (steps: number) => call<SessionState>("step_session", { steps }),
   reset: () => call<SessionState>("reset_session"),
-  async frame({ playing, velocity }) {
-    const message = await call<ArrayBuffer>("session_frame", {
-      request: { playing, velocity },
-    });
-    return decodeFrame(message);
+  async frame(velocity) {
+    return decodeFrame(await call<ArrayBuffer>("session_frame", { velocity }));
   },
   save: (path: string, overwrite: boolean) =>
     call<void>("save_session", { path, overwrite }),

@@ -21,7 +21,7 @@ A dataset is immutable. The exporter builds it in a temporary sibling directory 
 
 ## The manifest
 
-`manifest.json` is strict JSON whose `format` is `microsimulator-analysis` and whose `version` is 4. It makes a dataset self-describing and checkable:
+`manifest.json` is strict JSON whose `format` is `microsimulator-analysis` and whose `version` is 5. It makes a dataset self-describing and checkable:
 
 | Member | Contents |
 | --- | --- |
@@ -31,7 +31,7 @@ A dataset is immutable. The exporter builds it in a temporary sibling directory 
 | `signals` | The signal epochs, with their geometry, chunking, and compression. |
 | `dataset_id` | The SHA-256 of the RFC 8785 canonical JSON of the other members. |
 
-The manifest holds no wall-clock time and nothing executable. Sources are named by file name alone, unless the export asks for path provenance, which records absolute paths. A column's type is one of `bool`, `int32`, `uint8`, `uint32`, `uint64`, `float`, `double`, and `string`. `open_dataset` verifies the manifest and the file digests before returning anything, and reads datasets of versions 1 to 4.
+The manifest holds no wall-clock time and nothing executable. Sources are named by file name alone, unless the export asks for path provenance, which records absolute paths. A column's type is one of `bool`, `int32`, `uint8`, `uint32`, `uint64`, `float`, `double`, and `string`. `open_dataset` verifies the manifest and the file digests before returning anything, and reads version 5 only.
 
 ## Tables
 
@@ -78,7 +78,7 @@ Contacts are not stored in a checkpoint. The exporter derives them from each fra
 
 `external_contacts.parquet` has one row per contact between a cell and a constraint: `frame_index`, `cell_id`, `cell_slot`, `constraint_id`, `constraint_kind`, and `location`, followed by the same geometry. `location` says where on the rod's centerline the contact lies: `negative` or `positive` for an end, and `interior` for a contact along the middle, as with a pillar.
 
-Both tables end with the columns `point_x`, `point_y`, `point_z`, `normal_x`, `normal_y`, `normal_z`, `signed_separation`, `overlap`, and `weight`, all `float32`.
+Both tables end with the columns `point_x`, `point_y`, `point_z`, `normal_x`, `normal_y`, `normal_z`, `signed_separation`, and `overlap`, all `float32`.
 
 ## Signals
 

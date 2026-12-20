@@ -10,18 +10,64 @@
     },
     "environment": {
       "device": {
-        "channelHeight": 10.0,
-        "channelLength": 300.0,
-        "channelWidth": 100.0,
-        "trapDepth": 85.0,
-        "trapHeight": 1.649999976158142,
-        "trapWidth": 100.0,
-        "type": "BiopixelTrap",
+        "boxes": [
+          {
+            "high": [
+              100.0,
+              300.0,
+              10.0
+            ],
+            "low": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "high": [
+              185.0,
+              200.0,
+              1.649999976158142
+            ],
+            "low": [
+              100.0,
+              100.0,
+              0.0
+            ]
+          }
+        ],
+        "ports": [
+          {
+            "media": [],
+            "pressure": 0.0,
+            "schedule": {
+              "ramp": false,
+              "times": [],
+              "values": []
+            },
+            "side": "YLower",
+            "speed": 20.0
+          },
+          {
+            "media": [],
+            "pressure": 0.0,
+            "schedule": {
+              "ramp": false,
+              "times": [],
+              "values": []
+            },
+            "side": "YUpper"
+          }
+        ],
+        "resolvedFlow": false,
+        "size": [
+          185.0,
+          300.0
+        ],
+        "type": "Layout",
         "wallThickness": 10.0
       },
-      "flowSpeed": 20.0,
       "fluid": {
-        "density": 0.0,
         "viscosity": 0.0010000000474974513
       },
       "media": [
@@ -72,30 +118,20 @@
     },
     "numerics": {
       "contact": {
-        "candidateMargin": 0.10000000149011612,
-        "constraintDegeneracyEpsilon": 9.999999974752427e-07,
-        "contactDegeneracyEpsilon": 9.999999974752427e-07,
-        "maxGrowthFraction": 0.25,
         "maxIterations": 20000,
-        "maxOverlapRecovery": 0.05000000074505806,
-        "maxRefinements": 10,
-        "maxStepHalvings": 12,
-        "overlapTolerance": 0.0010000000474974513,
-        "parallelSineThreshold": 0.10000000149011612
+        "overlapTolerance": 0.0010000000474974513
       },
       "degradation": {
         "interval": 5
       },
       "flow": {
         "maxIterations": 50000,
-        "portTolerance": 9.999999974752427e-07,
         "resolveInterval": 0,
         "tolerance": 9.999999974752427e-07
       },
       "lattice": {},
       "signals": {
         "advection": "Upwind",
-        "integration": "BackwardEuler",
         "solver": {
           "absoluteTolerance": 1.0000000116860974e-07,
           "maxIterations": 10000,
@@ -125,8 +161,8 @@
             "fixed": false,
             "length": 3.5,
             "position": [
-              20.0,
-              0.0,
+              120.0,
+              150.0,
               0.800000011920929
             ],
             "properties": [],
@@ -141,8 +177,8 @@
             "fixed": true,
             "length": 3.5,
             "position": [
-              30.0,
-              5.0,
+              130.0,
+              155.0,
               0.800000011920929
             ],
             "properties": [],
@@ -249,8 +285,8 @@
             "fixed": false,
             "length": 3.5,
             "position": [
-              40.0,
-              -5.0,
+              140.0,
+              145.0,
               0.800000011920929
             ],
             "properties": [

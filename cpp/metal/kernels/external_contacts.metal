@@ -234,11 +234,10 @@ struct ExternalCandidate {
   uint location;
 };
 
-// The contacts of one pair and the weight each carries.
+// The contacts of one pair.
 struct ExternalEvaluation {
   ExternalCandidate contacts[external_pair_capacity];
   uint count;
-  float weight;
 };
 
 inline void external_add(thread ExternalEvaluation& evaluation, uint location,
@@ -251,7 +250,7 @@ inline void external_add(thread ExternalEvaluation& evaluation, uint location,
 }
 
 // Every face of a box or cylinder container that an endpoint is near, one
-// row each, at the constraint's full weight.
+// row each.
 inline void external_container_faces(thread ExternalEvaluation& evaluation, float3 negative,
                                      float3 positive, float radius, ExternalConstraint constraint,
                                      float margin, float epsilon) {
@@ -295,7 +294,6 @@ inline void external_container_faces(thread ExternalEvaluation& evaluation, floa
       }
     }
   }
-  evaluation.weight = constraint.parameters.w;
 }
 
 // The contacts between a cell, its center holding its length in w and its
@@ -305,7 +303,6 @@ inline ExternalEvaluation external_evaluate(float4 center, float4 axis,
                                             ExternalContactData data) {
   ExternalEvaluation evaluation;
   evaluation.count = 0u;
-  evaluation.weight = 0.0f;
   const float margin = data.activation_margin;
   const float epsilon = data.degeneracy_epsilon;
   const float radius = axis.w;
@@ -380,7 +377,6 @@ inline ExternalEvaluation external_evaluate(float4 center, float4 axis,
       }
     }
   }
-  evaluation.weight = constraint.parameters.w * (evaluation.count == 2u ? inverse_sqrt_two : 1.0f);
   return evaluation;
 }
 
@@ -416,36 +412,11 @@ inline void external_pair_fill(uint pair, ExternalContactData data, device const
     record->normal.x = contact.normal.x;
     record->normal.y = contact.normal.y;
     record->normal.z = contact.normal.z;
-    record->normal.w = evaluation.weight;
+    record->normal.w = 0.0f;
     record->cell = cell;
     record->constraint = constraint;
     record->location = contact.location;
     record->padding = 0u;
     ++output;
   }
-}
-
-kernel void external_count(device const float4* centers [[buffer(0)]],
-                           device const float4* axes [[buffer(1)]],
-                           device const ExternalConstraint* constraints [[buffer(2)]],
-                           device uint* counts [[buffer(3)]],
-                           constant ExternalContactData& data [[buffer(4)]],
-                           uint pair [[thread_position_in_grid]]) {
-  if (pair >= data.cell_count * data.constraint_count) {
-    return;
-  }
-  counts[pair] = external_pair_count(pair, data, centers, axes, constraints);
-}
-
-kernel void external_fill(device const float4* centers [[buffer(0)]],
-                          device const float4* axes [[buffer(1)]],
-                          device const ExternalConstraint* constraints [[buffer(2)]],
-                          device const uint* ends [[buffer(3)]],
-                          device ExternalContactRecord* records [[buffer(4)]],
-                          constant ExternalContactData& data [[buffer(5)]],
-                          uint pair [[thread_position_in_grid]]) {
-  if (pair >= data.cell_count * data.constraint_count) {
-    return;
-  }
-  external_pair_fill(pair, data, centers, axes, constraints, ends, records);
 }

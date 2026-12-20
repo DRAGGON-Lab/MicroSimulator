@@ -72,25 +72,6 @@ void launch_resolved_flow_gradient(const float* pressure, const std::uint8_t* fl
 void launch_resolved_flow_divergence(const float* velocity, const float* weight,
                                      const std::uint8_t* fluid, float* divergence,
                                      const FlowGridParameters& grid, cudaStream_t stream);
-// The divergence of the flux of momentum, div(u u), at every face that
-// carries flow.
-void launch_resolved_flow_convection(const float* velocity, const std::uint8_t* active,
-                                     const std::uint8_t* exists, float* output,
-                                     const FlowGridParameters& grid, cudaStream_t stream);
-// Which axes are periodic, and so have no exterior walls, and the viscosity.
-struct WallShearParameters {
-  std::uint32_t periodic[3];
-  float viscosity;
-};
-// The largest shear stress a wall exerts on the fluid of each site. A wall is
-// a solid neighbor or an exterior face that carries no flow and is not
-// periodic, and it stands half a spacing from the site's center. Where
-// `reach` is positive it is the distance of a solid wall from the site's
-// center, over which the whole velocity falls to zero.
-void launch_resolved_flow_wall_shear(const float* velocity, const std::uint8_t* fluid,
-                                     const float* reach, float* shear,
-                                     const FlowGridParameters& grid,
-                                     const WallShearParameters& parameters, cudaStream_t stream);
 // The momentum operator, and with it the block partials of the dot of what
 // it is given with what it makes. A stopped solve skips the operator.
 void launch_resolved_flow_momentum_dot(const float* input, const std::uint8_t* active,

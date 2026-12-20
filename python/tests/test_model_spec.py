@@ -18,7 +18,7 @@ from typing import Any, cast
 import microsimulator as ms
 import numpy as np
 import pytest
-from jsonschema import Draft4Validator, Draft202012Validator
+from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -54,19 +54,12 @@ _VALIDATORS = {kind: _validator(schema) for kind, schema in _SCHEMAS.items()}
 
 def _documents() -> list[Path]:
     return sorted(
-        path
-        for path in _EXAMPLES.iterdir()
-        if path.name.endswith((".model.json", ".run.json", ".list.json"))
+        path for path in _EXAMPLES.iterdir() if path.name.endswith((".model.json", ".run.json"))
     )
 
 
 def _sibling(document: Path, form: str) -> Path:
     return document.with_name(f"{document.name.removesuffix('.json')}.{form}.json")
-
-
-def _resources(document: Json) -> list[Json]:
-    """The models and runs a document holds: itself, or a list's items."""
-    return cast(list[Json], document["items"]) if document["kind"] == "List" else [document]
 
 
 def _schema_errors(resource: Json) -> list[str]:
@@ -92,15 +85,8 @@ def test_valid_document_normalizes_builds_and_satisfies_its_schema(path: Path) -
         assert ms.normalize_document(compact) == normalized
     assert [(issue.path, issue.message) for issue in ms.validate_document(document)] == []
 
-    for resource in (*_resources(_read(path)), *_resources(normalized)):
+    for resource in (_read(path), normalized):
         assert _schema_errors(resource) == []
-
-    resolved = _sibling(path, "resolved")
-    assert resolved.exists() == path.name.endswith(".list.json")
-    if resolved.exists():
-        assert ms.resolve_document(document) == _read(resolved)
-        # A run that names its model resolves to the run that holds it inline.
-        assert ms.Model.from_definition(document).run_definition == _read(resolved)
 
 
 def test_saves_omit_defaults_and_preserve_explicit_choices(tmp_path: Path) -> None:
@@ -126,7 +112,7 @@ def test_saves_omit_defaults_and_preserve_explicit_choices(tmp_path: Path) -> No
 
     checkpoint = tmp_path / "state.json"
     model.save(checkpoint)
-    definition = _read(checkpoint)["controller"]["definition"]
+    definition = _read(checkpoint)["model"]["definition"]
     assert definition == model.run_definition
     assert definition["spec"]["model"]["spec"]["mechanics"]["wallStiffness"] == 20000
 
@@ -144,17 +130,6 @@ def test_compaction_respects_schema_boundaries() -> None:
     assert saved["spec"]["mechanics"] == {"enabled": False, "axialStiffness": 500}
     assert saved["spec"]["environment"]["device"] == {"type": "Chamber", "planes": [{}]}
     assert saved["spec"]["extensions"] == before["spec"]["extensions"]
-
-
-def test_a_list_and_its_inline_twin_run_the_same_model() -> None:
-    listed = ms.Model.from_definition(ms.read_document(_EXAMPLES / "sweep.list.json"))
-    inline = ms.Model.from_definition(
-        ms.read_document(_EXAMPLES / "sweep.list.resolved.json"), ms.Backend()
-    )
-    for model in (listed, inline):
-        model.run(steps=80, dt=0.05)
-    assert listed.cell_count == inline.cell_count > 1
-    assert listed.lengths().tolist() == inline.lengths().tolist()
 
 
 def test_the_example_models_are_the_fixtures_generated_from_them() -> None:
@@ -194,6 +169,15 @@ def test_invalid_document_is_rejected_where_the_index_says(entry: dict[str, Any]
     if entry["schema"] is not None:
         rejects = not _valid(_VALIDATORS[entry["schema"]], _read(path))
         assert rejects == entry["schemaRejects"]
+
+
+def test_normalizing_keeps_half_a_port_span_for_the_engine_to_reject() -> None:
+    document = ms.read_document(_INVALID / "port-with-half-a-span.json")
+    normalized = cast(Any, ms.normalize_document(document))
+    port = normalized["spec"]["environment"]["device"]["ports"][0]
+    assert port["low"] == 2.0 and "high" not in port
+    with pytest.raises(ValueError, match="both ends of its span or neither"):
+        ms.Model.from_definition(normalized)
 
 
 def test_the_schemas_are_schemas() -> None:
@@ -296,29 +280,18 @@ def _default_locations() -> set[_Location]:
     return found
 
 
-def _kept_metadata(metadata: Json) -> Json:
-    return {
-        key: value
-        for key, value in metadata.items()
-        if key in ("name", "namespace", "labels", "annotations")
-    }
-
-
 def _filled(resource: Json, filler: _Filler) -> Json:
     """A resource as the specification normalizes it, using only the schemas."""
     kind = resource["kind"].lower()
     filled = filler.fill(_SCHEMAS[kind], resource, (f"{kind}.schema.json", ""))
     filled.pop("status", None)
-    filled["metadata"] = _kept_metadata(filled["metadata"])
     # What the schemas cannot state: a model's title defaults to its name, and
     # an inline model's name to its run's.
     if kind == "model":
         filled["spec"].setdefault("title", filled["metadata"]["name"])
-    elif "model" in filled["spec"]:
+    else:
         model = filled["spec"]["model"]
-        model["metadata"] = _kept_metadata(
-            {"name": filled["metadata"]["name"], **model.get("metadata", {})}
-        )
+        model["metadata"] = {"name": filled["metadata"]["name"], **model.get("metadata", {})}
         model["spec"].setdefault("title", model["metadata"]["name"])
         filled["spec"]["model"] = {"metadata": model["metadata"], "spec": model["spec"]}
     return filled
@@ -328,36 +301,7 @@ def test_the_defaults_in_the_schemas_are_the_defaults_the_engine_fills_in() -> N
     filler = _Filler()
     for path in _documents():
         document = _read(path)
-        normalized = _resources(ms.normalize_document(document))
-        for resource, expected in zip(_resources(document), normalized, strict=True):
-            assert _filled(resource, filler) == expected, path.name
+        assert _filled(document, filler) == ms.normalize_document(document), path.name
 
     # Every default a schema states is one some document above left out.
     assert sorted(_default_locations() - filler.applied) == []
-
-
-# --- CustomResourceDefinitions ----------------------------------------------
-
-
-def test_the_resource_definitions_are_current_and_accept_normalized_documents() -> None:
-    check = subprocess.run(
-        [sys.executable, str(_ROOT / "scripts" / "generate_crds.py"), "--check"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert check.returncode == 0, check.stderr
-
-    validators: dict[str, Any] = {}
-    for kind in _KINDS:
-        definition = _read(_SPEC / f"{kind}.crd.json")
-        assert definition["metadata"]["name"] == f"{kind}s.microsimulator.org"
-        (version,) = definition["spec"]["versions"]
-        assert version["name"] == ms.API_VERSION.split("/")[1]
-        schema = version["schema"]["openAPIV3Schema"]
-        Draft4Validator.check_schema(schema)
-        validators[kind] = Draft4Validator(schema)
-    for path in _documents():
-        for resource in _resources(ms.normalize_document(ms.read_document(path))):
-            validator = validators[resource["kind"].lower()]
-            assert _valid(validator, resource), path.name

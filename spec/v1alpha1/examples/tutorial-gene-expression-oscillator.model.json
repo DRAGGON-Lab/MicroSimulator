@@ -1,0 +1,154 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "gene-expression-oscillator"
+  },
+  "spec": {
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 3.0,
+          "type": "Uniform",
+          "upper": 3.5
+        },
+        "expression": [
+          {
+            "name": "activator",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "args": [
+                        2.0,
+                        {
+                          "args": [
+                            1.0,
+                            {
+                              "args": [
+                                {
+                                  "species": "activator"
+                                },
+                                {
+                                  "species": "activator"
+                                }
+                              ],
+                              "op": "Multiply"
+                            }
+                          ],
+                          "op": "Add"
+                        }
+                      ],
+                      "op": "Multiply"
+                    },
+                    {
+                      "args": [
+                        {
+                          "args": [
+                            1.0,
+                            {
+                              "args": [
+                                {
+                                  "species": "activator"
+                                },
+                                {
+                                  "species": "activator"
+                                }
+                              ],
+                              "op": "Multiply"
+                            }
+                          ],
+                          "op": "Add"
+                        },
+                        {
+                          "args": [
+                            {
+                              "species": "inhibitor"
+                            },
+                            {
+                              "species": "inhibitor"
+                            }
+                          ],
+                          "op": "Multiply"
+                        }
+                      ],
+                      "op": "Add"
+                    }
+                  ],
+                  "op": "Divide"
+                },
+                {
+                  "species": "activator"
+                }
+              ],
+              "op": "Subtract"
+            }
+          },
+          {
+            "name": "inhibitor",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "args": [
+                        2.0,
+                        {
+                          "args": [
+                            1.0,
+                            {
+                              "args": [
+                                {
+                                  "species": "activator"
+                                },
+                                {
+                                  "species": "activator"
+                                }
+                              ],
+                              "op": "Multiply"
+                            }
+                          ],
+                          "op": "Add"
+                        }
+                      ],
+                      "op": "Multiply"
+                    },
+                    {
+                      "args": [
+                        1.0,
+                        {
+                          "args": [
+                            {
+                              "species": "activator"
+                            },
+                            {
+                              "species": "activator"
+                            }
+                          ],
+                          "op": "Multiply"
+                        }
+                      ],
+                      "op": "Add"
+                    }
+                  ],
+                  "op": "Divide"
+                },
+                {
+                  "species": "inhibitor"
+                }
+              ],
+              "op": "Subtract"
+            }
+          }
+        ],
+        "founders": [
+          {}
+        ],
+        "growth": 0.6000000238418579,
+        "name": "cell"
+      }
+    ],
+    "title": "gene expression oscillator"
+  }
+}

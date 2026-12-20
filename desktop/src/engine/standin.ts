@@ -3,8 +3,8 @@
 // fixed rule. It shows the interface at work and computes no model.
 
 import {
+  DocumentError,
   resolveDocument,
-  validateDocument,
   type Run,
 } from "@microsimulator/model";
 import type { SceneCell, SceneFrame } from "../viewer/scene.ts";
@@ -15,7 +15,6 @@ import {
   type Files,
   type Frame,
   type Opened,
-  type SessionRequest,
   type SessionState,
 } from "./engine.ts";
 
@@ -163,7 +162,7 @@ export function standInEngine(): Engine {
           current.cells.length >= stop.cellCount),
     };
   };
-  const start = (document: string, request: SessionRequest): Opened => {
+  const start = (document: string): Opened => {
     let run: Run;
     try {
       run = resolveDocument(JSON.parse(document));
@@ -171,9 +170,7 @@ export function standInEngine(): Engine {
       throw new EngineError("invalidDocument", String(thrown));
     }
     const timeStep =
-      request.timeStep ??
-      run.spec.timeStep ??
-      run.spec.model?.spec?.numerics?.timeStep;
+      run.spec.timeStep ?? run.spec.model.spec?.numerics?.timeStep;
     if (timeStep === undefined) {
       throw new EngineError(
         "invalidDocument",
@@ -198,8 +195,20 @@ export function standInEngine(): Engine {
       backends: [{ kind: "CPU", available: true, deviceCount: 1 }],
       simulates: false,
     }),
-    validate: async (document) => validateDocument(JSON.parse(document)),
-    open: async (document, request) => start(document, request),
+    // The form of the document alone. Only an engine knows whether the model
+    // it states can be built.
+    validate: async (document) => {
+      try {
+        resolveDocument(JSON.parse(document));
+        return [];
+      } catch (thrown) {
+        if (thrown instanceof DocumentError) {
+          return [{ path: thrown.path, message: thrown.reason }];
+        }
+        throw thrown;
+      }
+    },
+    open: async (document) => start(document),
     load: async () => {
       throw new EngineError("io", "the stand-in engine reads no checkpoints");
     },
@@ -222,7 +231,7 @@ export function standInEngine(): Engine {
       current.revision += 1;
       return stateOf(current);
     },
-    frame: async ({ velocity }): Promise<Frame> => {
+    frame: async (velocity): Promise<Frame> => {
       const current = held();
       return {
         revision: current.revision,

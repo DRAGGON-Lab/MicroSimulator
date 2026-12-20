@@ -54,15 +54,19 @@ auto ecoli = ms::Strain{"E. coli"}
                  .consumes(nutrient, ms::growth_yield(0.5F))
                  .divides_at(ms::uniform(3.2F, 3.8F));
 
-auto chip = ms::TrapChannel{.trap = {40, 20, 1.5F}, .channel_width = 20}
-                .flowing(20.0F)
+// A channel 20 wide along y, and a trap 40 deep and 20 wide off its side.
+auto chip = ms::Layout{.boxes = {{.low = {0, 0, 0}, .high = {20, 120, 1.5F}},
+                                 {.low = {20, 50, 0}, .high = {60, 70, 1.5F}}},
+                       .size = {60, 120},
+                       .ports = {{.side = ms::GridFace::y_lower, .speed = 20.0F},
+                                 {.side = ms::GridFace::y_upper}}}
                 .carrying(nutrient, {.diffusion = 40, .inlet = 10, .initial = 10})
-                .washing_out_beyond(50.0F);
+                .removing_cells_where(abs(ms::cell::y - 60.0F) > 50.0F);
 
 auto model = ms::Model::builder("trap")
                  .seed(42)
                  .inside(chip)
-                 .inoculate(ecoli, {{.position = {35, 0, 0}}})
+                 .inoculate(ecoli, {{.position = {55, 60, 0.75F}}})
                  .mechanics({.load = ms::linear_load(200.0F)})
                  .resolving_flow_every(
                      5, {.max_volume_fraction = 0.5F})
@@ -105,7 +109,7 @@ ms::StepReport last = model.last_step(); // divisions, removals, transitions, so
 
 `run` advances the stated number of steps and can be called again, so a program reports progress, captures frames, or analyzes between runs. A checkpoint holds the model's whole definition, and `Model::load` continues it on any backend without the program that built it. Every random draw comes from the builder's `seed`, and a model with the same seed repeats exactly on a backend, whatever the number of threads.
 
-A model converts to and from a [document](../reference/model-documents.md): `model_definition_to_json(model.definition())` writes one, and `Model(resolve_document(document))` builds a model from one. `model.simulation()` is the engine underneath, for contact graphs, scenes, and direct calls to the solvers.
+A model converts to and from a [document](../reference/model-documents.md): `model_definition_to_json(model.definition())` writes one, and `Model(resolve_document(document))` builds a model from one. A model also gives its contact graphs with `find_cell_contacts()` and `find_external_contacts()`, its adhesion links with `links()`, and a frame of itself with `capture_scene(model)`.
 
 ## When a declaration is wrong
 

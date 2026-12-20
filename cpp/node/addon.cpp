@@ -1,8 +1,10 @@
 // The Node.js addon: runs of the session interface in C, started from
 // JavaScript and taken on a worker thread.
 //
-// The addon exports two functions.
+// The addon exports three functions.
 //   version()                     the library's version
+//   validate(document)            what stops a document from being run, as JSON
+//                                 text
 //   startRun(document, overwrite) starts the run a document describes and
 //                                 returns { promise, interrupt }. The promise
 //                                 gives the run's report as JSON text, or an
@@ -200,6 +202,28 @@ napi_value start_run(napi_env env, napi_callback_info info) {
   return result;
 }
 
+napi_value validate(napi_env env, napi_callback_info info) {
+  std::size_t count = 1;
+  napi_value argument = nullptr;
+  napi_get_cb_info(env, info, &count, &argument, nullptr, nullptr);
+  std::size_t size = 0;
+  if (count < 1 || napi_get_value_string_utf8(env, argument, nullptr, 0, &size) != napi_ok) {
+    return fail(env, "validate takes a document as text");
+  }
+  std::string document(size, '\0');
+  napi_get_value_string_utf8(env, argument, document.data(), size + 1, &size);
+  ms_bytes issues = {nullptr, 0};
+  ms_bytes error = {nullptr, 0};
+  const auto status = ms_validate_document(document.data(), document.size(), &issues, &error);
+  const auto found = take(&issues);
+  const auto message = take(&error);
+  if (status != MS_OK) {
+    napi_throw(env, error_value(env, status, message));
+    return nullptr;
+  }
+  return text_value(env, found);
+}
+
 napi_value version(napi_env env, napi_callback_info /*info*/) {
   return text_value(env, ms_version());
 }
@@ -210,6 +234,8 @@ NAPI_MODULE_INIT() {
   napi_value function = nullptr;
   napi_create_function(env, "version", NAPI_AUTO_LENGTH, version, nullptr, &function);
   napi_set_named_property(env, exports, "version", function);
+  napi_create_function(env, "validate", NAPI_AUTO_LENGTH, validate, nullptr, &function);
+  napi_set_named_property(env, exports, "validate", function);
   napi_create_function(env, "startRun", NAPI_AUTO_LENGTH, start_run, nullptr, &function);
   napi_set_named_property(env, exports, "startRun", function);
   return exports;

@@ -27,6 +27,7 @@ ms::ModelBuilder build() {
         .at_most(4.0F),
       ms::Jitter::xyz
     )
+    .splitting_at(ms::uniform(0.4F, 0.6F))
     .inheriting({gfp}, ms::uniform(0.9F, 1.1F))
     .partitioning({copies})
     .anchoring()
@@ -45,7 +46,6 @@ ms::ModelBuilder build() {
       {.low = {40.0F, 5.0F, 0.0F}, .high = {80.0F, 15.0F, 2.0F}}
     },
     .size = {80.0F, 20.0F},
-    .inlet = ms::GridFace::x_lower,
     .wall_thickness = 2.0F,
     .ports = {
       {
@@ -56,10 +56,9 @@ ms::ModelBuilder build() {
         .schedule = {.times = {1.0F, 2.0F}, .values = {8.0F, 5.0F}, .ramp = true},
         .media = {{nutrient, 10.0F}}
       },
-      {.side = ms::GridFace::x_upper, .low = 5.0F, .high = 15.0F}
+      {.side = ms::GridFace::x_upper}
     },
-    .resolved_flow = true,
-    .flow_tolerance = 0.00001F
+    .resolved_flow = true
   }
     .with_fluid({.viscosity = 0.002F})
     .with_surface({.friction = 0.002F, .adhesion = {
@@ -69,7 +68,6 @@ ms::ModelBuilder build() {
       .force_scale = 4.0F,
       .sites = 3
     }})
-    .flowing(12.5F)
     .carrying(nutrient, {
       .diffusion = 40.0F,
       .inlet = ms::pulse(1.0F, 10.0F, 2.0F, 4.0F),
@@ -80,10 +78,9 @@ ms::ModelBuilder build() {
       extracellular_cue,
       {.inlet = ms::InletSchedule(0.0F, {1.0F, 2.0F, 3.0F}, {1.0F, 0.5F, 0.0F}, true)}
     )
-    .washing_out_beyond(30.0F)
+    .removing_cells_where(ms::abs(ms::cell::y) > 30.0F)
     .removing_cells_where(ms::cell::z > 1.5F)
     .resolved_at({2.0F, 2.0F, 1.0F})
-    .integrating(ms::SignalIntegrationKind::crank_nicolson)
     .advecting(ms::SignalAdvectionKind::van_leer)
     .solving({.max_iterations = 500, .absolute_tolerance = 1.0e-9F});
   return ms::Model::builder("Everything: a \"model\"")
@@ -126,9 +123,9 @@ ms::ModelBuilder build() {
     .mechanics({
       .overlap_tolerance = 0.002F,
       .max_iterations = 100,
-      .load = ms::exponential_load(0.01F),
-      .contact_parallel_sine_threshold = 0.2F
+      .load = ms::exponential_load(0.01F)
     })
+    .solving_flow_to(0.00001F, 50000)
     .refreshing_degradation_every(20, 3.0F)
     .stepping_by(0.01F);
 }

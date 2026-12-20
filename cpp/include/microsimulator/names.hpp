@@ -4,8 +4,8 @@
 #include <string_view>
 
 #include "microsimulator/constraints.hpp"
+#include "microsimulator/rate_plan.hpp"
 #include "microsimulator/signals.hpp"
-#include "microsimulator/species.hpp"
 #include "microsimulator/types.hpp"
 
 // The names of enumerators as they appear in checkpoint and scene documents.
@@ -22,10 +22,6 @@ namespace microsimulator {
 
 [[nodiscard]] std::string_view constraint_region_name(ConstraintRegion region);
 [[nodiscard]] std::optional<ConstraintRegion> parse_constraint_region(
-    std::string_view name) noexcept;
-
-[[nodiscard]] std::string_view signal_integration_kind_name(SignalIntegrationKind kind);
-[[nodiscard]] std::optional<SignalIntegrationKind> parse_signal_integration_kind(
     std::string_view name) noexcept;
 
 [[nodiscard]] std::string_view signal_advection_kind_name(SignalAdvectionKind kind);

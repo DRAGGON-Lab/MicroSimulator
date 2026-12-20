@@ -13,12 +13,18 @@
 #include <vector>
 
 #include "microsimulator/atomic_file.hpp"
+#include "microsimulator/backend.hpp"
+#include "microsimulator/checkpoint.hpp"
+#include "microsimulator/contact_graph.hpp"
 #include "microsimulator/environment.hpp"
 #include "microsimulator/json.hpp"
-#include "microsimulator/simulation.hpp"
 #include "microsimulator/strain.hpp"
 
 namespace microsimulator {
+
+namespace detail {
+struct ModelAccess;
+}
 
 // A cell a model starts with.
 struct Founder {
@@ -51,17 +57,9 @@ struct Mechanics {
   // shorter than its length at rest by the fraction F over this.
   float axial_stiffness{1.0e6F};
   float overlap_tolerance{1.0e-3F};
-  float candidate_margin{0.1F};
-  float max_overlap_recovery{0.05F};
-  float max_growth_fraction{0.25F};
   std::uint32_t max_iterations{20000};
-  std::uint32_t max_refinements{10};
-  std::uint32_t max_step_halvings{12};
   // How a cell's elongation responds to the axial load its contacts put on it.
   GrowthLoadResponse load{};
-  float contact_parallel_sine_threshold{0.1F};
-  float contact_degeneracy_epsilon{1.0e-6F};
-  float constraint_degeneracy_epsilon{1.0e-6F};
 };
 
 // How the colony feeds back on the device's flow each time it is re-solved.
@@ -81,8 +79,6 @@ struct FlowFeedback {
   // this share since it was last solved. Zero solves it only at the
   // interval.
   float coupling_tolerance{0.0F};
-  float tolerance{1.0e-6F};
-  std::uint32_t max_iterations{50'000};
 };
 
 struct RunOptions {
@@ -253,18 +249,6 @@ class FieldView {
   std::span<const float> data_;
 };
 
-// The identity a document gives a resource, as Kubernetes object metadata.
-struct ResourceMetadata {
-  // A DNS subdomain name. Empty takes a name made from the model's title.
-  std::string name;
-  std::string name_space{};
-  // Objects of string members.
-  JsonValue labels{JsonValue::object({})};
-  JsonValue annotations{JsonValue::object({})};
-
-  [[nodiscard]] bool operator==(const ResourceMetadata&) const = default;
-};
-
 // The physical duration of one unit of model time.
 enum class TimeUnit : std::uint8_t { second, minute, hour };
 
@@ -302,6 +286,9 @@ struct ModelDefinition {
   // Zero leaves the flow as it was first solved.
   std::uint64_t flow_resolve_interval{0};
   FlowFeedback flow_feedback{};
+  // The relative tolerance and the iteration limit of every flow solve.
+  float flow_tolerance{1.0e-6F};
+  std::uint32_t flow_max_iterations{50'000};
   // Refreshes what the cells degrade every this many steps.
   std::uint64_t degradation_interval{1};
   float degradation_radius{4.0F};
@@ -310,7 +297,7 @@ struct ModelDefinition {
   std::optional<float> time_step;
 
   // What a model document says about the model besides what it computes.
-  ResourceMetadata metadata;
+  std::string resource_name;
   std::string description;
   // What one unit of model time lasts. Rates, speeds, and time steps are per
   // this unit.
@@ -336,10 +323,8 @@ struct StopRule {
 
 // One execution of a model, as a run document states it.
 struct RunDefinition {
-  ResourceMetadata metadata;
-  // The model, either held inline or named. Exactly one is set.
-  std::optional<ModelDefinition> model;
-  std::string model_ref;
+  std::string resource_name;
+  ModelDefinition model;
   std::uint64_t seed{0};
   // Overrides the model's time step.
   std::optional<float> time_step;
@@ -374,6 +359,9 @@ class ModelBuilder {
   ModelBuilder& without_mechanics();
   // Re-solves the device's flow around the colony every `steps` steps.
   ModelBuilder& resolving_flow_every(std::uint64_t steps, FlowFeedback feedback = {});
+  // Solves the device's flow to a relative tolerance in at most
+  // `max_iterations` iterations.
+  ModelBuilder& solving_flow_to(float tolerance, std::uint32_t max_iterations);
   // Refreshes the signal removal the strains' `degrades` rules cause every
   // `steps` steps, spreading each cell's biomass over `averaging_radius`.
   ModelBuilder& refreshing_degradation_every(std::uint64_t steps, float averaging_radius = 4.0F);
@@ -430,7 +418,7 @@ class Model {
   Model& operator=(Model&&) noexcept;
   ~Model();
 
-  // Advances the rules, population, physics and controller together. A
+  // Advances the rules, the population and the physics together. A
   // rejected step preserves the previous state and last accepted report.
   void step(float dt);
   // Advances up to `options.steps` steps, writing checkpoints as asked. A
@@ -455,16 +443,31 @@ class Model {
   [[nodiscard]] RunDefinition run_definition() const;
   // The names of the model's channels, each in the order of its index.
   [[nodiscard]] const SymbolTable& symbols() const noexcept;
-  // The engine underneath, for solver calls and inspection the model does
-  // not offer itself.
-  [[nodiscard]] Simulation& simulation() noexcept;
-  [[nodiscard]] const Simulation& simulation() const noexcept;
+  // Which cells touch, and which walls each cell touches, from the cells'
+  // geometry as it stands.
+  [[nodiscard]] ContactGraph find_cell_contacts() const;
+  [[nodiscard]] ExternalContactGraph find_external_contacts() const;
+  // The link groups that hold cells' poles to surfaces, ordered by cell and
+  // pole.
+  [[nodiscard]] std::vector<Link> links() const;
+  // The cell a cell was divided from, or none for a founder.
+  [[nodiscard]] std::optional<CellId> lineage_parent(CellId id) const noexcept;
+  // Every signal's concentration at a point, in the order of the signals.
+  // Throws for a point outside the lattice or inside a wall.
+  [[nodiscard]] std::vector<float> sample_signals(Vec3 position) const;
+  // The largest shear stress a wall exerts on the fluid of each site of the
+  // device's lattice, in Pa, from its flow as last solved: x outermost, then
+  // y, then z, with zero at a site that touches no wall. Throws ModelError
+  // unless the device's flow is resolved, because the shallow solver carries
+  // no profile across its gap.
+  [[nodiscard]] std::vector<float> wall_shear_stress() const;
   // The document a checkpoint of this model holds.
   [[nodiscard]] struct CheckpointDocument checkpoint_document(
       const JsonValue& provenance = JsonValue::object({})) const;
 
  private:
   friend class CellRef;
+  friend struct detail::ModelAccess;
   struct Impl;
   explicit Model(std::unique_ptr<Impl> impl);
   std::unique_ptr<Impl> impl_;
@@ -482,19 +485,15 @@ inline constexpr std::string_view document_api_version = "microsimulator.org/v1a
 
 // The run document of a run, in the same complete form.
 [[nodiscard]] JsonValue run_definition_to_json(const RunDefinition& run);
-// Reads a run document. Throws JsonError for anything else.
-[[nodiscard]] RunDefinition run_definition_from_json(const JsonValue& value);
 
-// A model document, a run document, or a list of them, with every default
-// written out and nothing else changed. A reference to a model stays one.
+// A model or run document with every default written out and nothing else
+// changed.
 [[nodiscard]] JsonValue normalize_document(const JsonValue& document);
-// Omit optional fields equal to their schema defaults. Keep identity,
-// references and application-defined data, including explicit overrides.
+// Omit optional fields equal to their schema defaults. Keep identity
+// and application-defined data, including explicit overrides.
 [[nodiscard]] JsonValue compact_document(const JsonValue& document);
-// The run a document describes, holding its model inline. A model document
-// gives a run of that model with default settings. A list gives its one run,
-// taking a model the run names from the list. Throws JsonError for a run
-// whose model cannot be found.
+// The run a document describes. A model document gives a run of that model
+// with default settings.
 [[nodiscard]] RunDefinition resolve_document(const JsonValue& document);
 
 // The options that run a model as its run states: the run's stop rule,
@@ -533,16 +532,13 @@ struct DocumentIssue {
   [[nodiscard]] bool operator==(const DocumentIssue&) const = default;
 };
 
-// Checks a model document, a run document, or a list of them by reading it
-// and building each model it holds on the CPU backend. Returns nothing for a
-// document that builds, and otherwise the first issue of each resource.
+// Checks a model or run document by reading it and building its model on the
+// CPU backend. Returns nothing for a document that builds, and otherwise the
+// first issue found.
 [[nodiscard]] std::vector<DocumentIssue> validate_document(const JsonValue& document);
 
 // The resource name made from a title: its letters and digits in lower case,
 // joined by hyphens.
 [[nodiscard]] std::string resource_name_from(std::string_view title);
-
-inline constexpr std::string_view model_controller_kind = "microsimulator-model";
-inline constexpr std::uint32_t model_controller_version = 5;
 
 }  // namespace microsimulator

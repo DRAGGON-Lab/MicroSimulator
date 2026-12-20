@@ -4,7 +4,7 @@
 #include <cstdint>
 
 #include "backend_devices.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace {
 
@@ -33,18 +33,15 @@ void populate_mixed_constraints(microsimulator::Simulation& simulation) {
 
   microsimulator::PlaneConstraintInit plane;
   plane.inward_normal = {0.0F, 2.0F, 0.0F};
-  plane.coefficient = 1.25F;
   assert(simulation.add_plane_constraint(plane) == 1);
 
   microsimulator::SphereConstraintInit outside;
   outside.radius = 1.0F;
-  outside.coefficient = 0.75F;
   assert(simulation.add_sphere_constraint(outside) == 2);
 
   microsimulator::SphereConstraintInit inside;
   inside.radius = 5.0F;
-  inside.coefficient = 1.5F;
-  inside.allowed_region = microsimulator::SphereRegion::inside;
+  inside.allowed_region = microsimulator::ConstraintRegion::inside;
   assert(simulation.add_sphere_constraint(inside) == 3);
 
   microsimulator::PlaneConstraintInit second_plane;
@@ -55,7 +52,6 @@ void populate_mixed_constraints(microsimulator::Simulation& simulation) {
   microsimulator::BoxConstraintInit wall;
   wall.center = {0.0F, 1.3F, 0.0F};
   wall.half_extents = {3.0F, 0.5F, 1.0F};
-  wall.coefficient = 0.9F;
   assert(simulation.add_box_constraint(wall) == 5);
 }
 
@@ -67,12 +63,10 @@ void populate_box_regions(microsimulator::Simulation& simulation) {
 
   microsimulator::BoxConstraintInit outside;
   outside.half_extents = {2.0F, 1.0F, 3.0F};
-  outside.coefficient = 1.25F;
   assert(simulation.add_box_constraint(outside) == 1);
 
   microsimulator::BoxConstraintInit chamber;
   chamber.half_extents = {5.0F, 5.0F, 5.0F};
-  chamber.coefficient = 0.5F;
   chamber.allowed_region = microsimulator::ConstraintRegion::inside;
   assert(simulation.add_box_constraint(chamber) == 2);
 }
@@ -84,13 +78,11 @@ void populate_cylinder_regions(microsimulator::Simulation& simulation) {
   add_cell(simulation, {4.8F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F}, 0.0F);
 
   microsimulator::CylinderConstraintInit pillar;
-  pillar.coefficient = 1.25F;
   assert(simulation.add_cylinder_constraint(pillar) == 1);
 
   microsimulator::CylinderConstraintInit dish;
   dish.radius = 5.0F;
   dish.half_height = 5.0F;
-  dish.coefficient = 0.5F;
   dish.allowed_region = microsimulator::ConstraintRegion::inside;
   assert(simulation.add_cylinder_constraint(dish) == 2);
 }
@@ -173,7 +165,6 @@ void compare_graphs(const microsimulator::ExternalContactGraph& actual,
     assert(close(left.normal.y, right.normal.y));
     assert(close(left.normal.z, right.normal.z));
     assert(close(left.signed_separation, right.signed_separation));
-    assert(close(left.weight, right.weight));
   }
   for (std::size_t slot = 0; slot < expected.cell_count(); ++slot) {
     const auto actual_incidence =
@@ -214,10 +205,6 @@ void run_empty_inputs(microsimulator::BackendKind backend, std::uint32_t device_
 int main() {
   microsimulator::test::for_each_backend_device(
       [](microsimulator::BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation capability_probe({.backend = {.kind = backend, .device_index = device_index}});
-        if (!capability_probe.supports(microsimulator::BackendFeature::external_constraints)) {
-          return;
-        }
         run_empty_inputs(backend, device_index);
         run_fixture(backend, device_index, populate_mixed_constraints);
         run_fixture(backend, device_index, populate_box_regions);

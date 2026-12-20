@@ -1,0 +1,284 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "simbol-bba-0003"
+  },
+  "spec": {
+    "environment": {
+      "device": {
+        "lattice": {
+          "origin": [
+            -40.0,
+            -40.0,
+            -1.0
+          ],
+          "shape": [
+            80,
+            80,
+            3
+          ]
+        },
+        "type": "Chamber"
+      },
+      "media": [
+        {
+          "diffusion": 0.009999999776482582,
+          "signal": "AHL"
+        }
+      ]
+    },
+    "numerics": {
+      "signals": {
+        "solver": {
+          "absoluteTolerance": 9.999999960041972e-13
+        }
+      }
+    },
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 3.5,
+          "type": "Uniform",
+          "upper": 3.505000114440918
+        },
+        "exchange": [
+          {
+            "name": "AHL",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    0.10000000149011612,
+                    {
+                      "args": [
+                        {
+                          "species": "complex"
+                        },
+                        {
+                          "signal": "AHL"
+                        }
+                      ],
+                      "op": "Subtract"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "cell": "SurfaceArea"
+                }
+              ],
+              "op": "Multiply"
+            }
+          }
+        ],
+        "expression": [
+          {
+            "name": "LuxR",
+            "value": {
+              "args": [
+                2.0,
+                {
+                  "args": [
+                    0.10000000149011612,
+                    {
+                      "species": "LuxR"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Subtract"
+            }
+          },
+          {
+            "name": "GFP",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    2.0,
+                    {
+                      "args": [
+                        {
+                          "args": [
+                            {
+                              "signal": "AHL"
+                            },
+                            4.0
+                          ],
+                          "op": "Power"
+                        },
+                        {
+                          "args": [
+                            16.0,
+                            {
+                              "args": [
+                                {
+                                  "signal": "AHL"
+                                },
+                                4.0
+                              ],
+                              "op": "Power"
+                            }
+                          ],
+                          "op": "Add"
+                        }
+                      ],
+                      "op": "Divide"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "args": [
+                    0.10000000149011612,
+                    {
+                      "species": "GFP"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Subtract"
+            }
+          },
+          {
+            "name": "LuxI",
+            "value": {
+              "args": [
+                2.0,
+                {
+                  "args": [
+                    0.10000000149011612,
+                    {
+                      "species": "LuxI"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Subtract"
+            }
+          },
+          {
+            "name": "complex",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "args": [
+                            0.10000000149011612,
+                            {
+                              "args": [
+                                {
+                                  "species": "LuxR"
+                                },
+                                {
+                                  "species": "LuxI"
+                                }
+                              ],
+                              "op": "Add"
+                            }
+                          ],
+                          "op": "Multiply"
+                        },
+                        5.0
+                      ],
+                      "op": "Multiply"
+                    },
+                    {
+                      "args": [
+                        0.10000000149011612,
+                        {
+                          "species": "complex"
+                        }
+                      ],
+                      "op": "Multiply"
+                    }
+                  ],
+                  "op": "Subtract"
+                },
+                {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "args": [
+                            0.10000000149011612,
+                            {
+                              "args": [
+                                {
+                                  "species": "complex"
+                                },
+                                {
+                                  "signal": "AHL"
+                                }
+                              ],
+                              "op": "Subtract"
+                            }
+                          ],
+                          "op": "Multiply"
+                        },
+                        {
+                          "cell": "SurfaceArea"
+                        }
+                      ],
+                      "op": "Multiply"
+                    },
+                    {
+                      "cell": "Volume"
+                    }
+                  ],
+                  "op": "Divide"
+                }
+              ],
+              "op": "Subtract"
+            }
+          }
+        ],
+        "founders": [
+          {
+            "length": 3.0
+          }
+        ],
+        "growth": 1.0,
+        "initialSpecies": [
+          {
+            "name": "LuxR",
+            "value": {
+              "type": "Constant",
+              "value": 0.0
+            }
+          },
+          {
+            "name": "GFP",
+            "value": {
+              "type": "Constant",
+              "value": 0.0
+            }
+          },
+          {
+            "name": "LuxI",
+            "value": {
+              "type": "Constant",
+              "value": 0.0
+            }
+          },
+          {
+            "name": "complex",
+            "value": {
+              "type": "Constant",
+              "value": 0.0
+            }
+          }
+        ],
+        "name": "cell"
+      }
+    ],
+    "title": "simbol bba_0003"
+  }
+}

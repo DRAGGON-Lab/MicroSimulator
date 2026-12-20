@@ -62,9 +62,9 @@ uv run --no-sync python -m pytest python/tests/test_tutorial_commands.py -v
 
 POSIX examples run in `sh`, Bash, and Zsh where installed, and PowerShell examples run in `pwsh` 7.3 or newer with `$PSNativeCommandArgumentPassing = 'Standard'`. A missing shell or an unavailable GPU is reported as skipped and never counted as a pass. Setting `MICROSIMULATOR_COMMAND_REPORT` to a new directory keeps a JSON report per shell. A command that succeeds here shows that the command line behaves as documented, and backend support still requires the conformance gates below.
 
-## Backend contract
+## Conformance
 
-Every test-enabled build runs the shared scenarios against every enumerated device compiled into that build. `backend_contract_conformance` requires each constructed device to advertise growth, species, contacts, mechanics, constraints, signals, coupled rates, depth-averaged flow, and resolved flow. Capability guards in individual tests may help diagnose partial development builds, but they cannot turn a missing capability into a green complete-backend result.
+Every test-enabled build runs the shared scenarios against every enumerated device compiled into that build.
 
 `trajectory_conformance` composes coupled rates and transport, contact and constraint geometry, fixed-cell mechanics, integration, and division over three steps. It catches cross-feature errors that isolated one-step tests cannot expose. The exact scenarios, problem sizes, and numerical tolerances are maintained in the [conformance test reference](../../tests/conformance/README.md).
 
@@ -95,7 +95,7 @@ Together, these gates cover:
 
 - growth, equal and asymmetric division, stable identity, and lineage;
 - cell contacts, plane, sphere, box, and cylinder constraints, full-capsule finite-obstacle contact, fixed cells, and contact dynamics;
-- species, signal transport, Forward Euler, Crank-Nicolson, backward Euler, and coupled rates;
+- species, signal transport by backward Euler, and coupled rates;
 - depth-averaged Hele-Shaw/Darcy flow and resolved MAC Stokes-Brinkman flow;
 - checkpoint round trips, exact model resume from a checkpoint alone, and random draws that repeat from the model's seed;
 - batch execution, stopping rules, output collision handling, and runs from Model and Run documents;
@@ -128,7 +128,7 @@ The Python and C++ suites exercise more than numerical parity:
 
 - Species fixtures cover schema validation, initialization, inheritance, plan topology, effective-volume dilution, simultaneous updates, and all typed instruction operations.
 - SBML fixtures cover supported Level 3 Version 2 Core symbols and operators, ordered metadata, local and global parameters, stoichiometry, and explicit rejection of unsupported semantics.
-- Signal fixtures cover mass conservation, fixed reservoirs, periodic upwind advection, reduced dimensions, 3D interpolation, nonuniform affine sources and losses, stability rejection, checkpoint round trips, and diagnosed solver convergence.
+- Signal fixtures cover mass conservation, fixed reservoirs, upwind advection through a face velocity field, reduced dimensions, 3D interpolation, nonuniform affine sources and losses, checkpoint round trips, and diagnosed solver convergence.
 - Coupled fixtures cover old-field sampling, post-growth intracellular rates, amount-to-voxel conversion, repeated scatter destinations, empty colonies, and failure atomicity.
 - Contact and contact dynamics fixtures cover sparse and dense candidate staging, coincident cells, stable ordering after slot reuse, complementarity of the solved contact forces, agreement with the CPU solution, iteration limits, buffer growth, fixed cells, and the chamber and colony trajectories.
 - Checkpoint fixtures compare every persisted field before continuing execution and reject corrupt, malformed, non-finite, duplicate, unknown, or unsupported data.

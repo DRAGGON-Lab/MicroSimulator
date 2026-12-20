@@ -8,7 +8,7 @@ The key words MUST, MUST NOT, SHOULD, and MAY are to be read as in RFC 2119.
 
 ## Document
 
-A Model is a JSON object (RFC 8259) shaped as a Kubernetes resource.
+A Model is a JSON object (RFC 8259).
 
 ```json
 {
@@ -42,7 +42,7 @@ A reader MUST reject a document that:
 
 - is not strict JSON, holds an object with a key twice, or holds `NaN` or `Infinity`;
 - states an `apiVersion` the reader does not implement;
-- holds a member this specification does not name, at any depth outside `extensions`, `metadata.labels`, `metadata.annotations`, and `status`;
+- holds a member this specification does not name, at any depth outside `extensions` and `status`;
 - holds `null`. A member with no value is left out;
 - holds a value outside the type and bounds given for its member.
 
@@ -66,35 +66,27 @@ A member with a default MAY be left out, and then has that default. The defaults
 
 Some members have no default. Left out, such a member has no value: a strain with no `growth` does not grow.
 
-The **compact form** used for saving and generating source omits an optional member when its value equals its schema default. Apply the rule from the leaves outward, using the defaults for the selected device type. Compare real parameters exactly to the declared value or its binary32 representation. Preserve array entries, members with no default, model references and extension data. For example, an empty founder object represents one cell. Explicit `jitter: "None"` is kept, because it differs from the default.
+The **compact form** used for saving and generating source omits an optional member when its value equals its schema default. Apply the rule from the leaves outward, using the defaults for the selected device type. Compare real parameters exactly to the declared value or its binary32 representation. Preserve array entries, members with no default and extension data. For example, an empty founder object represents one cell. Explicit `jitter: "None"` is kept, because it differs from the default.
 
-For a valid Model, Run or List, normalizing the compact form MUST give the same result as normalizing the original. Compaction MUST be idempotent. Checkpoints store the complete Run with all defaults resolved.
+For a valid Model or Run, normalizing the compact form MUST give the same result as normalizing the original. Compaction MUST be idempotent. Checkpoints store the complete Run with all defaults resolved.
 
 The **normalized form** of a document is the document with:
 
 - every member that has a default written out;
-- every member with no value left out, including an empty `description`, `about`, `references`, `extensions`, `extensionsRequired`, `labels`, or `annotations`;
+- every member with no value left out, including an empty `description`, `about`, `references`, `extensions`, or `extensionsRequired`;
 - `spec.title` written out, as `metadata.name` when the document states none;
-- `metadata` reduced to `name`, `namespace`, `labels`, and `annotations`;
 - `status` removed;
 - each real spelled as the shortest decimal that round-trips the binary64 holding its binary32 value exactly, so `0.1` is written `0.10000000149011612`;
 - each count spelled as an integer;
-- a member that governs a feature the model does not have set to its default. These are the other members of `mechanics` and every member of `numerics.contact` when `mechanics.enabled` is false, and `numerics.flow.portTolerance` when the device is not a `Layout`.
+- a member that governs a feature the model does not have set to its default. These are the other members of `mechanics` and every member of `numerics.contact` when `mechanics.enabled` is false.
 
 Serialized as RFC 8785 canonical JSON, the normalized form is the byte sequence two implementations compare. Two documents with the same normalized form state the same model.
 
 ## Metadata
 
-`metadata` is Kubernetes object metadata.
-
 | Member | Required | Rule |
 | --- | --- | --- |
-| `name` | yes | A DNS subdomain: lower-case letters, digits, `-`, and `.`, starting and ending with a letter or digit, at most 253 characters. |
-| `namespace` | no | A DNS label, at most 63 characters. |
-| `labels` | no | An object of strings. Keys and values follow Kubernetes label syntax. |
-| `annotations` | no | An object of strings. Keys follow Kubernetes label-key syntax; values are free. |
-
-A reader accepts the members a cluster fills in (`uid`, `resourceVersion`, `generation`, `creationTimestamp`, `deletionTimestamp`, `deletionGracePeriodSeconds`, `finalizers`, `ownerReferences`, `managedFields`, `generateName`, `selfLink`) and keeps none of them.
+| `name` | yes | Lower-case letters, digits, `-`, and `.`, at most 253 characters. Each part between dots starts and ends with a letter or digit and has at most 63 characters. |
 
 ## Spec
 
@@ -123,7 +115,7 @@ A reader accepts the members a cluster fills in (`uid`, `resourceVersion`, `gene
 
 The values are UCUM codes. Every quantity is in the coherent unit built from these: a speed is a length per time, a diffusion coefficient a length squared per time, a growth rate a reciprocal time.
 
-Forces are in piconewtons and pressures in pascals, which is one piconewton per square micrometer. A fluid's viscosity and density are the exception to the coherent units: they are stated in Pa·s and kg/m³ whatever the time unit.
+Forces are in piconewtons and pressures in pascals, which is one piconewton per square micrometer. A fluid's viscosity is the exception to the coherent units: it is stated in Pa·s whatever the time unit.
 
 The levels of signals and species carry no declared unit.
 
@@ -182,9 +174,10 @@ A strain is a kind of cell and what it does.
 | `exchange` | named expressions | `[]` | The amount per unit time each cell adds to a signal. Uptake is negative. |
 | `degradation` | named expressions | `[]` | The rate, per unit time and per unit of the signal, at which a cell's biomass removes a signal from the medium it sits in. |
 | `assignment` | named expressions | `[]` | Species held at a value after every step, in place of a rate. |
-| `divisionLength` | [distribution](#distributions) | none | A cell divides in two equal daughters on reaching a length drawn afresh for every cell. |
+| `divisionLength` | [distribution](#distributions) | none | A cell divides in two on reaching a length drawn afresh for every cell. |
 | `addsLength` | boolean | `false` | The drawn length is what the cell grows by after its birth. |
 | `divisionCondition` | expression | none | A cell divides when this is not zero. |
+| `divisionFraction` | distribution | none | A division puts two new caps on the parent, which take two radii from its centerline. The daughter at the parent's lower end takes this share of what is left, drawn afresh at every division, and the other daughter the rest. Every draw lies strictly between zero and one, so a `Normal` distribution states a `minimum` and a `maximum`. Without it the daughters are equal. |
 | `jitter` | `None`, `XY`, `XYZ` | `XY` | The small random turn a daughter's axis takes at division: none, in the x/y plane, or in all three directions. |
 | `inheritance` | named distributions | `[]` | Each daughter takes the parent's level of a species times a draw. |
 | `partitions` | list of lists of strings | `[]` | Groups of properties that are whole counts of things a cell copies before dividing. Each is doubled and the copies are dealt at random, so each daughter holds as many in all as its parent did. A group holds at least one property. |
@@ -275,9 +268,8 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `device` | [device](#devices) | `{"type": "Substrate"}` | Where the cells live. |
-| `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C; and `density`, not negative, in kg/m³, `0` by default, which leaves inertia out of the flow. A fluid with density flows with inertia: it takes time to follow its ports, and the momentum it carries shapes its flow. That needs a `Layout` with ports and `resolvedFlow`. |
+| `fluid` | object | its members' defaults | The liquid the device carries: `viscosity`, positive, in Pa·s, `0.001` by default, which is water at 20 °C. |
 | `surface` | object | its members' defaults | What the device's walls, floor, and roof are to a cell they press on: `friction`, not negative, `0` by default. A wall presses on a cell that overlaps it, as a floor and a roof closer together than a cell is wide do, and rubs it with a force per unit speed of `friction` times the cell's length and the force it presses with. Zero is a surface that only keeps cells out. And `adhesion`, how the poles of cells stick to the surface: see [adhesion](#adhesion). |
-| `flowSpeed` | real | `0` | The mean speed of the media through the device. |
 | `reservoirs` | list of [reservoirs](#reservoirs) | `[]` | Well-mixed volumes of liquid behind the device's ports. Each name appears once. |
 | `media` | list of [media](#media) | `[]` | The signals the medium carries. Each signal appears once. The order is part of the model. |
 | `removal` | expression | none | Cells for which this is not zero leave the model. |
@@ -288,15 +280,15 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | --- | --- | --- | --- |
 | `signal` | string | required | The signal's name. Not empty. |
 | `diffusion` | real | `0` | Not negative. |
-| `inlet` | object | its members' defaults | The concentration entering with the media, as a function of model time. |
-| `outlet` | real | `0` | The concentration held just outside the device's outlet. |
+| `inlet` | object | its members' defaults | The concentration of media entering through a port that names none, as a function of model time. |
+| `outlet` | real | `0` | The concentration just outside a port that names none, where media leaves through it. |
 | `initial` | real | `0` | The concentration the fluid starts at. |
 
 An `inlet` holds `initial` (default `0`), `times` (default `[]`), `values` (default `[]`), and `ramp` (default `false`). The concentration is `initial` until `times[0]` and `values[i]` from `times[i]`. With `ramp` it varies linearly from each listed value to the next and holds the last one afterwards. `times` is strictly increasing, `values` holds one concentration per time, and no concentration is negative.
 
 ### Reservoirs
 
-A reservoir is a well-mixed volume of liquid outside the device, behind one or more ports of a layout. What its ports carry out of the device enters it and what they carry in leaves it, so the device can deplete it or feed it back.
+A reservoir is a well-mixed volume of liquid outside the device, behind one or more ports of the device. What its ports carry out of the device enters it and what they carry in leaves it, so the device can deplete it or feed it back.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -320,69 +312,45 @@ An explicit `{"type": "Chamber"}` selects free three-dimensional space. Previous
 
 #### `Chamber`
 
-Walls stated one by one, around an optional lattice for signals. Cells go wherever the walls let them.
+Walls stated one by one, around an optional lattice for signals. Cells go wherever the walls let them, and media enters and leaves the lattice through its [ports](#ports), each of which opens a whole side.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `planes` | list | `[]` | Each with `point` (`[0, 0, 0]`), `inwardNormal` (`[0, 1, 0]`), and `coefficient` (`1`). |
-| `spheres` | list | `[]` | Each with `center` (`[0, 0, 0]`), `radius` (`1`), `allowedRegion` (`Outside`), and `coefficient` (`1`). |
-| `boxes` | list | `[]` | Each with `center` (`[0, 0, 0]`), `halfExtents` (`[1, 1, 1]`), `allowedRegion` (`Outside`), and `coefficient` (`1`). |
-| `cylinders` | list | `[]` | About the z axis. Each with `center` (`[0, 0, 0]`), `radius` (`1`), `halfHeight` (`1`), `allowedRegion` (`Outside`), and `coefficient` (`1`). |
+| `planes` | list | `[]` | Each with `point` (`[0, 0, 0]`) and `inwardNormal` (`[0, 1, 0]`). |
+| `spheres` | list | `[]` | Each with `center` (`[0, 0, 0]`), `radius` (`1`), and `allowedRegion` (`Outside`). |
+| `boxes` | list | `[]` | Each with `center` (`[0, 0, 0]`), `halfExtents` (`[1, 1, 1]`), and `allowedRegion` (`Outside`). |
+| `cylinders` | list | `[]` | About the z axis. Each with `center` (`[0, 0, 0]`), `radius` (`1`), `halfHeight` (`1`), and `allowedRegion` (`Outside`). |
 | `lattice` | object | none | The lattice the signals live on: `origin` (`[0, 0, 0]`), `shape` (required: three counts of at least 1, the sites along x, y, and z), and `spacing` (`[1, 1, 1]`). |
 | `wallsBlockSignals` | boolean | `false` | Lattice sites inside a box or cylinder that keeps cells out are solid. |
-| `yFlowFaces` | boolean | `false` | The lower and upper y faces hold each medium's inlet and outlet concentrations, and flow runs between them. |
+| `ports` | list of [ports](#ports) | `[]` | A chamber with ports has a `lattice`. |
 
-`allowedRegion` is `Outside` or `Inside`: the side of the surface cells are kept on. `coefficient` is a positive coefficient of the wall's constraint.
-
-#### `TrapChannel`
-
-An open-sided cell trap beside a straight flow channel. The trap is `trap[0]` deep, `trap[1]` wide, and `trap[2]` high, centered on the x axis with its open face at x = 0. The channel runs along y between x = −`channelWidth` and x = 0, at the trap's height, and media flows along +y.
-
-| Member | Type | Default |
-| --- | --- | --- |
-| `trap` | 3 reals | `[40, 20, 1.5]` |
-| `channelWidth` | real | `20` |
-| `channelLength` | real | none: six trap widths. Positive when stated. |
-| `wallThickness` | real | `2` |
-
-#### `BiopixelTrap`
-
-A shallow monolayer cavity beside a tall channel. The cavity spans 0 to `trapDepth` in x with its open face at x = 0, `trapWidth` in y, and `trapHeight` in z above the floor at z = 0. The channel runs along y between x = −`channelWidth` and x = 0 at the full `channelHeight`.
-
-| Member | Type | Default |
-| --- | --- | --- |
-| `trapDepth` | real | `85` |
-| `trapWidth` | real | `100` |
-| `trapHeight` | real | `1.65` |
-| `channelWidth` | real | `100` |
-| `channelHeight` | real | `10` |
-| `channelLength` | real | `300` |
-| `wallThickness` | real | `10` |
+`allowedRegion` is `Outside` or `Inside`: the side of the surface cells are kept on.
 
 #### `Layout`
 
-Fluid drawn as boxes standing on a common floor at z = 0, such as a window of a chip design. The window spans 0 to `size[0]` in x and 0 to `size[1]` in y. Where boxes overlap, the fluid is as high as the tallest. With ports, media enters and leaves through them and the rest of every side is wall. Without ports, media enters through the whole `inlet` face and leaves through the face opposite.
+Fluid drawn as boxes standing on a common floor at z = 0, such as a window of a chip design. The window spans 0 to `size[0]` in x and 0 to `size[1]` in y. Where boxes overlap, the fluid is as high as the tallest. Media enters and leaves through the [ports](#ports), whose spans are measured from the window's corner, and the rest of every side is wall.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `boxes` | list | required | At least one box, each with a `low` and a `high` corner. |
 | `size` | 2 reals | required | The extent of the window in x and y. |
-| `inlet` | face | `YLower` | The face media enters through when there are no ports. |
 | `wallThickness` | real | `10` | |
-| `ports` | list | `[]` | See below. |
+| `ports` | list of [ports](#ports) | `[]` | |
 | `resolvedFlow` | boolean | `false` | Solves the resolved Stokes flow through the ports in place of the shallow depth-averaged flow. |
 
-A port is an opening in one side.
+#### Ports
+
+A port is an opening in one side of a device. A device with ports has one that holds a pressure, and ports on one side do not overlap.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `side` | face | `YLower` | |
-| `low`, `high` | real | required | The span of the opening along its side: along y on an x side and along x on a y side. |
+| `side` | face | `YLower` | A lower or upper x or y face. |
+| `low`, `high` | real | the whole side | The span of the opening along its side: along y on an x side and along x on a y side. A port states both or neither, and a `Chamber`'s port states neither. |
 | `speed` | real | none | The mean speed through the port, positive into the device. Left out, the port holds `pressure`. |
 | `pressure` | real | `0` | The pressure the port holds, in Pa, where it states no speed. |
 | `schedule` | object | `{}` | How the port's speed, or its pressure where it states no speed, changes over model time: `times`, strictly increasing; `values`, one for each time; and `ramp`, `false` by default. The port has its stated value until the first time and each listed value from its time. With `ramp` the value varies linearly from each listed value to the next and holds the last one afterwards. |
 | `reservoir` | name | none | The reservoir the port opens onto. The media just outside the port are then the reservoir's, whichever way the port flows, and what the port carries enters or leaves the reservoir. A port onto a reservoir names no `media`. |
-| `media` | named reals | `[]` | The concentration of each named signal just outside the port. A signal not named takes its medium's inlet where the port's flow runs inward and its outlet elsewhere. |
+| `media` | named reals | `[]` | The concentration of each named signal just outside the port. A signal not named takes its medium's inlet where the port's flow runs inward and its outlet elsewhere. At a `Chamber`'s port whose speed is zero it takes the inlet, which diffuses in. |
 
 A face is `XLower`, `XUpper`, `YLower`, `YUpper`, `ZLower`, or `ZUpper`.
 
@@ -449,25 +417,15 @@ The discretization the model is computed with. These settings change what the mo
 | --- | --- | --- | --- |
 | `timeStep` | real | none | Positive. The time step the model is meant to be advanced by. A run MAY override it. |
 | `lattice.spacing` | 3 reals | none | The spacing of the signal lattice. Left out, the device sets it. |
-| `signals.integration` | `ForwardEuler`, `CrankNicolson`, `BackwardEuler` | `BackwardEuler` | How signals are advanced in time. |
 | `signals.advection` | `Upwind`, `VanLeer` | `Upwind` | How a face's advective flux takes its concentration. |
 | `signals.solver.maxIterations` | count | `10000` | At least 1, at most 2^32 − 1. |
 | `signals.solver.absoluteTolerance` | real | `1e-7` | |
 | `signals.solver.relativeTolerance` | real | `1e-5` | |
 | `contact.overlapTolerance` | real | `0.001` | |
-| `contact.candidateMargin` | real | `0.1` | Pairs and walls closer than this enter the contact solve. |
-| `contact.maxOverlapRecovery` | real | `0.05` | |
-| `contact.maxGrowthFraction` | real | `0.25` | The elongation of one cell end per substep at most, in cell radii. |
 | `contact.maxIterations` | count | `20000` | At most 2^32 − 1. |
-| `contact.maxRefinements` | count | `10` | At most 2^32 − 1. |
-| `contact.maxStepHalvings` | count | `12` | At most 2^32 − 1. |
-| `contact.parallelSineThreshold` | real | `0.1` | |
-| `contact.contactDegeneracyEpsilon` | real | `1e-6` | |
-| `contact.constraintDegeneracyEpsilon` | real | `1e-6` | |
 | `flow.resolveInterval` | count | `0` | Re-solves the flow around the colony at least every this many steps. Zero leaves the flow as it was first solved. Not zero only in a model with mechanics and a device that media flows through. |
-| `flow.tolerance` | real | `1e-6` | |
-| `flow.maxIterations` | count | `50000` | At least 1, at most 2^32 − 1. |
-| `flow.portTolerance` | real | `1e-6` | The tolerance of the flow through a `Layout`'s ports. |
+| `flow.tolerance` | real | `1e-6` | The relative tolerance of every flow solve. |
+| `flow.maxIterations` | count | `50000` | At least 1, at most 2^32 − 1. Resolved flow takes no more than 500. |
 | `degradation.interval` | count | `1` | At least 1. Refreshes what the cells degrade every this many steps. |
 
 ## What a model computes
@@ -509,7 +467,7 @@ Beyond the rules stated with each member, a model MUST satisfy these to be run:
 - a transition's `target` and each of its `neighbors` is a strain of the model;
 - a strain's `exchange` and `degradation` name signals the media carry;
 - no strain both expresses and assigns one species;
-- a `Layout` port's `media` name signals the media carry;
+- a port's `media` name signals the media carry;
 - every founder lies where the device's signals can be sampled;
 - the device's dimensions describe something that can be built.
 
@@ -518,7 +476,6 @@ Beyond the rules stated with each member, a model MUST satisfy these to be run:
 This draft leaves these undecided:
 
 - units for the levels of individual signals and species;
-- what a wall's `coefficient` means physically, which this draft does not state;
 - a formula syntax for expressions, beside the object form;
 - extension points on individual objects, and a registry of extension prefixes;
 - a statement of the random generator, which bit-identical results across implementations would need;

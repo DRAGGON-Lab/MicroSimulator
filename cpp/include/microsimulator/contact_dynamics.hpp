@@ -113,123 +113,15 @@ struct ContactDynamicsParameters {
   // Overlap, beyond what the contact force accounts for, accepted at the end
   // of a substep.
   float overlap_tolerance{1.0e-3F};
-  // Pairs and walls closer than this enter the solve as candidate rows.
-  float candidate_margin{0.1F};
-  // Existing overlap that a pair free to move recovers per substep at most.
-  // A pair that cannot move is pressed apart with the full contact force of
-  // its overlap.
-  float max_overlap_recovery{0.05F};
-  // Elongation of one cell end per substep at most, in cell radii.
-  float max_growth_fraction{0.25F};
   std::uint32_t max_iterations{20000};
-  std::uint32_t max_refinements{10};
-  std::uint32_t max_step_halvings{12};
   GrowthLoadResponse growth;
 };
 
 void validate_contact_dynamics_parameters(const ContactDynamicsParameters& parameters);
 
-// One contact row. Its gap rate is
-// first_jacobian . (velocity, angular velocity) of the first cell plus the
-// same product for the second, minus each cell's length lever times its
-// elongation rate. The row yields by `compliance` per unit of its multiplier.
-// A row against a constraint has no second cell.
-struct ContactRow {
-  Slot first_slot{invalid_slot};
-  Slot second_slot{invalid_slot};
-  std::array<float, 6> first_jacobian{};
-  std::array<float, 6> second_jacobian{};
-  float first_length_lever{0.0F};
-  float second_length_lever{0.0F};
-  float offset{0.0F};
-  float compliance{0.0F};
-  // The bounds of the row's multiplier. A contact pushes and never pulls, so
-  // its multiplier lies between zero and infinity. A row that also pulls has
-  // a negative lower bound. Length levers can be signed in either case.
-  float lower{0.0F};
-  float upper{std::numeric_limits<float>::infinity()};
-};
-
-// Mobility, nominal elongation, and imposed motion of one cell. A fixed cell
-// has zero mobility. `drift` is the velocity then angular velocity the cell
-// has without contact, which contact forces add to.
-struct ContactBody {
-  Vec3 axis{1.0F, 0.0F, 0.0F};
-  // The velocity a unit force across the axis gives the cell.
-  float translational_mobility{0.0F};
-  // What a unit force along the axis adds to that. A rod in a fluid moves
-  // more easily along its axis than across it.
-  float axial_translational_mobility{0.0F};
-  float transverse_mobility{0.0F};
-  float axial_mobility{0.0F};
-  float length_rate{0.0F};
-  std::array<float, 6> drift{};
-};
-
-// The convex problem of one substep. With multipliers g >= 0, the predicted
-// gap of every row is
-//   offset + dt * J^T (drift + M^-1 J g) - dt * L^T (length_rate * factor(L g)) + compliance * g
-// and the solution has gap >= 0 with gap_i * g_i = 0.
-struct ContactSystem {
-  std::span<const ContactRow> rows;
-  std::span<const ContactBody> bodies;
-  float dt{0.0F};
-  GrowthLoadResponse growth;
-};
-
-enum class ContactSolveStatus : std::uint8_t {
-  converged,
-  iteration_limit,
-  breakdown,
-};
-
-struct ContactSolveReport {
-  ContactSolveStatus status{ContactSolveStatus::converged};
-  std::uint32_t iterations{0};
-  // Largest violation of the complementarity conditions, as a length.
-  float residual{0.0F};
-};
-
-struct ContactSolveParameters {
-  float tolerance{2.5e-4F};
-  std::uint32_t max_iterations{20000};
-};
-
-// What a set of multipliers does to the cells.
-struct ContactResponse {
-  // Velocity then angular velocity of every cell.
-  std::vector<std::array<float, 6>> velocities;
-  std::vector<float> loads;
-  std::vector<float> length_rates;
-};
-
-// The multipliers a solve reached and what they do to the cells.
-struct ContactSolveResult {
-  std::vector<float> multipliers;
-  ContactResponse response;
-  ContactSolveReport report;
-};
-
-void validate_contact_system(const ContactSystem& system);
-
-[[nodiscard]] ContactResponse evaluate_contact_response(const ContactSystem& system,
-                                                        std::span<const float> multipliers);
-
-[[nodiscard]] std::vector<float> evaluate_contact_gaps(const ContactSystem& system,
-                                                       std::span<const float> multipliers);
-
-// The largest diagonal entry of the linear part of the system, which bounds
-// the first solver step.
-[[nodiscard]] float contact_system_diagonal_bound(const ContactSystem& system);
-
-[[nodiscard]] ContactSolveResult solve_contact_system_cpu(
-    const ContactSystem& system, std::span<const float> initial_multipliers,
-    const ContactSolveParameters& parameters = ContactSolveParameters{});
-
 struct ContactDynamicsReport {
   std::uint32_t substeps{0};
   std::uint32_t halvings{0};
-  std::uint32_t refinements{0};
   std::uint64_t iterations{0};
   std::size_t max_rows{0};
   // Deepest overlap between cells or with a constraint after the step.

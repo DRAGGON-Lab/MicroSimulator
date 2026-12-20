@@ -23,8 +23,6 @@ export type DeviceType = documents.Device["type"];
 export const deviceNames: Record<DeviceType, string> = {
   Substrate: "Substrate",
   Chamber: "Chamber",
-  TrapChannel: "Trap and channel",
-  BiopixelTrap: "Biopixel trap",
   Layout: "Layout",
   Dish: "Dish",
 };

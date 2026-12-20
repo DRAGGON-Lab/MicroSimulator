@@ -6,7 +6,6 @@ import {
   DEFAULT_VIEW_TARGET,
   dragOrbitOffset,
   faceLabelBasis,
-  interpolateViewDirection,
   interpolateViewOrientation,
   shortestViewQuaternion,
   targetDirection,
@@ -57,44 +56,6 @@ describe("view cube targets", () => {
         Math.abs(normal.z) > 0.99 ? [0, 1, 0] : [0, 0, 1],
       );
     }
-  });
-});
-
-describe("view direction interpolation", () => {
-  it("reaches exact normalized endpoints", () => {
-    const start = new Vector3(1, -2, 3);
-    const end = new Vector3(-4, 2, -1);
-    expect(
-      interpolateViewDirection(start, end, 0).distanceTo(
-        start.clone().normalize(),
-      ),
-    ).toBeLessThan(1e-12);
-    expect(
-      interpolateViewDirection(start, end, 1).distanceTo(
-        end.clone().normalize(),
-      ),
-    ).toBeLessThan(1e-12);
-  });
-
-  it("stays finite and normalized between opposite views", () => {
-    const direction = interpolateViewDirection(
-      new Vector3(0, 0, 1),
-      new Vector3(0, 0, -1),
-      0.5,
-    );
-    expect(direction.toArray().every(Number.isFinite)).toBe(true);
-    expect(direction.length()).toBeCloseTo(1, 12);
-  });
-
-  it("clamps interpolation outside the animation interval", () => {
-    const start = new Vector3(1, 0, 0);
-    const end = new Vector3(0, 1, 0);
-    expect(interpolateViewDirection(start, end, -1).toArray()).toEqual([
-      1, 0, 0,
-    ]);
-    expect(
-      interpolateViewDirection(start, end, 2).distanceTo(end),
-    ).toBeLessThan(1e-12);
   });
 });
 

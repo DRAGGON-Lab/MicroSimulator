@@ -160,13 +160,9 @@ static void test_session(const char* specification, const char* scratch) {
 
   ms_bytes header = {NULL, 0};
   ms_bytes levels = {NULL, 0};
-  const ms_frame_options playing = {.playing = true, .checkpoint_enabled = true};
-  expect_ok(ms_session_frame(session, &playing, &header, &levels, &error), &error);
-  assert(strncmp((const char*)header.data,
-                 "{\"type\":\"frame\",\"revision\":1,\"completed_steps\":40,\"playing\":true,"
-                 "\"checkpoint_enabled\":true,\"scene\":{",
-                 99) == 0);
-  assert(holds(&header, "\"signal_grid\":null}"));
+  expect_ok(ms_session_frame(session, true, &header, &levels, &error), &error);
+  assert(holds(&header, "\"completed_steps\":40,") && holds(&header, "\"revision\":1,"));
+  assert(holds(&header, "\"signal_grid\":null,") && holds(&header, "\"velocity\":false}"));
   assert(header.size == strlen((const char*)header.data));
   assert(levels.data == NULL && levels.size == 0);
   ms_bytes_free(&header);
@@ -189,9 +185,8 @@ static void test_session(const char* specification, const char* scratch) {
   expect_ok(ms_session_step(continued, 60, &error), &error);
   assert(state_of(session).cell_count > 1);
   ms_bytes other = {NULL, 0};
-  expect_ok(ms_session_frame(session, NULL, &header, &levels, &error), &error);
-  expect_ok(ms_session_frame(continued, NULL, &other, &levels, &error), &error);
-  assert(holds(&header, "\"playing\":false,\"checkpoint_enabled\":false"));
+  expect_ok(ms_session_frame(session, false, &header, &levels, &error), &error);
+  expect_ok(ms_session_frame(continued, false, &other, &levels, &error), &error);
   assert(strcmp(scene_of(&header), scene_of(&other)) == 0);
   ms_bytes_free(&header);
   ms_bytes_free(&other);
@@ -256,7 +251,7 @@ static void test_session(const char* specification, const char* scratch) {
   assert(continued == NULL);
   expect_failure(ms_session_step(NULL, 1, &error), MS_INVALID_ARGUMENT, &error);
   assert(ms_session_get_state(NULL, &state) == MS_INVALID_ARGUMENT);
-  assert(ms_session_frame(session, NULL, NULL, &levels, NULL) == MS_INVALID_ARGUMENT);
+  assert(ms_session_frame(session, false, NULL, &levels, NULL) == MS_INVALID_ARGUMENT);
   ms_session_destroy(session);
   free(document);
 }
@@ -277,10 +272,9 @@ static void test_signals(const char* specification) {
 
   ms_bytes header = {NULL, 0};
   ms_bytes levels = {NULL, 0};
-  expect_ok(ms_session_frame(session, NULL, &header, &levels, &error), &error);
+  expect_ok(ms_session_frame(session, false, &header, &levels, &error), &error);
   assert(levels.size == 2 * 4 * 4 * 1 * sizeof(float));
-  assert(holds(&header, "\"byte_length\":128"));
-  assert(holds(&header, "\"labels\":[\"Nutrient\",\"Extracellular cue\"]"));
+  assert(holds(&header, "\"signals\":[\"Nutrient\",\"Extracellular cue\"]"));
   assert(holds(&header, "\"shape\":[4,4,1]"));
   float first = 0.0F;
   memcpy(&first, levels.data, sizeof first);

@@ -30,9 +30,7 @@ import {
   signal,
   species,
   strain,
-  trapChannel,
   uniform,
-  validateDocument,
   when,
 } from "../src/index.ts";
 
@@ -171,6 +169,7 @@ describe("a strain", () => {
       .degrades(nutrient, 0.1)
       .reports(species("report"), gfp)
       .dividesAfterAdding(2, "XYZ")
+      .splittingAt(uniform(0.4, 0.6))
       .inheriting([gfp], noisy(0.4, 0.6))
       .partitioning([copies])
       .anchoring()
@@ -189,6 +188,7 @@ describe("a strain", () => {
       assignment: [{ name: "report", value: { species: "GFP" } }],
       divisionLength: { type: "Constant", value: 2 },
       addsLength: true,
+      divisionFraction: json(uniform(0.4, 0.6)),
       jitter: "XYZ",
       inheritance: [{ name: "GFP", value: json(uniform(0.4, 0.6)) }],
       partitions: [["copies"]],
@@ -243,15 +243,32 @@ describe("a strain", () => {
 
 describe("an environment", () => {
   it("holds a device, its media, and what removes cells", () => {
-    const environment = trapChannel({ channelWidth: 30 })
-      .flowing(20)
+    const environment = layout({
+      boxes: [{ low: [0, 0, 0], high: [30, 120, 1.5] }],
+      size: [30, 120],
+      ports: [
+        { side: "YLower", speed: 20, media: { nutrient: 5 } },
+        { side: "YUpper" },
+      ],
+    })
       .carrying(nutrient, { diffusion: 40, inlet: 10 })
       .carrying(signal("AHL"), { inlet: pulse(0, 5, 10, 20) })
-      .washingOutBeyond(50)
+      .removingCellsWhere(abs(cell.y).greaterThan(50))
       .removingCellsWhere(cell.x.lessThan(-10));
     expect(environment.toJSON()).toEqual({
-      device: { type: "TrapChannel", channelWidth: 30 },
-      flowSpeed: 20,
+      device: {
+        type: "Layout",
+        boxes: [{ low: [0, 0, 0], high: [30, 120, 1.5] }],
+        size: [30, 120],
+        ports: [
+          {
+            side: "YLower",
+            speed: 20,
+            media: [{ name: "nutrient", value: 5 }],
+          },
+          { side: "YUpper" },
+        ],
+      },
       media: [
         { signal: "nutrient", diffusion: 40, inlet: { initial: 10 } },
         {
@@ -277,10 +294,8 @@ describe("an environment", () => {
       boxes: [{ low: [0, 0, 0], high: [10, 10, 2] }],
       size: [10, 10],
       ports: [{ low: 1, high: 5, speed: 2, media: { nutrient: 3 } }],
-      flowTolerance: 1e-4,
     })
       .resolvedAt([1, 1, 0.5])
-      .integrating("CrankNicolson")
       .advecting("VanLeer")
       .solving({ maxIterations: 50 });
     expect(environment.toJSON().device).toEqual({
@@ -294,17 +309,13 @@ describe("an environment", () => {
     expect(environment.numerics()).toEqual({
       lattice: { spacing: [1, 1, 0.5] },
       signals: {
-        integration: "CrankNicolson",
         advection: "VanLeer",
         solver: { maxIterations: 50 },
       },
-      flow: { portTolerance: 1e-4 },
     });
   });
 
   it("rejects what no document can hold", () => {
-    expect(() => dish().flowing(Number.NaN)).toThrowError(ModelError);
-    expect(() => dish().washingOutBeyond(0)).toThrowError(ModelError);
     expect(() => dish().resolvedAt([1, 0, 1])).toThrowError(ModelError);
   });
 });
@@ -336,9 +347,7 @@ describe("a model builder", () => {
         "https://identifiers.org/taxonomy/562",
       )
       .reference("Model", "bqmodel:isDescribedBy", "https://doi.org/10.1000/x")
-      .inside(
-        trapChannel().flowing(5).carrying(nutrient).resolvedAt([2, 2, 0.75]),
-      )
+      .inside(dish().carrying(nutrient).resolvedAt([2, 2, 0.75]))
       .inoculate(ecoli, [
         {
           position: [1, 0, 0],
@@ -352,11 +361,8 @@ describe("a model builder", () => {
         maxIterations: 500,
         load: exponentialLoad(0.1),
       })
-      .resolvingFlowEvery(5, {
-        hindrance: 3,
-        tolerance: 1e-5,
-        maxIterations: 9,
-      })
+      .resolvingFlowEvery(5, { hindrance: 3 })
+      .solvingFlowTo(1e-5, 9)
       .refreshingDegradationEvery(2, 6)
       .steppingBy(0.02)
       .document();
@@ -428,7 +434,7 @@ describe("a model builder", () => {
     });
     expect(builder.runDocument().metadata).toEqual({ name: "colony" });
     expect(builder.runDocument({ seed: 42 }).spec.seed).toBe("42");
-    expect(validateDocument(run)).toEqual([]);
+    expect(() => normalizeDocument(run)).not.toThrowError();
   });
 
   it("writes documents the specification accepts", () => {
@@ -436,7 +442,6 @@ describe("a model builder", () => {
       .inside(dish({ radius: 20 }))
       .inoculate(ecoli, [{}])
       .document();
-    expect(validateDocument(document)).toEqual([]);
     expect(normalizeDocument(document)).toMatchObject({
       spec: {
         environment: { device: { type: "Dish", radius: 20, height: 2 } },
@@ -446,13 +451,14 @@ describe("a model builder", () => {
       .inside(chamber({ planes: [{ point: [0, -5, 0] }] }))
       .inoculate(ecoli, [{}])
       .mechanics({ load: linearLoad(200) });
-    expect(validateDocument(walled.document())).toEqual([]);
+    expect(() => normalizeDocument(walled.document())).not.toThrowError();
   });
 
   it("names a resource from a title", () => {
     expect(resourceNameFrom("Microfluidic trap")).toBe("microfluidic-trap");
     expect(resourceNameFrom("  E. coli / LuxI (v2)  ")).toBe("e-coli-luxi-v2");
     expect(resourceNameFrom("!!!")).toBe("model");
+    expect(resourceNameFrom(`${"a".repeat(62)} colony`)).toBe("a".repeat(62));
     expect(resourceNameFrom("é".repeat(3) + "a")).toBe("a");
   });
 

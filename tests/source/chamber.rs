@@ -11,8 +11,7 @@ pub fn build() -> ModelBuilder {
                 ChamberDevicePlane::default().inward_normal([0.0, 0.0, 1.0]),
                 ChamberDevicePlane::default()
                     .point([0.0, 0.0, 1.2])
-                    .inward_normal([0.0, 0.0, -1.0])
-                    .coefficient(0.5),
+                    .inward_normal([0.0, 0.0, -1.0]),
             ])
             .spheres([
                 ChamberDeviceSphere::default()

@@ -43,18 +43,21 @@ FLOW_INTERVAL = 10
 LENGTH_SCALE = 10.0
 
 
-def mid_plane_flow(grid: dict, payload: bytes) -> np.ndarray:
+def mid_plane_flow(grid: dict, payload: bytes, middle: float) -> np.ndarray:
     """The flow in the device's plane, at the centers of the sites of its mid-depth."""
     nx, ny, nz = grid["shape"]
-    offset = grid["levels"]["byte_length"]
-    faces = np.frombuffer(payload, dtype="<f4", offset=offset)
+    levels = grid["signal_count"] * nx * ny * nz
+    faces = np.frombuffer(payload, dtype="<f4")[levels:]
     x_count = (nx + 1) * ny * nz
     y_count = nx * (ny + 1) * nz
     x_faces = faces[:x_count].reshape(nx + 1, ny, nz)
     y_faces = faces[x_count : x_count + y_count].reshape(nx, ny + 1, nz)
-    # The fluid is the planes of sites on either side of z = 0.
+    # The planes of sites on either side of the fluid's mid-depth.
+    height = grid["spacing"][2]
     depths = [
-        index for index in range(nz) if abs(grid["origin"][2] + index * grid["spacing"][2]) < 0.75
+        index
+        for index in range(nz)
+        if abs(grid["origin"][2] + index * height - middle) < 0.75 * height
     ]
     u = (x_faces[:-1] + x_faces[1:])[:, :, depths].mean(axis=2) / 2
     v = (y_faces[:, :-1] + y_faces[:, 1:])[:, :, depths].mean(axis=2) / 2
@@ -75,9 +78,12 @@ def main() -> None:
 
     header, payload = session.frame(velocity=True)
     first = json.loads(header)
-    grid = first["signal_grid"]
-    scene = first["scene"]["frame"]
-    reference = mid_plane_flow(grid, payload)
+    scene = first["scene"]
+    grid = scene["signal_grid"]
+    # The box cells are kept inside, whose center is the recording's origin.
+    fluid = next(box for box in scene["constraints"]["boxes"] if box["allowed_region"] == "inside")
+    x_middle, y_middle, z_middle = fluid["center"]
+    reference = mid_plane_flow(grid, payload, z_middle)
     speed_scale = float(np.abs(reference).max()) * 3.0
 
     cells = bytearray()
@@ -92,11 +98,11 @@ def main() -> None:
         if step % CELL_INTERVAL and step % FLOW_INTERVAL:
             continue
         header, payload = session.frame(velocity=step % FLOW_INTERVAL == 0)
-        frame = json.loads(header)
+        scene_now = json.loads(header)["scene"]
         if step % FLOW_INTERVAL == 0:
-            flows.append(mid_plane_flow(frame["signal_grid"], payload))
+            flows.append(mid_plane_flow(scene_now["signal_grid"], payload, z_middle))
         if step % CELL_INTERVAL == 0:
-            now = frame["scene"]["frame"]["cells"]
+            now = scene_now["cells"]
             recorded.append(now)
             frames.append({"time": round(session.time, 4), "cells": len(now)})
             # A cell has no growth rate until the run has taken a step.
@@ -114,13 +120,17 @@ def main() -> None:
             dx, dy, _ = cell["direction"]
             cells += struct.pack(
                 "<hhhHBB",
-                round(y * position_scale),
-                round(x * position_scale),
+                round((y - y_middle) * position_scale),
+                round((x - x_middle) * position_scale),
                 round(math.atan2(dx, dy) / math.pi * 32767),
                 int(cell["id"]) % 65536,
                 min(255, round(cell["length"] * 255 / LENGTH_SCALE)),
                 round(max(0.0, cell["growth_rate"] - growth_min) * 255 / growth_span),
             )
+
+    def outline(box: dict) -> list[float]:
+        (x, y, _), (half_x, half_y, _) = box["center"], box["half_extents"]
+        return [y - y_middle, x - x_middle, half_y, half_x]
 
     def quantized(flow: np.ndarray) -> bytes:
         # Along the view first, then across it, as the cells are.
@@ -143,13 +153,9 @@ def main() -> None:
         "radius": recorded[0][0]["radius"],
         # Boxes as [along, across, half along, half across]: the one cells are
         # kept inside, and the walls they are kept outside.
-        "fluid": next(
-            [box["center"][1], box["center"][0], box["half_extents"][1], box["half_extents"][0]]
-            for box in scene["constraints"]["boxes"]
-            if box["allowed_region"] == "inside"
-        ),
+        "fluid": outline(fluid),
         "walls": [
-            [box["center"][1], box["center"][0], box["half_extents"][1], box["half_extents"][0]]
+            outline(box)
             for box in scene["constraints"]["boxes"]
             if box["allowed_region"] == "outside"
         ],
@@ -158,7 +164,7 @@ def main() -> None:
         "flow": {
             "across": grid["shape"][0],
             "along": grid["shape"][1],
-            "origin": [grid["origin"][1], grid["origin"][0]],
+            "origin": [grid["origin"][1] - y_middle, grid["origin"][0] - x_middle],
             "spacing": [grid["spacing"][1], grid["spacing"][0]],
             "count": len(flows),
         },

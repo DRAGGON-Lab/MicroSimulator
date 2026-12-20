@@ -4,7 +4,6 @@
 
 #include "cpu/cpu_contact_step.hpp"
 #include "cpu/cpu_deposition.hpp"
-#include "cpu/cpu_flow_drift.hpp"
 #include "microsimulator/backend.hpp"
 
 namespace microsimulator {
@@ -22,25 +21,12 @@ class CpuBackend final : public ComputeBackend {
     };
   }
 
-  void advance_growth(WorldState& state, float dt) override {
-    state.advance_growth(dt);
-  }
-
-  void advance_species(WorldState& state, const SpeciesRatePlan& plan,
-                       std::span<const float> previous_lengths, std::span<const float> increments,
-                       float dt) override {
-    advance_species_cpu(state, plan, previous_lengths, increments, dt);
-  }
-
-  SignalSolveReport advance_signal_grid(SignalGrid& grid, float dt) override {
-    return advance_signal_grid_cpu(grid, dt);
-  }
-
-  SignalSolveReport advance_coupled(WorldState& state, SignalGrid& grid,
-                                    const CoupledRatePlan& plan,
-                                    std::span<const float> previous_lengths,
-                                    std::span<const float> increments, float dt) override {
-    return advance_coupled_cpu(state, grid, plan, previous_lengths, increments, dt);
+  std::optional<SignalSolveReport> advance_rates(WorldState& state, SignalGrid* grid,
+                                                 const RatePlan& plan,
+                                                 std::span<const float> previous_lengths,
+                                                 std::span<const float> increments,
+                                                 float dt) override {
+    return advance_rates_cpu(state, grid, plan, previous_lengths, increments, dt);
   }
 
   [[nodiscard]] std::vector<float> evaluate_cell_rules(const WorldState& state,
@@ -56,73 +42,9 @@ class CpuBackend final : public ComputeBackend {
     return *step_device_;
   }
 
-  [[nodiscard]] ContactGraph find_cell_contacts(const WorldState& state,
-                                                const ContactParameters& parameters) override {
-    return find_cell_contacts_cpu(state, parameters);
-  }
-
-  [[nodiscard]] ExternalContactGraph find_external_contacts(
-      const WorldState& state, const ConstraintSet& constraints,
-      const ConstraintContactParameters& parameters) override {
-    return find_external_contacts_cpu(state, constraints, parameters);
-  }
-
-  [[nodiscard]] ExternalContactGraph find_external_contact_faces(
-      const WorldState& state, const ConstraintSet& constraints,
-      const ConstraintContactParameters& parameters) override {
-    return find_external_contact_faces_cpu(state, constraints, parameters);
-  }
-
-  [[nodiscard]] ContactSolveResult solve_contact_forces(
-      const ContactSystem& system, std::span<const float> initial_multipliers,
-      const ContactSolveParameters& parameters) override {
-    return solve_contact_system_cpu(system, initial_multipliers, parameters);
-  }
-
-  [[nodiscard]] std::vector<std::array<float, 6>> flow_drift_rates(const WorldState& state,
-                                                                   const SignalGrid& grid,
-                                                                   float dt) override {
-    return flow_drift_rates_cpu(state, grid, dt);
-  }
-
-  void advance_flow_drift(WorldState& state, const SignalGrid& grid, float dt,
-                          const FlowDriftParameters& parameters) override {
-    advance_flow_drift_cpu(state, grid, dt, parameters);
-  }
-
-  [[nodiscard]] DepthAveragedFlowResult solve_depth_averaged_flow(
-      const SignalGridSpec& spec, std::span<const float> mobility,
-      const DepthAveragedFlowParameters& parameters) override {
-    return solve_depth_averaged_flow_cpu(spec, mobility, parameters);
-  }
-
-  [[nodiscard]] DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
-      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
-      const DepthAveragedPortFlowParameters& parameters) override {
-    return solve_depth_averaged_port_flow_cpu(spec, ports, mobility, parameters);
-  }
-
-  [[nodiscard]] ResolvedFlowResult solve_resolved_flow(
-      const SignalGridSpec& spec, std::span<const float> drag,
-      const ResolvedFlowParameters& parameters) override {
-    return solve_resolved_flow_cpu(spec, drag, parameters);
-  }
-
-  [[nodiscard]] ResolvedPortFlowResult solve_resolved_port_flow(
-      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
-      const ResolvedPortFlowParameters& parameters) override {
-    return solve_resolved_port_flow_cpu(spec, ports, drag, parameters);
-  }
-
-  [[nodiscard]] InertialFlowResult advance_inertial_flow(
-      const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
-      const FlowState& state, const InertialFlowParameters& parameters) override {
-    return advance_inertial_flow_cpu(spec, ports, drag, state, parameters);
-  }
-
-  [[nodiscard]] std::vector<float> wall_shear_stress(const SignalGridSpec& spec,
-                                                     float viscosity) override {
-    return wall_shear_stress_cpu(spec, viscosity);
+  [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
+                                      const FlowParameters& parameters) override {
+    return solve_flow_cpu(spec, ports, parameters);
   }
 
   [[nodiscard]] BiomassDeposit deposit_biomass(

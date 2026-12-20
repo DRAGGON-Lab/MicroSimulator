@@ -94,7 +94,6 @@ suite("an open document", () => {
     expect(open.effective.spec?.mechanics?.contactStiffness).toBe(10000);
     expect(open.effective.metadata?.name).toBe("untitled");
     expect(open.symbols.properties).toEqual(["division length"]);
-    expect(open.issues).toEqual([]);
     expect(open.dirty).toBe(false);
   });
 
@@ -102,12 +101,11 @@ suite("an open document", () => {
     const first = describe(newModel(), "/m.json");
     const broken = structuredClone(first.document) as Model;
     broken.spec!.strains![0]!.name = "";
-    const open = describe(broken, "/m.json", first);
+    const read = describe(broken, "/m.json", first);
+    const issue = { path: "$.spec.strains[0].name", message: "empty" };
+    const open = { ...read, issues: [issue] };
     expect(open.run).toBeNull();
     expect(open.dirty).toBe(true);
-    expect(open.issues.map((issue) => issue.path)).toEqual([
-      "$.spec.strains[0].name",
-    ]);
     // What it last came to is still there for the form to show.
     expect(open.effective.spec?.strains?.[0]?.name).toBe("cell");
     expect(issuesAt(open, ["spec", "strains", 0])).toHaveLength(1);

@@ -1,5 +1,5 @@
 // The model API: builders that state a model, and the documents they write,
-// read, normalize, resolve, and check as the specification in spec/ gives.
+// read, normalize, and resolve as the specification in spec/ gives.
 
 export * from "./expr.ts";
 export * from "./strain.ts";
@@ -13,7 +13,7 @@ export type {
   ModelSpec,
   Run,
 } from "./generated/documents.ts";
-export { modelSchema, runSchema } from "./generated/schemas.ts";
+export { modelSchema, runSchema } from "./schemas.ts";
 
 export {
   canonicalJson,
@@ -28,7 +28,6 @@ export {
   normalizeDocument,
   resolveDocument,
   type Document,
-  type List,
 } from "./normalize.ts";
 export { DocumentError, type Schema } from "./schema.ts";
 export {
@@ -41,4 +40,3 @@ export {
   type Language as SourceLanguage,
 } from "./source/index.ts";
 export { symbolsOf, type Symbols } from "./symbols.ts";
-export { validateDocument, type DocumentIssue } from "./validate.ts";

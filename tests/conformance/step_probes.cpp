@@ -13,9 +13,10 @@
 #include <vector>
 
 #include "core/contact_step_device.hpp"
+#include "core/flow_resolved_system.hpp"
 #include "core/links.hpp"
 #include "core/shared_constants.hpp"
-#include "microsimulator/species.hpp"
+#include "microsimulator/rate_plan.hpp"
 #include "microsimulator/world_state.hpp"
 
 namespace microsimulator::test {
@@ -267,7 +268,47 @@ ProbeOutputs probe_contact_substep_by_steps(ComputeBackend& backend, const Kerne
   return run_contact_substep(backend, probe, std::numeric_limits<std::uint32_t>::max());
 }
 
-ProbeOutputs probe_cell_growth(ComputeBackend& backend, const KernelProbe& probe) {
+ProbeOutputs probe_drift_rates(ComputeBackend& backend, const KernelProbe& probe) {
+  const auto centers = vectors(probe.floats("centers"));
+  const auto fixed = probe.mask("fixed_cells");
+  const auto cells = centers.size();
+  const auto& shape = probe.spec.shape;
+  const auto& spacing = probe.spec.spacing;
+  device::ContactStepParams params{};
+  params.cell_count = static_cast<std::uint32_t>(cells);
+  params.has_drift = 1;
+  params.drift.shape = {shape.x, shape.y, shape.z, probe.scalar("obstacles") != 0.0F ? 1U : 0U};
+  params.drift.origin = {probe.scalar("origin_x"), probe.scalar("origin_y"),
+                         probe.scalar("origin_z"), 0.0F};
+  params.drift.spacing = {spacing.x, spacing.y, spacing.z, 0.0F};
+  params.drift.dt = probe.scalar("dt");
+
+  Substep step(backend.contact_step_device());
+  step.upload(StepBuffer::base_centers, centers);
+  step.upload(StepBuffer::base_axes, vectors(probe.floats("axes")));
+  step.upload(StepBuffer::fixed_cells, fixed);
+  step.upload(StepBuffer::solid, probe.mask("solid"));
+  const auto faces = probe.floats("faces");
+  const auto x_end = faces.begin() + static_cast<std::ptrdiff_t>(probe.spec.x_face_count());
+  const auto y_end = x_end + static_cast<std::ptrdiff_t>(probe.spec.y_face_count());
+  step.upload(StepBuffer::x_faces, std::vector<float>(faces.begin(), x_end));
+  step.upload(StepBuffer::y_faces, std::vector<float>(x_end, y_end));
+  step.upload(StepBuffer::z_faces, std::vector<float>(y_end, faces.end()));
+  step.reserve<float>(StepBuffer::drift, 6 * cells);
+  step.upload(StepBuffer::status, std::vector<std::uint32_t>(MS_STEP_WORDS, 0));
+  step.run(StepKernel::drift, cells, params);
+  auto rates = step.download<float>(StepBuffer::drift, 6 * cells);
+  for (std::size_t cell = 0; cell < cells; ++cell) {
+    if (fixed[cell] != 0) {
+      // The step keeps the velocity of the fluid that passes a held cell,
+      // and the example gives the motion of the cell.
+      std::fill_n(rates.begin() + static_cast<std::ptrdiff_t>(6 * cell), 3, 0.0F);
+    }
+  }
+  return {{"rates", detail::widen(rates)}};
+}
+
+ProbeOutputs probe_cell_growth(ComputeBackend& /*backend*/, const KernelProbe& probe) {
   const auto lengths = probe.floats("lengths");
   const auto compressions = probe.floats("compressions");
   const auto rates = probe.floats("growth_rates");
@@ -280,17 +321,42 @@ ProbeOutputs probe_cell_growth(ComputeBackend& backend, const KernelProbe& probe
                     .properties = {},
                     .compression = compressions[index]});
   }
-  backend.advance_growth(state, probe.scalar("dt"));
+  state.advance_growth(probe.scalar("dt"));
   const auto grown = state.geometry_state().lengths;
   return {{"lengths", {grown.begin(), grown.end()}}};
 }
 
-ProbeOutputs probe_transport_step(ComputeBackend& backend, const KernelProbe& probe) {
+ProbeOutputs probe_wall_shear(ComputeBackend& /*backend*/, const KernelProbe& probe) {
   auto spec = probe.spec;
+  const auto fluid = probe.mask("fluid");
+  spec.obstacles.assign(fluid.size(), 0);
+  for (std::size_t site = 0; site < fluid.size(); ++site) {
+    spec.obstacles[site] = fluid[site] == 0 ? 1 : 0;
+  }
+  const detail::FlowGridLayout layout(spec);
+  const auto shear =
+      detail::wall_shear_of(spec, layout,
+                            {.velocity = probe.floats("velocity"), .reach = probe.floats("reach")},
+                            probe.scalar("viscosity"));
+  return {{"shear", detail::widen(shear)}};
+}
+
+// Steps `signals` copies of the signal the probe gives, and returns the last.
+ProbeOutputs step_transport(ComputeBackend& backend, const KernelProbe& probe,
+                            std::size_t signals) {
+  const auto copies = [&](const std::vector<float>& values) {
+    std::vector<float> repeated;
+    for (std::size_t signal = 0; signal < signals; ++signal) {
+      repeated.insert(repeated.end(), values.begin(), values.end());
+    }
+    return repeated;
+  };
+  auto spec = probe.spec;
+  spec.signal_count = signals;
   spec.obstacles = probe.mask("obstacles");
-  spec.diffusion = {probe.scalar("diffusion")};
-  spec.reaction = SignalGridAffineReaction{.source_rates = probe.floats("source_rates"),
-                                           .loss_rates = probe.floats("loss_rates")};
+  spec.diffusion = copies(probe.floats("diffusion"));
+  spec.reaction = SignalGridAffineReaction{.source_rates = copies(probe.floats("source_rates")),
+                                           .loss_rates = copies(probe.floats("loss_rates"))};
   const auto faces = probe.floats("velocity");
   const auto x_end = faces.begin() + static_cast<std::ptrdiff_t>(spec.x_face_count());
   const auto y_end = x_end + static_cast<std::ptrdiff_t>(spec.y_face_count());
@@ -299,22 +365,32 @@ ProbeOutputs probe_transport_step(ComputeBackend& backend, const KernelProbe& pr
                                                 .z_faces = {y_end, faces.end()}};
   spec.advection_scheme =
       probe.scalar("limited") != 0.0F ? SignalAdvectionKind::van_leer : SignalAdvectionKind::upwind;
-  const auto periodic = probe.mask("periodic");
-  for (std::size_t axis = 0; axis < 3; ++axis) {
-    for (std::size_t side = 0; side < 2; ++side) {
-      if (periodic[axis] != 0) {
-        spec.boundary(static_cast<GridFace>(2 * axis + side)).kind = GridBoundaryKind::periodic;
-      }
-    }
-  }
   if (probe.scalar("open") != 0.0F) {
     const auto reservoirs = probe.floats("reservoirs");
-    spec.x_lower = {.kind = GridBoundaryKind::fixed, .values = {reservoirs[0]}, .patches = {}};
-    spec.x_upper = {.kind = GridBoundaryKind::fixed, .values = {reservoirs[1]}, .patches = {}};
+    const auto held = [&](float value) {
+      return GridBoundary{
+          .kind = GridBoundaryKind::fixed, .values = copies({value}), .patches = {}};
+    };
+    spec.x_lower = held(reservoirs[0]);
+    spec.x_upper = held(reservoirs[1]);
   }
-  SignalGrid grid(spec, probe.floats("levels"));
-  static_cast<void>(backend.advance_signal_grid(grid, probe.scalar("dt")));
-  return {{"levels", {grid.levels().begin(), grid.levels().end()}}};
+  // As near the solution as binary32 brings the solve.
+  spec.solver.absolute_tolerance = 0.0F;
+  spec.solver.relative_tolerance = 0x1p-22F;
+  SignalGrid grid(spec, copies(probe.floats("levels")));
+  WorldState state;
+  (void)backend.advance_rates(state, &grid, RatePlan::zero(0), {}, {}, probe.scalar("dt"));
+  const auto last = grid.levels().last(spec.site_count());
+  return {{"levels", {last.begin(), last.end()}}};
+}
+
+ProbeOutputs probe_transport_step(ComputeBackend& backend, const KernelProbe& probe) {
+  return step_transport(backend, probe, 1);
+}
+
+// With more levels than CUDA takes in one group.
+ProbeOutputs probe_transport_step_by_sweeps(ComputeBackend& backend, const KernelProbe& probe) {
+  return step_transport(backend, probe, 128);
 }
 
 // Binds links to a pole at a rate that leaves nothing to chance.
@@ -363,8 +439,11 @@ const std::map<std::string, Probe>& probes() {
   static const std::map<std::string, Probe> table{
       {"contact_substep", probe_contact_substep},
       {"contact_substep_by_steps", probe_contact_substep_by_steps},
+      {"drift_rates", probe_drift_rates},
       {"cell_growth", probe_cell_growth},
+      {"wall_shear", probe_wall_shear},
       {"transport_step", probe_transport_step},
+      {"transport_step_by_sweeps", probe_transport_step_by_sweeps},
       {"link_binding", probe_link_binding},
       {"dilution", probe_dilution}};
   return table;

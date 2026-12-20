@@ -3,13 +3,13 @@
 #include <cstdio>
 #include <exception>
 #include <format>
-#include <fstream>
 #include <optional>
-#include <random>
 #include <string>
 #include <system_error>
 #include <utility>
 
+#include "core/model_access.hpp"
+#include "core/simulation_io.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/json.hpp"
 #include "microsimulator/names.hpp"
@@ -21,52 +21,6 @@ namespace microsimulator {
 namespace {
 
 namespace fs = std::filesystem;
-
-[[nodiscard]] bool present(const fs::path& path) {
-  std::error_code ignored;
-  return fs::exists(fs::symlink_status(path, ignored));
-}
-
-// A folder beside the destination that is removed unless it is moved into
-// place.
-class Stage {
- public:
-  explicit Stage(const fs::path& destination) {
-    std::random_device entropy;
-    const auto suffix = std::format("{:08x}{:08x}", entropy(), entropy());
-    path_ = destination.parent_path() / ("." + destination.filename().string() + "." + suffix);
-    fs::create_directory(path_);
-  }
-  Stage(const Stage&) = delete;
-  Stage& operator=(const Stage&) = delete;
-  ~Stage() {
-    if (!path_.empty()) {
-      std::error_code ignored;
-      fs::remove_all(path_, ignored);
-    }
-  }
-
-  [[nodiscard]] const fs::path& path() const noexcept {
-    return path_;
-  }
-
-  void publish(const fs::path& destination) {
-    fs::rename(path_, destination);
-    path_.clear();
-  }
-
- private:
-  fs::path path_;
-};
-
-void write_bytes(const fs::path& path, std::string_view bytes) {
-  std::ofstream file(path, std::ios::binary | std::ios::trunc);
-  file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-  file.flush();
-  if (!file) {
-    throw FileError("could not write " + path_text(path));
-  }
-}
 
 [[nodiscard]] JsonValue backend_json(BackendKind kind, const std::string& name,
                                      const std::string& device, std::uint32_t device_index,
@@ -94,7 +48,7 @@ void write_bytes(const fs::path& path, std::string_view bytes) {
   }
   const auto document = parse_checkpoint(encoded_checkpoint);
   const Simulation simulation(document.simulation, Backend{});
-  auto frame = capture_scene(simulation, document.channel_metadata);
+  auto frame = capture_scene(simulation, detail::channel_metadata(document));
   if (previous_time.has_value() && frame.time < *previous_time) {
     throw ReplayExportError(
         std::format("time {} precedes previous frame time {}", frame.time, *previous_time));
@@ -117,7 +71,7 @@ void write_bytes(const fs::path& path, std::string_view bytes) {
     throw ReplayExportError("scene exceeds its byte limit");
   }
   const auto relative = std::format("frames/{:08}.scene.json", ordinal);
-  write_bytes(stage / relative, encoded_scene);
+  write_file(stage / relative, encoded_scene);
   return JsonValue::object({
       {"ordinal", JsonValue::integer(std::uint64_t{ordinal})},
       {"time", JsonValue::number(frame.time)},
@@ -140,7 +94,8 @@ ReplayExportSummary export_replay(std::span<const fs::path> checkpoints, const f
   }
   const auto destination = fs::absolute(output).lexically_normal();
   const auto exists = [&destination] {
-    if (present(destination)) {
+    std::error_code ignored;
+    if (fs::exists(fs::symlink_status(destination, ignored))) {
       throw ReplayExportError("output already exists: " + path_text(destination));
     }
   };
@@ -155,7 +110,7 @@ ReplayExportSummary export_replay(std::span<const fs::path> checkpoints, const f
   }
 
   try {
-    Stage stage(destination);
+    StagedFolder stage(destination);
     fs::create_directory(stage.path() / "frames");
     JsonValue::Array entries;
     std::optional<double> previous_time;
@@ -186,9 +141,9 @@ ReplayExportSummary export_replay(std::span<const fs::path> checkpoints, const f
       throw ReplayExportError("replay manifest exceeds the " +
                               std::to_string(limits.max_manifest_bytes) + "-byte limit");
     }
-    write_bytes(stage.path() / "manifest.json", manifest);
+    write_file(stage.path() / "manifest.json", manifest);
     exists();
-    stage.publish(destination);
+    stage.publish();
   } catch (const ReplayExportError&) {
     throw;
   } catch (const std::exception& error) {

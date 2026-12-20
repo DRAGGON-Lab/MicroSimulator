@@ -1,6 +1,6 @@
 # ADR 0008: implicit signal transport
 
-- Status: accepted
+- Status: accepted in part; signals step by backward Euler only, and a grid's specification names no integration
 - Date: 2026-08-15
 - Amended: 2026-11-26
 

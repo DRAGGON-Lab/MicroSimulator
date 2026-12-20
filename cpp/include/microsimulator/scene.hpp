@@ -18,7 +18,7 @@
 
 namespace microsimulator {
 
-class Simulation;
+class Model;
 
 inline constexpr std::string_view scene_format = "microsimulator-scene";
 inline constexpr std::uint32_t scene_format_version = 3;
@@ -27,7 +27,7 @@ inline constexpr std::size_t max_scene_bytes = std::size_t{1} << 30U;
 // channels a simulation may hold.
 inline constexpr std::uint32_t max_scene_channels = 4096;
 
-// Raised when a scene frame cannot be encoded, decoded, or validated.
+// Raised when a scene frame cannot be captured, validated, or saved.
 class SceneError : public std::invalid_argument {
  public:
   using std::invalid_argument::invalid_argument;
@@ -41,8 +41,6 @@ struct SceneBackend {
   std::string device;
   std::uint32_t device_index{0};
   bool native{false};
-
-  [[nodiscard]] bool operator==(const SceneBackend&) const = default;
 };
 
 struct SceneCell {
@@ -57,8 +55,6 @@ struct SceneCell {
   std::int32_t cell_type{0};
   bool fixed{false};
   std::vector<float> species;
-
-  [[nodiscard]] bool operator==(const SceneCell&) const = default;
 };
 
 struct SceneGridBoundary {
@@ -82,37 +78,26 @@ struct SceneSignalGrid {
   SceneGridBoundary z_lower;
   SceneGridBoundary z_upper;
   std::vector<float> levels;
-
-  [[nodiscard]] bool operator==(const SceneSignalGrid&) const = default;
 };
 
 struct ScenePlaneConstraint {
   ConstraintId id{invalid_constraint_id};
   SceneVector point{};
   SceneVector inward_normal{0.0F, 1.0F, 0.0F};
-  float coefficient{1.0F};
-
-  [[nodiscard]] bool operator==(const ScenePlaneConstraint&) const = default;
 };
 
 struct SceneSphereConstraint {
   ConstraintId id{invalid_constraint_id};
   SceneVector center{};
   float radius{1.0F};
-  float coefficient{1.0F};
   ConstraintRegion allowed_region{ConstraintRegion::outside};
-
-  [[nodiscard]] bool operator==(const SceneSphereConstraint&) const = default;
 };
 
 struct SceneBoxConstraint {
   ConstraintId id{invalid_constraint_id};
   SceneVector center{};
   SceneVector half_extents{1.0F, 1.0F, 1.0F};
-  float coefficient{1.0F};
   ConstraintRegion allowed_region{ConstraintRegion::outside};
-
-  [[nodiscard]] bool operator==(const SceneBoxConstraint&) const = default;
 };
 
 struct SceneCylinderConstraint {
@@ -120,10 +105,7 @@ struct SceneCylinderConstraint {
   SceneVector center{};
   float radius{1.0F};
   float half_height{1.0F};
-  float coefficient{1.0F};
   ConstraintRegion allowed_region{ConstraintRegion::outside};
-
-  [[nodiscard]] bool operator==(const SceneCylinderConstraint&) const = default;
 };
 
 struct SceneConstraints {
@@ -131,8 +113,6 @@ struct SceneConstraints {
   std::vector<SceneSphereConstraint> spheres;
   std::vector<SceneBoxConstraint> boxes;
   std::vector<SceneCylinderConstraint> cylinders;
-
-  [[nodiscard]] bool operator==(const SceneConstraints&) const = default;
 };
 
 // A complete presentation snapshot of one simulation instant. It is a
@@ -147,46 +127,24 @@ struct SceneFrame {
   std::optional<SceneSignalGrid> signal_grid;
   ChannelMetadata channel_metadata;
 
-  // Checks the channel budget, then replaces the channel metadata with its
-  // resolved form. The budget check comes first so an oversized channel count
-  // is rejected before any per-channel label is allocated. Throws SceneError
-  // for the budget and ChannelMetadataError for labels that do not match.
-  void resolve_channels();
-
   // Throws SceneError unless the frame is internally consistent: finite
   // values, compact slot order, unique identifiers, normalized directions,
   // positive sizes, and array lengths that match the declared counts.
   void validate() const;
-
-  [[nodiscard]] bool operator==(const SceneFrame&) const = default;
 };
 
-// Captures a validated frame from the current simulation state. Throws
-// ChannelMetadataError when the labels do not match the simulation's channels.
-// The staggered velocity field of the same instant may be captured with it.
-[[nodiscard]] SceneFrame capture_scene(const Simulation& simulation,
-                                       const ChannelMetadata& channel_metadata = {},
-                                       std::optional<SignalGridVelocityField>* velocity = nullptr);
+// Captures a validated frame of a model as it stands, with its channels
+// labeled by the model's names.
+[[nodiscard]] SceneFrame capture_scene(const Model& model);
 
-// The scene document of a validated frame. Cell and constraint identifiers are
-// decimal strings because they exceed the integer range of JSON consumers
-// that read numbers as float64. The document carries a SHA-256 digest of its
-// frame's RFC 8785 canonical JSON, which detects accidental corruption and is
-// not an authenticity signature.
-[[nodiscard]] JsonValue scene_document(const SceneFrame& frame);
-
-// Encodes a frame's scene document as readable JSON text.
+// Encodes a validated frame as readable JSON text. Cell and constraint
+// identifiers are decimal strings because they exceed the integer range of
+// JSON consumers that read numbers as float64. The document carries a SHA-256
+// digest of its frame's RFC 8785 canonical JSON, which detects accidental
+// corruption and is not an authenticity signature.
 [[nodiscard]] std::string encode_scene(const SceneFrame& frame);
-
-// Decodes scene text. Rejects text that is not strict JSON, objects with
-// unknown or missing keys, any other format version, a digest mismatch, and
-// frames that fail validation.
-[[nodiscard]] SceneFrame parse_scene(std::string_view text);
 
 // Atomically replaces the file at the path with the encoded frame.
 void save_scene(const std::filesystem::path& path, const SceneFrame& frame);
-
-// Reads and decodes a scene of at most max_scene_bytes.
-[[nodiscard]] SceneFrame load_scene(const std::filesystem::path& path);
 
 }  // namespace microsimulator

@@ -2,7 +2,6 @@
 // frames. The window's Rust side implements it over the linked engine, and a
 // stand-in implements it where there is no engine.
 
-import type { DocumentIssue } from "@microsimulator/model";
 import type { SceneFrame } from "../viewer/scene.ts";
 
 export type BackendKind = "CPU" | "Metal" | "CUDA";
@@ -13,19 +12,19 @@ export interface BackendInfo {
   deviceCount: number;
 }
 
+// What stops a document from being run.
+export interface DocumentIssue {
+  // The JSONPath of the member at fault, such as `$.spec.strains[1].name`.
+  path: string;
+  message: string;
+}
+
 export interface EngineInfo {
   version: string;
   backends: BackendInfo[];
   // Whether runs are computed by the MicroSimulator engine. False for the
   // stand-in, whose frames show the interface and are not a simulation.
   simulates: boolean;
-}
-
-// How a run is started. What is left out is the run's own.
-export interface SessionRequest {
-  backend?: BackendKind;
-  deviceIndex?: number;
-  timeStep?: number;
 }
 
 // Where a run stands.
@@ -76,14 +75,14 @@ export interface Engine {
   // What stops a document from being run, as the engine finds by building it.
   validate(document: string): Promise<DocumentIssue[]>;
   // Runs a document, in place of whatever was running.
-  open(document: string, request: SessionRequest): Promise<Opened>;
+  open(document: string): Promise<Opened>;
   // Continues a checkpoint file, in place of whatever was running.
-  load(path: string, request: SessionRequest): Promise<Opened>;
+  load(path: string): Promise<Opened>;
   close(): Promise<void>;
   step(steps: number): Promise<SessionState>;
   reset(): Promise<SessionState>;
   // The model's present state. `velocity` asks for the flow field too.
-  frame(options: { playing: boolean; velocity: boolean }): Promise<Frame>;
+  frame(velocity: boolean): Promise<Frame>;
   save(path: string, overwrite: boolean): Promise<void>;
 }
 

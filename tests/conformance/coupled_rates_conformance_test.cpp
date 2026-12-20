@@ -6,7 +6,8 @@
 #include <vector>
 
 #include "backend_devices.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
+#include "../cpp/uniform_flow.hpp"
 
 namespace {
 
@@ -16,7 +17,7 @@ microsimulator::RateInstruction operation(microsimulator::RateOp op, std::uint32
 }
 
 microsimulator::Simulation make_reference(
-    microsimulator::SignalIntegrationKind integration, bool masked = false,
+    bool masked = false,
     microsimulator::SignalAdvectionKind scheme = microsimulator::SignalAdvectionKind::upwind) {
   microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 513, .species_count = 3});
   microsimulator::SignalGridSpec grid;
@@ -25,11 +26,11 @@ microsimulator::Simulation make_reference(
   grid.origin = {-3.0F, -2.0F, -1.0F};
   grid.spacing = {0.75F, 1.25F, 2.0F};
   grid.diffusion = {0.08F, 0.03F};
-  grid.advection = {{0.05F, -0.02F, 0.01F}, {-0.03F, 0.04F, -0.01F}};
-  grid.integration = integration;
   grid.advection_scheme = scheme;
-  grid.x_lower.kind = microsimulator::GridBoundaryKind::periodic;
-  grid.x_upper.kind = microsimulator::GridBoundaryKind::periodic;
+  grid.x_lower.kind = microsimulator::GridBoundaryKind::fixed;
+  grid.x_lower.values = {1.3F, 0.8F};
+  grid.x_upper.kind = microsimulator::GridBoundaryKind::fixed;
+  grid.x_upper.values = {0.7F, 1.2F};
   grid.z_lower.kind = microsimulator::GridBoundaryKind::fixed;
   grid.z_lower.values = {0.9F, 1.1F};
   grid.z_upper.kind = microsimulator::GridBoundaryKind::fixed;
@@ -63,6 +64,7 @@ microsimulator::Simulation make_reference(
     }
     grid.obstacles = std::move(obstacles);
   }
+  grid.velocity_field = uniform_flow(grid, {0.05F, -0.02F, 0.01F});
   std::vector<float> levels(grid.level_count());
   for (std::size_t index = 0; index < levels.size(); ++index) {
     levels[index] = grid.solid_site(index % grid.site_count())
@@ -109,8 +111,8 @@ microsimulator::Simulation make_reference(
       operation(multiply, 0, 5),
       operation(multiply, 4, 6),
   };
-  simulation.set_coupled_rate_plan(
-      microsimulator::CoupledRatePlan(3, 2, std::move(instructions), {8, 9, 10}, {11, 12}));
+  simulation.set_rate_plan(
+      microsimulator::RatePlan(3, 2, std::move(instructions), {8, 9, 10}, {11, 12}));
   return simulation;
 }
 
@@ -126,7 +128,6 @@ microsimulator::Simulation make_crowded_reference() {
   grid.origin = {-1.0F, 0.0F, 0.5F};
   grid.spacing = {1.5F, 1.0F, 0.75F};
   grid.diffusion = {0.05F, 0.02F};
-  grid.advection = {{}, {}};
   std::vector<std::uint8_t> obstacles(grid.site_count(), 0);
   obstacles[(3 * grid.shape.z) + 2] = 1;
   grid.obstacles = std::move(obstacles);
@@ -172,8 +173,8 @@ microsimulator::Simulation make_crowded_reference() {
       operation(multiply, 0, 2),
       operation(multiply, 0, 3),
   };
-  simulation.set_coupled_rate_plan(
-      microsimulator::CoupledRatePlan(1, 2, std::move(instructions), {4}, {5, 6}));
+  simulation.set_rate_plan(
+      microsimulator::RatePlan(1, 2, std::move(instructions), {4}, {5, 6}));
   return simulation;
 }
 
@@ -206,11 +207,6 @@ void run_case(const microsimulator::Simulation& source, float dt) {
   microsimulator::test::for_each_backend_device([&](microsimulator::BackendKind backend,
                                                     std::uint32_t device_index) {
     microsimulator::Simulation candidate(checkpoint, {.kind = backend, .device_index = device_index});
-    if (!candidate.supports(microsimulator::BackendFeature::coupled_rates)) {
-      std::cout << "backend " << static_cast<int>(backend)
-                << " does not advertise coupled rates; skipping\n";
-      return;
-    }
     candidate.step(dt);
     assert_close(candidate, expected);
     assert(candidate.last_signal_solve_report().has_value());
@@ -218,23 +214,18 @@ void run_case(const microsimulator::Simulation& source, float dt) {
   });
 }
 
-void run_case(microsimulator::SignalIntegrationKind integration, float dt, bool masked = false) {
-  run_case(make_reference(integration, masked), dt);
-}
-
 void run_scan_boundaries(microsimulator::BackendKind backend, std::uint32_t device_index) {
   using namespace microsimulator;
   SignalGridSpec grid;
   grid.signal_count = 1;
   grid.diffusion = {0.0F};
-  grid.advection = {{}};
   grid.spacing = {1.0F, 1.0F, 1.0F};
   for (const std::uint32_t sites : {1, 255, 256, 257}) {
     Simulation simulation({.backend = {.kind = backend, .device_index = device_index}});
     grid.shape = {.x = sites, .y = 1, .z = 1};
     simulation.configure_signal_grid(grid, std::vector<float>(sites, 0.0F));
-    simulation.set_coupled_rate_plan(
-        CoupledRatePlan(0, 1, {operation(RateOp::constant, 0, 0, 1.0F)}, {}, {0}));
+    simulation.set_rate_plan(
+        RatePlan(0, 1, {operation(RateOp::constant, 0, 0, 1.0F)}, {}, {0}));
     simulation.step(0.25F);
     assert(simulation.signal_levels() == std::vector<float>(sites, 0.0F));
     CellInit cell;
@@ -254,18 +245,13 @@ void run_scan_boundaries(microsimulator::BackendKind backend, std::uint32_t devi
 }  // namespace
 
 int main() {
-  run_case(microsimulator::SignalIntegrationKind::forward_euler, 0.01F);
-  run_case(microsimulator::SignalIntegrationKind::crank_nicolson, 0.5F);
-  run_case(microsimulator::SignalIntegrationKind::backward_euler, 0.5F);
-  run_case(microsimulator::SignalIntegrationKind::forward_euler, 0.01F, true);
-  run_case(microsimulator::SignalIntegrationKind::crank_nicolson, 0.5F, true);
+  run_case(make_reference(), 0.5F);
+  run_case(make_reference(true), 0.5F);
   run_case(make_crowded_reference(), 0.01F);
   // The van Leer scheme with cells exchanging on the grid.
   const auto van_leer = microsimulator::SignalAdvectionKind::van_leer;
-  run_case(make_reference(microsimulator::SignalIntegrationKind::forward_euler, false, van_leer),
-           0.01F);
-  run_case(make_reference(microsimulator::SignalIntegrationKind::backward_euler, true, van_leer),
-           0.5F);
+  run_case(make_reference(false, van_leer), 0.5F);
+  run_case(make_reference(true, van_leer), 0.5F);
   microsimulator::test::for_each_backend_device(run_scan_boundaries);
   return 0;
 }

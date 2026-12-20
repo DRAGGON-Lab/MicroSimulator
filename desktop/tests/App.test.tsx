@@ -27,12 +27,13 @@ const colony = JSON.stringify({
 
 function start(
   held: Record<string, string> = { "/models/colony.model.json": colony },
+  engine = standInEngine(),
 ) {
   const files = standInFiles(held);
   files.next = Object.keys(held)[0] ?? null;
   render(
     <KitProvider theme="dark">
-      <App platform={{ engine: standInEngine(), files, native: false }} />
+      <App platform={{ engine, files, native: false }} />
     </KitProvider>,
   );
   return userEvent.setup();
@@ -65,7 +66,7 @@ describe("the app", () => {
       2,
     );
     const trap = screen.getByRole("button", { name: /Microfluidic trap/ });
-    expect(trap.textContent).toContain("Trap and channel, 1 strain, nutrient");
+    expect(trap.textContent).toContain("Layout, 1 strain, nutrient");
   });
 
   it("introduces named channels and explains the stationary cell and square in About", async () => {
@@ -109,6 +110,39 @@ describe("the app", () => {
       screen.getByRole("button", { name: "Return to step zero" }),
     );
     await waitFor(() => expect(stat("Step")).toBe("0"));
+  });
+
+  it("puts no run on the stage while the engine finds an issue", async () => {
+    const engine = standInEngine();
+    const opened = vi.spyOn(engine, "open");
+    engine.validate = async () => [
+      { path: "$.spec.strains[0].name", message: "the strain is at fault" },
+    ];
+    const user = start(undefined, engine);
+    await openColony(user);
+    await screen.findAllByText("1 issue");
+    expect(opened).not.toHaveBeenCalled();
+    expect(screen.getByText("The model cannot run yet")).toBeTruthy();
+    expect(screen.queryByText("That did not work")).toBeNull();
+  });
+
+  it("plays the document as edited, before the engine has checked it", async () => {
+    const engine = standInEngine();
+    const opened = vi.spyOn(engine, "open");
+    const user = start(undefined, engine);
+    await openColony(user);
+    await screen.findByTestId("stage");
+    engine.validate = () => new Promise(() => undefined);
+    await user.click(await screen.findByRole("button", { name: /About/ }));
+    await user.type(await screen.findByLabelText("Description"), "Edited");
+    await user.tab();
+    await user.click(screen.getByRole("tab", { name: "Run" }));
+    await user.click(await screen.findByRole("button", { name: /Play/ }));
+    await waitFor(() =>
+      expect(opened.mock.lastCall?.[0]).toContain('"Edited"'),
+    );
+    await waitFor(() => expect(Number(stat("Step"))).toBeGreaterThan(0));
+    await user.click(screen.getByRole("button", { name: /Pause/ }));
   });
 
   it("stops at the run's stop rule", async () => {

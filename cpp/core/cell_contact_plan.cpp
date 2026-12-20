@@ -11,8 +11,7 @@
 
 namespace microsimulator::detail {
 
-CellContactPlan plan_cell_contacts(const WorldState& state, const ContactParameters& parameters) {
-  validate_contact_parameters(parameters);
+CellContactPlan plan_cell_contacts(const WorldState& state) {
   const auto geometry = state.geometry_state();
   // A bucket count of twice the cells, rounded up to a power of two, fits the
   // uint32 index space.
@@ -20,11 +19,8 @@ CellContactPlan plan_cell_contacts(const WorldState& state, const ContactParamet
     throw std::overflow_error("cell contact detection exceeds the uint32 index space");
   }
   CellContactPlan plan;
-  plan.data.cell_count = static_cast<std::uint32_t>(geometry.size());
-  plan.data.bucket_count = std::bit_ceil(std::max<std::uint32_t>(2 * plan.data.cell_count, 2));
-  plan.data.activation_margin = parameters.activation_margin;
-  plan.data.parallel_sine_threshold = parameters.parallel_sine_threshold;
-  plan.data.degeneracy_epsilon = parameters.degeneracy_epsilon;
+  plan.cell_count = static_cast<std::uint32_t>(geometry.size());
+  plan.bucket_count = std::bit_ceil(std::max<std::uint32_t>(2 * plan.cell_count, 2));
   plan.centers.resize(std::max<std::size_t>(geometry.size(), 1));
   plan.axes.resize(plan.centers.size());
   plan.ids.assign(geometry.ids.begin(), geometry.ids.end());
@@ -35,22 +31,6 @@ CellContactPlan plan_cell_contacts(const WorldState& state, const ContactParamet
                        geometry.direction_z[slot], geometry.radii[slot]};
   }
   return plan;
-}
-
-std::vector<ContactCandidate> finish_cell_candidates(const CellContactPlan& plan,
-                                                     std::span<const device::uint2> candidates) {
-  std::vector<ContactCandidate> result;
-  result.reserve(candidates.size());
-  for (const auto& candidate : candidates) {
-    result.push_back({static_cast<Slot>(candidate.x), static_cast<Slot>(candidate.y)});
-  }
-  const auto key = [&plan](const ContactCandidate& candidate) {
-    return std::tuple{plan.ids[candidate.first_slot], plan.ids[candidate.second_slot]};
-  };
-  if (!std::ranges::is_sorted(result, {}, key)) {
-    std::ranges::sort(result, {}, key);
-  }
-  return result;
 }
 
 ContactGraph finish_cell_contacts(const CellContactPlan& plan,
@@ -67,7 +47,6 @@ ContactGraph finish_cell_contacts(const CellContactPlan& plan,
         .point_on_first = {record.point.x, record.point.y, record.point.z},
         .normal = {record.normal.x, record.normal.y, record.normal.z},
         .signed_separation = record.point.w,
-        .weight = record.normal.w,
     });
   }
   const auto key = [](const CellContact& contact) {
@@ -76,7 +55,7 @@ ContactGraph finish_cell_contacts(const CellContactPlan& plan,
   if (!std::ranges::is_sorted(contacts, {}, key)) {
     std::ranges::sort(contacts, {}, key);
   }
-  return ContactGraph(plan.data.cell_count, std::move(contacts));
+  return ContactGraph(plan.cell_count, std::move(contacts));
 }
 
 }  // namespace microsimulator::detail

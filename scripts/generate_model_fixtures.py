@@ -42,7 +42,7 @@ def built(source: Json) -> Json:
 
 def held(checkpoint: Path) -> Json:
     """The Model document of the model a checkpoint holds."""
-    controller = json.loads(checkpoint.read_text(encoding="utf-8"))["controller"]
+    controller = json.loads(checkpoint.read_text(encoding="utf-8"))["model"]
     template = cast(Json, ms.resolve_document(controller["definition"])["spec"])["model"]
     return ms.normalize_document({"apiVersion": ms.API_VERSION, "kind": "Model", **template})
 

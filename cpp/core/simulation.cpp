@@ -1,4 +1,4 @@
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 #include <algorithm>
 #include <array>
@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <tuple>
 
+#include "core/contact_detection.hpp"
 #include "core/contact_stepper.hpp"
 #include "core/links.hpp"
 #include "core/step_rollback.hpp"
@@ -64,28 +65,23 @@ bool backend_available(BackendKind kind, std::uint32_t device_index) noexcept {
 Simulation::Simulation(const SimulationOptions& options)
     : state_(options.reserved_capacity, options.species_count, options.property_count),
       backend_(make_compute_backend(options.backend.kind, options.backend.device_index)),
-      species_rate_plan_(SpeciesRatePlan::zero(options.species_count)) {
+      rate_plan_(RatePlan::zero(options.species_count)) {
 }
 
 Simulation::Simulation(const SimulationCheckpoint& checkpoint, Backend backend)
     : state_(validated_checkpoint(checkpoint).world),
       constraints_(checkpoint.constraints),
       backend_(make_compute_backend(backend.kind, backend.device_index)),
-      species_rate_plan_(checkpoint.species_rate_plan),
       signal_grid_(checkpoint.signal_grid.has_value()
                        ? std::optional<SignalGrid>(SignalGrid(*checkpoint.signal_grid))
                        : std::nullopt),
-      coupled_rate_plan_(checkpoint.coupled_rate_plan),
+      rate_plan_(RatePlan::zero(checkpoint.world.species_count)),
       time_(checkpoint.time) {
   validate();
 }
 
 BackendInfo Simulation::backend_info() const {
   return backend_->info();
-}
-
-bool Simulation::supports(BackendFeature feature) const noexcept {
-  return backend_->supports(feature);
 }
 
 double Simulation::time() const noexcept {
@@ -116,34 +112,12 @@ std::optional<SignalSolveReport> Simulation::last_signal_solve_report() const no
   return last_signal_solve_report_;
 }
 
-bool Simulation::has_coupled_rate_plan() const noexcept {
-  return coupled_rate_plan_.has_value();
-}
-
 CellId Simulation::add_cell(const CellInit& cell) {
   return state_.add_cell(cell);
 }
 
 void Simulation::remove_cell(CellId id) {
   state_.remove_cell(id);
-}
-
-std::vector<std::array<float, 6>> Simulation::flow_drift_rates(float dt) const {
-  return backend_->flow_drift_rates(state_, *signal_grid_, dt);
-}
-
-void Simulation::apply_flow_drift(float dt, const FlowDriftParameters& parameters) {
-  if (!std::isfinite(dt) || dt < 0.0F) {
-    throw std::invalid_argument("time step must be finite and non-negative");
-  }
-  validate_flow_drift_parameters(parameters);
-  if (!signal_grid_.has_value() || !signal_grid_->spec().velocity_field.has_value()) {
-    throw std::logic_error("flow drift requires a signal grid with a velocity field");
-  }
-  if (dt == 0.0F || state_.empty()) {
-    return;
-  }
-  backend_->advance_flow_drift(state_, *signal_grid_, dt, parameters);
 }
 
 ConstraintId Simulation::add_plane_constraint(const PlaneConstraintInit& plane) {
@@ -164,10 +138,6 @@ ConstraintId Simulation::add_cylinder_constraint(const CylinderConstraintInit& c
 
 void Simulation::set_cell_geometry(CellId id, Vec3 position, Vec3 direction, float length) {
   state_.set_cell_geometry(id, position, direction, length);
-}
-
-void Simulation::set_cell_attributes(CellId id, float growth_rate, std::int32_t cell_type) {
-  state_.set_cell_attributes(id, growth_rate, cell_type);
 }
 
 void Simulation::set_cell_fixed(CellId id, bool fixed) {
@@ -194,28 +164,16 @@ void Simulation::set_growth_rates(std::span<const float> growth_rates) {
   state_.set_growth_rates(growth_rates);
 }
 
-void Simulation::set_species_rate_plan(const SpeciesRatePlan& plan) {
+void Simulation::set_rate_plan(const RatePlan& plan) {
   plan.validate();
   if (plan.species_count() != state_.species_count()) {
-    throw std::invalid_argument("species rate plan and simulation species counts disagree");
+    throw std::invalid_argument("rate plan and simulation species counts disagree");
   }
-  species_rate_plan_ = plan;
-}
-
-void Simulation::set_coupled_rate_plan(const CoupledRatePlan& plan) {
-  plan.validate();
-  if (!signal_grid_.has_value()) {
-    throw std::logic_error("coupled rate plan requires a signal grid");
+  if (plan.signal_count() != 0 &&
+      (!signal_grid_.has_value() || plan.signal_count() != signal_grid_->spec().signal_count)) {
+    throw std::invalid_argument("rate plan and signal grid counts disagree");
   }
-  if (plan.species_count() != state_.species_count() ||
-      plan.signal_count() != signal_grid_->spec().signal_count) {
-    throw std::invalid_argument("coupled rate plan counts disagree with the simulation");
-  }
-  coupled_rate_plan_ = plan;
-}
-
-void Simulation::clear_coupled_rate_plan() noexcept {
-  coupled_rate_plan_.reset();
+  rate_plan_ = plan;
 }
 
 void Simulation::configure_signal_grid(const SignalGridSpec& spec, std::vector<float> levels) {
@@ -268,44 +226,33 @@ std::pair<CellId, CellId> Simulation::divide(CellId parent_id, float first_fract
   return state_.divide(parent_id, first_fraction);
 }
 
-std::pair<CellId, CellId> Simulation::divide_equal(CellId parent_id) {
-  return state_.divide_equal(parent_id);
-}
-
 void Simulation::step(float dt) {
   detail::SimulationStep step(*this);
   auto material = step.protect_material();
   std::ignore = step.advance(dt);
 }
 
-ContactDynamicsResult Simulation::step(float dt,
-                                       const ContactDynamicsParameters& dynamics_parameters,
-                                       const ContactParameters& contact_parameters,
-                                       const ConstraintContactParameters& constraint_parameters) {
+ContactDynamicsResult Simulation::step(float dt, const ContactDynamicsParameters& parameters) {
   detail::SimulationStep step(*this);
   auto material = step.protect_material();
   auto pose = step.protect_pose(true);
-  return step.advance(dt, &dynamics_parameters, contact_parameters, constraint_parameters);
+  return step.advance(dt, &parameters);
 }
 
-ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParameters* dynamics,
-                                          const ContactParameters& contacts,
-                                          const ConstraintContactParameters& constraints,
-                                          std::span<const float> previous_levels) {
+ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParameters* dynamics) {
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("time step must be finite and non-negative");
   }
   const auto geometry = state_.geometry_state();
-  if (coupled_rate_plan_.has_value()) {
-    validate_coupled_step(state_, *signal_grid_, *coupled_rate_plan_, geometry.lengths, dt);
-  }
-  if (signal_grid_.has_value() && !coupled_rate_plan_.has_value()) {
-    signal_grid_->validate_step(dt);
+  if (rate_plan_.signal_count() != 0) {
+    validate_rate_step(state_, signal_grid_ ? &*signal_grid_ : nullptr, rate_plan_,
+                       geometry.lengths, geometry.lengths, dt);
   }
   // Division precedes motion. The initial lengths for dilution belong to
   // the cells about to move, which may differ from the saved population.
   std::vector<float> initial_rest;
-  if (coupled_rate_plan_ || state_.species_count() != 0) {
+  const auto has_rates = signal_grid_.has_value() || state_.species_count() != 0;
+  if (has_rates) {
     const auto compression = state_.compressions();
     initial_rest.resize(state_.size());
     for (std::size_t i = 0; i < state_.size(); ++i) {
@@ -320,19 +267,19 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
       drift.grid = &*signal_grid_;
       drift.travel_limit = 0.25F * std::min({spacing.x, spacing.y, spacing.z});
     }
-    result = detail::advance_contact_dynamics(state_, constraints_, *backend_, dt, *dynamics,
-                                              contacts, constraints, drift);
+    result =
+        detail::advance_contact_dynamics(state_, constraints_, *backend_, dt, *dynamics, drift);
     const auto& adhesion = dynamics->adhesion;
     if (adhesion.strength > 0.0F && dt > 0.0F) {
       state_.set_link_tensions(result.link_tensions);
-      auto within_reach = constraints;
-      within_reach.activation_margin = adhesion.reach;
+      const ConstraintContactParameters within_reach{.activation_margin = adhesion.reach};
       detail::advance_links(state_,
-                            backend_->find_external_contacts(state_, constraints_, within_reach),
+                            detail::find_external_contacts(backend_->contact_step_device(), state_,
+                                                           constraints_, within_reach),
                             adhesion, dt, time_);
     }
   } else {
-    backend_->advance_growth(state_, dt);
+    state_.advance_growth(dt);
     result.rest_length_increments.resize(initial_rest.size());
     const auto growth = state_.cell_attributes().growth_rates;
     // Use the same increment as unloaded growth. Subtracting rounded
@@ -347,20 +294,13 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
   }
   const auto& increments = result.rest_length_increments;
   last_signal_solve_report_.reset();
-  if (coupled_rate_plan_.has_value()) {
-    last_signal_solve_report_ = backend_->advance_coupled(
-        state_, *signal_grid_, *coupled_rate_plan_, initial_rest, increments, dt);
-  } else {
-    if (state_.species_count() != 0) {
-      backend_->advance_species(state_, species_rate_plan_, initial_rest, increments, dt);
-    }
-    if (signal_grid_.has_value()) {
-      last_signal_solve_report_ = backend_->advance_signal_grid(*signal_grid_, dt);
-    }
+  if (has_rates) {
+    last_signal_solve_report_ = backend_->advance_rates(
+        state_, signal_grid_ ? &*signal_grid_ : nullptr, rate_plan_, initial_rest, increments, dt);
   }
   if (last_signal_solve_report_.has_value()) {
     last_signal_solve_report_->boundary_amounts =
-        signal_boundary_amounts(signal_grid_->spec(), previous_levels, signal_grid_->levels(), dt);
+        signal_boundary_amounts(signal_grid_->spec(), signal_grid_->levels(), dt);
   }
   time_ += static_cast<double>(dt);
   return result;
@@ -371,54 +311,18 @@ std::vector<float> Simulation::evaluate_cell_rules(const CellRulePlan& plan) {
 }
 
 ContactGraph Simulation::find_cell_contacts(const ContactParameters& parameters) {
-  return backend_->find_cell_contacts(state_, parameters);
+  return detail::find_cell_contacts(backend_->contact_step_device(), state_, parameters);
 }
 
 ExternalContactGraph Simulation::find_external_contacts(
     const ConstraintContactParameters& parameters) {
-  return backend_->find_external_contacts(state_, constraints_, parameters);
+  return detail::find_external_contacts(backend_->contact_step_device(), state_, constraints_,
+                                        parameters);
 }
 
-ContactSolveResult Simulation::solve_contact_system(const ContactSystem& system,
-                                                    std::span<const float> initial_multipliers,
-                                                    const ContactSolveParameters& parameters) {
-  return backend_->solve_contact_forces(system, initial_multipliers, parameters);
-}
-
-DepthAveragedFlowResult Simulation::solve_depth_averaged_flow(
-    const SignalGridSpec& spec, std::span<const float> mobility,
-    const DepthAveragedFlowParameters& parameters) {
-  return backend_->solve_depth_averaged_flow(spec, mobility, parameters);
-}
-
-DepthAveragedPortFlowResult Simulation::solve_depth_averaged_port_flow(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
-    const DepthAveragedPortFlowParameters& parameters) {
-  return backend_->solve_depth_averaged_port_flow(spec, ports, mobility, parameters);
-}
-
-ResolvedFlowResult Simulation::solve_resolved_flow(const SignalGridSpec& spec,
-                                                   std::span<const float> drag,
-                                                   const ResolvedFlowParameters& parameters) {
-  return backend_->solve_resolved_flow(spec, drag, parameters);
-}
-
-ResolvedPortFlowResult Simulation::solve_resolved_port_flow(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
-    const ResolvedPortFlowParameters& parameters) {
-  return backend_->solve_resolved_port_flow(spec, ports, drag, parameters);
-}
-
-InertialFlowResult Simulation::advance_inertial_flow(const SignalGridSpec& spec,
-                                                     std::span<const FlowPort> ports,
-                                                     std::span<const float> drag,
-                                                     const FlowState& state,
-                                                     const InertialFlowParameters& parameters) {
-  return backend_->advance_inertial_flow(spec, ports, drag, state, parameters);
-}
-
-std::vector<float> Simulation::wall_shear_stress(const SignalGridSpec& spec, float viscosity) {
-  return backend_->wall_shear_stress(spec, viscosity);
+FlowResult Simulation::solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
+                                  const FlowParameters& parameters) {
+  return backend_->solve_flow(spec, ports, parameters);
 }
 
 BiomassDeposit Simulation::deposit_biomass(const SignalGridSpec& spec, const DepositCells& cells,
@@ -476,15 +380,12 @@ std::vector<float> Simulation::sample_signals(Vec3 position) const {
 SimulationCheckpoint Simulation::checkpoint() const {
   validate();
   SimulationCheckpoint result{
-      .schema_version = checkpoint_schema_version,
       .time = time_,
       .world = state_.checkpoint(),
       .constraints = constraints_.checkpoint(),
-      .species_rate_plan = species_rate_plan_,
       .signal_grid = signal_grid_.has_value()
                          ? std::optional<SignalGridCheckpoint>(signal_grid_->checkpoint())
                          : std::nullopt,
-      .coupled_rate_plan = coupled_rate_plan_,
   };
   result.validate();
   return result;
@@ -493,22 +394,19 @@ SimulationCheckpoint Simulation::checkpoint() const {
 void Simulation::validate() const {
   state_.validate();
   constraints_.validate();
-  species_rate_plan_.validate();
+  rate_plan_.validate();
   if (signal_grid_.has_value()) {
     signal_grid_->validate();
   }
-  if (coupled_rate_plan_.has_value()) {
-    coupled_rate_plan_->validate();
-    if (!signal_grid_.has_value() ||
-        coupled_rate_plan_->species_count() != state_.species_count() ||
-        coupled_rate_plan_->signal_count() != signal_grid_->spec().signal_count) {
-      throw std::logic_error("simulation coupled rate plan counts disagree with state");
-    }
+  if (rate_plan_.signal_count() != 0 &&
+      (!signal_grid_.has_value() ||
+       rate_plan_.signal_count() != signal_grid_->spec().signal_count)) {
+    throw std::logic_error("simulation rate plan and signal grid counts disagree");
   }
   if (!std::isfinite(time_) || time_ < 0.0) {
     throw std::logic_error("simulation time must be finite and non-negative");
   }
-  if (species_rate_plan_.species_count() != state_.species_count()) {
+  if (rate_plan_.species_count() != state_.species_count()) {
     throw std::logic_error("simulation rate plan and world species counts disagree");
   }
 }

@@ -1,0 +1,383 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "signaling-mutualism"
+  },
+  "spec": {
+    "environment": {
+      "device": {
+        "lattice": {
+          "origin": [
+            -160.0,
+            -160.0,
+            -16.0
+          ],
+          "shape": [
+            80,
+            80,
+            8
+          ],
+          "spacing": [
+            4.0,
+            4.0,
+            4.0
+          ]
+        },
+        "type": "Chamber"
+      },
+      "media": [
+        {
+          "diffusion": 10.0,
+          "signal": "alpha"
+        },
+        {
+          "diffusion": 10.0,
+          "signal": "beta"
+        }
+      ]
+    },
+    "numerics": {
+      "signals": {
+        "solver": {
+          "absoluteTolerance": 9.999999960041972e-13
+        }
+      }
+    },
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 3.5,
+          "type": "Uniform",
+          "upper": 4.0
+        },
+        "exchange": [
+          {
+            "name": "alpha",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "signal": "alpha"
+                        },
+                        {
+                          "species": "alpha inside"
+                        }
+                      ],
+                      "op": "Subtract"
+                    },
+                    {
+                      "cell": "SurfaceArea"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Negate"
+            }
+          },
+          {
+            "name": "beta",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "signal": "beta"
+                        },
+                        {
+                          "species": "beta inside"
+                        }
+                      ],
+                      "op": "Subtract"
+                    },
+                    {
+                      "cell": "SurfaceArea"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Negate"
+            }
+          }
+        ],
+        "expression": [
+          {
+            "name": "alpha inside",
+            "value": {
+              "args": [
+                1.0,
+                {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "args": [
+                            {
+                              "signal": "alpha"
+                            },
+                            {
+                              "species": "alpha inside"
+                            }
+                          ],
+                          "op": "Subtract"
+                        },
+                        {
+                          "cell": "SurfaceArea"
+                        }
+                      ],
+                      "op": "Multiply"
+                    },
+                    64.0
+                  ],
+                  "op": "Divide"
+                }
+              ],
+              "op": "Add"
+            }
+          },
+          {
+            "name": "beta inside",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "signal": "beta"
+                        },
+                        {
+                          "species": "beta inside"
+                        }
+                      ],
+                      "op": "Subtract"
+                    },
+                    {
+                      "cell": "SurfaceArea"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                64.0
+              ],
+              "op": "Divide"
+            }
+          }
+        ],
+        "founders": [
+          {
+            "position": [
+              -3.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "growth": {
+          "args": [
+            0.10000000149011612,
+            {
+              "args": [
+                {
+                  "args": [
+                    0.8999999761581421,
+                    {
+                      "species": "beta inside"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "args": [
+                    0.10000000149011612,
+                    {
+                      "species": "beta inside"
+                    }
+                  ],
+                  "op": "Add"
+                }
+              ],
+              "op": "Divide"
+            }
+          ],
+          "op": "Add"
+        },
+        "name": "alpha maker"
+      },
+      {
+        "divisionLength": {
+          "lower": 3.5,
+          "type": "Uniform",
+          "upper": 4.0
+        },
+        "exchange": [
+          {
+            "name": "alpha",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "signal": "alpha"
+                        },
+                        {
+                          "species": "alpha inside"
+                        }
+                      ],
+                      "op": "Subtract"
+                    },
+                    {
+                      "cell": "SurfaceArea"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Negate"
+            }
+          },
+          {
+            "name": "beta",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "signal": "beta"
+                        },
+                        {
+                          "species": "beta inside"
+                        }
+                      ],
+                      "op": "Subtract"
+                    },
+                    {
+                      "cell": "SurfaceArea"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Negate"
+            }
+          }
+        ],
+        "expression": [
+          {
+            "name": "alpha inside",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "signal": "alpha"
+                        },
+                        {
+                          "species": "alpha inside"
+                        }
+                      ],
+                      "op": "Subtract"
+                    },
+                    {
+                      "cell": "SurfaceArea"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                64.0
+              ],
+              "op": "Divide"
+            }
+          },
+          {
+            "name": "beta inside",
+            "value": {
+              "args": [
+                1.0,
+                {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "args": [
+                            {
+                              "signal": "beta"
+                            },
+                            {
+                              "species": "beta inside"
+                            }
+                          ],
+                          "op": "Subtract"
+                        },
+                        {
+                          "cell": "SurfaceArea"
+                        }
+                      ],
+                      "op": "Multiply"
+                    },
+                    64.0
+                  ],
+                  "op": "Divide"
+                }
+              ],
+              "op": "Add"
+            }
+          }
+        ],
+        "founders": [
+          {
+            "position": [
+              3.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "growth": {
+          "args": [
+            0.10000000149011612,
+            {
+              "args": [
+                {
+                  "args": [
+                    0.8999999761581421,
+                    {
+                      "species": "alpha inside"
+                    }
+                  ],
+                  "op": "Multiply"
+                },
+                {
+                  "args": [
+                    0.10000000149011612,
+                    {
+                      "species": "alpha inside"
+                    }
+                  ],
+                  "op": "Add"
+                }
+              ],
+              "op": "Divide"
+            }
+          ],
+          "op": "Add"
+        },
+        "name": "beta maker"
+      }
+    ],
+    "title": "signaling mutualism"
+  }
+}

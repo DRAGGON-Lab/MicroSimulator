@@ -1,6 +1,6 @@
 # ADR 0021: finite-aspect flow drift
 
-- Status: accepted
+- Status: accepted; drift is part of a step and has no call of its own
 - Date: 2026-08-16
 - Amended: 2026-09-10
 

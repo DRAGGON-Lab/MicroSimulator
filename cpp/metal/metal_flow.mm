@@ -23,10 +23,11 @@
 #include "core/flow_depth_system.hpp"
 #include "core/flow_multigrid.hpp"
 #include "core/flow_resolved_system.hpp"
+#include "core/flow_solve.hpp"
 #include "core/flow_solve_probe.hpp"
 #include "core/shared_constants.hpp"
-#include "metal_compile_options.hpp"
 #include "metal_flow.hpp"
+#include "metal_support.hpp"
 #include "microsimulator/metal/depth_flow_source.hpp"
 #include "microsimulator/metal/flow_source.hpp"
 
@@ -91,65 +92,6 @@ MetalDepthFlowScales depth_flow_scales(const MetalFloat4& spacing) {
   };
 }
 
-[[noreturn]] void throw_metal_error(const char* operation, NSError* error) {
-  const char* detail = error == nil ? "unknown Metal error" : error.localizedDescription.UTF8String;
-  throw std::runtime_error(std::string(operation) + ": " + detail);
-}
-
-id<MTLLibrary> compile_library(id<MTLDevice> device, const char* text, MTLCompileOptions* options,
-                               const char* operation) {
-  NSString* source = [NSString stringWithUTF8String:text];
-  if (source == nil) {
-    throw std::runtime_error(std::string(operation) + ": source is not valid UTF-8");
-  }
-  NSError* error = nil;
-  id<MTLLibrary> library = [device newLibraryWithSource:source options:options error:&error];
-  if (library == nil) {
-    throw_metal_error(operation, error);
-  }
-  return library;
-}
-
-id<MTLDevice> select_device(std::uint32_t device_index) {
-  NSArray<id<MTLDevice>>* devices = MTLCopyAllDevices();
-  if (devices.count == 0) {
-    id<MTLDevice> default_device = MTLCreateSystemDefaultDevice();
-    if (device_index == 0 && default_device != nil) {
-      return default_device;
-    }
-    if (default_device == nil) {
-      throw std::runtime_error("Metal is unavailable on this system");
-    }
-  }
-  if (static_cast<NSUInteger>(device_index) >= devices.count) {
-    throw std::out_of_range("Metal device index is unavailable");
-  }
-  return devices[device_index];
-}
-
-id<MTLComputePipelineState> make_pipeline(id<MTLDevice> device, id<MTLLibrary> library,
-                                          NSString* name) {
-  id<MTLFunction> function = [library newFunctionWithName:name];
-  if (function == nil) {
-    throw std::runtime_error(std::string("Metal flow function is missing: ") + name.UTF8String);
-  }
-  NSError* error = nil;
-  id<MTLComputePipelineState> pipeline = [device newComputePipelineStateWithFunction:function
-                                                                               error:&error];
-  if (pipeline == nil) {
-    throw_metal_error("failed to create a Metal flow pipeline", error);
-  }
-  return pipeline;
-}
-
-void wait_for_command(id<MTLCommandBuffer> command, const char* operation) {
-  [command commit];
-  [command waitUntilCompleted];
-  if (command.status == MTLCommandBufferStatusError) {
-    throw_metal_error(operation, command.error);
-  }
-}
-
 std::uint32_t checked_count(std::size_t count, const char* description) {
   if (count == 0 || count > std::numeric_limits<std::uint32_t>::max()) {
     throw std::overflow_error(std::string("Metal flow ") + description +
@@ -192,25 +134,16 @@ MetalFlowGridParameters make_grid_parameters(const detail::FlowGridLayout& layou
   };
 }
 
-struct PcgReport {
-  std::uint32_t iterations{0};
-  float relative_residual{0.0F};
-};
-
 }  // namespace
 
 struct FlowSolver::Impl {
   explicit Impl(std::uint32_t device_index) {
     @autoreleasepool {
       device = select_device(device_index);
-      queue = [device newCommandQueue];
-      if (queue == nil) {
-        throw std::runtime_error("failed to create a Metal flow command queue");
-      }
-      id<MTLLibrary> library =
-          compile_library(device, flow_source, safe_math_options(), "failed to compile Metal flow");
-      id<MTLLibrary> depth_library = compile_library(device, depth_flow_source, safe_math_options(),
-                                                     "failed to compile Metal depth flow");
+      queue = make_queue(device);
+      id<MTLLibrary> library = compile_library(device, flow_source, "flow", safe_math_options());
+      id<MTLLibrary> depth_library =
+          compile_library(device, depth_flow_source, "depth flow", safe_math_options());
       depth_operator = make_pipeline(device, depth_library, @"depth_pair_operator");
       depth_velocity = make_pipeline(device, depth_library, @"depth_pair_velocity");
       depth_initialize = make_pipeline(device, depth_library, @"depth_pair_initialize");
@@ -226,8 +159,6 @@ struct FlowSolver::Impl {
       momentum = make_pipeline(device, library, @"resolved_flow_momentum");
       gradient = make_pipeline(device, library, @"resolved_flow_gradient");
       divergence = make_pipeline(device, library, @"resolved_flow_divergence");
-      wall_shear = make_pipeline(device, library, @"resolved_flow_wall_shear");
-      convection = make_pipeline(device, library, @"resolved_flow_convection");
       pcg_initialize = make_pipeline(device, library, @"flow_pcg_initialize");
       pcg_precondition = make_pipeline(device, library, @"flow_pcg_precondition");
       vector_combine = make_pipeline(device, library, @"flow_vector_combine");
@@ -264,12 +195,7 @@ struct FlowSolver::Impl {
   }
 
   id<MTLBuffer> allocate(std::size_t byte_count, const char* description) const {
-    id<MTLBuffer> buffer = [device newBufferWithLength:byte_count
-                                               options:MTLResourceStorageModeShared];
-    if (buffer == nil) {
-      throw std::runtime_error(std::string("failed to allocate Metal flow ") + description);
-    }
-    return buffer;
+    return allocate_buffer(device, byte_count, description);
   }
 
   template <typename T>
@@ -295,11 +221,8 @@ struct FlowSolver::Impl {
       if (command == nil || encoder == nil) {
         throw std::runtime_error(std::string(operation) + ": failed to create a command");
       }
-      [encoder setComputePipelineState:pipeline];
       bind(encoder);
-      const auto width = std::min<NSUInteger>(pipeline.maxTotalThreadsPerThreadgroup, 256);
-      [encoder dispatchThreads:MTLSizeMake(count, 1, 1)
-          threadsPerThreadgroup:MTLSizeMake(width, 1, 1)];
+      metal::dispatch(encoder, pipeline, count);
       [encoder endEncoding];
       wait_for_command(command, operation);
     }
@@ -446,8 +369,7 @@ struct FlowSolver::Impl {
   // Solves one depth-averaged pressure system for the velocity on every face
   // of its grid and the pressure at every site.
   detail::DepthSystemSolve solve_depth_system(const detail::DepthAveragedFlowSystem& system,
-                                              float tolerance, std::uint32_t max_iterations,
-                                              PcgReport& report) const {
+                                              float tolerance, std::uint32_t max_iterations) const {
     const auto grid = make_grid_parameters(system.layout());
     const auto& active = system.active();
     const auto count = static_cast<std::uint32_t>(active.size());
@@ -463,9 +385,9 @@ struct FlowSolver::Impl {
     const auto face_pressure_buffer = upload<float>(system.face_pressure(), "depth face pressure");
     const auto solution_buffer = pair_buffer(count, "depth active pressure");
     const auto velocity_buffer = float_buffer(grid.total_face_count, "depth velocity");
-    report = solve_depth_pcg(rhs_buffer, diagonal_buffer, neighbor_buffer, conductance_buffer,
-                             boundary_buffer, solution_buffer, count, grid.spacing, tolerance,
-                             max_iterations);
+    const auto report = solve_depth_pcg(rhs_buffer, diagonal_buffer, neighbor_buffer,
+                                        conductance_buffer, boundary_buffer, solution_buffer, count,
+                                        grid.spacing, tolerance, max_iterations);
     // The velocity kernel reads a pressure at every site of the grid; a new
     // buffer is zero, which is the pressure of a site that is not active.
     const auto pressure_buffer = pair_buffer(grid.site_count, "depth pressure");
@@ -483,8 +405,11 @@ struct FlowSolver::Impl {
                [encoder setBuffer:face_pressure_buffer offset:0 atIndex:5];
              });
     const auto* values = static_cast<const float*>(velocity_buffer.contents);
-    detail::DepthSystemSolve result{.velocity = {values, values + grid.total_face_count},
-                                    .pressure = std::vector<double>(grid.site_count, 0.0)};
+    detail::DepthSystemSolve result{
+        .velocity = {values, values + grid.total_face_count},
+        .pressure = std::vector<double>(grid.site_count, 0.0),
+        .iterations = report.iterations,
+        .relative_residual = static_cast<float>(report.relative_residual)};
     for (std::uint32_t index = 0; index < count; ++index) {
       result.pressure[active.sites[index]] =
           static_cast<double>(solved[index].high) + static_cast<double>(solved[index].low);
@@ -496,11 +421,13 @@ struct FlowSolver::Impl {
   // double-word vectors, which follow the double-precision vectors of the CPU
   // and CUDA backends. The solve's scalars stay on the device, so the host
   // waits once for each batch of iterations.
-  PcgReport solve_depth_pcg(id<MTLBuffer> right_hand_side, id<MTLBuffer> diagonal,
-                            id<MTLBuffer> neighbors, id<MTLBuffer> conductance,
-                            id<MTLBuffer> boundary_conductance, id<MTLBuffer> solution,
-                            std::uint32_t count, const MetalFloat4& spacing, float tolerance,
-                            std::uint32_t max_iterations) const {
+  detail::ConjugateGradientReport solve_depth_pcg(id<MTLBuffer> right_hand_side,
+                                                  id<MTLBuffer> diagonal, id<MTLBuffer> neighbors,
+                                                  id<MTLBuffer> conductance,
+                                                  id<MTLBuffer> boundary_conductance,
+                                                  id<MTLBuffer> solution, std::uint32_t count,
+                                                  const MetalFloat4& spacing, float tolerance,
+                                                  std::uint32_t max_iterations) const {
     const auto scales = depth_flow_scales(spacing);
     // A system of up to this many sites is solved in one threadgroup, every
     // iteration in one command.
@@ -645,11 +572,9 @@ struct FlowSolver::Impl {
               };
             },
     };
-    const auto report = detail::batched_conjugate_gradient(
-        operations, tolerance, max_iterations, in_one_group ? max_iterations : depth_batch,
-        "Metal depth-averaged flow");
-    return {.iterations = report.iterations,
-            .relative_residual = static_cast<float>(report.relative_residual)};
+    return detail::batched_conjugate_gradient(operations, tolerance, max_iterations,
+                                              in_one_group ? max_iterations : depth_batch,
+                                              "Metal depth-averaged flow");
   }
 
   void combine(id<MTLBuffer> source, id<MTLBuffer> target, float alpha, float beta,
@@ -703,8 +628,8 @@ struct FlowSolver::Impl {
   };
 
   // Everything on the device that depends on a block system's operator and
-  // not on its right-hand side. Solves of one operator, as the steps of a
-  // flow with inertia and the solves of a port basis are, share it.
+  // not on its right-hand side. Solves of one operator, as the solves of a
+  // port basis and the passes of a refined solve are, share it.
   struct Prepared {
     std::vector<std::uint8_t> fluid_mask;
     std::vector<std::uint8_t> active_mask;
@@ -1125,19 +1050,8 @@ struct FlowSolver::Impl {
   std::uint32_t settle(Solve& solve, std::uint32_t limit, const char* label) const {
     const auto* counters = static_cast<const std::uint32_t*>(solve.counters.contents);
     const auto iterations = counters[shared_iterations];
-    static constexpr std::array<const char*, 6> failures{
-        "",
-        "encountered non-positive curvature",
-        "produced a non-finite step",
-        "produced a non-finite residual",
-        "encountered a preconditioner breakdown",
-        "produced a non-finite direction",
-    };
-    const auto failure = counters[shared_failure];
-    if (failure != 0) {
-      throw std::runtime_error(std::string(label) + " conjugate gradient " +
-                               failures[std::min<std::uint32_t>(failure, 5)]);
-    }
+    detail::check_conjugate_gradient(
+        static_cast<detail::ConjugateGradientFailure>(counters[shared_failure]), label);
     if (counters[shared_converged] != 0) {
       solve.budget = iterations + std::max<std::uint32_t>(2, iterations / 4);
     } else {
@@ -1254,24 +1168,6 @@ struct FlowSolver::Impl {
     });
   }
 
-  // div(u u) at every face of a system that carries flow.
-  std::vector<float> convect(const detail::ResolvedFlowSystem& system,
-                             std::span<const float> velocity) const {
-    auto& held = prepare(system);
-    const auto faces = held.grid.total_face_count;
-    std::memcpy(held.scaled.contents, velocity.data(), velocity.size_bytes());
-    dispatch(convection, faces, "Metal resolved-flow convection failed",
-             [&](id<MTLComputeCommandEncoder> encoder) {
-               [encoder setBuffer:held.scaled offset:0 atIndex:0];
-               [encoder setBuffer:held.active offset:0 atIndex:1];
-               [encoder setBuffer:held.exists offset:0 atIndex:2];
-               [encoder setBuffer:held.gradient offset:0 atIndex:3];
-               [encoder setBytes:&held.grid length:sizeof(held.grid) atIndex:4];
-             });
-    const auto* values = static_cast<const float*>(held.gradient.contents);
-    return {values, values + faces};
-  }
-
   // Solves one resolved block system and returns its velocity on every face
   // and its pressure at every site. A block vector is one buffer, the faces
   // and then the sites. Each step of the outer iteration is one command: the
@@ -1316,11 +1212,6 @@ struct FlowSolver::Impl {
     ops.dot = [&](const Vector& a, const Vector& b) {
       return dot(a->buffer, b->buffer, total, held.partials);
     };
-    ops.apply = [&](const Vector& input, Vector& output) {
-      run_command("Metal resolved-flow operator failed", [&](id<MTLComputeCommandEncoder> encoder) {
-        encode_block_operator(encoder, held, input->buffer, output->buffer);
-      });
-    };
     std::uint64_t inner_iterations = 0;
     const auto settle_all = [&] {
       inner_iterations +=
@@ -1328,14 +1219,6 @@ struct FlowSolver::Impl {
       inner_iterations +=
           settle(held.pressure_second, parameters.max_inner_iterations, "Metal pressure");
       inner_iterations += settle(held.momentum, parameters.max_inner_iterations, "Metal momentum");
-    };
-    ops.precondition = [&](const Vector& input, Vector& output) {
-      run_command("Metal resolved-flow preconditioner failed",
-                  [&](id<MTLComputeCommandEncoder> encoder) {
-                    encode_precondition(encoder, held, input->buffer, output->buffer,
-                                        parameters.inner_relative_tolerance);
-                  });
-      settle_all();
     };
     ops.arnoldi = [&](const std::vector<Vector>& basis, Vector& direction, Vector& next) {
       if (basis.size() > projection_stride) {
@@ -1448,8 +1331,6 @@ struct FlowSolver::Impl {
         .outer_iterations = solution.iterations,
         .inner_iterations = inner_iterations,
         .relative_residual = static_cast<float>(solution.relative_residual),
-        .momentum_relative_residual = 0.0F,
-        .divergence_rms = 0.0,
     };
   }
 
@@ -1471,8 +1352,6 @@ struct FlowSolver::Impl {
   id<MTLComputePipelineState> momentum;
   id<MTLComputePipelineState> gradient;
   id<MTLComputePipelineState> divergence;
-  id<MTLComputePipelineState> wall_shear;
-  id<MTLComputePipelineState> convection;
   id<MTLComputePipelineState> pcg_initialize;
   id<MTLComputePipelineState> pcg_precondition;
   id<MTLComputePipelineState> vector_subtract;
@@ -1494,12 +1373,7 @@ struct FlowSolver::Impl {
   id<MTLComputePipelineState> vector_project_dot;
   id<MTLComputePipelineState> scalar_inverse_root;
   id<MTLComputePipelineState> vector_scale;
-  // Where the device's conjugate-gradient kernels keep a solve's scalars and
-  // counters.
-  static constexpr std::uint32_t shared_rho = 0;
-  static constexpr std::uint32_t shared_curvature = 1;
-  static constexpr std::uint32_t shared_residual_squared = 2;
-  static constexpr std::uint32_t shared_next_rho = 3;
+  // Where the device's conjugate-gradient kernels keep a solve's counters.
   static constexpr std::uint32_t shared_iterations = 0;
   static constexpr std::uint32_t shared_converged = 2;
   static constexpr std::uint32_t shared_failure = 3;
@@ -1518,121 +1392,17 @@ FlowSolver::FlowSolver(std::uint32_t device_index) : impl_(std::make_unique<Impl
 
 FlowSolver::~FlowSolver() = default;
 
-DepthAveragedFlowResult FlowSolver::solve_depth_averaged(
-    const SignalGridSpec& spec, std::span<const float> mobility,
-    const DepthAveragedFlowParameters& parameters) {
-  return detail::solve_shallow_axis_flow(
-      spec, mobility, parameters,
-      [&](const detail::DepthAveragedFlowSystem& system, DepthAveragedFlowReport& report) {
-        PcgReport solve;
-        auto solved = impl_->solve_depth_system(system, parameters.relative_tolerance,
-                                                parameters.max_iterations, solve);
-        report.iterations += solve.iterations;
-        report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
-        return solved;
-      });
-}
-
-DepthAveragedPortFlowResult FlowSolver::solve_depth_averaged_ports(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> mobility,
-    const DepthAveragedPortFlowParameters& parameters) {
-  parameters.validate();
-  const detail::ShallowPortFlow flow(spec, ports, mobility, parameters.cells);
-  DepthAveragedPortFlowReport report;
-  const auto solution = flow.solve(
-      parameters.viscosity,
-      [&](const detail::DepthAveragedFlowSystem& system) {
-        PcgReport solve;
-        auto solved = impl_->solve_depth_system(system, parameters.relative_tolerance,
-                                                parameters.max_iterations, solve);
-        report.iterations += solve.iterations;
-        report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
-        return solved;
+FlowResult FlowSolver::solve(const SignalGridSpec& spec, std::span<const FlowPort> ports,
+                             const FlowParameters& parameters) {
+  return detail::solve_flow(
+      spec, ports, parameters,
+      [&](const detail::DepthAveragedFlowSystem& system, float tolerance,
+          std::uint32_t max_iterations) {
+        return impl_->solve_depth_system(system, tolerance, max_iterations);
       },
-      parameters.keep_basis);
-  report.solves = solution.solves;
-  report.max_speed = solution.max_speed;
-  return {
-      .field =
-          detail::make_velocity_field(spec, flow.reduction().original_layout(), solution.velocity),
-      .pressure = solution.pressure,
-      .report = report,
-      .ports = solution.ports,
-      .basis = solution.basis,
-  };
-}
-
-ResolvedFlowResult FlowSolver::solve_resolved(const SignalGridSpec& spec,
-                                              std::span<const float> drag,
-                                              const ResolvedFlowParameters& parameters) {
-  return detail::solve_resolved_axis_flow(
-      spec, drag, parameters,
       [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
         return impl_->solve_resolved_system(system, controls);
       });
-}
-
-ResolvedPortFlowResult FlowSolver::solve_resolved_ports(
-    const SignalGridSpec& spec, std::span<const FlowPort> ports, std::span<const float> drag,
-    const ResolvedPortFlowParameters& parameters) {
-  return detail::solve_resolved_port_flow(
-      spec, ports, drag, parameters,
-      [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
-        return impl_->solve_resolved_system(system, controls);
-      });
-}
-
-InertialFlowResult FlowSolver::advance_inertial(const SignalGridSpec& spec,
-                                                std::span<const FlowPort> ports,
-                                                std::span<const float> drag, const FlowState& state,
-                                                const InertialFlowParameters& parameters) {
-  return detail::advance_inertial_port_flow(
-      spec, ports, drag, state, parameters,
-      [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
-        return impl_->solve_resolved_system(system, controls);
-      },
-      [&](const detail::ResolvedFlowSystem& system, std::span<const float> velocity) {
-        return impl_->convect(system, velocity);
-      });
-}
-
-std::vector<float> FlowSolver::wall_shear_stress(const SignalGridSpec& spec, float viscosity) {
-  spec.validate();
-  if (!std::isfinite(viscosity) || viscosity <= 0.0F) {
-    throw std::invalid_argument("flow viscosity must be finite and positive");
-  }
-  if (!spec.velocity_field.has_value()) {
-    throw std::invalid_argument("wall shear stress needs a velocity field");
-  }
-  const detail::FlowGridLayout layout(spec);
-  const auto grid = make_grid_parameters(layout);
-  const auto inputs = detail::wall_shear_inputs(spec, layout);
-  std::vector<std::uint8_t> fluid(layout.site_count());
-  for (std::size_t site = 0; site < fluid.size(); ++site) {
-    fluid[site] = spec.solid_site(site) ? 0 : 1;
-  }
-  const auto periodic = [](const GridBoundary& boundary) {
-    return boundary.kind == GridBoundaryKind::periodic ? 1U : 0U;
-  };
-  const device::WallShearData data{.periodic_x = periodic(spec.x_lower),
-                                   .periodic_y = periodic(spec.y_lower),
-                                   .periodic_z = periodic(spec.z_lower),
-                                   .viscosity = viscosity};
-  const auto velocity_buffer = impl_->upload<float>(inputs.velocity, "wall shear velocity");
-  const auto reach_buffer = impl_->upload<float>(inputs.reach, "wall shear reach");
-  const auto fluid_buffer = impl_->upload<std::uint8_t>(fluid, "wall shear fluid mask");
-  const auto shear_buffer = impl_->float_buffer(grid.site_count, "wall shear");
-  impl_->dispatch(impl_->wall_shear, grid.site_count, "Metal wall shear stress failed",
-                  [&](id<MTLComputeCommandEncoder> encoder) {
-                    [encoder setBuffer:velocity_buffer offset:0 atIndex:0];
-                    [encoder setBuffer:fluid_buffer offset:0 atIndex:1];
-                    [encoder setBuffer:shear_buffer offset:0 atIndex:2];
-                    [encoder setBytes:&grid length:sizeof(grid) atIndex:3];
-                    [encoder setBytes:&data length:sizeof(data) atIndex:4];
-                    [encoder setBuffer:reach_buffer offset:0 atIndex:5];
-                  });
-  const auto* values = static_cast<const float*>(shear_buffer.contents);
-  return {values, values + grid.site_count};
 }
 
 // Each flow kernel Metal computes, by its name across the engine.
@@ -1691,44 +1461,6 @@ detail::ProbeOutputs FlowSolver::probe(const detail::KernelProbe& probe) {
                     });
     const auto* values = static_cast<const float*>(divergence.contents);
     return {{"divergence", std::vector<double>(values, values + sites)}};
-  }
-  if (probe.kernel == "resolved_flow_convection") {
-    const auto velocity = impl_->upload<float>(probe.floats("velocity"), "probe velocity");
-    const auto active = impl_->upload<std::uint8_t>(probe.mask("active"), "probe active mask");
-    const auto exists = impl_->upload<std::uint8_t>(probe.mask("exists"), "probe face mask");
-    const auto output = impl_->float_buffer(faces, "probe output");
-    impl_->dispatch(impl_->convection, faces, "Metal resolved convection probe failed",
-                    [&](id<MTLComputeCommandEncoder> encoder) {
-                      [encoder setBuffer:velocity offset:0 atIndex:0];
-                      [encoder setBuffer:active offset:0 atIndex:1];
-                      [encoder setBuffer:exists offset:0 atIndex:2];
-                      [encoder setBuffer:output offset:0 atIndex:3];
-                      [encoder setBytes:&grid length:sizeof(grid) atIndex:4];
-                    });
-    const auto* values = static_cast<const float*>(output.contents);
-    return {{"output", std::vector<double>(values, values + faces)}};
-  }
-  if (probe.kernel == "resolved_flow_wall_shear") {
-    const auto flag = [&](const char* name) { return probe.scalar(name) != 0.0F ? 1U : 0U; };
-    const device::WallShearData data{.periodic_x = flag("periodic_x"),
-                                     .periodic_y = flag("periodic_y"),
-                                     .periodic_z = flag("periodic_z"),
-                                     .viscosity = probe.scalar("viscosity")};
-    const auto velocity = impl_->upload<float>(probe.floats("velocity"), "probe velocity");
-    const auto fluid = impl_->upload<std::uint8_t>(probe.mask("fluid"), "probe fluid mask");
-    const auto reach = impl_->upload<float>(probe.floats("reach"), "probe reach");
-    const auto shear = impl_->float_buffer(grid.site_count, "probe shear");
-    impl_->dispatch(impl_->wall_shear, grid.site_count, "Metal wall shear probe failed",
-                    [&](id<MTLComputeCommandEncoder> encoder) {
-                      [encoder setBuffer:velocity offset:0 atIndex:0];
-                      [encoder setBuffer:fluid offset:0 atIndex:1];
-                      [encoder setBuffer:shear offset:0 atIndex:2];
-                      [encoder setBytes:&grid length:sizeof(grid) atIndex:3];
-                      [encoder setBytes:&data length:sizeof(data) atIndex:4];
-                      [encoder setBuffer:reach offset:0 atIndex:5];
-                    });
-    const auto* values = static_cast<const float*>(shear.contents);
-    return {{"shear", std::vector<double>(values, values + grid.site_count)}};
   }
   if (probe.kernel == "resolved_flow_block_operator") {
     const auto total = faces + grid.site_count;

@@ -66,9 +66,6 @@ namespace fs = std::filesystem;
   auto definition = ms::model_definition_from_json(ms::normalize_document(document));
   definition.extensions = ms::JsonValue::object({});
   definition.extensions_required.clear();
-  definition.metadata.name_space.clear();
-  definition.metadata.labels = ms::JsonValue::object({});
-  definition.metadata.annotations = ms::JsonValue::object({});
   return definition;
 }
 

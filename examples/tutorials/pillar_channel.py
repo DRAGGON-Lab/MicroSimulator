@@ -69,7 +69,7 @@ def _device() -> ms.Chamber:
         cylinders=pillars,
         lattice=LATTICE,
         walls_block_signals=True,
-        y_flow_faces=True,
+        ports=[ms.Port(ms.GridFace.Y_LOWER, speed=FLOW_SPEED), ms.Port(ms.GridFace.Y_UPPER)],
     )
 
 
@@ -90,12 +90,11 @@ def build(context: ms.ModelContext) -> ms.Model:
     # The device is loaded flooded with fresh media before flow starts.
     channel = (
         _device()
-        .flowing(FLOW_SPEED)
         .carrying(
             nutrient,
             ms.Medium(diffusion=NUTRIENT_DIFFUSION, inlet=NUTRIENT_INLET, initial=NUTRIENT_INLET),
         )
-        .washing_out_beyond(WASHOUT_Y)
+        .removing_cells_where(ms.abs(ms.cell.y) > WASHOUT_Y)
     )
     founders = [
         ms.Founder(position=(x, y, 0.0), direction=(0.0, 1.0, 0.0), fixed=True)

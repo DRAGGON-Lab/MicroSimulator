@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "microsimulator/json.hpp"
-#include "microsimulator/species.hpp"
+#include "microsimulator/rate_plan.hpp"
 
 namespace microsimulator {
 

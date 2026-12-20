@@ -37,13 +37,11 @@ export const recordNames: Record<Language, Record<string, string>> = {
     fluid: "ms.Fluid",
     surface: "ms.Surface",
     adhesion: "ms.Adhesion",
-    trap_channel: "ms.TrapChannel",
-    biopixel_trap: "ms.BiopixelTrap",
     layout: "ms.Layout",
     substrate: "ms.Substrate",
     dish: "ms.Dish",
     chamber: "ms.Chamber",
-    port: "ms.LayoutPort",
+    port: "ms.Port",
     plane: "ms.PlaneConstraintInit",
     sphere: "ms.SphereConstraintInit",
     box: "ms.BoxConstraintInit",
@@ -62,14 +60,12 @@ export const recordNames: Record<Language, Record<string, string>> = {
     fluid: "ms::Fluid",
     surface: "ms::Surface",
     adhesion: "ms::Adhesion",
-    trap_channel: "ms::TrapChannel",
-    biopixel_trap: "ms::BiopixelTrap",
     layout: "ms::Layout",
     substrate: "ms::Substrate",
     dish: "ms::Dish",
     chamber: "ms::Chamber",
     fluid_box: "ms::FluidBox",
-    port: "ms::LayoutPort",
+    port: "ms::Port",
     plane: "ms::PlaneConstraintInit",
     sphere: "ms::SphereConstraintInit",
     box: "ms::BoxConstraintInit",
@@ -89,8 +85,6 @@ export const recordNames: Record<Language, Record<string, string>> = {
     fluid: "Fluid",
     surface: "Surface",
     adhesion: "Adhesion",
-    trap_channel: "TrapChannelDevice",
-    biopixel_trap: "BiopixelTrapDevice",
     layout: "LayoutDevice",
     substrate: "SubstrateDevice",
     dish: "DishDevice",
@@ -139,14 +133,12 @@ export const enumNames: Record<
     jitter: "ms.Jitter",
     face: "ms.GridFace",
     region: "ms.ConstraintRegion",
-    integration: "ms.SignalIntegrationKind",
     advection: "ms.SignalAdvectionKind",
   },
   cpp: {
     jitter: "ms::Jitter",
     face: "ms::GridFace",
     region: "ms::ConstraintRegion",
-    integration: "ms::SignalIntegrationKind",
     advection: "ms::SignalAdvectionKind",
     time_unit: "ms::TimeUnit",
     subject: "ms::ReferenceSubject",
@@ -155,7 +147,6 @@ export const enumNames: Record<
     jitter: "Jitter",
     face: "Face",
     region: "AllowedRegion",
-    integration: "SignalIntegration",
     advection: "SignalAdvection",
     time_unit: "TimeUnit",
   },
@@ -170,25 +161,14 @@ export const cppTimeUnits: Record<string, string> = {
 
 // The members a language names otherwise than the record does.
 export const memberNames: Record<Language, Record<string, string>> = {
-  python: { parallel_sine_threshold: "contact_parallel_sine_threshold" },
-  cpp: { parallel_sine_threshold: "contact_parallel_sine_threshold" },
+  python: {},
+  cpp: {},
   rust: {},
   typescript: {},
 };
 
 // The members of a mechanics record that Rust states with `contact`.
-export const contactMembers = [
-  "overlap_tolerance",
-  "candidate_margin",
-  "max_overlap_recovery",
-  "max_growth_fraction",
-  "max_iterations",
-  "max_refinements",
-  "max_step_halvings",
-  "parallel_sine_threshold",
-  "contact_degeneracy_epsilon",
-  "constraint_degeneracy_epsilon",
-];
+export const contactMembers = ["overlap_tolerance", "max_iterations"];
 
 // The words of a value written in upper case, each capitalized and an
 // acronym as one word: the variant a Rust enum gives it.
@@ -202,7 +182,7 @@ export function rustVariant(value: string): string {
     .join("");
 }
 
-// A value in lower snake case: `CrankNicolson` as `crank_nicolson`, and `XY`
+// A value in lower snake case: `VanLeer` as `van_leer`, and `XY`
 // as `xy`.
 export function lowerSnake(value: string): string {
   return value
@@ -807,28 +787,10 @@ class Printer {
 }
 
 // What Rust states apart from what Python gives one verb: the limits of the
-// contact solve, of the flow solve, and of a layout's ports, and the turn
-// daughters take.
+// contact solve and the turn daughters take.
 function forRust(program: Program): Program {
   const rewrite = (node: Node): Node => {
     if (node.k !== "verb") {
-      if (node.k === "record" && node.type === "layout") {
-        const tolerance = node.fields.find(
-          ([name]) => name === "flow_tolerance",
-        );
-        if (tolerance !== undefined) {
-          const device: Node = {
-            ...node,
-            fields: node.fields.filter((field) => field !== tolerance),
-          };
-          return {
-            k: "verb",
-            on: device,
-            verb: "solving_ports_to",
-            args: [tolerance[1]],
-          };
-        }
-      }
       return node;
     }
     const on = rewrite(node.on);
@@ -858,36 +820,15 @@ function forRust(program: Program): Program {
             args: [{ k: "record", type: "contact", fields: contact }],
           };
     }
-    if (node.verb === "resolving_flow_every") {
-      const fields = second?.k === "record" ? second.fields : [];
-      const limit = (name: string) =>
-        fields.find(([member]) => member === name)?.[1];
-      const feedback: Node = {
-        k: "record",
-        type: "flow_feedback",
-        fields: fields.filter(
-          ([name]) => name !== "tolerance" && name !== "max_iterations",
-        ),
-      };
-      const stated: Node = {
-        k: "verb",
+    if (node.verb === "resolving_flow_every" && second === undefined) {
+      return {
+        ...node,
         on,
-        verb: "resolving_flow_every",
-        args: [first as Node, feedback],
+        args: [
+          first as Node,
+          { k: "record", type: "flow_feedback", fields: [] },
+        ],
       };
-      const tolerance = limit("tolerance");
-      const iterations = limit("max_iterations");
-      return tolerance === undefined && iterations === undefined
-        ? stated
-        : {
-            k: "verb",
-            on: stated,
-            verb: "solving_flow_to",
-            args: [
-              tolerance ?? { k: "num", v: 1e-6 },
-              iterations ?? { k: "num", v: 50000 },
-            ],
-          };
     }
     if (node.verb === "refreshing_degradation_every" && second === undefined) {
       return { ...node, on, args: [first as Node, { k: "num", v: 4 }] };
@@ -917,15 +858,10 @@ function forRust(program: Program): Program {
 verbs["model"] = {
   ...verbs["model"],
   contact: { params: [{ record: "contact" }], result: "model" },
-  solving_flow_to: { params: ["num", "int"], result: "model" },
 };
 verbs["strain"] = {
   ...verbs["strain"],
   with_jitter: { params: [{ enum: "jitter" }], result: "strain" },
-};
-verbs["env"] = {
-  ...verbs["env"],
-  solving_ports_to: { params: ["num"], result: "env" },
 };
 records["contact"] = (records["mechanics"] ?? []).filter(([name]) =>
   contactMembers.includes(name),

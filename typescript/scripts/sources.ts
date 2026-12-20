@@ -1,6 +1,6 @@
 // Writes tests/source at the repository's root: a set of models, each as the
-// program that states it in Python, C++, Rust, and TypeScript. The test
-// suites of those languages run the programs and hold each to its model.
+// program that states it in Python, C++, and Rust. The test suites of those
+// languages run the programs and hold each to its model.
 // With --check, writes nothing and fails when a file differs from what the
 // models give.
 
@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import * as api from "../src/index.ts";
-import { sourceLanguages, sourceOf, type Model } from "../src/index.ts";
+import { sourceOf, type Model } from "../src/index.ts";
 
 const specification = new URL("../../spec/v1alpha1/examples/", import.meta.url);
 const output = new URL("../../tests/source/", import.meta.url);
@@ -27,7 +27,7 @@ export const written = [
   "tutorial-signaling",
 ];
 
-const extensions = { python: "py", cpp: "cpp", rust: "rs", typescript: "ts" };
+const extensions = { python: "py", cpp: "cpp", rust: "rs" } as const;
 
 // A model that states a little of everything a builder can.
 export function everything(): Model {
@@ -56,6 +56,7 @@ export function everything(): Model {
     .degrades(cue, api.abs(api.cell.x.minus(1)))
     .reports(ratio, copies.over(10))
     .dividesAfterAdding(api.normal(1.9, 0.45).atLeast(0.1).atMost(4), "XYZ")
+    .splittingAt(api.uniform(0.4, 0.6))
     .inheriting([gfp], api.noisy(0.9, 1.1))
     .partitioning([copies])
     .anchoring()
@@ -76,7 +77,6 @@ export function everything(): Model {
         { low: [40, 5, 0], high: [80, 15, 2] },
       ],
       size: [80, 20],
-      inlet: "XLower",
       wallThickness: 2,
       ports: [
         {
@@ -87,10 +87,9 @@ export function everything(): Model {
           schedule: { times: [1, 2], values: [8, 5], ramp: true },
           media: { nutrient: 10 },
         },
-        { side: "XUpper", low: 5, high: 15, pressure: 0 },
+        { side: "XUpper", pressure: 0 },
       ],
       resolvedFlow: true,
-      flowTolerance: 1e-5,
     })
     .withFluid({ viscosity: 0.002 })
     .withSurface({
@@ -103,7 +102,6 @@ export function everything(): Model {
         sites: 3,
       },
     })
-    .flowing(12.5)
     .carrying(nutrient, {
       diffusion: 40,
       inlet: api.pulse(1, 10, 2, 4),
@@ -113,10 +111,9 @@ export function everything(): Model {
     .carrying(cue, {
       inlet: { initial: 0, times: [1, 2, 3], values: [1, 0.5, 0], ramp: true },
     })
-    .washingOutBeyond(30)
+    .removingCellsWhere(api.abs(api.cell.y).greaterThan(30))
     .removingCellsWhere(api.cell.z.greaterThan(1.5))
     .resolvedAt([2, 2, 1])
-    .integrating("CrankNicolson")
     .advecting("VanLeer")
     .solving({ maxIterations: 500, absoluteTolerance: 1e-9 });
   return api
@@ -153,8 +150,8 @@ export function everything(): Model {
       load: api.exponentialLoad(0.01),
       maxIterations: 100,
       overlapTolerance: 0.002,
-      parallelSineThreshold: 0.2,
     })
+    .solvingFlowTo(1e-5, 50000)
     .refreshingDegradationEvery(20, 3)
     .steppingBy(0.01)
     .document();
@@ -181,7 +178,7 @@ export function generated(): Map<string, string> {
     if (name === "everything") {
       files.set(`${stem}.model.json`, `${JSON.stringify(model, null, 2)}\n`);
     }
-    for (const language of sourceLanguages) {
+    for (const language of ["python", "cpp", "rust"] as const) {
       files.set(`${stem}.${extensions[language]}`, sourceOf(model, language));
     }
   }

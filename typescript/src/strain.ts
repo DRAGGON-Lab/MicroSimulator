@@ -203,8 +203,9 @@ export class Strain {
     return this;
   }
 
-  // Divides in two equal daughters on reaching a length drawn afresh for
-  // every cell. `jitter` is the small random turn a daughter's axis takes.
+  // Divides in two on reaching a length drawn afresh for every cell. The
+  // daughters are equal unless `splittingAt` says otherwise. `jitter` is the
+  // small random turn a daughter's axis takes.
   dividesAt(length: Distribution | number, jitter: Jitter = "XY"): this {
     return this.#divides(length, false, undefined, jitter);
   }
@@ -220,6 +221,14 @@ export class Strain {
   // Divides when the condition is not zero.
   dividesWhen(condition: ExprLike, jitter: Jitter = "XY"): this {
     return this.#divides(undefined, false, condition, jitter);
+  }
+
+  // Divides unevenly: the daughter at the parent's lower end takes a share,
+  // drawn afresh at every division, of the centerline the division leaves.
+  // Every draw has to lie strictly between zero and one.
+  splittingAt(fraction: Distribution | number): this {
+    this.#rules.divisionFraction = Distribution.of(fraction).toJSON();
+    return this;
   }
 
   // Each daughter takes the parent's level of these species times a draw.

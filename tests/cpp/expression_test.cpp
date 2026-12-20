@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "microsimulator/expression.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace {
 
@@ -28,7 +28,6 @@ float evaluate(const ms::Expr& expression) {
   grid.signal_count = 1;
   grid.shape = {.x = 3, .y = 3, .z = 3};
   grid.diffusion = {1.0F};
-  grid.advection = {{}};
   simulation.configure_signal_grid(grid, std::vector<float>(27, 6.0F));
   simulation.add_cell({.position = {1.0F, 1.5F, 0.5F},
                        .length = 4.0F,

@@ -3,29 +3,27 @@ from __future__ import annotations
 import math
 
 import pytest
-from microsimulator import (
-    BackendFeature,
-    BackendKind,
-    BoxConstraintInit,
+from engine import (
     CellInit,
-    ConstraintContactParameters,
-    ConstraintRegion,
     ContactDynamicsParameters,
-    ContactParameters,
-    CoupledRatePlan,
-    ExternalConstraintKind,
-    FlowDriftParameters,
     GridBoundaryKind,
     GridShape,
-    PlaneConstraintInit,
     RateInstruction,
     RateOp,
-    RodContactLocation,
-    RodEndpoint,
+    RatePlan,
     SignalGridSpec,
     SignalGridVelocityField,
     Simulation,
-    SpeciesRatePlan,
+)
+from microsimulator import (
+    BackendKind,
+    BoxConstraintInit,
+    ConstraintContactParameters,
+    ConstraintRegion,
+    ContactParameters,
+    ExternalConstraintKind,
+    PlaneConstraintInit,
+    RodContactLocation,
     Vec3,
     backend_available,
     backend_device_count,
@@ -89,7 +87,7 @@ def test_growth_and_division_preserve_declared_semantics(backend: BackendKind) -
     simulation.step(0.5)
     assert math.isclose(simulation.cell(parent).length, 4.5)
 
-    first, second = simulation.divide_equal(parent)
+    first, second = simulation.divide(parent)
     assert simulation.cell_count == 2
     assert simulation.lineage_parent(first) == parent
     assert simulation.lineage_parent(second) == parent
@@ -99,7 +97,7 @@ def test_growth_and_division_preserve_declared_semantics(backend: BackendKind) -
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
-def test_asymmetric_division_preserves_capsule_extent(backend: BackendKind) -> None:
+def test_division_preserves_capsule_extent(backend: BackendKind) -> None:
     if not backend_available(backend):
         pytest.skip("native backend is not built")
 
@@ -111,13 +109,13 @@ def test_asymmetric_division_preserves_capsule_extent(backend: BackendKind) -> N
     initial.radius = 0.5
     parent = simulation.add_cell(initial)
 
-    first, second = simulation.divide(parent, 0.25)
+    first, second = simulation.divide(parent)
     first_cell = simulation.cell(first)
     second_cell = simulation.cell(second)
-    assert math.isclose(first_cell.length, 1.25)
-    assert math.isclose(second_cell.length, 3.75)
-    assert math.isclose(first_cell.position.x, -0.375)
-    assert math.isclose(second_cell.position.x, 3.125)
+    assert math.isclose(first_cell.length, 2.5)
+    assert math.isclose(second_cell.length, 2.5)
+    assert math.isclose(first_cell.position.x, 0.25)
+    assert math.isclose(second_cell.position.x, 3.75)
     assert math.isclose(
         (second_cell.position.x - second_cell.length * 0.5)
         - (first_cell.position.x + first_cell.length * 0.5),
@@ -137,22 +135,9 @@ def test_fixed_attribute_is_mutable_and_inherited() -> None:
     simulation.set_cell_fixed(parent, False)
     assert not simulation.cell(parent).fixed
     simulation.set_cell_fixed(parent, True)
-    first, second = simulation.divide_equal(parent)
+    first, second = simulation.divide(parent)
     assert simulation.cell(first).fixed
     assert simulation.cell(second).fixed
-
-
-@pytest.mark.parametrize("fraction", [0.0, 1.0, -0.1, 1.1, math.nan, math.inf])
-def test_asymmetric_division_rejects_invalid_fraction_atomically(fraction: float) -> None:
-    simulation = Simulation()
-    initial = CellInit()
-    initial.length = 6.0
-    parent = simulation.add_cell(initial)
-
-    with pytest.raises(ValueError, match="fraction"):
-        simulation.divide(parent, fraction)
-    assert simulation.cell_count == 1
-    assert simulation.cell(parent).length == 6.0
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
@@ -197,10 +182,10 @@ def test_zero_growth_preserves_inert_concentrations(backend: BackendKind, couple
         shape = GridShape()
         shape.x = shape.y = shape.z = 1
         spec.shape, spec.origin, spec.spacing = shape, Vec3(-2, -2, -2), Vec3(4, 4, 4)
-        spec.signal_count, spec.diffusion, spec.advection = 1, [0.0], [Vec3()]
+        spec.signal_count, spec.diffusion = 1, [0.0]
         sim.configure_signal_grid(spec, [10.0])
         zero = rate_instruction(RateOp.CONSTANT)
-        sim.set_coupled_rate_plan(CoupledRatePlan(1, 1, [zero], [0], [0]))
+        sim.set_rate_plan(RatePlan(1, 1, [zero], [0], [0]))
 
     # Non-binary radii expose rounding differences when the device and host
     # independently calculate the two volumes of an unchanged cell.
@@ -223,8 +208,6 @@ def test_species_step_dilutes_then_evaluates_typed_rates(backend: BackendKind) -
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend, species_count=2)
-    if not simulation.supports(BackendFeature.SPECIES):
-        pytest.skip("backend does not implement species integration")
     cell = CellInit()
     cell.length = 2.0
     cell.radius = 0.5
@@ -232,8 +215,9 @@ def test_species_step_dilutes_then_evaluates_typed_rates(backend: BackendKind) -
     cell.species = [4.0, 2.0]
     cell_id = simulation.add_cell(cell)
 
-    plan = SpeciesRatePlan(
+    plan = RatePlan(
         2,
+        0,
         [
             rate_instruction(RateOp.CONSTANT, value=2.0),
             rate_instruction(RateOp.SPECIES, first=0),
@@ -242,12 +226,11 @@ def test_species_step_dilutes_then_evaluates_typed_rates(backend: BackendKind) -
         ],
         [0, 3],
     )
-    simulation.set_species_rate_plan(plan)
+    simulation.set_rate_plan(plan)
     simulation.step(0.25)
 
     result = simulation.cell(cell_id)
     dilution = 3.0 / 3.25
-    assert simulation.supports(BackendFeature.SPECIES)
     assert simulation.species_count == 2
     assert math.isclose(result.species[0], 4.0 * dilution + 0.5, rel_tol=1.0e-6)
     assert math.isclose(
@@ -256,7 +239,7 @@ def test_species_step_dilutes_then_evaluates_typed_rates(backend: BackendKind) -
         rel_tol=1.0e-6,
     )
 
-    first, second = simulation.divide_equal(cell_id)
+    first, second = simulation.divide(cell_id)
     assert simulation.cell(first).species == result.species
     assert simulation.cell(second).species == result.species
     simulation.set_species(first, [3.0, 4.0])
@@ -266,8 +249,9 @@ def test_species_step_dilutes_then_evaluates_typed_rates(backend: BackendKind) -
 
 def test_species_plan_rejects_forward_references() -> None:
     with pytest.raises(ValueError, match="earlier instruction"):
-        SpeciesRatePlan(
+        RatePlan(
             1,
+            0,
             [rate_instruction(RateOp.NEGATE, first=0)],
             [0],
         )
@@ -278,8 +262,6 @@ def test_contact_graph_is_available_through_the_public_api(backend: BackendKind)
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
-    if not simulation.supports(BackendFeature.CELL_CONTACTS):
-        pytest.skip("backend does not implement cell contacts")
     first = CellInit()
     first.length = 4.0
     first.radius = 0.5
@@ -319,7 +301,6 @@ def test_contact_step_pushes_overlapping_cells_apart() -> None:
     parameters = ContactDynamicsParameters()
     result = simulation.step(0.05, parameters)
 
-    assert simulation.supports(BackendFeature.CONTACT_DYNAMICS)
     # One step recovers the overlap limit, shared equally by cells of equal drag.
     assert result.report.max_rows >= 1
     below, above = simulation.cell(first_id), simulation.cell(second_id)
@@ -332,28 +313,11 @@ def test_contact_step_pushes_overlapping_cells_apart() -> None:
     assert simulation.cell(second_id).position.y - simulation.cell(first_id).position.y >= 0.998
 
 
-def test_cell_attributes_can_be_updated_by_stable_id() -> None:
-    simulation = Simulation()
-    cell_id = simulation.add_cell(CellInit())
-    simulation.set_cell_attributes(cell_id, growth_rate=2.5, cell_type=7)
-
-    cell = simulation.cell(cell_id)
-    assert cell.id == cell_id
-    assert cell.growth_rate == 2.5
-    assert cell.cell_type == 7
-
-    with pytest.raises(ValueError, match="finite"):
-        simulation.set_cell_attributes(cell_id, growth_rate=math.nan, cell_type=8)
-    assert simulation.cell(cell_id).cell_type == 7
-
-
 @pytest.mark.parametrize("backend", list(BackendKind))
 def test_plane_constraint_graph_is_typed_and_incident(backend: BackendKind) -> None:
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
-    if not simulation.supports(BackendFeature.EXTERNAL_CONSTRAINTS):
-        pytest.skip("backend does not implement external constraints")
     cell = CellInit()
     cell.position = Vec3(0.0, 0.25, 0.0)
     cell.length = 2.0
@@ -363,13 +327,11 @@ def test_plane_constraint_graph_is_typed_and_incident(backend: BackendKind) -> N
     plane = PlaneConstraintInit()
     plane.point = Vec3(0.0, 0.0, 0.0)
     plane.inward_normal = Vec3(0.0, 2.0, 0.0)
-    plane.coefficient = 3.0
     constraint_id = simulation.add_plane_constraint(plane)
 
     parameters = ConstraintContactParameters()
     graph = simulation.find_external_contacts(parameters)
 
-    assert simulation.supports(BackendFeature.EXTERNAL_CONSTRAINTS)
     assert graph.cell_count == 1
     assert len(graph) == 2
     assert graph.incident_contact_indices(0) == [0, 1]
@@ -382,18 +344,9 @@ def test_plane_constraint_graph_is_typed_and_incident(backend: BackendKind) -> N
         RodContactLocation.NEGATIVE,
         RodContactLocation.POSITIVE,
     ]
-    assert RodEndpoint is RodContactLocation
-    assert [contact.endpoint for contact in graph.contacts] == [
-        RodEndpoint.NEGATIVE,
-        RodEndpoint.POSITIVE,
-    ]
     assert all(math.isclose(contact.signed_separation, -0.25) for contact in graph.contacts)
     assert all(math.isclose(contact.normal.y, -1.0) for contact in graph.contacts)
     assert all(math.isclose(contact.point_on_cell.y, -0.25) for contact in graph.contacts)
-    assert all(
-        math.isclose(contact.weight, 3.0 / math.sqrt(2.0), rel_tol=1.0e-6)
-        for contact in graph.contacts
-    )
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
@@ -401,8 +354,6 @@ def test_constraints_participate_in_the_contact_solve(backend: BackendKind) -> N
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
-    if not simulation.supports(BackendFeature.EXTERNAL_CONSTRAINTS):
-        pytest.skip("backend does not implement external constraints")
     cell = CellInit()
     cell.position = Vec3(0.0, 0.4, 0.0)
     cell.length = 2.0
@@ -423,8 +374,6 @@ def test_box_constraints_participate_in_the_contact_solve(backend: BackendKind) 
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
-    if not simulation.supports(BackendFeature.EXTERNAL_CONSTRAINTS):
-        pytest.skip("backend does not implement external constraints")
     cell = CellInit()
     cell.position = Vec3(1.4, 0.0, 0.0)
     cell.direction = Vec3(0.0, 1.0, 0.0)
@@ -455,8 +404,6 @@ def test_finite_wall_detects_midspan_capsule_contact(backend: BackendKind) -> No
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
-    if not simulation.supports(BackendFeature.EXTERNAL_CONSTRAINTS):
-        pytest.skip("backend does not implement external constraints")
     cell = CellInit()
     cell.position = Vec3(0.0, 0.75, 0.0)
     cell.direction = Vec3(1.0, 0.0, 0.0)
@@ -515,7 +462,6 @@ def uniform_flow_grid(*, origin: float, spacing: float, sites: int, speed: float
     grid.origin = Vec3(origin, 0.0, 0.0)
     grid.spacing = Vec3(spacing, 1.0, 1.0)
     grid.diffusion = [0.0]
-    grid.advection = [Vec3()]
     grid.x_lower.kind = GridBoundaryKind.FIXED
     grid.x_lower.values = [0.0]
     grid.x_upper.kind = GridBoundaryKind.FIXED
@@ -540,9 +486,10 @@ def test_flow_drift_clamps_endpoints_on_any_lattice(origin: float, spacing: floa
     cell.direction = Vec3(1.0, 0.0, 0.0)
     cell.length = 2.0 * spacing
     cell.radius = 0.3
+    cell.growth_rate = 0.0
     cell_id = simulation.add_cell(cell)
 
-    simulation.apply_flow_drift(0.1)
+    simulation.step(0.1, ContactDynamicsParameters())
 
     assert math.isclose(
         simulation.cell(cell_id).position.x,
@@ -550,48 +497,6 @@ def test_flow_drift_clamps_endpoints_on_any_lattice(origin: float, spacing: floa
         rel_tol=1.0e-5,
         abs_tol=1.0e-5,
     )
-
-
-def test_flow_drift_substeps_instead_of_clipping_the_total_rotation() -> None:
-    shape = GridShape()
-    shape.x, shape.y, shape.z = 3, 3, 1
-    grid = SignalGridSpec()
-    grid.signal_count = 1
-    grid.shape = shape
-    grid.spacing = Vec3(1.0, 1.0, 1.0)
-    grid.diffusion = [0.0]
-    grid.advection = [Vec3()]
-    grid.x_lower.kind = GridBoundaryKind.FIXED
-    grid.x_lower.values = [0.0]
-    grid.x_upper.kind = GridBoundaryKind.FIXED
-    grid.x_upper.values = [0.0]
-    field = SignalGridVelocityField()
-    field.x_faces = [float(y) for _ in range(4) for y in range(3)]
-    field.y_faces = [0.0] * 12
-    field.z_faces = [0.0] * 18
-    grid.velocity_field = field
-
-    cell = CellInit()
-    cell.position = Vec3(1.0, 1.0, 0.0)
-    cell.direction = Vec3(0.0, 1.0, 0.0)
-    cell.length = 2.0
-    cell.radius = 0.3
-
-    capped = Simulation()
-    capped.configure_signal_grid(grid)
-    capped_id = capped.add_cell(cell)
-    capped.apply_flow_drift(1.0)
-    limit = FlowDriftParameters().max_rotation_radians
-    assert capped.cell(capped_id).direction.x > 3 * math.sin(limit)
-
-    frozen = Simulation()
-    frozen.configure_signal_grid(grid)
-    frozen_id = frozen.add_cell(cell)
-    integration = FlowDriftParameters()
-    integration.max_rotation_radians = 0.0
-    frozen.apply_flow_drift(1.0, integration)
-    assert math.isclose(frozen.cell(frozen_id).direction.x, 0.0, abs_tol=1.0e-6)
-    assert math.isclose(frozen.cell(frozen_id).direction.y, 1.0, abs_tol=1.0e-6)
 
 
 def test_a_cell_inside_a_wall_samples_no_flow_and_does_not_drift() -> None:
@@ -619,9 +524,10 @@ def test_a_cell_inside_a_wall_samples_no_flow_and_does_not_drift() -> None:
     buried.direction = Vec3(1.0, 0.0, 0.0)
     buried.length = 0.0
     buried.radius = 0.3
+    buried.growth_rate = 0.0
     buried_id = simulation.add_cell(buried)
 
-    simulation.apply_flow_drift(0.5)
+    simulation.step(0.5, ContactDynamicsParameters())
 
     assert simulation.cell(buried_id).position.x == 2.0
     with pytest.raises(ValueError, match="inside a grid obstacle"):

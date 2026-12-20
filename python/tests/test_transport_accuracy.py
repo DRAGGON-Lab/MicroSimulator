@@ -4,21 +4,23 @@ import math
 
 import numpy as np
 import pytest
-from microsimulator import (
-    BackendKind,
+from engine import (
     CellInit,
-    CoupledRatePlan,
     GridBoundaryKind,
     GridBoundaryPatch,
     GridFacePatch,
     GridShape,
     RateInstruction,
     RateOp,
-    SignalAdvectionKind,
+    RatePlan,
     SignalGridSpec,
     SignalGridVelocityField,
-    SignalIntegrationKind,
     Simulation,
+)
+from microsimulator import (
+    BackendKind,
+    GridFace,
+    SignalAdvectionKind,
     Vec3,
     backend_available,
 )
@@ -36,7 +38,7 @@ def test_sampling_and_scatter_do_not_bridge_disconnected_corners(backend: Backen
     shape.x = shape.y = 2
     shape.z = 1
     spec.shape, spec.signal_count = shape, 1
-    spec.diffusion, spec.advection = [0], [Vec3()]
+    spec.diffusion = [0]
     spec.obstacles = [0, 1, 1, 0]
     simulation = Simulation(backend)
     simulation.configure_signal_grid(spec, [2, 0, 0, 50])
@@ -45,7 +47,7 @@ def test_sampling_and_scatter_do_not_bridge_disconnected_corners(backend: Backen
     assert simulation.sample_signals(Vec3(0.6, 0.6, 0)) == [50]
     secretion = RateInstruction()
     secretion.operation, secretion.value = RateOp.CONSTANT, 1
-    simulation.set_coupled_rate_plan(CoupledRatePlan(0, 1, [secretion], [], [0]))
+    simulation.set_rate_plan(RatePlan(0, 1, [secretion], [], [0]))
     cell = CellInit()
     cell.position, cell.growth_rate = position, 0
     simulation.add_cell(cell)
@@ -53,38 +55,46 @@ def test_sampling_and_scatter_do_not_bridge_disconnected_corners(backend: Backen
     assert simulation.signal_levels == [2.25, 0, 0, 50]
 
 
-def _periodic_error(backend: BackendKind, n: int) -> float:
+# The error of a decaying wave carried down a channel of n sites whose
+# reservoirs hold the exact solution one spacing beyond each end.
+def _channel_error(backend: BackendKind, n: int) -> float:
     diffusion, speed, duration = 0.03, 0.2, 0.1
     h = 1 / n
+
+    def exact(i: int, time: float) -> float:
+        amplitude = 0.25 * math.exp(-diffusion * (2 * math.pi) ** 2 * time)
+        return 1 + amplitude * math.sin(2 * math.pi * (i * h - speed * time))
+
     spec = SignalGridSpec()
     shape = GridShape()
     shape.x, shape.y, shape.z = n, 1, 1
     spec.shape, spec.signal_count = shape, 1
     spec.spacing = Vec3(h, 1, 1)
-    spec.diffusion, spec.advection = [diffusion], [Vec3(speed, 0, 0)]
-    for name in ["x_lower", "x_upper"]:
-        boundary = getattr(spec, name)
-        boundary.kind = GridBoundaryKind.PERIODIC
-        setattr(spec, name, boundary)
-    initial = [1 + 0.25 * math.sin(2 * math.pi * i * h) for i in range(n)]
+    spec.diffusion = [diffusion]
+    _bound(spec, "x_lower", GridBoundaryKind.FIXED, exact(-1, 0))
+    _bound(spec, "x_upper", GridBoundaryKind.FIXED, exact(n, 0))
+    field = SignalGridVelocityField()
+    field.x_faces = [speed] * (n + 1)
+    field.y_faces = field.z_faces = [0.0] * (2 * n)
+    spec.velocity_field = field
     simulation = Simulation(backend)
-    simulation.configure_signal_grid(spec, initial)
+    simulation.configure_signal_grid(spec, [exact(i, 0) for i in range(n)])
     steps = math.ceil(duration / (0.12 * h * h / diffusion))
-    for _ in range(steps):
+    for step in range(1, steps + 1):
+        time = duration * step / steps
+        simulation.set_signal_boundary_values(GridFace.X_LOWER, [exact(-1, time)])
+        simulation.set_signal_boundary_values(GridFace.X_UPPER, [exact(n, time)])
         simulation.step(duration / steps)
     values = simulation.signal_levels
     assert min(values) >= 0
-    assert math.isclose(sum(values) * h, sum(initial) * h, abs_tol=2e-6)
-    amplitude = 0.25 * math.exp(-diffusion * (2 * math.pi) ** 2 * duration)
-    exact = [1 + amplitude * math.sin(2 * math.pi * (i * h - speed * duration)) for i in range(n)]
-    return math.sqrt(sum((a - b) ** 2 for a, b in zip(values, exact, strict=True)) / n)
+    return math.sqrt(sum((value - exact(i, duration)) ** 2 for i, value in enumerate(values)) / n)
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
-def test_periodic_advection_diffusion_converges_and_conserves(backend: BackendKind) -> None:
+def test_advection_diffusion_converges_in_an_open_channel(backend: BackendKind) -> None:
     if not backend_available(backend):
         pytest.skip("backend unavailable")
-    errors = [_periodic_error(backend, n) for n in (16, 32, 64)]
+    errors = [_channel_error(backend, n) for n in (16, 32, 64)]
     assert errors[0] / errors[1] > 1.7
     assert errors[1] / errors[2] > 1.7
 
@@ -98,7 +108,6 @@ def _sheet(
     diffusion: float,
     speeds: Profile,
     scheme: SignalAdvectionKind,
-    integration: SignalIntegrationKind = SignalIntegrationKind.CRANK_NICOLSON,
     cross: float = 0.0,
 ) -> SignalGridSpec:
     spec = SignalGridSpec()
@@ -106,14 +115,13 @@ def _sheet(
     shape.x, shape.y, shape.z = nx, ny, 1
     spec.shape, spec.signal_count = shape, 1
     spec.spacing = Vec3(h, h, h)
-    spec.diffusion, spec.advection = [diffusion], [Vec3()]
+    spec.diffusion = [diffusion]
     field = SignalGridVelocityField()
     field.x_faces = np.tile(speeds, nx + 1).tolist()
     field.y_faces = [cross] * (nx * (ny + 1))
     field.z_faces = [0.0] * (nx * ny * 2)
     spec.velocity_field = field
     spec.advection_scheme = scheme
-    spec.integration = integration
     return spec
 
 
@@ -136,29 +144,34 @@ def _levels(simulation: Simulation, nx: int, ny: int) -> Profile:
     return np.asarray(simulation.signal_levels, dtype=np.float64).reshape(nx, ny)
 
 
-# The diffusivity a scheme adds to a pulse it carries once around a periodic
-# line with none of its own, in units of speed times spacing.
+# The diffusivity a scheme adds to a pulse it carries a unit length down an
+# open channel of three units with none of its own, in units of speed times
+# spacing, with n sites to the unit length. The pulse stays a unit from either
+# end, so nothing leaves through the reservoirs.
 def _pulse_spreading(backend: BackendKind, scheme: SignalAdvectionKind, n: int) -> float:
     h = 1 / n
-    spec = _sheet(n, 1, h, 0.0, np.ones(1), scheme)
-    _bound(spec, "x_lower", GridBoundaryKind.PERIODIC)
-    _bound(spec, "x_upper", GridBoundaryKind.PERIODIC)
-    x = (np.arange(n) + 0.5) * h
-    initial = np.exp(-((x - 0.5) ** 2) / (2 * 0.05**2))
+    spec = _sheet(3 * n, 1, h, 0.0, np.ones(1), scheme)
+    _bound(spec, "x_lower", GridBoundaryKind.FIXED)
+    _bound(spec, "x_upper", GridBoundaryKind.FIXED)
+    x = (np.arange(3 * n) + 0.5) * h
+    initial = np.exp(-((x - 1) ** 2) / (2 * 0.05**2))
     simulation = Simulation(backend)
     simulation.configure_signal_grid(spec, initial.tolist())
     steps = 4 * n
     for _ in range(steps):
         simulation.step(1 / steps)
-    final = _levels(simulation, n, 1)[:, 0]
+    final = _levels(simulation, 3 * n, 1)[:, 0]
     assert final.min() >= -1e-6
     assert final.max() <= 1 + 1e-6
     assert math.isclose(final.sum(), initial.sum(), rel_tol=2e-5)
 
     def variance(levels: Profile) -> float:
-        return float((levels * (x - 0.5) ** 2).sum() / levels.sum())
+        mean = (levels * x).sum() / levels.sum()
+        return float((levels * (x - mean) ** 2).sum() / levels.sum())
 
-    return (variance(final) - variance(initial)) / 2 / h
+    # The backward Euler step adds half the square of the speed times the step,
+    # which is taken out to leave what the scheme adds.
+    return (variance(final) - variance(initial)) / 2 / h - (1 / steps) / 2 / h
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
@@ -269,8 +282,8 @@ def _plate_dispersion(backend: BackendKind, ny: int) -> float:
     # Each row's mean of the parabola 6 y (1 - y), whose mean over the gap is one.
     speeds = np.diff(3 * edges**2 - 2 * edges**3) / h
     spec = _sheet(nx, ny, h, diffusion, speeds, SignalAdvectionKind.VAN_LEER)
-    _bound(spec, "x_lower", GridBoundaryKind.PERIODIC)
-    _bound(spec, "x_upper", GridBoundaryKind.PERIODIC)
+    _bound(spec, "x_lower", GridBoundaryKind.FIXED)
+    _bound(spec, "x_upper", GridBoundaryKind.FIXED)
     x = (np.arange(nx) + 0.5) * h
     initial = np.repeat(np.exp(-((x - 4) ** 2) / (2 * 0.5**2)), ny)
     simulation = Simulation(backend)
@@ -289,7 +302,10 @@ def _plate_dispersion(backend: BackendKind, ny: int) -> float:
     second_mean, second_variance = advance(4)
     assert math.isclose((second_mean - first_mean) / 4, 1, rel_tol=1e-3)
     peclet = 1 / diffusion
-    return (second_variance - first_variance) / 8 / (diffusion * (1 + peclet**2 / 210))
+    # The backward Euler step disperses a pulse carried at the mean speed by
+    # half its square times the step, which is taken out.
+    stepped = (h / 3) / 2
+    return ((second_variance - first_variance) / 8 - stepped) / (diffusion * (1 + peclet**2 / 210))
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
@@ -309,8 +325,7 @@ def _wall_flux(backend: BackendKind, ny: int, stations: tuple[float, ...]) -> li
     # A fixed boundary holds its value one spacing from the first site's
     # centre, so that is where the wall and the zero of the speed are.
     speeds = shear * h * np.arange(1, ny + 1, dtype=np.float64)
-    implicit = SignalIntegrationKind.BACKWARD_EULER
-    spec = _sheet(nx, ny, h, diffusion, speeds, SignalAdvectionKind.VAN_LEER, implicit)
+    spec = _sheet(nx, ny, h, diffusion, speeds, SignalAdvectionKind.VAN_LEER)
     _bound(spec, "x_lower", GridBoundaryKind.FIXED, 1.0)
     _bound(spec, "x_upper", GridBoundaryKind.FIXED, 1.0)
     _bound(spec, "y_lower", GridBoundaryKind.FIXED, 0.0)

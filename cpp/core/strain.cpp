@@ -1,6 +1,8 @@
 #include "microsimulator/strain.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace microsimulator {
@@ -48,6 +50,26 @@ void Distribution::validate() const {
   }
   if (std::isnan(minimum) || std::isnan(maximum) || maximum < minimum) {
     throw ModelError("a distribution's bounds must be ordered");
+  }
+}
+
+float Distribution::least() const noexcept {
+  const auto unbounded =
+      kind == Kind::normal && second > 0.0F ? -std::numeric_limits<float>::infinity() : first;
+  return std::clamp(unbounded, minimum, maximum);
+}
+
+float Distribution::greatest() const noexcept {
+  const auto unbounded = kind == Kind::normal && second > 0.0F
+                             ? std::numeric_limits<float>::infinity()
+                             : (kind == Kind::uniform ? second : first);
+  return std::clamp(unbounded, minimum, maximum);
+}
+
+void validate_division_fraction(const Distribution& fraction) {
+  fraction.validate();
+  if (!(fraction.least() > 0.0F && fraction.greatest() < 1.0F)) {
+    throw ModelError("every draw of a division fraction must lie strictly between zero and one");
   }
 }
 
@@ -172,6 +194,12 @@ Strain& Strain::divides_when(Expr condition, Jitter jitter) {
   rules_.division_length.reset();
   rules_.adds_length = false;
   rules_.jitter = jitter;
+  return *this;
+}
+
+Strain& Strain::splitting_at(Distribution fraction) {
+  validate_division_fraction(fraction);
+  rules_.division_fraction = fraction;
   return *this;
 }
 

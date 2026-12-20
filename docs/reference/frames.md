@@ -18,7 +18,7 @@ A scene is UTF-8 JSON with five root members:
 }
 ```
 
-`integrity.frame` is the SHA-256 of the frame in RFC 8785 canonical JSON, which C++ and browser readers compute alike. The digest detects corruption and does not identify a publisher. Readers reject missing, duplicate, and unknown members, non-finite numbers, and documents over 1 GiB.
+`integrity.frame` is the SHA-256 of the frame in RFC 8785 canonical JSON, which C++ and browser readers compute alike. The digest detects corruption and does not identify a publisher. The desktop app rejects a document over 1 GiB, of another format or version, or whose digest does not match, and takes the frame of any other as the engine wrote it.
 
 The frame holds the state itself:
 
@@ -34,11 +34,11 @@ The frame holds the state itself:
 
 Each cell records its stable `id`, its lineage `parent_id` when it has one, its `slot`, position, unit direction, cylindrical length, radius, growth rate, cell type, whether it is fixed, and its species values in channel order. Identifiers are decimal strings, because the engine's unsigned 64-bit range exceeds what a JavaScript number holds exactly. Slots and other bounded integers are JSON numbers.
 
-`constraints` has the arrays `planes`, `spheres`, `boxes`, and `cylinders`, any of which may be empty. Every constraint carries an `id` and a positive `coefficient`. A plane has a `point` and a unit `inward_normal`. A sphere has a `center` and `radius`, an axis-aligned box a `center` and `half_extents`, and a z-aligned cylinder a `center`, `radius`, and `half_height`. The last three state an `allowed_region` of `"outside"` or `"inside"`. A viewer draws walls, pillars, and chambers from these and attaches no mechanics to them.
+`constraints` has the arrays `planes`, `spheres`, `boxes`, and `cylinders`, any of which may be empty. Every constraint carries an `id`. A plane has a `point` and a unit `inward_normal`. A sphere has a `center` and `radius`, an axis-aligned box a `center` and `half_extents`, and a z-aligned cylinder a `center`, `radius`, and `half_height`. The last three state an `allowed_region` of `"outside"` or `"inside"`. A viewer draws walls, pillars, and chambers from these and attaches no mechanics to them.
 
 ### The signal grid
 
-A grid records `signal_count`, a three-dimensional `shape`, `origin`, `spacing`, six boundaries, and flattened `levels`. A fixed boundary carries one value per signal, and a no-flux or periodic boundary carries none. Levels are channel-major, and within a channel `z` varies fastest, then `y`, then `x`. For shape $(X, Y, Z)$ the offset of a level is
+A grid records `signal_count`, a three-dimensional `shape`, `origin`, `spacing`, six boundaries, and flattened `levels`. A fixed boundary carries one value per signal, and a no-flux boundary carries none. Levels are channel-major, and within a channel `z` varies fastest, then `y`, then `x`. For shape $(X, Y, Z)$ the offset of a level is
 
 $$
 \text{signal} \cdot XYZ + x \cdot YZ + y \cdot Z + z .
@@ -50,54 +50,50 @@ Every channel is present. Which channel and slice to show is the viewer's own st
 
 `channel_metadata.species` has exactly `species_count` entries and `channel_metadata.signals` has exactly `signal_grid.signal_count`, or none when the grid is null. An entry is a string or `null`, where null means the model gave the channel no name. Duplicate, empty, and whitespace-only names are valid and kept as written. A channel is identified by its index, never by its name, and a viewer renders names as text.
 
-A scene presents at most 4096 species and 4096 signals, counted separately (`max_scene_channels` in C++, `MAX_SCENE_CHANNELS` in Python and TypeScript). Readers check each claimed count before allocating anything for it, and writers refuse a larger scene. The budget applies to scenes only. Simulations and checkpoints are not limited by it.
+A scene presents at most 4096 species and 4096 signals, counted separately (`max_scene_channels` in C++, `MAX_SCENE_CHANNELS` in Python). Writers refuse a larger scene. The budget applies to scenes only. Simulations and checkpoints are not limited by it.
 
-Python reads and writes scenes with `capture_scene`, `save_scene`, `load_scene`, `parse_scene`, and `dumps_scene`, and C++ with `microsimulator/scene.hpp`. Both write and read version 3 only. The desktop app's reader also accepts a version 2 document, which is the same frame without `channel_metadata`.
+Python writes a model's scene with `dumps_scene` and `save_scene`, and C++ with `microsimulator/scene.hpp`. The desktop app reads scenes, of version 3 only. A program that reads one parses its JSON.
 
 ## Session frames
 
 A session frame is the state of a running model, in the form a program draws from many times a second. `ms_session_frame` of the [C interface](session-c-api.md) and `Session::frame` of the [Rust crate](../../rust/README.md) produce one, and the desktop app reads it with `parseFrame` in `desktop/src/viewer/frame.ts`.
 
-A frame has two parts: a header, which is JSON text, and the bytes the header announces.
+A frame has two parts: a header, which is JSON text, and the bytes that follow it.
 
 ```json
 {
-  "type": "frame",
   "revision": 4,
   "completed_steps": 12,
-  "playing": false,
-  "checkpoint_enabled": true,
-  "scene": {},
-  "signal_grid": {
-    "signal_count": 2,
-    "shape": [64, 48, 3],
-    "origin": [0.0, 0.0, 0.0],
-    "spacing": [1.0, 1.0, 1.0],
-    "boundaries": {},
-    "labels": ["Nutrient", null],
-    "levels": { "encoding": "float32-le", "byte_length": 73728, "sha256": "…" }
-  }
+  "biomass": 312.5,
+  "growth": null,
+  "scene": {
+    "time": 0.24,
+    "signal_grid": {
+      "signal_count": 2,
+      "shape": [64, 48, 3],
+      "origin": [0.0, 0.0, 0.0],
+      "spacing": [1.0, 1.0, 1.0],
+      "boundaries": {}
+    }
+  },
+  "velocity": true
 }
 ```
 
 | Member | Meaning |
 | --- | --- |
-| `type` | Always `"frame"`. |
 | `revision` | A count that changes each time the session steps or is reset. |
 | `completed_steps` | The steps the run has taken. |
-| `playing`, `checkpoint_enabled` | What the calling program says it is doing, written as given. |
-| `biomass` | Total biomass volume (µm³) computed from resting lengths. A growth request includes it from the initial frame, even when mechanics is disabled. |
-| `growth` | Optional live measurements requested by the caller. `axial_loads` (pN) and `loaded_rates` (per model time unit) are finite numbers in two arrays, each with one entry per cell in slot order. They refer to the last accepted contact substep and are omitted until a mechanical step has completed. |
-| `scene` | A complete scene document with its integrity value, whose own `signal_grid` is null and whose signal names are empty. |
-| `signal_grid` | A description of the model's signal grid, or null when the model has none. |
+| `biomass` | Total biomass volume (µm³), computed from the cells' lengths at rest. |
+| `growth` | `axial_loads` (pN) and `loaded_rates` (per model time unit), two arrays with one finite number per cell in slot order, from the last accepted contact substep. Null until a mechanical step has completed. |
+| `scene` | The `frame` of a scene document, whole except that its `signal_grid` leaves out `levels`. The example shows two of its members. |
+| `velocity` | Whether the velocity field follows the levels. |
 
-A reader rejects a header with any other member and verifies the scene as it would a scene file.
+The levels are the bytes that follow the header: one little-endian IEEE 754 binary32 per signal and site of the scene's grid, in a scene file's order. They are the engine's own values, so a level reads the same as in a scene file. A reader checks their count against the grid. A frame whose `signal_grid` is null has no bytes.
 
-The grid's geometry and boundaries are as a scene states them, and `labels` holds one string or null per signal. The levels are the bytes that follow the header: `levels.byte_length` bytes of little-endian IEEE 754 binary32, in the scene's order. They are the engine's own values, so a level reads the same as in a scene file. `levels.sha256` is the lowercase hexadecimal SHA-256 of those bytes. A reader checks the length against the grid and the digest against the bytes, and rejects any value that is not finite. A frame whose `signal_grid` is null has no bytes.
+Levels travel as bytes because they are most of a frame. A grid of a quarter of a million sites and four signals is 3 MB as binary32 and about 13 MB as decimal text. A frame carries no digest, since it passes between parts of one program and is not kept.
 
-Levels travel as bytes because they are most of a frame. A grid of a quarter of a million sites and four signals is 3 MB as binary32 and about 13 MB as decimal text that a reader would parse, canonicalize, and hash on every frame.
-
-A program may also ask for the velocity field. When the model has a flow, `signal_grid` then holds `velocity_faces`, with the same three members as `levels`, and its bytes follow the levels. The block holds the x, y, and z face arrays in turn, of shapes $(X{+}1, Y, Z)$, $(X, Y{+}1, Z)$, and $(X, Y, Z{+}1)$, each with `z` varying fastest. Cells, levels, and velocities come from one capture of the model.
+A program may also ask for the velocity field. When the model has a flow, `velocity` is then true, and the x, y, and z face arrays follow the levels in turn, of shapes $(X{+}1, Y, Z)$, $(X, Y{+}1, Z)$, and $(X, Y, Z{+}1)$, each with `z` varying fastest. Cells, levels, and velocities come from one capture of the model.
 
 The desktop app's shell passes a frame to its window as one message: the header's length as a little-endian unsigned 32-bit integer, the header, and then the bytes.
 

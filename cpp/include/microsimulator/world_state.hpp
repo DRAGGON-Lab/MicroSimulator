@@ -77,11 +77,6 @@ struct WorldStateCheckpoint {
   void validate() const;
 };
 
-struct GrowthStateView {
-  std::span<float> lengths;
-  std::span<const float> growth_rates;
-};
-
 struct CellGeometryView {
   std::span<const CellId> ids;
   std::span<const float> position_x;
@@ -149,14 +144,14 @@ class WorldState {
 
   CellId add_cell(const CellInit& cell);
   void remove_cell(CellId id);
-  std::pair<CellId, CellId> divide(CellId parent_id, float first_fraction);
-  std::pair<CellId, CellId> divide_equal(CellId parent_id);
-  // Restore unloaded geometry before a positive growth-only step.
-  void release_compression() noexcept;
+  // Divides a cell into two daughters end to end. The first, at the parent's
+  // lower end, takes `first_fraction` of the centerline the two new caps
+  // leave, and the second takes the rest.
+  std::pair<CellId, CellId> divide(CellId parent_id, float first_fraction = 0.5F);
+  // Lengthens every cell from its resting length, with nothing touching it.
   void advance_growth(float dt);
   void set_cell_geometry(Slot slot, Vec3 position, Vec3 direction, float length);
   void set_cell_geometry(CellId id, Vec3 position, Vec3 direction, float length);
-  void set_cell_attributes(CellId id, float growth_rate, std::int32_t cell_type);
   void set_cell_fixed(CellId id, bool fixed);
   void set_species(CellId id, std::span<const float> levels);
   void set_properties(CellId id, std::span<const float> values);
@@ -166,7 +161,6 @@ class WorldState {
   void set_compressions(std::span<const float> compressions);
   [[nodiscard]] std::span<const float> compressions() const noexcept;
   void set_cell_type(CellId id, std::int32_t cell_type);
-  [[nodiscard]] GrowthStateView growth_state() noexcept;
   [[nodiscard]] CellGeometryView geometry_state() const noexcept;
   [[nodiscard]] CellAttributeView cell_attributes() const noexcept;
   [[nodiscard]] SpeciesStateView species_state() noexcept;

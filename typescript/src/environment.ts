@@ -1,14 +1,7 @@
 // Environments: a device, the media it carries, and how its signals are
 // discretized.
 
-import {
-  abs,
-  cell,
-  Expr,
-  ModelError,
-  type ExprLike,
-  type Signal,
-} from "./expr.ts";
+import { Expr, ModelError, type ExprLike, type Signal } from "./expr.ts";
 import type * as documents from "./generated/documents.ts";
 
 // The concentration entering with a medium, as a function of model time.
@@ -24,14 +17,13 @@ export interface Medium {
 }
 
 type Signals = NonNullable<documents.Numerics["signals"]>;
-export type SignalIntegration = NonNullable<Signals["integration"]>;
 export type SignalAdvection = NonNullable<Signals["advection"]>;
 export type SignalSolver = NonNullable<Signals["solver"]>;
 /** A well-mixed volume of liquid behind ports of a layout. */
 export type Reservoir = NonNullable<
   documents.Environment["reservoirs"]
 >[number];
-/** The liquid a device carries: `viscosity` in Pa·s and `density` in kg/m³. */
+/** The liquid a device carries: `viscosity` in Pa·s. */
 export type Fluid = NonNullable<documents.Environment["fluid"]>;
 /**
  * What a device's walls are to a cell they press on: `friction`, a force per
@@ -41,9 +33,10 @@ export type Fluid = NonNullable<documents.Environment["fluid"]>;
 export type Surface = NonNullable<documents.Environment["surface"]>;
 export type Face = NonNullable<documents.Port["side"]>;
 
-// An opening in one side of a layout. `media` gives the concentration of each
-// named signal just outside the port.
-export interface LayoutPort extends Omit<documents.Port, "media"> {
+// An opening in one side of a device. A port that states neither `low` nor
+// `high` spans its whole side. `media` gives the concentration of each named
+// signal just outside the port.
+export interface Port extends Omit<documents.Port, "media"> {
   media?: Readonly<Record<string, number>>;
 }
 
@@ -51,9 +44,14 @@ export interface LayoutOptions extends Omit<
   documents.LayoutDevice,
   "type" | "ports"
 > {
-  ports?: readonly LayoutPort[];
-  // The tolerance of the flow through the ports.
-  flowTolerance?: number;
+  ports?: readonly Port[];
+}
+
+export interface ChamberOptions extends Omit<
+  documents.ChamberDevice,
+  "type" | "ports"
+> {
+  ports?: readonly Port[];
 }
 
 /**
@@ -70,36 +68,23 @@ export function pulse(
 }
 
 /**
- * Where the cells live: a device, the media that flow through it, and the
- * lattice its signals are solved on. Each verb returns the environment, so
+ * Where the cells live: a device, the media that flow through its ports, and
+ * the lattice its signals are solved on. Each verb returns the environment, so
  * that they chain.
  */
 export class Environment {
   readonly #device: documents.Device | undefined;
   readonly #media: documents.Medium[] = [];
-  readonly #portTolerance: number | undefined;
-  #flowSpeed: number | undefined;
   #fluid: Fluid | undefined;
   #surface: Surface | undefined;
   readonly #reservoirs: Reservoir[] = [];
   #removal: Expr | undefined;
   #spacing: documents.Vec3 | undefined;
-  #integration: SignalIntegration | undefined;
   #advection: SignalAdvection | undefined;
   #solver: SignalSolver | undefined;
 
-  constructor(device?: documents.Device, portTolerance?: number) {
+  constructor(device?: documents.Device) {
     this.#device = device;
-    this.#portTolerance = portTolerance;
-  }
-
-  // Media moves through the device at this mean speed.
-  flowing(meanSpeed: number): this {
-    if (!Number.isFinite(meanSpeed)) {
-      throw new ModelError("a device's flow speed must be finite");
-    }
-    this.#flowSpeed = meanSpeed;
-    return this;
   }
 
   // The media carry a signal. Carrying a signal again replaces its medium.
@@ -128,26 +113,12 @@ export class Environment {
     return this;
   }
 
-  // Cells farther than this along y from the device's center leave the model.
-  washingOutBeyond(distance: number): this {
-    if (!(Number.isFinite(distance) && distance > 0)) {
-      throw new ModelError("a washout distance must be positive and finite");
-    }
-    return this.removingCellsWhere(abs(cell.y).greaterThan(distance));
-  }
-
   // The spacing of the signal lattice along x, y, and z.
   resolvedAt(spacing: documents.Vec3): this {
     if (!spacing.every((value) => Number.isFinite(value) && value > 0)) {
       throw new ModelError("lattice spacing must be positive and finite");
     }
     this.#spacing = spacing;
-    return this;
-  }
-
-  // How signals are advanced in time.
-  integrating(kind: SignalIntegration): this {
-    this.#integration = kind;
     return this;
   }
 
@@ -165,15 +136,12 @@ export class Environment {
 
   // The liquid the device carries.
   withFluid(fluid: Fluid): this {
-    const { viscosity, density } = fluid;
+    const { viscosity } = fluid;
     if (
       viscosity !== undefined &&
       !(Number.isFinite(viscosity) && viscosity > 0)
     ) {
       throw new ModelError("a fluid needs a finite, positive viscosity");
-    }
-    if (density !== undefined && !(Number.isFinite(density) && density >= 0)) {
-      throw new ModelError("a fluid needs a finite, non-negative density");
     }
     this.#fluid = fluid;
     return this;
@@ -226,9 +194,6 @@ export class Environment {
     if (this.#surface !== undefined) {
       held.surface = this.#surface;
     }
-    if (this.#flowSpeed !== undefined) {
-      held.flowSpeed = this.#flowSpeed;
-    }
     if (this.#media.length > 0) {
       held.media = this.#media;
     }
@@ -246,9 +211,6 @@ export class Environment {
       held.lattice = { spacing: this.#spacing };
     }
     const signals: Signals = {};
-    if (this.#integration !== undefined) {
-      signals.integration = this.#integration;
-    }
     if (this.#advection !== undefined) {
       signals.advection = this.#advection;
     }
@@ -258,29 +220,8 @@ export class Environment {
     if (Object.keys(signals).length > 0) {
       held.signals = signals;
     }
-    if (this.#portTolerance !== undefined) {
-      held.flow = { portTolerance: this.#portTolerance };
-    }
     return structuredClone(held);
   }
-}
-
-/**
- * An open-sided cell trap beside a straight flow channel. The trap is
- * `trap[0]` deep, `trap[1]` wide, and `trap[2]` high, with its open face at
- * x = 0, and media flows along +y.
- */
-export function trapChannel(
-  options: Omit<documents.TrapChannelDevice, "type"> = {},
-): Environment {
-  return new Environment({ type: "TrapChannel", ...options });
-}
-
-// A shallow monolayer cavity beside a tall channel.
-export function biopixelTrap(
-  options: Omit<documents.BiopixelTrapDevice, "type"> = {},
-): Environment {
-  return new Environment({ type: "BiopixelTrap", ...options });
 }
 
 /**
@@ -288,22 +229,27 @@ export function biopixelTrap(
  * of a chip design, spanning 0 to `size[0]` in x and 0 to `size[1]` in y.
  */
 export function layout(options: LayoutOptions): Environment {
-  const { ports, flowTolerance, ...rest } = options;
+  const { ports, ...rest } = options;
   const device: documents.LayoutDevice = { type: "Layout", ...rest };
   if (ports !== undefined) {
-    device.ports = ports.map(({ media, ...port }) =>
-      media === undefined
-        ? port
-        : {
-            ...port,
-            media: Object.entries(media).map(([name, value]) => ({
-              name,
-              value,
-            })),
-          },
-    );
+    device.ports = portDocuments(ports);
   }
-  return new Environment(device, flowTolerance);
+  return new Environment(device);
+}
+
+// Ports as a document holds them, with each one's media as a list.
+function portDocuments(ports: readonly Port[]): documents.Port[] {
+  return ports.map(({ media, ...port }) =>
+    media === undefined
+      ? port
+      : {
+          ...port,
+          media: Object.entries(media).map(([name, value]) => ({
+            name,
+            value,
+          })),
+        },
+  );
 }
 
 // A cylinder about the z axis that holds the cells inside it.
@@ -320,9 +266,13 @@ export function substrate(
   return new Environment({ type: "Substrate", ...options });
 }
 
-// Walls stated one by one, around an optional lattice for signals.
-export function chamber(
-  options: Omit<documents.ChamberDevice, "type"> = {},
-): Environment {
-  return new Environment({ type: "Chamber", ...options });
+// Walls stated one by one, around an optional lattice for signals, whose
+// ports each open a whole side.
+export function chamber(options: ChamberOptions = {}): Environment {
+  const { ports, ...rest } = options;
+  const device: documents.ChamberDevice = { type: "Chamber", ...rest };
+  if (ports !== undefined) {
+    device.ports = portDocuments(ports);
+  }
+  return new Environment(device);
 }

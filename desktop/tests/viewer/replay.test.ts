@@ -240,17 +240,13 @@ describe("recorded-frame playback", () => {
       controller.dispose();
     },
   );
-  it("steps both ways, plays all recorded frames at selected fps, and stops at the end", async () => {
+  it("plays all recorded frames at selected fps, and stops at the end", async () => {
     const frame = await parseScene(source);
     vi.useFakeTimers();
     const { controller, frames } = player(async () => frame, 3);
     controller.seek(0);
     await flush();
-    controller.step(1);
-    await flush();
-    controller.step(-1);
-    await flush();
-    expect(frames).toEqual([0, 1, 0]);
+    expect(frames).toEqual([0]);
     controller.setFps(20);
     controller.play();
     await vi.advanceTimersByTimeAsync(49);

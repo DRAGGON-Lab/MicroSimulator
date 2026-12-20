@@ -267,20 +267,6 @@ inline float4 contact_terms_combine(float4 left, float4 right) {
                 left.w < right.w ? right.w : left.w);
 }
 
-// The sum of `count` terms, 1 <= count <= contact_reduction_width, in a fixed
-// order: for stride = width / 2, ..., 1, element i takes
-// element i + stride whenever i < stride and i + stride < count. A device
-// runs each stride across a threadgroup, skipping the strides no element
-// takes; the host runs this.
-inline float4 contact_reduction_tree(thread float4* values, uint count) {
-  for (uint stride = contact_reduction_width / 2u; stride > 0u; stride /= 2u) {
-    for (uint lane = 0u; lane < stride && lane + stride < count; ++lane) {
-      values[lane] = contact_terms_combine(values[lane], values[lane + stride]);
-    }
-  }
-  return values[0];
-}
-
 // What a solve step's summed terms make of its progress: the iteration it
 // counts, the residual it reports, whether the solve is done, and how the
 // next step moves. The initial evaluation only sets the residual and the

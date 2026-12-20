@@ -21,6 +21,7 @@ pub fn build() -> ModelBuilder {
                 .at_most(4.0),
         )
         .with_jitter(Jitter::Xyz)
+        .splitting_at(uniform(0.4, 0.6))
         .inheriting([&gfp], uniform(0.9, 1.1))
         .partitioning([&copies])
         .anchoring()
@@ -42,7 +43,6 @@ pub fn build() -> ModelBuilder {
                 LayoutDeviceBox::default().low([40.0, 5.0, 0.0]).high([80.0, 15.0, 2.0]),
             ])
             .size([80.0, 20.0])
-            .inlet(Face::XLower)
             .wall_thickness(2.0)
             .ports([
                 Port::default()
@@ -52,11 +52,10 @@ pub fn build() -> ModelBuilder {
                     .speed(5.0)
                     .schedule(PortSchedule::default().times([1.0, 2.0]).values([8.0, 5.0]).ramp(true))
                     .media([Named::new("nutrient", 10.0)]),
-                Port::default().side(Face::XUpper).low(5.0).high(15.0),
+                Port::default().side(Face::XUpper),
             ])
             .resolved_flow(true),
     )
-        .solving_ports_to(0.00001)
         .with_fluid(Fluid::default().viscosity(0.002))
         .with_surface(
             Surface::default()
@@ -68,7 +67,6 @@ pub fn build() -> ModelBuilder {
                     .force_scale(4.0)
                     .sites(3)),
         )
-        .flowing(12.5)
         .carrying(
             &nutrient,
             Medium::default()
@@ -82,10 +80,9 @@ pub fn build() -> ModelBuilder {
             Medium::default()
                 .inlet(MediumInlet::default().times([1.0, 2.0, 3.0]).values([1.0, 0.5, 0.0]).ramp(true)),
         )
-        .washing_out_beyond(30.0)
+        .removing_cells_where(abs(cell::y()).greater_than(30.0))
         .removing_cells_where(cell::z().greater_than(1.5))
         .resolved_at([2.0, 2.0, 1.0])
-        .integrating(SignalIntegration::CrankNicolson)
         .advecting(SignalAdvection::VanLeer)
         .solving(SignalSolver::default().max_iterations(500).absolute_tolerance(1.0e-9));
     model("Everything: a \"model\"")
@@ -112,12 +109,8 @@ pub fn build() -> ModelBuilder {
         ])
         .inoculate(&other, [])
         .mechanics(Mechanics::default().load(exponential_load(0.01)))
-        .contact(
-            Contact::default()
-                .overlap_tolerance(0.002)
-                .max_iterations(100)
-                .parallel_sine_threshold(0.2),
-        )
+        .contact(Contact::default().overlap_tolerance(0.002).max_iterations(100))
+        .solving_flow_to(0.00001, 50000)
         .refreshing_degradation_every(20, 3.0)
         .stepping_by(0.01)
 }

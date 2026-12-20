@@ -15,8 +15,7 @@ runs along the wall falls to zero over `h / 2`, so the stress is `2 μ |c_t| / h
 states another distance `r` from the site to a solid, the whole of `c` falls to zero over it, and
 the stress is `μ |c| / r`. A site with several walls reports the largest stress.
 
-A wall is a solid site, or the edge of the grid where no fluid crosses it and the axis does not
-repeat.
+A wall is a solid site, or the edge of the grid where no fluid crosses it.
 
 The square root is an argument, because the worked examples are computed in rational numbers, whose
 root is exact only for squares.
@@ -29,8 +28,8 @@ namespace MicroSimulator.FluidGrid
 section Definitions
 
 variable {K : Type*} [Zero K] [Add K] [Mul K] [Div K] [OfNat K 2] [LT K] [DecidableLT K] [Max K]
-  [DecidableEq K] (g : FluidGrid K) (root : K → K) (u : g.shape.Face → K) (periodic : Fin 3 → Bool)
-  (μ : K) (r : g.shape.Sites → K)
+  [DecidableEq K] (g : FluidGrid K) (root : K → K) (u : g.shape.Face → K) (μ : K)
+  (r : g.shape.Sites → K)
 
 /-- **The velocity at the middle of a site** along an axis. -/
 def center (t : g.shape.Sites) (c : Fin 3) : K :=
@@ -54,11 +53,11 @@ def stressToward (t : g.shape.Sites) (d : Lattice.Direction) : K :=
       else plane
     | none =>
       let edge := if d.2 then g.shape.upperFace d.1 t else g.shape.lowerFace d.1 t
-      if periodic d.1 ∨ u ⟨d.1, edge⟩ ≠ 0 then 0 else plane
+      if u ⟨d.1, edge⟩ ≠ 0 then 0 else plane
 
 /-- **The wall shear stress at a site**: the largest of any wall beside it. -/
 def wallShear (t : g.shape.Sites) : K :=
-  let toward := g.stressToward root u periodic μ r t
+  let toward := g.stressToward root u μ r t
   if g.fluid t then
     max (max (max (toward (0, false)) (toward (0, true)))
       (max (toward (1, false)) (toward (1, true)))) (max (toward (2, false)) (toward (2, true)))
@@ -68,26 +67,26 @@ end Definitions
 
 section Theorems
 
-variable {g : FluidGrid ℝ} {u : g.shape.Face → ℝ} {periodic : Fin 3 → Bool} {μ : ℝ}
-  {r : g.shape.Sites → ℝ} {t : g.shape.Sites}
+variable {g : FluidGrid ℝ} {u : g.shape.Face → ℝ} {μ : ℝ} {r : g.shape.Sites → ℝ}
+  {t : g.shape.Sites}
 
 /-- **No wall beside a fluid site feels more** than the stress the site reports. -/
 theorem stressToward_le_wallShear (fluid : g.fluid t) (d : Lattice.Direction) :
-    g.stressToward Real.sqrt u periodic μ r t d ≤ g.wallShear Real.sqrt u periodic μ r t := by
+    g.stressToward Real.sqrt u μ r t d ≤ g.wallShear Real.sqrt u μ r t := by
   obtain ⟨axis, up⟩ := d
   rw [wallShear, ite_eq_left fluid]
   fin_cases axis <;> cases up <;> simp
 
 /-- **A stress is never negative.** -/
 theorem stressToward_nonneg (μ_nonneg : 0 ≤ μ) (h_pos : ∀ axis, 0 < g.h axis)
-    (d : Lattice.Direction) : 0 ≤ g.stressToward Real.sqrt u periodic μ r t d := by
+    (d : Lattice.Direction) : 0 ≤ g.stressToward Real.sqrt u μ r t d := by
   have := h_pos d.1
   unfold stressToward
   cases Lattice.shift t d.1 d.2 <;> dsimp only <;> split_ifs <;> positivity
 
 /-- **Fluid at rest pulls on nothing.** -/
-theorem wallShear_of_still (still : u = 0) : g.wallShear Real.sqrt u periodic μ r t = 0 := by
-  have none_pulls : ∀ d, g.stressToward Real.sqrt u periodic μ r t d = 0 := fun d => by
+theorem wallShear_of_still (still : u = 0) : g.wallShear Real.sqrt u μ r t = 0 := by
+  have none_pulls : ∀ d, g.stressToward Real.sqrt u μ r t d = 0 := fun d => by
     unfold stressToward
     cases Lattice.shift t d.1 d.2 <;> simp [alongSq, center, still]
   simp [wallShear, none_pulls]
@@ -113,12 +112,10 @@ def rationalSpeeds (still : Fin 3) (x : g.shape.Face) : ℚ :=
 /-- **The stress at each site**, worked out on a grid. -/
 def wallShearOf (name : String) (still : Fin 3) (μ : ℚ) : Example :=
   let u := g.rationalSpeeds still
-  let periodic (axis : Fin 3) : Bool := axis == still + 1
-  let flag (axis : Fin 3) : Quantity g.shape := .number (if periodic axis then 1 else 0)
   let r (t : g.shape.Sites) : ℚ := scatter 5 9 t / 4
-  g.worked name [("velocity", .faces u), ("repeats along x", flag 0), ("repeats along y", flag 1),
-      ("repeats along z", flag 2), ("viscosity", .number μ), ("distance to a solid", .sites r)]
-    [("wall shear", .ofSites (g.rounded.wallShear Rounded.sqrt (u ·) periodic μ (r ·)))]
+  g.worked name
+    [("velocity", .faces u), ("viscosity", .number μ), ("distance to a solid", .sites r)]
+    [("wall shear", .ofSites (g.rounded.wallShear Rounded.sqrt (u ·) μ (r ·)))]
 
 /-- **The worked examples of the wall shear stress**: on each grid, a flow still along each axis. -/
 def wallShearExamples : List Example :=

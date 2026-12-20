@@ -1,8 +1,6 @@
 //! The builders against the fixtures of the specification, and against the
 //! engine that runs what they state.
 
-mod models;
-
 use std::fs;
 use std::path::PathBuf;
 use std::thread;
@@ -12,16 +10,8 @@ use microsimulator::documents::{Model, Run};
 use microsimulator::model::*;
 use microsimulator::{ErrorKind, StopReason, normalize, validate};
 
-/// A fixture's name and the example that declares its model.
-type Example = (&'static str, fn() -> ModelBuilder);
-
 fn examples() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../spec/v1alpha1/examples")
-}
-
-fn fixture(name: &str) -> String {
-    let path = examples().join(name);
-    fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
 fn scratch(name: &str) -> PathBuf {
@@ -32,72 +22,6 @@ fn scratch(name: &str) -> PathBuf {
 
 fn text(document: &impl serde::Serialize) -> String {
     serde_json::to_string(document).expect("a document written as JSON")
-}
-
-/// Leaves out where the founders lie.
-fn without_placement(mut document: Model) -> Model {
-    for strain in document
-        .spec
-        .iter_mut()
-        .flat_map(|spec| &mut spec.strains)
-        .flatten()
-    {
-        for founder in strain.founders.iter_mut().flatten() {
-            founder.position = None;
-            founder.direction = None;
-        }
-    }
-    document
-}
-
-#[test]
-fn an_example_declares_the_model_of_its_fixture() {
-    let examples: [Example; 11] = [
-        ("example-microfluidic-trap", models::microfluidic_trap),
-        ("example-named-channels", models::named_channels),
-        ("example-replay-demo", models::replay_demo),
-        ("tutorial-biophysics", models::biophysics),
-        ("tutorial-conjugation", models::conjugation),
-        ("tutorial-danino-clock", models::danino_clock),
-        ("tutorial-gene-expression", models::gene_expression),
-        ("tutorial-pillar-channel", models::pillar_channel),
-        ("tutorial-plasmid-segregation", models::plasmid_segregation),
-        ("tutorial-signaling", models::signaling),
-        ("tutorial-simbol-circuits", models::simbol_circuits),
-    ];
-    for (name, build) in examples {
-        let document = text(&build().document());
-        assert_eq!(validate(&document).unwrap(), "[]", "{name}");
-        assert_eq!(
-            normalize(&document).unwrap(),
-            normalize(&fixture(&format!("{name}.model.json"))).unwrap(),
-            "{name}"
-        );
-    }
-}
-
-// These examples place their founders with random draws in Python, and a
-// program in another language draws other numbers.
-#[test]
-fn a_placed_example_declares_its_fixture_but_for_where_founders_lie() {
-    let placed: [Example; 3] = [
-        ("example-batch-model", models::batch_model),
-        ("example-culture-dish", models::culture_dish),
-        ("example-minimal-model", models::minimal_model),
-    ];
-    for (name, build) in placed {
-        let document = text(&build().document());
-        assert_eq!(validate(&document).unwrap(), "[]", "{name}");
-        let stated: Model = serde_json::from_str(&normalize(&document).unwrap()).unwrap();
-        let expected: Model =
-            serde_json::from_str(&normalize(&fixture(&format!("{name}.model.json"))).unwrap())
-                .unwrap();
-        assert_eq!(
-            without_placement(stated),
-            without_placement(expected),
-            "{name}"
-        );
-    }
 }
 
 #[test]
@@ -193,7 +117,7 @@ fn a_run_document_holds_the_model_inline() {
     let run = builder.run_document(&options);
     assert_eq!(run.metadata.name.as_deref(), Some("colony-seed-7"));
     assert_eq!(run.spec.seed.as_deref(), Some("18446744073709551615"));
-    let inline = run.spec.model.as_ref().expect("a model held inline");
+    let inline = &run.spec.model;
     assert_eq!(
         inline.metadata.as_ref().unwrap().name.as_deref(),
         Some("my-colony")
@@ -213,6 +137,11 @@ fn a_run_document_holds_the_model_inline() {
         Some("model")
     );
     assert_eq!(resource_name_from("  E. coli -- K12 "), "e-coli-k12");
+    // A part of a resource name has at most 63 characters.
+    assert_eq!(
+        resource_name_from(&format!("{} colony", "a".repeat(62))),
+        "a".repeat(62)
+    );
 }
 
 #[test]
@@ -249,7 +178,7 @@ fn the_engine_says_what_a_builder_cannot_run() {
 #[test]
 fn a_model_is_run_to_its_end() {
     let directory = scratch("model-run");
-    let output = directory.join("trap.json");
+    let output = directory.join("colony.json");
     let options = RunOptions::default()
         .seed(42)
         .time_step(0.02)
@@ -257,8 +186,9 @@ fn a_model_is_run_to_its_end() {
         .checkpoint_every(50)
         .backend(microsimulator::Backend::Cpu)
         .output(output.to_str().unwrap());
-    let trap = models::microfluidic_trap();
-    let report = trap.run(&options).expect("a run");
+    let cell = strain("cell").grows(0.5).divides_at(uniform(3.2, 3.8));
+    let colony = model("colony").inoculate(&cell, [Founder::default().length(3.0)]);
+    let report = colony.run(&options).expect("a run");
     assert_eq!(report.completed_steps, 100);
     assert_eq!(report.stop_reason, StopReason::StepLimit);
     assert!((report.time - 2.0).abs() < 1.0e-4);
@@ -267,21 +197,21 @@ fn a_model_is_run_to_its_end() {
     assert_eq!(
         report.periodic_checkpoints,
         [
-            directory.join("trap.step-00000050.json"),
-            directory.join("trap.step-00000100.json")
+            directory.join("colony.step-00000050.json"),
+            directory.join("colony.step-00000100.json")
         ]
     );
     assert!(output.is_file());
 
     // Its checkpoints are not replaced unless that is asked for.
-    assert_eq!(trap.run(&options).unwrap_err().kind(), ErrorKind::Io);
-    let again = trap
+    assert_eq!(colony.run(&options).unwrap_err().kind(), ErrorKind::Io);
+    let again = colony
         .run(&options.clone().overwrite(true))
         .expect("a run written over the first");
     assert_eq!(again, report);
 
     // A run with no output writes nothing, and its cell count ends it.
-    let counted = trap
+    let counted = colony
         .run(
             &RunOptions::default()
                 .time_step(0.02)

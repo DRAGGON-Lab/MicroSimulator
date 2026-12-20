@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from engine import load_checkpoint
 from microsimulator import (
-    MODEL_CONTROLLER_KIND,
     Backend,
     BackendKind,
     Model,
@@ -16,7 +16,6 @@ from microsimulator import (
     Session,
     backend_device_count,
     build_model,
-    load_checkpoint_bundle,
 )
 from microsimulator.analysis import export_dataset, open_dataset
 from microsimulator.checkpoint import JSONValue
@@ -98,10 +97,10 @@ def test_application_workflow(
     resumed = tmp_path / "resumed.json"
     resumed_model.run(steps=2, dt=0.25, output=resumed)
 
-    actual = load_checkpoint_bundle(resumed)
+    actual = load_checkpoint(resumed)
     assert _document(resumed)["simulation"] == _document(uninterrupted)["simulation"]
-    assert actual.controller == load_checkpoint_bundle(uninterrupted).controller
-    assert actual.source_backend.kind == backend.name.lower()
+    assert actual.model == load_checkpoint(uninterrupted).model
+    assert actual.source_backend.kind is backend
     assert actual.source_backend.device_index == device_index
 
     live_checkpoint = tmp_path / "live.json"
@@ -112,13 +111,12 @@ def test_application_workflow(
     session.save(live_checkpoint)
     session.reset()
     reset_scene = cast(dict[str, Any], json.loads(session.frame()[0])["scene"])
-    assert initial_scene["frame"]["backend"]["kind"] == backend.name.lower()
-    assert stepped_scene["frame"]["time"] == 0.5
-    assert stepped_scene["frame"]["cells"] != initial_scene["frame"]["cells"]
-    assert reset_scene["frame"] == initial_scene["frame"]
-    live_controller = cast(dict[str, Any], load_checkpoint_bundle(live_checkpoint).controller)
-    assert live_controller["kind"] == MODEL_CONTROLLER_KIND
-    assert live_controller["completed_steps"] == 2
+    assert initial_scene["backend"]["kind"] == backend.name.lower()
+    assert stepped_scene["time"] == 0.5
+    assert stepped_scene["cells"] != initial_scene["cells"]
+    assert reset_scene == initial_scene
+    live_model = cast(dict[str, Any], load_checkpoint(live_checkpoint).model)
+    assert live_model["completed_steps"] == 2
     assert _document(live_checkpoint)["simulation"] == _document(midpoint)["simulation"]
 
     dataset_path = tmp_path / "application.dataset"

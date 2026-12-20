@@ -6,9 +6,7 @@ import {
   mapCompositeSpecies,
   type CompositeChannelConfig,
 } from "../../src/viewer/composite-color.ts";
-import { CompositeChannelState } from "../../src/viewer/composite-state.ts";
 import { signalSlice } from "../../src/viewer/grid.ts";
-import { DatasetScalarRanges } from "../../src/viewer/scalar-range.ts";
 import type { SceneFrame } from "../../src/viewer/scene.ts";
 
 const frame: SceneFrame = {
@@ -182,47 +180,6 @@ describe("composite species blending", () => {
   });
 });
 
-describe("composite channel settings", () => {
-  it("preserves tint/range/enabled identity through reordering and temporarily missing channels", () => {
-    const state = new CompositeChannelState();
-    const ranges = new DatasetScalarRanges();
-    ranges.set("species", 0, { mode: "fixed", minimum: -2, maximum: 10 });
-    ranges.set("species", 1, { mode: "fixed", minimum: 1, maximum: 8 });
-    state.setTint(1, "#ABCDEF");
-    state.setEnabled(1, false);
-    state.move(1, -1, 2);
-    expect(state.indices(2)).toEqual([1, 0]);
-    expect(state.indices(0)).toEqual([]);
-    expect(state.configuration(2, ranges)).toEqual([
-      {
-        index: 1,
-        tint: "#abcdef",
-        enabled: false,
-        range: { mode: "fixed", minimum: 1, maximum: 8 },
-      },
-      {
-        index: 0,
-        tint: "#ff0000",
-        enabled: true,
-        range: { mode: "fixed", minimum: -2, maximum: 10 },
-      },
-    ]);
-    state.setEnabled(1, true);
-    expect(state.configuration(2, ranges)[0]?.range).toMatchObject({
-      minimum: 1,
-    });
-    expect(() => state.setTint(1, "invalid")).toThrow();
-    expect(state.get(1).tint).toBe("#abcdef");
-    state.beginDataset();
-    ranges.beginDataset();
-    expect(state.indices(2)).toEqual([0, 1]);
-    expect(state.get(1)).toEqual({ enabled: true, tint: "#00ff00" });
-    expect(state.configuration(2, ranges)[0]?.range).toEqual({
-      mode: "automatic",
-    });
-  });
-});
-
 describe("signal composite", () => {
   // Three signals on a 2 by 2 by 1 grid. Levels are channel-major with z
   // fastest, then y, then x; a z slice lists pixels with x fastest.
@@ -325,29 +282,5 @@ describe("signal composite", () => {
     expect(() => mapCompositeSignals(frame, 0, () => [], [tints[0]!])).toThrow(
       "signal channel 0 is out of range",
     );
-  });
-
-  it("starts with the first three signals enabled, in red, green and blue", () => {
-    const state = new CompositeChannelState("signals", 3);
-    const ranges = new DatasetScalarRanges();
-    ranges.set("signals", 2, { mode: "fixed", minimum: 0, maximum: 2 });
-    ranges.set("species", 2, { mode: "fixed", minimum: 5, maximum: 6 });
-    const configuration = state.configuration(4, ranges);
-    expect(configuration.map((channel) => channel.enabled)).toEqual([
-      true,
-      true,
-      true,
-      false,
-    ]);
-    expect(configuration.slice(0, 3).map((channel) => channel.tint)).toEqual([
-      "#ff0000",
-      "#00ff00",
-      "#0080ff",
-    ]);
-    expect(configuration[2]?.range).toEqual({
-      mode: "fixed",
-      minimum: 0,
-      maximum: 2,
-    });
   });
 });

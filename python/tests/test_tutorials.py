@@ -6,6 +6,7 @@ from pathlib import Path
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import load_checkpoint, simulation_of
 from microsimulator.checkpoint import JSONValue
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -61,7 +62,7 @@ def _build(
 
 
 def _cells(model: ms.Model) -> list[tuple[object, ...]]:
-    simulation = model.simulation
+    simulation = simulation_of(model)
     return [
         (
             cell.id,
@@ -93,10 +94,8 @@ def test_all_tutorial_scenarios_build_run_and_checkpoint(
     signals = model.last_step.signals
     assert (signals is not None and signals.converged) == bool(model.signal_names)
 
-    checkpoint = ms.load_checkpoint_bundle(output)
-    checkpoint.simulation.validate()
-    assert isinstance(checkpoint.controller, dict)
-    assert checkpoint.controller["kind"] == ms.MODEL_CONTROLLER_KIND
+    checkpoint = load_checkpoint(output)
+    checkpoint.simulation().validate()
     assert checkpoint.provenance["model"] == provenance["model"]
 
     # The checkpoint alone continues the run exactly as the model does.
@@ -198,7 +197,7 @@ def test_conjugation_tutorial_transfers_only_on_contact(
     assert (recipient.name, donor.name) == ("recipient", "donor")
 
     # The founders stand apart, so nothing transfers while no cell touches another.
-    assert len(model.simulation.find_cell_contacts()) == 0
+    assert len(model.find_cell_contacts()) == 0
     model.step(0.02)
     assert model.last_step.transitions == 0
 
@@ -214,7 +213,7 @@ def test_danino_tutorial_uses_device_flow_obstacles_and_washout() -> None:
     model, _ = _build("danino_clock.py", 31)
     assert model.species_names == ["LuxI", "AiiA", "GFP"]
     assert model.signal_names == ["AHL", "nutrient"]
-    checkpoint = model.simulation._checkpoint()  # pyright: ignore[reportPrivateUsage]
+    checkpoint = simulation_of(model)._checkpoint()  # pyright: ignore[reportPrivateUsage]
     assert checkpoint.signal_grid is not None
     spec = checkpoint.signal_grid.spec
     assert spec.velocity_field is not None
@@ -226,16 +225,53 @@ def test_danino_tutorial_uses_device_flow_obstacles_and_washout() -> None:
     )
     solid = sum(spec.obstacles)
     assert 0 < solid < len(spec.obstacles)
-    assert spec.y_lower.values == [0.0, 10.0]
-    assert len(checkpoint.constraints.boxes) == 4
+    assert spec.y_lower.patches[0].values == [0.0, 10.0]
+    assert len(checkpoint.constraints.boxes) == 3
 
     # AiiA in the cells gives the lattice a loss of AHL and of nothing else.
     model.run(steps=20, dt=0.005)
-    grid = model.simulation._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
+    grid = simulation_of(model)._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
     assert grid is not None and grid.spec.reaction is not None
     ahl_loss, nutrient_loss = np.asarray(grid.spec.reaction.loss_rates).reshape(2, -1)
     assert ahl_loss.sum() > 0.0
     assert nutrient_loss.sum() == 0.0
+
+
+def test_wall_shear_example_reads_the_stress_on_the_floor() -> None:
+    model, _ = _build("../wall_shear.py", 0)
+    shear = model.wall_shear_stress()
+    # The lattice reaches one solid site past the device on every side.
+    assert shear.shape == (42, 122, 10)
+    # The lowest and the highest fluid sites stand beside the floor and the
+    # roof, which bear alike.
+    floor, roof = shear[:, :, 1], shear[:, :, -2]
+    assert np.allclose(floor, roof, rtol=1.0e-3, atol=1.0e-4)
+    # At mid-channel the floor bears a little more than plates 8 apart do at
+    # the section's mean speed, 6 viscosity u / H, because the side walls
+    # slow the fluid beside them: more so in the throat, a quarter as wide.
+    wide = 6.0 * 1.0e-3 * 500.0 / 8.0
+    assert 1.0 < floor[21, 21] / wide < 1.2
+    assert 1.1 < floor[21, 61] / (4.0 * wide) < 1.4
+    # A site in the middle of the fluid touches no wall.
+    assert shear[21, 21, 5] == 0.0
+    # The stress follows the speed of the flow.
+    assert math.isclose(floor[21, 61] / floor[21, 21], 4.4, rel_tol=0.05)
+
+    shallow = (
+        ms.Model.builder("shallow")
+        .inside(
+            ms.Layout(
+                boxes=[((0.0, 0.0, 0.0), (20.0, 40.0, 4.0))],
+                size=(20.0, 40.0),
+                ports=[ms.Port(ms.GridFace.Y_LOWER, speed=10.0), ms.Port(ms.GridFace.Y_UPPER)],
+            ).carrying(ms.Signal("dye"), ms.Medium(diffusion=1.0))
+        )
+        .build()
+    )
+    with pytest.raises(ms.ModelError, match="needs resolved flow"):
+        shallow.wall_shear_stress()
+    with pytest.raises(ms.ModelError, match="needs a device with a flow"):
+        ms.Model.builder("dry").inoculate(ms.Strain("cell")).build().wall_shear_stress()
 
 
 def test_pillar_channel_anchors_sheds_and_washes_out() -> None:
@@ -249,7 +285,7 @@ def test_pillar_channel_anchors_sheds_and_washes_out() -> None:
     assert resolved == 2
 
     adhesion_sites = ((-20.0, -46.0), (20.0, -46.0), (0.0, 14.0))
-    cells = model.simulation.cells()
+    cells = model.cells()
     anchored = [cell for cell in cells if cell.fixed]
     released = [cell for cell in cells if not cell.fixed]
     assert len(anchored) == 3

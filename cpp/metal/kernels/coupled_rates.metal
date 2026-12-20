@@ -133,7 +133,6 @@ float cell_scatter_weight(float4 center, GridShape shape, float4 origin, float4 
   uint count_z = shape.z == 1u || lower_z == shape.z - 1u ? 1u : 2u;
   const auto component = stencil_component(center, shape, origin, spacing, obstacles);
   float fluid_weight = 0.0f;
-  if (raw == 0.0f) return 0.0f;
   unsigned target_bit = ((x - lower_x) << 2) | ((y - lower_y) << 1) | (z - lower_z);
   if ((component & (1u << target_bit)) == 0u) return 0.0f;
   bool dropped = false;
@@ -423,26 +422,20 @@ kernel void advance_coupled_cells(
   }
 }
 
+// The right-hand side of the implicit step: each level plus what the cells in
+// reach of its site add over the step.
 kernel void advance_coupled_grid(
     device const float* levels [[buffer(0)]], device float* output [[buffer(1)]],
-    device const float* diffusion [[buffer(2)]], device const float4* advection [[buffer(3)]],
-    device const float* fixed_values [[buffer(4)]], device const float4* centers [[buffer(5)]],
-    device const float* cell_signal_rates [[buffer(6)]], device atomic_uint* error [[buffer(7)]],
-    constant uint* boundary_kinds [[buffer(8)]], constant GridShape& shape [[buffer(9)]],
-    constant float4& origin [[buffer(10)]], constant float4& spacing [[buffer(11)]],
-    constant float& dt [[buffer(12)]], constant uint& signal_count [[buffer(13)]],
-    constant uint& cell_count [[buffer(14)]], constant uint& level_count [[buffer(15)]],
-    constant uint& crank_nicolson [[buffer(16)]],
-    device const float* reaction_source [[buffer(17)]],
-    device const float* reaction_loss [[buffer(18)]], device const uchar* obstacles [[buffer(19)]],
-    device const float* x_faces [[buffer(20)]], device const float* y_faces [[buffer(21)]],
-    device const float* z_faces [[buffer(22)]], constant uint& has_velocity_field [[buffer(23)]],
-    device const uint* scatter_ends [[buffer(24)]], device const uint* scatter_cells [[buffer(25)]],
+    device const float4* centers [[buffer(2)]], device const float* cell_signal_rates [[buffer(3)]],
+    device atomic_uint* error [[buffer(4)]], constant GridShape& shape [[buffer(5)]],
+    constant float4& origin [[buffer(6)]], constant float4& spacing [[buffer(7)]],
+    constant float& dt [[buffer(8)]], constant uint& signal_count [[buffer(9)]],
+    constant uint& level_count [[buffer(10)]], device const uchar* obstacles [[buffer(11)]],
+    device const uint* scatter_ends [[buffer(12)]], device const uint* scatter_cells [[buffer(13)]],
     uint index [[thread_position_in_grid]]) {
   if (index >= level_count) {
     return;
   }
-
   uint signal = index / shape.sites;
   uint site = index - signal * shape.sites;
   uint x = site / (shape.y * shape.z);
@@ -455,91 +448,18 @@ kernel void advance_coupled_grid(
     return;
   }
 
-  float3 lower;
-  float3 upper;
-  lower.x = x == 0u ? exterior_value(boundary_kinds, fixed_values, 0u, y * shape.z + z, signal,
-                                     signal_count, current,
-                                     grid_level(levels, shape, signal, shape.x - 1u, y, z))
-                    : grid_level(levels, shape, signal, x - 1u, y, z);
-  upper.x = x + 1u == shape.x
-                ? exterior_value(boundary_kinds, fixed_values, 1u, y * shape.z + z, signal,
-                                 signal_count, current, grid_level(levels, shape, signal, 0u, y, z))
-                : grid_level(levels, shape, signal, x + 1u, y, z);
-  lower.y = y == 0u ? exterior_value(boundary_kinds, fixed_values, 2u, x * shape.z + z, signal,
-                                     signal_count, current,
-                                     grid_level(levels, shape, signal, x, shape.y - 1u, z))
-                    : grid_level(levels, shape, signal, x, y - 1u, z);
-  upper.y = y + 1u == shape.y
-                ? exterior_value(boundary_kinds, fixed_values, 3u, x * shape.z + z, signal,
-                                 signal_count, current, grid_level(levels, shape, signal, x, 0u, z))
-                : grid_level(levels, shape, signal, x, y + 1u, z);
-  lower.z = z == 0u ? exterior_value(boundary_kinds, fixed_values, 4u, x * shape.y + y, signal,
-                                     signal_count, current,
-                                     grid_level(levels, shape, signal, x, y, shape.z - 1u))
-                    : grid_level(levels, shape, signal, x, y, z - 1u);
-  upper.z = z + 1u == shape.z
-                ? exterior_value(boundary_kinds, fixed_values, 5u, x * shape.y + y, signal,
-                                 signal_count, current, grid_level(levels, shape, signal, x, y, 0u))
-                : grid_level(levels, shape, signal, x, y, z + 1u);
-
-  uint3 dimensions = uint3(shape.x, shape.y, shape.z);
-  GridFaceState faces = grid_face_state(shape, boundary_kinds, obstacles, x_faces, y_faces, z_faces,
-                                        has_velocity_field, advection[signal], x, y, z);
-  bool3 closed_lower = faces.closed_lower;
-  bool3 closed_upper = faces.closed_upper;
-  float3 grid_spacing = spacing.xyz;
-  float rate = 0.0f;
-  for (uint axis = 0; axis < 3u; ++axis) {
-    if (dimensions[axis] == 1u) {
-      continue;
-    }
-    if (closed_lower[axis]) {
-      lower[axis] = current;
-    }
-    if (closed_upper[axis]) {
-      upper[axis] = current;
-    }
-    float inverse_spacing = 1.0f / grid_spacing[axis];
-    rate += diffusion[signal] * (lower[axis] - 2.0f * current + upper[axis]) * inverse_spacing *
-            inverse_spacing;
-    float lower_flux =
-        faces.lower[axis] >= 0.0f ? faces.lower[axis] * lower[axis] : faces.lower[axis] * current;
-    float upper_flux =
-        faces.upper[axis] >= 0.0f ? faces.upper[axis] * current : faces.upper[axis] * upper[axis];
-    if (closed_lower[axis]) {
-      lower_flux = 0.0f;
-    }
-    if (closed_upper[axis]) {
-      upper_flux = 0.0f;
-    }
-    rate -= (upper_flux - lower_flux) * inverse_spacing;
-    if (boundary_kinds[12] == 1u) {
-      rate -= van_leer_correction(levels, obstacles, shape, boundary_kinds, signal, uint3(x, y, z),
-                                  axis, current, lower[axis], upper[axis], closed_lower[axis],
-                                  closed_upper[axis], faces.lower[axis], faces.upper[axis]) *
-              inverse_spacing;
-    }
-  }
-  rate += reaction_source[index] - reaction_loss[index] * current;
-
   float source = 0.0f;
   float inverse_voxel_volume = 1.0f / (spacing.x * spacing.y * spacing.z);
-  if (cell_count != 0u) {
-    uint first = site == 0u ? 0u : scatter_ends[site - 1u];
-    uint last = scatter_ends[site];
-    for (uint entry = first; entry < last; ++entry) {
-      uint cell = scatter_cells[entry];
-      float weight = cell_scatter_weight(centers[cell], shape, origin, spacing, obstacles, x, y, z);
-      source += weight * cell_signal_rates[cell * signal_count + signal] * inverse_voxel_volume;
-    }
+  uint first = site == 0u ? 0u : scatter_ends[site - 1u];
+  uint last = scatter_ends[site];
+  for (uint entry = first; entry < last; ++entry) {
+    uint cell = scatter_cells[entry];
+    float weight = cell_scatter_weight(centers[cell], shape, origin, spacing, obstacles, x, y, z);
+    source += weight * cell_signal_rates[cell * signal_count + signal] * inverse_voxel_volume;
   }
-  float transport_scale = crank_nicolson == 0u ? dt : (crank_nicolson == 1u ? 0.5f * dt : 0.0f);
-  float candidate = current + transport_scale * rate + dt * source;
+  float candidate = current + dt * source;
   output[index] = candidate;
-  // Under the van Leer scheme an explicit level may fall below zero by
-  // rounding; the host judges those when it takes the step's levels.
-  if (!isfinite(candidate) ||
-      (crank_nicolson == 0u && boundary_kinds[12] == 0u && candidate < 0.0f)) {
+  if (!isfinite(candidate)) {
     atomic_fetch_or_explicit(error, 2u, memory_order_relaxed);
   }
 }

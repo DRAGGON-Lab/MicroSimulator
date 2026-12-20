@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "backend_devices.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 #include "microsimulator/threads.hpp"
 
 namespace {
@@ -40,7 +40,6 @@ microsimulator::SignalGridSpec make_grid() {
   grid.origin = {-1.0F, -1.0F, -1.0F};
   grid.spacing = {1.0F, 1.0F, 1.0F};
   grid.diffusion = {0.1F, 0.2F};
-  grid.advection = {{}, {}};
   // A wall of obstacle sites along the upper x face, which no cell reaches
   // into but whose neighbours' stencils drop it.
   grid.obstacles.assign(grid.site_count(), 0);
@@ -174,7 +173,7 @@ void test_rejections(Backend backend) {
   expect_throws<std::invalid_argument>(
       [] { static_cast<void>(CellRulePlan(0, 0, 0, {operation(signal, 0)}, {0})); });
   expect_throws<std::invalid_argument>([] {
-    static_cast<void>(microsimulator::SpeciesRatePlan(1, {operation(property, 0)}, {0}));
+    static_cast<void>(microsimulator::RatePlan(1, 0, {operation(property, 0)}, {0}, {}));
   });
 
   auto simulation = make_simulation(backend, true);

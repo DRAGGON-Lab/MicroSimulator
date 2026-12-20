@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { canonicalJson } from "../src/json.ts";
+import { canonicalJson, JsonSyntaxError, parseDocument } from "../src/json.ts";
 import {
   compactDocument,
   normalizeDocument,
   resolveDocument,
 } from "../src/normalize.ts";
-import { DocumentError } from "../src/schema.ts";
-import { fixture, fixtureNames, sibling, validDocuments } from "./fixtures.ts";
+import {
+  fixture,
+  fixtureNames,
+  fixtureText,
+  sibling,
+  validDocuments,
+} from "./fixtures.ts";
 
 const present = new Set(fixtureNames("examples"));
 
@@ -31,22 +36,36 @@ describe("a valid document of the specification", () => {
     );
   });
 
-  it.each(validDocuments().filter((name) => name.endsWith(".list.json")))(
-    "%s resolves to the run given for it",
-    (name) => {
-      const expected = fixture("examples", sibling(name, "resolved"));
-      expect(canonicalJson(resolveDocument(fixture("examples", name)))).toBe(
-        canonicalJson(expected),
-      );
-    },
-  );
-
   it("is read without being changed", () => {
     const document = fixture("examples", "colony.run.json");
     const before = canonicalJson(document);
     normalizeDocument(document);
     resolveDocument(document);
     expect(canonicalJson(document)).toBe(before);
+  });
+});
+
+interface IndexEntry {
+  file: string;
+  path: string | null;
+  schemaRejects: boolean;
+}
+
+describe("an invalid document of the specification", () => {
+  const index = fixture("invalid", "index.json") as unknown as IndexEntry[];
+  it.each(
+    index
+      .filter((entry) => entry.path === null || entry.schemaRejects)
+      .map((entry) => [entry.file, entry.path] as const),
+  )("%s is rejected where the index says", (file, path) => {
+    const text = fixtureText("invalid", file);
+    if (path === null) {
+      expect(() => parseDocument(text)).toThrowError(JsonSyntaxError);
+    } else {
+      expect(() => normalizeDocument(parseDocument(text))).toThrowError(
+        expect.objectContaining({ name: "DocumentError", path }),
+      );
+    }
   });
 });
 
@@ -71,41 +90,6 @@ describe("resolving", () => {
         spec: (normalizeDocument(model) as { spec: unknown }).spec,
       }),
     );
-  });
-
-  const reference = {
-    apiVersion: "microsimulator.org/v1alpha1",
-    kind: "Run",
-    metadata: { name: "colony-seed-7" },
-    spec: { modelRef: { name: "colony" } },
-  };
-  const list = (...items: unknown[]) => ({
-    apiVersion: "v1",
-    kind: "List",
-    items,
-  });
-
-  it.each([
-    ["a run that names a model outside a list", reference, "$.spec.modelRef"],
-    ["a list with no run", list(model), "$.items"],
-    ["a list with two runs", list(model, reference, reference), "$.items"],
-    [
-      "a list without the named model",
-      list(reference),
-      "$.items[0].spec.modelRef.name",
-    ],
-    [
-      "a list that holds a model twice",
-      list(model, model, reference),
-      "$.items[1].metadata.name",
-    ],
-  ])("rejects %s", (_, document, path) => {
-    expect(() => resolveDocument(document)).toThrowError(DocumentError);
-    try {
-      resolveDocument(document);
-    } catch (error) {
-      expect((error as DocumentError).path).toBe(path);
-    }
   });
 });
 
@@ -157,7 +141,6 @@ describe("the normalized form", () => {
         mechanics: { enabled: false, contactStiffness: 3 },
         numerics: {
           contact: { maxIterations: 7 },
-          flow: { portTolerance: 0.5 },
         },
       }),
     );
@@ -166,27 +149,14 @@ describe("the normalized form", () => {
       contactStiffness: 10000,
     });
     expect(spec["numerics"].contact.maxIterations).toBe(20000);
-    expect(spec["numerics"].flow.portTolerance).toBe(Math.fround(1e-6));
   });
 
-  it("keeps the name, namespace, labels, and annotations of metadata", () => {
+  it("drops the status", () => {
     const normalized = normalizeDocument({
       ...colony({}),
-      metadata: {
-        name: "colony",
-        namespace: "lab",
-        labels: {},
-        annotations: { "example.org/note": "kept" },
-        uid: "9a1f",
-        creationTimestamp: null,
-      },
       status: { anything: null },
     });
     expect(normalized).not.toHaveProperty("status");
-    expect(normalized.metadata).toEqual({
-      name: "colony",
-      namespace: "lab",
-      annotations: { "example.org/note": "kept" },
-    });
+    expect(normalized.metadata).toEqual({ name: "colony" });
   });
 });

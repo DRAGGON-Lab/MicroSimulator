@@ -15,30 +15,32 @@ import math
 from pathlib import Path
 
 from microsimulator import (
-    MODEL_CONTROLLER_KIND,
     Backend,
     BackendKind,
-    CellInit,
     Chamber,
-    ContactDynamicsParameters,
     Founder,
-    GridBoundary,
-    GridBoundaryKind,
-    GridShape,
     Jitter,
     Model,
     ModelContext,
     PlaneConstraintInit,
-    SignalGridSpec,
-    SignalGridVelocityField,
-    Simulation,
     Strain,
     Vec3,
     backend_available,
     build_model,
     cell,
 )
-from microsimulator.scene import capture_scene, dumps_scene
+from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
+    CellInit,
+    ContactDynamicsParameters,
+    GridBoundary,
+    GridBoundaryKind,
+    GridShape,
+    SignalGridSpec,
+    SignalGridVelocityField,
+    Simulation,
+    dumps_simulation_scene,
+    simulation_of,
+)
 
 
 def cells(simulation):
@@ -61,7 +63,7 @@ class Trace:
         self.tolerance = tolerance
         self.events = []
         self.first_event = None
-        self.initial = json.loads(dumps_scene(capture_scene(simulation)))["frame"]
+        self.initial = json.loads(dumps_simulation_scene(simulation))["frame"]
         self.record("initialization", [], cells(simulation))
 
     def record(self, stage, before, after, **details):
@@ -161,12 +163,7 @@ def engine_mechanics():
         contact_stiffness=parameters.contact_stiffness,
         wall_stiffness=parameters.wall_stiffness,
         overlap_tolerance=parameters.overlap_tolerance,
-        candidate_margin=parameters.candidate_margin,
-        max_overlap_recovery=parameters.max_overlap_recovery,
-        max_growth_fraction=parameters.max_growth_fraction,
         max_iterations=parameters.max_iterations,
-        max_refinements=parameters.max_refinements,
-        max_step_halvings=parameters.max_step_halvings,
         load=dict(
             law=growth.law.name.lower(),
             sensitivity=growth.sensitivity,
@@ -240,7 +237,7 @@ def fixtures(backend, seed, dt):
         )
     for name, direction in (("planar_division", (1, 0, 0)), ("inherited_tilt", (1, 0, 0.2))):
         model = division_model(backend, seed, direction)
-        trace = Trace(model.simulation)
+        trace = Trace(simulation_of(model))
         trace.step_model(model, 0.0)
         results[name] = dict(
             classification="expected inherited geometry and normalized XY jitter",
@@ -268,7 +265,7 @@ def fixtures(backend, seed, dt):
     shape = GridShape()
     shape.x, shape.y, shape.z = 1, 1, 3
     spec = SignalGridSpec()
-    spec.shape, spec.signal_count, spec.diffusion, spec.advection = shape, 1, [0.0], [Vec3()]
+    spec.shape, spec.signal_count, spec.diffusion = shape, 1, [0.0]
     boundary = GridBoundary()
     boundary.kind, boundary.values = GridBoundaryKind.FIXED, [0.0]
     spec.z_lower, spec.z_upper = boundary, boundary
@@ -278,7 +275,7 @@ def fixtures(backend, seed, dt):
     simulation.configure_signal_grid(spec)
     add(simulation, position=(0, 0, 1), length=1.0)
     trace = Trace(simulation, plane_z=1.0)
-    trace.observe("flow_drift", lambda: simulation.apply_flow_drift(dt))
+    trace.observe("flow_drift", lambda: simulation.step(dt, ContactDynamicsParameters()))
     results["vertical_flow"] = dict(
         classification="expected prescribed 3D advection",
         prescribed_velocity=[0.0, 0.0, 0.2],
@@ -335,7 +332,7 @@ def main():
             args.model,
             ModelContext(backend, 0, seed=args.seed, parameters=parameters),
         )
-        trace = Trace(model.simulation, args.plane_z)
+        trace = Trace(simulation_of(model), args.plane_z)
         completed = 0
         for _ in range(args.steps):
             if model.cell_count >= args.max_cells:
@@ -347,7 +344,6 @@ def main():
             model=str(args.model),
             parameters=parameters,
             model_definition=definition,
-            controller_kind=MODEL_CONTROLLER_KIND,
             mechanics=definition["spec"]["mechanics"],
             completed_steps=completed,
             stop_reason="max_cells" if model.cell_count >= args.max_cells else "steps",

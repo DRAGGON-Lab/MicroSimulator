@@ -2,11 +2,7 @@
   "apiVersion": "microsimulator.org/v1alpha1",
   "kind": "Model",
   "metadata": {
-    "name": "nutrient-trap",
-    "namespace": "tutorials",
-    "annotations": {
-      "example.org/reviewed-by": "the tutorial authors"
-    }
+    "name": "nutrient-trap"
   },
   "spec": {
     "title": "Nutrient-limited growth in a trap",
@@ -87,19 +83,21 @@
         "jitter": "XY",
         "initialSpecies": [{ "name": "reporter", "value": { "type": "Constant", "value": 0.25 } }],
         "founders": [
-          { "position": [10, 0, 0.75] },
-          { "position": [20, 3, 0.75], "species": [{ "name": "reporter", "value": 1 }] }
+          { "position": [30, 60, 0.75] },
+          { "position": [40, 63, 0.75], "species": [{ "name": "reporter", "value": 1 }] }
         ]
       }
     ],
     "environment": {
       "device": {
-        "type": "TrapChannel",
-        "trap": [40, 20, 1.5],
-        "channelWidth": 20,
-        "channelLength": 120
+        "type": "Layout",
+        "boxes": [
+          { "low": [0, 0, 0], "high": [20, 120, 1.5] },
+          { "low": [20, 50, 0], "high": [60, 70, 1.5] }
+        ],
+        "size": [60, 120],
+        "ports": [{ "side": "YLower", "speed": 20 }, { "side": "YUpper" }]
       },
-      "flowSpeed": 20,
       "media": [
         {
           "signal": "nutrient",
@@ -110,7 +108,7 @@
       ],
       "removal": {
         "op": "Greater",
-        "args": [{ "cell": "Y" }, 50]
+        "args": [{ "cell": "Y" }, 110]
       }
     },
     "flowFeedback": { "hindrance": 25, "maxVolumeFraction": 0.8, "averagingRadius": 3 },
@@ -119,7 +117,6 @@
       "flow": { "resolveInterval": 20, "tolerance": 1e-5, "maxIterations": 20000 },
       "lattice": { "spacing": [2, 2, 0.75] },
       "signals": {
-        "integration": "CrankNicolson",
         "advection": "VanLeer",
         "solver": { "maxIterations": 20000, "relativeTolerance": 1e-6 }
       }

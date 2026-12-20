@@ -210,7 +210,6 @@ inline CellPairEvaluation cell_pair_evaluate(CellContactData data, const float4*
   ContactCapsule second = contact_capsule(centers, axes, candidate.y);
   ContactPointPairs points =
       capsule_contact_points(first, second, data.parallel_sine_threshold, data.degeneracy_epsilon);
-  float weight = points.count == 2u ? inverse_sqrt_two : 1.0f;
   CellPairEvaluation result;
   result.count = 0u;
   for (uint ordinal = 0u; ordinal < points.count; ++ordinal) {
@@ -223,7 +222,7 @@ inline CellPairEvaluation cell_pair_evaluate(CellContactData data, const float4*
     Vec3f point = (pair.first + (normal * first.radius));
     CellContactRecord record;
     record.point = float4{point.x, point.y, point.z, separation};
-    record.normal = float4{normal.x, normal.y, normal.z, weight};
+    record.normal = float4{normal.x, normal.y, normal.z, 0.0f};
     record.first = candidate.x;
     record.second = candidate.y;
     record.ordinal = ordinal;
@@ -256,35 +255,6 @@ inline void cell_bounds(uint cell, CellContactData data, const float4* centers, 
   upper[cell] = float4{center.x + extent_x, center.y + extent_y, center.z + extent_z, 0.0f};
 }
 
-inline float cell_larger(float left, float right) {
-  return left < right ? right : left;
-}
-
-// One level of the reduction of box widths to their largest along each axis:
-// element `index` of the output takes the larger of input elements 2 index
-// and 2 index + 1. The first level reads the boxes themselves.
-inline void cell_width_leaf(uint index, uint count, const float4* lower, const float4* upper,
-                            float4* output) {
-  float4 result = float4{0.0f, 0.0f, 0.0f, 0.0f};
-  for (uint member = 2u * index; member < 2u * index + 2u && member < count; ++member) {
-    result.x = cell_larger(result.x, upper[member].x - lower[member].x);
-    result.y = cell_larger(result.y, upper[member].y - lower[member].y);
-    result.z = cell_larger(result.z, upper[member].z - lower[member].z);
-  }
-  output[index] = result;
-}
-
-inline void cell_width_pair(uint index, uint count, const float4* input, float4* output) {
-  float4 result = input[2u * index];
-  if (2u * index + 1u < count) {
-    float4 other = input[2u * index + 1u];
-    result.x = cell_larger(result.x, other.x);
-    result.y = cell_larger(result.y, other.y);
-    result.z = cell_larger(result.z, other.z);
-  }
-  output[index] = result;
-}
-
 // The width of a grid box along one axis, from the widest cell box. The
 // margin keeps rounding from placing overlapping boxes two grid boxes apart.
 inline float cell_grid_width(float widest) {
@@ -302,20 +272,6 @@ inline int cell_grid_coordinate(float lower, float upper, float width) {
 inline uint cell_bucket(int x, int y, int z, uint bucket_count) {
   return ((uint(x) * 73856093u) ^ (uint(y) * 19349663u) ^ (uint(z) * 83492791u)) &
          (bucket_count - 1u);
-}
-
-// A cell's grid box, stored with its bucket in w, and its count in that
-// bucket.
-inline void cell_grid_place(uint cell, CellContactData data, const float4* lower,
-                            const float4* upper, const float4* widest, uint4* coordinates,
-                            uint* bucket_counts) {
-  float4 width = widest[0];
-  int x = cell_grid_coordinate(lower[cell].x, upper[cell].x, cell_grid_width(width.x));
-  int y = cell_grid_coordinate(lower[cell].y, upper[cell].y, cell_grid_width(width.y));
-  int z = cell_grid_coordinate(lower[cell].z, upper[cell].z, cell_grid_width(width.z));
-  uint bucket = cell_bucket(x, y, z, data.bucket_count);
-  coordinates[cell] = uint4{uint(x), uint(y), uint(z), bucket};
-  std::atomic_ref<uint>(*(&bucket_counts[bucket])).fetch_add(1u, std::memory_order_relaxed);
 }
 
 // Files a cell under its bucket. Members of a bucket land in any order; the

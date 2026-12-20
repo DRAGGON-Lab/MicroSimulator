@@ -137,7 +137,7 @@ function settingsOf(run: Run): RunSettings {
   const spec = run.spec;
   return {
     seed: spec.seed ?? "0",
-    timeStep: spec.timeStep ?? spec.model?.spec?.numerics?.timeStep,
+    timeStep: spec.timeStep ?? spec.model.spec?.numerics?.timeStep,
     stopSteps: spec.stop?.steps,
     stopCells: spec.stop?.cellCount,
     backend: spec.backend?.type ?? "CPU",
@@ -283,6 +283,24 @@ export function useController({ engine, files }: Platform): Controller {
     engine.info().then(setInfo, (thrown) => setProblem(messageOf(thrown)));
   }, [engine]);
 
+  // The engine checks the document whenever it changes. An answer about a
+  // document that has changed since is dropped.
+  const stated = open?.document;
+  useEffect(() => {
+    if (stated === undefined) {
+      return;
+    }
+    engine.validate(JSON.stringify(stated)).then(
+      (issues) =>
+        setOpen((current) =>
+          current?.document === stated
+            ? { ...current, issues, checked: true }
+            : current,
+        ),
+      (thrown) => setProblem(messageOf(thrown)),
+    );
+  }, [engine, stated]);
+
   // Runs one thing at a time against the engine, and reports what it throws.
   // Whether the work was done.
   const carryOut = useCallback(async (work: () => Promise<void>) => {
@@ -312,10 +330,7 @@ export function useController({ engine, files }: Platform): Controller {
 
   const adopt = useCallback(
     async (state: SessionState) => {
-      const frame = await engine.frame({
-        playing: playingRef.current,
-        velocity: wantsFlow.current,
-      });
+      const frame = await engine.frame(wantsFlow.current);
       setSession((current) =>
         current === null ? current : { ...current, state, frame },
       );
@@ -327,7 +342,7 @@ export function useController({ engine, files }: Platform): Controller {
     async (state: SessionState) => {
       // A run's first frame carries its flow, which later flow is compared
       // with.
-      const frame = await engine.frame({ playing: false, velocity: true });
+      const frame = await engine.frame(true);
       sessions.current += 1;
       setSession({
         id: sessions.current,
@@ -558,7 +573,7 @@ export function useController({ engine, files }: Platform): Controller {
           return;
         }
         stop();
-        const opened = await engine.load(path, {});
+        const opened = await engine.load(path);
         const next = readDocument(opened.runDocument, null);
         const restored = next.run === null ? null : settingsOf(next.run);
         setOpen(next);
@@ -600,7 +615,7 @@ export function useController({ engine, files }: Platform): Controller {
         if (typeof run === "string") {
           throw new Error(run);
         }
-        const opened = await engine.open(JSON.stringify(run), {});
+        const opened = await engine.open(JSON.stringify(run));
         await begin(opened.state);
       }),
     [begin, carryOut, engine, open, settings, stop],
@@ -649,8 +664,19 @@ export function useController({ engine, files }: Platform): Controller {
     void turn();
   }, [adopt, engine, stop]);
 
+  // Whether the session runs the document and the settings as they stand, or
+  // has taken steps that a new one would lose.
+  const current = useCallback(
+    () =>
+      session !== null &&
+      (session.state.completedSteps > 0 ||
+        (begun.current?.run === open?.run &&
+          begun.current?.settings === settings)),
+    [open, session, settings],
+  );
+
   const play = useCallback(() => {
-    if (session !== null) {
+    if (current()) {
       loop();
     } else {
       void start().then((started) => {
@@ -659,7 +685,7 @@ export function useController({ engine, files }: Platform): Controller {
         }
       });
     }
-  }, [loop, session, start]);
+  }, [current, loop, start]);
 
   const prepare = useCallback(() => {
     if (busy || playingRef.current || open === null || settings === null) {
@@ -668,7 +694,7 @@ export function useController({ engine, files }: Platform): Controller {
     if (open.run === null || typeof runWith(open.run, settings) === "string") {
       return;
     }
-    if (session !== null && session.state.completedSteps > 0) {
+    if (!open.checked || open.issues.length > 0 || current()) {
       return;
     }
     const last = begun.current;
@@ -676,7 +702,7 @@ export function useController({ engine, files }: Platform): Controller {
       return;
     }
     void start();
-  }, [busy, open, session, settings, start]);
+  }, [busy, current, open, settings, start]);
 
   const saveCheckpoint = useCallback(
     () =>
@@ -714,7 +740,7 @@ export function useController({ engine, files }: Platform): Controller {
   const hasSession = session !== null;
   useEffect(() => {
     if (flowShown && hasSession && !playingRef.current) {
-      engine.frame({ playing: false, velocity: true }).then(
+      engine.frame(true).then(
         (frame) =>
           setSession((current) =>
             current === null ? current : { ...current, frame },

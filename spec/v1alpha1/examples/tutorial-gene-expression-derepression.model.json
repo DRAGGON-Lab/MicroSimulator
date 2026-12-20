@@ -1,0 +1,61 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "gene-expression-derepression"
+  },
+  "spec": {
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 2.5,
+          "type": "Uniform",
+          "upper": 3.0
+        },
+        "expression": [
+          {
+            "name": "reporter",
+            "value": {
+              "args": [
+                4.0,
+                {
+                  "args": [
+                    4.0,
+                    {
+                      "args": [
+                        {
+                          "species": "repressor"
+                        },
+                        {
+                          "species": "repressor"
+                        }
+                      ],
+                      "op": "Multiply"
+                    }
+                  ],
+                  "op": "Add"
+                }
+              ],
+              "op": "Divide"
+            }
+          }
+        ],
+        "founders": [
+          {}
+        ],
+        "growth": 2.0,
+        "initialSpecies": [
+          {
+            "name": "repressor",
+            "value": {
+              "type": "Constant",
+              "value": 10.0
+            }
+          }
+        ],
+        "name": "cell"
+      }
+    ],
+    "title": "gene expression derepression"
+  }
+}

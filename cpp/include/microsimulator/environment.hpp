@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -50,9 +51,10 @@ struct InletSchedule {
 // How the medium carries one signal.
 struct Medium {
   float diffusion{0.0F};
-  // The concentration entering with the media, where the device has an inlet.
+  // The concentration of media entering through a port that names none.
   InletSchedule inlet{};
-  // The concentration held just outside the device's outlet.
+  // The concentration just outside a port that names none, where media
+  // leaves through it.
   float outlet{0.0F};
   // The concentration the fluid starts at.
   float initial{0.0F};
@@ -63,8 +65,6 @@ struct Medium {
 struct Fluid {
   // Dynamic viscosity in Pa·s. The default is water at 20 °C.
   float viscosity{1.0e-3F};
-  // Density in kg/m³. Zero leaves inertia out of the flow.
-  float density{0.0F};
 
   [[nodiscard]] bool operator==(const Fluid&) const = default;
 };
@@ -117,54 +117,12 @@ struct Surface {
 // The verbs every device shares. Each returns the environment the device
 // makes with one more thing said about it.
 #define MICROSIMULATOR_ENVIRONMENT_VERBS                                              \
-  [[nodiscard]] Environment flowing(float mean_speed) const;                          \
   [[nodiscard]] Environment carrying(const Signal& signal, Medium medium = {}) const; \
   [[nodiscard]] Environment removing_cells_where(Expr condition) const;               \
   [[nodiscard]] Environment resolved_at(Vec3 spacing) const;                          \
   [[nodiscard]] Environment with_fluid(Fluid fluid) const;                            \
   [[nodiscard]] Environment with_surface(Surface surface) const;                      \
   [[nodiscard]] Environment with_reservoir(Reservoir reservoir) const;
-
-// An open-sided cell trap beside a straight flow channel.
-//
-// The trap is `trap.x` deep, `trap.y` wide, and `trap.z` high, centered on
-// the x axis with its open face at x = 0 and its back wall at x = trap.x. The
-// channel runs along y between x = -channel_width and x = 0, at the trap's
-// height, and media flows along +y. Solid blocks seal the trap's other three
-// sides.
-struct TrapChannel {
-  Vec3 trap{40.0F, 20.0F, 1.5F};
-  float channel_width{20.0F};
-  // Zero stands for six trap widths.
-  float channel_length{0.0F};
-  float wall_thickness{2.0F};
-
-  MICROSIMULATOR_ENVIRONMENT_VERBS
-  // Removes cells carried further than this along the channel from the trap.
-  [[nodiscard]] Environment washing_out_beyond(float distance) const;
-  [[nodiscard]] float length() const noexcept {
-    return channel_length > 0.0F ? channel_length : 6.0F * trap.y;
-  }
-};
-
-// One trap of a biopixel array: a shallow monolayer cavity beside a tall
-// channel. The cavity spans 0 to `trap_depth` in x with its open face at
-// x = 0, `trap_width` in y, and `trap_height` in z above the floor at z = 0.
-// The channel runs along y between x = -channel_width and x = 0 at the full
-// `channel_height`. The default trap is the 100 by 85 by 1.65 micrometer
-// region of Prindle et al. (Nature 481, 39-44, 2012).
-struct BiopixelTrap {
-  float trap_depth{85.0F};
-  float trap_width{100.0F};
-  float trap_height{1.65F};
-  float channel_width{100.0F};
-  float channel_height{10.0F};
-  float channel_length{300.0F};
-  float wall_thickness{10.0F};
-
-  MICROSIMULATOR_ENVIRONMENT_VERBS
-  [[nodiscard]] Environment washing_out_beyond(float distance) const;
-};
 
 // How the speed a port carries, or the pressure it holds, changes over model
 // time. The port has its stated value until `times[0]` and `values[i]` from
@@ -184,15 +142,16 @@ struct PortSchedule {
   [[nodiscard]] bool operator==(const PortSchedule&) const = default;
 };
 
-// An opening in one side of a layout, through which media enters or leaves.
-// `low` and `high` bound it along its side: along y on an x side and along x
-// on a y side. With a `speed` it carries that mean speed, positive into the
-// device; without one it holds `pressure`, in Pa. `schedule` changes
-// whichever of the two the port states over time.
-struct LayoutPort {
+// An opening in one side of a device, through which media enters or leaves.
+// `low` and `high` bound it along its side, along y on an x side and along x
+// on a y side; a port that states neither spans its whole side. With a
+// `speed` it carries that mean speed, positive into the device; without one
+// it holds `pressure`, in Pa. `schedule` changes whichever of the two the
+// port states over time.
+struct Port {
   GridFace side{GridFace::y_lower};
-  float low{0.0F};
-  float high{0.0F};
+  std::optional<float> low;
+  std::optional<float> high;
   std::optional<float> speed;
   float pressure{0.0F};
   PortSchedule schedule{};
@@ -214,20 +173,17 @@ struct FluidBox {
 
 // Fluid drawn as boxes standing on a common floor at z = 0, such as a window
 // of a chip design. The window spans 0 to size[0] in x and 0 to size[1] in
-// y. Where boxes overlap the fluid is as high as the tallest. With ports,
-// media enters and leaves through them and the rest of every side is wall.
-// Without ports, media enters through the whole `inlet` face and leaves
-// through the face opposite.
+// y. Where boxes overlap the fluid is as high as the tallest. Media enters
+// and leaves through the ports, measured from the window's corner, and the
+// rest of every side is wall.
 struct Layout {
   std::vector<FluidBox> boxes;
   std::array<float, 2> size{0.0F, 0.0F};
-  GridFace inlet{GridFace::y_lower};
   float wall_thickness{10.0F};
-  std::vector<LayoutPort> ports;
+  std::vector<Port> ports;
   // Solves the resolved Stokes flow through the ports in place of the
   // shallow depth-averaged flow.
   bool resolved_flow{false};
-  float flow_tolerance{1.0e-6F};
 
   MICROSIMULATOR_ENVIRONMENT_VERBS
 };
@@ -248,8 +204,8 @@ struct Dish {
 };
 
 // Walls stated one by one, around an optional lattice for signals. Cells go
-// wherever the walls let them, and the lattice's faces are closed unless a
-// boundary says otherwise.
+// wherever the walls let them, and the lattice's faces are closed except
+// where a port opens them. Each port opens a whole side.
 struct Chamber {
   std::vector<PlaneConstraintInit> planes;
   std::vector<SphereConstraintInit> spheres;
@@ -258,42 +214,31 @@ struct Chamber {
   std::optional<Lattice> lattice;
   // Lattice sites inside a box or cylinder that keeps cells out are solid.
   bool walls_block_signals{false};
-  // The lower and upper y faces hold the inlet and outlet concentrations of
-  // each medium, and flow runs between them.
-  bool y_flow_faces{false};
+  std::vector<Port> ports;
 
   MICROSIMULATOR_ENVIRONMENT_VERBS
 };
 
 #undef MICROSIMULATOR_ENVIRONMENT_VERBS
 
-using Device = std::variant<Chamber, TrapChannel, BiopixelTrap, Layout, Dish, Substrate>;
+using Device = std::variant<Chamber, Layout, Dish, Substrate>;
 
-// Where a model's cells live: a device, the media it carries, and how fast
-// the media flows.
+// Where a model's cells live: a device and the media it carries.
 class Environment {
  public:
   Environment() = default;
-  Environment(Substrate device);     // NOLINT(google-explicit-constructor)
-  Environment(Chamber device);       // NOLINT(google-explicit-constructor)
-  Environment(TrapChannel device);   // NOLINT(google-explicit-constructor)
-  Environment(BiopixelTrap device);  // NOLINT(google-explicit-constructor)
-  Environment(Layout device);        // NOLINT(google-explicit-constructor)
-  Environment(Dish device);          // NOLINT(google-explicit-constructor)
+  Environment(Substrate device);  // NOLINT(google-explicit-constructor)
+  Environment(Chamber device);    // NOLINT(google-explicit-constructor)
+  Environment(Layout device);     // NOLINT(google-explicit-constructor)
+  Environment(Dish device);       // NOLINT(google-explicit-constructor)
 
-  // Media flows through the device at this mean speed, in model units.
-  Environment& flowing(float mean_speed);
   // The medium carries a signal. Signals take the order they are named in.
   Environment& carrying(const Signal& signal, Medium medium = {});
   // Cells for which the condition is not zero leave the model.
   Environment& removing_cells_where(Expr condition);
-  // Cells further than this from the origin along y, the axis a trap's
-  // channel runs along, leave the model.
-  Environment& washing_out_beyond(float distance);
   // The spacing of the lattice the signals live on. A device has a default
   // that puts two sites through its shallowest fluid.
   Environment& resolved_at(Vec3 spacing);
-  Environment& integrating(SignalIntegrationKind kind);
   // How a face's advective flux takes its concentration.
   Environment& advecting(SignalAdvectionKind scheme);
   Environment& solving(SignalSolveParameters parameters);
@@ -318,9 +263,6 @@ class Environment {
   [[nodiscard]] const Device& device() const noexcept {
     return device_;
   }
-  [[nodiscard]] float flow_speed() const noexcept {
-    return flow_speed_;
-  }
   [[nodiscard]] const std::vector<std::pair<Signal, Medium>>& media() const noexcept {
     return media_;
   }
@@ -329,9 +271,6 @@ class Environment {
   }
   [[nodiscard]] const std::optional<Vec3>& spacing() const noexcept {
     return spacing_;
-  }
-  [[nodiscard]] SignalIntegrationKind integration() const noexcept {
-    return integration_;
   }
   [[nodiscard]] SignalAdvectionKind advection() const noexcept {
     return advection_;
@@ -345,40 +284,33 @@ class Environment {
   Fluid fluid_{};
   Surface surface_{};
   std::vector<Reservoir> reservoirs_;
-  float flow_speed_{0.0F};
   std::vector<std::pair<Signal, Medium>> media_;
   std::optional<Expr> removal_;
   std::optional<Vec3> spacing_;
-  SignalIntegrationKind integration_{SignalIntegrationKind::backward_euler};
   SignalAdvectionKind advection_{SignalAdvectionKind::upwind};
   SignalSolveParameters solver_{};
 };
-
-// The relative mobility of shallow flow through a grid's fluid: for each
-// site, the square of its column's gap height over the tallest gap, and zero
-// at a solid site.
-[[nodiscard]] std::vector<float> gap_mobility(const SignalGridSpec& spec);
 
 namespace detail {
 
 // A fluid in the engine's units, for a model whose time unit lasts
 // `seconds_per_time` seconds. With lengths in µm and forces in pN, viscosity
-// is in pN·T/µm² and density in pN·T²/µm⁴, and pressures come out in Pa.
+// is in pN·T/µm², and pressures come out in Pa.
 struct FluidUnits {
   float viscosity{0.0F};
-  float density{0.0F};
 };
 [[nodiscard]] FluidUnits fluid_units(const Fluid& fluid, double seconds_per_time);
 
 // The mean speed a port carries, or the pressure it holds, at a model time.
-[[nodiscard]] float port_value(const LayoutPort& port, double time);
+[[nodiscard]] float port_value(const Port& port, double time);
+
+// The ports of a device; none for a device without sides.
+[[nodiscard]] std::span<const Port> device_ports(const Device& device);
 
 // How media moves through a projected device.
 enum class DeviceFlow : std::uint8_t {
   // Nothing drives the fluid.
   none,
-  // Media runs from one whole face to the face opposite.
-  axis,
   // Media runs through ports.
   ports,
 };
@@ -398,10 +330,7 @@ struct DeviceProjection {
   SignalGridSpec grid;
 
   DeviceFlow flow{DeviceFlow::none};
-  // For axis flow: the axis, and the face media enters through.
-  FlowAxis axis{FlowAxis::y};
-  GridFace inlet{GridFace::y_lower};
-  // For port flow: one per port of the layout, in its order.
+  // One per port of the device, in its order.
   std::vector<FlowPort> ports;
 };
 

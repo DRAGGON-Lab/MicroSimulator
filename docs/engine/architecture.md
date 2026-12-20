@@ -6,7 +6,7 @@ Three ideas carry that picture. A model is declared as data. The engine owns the
 
 ## A model is data
 
-A `Model` is assembled by a `ModelBuilder` from three kinds of value. A `Strain` states what a kind of cell does, in verbs such as `grows`, `expresses`, `secretes`, `consumes`, `divides_at`, `dies_when`, and `becomes`. A device (`TrapChannel`, `BiopixelTrap`, `Layout`, `Dish`, or `Chamber`) states where the cells live, what its medium carries, and how fast the medium flows. Options state the mechanics and how the colony feeds back on the flow. [Write a model](../writing-models.md) covers this vocabulary in full.
+A `Model` is assembled by a `ModelBuilder` from three kinds of value. A `Strain` states what a kind of cell does, in verbs such as `grows`, `expresses`, `secretes`, `consumes`, `divides_at`, `dies_when`, and `becomes`. A device (`Substrate`, `Layout`, `Dish`, or `Chamber`) states where the cells live, what its medium carries, and how fast the medium flows. Options state the mechanics and how the colony feeds back on the flow. [Write a model](../writing-models.md) covers this vocabulary in full.
 
 Every rate and condition in a model is an expression: arithmetic over named `Signal`, `Species`, and `Property` symbols and the terminals of `cell`, such as `cell.length`. An expression is a tree the engine can store, compare, and compile. Nothing in it is addressed by index, and nothing in it is a function in the host language.
 
@@ -36,17 +36,17 @@ Random draws follow the same principle as rules. Each draw is a function of the 
 
 The shared engine owns model semantics, state transitions, the order of a step, and checkpoints. The compute inside a step belongs to a backend, and there are three. The CPU backend is written for readability and is the reference for numerical diagnosis. The Metal backend uses Metal with kernels in the Metal Shading Language, and the CUDA backend uses CUDA C++. Each is written in the idiom of its platform and manages its own memory and scheduling.
 
-The contract between engine and backend is stated in domain operations. `cpp/include/microsimulator/backend.hpp` declares pure-virtual provider interfaces grouped by the physics they serve:
+The contract between engine and backend is stated in domain operations. `cpp/include/microsimulator/backend.hpp` declares `ComputeBackend`, whose pure-virtual methods cover the physics of a step:
 
-| Interface | What it provides |
+| Method | What it provides |
 | --- | --- |
-| `MechanicsProvider` | growth, cell and wall contact detection, the contact solve and its response, flow drift |
-| `TransportProvider` | species rates, signal transport, exchange between cells and the grid |
-| `RulesProvider` | evaluation of the compiled cell rules |
-| `FlowProvider` | the shallow and resolved flow solves |
-| `CouplingProvider` | biomass deposition: what cells spread onto a grid and read back from it |
+| `contact_step_device` | growth, cell and wall contact detection, the contact solve and its response, flow drift |
+| `advance_rates` | species rates, signal transport, exchange between cells and the grid |
+| `evaluate_cell_rules` | evaluation of the compiled cell rules |
+| `solve_flow` | the shallow and resolved flow solves |
+| `deposit_biomass` | what cells spread onto a grid |
 
-There is no generic kernel launcher and no portable device buffer. Each backend is a final class that implements every interface, and its build fails if a method is missing, so no feature exists on one backend alone. Engine code reaches per-element compute only through a provider; a build-time layering check rejects a host loop over cells, grid sites, faces, or contacts anywhere outside a short list of files, which hold the work every backend does on the host, such as contact-graph construction and flow-system assembly.
+There is no generic kernel launcher and no portable device buffer. Each backend is a final class that implements every method, and its build fails if one is missing, so no feature exists on one backend alone. Engine code reaches per-element compute only through a backend; a build-time layering check rejects a host loop over cells, grid sites, faces, or contacts anywhere outside a short list of files, which hold the work every backend does on the host, such as contact-graph construction and flow-system assembly.
 
 Kernels are duplicated across backends on purpose. What the backends must agree on is defined once and consumed by all three: the list of rate operations, the numeric constants, the structures passed between host and device, and the iterative solver loops for flow, contact mechanics, and implicit signal steps. A backend supplies the vector operations over its own storage, while the iteration, stopping rule, and failure reporting are common code. A GPU backend keeps an iteration on the device and returns to the host only occasionally to check convergence.
 

@@ -118,7 +118,7 @@ def device(scene: DesignScene) -> ms.Layout:
     if len(inlets) != len(INLETS):
         raise ValueError("the window does not cut one pad for each inlet")
     ports = [
-        ms.LayoutPort(
+        ms.Port(
             crossing.side,
             crossing.low,
             crossing.high,
@@ -134,13 +134,12 @@ def device(scene: DesignScene) -> ms.Layout:
     (leaving,) = scene.flows_of(OUTLET)
     flux = abs(leaving.flow_ul_min) * 1.0e9 / 60.0
     speed = flux / ((outlet.high - outlet.low) * outlet.height)
-    ports.append(ms.LayoutPort(outlet.side, outlet.low, outlet.high, speed=-speed))
+    ports.append(ms.Port(outlet.side, outlet.low, outlet.high, speed=-speed))
     return ms.Layout(
         boxes=list(window.boxes),
         size=window.size,
         ports=ports,
         wall_thickness=WALL_THICKNESS,
-        flow_tolerance=FLOW_TOLERANCE,
     )
 
 
@@ -162,4 +161,11 @@ def build(context: ms.ModelContext) -> ms.Model:
         chip.carrying(signal, ms.Medium(diffusion=DIFFUSIVITY))
     chip.resolved_at((float(spacing), float(spacing), DEPTH_SPACING))
     chip.advecting(SCHEMES[scheme]).solving(solver)
-    return ms.Model.builder("mixer device").on(context.on).seed(context.seed).inside(chip).build()
+    return (
+        ms.Model.builder("mixer device")
+        .on(context.on)
+        .seed(context.seed)
+        .inside(chip)
+        .solving_flow_to(FLOW_TOLERANCE, 50000)
+        .build()
+    )

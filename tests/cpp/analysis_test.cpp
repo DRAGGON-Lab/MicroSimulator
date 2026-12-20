@@ -71,13 +71,16 @@ int main() {
   // Two checkpoints of cells in a trap that carries one signal.
   const ms::Signal nutrient{"nutrient"};
   auto cell = ms::Strain{"cell"}.grows(0.5F).divides_at(ms::uniform(3.2F, 3.8F));
-  auto chip = ms::TrapChannel{.trap = {40, 20, 1.5F}, .channel_width = 20}
-                  .flowing(20.0F)
+  auto chip = ms::Layout{.boxes = {{.low = {0, 0, 0}, .high = {20, 120, 1.5F}},
+                                   {.low = {20, 50, 0}, .high = {60, 70, 1.5F}}},
+                         .size = {60, 120},
+                         .ports = {{.side = ms::GridFace::y_lower, .speed = 20.0F},
+                                   {.side = ms::GridFace::y_upper}}}
                   .carrying(nutrient, {.diffusion = 40, .inlet = 10, .initial = 10});
   auto model = ms::Model::builder("analysis")
                    .inside(chip)
-                   .inoculate(cell, {{.position = {35, 0, 0}, .length = 3.0F},
-                                     {.position = {36, 0.9F, 0}, .length = 3.0F}})
+                   .inoculate(cell, {{.position = {55, 60, 0.75F}, .length = 3.0F},
+                                     {.position = {56, 60.9F, 0.75F}, .length = 3.0F}})
                    .build();
   const std::vector<fs::path> checkpoints{directory / "frame-0.json", directory / "frame-1.json"};
   model.save(checkpoints[0]);
@@ -94,7 +97,7 @@ int main() {
 
   const auto manifest = manifest_of(output);
   assert(manifest.find("format")->as_string() == ms::analysis_format);
-  assert(manifest.find("version")->as_integer_token() == "4");
+  assert(manifest.find("version")->as_integer_token() == "5");
   // The identity is the digest of everything else the manifest states.
   ms::JsonValue::Object stated;
   for (const auto& member : manifest.as_object()) {

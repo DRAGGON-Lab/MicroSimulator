@@ -132,7 +132,6 @@ def _signal(strain: ms.Strain, parameters: Mapping[str, JSONValue]) -> ms.Enviro
     return (
         ms.Chamber(lattice=lattice)
         .carrying(ahl, ms.Medium(diffusion=0.01))
-        .integrating(ms.SignalIntegrationKind.CRANK_NICOLSON)
         .solving(solver)
     )
 

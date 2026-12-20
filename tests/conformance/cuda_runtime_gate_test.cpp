@@ -5,7 +5,7 @@
 #include <limits>
 #include <string>
 
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace {
 

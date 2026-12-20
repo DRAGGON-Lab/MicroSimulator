@@ -20,6 +20,8 @@ std::size_t entry_count(const std::filesystem::path& directory) {
 int main() {
   using microsimulator::FileError;
   using microsimulator::read_file_prefix;
+  using microsimulator::StagedFolder;
+  using microsimulator::write_file;
   using microsimulator::write_file_atomically;
 
   const auto directory = std::filesystem::temp_directory_path() / "microsimulator-atomic-file-test";
@@ -53,6 +55,20 @@ int main() {
   }
   assert(rejected);
   assert(entry_count(directory) == 1);
+
+  // A staged folder takes the place of another only when it is told to.
+  const auto folder = directory / "folder";
+  std::filesystem::create_directory(folder);
+  write_file(folder / "held", "first");
+  rejected = false;
+  try {
+    StagedFolder(folder).publish();
+  } catch (const std::filesystem::filesystem_error&) {
+    rejected = true;
+  }
+  assert(rejected && read_file_prefix(folder / "held", 16) == "first");
+  StagedFolder(folder).publish(true);
+  assert(entry_count(folder) == 0 && entry_count(directory) == 2);
 
   std::filesystem::remove_all(directory);
   return 0;

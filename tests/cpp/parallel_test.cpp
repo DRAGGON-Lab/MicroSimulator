@@ -14,7 +14,6 @@ namespace {
 
 using microsimulator::cpu_thread_count;
 using microsimulator::set_cpu_thread_count;
-using microsimulator::detail::concatenate;
 using microsimulator::detail::parallel_for;
 using microsimulator::detail::parallel_team;
 using microsimulator::detail::TeamBarrier;
@@ -239,12 +238,6 @@ void test_teams_run_each_member_once() {
   set_cpu_thread_count(0);
 }
 
-void test_concatenate_keeps_piece_order() {
-  const std::vector<std::vector<int>> pieces{{1, 2}, {}, {3}, {4, 5, 6}};
-  assert(concatenate(pieces) == (std::vector<int>{1, 2, 3, 4, 5, 6}));
-  assert(concatenate(std::vector<std::vector<int>>{}).empty());
-}
-
 }  // namespace
 
 int main() {
@@ -258,6 +251,5 @@ int main() {
   test_regions_resume_after_the_workers_sleep();
   test_thread_count_configuration();
   test_teams_run_each_member_once();
-  test_concatenate_keeps_piece_order();
   return 0;
 }

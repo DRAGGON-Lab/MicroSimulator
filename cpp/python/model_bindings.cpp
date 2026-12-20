@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/model_access.hpp"
 #include "json_convert.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 #include "microsimulator/model.hpp"
@@ -37,10 +38,6 @@ using Triple = std::array<float, 3>;
 
 [[nodiscard]] ms::Vec3 vec3(const Triple& value) {
   return {value[0], value[1], value[2]};
-}
-
-[[nodiscard]] Triple triple(const ms::Vec3& value) {
-  return {value.x, value.y, value.z};
 }
 
 // A new NumPy array holding a copy of the values, in the given shape.
@@ -116,9 +113,6 @@ void def_arithmetic(nb::class_<Class>& bound) {
 // Binds the verbs every device shares.
 template <typename Device>
 void def_environment_verbs(nb::class_<Device>& bound) {
-  bound.def(
-      "flowing", [](const Device& self, float speed) { return self.flowing(speed); },
-      "mean_speed"_a);
   bound.def(
       "carrying",
       [](const Device& self, const ms::Signal& signal, const ms::Medium& medium) {
@@ -200,6 +194,15 @@ void bind_model(nb::module_& module) {
         return "Backend(" + std::string(ms::backend_kind_name(self.kind)) + ", " +
                std::to_string(self.device_index) + ")";
       });
+  // The simulation beneath a model, for the engine's tests. It is not part of
+  // the package's interface.
+  module.def(
+      "simulation_of",
+      [](ms::Model& model) -> ms::Simulation& {
+        ms::python::BusyObjects::require_idle(&model);
+        return ms::detail::ModelAccess::simulation(model);
+      },
+      "model"_a, nb::rv_policy::reference, nb::keep_alive<0, 1>());
   module.def("cpu", [] { return ms::Backend::cpu(); });
   module.def("metal", &ms::Backend::metal, "device_index"_a = 0);
   module.def("cuda", &ms::Backend::cuda, "device_index"_a = 0);
@@ -364,6 +367,12 @@ void bind_model(nb::module_& module) {
           },
           "condition"_a, "jitter"_a = ms::Jitter::xy, verb)
       .def(
+          "splitting_at",
+          [](ms::Strain& self, const ms::Distribution& fraction) -> ms::Strain& {
+            return self.splitting_at(fraction);
+          },
+          "fraction"_a, verb)
+      .def(
           "inheriting",
           [](ms::Strain& self, const std::vector<ms::Species>& what,
              const ms::Distribution& factor) -> ms::Strain& {
@@ -463,12 +472,9 @@ void bind_model(nb::module_& module) {
   nb::class_<ms::Fluid>(module, "Fluid")
       .def(
           "__init__",
-          [](ms::Fluid* self, float viscosity, float density) {
-            new (self) ms::Fluid{.viscosity = viscosity, .density = density};
-          },
-          "viscosity"_a = ms::Fluid{}.viscosity, "density"_a = ms::Fluid{}.density)
-      .def_ro("viscosity", &ms::Fluid::viscosity)
-      .def_ro("density", &ms::Fluid::density);
+          [](ms::Fluid* self, float viscosity) { new (self) ms::Fluid{.viscosity = viscosity}; },
+          "viscosity"_a = ms::Fluid{}.viscosity)
+      .def_ro("viscosity", &ms::Fluid::viscosity);
 
   nb::class_<ms::Reservoir>(module, "Reservoir")
       .def(
@@ -490,18 +496,10 @@ void bind_model(nb::module_& module) {
   auto environment = nb::class_<ms::Environment>(module, "Environment");
   const auto env_verb = nb::rv_policy::reference;
   environment.def(nb::init<>())
-      .def(nb::init_implicit<ms::TrapChannel>())
-      .def(nb::init_implicit<ms::BiopixelTrap>())
       .def(nb::init_implicit<ms::Layout>())
       .def(nb::init_implicit<ms::Dish>())
       .def(nb::init_implicit<ms::Chamber>())
       .def(nb::init_implicit<ms::Substrate>())
-      .def(
-          "flowing",
-          [](ms::Environment& self, float speed) -> ms::Environment& {
-            return self.flowing(speed);
-          },
-          "mean_speed"_a, env_verb)
       .def(
           "carrying",
           [](ms::Environment& self, const ms::Signal& what,
@@ -514,23 +512,11 @@ void bind_model(nb::module_& module) {
           },
           "condition"_a, env_verb)
       .def(
-          "washing_out_beyond",
-          [](ms::Environment& self, float distance) -> ms::Environment& {
-            return self.washing_out_beyond(distance);
-          },
-          "distance"_a, env_verb)
-      .def(
           "resolved_at",
           [](ms::Environment& self, const Triple& spacing) -> ms::Environment& {
             return self.resolved_at(vec3(spacing));
           },
           "spacing"_a, env_verb)
-      .def(
-          "integrating",
-          [](ms::Environment& self, ms::SignalIntegrationKind kind) -> ms::Environment& {
-            return self.integrating(kind);
-          },
-          "kind"_a, env_verb)
       .def(
           "advecting",
           [](ms::Environment& self, ms::SignalAdvectionKind scheme) -> ms::Environment& {
@@ -565,52 +551,6 @@ void bind_model(nb::module_& module) {
   substrate.def(nb::init<>());
   def_environment_verbs(substrate);
 
-  auto trap = nb::class_<ms::TrapChannel>(module, "TrapChannel");
-  trap.def(
-          "__init__",
-          [](ms::TrapChannel* self, const Triple& size, float channel_width, float channel_length,
-             float wall_thickness) {
-            new (self) ms::TrapChannel{.trap = vec3(size),
-                                       .channel_width = channel_width,
-                                       .channel_length = channel_length,
-                                       .wall_thickness = wall_thickness};
-          },
-          "trap"_a = Triple{40.0F, 20.0F, 1.5F}, "channel_width"_a = 20.0F,
-          "channel_length"_a = 0.0F, "wall_thickness"_a = 2.0F)
-      .def(
-          "washing_out_beyond",
-          [](const ms::TrapChannel& self, float distance) {
-            return self.washing_out_beyond(distance);
-          },
-          "distance"_a);
-  def_environment_verbs(trap);
-
-  auto biopixel = nb::class_<ms::BiopixelTrap>(module, "BiopixelTrap");
-  biopixel
-      .def(
-          "__init__",
-          [](ms::BiopixelTrap* self, float trap_depth, float trap_width, float trap_height,
-             float channel_width, float channel_height, float channel_length,
-             float wall_thickness) {
-            new (self) ms::BiopixelTrap{.trap_depth = trap_depth,
-                                        .trap_width = trap_width,
-                                        .trap_height = trap_height,
-                                        .channel_width = channel_width,
-                                        .channel_height = channel_height,
-                                        .channel_length = channel_length,
-                                        .wall_thickness = wall_thickness};
-          },
-          "trap_depth"_a = 85.0F, "trap_width"_a = 100.0F, "trap_height"_a = 1.65F,
-          "channel_width"_a = 100.0F, "channel_height"_a = 10.0F, "channel_length"_a = 300.0F,
-          "wall_thickness"_a = 10.0F)
-      .def(
-          "washing_out_beyond",
-          [](const ms::BiopixelTrap& self, float distance) {
-            return self.washing_out_beyond(distance);
-          },
-          "distance"_a);
-  def_environment_verbs(biopixel);
-
   nb::class_<ms::PortSchedule>(module, "PortSchedule")
       .def(
           "__init__",
@@ -626,46 +566,44 @@ void bind_model(nb::module_& module) {
       .def_ro("values", &ms::PortSchedule::values)
       .def_ro("ramp", &ms::PortSchedule::ramp);
 
-  nb::class_<ms::LayoutPort>(module, "LayoutPort")
+  nb::class_<ms::Port>(module, "Port")
       .def(
           "__init__",
-          [](ms::LayoutPort* self, ms::GridFace side, float low, float high,
+          [](ms::Port* self, ms::GridFace side, std::optional<float> low, std::optional<float> high,
              std::optional<float> speed, float pressure, const ms::PortSchedule& schedule,
              std::optional<std::string> reservoir, nb::handle media) {
-            new (self) ms::LayoutPort{.side = side,
-                                      .low = low,
-                                      .high = high,
-                                      .speed = speed,
-                                      .pressure = pressure,
-                                      .schedule = schedule,
-                                      .reservoir = std::move(reservoir),
-                                      .media = named_levels<ms::Signal>(media)};
+            new (self) ms::Port{.side = side,
+                                .low = low,
+                                .high = high,
+                                .speed = speed,
+                                .pressure = pressure,
+                                .schedule = schedule,
+                                .reservoir = std::move(reservoir),
+                                .media = named_levels<ms::Signal>(media)};
           },
-          "side"_a, "low"_a, "high"_a, "speed"_a = std::optional<float>{}, "pressure"_a = 0.0F,
-          "schedule"_a = ms::PortSchedule{}, "reservoir"_a = std::optional<std::string>{},
-          "media"_a = nb::none());
+          "side"_a = ms::GridFace::y_lower, "low"_a = std::optional<float>{},
+          "high"_a = std::optional<float>{}, "speed"_a = std::optional<float>{},
+          "pressure"_a = 0.0F, "schedule"_a = ms::PortSchedule{},
+          "reservoir"_a = std::optional<std::string>{}, "media"_a = nb::none());
 
   auto layout = nb::class_<ms::Layout>(module, "Layout");
   layout.def(
       "__init__",
       [](ms::Layout* self, const std::vector<std::pair<Triple, Triple>>& boxes,
-         const std::array<float, 2>& size, ms::GridFace inlet, float wall_thickness,
-         std::vector<ms::LayoutPort> ports, bool resolved_flow, float flow_tolerance) {
+         const std::array<float, 2>& size, float wall_thickness, std::vector<ms::Port> ports,
+         bool resolved_flow) {
         std::vector<ms::FluidBox> fluid;
         for (const auto& [low, high] : boxes) {
           fluid.push_back({.low = vec3(low), .high = vec3(high)});
         }
         new (self) ms::Layout{.boxes = std::move(fluid),
                               .size = size,
-                              .inlet = inlet,
                               .wall_thickness = wall_thickness,
                               .ports = std::move(ports),
-                              .resolved_flow = resolved_flow,
-                              .flow_tolerance = flow_tolerance};
+                              .resolved_flow = resolved_flow};
       },
-      "boxes"_a, "size"_a, "inlet"_a = ms::GridFace::y_lower, "wall_thickness"_a = 10.0F,
-      "ports"_a = std::vector<ms::LayoutPort>{}, "resolved_flow"_a = false,
-      "flow_tolerance"_a = 1.0e-6F);
+      "boxes"_a, "size"_a, "wall_thickness"_a = 10.0F, "ports"_a = std::vector<ms::Port>{},
+      "resolved_flow"_a = false);
   def_environment_verbs(layout);
 
   auto dish = nb::class_<ms::Dish>(module, "Dish");
@@ -683,21 +621,21 @@ void bind_model(nb::module_& module) {
       [](ms::Chamber* self, std::vector<ms::PlaneConstraintInit> planes,
          std::vector<ms::SphereConstraintInit> spheres, std::vector<ms::BoxConstraintInit> boxes,
          std::vector<ms::CylinderConstraintInit> cylinders, std::optional<ms::Lattice> lattice,
-         bool walls_block_signals, bool y_flow_faces) {
+         bool walls_block_signals, std::vector<ms::Port> ports) {
         new (self) ms::Chamber{.planes = std::move(planes),
                                .spheres = std::move(spheres),
                                .boxes = std::move(boxes),
                                .cylinders = std::move(cylinders),
                                .lattice = std::move(lattice),
                                .walls_block_signals = walls_block_signals,
-                               .y_flow_faces = y_flow_faces};
+                               .ports = std::move(ports)};
       },
       "planes"_a = std::vector<ms::PlaneConstraintInit>{},
       "spheres"_a = std::vector<ms::SphereConstraintInit>{},
       "boxes"_a = std::vector<ms::BoxConstraintInit>{},
       "cylinders"_a = std::vector<ms::CylinderConstraintInit>{},
       "lattice"_a = std::optional<ms::Lattice>{}, "walls_block_signals"_a = false,
-      "y_flow_faces"_a = false);
+      "ports"_a = std::vector<ms::Port>{});
   def_environment_verbs(chamber);
 
   nb::class_<ms::Founder>(module, "Founder")
@@ -724,52 +662,33 @@ void bind_model(nb::module_& module) {
       .def(
           "__init__",
           [](ms::Mechanics* self, float contact_stiffness, float wall_stiffness,
-             float axial_stiffness, float overlap_tolerance, float candidate_margin,
-             float max_overlap_recovery, float max_growth_fraction, std::uint32_t max_iterations,
-             std::uint32_t max_refinements, std::uint32_t max_step_halvings,
-             const ms::GrowthLoadResponse& load, float contact_parallel_sine_threshold,
-             float contact_degeneracy_epsilon, float constraint_degeneracy_epsilon) {
+             float axial_stiffness, float overlap_tolerance, std::uint32_t max_iterations,
+             const ms::GrowthLoadResponse& load) {
             new (self) ms::Mechanics{
                 .contact_stiffness = contact_stiffness,
                 .wall_stiffness = wall_stiffness,
                 .axial_stiffness = axial_stiffness,
                 .overlap_tolerance = overlap_tolerance,
-                .candidate_margin = candidate_margin,
-                .max_overlap_recovery = max_overlap_recovery,
-                .max_growth_fraction = max_growth_fraction,
                 .max_iterations = max_iterations,
-                .max_refinements = max_refinements,
-                .max_step_halvings = max_step_halvings,
                 .load = load,
-                .contact_parallel_sine_threshold = contact_parallel_sine_threshold,
-                .contact_degeneracy_epsilon = contact_degeneracy_epsilon,
-                .constraint_degeneracy_epsilon = constraint_degeneracy_epsilon,
             };
           },
           nb::kw_only(), "contact_stiffness"_a = 1.0e4F, "wall_stiffness"_a = 2.0e4F,
-          "axial_stiffness"_a = 1.0e6F, "overlap_tolerance"_a = 1.0e-3F,
-          "candidate_margin"_a = 0.1F, "max_overlap_recovery"_a = 0.05F,
-          "max_growth_fraction"_a = 0.25F, "max_iterations"_a = 20000, "max_refinements"_a = 10,
-          "max_step_halvings"_a = 12, "load"_a = ms::GrowthLoadResponse{},
-          "contact_parallel_sine_threshold"_a = 0.1F, "contact_degeneracy_epsilon"_a = 1.0e-6F,
-          "constraint_degeneracy_epsilon"_a = 1.0e-6F);
+          "axial_stiffness"_a = 1.0e6F, "overlap_tolerance"_a = 1.0e-3F, "max_iterations"_a = 20000,
+          "load"_a = ms::GrowthLoadResponse{});
 
   nb::class_<ms::FlowFeedback>(module, "FlowFeedback")
       .def(
           "__init__",
           [](ms::FlowFeedback* self, float averaging_radius, float hindrance,
-             float max_volume_fraction, float coupling_tolerance, float tolerance,
-             std::uint32_t max_iterations) {
+             float max_volume_fraction, float coupling_tolerance) {
             new (self) ms::FlowFeedback{.averaging_radius = averaging_radius,
                                         .hindrance = hindrance,
                                         .max_volume_fraction = max_volume_fraction,
-                                        .coupling_tolerance = coupling_tolerance,
-                                        .tolerance = tolerance,
-                                        .max_iterations = max_iterations};
+                                        .coupling_tolerance = coupling_tolerance};
           },
           nb::kw_only(), "averaging_radius"_a = 4.0F, "hindrance"_a = 10.0F,
-          "max_volume_fraction"_a = 0.9F, "coupling_tolerance"_a = 0.0F, "tolerance"_a = 1.0e-6F,
-          "max_iterations"_a = 50'000);
+          "max_volume_fraction"_a = 0.9F, "coupling_tolerance"_a = 0.0F);
 
   nb::enum_<ms::StopReason>(module, "StopReason")
       .value("STEP_LIMIT", ms::StopReason::step_limit)
@@ -839,6 +758,11 @@ void bind_model(nb::module_& module) {
           [](ms::ModelBuilder& self, std::uint64_t steps, const ms::FlowFeedback& feedback)
               -> ms::ModelBuilder& { return self.resolving_flow_every(steps, feedback); },
           "steps"_a, "feedback"_a = ms::FlowFeedback{}, build_verb)
+      .def(
+          "solving_flow_to",
+          [](ms::ModelBuilder& self, float tolerance, std::uint32_t max_iterations)
+              -> ms::ModelBuilder& { return self.solving_flow_to(tolerance, max_iterations); },
+          "tolerance"_a, "max_iterations"_a, build_verb)
       .def(
           "refreshing_degradation_every",
           [](ms::ModelBuilder& self, std::uint64_t steps, float radius) -> ms::ModelBuilder& {
@@ -1041,7 +965,7 @@ void bind_model(nb::module_& module) {
       .def_prop_ro("backend",
                    [](const ms::Model& model) {
                      BusyObjects::require_idle(&model);
-                     return model.simulation().backend_info();
+                     return ms::detail::ModelAccess::simulation(model).backend_info();
                    })
       .def_prop_ro("strain_names",
                    [](const ms::Model& model) {
@@ -1058,7 +982,7 @@ void bind_model(nb::module_& module) {
       .def_prop_ro("channel_metadata",
                    [](const ms::Model& model) {
                      BusyObjects::require_idle(&model);
-                     return model.checkpoint_document().channel_metadata;
+                     return ms::detail::channel_metadata(model);
                    })
       .def_prop_ro("definition",
                    [](const ms::Model& model) {
@@ -1069,23 +993,44 @@ void bind_model(nb::module_& module) {
           [](const ms::Model& model) {
             return ms::python::from_json(ms::run_definition_to_json(model.run_definition()));
           })
-      .def_prop_ro(
-          "simulation",
-          [](ms::Model& model) -> ms::Simulation& {
+      .def("cells",
+           [](const ms::Model& model) {
+             BusyObjects::require_idle(&model);
+             return ms::detail::ModelAccess::simulation(model).cells();
+           })
+      .def("links",
+           [](const ms::Model& model) {
+             BusyObjects::require_idle(&model);
+             return model.links();
+           })
+      .def("find_cell_contacts", ms::python::released(&ms::Model::find_cell_contacts))
+      .def("find_external_contacts", ms::python::released(&ms::Model::find_external_contacts))
+      .def(
+          "lineage_parent",
+          [](const ms::Model& model, ms::CellId id) {
             BusyObjects::require_idle(&model);
-            return model.simulation();
+            return model.lineage_parent(id);
           },
-          nb::rv_policy::reference_internal)
+          "id"_a)
+      .def(
+          "sample_signals",
+          [](const ms::Model& model, ms::Vec3 position) {
+            BusyObjects::require_idle(&model);
+            return model.sample_signals(position);
+          },
+          "position"_a)
       .def("ids",
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);
-             const auto ids = model.simulation().world().geometry_state().ids;
+             const auto ids =
+                 ms::detail::ModelAccess::simulation(model).world().geometry_state().ids;
              return array_of<ms::CellId, 1>(ids, {ids.size()});
            })
       .def("positions",
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);
-             const auto geometry = model.simulation().world().geometry_state();
+             const auto geometry =
+                 ms::detail::ModelAccess::simulation(model).world().geometry_state();
              std::vector<float> packed(geometry.size() * 3);
              for (std::size_t cell = 0; cell < geometry.size(); ++cell) {
                packed[cell * 3] = geometry.position_x[cell];
@@ -1097,7 +1042,8 @@ void bind_model(nb::module_& module) {
       .def("directions",
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);
-             const auto geometry = model.simulation().world().geometry_state();
+             const auto geometry =
+                 ms::detail::ModelAccess::simulation(model).world().geometry_state();
              std::vector<float> packed(geometry.size() * 3);
              for (std::size_t cell = 0; cell < geometry.size(); ++cell) {
                packed[cell * 3] = geometry.direction_x[cell];
@@ -1108,27 +1054,33 @@ void bind_model(nb::module_& module) {
            })
       .def("lengths",
            [column](const ms::Model& model) {
-             return column(model, model.simulation().world().geometry_state().lengths);
+             return column(
+                 model,
+                 ms::detail::ModelAccess::simulation(model).world().geometry_state().lengths);
            })
       .def("radii",
            [column](const ms::Model& model) {
-             return column(model, model.simulation().world().geometry_state().radii);
+             return column(
+                 model, ms::detail::ModelAccess::simulation(model).world().geometry_state().radii);
            })
       .def("growth_rates",
            [column](const ms::Model& model) {
-             return column(model, model.simulation().world().cell_attributes().growth_rates);
+             return column(
+                 model,
+                 ms::detail::ModelAccess::simulation(model).world().cell_attributes().growth_rates);
            })
       .def("strains",
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);
-             const auto types = model.simulation().world().cell_attributes().cell_types;
+             const auto types =
+                 ms::detail::ModelAccess::simulation(model).world().cell_attributes().cell_types;
              return array_of<std::int32_t, 1>(types, {types.size()});
            })
       .def(
           "levels",
           [](const ms::Model& model, nb::handle what) {
             BusyObjects::require_idle(&model);
-            const auto& world = model.simulation().world();
+            const auto& world = ms::detail::ModelAccess::simulation(model).world();
             const auto pick = [&](std::span<const float> table, std::size_t width,
                                   std::size_t index) {
               std::vector<float> values(world.size());
@@ -1167,9 +1119,14 @@ void bind_model(nb::module_& module) {
             const auto shape = view.shape();
             return array_of<float, 3>(view.data(), {shape.x, shape.y, shape.z});
           },
-          "signal"_a);
+          "signal"_a)
+      .def("wall_shear_stress", [](const ms::Model& model) {
+        BusyObjects::require_idle(&model);
+        const auto shear = model.wall_shear_stress();
+        const auto shape = ms::detail::ModelAccess::simulation(model).signal_grid()->spec().shape;
+        return array_of<float, 3>(std::span<const float>(shear), {shape.x, shape.y, shape.z});
+      });
 
-  module.attr("MODEL_CONTROLLER_KIND") = std::string(ms::model_controller_kind);
   module.attr("API_VERSION") = std::string(ms::document_api_version);
   // The library version, which is also the version documents record as their producer.
   module.attr("__version__") = std::string(ms_version());

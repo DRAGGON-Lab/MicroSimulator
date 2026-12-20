@@ -8,14 +8,24 @@ from pathlib import Path
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import (
+    FlowDrag,
+    FlowParameters,
+    FlowPort,
+    FlowPortKind,
+    FlowSolverKind,
+    GridFacePatch,
+    SignalGridSpec,
+    Simulation,
+)
 from flow_reference import duct_grid
 from native_flow import solve_flow_field, solve_stokes_field
 
 _BACKENDS = [backend for backend in ms.BackendKind if ms.backend_available(backend)]
 
 
-def _uniform(spec: ms.SignalGridSpec, drag: float, source_y: float) -> ms.FlowDrag:
-    cells = ms.FlowDrag()
+def _uniform(spec: SignalGridSpec, drag: float, source_y: float) -> FlowDrag:
+    cells = FlowDrag()
     cells.drag = [drag] * spec.site_count
     cells.source = [(0.0, source_y, 0.0)] * spec.site_count
     return cells
@@ -29,32 +39,28 @@ def test_cells_at_rest_slow_a_shallow_flow_as_their_drag_adds_to_the_walls(
     # 1 / (1 + H^2 d / 12) of the flow the same pressures drive without them.
     height, drag = 2.0, 1.5
     spec = duct_grid(3, 8, 2, (1.0, 0.5, 1.0))
-    simulation = ms.Simulation(backend)
+    simulation = Simulation(backend)
     ports = [
-        ms.FlowPort(
-            ms.GridFace.Y_LOWER, ms.GridFacePatch((0, 0), (3, 2)), ms.FlowPortKind.PRESSURE, 6.0
-        ),
-        ms.FlowPort(
-            ms.GridFace.Y_UPPER, ms.GridFacePatch((0, 0), (3, 2)), ms.FlowPortKind.PRESSURE, 0.0
-        ),
+        FlowPort(ms.GridFace.Y_LOWER, GridFacePatch((0, 0), (3, 2)), FlowPortKind.PRESSURE, 6.0),
+        FlowPort(ms.GridFace.Y_UPPER, GridFacePatch((0, 0), (3, 2)), FlowPortKind.PRESSURE, 0.0),
     ]
-    empty = simulation.solve_depth_averaged_port_flow(spec, ports)
-    parameters = ms.DepthAveragedPortFlowParameters()
-    cells = ms.FlowDrag()
+    empty = simulation.solve_flow(spec, ports)
+    parameters = FlowParameters()
+    cells = FlowDrag()
     cells.drag = [drag] * spec.site_count
-    parameters.cells = cells
-    held = simulation.solve_depth_averaged_port_flow(spec, ports, [], parameters)
+    parameters.forcing = cells
+    held = simulation.solve_flow(spec, ports, parameters)
     slowed = 1.0 / (1.0 + height**2 * drag / 12.0)
     assert math.isclose(held.ports[0].mean_speed, slowed * empty.ports[0].mean_speed, rel_tol=1e-5)
     assert empty.report.solves == held.report.solves == 1
 
 
-def _open_ends(spec: ms.SignalGridSpec, depth: int) -> list[ms.FlowPort]:
+def _open_ends(spec: SignalGridSpec, depth: int) -> list[FlowPort]:
     """Ports over the whole of both ends of a duct, with a pressure across them."""
-    patch = ms.GridFacePatch((0, 0), (spec.shape.x, depth))
+    patch = GridFacePatch((0, 0), (spec.shape.x, depth))
     return [
-        ms.FlowPort(ms.GridFace.Y_LOWER, patch, ms.FlowPortKind.PRESSURE, 1.0),
-        ms.FlowPort(ms.GridFace.Y_UPPER, patch, ms.FlowPortKind.PRESSURE, 0.0),
+        FlowPort(ms.GridFace.Y_LOWER, patch, FlowPortKind.PRESSURE, 1.0),
+        FlowPort(ms.GridFace.Y_UPPER, patch, FlowPortKind.PRESSURE, 0.0),
     ]
 
 
@@ -67,13 +73,13 @@ def test_the_force_of_cells_drives_a_shallow_flow_as_a_pressure_gradient_does(
     # across the ports drives.
     height, drag, source = 2.0, 1.5, 0.3
     spec = duct_grid(3, 8, 2, (1.0, 0.5, 1.0))
-    simulation = ms.Simulation(backend)
+    simulation = Simulation(backend)
     ports = _open_ends(spec, 2)
-    parameters = ms.DepthAveragedPortFlowParameters()
-    parameters.cells = _uniform(spec, drag, 0.0)
-    held = simulation.solve_depth_averaged_port_flow(spec, ports, [], parameters)
-    parameters.cells = _uniform(spec, drag, source)
-    driven = simulation.solve_depth_averaged_port_flow(spec, ports, [], parameters)
+    parameters = FlowParameters()
+    parameters.forcing = _uniform(spec, drag, 0.0)
+    held = simulation.solve_flow(spec, ports, parameters)
+    parameters.forcing = _uniform(spec, drag, source)
+    driven = simulation.solve_flow(spec, ports, parameters)
     expected = (height**2 * source / 12.0) / (1.0 + height**2 * drag / 12.0)
     added = driven.ports[0].mean_speed - held.ports[0].mean_speed
     assert math.isclose(added, expected, rel_tol=1e-4)
@@ -95,14 +101,15 @@ def test_the_force_of_cells_drives_a_resolved_flow_between_plates(backend: ms.Ba
     count, source = 16, 0.8
     h = 1.0 / count
     spec = duct_grid(count, 6, 1, (h, 0.25, 1.0))
-    simulation = ms.Simulation(backend)
+    simulation = Simulation(backend)
     ports = _open_ends(spec, 1)
     # Binary32 keeps this grid's port solve from the default tolerance.
-    parameters = ms.ResolvedPortFlowParameters()
+    parameters = FlowParameters()
+    parameters.solver = FlowSolverKind.RESOLVED
     parameters.relative_tolerance = 1.0e-5
-    empty = simulation.solve_resolved_port_flow(spec, ports, [], parameters)
-    parameters.cells = _uniform(spec, 0.0, source)
-    driven = simulation.solve_resolved_port_flow(spec, ports, [], parameters)
+    empty = simulation.solve_flow(spec, ports, parameters)
+    parameters.forcing = _uniform(spec, 0.0, source)
+    driven = simulation.solve_flow(spec, ports, parameters)
     expected = source * (1.0 / 12.0 + h * h / 6.0)
     added = driven.ports[0].mean_speed - empty.ports[0].mean_speed
     assert math.isclose(added, expected, rel_tol=1e-3)
@@ -128,7 +135,6 @@ def _bed(
     fixed: bool = True,
     steps: int = 6,
     interval: int = 1,
-    fluid: ms.Fluid | None = None,
 ) -> tuple[ms.Model, list[ms.StepReport]]:
     """A straight channel with a bed of cells across its whole width."""
     width, length, height = 12.0, 40.0, 2.0
@@ -138,8 +144,8 @@ def _bed(
                 boxes=[((0.0, 0.0, 0.0), (width, length, height))],
                 size=(width, length),
                 ports=[
-                    ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, width, speed=30.0),
-                    ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, width),
+                    ms.Port(ms.GridFace.Y_LOWER, 0.0, width, speed=30.0),
+                    ms.Port(ms.GridFace.Y_UPPER, 0.0, width),
                 ],
                 resolved_flow=resolved,
             )
@@ -147,8 +153,6 @@ def _bed(
         .carrying(ms.Signal("dye"))
         .resolved_at((1.0, 1.0, 1.0))
     )
-    if fluid is not None:
-        environment = environment.with_fluid(fluid)
     strain = ms.Strain("cell").with_radius(0.4)
     founders = [
         ms.Founder(position=(x + 0.5, y, 1.0), length=1.2, fixed=fixed, direction=(1.0, 0.0, 0.0))
@@ -203,7 +207,7 @@ def test_cells_carried_by_the_flow_exert_no_force_on_it(backend: ms.BackendKind)
     assert abs(last.fluid_force.y) < 1e-3 * held_force
     assert math.isclose(last.ports[0].pressure, empty[-1].ports[0].pressure, rel_tol=1e-3)
     # The cells moved with the medium.
-    assert all(cell.position.y > 16.5 for cell in model.simulation.cells())
+    assert all(cell.position.y > 16.5 for cell in model.cells())
 
 
 @pytest.mark.parametrize("backend", _BACKENDS)
@@ -216,27 +220,6 @@ def test_a_fixed_bed_resists_a_resolved_flow(backend: ms.BackendKind) -> None:
     # The walls carry part of what the bed's wake changes, so the pressure
     # rise answers for most of the force on the bed and not all of it.
     assert 0.6 * last.fluid_force.y < rise * 12.0 * 2.0 < 1.4 * last.fluid_force.y
-
-
-@pytest.mark.parametrize("backend", _BACKENDS)
-def test_a_fluid_with_inertia_settles_on_the_flow_a_fixed_bed_gives_one_without(
-    backend: ms.BackendKind,
-) -> None:
-    # Momentum crosses the channel's height in microseconds, so each step of
-    # ten milliseconds ends at the steady flow, and at this speed the fluid's
-    # inertia carries nothing: the flow is the one without it.
-    water = ms.Fluid(viscosity=1.0e-3, density=1000.0)
-    still = ms.Fluid(viscosity=1.0e-3, density=0.0)
-    _, plain = _bed(backend=backend, cells=True, resolved=True, fluid=still)
-    _, empty = _bed(backend=backend, cells=False, resolved=True, fluid=water)
-    _, dense = _bed(backend=backend, cells=True, resolved=True, fluid=water)
-    last = dense[-1]
-    assert last.flow_resolved
-    assert last.fluid_force.y > 0.0
-    assert math.isclose(last.fluid_force.y, plain[-1].fluid_force.y, rel_tol=1e-3)
-    assert math.isclose(last.ports[0].pressure, plain[-1].ports[0].pressure, rel_tol=1e-3)
-    assert last.ports[0].pressure > 1.05 * empty[-1].ports[0].pressure
-    assert math.isclose(last.ports[0].mean_speed, 30.0, rel_tol=1e-3)
 
 
 @pytest.mark.parametrize("backend", _BACKENDS)
@@ -264,8 +247,8 @@ def test_a_packed_bed_of_spheres_has_the_drag_of_kozeny_and_carman(
                     boxes=[((0.0, 0.0, 0.0), (width, 40.0, height))],
                     size=(width, 40.0),
                     ports=[
-                        ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, width, speed=speed),
-                        ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, width),
+                        ms.Port(ms.GridFace.Y_LOWER, 0.0, width, speed=speed),
+                        ms.Port(ms.GridFace.Y_UPPER, 0.0, width),
                     ],
                 )
             )

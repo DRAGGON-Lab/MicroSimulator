@@ -2,11 +2,7 @@
   "apiVersion": "microsimulator.org/v1alpha1",
   "kind": "Model",
   "metadata": {
-    "name": "walled-chamber",
-    "uid": "0b4e7e2c-7c1b-4d7e-9f0a-2f6f6c1d9a11",
-    "resourceVersion": "48213",
-    "generation": 2,
-    "creationTimestamp": "2026-11-28T09:30:00Z"
+    "name": "walled-chamber"
   },
   "spec": {
     "strains": [
@@ -22,7 +18,7 @@
         "type": "Chamber",
         "planes": [
           { "point": [0, 0, 0], "inwardNormal": [0, 0, 1] },
-          { "point": [0, 0, 1.2], "inwardNormal": [0, 0, -1], "coefficient": 0.5 }
+          { "point": [0, 0, 1.2], "inwardNormal": [0, 0, -1] }
         ],
         "spheres": [{ "center": [0, 0, 0.5], "radius": 25, "allowedRegion": "Inside" }],
         "boxes": [{ "center": [8, 0, 0.5], "halfExtents": [1, 4, 1] }],

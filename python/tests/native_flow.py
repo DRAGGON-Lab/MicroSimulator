@@ -12,30 +12,28 @@ from collections.abc import Iterable, Sequence
 from typing import Protocol
 
 import numpy as np
-from microsimulator import (
-    BackendKind,
+from engine import (
     BiomassDeposit,
     BiomassDepositParameters,
     DepositCells,
-    DepthAveragedFlowParameters,
-    DepthAveragedFlowReport,
-    DepthAveragedPortFlowParameters,
-    DepthAveragedPortFlowResult,
-    FlowAxis,
     FlowDrag,
+    FlowParameters,
     FlowPort,
-    ResolvedFlowParameters,
-    ResolvedFlowReport,
-    ResolvedPortFlowParameters,
-    ResolvedPortFlowResult,
+    FlowPortKind,
+    FlowReport,
+    FlowResult,
+    FlowSolverKind,
+    GridFacePatch,
     SignalGridSpec,
     SignalGridVelocityField,
     Simulation,
+)
+from microsimulator import (
+    BackendKind,
+    GridFace,
     Vec3,
 )
 from numpy.typing import NDArray
-
-_AXES = {"x": FlowAxis.X, "y": FlowAxis.Y, "z": FlowAxis.Z}
 
 
 class RodLike(Protocol):
@@ -61,28 +59,68 @@ def _native(simulation: Simulation | None, backend: BackendKind) -> Simulation:
     return simulation if simulation is not None else Simulation(backend)
 
 
+_FACES = {
+    "x": (GridFace.X_LOWER, GridFace.X_UPPER),
+    "y": (GridFace.Y_LOWER, GridFace.Y_UPPER),
+    "z": (GridFace.Z_LOWER, GridFace.Z_UPPER),
+}
+
+
+def axis_ports(spec: SignalGridSpec, axis: str, mean_inlet_speed: float) -> list[FlowPort]:
+    """Ports across both whole faces of one axis.
+
+    The lower carries the mean speed into the grid and the upper holds zero pressure.
+    """
+    shape = (spec.shape.x, spec.shape.y, spec.shape.z)
+    index = "xyz".index(axis)
+    first, second = (shape[other] for other in range(3) if other != index)
+    patch = GridFacePatch((0, 0), (first, second))
+    lower, upper = _FACES[axis]
+    return [
+        FlowPort(lower, patch, FlowPortKind.SPEED, mean_inlet_speed),
+        FlowPort(upper, patch, FlowPortKind.PRESSURE, 0.0),
+    ]
+
+
+# A porous region's drag and the cells' drag add.
+def _parameters(
+    solver: FlowSolverKind,
+    tolerance: float,
+    max_iterations: int,
+    drag: Sequence[float] | None,
+    cells: FlowDrag | None,
+) -> FlowParameters:
+    parameters = FlowParameters()
+    parameters.solver = solver
+    parameters.relative_tolerance = tolerance
+    parameters.max_iterations = max_iterations
+    forcing = FlowDrag()
+    if cells is not None:
+        forcing.drag = list(cells.drag)
+        forcing.source = list(cells.source)
+    if drag is not None:
+        held = list(forcing.drag) or [0.0] * len(drag)
+        forcing.drag = [float(value) + extra for value, extra in zip(drag, held, strict=True)]
+    parameters.forcing = forcing
+    return parameters
+
+
 def solve_flow_field(
     spec: SignalGridSpec,
     *,
     mean_inlet_speed: float,
     axis: str = "y",
-    mobility: Sequence[float] | None = None,
+    drag: Sequence[float] | None = None,
     cells: FlowDrag | None = None,
     tolerance: float = 1.0e-6,
     max_iterations: int = 50_000,
     simulation: Simulation | None = None,
     backend: BackendKind = BackendKind.CPU,
-) -> tuple[SignalGridVelocityField, DepthAveragedFlowReport]:
-    """Solve the depth-averaged flow along one axis at a mean inlet speed."""
-    parameters = DepthAveragedFlowParameters()
-    parameters.mean_inlet_speed = mean_inlet_speed
-    parameters.axis = _AXES[axis]
-    if cells is not None:
-        parameters.cells = cells
-    parameters.relative_tolerance = tolerance
-    parameters.max_iterations = max_iterations
-    result = _native(simulation, backend).solve_depth_averaged_flow(
-        spec, [] if mobility is None else [float(value) for value in mobility], parameters
+) -> tuple[SignalGridVelocityField, FlowReport]:
+    """Solve the shallow flow along one axis at a mean inlet speed."""
+    parameters = _parameters(FlowSolverKind.SHALLOW, tolerance, max_iterations, drag, cells)
+    result = _native(simulation, backend).solve_flow(
+        spec, axis_ports(spec, axis, mean_inlet_speed), parameters
     )
     return result.field, result.report
 
@@ -95,14 +133,10 @@ def solve_port_flow_field(
     max_iterations: int = 50_000,
     simulation: Simulation | None = None,
     backend: BackendKind = BackendKind.CPU,
-) -> DepthAveragedPortFlowResult:
-    """Solve the depth-averaged flow driven through ports."""
-    parameters = DepthAveragedPortFlowParameters()
-    parameters.relative_tolerance = tolerance
-    parameters.max_iterations = max_iterations
-    return _native(simulation, backend).solve_depth_averaged_port_flow(
-        spec, list(ports), [], parameters
-    )
+) -> FlowResult:
+    """Solve the shallow flow driven through ports."""
+    parameters = _parameters(FlowSolverKind.SHALLOW, tolerance, max_iterations, None, None)
+    return _native(simulation, backend).solve_flow(spec, list(ports), parameters)
 
 
 def solve_stokes_field(
@@ -113,24 +147,14 @@ def solve_stokes_field(
     drag: Sequence[float] | None = None,
     cells: FlowDrag | None = None,
     tolerance: float = 1.0e-6,
-    max_outer_iterations: int = 500,
-    inner_tolerance: float = 1.0e-2,
-    max_inner_iterations: int = 50_000,
+    max_iterations: int = 5000,
     simulation: Simulation | None = None,
     backend: BackendKind = BackendKind.CPU,
-) -> tuple[SignalGridVelocityField, ResolvedFlowReport]:
+) -> tuple[SignalGridVelocityField, FlowReport]:
     """Solve the resolved Stokes-Brinkman flow along one axis at a mean inlet speed."""
-    parameters = ResolvedFlowParameters()
-    parameters.mean_inlet_speed = mean_inlet_speed
-    parameters.axis = _AXES[axis]
-    if cells is not None:
-        parameters.cells = cells
-    parameters.relative_tolerance = tolerance
-    parameters.max_outer_iterations = max_outer_iterations
-    parameters.inner_relative_tolerance = inner_tolerance
-    parameters.max_inner_iterations = max_inner_iterations
-    result = _native(simulation, backend).solve_resolved_flow(
-        spec, [] if drag is None else [float(value) for value in drag], parameters
+    parameters = _parameters(FlowSolverKind.RESOLVED, tolerance, max_iterations, drag, cells)
+    result = _native(simulation, backend).solve_flow(
+        spec, axis_ports(spec, axis, mean_inlet_speed), parameters
     )
     return result.field, result.report
 
@@ -140,35 +164,13 @@ def solve_port_stokes_field(
     ports: Sequence[FlowPort],
     *,
     tolerance: float = 1.0e-6,
-    max_outer_iterations: int = 5000,
-    inner_tolerance: float = 1.0e-2,
-    max_inner_iterations: int = 50_000,
+    max_iterations: int = 5000,
     simulation: Simulation | None = None,
     backend: BackendKind = BackendKind.CPU,
-) -> ResolvedPortFlowResult:
+) -> FlowResult:
     """Solve the resolved Stokes-Brinkman flow driven through ports."""
-    parameters = ResolvedPortFlowParameters()
-    parameters.relative_tolerance = tolerance
-    parameters.max_outer_iterations = max_outer_iterations
-    parameters.inner_relative_tolerance = inner_tolerance
-    parameters.max_inner_iterations = max_inner_iterations
-    return _native(simulation, backend).solve_resolved_port_flow(spec, list(ports), [], parameters)
-
-
-def gap_mobility(spec: SignalGridSpec) -> list[float]:
-    """Hele-Shaw relative mobility ``(gap / max_gap)^2`` of each fluid site.
-
-    A z column's gap is its fluid-site count; solid sites get zero.
-    """
-    dims = (spec.shape.x, spec.shape.y, spec.shape.z)
-    obstacles = spec.obstacles
-    if obstacles:
-        fluid = (np.asarray(obstacles, dtype=np.uint8).reshape(dims) == 0).astype(np.float64)
-    else:
-        fluid = np.ones(dims, dtype=np.float64)
-    gaps = fluid.sum(axis=2, keepdims=True)
-    mobility = fluid * (gaps / float(np.max(gaps))) ** 2
-    return [float(value) for value in mobility.ravel()]
+    parameters = _parameters(FlowSolverKind.RESOLVED, tolerance, max_iterations, None, None)
+    return _native(simulation, backend).solve_flow(spec, list(ports), parameters)
 
 
 def _deposit(

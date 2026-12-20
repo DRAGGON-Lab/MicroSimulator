@@ -43,6 +43,9 @@ from microsimulator import (
     SignalAdvectionKind,
     backend_available,
 )
+from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
+    simulation_of,
+)
 from microsimulator.design import load_design_scene
 
 _EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "mixer_device.py"
@@ -103,7 +106,7 @@ def main() -> int:
                     },
                 )
             )
-            grid = model.simulation._checkpoint().signal_grid.spec
+            grid = simulation_of(model)._checkpoint().signal_grid.spec
             if grid.velocity_field is None:
                 raise ValueError("the mixer model solved no flow")
             origin, shape = grid.origin, grid.shape

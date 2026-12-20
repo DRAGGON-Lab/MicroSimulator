@@ -4,9 +4,11 @@
 #include <array>
 #include <cerrno>
 #include <cstdint>
+#include <fstream>
 #include <random>
 #include <string>
 #include <system_error>
+#include <utility>
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -191,6 +193,48 @@ void write_file_atomically(const std::filesystem::path& destination, std::string
   if (!replace_file(temporary, destination)) {
     remove_quietly(temporary);
     throw FileError("could not replace the destination");
+  }
+}
+
+void write_file(const std::filesystem::path& path, std::string_view contents) {
+  std::ofstream file(path, std::ios::binary | std::ios::trunc);
+  file.write(contents.data(), static_cast<std::streamsize>(contents.size()));
+  file.flush();
+  if (!file) {
+    throw FileError("could not write " + path_text(path));
+  }
+}
+
+StagedFolder::StagedFolder(std::filesystem::path destination)
+    : destination_(std::move(destination)), path_(sibling(destination_)) {
+  std::filesystem::create_directory(path_);
+}
+
+StagedFolder::~StagedFolder() {
+  if (!path_.empty()) {
+    std::error_code ignored;
+    std::filesystem::remove_all(path_, ignored);
+  }
+}
+
+void StagedFolder::publish(bool replace) {
+  std::error_code ignored;
+  std::filesystem::path aside;
+  if (replace && std::filesystem::exists(std::filesystem::symlink_status(destination_, ignored))) {
+    aside = sibling(destination_);
+    std::filesystem::rename(destination_, aside);
+  }
+  try {
+    std::filesystem::rename(path_, destination_);
+  } catch (...) {
+    if (!aside.empty()) {
+      std::filesystem::rename(aside, destination_, ignored);
+    }
+    throw;
+  }
+  path_.clear();
+  if (!aside.empty()) {
+    std::filesystem::remove_all(aside, ignored);
   }
 }
 

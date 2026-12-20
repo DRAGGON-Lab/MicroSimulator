@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "backend_devices.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace {
 
@@ -22,10 +22,10 @@ bool close(float actual, float expected) {
          absolute_tolerance + relative_tolerance * std::abs(expected);
 }
 
-microsimulator::SpeciesRatePlan make_plan() {
+microsimulator::RatePlan make_plan() {
   using enum microsimulator::RateOp;
-  return microsimulator::SpeciesRatePlan(
-      species_count,
+  return microsimulator::RatePlan(
+      species_count, 0,
       {
           {.operation = species, .first = 0},
           {.operation = species, .first = 1},
@@ -68,11 +68,11 @@ microsimulator::SpeciesRatePlan make_plan() {
           {.operation = add, .first = 37, .second = 6},
           {.operation = add, .first = 38, .second = 18},
       },
-      {32, 34, 39});
+      {32, 34, 39}, {});
 }
 
 void populate(microsimulator::Simulation& simulation) {
-  simulation.set_species_rate_plan(make_plan());
+  simulation.set_rate_plan(make_plan());
   for (std::size_t index = 0; index < cell_count; ++index) {
     microsimulator::CellInit cell;
     cell.position = {static_cast<float>(index % 19) * 0.03F, static_cast<float>(index % 7) * -0.02F,
@@ -127,13 +127,13 @@ void run_non_finite_rejection(microsimulator::BackendKind backend, std::uint32_t
   cell.species = {1.0F};
   const auto id = simulation.add_cell(cell);
   using enum microsimulator::RateOp;
-  simulation.set_species_rate_plan(
-      microsimulator::SpeciesRatePlan(1,
+  simulation.set_rate_plan(
+      microsimulator::RatePlan(1, 0,
                                       {
                                           {.operation = constant, .value = 0.0F},
                                           {.operation = divide, .first = 0, .second = 0},
                                       },
-                                      {1}));
+                                      {1}, {}));
   bool rejected = false;
   try {
     simulation.step(0.1F);
@@ -150,11 +150,8 @@ void run_non_finite_rejection(microsimulator::BackendKind backend, std::uint32_t
 int main() {
   microsimulator::test::for_each_backend_device(
       [](microsimulator::BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation probe({.backend = {.kind = backend, .device_index = device_index}});
-        if (probe.supports(microsimulator::BackendFeature::species)) {
-          run_scenario(backend, device_index);
-          run_non_finite_rejection(backend, device_index);
-        }
+        run_scenario(backend, device_index);
+        run_non_finite_rejection(backend, device_index);
       });
   return 0;
 }

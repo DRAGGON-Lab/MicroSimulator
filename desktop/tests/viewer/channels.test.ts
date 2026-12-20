@@ -25,7 +25,7 @@ interface Document {
   version: number;
   frame: {
     time: number;
-    channel_metadata?: { species: unknown[]; signals: unknown[] };
+    channel_metadata: { species: unknown[]; signals: unknown[] };
   };
 }
 
@@ -112,26 +112,17 @@ describe("channel metadata", () => {
     },
   );
 
-  it("authenticates v2 without inserting metadata before digest verification", async () => {
-    const old = document();
-    delete old.frame.channel_metadata;
-    const encoded = await sign(old.frame, 2);
-    const frame = await parseScene(encoded);
-    expect(frame.channelMetadata).toEqual({
-      species: [null, null],
-      signals: [null, null],
-    });
-    expect(channelLabel(frame, "species", 1)).toBe("Channel 1");
-    const tampered = JSON.parse(encoded) as Document;
-    tampered.frame.time += 1;
-    await expect(parseScene(JSON.stringify(tampered))).rejects.toThrow(
-      "frame digest does not match",
-    );
+  it("rejects a scene of any other version", async () => {
+    for (const version of [2, 4]) {
+      await expect(
+        parseScene(await sign(document().frame, version)),
+      ).rejects.toThrow(`unsupported scene version ${version}`);
+    }
   });
 
   it("rejects label tampering even when channel counts are unchanged", async () => {
     const tampered = document();
-    tampered.frame.channel_metadata!.species[0] = "forged";
+    tampered.frame.channel_metadata.species[0] = "forged";
     await expect(parseScene(JSON.stringify(tampered))).rejects.toThrow(
       "frame digest does not match",
     );
@@ -139,22 +130,9 @@ describe("channel metadata", () => {
 
   it("rejects invalid Unicode before integrity verification", async () => {
     const invalid = document();
-    invalid.frame.channel_metadata!.species[0] = "\ud800";
+    invalid.frame.channel_metadata.species[0] = "\ud800";
     await expect(parseScene(JSON.stringify(invalid))).rejects.toThrow(
       "Lone surrogate",
     );
   });
-
-  it.each([
-    { species: [null], signals: [null, null] },
-    { species: [null, 3], signals: [null, null] },
-    { species: [null, null], signals: [null, null], extra: true },
-  ])(
-    "rejects malformed metadata after valid integrity verification: %j",
-    async (metadata) => {
-      const invalid = document();
-      invalid.frame.channel_metadata = metadata;
-      await expect(parseScene(await sign(invalid.frame))).rejects.toThrow();
-    },
-  );
 });

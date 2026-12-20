@@ -37,6 +37,9 @@ struct Distribution {
   [[nodiscard]] Distribution at_most(float bound) const;
   // Throws ModelError unless the parameters are finite and ordered.
   void validate() const;
+  // The least and the greatest value a draw can take.
+  [[nodiscard]] float least() const noexcept;
+  [[nodiscard]] float greatest() const noexcept;
 };
 
 // Evenly between `lower` and `upper`.
@@ -46,6 +49,10 @@ struct Distribution {
 // A factor drawn evenly between `lower` and `upper`, for a daughter's share
 // of something its parent held.
 [[nodiscard]] Distribution noisy(float lower, float upper);
+
+// Throws ModelError unless every draw of a division's fraction lies strictly
+// between zero and one.
+void validate_division_fraction(const Distribution& fraction);
 
 // The small random turn a daughter's axis takes at division.
 enum class Jitter : std::uint8_t {
@@ -107,6 +114,10 @@ struct StrainRules {
   std::optional<Distribution> division_length;
   bool adds_length{false};
   std::optional<Expr> division_condition;
+  // The share of the centerline a division leaves that goes to the daughter
+  // at the parent's lower end, drawn afresh at every division. Without one
+  // the daughters are equal.
+  std::optional<Distribution> division_fraction;
   Jitter jitter{Jitter::xy};
   // Each daughter takes the parent's level of a species times a draw.
   std::vector<std::pair<Species, Distribution>> inheritance;
@@ -154,13 +165,18 @@ class Strain {
   // Holds a species at a value in place of a rate.
   Strain& reports(const Species& species, Expr value);
 
-  // Divides in two equal daughters on reaching a length drawn afresh for
-  // every cell.
+  // Divides in two on reaching a length drawn afresh for every cell. The
+  // daughters are equal unless `splitting_at` says otherwise.
   Strain& divides_at(Distribution length, Jitter jitter = Jitter::xy);
   // Divides after growing by a length drawn afresh for every cell.
   Strain& divides_after_adding(Distribution length, Jitter jitter = Jitter::xy);
   // Divides when the condition is not zero.
   Strain& divides_when(Expr condition, Jitter jitter = Jitter::xy);
+  // Divides unevenly: the daughter at the parent's lower end takes a share,
+  // drawn afresh at every division, of the centerline the division leaves,
+  // and the other daughter takes the rest. Every draw has to lie strictly
+  // between zero and one, so a normal draw needs bounds.
+  Strain& splitting_at(Distribution fraction);
   // Each daughter's level of these species is the parent's times a draw.
   Strain& inheriting(std::initializer_list<Species> species, Distribution factor);
   // Treats these properties as whole counts of things a cell copies before

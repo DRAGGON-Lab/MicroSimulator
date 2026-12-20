@@ -32,11 +32,8 @@ type Feedback = NonNullable<documents.ModelSpec["flowFeedback"]>;
 export interface Mechanics
   extends Omit<documents.Mechanics, "enabled">, Contact {}
 
-// How the colony resists the device's flow, and the limits of the flow solve.
-export interface FlowFeedback extends Feedback {
-  tolerance?: number;
-  maxIterations?: number;
-}
+// How the colony resists the device's flow.
+export type FlowFeedback = Feedback;
 
 export type TimeUnit = NonNullable<
   NonNullable<documents.ModelSpec["units"]>["time"]
@@ -122,11 +119,11 @@ export function exponentialLoad(sensitivity: number): Load {
 }
 
 const resourceName =
-  /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/;
+  /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$/;
 
 /**
  * The resource name a title gives: its letters in lower case and its digits,
- * with each run of anything else as one hyphen.
+ * with each run of anything else as one hyphen, and at most 63 characters.
  */
 export function resourceNameFrom(title: string): string {
   let name = "";
@@ -139,7 +136,7 @@ export function resourceNameFrom(title: string): string {
       name += "-";
     }
   }
-  name = name.slice(0, 253).replace(/-+$/, "");
+  name = name.slice(0, 63).replace(/-+$/, "");
   return name === "" ? "model" : name;
 }
 
@@ -176,15 +173,7 @@ function seedText(seed: bigint | number | string): string {
 
 const contactMembers = [
   "overlapTolerance",
-  "candidateMargin",
-  "maxOverlapRecovery",
-  "maxGrowthFraction",
   "maxIterations",
-  "maxRefinements",
-  "maxStepHalvings",
-  "parallelSineThreshold",
-  "contactDegeneracyEpsilon",
-  "constraintDegeneracyEpsilon",
 ] as const satisfies ReadonlyArray<keyof Contact>;
 
 /**
@@ -204,6 +193,7 @@ export class ModelBuilder {
   #mechanics: Mechanics | false | undefined;
   #feedback: FlowFeedback | undefined;
   #resolveInterval: number | undefined;
+  #flowLimits: { tolerance: number; maxIterations: number } | undefined;
   #degradation: { interval: number; averagingRadius: number } | undefined;
   #timeStep: number | undefined;
 
@@ -249,6 +239,19 @@ export class ModelBuilder {
     return this;
   }
 
+  // The flow is solved to this relative tolerance in at most
+  // `maxIterations` iterations.
+  solvingFlowTo(tolerance: number, maxIterations: number): this {
+    if (!(Number.isFinite(tolerance) && tolerance > 0)) {
+      throw new ModelError("the flow tolerance must be finite and positive");
+    }
+    if (!(Number.isSafeInteger(maxIterations) && maxIterations > 0)) {
+      throw new ModelError("the flow solve needs at least one iteration");
+    }
+    this.#flowLimits = { tolerance, maxIterations };
+    return this;
+  }
+
   // What the cells degrade is refreshed every this many steps, with each
   // cell's biomass spread over a radius.
   refreshingDegradationEvery(steps: number, averagingRadius = 4): this {
@@ -269,7 +272,7 @@ export class ModelBuilder {
   resourceName(name: string): this {
     if (name.length > 253 || !resourceName.test(name)) {
       throw new ModelError(
-        "a resource name is lower-case letters, digits, hyphens, and dots, at most 253 characters",
+        "a resource name is lower-case letters, digits, hyphens, and dots, at most 253 characters and 63 between dots",
       );
     }
     this.#name = name;
@@ -357,14 +360,11 @@ export class ModelBuilder {
       }
     }
     if (this.#resolveInterval !== undefined) {
-      const { tolerance, maxIterations, ...feedback } = this.#feedback ?? {};
-      spec.flowFeedback = feedback;
-      numerics.flow = {
-        ...numerics.flow,
-        resolveInterval: this.#resolveInterval,
-        ...(tolerance === undefined ? {} : { tolerance }),
-        ...(maxIterations === undefined ? {} : { maxIterations }),
-      };
+      spec.flowFeedback = { ...this.#feedback };
+      numerics.flow = { resolveInterval: this.#resolveInterval };
+    }
+    if (this.#flowLimits !== undefined) {
+      numerics.flow = { ...numerics.flow, ...this.#flowLimits };
     }
     if (this.#degradation !== undefined) {
       spec.degradation = {
@@ -384,7 +384,7 @@ export class ModelBuilder {
 
   /**
    * The Model document of what has been stated. It holds only the members
-   * that were stated: `normalizeDocument` writes out the rest, and
+   * that were stated: `normalizeDocument` writes out the rest, and the engine's
    * `validateDocument` says what stops the model from being run.
    */
   document(): documents.Model {

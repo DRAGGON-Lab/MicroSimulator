@@ -25,7 +25,6 @@ pub fn build() -> ModelBuilder {
                 .spacing([4.0, 4.0, 4.0])),
     )
         .carrying(&signal_, Medium::default().diffusion(10.0))
-        .integrating(SignalIntegration::CrankNicolson)
         .solving(SignalSolver::default().absolute_tolerance(1.0e-12));
     model("signaling single_gene")
         .inside(device)

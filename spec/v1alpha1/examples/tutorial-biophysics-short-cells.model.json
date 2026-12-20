@@ -1,0 +1,25 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "biophysics-short-cells"
+  },
+  "spec": {
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 1.0,
+          "type": "Uniform",
+          "upper": 1.5
+        },
+        "founders": [
+          {}
+        ],
+        "growth": 2.0,
+        "jitter": "XYZ",
+        "name": "cell"
+      }
+    ],
+    "title": "biophysics short_cells"
+  }
+}

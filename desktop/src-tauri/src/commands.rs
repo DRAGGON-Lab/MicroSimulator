@@ -4,9 +4,7 @@
 use tauri::State;
 use tauri::ipc::Response;
 
-use crate::engine::{
-    Engine, EngineError, EngineInfo, FrameRequest, Opened, Result, SessionRequest, SessionState,
-};
+use crate::engine::{Engine, EngineError, EngineInfo, Opened, Result, SessionState};
 
 #[tauri::command]
 pub fn engine_info() -> EngineInfo {
@@ -19,21 +17,13 @@ pub fn validate_document(document: String) -> Result<String> {
 }
 
 #[tauri::command(async)]
-pub fn open_session(
-    engine: State<'_, Engine>,
-    document: String,
-    request: SessionRequest,
-) -> Result<Opened> {
-    engine.open(&document, request)
+pub fn open_session(engine: State<'_, Engine>, document: String) -> Result<Opened> {
+    engine.open(&document)
 }
 
 #[tauri::command(async)]
-pub fn load_session(
-    engine: State<'_, Engine>,
-    path: String,
-    request: SessionRequest,
-) -> Result<Opened> {
-    engine.load(&path, request)
+pub fn load_session(engine: State<'_, Engine>, path: String) -> Result<Opened> {
+    engine.load(&path)
 }
 
 #[tauri::command(async)]
@@ -52,13 +42,8 @@ pub fn reset_session(engine: State<'_, Engine>) -> Result<SessionState> {
 }
 
 #[tauri::command(async)]
-pub fn session_state(engine: State<'_, Engine>) -> Result<SessionState> {
-    engine.state()
-}
-
-#[tauri::command(async)]
-pub fn session_frame(engine: State<'_, Engine>, request: FrameRequest) -> Result<Response> {
-    engine.frame(request).map(Response::new)
+pub fn session_frame(engine: State<'_, Engine>, velocity: bool) -> Result<Response> {
+    engine.frame(velocity).map(Response::new)
 }
 
 #[tauri::command(async)]

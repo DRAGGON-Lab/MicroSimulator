@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "core/model_access.hpp"
 #include "microsimulator/microsimulator.hpp"
 
 namespace {
@@ -33,15 +34,19 @@ ms::Model make_trap(ms::Backend backend = {}) {
                    .grows(ms::monod(nutrient, {.rate = 1.0F, .half = 5.0F}))
                    .consumes(nutrient, ms::growth_yield(0.5F))
                    .divides_at(ms::uniform(3.2F, 3.8F), ms::Jitter::xy);
-  auto chip = ms::TrapChannel{.trap = {40, 20, 1.5F}, .channel_width = 20}
-                  .flowing(20.0F)
+  // A channel 20 wide and 120 long, and a trap 40 deep and 20 wide beside it.
+  auto chip = ms::Layout{.boxes = {{.low = {0, 0, 0}, .high = {20, 120, 1.5F}},
+                                   {.low = {20, 50, 0}, .high = {60, 70, 1.5F}}},
+                         .size = {60, 120},
+                         .ports = {{.side = ms::GridFace::y_lower, .speed = 20.0F},
+                                   {.side = ms::GridFace::y_upper}}}
                   .carrying(nutrient, {.diffusion = 40, .inlet = 10, .initial = 10})
-                  .washing_out_beyond(50.0F);
+                  .removing_cells_where(ms::abs(ms::cell::y - 60.0F) > 50.0F);
   return ms::Model::builder("trap")
       .on(backend)
       .seed(42)
       .inside(chip)
-      .inoculate(ecoli, {{.position = {35, 0, 0}, .length = 3.5F}})
+      .inoculate(ecoli, {{.position = {55, 60, 0.75F}, .length = 3.5F}})
       .mechanics({.load = ms::linear_load(200.0F)})
       .resolving_flow_every(5, {.max_volume_fraction = 0.5F})
       .build();
@@ -55,7 +60,7 @@ void test_trap_grows_divides_and_feeds_back() {
   assert(model.symbols().properties == std::vector<std::string>{"division length"});
   const ms::Signal nutrient{"nutrient"};
   const auto field = model[nutrient];
-  assert(field.shape().x > 10 && field.shape().z == 6);
+  assert(field.shape().x > 10 && field.shape().z == 4);
 
   // The founder is no longer than the length drawn for it.
   const ms::Property target{"division length"};
@@ -109,8 +114,8 @@ void test_runs_repeat_and_resume_exactly() {
 
   // A model resumed from its checkpoint reaches the state of one that never
   // stopped, and its definition survives the round trip.
-  const auto expected = reference.simulation().checkpoint();
-  const auto actual = second.simulation().checkpoint();
+  const auto expected = microsimulator::detail::ModelAccess::simulation(reference).checkpoint();
+  const auto actual = microsimulator::detail::ModelAccess::simulation(second).checkpoint();
   assert(expected.world.cells.size() == actual.world.cells.size());
   for (std::size_t index = 0; index < expected.world.cells.size(); ++index) {
     const auto& left = expected.world.cells[index];
@@ -151,7 +156,7 @@ void test_periodic_checkpoints_and_cell_count_stop() {
   const auto document = ms::load_checkpoint(output);
   const auto* run = document.provenance.find("run");
   assert(run != nullptr && run->find("stop_reason")->as_string() == "cell_count");
-  assert(document.channel_metadata.signals->at(0) == "nutrient");
+  assert(ms::detail::channel_metadata(document).signals->at(0) == "nutrient");
 }
 
 void test_dish_colony_without_signals() {
@@ -166,6 +171,57 @@ void test_dish_colony_without_signals() {
     assert(std::hypot(cell.position().x, cell.position().y) < 30.0F);
     assert(cell.growth_rate() == 1.0F);
   }
+}
+
+void test_uneven_division_draws_each_fraction_from_the_strain() {
+  const auto colony = [](std::uint64_t seed) {
+    auto cell = ms::Strain{"cell"}
+                    .grows(1.0F)
+                    .divides_at(4.0F, ms::Jitter::none)
+                    .splitting_at(ms::uniform(0.2F, 0.4F));
+    auto model = ms::Model::builder("uneven")
+                     .seed(seed)
+                     .inoculate(cell, {{.position = {0, 0, 0}, .length = 3.9F}})
+                     .without_mechanics()
+                     .build();
+    // The founder passes its division length in the first step, and the
+    // rules divide it in the second.
+    model.step(0.05F);
+    model.step(0.05F);
+    return model;
+  };
+  const auto model = colony(7);
+  assert(model.cell_count() == 2);
+  // The daughters share what the two new caps leave of the parent's
+  // centerline, the one at its lower end taking the drawn share.
+  const auto lower = model.cells()[0].position().x < model.cells()[1].position().x ? 0U : 1U;
+  const auto first = model.cells()[lower].length();
+  const auto second = model.cells()[1U - lower].length();
+  const auto fraction = first / (first + second);
+  assert(fraction >= 0.2F && fraction <= 0.4F);
+  assert(colony(7).cells()[lower].length() == first);
+  assert(colony(8).cells()[lower].length() != first);
+
+  // The rule is part of the definition a document holds.
+  const auto document = ms::model_definition_to_json(model.definition());
+  assert(ms::model_definition_from_json(document).strains[0].rules().division_fraction->second ==
+         0.4F);
+
+  // A draw that could reach zero or one divides nothing a cell could be.
+  for (const auto& fraction_rule : {ms::Distribution{0.0F}, ms::uniform(0.5F, 1.0F),
+                                    ms::normal(0.5F, 0.1F)}) {
+    auto rules = ms::Strain{"cell"}.grows(1.0F).rules();
+    rules.division_fraction = fraction_rule;
+    bool rejected = false;
+    try {
+      static_cast<void>(
+          ms::Model::builder("uneven").inoculate(ms::Strain::from_rules(rules), {{}}).build());
+    } catch (const ms::ModelError& error) {
+      rejected = error.path() == ".strains[0].divisionFraction";
+    }
+    assert(rejected);
+  }
+  static_cast<void>(ms::Strain{"cell"}.splitting_at(ms::normal(0.5F, 0.1F).at_least(0.3F).at_most(0.7F)));
 }
 
 void test_species_inheritance_reports_and_degradation() {
@@ -202,7 +258,7 @@ void test_species_inheritance_reports_and_degradation() {
     total += level;
   }
   assert(total > 0.0F);
-  const auto& reaction = model.simulation().signal_grid()->spec().reaction;
+  const auto& reaction = microsimulator::detail::ModelAccess::simulation(model).signal_grid()->spec().reaction;
   assert(reaction.has_value());
   float loss = 0.0F;
   for (const auto rate : reaction->loss_rates) {
@@ -283,7 +339,7 @@ void test_condition_transition_death_and_inlet_schedule() {
   ms::Chamber channel;
   channel.lattice = ms::Lattice{.origin = {-4, -4, -1}, .shape = {.x = 5, .y = 5, .z = 2},
                                 .spacing = {2, 2, 2}};
-  channel.y_flow_faces = true;
+  channel.ports = {{.side = ms::GridFace::y_lower, .speed = 0.0F}, {.side = ms::GridFace::y_upper}};
   auto model = ms::Model::builder("induction")
                    .inside(channel.carrying(
                        inducer, {.diffusion = 50.0F, .inlet = ms::pulse(0.0F, 20.0F, 0.1F, 10.0F)}))
@@ -295,8 +351,9 @@ void test_condition_transition_death_and_inlet_schedule() {
   assert(model.cell_count(naive) == 1);
   model.run({.steps = 200, .dt = 0.02F});
   assert(model.cell_count(induced) == 1);
-  const auto& boundary = model.simulation().signal_grid()->spec().y_lower;
-  assert(boundary.values == std::vector<float>{20.0F});
+  // The inlet medium stands across the whole lower y face.
+  const auto& boundary = microsimulator::detail::ModelAccess::simulation(model).signal_grid()->spec().y_lower;
+  assert(boundary.patches.size() == 1 && boundary.patches[0].values == std::vector<float>{20.0F});
 
   auto dying = ms::Model::builder("death")
                    .inoculate(ms::Strain{"mortal"}.grows(1.0F).dies_when(ms::cell::length > 4.0F),
@@ -310,7 +367,7 @@ void test_condition_transition_death_and_inlet_schedule() {
 // value after it ends. Between two listed times it keeps the first value, or
 // follows the straight line to the second.
 void test_port_schedule() {
-  ms::LayoutPort port;
+  ms::Port port;
   port.speed = 5.0F;
   port.pressure = 9.0F;
   const auto at = [&](double time) { return ms::detail::port_value(port, time); };
@@ -383,7 +440,7 @@ void test_declaration_errors_name_what_was_written() {
            const ms::Strain twice{"twice"};
            static_cast<void>(
                ms::Model::builder("double").inoculate(twice).inoculate(twice).build());
-         }) == "strain 'twice' is inoculated twice");
+         }) == "strain 'twice' is named twice");
   assert(!model_error([] { static_cast<void>(ms::Strain{""}); }).empty());
   assert(!model_error([] { static_cast<void>(ms::uniform(2.0F, 1.0F)); }).empty());
   assert(!model_error([] { static_cast<void>(ms::growth_yield(0.0F)); }).empty());
@@ -417,28 +474,21 @@ void test_definition_json_round_trip() {
   empty.name = "empty";
   assert(ms::model_definition_to_json(empty) == defaults);
 
-  // A model document resolves to a run of it, and a list supplies the model a
-  // run names.
-  const auto listed = ms::parse_json(
-      R"({"apiVersion": "v1", "kind": "List", "items": [
-            {"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
-             "metadata": {"name": "colony"},
-             "spec": {"strains": [{"name": "cell", "founders": [{}]}],
-                      "numerics": {"timeStep": 0.05}}},
-            {"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
-             "metadata": {"name": "colony-seed-7"},
-             "spec": {"modelRef": {"name": "colony"}, "seed": "7", "timeStep": 0.1,
-                      "stop": {"steps": 3.0}}}]})");
-  const auto resolved = ms::resolve_document(listed);
-  assert(resolved.model.has_value() && resolved.model_ref.empty());
+  // A run document's own settings win over its model's.
+  const auto stated = ms::parse_json(
+      R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
+          "metadata": {"name": "colony-seed-7"},
+          "spec": {"model": {"metadata": {"name": "colony"},
+                             "spec": {"strains": [{"name": "cell", "founders": [{}]}],
+                                      "numerics": {"timeStep": 0.05}}},
+                   "seed": "7", "timeStep": 0.1, "stop": {"steps": 3.0}}})");
+  const auto resolved = ms::resolve_document(stated);
   assert(resolved.seed == 7 && resolved.stop.steps == 3U);
-  assert(resolved.model->time_step == 0.05F);
+  assert(resolved.model.time_step == 0.05F);
   ms::Model built(resolved);
   assert(built.definition().seed == 7 && built.definition().time_step == 0.1F);
   assert(built.cell_count() == 1);
-  assert(built.run_definition().metadata.name == "colony-seed-7");
-  const auto items = ms::normalize_document(listed).find("items")->as_array();
-  assert(items[1].find("spec")->find("modelRef") != nullptr);
+  assert(built.run_definition().resource_name == "colony-seed-7");
 
   const auto rejects = [](std::string_view text, std::string_view path) {
     try {
@@ -463,8 +513,8 @@ void test_definition_json_round_trip() {
                      "spec": {"numerics": {"signals": {"solver": {"maxIterations": 0}}}}})",
                  "$.spec.numerics.signals.solver.maxIterations"));
   assert(rejects(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
-                     "metadata": {"name": "x"}, "spec": {"modelRef": {"name": "gone"}}})",
-                 "$.spec.modelRef"));
+                     "metadata": {"name": "x"}, "spec": {"seed": "7"}})",
+                 "$.spec"));
   assert(rejects(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
                      "metadata": {"name": "x"}, "spec": {"model": {}, "seed": 7}})",
                  "$.spec.seed"));
@@ -480,7 +530,7 @@ void test_definition_json_round_trip() {
   // rejects, and a rule the model cannot run.
   assert(ms::validate_document(encoded).empty());
   assert(ms::validate_document(run).empty());
-  assert(ms::validate_document(listed).empty());
+  assert(ms::validate_document(stated).empty());
   const auto issues = [](std::string_view text) {
     return ms::validate_document(ms::parse_json(text));
   };
@@ -501,16 +551,81 @@ void test_definition_json_round_trip() {
                  "metadata": {"name": "x"},
                  "spec": {"model": {"spec": {"strains": [{"name": "a"}, {"name": "a"}]}}}})");
   assert(inline_run.size() == 1 && inline_run[0].path == "$.spec.model.spec.strains[1].name");
-  const auto in_list = issues(
-      R"({"apiVersion": "v1", "kind": "List", "items": [
-            {"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
-             "metadata": {"name": "r"}, "spec": {"modelRef": {"name": "absent"}}},
-            {"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
-             "metadata": {"name": "m"},
-             "spec": {"mechanics": {"contactStiffness": -1}, "strains": [{"name": "a"}]}}]})");
-  assert(in_list.size() == 2);
-  assert(in_list[0].path == "$.items[1].spec.mechanics");
-  assert(in_list[1].path == "$.items[0].spec.modelRef.name");
+
+  // Each spec, and the path of what stops it, or nothing for one that runs.
+  const std::vector<std::pair<std::string, std::string_view>> specs{
+      // A founder that names a species twice.
+      {R"({"strains": [{"name": "c", "founders": [{"species": [{"name": "a", "value": 1}, {"name": "a", "value": 2}]}]}]})", "$.spec.strains[0].founders[0].species[1].name"},
+      // A port that names a signal twice.
+      {R"({"environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"low": 1, "high": 2, "media": [{"name": "s", "value": 1}, {"name": "s", "value": 1}]}]}, "media": [{"signal": "s", "diffusion": 1}]}})", "$.spec.environment.device.ports[0].media[1].name"},
+      // A normal distribution with a negative deviation.
+      {R"({"strains": [{"name": "c", "initialSpecies": [{"name": "a", "value": {"type": "Normal", "mean": 1, "deviation": -1}}]}]})", "$.spec.strains[0].initialSpecies[0].value"},
+      // A distribution whose bounds are reversed.
+      {R"({"strains": [{"name": "c", "inheritance": [{"name": "a", "value": {"type": "Constant", "value": 3, "minimum": 2, "maximum": 1}}]}]})", "$.spec.strains[0].inheritance[0].value"},
+      // A transition with no trigger.
+      {R"({"strains": [{"name": "c", "transitions": [{"target": "c"}]}]})", "$.spec.strains[0].transitions[0]"},
+      // A negative inlet concentration.
+      {R"({"environment": {"media": [{"signal": "s", "inlet": {"initial": -1}}]}})", "$.spec.environment.media[0].inlet"},
+      // A negative outlet concentration.
+      {R"({"environment": {"media": [{"signal": "s", "outlet": -1}]}})", "$.spec.environment.media[0]"},
+      // A lattice spacing of zero.
+      {R"({"numerics": {"lattice": {"spacing": [1, 0, 1]}}})", "$.spec.numerics.lattice.spacing"},
+      // A negative solver tolerance.
+      {R"({"numerics": {"signals": {"solver": {"absoluteTolerance": -1}}}})", "$.spec.numerics.signals.solver"},
+      // A strain named twice.
+      {R"({"strains": [{"name": "cell", "founders": [{}]}, {"name": "cell", "founders": [{}]}]})", "$.spec.strains[1].name"},
+      // Mechanics with no stiffness.
+      {R"({"mechanics": {"contactStiffness": 0}})", "$.spec.mechanics"},
+      // A contact solve with no iterations.
+      {R"({"numerics": {"contact": {"maxIterations": 0}}})", "$.spec.mechanics"},
+      // A stall load below the free load.
+      {R"({"mechanics": {"load": {"freeLoad": 2, "stallLoad": 1}}})", "$.spec.mechanics"},
+      // Flow re-solved in a dish.
+      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Dish"}, "media": [{"signal": "s", "diffusion": 1}]}})", "$.spec.numerics.flow.resolveInterval"},
+      // Flow re-solved with no media.
+      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}}})", "$.spec.numerics.flow.resolveInterval"},
+      // A chamber that carries signals with no lattice.
+      {R"({"environment": {"media": [{"signal": "s", "diffusion": 1}]}})", "$.spec"},
+      // A strain that degrades a signal no medium carries.
+      {R"({"strains": [{"name": "c", "degradation": [{"name": "s", "value": 1}]}]})", "$.spec.strains[0].degradation"},
+      // An exchange that reads a property.
+      {R"({"strains": [{"name": "c", "exchange": [{"name": "s", "value": {"property": "p"}}]}], "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})", "$.spec.strains[0].exchange"},
+      // A death that reads a signal no medium carries.
+      {R"({"strains": [{"name": "c", "death": {"signal": "x"}}]})", "$.spec.strains[0].death"},
+      // A division condition that reads a signal no medium carries.
+      {R"({"strains": [{"name": "c", "divisionCondition": {"signal": "x"}}]})", "$.spec.strains[0].divisionCondition"},
+      // A removal that reads a signal no medium carries.
+      {R"({"environment": {"removal": {"signal": "x"}}})", "$.spec.environment.removal"},
+      // A transition whose condition reads a signal no medium carries.
+      {R"({"strains": [{"name": "c", "transitions": [{"target": "c", "condition": {"signal": "x"}}]}]})", "$.spec.strains[0].transitions"},
+      // A reserved property in a partition.
+      {R"({"strains": [{"name": "c", "partitions": [["anchor x"]]}]})", "$.spec.strains[0].partitions"},
+      // A reserved property on a founder.
+      {R"({"strains": [{"name": "c", "founders": [{"properties": [{"name": "anchor z", "value": 1}]}]}]})", "$.spec.strains[0].founders"},
+      // A port that carries a signal no medium carries.
+      {R"({"environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"low": 1, "high": 5, "speed": 1, "media": [{"name": "x", "value": 1}]}, {"side": "YUpper", "low": 1, "high": 5}]}, "media": [{"signal": "s", "diffusion": 1}]}})", "$.spec"},
+      // An empty model.
+      {R"({})", ""},
+      // Mechanics that are off, whatever they state.
+      {R"({"mechanics": {"enabled": false, "contactStiffness": -1}})", ""},
+      // Flow re-solved in a channel with flow.
+      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})", ""},
+      // Flow re-solved through a chamber's ports.
+      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Chamber", "lattice": {"shape": [4, 4, 2]}, "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})", ""},
+      // A division condition that a division length replaces.
+      {R"({"strains": [{"name": "c", "divisionLength": {"type": "Constant", "value": 3}, "divisionCondition": {"signal": "x"}}]})", ""},
+      // A reference to the division length.
+      {R"({"strains": [{"name": "c", "divisionLength": {"type": "Constant", "value": 3}}], "references": [{"subject": {"type": "Property", "name": "division length"}, "qualifier": "bqbiol:is", "resource": "https://example.org/length"}]})", ""},
+      // A count written as a real.
+      {R"({"numerics": {"contact": {"maxIterations": 5}}})", ""},
+  };
+  for (const auto& [spec, path] : specs) {
+    const auto found =
+        issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+                   "metadata": {"name": "x"}, "spec": )" +
+               spec + "}");
+    assert(found.empty() == path.empty() && (path.empty() || found[0].path == path));
+  }
 
   bool rejected = false;
   try {
@@ -562,6 +677,7 @@ int main() {
   test_runs_repeat_and_resume_exactly();
   test_periodic_checkpoints_and_cell_count_stop();
   test_dish_colony_without_signals();
+  test_uneven_division_draws_each_fraction_from_the_strain();
   test_species_inheritance_reports_and_degradation();
   test_strains_change_on_contact_and_partition_counts();
   test_condition_transition_death_and_inlet_schedule();

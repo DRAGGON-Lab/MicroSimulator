@@ -23,7 +23,6 @@ def build(context: ms.ModelContext) -> ms.Model:
             lattice=ms.Lattice(origin=(-128, -18, -8), shape=(64, 10, 12), spacing=(4, 4, 4)),
         )
         .carrying(signal_, ms.Medium(diffusion=10))
-        .integrating(ms.SignalIntegrationKind.CRANK_NICOLSON)
         .solving(ms.SignalSolveParameters(absolute_tolerance=1e-12))
     )
     return (

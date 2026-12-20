@@ -5,165 +5,15 @@ from pathlib import Path
 from typing import Self, overload
 
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
-
-class OccupancyCapsule:
-    def __init__(
-        self,
-        center: tuple[float, float, float],
-        direction: tuple[float, float, float],
-        length: float,
-        radius: float,
-    ) -> None: ...
-    @property
-    def center(self) -> list[float]: ...
-    @property
-    def direction(self) -> list[float]: ...
-    @property
-    def length(self) -> float: ...
-    @property
-    def radius(self) -> float: ...
-
-class OccupancyFace:
-    def __init__(
-        self, first: int, second: int, conductance: float, volume_flux: float = 0.0
-    ) -> None: ...
-    @property
-    def first(self) -> int: ...
-    @property
-    def second(self) -> int: ...
-    @property
-    def conductance(self) -> float: ...
-    @property
-    def volume_flux(self) -> float: ...
-
-class OccupancyReservoir:
-    def __init__(
-        self,
-        site: int,
-        concentration: float,
-        conductance: float = 0.0,
-        volume_flux: float = 0.0,
-    ) -> None: ...
-    @property
-    def site(self) -> int: ...
-    @property
-    def concentration(self) -> float: ...
-    @property
-    def conductance(self) -> float: ...
-    @property
-    def volume_flux(self) -> float: ...
-
-class OccupancyBalance:
-    def __init__(
-        self, before: float, after: float, source: float, reaction: float, boundary: float
-    ) -> None: ...
-    @property
-    def before(self) -> float: ...
-    @property
-    def after(self) -> float: ...
-    @property
-    def source(self) -> float: ...
-    @property
-    def reaction(self) -> float: ...
-    @property
-    def boundary(self) -> float: ...
-    @property
-    def residual(self) -> float: ...
-
-class OccupancyReport:
-    @property
-    def iterations(self) -> int: ...
-    @property
-    def relative_residual(self) -> float: ...
-
-class OccupancySolver:
-    def __init__(
-        self,
-        backend: str | BackendKind,
-        *,
-        device_index: int = 0,
-        epsilon_cutoff: float = 1e-8,
-    ) -> None: ...
-    @property
-    def backend(self) -> BackendKind: ...
-    @property
-    def device_index(self) -> int: ...
-    @property
-    def epsilon_cutoff(self) -> float: ...
-    @property
-    def last_report(self) -> OccupancyReport | None: ...
-    def geometric_porosity(
-        self,
-        centers: ArrayLike,
-        spacing: tuple[float, float, float],
-        cells: Sequence[OccupancyCapsule],
-        *,
-        subdivisions: int = 8,
-        walls: Sequence[bool] | NDArray[np.bool_] | None = None,
-    ) -> NDArray[np.float32]: ...
-    def accessible_volumes(
-        self, porosity: ArrayLike, voxel_volume: float
-    ) -> NDArray[np.float32]: ...
-    def concentration(self, amount: ArrayLike, volume: ArrayLike) -> NDArray[np.float32]: ...
-    def porosity_face(
-        self,
-        first: int,
-        second: int,
-        epsilon_first: float,
-        epsilon_second: float,
-        *,
-        diffusion: float,
-        area: float,
-        distance: float,
-        intrinsic_velocity: float = 0.0,
-    ) -> OccupancyFace: ...
-    def remap_amounts(
-        self,
-        amount: ArrayLike,
-        old_volume: ArrayLike,
-        new_volume: ArrayLike,
-        neighbors: Sequence[tuple[int, int]],
-    ) -> NDArray[np.float32]: ...
-    def exchange_weights(self, kernel: ArrayLike, volume: ArrayLike) -> NDArray[np.float32]: ...
-    def backward_euler(
-        self,
-        amount: ArrayLike,
-        volume: ArrayLike,
-        faces: Sequence[OccupancyFace],
-        dt: float,
-        *,
-        source: ArrayLike | None = None,
-        loss: ArrayLike | None = None,
-        reservoirs: Sequence[OccupancyReservoir] = ...,
-        max_iterations: int = 20000,
-        relative_tolerance: float = 1e-7,
-    ) -> tuple[NDArray[np.float32], OccupancyBalance]: ...
+from numpy.typing import NDArray
 
 class BackendKind(Enum):
     CPU: BackendKind
     METAL: BackendKind
     CUDA: BackendKind
 
-class BackendFeature(Enum):
-    GROWTH: BackendFeature
-    SPECIES: BackendFeature
-    CELL_CONTACTS: BackendFeature
-    EXTERNAL_CONSTRAINTS: BackendFeature
-    SIGNALS: BackendFeature
-    COUPLED_RATES: BackendFeature
-    DEPTH_AVERAGED_FLOW: BackendFeature
-    RESOLVED_FLOW: BackendFeature
-    CONTACT_DYNAMICS: BackendFeature
-
-class FlowAxis(Enum):
-    X: FlowAxis
-    Y: FlowAxis
-    Z: FlowAxis
-
 class GridBoundaryKind(Enum):
     NO_FLUX: GridBoundaryKind
-    PERIODIC: GridBoundaryKind
     FIXED: GridBoundaryKind
 
 class GridFace(Enum):
@@ -177,11 +27,6 @@ class GridFace(Enum):
 class SignalAdvectionKind(Enum):
     UPWIND: SignalAdvectionKind
     VAN_LEER: SignalAdvectionKind
-
-class SignalIntegrationKind(Enum):
-    FORWARD_EULER: SignalIntegrationKind
-    CRANK_NICOLSON: SignalIntegrationKind
-    BACKWARD_EULER: SignalIntegrationKind
 
 class RateOp(Enum):
     CONSTANT: RateOp
@@ -218,8 +63,6 @@ class ConstraintRegion(Enum):
     OUTSIDE: ConstraintRegion
     INSIDE: ConstraintRegion
 
-SphereRegion = ConstraintRegion
-
 class ExternalConstraintKind(Enum):
     PLANE: ExternalConstraintKind
     SPHERE: ExternalConstraintKind
@@ -231,13 +74,12 @@ class RodContactLocation(Enum):
     POSITIVE: RodContactLocation
     INTERIOR: RodContactLocation
 
-RodEndpoint = RodContactLocation
-
 def backend_available(backend: BackendKind, device_index: int = 0) -> bool: ...
 def backend_device_count(backend: BackendKind) -> int: ...
 def signal_boundary_region_offsets(spec: SignalGridSpec) -> list[int]: ...
 def signal_boundary_region_count(spec: SignalGridSpec) -> int: ...
 def cpu_thread_count() -> int: ...
+def wall_shear_stress(spec: SignalGridSpec, viscosity: float) -> list[float]: ...
 def set_cpu_thread_count(count: int) -> None: ...
 
 class Vec3:
@@ -360,37 +202,6 @@ class FlowDrag:
 
     def __init__(self) -> None: ...
 
-class DepthAveragedFlowParameters:
-    viscosity: float
-    cells: FlowDrag
-    mean_inlet_speed: float
-    axis: FlowAxis
-    relative_tolerance: float
-    max_iterations: int
-
-    def __init__(self) -> None: ...
-    def validate(self) -> None: ...
-
-class DepthAveragedFlowReport:
-    @property
-    def iterations(self) -> int: ...
-    @property
-    def residual(self) -> float: ...
-    @property
-    def relative_residual(self) -> float: ...
-    @property
-    def mean_inlet_speed(self) -> float: ...
-    @property
-    def max_speed(self) -> float: ...
-
-class DepthAveragedFlowResult:
-    @property
-    def pressure(self) -> list[float]: ...
-    @property
-    def field(self) -> SignalGridVelocityField: ...
-    @property
-    def report(self) -> DepthAveragedFlowReport: ...
-
 class FlowPortKind(Enum):
     SPEED: FlowPortKind
     PRESSURE: FlowPortKind
@@ -416,57 +227,29 @@ class FlowPortState:
     @property
     def mean_speed(self) -> float: ...
 
-class DepthAveragedPortFlowParameters:
+class FlowSolverKind(Enum):
+    SHALLOW: FlowSolverKind
+    RESOLVED: FlowSolverKind
+
+class FlowParameters:
+    solver: FlowSolverKind
     viscosity: float
-    cells: FlowDrag
     relative_tolerance: float
     max_iterations: int
+    forcing: FlowDrag
 
     def __init__(self) -> None: ...
     def validate(self) -> None: ...
 
-class DepthAveragedPortFlowReport:
+class FlowReport:
     @property
     def solves(self) -> int: ...
     @property
     def iterations(self) -> int: ...
     @property
-    def relative_residual(self) -> float: ...
-    @property
-    def max_speed(self) -> float: ...
-
-class DepthAveragedPortFlowResult:
-    @property
-    def pressure(self) -> list[float]: ...
-    @property
-    def field(self) -> SignalGridVelocityField: ...
-    @property
-    def report(self) -> DepthAveragedPortFlowReport: ...
-    @property
-    def ports(self) -> list[FlowPortState]: ...
-
-class ResolvedPortFlowParameters:
-    viscosity: float
-    cells: FlowDrag
-    relative_tolerance: float
-    max_outer_iterations: int
-    inner_relative_tolerance: float
-    max_inner_iterations: int
-
-    def __init__(self) -> None: ...
-    def validate(self) -> None: ...
-
-class ResolvedPortFlowReport:
-    @property
-    def solves(self) -> int: ...
-    @property
-    def outer_iterations(self) -> int: ...
-    @property
     def inner_iterations(self) -> int: ...
     @property
     def relative_residual(self) -> float: ...
-    @property
-    def momentum_relative_residual(self) -> float: ...
     @property
     def divergence_rms(self) -> float: ...
     @property
@@ -474,115 +257,15 @@ class ResolvedPortFlowReport:
     @property
     def min_gap_voxels(self) -> int: ...
 
-class FlowState:
-    velocity: list[float]
-    previous_velocity: list[float]
-    time_step: float
-    time: float
-
-    def __init__(self) -> None: ...
-
-class InertialFlowParameters:
-    density: float
-    viscosity: float
-    duration: float
-    time_step: float
-    courant: float
-    steady_tolerance: float
-    max_steps: int
-    relative_tolerance: float
-    max_outer_iterations: int
-    inner_relative_tolerance: float
-    max_inner_iterations: int
-    cells: FlowDrag
-
-    def __init__(self) -> None: ...
-    def validate(self) -> None: ...
-
-class InertialFlowReport:
-    @property
-    def steps(self) -> int: ...
-    @property
-    def solves(self) -> int: ...
-    @property
-    def outer_iterations(self) -> int: ...
-    @property
-    def inner_iterations(self) -> int: ...
-    @property
-    def relative_residual(self) -> float: ...
-    @property
-    def momentum_relative_residual(self) -> float: ...
-    @property
-    def divergence_rms(self) -> float: ...
-    @property
-    def max_speed(self) -> float: ...
-    @property
-    def time_step(self) -> float: ...
-    @property
-    def change(self) -> float: ...
-    @property
-    def steady(self) -> bool: ...
-
-class InertialFlowResult:
-    @property
-    def field(self) -> SignalGridVelocityField: ...
+class FlowResult:
     @property
     def pressure(self) -> list[float]: ...
     @property
-    def state(self) -> FlowState: ...
+    def field(self) -> SignalGridVelocityField: ...
     @property
-    def report(self) -> InertialFlowReport: ...
+    def report(self) -> FlowReport: ...
     @property
     def ports(self) -> list[FlowPortState]: ...
-
-class ResolvedPortFlowResult:
-    @property
-    def pressure(self) -> list[float]: ...
-    @property
-    def field(self) -> SignalGridVelocityField: ...
-    @property
-    def report(self) -> ResolvedPortFlowReport: ...
-    @property
-    def ports(self) -> list[FlowPortState]: ...
-
-class ResolvedFlowParameters:
-    viscosity: float
-    cells: FlowDrag
-    mean_inlet_speed: float
-    axis: FlowAxis
-    relative_tolerance: float
-    max_outer_iterations: int
-    inner_relative_tolerance: float
-    max_inner_iterations: int
-
-    def __init__(self) -> None: ...
-    def validate(self) -> None: ...
-
-class ResolvedFlowReport:
-    @property
-    def outer_iterations(self) -> int: ...
-    @property
-    def inner_iterations(self) -> int: ...
-    @property
-    def relative_residual(self) -> float: ...
-    @property
-    def momentum_relative_residual(self) -> float: ...
-    @property
-    def divergence_rms(self) -> float: ...
-    @property
-    def mean_inlet_speed(self) -> float: ...
-    @property
-    def max_speed(self) -> float: ...
-    @property
-    def min_gap_voxels(self) -> int: ...
-
-class ResolvedFlowResult:
-    @property
-    def pressure(self) -> list[float]: ...
-    @property
-    def field(self) -> SignalGridVelocityField: ...
-    @property
-    def report(self) -> ResolvedFlowReport: ...
 
 class SignalGridSpec:
     signal_count: int
@@ -590,12 +273,10 @@ class SignalGridSpec:
     origin: Vec3
     spacing: Vec3
     diffusion: list[float]
-    advection: list[Vec3]
     reaction: SignalGridAffineReaction | None
     obstacles: list[int]
     wall_distance: list[float]
     velocity_field: SignalGridVelocityField | None
-    integration: SignalIntegrationKind
     advection_scheme: SignalAdvectionKind
     solver: SignalSolveParameters
     x_lower: GridBoundary
@@ -705,32 +386,17 @@ class RateInstruction:
 
     def __init__(self) -> None: ...
 
-class SpeciesRatePlan:
-    def __init__(
-        self,
-        species_count: int,
-        instructions: list[RateInstruction],
-        outputs: list[int],
-    ) -> None: ...
-    @staticmethod
-    def zero(species_count: int) -> SpeciesRatePlan: ...
-    @property
-    def species_count(self) -> int: ...
-    @property
-    def instructions(self) -> list[RateInstruction]: ...
-    @property
-    def outputs(self) -> list[int]: ...
-    def validate(self) -> None: ...
-
-class CoupledRatePlan:
+class RatePlan:
     def __init__(
         self,
         species_count: int,
         signal_count: int,
         instructions: list[RateInstruction],
         species_outputs: list[int],
-        signal_outputs: list[int],
+        signal_outputs: list[int] = ...,
     ) -> None: ...
+    @staticmethod
+    def zero(species_count: int) -> RatePlan: ...
     @property
     def species_count(self) -> int: ...
     @property
@@ -745,8 +411,6 @@ class CoupledRatePlan:
 
 class ContactParameters:
     activation_margin: float
-    parallel_sine_threshold: float
-    degeneracy_epsilon: float
 
     def __init__(self) -> None: ...
 
@@ -767,8 +431,6 @@ class CellContact:
     def normal(self) -> Vec3: ...
     @property
     def signed_separation(self) -> float: ...
-    @property
-    def weight(self) -> float: ...
 
 class ContactGraph:
     @property
@@ -784,40 +446,34 @@ class ContactGraph:
 class PlaneConstraintInit:
     point: Vec3
     inward_normal: Vec3
-    coefficient: float
 
     def __init__(
         self,
         point: tuple[float, float, float] = (0.0, 0.0, 0.0),
         inward_normal: tuple[float, float, float] = (0.0, 1.0, 0.0),
-        coefficient: float = 1.0,
     ) -> None: ...
 
 class SphereConstraintInit:
     center: Vec3
     radius: float
-    coefficient: float
-    allowed_region: SphereRegion
+    allowed_region: ConstraintRegion
 
     def __init__(
         self,
         center: tuple[float, float, float] = (0.0, 0.0, 0.0),
         radius: float = 1.0,
-        coefficient: float = 1.0,
         allowed_region: ConstraintRegion = ...,
     ) -> None: ...
 
 class BoxConstraintInit:
     center: Vec3
     half_extents: Vec3
-    coefficient: float
     allowed_region: ConstraintRegion
 
     def __init__(
         self,
         center: tuple[float, float, float] = (0.0, 0.0, 0.0),
         half_extents: tuple[float, float, float] = (1.0, 1.0, 1.0),
-        coefficient: float = 1.0,
         allowed_region: ConstraintRegion = ...,
     ) -> None: ...
 
@@ -825,7 +481,6 @@ class CylinderConstraintInit:
     center: Vec3
     radius: float
     half_height: float
-    coefficient: float
     allowed_region: ConstraintRegion
 
     def __init__(
@@ -833,7 +488,6 @@ class CylinderConstraintInit:
         center: tuple[float, float, float] = (0.0, 0.0, 0.0),
         radius: float = 1.0,
         half_height: float = 1.0,
-        coefficient: float = 1.0,
         allowed_region: ConstraintRegion = ...,
     ) -> None: ...
 
@@ -841,7 +495,6 @@ class _PlaneConstraint:
     id: int
     point: Vec3
     inward_normal: Vec3
-    coefficient: float
 
     def __init__(self) -> None: ...
 
@@ -849,8 +502,7 @@ class _SphereConstraint:
     id: int
     center: Vec3
     radius: float
-    coefficient: float
-    allowed_region: SphereRegion
+    allowed_region: ConstraintRegion
 
     def __init__(self) -> None: ...
 
@@ -858,7 +510,6 @@ class _BoxConstraint:
     id: int
     center: Vec3
     half_extents: Vec3
-    coefficient: float
     allowed_region: ConstraintRegion
 
     def __init__(self) -> None: ...
@@ -868,7 +519,6 @@ class _CylinderConstraint:
     center: Vec3
     radius: float
     half_height: float
-    coefficient: float
     allowed_region: ConstraintRegion
 
     def __init__(self) -> None: ...
@@ -884,20 +534,16 @@ class _ConstraintSetCheckpoint:
     def validate(self) -> None: ...
 
 class _SimulationCheckpoint:
-    schema_version: int
     time: float
     world: _WorldStateCheckpoint
     constraints: _ConstraintSetCheckpoint
-    species_rate_plan: SpeciesRatePlan
     signal_grid: _SignalGridCheckpoint | None
-    coupled_rate_plan: CoupledRatePlan | None
 
     def __init__(self) -> None: ...
     def validate(self) -> None: ...
 
 class ConstraintContactParameters:
     activation_margin: float
-    degeneracy_epsilon: float
 
     def __init__(self) -> None: ...
 
@@ -913,15 +559,11 @@ class ExternalContact:
     @property
     def location(self) -> RodContactLocation: ...
     @property
-    def endpoint(self) -> RodContactLocation: ...
-    @property
     def point_on_cell(self) -> Vec3: ...
     @property
     def normal(self) -> Vec3: ...
     @property
     def signed_separation(self) -> float: ...
-    @property
-    def weight(self) -> float: ...
 
 class ExternalContactGraph:
     @property
@@ -932,11 +574,6 @@ class ExternalContactGraph:
     def contacts(self) -> list[ExternalContact]: ...
     def __len__(self) -> int: ...
     def incident_contact_indices(self, slot: int) -> list[int]: ...
-
-class FlowDriftParameters:
-    max_rotation_radians: float
-
-    def __init__(self) -> None: ...
 
 class GrowthLoadLaw(Enum):
     NONE: GrowthLoadLaw
@@ -959,12 +596,7 @@ class ContactDynamicsParameters:
     contact_stiffness: float
     wall_stiffness: float
     overlap_tolerance: float
-    candidate_margin: float
-    max_overlap_recovery: float
-    max_growth_fraction: float
     max_iterations: int
-    max_refinements: int
-    max_step_halvings: int
     growth: GrowthLoadResponse
     adhesion: Adhesion
     axial_stiffness: float
@@ -977,8 +609,6 @@ class ContactDynamicsReport:
     @property
     def halvings(self) -> int: ...
     @property
-    def refinements(self) -> int: ...
-    @property
     def iterations(self) -> int: ...
     @property
     def max_rows(self) -> int: ...
@@ -990,8 +620,6 @@ class ContactDynamicsResult:
     def center_velocities(self) -> list[Vec3]: ...
     @property
     def hydrodynamic_forces(self) -> list[Vec3]: ...
-    @property
-    def fluid_drags(self) -> list[list[float]]: ...
     @property
     def report(self) -> ContactDynamicsReport: ...
     @property
@@ -1022,7 +650,6 @@ class Simulation:
     ) -> None: ...
     @property
     def backend_info(self) -> BackendInfo: ...
-    def supports(self, feature: BackendFeature) -> bool: ...
     @property
     def time(self) -> float: ...
     @property
@@ -1035,11 +662,8 @@ class Simulation:
     def has_signal_grid(self) -> bool: ...
     @property
     def last_signal_solve_report(self) -> SignalSolveReport | None: ...
-    @property
-    def has_coupled_rate_plan(self) -> bool: ...
     def add_cell(self, cell: CellInit) -> int: ...
     def remove_cell(self, id: int) -> None: ...
-    def apply_flow_drift(self, dt: float, parameters: FlowDriftParameters = ...) -> None: ...
     def add_plane_constraint(self, plane: PlaneConstraintInit) -> int: ...
     def add_sphere_constraint(self, sphere: SphereConstraintInit) -> int: ...
     def add_box_constraint(self, box: BoxConstraintInit) -> int: ...
@@ -1047,12 +671,10 @@ class Simulation:
     def set_cell_geometry(
         self, id: int, position: Vec3, direction: Vec3, length: float
     ) -> None: ...
-    def set_cell_attributes(self, id: int, growth_rate: float, cell_type: int) -> None: ...
     def set_cell_fixed(self, id: int, fixed: bool) -> None: ...
+    def set_growth_rates(self, growth_rates: Sequence[float]) -> None: ...
     def set_species(self, id: int, levels: list[float]) -> None: ...
-    def set_species_rate_plan(self, plan: SpeciesRatePlan) -> None: ...
-    def set_coupled_rate_plan(self, plan: CoupledRatePlan) -> None: ...
-    def clear_coupled_rate_plan(self) -> None: ...
+    def set_rate_plan(self, plan: RatePlan) -> None: ...
     def configure_signal_grid(self, spec: SignalGridSpec, levels: list[float] = ...) -> None: ...
     def set_signal_levels(self, levels: list[float]) -> None: ...
     def set_velocity_field(self, field: SignalGridVelocityField | None) -> None: ...
@@ -1061,8 +683,7 @@ class Simulation:
     def set_signal_boundary_patch_values(
         self, face: GridFace, patch: int, values: list[float]
     ) -> None: ...
-    def divide(self, parent_id: int, first_fraction: float) -> tuple[int, int]: ...
-    def divide_equal(self, parent_id: int) -> tuple[int, int]: ...
+    def divide(self, parent_id: int, first_fraction: float = 0.5) -> tuple[int, int]: ...
     @overload
     def step(self, dt: float) -> None: ...
     @overload
@@ -1070,8 +691,6 @@ class Simulation:
         self,
         dt: float,
         dynamics_parameters: ContactDynamicsParameters,
-        contact_parameters: ContactParameters = ...,
-        constraint_parameters: ConstraintContactParameters = ...,
     ) -> ContactDynamicsResult: ...
     def find_cell_contacts(self, parameters: ContactParameters = ...) -> ContactGraph: ...
     def find_external_contacts(
@@ -1083,41 +702,12 @@ class Simulation:
         cells: DepositCells,
         parameters: BiomassDepositParameters = ...,
     ) -> BiomassDeposit: ...
-    def solve_depth_averaged_flow(
-        self,
-        spec: SignalGridSpec,
-        mobility: list[float] = ...,
-        parameters: DepthAveragedFlowParameters = ...,
-    ) -> DepthAveragedFlowResult: ...
-    def solve_resolved_flow(
-        self,
-        spec: SignalGridSpec,
-        drag: list[float] = ...,
-        parameters: ResolvedFlowParameters = ...,
-    ) -> ResolvedFlowResult: ...
-    def solve_depth_averaged_port_flow(
+    def solve_flow(
         self,
         spec: SignalGridSpec,
         ports: Sequence[FlowPort],
-        mobility: list[float] = ...,
-        parameters: DepthAveragedPortFlowParameters = ...,
-    ) -> DepthAveragedPortFlowResult: ...
-    def solve_resolved_port_flow(
-        self,
-        spec: SignalGridSpec,
-        ports: Sequence[FlowPort],
-        drag: list[float] = ...,
-        parameters: ResolvedPortFlowParameters = ...,
-    ) -> ResolvedPortFlowResult: ...
-    def advance_inertial_flow(
-        self,
-        spec: SignalGridSpec,
-        ports: Sequence[FlowPort],
-        state: FlowState,
-        parameters: InertialFlowParameters,
-        drag: Sequence[float] = ...,
-    ) -> InertialFlowResult: ...
-    def wall_shear_stress(self, spec: SignalGridSpec, viscosity: float = ...) -> list[float]: ...
+        parameters: FlowParameters = ...,
+    ) -> FlowResult: ...
     def cell(self, id: int) -> CellSnapshot: ...
     def cells(self) -> list[CellSnapshot]: ...
     def links(self) -> list[Link]: ...
@@ -1147,12 +737,6 @@ class ChannelMetadata:
     def to_json(self, species_count: int, signal_count: int) -> dict[str, list[str | None]]: ...
     @staticmethod
     def from_json(value: object, species_count: int, signal_count: int) -> ChannelMetadata: ...
-    def replace(
-        self,
-        *,
-        species: tuple[str | None, ...] | None = ...,
-        signals: tuple[str | None, ...] | None = ...,
-    ) -> ChannelMetadata: ...
 
 CHECKPOINT_FORMAT: str
 CHECKPOINT_VERSION: int
@@ -1160,368 +744,35 @@ MAX_CHECKPOINT_BYTES: int
 
 type _JSON = str | int | float | bool | list[_JSON] | dict[str, _JSON] | None
 
-class CheckpointBundle:
+class CheckpointDocument:
+    def simulation(self, *, backend: BackendKind = ..., device_index: int = 0) -> Simulation: ...
     @property
-    def simulation(self) -> Simulation: ...
-    @property
-    def controller(self) -> _JSON: ...
+    def model(self) -> dict[str, _JSON]: ...
     @property
     def provenance(self) -> dict[str, _JSON]: ...
     @property
-    def schema_version(self) -> int: ...
-    @property
-    def source_backend(self) -> SceneBackend: ...
+    def source_backend(self) -> BackendInfo: ...
     @property
     def channel_metadata(self) -> ChannelMetadata: ...
 
 def save_checkpoint(
     simulation: Simulation,
     path: str | PathLike[str],
-    *,
-    provenance: Mapping[str, _JSON] | None = None,
-    controller: _JSON = None,
-    channel_metadata: ChannelMetadata = ...,
+    model: _JSON,
+    provenance: _JSON,
 ) -> None: ...
-def load_checkpoint_bundle(
-    path: str | PathLike[str], *, backend: BackendKind = ..., device_index: int = 0
-) -> CheckpointBundle: ...
-def load_checkpoint(
-    path: str | PathLike[str], *, backend: BackendKind = ..., device_index: int = 0
-) -> Simulation: ...
+def load_checkpoint(path: str | PathLike[str]) -> CheckpointDocument: ...
 
 SCENE_FORMAT: str
 SCENE_VERSION: int
-MAX_SCENE_BYTES: int
 MAX_SCENE_CHANNELS: int
 
-class SceneBackend:
-    def __init__(
-        self, kind: str, name: str, device: str, device_index: int, native: bool
-    ) -> None: ...
-    @property
-    def kind(self) -> str: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def device(self) -> str: ...
-    @property
-    def device_index(self) -> int: ...
-    @property
-    def native(self) -> bool: ...
-    def replace(
-        self,
-        *,
-        kind: str = ...,
-        name: str = ...,
-        device: str = ...,
-        device_index: int = ...,
-        native: bool = ...,
-    ) -> SceneBackend: ...
-
-class SceneCell:
-    def __init__(
-        self,
-        id: int,
-        parent_id: int | None,
-        slot: int,
-        position: tuple[float, float, float],
-        direction: tuple[float, float, float],
-        length: float,
-        radius: float,
-        growth_rate: float,
-        cell_type: int,
-        fixed: bool,
-        species: Sequence[float],
-    ) -> None: ...
-    @property
-    def id(self) -> int: ...
-    @property
-    def parent_id(self) -> int | None: ...
-    @property
-    def slot(self) -> int: ...
-    @property
-    def position(self) -> tuple[float, float, float]: ...
-    @property
-    def direction(self) -> tuple[float, float, float]: ...
-    @property
-    def length(self) -> float: ...
-    @property
-    def radius(self) -> float: ...
-    @property
-    def growth_rate(self) -> float: ...
-    @property
-    def cell_type(self) -> int: ...
-    @property
-    def fixed(self) -> bool: ...
-    @property
-    def species(self) -> tuple[float, ...]: ...
-    def replace(
-        self,
-        *,
-        id: int = ...,
-        parent_id: int | None = ...,
-        slot: int = ...,
-        position: tuple[float, float, float] = ...,
-        direction: tuple[float, float, float] = ...,
-        length: float = ...,
-        radius: float = ...,
-        growth_rate: float = ...,
-        cell_type: int = ...,
-        fixed: bool = ...,
-        species: Sequence[float] = ...,
-    ) -> SceneCell: ...
-
-class SceneGridBoundary:
-    def __init__(self, kind: str, values: Sequence[float]) -> None: ...
-    @property
-    def kind(self) -> str: ...
-    @property
-    def values(self) -> tuple[float, ...]: ...
-    def replace(self, *, kind: str = ..., values: Sequence[float] = ...) -> SceneGridBoundary: ...
-
-class SceneSignalGrid:
-    def __init__(
-        self,
-        signal_count: int,
-        shape: tuple[int, int, int],
-        origin: tuple[float, float, float],
-        spacing: tuple[float, float, float],
-        x_lower: SceneGridBoundary,
-        x_upper: SceneGridBoundary,
-        y_lower: SceneGridBoundary,
-        y_upper: SceneGridBoundary,
-        z_lower: SceneGridBoundary,
-        z_upper: SceneGridBoundary,
-        levels: Sequence[float],
-    ) -> None: ...
-    @property
-    def signal_count(self) -> int: ...
-    @property
-    def shape(self) -> tuple[int, int, int]: ...
-    @property
-    def origin(self) -> tuple[float, float, float]: ...
-    @property
-    def spacing(self) -> tuple[float, float, float]: ...
-    @property
-    def x_lower(self) -> SceneGridBoundary: ...
-    @property
-    def x_upper(self) -> SceneGridBoundary: ...
-    @property
-    def y_lower(self) -> SceneGridBoundary: ...
-    @property
-    def y_upper(self) -> SceneGridBoundary: ...
-    @property
-    def z_lower(self) -> SceneGridBoundary: ...
-    @property
-    def z_upper(self) -> SceneGridBoundary: ...
-    @property
-    def levels(self) -> tuple[float, ...]: ...
-    def replace(
-        self,
-        *,
-        signal_count: int = ...,
-        shape: tuple[int, int, int] = ...,
-        origin: tuple[float, float, float] = ...,
-        spacing: tuple[float, float, float] = ...,
-        x_lower: SceneGridBoundary = ...,
-        x_upper: SceneGridBoundary = ...,
-        y_lower: SceneGridBoundary = ...,
-        y_upper: SceneGridBoundary = ...,
-        z_lower: SceneGridBoundary = ...,
-        z_upper: SceneGridBoundary = ...,
-        levels: Sequence[float] = ...,
-    ) -> SceneSignalGrid: ...
-
-class ScenePlaneConstraint:
-    def __init__(
-        self,
-        id: int,
-        point: tuple[float, float, float],
-        inward_normal: tuple[float, float, float],
-        coefficient: float,
-    ) -> None: ...
-    @property
-    def id(self) -> int: ...
-    @property
-    def point(self) -> tuple[float, float, float]: ...
-    @property
-    def inward_normal(self) -> tuple[float, float, float]: ...
-    @property
-    def coefficient(self) -> float: ...
-    def replace(
-        self,
-        *,
-        id: int = ...,
-        point: tuple[float, float, float] = ...,
-        inward_normal: tuple[float, float, float] = ...,
-        coefficient: float = ...,
-    ) -> ScenePlaneConstraint: ...
-
-class SceneSphereConstraint:
-    def __init__(
-        self,
-        id: int,
-        center: tuple[float, float, float],
-        radius: float,
-        coefficient: float,
-        allowed_region: str,
-    ) -> None: ...
-    @property
-    def id(self) -> int: ...
-    @property
-    def center(self) -> tuple[float, float, float]: ...
-    @property
-    def radius(self) -> float: ...
-    @property
-    def coefficient(self) -> float: ...
-    @property
-    def allowed_region(self) -> str: ...
-    def replace(
-        self,
-        *,
-        id: int = ...,
-        center: tuple[float, float, float] = ...,
-        radius: float = ...,
-        coefficient: float = ...,
-        allowed_region: str = ...,
-    ) -> SceneSphereConstraint: ...
-
-class SceneBoxConstraint:
-    def __init__(
-        self,
-        id: int,
-        center: tuple[float, float, float],
-        half_extents: tuple[float, float, float],
-        coefficient: float,
-        allowed_region: str,
-    ) -> None: ...
-    @property
-    def id(self) -> int: ...
-    @property
-    def center(self) -> tuple[float, float, float]: ...
-    @property
-    def half_extents(self) -> tuple[float, float, float]: ...
-    @property
-    def coefficient(self) -> float: ...
-    @property
-    def allowed_region(self) -> str: ...
-    def replace(
-        self,
-        *,
-        id: int = ...,
-        center: tuple[float, float, float] = ...,
-        half_extents: tuple[float, float, float] = ...,
-        coefficient: float = ...,
-        allowed_region: str = ...,
-    ) -> SceneBoxConstraint: ...
-
-class SceneCylinderConstraint:
-    def __init__(
-        self,
-        id: int,
-        center: tuple[float, float, float],
-        radius: float,
-        half_height: float,
-        coefficient: float,
-        allowed_region: str,
-    ) -> None: ...
-    @property
-    def id(self) -> int: ...
-    @property
-    def center(self) -> tuple[float, float, float]: ...
-    @property
-    def radius(self) -> float: ...
-    @property
-    def half_height(self) -> float: ...
-    @property
-    def coefficient(self) -> float: ...
-    @property
-    def allowed_region(self) -> str: ...
-    def replace(
-        self,
-        *,
-        id: int = ...,
-        center: tuple[float, float, float] = ...,
-        radius: float = ...,
-        half_height: float = ...,
-        coefficient: float = ...,
-        allowed_region: str = ...,
-    ) -> SceneCylinderConstraint: ...
-
-class SceneConstraints:
-    def __init__(
-        self,
-        planes: Sequence[ScenePlaneConstraint],
-        spheres: Sequence[SceneSphereConstraint],
-        boxes: Sequence[SceneBoxConstraint],
-        cylinders: Sequence[SceneCylinderConstraint],
-    ) -> None: ...
-    @property
-    def planes(self) -> tuple[ScenePlaneConstraint, ...]: ...
-    @property
-    def spheres(self) -> tuple[SceneSphereConstraint, ...]: ...
-    @property
-    def boxes(self) -> tuple[SceneBoxConstraint, ...]: ...
-    @property
-    def cylinders(self) -> tuple[SceneCylinderConstraint, ...]: ...
-    def replace(
-        self,
-        *,
-        planes: Sequence[ScenePlaneConstraint] = ...,
-        spheres: Sequence[SceneSphereConstraint] = ...,
-        boxes: Sequence[SceneBoxConstraint] = ...,
-        cylinders: Sequence[SceneCylinderConstraint] = ...,
-    ) -> SceneConstraints: ...
-
-class SceneFrame:
-    def __init__(
-        self,
-        time: float,
-        backend: SceneBackend,
-        species_count: int,
-        cells: Sequence[SceneCell],
-        constraints: SceneConstraints,
-        signal_grid: SceneSignalGrid | None,
-        channel_metadata: ChannelMetadata = ...,
-    ) -> None: ...
-    @property
-    def time(self) -> float: ...
-    @property
-    def backend(self) -> SceneBackend: ...
-    @property
-    def species_count(self) -> int: ...
-    @property
-    def cells(self) -> tuple[SceneCell, ...]: ...
-    @property
-    def constraints(self) -> SceneConstraints: ...
-    @property
-    def signal_grid(self) -> SceneSignalGrid | None: ...
-    @property
-    def channel_metadata(self) -> ChannelMetadata: ...
-    def replace(
-        self,
-        *,
-        time: float = ...,
-        backend: SceneBackend = ...,
-        species_count: int = ...,
-        cells: Sequence[SceneCell] = ...,
-        constraints: SceneConstraints = ...,
-        signal_grid: SceneSignalGrid | None = ...,
-        channel_metadata: ChannelMetadata = ...,
-    ) -> SceneFrame: ...
-
-def capture_scene(
+def dumps_scene(model: Model) -> str: ...
+def save_scene(model: Model, path: str | PathLike[str]) -> None: ...
+def dumps_simulation_scene(
     simulation: Simulation, *, channel_metadata: ChannelMetadata = ...
-) -> SceneFrame: ...
-def _capture_scene_with_velocity(
-    simulation: Simulation, channel_metadata: ChannelMetadata
-) -> tuple[SceneFrame, SignalGridVelocityField | None]: ...
-def dumps_scene(frame: SceneFrame) -> str: ...
-def save_scene(frame: SceneFrame, path: str | PathLike[str]) -> None: ...
-def parse_scene(source: str | bytes | bytearray | memoryview) -> SceneFrame: ...
-def load_scene(path: str | PathLike[str]) -> SceneFrame: ...
+) -> str: ...
 
-MODEL_CONTROLLER_KIND: str
 API_VERSION: str
 __version__: str
 
@@ -1550,6 +801,7 @@ class Backend:
     ) -> bool: ...
     def __hash__(self) -> int: ...
 
+def simulation_of(model: Model) -> Simulation: ...
 def cpu() -> Backend: ...
 def metal(device_index: int = 0) -> Backend: ...
 def cuda(device_index: int = 0) -> Backend: ...
@@ -1745,6 +997,7 @@ class Strain:
         self, length: Distribution | float, jitter: Jitter = Jitter.XY
     ) -> Self: ...
     def divides_when(self, condition: _ExprLike, jitter: Jitter = Jitter.XY) -> Self: ...
+    def splitting_at(self, fraction: Distribution | float) -> Self: ...
     def inheriting(self, species: Sequence[Species], factor: Distribution | float) -> Self: ...
     def partitioning(self, counts: Sequence[Property]) -> Self: ...
     def anchoring(self) -> Self: ...
@@ -1782,11 +1035,9 @@ class Surface:
     def adhesion(self) -> Adhesion: ...
 
 class Fluid:
-    def __init__(self, viscosity: float = 1.0e-3, density: float = 0.0) -> None: ...
+    def __init__(self, viscosity: float = 1.0e-3) -> None: ...
     @property
     def viscosity(self) -> float: ...
-    @property
-    def density(self) -> float: ...
 
 class Reservoir:
     def __init__(
@@ -1812,65 +1063,21 @@ class Lattice:
         spacing: tuple[float, float, float] = (1.0, 1.0, 1.0),
     ) -> None: ...
 
-type _EnvironmentLike = (
-    Environment | TrapChannel | BiopixelTrap | Layout | Dish | Chamber | Substrate
-)
+type _EnvironmentLike = Environment | Layout | Dish | Chamber | Substrate
 
 class Environment:
     @overload
     def __init__(self) -> None: ...
     @overload
-    def __init__(
-        self, device: TrapChannel | BiopixelTrap | Layout | Dish | Chamber | Substrate, /
-    ) -> None: ...
-    def flowing(self, mean_speed: float) -> Self: ...
+    def __init__(self, device: Layout | Dish | Chamber | Substrate, /) -> None: ...
     def carrying(self, signal: Signal, medium: Medium = ...) -> Self: ...
     def removing_cells_where(self, condition: _ExprLike) -> Self: ...
-    def washing_out_beyond(self, distance: float) -> Self: ...
     def resolved_at(self, spacing: tuple[float, float, float]) -> Self: ...
-    def integrating(self, kind: SignalIntegrationKind) -> Self: ...
     def advecting(self, scheme: SignalAdvectionKind) -> Self: ...
     def solving(self, parameters: SignalSolveParameters) -> Self: ...
     def with_fluid(self, fluid: Fluid) -> Self: ...
     def with_surface(self, surface: Surface) -> Self: ...
     def with_reservoir(self, reservoir: Reservoir) -> Self: ...
-
-class TrapChannel:
-    def __init__(
-        self,
-        trap: tuple[float, float, float] = (40.0, 20.0, 1.5),
-        channel_width: float = 20.0,
-        channel_length: float = 0.0,
-        wall_thickness: float = 2.0,
-    ) -> None: ...
-    def washing_out_beyond(self, distance: float) -> Environment: ...
-    def flowing(self, mean_speed: float) -> Environment: ...
-    def carrying(self, signal: Signal, medium: Medium = ...) -> Environment: ...
-    def removing_cells_where(self, condition: _ExprLike) -> Environment: ...
-    def resolved_at(self, spacing: tuple[float, float, float]) -> Environment: ...
-    def with_fluid(self, fluid: Fluid) -> Environment: ...
-    def with_surface(self, surface: Surface) -> Environment: ...
-    def with_reservoir(self, reservoir: Reservoir) -> Environment: ...
-
-class BiopixelTrap:
-    def __init__(
-        self,
-        trap_depth: float = 85.0,
-        trap_width: float = 100.0,
-        trap_height: float = 1.65,
-        channel_width: float = 100.0,
-        channel_height: float = 10.0,
-        channel_length: float = 300.0,
-        wall_thickness: float = 10.0,
-    ) -> None: ...
-    def washing_out_beyond(self, distance: float) -> Environment: ...
-    def flowing(self, mean_speed: float) -> Environment: ...
-    def carrying(self, signal: Signal, medium: Medium = ...) -> Environment: ...
-    def removing_cells_where(self, condition: _ExprLike) -> Environment: ...
-    def resolved_at(self, spacing: tuple[float, float, float]) -> Environment: ...
-    def with_fluid(self, fluid: Fluid) -> Environment: ...
-    def with_surface(self, surface: Surface) -> Environment: ...
-    def with_reservoir(self, reservoir: Reservoir) -> Environment: ...
 
 class PortSchedule:
     def __init__(
@@ -1883,12 +1090,12 @@ class PortSchedule:
     @property
     def ramp(self) -> bool: ...
 
-class LayoutPort:
+class Port:
     def __init__(
         self,
-        side: GridFace,
-        low: float,
-        high: float,
+        side: GridFace = GridFace.Y_LOWER,
+        low: float | None = None,
+        high: float | None = None,
         speed: float | None = None,
         pressure: float = 0.0,
         schedule: PortSchedule = ...,
@@ -1901,13 +1108,10 @@ class Layout:
         self,
         boxes: Sequence[tuple[tuple[float, float, float], tuple[float, float, float]]],
         size: tuple[float, float],
-        inlet: GridFace = GridFace.Y_LOWER,
         wall_thickness: float = 10.0,
-        ports: Sequence[LayoutPort] = ...,
+        ports: Sequence[Port] = ...,
         resolved_flow: bool = False,
-        flow_tolerance: float = 1.0e-6,
     ) -> None: ...
-    def flowing(self, mean_speed: float) -> Environment: ...
     def carrying(self, signal: Signal, medium: Medium = ...) -> Environment: ...
     def removing_cells_where(self, condition: _ExprLike) -> Environment: ...
     def resolved_at(self, spacing: tuple[float, float, float]) -> Environment: ...
@@ -1917,7 +1121,6 @@ class Layout:
 
 class Substrate:
     def __init__(self) -> None: ...
-    def flowing(self, mean_speed: float) -> Environment: ...
     def carrying(self, signal: Signal, medium: Medium = ...) -> Environment: ...
     def removing_cells_where(self, condition: _ExprLike) -> Environment: ...
     def resolved_at(self, spacing: tuple[float, float, float]) -> Environment: ...
@@ -1932,7 +1135,6 @@ class Dish:
         height: float = 2.0,
         center: tuple[float, float, float] = (0.0, 0.0, 0.0),
     ) -> None: ...
-    def flowing(self, mean_speed: float) -> Environment: ...
     def carrying(self, signal: Signal, medium: Medium = ...) -> Environment: ...
     def removing_cells_where(self, condition: _ExprLike) -> Environment: ...
     def resolved_at(self, spacing: tuple[float, float, float]) -> Environment: ...
@@ -1949,9 +1151,8 @@ class Chamber:
         cylinders: Sequence[CylinderConstraintInit] = ...,
         lattice: Lattice | None = None,
         walls_block_signals: bool = False,
-        y_flow_faces: bool = False,
+        ports: Sequence[Port] = ...,
     ) -> None: ...
-    def flowing(self, mean_speed: float) -> Environment: ...
     def carrying(self, signal: Signal, medium: Medium = ...) -> Environment: ...
     def removing_cells_where(self, condition: _ExprLike) -> Environment: ...
     def resolved_at(self, spacing: tuple[float, float, float]) -> Environment: ...
@@ -1982,16 +1183,8 @@ class Mechanics:
         wall_stiffness: float = 2.0e4,
         axial_stiffness: float = 1.0e6,
         overlap_tolerance: float = 1.0e-3,
-        candidate_margin: float = 0.1,
-        max_overlap_recovery: float = 0.05,
-        max_growth_fraction: float = 0.25,
         max_iterations: int = 20000,
-        max_refinements: int = 10,
-        max_step_halvings: int = 12,
         load: GrowthLoadResponse = ...,
-        contact_parallel_sine_threshold: float = 0.1,
-        contact_degeneracy_epsilon: float = 1.0e-6,
-        constraint_degeneracy_epsilon: float = 1.0e-6,
     ) -> None: ...
 
 class FlowFeedback:
@@ -2002,8 +1195,6 @@ class FlowFeedback:
         hindrance: float = 10.0,
         max_volume_fraction: float = 0.9,
         coupling_tolerance: float = 0.0,
-        tolerance: float = 1.0e-6,
-        max_iterations: int = 50000,
     ) -> None: ...
 
 class StopReason(Enum):
@@ -2060,6 +1251,7 @@ class ModelBuilder:
     def mechanics(self, mechanics: Mechanics) -> Self: ...
     def without_mechanics(self) -> Self: ...
     def resolving_flow_every(self, steps: int, feedback: FlowFeedback = ...) -> Self: ...
+    def solving_flow_to(self, tolerance: float, max_iterations: int) -> Self: ...
     def refreshing_degradation_every(self, steps: int, averaging_radius: float = 4.0) -> Self: ...
     def reserving(self, cells: int) -> Self: ...
     def stepping_by(self, dt: float) -> Self: ...
@@ -2135,8 +1327,12 @@ class Model:
     def definition(self) -> dict[str, _JSON]: ...
     @property
     def run_definition(self) -> dict[str, _JSON]: ...
-    @property
-    def simulation(self) -> Simulation: ...
+    def cells(self) -> list[CellSnapshot]: ...
+    def links(self) -> list[Link]: ...
+    def find_cell_contacts(self) -> ContactGraph: ...
+    def find_external_contacts(self) -> ExternalContactGraph: ...
+    def lineage_parent(self, id: int) -> int | None: ...
+    def sample_signals(self, position: Vec3) -> list[float]: ...
     def ids(self) -> NDArray[np.uint64]: ...
     def positions(self) -> NDArray[np.float32]: ...
     def directions(self) -> NDArray[np.float32]: ...
@@ -2146,6 +1342,7 @@ class Model:
     def strains(self) -> NDArray[np.int32]: ...
     def levels(self, symbol: Species | Property) -> NDArray[np.float32]: ...
     def field(self, signal: Signal) -> NDArray[np.float32]: ...
+    def wall_shear_stress(self) -> NDArray[np.float32]: ...
 
 class SessionError(RuntimeError): ...
 
@@ -2164,14 +1361,7 @@ class Session:
     def step(self, steps: int = 1) -> int: ...
     def interrupt(self) -> None: ...
     def reset(self) -> None: ...
-    def frame(
-        self,
-        *,
-        playing: bool = False,
-        checkpoint_enabled: bool = False,
-        velocity: bool = False,
-        growth: bool = False,
-    ) -> tuple[str, bytes | None]: ...
+    def frame(self, *, velocity: bool = False) -> tuple[str, bytes | None]: ...
     def save(
         self,
         path: str | PathLike[str],
@@ -2326,9 +1516,7 @@ class DesignScene:
     def window(self, low: tuple[float, float], high: tuple[float, float]) -> DesignWindow: ...
 
 def parse_design_scene(text: str) -> DesignScene: ...
-def load_design_scene(
-    path: str | PathLike[str], *, max_bytes: int = ...
-) -> DesignScene: ...
+def load_design_scene(path: str | PathLike[str], *, max_bytes: int = ...) -> DesignScene: ...
 
 MAX_MASK_BYTES: int
 
@@ -2456,10 +1644,6 @@ class SBMLRateModel:
     def species_names(self) -> tuple[str, ...]: ...
     @property
     def initial_levels(self) -> tuple[float, ...]: ...
-    @property
-    def rate_plan(self) -> SpeciesRatePlan: ...
-    @property
-    def warnings(self) -> tuple[str, ...]: ...
     @property
     def channel_metadata(self) -> ChannelMetadata: ...
     @property

@@ -28,8 +28,8 @@ An options argument may be null, and a zeroed options value means the same. A se
 | --- | --- |
 | `ms_version` | Gives the library's version. |
 | `ms_backend_available`, `ms_backend_device_count` | Say whether a backend's device is on this machine, and how many there are. |
-| `ms_validate_document` | Checks a `Model`, a `Run`, or a `List` by building each model it holds on the CPU, and gives a JSON array of `{"path", "message"}`. |
-| `ms_normalize_document` | Gives a `Model`, a `Run`, or a `List` with every default written out, as canonical JSON. |
+| `ms_validate_document` | Checks a `Model` or a `Run` by building its model on the CPU, and gives a JSON array of `{"path", "message"}`. |
+| `ms_normalize_document` | Gives a `Model` or a `Run` with every default written out, as canonical JSON. |
 | `ms_session_create` | Makes a session of the one run a document describes, at step zero. |
 | `ms_session_load` | Makes a session that continues the model a checkpoint file holds. |
 | `ms_session_destroy` | Ends a session. |
@@ -71,9 +71,7 @@ It writes a checkpoint every `checkpoint.every` steps and one at the end, at the
 
 ## Frames
 
-`ms_session_frame` fills two outputs. `header_json` is the frame header, and `levels` is the bytes the header announces: the signal grid's levels as little-endian binary32, followed by the velocity faces when `ms_frame_options.velocity` asks for them and the model has a flow. `levels` is empty when the model has no grid. `ms_frame_options.playing` and `checkpoint_enabled` are written into the header as given.
-
-Use `ms_session_frame_with_growth` with the same arguments to request total `biomass` and, after a mechanical step, per-cell `growth` measurements in the [live frame header](frames.md). The default call keeps the original header. Both calls return the same embedded scene and grid payload.
+`ms_session_frame` fills two outputs, whose contents [session frames](frames.md#session-frames) describes. `header_json` is the frame header, which holds the scene. `levels` is the signal grid's levels as little-endian binary32, followed by the velocity faces when `velocity` is true and the model has a flow. It is empty when the model has no grid.
 
 The header's `revision` changes once for a batch of steps and once for a reset. A caller can therefore tell from `ms_session_get_state` alone whether a frame it holds is still current.
 
@@ -97,7 +95,7 @@ int run(const char* document) {
 
   ms_bytes header = {0};
   ms_bytes levels = {0};
-  ms_session_frame(session, NULL, &header, &levels, NULL);
+  ms_session_frame(session, false, &header, &levels, NULL);
   printf("%zu bytes of header, %zu of levels\n", header.size, levels.size);
   ms_bytes_free(&header);
   ms_bytes_free(&levels);

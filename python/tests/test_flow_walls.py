@@ -7,12 +7,11 @@ import math
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import Simulation, simulation_of, wall_shear_stress
 from flow_reference import (
     channel_ends,
     conductance_error,
     duct_grid,
-    inertial_parameters,
-    inertial_sheet,
     offset_channel,
     pillar_pressure_drop,
     round_pillar,
@@ -22,9 +21,6 @@ from flow_reference import (
 )
 from microsimulator import (
     BackendKind,
-    FlowState,
-    ResolvedPortFlowParameters,
-    Simulation,
     backend_available,
 )
 from native_flow import solve_port_stokes_field
@@ -74,17 +70,13 @@ def test_every_backend_places_walls_where_the_grid_states_them(backend: BackendK
     assert actual.report.divergence_rms < 2.0e-5
 
 
-@pytest.mark.parametrize("backend", list(BackendKind))
-def test_the_wall_of_a_round_pipe_bears_the_shear_of_its_flow(backend: BackendKind) -> None:
-    if not backend_available(backend):
-        pytest.skip(f"{backend.name} backend is unavailable")
+def test_the_wall_of_a_round_pipe_bears_the_shear_of_its_flow() -> None:
     n = 32
     radius = 0.41
     spec, distance, _ = round_pipe(n)
-    simulation = Simulation(backend)
-    result = solve_along_y(simulation, stated_walls(spec, distance))
+    result = solve_along_y(_CPU, stated_walls(spec, distance))
     spec.velocity_field = result.field
-    shear = np.asarray(simulation.wall_shear_stress(spec, 1.0)).reshape(n, 6, n)[:, 3, :]
+    shear = np.asarray(wall_shear_stress(spec, 1.0)).reshape(n, 6, n)[:, 3, :]
     volume = float(np.asarray(result.field.y_faces).reshape(n, 7, n)[:, 3, :].sum()) / n**2
     # A pipe carrying the volume Q bears 4 viscosity Q / (pi R^3) at its wall.
     exact = 4.0 * volume / (math.pi * radius**3)
@@ -126,34 +118,6 @@ def test_ports_carry_equal_volumes_past_a_stated_wall() -> None:
     assert result.report.divergence_rms < 1.0e-4 * float(np.max(result.field.y_faces))
 
 
-@pytest.mark.parametrize("backend", list(BackendKind))
-def test_a_fluid_without_density_takes_the_stokes_flow_past_a_stated_wall(
-    backend: BackendKind,
-) -> None:
-    if not backend_available(backend):
-        pytest.skip(f"{backend.name} backend is unavailable")
-    spec = inertial_sheet(12, 16, 0.5)
-    x = (np.arange(12) + 0.5) * 0.5
-    y = (np.arange(16) + 0.5) * 0.5
-    stated_walls(spec, (np.hypot(x[:, None] - 2.9, y[None, :] - 4.1) - 1.3)[:, :, None])
-    ports = channel_ends(12, speed=2.0)
-    simulation = Simulation(backend)
-    stokes = simulation.solve_resolved_port_flow(spec, ports, [], ResolvedPortFlowParameters())
-    advanced = simulation.advance_inertial_flow(
-        spec, ports, FlowState(), inertial_parameters(0.0, 1.0)
-    )
-    assert np.allclose(advanced.field.y_faces, stokes.field.y_faces, atol=2e-5)
-    assert np.allclose(advanced.field.x_faces, stokes.field.x_faces, atol=2e-5)
-    # A fluid with little density that starts from that flow stays on it, and
-    # the state it keeps is the field the grid carries.
-    carried = simulation.advance_inertial_flow(
-        spec, ports, advanced.state, inertial_parameters(1.0e-5, 0.2, 0.05)
-    )
-    assert carried.report.steps == 4
-    assert np.allclose(carried.state.velocity, advanced.state.velocity, atol=3e-5)
-    assert carried.state.velocity[: len(carried.field.x_faces)] == carried.field.x_faces
-
-
 def test_a_grid_states_a_positive_distance_at_its_fluid_sites_and_at_no_others() -> None:
     spec = duct_grid(4, 4, 1, (0.25, 0.25, 1.0))
     spec.wall_distance = [0.1] * 15
@@ -175,9 +139,7 @@ def test_a_grid_states_a_positive_distance_at_its_fluid_sites_and_at_no_others()
 def _duct_conductance(width: float, height: float) -> float:
     """The volume a rectangular duct carries per unit pressure gradient at unit viscosity."""
     long, short = max(width, height), min(width, height)
-    series = sum(
-        math.tanh(k * math.pi * long / (2.0 * short)) / k**5 for k in range(1, 200, 2)
-    )
+    series = sum(math.tanh(k * math.pi * long / (2.0 * short)) / k**5 for k in range(1, 200, 2))
     return long * short**3 / 12.0 * (1.0 - 192.0 * short / (math.pi**5 * long) * series)
 
 
@@ -190,8 +152,8 @@ def _layout_pressure(width: float) -> float:
                 boxes=[((low, 0.0, 0.0), (low + width, 40.0, 30.0))],
                 size=(20.0, 40.0),
                 ports=[
-                    ms.LayoutPort(ms.GridFace.Y_LOWER, low, low + width, speed=30.0),
-                    ms.LayoutPort(ms.GridFace.Y_UPPER, low, low + width),
+                    ms.Port(ms.GridFace.Y_LOWER, low, low + width, speed=30.0),
+                    ms.Port(ms.GridFace.Y_UPPER, low, low + width),
                 ],
                 resolved_flow=True,
             )
@@ -223,8 +185,8 @@ def test_a_layout_states_the_distance_to_the_ends_of_a_narrow_port() -> None:
                 boxes=[((0.0, 0.0, 0.0), (20.0, 40.0, 8.0))],
                 size=(20.0, 40.0),
                 ports=[
-                    ms.LayoutPort(ms.GridFace.Y_LOWER, 5.0, 15.0, speed=10.0),
-                    ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, 20.0),
+                    ms.Port(ms.GridFace.Y_LOWER, 5.0, 15.0, speed=10.0),
+                    ms.Port(ms.GridFace.Y_UPPER, 0.0, 20.0),
                 ],
                 resolved_flow=True,
             )
@@ -233,7 +195,7 @@ def test_a_layout_states_the_distance_to_the_ends_of_a_narrow_port() -> None:
         .resolved_at((2.0, 2.0, 2.0))
     )
     model = ms.Model.builder("narrow").inside(environment).without_mechanics().build()
-    checkpoint = model.simulation._checkpoint()
+    checkpoint = simulation_of(model)._checkpoint()
     assert checkpoint.signal_grid is not None
     spec = checkpoint.signal_grid.spec
     distance = np.asarray(spec.wall_distance).reshape(spec.shape.x, spec.shape.y, spec.shape.z)

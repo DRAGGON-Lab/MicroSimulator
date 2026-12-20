@@ -1,0 +1,48 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "biophysics-two-types"
+  },
+  "spec": {
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 2.5,
+          "type": "Uniform",
+          "upper": 3.0
+        },
+        "founders": [
+          {
+            "position": [
+              -10.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "growth": 2.0,
+        "name": "type 0"
+      },
+      {
+        "divisionLength": {
+          "lower": 2.5,
+          "type": "Uniform",
+          "upper": 3.0
+        },
+        "founders": [
+          {
+            "position": [
+              10.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "growth": 2.0,
+        "name": "type 1"
+      }
+    ],
+    "title": "biophysics two_types"
+  }
+}

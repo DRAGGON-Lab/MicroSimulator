@@ -6,7 +6,7 @@
 #include <span>
 #include <stdexcept>
 
-#include "microsimulator/species.hpp"
+#include "microsimulator/rate_plan.hpp"
 #include "microsimulator/world_state.hpp"
 
 namespace microsimulator::detail {

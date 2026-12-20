@@ -344,8 +344,8 @@ CellId WorldState::add_cell(const CellInit& cell) {
 }
 
 std::pair<CellId, CellId> WorldState::divide(CellId parent_id, float first_fraction) {
-  if (!std::isfinite(first_fraction) || first_fraction <= 0.0F || first_fraction >= 1.0F) {
-    throw std::invalid_argument("first daughter fraction must be finite and between zero and one");
+  if (!(first_fraction > 0.0F && first_fraction < 1.0F)) {
+    throw std::invalid_argument("first daughter fraction must lie between zero and one");
   }
   const auto parent = cell(parent_id);
   const auto available_length = parent.length - (2.0F * parent.radius);
@@ -400,10 +400,6 @@ std::pair<CellId, CellId> WorldState::divide(CellId parent_id, float first_fract
   return {first_id, second_id};
 }
 
-std::pair<CellId, CellId> WorldState::divide_equal(CellId parent_id) {
-  return divide(parent_id, 0.5F);
-}
-
 void WorldState::remove_cell(CellId id) {
   const auto slot = slot_for(id);
   std::erase_if(links_, [id](const Link& link) { return link.cell == id; });
@@ -446,13 +442,6 @@ void WorldState::remove_cell(CellId id) {
   species_.resize(ids_.size() * species_count_);
   properties_.resize(ids_.size() * property_count_);
   id_to_slot_.erase(id);
-}
-
-void WorldState::release_compression() noexcept {
-  for (std::size_t index = 0; index < size(); ++index) {
-    length_[index] += compression_[index];
-    compression_[index] = 0.0F;
-  }
 }
 
 void WorldState::advance_growth(float dt) {
@@ -526,15 +515,6 @@ void WorldState::set_cell_geometry(CellId id, Vec3 position, Vec3 direction, flo
   set_cell_geometry(slot_for(id), position, direction, length);
 }
 
-void WorldState::set_cell_attributes(CellId id, float growth_rate, std::int32_t cell_type) {
-  if (!std::isfinite(growth_rate)) {
-    throw std::invalid_argument("cell growth rate must be finite");
-  }
-  const auto index = static_cast<std::size_t>(slot_for(id));
-  growth_rate_[index] = growth_rate;
-  cell_type_[index] = cell_type;
-}
-
 void WorldState::set_cell_fixed(CellId id, bool fixed) {
   fixed_[static_cast<std::size_t>(slot_for(id))] = static_cast<std::uint8_t>(fixed);
 }
@@ -584,13 +564,6 @@ void WorldState::set_growth_rates(std::span<const float> growth_rates) {
 
 void WorldState::set_cell_type(CellId id, std::int32_t cell_type) {
   cell_type_[static_cast<std::size_t>(slot_for(id))] = cell_type;
-}
-
-GrowthStateView WorldState::growth_state() noexcept {
-  return {
-      .lengths = length_,
-      .growth_rates = growth_rate_,
-  };
 }
 
 CellGeometryView WorldState::geometry_state() const noexcept {

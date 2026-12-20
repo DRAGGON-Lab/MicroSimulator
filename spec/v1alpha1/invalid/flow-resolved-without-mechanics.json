@@ -15,9 +15,24 @@
     },
     "environment": {
       "device": {
-        "type": "TrapChannel"
+        "type": "Layout",
+        "boxes": [
+          {
+            "low": [0, 0, 0],
+            "high": [20, 120, 1.5]
+          }
+        ],
+        "size": [20, 120],
+        "ports": [
+          {
+            "side": "YLower",
+            "speed": 5
+          },
+          {
+            "side": "YUpper"
+          }
+        ]
       },
-      "flowSpeed": 5,
       "media": [
         {
           "signal": "AHL",

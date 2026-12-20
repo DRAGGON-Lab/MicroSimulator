@@ -7,6 +7,7 @@ from pathlib import Path
 
 import microsimulator as ms
 import pytest
+from engine import simulation_of
 
 _WIDTH = 20.0
 _LENGTH = 40.0
@@ -14,7 +15,7 @@ _HEIGHT = 4.0
 
 
 def _velocity(model: ms.Model) -> list[float]:
-    grid = model.simulation._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
+    grid = simulation_of(model)._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
     assert grid is not None
     field = grid.spec.velocity_field
     assert field is not None
@@ -22,7 +23,7 @@ def _velocity(model: ms.Model) -> list[float]:
 
 
 def _junction(
-    first: ms.LayoutPort, second: ms.LayoutPort, *, resolved: bool = False, feedback: bool = False
+    first: ms.Port, second: ms.Port, *, resolved: bool = False, feedback: bool = False
 ) -> ms.Model:
     """Two inlets side by side on one face, each with its own dye, and an outlet."""
     dye = ms.Signal("dye")
@@ -31,7 +32,7 @@ def _junction(
             ms.Layout(
                 boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
                 size=(_WIDTH, _LENGTH),
-                ports=[first, second, ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, _WIDTH)],
+                ports=[first, second, ms.Port(ms.GridFace.Y_UPPER, 0.0, _WIDTH)],
                 resolved_flow=resolved,
             )
         )
@@ -52,9 +53,9 @@ def _junction(
     return builder.build()
 
 
-def _inlet(low: float, speed: float, schedule: ms.PortSchedule | None = None) -> ms.LayoutPort:
+def _inlet(low: float, speed: float, schedule: ms.PortSchedule | None = None) -> ms.Port:
     dye = ms.Signal("dye")
-    return ms.LayoutPort(
+    return ms.Port(
         ms.GridFace.Y_LOWER,
         low,
         low + 0.5 * _WIDTH,
@@ -115,7 +116,7 @@ def test_a_port_that_reverses_carries_the_media_of_the_way_it_flows() -> None:
     dye = ms.Signal("dye")
     # A pressure port beside a speed inlet: it lets fluid out while it is held
     # low, and draws its own medium in once it is held above the device.
-    reversing = ms.LayoutPort(
+    reversing = ms.Port(
         ms.GridFace.Y_LOWER,
         10.0,
         20.0,
@@ -127,14 +128,47 @@ def test_a_port_that_reverses_carries_the_media_of_the_way_it_flows() -> None:
     _advance(model, 0.15)
     before = model.last_step.ports[1].flux
     assert before < 0.0
-    low = max(model.simulation.signal_levels)
+    low = max(simulation_of(model).signal_levels)
     # The inlet's dye is 1 and nothing brings in more.
     assert low <= 1.0 + 1.0e-5
     _advance(model, 0.6)
     assert model.last_step.ports[1].flux > 0.0
     assert math.isclose(model.last_step.ports[1].pressure, 20.0, rel_tol=1.0e-6)
     # The port's own medium now enters.
-    assert max(model.simulation.signal_levels) > 2.0
+    assert max(simulation_of(model).signal_levels) > 2.0
+
+
+@pytest.mark.parametrize(
+    ("speed", "schedule", "enters"),
+    [
+        (0.0, ms.PortSchedule(), False),
+        (0.0, ms.PortSchedule([0.2], [30.0]), False),
+        (30.0, ms.PortSchedule([0.05], [0.0]), True),
+        (30.0, ms.PortSchedule(), True),
+    ],
+)
+def test_the_inlet_medium_enters_where_a_speed_runs_inward(
+    speed: float, schedule: ms.PortSchedule, enters: bool
+) -> None:
+    dye = ms.Signal("dye")
+    device = ms.Layout(
+        boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
+        size=(_WIDTH, _LENGTH),
+        ports=[
+            ms.Port(ms.GridFace.Y_LOWER, 0.0, _WIDTH, speed=speed, schedule=schedule),
+            ms.Port(ms.GridFace.Y_UPPER, 0.0, _WIDTH),
+        ],
+    )
+    environment = (
+        ms.Environment(device)
+        .carrying(dye, ms.Medium(diffusion=5.0, inlet=1.0))
+        .resolved_at((2.0, 2.0, 2.0))
+    )
+    model = (
+        ms.Model.builder("inlet").inside(environment).time_unit("s").without_mechanics().build()
+    )
+    _advance(model, 0.04)
+    assert (max(simulation_of(model).signal_levels) > 0.0) is enters
 
 
 def test_a_run_resumes_in_the_middle_of_a_schedule(tmp_path: Path) -> None:
@@ -153,7 +187,7 @@ def test_a_run_resumes_in_the_middle_of_a_schedule(tmp_path: Path) -> None:
         model.step(0.01)
         resumed.step(0.01)
     assert _velocity(resumed) == _velocity(model)
-    assert resumed.simulation.signal_levels == model.simulation.signal_levels
+    assert simulation_of(resumed).signal_levels == simulation_of(model).signal_levels
     assert [port.mean_speed for port in resumed.last_step.ports] == [
         port.mean_speed for port in model.last_step.ports
     ]
@@ -219,8 +253,8 @@ def test_pressure_ports_stop_and_start_a_flow() -> None:
         boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
         size=(_WIDTH, _LENGTH),
         ports=[
-            ms.LayoutPort(ms.GridFace.Y_LOWER, 0.0, _WIDTH, pressure=1.0, schedule=schedule),
-            ms.LayoutPort(ms.GridFace.Y_UPPER, 0.0, _WIDTH),
+            ms.Port(ms.GridFace.Y_LOWER, 0.0, _WIDTH, pressure=1.0, schedule=schedule),
+            ms.Port(ms.GridFace.Y_UPPER, 0.0, _WIDTH),
         ],
     )
     environment = ms.Environment(layout).carrying(ms.Signal("dye")).resolved_at((2.0, 2.0, 2.0))

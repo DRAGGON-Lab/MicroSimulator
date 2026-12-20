@@ -24,7 +24,8 @@ from __future__ import annotations
 import microsimulator as ms
 
 FLOW_SPEED = 20.0
-# Lengths are micrometers. The device is 1.5 deep, half again a cell's
+# Lengths are micrometers. A channel runs along y, and the trap opens off its
+# side halfway along. The device is 1.5 deep, half again a cell's
 # diameter, so the colony is a monolayer, and the trap is 40 long by 20 wide,
 # which a few hundred cells fill. From then on growth pushes cells out of the
 # trap mouth into the 20-wide channel, where the flow carries them away.
@@ -58,6 +59,24 @@ RESOLVE_INTERVAL = 5
 MAX_VOLUME_FRACTION = 0.5
 
 
+def _layout() -> ms.Layout:
+    """The channel along y, and the trap off its side halfway along."""
+
+    middle = CHANNEL_LENGTH * 0.5
+    channel = ((0.0, 0.0, 0.0), (CHANNEL_WIDTH, CHANNEL_LENGTH, TRAP[2]))
+    trap = (
+        (CHANNEL_WIDTH, middle - TRAP[1] * 0.5, 0.0),
+        (CHANNEL_WIDTH + TRAP[0], middle + TRAP[1] * 0.5, TRAP[2]),
+    )
+    # Media enters across the lower end of the channel and leaves across the
+    # upper end.
+    return ms.Layout(
+        boxes=[channel, trap],
+        size=(CHANNEL_WIDTH + TRAP[0], CHANNEL_LENGTH),
+        ports=[ms.Port(ms.GridFace.Y_LOWER, speed=FLOW_SPEED), ms.Port(ms.GridFace.Y_UPPER)],
+    )
+
+
 def build(context: ms.ModelContext) -> ms.Model:
     nutrient = ms.Signal("nutrient")
     ecoli = (
@@ -68,17 +87,19 @@ def build(context: ms.ModelContext) -> ms.Model:
     )
     # The device is loaded flooded with fresh media before flow starts.
     chip = (
-        ms.TrapChannel(trap=TRAP, channel_width=CHANNEL_WIDTH, channel_length=CHANNEL_LENGTH)
-        .flowing(FLOW_SPEED)
+        _layout()
         .carrying(
             nutrient,
             ms.Medium(diffusion=NUTRIENT_DIFFUSION, inlet=NUTRIENT_INLET, initial=NUTRIENT_INLET),
         )
-        .washing_out_beyond(WASHOUT_Y)
+        .removing_cells_where(ms.abs(ms.cell.y - CHANNEL_LENGTH * 0.5) > WASHOUT_Y)
         .resolved_at(SPACING)
     )
-    # The founder sits five micrometers in front of the trap's back wall.
-    founder = ms.Founder(position=(TRAP[0] - 5.0, 0.0, 0.0))
+    # The founder sits five micrometers in front of the trap's back wall,
+    # halfway up it.
+    founder = ms.Founder(
+        position=(CHANNEL_WIDTH + TRAP[0] - 5.0, CHANNEL_LENGTH * 0.5, TRAP[2] * 0.5)
+    )
     return (
         ms.Model.builder("microfluidic trap")
         .on(context.on)

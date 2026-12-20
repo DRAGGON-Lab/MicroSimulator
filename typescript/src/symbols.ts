@@ -9,16 +9,8 @@ export interface Symbols {
   properties: string[];
 }
 
-export const divisionLengthProperty = "division length";
-export const anchorProperties = ["anchor x", "anchor y", "anchor z"] as const;
-
-// The property names a model may read and must not set.
-export function isReservedProperty(name: string): boolean {
-  return (
-    name === divisionLengthProperty ||
-    (anchorProperties as readonly string[]).includes(name)
-  );
-}
+const divisionLengthProperty = "division length";
+const anchorProperties = ["anchor x", "anchor y", "anchor z"] as const;
 
 function add(names: string[], name: string): void {
   if (!names.includes(name)) {
@@ -28,10 +20,7 @@ function add(names: string[], name: string): void {
 
 // Calls `visit` with an expression and then with each of its operands, depth
 // first and in order.
-export function walk(
-  expression: Expression,
-  visit: (node: Expression) => void,
-): void {
+function walk(expression: Expression, visit: (node: Expression) => void): void {
   visit(expression);
   if (typeof expression === "object" && "args" in expression) {
     for (const operand of expression.args) {

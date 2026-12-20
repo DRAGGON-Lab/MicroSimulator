@@ -41,8 +41,6 @@ const regions = [
 const fresh: Record<DeviceType, documents.Device> = {
   Substrate: { type: "Substrate" },
   Chamber: { type: "Chamber" },
-  TrapChannel: { type: "TrapChannel" },
-  BiopixelTrap: { type: "BiopixelTrap" },
   Dish: { type: "Dish" },
   Layout: {
     type: "Layout",
@@ -56,10 +54,6 @@ const about: Record<DeviceType, string> = {
     "A floor at z = 0 with open space above. An empty chamber allows free movement in 3D.",
   Chamber:
     "Walls stated one by one, around an optional lattice for signals. Cells go wherever the walls let them.",
-  TrapChannel:
-    "An open-sided cell trap beside a straight flow channel. The trap's open face is at x = 0, and media flows along +y.",
-  BiopixelTrap:
-    "A shallow monolayer cavity beside a tall channel, as in a biopixel array.",
   Layout:
     "Fluid drawn as boxes standing on a common floor, such as a window of a chip design.",
   Dish: "A cylinder about the z axis that holds the cells inside it.",
@@ -91,11 +85,6 @@ function Walls({
           onRemove={() => list.remove(index)}
         >
           {children([...path, index])}
-          <NumberAt
-            path={[...path, index, "coefficient"]}
-            label="Coefficient"
-            minimum={0}
-          />
         </Entry>
       ))}
     </Group>
@@ -116,6 +105,7 @@ function Chamber() {
   const { open, set } = useEditor();
   const held = open.effective.spec?.environment?.device;
   const lattice = held?.type === "Chamber" && held.lattice !== undefined;
+  const ports = held?.type === "Chamber" && (held.ports ?? []).length > 0;
   return (
     <>
       <Group
@@ -154,13 +144,12 @@ function Chamber() {
               path={[...device, "wallsBlockSignals"]}
               label="Sites inside a box or cylinder that keeps cells out are solid"
             />
-            <SwitchAt
-              path={[...device, "yFlowFaces"]}
-              label="Media enters at the lower y face and leaves at the upper"
-            />
           </>
         ) : null}
       </Group>
+      {lattice || ports ? (
+        <Ports about="Whole sides of the lattice that media enters and leaves through." />
+      ) : null}
       <Walls member="planes" title="Planes" noun="plane">
         {(path) => (
           <>
@@ -209,12 +198,10 @@ function Chamber() {
 }
 
 function Layout() {
-  const { open } = useEditor();
   const boxes = useList<{ low: number[]; high: number[] }>([
     ...device,
     "boxes",
   ]);
-  const ports = useList<documents.Port>([...device, "ports"]);
   return (
     <>
       <Group title="Window">
@@ -228,12 +215,6 @@ function Layout() {
           path={[...device, "wallThickness"]}
           label="Wall thickness"
           unit="um"
-        />
-        <SelectAt
-          path={[...device, "inlet"]}
-          label="Media enters at"
-          hint="When there are no ports. It leaves at the face opposite."
-          options={faces}
         />
         <SwitchAt
           path={[...device, "resolvedFlow"]}
@@ -262,100 +243,74 @@ function Layout() {
           </Entry>
         ))}
       </Group>
-      <Group
-        title="Ports"
-        about="Openings in the window's sides. With ports, media enters and leaves through them and the rest of every side is wall."
-        action={
-          <AddButton onClick={() => ports.add({ low: 0, high: 10 })}>
-            Add a port
-          </AddButton>
-        }
-      >
-        {ports.items.length === 0 ? <p className="text-quiet">None.</p> : null}
-        {ports.items.map((_, index) => {
-          const path: Path = [...device, "ports", index];
-          return (
-            <Entry
-              key={index}
-              title={`Port ${index + 1}`}
-              onRemove={() => ports.remove(index)}
-            >
-              <SelectAt path={[...path, "side"]} label="Side" options={faces} />
-              <NumberAt path={[...path, "low"]} label="From" unit="um" />
-              <NumberAt path={[...path, "high"]} label="To" unit="um" />
-              <NumberAt
-                path={[...path, "speed"]}
-                label="Speed"
-                none="Holds a pressure"
-                hint="The mean speed through the port, positive into the device."
-              />
-              <NumberAt path={[...path, "pressure"]} label="Pressure" />
-              <NamedNumbersAt
-                path={[...path, "media"]}
-                label="Carries"
-                hint="The concentration of a signal just outside the port. One not listed takes its medium's inlet or outlet."
-                noun="signal"
-                names={open.symbols.signals}
-              />
-            </Entry>
-          );
-        })}
-      </Group>
+      <Ports
+        spans
+        about="Openings in the window's sides, with spans measured from its corner. Media enters and leaves through them, and the rest of every side is wall."
+      />
     </>
+  );
+}
+
+// The ports of a device, which open part of a side only where the device
+// takes spans.
+function Ports({ about, spans = false }: { about: string; spans?: boolean }) {
+  const { open } = useEditor();
+  const ports = useList<documents.Port>([...device, "ports"]);
+  return (
+    <Group
+      title="Ports"
+      about={about}
+      action={<AddButton onClick={() => ports.add({})}>Add a port</AddButton>}
+    >
+      {ports.items.length === 0 ? <p className="text-quiet">None.</p> : null}
+      {ports.items.map((_, index) => {
+        const path: Path = [...device, "ports", index];
+        return (
+          <Entry
+            key={index}
+            title={`Port ${index + 1}`}
+            onRemove={() => ports.remove(index)}
+          >
+            <SelectAt path={[...path, "side"]} label="Side" options={faces} />
+            {spans ? (
+              <>
+                <NumberAt
+                  path={[...path, "low"]}
+                  label="From"
+                  unit="um"
+                  none="The whole side"
+                />
+                <NumberAt
+                  path={[...path, "high"]}
+                  label="To"
+                  unit="um"
+                  none="The whole side"
+                />
+              </>
+            ) : null}
+            <NumberAt
+              path={[...path, "speed"]}
+              label="Speed"
+              none="Holds a pressure"
+              hint="The mean speed through the port, positive into the device."
+            />
+            <NumberAt path={[...path, "pressure"]} label="Pressure" />
+            <NamedNumbersAt
+              path={[...path, "media"]}
+              label="Carries"
+              hint="The concentration of a signal just outside the port. One not listed takes its medium's inlet or outlet."
+              noun="signal"
+              names={open.symbols.signals}
+            />
+          </Entry>
+        );
+      })}
+    </Group>
   );
 }
 
 function Shape({ type }: { type: DeviceType }) {
   switch (type) {
-    case "TrapChannel":
-      return (
-        <Group title="Dimensions">
-          <VectorAt
-            path={[...device, "trap"]}
-            label="Trap"
-            parts={["deep", "wide", "high"]}
-          />
-          <NumberAt
-            path={[...device, "channelWidth"]}
-            label="Channel width"
-            unit="um"
-          />
-          <NumberAt
-            path={[...device, "channelLength"]}
-            label="Channel length"
-            unit="um"
-            none="Six trap widths"
-          />
-          <NumberAt
-            path={[...device, "wallThickness"]}
-            label="Wall thickness"
-            unit="um"
-          />
-        </Group>
-      );
-    case "BiopixelTrap":
-      return (
-        <Group title="Dimensions">
-          {(
-            [
-              ["trapDepth", "Trap depth"],
-              ["trapWidth", "Trap width"],
-              ["trapHeight", "Trap height"],
-              ["channelWidth", "Channel width"],
-              ["channelHeight", "Channel height"],
-              ["channelLength", "Channel length"],
-              ["wallThickness", "Wall thickness"],
-            ] as const
-          ).map(([member, label]) => (
-            <NumberAt
-              key={member}
-              path={[...device, member]}
-              label={label}
-              unit="um"
-            />
-          ))}
-        </Group>
-      );
     case "Dish":
       return (
         <Group title="Dimensions">
@@ -475,11 +430,6 @@ export function EnvironmentPage() {
             onChange={(kind) => set(device, fresh[kind] as never)}
           />
         </Field>
-        <NumberAt
-          path={["spec", "environment", "flowSpeed"]}
-          label="Flow speed"
-          hint="The mean speed of the media through the device."
-        />
       </Group>
       <Shape type={type} />
       <Media />

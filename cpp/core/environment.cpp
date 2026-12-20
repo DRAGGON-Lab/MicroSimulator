@@ -88,24 +88,10 @@ Environment::Environment(Substrate device) : device_(device) {
 Environment::Environment(Chamber device) : device_(std::move(device)) {
 }
 
-Environment::Environment(TrapChannel device) : device_(device) {
-}
-
-Environment::Environment(BiopixelTrap device) : device_(device) {
-}
-
 Environment::Environment(Layout device) : device_(std::move(device)) {
 }
 
 Environment::Environment(Dish device) : device_(device) {
-}
-
-Environment& Environment::flowing(float mean_speed) {
-  if (!std::isfinite(mean_speed)) {
-    throw ModelError("a device's flow speed must be finite");
-  }
-  flow_speed_ = mean_speed;
-  return *this;
 }
 
 Environment& Environment::with_surface(Surface surface) {
@@ -124,9 +110,6 @@ Environment& Environment::with_surface(Surface surface) {
 Environment& Environment::with_fluid(Fluid fluid) {
   if (!std::isfinite(fluid.viscosity) || fluid.viscosity <= 0.0F) {
     throw ModelError("a fluid needs a finite, positive viscosity");
-  }
-  if (!std::isfinite(fluid.density) || fluid.density < 0.0F) {
-    throw ModelError("a fluid needs a finite, non-negative density");
   }
   fluid_ = fluid;
   return *this;
@@ -162,17 +145,25 @@ Environment& Environment::with_reservoir(Reservoir reservoir) {
 
 namespace detail {
 
-float port_value(const LayoutPort& port, double time) {
+float port_value(const Port& port, double time) {
   return scheduled(port.speed.value_or(port.pressure), port.schedule.times, port.schedule.values,
                    port.schedule.ramp, time);
 }
 
+std::span<const Port> device_ports(const Device& device) {
+  if (const auto* layout = std::get_if<Layout>(&device)) {
+    return layout->ports;
+  }
+  if (const auto* chamber = std::get_if<Chamber>(&device)) {
+    return chamber->ports;
+  }
+  return {};
+}
+
 FluidUnits fluid_units(const Fluid& fluid, double seconds_per_time) {
-  // One Pa·s is one pN·s/µm², and one kg/m³ is 1e-12 pN·s²/µm⁴.
+  // One Pa·s is one pN·s/µm².
   return {
       .viscosity = static_cast<float>(static_cast<double>(fluid.viscosity) / seconds_per_time),
-      .density = static_cast<float>(1.0e-12 * static_cast<double>(fluid.density) /
-                                    (seconds_per_time * seconds_per_time)),
   };
 }
 
@@ -205,24 +196,12 @@ Environment& Environment::removing_cells_where(Expr condition) {
   return *this;
 }
 
-Environment& Environment::washing_out_beyond(float distance) {
-  if (!std::isfinite(distance) || distance <= 0.0F) {
-    throw ModelError("a washout distance must be positive and finite");
-  }
-  return removing_cells_where(abs(cell::y) > distance);
-}
-
 Environment& Environment::resolved_at(Vec3 spacing) {
   const auto valid = [](float value) { return std::isfinite(value) && value > 0.0F; };
   if (!valid(spacing.x) || !valid(spacing.y) || !valid(spacing.z)) {
     throw ModelError("lattice spacing must be positive and finite");
   }
   spacing_ = spacing;
-  return *this;
-}
-
-Environment& Environment::integrating(SignalIntegrationKind kind) {
-  integration_ = kind;
   return *this;
 }
 
@@ -238,9 +217,6 @@ Environment& Environment::solving(SignalSolveParameters parameters) {
 }
 
 #define MICROSIMULATOR_ENVIRONMENT_VERBS(Device)                            \
-  Environment Device::flowing(float mean_speed) const {                     \
-    return Environment(*this).flowing(mean_speed);                          \
-  }                                                                         \
   Environment Device::carrying(const Signal& signal, Medium medium) const { \
     return Environment(*this).carrying(signal, std::move(medium));          \
   }                                                                         \
@@ -260,21 +236,11 @@ Environment& Environment::solving(SignalSolveParameters parameters) {
     return Environment(*this).with_reservoir(std::move(reservoir));         \
   }
 
-MICROSIMULATOR_ENVIRONMENT_VERBS(TrapChannel)
-MICROSIMULATOR_ENVIRONMENT_VERBS(BiopixelTrap)
 MICROSIMULATOR_ENVIRONMENT_VERBS(Layout)
 MICROSIMULATOR_ENVIRONMENT_VERBS(Dish)
 MICROSIMULATOR_ENVIRONMENT_VERBS(Chamber)
 MICROSIMULATOR_ENVIRONMENT_VERBS(Substrate)
 
 #undef MICROSIMULATOR_ENVIRONMENT_VERBS
-
-Environment TrapChannel::washing_out_beyond(float distance) const {
-  return Environment(*this).washing_out_beyond(distance);
-}
-
-Environment BiopixelTrap::washing_out_beyond(float distance) const {
-  return Environment(*this).washing_out_beyond(distance);
-}
 
 }  // namespace microsimulator

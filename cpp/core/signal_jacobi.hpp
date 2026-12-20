@@ -10,13 +10,6 @@
 
 namespace microsimulator::detail {
 
-struct SignalSweepResult {
-  // Residual RMS of the iterate the sweep produced.
-  float residual_rms{0.0F};
-  // False when the sweep computed an invalid value.
-  bool valid{true};
-};
-
 // Where a run of sweeps ended.
 struct SignalSweepBatch {
   // Sweeps taken in this run.
@@ -35,22 +28,22 @@ struct SignalJacobiOperations {
   std::function<float()> initial_residual_rms;
   std::function<float()> right_hand_side_rms;
   // Largest diagonal entry of the implicit operator, from
-  // signal_implicit_operator_scale.
+  // SignalGridLayout::implicit_operator_scale.
   float operator_scale{1.0F};
   // Called once, before the first sweep, when the starting iterate is not
   // already converged.
   std::function<void()> begin_sweeps;
-  // Replaces the iterate with its Jacobi update. Used when `sweep_batch` is
-  // empty.
-  std::function<SignalSweepResult()> sweep;
   // Takes up to the given number of sweeps without returning to the host,
   // stopping after the first whose residual RMS is within the given
-  // threshold, is not finite, or whose sweep is invalid. A backend that
-  // leaves it empty sweeps one at a time through `sweep`.
+  // threshold, is not finite, or whose sweep is invalid.
   std::function<SignalSweepBatch(std::uint32_t, float)> sweep_batch;
   // Sweeps requested per call of `sweep_batch`.
   std::uint32_t batch{1};
 };
+
+// When a solve that rounding holds above its threshold has converged.
+inline constexpr float signal_stall_floors = 4.0F;
+inline constexpr std::uint32_t signal_stall_sweeps = 64;
 
 // Sweeps until the residual RMS falls to the threshold or the iteration limit
 // is reached.
@@ -68,6 +61,12 @@ struct SignalJacobiOperations {
 // fine lattice or a strong loss makes that entry large and the reachable
 // residual correspondingly coarser. An absolute tolerance asking for less
 // than this floor is raised to it rather than making the solve unreachable.
+//
+// Rounding in the sweeps can hold the residual a small multiple above the
+// floor, at a level that depends on the field and on whether the processor
+// fuses its multiplications. A residual within `signal_stall_floors` floors
+// that has reached no new minimum for `signal_stall_sweeps` sweeps is as small
+// as binary32 makes it, and the solve has converged.
 [[nodiscard]] inline SignalSolveReport solve_signal_jacobi(
     const SignalJacobiOperations& operations, const SignalSolveParameters& parameters) {
   SignalSolveReport report;
@@ -86,35 +85,28 @@ struct SignalJacobiOperations {
   }
 
   operations.begin_sweeps();
-  if (operations.sweep_batch) {
-    const auto batch = std::max<std::uint32_t>(1, operations.batch);
-    while (report.iterations < parameters.max_iterations) {
-      const auto requested = std::min(batch, parameters.max_iterations - report.iterations);
-      const auto result = operations.sweep_batch(requested, threshold);
-      report.iterations += result.iterations;
-      report.residual_rms = result.residual_rms;
-      if (!result.valid || !std::isfinite(report.residual_rms)) {
-        return report;
-      }
-      if (report.residual_rms <= threshold) {
-        report.converged = true;
-        return report;
-      }
-      if (result.iterations == 0) {
-        return report;
-      }
-    }
-    return report;
-  }
-  for (std::uint32_t iteration = 1; iteration <= parameters.max_iterations; ++iteration) {
-    const auto result = operations.sweep();
+  const auto batch = std::max<std::uint32_t>(1, operations.batch);
+  auto least = report.residual_rms;
+  std::uint32_t least_at = 0;
+  while (report.iterations < parameters.max_iterations) {
+    const auto requested = std::min(batch, parameters.max_iterations - report.iterations);
+    const auto result = operations.sweep_batch(requested, threshold);
+    report.iterations += result.iterations;
     report.residual_rms = result.residual_rms;
-    report.iterations = iteration;
     if (!result.valid || !std::isfinite(report.residual_rms)) {
       return report;
     }
-    if (report.residual_rms <= threshold) {
+    if (report.residual_rms < least) {
+      least = report.residual_rms;
+      least_at = report.iterations;
+    }
+    const auto stalled = report.iterations - least_at >= signal_stall_sweeps &&
+                         report.residual_rms <= signal_stall_floors * floor;
+    if (report.residual_rms <= threshold || stalled) {
       report.converged = true;
+      return report;
+    }
+    if (result.iterations == 0) {
       return report;
     }
   }

@@ -15,8 +15,7 @@ export interface Schema {
     "object" | "array" | "string" | "number" | "integer" | "boolean";
   readonly properties?: Readonly<Record<string, Schema>>;
   readonly required?: readonly string[];
-  readonly additionalProperties?: boolean | Schema;
-  readonly propertyNames?: Schema;
+  readonly additionalProperties?: boolean;
   readonly items?: Schema;
   readonly minItems?: number;
   readonly maxItems?: number;
@@ -53,11 +52,11 @@ export function fail(path: string, reason: string): never {
   throw new DocumentError(path, reason);
 }
 
-export function memberPath(path: string, key: string): string {
+function memberPath(path: string, key: string): string {
   return `${path}.${key}`;
 }
 
-export function itemPath(path: string, index: number): string {
+function itemPath(path: string, index: number): string {
   return `${path}[${index}]`;
 }
 
@@ -240,35 +239,12 @@ export class SchemaReader {
     }
     const properties = schema.properties;
     if (properties === undefined) {
-      const members = schema.additionalProperties;
-      if (typeof members !== "object") {
-        return value;
-      }
-      const names = schema.propertyNames?.pattern;
-      const held: JsonObject = {};
-      for (const [key, member] of Object.entries(value)) {
-        const at = memberPath(path, key);
-        if (names !== undefined && !this.#pattern(names).test(key)) {
-          fail(at, "the key is not a Kubernetes qualified name");
-        }
-        held[key] = this.#read(members, file, member, at);
-      }
-      return held;
+      return value;
     }
     for (const key of Object.keys(value)) {
       if (!Object.hasOwn(properties, key)) {
         fail(path, `unknown member '${key}'`);
       }
-    }
-    const exclusive = (schema.oneOf ?? []).map(
-      (variant) => variant.required?.[0] as string,
-    );
-    if (
-      exclusive.length > 0 &&
-      exclusive.filter((key) => Object.hasOwn(value, key)).length !== 1
-    ) {
-      const names = exclusive.map((name) => `'${name}'`).join(" and ");
-      fail(path, `expected exactly one of ${names}`);
     }
     for (const key of schema.required ?? []) {
       if (!Object.hasOwn(value, key)) {

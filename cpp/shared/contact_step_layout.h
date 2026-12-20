@@ -133,8 +133,7 @@ struct ContactStepBindings {
 #define MS_STEP_BREAKDOWN 2u
 // The stage that ran out of room.
 #define MS_STEP_STAGE_DETECT_BASE 1u
-#define MS_STEP_STAGE_APPEND 2u
-#define MS_STEP_STAGE_DETECT_TRIAL 3u
+#define MS_STEP_STAGE_DETECT_TRIAL 2u
 // The scans of a substep.
 #define MS_STEP_SCAN_BUCKETS 0u
 #define MS_STEP_SCAN_CANDIDATES 1u
@@ -168,6 +167,9 @@ struct ContactStepParams {
   uint has_fluid;
   uint round;
   uint project;
+  // One to make a contact with every face of a box or cylinder that a cell
+  // inside it is near, zero for its nearest face alone.
+  uint every_face;
   float margin;
   float parallel_sine_threshold;
   float contact_degeneracy;
@@ -189,6 +191,8 @@ struct ContactStepParams {
   float viscosity;
   // The strain of a cell's length per unit of its axial load.
   float axial_compliance;
+  // Every byte is stated, so that equal parameters compare equal as bytes.
+  uint padding[3];
   ContactSolveData solve;
   FlowDriftData drift;
 };
@@ -250,7 +254,6 @@ struct ContactStepParams {
   X(move, MS_STEP_EXTENT_CELLS)              \
   X(move_check, MS_STEP_EXTENT_ONE)          \
   X(overlap_flags, MS_STEP_EXTENT_FOUND)     \
-  X(append_check, MS_STEP_EXTENT_ONE)        \
   X(append, MS_STEP_EXTENT_FOUND)            \
   X(append_commit, MS_STEP_EXTENT_ONE)       \
   X(accept, MS_STEP_EXTENT_ACCEPT)           \

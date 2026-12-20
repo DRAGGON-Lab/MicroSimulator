@@ -6,13 +6,12 @@
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 #include "microsimulator/threads.hpp"
 #include "native_call.hpp"
 
 namespace nb = nanobind;
 using namespace nb::literals;
-void bind_occupancy(nb::module_& module);
 void bind_serialization(nb::module_& module);
 void bind_model(nb::module_& module);
 void bind_session(nb::module_& module);
@@ -26,6 +25,7 @@ NB_MODULE(_core, module) {
   module.doc() = "MicroSimulator native simulation core";
 
   module.def("backend_device_count", &microsimulator::backend_device_count, "backend"_a);
+  module.def("wall_shear_stress", &microsimulator::wall_shear_stress, "spec"_a, "viscosity"_a);
   module.def(
       "signal_boundary_region_offsets",
       [](const microsimulator::SignalGridSpec& spec) {
@@ -54,27 +54,8 @@ NB_MODULE(_core, module) {
       .value("METAL", microsimulator::BackendKind::metal)
       .value("CUDA", microsimulator::BackendKind::cuda);
 
-  bind_occupancy(module);
-
-  nb::enum_<microsimulator::BackendFeature>(module, "BackendFeature")
-      .value("GROWTH", microsimulator::BackendFeature::growth)
-      .value("SPECIES", microsimulator::BackendFeature::species)
-      .value("CELL_CONTACTS", microsimulator::BackendFeature::cell_contacts)
-      .value("EXTERNAL_CONSTRAINTS", microsimulator::BackendFeature::external_constraints)
-      .value("SIGNALS", microsimulator::BackendFeature::signals)
-      .value("COUPLED_RATES", microsimulator::BackendFeature::coupled_rates)
-      .value("DEPTH_AVERAGED_FLOW", microsimulator::BackendFeature::depth_averaged_flow)
-      .value("RESOLVED_FLOW", microsimulator::BackendFeature::resolved_flow)
-      .value("CONTACT_DYNAMICS", microsimulator::BackendFeature::contact_dynamics);
-
-  nb::enum_<microsimulator::FlowAxis>(module, "FlowAxis")
-      .value("X", microsimulator::FlowAxis::x)
-      .value("Y", microsimulator::FlowAxis::y)
-      .value("Z", microsimulator::FlowAxis::z);
-
   nb::enum_<microsimulator::GridBoundaryKind>(module, "GridBoundaryKind")
       .value("NO_FLUX", microsimulator::GridBoundaryKind::no_flux)
-      .value("PERIODIC", microsimulator::GridBoundaryKind::periodic)
       .value("FIXED", microsimulator::GridBoundaryKind::fixed);
   nb::enum_<microsimulator::GridFace>(module, "GridFace")
       .value("X_LOWER", microsimulator::GridFace::x_lower)
@@ -87,11 +68,6 @@ NB_MODULE(_core, module) {
   nb::enum_<microsimulator::SignalAdvectionKind>(module, "SignalAdvectionKind")
       .value("UPWIND", microsimulator::SignalAdvectionKind::upwind)
       .value("VAN_LEER", microsimulator::SignalAdvectionKind::van_leer);
-
-  nb::enum_<microsimulator::SignalIntegrationKind>(module, "SignalIntegrationKind")
-      .value("FORWARD_EULER", microsimulator::SignalIntegrationKind::forward_euler)
-      .value("CRANK_NICOLSON", microsimulator::SignalIntegrationKind::crank_nicolson)
-      .value("BACKWARD_EULER", microsimulator::SignalIntegrationKind::backward_euler);
 
   nb::enum_<microsimulator::RateOp>(module, "RateOp")
       .value("CONSTANT", microsimulator::RateOp::constant)
@@ -127,7 +103,6 @@ NB_MODULE(_core, module) {
   nb::enum_<microsimulator::ConstraintRegion>(module, "ConstraintRegion")
       .value("OUTSIDE", microsimulator::ConstraintRegion::outside)
       .value("INSIDE", microsimulator::ConstraintRegion::inside);
-  module.attr("SphereRegion") = module.attr("ConstraintRegion");
 
   nb::enum_<microsimulator::ExternalConstraintKind>(module, "ExternalConstraintKind")
       .value("PLANE", microsimulator::ExternalConstraintKind::plane)
@@ -139,7 +114,6 @@ NB_MODULE(_core, module) {
       .value("NEGATIVE", microsimulator::RodContactLocation::negative)
       .value("POSITIVE", microsimulator::RodContactLocation::positive)
       .value("INTERIOR", microsimulator::RodContactLocation::interior);
-  module.attr("RodEndpoint") = module.attr("RodContactLocation");
 
   nb::enum_<microsimulator::GrowthLoadLaw>(module, "GrowthLoadLaw")
       .value("NONE", microsimulator::GrowthLoadLaw::none)
@@ -263,128 +237,33 @@ NB_MODULE(_core, module) {
       .def_ro("flux", &microsimulator::FlowPortState::flux)
       .def_ro("mean_speed", &microsimulator::FlowPortState::mean_speed);
 
-  nb::class_<microsimulator::DepthAveragedPortFlowParameters>(module,
-                                                              "DepthAveragedPortFlowParameters")
+  nb::enum_<microsimulator::FlowSolverKind>(module, "FlowSolverKind")
+      .value("SHALLOW", microsimulator::FlowSolverKind::shallow)
+      .value("RESOLVED", microsimulator::FlowSolverKind::resolved);
+
+  nb::class_<microsimulator::FlowParameters>(module, "FlowParameters")
       .def(nb::init<>())
-      .def_rw("relative_tolerance",
-              &microsimulator::DepthAveragedPortFlowParameters::relative_tolerance)
-      .def_rw("max_iterations", &microsimulator::DepthAveragedPortFlowParameters::max_iterations)
-      .def_rw("viscosity", &microsimulator::DepthAveragedPortFlowParameters::viscosity)
-      .def_rw("cells", &microsimulator::DepthAveragedPortFlowParameters::cells)
-      .def("validate", &microsimulator::DepthAveragedPortFlowParameters::validate);
+      .def_rw("solver", &microsimulator::FlowParameters::solver)
+      .def_rw("viscosity", &microsimulator::FlowParameters::viscosity)
+      .def_rw("relative_tolerance", &microsimulator::FlowParameters::relative_tolerance)
+      .def_rw("max_iterations", &microsimulator::FlowParameters::max_iterations)
+      .def_rw("forcing", &microsimulator::FlowParameters::forcing)
+      .def("validate", &microsimulator::FlowParameters::validate);
 
-  nb::class_<microsimulator::DepthAveragedPortFlowReport>(module, "DepthAveragedPortFlowReport")
-      .def_ro("solves", &microsimulator::DepthAveragedPortFlowReport::solves)
-      .def_ro("iterations", &microsimulator::DepthAveragedPortFlowReport::iterations)
-      .def_ro("relative_residual", &microsimulator::DepthAveragedPortFlowReport::relative_residual)
-      .def_ro("max_speed", &microsimulator::DepthAveragedPortFlowReport::max_speed);
+  nb::class_<microsimulator::FlowReport>(module, "FlowReport")
+      .def_ro("solves", &microsimulator::FlowReport::solves)
+      .def_ro("iterations", &microsimulator::FlowReport::iterations)
+      .def_ro("inner_iterations", &microsimulator::FlowReport::inner_iterations)
+      .def_ro("relative_residual", &microsimulator::FlowReport::relative_residual)
+      .def_ro("divergence_rms", &microsimulator::FlowReport::divergence_rms)
+      .def_ro("max_speed", &microsimulator::FlowReport::max_speed)
+      .def_ro("min_gap_voxels", &microsimulator::FlowReport::min_gap_voxels);
 
-  nb::class_<microsimulator::DepthAveragedPortFlowResult>(module, "DepthAveragedPortFlowResult")
-      .def_ro("field", &microsimulator::DepthAveragedPortFlowResult::field)
-      .def_ro("pressure", &microsimulator::DepthAveragedPortFlowResult::pressure)
-      .def_ro("report", &microsimulator::DepthAveragedPortFlowResult::report)
-      .def_ro("ports", &microsimulator::DepthAveragedPortFlowResult::ports);
-
-  nb::class_<microsimulator::ResolvedPortFlowParameters>(module, "ResolvedPortFlowParameters")
-      .def(nb::init<>())
-      .def_rw("relative_tolerance", &microsimulator::ResolvedPortFlowParameters::relative_tolerance)
-      .def_rw("max_outer_iterations",
-              &microsimulator::ResolvedPortFlowParameters::max_outer_iterations)
-      .def_rw("inner_relative_tolerance",
-              &microsimulator::ResolvedPortFlowParameters::inner_relative_tolerance)
-      .def_rw("max_inner_iterations",
-              &microsimulator::ResolvedPortFlowParameters::max_inner_iterations)
-      .def_rw("viscosity", &microsimulator::ResolvedPortFlowParameters::viscosity)
-      .def_rw("cells", &microsimulator::ResolvedPortFlowParameters::cells)
-      .def("validate", &microsimulator::ResolvedPortFlowParameters::validate);
-
-  nb::class_<microsimulator::ResolvedPortFlowReport>(module, "ResolvedPortFlowReport")
-      .def_ro("solves", &microsimulator::ResolvedPortFlowReport::solves)
-      .def_ro("outer_iterations", &microsimulator::ResolvedPortFlowReport::outer_iterations)
-      .def_ro("inner_iterations", &microsimulator::ResolvedPortFlowReport::inner_iterations)
-      .def_ro("relative_residual", &microsimulator::ResolvedPortFlowReport::relative_residual)
-      .def_ro("momentum_relative_residual",
-              &microsimulator::ResolvedPortFlowReport::momentum_relative_residual)
-      .def_ro("divergence_rms", &microsimulator::ResolvedPortFlowReport::divergence_rms)
-      .def_ro("max_speed", &microsimulator::ResolvedPortFlowReport::max_speed)
-      .def_ro("min_gap_voxels", &microsimulator::ResolvedPortFlowReport::min_gap_voxels);
-
-  nb::class_<microsimulator::ResolvedPortFlowResult>(module, "ResolvedPortFlowResult")
-      .def_ro("field", &microsimulator::ResolvedPortFlowResult::field)
-      .def_ro("pressure", &microsimulator::ResolvedPortFlowResult::pressure)
-      .def_ro("report", &microsimulator::ResolvedPortFlowResult::report)
-      .def_ro("ports", &microsimulator::ResolvedPortFlowResult::ports);
-
-  nb::class_<microsimulator::FlowState>(module, "FlowState")
-      .def(nb::init<>())
-      .def_rw("velocity", &microsimulator::FlowState::velocity)
-      .def_rw("previous_velocity", &microsimulator::FlowState::previous_velocity)
-      .def_rw("time_step", &microsimulator::FlowState::time_step)
-      .def_rw("time", &microsimulator::FlowState::time);
-
-  nb::class_<microsimulator::InertialFlowParameters>(module, "InertialFlowParameters")
-      .def(nb::init<>())
-      .def_rw("density", &microsimulator::InertialFlowParameters::density)
-      .def_rw("viscosity", &microsimulator::InertialFlowParameters::viscosity)
-      .def_rw("duration", &microsimulator::InertialFlowParameters::duration)
-      .def_rw("time_step", &microsimulator::InertialFlowParameters::time_step)
-      .def_rw("courant", &microsimulator::InertialFlowParameters::courant)
-      .def_rw("steady_tolerance", &microsimulator::InertialFlowParameters::steady_tolerance)
-      .def_rw("max_steps", &microsimulator::InertialFlowParameters::max_steps)
-      .def_rw("relative_tolerance", &microsimulator::InertialFlowParameters::relative_tolerance)
-      .def_rw("max_outer_iterations", &microsimulator::InertialFlowParameters::max_outer_iterations)
-      .def_rw("inner_relative_tolerance",
-              &microsimulator::InertialFlowParameters::inner_relative_tolerance)
-      .def_rw("max_inner_iterations", &microsimulator::InertialFlowParameters::max_inner_iterations)
-      .def_rw("cells", &microsimulator::InertialFlowParameters::cells)
-      .def("validate", &microsimulator::InertialFlowParameters::validate);
-
-  nb::class_<microsimulator::InertialFlowReport>(module, "InertialFlowReport")
-      .def_ro("steps", &microsimulator::InertialFlowReport::steps)
-      .def_ro("solves", &microsimulator::InertialFlowReport::solves)
-      .def_ro("outer_iterations", &microsimulator::InertialFlowReport::outer_iterations)
-      .def_ro("inner_iterations", &microsimulator::InertialFlowReport::inner_iterations)
-      .def_ro("relative_residual", &microsimulator::InertialFlowReport::relative_residual)
-      .def_ro("momentum_relative_residual",
-              &microsimulator::InertialFlowReport::momentum_relative_residual)
-      .def_ro("divergence_rms", &microsimulator::InertialFlowReport::divergence_rms)
-      .def_ro("max_speed", &microsimulator::InertialFlowReport::max_speed)
-      .def_ro("time_step", &microsimulator::InertialFlowReport::time_step)
-      .def_ro("change", &microsimulator::InertialFlowReport::change)
-      .def_ro("steady", &microsimulator::InertialFlowReport::steady);
-
-  nb::class_<microsimulator::InertialFlowResult>(module, "InertialFlowResult")
-      .def_ro("field", &microsimulator::InertialFlowResult::field)
-      .def_ro("pressure", &microsimulator::InertialFlowResult::pressure)
-      .def_ro("state", &microsimulator::InertialFlowResult::state)
-      .def_ro("report", &microsimulator::InertialFlowResult::report)
-      .def_ro("ports", &microsimulator::InertialFlowResult::ports);
-
-  nb::class_<microsimulator::DepthAveragedFlowParameters>(module, "DepthAveragedFlowParameters")
-      .def(nb::init<>())
-      .def_rw("mean_inlet_speed", &microsimulator::DepthAveragedFlowParameters::mean_inlet_speed)
-      .def_rw("axis", &microsimulator::DepthAveragedFlowParameters::axis)
-      .def_rw("relative_tolerance",
-              &microsimulator::DepthAveragedFlowParameters::relative_tolerance)
-      .def_rw("max_iterations", &microsimulator::DepthAveragedFlowParameters::max_iterations)
-      .def_rw("viscosity", &microsimulator::DepthAveragedFlowParameters::viscosity)
-      .def_rw("cells", &microsimulator::DepthAveragedFlowParameters::cells)
-      .def("validate", &microsimulator::DepthAveragedFlowParameters::validate);
-
-  nb::class_<microsimulator::DepthAveragedFlowReport>(module, "DepthAveragedFlowReport")
-      .def_ro("iterations", &microsimulator::DepthAveragedFlowReport::iterations)
-      .def_prop_ro("residual",
-                   [](const microsimulator::DepthAveragedFlowReport& report) {
-                     return report.relative_residual;
-                   })
-      .def_ro("relative_residual", &microsimulator::DepthAveragedFlowReport::relative_residual)
-      .def_ro("mean_inlet_speed", &microsimulator::DepthAveragedFlowReport::mean_inlet_speed)
-      .def_ro("max_speed", &microsimulator::DepthAveragedFlowReport::max_speed);
-
-  nb::class_<microsimulator::DepthAveragedFlowResult>(module, "DepthAveragedFlowResult")
-      .def_ro("field", &microsimulator::DepthAveragedFlowResult::field)
-      .def_ro("pressure", &microsimulator::DepthAveragedFlowResult::pressure)
-      .def_ro("report", &microsimulator::DepthAveragedFlowResult::report);
+  nb::class_<microsimulator::FlowResult>(module, "FlowResult")
+      .def_ro("field", &microsimulator::FlowResult::field)
+      .def_ro("pressure", &microsimulator::FlowResult::pressure)
+      .def_ro("report", &microsimulator::FlowResult::report)
+      .def_ro("ports", &microsimulator::FlowResult::ports);
 
   nb::class_<microsimulator::DepositCells>(module, "DepositCells")
       .def(nb::init<>())
@@ -418,35 +297,6 @@ NB_MODULE(_core, module) {
           },
           nb::rv_policy::reference_internal);
 
-  nb::class_<microsimulator::ResolvedFlowParameters>(module, "ResolvedFlowParameters")
-      .def(nb::init<>())
-      .def_rw("mean_inlet_speed", &microsimulator::ResolvedFlowParameters::mean_inlet_speed)
-      .def_rw("axis", &microsimulator::ResolvedFlowParameters::axis)
-      .def_rw("relative_tolerance", &microsimulator::ResolvedFlowParameters::relative_tolerance)
-      .def_rw("max_outer_iterations", &microsimulator::ResolvedFlowParameters::max_outer_iterations)
-      .def_rw("inner_relative_tolerance",
-              &microsimulator::ResolvedFlowParameters::inner_relative_tolerance)
-      .def_rw("max_inner_iterations", &microsimulator::ResolvedFlowParameters::max_inner_iterations)
-      .def_rw("viscosity", &microsimulator::ResolvedFlowParameters::viscosity)
-      .def_rw("cells", &microsimulator::ResolvedFlowParameters::cells)
-      .def("validate", &microsimulator::ResolvedFlowParameters::validate);
-
-  nb::class_<microsimulator::ResolvedFlowReport>(module, "ResolvedFlowReport")
-      .def_ro("outer_iterations", &microsimulator::ResolvedFlowReport::outer_iterations)
-      .def_ro("inner_iterations", &microsimulator::ResolvedFlowReport::inner_iterations)
-      .def_ro("relative_residual", &microsimulator::ResolvedFlowReport::relative_residual)
-      .def_ro("momentum_relative_residual",
-              &microsimulator::ResolvedFlowReport::momentum_relative_residual)
-      .def_ro("divergence_rms", &microsimulator::ResolvedFlowReport::divergence_rms)
-      .def_ro("mean_inlet_speed", &microsimulator::ResolvedFlowReport::mean_inlet_speed)
-      .def_ro("max_speed", &microsimulator::ResolvedFlowReport::max_speed)
-      .def_ro("min_gap_voxels", &microsimulator::ResolvedFlowReport::min_gap_voxels);
-
-  nb::class_<microsimulator::ResolvedFlowResult>(module, "ResolvedFlowResult")
-      .def_ro("field", &microsimulator::ResolvedFlowResult::field)
-      .def_ro("pressure", &microsimulator::ResolvedFlowResult::pressure)
-      .def_ro("report", &microsimulator::ResolvedFlowResult::report);
-
   nb::class_<microsimulator::SignalGridSpec>(module, "SignalGridSpec")
       .def(nb::init<>())
       .def_rw("signal_count", &microsimulator::SignalGridSpec::signal_count)
@@ -454,12 +304,10 @@ NB_MODULE(_core, module) {
       .def_rw("origin", &microsimulator::SignalGridSpec::origin)
       .def_rw("spacing", &microsimulator::SignalGridSpec::spacing)
       .def_rw("diffusion", &microsimulator::SignalGridSpec::diffusion)
-      .def_rw("advection", &microsimulator::SignalGridSpec::advection)
       .def_rw("reaction", &microsimulator::SignalGridSpec::reaction)
       .def_rw("obstacles", &microsimulator::SignalGridSpec::obstacles)
       .def_rw("wall_distance", &microsimulator::SignalGridSpec::wall_distance)
       .def_rw("velocity_field", &microsimulator::SignalGridSpec::velocity_field)
-      .def_rw("integration", &microsimulator::SignalGridSpec::integration)
       .def_rw("advection_scheme", &microsimulator::SignalGridSpec::advection_scheme)
       .def_rw("solver", &microsimulator::SignalGridSpec::solver)
       .def_rw("x_lower", &microsimulator::SignalGridSpec::x_lower)
@@ -564,54 +412,34 @@ NB_MODULE(_core, module) {
       .def_rw("third", &microsimulator::RateInstruction::third)
       .def_rw("value", &microsimulator::RateInstruction::value);
 
-  nb::class_<microsimulator::SpeciesRatePlan>(module, "SpeciesRatePlan")
-      .def(nb::init<std::size_t, std::vector<microsimulator::RateInstruction>,
-                    std::vector<std::uint32_t>>(),
-           "species_count"_a, "instructions"_a, "outputs"_a)
-      .def_static("zero", &microsimulator::SpeciesRatePlan::zero, "species_count"_a)
-      .def_prop_ro("species_count", &microsimulator::SpeciesRatePlan::species_count)
-      .def_prop_ro("instructions",
-                   [](const microsimulator::SpeciesRatePlan& plan) {
-                     return std::vector<microsimulator::RateInstruction>(
-                         plan.instructions().begin(), plan.instructions().end());
-                   })
-      .def_prop_ro("outputs",
-                   [](const microsimulator::SpeciesRatePlan& plan) {
-                     return std::vector<std::uint32_t>(plan.outputs().begin(),
-                                                       plan.outputs().end());
-                   })
-      .def("validate", &microsimulator::SpeciesRatePlan::validate);
-
-  nb::class_<microsimulator::CoupledRatePlan>(module, "CoupledRatePlan")
+  nb::class_<microsimulator::RatePlan>(module, "RatePlan")
       .def(nb::init<std::size_t, std::size_t, std::vector<microsimulator::RateInstruction>,
                     std::vector<std::uint32_t>, std::vector<std::uint32_t>>(),
            "species_count"_a, "signal_count"_a, "instructions"_a, "species_outputs"_a,
-           "signal_outputs"_a)
-      .def_prop_ro("species_count", &microsimulator::CoupledRatePlan::species_count)
-      .def_prop_ro("signal_count", &microsimulator::CoupledRatePlan::signal_count)
+           "signal_outputs"_a = std::vector<std::uint32_t>{})
+      .def_static("zero", &microsimulator::RatePlan::zero, "species_count"_a)
+      .def_prop_ro("species_count", &microsimulator::RatePlan::species_count)
+      .def_prop_ro("signal_count", &microsimulator::RatePlan::signal_count)
       .def_prop_ro("instructions",
-                   [](const microsimulator::CoupledRatePlan& plan) {
+                   [](const microsimulator::RatePlan& plan) {
                      return std::vector<microsimulator::RateInstruction>(
                          plan.instructions().begin(), plan.instructions().end());
                    })
       .def_prop_ro("species_outputs",
-                   [](const microsimulator::CoupledRatePlan& plan) {
+                   [](const microsimulator::RatePlan& plan) {
                      return std::vector<std::uint32_t>(plan.species_outputs().begin(),
                                                        plan.species_outputs().end());
                    })
       .def_prop_ro("signal_outputs",
-                   [](const microsimulator::CoupledRatePlan& plan) {
+                   [](const microsimulator::RatePlan& plan) {
                      return std::vector<std::uint32_t>(plan.signal_outputs().begin(),
                                                        plan.signal_outputs().end());
                    })
-      .def("validate", &microsimulator::CoupledRatePlan::validate);
+      .def("validate", &microsimulator::RatePlan::validate);
 
   nb::class_<microsimulator::ContactParameters>(module, "ContactParameters")
       .def(nb::init<>())
-      .def_rw("activation_margin", &microsimulator::ContactParameters::activation_margin)
-      .def_rw("parallel_sine_threshold",
-              &microsimulator::ContactParameters::parallel_sine_threshold)
-      .def_rw("degeneracy_epsilon", &microsimulator::ContactParameters::degeneracy_epsilon);
+      .def_rw("activation_margin", &microsimulator::ContactParameters::activation_margin);
 
   nb::class_<microsimulator::CellContact>(module, "CellContact")
       .def_ro("first_id", &microsimulator::CellContact::first_id)
@@ -621,8 +449,7 @@ NB_MODULE(_core, module) {
       .def_ro("ordinal", &microsimulator::CellContact::ordinal)
       .def_ro("point_on_first", &microsimulator::CellContact::point_on_first)
       .def_ro("normal", &microsimulator::CellContact::normal)
-      .def_ro("signed_separation", &microsimulator::CellContact::signed_separation)
-      .def_ro("weight", &microsimulator::CellContact::weight);
+      .def_ro("signed_separation", &microsimulator::CellContact::signed_separation);
 
   nb::class_<microsimulator::ContactGraph>(module, "ContactGraph")
       .def_prop_ro("cell_count", &microsimulator::ContactGraph::cell_count)
@@ -659,83 +486,71 @@ NB_MODULE(_core, module) {
       .def(
           "__init__",
           [vec3](microsimulator::PlaneConstraintInit* self, const Triple& point,
-                 const Triple& inward_normal, float coefficient) {
+                 const Triple& inward_normal) {
             new (self) microsimulator::PlaneConstraintInit{.point = vec3(point),
-                                                           .inward_normal = vec3(inward_normal),
-                                                           .coefficient = coefficient};
+                                                           .inward_normal = vec3(inward_normal)};
           },
-          "point"_a = Triple{0.0F, 0.0F, 0.0F}, "inward_normal"_a = Triple{0.0F, 1.0F, 0.0F},
-          "coefficient"_a = 1.0F)
+          "point"_a = Triple{0.0F, 0.0F, 0.0F}, "inward_normal"_a = Triple{0.0F, 1.0F, 0.0F})
       .def_rw("point", &microsimulator::PlaneConstraintInit::point)
-      .def_rw("inward_normal", &microsimulator::PlaneConstraintInit::inward_normal)
-      .def_rw("coefficient", &microsimulator::PlaneConstraintInit::coefficient);
+      .def_rw("inward_normal", &microsimulator::PlaneConstraintInit::inward_normal);
 
   nb::class_<microsimulator::SphereConstraintInit>(module, "SphereConstraintInit")
       .def(
           "__init__",
           [vec3](microsimulator::SphereConstraintInit* self, const Triple& center, float radius,
-                 float coefficient, Region allowed_region) {
-            new (self) microsimulator::SphereConstraintInit{.center = vec3(center),
-                                                            .radius = radius,
-                                                            .coefficient = coefficient,
-                                                            .allowed_region = allowed_region};
+                 Region allowed_region) {
+            new (self) microsimulator::SphereConstraintInit{
+                .center = vec3(center), .radius = radius, .allowed_region = allowed_region};
           },
-          "center"_a = Triple{0.0F, 0.0F, 0.0F}, "radius"_a = 1.0F, "coefficient"_a = 1.0F,
+          "center"_a = Triple{0.0F, 0.0F, 0.0F}, "radius"_a = 1.0F,
           "allowed_region"_a = Region::outside)
       .def_rw("center", &microsimulator::SphereConstraintInit::center)
       .def_rw("radius", &microsimulator::SphereConstraintInit::radius)
-      .def_rw("coefficient", &microsimulator::SphereConstraintInit::coefficient)
       .def_rw("allowed_region", &microsimulator::SphereConstraintInit::allowed_region);
 
   nb::class_<microsimulator::BoxConstraintInit>(module, "BoxConstraintInit")
       .def(
           "__init__",
           [vec3](microsimulator::BoxConstraintInit* self, const Triple& center,
-                 const Triple& half_extents, float coefficient, Region allowed_region) {
+                 const Triple& half_extents, Region allowed_region) {
             new (self) microsimulator::BoxConstraintInit{.center = vec3(center),
                                                          .half_extents = vec3(half_extents),
-                                                         .coefficient = coefficient,
                                                          .allowed_region = allowed_region};
           },
           "center"_a = Triple{0.0F, 0.0F, 0.0F}, "half_extents"_a = Triple{1.0F, 1.0F, 1.0F},
-          "coefficient"_a = 1.0F, "allowed_region"_a = Region::outside)
+          "allowed_region"_a = Region::outside)
       .def_rw("center", &microsimulator::BoxConstraintInit::center)
       .def_rw("half_extents", &microsimulator::BoxConstraintInit::half_extents)
-      .def_rw("coefficient", &microsimulator::BoxConstraintInit::coefficient)
       .def_rw("allowed_region", &microsimulator::BoxConstraintInit::allowed_region);
 
   nb::class_<microsimulator::CylinderConstraintInit>(module, "CylinderConstraintInit")
       .def(
           "__init__",
           [vec3](microsimulator::CylinderConstraintInit* self, const Triple& center, float radius,
-                 float half_height, float coefficient, Region allowed_region) {
+                 float half_height, Region allowed_region) {
             new (self) microsimulator::CylinderConstraintInit{.center = vec3(center),
                                                               .radius = radius,
                                                               .half_height = half_height,
-                                                              .coefficient = coefficient,
                                                               .allowed_region = allowed_region};
           },
           "center"_a = Triple{0.0F, 0.0F, 0.0F}, "radius"_a = 1.0F, "half_height"_a = 1.0F,
-          "coefficient"_a = 1.0F, "allowed_region"_a = Region::outside)
+          "allowed_region"_a = Region::outside)
       .def_rw("center", &microsimulator::CylinderConstraintInit::center)
       .def_rw("radius", &microsimulator::CylinderConstraintInit::radius)
       .def_rw("half_height", &microsimulator::CylinderConstraintInit::half_height)
-      .def_rw("coefficient", &microsimulator::CylinderConstraintInit::coefficient)
       .def_rw("allowed_region", &microsimulator::CylinderConstraintInit::allowed_region);
 
   nb::class_<microsimulator::PlaneConstraint>(module, "_PlaneConstraint")
       .def(nb::init<>())
       .def_rw("id", &microsimulator::PlaneConstraint::id)
       .def_rw("point", &microsimulator::PlaneConstraint::point)
-      .def_rw("inward_normal", &microsimulator::PlaneConstraint::inward_normal)
-      .def_rw("coefficient", &microsimulator::PlaneConstraint::coefficient);
+      .def_rw("inward_normal", &microsimulator::PlaneConstraint::inward_normal);
 
   nb::class_<microsimulator::SphereConstraint>(module, "_SphereConstraint")
       .def(nb::init<>())
       .def_rw("id", &microsimulator::SphereConstraint::id)
       .def_rw("center", &microsimulator::SphereConstraint::center)
       .def_rw("radius", &microsimulator::SphereConstraint::radius)
-      .def_rw("coefficient", &microsimulator::SphereConstraint::coefficient)
       .def_rw("allowed_region", &microsimulator::SphereConstraint::allowed_region);
 
   nb::class_<microsimulator::BoxConstraint>(module, "_BoxConstraint")
@@ -743,7 +558,6 @@ NB_MODULE(_core, module) {
       .def_rw("id", &microsimulator::BoxConstraint::id)
       .def_rw("center", &microsimulator::BoxConstraint::center)
       .def_rw("half_extents", &microsimulator::BoxConstraint::half_extents)
-      .def_rw("coefficient", &microsimulator::BoxConstraint::coefficient)
       .def_rw("allowed_region", &microsimulator::BoxConstraint::allowed_region);
 
   nb::class_<microsimulator::CylinderConstraint>(module, "_CylinderConstraint")
@@ -752,7 +566,6 @@ NB_MODULE(_core, module) {
       .def_rw("center", &microsimulator::CylinderConstraint::center)
       .def_rw("radius", &microsimulator::CylinderConstraint::radius)
       .def_rw("half_height", &microsimulator::CylinderConstraint::half_height)
-      .def_rw("coefficient", &microsimulator::CylinderConstraint::coefficient)
       .def_rw("allowed_region", &microsimulator::CylinderConstraint::allowed_region);
 
   nb::class_<microsimulator::ConstraintSetCheckpoint>(module, "_ConstraintSetCheckpoint")
@@ -766,20 +579,15 @@ NB_MODULE(_core, module) {
 
   nb::class_<microsimulator::SimulationCheckpoint>(module, "_SimulationCheckpoint")
       .def(nb::init<>())
-      .def_rw("schema_version", &microsimulator::SimulationCheckpoint::schema_version)
       .def_rw("time", &microsimulator::SimulationCheckpoint::time)
       .def_rw("world", &microsimulator::SimulationCheckpoint::world)
       .def_rw("constraints", &microsimulator::SimulationCheckpoint::constraints)
-      .def_rw("species_rate_plan", &microsimulator::SimulationCheckpoint::species_rate_plan)
       .def_rw("signal_grid", &microsimulator::SimulationCheckpoint::signal_grid)
-      .def_rw("coupled_rate_plan", &microsimulator::SimulationCheckpoint::coupled_rate_plan)
       .def("validate", &microsimulator::SimulationCheckpoint::validate);
 
   nb::class_<microsimulator::ConstraintContactParameters>(module, "ConstraintContactParameters")
       .def(nb::init<>())
-      .def_rw("activation_margin", &microsimulator::ConstraintContactParameters::activation_margin)
-      .def_rw("degeneracy_epsilon",
-              &microsimulator::ConstraintContactParameters::degeneracy_epsilon);
+      .def_rw("activation_margin", &microsimulator::ConstraintContactParameters::activation_margin);
 
   nb::class_<microsimulator::ExternalContact>(module, "ExternalContact")
       .def_ro("cell_id", &microsimulator::ExternalContact::cell_id)
@@ -787,12 +595,9 @@ NB_MODULE(_core, module) {
       .def_ro("constraint_id", &microsimulator::ExternalContact::constraint_id)
       .def_ro("constraint_kind", &microsimulator::ExternalContact::constraint_kind)
       .def_ro("location", &microsimulator::ExternalContact::location)
-      .def_prop_ro("endpoint",
-                   [](const microsimulator::ExternalContact& contact) { return contact.location; })
       .def_ro("point_on_cell", &microsimulator::ExternalContact::point_on_cell)
       .def_ro("normal", &microsimulator::ExternalContact::normal)
-      .def_ro("signed_separation", &microsimulator::ExternalContact::signed_separation)
-      .def_ro("weight", &microsimulator::ExternalContact::weight);
+      .def_ro("signed_separation", &microsimulator::ExternalContact::signed_separation);
 
   nb::class_<microsimulator::ExternalContactGraph>(module, "ExternalContactGraph")
       .def_prop_ro("cell_count", &microsimulator::ExternalContactGraph::cell_count)
@@ -810,10 +615,6 @@ NB_MODULE(_core, module) {
             return std::vector<std::size_t>(indices.begin(), indices.end());
           },
           "slot"_a);
-
-  nb::class_<microsimulator::FlowDriftParameters>(module, "FlowDriftParameters")
-      .def(nb::init<>())
-      .def_rw("max_rotation_radians", &microsimulator::FlowDriftParameters::max_rotation_radians);
 
   nb::class_<microsimulator::GrowthLoadResponse>(module, "GrowthLoadResponse")
       .def(nb::init<>())
@@ -834,14 +635,7 @@ NB_MODULE(_core, module) {
       .def_rw("contact_stiffness", &microsimulator::ContactDynamicsParameters::contact_stiffness)
       .def_rw("wall_stiffness", &microsimulator::ContactDynamicsParameters::wall_stiffness)
       .def_rw("overlap_tolerance", &microsimulator::ContactDynamicsParameters::overlap_tolerance)
-      .def_rw("candidate_margin", &microsimulator::ContactDynamicsParameters::candidate_margin)
-      .def_rw("max_overlap_recovery",
-              &microsimulator::ContactDynamicsParameters::max_overlap_recovery)
-      .def_rw("max_growth_fraction",
-              &microsimulator::ContactDynamicsParameters::max_growth_fraction)
       .def_rw("max_iterations", &microsimulator::ContactDynamicsParameters::max_iterations)
-      .def_rw("max_refinements", &microsimulator::ContactDynamicsParameters::max_refinements)
-      .def_rw("max_step_halvings", &microsimulator::ContactDynamicsParameters::max_step_halvings)
       .def_rw("growth", &microsimulator::ContactDynamicsParameters::growth)
       .def_rw("adhesion", &microsimulator::ContactDynamicsParameters::adhesion)
       .def_rw("axial_stiffness", &microsimulator::ContactDynamicsParameters::axial_stiffness);
@@ -849,7 +643,6 @@ NB_MODULE(_core, module) {
   nb::class_<microsimulator::ContactDynamicsReport>(module, "ContactDynamicsReport")
       .def_ro("substeps", &microsimulator::ContactDynamicsReport::substeps)
       .def_ro("halvings", &microsimulator::ContactDynamicsReport::halvings)
-      .def_ro("refinements", &microsimulator::ContactDynamicsReport::refinements)
       .def_ro("iterations", &microsimulator::ContactDynamicsReport::iterations)
       .def_ro("max_rows", &microsimulator::ContactDynamicsReport::max_rows)
       .def_ro("max_overlap", &microsimulator::ContactDynamicsReport::max_overlap);
@@ -858,7 +651,6 @@ NB_MODULE(_core, module) {
       .def_ro("report", &microsimulator::ContactDynamicsResult::report)
       .def_ro("center_velocities", &microsimulator::ContactDynamicsResult::center_velocities)
       .def_ro("hydrodynamic_forces", &microsimulator::ContactDynamicsResult::hydrodynamic_forces)
-      .def_ro("fluid_drags", &microsimulator::ContactDynamicsResult::fluid_drags)
       .def_ro("axial_loads", &microsimulator::ContactDynamicsResult::axial_loads)
       .def_ro("rest_length_increments",
               &microsimulator::ContactDynamicsResult::rest_length_increments)
@@ -890,8 +682,6 @@ NB_MODULE(_core, module) {
           "backend"_a, "checkpoint"_a, "device_index"_a = 0)
       .def_prop_ro("backend_info",
                    microsimulator::python::exclusive(&microsimulator::Simulation::backend_info))
-      .def("supports", microsimulator::python::exclusive(&microsimulator::Simulation::supports),
-           "feature"_a)
       .def_prop_ro("time", microsimulator::python::exclusive(&microsimulator::Simulation::time))
       .def_prop_ro("cell_count",
                    microsimulator::python::exclusive(&microsimulator::Simulation::cell_count))
@@ -904,15 +694,10 @@ NB_MODULE(_core, module) {
       .def_prop_ro(
           "last_signal_solve_report",
           microsimulator::python::exclusive(&microsimulator::Simulation::last_signal_solve_report))
-      .def_prop_ro("has_coupled_rate_plan", microsimulator::python::exclusive(
-                                                &microsimulator::Simulation::has_coupled_rate_plan))
       .def("add_cell", microsimulator::python::exclusive(&microsimulator::Simulation::add_cell),
            "cell"_a)
       .def("remove_cell",
            microsimulator::python::exclusive(&microsimulator::Simulation::remove_cell), "id"_a)
-      .def("apply_flow_drift",
-           microsimulator::python::released(&microsimulator::Simulation::apply_flow_drift), "dt"_a,
-           "parameters"_a = microsimulator::FlowDriftParameters{})
       .def("add_plane_constraint",
            microsimulator::python::exclusive(&microsimulator::Simulation::add_plane_constraint),
            "plane"_a)
@@ -928,12 +713,16 @@ NB_MODULE(_core, module) {
       .def("set_cell_geometry",
            microsimulator::python::exclusive(&microsimulator::Simulation::set_cell_geometry),
            "id"_a, "position"_a, "direction"_a, "length"_a)
-      .def("set_cell_attributes",
-           microsimulator::python::exclusive(&microsimulator::Simulation::set_cell_attributes),
-           "id"_a, "growth_rate"_a, "cell_type"_a)
       .def("set_cell_fixed",
            microsimulator::python::exclusive(&microsimulator::Simulation::set_cell_fixed), "id"_a,
            "fixed"_a)
+      .def(
+          "set_growth_rates",
+          [](microsimulator::Simulation& simulation, const std::vector<float>& growth_rates) {
+            microsimulator::python::BusyObjects::require_idle(&simulation);
+            simulation.set_growth_rates(growth_rates);
+          },
+          "growth_rates"_a)
       .def(
           "set_species",
           [](microsimulator::Simulation& simulation, microsimulator::CellId id,
@@ -942,14 +731,8 @@ NB_MODULE(_core, module) {
             simulation.set_species(id, levels);
           },
           "id"_a, "levels"_a)
-      .def("set_species_rate_plan",
-           microsimulator::python::exclusive(&microsimulator::Simulation::set_species_rate_plan),
-           "plan"_a)
-      .def("set_coupled_rate_plan",
-           microsimulator::python::exclusive(&microsimulator::Simulation::set_coupled_rate_plan),
-           "plan"_a)
-      .def("clear_coupled_rate_plan",
-           microsimulator::python::exclusive(&microsimulator::Simulation::clear_coupled_rate_plan))
+      .def("set_rate_plan",
+           microsimulator::python::exclusive(&microsimulator::Simulation::set_rate_plan), "plan"_a)
       .def("configure_signal_grid",
            microsimulator::python::exclusive(&microsimulator::Simulation::configure_signal_grid),
            "spec"_a, "levels"_a = std::vector<float>{})
@@ -983,10 +766,7 @@ NB_MODULE(_core, module) {
           },
           "face"_a, "patch"_a, "values"_a)
       .def("divide", microsimulator::python::exclusive(&microsimulator::Simulation::divide),
-           "parent_id"_a, "first_fraction"_a)
-      .def("divide_equal",
-           microsimulator::python::exclusive(&microsimulator::Simulation::divide_equal),
-           "parent_id"_a)
+           "parent_id"_a, "first_fraction"_a = 0.5F)
       .def(
           "step",
           microsimulator::python::released(static_cast<void (microsimulator::Simulation::*)(float)>(
@@ -995,29 +775,15 @@ NB_MODULE(_core, module) {
       .def("step",
            microsimulator::python::released(
                static_cast<microsimulator::ContactDynamicsResult (microsimulator::Simulation::*)(
-                   float, const microsimulator::ContactDynamicsParameters&,
-                   const microsimulator::ContactParameters&,
-                   const microsimulator::ConstraintContactParameters&)>(
+                   float, const microsimulator::ContactDynamicsParameters&)>(
                    &microsimulator::Simulation::step)),
-           "dt"_a, "dynamics_parameters"_a,
-           "contact_parameters"_a = microsimulator::ContactParameters{},
-           "constraint_parameters"_a = microsimulator::ConstraintContactParameters{})
+           "dt"_a, "dynamics_parameters"_a)
       .def("find_cell_contacts",
            microsimulator::python::released(&microsimulator::Simulation::find_cell_contacts),
            "parameters"_a = microsimulator::ContactParameters{})
       .def("find_external_contacts",
            microsimulator::python::released(&microsimulator::Simulation::find_external_contacts),
            "parameters"_a = microsimulator::ConstraintContactParameters{})
-      .def(
-          "solve_depth_averaged_flow",
-          [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
-             const std::vector<float>& mobility,
-             const microsimulator::DepthAveragedFlowParameters& parameters) {
-            const microsimulator::python::ReleasedCall call(&simulation);
-            return simulation.solve_depth_averaged_flow(spec, mobility, parameters);
-          },
-          "spec"_a, "mobility"_a = std::vector<float>{},
-          "parameters"_a = microsimulator::DepthAveragedFlowParameters{})
       .def(
           "deposit_biomass",
           [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
@@ -1028,54 +794,14 @@ NB_MODULE(_core, module) {
           },
           "spec"_a, "cells"_a, "parameters"_a = microsimulator::BiomassDepositParameters{})
       .def(
-          "solve_resolved_flow",
-          [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
-             const std::vector<float>& drag,
-             const microsimulator::ResolvedFlowParameters& parameters) {
-            const microsimulator::python::ReleasedCall call(&simulation);
-            return simulation.solve_resolved_flow(spec, drag, parameters);
-          },
-          "spec"_a, "drag"_a = std::vector<float>{},
-          "parameters"_a = microsimulator::ResolvedFlowParameters{})
-      .def(
-          "solve_depth_averaged_port_flow",
-          [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
-             const std::vector<microsimulator::FlowPort>& ports, const std::vector<float>& mobility,
-             const microsimulator::DepthAveragedPortFlowParameters& parameters) {
-            const microsimulator::python::ReleasedCall call(&simulation);
-            return simulation.solve_depth_averaged_port_flow(spec, ports, mobility, parameters);
-          },
-          "spec"_a, "ports"_a, "mobility"_a = std::vector<float>{},
-          "parameters"_a = microsimulator::DepthAveragedPortFlowParameters{})
-      .def(
-          "solve_resolved_port_flow",
-          [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
-             const std::vector<microsimulator::FlowPort>& ports, const std::vector<float>& drag,
-             const microsimulator::ResolvedPortFlowParameters& parameters) {
-            const microsimulator::python::ReleasedCall call(&simulation);
-            return simulation.solve_resolved_port_flow(spec, ports, drag, parameters);
-          },
-          "spec"_a, "ports"_a, "drag"_a = std::vector<float>{},
-          "parameters"_a = microsimulator::ResolvedPortFlowParameters{})
-      .def(
-          "advance_inertial_flow",
+          "solve_flow",
           [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
              const std::vector<microsimulator::FlowPort>& ports,
-             const microsimulator::FlowState& state,
-             const microsimulator::InertialFlowParameters& parameters,
-             const std::vector<float>& drag) {
+             const microsimulator::FlowParameters& parameters) {
             const microsimulator::python::ReleasedCall call(&simulation);
-            return simulation.advance_inertial_flow(spec, ports, drag, state, parameters);
+            return simulation.solve_flow(spec, ports, parameters);
           },
-          "spec"_a, "ports"_a, "state"_a, "parameters"_a, "drag"_a = std::vector<float>{})
-      .def(
-          "wall_shear_stress",
-          [](microsimulator::Simulation& simulation, const microsimulator::SignalGridSpec& spec,
-             float viscosity) {
-            const microsimulator::python::ReleasedCall call(&simulation);
-            return simulation.wall_shear_stress(spec, viscosity);
-          },
-          "spec"_a, "viscosity"_a = 1.0F)
+          "spec"_a, "ports"_a, "parameters"_a = microsimulator::FlowParameters{})
       .def("cell", microsimulator::python::exclusive(&microsimulator::Simulation::cell), "id"_a)
       .def("cells", microsimulator::python::exclusive(&microsimulator::Simulation::cells))
       .def("links", microsimulator::python::exclusive(&microsimulator::Simulation::links))

@@ -13,6 +13,7 @@
 #include <unordered_set>
 
 #include "core/flow_grid.hpp"
+#include "core/model_access.hpp"
 #include "core/model_documents.hpp"
 #include "core/random.hpp"
 #include "core/step_rollback.hpp"
@@ -43,28 +44,6 @@ constexpr std::array<GridFace, 6> faces{GridFace::x_lower, GridFace::x_upper, Gr
     held = port.value;
   }
   return false;
-}
-
-[[nodiscard]] GridFace opposite(GridFace face) {
-  switch (face) {
-    case GridFace::x_lower:
-      return GridFace::x_upper;
-    case GridFace::x_upper:
-      return GridFace::x_lower;
-    case GridFace::y_lower:
-      return GridFace::y_upper;
-    case GridFace::y_upper:
-      return GridFace::y_lower;
-    case GridFace::z_lower:
-      return GridFace::z_upper;
-    case GridFace::z_upper:
-      return GridFace::z_lower;
-  }
-  throw std::logic_error("unknown grid face");
-}
-
-[[nodiscard]] bool is_upper(GridFace face) {
-  return face == GridFace::x_upper || face == GridFace::y_upper || face == GridFace::z_upper;
 }
 
 void add_name(std::vector<std::string>& names, const std::string& name) {
@@ -229,9 +208,11 @@ struct Model::Impl {
   std::optional<std::size_t> anchor_property;
 
   DeviceFlow flow{DeviceFlow::none};
-  FlowAxis flow_axis{FlowAxis::y};
-  GridFace inlet{GridFace::y_lower};
   std::vector<FlowPort> ports;
+  // What each port states: its side, its speed or pressure and their
+  // schedule, and what stands outside it. Which solver drives the flow.
+  std::vector<Port> stated_ports;
+  FlowSolverKind flow_solver{FlowSolverKind::shallow};
   std::vector<FlowPortState> port_states;
   // Whether a port's speed or pressure changes over time, and the flows that
   // any values of the ports combine. The basis is empty until a flow is
@@ -243,23 +224,14 @@ struct Model::Impl {
   std::vector<std::size_t> port_reservoirs;
   bool scheduled_ports{false};
   FlowPortBasis port_basis;
-  // Whether the device's fluid has inertia, its motion when it has, and
-  // whether that motion has stopped changing under what the ports now hold.
-  bool inertial{false};
-  FlowState fluid_state;
-  bool fluid_steady{false};
-  // What the cells exerted on the fluid when the flow was last solved.
+  // What the cells exerted on the fluid when the flow was last solved, as the
+  // solver took it and as the deposit held it, and the steps since.
   FlowDrag solved_drag;
-  // What the cells exerted on the fluid when the flow was last solved, as
-  // the deposit held it, and the steps since.
   std::vector<float> solved_deposit;
   std::uint64_t steps_since_flow{0};
-  std::vector<float> base_mobility;
   bool scheduled_inlets{false};
 
   std::optional<ContactDynamicsParameters> dynamics;
-  ContactParameters contact_parameters;
-  ConstraintContactParameters constraint_parameters;
 
   std::uint64_t completed_steps{0};
   // The run the model was built from, when it was built from one.
@@ -279,29 +251,23 @@ struct Model::Impl {
     return detail::fluid_units(definition.environment.fluid(), seconds_per(definition.time_unit));
   }
 
-  [[nodiscard]] float signed_flow_speed() const {
-    // The solver runs flow from the lower to the upper face of its axis and
-    // reverses it for a negative speed.
-    const auto speed = definition.environment.flow_speed();
-    return is_upper(inlet) ? -speed : speed;
-  }
-
   void validate_definition() const;
   void declare_symbols();
   void check_references() const;
   void build();
   void compile();
   void assemble_simulation();
-  // Whether the ports follow schedules and whether the fluid has inertia,
+  // What the ports of the device state, and whether they follow schedules,
   // which the first solve of the flow already depends on.
   void classify_flow() {
-    const auto* layout = std::get_if<Layout>(&definition.environment.device());
-    scheduled_ports =
-        layout != nullptr && std::ranges::any_of(layout->ports, [](const LayoutPort& port) {
-          return !port.schedule.constant();
-        });
-    inertial = fluid().density > 0.0F && flow == DeviceFlow::ports && layout != nullptr &&
-               layout->resolved_flow;
+    const auto& device = definition.environment.device();
+    const auto stated = detail::device_ports(device);
+    stated_ports.assign(stated.begin(), stated.end());
+    const auto* layout = std::get_if<Layout>(&device);
+    flow_solver = layout != nullptr && layout->resolved_flow ? FlowSolverKind::resolved
+                                                             : FlowSolverKind::shallow;
+    scheduled_ports = std::ranges::any_of(
+        stated_ports, [](const Port& port) { return !port.schedule.constant(); });
   }
   void adopt(const SimulationCheckpoint& checkpoint);
   void add_founders();
@@ -321,14 +287,11 @@ struct Model::Impl {
   void solve_ports(SignalGridSpec& spec, const FlowDrag& cells);
   // The flow the ports' present values combine from the solved basis.
   void combine_ports(SignalGridSpec& spec);
-  // Carries a fluid with inertia through `dt`, or with `settle` gives it the
-  // Stokes flow of its ports to start from.
-  void advance_fluid(SignalGridSpec& spec, float dt, bool settle);
   // Takes up the coupling of cells and flow where a checkpoint left it: the
   // steps since the flow was solved, what the cells exerted on it then, and
-  // the motion of a fluid with inertia.
+  // what its ports hold.
   void restore_flow(const JsonValue& held);
-  // The motion of a fluid with inertia and what its ports last carried.
+  // What the ports last carried and hold at present.
   [[nodiscard]] JsonValue fluid_json() const;
   // Gives the ports the speeds and pressures of the present time, and the
   // device the flow they drive.
@@ -360,14 +323,13 @@ void Model::Impl::validate_definition() const {
   if (definition.name.empty()) {
     throw ModelError("a model needs a name");
   }
-  if (const auto* layout = std::get_if<Layout>(&definition.environment.device())) {
-    for (std::size_t port = 0; port < layout->ports.size(); ++port) {
-      try {
-        layout->ports[port].schedule.validate();
-      } catch (const ModelError& error) {
-        throw ModelError(error.what(),
-                         ".environment.device.ports[" + std::to_string(port) + "].schedule");
-      }
+  const auto device_ports = detail::device_ports(definition.environment.device());
+  for (std::size_t port = 0; port < device_ports.size(); ++port) {
+    try {
+      device_ports[port].schedule.validate();
+    } catch (const ModelError& error) {
+      throw ModelError(error.what(),
+                       ".environment.device.ports[" + std::to_string(port) + "].schedule");
     }
   }
   if (definition.strains.size() >
@@ -381,12 +343,19 @@ void Model::Impl::validate_definition() const {
   for (std::size_t index = 0; index < definition.strains.size(); ++index) {
     const auto& entry = definition.strains[index];
     if (!names.insert(entry.name()).second) {
-      throw ModelError("strain '" + entry.name() + "' is inoculated twice",
-                       strain_path(index, "name"));
+      throw ModelError("strain '" + entry.name() + "' is named twice", strain_path(index, "name"));
     }
   }
   for (std::size_t index = 0; index < definition.strains.size(); ++index) {
     const auto& rules = definition.strains[index].rules();
+    if (rules.division_fraction.has_value()) {
+      try {
+        validate_division_fraction(*rules.division_fraction);
+      } catch (const ModelError& error) {
+        throw ModelError("strain '" + rules.name + "': " + error.what(),
+                         strain_path(index, "divisionFraction"));
+      }
+    }
     for (std::size_t item = 0; item < rules.transitions.size(); ++item) {
       const auto& [target, trigger] = rules.transitions[item];
       const auto path = strain_path(index, "transitions") + "[" + std::to_string(item) + "]";
@@ -629,13 +598,10 @@ void Model::Impl::compile() {
     }
     signal_outputs.push_back(rate_compiler.add(by_strain(per_strain, Expr(0.0F))));
   }
-  if (!symbols.signals.empty()) {
-    simulation->set_coupled_rate_plan(CoupledRatePlan(
-        symbols.species.size(), symbols.signals.size(), rate_compiler.take_instructions(),
-        std::move(species_outputs), std::move(signal_outputs)));
-  } else if (!symbols.species.empty()) {
-    simulation->set_species_rate_plan(SpeciesRatePlan(
-        symbols.species.size(), rate_compiler.take_instructions(), std::move(species_outputs)));
+  if (!symbols.signals.empty() || !symbols.species.empty()) {
+    simulation->set_rate_plan(RatePlan(symbols.species.size(), symbols.signals.size(),
+                                       rate_compiler.take_instructions(),
+                                       std::move(species_outputs), std::move(signal_outputs)));
   }
 
   // What is decided for each cell before a step.
@@ -761,12 +727,7 @@ void Model::Impl::compile() {
         .contact_stiffness = mechanics.contact_stiffness,
         .wall_stiffness = mechanics.wall_stiffness,
         .overlap_tolerance = mechanics.overlap_tolerance,
-        .candidate_margin = mechanics.candidate_margin,
-        .max_overlap_recovery = mechanics.max_overlap_recovery,
-        .max_growth_fraction = mechanics.max_growth_fraction,
         .max_iterations = mechanics.max_iterations,
-        .max_refinements = mechanics.max_refinements,
-        .max_step_halvings = mechanics.max_step_halvings,
         .growth = mechanics.load,
     };
     dynamics->adhesion.seed = definition.seed;
@@ -775,9 +736,6 @@ void Model::Impl::compile() {
     } catch (const std::invalid_argument& error) {
       throw ModelError(error.what(), ".mechanics");
     }
-    contact_parameters.parallel_sine_threshold = mechanics.contact_parallel_sine_threshold;
-    contact_parameters.degeneracy_epsilon = mechanics.contact_degeneracy_epsilon;
-    constraint_parameters.degeneracy_epsilon = mechanics.constraint_degeneracy_epsilon;
   } else if (definition.environment.surface().adhesion.strength > 0.0F) {
     throw ModelError("adhesion needs mechanics, which solve the forces its links carry",
                      ".environment.surface.adhesion");
@@ -801,38 +759,27 @@ void Model::Impl::compile() {
   if (reservoir_levels.empty()) {
     fill_reservoirs();
   }
-  if (const auto* layout = std::get_if<Layout>(&definition.environment.device())) {
-    for (std::size_t port = 0; port < layout->ports.size(); ++port) {
-      const auto path = ".environment.device.ports[" + std::to_string(port) + "]";
-      std::size_t reservoir = reservoirs.size();
-      if (layout->ports[port].reservoir.has_value()) {
-        const auto found =
-            std::ranges::find(reservoirs, *layout->ports[port].reservoir, &Reservoir::name);
-        if (found == reservoirs.end()) {
-          throw ModelError("a port opens onto reservoir '" + *layout->ports[port].reservoir +
-                               "', which the environment does not hold",
-                           path + ".reservoir");
-        }
-        if (!layout->ports[port].media.empty()) {
-          throw ModelError("a port onto a reservoir carries the reservoir's media", path);
-        }
-        reservoir = static_cast<std::size_t>(found - reservoirs.begin());
+  const auto device_ports = detail::device_ports(definition.environment.device());
+  for (std::size_t port = 0; port < device_ports.size(); ++port) {
+    const auto& stated = device_ports[port];
+    const auto path = ".environment.device.ports[" + std::to_string(port) + "]";
+    std::size_t reservoir = reservoirs.size();
+    if (stated.reservoir.has_value()) {
+      const auto found = std::ranges::find(reservoirs, *stated.reservoir, &Reservoir::name);
+      if (found == reservoirs.end()) {
+        throw ModelError("a port opens onto reservoir '" + *stated.reservoir +
+                             "', which the environment does not hold",
+                         path + ".reservoir");
       }
-      port_reservoirs.push_back(reservoir);
+      if (!stated.media.empty()) {
+        throw ModelError("a port onto a reservoir carries the reservoir's media", path);
+      }
+      reservoir = static_cast<std::size_t>(found - reservoirs.begin());
     }
-  }
-  if (fluid().density > 0.0F) {
-    const auto* layout = std::get_if<Layout>(&definition.environment.device());
-    if (flow != DeviceFlow::ports || layout == nullptr || !layout->resolved_flow) {
-      throw ModelError(
-          "a fluid with density flows with inertia, which needs a layout with ports "
-          "and resolved flow",
-          ".environment.fluid.density");
-    }
+    port_reservoirs.push_back(reservoir);
   }
   if (definition.flow_resolve_interval != 0) {
-    if (flow == DeviceFlow::none ||
-        (flow == DeviceFlow::axis && definition.environment.flow_speed() == 0.0F)) {
+    if (flow == DeviceFlow::none) {
       throw ModelError("the flow can be re-solved only in a device that media flows through",
                        ".numerics.flow.resolveInterval");
     }
@@ -845,21 +792,26 @@ void Model::Impl::compile() {
           "re-solving the flow needs mechanics, which give the force of the fluid on each cell",
           ".numerics.flow.resolveInterval");
     }
-    const auto& feedback = definition.flow_feedback;
-    const auto positive = [](float value) { return std::isfinite(value) && value > 0.0F; };
-    if (!positive(feedback.averaging_radius)) {
-      throw ModelError("the averaging radius must be finite and positive", ".flowFeedback");
-    }
-    if (!std::isfinite(feedback.hindrance) || feedback.hindrance < 0.0F) {
-      throw ModelError("hindrance must be finite and not negative", ".flowFeedback");
-    }
-    if (!positive(feedback.max_volume_fraction) || feedback.max_volume_fraction >= 1.0F) {
-      throw ModelError("the largest volume fraction must lie between zero and one",
-                       ".flowFeedback");
-    }
-    if (!std::isfinite(feedback.coupling_tolerance) || feedback.coupling_tolerance < 0.0F) {
-      throw ModelError("the coupling tolerance must be finite and not negative", ".flowFeedback");
-    }
+  }
+  const auto& feedback = definition.flow_feedback;
+  const auto positive = [](float value) { return std::isfinite(value) && value > 0.0F; };
+  if (!positive(definition.flow_tolerance)) {
+    throw ModelError("the flow tolerance must be finite and positive", ".numerics.flow.tolerance");
+  }
+  if (!positive(feedback.averaging_radius)) {
+    throw ModelError("the averaging radius must be finite and positive",
+                     ".flowFeedback.averagingRadius");
+  }
+  if (!std::isfinite(feedback.hindrance) || feedback.hindrance < 0.0F) {
+    throw ModelError("hindrance must be finite and not negative", ".flowFeedback.hindrance");
+  }
+  if (!positive(feedback.max_volume_fraction) || feedback.max_volume_fraction >= 1.0F) {
+    throw ModelError("the largest volume fraction must lie between zero and one",
+                     ".flowFeedback.maxVolumeFraction");
+  }
+  if (!std::isfinite(feedback.coupling_tolerance) || feedback.coupling_tolerance < 0.0F) {
+    throw ModelError("the coupling tolerance must be finite and not negative",
+                     ".flowFeedback.couplingTolerance");
   }
 }
 
@@ -871,30 +823,28 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
     entering.push_back(medium.inlet.at(time));
     leaving.push_back(medium.outlet);
   }
-  if (flow == DeviceFlow::axis) {
-    spec.boundary(inlet).values = entering;
-    spec.boundary(opposite(inlet)).values = leaving;
-    return;
-  }
   if (flow != DeviceFlow::ports) {
     return;
   }
-  const auto& layout = std::get<Layout>(definition.environment.device());
   const auto fluxes = port_fluxes(spec);
+  const auto in_chamber = std::holds_alternative<Chamber>(definition.environment.device());
   std::array<std::size_t, 6> patch_of_face{};
   for (const auto face : faces) {
     if (spec.boundary(face).kind == GridBoundaryKind::fixed) {
       spec.boundary(face).values = leaving;
     }
   }
-  for (const auto& port : layout.ports) {
+  for (const auto& port : stated_ports) {
     auto& boundary = spec.boundary(port.side);
     auto& patch = boundary.patches.at(patch_of_face[static_cast<std::size_t>(port.side)]++);
-    // Media enters where the port's flow runs into the device.
-    const auto index = static_cast<std::size_t>(&port - layout.ports.data());
-    const auto inward = spec.velocity_field.has_value()
-                            ? fluxes[index] > 0.0
-                            : port.speed.has_value() && *port.speed > 0.0F;
+    // Media enters where the port's flow runs into the device. A port that
+    // states a speed says so itself, and the solved flow says it for a port
+    // that holds a pressure. The inlet medium also stands at a side of a
+    // chamber that is an inlet at rest, and diffuses in.
+    const auto index = static_cast<std::size_t>(&port - stated_ports.data());
+    const auto held = ports[index].value;
+    const auto inward =
+        port.speed.has_value() ? held > 0.0F || (in_chamber && held == 0.0F) : fluxes[index] > 0.0;
     patch.values = inward ? entering : leaving;
     if (index < port_reservoirs.size() && port_reservoirs[index] < reservoir_levels.size()) {
       // A reservoir stands just outside its ports whichever way they flow.
@@ -907,7 +857,7 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
     for (const auto& [signal, value] : port.media) {
       const auto index = index_of(symbols.signals, signal.name);
       if (index == symbols.signals.size()) {
-        throw ModelError("a layout port carries signal '" + signal.name +
+        throw ModelError("a port carries signal '" + signal.name +
                          "', which the device does not carry");
       }
       patch.values[index] = value;
@@ -923,8 +873,6 @@ void Model::Impl::assemble_simulation() {
   auto projection = detail::project_device(environment.device(), with_grid, spacing,
                                            static_cast<std::uint32_t>(symbols.signals.size()));
   flow = projection.flow;
-  flow_axis = projection.axis;
-  inlet = projection.inlet;
   ports = projection.ports;
   classify_flow();
 
@@ -937,23 +885,13 @@ void Model::Impl::assemble_simulation() {
   if (with_grid) {
     auto& spec = projection.grid;
     const auto& media = environment.media();
-    spec.integration = environment.integration();
     spec.advection_scheme = environment.advection();
     spec.solver = environment.solver();
     for (std::size_t signal = 0; signal < media.size(); ++signal) {
       spec.diffusion[signal] = media[signal].second.diffusion;
     }
     set_boundaries(spec, 0.0);
-    base_mobility = gap_mobility(spec);
-    if (flow == DeviceFlow::axis && environment.flow_speed() != 0.0F) {
-      spec.velocity_field =
-          simulation
-              ->solve_depth_averaged_flow(spec, base_mobility,
-                                          {.mean_inlet_speed = signed_flow_speed(),
-                                           .axis = flow_axis,
-                                           .viscosity = fluid().viscosity})
-              .field;
-    } else if (flow == DeviceFlow::ports) {
+    if (flow == DeviceFlow::ports) {
       const auto driven =
           std::ranges::any_of(ports, [](const FlowPort& port) { return port.value != 0.0F; });
       if (driven) {
@@ -998,20 +936,15 @@ void Model::Impl::adopt(const SimulationCheckpoint& checkpoint) {
   const auto& environment = definition.environment;
   const auto spacing =
       environment.spacing().value_or(detail::default_spacing(environment.device()));
-  const auto projection = detail::project_device(environment.device(), false, spacing, 0);
   // A device's flow and ports follow from its geometry, which a projection
   // without a grid does not lay out; the grid the checkpoint holds stands in.
   if (signal_count != 0) {
     const auto laid_out = detail::project_device(environment.device(), true, spacing,
                                                  static_cast<std::uint32_t>(signal_count));
     flow = laid_out.flow;
-    flow_axis = laid_out.axis;
-    inlet = laid_out.inlet;
     ports = laid_out.ports;
     classify_flow();
-    base_mobility = gap_mobility(simulation->signal_grid()->spec());
   }
-  static_cast<void>(projection);
 }
 
 float Model::Impl::division_target(const StrainRules& rules, CellId id, float length) const {
@@ -1250,43 +1183,12 @@ void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion) {
 }
 
 void Model::Impl::solve_flow(const FlowDrag& cells) {
-  const auto& feedback = definition.flow_feedback;
-  const auto& spec = simulation->signal_grid()->spec();
-  const auto viscosity = fluid().viscosity;
-  if (flow == DeviceFlow::axis) {
-    simulation->set_velocity_field(
-        simulation
-            ->solve_depth_averaged_flow(spec, base_mobility,
-                                        {.mean_inlet_speed = signed_flow_speed(),
-                                         .axis = flow_axis,
-                                         .viscosity = viscosity,
-                                         .relative_tolerance = feedback.tolerance,
-                                         .max_iterations = feedback.max_iterations,
-                                         .cells = cells})
-            .field);
-    return;
-  }
-  auto solved = spec;
+  auto solved = simulation->signal_grid()->spec();
   solve_ports(solved, cells);
   simulation->set_velocity_field(std::move(solved.velocity_field));
 }
 
 void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
-  if (inertial) {
-    solved_drag = cells;
-    if (fluid_state.velocity.empty()) {
-      advance_fluid(spec, 0.0F, true);
-    } else {
-      // A fluid in motion keeps its momentum, and meets what the cells now
-      // exert on it over the steps that come.
-      fluid_steady = false;
-      spec.velocity_field =
-          detail::make_velocity_field(spec, detail::FlowGridLayout(spec), fluid_state.velocity);
-    }
-    return;
-  }
-  const auto& feedback = definition.flow_feedback;
-  const auto& layout = std::get<Layout>(definition.environment.device());
   const auto viscosity = fluid().viscosity;
   // A basis does not depend on what the ports hold, so ports that drive no
   // flow at present are solved with one that does.
@@ -1295,57 +1197,20 @@ void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
   if (!drives) {
     driving.front().value += 1.0F;
   }
-  if (layout.resolved_flow) {
-    auto solved = simulation->solve_resolved_port_flow(spec, driving, {},
-                                                       {.viscosity = viscosity,
-                                                        .relative_tolerance = layout.flow_tolerance,
-                                                        .cells = cells,
-                                                        .keep_basis = scheduled_ports});
-    port_states = std::move(solved.ports);
-    port_basis = std::move(solved.basis);
-    spec.velocity_field = std::move(solved.field);
-  } else {
-    auto solved =
-        simulation->solve_depth_averaged_port_flow(spec, driving, base_mobility,
-                                                   {.viscosity = viscosity,
-                                                    .relative_tolerance = layout.flow_tolerance,
-                                                    .max_iterations = feedback.max_iterations,
-                                                    .cells = cells,
-                                                    .keep_basis = scheduled_ports});
-    port_states = std::move(solved.ports);
-    port_basis = std::move(solved.basis);
-    spec.velocity_field = std::move(solved.field);
-  }
+  auto solved = simulation->solve_flow(spec, driving,
+                                       {.solver = flow_solver,
+                                        .viscosity = viscosity,
+                                        .relative_tolerance = definition.flow_tolerance,
+                                        .max_iterations = definition.flow_max_iterations,
+                                        .forcing = cells,
+                                        .keep_basis = scheduled_ports});
+  port_states = std::move(solved.ports);
+  port_basis = std::move(solved.basis);
+  spec.velocity_field = std::move(solved.field);
   solved_drag = cells;
   if (!drives) {
     combine_ports(spec);
   }
-}
-
-void Model::Impl::advance_fluid(SignalGridSpec& spec, float dt, bool settle) {
-  // A fluid at rest that neither a port nor a cell drives stays at rest.
-  if (fluid_state.velocity.empty() && !ports_drive(ports) && solved_drag.source.empty()) {
-    return;
-  }
-  const auto& layout = std::get<Layout>(definition.environment.device());
-  const auto units = fluid();
-  auto advanced = simulation->advance_inertial_flow(
-      spec, ports, {}, settle ? FlowState{} : fluid_state,
-      {.density = settle ? 0.0F : units.density,
-       .viscosity = units.viscosity,
-       .duration = settle ? 1.0F : dt,
-       // The flow counts as steady once a whole step would change it by
-       // less than a hundred times the tolerance of its solves.
-       .steady_tolerance = settle ? 0.0F : 100.0F * layout.flow_tolerance / dt,
-       .relative_tolerance = layout.flow_tolerance,
-       .cells = solved_drag});
-  const auto time = fluid_state.time + (settle ? 0.0 : static_cast<double>(dt));
-  fluid_state = std::move(advanced.state);
-  fluid_state.time = time;
-  // The Stokes flow is where a fluid with inertia starts, not where it rests.
-  fluid_steady = !settle && advanced.report.steady;
-  port_states = std::move(advanced.ports);
-  spec.velocity_field = std::move(advanced.field);
 }
 
 void Model::Impl::combine_ports(SignalGridSpec& spec) {
@@ -1391,11 +1256,6 @@ JsonValue Model::Impl::fluid_json() const {
     held.push_back(port.value);
   }
   return JsonValue::object({
-      {"velocity", detail::floats_to_json(fluid_state.velocity)},
-      {"previous_velocity", detail::floats_to_json(fluid_state.previous_velocity)},
-      {"time_step", JsonValue::number(static_cast<double>(fluid_state.time_step))},
-      {"time", JsonValue::number(fluid_state.time)},
-      {"steady", JsonValue::boolean(fluid_steady)},
       {"ports", detail::floats_to_json(carried)},
       {"held", detail::floats_to_json(held)},
   });
@@ -1409,31 +1269,16 @@ void Model::Impl::restore_flow(const JsonValue& held) {
       exerted == nullptr || !exerted->is_array() || moving == nullptr || !moving->is_object()) {
     throw CheckpointError("checkpoint model flow is invalid");
   }
-  FlowState restored;
   std::vector<float> carried;
   std::vector<float> values;
-  bool steady = false;
   try {
     steps_since_flow = std::stoull(steps->as_integer_token());
     solved_deposit = detail::expect_floats(*exerted, detail::JsonPath{});
-    const auto* velocity = moving->find("velocity");
-    const auto* previous = moving->find("previous_velocity");
-    const auto* time_step = moving->find("time_step");
-    const auto* time = moving->find("time");
-    const auto* settled = moving->find("steady");
     const auto* ports_held = moving->find("ports");
     const auto* port_values = moving->find("held");
-    if (moving->as_object().size() != 7 || port_values == nullptr || velocity == nullptr ||
-        previous == nullptr || time_step == nullptr || !time_step->is_number() || time == nullptr ||
-        !time->is_number() || settled == nullptr || !settled->is_boolean() ||
-        ports_held == nullptr) {
+    if (moving->as_object().size() != 2 || port_values == nullptr || ports_held == nullptr) {
       throw CheckpointError("checkpoint model flow is invalid");
     }
-    restored.velocity = detail::expect_floats(*velocity, detail::JsonPath{});
-    restored.previous_velocity = detail::expect_floats(*previous, detail::JsonPath{});
-    restored.time_step = static_cast<float>(time_step->as_number());
-    restored.time = time->as_number();
-    steady = settled->as_boolean();
     carried = detail::expect_floats(*ports_held, detail::JsonPath{});
     values = detail::expect_floats(*port_values, detail::JsonPath{});
   } catch (const std::exception&) {
@@ -1451,31 +1296,6 @@ void Model::Impl::restore_flow(const JsonValue& held) {
   }
   for (std::size_t port = 0; port < ports.size(); ++port) {
     ports[port].value = values[port];
-  }
-  if (!inertial) {
-    if (!restored.velocity.empty() || !restored.previous_velocity.empty()) {
-      throw CheckpointError("checkpoint model flow moves a fluid the model gives no inertia");
-    }
-  } else {
-    const auto faces =
-        simulation->has_signal_grid()
-            ? detail::FlowGridLayout(simulation->signal_grid()->spec()).total_face_count()
-            : std::size_t{0};
-    const auto fits = [&](const std::vector<float>& field) {
-      return field.empty() || field.size() == faces;
-    };
-    if (!fits(restored.velocity) || !fits(restored.previous_velocity) ||
-        !std::isfinite(restored.time_step) || restored.time_step < 0.0F ||
-        !std::isfinite(restored.time)) {
-      throw CheckpointError("checkpoint model flow does not match the model's lattice");
-    }
-    fluid_state = std::move(restored);
-    fluid_steady = steady;
-    if (!fluid_state.velocity.empty()) {
-      const auto& spec = simulation->signal_grid()->spec();
-      simulation->set_velocity_field(
-          detail::make_velocity_field(spec, detail::FlowGridLayout(spec), fluid_state.velocity));
-    }
   }
   if (solved_deposit.empty()) {
     return;
@@ -1560,15 +1380,14 @@ void Model::Impl::advance_reservoirs(float dt, std::span<const double> overflows
     return;
   }
   const auto& spec = simulation->signal_grid()->spec();
-  const auto& layout = std::get<Layout>(definition.environment.device());
   const auto signal_count = symbols.signals.size();
   const auto offsets = signal_boundary_region_offsets(spec);
   const auto& amounts = report.signals->boundary_amounts;
   // The amount of every signal each reservoir's ports carried into the device.
   std::vector<std::vector<double>> taken(reservoirs.size(), std::vector<double>(signal_count));
   std::array<std::size_t, 6> patch_of_face{};
-  for (std::size_t port = 0; port < layout.ports.size(); ++port) {
-    const auto face = static_cast<std::size_t>(layout.ports[port].side);
+  for (std::size_t port = 0; port < stated_ports.size(); ++port) {
+    const auto face = static_cast<std::size_t>(stated_ports[port].side);
     const auto region = offsets[face] + 1 + patch_of_face[face]++;
     const auto reservoir = port_reservoirs[port];
     if (reservoir >= reservoirs.size()) {
@@ -1602,20 +1421,14 @@ void Model::Impl::apply_ports() {
   if (!scheduled_ports || !simulation->has_signal_grid()) {
     return;
   }
-  const auto& layout = std::get<Layout>(definition.environment.device());
   const auto time = simulation->time();
   bool changed = false;
   for (std::size_t port = 0; port < ports.size(); ++port) {
-    const auto value = detail::port_value(layout.ports[port], time);
+    const auto value = detail::port_value(stated_ports[port], time);
     changed = changed || value != ports[port].value;
     ports[port].value = value;
   }
   if (!changed) {
-    return;
-  }
-  if (inertial) {
-    // A fluid with inertia follows its ports over the steps that come.
-    fluid_steady = false;
     return;
   }
   // The flow is linear in what the ports hold, so their new values combine
@@ -1764,7 +1577,13 @@ void Model::Impl::settle_daughter(CellId id, const CellSnapshot& parent) {
 void Model::Impl::divide(CellId parent_id) {
   const auto parent = simulation->cell(parent_id);
   const auto& rules = strain(static_cast<std::size_t>(parent.cell_type));
-  const auto [first, second] = simulation->divide_equal(parent_id);
+  const auto fraction =
+      rules.division_fraction.has_value()
+          ? detail::draw(*rules.division_fraction, {.seed = definition.seed,
+                                                    .cell = parent_id,
+                                                    .purpose = DrawPurpose::division_fraction})
+          : 0.5F;
+  const auto [first, second] = simulation->divide(parent_id, fraction);
   settle_daughter(first, parent);
   settle_daughter(second, parent);
   if (rules.anchors && parent.fixed) {
@@ -1817,9 +1636,8 @@ void Model::Impl::step(float dt) {
   if (completed_steps == std::numeric_limits<std::uint64_t>::max()) {
     throw std::overflow_error("the model's step counter is exhausted");
   }
-  const bool changes_grid = scheduled_ports || inertial || scheduled_inlets ||
-                            !reservoir_levels.empty() || !degradation_outputs.empty() ||
-                            definition.flow_resolve_interval != 0;
+  const bool changes_grid = scheduled_ports || scheduled_inlets || !reservoir_levels.empty() ||
+                            !degradation_outputs.empty() || definition.flow_resolve_interval != 0;
   detail::SimulationStep step(*simulation, changes_grid);
   auto material = step.protect_material();
   const bool may_resize = division_output || removal_output;
@@ -1827,23 +1645,13 @@ void Model::Impl::step(float dt) {
   auto growth_before = step.protect_growth(may_resize || growth_output);
   auto types_before = step.protect_types(may_resize || may_switch);
   detail::StepRollback controller(true, completed_steps, reservoir_levels, ports, port_states,
-                                  fluid_steady, steps_since_flow);
-  detail::StepRollback fluid(inertial && dt > 0, fluid_state);
+                                  steps_since_flow);
   // Applying a schedule only solves a basis when there is none yet.
-  detail::StepRollback first_basis(scheduled_ports && !inertial && port_basis.empty(), port_basis,
-                                   solved_drag);
+  detail::StepRollback first_basis(scheduled_ports && port_basis.empty(), port_basis, solved_drag);
   // Publish the new report only on success. The previous report may hold
   // large per-cell arrays, so keep it in place throughout the trial.
   StepReport report;
   apply_ports();
-  if (inertial && !fluid_steady && dt > 0.0F && simulation->has_signal_grid()) {
-    auto spec = simulation->signal_grid()->spec();
-    advance_fluid(spec, dt, false);
-    if (spec.velocity_field.has_value()) {
-      simulation->set_velocity_field(std::move(spec.velocity_field));
-      push_boundaries();
-    }
-  }
   report.ports = port_states;
   const auto overflows = reservoir_overflows(dt);
   apply_inlets();
@@ -1971,9 +1779,9 @@ void Model::Impl::step(float dt) {
     if (definition.flow_resolve_interval != 0) {
       auto sampled = *dynamics;
       sample_surroundings(sampled);
-      motion = step.advance(dt, &sampled, contact_parameters, constraint_parameters);
+      motion = step.advance(dt, &sampled);
     } else {
-      motion = step.advance(dt, &*dynamics, contact_parameters, constraint_parameters);
+      motion = step.advance(dt, &*dynamics);
     }
     report.contacts = motion.report;
     if (dt > 0.0F) {
@@ -2057,6 +1865,18 @@ ModelBuilder& ModelBuilder::resolving_flow_every(std::uint64_t steps, FlowFeedba
   return *this;
 }
 
+ModelBuilder& ModelBuilder::solving_flow_to(float tolerance, std::uint32_t max_iterations) {
+  if (!std::isfinite(tolerance) || tolerance <= 0.0F) {
+    throw ModelError("the flow tolerance must be finite and positive");
+  }
+  if (max_iterations == 0) {
+    throw ModelError("the flow solve needs at least one iteration");
+  }
+  definition_.flow_tolerance = tolerance;
+  definition_.flow_max_iterations = max_iterations;
+  return *this;
+}
+
 ModelBuilder& ModelBuilder::refreshing_degradation_every(std::uint64_t steps,
                                                          float averaging_radius) {
   definition_.degradation_interval = steps;
@@ -2083,7 +1903,7 @@ ModelBuilder& ModelBuilder::resource_name(std::string name) {
         "a resource name is lower-case letters, digits, hyphens, and dots, at most "
         "253 characters");
   }
-  definition_.metadata.name = std::move(name);
+  definition_.resource_name = std::move(name);
   return *this;
 }
 
@@ -2180,24 +2000,17 @@ namespace {
 }  // namespace
 
 Model Model::restore(const CheckpointDocument& document, Backend backend) {
-  const auto& controller = document.controller;
-  if (!controller.is_object() || controller.find("kind") == nullptr ||
-      !controller.find("kind")->is_string() ||
-      controller.find("kind")->as_string() != model_controller_kind) {
-    throw CheckpointError("checkpoint does not hold a model; load it as a bare simulation");
+  const auto run = detail::checkpoint_run(document);
+  const auto& held = document.model;
+  const auto* completed = held.find("completed_steps");
+  const auto* reservoirs = held.find("reservoirs");
+  const auto* flow = held.find("flow");
+  if (completed == nullptr || reservoirs == nullptr || flow == nullptr ||
+      held.as_object().size() != 4 || !completed->is_integer() || !reservoirs->is_array() ||
+      !flow->is_object()) {
+    throw CheckpointError(
+        "a checkpoint's model holds completed_steps, reservoirs, flow, and definition");
   }
-  const auto* version = controller.find("version");
-  const auto* definition = controller.find("definition");
-  const auto* completed = controller.find("completed_steps");
-  const auto* reservoirs = controller.find("reservoirs");
-  const auto* flow = controller.find("flow");
-  if (version == nullptr || definition == nullptr || completed == nullptr ||
-      reservoirs == nullptr || !reservoirs->is_array() || controller.as_object().size() != 6 ||
-      flow == nullptr || !flow->is_object() || !version->is_integer() || !completed->is_integer() ||
-      version->as_integer_token() != std::to_string(model_controller_version)) {
-    throw CheckpointError("checkpoint holds a model of an unsupported form");
-  }
-  const auto run = resolve_document(*definition);
   auto impl = std::make_unique<Impl>(run_model_definition(run), backend);
   impl->run = run;
   impl->validate_definition();
@@ -2205,12 +2018,12 @@ Model Model::restore(const CheckpointDocument& document, Backend backend) {
   impl->check_references();
   impl->adopt(document.simulation);
   // The reservoirs hold what the run left in them.
-  for (const auto& held : reservoirs->as_array()) {
-    if (!held.is_array()) {
+  for (const auto& reservoir : reservoirs->as_array()) {
+    if (!reservoir.is_array()) {
       throw CheckpointError("checkpoint model reservoirs are invalid");
     }
     std::vector<double> levels;
-    for (const auto& level : held.as_array()) {
+    for (const auto& level : reservoir.as_array()) {
       if (!level.is_number() || !std::isfinite(level.as_number()) || level.as_number() < 0.0) {
         throw CheckpointError("checkpoint model reservoirs are invalid");
       }
@@ -2244,19 +2057,9 @@ void Model::step(float dt) {
 }
 
 CheckpointDocument Model::checkpoint_document(const JsonValue& provenance) const {
-  const auto labels = [](const std::vector<std::string>& names) {
-    ChannelMetadata::Labels result;
-    result.reserve(names.size());
-    for (const auto& name : names) {
-      result.emplace_back(name);
-    }
-    return result;
-  };
   return {
       .simulation = impl_->simulation->checkpoint(),
-      .controller = JsonValue::object({
-          {"kind", JsonValue::string(std::string(model_controller_kind))},
-          {"version", JsonValue::integer(std::uint64_t{model_controller_version})},
+      .model = JsonValue::object({
           {"completed_steps", JsonValue::integer(impl_->completed_steps)},
           {"reservoirs", reservoirs_json(impl_->reservoir_levels)},
           {"flow", JsonValue::object({
@@ -2268,8 +2071,6 @@ CheckpointDocument Model::checkpoint_document(const JsonValue& provenance) const
       }),
       .provenance = provenance,
       .source_backend = impl_->simulation->backend_info(),
-      .channel_metadata = {.species = labels(impl_->symbols.species),
-                           .signals = labels(impl_->symbols.signals)},
   };
 }
 
@@ -2295,8 +2096,8 @@ RunOptions run_options(const RunDefinition& run, const std::filesystem::path& di
     throw ModelError("an output path is required unless the run states one");
   }
   auto dt = overrides.dt.has_value() ? overrides.dt : run.time_step;
-  if (!dt.has_value() && run.model.has_value()) {
-    dt = run.model->time_step;
+  if (!dt.has_value()) {
+    dt = run.model.time_step;
   }
   if (!dt.has_value()) {
     throw ModelError("a time step is required unless the model or run states one");
@@ -2472,12 +2273,79 @@ const SymbolTable& Model::symbols() const noexcept {
   return impl_->symbols;
 }
 
-Simulation& Model::simulation() noexcept {
-  return *impl_->simulation;
+ContactGraph Model::find_cell_contacts() const {
+  return impl_->simulation->find_cell_contacts();
 }
 
-const Simulation& Model::simulation() const noexcept {
-  return *impl_->simulation;
+ExternalContactGraph Model::find_external_contacts() const {
+  return impl_->simulation->find_external_contacts();
+}
+
+std::vector<Link> Model::links() const {
+  return impl_->simulation->links();
+}
+
+std::optional<CellId> Model::lineage_parent(CellId id) const noexcept {
+  return impl_->simulation->lineage_parent(id);
+}
+
+std::vector<float> Model::sample_signals(Vec3 position) const {
+  return impl_->simulation->sample_signals(position);
+}
+
+std::vector<float> Model::wall_shear_stress() const {
+  const auto* grid = impl_->simulation->signal_grid();
+  if (grid == nullptr || !grid->spec().velocity_field.has_value()) {
+    throw ModelError("wall shear stress needs a device with a flow");
+  }
+  if (impl_->flow_solver != FlowSolverKind::resolved) {
+    throw ModelError(
+        "wall shear stress needs resolved flow: the shallow solver carries no "
+        "profile across its gap, whose floor and roof bear 6 viscosity u / H at a "
+        "column's mean speed u and height H");
+  }
+  return microsimulator::wall_shear_stress(grid->spec(), impl_->fluid().viscosity);
+}
+
+Simulation& detail::ModelAccess::simulation(Model& model) noexcept {
+  return *model.impl_->simulation;
+}
+
+const Simulation& detail::ModelAccess::simulation(const Model& model) noexcept {
+  return *model.impl_->simulation;
+}
+
+namespace {
+
+[[nodiscard]] ChannelMetadata labels_of(const SymbolTable& symbols) {
+  const auto labels = [](const std::vector<std::string>& names) {
+    return ChannelMetadata::Labels(names.begin(), names.end());
+  };
+  return {.species = labels(symbols.species), .signals = labels(symbols.signals)};
+}
+
+}  // namespace
+
+ChannelMetadata detail::channel_metadata(const Model& model) {
+  return labels_of(model.symbols());
+}
+
+RunDefinition detail::checkpoint_run(const CheckpointDocument& document) {
+  const auto* definition = document.model.find("definition");
+  if (definition == nullptr) {
+    throw CheckpointError("checkpoint does not hold a model");
+  }
+  return resolve_document(*definition);
+}
+
+ChannelMetadata detail::channel_metadata(const CheckpointDocument& document) {
+  return labels_of(ModelAccess::symbols(run_model_definition(checkpoint_run(document))));
+}
+
+SymbolTable detail::ModelAccess::symbols(ModelDefinition definition) {
+  Model::Impl impl(std::move(definition), Backend::cpu());
+  impl.declare_symbols();
+  return std::move(impl.symbols);
 }
 
 float FieldView::operator()(std::uint32_t x, std::uint32_t y, std::uint32_t z) const {
@@ -2488,37 +2356,38 @@ float FieldView::operator()(std::uint32_t x, std::uint32_t y, std::uint32_t z) c
 }
 
 CellId CellRef::id() const noexcept {
-  return model_->simulation().world().geometry_state().ids[slot_];
+  return detail::ModelAccess::simulation(*model_).world().geometry_state().ids[slot_];
 }
 
 Vec3 CellRef::position() const noexcept {
-  const auto geometry = model_->simulation().world().geometry_state();
+  const auto geometry = detail::ModelAccess::simulation(*model_).world().geometry_state();
   return {geometry.position_x[slot_], geometry.position_y[slot_], geometry.position_z[slot_]};
 }
 
 Vec3 CellRef::direction() const noexcept {
-  const auto geometry = model_->simulation().world().geometry_state();
+  const auto geometry = detail::ModelAccess::simulation(*model_).world().geometry_state();
   return {geometry.direction_x[slot_], geometry.direction_y[slot_], geometry.direction_z[slot_]};
 }
 
 float CellRef::length() const noexcept {
-  return model_->simulation().world().geometry_state().lengths[slot_];
+  return detail::ModelAccess::simulation(*model_).world().geometry_state().lengths[slot_];
 }
 
 float CellRef::radius() const noexcept {
-  return model_->simulation().world().geometry_state().radii[slot_];
+  return detail::ModelAccess::simulation(*model_).world().geometry_state().radii[slot_];
 }
 
 float CellRef::growth_rate() const noexcept {
-  return model_->simulation().world().cell_attributes().growth_rates[slot_];
+  return detail::ModelAccess::simulation(*model_).world().cell_attributes().growth_rates[slot_];
 }
 
 bool CellRef::fixed() const noexcept {
-  return model_->simulation().world().cell_attributes().fixed[slot_] != 0;
+  return detail::ModelAccess::simulation(*model_).world().cell_attributes().fixed[slot_] != 0;
 }
 
 const std::string& CellRef::strain() const {
-  const auto type = model_->simulation().world().cell_attributes().cell_types[slot_];
+  const auto type =
+      detail::ModelAccess::simulation(*model_).world().cell_attributes().cell_types[slot_];
   return model_->impl_->strain_names.at(static_cast<std::size_t>(type));
 }
 
@@ -2528,7 +2397,10 @@ float CellRef::operator[](const Species& species) const {
   if (index == names.size()) {
     throw ModelError("the model holds no species '" + species.name + "'");
   }
-  return model_->simulation().world().species_state().levels[(slot_ * names.size()) + index];
+  return detail::ModelAccess::simulation(*model_)
+      .world()
+      .species_state()
+      .levels[(slot_ * names.size()) + index];
 }
 
 float CellRef::operator[](const Property& property) const {
@@ -2537,7 +2409,10 @@ float CellRef::operator[](const Property& property) const {
   if (index == names.size()) {
     throw ModelError("the model holds no property '" + property.name + "'");
   }
-  return model_->simulation().world().property_state().values[(slot_ * names.size()) + index];
+  return detail::ModelAccess::simulation(*model_)
+      .world()
+      .property_state()
+      .values[(slot_ * names.size()) + index];
 }
 
 }  // namespace microsimulator

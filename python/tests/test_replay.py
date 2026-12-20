@@ -7,21 +7,25 @@ from typing import Any, cast
 
 import pytest
 import rfc8785
-from microsimulator import (
-    BackendKind,
+from engine import (
     CellInit,
-    ChannelMetadata,
     GridShape,
-    ModelContext,
     SignalGridSpec,
     Simulation,
+    save_checkpoint,
+)
+from microsimulator import (
+    BackendKind,
+    ModelContext,
     Vec3,
     build_model,
-    load_scene,
-    save_checkpoint,
 )
 from microsimulator.cli import main
 from microsimulator.replay import ReplayExportError, export_replay
+
+
+def _frame(path: Path) -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(path.read_text())["frame"])
 
 
 def lifecycle_checkpoints(directory: Path) -> list[Path]:
@@ -39,7 +43,7 @@ def lifecycle_checkpoints(directory: Path) -> list[Path]:
         if ordinal == 1:
             simulation.step(0.2)
         elif ordinal == 2:
-            simulation.divide_equal(parent)
+            simulation.divide(parent)
         elif ordinal == 3:
             simulation.remove_cell(2)
             simulation.step(0.1)
@@ -47,7 +51,6 @@ def lifecycle_checkpoints(directory: Path) -> list[Path]:
         save_checkpoint(
             simulation,
             path,
-            channel_metadata=ChannelMetadata(species=("Reporter",)),
             provenance={"model": {"path": "/missing/model-that-must-not-be-imported.py"}},
         )
         paths.append(path)
@@ -68,19 +71,19 @@ def test_ordered_export_preserves_topology_labels_equal_times_and_input_files(
     assert (
         hashlib.sha256(rfc8785.dumps(recording)).hexdigest() == manifest["integrity"]["recording"]
     )
-    frames = [load_scene(summary.output / entry["file"]) for entry in recording["frames"]]
-    assert [len(frame.cells) for frame in frames] == [1, 1, 2, 1]
-    assert frames[1].cells[0].length > frames[0].cells[0].length
-    assert [cell.id for cell in frames[2].cells] == [2, 3]
-    assert frames[3].cells[0].id == 3
-    assert frames[2].time == frames[1].time
+    frames = [_frame(summary.output / entry["file"]) for entry in recording["frames"]]
+    assert [len(frame["cells"]) for frame in frames] == [1, 1, 2, 1]
+    assert frames[1]["cells"][0]["length"] > frames[0]["cells"][0]["length"]
+    assert [cell["id"] for cell in frames[2]["cells"]] == ["2", "3"]
+    assert frames[3]["cells"][0]["id"] == "3"
+    assert frames[2]["time"] == frames[1]["time"]
     for ordinal, (entry, source) in enumerate(zip(recording["frames"], paths, strict=True)):
         assert entry["ordinal"] == ordinal
         assert entry["checkpoint_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
         encoded = (summary.output / entry["file"]).read_bytes()
         assert entry["bytes"] == len(encoded)
         assert entry["sha256"] == hashlib.sha256(encoded).hexdigest()
-        assert frames[ordinal].channel_metadata.species == ("Reporter",)
+        assert frames[ordinal]["channel_metadata"]["species"] == ["species 0"]
     assert [path.read_bytes() for path in paths] == before
 
 
@@ -101,9 +104,9 @@ def test_source_backend_preserved_while_exporting_without_original_device(tmp_pa
     assert manifest["recording"]["export_backend"]["kind"] == "cpu"
     entry = manifest["recording"]["frames"][0]
     assert entry["source_backend"] == source["source_backend"]
-    scene = load_scene(result.output / entry["file"])
-    assert scene.backend.kind == "cuda"
-    assert scene.backend.device_index == 7
+    scene = _frame(result.output / entry["file"])
+    assert scene["backend"]["kind"] == "cuda"
+    assert scene["backend"]["device_index"] == 7
 
 
 def test_failure_is_attributed_to_ordinal_and_leaves_no_partial_bundle(tmp_path: Path) -> None:
@@ -163,18 +166,15 @@ def test_signal_grid_changes_are_independent_frames(tmp_path: Path) -> None:
             spec.shape = shape
             spec.spacing = Vec3(1, 1, 1)
             spec.diffusion = [0, 0]
-            spec.advection = [Vec3(), Vec3()]
             simulation.configure_signal_grid(spec, [1.0] * (2 * size**3))
         path = tmp_path / f"{ordinal}.json"
         save_checkpoint(simulation, path)
         paths.append(path)
     result = export_replay(paths, tmp_path / "grid")
-    frames = [
-        load_scene(result.output / f"frames/{ordinal:08d}.scene.json") for ordinal in range(3)
-    ]
-    assert frames[0].signal_grid is None
-    assert frames[1].signal_grid is not None and frames[1].signal_grid.shape == (1, 1, 1)
-    assert frames[2].signal_grid is not None and frames[2].signal_grid.shape == (3, 3, 3)
+    frames = [_frame(result.output / f"frames/{ordinal:08d}.scene.json") for ordinal in range(3)]
+    assert frames[0]["signal_grid"] is None
+    assert frames[1]["signal_grid"]["shape"] == [1, 1, 1]
+    assert frames[2]["signal_grid"]["shape"] == [3, 3, 3]
 
 
 def test_export_bounds_and_parent_io_failures_are_actionable(tmp_path: Path) -> None:
@@ -203,12 +203,16 @@ def test_a_model_run_exports_the_events_its_checkpoints_record(tmp_path: Path) -
     summary = export_replay(report.periodic_checkpoints, tmp_path / "bundle")
     assert summary.frame_count == 5
     manifest = json.loads((summary.output / "manifest.json").read_text())
-    frames = [
-        load_scene(summary.output / entry["file"]) for entry in manifest["recording"]["frames"]
-    ]
+    frames = [_frame(summary.output / entry["file"]) for entry in manifest["recording"]["frames"]]
     # The cell grows, divides on the second step, and loses a daughter on the third.
-    assert [[cell.id for cell in frame.cells] for frame in frames] == [[1], [2, 3], [3], [3], [3]]
-    assert frames[1].cells[0].parent_id == 1
-    assert frames[4].cells[0].length > frames[2].cells[0].length
-    assert all(frame.channel_metadata.species == ("Reporter",) for frame in frames)
-    assert [frame.time for frame in frames] == sorted(frame.time for frame in frames)
+    assert [[cell["id"] for cell in frame["cells"]] for frame in frames] == [
+        ["1"],
+        ["2", "3"],
+        ["3"],
+        ["3"],
+        ["3"],
+    ]
+    assert frames[1]["cells"][0]["parent_id"] == "1"
+    assert frames[4]["cells"][0]["length"] > frames[2]["cells"][0]["length"]
+    assert all(frame["channel_metadata"]["species"] == ["Reporter"] for frame in frames)
+    assert [frame["time"] for frame in frames] == sorted(frame["time"] for frame in frames)

@@ -3,8 +3,10 @@
 
 #include <cassert>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <set>
 #include <string>
 #include <string_view>
@@ -137,6 +139,15 @@ void test_the_prindle_mask_yields_its_trap_array(const std::filesystem::path& fi
     rows.insert(std::lround(trap.center[1] * 10.0));
   }
   assert(columns.size() == 16 && rows.size() == 31);
+  // Columns lie 135, 160, or 172.5 apart over 2400, and rows 125 apart, in
+  // tenths of a micrometer.
+  std::set<long> pitches;
+  for (auto at = columns.begin(); std::next(at) != columns.end(); ++at) {
+    pitches.insert(*std::next(at) - *at);
+  }
+  assert((pitches == std::set<long>{1350, 1600, 1725}));
+  assert(std::abs(*columns.rbegin() - *columns.begin() - 24000) <= 10);
+  assert(std::abs(*rows.rbegin() - *rows.begin() - 37500) <= 10);
   // Blocks hold more polylines, each named for its definition.
   const auto all = ms::load_mask_polylines(file, ms::max_mask_bytes, true);
   assert(all.size() > polylines.size());

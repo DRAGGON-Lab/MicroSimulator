@@ -7,7 +7,7 @@ import hashlib
 import json
 import math
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn, cast
@@ -17,7 +17,6 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     BackendKind,
     Model,
     RunReport,
-    Session,
     Simulation,
     backend_available,
     backend_device_count,
@@ -105,7 +104,7 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("--overwrite", action="store_true")
 
     validate = commands.add_parser(
-        "validate", help="check a Model, Run, or List document and say where it goes wrong"
+        "validate", help="check a Model or Run document and say where it goes wrong"
     )
     validate.add_argument("document", type=Path)
 
@@ -124,7 +123,7 @@ def _add_source_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--definition",
         type=Path,
-        help="Model, Run, or List document to build the model from; no code is executed",
+        help="Model or Run document to build the model from; no code is executed",
     )
     parser.add_argument(
         "--backend",
@@ -234,12 +233,10 @@ def _report_interval(interval: int, quiet: bool) -> int:
 
 @dataclass(frozen=True)
 class _Source:
-    """Where a command's model comes from."""
+    """The model a command names, with the provenance its checkpoints record."""
 
-    build: Callable[[], tuple[Model, dict[str, JSONValue]]]
-    # A session of the same model stepping by the given time step, with the
-    # provenance its checkpoints record.
-    open: Callable[[float], tuple[Session, dict[str, JSONValue]]]
+    model: Model
+    provenance: dict[str, JSONValue]
     # The run document the model comes from, with the directory its relative
     # paths start at. None for a model file or a checkpoint.
     document: dict[str, Any] | None = None
@@ -279,13 +276,8 @@ def _definition_source(arguments: argparse.Namespace, path: Path) -> _Source:
         "definition": {"path": str(source), "sha256": digest, "seed": int(spec["seed"])}
     }
 
-    def build() -> tuple[Model, dict[str, JSONValue]]:
-        return Model.from_definition(document, backend), provenance
-
-    def open_session(dt: float) -> tuple[Session, dict[str, JSONValue]]:
-        return Session(document, backend=backend, time_step=dt), provenance
-
-    return _Source(build, open_session, document, source.parent)
+    model = Model.from_definition(document, backend)
+    return _Source(model, provenance, document, source.parent)
 
 
 def _model_source(arguments: argparse.Namespace) -> _Source:
@@ -307,29 +299,14 @@ def _model_source(arguments: argparse.Namespace) -> _Source:
     backend = _backend(arguments, None)
     if model_path is not None:
         seed = cast(int | None, arguments.seed) or 0
-
-        def build() -> tuple[Model, dict[str, JSONValue]]:
-            context = ModelContext(backend.kind, backend.device_index, seed, parameters)
-            return build_model(model_path, context)
-
-        def open_built(dt: float) -> tuple[Session, dict[str, JSONValue]]:
-            model, provenance = build()
-            return Session(model.run_definition, time_step=dt), provenance
-
-        return _Source(build, open_built)
+        context = ModelContext(backend.kind, backend.device_index, seed, parameters)
+        return _Source(*build_model(model_path, context))
     if resume_path is None:
         raise BatchError("a model, a definition, or a checkpoint is required")
     if parameters:
         raise BatchError("--parameter is only valid with --model")
 
-    def resume() -> tuple[Model, dict[str, JSONValue]]:
-        return Model.load(resume_path, backend), _resume_provenance(resume_path)
-
-    def open_resumed(dt: float) -> tuple[Session, dict[str, JSONValue]]:
-        session = Session.load(resume_path, backend=backend, time_step=dt)
-        return session, _resume_provenance(resume_path)
-
-    return _Source(resume, open_resumed)
+    return _Source(Model.load(resume_path, backend), _resume_provenance(resume_path))
 
 
 def _print_report(report: RunReport) -> None:
@@ -348,16 +325,13 @@ def _count(value: int | None, name: str, *, least: int = 0) -> int | None:
 
 def _run(arguments: argparse.Namespace) -> int:
     source = _model_source(arguments)
-    model, provenance = source.build()
-    report = model.run_document(
+    report = source.model.run_document(
         source.document,
         source.directory,
         steps=_count(cast(int | None, arguments.steps), "--steps"),
         dt=cast(float | None, arguments.dt),
         output=cast(Path | None, arguments.output),
-        checkpoint_every=_count(
-            cast(int | None, arguments.checkpoint_every), "--checkpoint-every"
-        ),
+        checkpoint_every=_count(cast(int | None, arguments.checkpoint_every), "--checkpoint-every"),
         until_cells=_count(
             cast(int | None, arguments.stop_cell_count), "--stop-cell-count", least=1
         ),
@@ -365,7 +339,7 @@ def _run(arguments: argparse.Namespace) -> int:
         report_every=_report_interval(
             cast(int, arguments.progress_every), cast(bool, arguments.quiet)
         ),
-        provenance=provenance,
+        provenance=source.provenance,
     )
     _print_report(report)
     return 0
@@ -375,7 +349,7 @@ def _export_definition(arguments: argparse.Namespace) -> int:
     output = cast(Path, arguments.output)
     if output.exists() and not cast(bool, arguments.overwrite):
         raise BatchError(f"output already exists: {output}")
-    model, _ = _model_source(arguments).build()
+    model = _model_source(arguments).model
     kind = cast(str, arguments.kind)
     document = model.definition if kind == "model" else model.run_definition
     if output.parent != Path():

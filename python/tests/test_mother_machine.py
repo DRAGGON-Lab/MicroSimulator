@@ -13,14 +13,12 @@ from __future__ import annotations
 import math
 
 import pytest
+from engine import CellInit, ContactDynamicsParameters, Simulation
 from microsimulator import (
     Adhesion,
     BackendKind,
-    CellInit,
-    ContactDynamicsParameters,
     GrowthLoadLaw,
     PlaneConstraintInit,
-    Simulation,
     Vec3,
     backend_available,
 )
@@ -78,7 +76,7 @@ def _growth_of_the_mother_cell(length: float, strength: float, friction: float) 
     for _ in range(600):
         for held in simulation.cells():
             if held.length >= 4.0:
-                first, _ = simulation.divide_equal(held.id)
+                first, _ = simulation.divide(held.id)
                 if held.id == mother:
                     mother = first
         for held in simulation.cells():

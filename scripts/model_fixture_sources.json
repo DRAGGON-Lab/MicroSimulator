@@ -42,6 +42,38 @@
     "parameters": {}
   },
   {
+    "fixture": "tutorial-biophysics-box",
+    "model": "examples/tutorials/biophysics.py",
+    "seed": 42,
+    "parameters": {
+      "scenario": "box"
+    }
+  },
+  {
+    "fixture": "tutorial-biophysics-competition",
+    "model": "examples/tutorials/biophysics.py",
+    "seed": 42,
+    "parameters": {
+      "scenario": "competition"
+    }
+  },
+  {
+    "fixture": "tutorial-biophysics-short-cells",
+    "model": "examples/tutorials/biophysics.py",
+    "seed": 42,
+    "parameters": {
+      "scenario": "short_cells"
+    }
+  },
+  {
+    "fixture": "tutorial-biophysics-two-types",
+    "model": "examples/tutorials/biophysics.py",
+    "seed": 42,
+    "parameters": {
+      "scenario": "two_types"
+    }
+  },
+  {
     "fixture": "tutorial-biopixel-trap",
     "model": "examples/tutorials/biopixel_trap.py",
     "seed": 42,
@@ -66,6 +98,30 @@
     "parameters": {}
   },
   {
+    "fixture": "tutorial-gene-expression-derepression",
+    "model": "examples/tutorials/gene_expression.py",
+    "seed": 42,
+    "parameters": {
+      "scenario": "derepression"
+    }
+  },
+  {
+    "fixture": "tutorial-gene-expression-dilution",
+    "model": "examples/tutorials/gene_expression.py",
+    "seed": 42,
+    "parameters": {
+      "scenario": "dilution"
+    }
+  },
+  {
+    "fixture": "tutorial-gene-expression-oscillator",
+    "model": "examples/tutorials/gene_expression.py",
+    "seed": 42,
+    "parameters": {
+      "scenario": "oscillator"
+    }
+  },
+  {
     "fixture": "tutorial-pillar-channel",
     "model": "examples/tutorials/pillar_channel.py",
     "seed": 42,
@@ -84,9 +140,65 @@
     "parameters": {}
   },
   {
+    "fixture": "tutorial-signaling-communication",
+    "model": "examples/tutorials/signaling.py",
+    "seed": 42,
+    "parameters": {
+      "scenario": "communication"
+    }
+  },
+  {
+    "fixture": "tutorial-signaling-mutualism",
+    "model": "examples/tutorials/signaling.py",
+    "seed": 42,
+    "parameters": {
+      "scenario": "mutualism"
+    }
+  },
+  {
     "fixture": "tutorial-simbol-circuits",
     "model": "examples/tutorials/simbol_circuits.py",
     "seed": 42,
     "parameters": {}
+  },
+  {
+    "fixture": "tutorial-simbol-circuits-bba-0002",
+    "model": "examples/tutorials/simbol_circuits.py",
+    "seed": 42,
+    "parameters": {
+      "circuit": "bba_0002"
+    }
+  },
+  {
+    "fixture": "tutorial-simbol-circuits-bba-0003",
+    "model": "examples/tutorials/simbol_circuits.py",
+    "seed": 42,
+    "parameters": {
+      "circuit": "bba_0003"
+    }
+  },
+  {
+    "fixture": "tutorial-simbol-circuits-bba-0004",
+    "model": "examples/tutorials/simbol_circuits.py",
+    "seed": 42,
+    "parameters": {
+      "circuit": "bba_0004"
+    }
+  },
+  {
+    "fixture": "tutorial-simbol-circuits-bba-0005",
+    "model": "examples/tutorials/simbol_circuits.py",
+    "seed": 42,
+    "parameters": {
+      "circuit": "bba_0005"
+    }
+  },
+  {
+    "fixture": "tutorial-simbol-circuits-bba-i5200",
+    "model": "examples/tutorials/simbol_circuits.py",
+    "seed": 42,
+    "parameters": {
+      "circuit": "bba_i5200"
+    }
   }
 ]

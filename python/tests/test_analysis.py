@@ -14,17 +14,19 @@ import pyarrow.parquet as pq
 import pytest
 import rfc8785
 import zarr
+from engine import (
+    CellInit,
+    GridShape,
+    SignalGridSpec,
+    Simulation,
+    save_checkpoint,
+)
 from microsimulator import (
     BackendKind,
     BoxConstraintInit,
-    CellInit,
-    GridShape,
     PlaneConstraintInit,
-    SignalGridSpec,
-    Simulation,
     Vec3,
     backend_device_count,
-    save_checkpoint,
 )
 from microsimulator.analysis import (
     ANALYSIS_FORMAT,
@@ -57,7 +59,6 @@ def _simulation() -> tuple[Simulation, int]:
     grid.signal_count = 1
     grid.shape = shape
     grid.diffusion = [0.0]
-    grid.advection = [Vec3()]
     simulation.configure_signal_grid(grid, [1.0, 2.0])
 
     first = CellInit()
@@ -103,41 +104,24 @@ def _recipe_simulation() -> Simulation:
     return simulation
 
 
-@pytest.mark.parametrize("schema_version", [1, 3, ANALYSIS_VERSION])
-def test_each_dataset_version_preserves_identity_and_verification(
-    tmp_path: Path, schema_version: int
-) -> None:
+def test_dataset_identity_covers_the_whole_manifest(tmp_path: Path) -> None:
     simulation, _ = _simulation()
     checkpoint = tmp_path / "frame.json"
     save_checkpoint(simulation, checkpoint)
     output = tmp_path / "dataset"
-    # Contact parameters put numbers in the manifest that the two identity
-    # encodings write differently.
+    # Contact parameters put numbers in the manifest, whose canonical form is
+    # RFC 8785's.
     export_dataset([checkpoint], output, include_contacts=True)
     manifest = _manifest(output)
-    assert manifest["version"] == ANALYSIS_VERSION == 4
+    assert manifest["version"] == ANALYSIS_VERSION == 5
     assert open_dataset(output).verified
-    manifest["version"] = schema_version
-    identity_keys = ["format", "version", "sources", "options"]
-    if schema_version >= 2:
-        identity_keys.extend(["tables", "signals"])
-    identity = {key: manifest[key] for key in identity_keys}
-    # Version 4 states its identity over RFC 8785 canonical JSON, and the
-    # versions before it over sorted, compact JSON as Python writes it.
-    encoded = (
-        rfc8785.dumps(identity)
-        if schema_version >= 4
-        else json.dumps(
-            identity, allow_nan=False, ensure_ascii=False, separators=(",", ":"), sort_keys=True
-        ).encode()
-    )
-    if schema_version == ANALYSIS_VERSION:
-        assert manifest["dataset_id"] == hashlib.sha256(encoded).hexdigest()
-    manifest["dataset_id"] = hashlib.sha256(encoded).hexdigest()
+    identity = {key: value for key, value in manifest.items() if key != "dataset_id"}
+    assert manifest["dataset_id"] == hashlib.sha256(rfc8785.dumps(identity)).hexdigest()
     manifest_path = output / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest))
-    assert open_dataset(output).verified
-    assert _manifest(output)["dataset_id"] == manifest["dataset_id"]
+    for version in (ANALYSIS_VERSION - 1, ANALYSIS_VERSION + 1):
+        manifest_path.write_text(json.dumps({**manifest, "version": version}))
+        with pytest.raises(AnalysisError, match="unsupported analysis version"):
+            open_dataset(output)
 
     # Changing an identity field must not silently replace the authenticated identity.
     manifest["options"] = {**manifest["options"], "tampered": True}
@@ -152,7 +136,7 @@ def test_export_dataset_preserves_typed_state_contacts_and_signals(tmp_path: Pat
     second = tmp_path / "frame-0001.json"
     save_checkpoint(simulation, first, provenance={"run_id": "analysis-test"})
     simulation.step(0.25)
-    daughters = simulation.divide_equal(parent)
+    daughters = simulation.divide(parent)
     simulation.set_signal_levels([4.0, 8.0])
     save_checkpoint(simulation, second, provenance={"run_id": "analysis-test"})
 
@@ -320,7 +304,6 @@ def test_signal_geometry_changes_start_a_new_epoch(tmp_path: Path) -> None:
     changed.shape = shape
     changed.spacing = Vec3(0.5, 1.0, 1.0)
     changed.diffusion = [0.0]
-    changed.advection = [Vec3()]
     changed_simulation.configure_signal_grid(changed, [1.0, 2.0, 3.0])
     save_checkpoint(changed_simulation, second)
 
@@ -417,7 +400,7 @@ def test_neighbor_recipes_collapse_contact_rows_and_count_sisters(tmp_path: Path
     parent.length = 4.0
     parent.radius = 0.5
     parent_id = simulation.add_cell(parent)
-    daughters = simulation.divide_equal(parent_id)
+    daughters = simulation.divide(parent_id)
     checkpoint = tmp_path / "sisters.json"
     output = tmp_path / "sisters.dataset"
     save_checkpoint(simulation, checkpoint)
@@ -454,28 +437,6 @@ def test_dataset_reader_detects_manifest_and_table_tampering(tmp_path: Path) -> 
     (manifest_output / "manifest.json").write_text(json.dumps(manifest))
     with pytest.raises(AnalysisError, match="dataset_id"):
         open_dataset(manifest_output)
-
-    v1_output = tmp_path / "v1.dataset"
-    export_dataset([checkpoint], v1_output)
-    v1_manifest = _manifest(v1_output)
-    v1_manifest["version"] = 1
-    identity = {
-        "format": v1_manifest["format"],
-        "version": 1,
-        "sources": v1_manifest["sources"],
-        "options": v1_manifest["options"],
-    }
-    v1_manifest["dataset_id"] = hashlib.sha256(
-        json.dumps(
-            identity,
-            allow_nan=False,
-            ensure_ascii=False,
-            separators=(",", ":"),
-            sort_keys=True,
-        ).encode()
-    ).hexdigest()
-    (v1_output / "manifest.json").write_text(json.dumps(v1_manifest))
-    assert open_dataset(v1_output).verified
 
 
 @pytest.mark.parametrize(

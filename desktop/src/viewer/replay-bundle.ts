@@ -1,8 +1,8 @@
 import canonicalize from "canonicalize";
 import {
   MAX_SCENE_BYTES,
+  fromEngine,
   parseScene,
-  parseSceneBackend,
   type SceneBackend,
   type SceneFrame,
 } from "./scene.ts";
@@ -169,48 +169,16 @@ export async function parseReplayManifest(
           entry.checkpoint_sha256,
           `${path}.checkpoint_sha256`,
         ),
-        sourceBackend: parseSceneBackend(
-          entry.source_backend,
-          `${path}.source_backend`,
-        ),
+        sourceBackend: fromEngine(entry.source_backend) as SceneBackend,
       };
     },
   );
   return {
-    exportBackend: parseSceneBackend(
-      recording.export_backend,
-      "manifest.export_backend",
-    ),
+    exportBackend: fromEngine(recording.export_backend) as SceneBackend,
     frames,
   };
 }
 
-/** FileReader cancellation prevents old dataset opens retaining large input buffers. */
-function readBytes(
-  file: File,
-  signal: AbortSignal,
-): Promise<Uint8Array<ArrayBuffer>> {
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted();
-    const reader = new FileReader();
-    const cleanup = () => signal.removeEventListener("abort", abort);
-    const abort = () => reader.abort();
-    reader.onload = () => {
-      cleanup();
-      resolve(new Uint8Array(reader.result as ArrayBuffer));
-    };
-    reader.onerror = () => {
-      cleanup();
-      reject(reader.error ?? new Error("could not read file"));
-    };
-    reader.onabort = () => {
-      cleanup();
-      reject(new DOMException("Load canceled", "AbortError"));
-    };
-    signal.addEventListener("abort", abort, { once: true });
-    reader.readAsArrayBuffer(file);
-  });
-}
 export class ReplayBundle {
   public constructor(
     public readonly manifest: ReplayManifest,
@@ -218,42 +186,8 @@ export class ReplayBundle {
     private readonly read: (
       file: File,
       signal: AbortSignal,
-    ) => Promise<Uint8Array<ArrayBuffer>> = readBytes,
+    ) => Promise<Uint8Array<ArrayBuffer>>,
   ) {}
-
-  public static async open(
-    files: readonly File[],
-    signal: AbortSignal,
-  ): Promise<ReplayBundle> {
-    const manifests = files.filter((file) => file.name === "manifest.json");
-    if (manifests.length !== 1)
-      return fail(
-        "recording",
-        "select one bundle folder containing exactly one manifest.json",
-      );
-    const manifestFile = manifests[0]!;
-    if (manifestFile.size > MAX_MANIFEST_BYTES)
-      return fail("manifest", "exceeds 16 MiB limit");
-    const manifestPath = manifestFile.webkitRelativePath || manifestFile.name;
-    const prefix = manifestPath.slice(0, -"manifest.json".length);
-    const bytes = await readBytes(manifestFile, signal);
-    const manifest = await parseReplayManifest(
-      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
-    );
-    const wanted = new Set(manifest.frames.map((entry) => entry.file));
-    const index = new Map<string, File>();
-    for (const file of files) {
-      const path = file.webkitRelativePath || file.name;
-      if (!path.startsWith(prefix)) continue;
-      const relative = path.slice(prefix.length);
-      if (!wanted.has(relative)) continue;
-      if (index.has(relative))
-        return fail("recording", `duplicate file ${relative}`);
-      index.set(relative, file);
-    }
-    signal.throwIfAborted();
-    return new ReplayBundle(manifest, index);
-  }
 
   public async load(ordinal: number, signal: AbortSignal): Promise<SceneFrame> {
     const entry = this.manifest.frames[ordinal];
@@ -277,7 +211,7 @@ export class ReplayBundle {
       signal.throwIfAborted();
       if (frame.time !== entry.time)
         throw new Error("scene time does not match manifest");
-      if (JSON.stringify(frame.backend) !== JSON.stringify(entry.sourceBackend))
+      if (canonicalize(frame.backend) !== canonicalize(entry.sourceBackend))
         throw new Error("scene source backend does not match manifest");
       return frame;
     } catch (error) {

@@ -12,7 +12,7 @@ All three use seed 42 and a time step of 0.01.
 
 ## Signals and the lattice
 
-A `Signal` is a dissolved chemical. It lives on a `Lattice`, a regular grid of sites with an origin, a shape, and a spacing, and each site holds a concentration. A device's `carrying(signal, ms.Medium(diffusion=...))` puts the signal in the medium and gives it a diffusion coefficient. Devices such as `TrapChannel` lay out their own lattice, and a `Chamber` takes one explicitly.
+A `Signal` is a dissolved chemical. It lives on a `Lattice`, a regular grid of sites with an origin, a shape, and a spacing, and each site holds a concentration. A device's `carrying(signal, ms.Medium(diffusion=...))` puts the signal in the medium and gives it a diffusion coefficient. Devices such as `Layout` lay out their own lattice, and a `Chamber` takes one explicitly.
 
 A strain touches a signal in three ways. Reading a signal in an expression gives the concentration interpolated at the cell's center. `secretes(signal, rate)` and `consumes(signal, rate)` give an amount per unit time that the cell releases or takes up. `degrades(signal, rate)` makes the cell's biomass a first-order sink for the signal where the cell is.
 
@@ -81,7 +81,7 @@ Each cell makes LuxI, which synthesizes the signal AHL, and AiiA, which destroys
 .degrades(ahl, CLOCK_RATE * AHL_REMOVAL * ms.max(aiia, 0.0))
 ```
 
-The device is a `TrapChannel` 120 deep, 30 wide, and 6 high beside a channel 40 wide. Medium brings nutrient past the mouth of the trap, AHL that diffuses out of the trap is carried downstream, and cells that escape are washed out. Growth follows the nutrient at each cell, and uptake draws the nutrient down, exactly as in the plain trap of [Devices and flow](devices-and-flow.md).
+The device is a `Layout` of a channel 40 wide and 240 long and a trap 120 deep and 30 wide off its side halfway along, both 6 high. Medium brings nutrient past the mouth of the trap, AHL that diffuses out of the trap is carried downstream, and cells that escape are washed out. Growth follows the nutrient at each cell, and uptake draws the nutrient down, exactly as in the plain trap of [Devices and flow](devices-and-flow.md).
 
 ### What the clock needs in order to run
 
@@ -93,22 +93,22 @@ The rate scale sets the period. Growth defines the unit of time, so what matters
 
 The diffusion coefficient of AHL decides whether the trap oscillates as one. A patch of colony stays in phase with its neighbors only within about $\sqrt{D \cdot \text{period}}$ of them. With a period near one time unit and a trap 120 micrometers deep, $D$ has to be on the order of ten thousand. With a smaller value the trap breaks into patches that keep their own time.
 
-At seed 42 the trap is quiet while the colony grows, pulses first near $t = 16$ when it holds about two thousand cells, and then pulses about once per time unit for as long as the run continues, with the front and back of the trap rising and falling together. A period of one time unit is roughly 1.5 doublings. No single cell keeps this clock. The population starts it once it is dense enough for its signal to accumulate.
+At seed 42 the trap is quiet while the colony grows, pulses first near $t = 19$ when it holds about two thousand cells, and then pulses about every 1.1 time units for as long as the run continues, with the front and back of the trap rising and falling together. A period of 1.1 time units is roughly 1.6 doublings. No single cell keeps this clock. The population starts it once it is dense enough for its signal to accumulate.
 
 ### Why removal is declared as degradation
 
 AiiA removes AHL in proportion to the AHL present. Written as `consumes`, that loss would be explicit, taken from the medium cell by cell, and stable only for small time steps. Written as `degrades`, it becomes a loss rate on the lattice, which the transport solve treats implicitly. The model refreshes that rate from the cells' current AiiA every ten steps with `refreshing_degradation_every`. The pulse of removal at the peak of each cycle is the stiffest process in the model, and it is what sets the time step.
 
-## Integrators and time steps
+## Time steps
 
-The lattice has three time integrators, chosen with `integrating(...)`. Devices default to backward Euler, which treats diffusion, advection, and first-order losses implicitly and stays positive for stiff steps. The small scenarios select Crank–Nicolson, which is more accurate for smooth diffusion. A stiff step can drive it negative, and the engine rejects such a step. Forward Euler is explicit and enforces its own stability bound.
+The lattice steps by backward Euler, which treats diffusion, advection, and first-order losses implicitly and stays positive for stiff steps. It is first order in time, so a front carried by the flow spreads a little more with a longer step.
 
-Under every integrator, exchange with cells is explicit: secretion and uptake are computed from the field at the start of the step. A large per-cell exchange rate can therefore require a smaller time step than transport does. The [transport chapter](../engine/transport.md) describes the schemes and their limits.
+Exchange with cells is explicit: secretion and uptake are computed from the field at the start of the step. A large per-cell exchange rate can therefore require a smaller time step than transport does. The [transport chapter](../engine/transport.md) describes the schemes and their limits.
 
 ## Experiments
 
 - Set the mutualists' growth to a constant and compare mixing at the same total cell count.
 - Change the lattice spacing without changing a membrane flux, and explain why the concentration change at each site scales with the site's volume.
-- Give the strip fixed reservoir faces with `y_flow_faces=True`, state the reservoir concentrations in each `Medium`, and add flow with `flowing(speed)`.
+- Give the strip two ports, `ms.Port(ms.GridFace.Y_LOWER, speed=...)` and `ms.Port(ms.GridFace.Y_UPPER)`, so media flows along it, and state the concentrations entering and leaving in each `Medium`.
 - Vary `FLOW_SPEED` in a copy of the clock and measure how the trap's retention of AHL, and with it the synchrony of the clock, responds.
 - Disable production in a model and check conservation: the amount on the lattice plus the amount in the cells should change only through the boundaries.

@@ -79,7 +79,7 @@ int main() {
     assert(entry.find("bytes")->as_integer_token() == std::to_string(scene.size()));
     assert(entry.find("checkpoint_sha256")->as_string() ==
            ms::sha256_hex(ms::read_file_prefix(checkpoints[ordinal], ms::max_checkpoint_bytes)));
-    assert(entry.find("time")->as_number() == ms::parse_scene(scene).time);
+    assert(entry.find("time")->as_number() == ms::parse_json(scene).find("frame")->find("time")->as_number());
   }
   assert(frames[0].find("time")->as_number() == 0.0);
   assert(frames[1].find("time")->as_number() == frames[2].find("time")->as_number());

@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { mapScalarColors, viridis } from "../../src/viewer/color.ts";
 import {
-  DatasetScalarRanges,
   normalizeScalar,
-  parseFixedScalarRange,
   resolveScalarRange,
-  suggestedFixedRange,
+  validateScalarRange,
 } from "../../src/viewer/scalar-range.ts";
 
 const fixed = { mode: "fixed" as const, minimum: 0, maximum: 10 };
@@ -74,74 +72,23 @@ describe("scalar normalization", () => {
     });
     expect(normalizeScalar(Number.MIN_VALUE, tiny)).toBe(1);
   });
-  it("suggests valid bounds for empty, constant, and extreme automatic ranges", () => {
-    for (const values of [
-      [],
-      [0],
-      [7],
-      [-7],
-      [Number.MAX_VALUE],
-      [-Number.MAX_VALUE],
-      [2, 40],
-    ]) {
-      const suggestion = suggestedFixedRange(resolveScalarRange(values));
-      expect(Number.isFinite(suggestion.minimum)).toBe(true);
-      expect(Number.isFinite(suggestion.maximum)).toBe(true);
-      expect(suggestion.minimum).toBeLessThan(suggestion.maximum);
-    }
-  });
 });
 
-describe("fixed range validation and channel state", () => {
-  it("accepts negative finite numbers and scientific notation", () => {
-    expect(parseFixedScalarRange(" -1e2 ", ".5")).toEqual({
-      mode: "fixed",
-      minimum: -100,
-      maximum: 0.5,
-    });
-  });
-  it("rejects missing, nonnumeric, infinite, equal and reversed bounds", () => {
+describe("fixed range validation", () => {
+  it("rejects infinite, missing, equal and reversed bounds", () => {
     for (const [minimum, maximum] of [
-      ["", "1"],
-      ["0", "NaN"],
-      ["0", "Infinity"],
-      ["0", "1e309"],
-      ["0x10", "20"],
-      ["2", "2"],
-      ["3", "2"],
-    ]) {
-      expect(() => parseFixedScalarRange(minimum!, maximum!)).toThrow();
-    }
-  });
-  it("retains the last valid configuration after invalid changes", () => {
-    const state = new DatasetScalarRanges();
-    state.set("species", 0, fixed);
-    for (const bounds of [
-      { minimum: 2, maximum: 2 },
-      { minimum: 3, maximum: 2 },
-      { minimum: NaN, maximum: 2 },
-      { minimum: 0, maximum: Infinity },
+      [NaN, 2],
+      [0, Infinity],
+      [2, 2],
+      [3, 2],
     ]) {
       expect(() =>
-        state.set("species", 0, { mode: "fixed", ...bounds }),
-      ).toThrow();
-      expect(state.get("species", 0)).toEqual(fixed);
+        validateScalarRange({
+          mode: "fixed",
+          minimum: minimum!,
+          maximum: maximum!,
+        }),
+      ).toThrow(RangeError);
     }
-  });
-  it("separates channel kind/index, remembers fixed bounds, and resets only on a new dataset", () => {
-    const state = new DatasetScalarRanges();
-    state.set("species", 0, fixed);
-    state.set("species", 1, { mode: "fixed", minimum: -1, maximum: 1 });
-    state.set("signals", 0, { mode: "fixed", minimum: 10, maximum: 20 });
-    expect(state.get("species", 0)).toEqual(fixed);
-    expect(state.get("species", 2)).toEqual({ mode: "automatic" });
-    state.set("species", 0, { mode: "automatic" });
-    expect(state.lastFixed("species", 0)).toEqual(fixed);
-    expect(state.get("species", 1)).toMatchObject({ minimum: -1 });
-    expect(state.get("signals", 0)).toMatchObject({ minimum: 10 });
-    state.beginDataset();
-    expect(state.get("species", 0)).toEqual({ mode: "automatic" });
-    expect(state.lastFixed("species", 0)).toBeNull();
-    expect(state.get("signals", 0)).toEqual({ mode: "automatic" });
   });
 });

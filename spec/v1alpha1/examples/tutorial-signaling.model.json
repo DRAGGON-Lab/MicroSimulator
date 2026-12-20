@@ -56,7 +56,6 @@
     },
     "numerics": {
       "signals": {
-        "integration": "CrankNicolson",
         "solver": {
           "absoluteTolerance": 9.999999960041972e-13
         }

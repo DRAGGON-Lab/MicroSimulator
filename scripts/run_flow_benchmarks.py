@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Validate the flow solvers against literature and exact solutions.
 
-Runs the benchmark suite for both native flow solvers - the depth-averaged
-Hele-Shaw closure (`Simulation.solve_depth_averaged_flow`) and the staggered
-MAC Stokes-Brinkman solver (`Simulation.solve_resolved_flow`) - and for flow
-with inertia (`Simulation.advance_inertial_flow`), and prints a table of
-computed values against their references. Exits nonzero if any
-benchmark exceeds its tolerance, so the script doubles as a CI gate.
+Runs the benchmark suite for both solvers of `Simulation.solve_flow` - the
+depth-averaged Hele-Shaw closure and the staggered MAC Stokes-Brinkman
+solver - and prints a table of computed values against their references.
+Exits nonzero if any benchmark exceeds its tolerance, so the script doubles
+as a CI gate.
 
 The reference solutions and their citations live in
 `python/tests/flow_reference.py`, so this script and the test suite measure
@@ -20,7 +19,6 @@ Usage: uv run python scripts/run_flow_benchmarks.py
 from __future__ import annotations
 
 import argparse
-import cmath
 import math
 import sys
 import time
@@ -31,20 +29,20 @@ from pathlib import Path
 import numpy as np
 from microsimulator import (
     BackendKind,
-    DepthAveragedFlowParameters,
-    ResolvedFlowParameters,
+    backend_available,
+)
+from microsimulator._core import (  # pyright: ignore[reportMissingModuleSource]
+    FlowParameters,
+    FlowSolverKind,
     SignalGridSpec,
     SignalGridVelocityField,
     Simulation,
-    backend_available,
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python" / "tests"))
 
 from flow_reference import (
-    CAVITY_EXTREMA_RE_100,
     SQUARE_DUCT_PEAK_TO_MEAN,
-    cavity_extrema,
     centerline_value,
     conductance_error,
     duct_grid,
@@ -53,10 +51,9 @@ from flow_reference import (
     plane_poiseuille,
     round_pipe,
     site_index,
-    startup_error,
     two_layer_brinkman,
-    womersley_response,
 )
+from native_flow import axis_ports
 
 
 @dataclass(frozen=True)
@@ -92,10 +89,12 @@ def solve_stokes_field(
 ) -> SignalGridVelocityField:
     """The resolved Stokes-Brinkman flow along y at a mean inlet speed."""
 
-    parameters = ResolvedFlowParameters()
-    parameters.mean_inlet_speed = mean_inlet_speed
+    parameters = FlowParameters()
+    parameters.solver = FlowSolverKind.RESOLVED
     parameters.relative_tolerance = tolerance
-    return simulation.solve_resolved_flow(spec, list(drag), parameters).field
+    parameters.forcing.drag = list(drag)
+    ports = axis_ports(spec, "y", mean_inlet_speed)
+    return simulation.solve_flow(spec, ports, parameters).field
 
 
 def solve_flow_field(
@@ -103,24 +102,14 @@ def solve_flow_field(
     spec: SignalGridSpec,
     *,
     mean_inlet_speed: float,
-    mobility: Sequence[float] = (),
+    drag: Sequence[float] = (),
 ) -> SignalGridVelocityField:
     """The depth-averaged flow along y at a mean inlet speed."""
 
-    parameters = DepthAveragedFlowParameters()
-    parameters.mean_inlet_speed = mean_inlet_speed
-    return simulation.solve_depth_averaged_flow(spec, list(mobility), parameters).field
-
-
-def gap_mobility(spec: SignalGridSpec) -> list[float]:
-    """The relative shallow-flow mobility of each site: (column gap / tallest gap)^2 in fluid."""
-
-    dims = (spec.shape.x, spec.shape.y, spec.shape.z)
-    fluid = np.ones(dims)
-    if spec.obstacles:
-        fluid = (np.asarray(spec.obstacles, dtype=np.uint8).reshape(dims) == 0).astype(np.float64)
-    gaps = fluid.sum(axis=2, keepdims=True)
-    return (fluid * (gaps / gaps.max()) ** 2).ravel().tolist()
+    ports = axis_ports(spec, "y", mean_inlet_speed)
+    parameters = FlowParameters()
+    parameters.forcing.drag = list(drag)
+    return simulation.solve_flow(spec, ports, parameters).field
 
 
 def bench_plane_poiseuille_order(coarse: int, simulation: Simulation) -> list[Result]:
@@ -248,8 +237,9 @@ def bench_hele_shaw_mobility_split(scale: int, simulation: Simulation) -> Result
     start = time.perf_counter()
     columns, rows = 2 * scale, 6 * scale
     spec = duct_grid(columns, rows, 1, (1.0, 1.0, 1.0))
-    mobility = [1.0 if x < columns // 2 else 3.0 for x in range(columns) for _ in range(rows)]
-    field = solve_flow_field(simulation, spec, mean_inlet_speed=4.0, mobility=mobility)
+    # Over a gap of one, a drag of 24 divides the slow half's mobility by 1 + 24 / 12 = 3.
+    drag = [24.0 if x < columns // 2 else 0.0 for x in range(columns) for _ in range(rows)]
+    field = solve_flow_field(simulation, spec, mean_inlet_speed=4.0, drag=drag)
     middle = rows // 2
     slow = field.y_faces[0 * (rows + 1) + middle]
     fast = field.y_faces[(columns - 1) * (rows + 1) + middle]
@@ -275,9 +265,7 @@ def bench_cross_solver_consistency(scale: int, simulation: Simulation) -> Result
                 obstacles[site_index(spec, x, y, z)] = 1
     spec.obstacles = obstacles
     stokes_field = solve_stokes_field(simulation, spec, mean_inlet_speed=1.0, tolerance=1.0e-6)
-    hele_shaw_field = solve_flow_field(
-        simulation, spec, mean_inlet_speed=1.0, mobility=gap_mobility(spec)
-    )
+    hele_shaw_field = solve_flow_field(simulation, spec, mean_inlet_speed=1.0)
 
     def column_flux(values: list[float], x: int, fy: int) -> float:
         return sum(values[(x * (ny + 1) + fy) * nz + z] for z in range(nz))
@@ -321,9 +309,7 @@ def bench_stated_walls(scale: int, simulation: Simulation) -> list[Result]:
     start = time.perf_counter()
     coarse = conductance_error(simulation, offset_channel(16 * scale))
     fine = conductance_error(simulation, offset_channel(32 * scale))
-    measured(
-        f"channel between sites n={32 * scale}", "conductance error", fine, 0.0, 0.004, start
-    )
+    measured(f"channel between sites n={32 * scale}", "conductance error", fine, 0.0, 0.004, start)
     measured(
         "channel between sites refinement",
         "observed convergence order",
@@ -359,80 +345,6 @@ def bench_stated_walls(scale: int, simulation: Simulation) -> list[Result]:
     return results
 
 
-def bench_inertial_flow(scale: int, simulation: Simulation) -> list[Result]:
-    """Flow with inertia against its closed-form and spectral references."""
-    results: list[Result] = []
-    start = time.perf_counter()
-    coarse = startup_error(simulation, 16 * scale, 0.0025)
-    fine = startup_error(simulation, 32 * scale, 0.0025)
-    elapsed = time.perf_counter() - start
-    results.append(
-        Result(
-            "inertial",
-            f"flow started between plates (n={32 * scale})",
-            "max relative profile error vs series",
-            fine,
-            0.0,
-            0.002,
-            elapsed,
-        )
-    )
-    results.append(
-        Result(
-            "inertial",
-            "flow started between plates refinement",
-            "observed convergence order",
-            math.log2(coarse / fine),
-            2.0,
-            0.3,
-            0.0,
-        )
-    )
-    start = time.perf_counter()
-    measured, exact = womersley_response(simulation, 16 * scale)
-    elapsed = time.perf_counter() - start
-    results.append(
-        Result(
-            "inertial",
-            f"Womersley flow between plates (n={16 * scale})",
-            "amplitude at the driving frequency",
-            abs(measured),
-            abs(exact),
-            0.01,
-            elapsed,
-        )
-    )
-    results.append(
-        Result(
-            "inertial",
-            f"Womersley flow between plates (n={16 * scale})",
-            "phase error in degrees",
-            math.degrees(abs(cmath.phase(measured / exact))),
-            0.0,
-            1.0,
-            0.0,
-        )
-    )
-    start = time.perf_counter()
-    extrema = cavity_extrema(simulation, 32 * scale, 80.0)
-    elapsed = time.perf_counter() - start
-    names = ("least u on the vertical", "greatest v on the horizontal", "least v on the horizontal")
-    for name, value, reference in zip(names, extrema[:3], CAVITY_EXTREMA_RE_100, strict=True):
-        results.append(
-            Result(
-                "inertial",
-                f"lid-driven cavity, Re 100 (n={32 * scale})",
-                f"{name} centreline (Botella & Peyret)",
-                value,
-                reference,
-                0.03 / scale**2,
-                elapsed,
-            )
-        )
-        elapsed = 0.0
-    return results
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fine", action="store_true", help="double the benchmark resolutions")
@@ -465,7 +377,6 @@ def main() -> int:
     results.append(bench_hele_shaw_mobility_split(scale, simulation))
     results.append(bench_cross_solver_consistency(scale, simulation))
     results.extend(bench_stated_walls(scale, simulation))
-    results.extend(bench_inertial_flow(scale, simulation))
 
     width = max(len(r.benchmark) for r in results)
     info = simulation.backend_info

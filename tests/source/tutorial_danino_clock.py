@@ -32,11 +32,14 @@ def build(context: ms.ModelContext) -> ms.Model:
         .starting_with(gfp, 0)
     )
     device = (
-        ms.TrapChannel(trap=(120, 30, 6), channel_width=40, channel_length=240)
-        .flowing(20)
+        ms.Layout(
+            boxes=[((0, 0, 0), (40, 240, 6)), ((40, 105, 0), (160, 135, 6))],
+            size=(160, 240),
+            ports=[ms.Port(speed=20), ms.Port(side=ms.GridFace.Y_UPPER)],
+        )
         .carrying(ahl, ms.Medium(diffusion=10000))
         .carrying(nutrient, ms.Medium(diffusion=20, inlet=10, initial=10))
-        .washing_out_beyond(40)
+        .removing_cells_where(ms.abs(ms.cell.y - 120) > 40)
         .resolved_at((4, 4, 3))
     )
     return (
@@ -44,7 +47,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .on(context.on)
         .seed(context.seed)
         .inside(device)
-        .inoculate(clock, [ms.Founder(position=(115, 0, 0))])
+        .inoculate(clock, [ms.Founder(position=(155, 120, 3))])
         .resolving_flow_every(400)
         .refreshing_degradation_every(10)
         .build()

@@ -6,7 +6,8 @@
 #include <vector>
 
 #include "backend_devices.hpp"
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
+#include "../cpp/uniform_flow.hpp"
 
 namespace {
 
@@ -30,7 +31,7 @@ microsimulator::Simulation make_simulation(microsimulator::BackendKind backend,
   grid.origin = {-4.0F, -4.0F, -2.0F};
   grid.spacing = {1.0F, 1.0F, 1.0F};
   grid.diffusion = {0.02F};
-  grid.advection = {{0.01F, -0.005F, 0.0F}};
+  grid.velocity_field = uniform_flow(grid, {0.01F, -0.005F, 0.0F});
   std::vector<float> levels(grid.level_count());
   for (std::size_t index = 0; index < levels.size(); ++index) {
     levels[index] = 0.5F + 0.001F * static_cast<float>(index % 37);
@@ -73,7 +74,6 @@ microsimulator::Simulation make_simulation(microsimulator::BackendKind backend,
   microsimulator::PlaneConstraintInit plane;
   plane.point = {0.0F, 0.4F, 0.0F};
   plane.inward_normal = {0.0F, 1.0F, 0.0F};
-  plane.coefficient = 1.25F;
   simulation.add_plane_constraint(plane);
 
   using enum microsimulator::RateOp;
@@ -89,8 +89,8 @@ microsimulator::Simulation make_simulation(microsimulator::BackendKind backend,
       operation(constant, 0, 0, 0.02F),
       operation(multiply, 0, 8),
   };
-  simulation.set_coupled_rate_plan(
-      microsimulator::CoupledRatePlan(2, 1, std::move(instructions), {6, 7}, {9}));
+  simulation.set_rate_plan(
+      microsimulator::RatePlan(2, 1, std::move(instructions), {6, 7}, {9}));
   return simulation;
 }
 
@@ -166,8 +166,8 @@ void run_trajectory(microsimulator::BackendKind backend, std::uint32_t device_in
     compare_state(candidate, reference);
 
     if (step == 0) {
-      const auto expected_daughters = reference.divide_equal(2);
-      const auto actual_daughters = candidate.divide_equal(2);
+      const auto expected_daughters = reference.divide(2);
+      const auto actual_daughters = candidate.divide(2);
       assert(actual_daughters == expected_daughters);
       assert(candidate.lineage_parent(actual_daughters.first) == 2);
       assert(candidate.lineage_parent(actual_daughters.second) == 2);

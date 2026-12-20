@@ -47,13 +47,6 @@ pub struct ms_session_state {
     pub stop_reached: bool,
 }
 
-#[repr(C)]
-pub struct ms_frame_options {
-    pub playing: bool,
-    pub checkpoint_enabled: bool,
-    pub velocity: bool,
-}
-
 unsafe extern "C" {
     pub fn ms_version() -> *const c_char;
     pub fn ms_backend_available(backend: ms_backend, device_index: u32) -> bool;
@@ -101,14 +94,7 @@ unsafe extern "C" {
     ) -> ms_status;
     pub fn ms_session_frame(
         session: *const ms_session,
-        options: *const ms_frame_options,
-        header_json: *mut ms_bytes,
-        levels: *mut ms_bytes,
-        error: *mut ms_bytes,
-    ) -> ms_status;
-    pub fn ms_session_frame_with_growth(
-        session: *const ms_session,
-        options: *const ms_frame_options,
+        velocity: bool,
         header_json: *mut ms_bytes,
         levels: *mut ms_bytes,
         error: *mut ms_bytes,

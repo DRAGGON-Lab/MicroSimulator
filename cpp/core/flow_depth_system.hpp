@@ -22,16 +22,12 @@ namespace microsimulator::detail {
 // flux q; lifting q to voxel faces is a conservative transport reconstruction.
 class ShallowFlowReduction {
  public:
-  ShallowFlowReduction(const SignalGridSpec& spec, std::span<const float> mobility,
-                       const FlowDrag& cells = {})
+  ShallowFlowReduction(const SignalGridSpec& spec, const FlowDrag& forcing = {})
       : original_(spec), original_layout_(spec), grid_(spec), reduced_layout_(spec) {
     spec.validate();
-    if ((!cells.drag.empty() && cells.drag.size() != spec.site_count()) ||
-        (!cells.source.empty() && cells.source.size() != spec.site_count())) {
-      throw std::invalid_argument("the drag of cells must hold one value per grid site");
-    }
-    if (!mobility.empty() && mobility.size() != spec.site_count()) {
-      throw std::invalid_argument("flow mobility must hold one value per grid site");
+    if ((!forcing.drag.empty() && forcing.drag.size() != spec.site_count()) ||
+        (!forcing.source.empty() && forcing.source.size() != spec.site_count())) {
+      throw std::invalid_argument("flow drag must hold one value per grid site");
     }
     grid_.shape.z = 1;
     grid_.velocity_field.reset();
@@ -54,12 +50,8 @@ class ShallowFlowReduction {
       for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
         const auto column = static_cast<std::size_t>(x) * spec.shape.y + y;
         bool started = false, ended = false;
-        float value = 1.0F;
         for (std::uint32_t z = 0; z < spec.shape.z; ++z) {
           const auto site = original_layout_.site_index(x, y, z);
-          if (!mobility.empty() && (!std::isfinite(mobility[site]) || mobility[site] < 0.0F)) {
-            throw std::invalid_argument("flow mobility must be finite and non-negative");
-          }
           if (spec.solid_site(site)) {
             if (started) ended = true;
             continue;
@@ -67,41 +59,35 @@ class ShallowFlowReduction {
           if (ended)
             throw std::invalid_argument(
                 "shallow flow needs contiguous fluid columns; use resolved flow");
-          const float next = mobility.empty() ? 1.0F : mobility[site];
           if (!started) {
             if (common_bottom == spec.shape.z) common_bottom = z;
             if (z != common_bottom)
               throw std::invalid_argument(
                   "shallow flow needs a common planar floor; use resolved flow");
-            value = next;
-          } else if (std::abs(next - value) > 2.0e-6F * std::max(std::abs(value), std::abs(next))) {
-            throw std::invalid_argument(
-                "shallow-flow mobility must be constant through each depth column");
           }
           started = true;
           heights_[column] += spec.spacing.z;
         }
         if (started) {
           grid_.obstacles[column] = 0;
-          conductance_[column] = heights_[column] * value;
           max_height = std::max(max_height, heights_[column]);
         }
       }
     }
     bottom_ = common_bottom;
     max_height_ = max_height;
-    if (mobility.empty() && max_height > 0.0F) {
-      for (std::size_t i = 0; i < columns; ++i) {
-        const auto relative_height = heights_[i] / max_height;
-        conductance_[i] *= relative_height * relative_height;
-      }
+    // A column of gap H conducts as H^3, relative to the tallest column: the
+    // flux between parallel plates under one pressure gradient.
+    for (std::size_t i = 0; i < columns && max_height > 0.0F; ++i) {
+      const auto relative_height = heights_[i] / max_height;
+      conductance_[i] = heights_[i] * relative_height * relative_height;
     }
-    // Cells add their drag to that of the floor and roof. A column of gap H
-    // and depth-averaged drag d has its mobility divided by 1 + H^2 d / 12,
-    // and the depth-averaged force of its cells drives it as a pressure
-    // gradient does, in the units of the reduced system.
-    if (!cells.empty()) {
-      if (!cells.source.empty()) {
+    // Cells and porous regions add their drag to that of the floor and roof. A
+    // column of gap H and depth-averaged drag d has its mobility divided by
+    // 1 + H^2 d / 12, and the depth-averaged force of its cells drives it as a
+    // pressure gradient does, in the units of the reduced system.
+    if (!forcing.empty()) {
+      if (!forcing.source.empty()) {
         force_.assign(columns, {0.0F, 0.0F});
       }
       for (std::size_t column = 0; column < columns; ++column) {
@@ -117,15 +103,15 @@ class ShallowFlowReduction {
             continue;
           }
           ++fluid;
-          if (!cells.drag.empty()) {
-            if (!std::isfinite(cells.drag[site]) || cells.drag[site] < 0.0F) {
-              throw std::invalid_argument("the drag of cells must be finite and non-negative");
+          if (!forcing.drag.empty()) {
+            if (!std::isfinite(forcing.drag[site]) || forcing.drag[site] < 0.0F) {
+              throw std::invalid_argument("flow drag must be finite and non-negative");
             }
-            drag += cells.drag[site];
+            drag += forcing.drag[site];
           }
-          if (!cells.source.empty()) {
-            source[0] += cells.source[site][0];
-            source[1] += cells.source[site][1];
+          if (!forcing.source.empty()) {
+            source[0] += forcing.source[site][0];
+            source[1] += forcing.source[site][1];
           }
         }
         const auto height = static_cast<double>(heights_[column]);
@@ -312,19 +298,6 @@ class ShallowFlowReduction {
       }
     }
     return velocity;
-  }
-
-  // The faces of the original grid's lower `axis` face that carry flow.
-  std::vector<std::uint8_t> open_inlet_faces(std::size_t axis) const {
-    std::vector<std::uint8_t> result(original_layout_.total_face_count(), 0);
-    for (std::size_t index = 0; index < result.size(); ++index) {
-      const auto [component, face] = original_layout_.face_coordinates(index);
-      if (component != axis || face[component] != 0) continue;
-      const auto site = original_layout_.adjacent_site(component, face, 1);
-      if (site && !original_.solid_site(*site) && conductance_[*site / original_.shape.z] > 0.0F)
-        result[index] = 1;
-    }
-    return result;
   }
 
  private:
@@ -628,27 +601,13 @@ class DepthAveragedFlowSystem {
   std::vector<float> face_pressure_;
 };
 
-// The reduction of a shallow flow along one axis, after the checks that it
-// states a solvable flow before and after columns without conductance close.
-[[nodiscard]] inline ShallowFlowReduction reduce_shallow_flow(const SignalGridSpec& spec,
-                                                              std::span<const float> mobility,
-                                                              FlowAxis axis,
-                                                              const FlowDrag& cells = {}) {
-  validate_flow_grid(spec, axis);
-  if (axis == FlowAxis::z) {
-    throw std::invalid_argument(
-        "shallow flow is depth-integrated along z; flow axis must be x or y");
-  }
-  ShallowFlowReduction reduction(spec, mobility, cells);
-  validate_flow_grid(reduction.grid(), axis);
-  return reduction;
-}
-
 // One solved depth-averaged pressure system: the velocity on every face of
-// its grid and the pressure at every site of it.
+// its grid, the pressure at every site of it, and how the solve went.
 struct DepthSystemSolve {
   std::vector<float> velocity;
   std::vector<double> pressure;
+  std::uint32_t iterations{0};
+  float relative_residual{0.0F};
 };
 
 // A shallow flow driven through ports: the reduction to columns, the ports on
@@ -656,8 +615,8 @@ struct DepthSystemSolve {
 class ShallowPortFlow {
  public:
   ShallowPortFlow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
-                  std::span<const float> mobility, const FlowDrag& cells = {})
-      : ports_(ports.begin(), ports.end()), reduction_(checked(spec, ports), mobility, cells) {
+                  const FlowDrag& forcing = {})
+      : ports_(ports.begin(), ports.end()), reduction_(checked(spec, ports), forcing) {
     reduced_ports_ = reduction_.reduced_ports(ports_);
     validate_flow_ports(reduction_.grid(), reduced_ports_);
     for (const auto& port : ports_) {
@@ -731,7 +690,7 @@ class ShallowPortFlow {
                                                                std::span<const FlowPort> ports,
                                                                std::span<const float> pressures) {
   try {
-    const ShallowFlowReduction reduction(spec, {});
+    const ShallowFlowReduction reduction(spec);
     const auto reduced_ports = reduction.reduced_ports(ports);
     const DepthAveragedFlowSystem system(
         reduction.grid(), reduction.conductance(),
@@ -745,52 +704,6 @@ class ShallowPortFlow {
   } catch (const std::invalid_argument&) {
     return {};
   }
-}
-
-// For a moving population the flow is affine in the pressure drop. Project
-// the body-driven flux at zero boundary pressure, then adjust only the
-// pressure-driven solution to meet the imposed mean inlet speed.
-template <typename SolveSystem>
-DepthAveragedFlowResult solve_shallow_axis_flow(const SignalGridSpec& spec,
-                                                std::span<const float> mobility,
-                                                const DepthAveragedFlowParameters& parameters,
-                                                SolveSystem&& solve_system) {
-  parameters.validate();
-  const auto reduction = reduce_shallow_flow(spec, mobility, parameters.axis, parameters.cells);
-  const auto axis = static_cast<std::size_t>(parameters.axis);
-  auto boundary = axis_flow_boundary(reduction.reduced_layout(), axis);
-  DepthAveragedFlowReport report;
-  const DepthAveragedFlowSystem system(reduction.grid(), reduction.conductance(), boundary);
-  const DepthSystemSolve driven_by_pressure = solve_system(system, report);
-  const auto pressure_velocity = reduction.lift(driven_by_pressure.velocity);
-  std::vector<float> driven;
-  std::vector<double> forced_pressure;
-  if (!reduction.column_force().empty()) {
-    auto flux = reduction.body_flux(reduction.column_force(), boundary);
-    std::fill(boundary.pressure.begin(), boundary.pressure.end(), 0.0F);
-    const DepthAveragedFlowSystem forced(reduction.grid(), reduction.conductance(), boundary, flux);
-    const DepthSystemSolve correction = solve_system(forced, report);
-    for (std::size_t i = 0; i < flux.size(); ++i) flux[i] += correction.velocity[i];
-    driven = reduction.lift(flux);
-    forced_pressure = correction.pressure;
-  }
-  auto scaled =
-      scale_velocity(spec, reduction.original_layout(), pressure_velocity,
-                     reduction.open_inlet_faces(axis), parameters.mean_inlet_speed, driven);
-  auto columns = driven_by_pressure.pressure;
-  for (std::size_t column = 0; column < columns.size(); ++column) {
-    columns[column] = columns[column] * static_cast<double>(scaled.factor) +
-                      (forced_pressure.empty() ? 0.0 : forced_pressure[column]);
-  }
-  const auto lifted = reduction.lift_pressure(columns);
-  const auto pressure_scale = reduction.pressure_scale(parameters.viscosity);
-  std::vector<float> pressure(lifted.size());
-  for (std::size_t site = 0; site < lifted.size(); ++site) {
-    pressure[site] = static_cast<float>(lifted[site] * pressure_scale);
-  }
-  report.mean_inlet_speed = parameters.mean_inlet_speed;
-  report.max_speed = scaled.max_speed;
-  return {.field = std::move(scaled.field), .pressure = std::move(pressure), .report = report};
 }
 
 }  // namespace microsimulator::detail

@@ -17,14 +17,24 @@
 //!     .consumes(&nutrient, growth_yield(0.5))
 //!     .divides_at(uniform(3.2, 3.8));
 //!
-//! let chip = trap_channel(TrapChannelDevice::default().trap([40.0, 20.0, 1.5]).channel_width(20.0))
-//!     .flowing(20.0)
+//! // A channel along y, and a trap off its side halfway along.
+//! let device = LayoutDevice::default()
+//!     .boxes([
+//!         LayoutDeviceBox::default().low([0.0, 0.0, 0.0]).high([20.0, 120.0, 1.5]),
+//!         LayoutDeviceBox::default().low([20.0, 50.0, 0.0]).high([60.0, 70.0, 1.5]),
+//!     ])
+//!     .size([60.0, 120.0])
+//!     .ports([
+//!         Port::default().side(Face::YLower).speed(20.0),
+//!         Port::default().side(Face::YUpper),
+//!     ]);
+//! let chip = layout(device)
 //!     .carrying(&nutrient, Medium::default().diffusion(40.0).inlet(10.0).initial(10.0))
-//!     .washing_out_beyond(50.0);
+//!     .removing_cells_where(abs(cell::y() - 60.0).greater_than(50.0));
 //!
 //! let report = model("trap")
 //!     .inside(chip)
-//!     .inoculate(&ecoli, [Founder::default().position([35.0, 0.0, 0.0]).length(3.5)])
+//!     .inoculate(&ecoli, [Founder::default().position([55.0, 60.0, 0.75]).length(3.5)])
 //!     .mechanics(Mechanics::default().load(linear_load(200.0)))
 //!     .run(&RunOptions::default().seed(42).time_step(0.02).steps(1000).output("trap.json"))?;
 //! # Ok(())
@@ -59,16 +69,15 @@ use crate::documents::{self, Expression, ExpressionCell, ExpressionOp, Named};
 use crate::{Backend, Result, RunReport, Session, SessionOptions};
 
 pub use crate::documents::{
-    About, AllowedRegion, Author, BiopixelTrapDevice, ChamberDevice, ChamberDeviceBox,
-    ChamberDeviceCylinder, ChamberDeviceLattice, ChamberDevicePlane, ChamberDeviceSphere, Device,
-    DishDevice, Distribution, EnvironmentFluid as Fluid, EnvironmentReservoir as Reservoir,
+    About, AllowedRegion, Author, ChamberDevice, ChamberDeviceBox, ChamberDeviceCylinder,
+    ChamberDeviceLattice, ChamberDevicePlane, ChamberDeviceSphere, Device, DishDevice,
+    Distribution, EnvironmentFluid as Fluid, EnvironmentReservoir as Reservoir,
     EnvironmentSurface as Surface, EnvironmentSurfaceAdhesion as Adhesion, Founder, LayoutDevice,
     LayoutDeviceBox, Mechanics, MechanicsLoad, Medium, MediumInlet,
     ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
     NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
-    NumericsSignalsIntegration as SignalIntegration, NumericsSignalsSolver as SignalSolver, Port,
-    PortSchedule, ReferenceQualifier as Qualifier, Side as Face, StrainJitter as Jitter,
-    SubstrateDevice, TrapChannelDevice,
+    NumericsSignalsSolver as SignalSolver, Port, PortSchedule, PortSide as Face,
+    ReferenceQualifier as Qualifier, StrainJitter as Jitter, SubstrateDevice,
 };
 
 /// An expression. A comparison is 1 where it holds and 0 elsewhere, and a
@@ -586,9 +595,10 @@ impl Strain {
         self
     }
 
-    /// Divides in two equal daughters on reaching a length drawn afresh for
-    /// every cell. Each daughter's axis takes a small random turn,
-    /// which [`with_jitter`](Self::with_jitter) sets.
+    /// Divides in two on reaching a length drawn afresh for every cell. The
+    /// daughters are equal unless [`splitting_at`](Self::splitting_at) says
+    /// otherwise. Each daughter's axis takes a small random turn, which
+    /// [`with_jitter`](Self::with_jitter) sets.
     pub fn divides_at(self, length: impl Into<Distribution>) -> Self {
         self.divides(Some(length.into()), false, None)
     }
@@ -607,6 +617,14 @@ impl Strain {
     /// strain that states none turns in the x/y plane.
     pub fn with_jitter(mut self, jitter: Jitter) -> Self {
         self.rules.jitter = Some(jitter);
+        self
+    }
+
+    /// Divides unevenly: the daughter at the parent's lower end takes a share,
+    /// drawn afresh at every division, of the centerline the division
+    /// leaves. Every draw has to lie strictly between zero and one.
+    pub fn splitting_at(mut self, fraction: impl Into<Distribution>) -> Self {
+        self.rules.division_fraction = Some(fraction.into());
         self
     }
 
@@ -700,7 +718,6 @@ pub struct Environment {
     held: documents::Environment,
     spacing: Option<[f64; 3]>,
     signals: documents::NumericsSignals,
-    port_tolerance: Option<f64>,
 }
 
 impl Environment {
@@ -710,12 +727,6 @@ impl Environment {
             held: documents::Environment::default().device(device),
             ..Self::default()
         }
-    }
-
-    /// Media moves through the device at this mean speed.
-    pub fn flowing(mut self, mean_speed: f64) -> Self {
-        self.held.flow_speed = Some(mean_speed);
-        self
     }
 
     /// The media carry a signal. Carrying a signal again replaces its
@@ -742,21 +753,9 @@ impl Environment {
         self
     }
 
-    /// Cells farther than this along y from the device's center leave the
-    /// model.
-    pub fn washing_out_beyond(self, distance: f64) -> Self {
-        self.removing_cells_where(abs(cell::y()).greater_than(distance))
-    }
-
     /// The spacing of the signal lattice along x, y, and z.
     pub fn resolved_at(mut self, spacing: [f64; 3]) -> Self {
         self.spacing = Some(spacing);
-        self
-    }
-
-    /// How signals are advanced in time.
-    pub fn integrating(mut self, kind: SignalIntegration) -> Self {
-        self.signals.integration = Some(kind);
         self
     }
 
@@ -772,8 +771,7 @@ impl Environment {
         self
     }
 
-    /// The liquid the device carries: its viscosity in Pa·s and its density
-    /// in kg/m³.
+    /// The liquid the device carries: its viscosity in Pa·s.
     pub fn with_fluid(mut self, fluid: Fluid) -> Self {
         self.held.fluid = Some(fluid);
         self
@@ -801,12 +799,6 @@ impl Environment {
         self
     }
 
-    /// The tolerance of the flow through a layout's ports.
-    pub fn solving_ports_to(mut self, tolerance: f64) -> Self {
-        self.port_tolerance = Some(tolerance);
-        self
-    }
-
     /// The environment as a document holds it.
     pub fn document(&self) -> &documents::Environment {
         &self.held
@@ -821,22 +813,7 @@ impl Environment {
         if self.signals != documents::NumericsSignals::default() {
             numerics.signals = Some(self.signals.clone());
         }
-        if let Some(tolerance) = self.port_tolerance {
-            numerics.flow.get_or_insert_default().port_tolerance = Some(tolerance);
-        }
     }
-}
-
-/// An open-sided cell trap beside a straight flow channel. The trap is
-/// `trap[0]` deep, `trap[1]` wide, and `trap[2]` high, with its open face at
-/// x = 0, and media flows along +y.
-pub fn trap_channel(device: TrapChannelDevice) -> Environment {
-    Environment::of(device)
-}
-
-/// A shallow monolayer cavity beside a tall channel.
-pub fn biopixel_trap(device: BiopixelTrapDevice) -> Environment {
-    Environment::of(device)
 }
 
 /// Fluid drawn as boxes standing on a common floor at z = 0, such as a
@@ -878,7 +855,8 @@ pub fn exponential_load(sensitivity: f64) -> MechanicsLoad {
 }
 
 /// The resource name a title gives: its letters in lower case and its
-/// digits, with each run of anything else as one hyphen.
+/// digits, with each run of anything else as one hyphen, and at most 63
+/// characters.
 pub fn resource_name_from(title: &str) -> String {
     let mut name = String::new();
     for letter in title.chars() {
@@ -888,7 +866,7 @@ pub fn resource_name_from(title: &str) -> String {
             name.push('-');
         }
     }
-    name.truncate(253);
+    name.truncate(63);
     let name = name.trim_end_matches('-');
     if name.is_empty() {
         "model".into()
@@ -1200,10 +1178,7 @@ impl ModelBuilder {
                 .spec(self.spec()),
         );
         documents::Run {
-            metadata: documents::Metadata {
-                name,
-                ..Default::default()
-            },
+            metadata: documents::Metadata { name },
             spec,
             ..Default::default()
         }

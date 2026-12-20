@@ -12,7 +12,12 @@ A Run document states one execution of a [Model](model.md): which model, the see
   "kind": "Run",
   "metadata": { "name": "colony-seed-7" },
   "spec": {
-    "modelRef": { "name": "colony" },
+    "model": {
+      "spec": {
+        "strains": [{ "name": "cell", "growth": 0.5, "founders": [{}] }],
+        "numerics": { "timeStep": 0.05 }
+      }
+    },
     "seed": "7",
     "stop": { "steps": 200 }
   }
@@ -31,8 +36,7 @@ A Run document states one execution of a [Model](model.md): which model, the see
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `modelRef` | object | | Names the model to run: `name`, the resource name of a Model. |
-| `model` | object | | Holds the model to run. See [An inline model](#an-inline-model). |
+| `model` | object | required | The model to run. See [The model](#the-model). |
 | `seed` | string | `"0"` | The seed of every random draw: an unsigned 64-bit integer written in decimal, with no leading zero. |
 | `timeStep` | real | none | Positive. Overrides the model's `numerics.timeStep`, in the model's time unit. |
 | `stop` | object | none | `steps`, a count, and `cellCount`, a count of at least 1. The run ends at the first it reaches. |
@@ -41,42 +45,13 @@ A Run document states one execution of a [Model](model.md): which model, the see
 | `output` | object | none | `path`, required and not empty: where checkpoints go. A relative path is relative to the directory of the document. |
 | `reservedCapacity` | count | `0` | Cells the model holds before its storage grows. It does not change a result. |
 
-A run states exactly one of `modelRef` and `model`.
-
 The seed is a string because an unsigned 64-bit integer is beyond what many JSON readers hold exactly.
 
-### An inline model
+### The model
 
-`model` is a template of a Model: an object with an optional `metadata` and an optional `spec`, each as a Model document holds them. A `metadata` that states no `name` takes the run's. A run with an inline model is self-contained.
+`model` is a template of a Model: an object with an optional `metadata` and an optional `spec`, each as a Model document holds them. A `metadata` that states no `name` takes the run's. A run is self-contained.
 
-### A named model
-
-`modelRef` names a model by its resource name. A document resolves the name within a list:
-
-```json
-{
-  "apiVersion": "v1",
-  "kind": "List",
-  "items": [
-    { "apiVersion": "microsimulator.org/v1alpha1", "kind": "Model", "metadata": { "name": "colony" } },
-    {
-      "apiVersion": "microsimulator.org/v1alpha1",
-      "kind": "Run",
-      "metadata": { "name": "colony-seed-7" },
-      "spec": { "modelRef": { "name": "colony" }, "seed": "7" }
-    }
-  ]
-}
-```
-
-A list's `apiVersion` is `v1` and its `kind` is `List`. Its `items` are Models and Runs. No two Models in a list share a name. The normalized form of a list is the list of its items' normalized forms, in order, and a `modelRef` in it stays a reference.
-
-**Resolving** a document gives the one run it describes, with its model inline:
-
-- a Run with an inline model resolves to itself;
-- a Model resolves to a run of it, named as the model is, with every other member at its default;
-- a list that holds exactly one Run resolves to that run, with a named model taken from the list;
-- a Run that names a model outside a list, a list with no Run or several, and a list without the named model do not resolve. A reader asked to run one MUST reject it.
+**Resolving** a document gives the one run it describes. A Run resolves to itself. A Model resolves to a run of it, named as the model is, with every other member at its default.
 
 ## What a run computes
 

@@ -10,10 +10,14 @@
 
 namespace microsimulator {
 
+// Two rods whose axes meet at an angle with a sine below this are parallel,
+// and touch at the two ends of the stretch where they overlap.
+inline constexpr float contact_parallel_sine_threshold = 0.1F;
+// Lengths and distances below this are degenerate in contact geometry.
+inline constexpr float contact_degeneracy_epsilon = 1.0e-6F;
+
 struct ContactParameters {
   float activation_margin{0.01F};
-  float parallel_sine_threshold{0.1F};
-  float degeneracy_epsilon{1.0e-6F};
 };
 
 struct CellContact {
@@ -25,18 +29,9 @@ struct CellContact {
   Vec3 point_on_first{};
   Vec3 normal{};
   float signed_separation{0.0F};
-  float weight{1.0F};
-};
-
-struct ContactCandidate {
-  Slot first_slot{invalid_slot};
-  Slot second_slot{invalid_slot};
 };
 
 void validate_contact_parameters(const ContactParameters& parameters);
-
-[[nodiscard]] std::vector<ContactCandidate> find_cell_contact_candidates(
-    const WorldState& state, const ContactParameters& parameters = ContactParameters{});
 
 class ContactGraph {
  public:
@@ -61,10 +56,5 @@ class ContactGraph {
   std::vector<std::size_t> neighbor_offsets_{0};
   std::vector<CellId> neighbor_ids_;
 };
-
-[[nodiscard]] ContactGraph find_cell_contacts_cpu(
-    const WorldState& state, const ContactParameters& parameters = ContactParameters{});
-[[nodiscard]] ContactGraph find_cell_contacts_cpu_exhaustive(
-    const WorldState& state, const ContactParameters& parameters = ContactParameters{});
 
 }  // namespace microsimulator

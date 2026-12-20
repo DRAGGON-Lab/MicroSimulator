@@ -40,9 +40,6 @@ void bind_sbml(nb::module_& module) {
                    [](const ms::SBMLRateModel& self) { return tuple_of(self.species_names); })
       .def_prop_ro("initial_levels",
                    [](const ms::SBMLRateModel& self) { return tuple_of(self.initial_levels); })
-      .def_ro("rate_plan", &ms::SBMLRateModel::rate_plan)
-      // The importer reports no warnings: what it does not take, it refuses.
-      .def_prop_ro("warnings", [](const ms::SBMLRateModel&) { return nb::tuple(); })
       .def_prop_ro("channel_metadata", &ms::SBMLRateModel::channel_metadata)
       .def_prop_ro("species_count",
                    [](const ms::SBMLRateModel& self) { return self.species_ids.size(); })

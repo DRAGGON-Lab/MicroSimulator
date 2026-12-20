@@ -9,20 +9,29 @@ from typing import Any, cast
 import microsimulator as ms
 import numpy as np
 import pytest
+from engine import (
+    CellInit,
+    ContactDynamicsParameters,
+    GridBoundaryKind,
+    GridShape,
+    RateInstruction,
+    RateOp,
+    RatePlan,
+    SignalGridSpec,
+    SignalGridVelocityField,
+    Simulation,
+    load_simulation,
+    save_checkpoint,
+    simulation_of,
+)
 from flow_reference import spheroid_drag
 from microsimulator import (
     Backend,
-    BackendFeature,
     BackendKind,
     BoxConstraintInit,
-    CellInit,
     Chamber,
     ConstraintRegion,
-    ContactDynamicsParameters,
-    CoupledRatePlan,
     Founder,
-    GridBoundaryKind,
-    GridShape,
     GrowthLoadLaw,
     GrowthLoadResponse,
     Jitter,
@@ -30,11 +39,6 @@ from microsimulator import (
     Model,
     ModelBuilder,
     PlaneConstraintInit,
-    RateInstruction,
-    RateOp,
-    SignalGridSpec,
-    SignalGridVelocityField,
-    Simulation,
     Strain,
     Vec3,
     backend_available,
@@ -81,8 +85,6 @@ def _simulation(backend: BackendKind, **arguments: int) -> Simulation:
     if not backend_available(backend):
         pytest.skip("native backend is not built")
     simulation = Simulation(backend, **arguments)
-    if not simulation.supports(BackendFeature.CONTACT_DYNAMICS):
-        pytest.skip("backend does not implement contact dynamics")
     return simulation
 
 
@@ -114,7 +116,7 @@ def _biomass_volume(length: float, radius: float) -> float:
     return math.pi * radius * radius * (length + 2.0 * radius)
 
 
-def _uptake_plan(growth_yield: float) -> CoupledRatePlan:
+def _uptake_plan(growth_yield: float) -> RatePlan:
     """One inert species, and one signal taken up as the cell's volume grows."""
 
     def instruction(
@@ -129,7 +131,7 @@ def _uptake_plan(growth_yield: float) -> CoupledRatePlan:
         )
         return result
 
-    return CoupledRatePlan(
+    return RatePlan(
         1,
         1,
         [
@@ -218,7 +220,7 @@ def test_model_mechanics_are_recorded_and_validated() -> None:
                 contact_stiffness=2000.0,
                 wall_stiffness=5.0e4,
                 load=linear_load(8.0, 1.0),
-                contact_parallel_sine_threshold=0.2,
+                overlap_tolerance=0.002,
             )
         )
     )
@@ -228,9 +230,9 @@ def test_model_mechanics_are_recorded_and_validated() -> None:
     assert recorded["enabled"] is True
     assert recorded["contactStiffness"] == 2000.0
     assert recorded["wallStiffness"] == 5.0e4
-    assert "parallelSineThreshold" not in recorded
-    threshold = built["numerics"]["contact"]["parallelSineThreshold"]
-    assert isinstance(threshold, float) and math.isclose(threshold, 0.2, rel_tol=1e-6)
+    assert "overlapTolerance" not in recorded
+    tolerance = built["numerics"]["contact"]["overlapTolerance"]
+    assert isinstance(tolerance, float) and math.isclose(tolerance, 0.002, rel_tol=1e-6)
     assert recorded["load"] == {
         "type": "Linear",
         "sensitivity": 0.0,
@@ -274,9 +276,9 @@ def _closed_voxel(sim: Simulation) -> SignalGridSpec:
     shape = GridShape()
     shape.x = shape.y = shape.z = 1
     spec.shape, spec.origin, spec.spacing = shape, Vec3(-2, -2, -2), Vec3(4, 4, 4)
-    spec.signal_count, spec.diffusion, spec.advection = 1, [0], [Vec3()]
+    spec.signal_count, spec.diffusion = 1, [0]
     sim.configure_signal_grid(spec, [10.0])
-    sim.set_coupled_rate_plan(_uptake_plan(1.0))
+    sim.set_rate_plan(_uptake_plan(1.0))
     return spec
 
 
@@ -309,16 +311,15 @@ def test_elastic_deformation_does_not_exchange_or_dilute(
 def test_only_growth_dilutes_during_elastic_release(backend: BackendKind) -> None:
     sim = _simulation(backend, species_count=1)
     rod = CellInit()
-    rod.length, rod.radius, rod.growth_rate = 2.0, 0.5, 1.0
+    # A thin rod elongates by more than a substep allows in one step.
+    rod.length, rod.radius, rod.growth_rate = 2.0, 0.2, 1.0
     rod.species, rod.compression = [1.0], 0.2
     cid = sim.add_cell(rod)
-    params = ContactDynamicsParameters()
-    params.max_growth_fraction = 0.03
-    result = sim.step(0.1, params)
+    result = sim.step(0.1, ContactDynamicsParameters())
     assert result.report.substeps > 1
     assert math.isclose(result.length_increments[0], 0.42, abs_tol=1e-6)
     assert math.isclose(result.rest_length_increments[0], 0.22, abs_tol=1e-6)
-    assert math.isclose(sim.cell(cid).species[0], 3.2 / 3.42, abs_tol=1e-6)
+    assert math.isclose(sim.cell(cid).species[0], 2.6 / 2.82, abs_tol=1e-6)
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -330,9 +331,9 @@ def test_cell_between_walls_stalls_and_stops_consuming(backend: BackendKind) -> 
     spec.shape = shape
     spec.origin = Vec3(-4.0, -4.0, -4.0)
     spec.spacing = Vec3(8.0, 8.0, 8.0)
-    spec.signal_count, spec.diffusion, spec.advection = 1, [0], [Vec3()]
+    spec.signal_count, spec.diffusion = 1, [0]
     simulation.configure_signal_grid(spec, [10.0])
-    simulation.set_coupled_rate_plan(_uptake_plan(0.4))
+    simulation.set_rate_plan(_uptake_plan(0.4))
     _between_walls(simulation, 2.0)
     _squeeze(simulation)
     cell = CellInit()
@@ -366,7 +367,7 @@ def test_cell_between_walls_stalls_and_stops_consuming(backend: BackendKind) -> 
 def test_closed_chamber_fills_and_holds(backend: BackendKind) -> None:
     model = _chamber(backend)
     model.run(steps=300, dt=0.05)
-    simulation = model.simulation
+    simulation = simulation_of(model)
     count, footprint = model.cell_count, _footprint(simulation)
     model.run(steps=299, dt=0.05)
     lengths = model.lengths()
@@ -401,10 +402,10 @@ def test_a_chamber_of_low_friction_fills_at_a_bounded_cost(
         iterations += report.iterations
         halvings += report.halvings
         if model.completed_steps == 150:
-            settled = _footprint(model.simulation)
-    assert _deepest_overlap(model.simulation) < 0.01
-    assert 0.7 < _footprint(model.simulation) / 16.0 < 0.9
-    assert math.isclose(_footprint(model.simulation), settled, rel_tol=0.01)
+            settled = _footprint(simulation_of(model))
+    assert _deepest_overlap(simulation_of(model)) < 0.01
+    assert 0.7 < _footprint(simulation_of(model)) / 16.0 < 0.9
+    assert math.isclose(_footprint(simulation_of(model)), settled, rel_tol=0.01)
     # Few of its 170 steps are shortened.
     assert halvings <= 10
     assert iterations < 1_000_000
@@ -419,9 +420,7 @@ def test_unconfined_colony_grows_in_full_without_overlap(backend: BackendKind) -
             Model.builder("contact-dynamics-colony-test")
             .on(Backend(target))
             .seed(5)
-            .inside(
-                Chamber(planes=_plates(0.5)).with_surface(ms.Surface(friction=PLATE_FRICTION))
-            )
+            .inside(Chamber(planes=_plates(0.5)).with_surface(ms.Surface(friction=PLATE_FRICTION)))
             .inoculate(_colony_strain(4.0, 0.5), [Founder(length=2.0)])
             .mechanics(Mechanics())
             .reserving(512)
@@ -498,7 +497,7 @@ def test_free_colony_matches_the_continuum_pressure_profile(backend: BackendKind
             threshold = thresholds.setdefault(cell.id, 4.0 * (1.0 + 0.2 * (rng.random() - 0.5)))
             if cell.length < threshold:
                 continue
-            for daughter_id in simulation.divide(cell.id, 0.5):
+            for daughter_id in simulation.divide(cell.id):
                 daughter = simulation.cell(daughter_id)
                 angle = rng.gauss(0.0, 0.02)
                 x, y = daughter.direction.x, daughter.direction.y
@@ -552,7 +551,7 @@ def _divide_and_tilt(
         threshold = thresholds.setdefault(cell.id, 4.0 * (1.0 + 0.2 * (rng.random() - 0.5)))
         if cell.length < threshold:
             continue
-        for daughter_id in simulation.divide(cell.id, 0.5):
+        for daughter_id in simulation.divide(cell.id):
             daughter = simulation.cell(daughter_id)
             angle = rng.gauss(0.0, 0.02)
             x, y = daughter.direction.x, daughter.direction.y
@@ -704,7 +703,6 @@ def _uniform_flow(backend: BackendKind, speed: float) -> Simulation:
     grid.shape = shape
     grid.spacing = Vec3(1.0, 1.0, 1.0)
     grid.diffusion = [0.0]
-    grid.advection = [Vec3()]
     grid.x_lower.kind = GridBoundaryKind.FIXED
     grid.x_lower.values = [0.0]
     grid.x_upper.kind = GridBoundaryKind.FIXED
@@ -879,19 +877,6 @@ def test_cells_in_still_fluid_feel_its_drag_on_their_own_motion() -> None:
     assert math.isclose(first.x, 2.0 * result.axial_loads[0], rel_tol=1e-4)
 
 
-def test_backend_without_the_feature_rejects_the_step() -> None:
-    for backend in BackendKind:
-        if not backend_available(backend):
-            continue
-        simulation = Simulation(backend)
-        if simulation.supports(BackendFeature.CONTACT_DYNAMICS):
-            continue
-        simulation.add_cell(CellInit())
-        with pytest.raises(RuntimeError, match="contact dynamics"):
-            simulation.step(0.1, _surface_parameters())
-        assert simulation.time == 0.0
-
-
 def _loaded_model(backend: BackendKind, response: GrowthLoadResponse) -> Model:
     # End walls touch the rod. Both the rod and the contacts can yield.
     walls: list[PlaneConstraintInit] = []
@@ -931,7 +916,7 @@ def test_growth_report_distinguishes_rest_growth_from_compression(backend: Backe
             expected = 1.0
         assert math.isclose(rate, expected, abs_tol=1e-6)
         assert 0 < rate <= model.growth_rates()[0] == 1
-        rod = model.simulation.cells()[0]
+        rod = model.cells()[0]
         # The rate predicts the increase in rest length, including the part
         # temporarily stored as compression in this substep.
         assert math.isclose(rod.length + rod.compression, 2 * (1 + 0.01 * rate), abs_tol=1e-6)
@@ -942,24 +927,22 @@ def test_growth_report_distinguishes_rest_growth_from_compression(backend: Backe
             assert model.last_step.loaded_growth_rates[0] < rate
 
 
-def test_live_growth_arrays_follow_the_current_step_and_are_opt_in() -> None:
+def test_live_growth_arrays_follow_the_current_step() -> None:
     model = _loaded_model(BackendKind.CPU, linear_load(250_000))
     session = ms.Session(model.definition, backend=Backend(BackendKind.CPU), time_step=0.01)
-    assert "growth" not in json.loads(session.frame(growth=True)[0])
+    assert json.loads(session.frame()[0])["growth"] is None
     session.step(10)
     model.run(steps=10, dt=0.01)
-    plain = json.loads(session.frame()[0])
-    held = json.loads(session.frame(growth=True)[0])
-    rod = model.simulation.cells()[0]
+    held = json.loads(session.frame()[0])
+    rod = model.cells()[0]
     expected = math.pi * rod.radius**2 * (rod.length + rod.compression + 2 * rod.radius)
-    assert math.isclose(held.pop("biomass"), expected, rel_tol=1e-6)
-    assert held.pop("growth") == {
+    assert math.isclose(held["biomass"], expected, rel_tol=1e-6)
+    assert held["growth"] == {
         "axial_loads": model.last_step.axial_loads,
         "loaded_rates": model.last_step.loaded_growth_rates,
     }
-    assert held == plain
     session.reset()
-    assert "growth" not in json.loads(session.frame(growth=True)[0])
+    assert json.loads(session.frame()[0])["growth"] is None
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -1005,7 +988,7 @@ def test_growth_rate_survives_rounding_of_resting_length(
         cid = sim.add_cell(rod)
         change = RateInstruction()
         change.operation = RateOp.CELL_VOLUME_CHANGE_RATE
-        sim.set_species_rate_plan(ms.SpeciesRatePlan(1, [change], [0]))
+        sim.set_rate_plan(RatePlan(1, 0, [change], [0]))
         if mechanics:
             sim.step(dt, ContactDynamicsParameters())
         else:
@@ -1045,10 +1028,12 @@ def test_growth_only_after_contact_and_restart(backend: BackendKind, tmp_path: P
     params.axial_stiffness = 100
     sim.step(0.1, params)
     assert sim.cell(cid).compression > 0.05
-    sim.set_cell_attributes(cid, 0.1, 0)
+    sim.set_growth_rates([0.1])
     path = tmp_path / "compressed.json"
-    ms.save_checkpoint(sim, path)
-    for run in (sim, ms.load_checkpoint(path, backend=backend)):
+    save_checkpoint(sim, path)
+    restored = load_simulation(path, backend=backend)
+    restored.set_rate_plan(_uptake_plan(1.0))
+    for run in (sim, restored):
         run.step(1.0)
         cell = run.cell(cid)
         assert cell.compression == 0.0

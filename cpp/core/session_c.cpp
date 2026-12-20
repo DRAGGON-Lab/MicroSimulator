@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/json_reader.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/backend.hpp"
 #include "microsimulator/checkpoint_file.hpp"
@@ -158,15 +159,6 @@ ms_status guarded(ms_bytes* error, Body&& body) noexcept {
   return chosen;
 }
 
-template <typename Values, typename Encode>
-[[nodiscard]] JsonValue array_json(const Values& values, Encode&& encode) {
-  JsonValue::Array items;
-  for (const auto& value : values) {
-    items.push_back(encode(value));
-  }
-  return JsonValue::array(std::move(items));
-}
-
 [[nodiscard]] const char* stop_reason_name(ms::StopReason reason) noexcept {
   switch (reason) {
     case ms::StopReason::step_limit:
@@ -185,30 +177,6 @@ template <typename Values, typename Encode>
 
 [[nodiscard]] std::filesystem::path path_of(const char* text) {
   return {std::u8string(reinterpret_cast<const char8_t*>(text))};
-}
-
-ms_status read_frame(bool growth, const ms_session* session, const ms_frame_options* options,
-                     ms_bytes* header_json, ms_bytes* levels, ms_bytes* error) {
-  clear(header_json);
-  clear(levels);
-  return guarded(error, [&] {
-    require(session != nullptr && header_json != nullptr && levels != nullptr, "a null argument");
-    const auto frame = session->session.frame(
-        options == nullptr ? ms::FrameOptions{.growth = growth}
-                           : ms::FrameOptions{.playing = options->playing,
-                                              .checkpoint_enabled = options->checkpoint_enabled,
-                                              .velocity = options->velocity,
-                                              .growth = growth});
-    give(header_json, frame.header);
-    if (!frame.levels.empty()) {
-      try {
-        give(levels, frame.levels);
-      } catch (...) {
-        ms_bytes_free(header_json);
-        throw;
-      }
-    }
-  });
 }
 
 }  // namespace
@@ -242,7 +210,8 @@ ms_status ms_validate_document(const char* json, size_t size, ms_bytes* issues_j
   return guarded(error, [&] {
     require(json != nullptr && issues_json != nullptr, "a null argument");
     const auto issues = ms::validate_document(ms::parse_json(std::string_view(json, size)));
-    give(issues_json, ms::canonical_json(array_json(issues, [](const ms::DocumentIssue& issue) {
+    give(issues_json,
+         ms::canonical_json(ms::detail::array_json(issues, [](const ms::DocumentIssue& issue) {
            return JsonValue::object({
                {"path", JsonValue::string(issue.path)},
                {"message", JsonValue::string(issue.message)},
@@ -310,7 +279,8 @@ ms_status ms_session_run(ms_session* session, bool overwrite, ms_bytes* report_j
              {"time", JsonValue::number(report.time)},
              {"cell_count", JsonValue::integer(std::uint64_t{report.cell_count})},
              {"output", report.output.empty() ? JsonValue{} : path_json(report.output)},
-             {"periodic_checkpoints", array_json(report.periodic_checkpoints, path_json)},
+             {"periodic_checkpoints",
+              ms::detail::array_json(report.periodic_checkpoints, path_json)},
          })));
   });
 }
@@ -344,14 +314,23 @@ ms_status ms_session_get_state(const ms_session* session, ms_session_state* stat
   return MS_OK;
 }
 
-ms_status ms_session_frame(const ms_session* session, const ms_frame_options* options,
-                           ms_bytes* header_json, ms_bytes* levels, ms_bytes* error) {
-  return read_frame(false, session, options, header_json, levels, error);
-}
-
-ms_status ms_session_frame_with_growth(const ms_session* session, const ms_frame_options* options,
-                                       ms_bytes* header_json, ms_bytes* levels, ms_bytes* error) {
-  return read_frame(true, session, options, header_json, levels, error);
+ms_status ms_session_frame(const ms_session* session, bool velocity, ms_bytes* header_json,
+                           ms_bytes* levels, ms_bytes* error) {
+  clear(header_json);
+  clear(levels);
+  return guarded(error, [&] {
+    require(session != nullptr && header_json != nullptr && levels != nullptr, "a null argument");
+    const auto frame = session->session.frame(velocity);
+    give(header_json, frame.header);
+    if (!frame.levels.empty()) {
+      try {
+        give(levels, frame.levels);
+      } catch (...) {
+        ms_bytes_free(header_json);
+        throw;
+      }
+    }
+  });
 }
 
 ms_status ms_session_save(const ms_session* session, const char* path, bool overwrite,

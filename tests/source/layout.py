@@ -14,11 +14,10 @@ def build(context: ms.ModelContext) -> ms.Model:
             size=(100, 60),
             wall_thickness=5,
             ports=[
-                ms.LayoutPort(side=ms.GridFace.X_LOWER, low=10, high=50, speed=30, media={dye: 1}),
-                ms.LayoutPort(side=ms.GridFace.X_UPPER, low=10, high=50),
+                ms.Port(side=ms.GridFace.X_LOWER, low=10, high=50, speed=30, media={dye: 1}),
+                ms.Port(side=ms.GridFace.X_UPPER, low=10, high=50),
             ],
             resolved_flow=True,
-            flow_tolerance=0.00001,
         )
         .carrying(dye, ms.Medium(diffusion=400))
     )
@@ -28,5 +27,6 @@ def build(context: ms.ModelContext) -> ms.Model:
         .seed(context.seed)
         .inside(device)
         .inoculate(cell_, [ms.Founder(position=(50, 30, 0.8), fixed=True)])
+        .solving_flow_to(0.00001, 50000)
         .build()
     )

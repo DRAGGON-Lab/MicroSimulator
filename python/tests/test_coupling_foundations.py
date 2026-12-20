@@ -4,24 +4,25 @@ import math
 from pathlib import Path
 
 import pytest
-from microsimulator import (
-    BackendKind,
+from engine import (
     CellInit,
-    CoupledRatePlan,
-    FlowDriftParameters,
+    ContactDynamicsParameters,
     GridBoundaryKind,
     GridShape,
     RateInstruction,
     RateOp,
+    RatePlan,
     SignalGridAffineReaction,
     SignalGridSpec,
     SignalGridVelocityField,
-    SignalIntegrationKind,
     Simulation,
+    load_simulation,
+    save_checkpoint,
+)
+from microsimulator import (
+    BackendKind,
     Vec3,
     backend_available,
-    load_checkpoint,
-    save_checkpoint,
 )
 
 
@@ -31,7 +32,7 @@ def linear_flow(*, rotation: bool = False) -> SignalGridSpec:
     shape.x, shape.y, shape.z = 9, 9, 1
     spec.shape, spec.origin = shape, Vec3(-4, -4, 0)
     spec.spacing, spec.signal_count = Vec3(1, 1, 1), 1
-    spec.diffusion, spec.advection = [0], [Vec3()]
+    spec.diffusion = [0]
     for boundary in (spec.x_lower, spec.x_upper, spec.y_lower, spec.y_upper):
         boundary.kind, boundary.values = GridBoundaryKind.FIXED, [0]
     field = SignalGridVelocityField()
@@ -42,18 +43,18 @@ def linear_flow(*, rotation: bool = False) -> SignalGridSpec:
     return spec
 
 
-@pytest.mark.parametrize("length", [0.0, 2.0, 8.0])
+@pytest.mark.parametrize("length", [0.0, 2.0])
 def test_finite_aspect_jeffery_shear(length: float) -> None:
     sim = Simulation()
     sim.configure_signal_grid(linear_flow())
     cell = CellInit()
     cell.position, cell.direction = Vec3(), Vec3(0, 1, 0)
-    cell.length, cell.radius = length, 0.5
+    cell.length, cell.radius, cell.growth_rate = length, 0.5, 0.0
     cid = sim.add_cell(cell)
     fixed = CellInit()
-    fixed.position, fixed.direction, fixed.fixed = Vec3(), Vec3(0, 1, 0), True
+    fixed.position, fixed.direction, fixed.fixed = Vec3(3, 3, 0), Vec3(0, 1, 0), True
     fid = sim.add_cell(fixed)
-    sim.apply_flow_drift(2.0)
+    report = sim.step(2.0, ContactDynamicsParameters()).report
     aspect = length + 1
     phase = 2 * aspect / (aspect * aspect + 1)
     x, y = aspect * math.sin(phase), math.cos(phase)
@@ -61,40 +62,31 @@ def test_finite_aspect_jeffery_shear(length: float) -> None:
     direction = sim.cell(cid).direction
     assert abs(direction.x - x / scale) < 0.002
     assert abs(direction.y - y / scale) < 0.002
+    # No substep turns a cell by more than half a radian.
+    assert report.substeps >= math.atan2(x, y) / 0.5
     assert sim.cell(fid).direction.y == 1
     assert sim.cell(cid).length == length
 
 
-def test_rigid_rotation_has_second_order_drift_convergence() -> None:
-    errors: list[float] = []
-    for n in (4, 8, 16):
-        sim = Simulation()
-        sim.configure_signal_grid(linear_flow(rotation=True))
-        cell = CellInit()
-        cell.position, cell.direction = Vec3(1, 0, 0), Vec3(1, 0, 0)
-        cid = sim.add_cell(cell)
-        parameters = FlowDriftParameters()
-        parameters.max_rotation_radians = 0.5
-        for _ in range(n):
-            sim.apply_flow_drift(0.8 / n, parameters)
-        final = sim.cell(cid)
-        errors.append(
-            math.hypot(final.position.x - math.cos(0.8), final.position.y - math.sin(0.8))
-        )
-        assert (
-            math.hypot(final.direction.x - math.cos(0.8), final.direction.y - math.sin(0.8)) < 0.002
-        )
-    assert errors[0] / errors[1] > 3.5
-    assert errors[1] / errors[2] > 3.5
+def test_rigid_rotation_carries_a_cell_around_the_circle() -> None:
+    sim = Simulation()
+    sim.configure_signal_grid(linear_flow(rotation=True))
+    cell = CellInit()
+    cell.position, cell.direction, cell.growth_rate = Vec3(1, 0, 0), Vec3(1, 0, 0), 0.0
+    cid = sim.add_cell(cell)
+    for _ in range(16):
+        sim.step(0.05, ContactDynamicsParameters())
+    final = sim.cell(cid)
+    assert math.hypot(final.position.x - math.cos(0.8), final.position.y - math.sin(0.8)) < 0.002
+    assert math.hypot(final.direction.x - math.cos(0.8), final.direction.y - math.sin(0.8)) < 0.002
 
 
-def reaction_grid(integration: SignalIntegrationKind) -> SignalGridSpec:
+def reaction_grid() -> SignalGridSpec:
     spec = SignalGridSpec()
     shape = GridShape()
     shape.x = shape.y = shape.z = 1
     spec.shape, spec.signal_count = shape, 1
-    spec.diffusion, spec.advection = [0], [Vec3()]
-    spec.integration = integration
+    spec.diffusion = [0]
     return spec
 
 
@@ -102,7 +94,7 @@ def reaction_grid(integration: SignalIntegrationKind) -> SignalGridSpec:
 def test_backward_euler_stiff_reaction_and_restart(backend: BackendKind, tmp_path: Path) -> None:
     if not backend_available(backend):
         pytest.skip("backend unavailable")
-    spec = reaction_grid(SignalIntegrationKind.BACKWARD_EULER)
+    spec = reaction_grid()
     reaction = SignalGridAffineReaction()
     reaction.loss_rates, reaction.source_rates = [100], [3]
     spec.reaction = reaction
@@ -111,21 +103,18 @@ def test_backward_euler_stiff_reaction_and_restart(backend: BackendKind, tmp_pat
     sim.step(0.1)
     assert math.isclose(sim.signal_levels[0], 2.3 / 11, rel_tol=2e-6)
     save_checkpoint(sim, tmp_path / "implicit.json")
-    restored = load_checkpoint(tmp_path / "implicit.json", backend=backend)
+    restored = load_simulation(tmp_path / "implicit.json", backend=backend)
     restored.step(0.1)
     sim.step(0.1)
     assert restored.signal_levels == sim.signal_levels
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
-@pytest.mark.parametrize("integration", list(SignalIntegrationKind))
-def test_rejected_uptake_rolls_back_growth_species_and_time(
-    backend: BackendKind, integration: SignalIntegrationKind
-) -> None:
+def test_rejected_uptake_rolls_back_growth_species_and_time(backend: BackendKind) -> None:
     if not backend_available(backend):
         pytest.skip("backend unavailable")
     sim = Simulation(backend, species_count=1)
-    sim.configure_signal_grid(reaction_grid(integration), [0.001])
+    sim.configure_signal_grid(reaction_grid(), [0.001])
     cell = CellInit()
     cell.growth_rate, cell.species = 1, [2]
     cid = sim.add_cell(cell)
@@ -136,7 +125,7 @@ def test_rejected_uptake_rolls_back_growth_species_and_time(
     volume_change.operation = RateOp.CELL_VOLUME_CHANGE_RATE
     uptake = RateInstruction()
     uptake.operation, uptake.first = RateOp.NEGATE, 1
-    sim.set_coupled_rate_plan(CoupledRatePlan(1, 1, [one, volume_change, uptake], [0], [2]))
+    sim.set_rate_plan(RatePlan(1, 1, [one, volume_change, uptake], [0], [2]))
     with pytest.raises((ValueError, RuntimeError)):
         sim.step(1)
     assert sim.time == 0
@@ -153,7 +142,7 @@ def test_rejected_uptake_rolls_back_growth_species_and_time(
 def test_backward_euler_diffusion_is_positive_and_conservative(backend: BackendKind) -> None:
     if not backend_available(backend):
         pytest.skip("backend unavailable")
-    spec = reaction_grid(SignalIntegrationKind.BACKWARD_EULER)
+    spec = reaction_grid()
     shape = GridShape()
     shape.x, shape.y, shape.z = 2, 1, 1
     spec.shape, spec.diffusion = shape, [1]

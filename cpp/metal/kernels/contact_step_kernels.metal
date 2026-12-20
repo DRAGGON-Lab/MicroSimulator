@@ -44,7 +44,7 @@ inline ExternalContactData step_wall_data(ContactStepParams p) {
   ExternalContactData data;
   data.cell_count = p.cell_count;
   data.constraint_count = p.constraint_count;
-  data.every_face = 1u;
+  data.every_face = p.every_face;
   data.padding0 = 0u;
   data.activation_margin = p.margin;
   data.degeneracy_epsilon = p.constraint_degeneracy;
@@ -981,17 +981,8 @@ inline void step_overlap_flags(uint index, constant ContactStepBindings& b, Cont
   b.found_flags[index] = touch.point.w < -allowed ? 1u : 0u;
 }
 
-// The rows of the overlapping contacts go after the rows already solved.
-inline void step_append_check(uint index, constant ContactStepBindings& b, ContactStepParams p) {
-  if (index != 0u || step_gated(b)) {
-    return;
-  }
-  if (b.status[MS_STEP_ROWS] + b.status[MS_STEP_OVERLAPPING] > p.row_capacity) {
-    b.status[MS_STEP_OVERFLOW] = MS_STEP_STAGE_APPEND;
-  }
-}
-
-// Each new row is linearized where it was found, its offset set so that the
+// The rows of the overlapping contacts go after the rows already solved, for
+// which the host has made room. Each is linearized where it was found, its offset set so that the
 // multipliers that produced the move predict the gap the move left.
 inline void step_append(uint index, constant ContactStepBindings& b, ContactStepParams p) {
   if (index >= p.touch_capacity || step_gated(b) || index >= b.status[MS_STEP_FOUND] ||
@@ -1148,28 +1139,4 @@ inline void step_scan_total(constant ContactStepBindings& b, ContactStepParams p
   if (total > scan.capacity) {
     b.status[MS_STEP_OVERFLOW] = p.stage;
   }
-}
-
-// The elements of `extent` with work, of the `dispatched` enqueued. The
-// elements beyond them return at once.
-inline uint step_live_count(uint extent, constant ContactStepBindings& b, ContactStepParams p,
-                            uint dispatched) {
-  uint live = dispatched;
-  if (extent == MS_STEP_EXTENT_ONE) {
-    live = 1u;
-  } else if (extent == MS_STEP_EXTENT_CELLS) {
-    live = p.cell_count;
-  } else if (extent == MS_STEP_EXTENT_CANDIDATES) {
-    live = step_min(b.status[MS_STEP_CANDIDATES], p.candidate_capacity);
-  } else if (extent == MS_STEP_EXTENT_DETECTED) {
-    live = b.status[MS_STEP_CELL_CONTACTS] + b.status[MS_STEP_WALL_CONTACTS];
-  } else if (extent == MS_STEP_EXTENT_ROWS) {
-    live = b.status[MS_STEP_ROWS];
-  } else if (extent == MS_STEP_EXTENT_FOUND) {
-    live = b.status[MS_STEP_FOUND];
-  } else if (extent == MS_STEP_EXTENT_ACCEPT) {
-    uint rows = b.status[MS_STEP_ROWS];
-    live = rows > p.cell_count + 1u ? rows : p.cell_count + 1u;
-  }
-  return step_min(live, dispatched);
 }

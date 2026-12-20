@@ -21,6 +21,7 @@
 #include "core/flow_depth_system.hpp"
 #include "core/flow_multigrid.hpp"
 #include "core/flow_resolved_system.hpp"
+#include "core/flow_solve.hpp"
 #include "core/flow_solve_probe.hpp"
 #include "cuda_buffer.cuh"
 #include "cuda_flow.cuh"
@@ -141,11 +142,6 @@ std::vector<T> download(const DeviceBuffer<T>& source, cudaStream_t stream, cons
   return result;
 }
 
-struct PcgReport {
-  std::uint32_t iterations{0};
-  float relative_residual{0.0F};
-};
-
 struct DepthProgress {
   double scalars[depth_scalar_count];
   std::uint32_t counters[depth_counter_count];
@@ -195,11 +191,11 @@ constexpr std::uint32_t depth_batch = 64;
 constexpr std::uint32_t depth_resident_batch = 512;
 
 // The depth-averaged pressure solve over a system's active sites.
-PcgReport solve_depth_pcg(LaunchGraph& graph, const double* right_hand_side, const float* diagonal,
-                          const std::uint32_t* neighbors, const float* conductance,
-                          const float* boundary_conductance, double* solution,
-                          DepthPcgWorkspace& workspace, DepthFlowScales scales, std::uint32_t count,
-                          float tolerance, std::uint32_t max_iterations, cudaStream_t stream) {
+detail::ConjugateGradientReport solve_depth_pcg(
+    LaunchGraph& graph, const double* right_hand_side, const float* diagonal,
+    const std::uint32_t* neighbors, const float* conductance, const float* boundary_conductance,
+    double* solution, DepthPcgWorkspace& workspace, DepthFlowScales scales, std::uint32_t count,
+    float tolerance, std::uint32_t max_iterations, cudaStream_t stream) {
   const bool eligible = count > depth_group_sites && count <= depth_cooperative_sites;
   if (eligible && workspace.cooperative_capacity < 0)
     check_cuda(depth_cooperative_capacity(workspace.cooperative_capacity),
@@ -281,11 +277,9 @@ PcgReport solve_depth_pcg(LaunchGraph& graph, const double* right_hand_side, con
             };
           },
   };
-  const auto report = detail::batched_conjugate_gradient(
-      operations, tolerance, max_iterations, cooperative ? depth_resident_batch : depth_batch,
-      "CUDA depth-averaged flow");
-  return {.iterations = report.iterations,
-          .relative_residual = static_cast<float>(report.relative_residual)};
+  return detail::batched_conjugate_gradient(operations, tolerance, max_iterations,
+                                            cooperative ? depth_resident_batch : depth_batch,
+                                            "CUDA depth-averaged flow");
 }
 
 }  // namespace
@@ -309,7 +303,7 @@ namespace {
 detail::DepthSystemSolve solve_depth_system(DepthFlowState::Impl& buffers,
                                             const detail::DepthAveragedFlowSystem& system,
                                             float tolerance, std::uint32_t max_iterations,
-                                            PcgReport& report, cudaStream_t stream) {
+                                            cudaStream_t stream) {
   const auto grid = make_grid_parameters(system.layout());
   const auto& active = system.active();
   const auto count = checked_count(active.size(), "depth active site count");
@@ -352,9 +346,9 @@ detail::DepthSystemSolve solve_depth_system(DepthFlowState::Impl& buffers,
   const auto scales = depth_flow_scales(system.layout());
   auto& workspace = buffers.workspace;
   workspace.resize(count);
-  report = solve_depth_pcg(buffers.graph, forcing, diagonal, neighbor_buffer.data(), conductance,
-                           boundary, solution_buffer.data(), workspace, scales, count, tolerance,
-                           max_iterations, stream);
+  const auto report = solve_depth_pcg(buffers.graph, forcing, diagonal, neighbor_buffer.data(),
+                                      conductance, boundary, solution_buffer.data(), workspace,
+                                      scales, count, tolerance, max_iterations, stream);
   // The velocity kernel reads a pressure at every site of the grid; it is
   // zero at a site that is not active.
   check_cuda(cudaMemsetAsync(pressure_buffer.data(), 0, grid.site_count * sizeof(double), stream),
@@ -366,6 +360,8 @@ detail::DepthSystemSolve solve_depth_system(DepthFlowState::Impl& buffers,
                                     face_pressure, velocity_buffer.data(), grid, stream);
   check_launch("failed to launch CUDA depth-averaged velocity reconstruction");
   detail::DepthSystemSolve result;
+  result.iterations = report.iterations;
+  result.relative_residual = static_cast<float>(report.relative_residual);
   result.velocity.resize(velocity_buffer.count());
   result.pressure.resize(pressure_buffer.count());
   check_cuda(
@@ -385,53 +381,6 @@ detail::DepthSystemSolve solve_depth_system(DepthFlowState::Impl& buffers,
 }
 
 }  // namespace
-
-DepthAveragedPortFlowResult solve_depth_averaged_port_flow(
-    DepthFlowState& storage, const SignalGridSpec& spec, std::span<const FlowPort> ports,
-    std::span<const float> mobility, const DepthAveragedPortFlowParameters& parameters,
-    cudaStream_t stream) {
-  parameters.validate();
-  const detail::ShallowPortFlow flow(spec, ports, mobility, parameters.cells);
-  DepthAveragedPortFlowReport report;
-  const auto solution = flow.solve(
-      parameters.viscosity,
-      [&](const detail::DepthAveragedFlowSystem& system) {
-        PcgReport solve;
-        auto solved = solve_depth_system(storage.impl(), system, parameters.relative_tolerance,
-                                         parameters.max_iterations, solve, stream);
-        report.iterations += solve.iterations;
-        report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
-        return solved;
-      },
-      parameters.keep_basis);
-  report.solves = solution.solves;
-  report.max_speed = solution.max_speed;
-  return {
-      .field =
-          detail::make_velocity_field(spec, flow.reduction().original_layout(), solution.velocity),
-      .pressure = solution.pressure,
-      .report = report,
-      .ports = solution.ports,
-      .basis = solution.basis,
-  };
-}
-
-DepthAveragedFlowResult solve_depth_averaged_flow(DepthFlowState& storage,
-                                                  const SignalGridSpec& spec,
-                                                  std::span<const float> mobility,
-                                                  const DepthAveragedFlowParameters& parameters,
-                                                  cudaStream_t stream) {
-  return detail::solve_shallow_axis_flow(
-      spec, mobility, parameters,
-      [&](const detail::DepthAveragedFlowSystem& system, DepthAveragedFlowReport& report) {
-        PcgReport solve;
-        auto solved = solve_depth_system(storage.impl(), system, parameters.relative_tolerance,
-                                         parameters.max_iterations, solve, stream);
-        report.iterations += solve.iterations;
-        report.relative_residual = std::max(report.relative_residual, solve.relative_residual);
-        return solved;
-      });
-}
 
 // What the device keeps of a resolved block system between solves.
 struct ResolvedFlowState::Impl {
@@ -507,8 +456,8 @@ struct ResolvedFlowState::Impl {
   static constexpr std::uint32_t solve_count = 3;
 
   // Everything on the device that depends on a block system's operator and
-  // not on its right-hand side. Solves of one operator, as the steps of a
-  // flow with inertia and the solves of a port basis are, share it.
+  // not on its right-hand side. Solves of one operator, as the solves of a
+  // port basis and the passes of a refined solve are, share it.
   struct Prepared {
     Prepared(const detail::ResolvedFlowSystem& system, const FlowGridParameters& grid,
              cudaStream_t stream)
@@ -801,19 +750,8 @@ void launch_solve(Prepared& system, const float* right_hand_side, float* solutio
 std::uint32_t settle(Solve& solve, const std::uint32_t* counters, std::uint32_t limit,
                      const char* label) {
   const auto iterations = counters[flow_iterations];
-  static constexpr std::array<const char*, 6> failures{
-      "",
-      "encountered non-positive curvature",
-      "produced a non-finite step",
-      "produced a non-finite residual",
-      "encountered a preconditioner breakdown",
-      "produced a non-finite direction",
-  };
-  const auto failure = counters[flow_failure];
-  if (failure != 0) {
-    throw std::runtime_error(std::string(label) + " conjugate gradient " +
-                             failures[std::min<std::uint32_t>(failure, 5)]);
-  }
+  detail::check_conjugate_gradient(
+      static_cast<detail::ConjugateGradientFailure>(counters[flow_failure]), label);
   if (counters[flow_converged] != 0) {
     solve.budget = iterations + std::max<std::uint32_t>(2, iterations / 4);
   } else {
@@ -971,9 +909,6 @@ detail::ResolvedSystemSolve solve_resolved_system(ResolvedFlowState& state,
     check_launch("failed to launch CUDA flow reduction");
     return read_partials();
   };
-  ops.apply = [&](const Vector& input, Vector& output) {
-    launch_block_operator(held, input->buffer->data(), output->buffer->data(), stream);
-  };
   std::uint64_t inner_iterations = 0;
   std::array<std::uint32_t, Impl::solve_count * flow_counter_count> counters{};
   // Waits for what was launched and reads how the three inner solves went.
@@ -989,11 +924,6 @@ detail::ResolvedSystemSolve solve_resolved_system(ResolvedFlowState& state,
                                parameters.max_inner_iterations, "CUDA pressure");
     inner_iterations += settle(held.pressure_second, counters.data() + 2 * flow_counter_count,
                                parameters.max_inner_iterations, "CUDA pressure");
-  };
-  ops.precondition = [&](const Vector& input, Vector& output) {
-    launch_precondition(held, input->buffer->data(), output->buffer->data(),
-                        parameters.inner_relative_tolerance, stream);
-    settle_all();
   };
   std::array<float, Impl::max_projections> projections{};
   ops.arnoldi = [&](const std::vector<Vector>& basis, Vector& direction, Vector& next) {
@@ -1083,106 +1013,23 @@ detail::ResolvedSystemSolve solve_resolved_system(ResolvedFlowState& state,
       .outer_iterations = solution.iterations,
       .inner_iterations = inner_iterations,
       .relative_residual = static_cast<float>(solution.relative_residual),
-      .momentum_relative_residual = 0.0F,
-      .divergence_rms = 0.0,
   };
 }
 
 }  // namespace
 
-ResolvedFlowResult solve_resolved_flow(ResolvedFlowState& state, const SignalGridSpec& spec,
-                                       std::span<const float> drag,
-                                       const ResolvedFlowParameters& parameters,
-                                       cudaStream_t stream) {
-  return detail::solve_resolved_axis_flow(
-      spec, drag, parameters,
-      [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
-        return solve_resolved_system(state, system, controls, stream);
-      });
-}
-
-ResolvedPortFlowResult solve_resolved_port_flow(ResolvedFlowState& state,
-                                                const SignalGridSpec& spec,
-                                                std::span<const FlowPort> ports,
-                                                std::span<const float> drag,
-                                                const ResolvedPortFlowParameters& parameters,
-                                                cudaStream_t stream) {
-  return detail::solve_resolved_port_flow(
-      spec, ports, drag, parameters,
-      [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
-        return solve_resolved_system(state, system, controls, stream);
-      });
-}
-
-namespace {
-
-// div(u u) at every face of a system that carries flow.
-std::vector<float> convect(ResolvedFlowState& state, const detail::ResolvedFlowSystem& system,
-                           std::span<const float> velocity, cudaStream_t stream) {
-  auto& held = state.impl().prepare(system, stream);
-  upload(held.scaled, velocity, stream, "failed to upload CUDA convected velocity");
-  launch_resolved_flow_convection(held.scaled.data(), held.active.data(), held.exists.data(),
-                                  held.gradient.data(), held.grid, stream);
-  check_launch("CUDA resolved-flow convection");
-  return download(held.gradient, stream, "failed to download CUDA momentum flux divergence");
-}
-
-}  // namespace
-
-InertialFlowResult advance_inertial_flow(ResolvedFlowState& state, const SignalGridSpec& spec,
-                                         std::span<const FlowPort> ports,
-                                         std::span<const float> drag, const FlowState& flow,
-                                         const InertialFlowParameters& parameters,
-                                         cudaStream_t stream) {
-  return detail::advance_inertial_port_flow(
-      spec, ports, drag, flow, parameters,
-      [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
-        return solve_resolved_system(state, system, controls, stream);
+FlowResult solve_flow(DepthFlowState& depth, ResolvedFlowState& resolved,
+                      const SignalGridSpec& spec, std::span<const FlowPort> ports,
+                      const FlowParameters& parameters, cudaStream_t stream) {
+  return detail::solve_flow(
+      spec, ports, parameters,
+      [&](const detail::DepthAveragedFlowSystem& system, float tolerance,
+          std::uint32_t max_iterations) {
+        return solve_depth_system(depth.impl(), system, tolerance, max_iterations, stream);
       },
-      [&](const detail::ResolvedFlowSystem& system, std::span<const float> velocity) {
-        return convect(state, system, velocity, stream);
+      [&](const detail::ResolvedFlowSystem& system, const detail::ResolvedSolveControls& controls) {
+        return solve_resolved_system(resolved, system, controls, stream);
       });
-}
-
-std::vector<float> wall_shear_stress(const SignalGridSpec& spec, float viscosity,
-                                     cudaStream_t stream) {
-  spec.validate();
-  if (!std::isfinite(viscosity) || viscosity <= 0.0F) {
-    throw std::invalid_argument("flow viscosity must be finite and positive");
-  }
-  if (!spec.velocity_field.has_value()) {
-    throw std::invalid_argument("wall shear stress needs a velocity field");
-  }
-  const detail::FlowGridLayout layout(spec);
-  const auto grid = make_grid_parameters(layout);
-  const auto inputs = detail::wall_shear_inputs(spec, layout);
-  std::vector<std::uint8_t> fluid(layout.site_count());
-  for (std::size_t site = 0; site < fluid.size(); ++site) {
-    fluid[site] = spec.solid_site(site) ? 0 : 1;
-  }
-  const auto periodic = [](const GridBoundary& boundary) {
-    return boundary.kind == GridBoundaryKind::periodic ? 1U : 0U;
-  };
-  const WallShearParameters parameters{
-      .periodic = {periodic(spec.x_lower), periodic(spec.y_lower), periodic(spec.z_lower)},
-      .viscosity = viscosity,
-  };
-  DeviceBuffer<float> velocity_buffer(grid.total_face_count,
-                                      "failed to allocate CUDA wall shear velocity");
-  DeviceBuffer<std::uint8_t> fluid_buffer(grid.site_count,
-                                          "failed to allocate CUDA wall shear fluid mask");
-  DeviceBuffer<float> reach_buffer(grid.site_count, "failed to allocate CUDA wall shear reach");
-  DeviceBuffer<float> shear_buffer(grid.site_count, "failed to allocate CUDA wall shear");
-  upload(velocity_buffer, std::span<const float>(inputs.velocity), stream,
-         "failed to upload CUDA wall shear velocity");
-  upload(reach_buffer, std::span<const float>(inputs.reach), stream,
-         "failed to upload CUDA wall shear reach");
-  upload(fluid_buffer, std::span<const std::uint8_t>(fluid), stream,
-         "failed to upload CUDA wall shear fluid mask");
-  launch_resolved_flow_wall_shear(velocity_buffer.data(), fluid_buffer.data(), reach_buffer.data(),
-                                  shear_buffer.data(), grid, parameters, stream);
-  check_launch("failed to launch CUDA wall shear stress");
-  return download(shear_buffer, stream, "failed to download CUDA wall shear");
 }
 
 // Each flow kernel CUDA computes, by its name across the engine.
@@ -1233,31 +1080,6 @@ detail::ProbeOutputs probe_flow_kernel(std::uint32_t device_index,
                                     divergence.data(), grid, stream);
     check_launch("failed to launch the CUDA resolved divergence probe");
     return {{"divergence", detail::widen(download(divergence, stream, "CUDA probe divergence"))}};
-  }
-  if (probe.kernel == "resolved_flow_convection") {
-    const auto velocity = uploaded(probe.floats("velocity"), "CUDA probe velocity");
-    const auto active = uploaded(probe.mask("active"), "CUDA probe active mask");
-    const auto exists = uploaded(probe.mask("exists"), "CUDA probe face mask");
-    DeviceBuffer<float> output(faces, "CUDA probe output");
-    launch_resolved_flow_convection(velocity->data(), active->data(), exists->data(), output.data(),
-                                    grid, stream);
-    check_launch("failed to launch the CUDA resolved convection probe");
-    return {{"output", detail::widen(download(output, stream, "CUDA probe output"))}};
-  }
-  if (probe.kernel == "resolved_flow_wall_shear") {
-    const auto flag = [&](const char* name) { return probe.scalar(name) != 0.0F ? 1U : 0U; };
-    const WallShearParameters parameters{
-        .periodic = {flag("periodic_x"), flag("periodic_y"), flag("periodic_z")},
-        .viscosity = probe.scalar("viscosity"),
-    };
-    const auto velocity = uploaded(probe.floats("velocity"), "CUDA probe velocity");
-    const auto fluid = uploaded(probe.mask("fluid"), "CUDA probe fluid mask");
-    const auto reach = uploaded(probe.floats("reach"), "CUDA probe reach");
-    DeviceBuffer<float> shear(grid.site_count, "CUDA probe shear");
-    launch_resolved_flow_wall_shear(velocity->data(), fluid->data(), reach->data(), shear.data(),
-                                    grid, parameters, stream);
-    check_launch("failed to launch the CUDA wall shear probe");
-    return {{"shear", detail::widen(download(shear, stream, "CUDA probe shear"))}};
   }
   if (probe.kernel == "resolved_flow_block_operator") {
     const auto input = uploaded(probe.floats("input"), "CUDA probe input");

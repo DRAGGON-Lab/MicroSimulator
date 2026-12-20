@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <utility>
 
-#include "microsimulator/simulation.hpp"
+#include "core/simulation.hpp"
 
 namespace {
 
@@ -67,7 +67,7 @@ void test_division_reuses_slot_but_not_identity() {
   initial.cell_type = 7;
 
   const auto parent = simulation.add_cell(initial);
-  const auto [first, second] = simulation.divide_equal(parent);
+  const auto [first, second] = simulation.divide(parent);
   const auto first_cell = simulation.cell(first);
   const auto second_cell = simulation.cell(second);
 
@@ -95,7 +95,7 @@ void test_division_reuses_slot_but_not_identity() {
   simulation.validate();
 }
 
-void test_asymmetric_division_preserves_capsule_extent() {
+void test_division_preserves_capsule_extent() {
   microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .species_count = 2});
   microsimulator::CellInit initial;
   initial.position = {2.0F, 3.0F, 0.0F};
@@ -105,14 +105,14 @@ void test_asymmetric_division_preserves_capsule_extent() {
   initial.species = {2.0F, 3.0F};
 
   const auto parent = simulation.add_cell(initial);
-  const auto [first, second] = simulation.divide(parent, 0.25F);
+  const auto [first, second] = simulation.divide(parent);
   const auto first_cell = simulation.cell(first);
   const auto second_cell = simulation.cell(second);
 
-  assert(close(first_cell.length, 1.25F));
-  assert(close(second_cell.length, 3.75F));
-  assert(close(first_cell.position.x, -0.375F));
-  assert(close(second_cell.position.x, 3.125F));
+  assert(close(first_cell.length, 2.5F));
+  assert(close(second_cell.length, 2.5F));
+  assert(close(first_cell.position.x, 0.25F));
+  assert(close(second_cell.position.x, 3.75F));
   assert(first_cell.species == initial.species);
   assert(second_cell.species == initial.species);
   assert(close(first_cell.position.x - (first_cell.length * 0.5F), -1.0F));
@@ -126,14 +126,40 @@ void test_asymmetric_division_preserves_capsule_extent() {
   simulation.validate();
 }
 
-void test_invalid_division_fraction_is_atomic() {
+void test_uneven_division_shares_the_centerline_by_its_fraction() {
+  microsimulator::Simulation simulation;
+  microsimulator::CellInit initial;
+  initial.position = {2.0F, 3.0F, 0.0F};
+  initial.direction = {2.0F, 0.0F, 0.0F};
+  initial.length = 6.0F;
+  initial.radius = 0.5F;
+
+  const auto parent = simulation.add_cell(initial);
+  const auto [first, second] = simulation.divide(parent, 0.25F);
+  const auto first_cell = simulation.cell(first);
+  const auto second_cell = simulation.cell(second);
+
+  assert(close(first_cell.length, 1.25F));
+  assert(close(second_cell.length, 3.75F));
+  assert(close(first_cell.position.x, -0.375F));
+  assert(close(second_cell.position.x, 3.125F));
+  // The outer tips are the parent's, and the inner caps touch.
+  assert(close(first_cell.position.x - (first_cell.length * 0.5F), -1.0F));
+  assert(close(second_cell.position.x + (second_cell.length * 0.5F), 5.0F));
+  assert(close((second_cell.position.x - (second_cell.length * 0.5F)) -
+                   (first_cell.position.x + (first_cell.length * 0.5F)),
+               1.0F));
+  simulation.validate();
+}
+
+void test_a_fraction_outside_zero_and_one_divides_nothing() {
   microsimulator::Simulation simulation;
   microsimulator::CellInit initial;
   initial.length = 6.0F;
   const auto parent = simulation.add_cell(initial);
 
-  for (const auto fraction : {0.0F, 1.0F, -0.25F, 1.25F,
-                              std::numeric_limits<float>::quiet_NaN()}) {
+  for (const auto fraction :
+       {0.0F, 1.0F, -0.25F, 1.25F, std::numeric_limits<float>::quiet_NaN()}) {
     bool rejected = false;
     try {
       static_cast<void>(simulation.divide(parent, fraction));
@@ -142,7 +168,6 @@ void test_invalid_division_fraction_is_atomic() {
     }
     assert(rejected);
     assert(simulation.cell_count() == 1);
-    assert(simulation.cell(parent).slot == 0);
     assert(close(simulation.cell(parent).length, 6.0F));
   }
   simulation.validate();
@@ -168,27 +193,6 @@ void test_invalid_state_fails_explicitly() {
     rejected = true;
   }
   assert(rejected);
-}
-
-void test_mutable_cell_attributes_keep_stable_identity() {
-  microsimulator::Simulation simulation;
-  const auto id = simulation.add_cell(microsimulator::CellInit{});
-  simulation.set_cell_attributes(id, 2.5F, 7);
-
-  const auto updated = simulation.cell(id);
-  assert(updated.id == id);
-  assert(close(updated.growth_rate, 2.5F));
-  assert(updated.cell_type == 7);
-
-  bool rejected = false;
-  try {
-    simulation.set_cell_attributes(id, std::numeric_limits<float>::quiet_NaN(), 8);
-  } catch (const std::invalid_argument&) {
-    rejected = true;
-  }
-  assert(rejected);
-  assert(close(simulation.cell(id).growth_rate, 2.5F));
-  assert(simulation.cell(id).cell_type == 7);
 }
 
 void test_geometry_can_be_updated_by_stable_id() {
@@ -223,7 +227,7 @@ void test_fixed_state_is_mutable_persistent_and_inherited() {
   simulation.step(0.5F);
   assert(close(simulation.cell(parent).length, 4.5F));
 
-  const auto [first, second] = simulation.divide_equal(parent);
+  const auto [first, second] = simulation.divide(parent);
   assert(simulation.cell(first).fixed);
   assert(simulation.cell(second).fixed);
   const auto checkpoint = simulation.checkpoint();
@@ -244,7 +248,7 @@ void test_removal_backfills_slots_and_keeps_lineage() {
   cell.position = {9.0F, 0.0F, 0.0F};
   cell.species = {5.0F, 6.0F};
   const auto third = state.add_cell(cell);
-  const auto daughters = state.divide_equal(first);
+  const auto daughters = state.divide(first);
 
   state.remove_cell(second);
   assert(state.size() == 3);
@@ -291,7 +295,7 @@ void test_properties_are_inherited_moved_and_restored() {
   assert(simulation.cell(parent).species[0] < 4.0F);
   assert((simulation.cell(parent).properties == std::vector<float>{3.5F, -1.0F}));
 
-  const auto [first, second] = simulation.divide_equal(parent);
+  const auto [first, second] = simulation.divide(parent);
   assert((simulation.cell(first).properties == std::vector<float>{3.5F, -1.0F}));
   assert((simulation.cell(second).properties == std::vector<float>{3.5F, -1.0F}));
   simulation.set_property(second, 0, 9.0F);
@@ -363,10 +367,10 @@ int main() {
   test_growth_uses_stable_ids();
   test_invalid_growth_result_is_rejected_atomically();
   test_division_reuses_slot_but_not_identity();
-  test_asymmetric_division_preserves_capsule_extent();
-  test_invalid_division_fraction_is_atomic();
+  test_division_preserves_capsule_extent();
+  test_uneven_division_shares_the_centerline_by_its_fraction();
+  test_a_fraction_outside_zero_and_one_divides_nothing();
   test_invalid_state_fails_explicitly();
-  test_mutable_cell_attributes_keep_stable_identity();
   test_geometry_can_be_updated_by_stable_id();
   test_fixed_state_is_mutable_persistent_and_inherited();
   test_removal_backfills_slots_and_keeps_lineage();

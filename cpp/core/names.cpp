@@ -18,19 +18,12 @@ constexpr NameTable<BackendKind, 3> backend_kinds{{
 
 constexpr NameTable<GridBoundaryKind, 3> grid_boundary_kinds{{
     {GridBoundaryKind::no_flux, "no_flux"},
-    {GridBoundaryKind::periodic, "periodic"},
     {GridBoundaryKind::fixed, "fixed"},
 }};
 
 constexpr NameTable<ConstraintRegion, 2> constraint_regions{{
     {ConstraintRegion::outside, "outside"},
     {ConstraintRegion::inside, "inside"},
-}};
-
-constexpr NameTable<SignalIntegrationKind, 3> signal_integration_kinds{{
-    {SignalIntegrationKind::forward_euler, "forward_euler"},
-    {SignalIntegrationKind::crank_nicolson, "crank_nicolson"},
-    {SignalIntegrationKind::backward_euler, "backward_euler"},
 }};
 
 constexpr NameTable<SignalAdvectionKind, 2> signal_advection_kinds{{
@@ -86,13 +79,6 @@ std::string_view constraint_region_name(ConstraintRegion region) {
 }
 std::optional<ConstraintRegion> parse_constraint_region(std::string_view name) noexcept {
   return parse(constraint_regions, name);
-}
-
-std::string_view signal_integration_kind_name(SignalIntegrationKind kind) {
-  return name_of(signal_integration_kinds, kind);
-}
-std::optional<SignalIntegrationKind> parse_signal_integration_kind(std::string_view name) noexcept {
-  return parse(signal_integration_kinds, name);
 }
 
 std::string_view signal_advection_kind_name(SignalAdvectionKind kind) {

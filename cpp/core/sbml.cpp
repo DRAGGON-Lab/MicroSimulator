@@ -199,38 +199,25 @@ constexpr double float32_max = 3.4028234663852886e38;
   return deepest;
 }
 
-// The rates of a model's species, built an instruction at a time.
-class PlanBuilder {
+// The rates of a model's species, as expressions over its species.
+class ExprBuilder {
  public:
-  PlanBuilder(std::map<std::string, std::uint32_t, std::less<>> species,
+  ExprBuilder(std::map<std::string, Species, std::less<>> species,
               std::map<std::string, double, std::less<>> parameters, std::string compartment)
       : species_(std::move(species)),
         parameters_(std::move(parameters)),
         compartment_(std::move(compartment)) {
   }
 
-  [[nodiscard]] std::vector<RateInstruction> take() {
-    return std::move(instructions_);
+  // A literal, held as the binary32 number the kernels read.
+  [[nodiscard]] static Expr constant(std::optional<double> value, const std::string& path) {
+    return Expr::constant(static_cast<double>(static_cast<float>(finite_float32(value, path))));
   }
 
-  std::uint32_t emit(RateOp operation, std::uint32_t first = 0, std::uint32_t second = 0,
-                     float value = 0.0F) {
-    if (instructions_.size() >= std::numeric_limits<std::uint32_t>::max()) {
-      throw SBMLImportError("SBML rate plan exceeds the uint32 instruction space");
-    }
-    instructions_.push_back(
-        {.operation = operation, .first = first, .second = second, .third = 0, .value = value});
-    return static_cast<std::uint32_t>(instructions_.size() - 1);
-  }
-
-  std::uint32_t constant(std::optional<double> value, const std::string& path) {
-    return emit(RateOp::constant, 0, 0, static_cast<float>(finite_float32(value, path)));
-  }
-
-  // The instruction that holds the value of a MathML element.
-  std::uint32_t expression(const Node& node,
-                           const std::map<std::string, double, std::less<>>& local_parameters,
-                           const std::string& path, std::size_t depth = 0) {
+  // The value of a MathML element.
+  Expr expression(const Node& node,
+                  const std::map<std::string, double, std::less<>>& local_parameters,
+                  const std::string& path, std::size_t depth = 0) {
     if (depth > max_depth) {
       throw SBMLImportError(path + ": expression nests too deeply");
     }
@@ -266,7 +253,7 @@ class PlanBuilder {
         return constant(global->second, path);
       }
       if (const auto held = species_.find(identifier); held != species_.end()) {
-        return emit(RateOp::species, held->second);
+        return held->second;
       }
       if (identifier == compartment_) {
         return constant(1.0, path);
@@ -282,7 +269,7 @@ class PlanBuilder {
       throw SBMLImportError(path + ": expression has no operands");
     }
     const auto operation = name_of(*children.front());
-    std::vector<std::uint32_t> compiled;
+    std::vector<Expr> compiled;
     for (std::size_t index = 1; index < children.size(); ++index) {
       compiled.push_back(expression(*children[index], local_parameters,
                                     path + ".child[" + std::to_string(index - 1) + "]", depth + 1));
@@ -293,7 +280,7 @@ class PlanBuilder {
       }
       auto result = compiled.front();
       for (std::size_t index = 1; index < compiled.size(); ++index) {
-        result = emit(folded, result, compiled[index]);
+        result = Expr::binary(folded, result, compiled[index]);
       }
       return result;
     };
@@ -310,26 +297,26 @@ class PlanBuilder {
     }
     if (operation == "minus") {
       if (compiled.size() == 1) {
-        return emit(RateOp::negate, compiled[0]);
+        return Expr::unary(RateOp::negate, compiled[0]);
       }
       taking(2, "subtraction requires one or two operands");
-      return emit(RateOp::subtract, compiled[0], compiled[1]);
+      return Expr::binary(RateOp::subtract, compiled[0], compiled[1]);
     }
     if (operation == "divide") {
       taking(2, "division requires two operands");
-      return emit(RateOp::divide, compiled[0], compiled[1]);
+      return Expr::binary(RateOp::divide, compiled[0], compiled[1]);
     }
     if (operation == "power") {
       taking(2, "power requires two operands");
-      return emit(RateOp::power, compiled[0], compiled[1]);
+      return Expr::binary(RateOp::power, compiled[0], compiled[1]);
     }
     if (operation == "exp") {
       taking(1, "exponential requires one operand");
-      return emit(RateOp::exponential, compiled[0]);
+      return Expr::unary(RateOp::exponential, compiled[0]);
     }
     if (operation == "ln") {
       taking(1, "natural logarithm requires one operand");
-      return emit(RateOp::logarithm, compiled[0]);
+      return Expr::unary(RateOp::logarithm, compiled[0]);
     }
     throw SBMLImportError(path + ": unsupported MathML node type " + std::string(operation));
   }
@@ -368,10 +355,9 @@ class PlanBuilder {
     return real(parts[0]);
   }
 
-  std::map<std::string, std::uint32_t, std::less<>> species_;
+  std::map<std::string, Species, std::less<>> species_;
   std::map<std::string, double, std::less<>> parameters_;
   std::string compartment_;
-  std::vector<RateInstruction> instructions_;
 };
 
 void reject_unsupported_features(const Node& model) {
@@ -522,11 +508,15 @@ void reject_unsupported_features(const Node& model) {
     result.initial_levels.push_back(initial);
   }
 
-  PlanBuilder builder(indices, global_parameters(model), compartment);
-  const std::uint32_t zero = species.empty() ? 0 : builder.constant(0.0, "zero derivative");
+  const auto symbols = result.species();
+  std::map<std::string, Species, std::less<>> named;
+  for (const auto& [identifier, index] : indices) {
+    named.emplace(identifier, symbols[index]);
+  }
+  ExprBuilder builder(std::move(named), global_parameters(model), compartment);
   // For each species, the reactions that change it: a coefficient and the
-  // instruction that holds the reaction's rate.
-  std::vector<std::vector<std::pair<double, std::uint32_t>>> contributions(species.size());
+  // reaction's rate.
+  std::vector<std::vector<std::pair<double, Expr>>> contributions(species.size());
   const auto reactions = listed(model, "listOfReactions", "reaction");
   for (std::size_t index = 0; index < reactions.size(); ++index) {
     const auto& reaction = *reactions[index];
@@ -559,28 +549,22 @@ void reject_unsupported_features(const Node& model) {
     contribute("listOfProducts", 1.0);
   }
 
-  std::vector<std::uint32_t> outputs;
   for (std::size_t index = 0; index < species.size(); ++index) {
-    auto output = zero;
+    auto rate = Expr::constant(0.0);
     if (!held[index]) {
-      for (const auto& [coefficient, rate] : contributions[index]) {
+      for (const auto& [coefficient, reaction] : contributions[index]) {
         if (coefficient == 1.0) {
-          output = builder.emit(RateOp::add, output, rate);
+          rate = Expr::binary(RateOp::add, rate, reaction);
         } else if (coefficient == -1.0) {
-          output = builder.emit(RateOp::subtract, output, rate);
+          rate = Expr::binary(RateOp::subtract, rate, reaction);
         } else {
-          const auto factor = builder.constant(
+          const auto factor = ExprBuilder::constant(
               coefficient, "species " + in_quotes(result.species_ids[index]) + " coefficient");
-          output = builder.emit(RateOp::add, output, builder.emit(RateOp::multiply, factor, rate));
+          rate = Expr::binary(RateOp::add, rate, Expr::binary(RateOp::multiply, factor, reaction));
         }
       }
     }
-    outputs.push_back(output);
-  }
-  try {
-    result.rate_plan = SpeciesRatePlan(species.size(), builder.take(), std::move(outputs));
-  } catch (const std::exception& error) {
-    throw SBMLImportError(std::string("compiled SBML rate plan is invalid: ") + error.what());
+    result.species_rates.push_back(std::move(rate));
   }
   return result;
 }
@@ -615,30 +599,9 @@ std::vector<Species> SBMLRateModel::species() const {
 
 std::vector<std::pair<Species, Expr>> SBMLRateModel::rates() const {
   const auto symbols = species();
-  std::vector<Expr> values;
-  for (const auto& instruction : rate_plan.instructions()) {
-    switch (instruction.operation) {
-      case RateOp::constant:
-        values.emplace_back(Expr::constant(static_cast<double>(instruction.value)));
-        break;
-      case RateOp::species:
-        values.emplace_back(symbols.at(instruction.first));
-        break;
-      case RateOp::negate:
-      case RateOp::exponential:
-      case RateOp::logarithm:
-        values.push_back(Expr::unary(instruction.operation, values.at(instruction.first)));
-        break;
-      default:
-        values.push_back(Expr::binary(instruction.operation, values.at(instruction.first),
-                                      values.at(instruction.second)));
-        break;
-    }
-  }
   std::vector<std::pair<Species, Expr>> rates;
-  const auto outputs = rate_plan.outputs();
   for (std::size_t index = 0; index < symbols.size(); ++index) {
-    rates.emplace_back(symbols[index], values.at(outputs[index]));
+    rates.emplace_back(symbols[index], species_rates[index]);
   }
   return rates;
 }

@@ -19,9 +19,7 @@
         "radius": 30.0,
         "type": "Dish"
       },
-      "flowSpeed": 0.0,
       "fluid": {
-        "density": 0.0,
         "viscosity": 0.0010000000474974513
       },
       "media": [],
@@ -59,30 +57,20 @@
     },
     "numerics": {
       "contact": {
-        "candidateMargin": 0.10000000149011612,
-        "constraintDegeneracyEpsilon": 9.999999974752427e-07,
-        "contactDegeneracyEpsilon": 9.999999974752427e-07,
-        "maxGrowthFraction": 0.25,
         "maxIterations": 20000,
-        "maxOverlapRecovery": 0.05000000074505806,
-        "maxRefinements": 10,
-        "maxStepHalvings": 12,
-        "overlapTolerance": 0.0010000000474974513,
-        "parallelSineThreshold": 0.10000000149011612
+        "overlapTolerance": 0.0010000000474974513
       },
       "degradation": {
         "interval": 1
       },
       "flow": {
         "maxIterations": 50000,
-        "portTolerance": 9.999999974752427e-07,
         "resolveInterval": 0,
         "tolerance": 9.999999974752427e-07
       },
       "lattice": {},
       "signals": {
         "advection": "Upwind",
-        "integration": "BackwardEuler",
         "solver": {
           "absoluteTolerance": 1.0000000116860974e-07,
           "maxIterations": 10000,

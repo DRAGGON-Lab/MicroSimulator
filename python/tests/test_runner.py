@@ -113,7 +113,7 @@ def test_built_models_are_deterministic_and_runs_preflight_outputs(
     second_output = tmp_path / "second.json"
     second.run(steps=3, dt=0.1, output=second_output, provenance=second_provenance)
     assert _document(second_output)["simulation"] == document["simulation"]
-    assert _document(second_output)["controller"] == document["controller"]
+    assert _document(second_output)["model"] == document["model"]
 
     other, _ = ms.build_model(source, _context(1235, length=4.0, strain="rod"))
     assert other.positions().tolist() != model.positions().tolist()
@@ -129,7 +129,7 @@ def test_build_model_names_what_is_wrong_with_a_model_file(tmp_path: Path) -> No
         ms.build_model(
             _write_model(tmp_path / "none.py", "def build(context):\n    return None\n"), context
         )
-    with pytest.raises(ms.BatchError, match="failed: strain 'cell' is inoculated twice"):
+    with pytest.raises(ms.BatchError, match="failed: strain 'cell' is named twice"):
         ms.build_model(
             _write_model(
                 tmp_path / "twice.py",
@@ -276,14 +276,14 @@ def test_cli_runs_models_resumes_and_lists_devices(
         "path": str(first.resolve()),
         "sha256": hashlib.sha256(first.read_bytes()).hexdigest(),
     }
-    assert resume_document["controller"]["completed_steps"] == 4
+    assert resume_document["model"]["completed_steps"] == 4
 
     uninterrupted = tmp_path / "uninterrupted.json"
     assert (
         main([*run, "--steps", "4", "--dt", "0.25", "--output", str(uninterrupted), "--quiet"]) == 0
     )
     assert _document(uninterrupted)["simulation"] == resume_document["simulation"]
-    assert _document(uninterrupted)["controller"] == resume_document["controller"]
+    assert _document(uninterrupted)["model"] == resume_document["model"]
     capfd.readouterr()
 
     assert main(["devices", "--json"]) == 0
@@ -420,14 +420,12 @@ def test_cli_exports_validates_and_runs_definitions(
     command = ["run", "--definition", str(stated), "--seed", "5", "--steps", "1", "--quiet"]
     assert main([*command, "--output", str(seeded)]) == 0
     capfd.readouterr()
-    held = _document(seeded)["controller"]
+    held = _document(seeded)["model"]
     assert (held["completed_steps"], held["definition"]["spec"]["seed"]) == (1, "5")
 
     # A Model document runs with seed zero, and needs what it does not state.
     assert main(["run", "--definition", str(model_document), "--steps", "1", "--quiet"]) == 2
-    assert "an output path is required unless the run states one" in (
-        capfd.readouterr().err
-    )
+    assert "an output path is required unless the run states one" in (capfd.readouterr().err)
     alone = tmp_path / "alone.json"
     command = ["run", "--definition", str(model_document), "--output", str(alone), "--quiet"]
     assert main([*command, "--steps", "1"]) == 2
@@ -436,7 +434,7 @@ def test_cli_exports_validates_and_runs_definitions(
     assert "a step count is required unless the run states stop.steps" in capfd.readouterr().err
     assert main([*command, "--dt", "0.25", "--steps", "1"]) == 0
     capfd.readouterr()
-    assert _document(alone)["controller"]["definition"]["spec"]["seed"] == "0"
+    assert _document(alone)["model"]["definition"]["spec"]["seed"] == "0"
 
     # A definition is a whole model, and a document that cannot build says where.
     for extra in (["--model", str(source)], ["--resume", str(alone)], ["--parameter", "x=1"]):
@@ -481,7 +479,7 @@ def test_cli_run_document_states_cadence_and_stopping(
         "limited.step-00000002.json",
         "limited.step-00000004.json",
     ]
-    held = _document(output)["controller"]
+    held = _document(output)["model"]
     assert (held["completed_steps"], held["definition"]["spec"]["seed"]) == (4, "42")
     assert ms.Model.load(output).lengths().tolist()[0] > 3.5
 
