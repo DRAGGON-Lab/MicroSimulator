@@ -26,6 +26,7 @@
     "link_binding": [],
     "cell_growth": [],
     "cell_division": [],
+    "matrix_shedding": [],
     "reactions": ["advance_reactions"],
     "sharing": [],
     "wall_shear": [],

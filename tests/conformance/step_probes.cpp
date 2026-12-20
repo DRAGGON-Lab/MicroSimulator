@@ -18,6 +18,7 @@
 #include "core/flow_resolved_system.hpp"
 #include "core/links.hpp"
 #include "core/shared_constants.hpp"
+#include "core/shedding.hpp"
 #include "microsimulator/rate_plan.hpp"
 #include "microsimulator/reactions.hpp"
 #include "microsimulator/world_state.hpp"
@@ -390,6 +391,22 @@ ProbeOutputs probe_division(ComputeBackend& /*backend*/, const KernelProbe& prob
   return outputs;
 }
 
+ProbeOutputs probe_shedding(ComputeBackend& /*backend*/, const KernelProbe& probe) {
+  const auto center = probe.floats("center");
+  const auto axis = probe.floats("axis");
+  const auto& way = probe.input("way");
+  const auto length = probe.scalar("length");
+  const auto radius = probe.scalar("radius");
+  const auto particle = probe.scalar("particle_radius");
+  const auto owed = detail::particles_owed(probe.input("share").front(), length, radius, particle);
+  const auto place = detail::shed_place(
+      {center[0], center[1], center[2]}, normalized({axis[0], axis[1], axis[2]}), length, radius,
+      particle, probe.input("height").front(), {way[0], way[1], way[2]});
+  return {
+      {"count", {static_cast<double>(detail::particles_shed(owed, probe.input("draw").front()))}},
+      {"place", {place.x, place.y, place.z}}};
+}
+
 ProbeOutputs probe_wall_shear(ComputeBackend& /*backend*/, const KernelProbe& probe) {
   auto spec = probe.spec;
   const auto fluid = probe.mask("fluid");
@@ -398,10 +415,9 @@ ProbeOutputs probe_wall_shear(ComputeBackend& /*backend*/, const KernelProbe& pr
     spec.obstacles[site] = fluid[site] == 0 ? 1 : 0;
   }
   const detail::FlowGridLayout layout(spec);
-  const auto shear =
-      detail::wall_shear_of(spec, layout,
-                            {.velocity = probe.floats("velocity"), .reach = probe.floats("reach")},
-                            probe.scalar("viscosity"));
+  const auto shear = detail::wall_shear_of(
+      spec, layout, {.velocity = probe.floats("velocity"), .reach = probe.floats("reach")},
+      probe.scalar("viscosity"));
   return {{"shear", detail::widen(shear)}};
 }
 
@@ -530,8 +546,8 @@ ProbeOutputs probe_reactions(ComputeBackend& backend, const KernelProbe& probe) 
         propensity = apply(RateOp::multiply, propensity, held);
         if (molecules[entry] == 2.0F) {
           const auto others = apply(RateOp::subtract, held, constant(1.0F));
-          propensity = apply(RateOp::multiply, propensity,
-                             apply(RateOp::divide, others, constant(2.0F)));
+          propensity =
+              apply(RateOp::multiply, propensity, apply(RateOp::divide, others, constant(2.0F)));
         }
       }
       if (amounts[entry] != 0.0F) {
@@ -580,6 +596,7 @@ const std::map<std::string, Probe>& probes() {
       {"drift_rates", probe_drift_rates},
       {"cell_growth", probe_cell_growth},
       {"cell_division", probe_division},
+      {"matrix_shedding", probe_shedding},
       {"wall_shear", probe_wall_shear},
       {"transport_step", probe_transport_step},
       {"transport_step_by_sweeps", probe_transport_step_by_sweeps},
