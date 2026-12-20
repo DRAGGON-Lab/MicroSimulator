@@ -344,7 +344,7 @@ def test_checkpoint_holds_its_model(tmp_path: Path) -> None:
     model.save(path, {"note": "kept"})
 
     document = _document(path)
-    assert CHECKPOINT_VERSION == 15
+    assert CHECKPOINT_VERSION == 16
     assert document["version"] == CHECKPOINT_VERSION
     assert document["model"] == {
         "completed_steps": 3,

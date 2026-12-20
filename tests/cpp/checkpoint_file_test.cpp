@@ -226,10 +226,10 @@ int main() {
   assert_parse_rejected("{", "not valid JSON");
   assert_parse_rejected("[]", "$: expected an object");
   assert_parse_rejected("{}", "$: missing keys ['version']");
-  assert_parse_rejected(replaced(text, "\"version\": 15", "\"version\": 14"),
-                        "$.version: unsupported checkpoint version 14");
-  assert_parse_rejected(replaced(text, "\"version\": 15", "\"version\": 16"),
-                        "$.version: unsupported checkpoint version 16");
+  assert_parse_rejected(replaced(text, "\"version\": 16", "\"version\": 15"),
+                        "$.version: unsupported checkpoint version 15");
+  assert_parse_rejected(replaced(text, "\"version\": 16", "\"version\": 17"),
+                        "$.version: unsupported checkpoint version 17");
   assert_parse_rejected(replaced(text, "{\n", "{\n  \"extra\": 1,\n"), "$: unknown keys ['extra']");
   assert_parse_rejected(replaced(text, "microsimulator-checkpoint", "other-format"),
                         "$.format: not a MicroSimulator checkpoint");
