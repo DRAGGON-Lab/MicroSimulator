@@ -103,7 +103,7 @@ Serialized as RFC 8785 canonical JSON, the normalized form is the byte sequence 
 | `environment` | [environment](#environment) | its members' defaults | Where the cells live. |
 | `mechanics` | [mechanics](#mechanics) | its members' defaults | How cells push on each other and on walls. |
 | `flowFeedback` | [object](#flow-feedback) | its members' defaults | How the colony resists the device's flow. |
-| `degradation` | object | `{"averagingRadius": 4}` | `averagingRadius`, positive: the radius each cell's biomass is spread over when it degrades a signal. |
+| `degradation` | object | `{"averagingRadius": 4}` | `averagingRadius`, positive: the radius each cell's biomass is spread over when it degrades a signal or slows its diffusion. |
 | `numerics` | [numerics](#numerics) | its members' defaults | The discretization. |
 
 ### Units
@@ -190,6 +190,7 @@ A strain is a kind of cell and what it does.
 | `tumblesInPlane` | boolean | `false` | Whether a tumble draws the new direction in the x/y plane. Otherwise it draws from all directions alike. |
 | `cohesion` | named reals | `[]` | The most force, in pN and positive, with which a cell and a touching cell of the strain an entry names pull at each other to stay together. A strain MAY name itself. A pair of strains is stated by one of the two. Two cells count as touching while their surfaces are at most 0.1 apart. Needs the model's mechanics. |
 | `jointStrength` | real | `0` | Not negative. The most force, in pN, that the joint between the two daughters of a division carries. A joint holds the tip of one daughter to the tip of the other, the daughters of a joined cell keep its joints, and a joint that is pulled this hard lets go. One between cells of two strains carries the less of the two. Zero parts daughters at division. Needs the model's mechanics, a `divisionAxis` of `Same`, and no `tumbling`. |
+| `diffusionInside` | real | `1` | From zero to one. How fast a signal diffuses inside a cell, as a share of its diffusivity in the medium. Where cells fill the volume fraction f, every signal diffuses (1 - 2S) / (1 + S) times as fast as in the medium, with S the sum of f (1 - d) / (2 + d) over the cells and d the share a cell states. Where the fractions add up to more than one, S is divided by their sum. Between two sites of the lattice the signal diffuses at the harmonic mean of theirs. One leaves diffusion as it is. |
 | `shedding` | named expressions | `[]` | The rate at which a cell sheds matrix, per unit time, as a fraction of its own biomass. Each entry names another strain, and a particle of matrix is a cell of that strain with no length and the strain's `radius`. Over a step a cell owes `rate dt` times its biomass over that of one particle. It sheds one of the two whole numbers about that, and that many on average. Each particle starts where it touches the cell, at a place drawn evenly from the cell's surface, across its axis within the x/y plane where `jitter` is `XY`. A place inside a wall is drawn again, up to eight times in all. Needs the model's mechanics. |
 | `death` | expression | none | A cell leaves the model when this is not zero. |
 | `transitions` | list | `[]` | See [Transitions](#transitions). |
@@ -446,7 +447,7 @@ The discretization the model is computed with. These settings change what the mo
 | `flow.resolveInterval` | count | `0` | Re-solves the flow around the colony at least every this many steps. Zero leaves the flow as it was first solved. Not zero only in a model with mechanics and a device that media flows through. |
 | `flow.tolerance` | real | `1e-6` | The relative tolerance of every flow solve. |
 | `flow.maxIterations` | count | `50000` | At least 1, at most 2^32 − 1. Resolved flow takes no more than 500. |
-| `degradation.interval` | count | `1` | At least 1. Refreshes what the cells degrade every this many steps. |
+| `degradation.interval` | count | `1` | At least 1. Refreshes what the cells degrade, and how they slow diffusion, every this many steps. |
 
 ## What a model computes
 

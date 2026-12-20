@@ -41,6 +41,7 @@ ms::ModelBuilder build() {
     .tumbles_in_plane(ms::select(gfp > 1.0F, 0.1F, 1.0F))
     .sticks_to(ms::Strain{"E. coli K-12"}, 4.0F)
     .sticks_to(ms::Strain{"other"}, 1.5F)
+    .slows_diffusion(0.25F)
     .sheds(ms::Strain{"other"}, 0.5F)
     .dies_when((ms::cell::length <= 0.5F || copies != 3.0F) && ms::cell::y != -2.0F)
     .starting_with(gfp, ms::Distribution(1.0F).at_least(0.0F))

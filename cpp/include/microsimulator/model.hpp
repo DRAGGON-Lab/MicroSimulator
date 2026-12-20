@@ -362,8 +362,9 @@ class ModelBuilder {
   // Solves the device's flow to a relative tolerance in at most
   // `max_iterations` iterations.
   ModelBuilder& solving_flow_to(float tolerance, std::uint32_t max_iterations);
-  // Refreshes the signal removal the strains' `degrades` rules cause every
-  // `steps` steps, spreading each cell's biomass over `averaging_radius`.
+  // Refreshes the signal removal the strains' `degrades` rules cause, and how
+  // their cells slow diffusion, every `steps` steps, spreading each cell's biomass over
+  // `averaging_radius`.
   ModelBuilder& refreshing_degradation_every(std::uint64_t steps, float averaging_radius = 4.0F);
   // Cells the model holds before its storage grows.
   ModelBuilder& reserving(std::size_t cells);

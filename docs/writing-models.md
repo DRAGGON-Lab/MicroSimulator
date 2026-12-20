@@ -203,6 +203,7 @@ A model with no `inside(...)` has no walls, and its cells grow in open space. [P
 | `tumbles(rate)`, `tumbles_in_plane(rate)` | turns to a new random direction, at a rate per unit time |
 | `sticks_to(strain, force)` | holds on to the cells of a strain that it touches, up to a pull in pN |
 | `chains(strength)` | stays joined to its sister after a division, until a pull in pN parts them |
+| `slows_diffusion(inside)` | slows every signal where its cells are, at a share of the medium's diffusivity inside a cell |
 | `sheds(matrix, rate)` | sheds round particles of another strain, at a fraction of its biomass per unit time |
 | `dies_when(condition)` | the cell leaves the model |
 | `becomes(strain, trigger)` | the cell changes strain, on `ms.on_contact_with(...)` or `ms.when(condition)` |

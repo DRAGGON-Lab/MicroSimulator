@@ -359,6 +359,20 @@ export class Strain {
     return this;
   }
 
+  // Slows the diffusion of every signal where the cells are, as the signal has
+  // to go around them or through them. Inside a cell it diffuses at the share
+  // `inside` of its diffusivity in the medium, from zero, which nothing enters,
+  // to one.
+  slowsDiffusion(inside = 0): this {
+    if (!(inside >= 0 && inside <= 1)) {
+      throw new ModelError(
+        "the diffusivity inside a cell must be a share, from zero to one",
+      );
+    }
+    this.#rules.diffusionInside = inside;
+    return this;
+  }
+
   // Sheds matrix, as a biofilm's cells shed the polymers they live in: round
   // particles that are cells of the strain `matrix` and start where they touch
   // the cell, anywhere on its surface. The rate is the biomass of matrix per

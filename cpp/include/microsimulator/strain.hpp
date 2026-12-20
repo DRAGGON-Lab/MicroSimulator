@@ -169,6 +169,10 @@ struct StrainRules {
   // them at division.
   float joint_strength{0.0F};
 
+  // How fast a signal diffuses inside a cell, as a share of its diffusivity in
+  // the medium. One leaves diffusion as it is.
+  float diffusion_inside{1.0F};
+
   // Strains whose cells are particles of matrix that a cell sheds, and the rate
   // at which it sheds each, per unit time, as a fraction of its biomass.
   std::vector<std::pair<std::string, Expr>> shedding;
@@ -266,6 +270,12 @@ class Strain {
   // until something pulls them apart with `strength`, in pN. A chain bends at
   // its joints, where the caps of its cells press on each other.
   Strain& chains(float strength);
+
+  // Slows the diffusion of every signal where the cells are, as the signal has
+  // to go around them or through them. Inside a cell it diffuses at the share
+  // `inside` of its diffusivity in the medium, from zero, which nothing enters,
+  // to one.
+  Strain& slows_diffusion(float inside = 0.0F);
 
   // Sheds matrix, as a biofilm's cells shed the polymers they live in: round
   // particles that are cells of the strain `matrix` and start where they touch

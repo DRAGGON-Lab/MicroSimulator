@@ -683,6 +683,13 @@
           "minimum": 0,
           "default": 0
         },
+        "diffusionInside": {
+          "description": "How fast a signal diffuses inside a cell, as a share of its diffusivity in the medium. One leaves diffusion as it is.",
+          "$ref": "#/$defs/real",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 1
+        },
         "shedding": {
           "description": "The rate at which a cell sheds matrix, per unit time, as a fraction of its own biomass. Each entry names the strain whose cells are the particles. Names are unique within the list, and their order is kept.",
           "type": "array",

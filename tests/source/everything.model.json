@@ -371,6 +371,7 @@
             "value": 1.5
           }
         ],
+        "diffusionInside": 0.25,
         "shedding": [
           {
             "name": "other",

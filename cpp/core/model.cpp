@@ -12,6 +12,7 @@
 #include <type_traits>
 #include <unordered_set>
 
+#include "core/crowding.hpp"
 #include "core/division.hpp"
 #include "core/flow_grid.hpp"
 #include "core/model_access.hpp"
@@ -214,6 +215,8 @@ struct Model::Impl {
   std::vector<SheddingRule> shedding_rules;
   // The signal each degradation output removes.
   std::vector<std::pair<std::size_t, std::size_t>> degradation_outputs;
+  // Whether a strain slows diffusion in a model that carries signals.
+  bool slowed_diffusion{false};
   // Evaluated for the cells that are about to move.
   CellRulePlan motility;
   std::optional<std::size_t> swimming_output;
@@ -300,7 +303,8 @@ struct Model::Impl {
   void set_boundaries(SignalGridSpec& spec, double time) const;
   void apply_inlets();
   void apply_assignments();
-  void refresh_degradation(std::span<const float> values);
+  void refresh_medium(std::span<const float> values);
+  [[nodiscard]] std::vector<float> volumes_per_biomass(const DepositCells& cells) const;
   // The cells of the model as a deposit takes them, in slot order.
   [[nodiscard]] DepositCells deposit_cells() const;
   // Sets what the next contact step takes from the grid around each cell:
@@ -797,6 +801,9 @@ void Model::Impl::compile() {
       shedding_rules.push_back({index, index_of(strain_names, matrix), emit(rate)});
     }
   }
+  for (std::size_t index = 0; index < strain_count; ++index) {
+    slowed_diffusion |= !symbols.signals.empty() && strain(index).diffusion_inside < 1.0F;
+  }
   for (std::size_t signal = 0; signal < symbols.signals.size(); ++signal) {
     std::vector<std::optional<Expr>> per_strain(strain_count);
     bool any = false;
@@ -1276,8 +1283,9 @@ void Model::Impl::apply_assignments() {
   }
 }
 
-void Model::Impl::refresh_degradation(std::span<const float> values) {
-  if (degradation_outputs.empty() || completed_steps % definition.degradation_interval != 0) {
+void Model::Impl::refresh_medium(std::span<const float> values) {
+  if ((degradation_outputs.empty() && !slowed_diffusion) ||
+      completed_steps % definition.degradation_interval != 0) {
     return;
   }
   const auto& spec = simulation->signal_grid()->spec();
@@ -1285,21 +1293,47 @@ void Model::Impl::refresh_degradation(std::span<const float> values) {
   auto cells = deposit_cells();
   const auto cell_count = cells.size();
   const auto width = rules.outputs().size();
-  cells.channel_count = static_cast<std::uint32_t>(degradation_outputs.size());
-  cells.channels.resize(cell_count * degradation_outputs.size());
+  // A channel for each signal that cells degrade, then, where cells slow
+  // diffusion, the volume they fill and that volume times their hindrance.
+  const auto degraded = degradation_outputs.size();
+  const auto channel_count = degraded + (slowed_diffusion ? 2 : 0);
+  cells.channel_count = static_cast<std::uint32_t>(channel_count);
+  cells.channels.resize(cell_count * channel_count);
   for (std::size_t cell = 0; cell < cell_count; ++cell) {
-    for (std::size_t channel = 0; channel < degradation_outputs.size(); ++channel) {
+    for (std::size_t channel = 0; channel < degraded; ++channel) {
       cells.channels[(channel * cell_count) + cell] =
           values[(cell * width) + degradation_outputs[channel].second];
     }
   }
+  if (slowed_diffusion) {
+    const auto volumes = volumes_per_biomass(cells);
+    const auto types = simulation->world().cell_attributes().cell_types;
+    for (std::size_t cell = 0; cell < cell_count; ++cell) {
+      const auto inside = strain(static_cast<std::size_t>(types[cell])).diffusion_inside;
+      cells.channels[(degraded * cell_count) + cell] = volumes[cell];
+      cells.channels[((degraded + 1) * cell_count) + cell] =
+          volumes[cell] * static_cast<float>(detail::hindrance(inside));
+    }
+  }
   const auto deposit =
       simulation->deposit_biomass(spec, cells, {.averaging_radius = definition.degradation_radius});
+  if (slowed_diffusion) {
+    std::vector<float> share(site_count, 1.0F);
+    for (std::size_t site = 0; site < site_count; ++site) {
+      share[site] =
+          detail::crowded_diffusivity(deposit.channels[((degraded + 1) * site_count) + site],
+                                      deposit.channels[(degraded * site_count) + site]);
+    }
+    simulation->set_diffusion_share(std::move(share));
+  }
+  if (degradation_outputs.empty()) {
+    return;
+  }
   SignalGridAffineReaction reaction{
       .source_rates = std::vector<float>(spec.level_count(), 0.0F),
       .loss_rates = std::vector<float>(spec.level_count(), 0.0F),
   };
-  for (std::size_t channel = 0; channel < degradation_outputs.size(); ++channel) {
+  for (std::size_t channel = 0; channel < degraded; ++channel) {
     const auto signal = degradation_outputs[channel].first;
     for (std::size_t site = 0; site < site_count; ++site) {
       if (!spec.solid_site(site)) {
@@ -1326,6 +1360,18 @@ DepositCells Model::Impl::deposit_cells() const {
   }
   cells.radii.assign(geometry.radii.begin(), geometry.radii.end());
   return cells;
+}
+
+// The volume each cell fills, per unit of the biomass a deposit weighs by.
+std::vector<float> Model::Impl::volumes_per_biomass(const DepositCells& cells) const {
+  const auto lengths = simulation->world().geometry_state().lengths;
+  std::vector<float> volumes(cells.size());
+  for (std::size_t cell = 0; cell < volumes.size(); ++cell) {
+    const auto radius = cells.radii[cell];
+    volumes[cell] =
+        (lengths[cell] + (4.0F * radius / 3.0F)) / (cells.lengths[cell] + (2.0F * radius));
+  }
+  return volumes;
 }
 
 std::vector<float> Model::Impl::steer_cells(float dt) {
@@ -1412,15 +1458,8 @@ void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion) {
       }
     }
   }
-  // The volume each cell fills, per unit of the biomass a deposit weighs by.
-  const auto lengths = simulation->world().geometry_state().lengths;
   cells.channel_count = 1;
-  cells.channels.resize(count);
-  for (std::size_t cell = 0; cell < count; ++cell) {
-    const auto radius = cells.radii[cell];
-    cells.channels[cell] =
-        (lengths[cell] + (4.0F * radius / 3.0F)) / (cells.lengths[cell] + (2.0F * radius));
-  }
+  cells.channels = volumes_per_biomass(cells);
   const auto deposit =
       simulation->deposit_biomass(spec, cells, {.averaging_radius = feedback.averaging_radius});
   if (flowing) {
@@ -2032,7 +2071,8 @@ void Model::Impl::step(float dt) {
     throw std::overflow_error("the model's step counter is exhausted");
   }
   const bool changes_grid = scheduled_ports || scheduled_inlets || !reservoir_levels.empty() ||
-                            !degradation_outputs.empty() || definition.flow_resolve_interval != 0;
+                            !degradation_outputs.empty() || slowed_diffusion ||
+                            definition.flow_resolve_interval != 0;
   detail::SimulationStep step(*simulation, changes_grid);
   auto material = step.protect_material();
   const bool may_resize = division_output || removal_output;
@@ -2074,9 +2114,7 @@ void Model::Impl::step(float dt) {
     }
     simulation->set_growth_rates(growth);
   }
-  if (!degradation_outputs.empty()) {
-    refresh_degradation(values);
-  }
+  refresh_medium(values);
 
   const auto shed = matrix_to_shed(values, dt);
 

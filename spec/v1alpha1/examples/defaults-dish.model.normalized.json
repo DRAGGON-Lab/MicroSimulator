@@ -84,6 +84,7 @@
         "anchors": false,
         "cohesion": [],
         "jointStrength": 0,
+        "diffusionInside": 1,
         "tumblesInPlane": false,
         "assignment": [],
         "degradation": [],

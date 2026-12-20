@@ -757,6 +757,16 @@ export function StrainPage({
           names={strains.map((other) => other.name)}
         />
       </Group>
+      <Group
+        title="Slowing diffusion"
+        about="A signal has to go around the cells or through them, so it spreads more slowly where they are crowded."
+      >
+        <NumberAt
+          path={[...path, "diffusionInside"]}
+          label="Diffusivity inside a cell"
+          hint="As a share of that in the medium. At zero no signal enters a cell, and at one the cells slow nothing."
+        />
+      </Group>
       <Rules
         path={[...path, "shedding"]}
         title="Matrix it sheds"

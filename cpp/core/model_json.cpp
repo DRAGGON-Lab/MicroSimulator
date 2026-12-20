@@ -462,6 +462,7 @@ void read_named(ObjectReader& reader, std::string_view key,
   members.put("tumblesInPlane", JsonValue::boolean(rules.tumbles_in_plane));
   members.put("cohesion", named_json(rules.cohesion, number));
   members.put("jointStrength", number(rules.joint_strength));
+  members.put("diffusionInside", number(rules.diffusion_inside));
   members.put("shedding", named_json(rules.shedding, expression_to_json));
   put_expr(members, "death", rules.death);
   members.put("transitions", array_json(rules.transitions, transition_json));
@@ -534,6 +535,10 @@ struct DecodedStrain {
   read_real(reader, "jointStrength", rules.joint_strength);
   if (!(rules.joint_strength >= 0.0F)) {
     fail(reader.at("jointStrength"), "the strength of a joint must not be negative");
+  }
+  read_real(reader, "diffusionInside", rules.diffusion_inside);
+  if (!(rules.diffusion_inside >= 0.0F && rules.diffusion_inside <= 1.0F)) {
+    fail(reader.at("diffusionInside"), "the diffusivity inside a cell must lie from zero to one");
   }
   read_named(reader, "shedding", rules.shedding, decode_expr);
   read_expr(reader, "death", rules.death);

@@ -316,6 +316,11 @@ export interface Strain {
    */
   jointStrength?: number;
   /**
+   * How fast a signal diffuses inside a cell, as a share of its diffusivity in the medium. One leaves diffusion as it is.
+   * @default 1
+   */
+  diffusionInside?: number;
+  /**
    * The rate at which a cell sheds matrix, per unit time, as a fraction of its own biomass. Each entry names the strain whose cells are the particles. Names are unique within the list, and their order is kept.
    * @default []
    */

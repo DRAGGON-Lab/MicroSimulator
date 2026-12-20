@@ -737,6 +737,15 @@ impl Strain {
         self
     }
 
+    /// Slows the diffusion of every signal where the cells are, as the signal
+    /// has to go around them or through them. Inside a cell it diffuses at the
+    /// share `inside` of its diffusivity in the medium, from zero, which nothing
+    /// enters, to one.
+    pub fn slows_diffusion(mut self, inside: f64) -> Self {
+        self.rules.diffusion_inside = Some(inside);
+        self
+    }
+
     /// Sheds matrix, as a biofilm's cells shed the polymers they live in: round
     /// particles that are cells of the strain `matrix` and start where they touch
     /// the cell, anywhere on its surface. The rate is the biomass of matrix per
@@ -1145,7 +1154,7 @@ impl ModelBuilder {
         self
     }
 
-    /// What the cells degrade is refreshed every this many steps, with each
+    /// What the cells degrade, and how they slow diffusion, is refreshed every this many steps, with each
     /// cell's biomass spread over a radius.
     pub fn refreshing_degradation_every(mut self, steps: u64, averaging_radius: f64) -> Self {
         self.degradation = Some(steps);

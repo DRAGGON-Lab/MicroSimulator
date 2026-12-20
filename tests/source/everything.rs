@@ -38,6 +38,7 @@ pub fn build() -> ModelBuilder {
         .tumbles_in_plane(select(gfp.greater_than(1.0), 0.1, 1.0))
         .sticks_to(&strain("E. coli K-12"), 4.0)
         .sticks_to(&strain("other"), 1.5)
+        .slows_diffusion(0.25)
         .sheds(&strain("other"), 0.5)
         .dies_when(
             cell::length().at_most(0.5).or(copies.not_equals(3.0)).and(cell::y().not_equals(-2.0)),

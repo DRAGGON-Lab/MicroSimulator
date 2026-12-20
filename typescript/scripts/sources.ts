@@ -69,6 +69,7 @@ export function everything(): Model {
     .tumblesInPlane(api.select(gfp.greaterThan(1), 0.1, 1))
     .sticksTo("E. coli K-12", 4)
     .sticksTo(other, 1.5)
+    .slowsDiffusion(0.25)
     .sheds(other, 0.5)
     .diesWhen(
       api.cell.length

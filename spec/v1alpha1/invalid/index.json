@@ -56,6 +56,13 @@
     "schemaRejects": false
   },
   {
+    "file": "diffusion-inside-above-one.json",
+    "reason": "A signal diffuses no faster inside a cell than in the medium.",
+    "path": "$.spec.strains[0].diffusionInside",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
     "file": "distribution-as-a-number.json",
     "reason": "A distribution is always an object with a type.",
     "path": "$.spec.strains[0].divisionLength",
