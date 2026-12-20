@@ -28,9 +28,9 @@ pub fn build() -> ModelBuilder {
         .inheriting([&gfp], uniform(0.9, 1.1))
         .partitioning([&copies])
         .sharing([&messages])
-        .reacts([Named::new("messages", 1.0)], &copies * 0.5)
+        .reacts([Named::new(&messages, 1.0)], &copies * 0.5)
         .reacts(
-            [Named::new("messages", -2.0), Named::new("a pair", 1.0)],
+            [Named::new(&messages, -2.0), Named::new(&a_pair, 1.0)],
             &messages * (&messages - 1.0),
         )
         .anchoring()
@@ -68,7 +68,7 @@ pub fn build() -> ModelBuilder {
                     .high(20.0)
                     .speed(5.0)
                     .schedule(PortSchedule::default().times([1.0, 2.0]).values([8.0, 5.0]).ramp(true))
-                    .media([Named::new("nutrient", 10.0)]),
+                    .media([Named::new(&nutrient, 10.0)]),
                 Port::default().side(Face::XUpper),
             ])
             .resolved_flow(true),
@@ -120,8 +120,8 @@ pub fn build() -> ModelBuilder {
                 .direction([0.0, 1.0, 0.0])
                 .length(2.5)
                 .fixed(true)
-                .species([Named::new("GFP", 2.0)])
-                .properties([Named::new("copies", 8.0)]),
+                .species([Named::new(&gfp, 2.0)])
+                .properties([Named::new(&copies, 8.0)]),
             Founder::default().position([12.5, 4.0, 0.5]),
         ])
         .inoculate(&other, [])

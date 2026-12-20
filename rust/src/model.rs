@@ -222,6 +222,12 @@ macro_rules! symbol {
             }
         }
 
+        impl From<&$type> for String {
+            fn from(symbol: &$type) -> Self {
+                symbol.name.clone()
+            }
+        }
+
         $(#[$about])*
         pub fn $make(name: impl Into<String>) -> $type {
             $type::new(name)

@@ -361,7 +361,7 @@ class Reader {
         k: "map",
         entries: items.map((item) => {
           const value = item.value;
-          // Rust: `Named::new("name", 1.0)`. C++: `{name, 1.0F}`.
+          // Rust: `Named::new(&name, 1.0)`. C++: `{name, 1.0F}`.
           const pair =
             value.s === "call" || (value.s === "seq" && item.name === undefined)
               ? value.items

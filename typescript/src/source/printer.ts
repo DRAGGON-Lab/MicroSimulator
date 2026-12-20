@@ -740,7 +740,7 @@ class Printer {
             if (entries.length > 0) {
               this.used.add("Named");
             }
-            return `[${entries.map(([key, value]) => `Named::new(${this.#string(this.#named(key))}, ${value})`).join(", ")}]`;
+            return `[${entries.map(([key, value]) => `Named::new(${this.node(key, "symbol")}, ${value})`).join(", ")}]`;
           case "typescript":
             return entries.length === 0
               ? "{}"
