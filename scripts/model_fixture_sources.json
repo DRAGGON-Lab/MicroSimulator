@@ -142,6 +142,12 @@
     "parameters": {}
   },
   {
+    "fixture": "tutorial-sticky-mat",
+    "model": "examples/tutorials/sticky_mat.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
     "fixture": "tutorial-pillar-channel",
     "model": "examples/tutorials/pillar_channel.py",
     "seed": 42,

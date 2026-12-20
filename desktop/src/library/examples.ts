@@ -108,6 +108,12 @@ export const examples: Example[] = [
     "tutorial-biophysics-cocci",
   ),
   entry(
+    "Cells that hold on in a stream",
+    "Growth and mechanics",
+    0.5,
+    "tutorial-sticky-mat",
+  ),
+  entry(
     "Three types competing",
     "Growth and mechanics",
     0.01,
@@ -160,12 +166,7 @@ export const examples: Example[] = [
     0.005,
     "tutorial-gene-expression-oscillator",
   ),
-  entry(
-    "One gene in two colors",
-    "Gene circuits",
-    0.5,
-    "tutorial-gene-noise",
-  ),
+  entry("One gene in two colors", "Gene circuits", 0.5, "tutorial-gene-noise"),
   entry(
     "BioBrick 0001: a reporter",
     "Gene circuits",
