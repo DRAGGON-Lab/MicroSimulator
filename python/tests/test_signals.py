@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 from engine import (
     CellInit,
@@ -141,7 +142,9 @@ def test_cell_sources_reach_the_grid_at_any_resolvable_background(background: fl
     """
 
     removed = _uptake_removed(background)
-    assert math.isclose(removed, _uptake_removed(1.0), rel_tol=1.0e-3)
+    # A level is stored to this much, over the volume of a site.
+    resolution = float(np.spacing(np.float32(background))) * 64.0
+    assert math.isclose(removed, _uptake_removed(1.0), rel_tol=1.0e-3, abs_tol=resolution)
     assert removed > 0.0
 
 

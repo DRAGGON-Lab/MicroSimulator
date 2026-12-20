@@ -15,7 +15,7 @@ _TUTORIALS = _ROOT / "examples" / "tutorials"
 _MODELS: tuple[tuple[str, dict[str, JSONValue]], ...] = (
     *(
         ("biophysics.py", {"scenario": scenario})
-        for scenario in ("basics", "two_types", "short_cells", "competition", "box")
+        for scenario in ("basics", "two_types", "short_cells", "cocci", "competition", "box")
     ),
     *(
         ("gene_expression.py", {"scenario": scenario})
@@ -118,7 +118,7 @@ def test_minimal_and_batch_examples_take_their_parameters() -> None:
     batch.run(steps=10, dt=0.1)
     assert batch.cell_count == 1
     assert batch.growth_rates().tolist() == [0.5]
-    assert math.isclose(float(batch.lengths()[0]), 2.0 * 1.05**10, rel_tol=1e-5)
+    assert math.isclose(float(batch.lengths()[0]), 3.0 * 1.05**10 - 1.0, rel_tol=1e-5)
     # The founder's place comes from the seed alone.
     again, _ = _build("../batch_model.py", 3)
     other, _ = _build("../batch_model.py", 4)

@@ -4,7 +4,7 @@ pub fn build() -> ModelBuilder {
     let signal_inside = species("signal inside");
     let signal_ = signal("signal");
     let cell_ = strain("cell")
-        .grows(2.0)
+        .grows(1.4)
         .expresses(
             &signal_inside,
             1.0 + 0.1 * (&signal_ - &signal_inside) * cell::surface_area() / 64.0,

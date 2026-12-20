@@ -102,6 +102,12 @@ export const examples: Example[] = [
     "tutorial-biophysics-short-cells",
   ),
   entry(
+    "Cocci in chains and clusters",
+    "Growth and mechanics",
+    0.02,
+    "tutorial-biophysics-cocci",
+  ),
+  entry(
     "Three types competing",
     "Growth and mechanics",
     0.01,

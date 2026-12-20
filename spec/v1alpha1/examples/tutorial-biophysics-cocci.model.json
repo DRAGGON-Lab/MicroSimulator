@@ -1,0 +1,53 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "biophysics-cocci"
+  },
+  "spec": {
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 1.0,
+          "type": "Uniform",
+          "upper": 1.100000023841858
+        },
+        "founders": [
+          {
+            "length": 0.0,
+            "position": [
+              -8.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "growth": 1.0,
+        "jitter": "XYZ",
+        "name": "chains"
+      },
+      {
+        "divisionAxis": "Any",
+        "divisionLength": {
+          "lower": 1.0,
+          "type": "Uniform",
+          "upper": 1.100000023841858
+        },
+        "founders": [
+          {
+            "length": 0.0,
+            "position": [
+              8.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "growth": 1.0,
+        "jitter": "XYZ",
+        "name": "clusters"
+      }
+    ],
+    "title": "biophysics cocci"
+  }
+}

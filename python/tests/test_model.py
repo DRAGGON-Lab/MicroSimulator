@@ -152,7 +152,9 @@ def test_a_strain_splits_its_cells_at_a_drawn_fraction() -> None:
     # two new caps leave of the parent's centerline.
     lower = int(np.argmin(model.positions()[:, 0]))
     lengths = model.lengths()
-    fraction = float(lengths[lower] / lengths.sum())
+    # The daughters have grown for one step since, from these lengths.
+    born = (lengths + 1) / 1.05 - 1
+    fraction = float(born[lower] / born.sum())
     assert 0.2 <= fraction <= 0.4
     assert np.array_equal(colony(7).lengths(), lengths)
     assert not np.array_equal(colony(8).lengths(), lengths)

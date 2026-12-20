@@ -50,6 +50,14 @@
     }
   },
   {
+    "fixture": "tutorial-biophysics-cocci",
+    "model": "examples/tutorials/biophysics.py",
+    "seed": 42,
+    "parameters": {
+      "scenario": "cocci"
+    }
+  },
+  {
     "fixture": "tutorial-biophysics-competition",
     "model": "examples/tutorials/biophysics.py",
     "seed": 42,

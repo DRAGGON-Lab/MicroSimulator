@@ -166,7 +166,7 @@ def _reporting_loop(backend: ms.BackendKind) -> ms.Model:
         .carrying(_DYE, ms.Medium(diffusion=5))
     )
     strain = (
-        ms.Strain("rod").grows(0.25).reports(ms.Species("report"), ms.log(2.008 - ms.cell.length))
+        ms.Strain("rod").grows(0.25).reports(ms.Species("report"), ms.log(2.012 - ms.cell.length))
     )
     return (
         ms.Model.builder("loop")
