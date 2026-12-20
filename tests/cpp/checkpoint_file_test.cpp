@@ -19,7 +19,7 @@ using microsimulator::JsonValue;
 
 microsimulator::RatePlan rate_plan() {
   using enum microsimulator::RateOp;
-  return microsimulator::RatePlan(2, 0,
+  return microsimulator::RatePlan(2, 0, 0,
                                   {
                                       {.operation = species, .first = 0},
                                       {.operation = constant, .value = 0.125F},

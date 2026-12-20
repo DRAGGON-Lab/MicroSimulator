@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdint>
 
 #include "microsimulator/strain.hpp"
 #include "microsimulator/types.hpp"
@@ -27,6 +28,17 @@ namespace microsimulator::detail {
   }
   return {static_cast<float>(draw[0] / length), static_cast<float>(draw[1] / length),
           static_cast<float>(draw[2] / length)};
+}
+
+// How many of `held` molecules go to a daughter whose share of the biomass is
+// `share`, from a number that `draw` gives evenly in [0, 1) for each.
+template <typename Draw>
+[[nodiscard]] std::uint64_t dealt(std::uint64_t held, double share, Draw&& draw) {
+  std::uint64_t taken = 0;
+  for (std::uint64_t molecule = 0; molecule < held; ++molecule) {
+    taken += draw() < share ? 1 : 0;
+  }
+  return taken;
 }
 
 }  // namespace microsimulator::detail

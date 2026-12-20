@@ -87,6 +87,10 @@ class SimulationStep {
     return StepRollback(needed, world_.cell_type_);
   }
 
+  [[nodiscard]] auto protect_properties(bool needed) {
+    return StepRollback(needed, world_.properties_);
+  }
+
   [[nodiscard]] auto protect_membership(bool needed) {
     return StepRollback(needed, world_.ids_, world_.id_to_slot_, world_.radius_, world_.fixed_,
                         world_.properties_);

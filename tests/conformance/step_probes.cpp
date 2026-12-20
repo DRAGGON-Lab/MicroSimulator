@@ -10,6 +10,7 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/contact_step_device.hpp"
@@ -18,6 +19,7 @@
 #include "core/links.hpp"
 #include "core/shared_constants.hpp"
 #include "microsimulator/rate_plan.hpp"
+#include "microsimulator/reactions.hpp"
 #include "microsimulator/world_state.hpp"
 
 namespace microsimulator::test {
@@ -474,6 +476,80 @@ ProbeOutputs probe_dilution(ComputeBackend& /*backend*/, const KernelProbe& prob
   return {{"dilution", dilution}};
 }
 
+// The propensity of each reaction is its constant times the ways in which the
+// molecules it takes meet: n for one of a kind, and n (n - 1) / 2 for two.
+ProbeOutputs probe_reactions(ComputeBackend& backend, const KernelProbe& probe) {
+  const auto counts = probe.floats("counts");
+  const auto parts = probe.input("streams");
+  const auto constants = probe.floats("constants");
+  const auto molecules = probe.floats("molecules");
+  const auto amounts = probe.floats("changes");
+  const auto kinds = molecules.size() / constants.size();
+
+  std::vector<RateInstruction> program;
+  const auto emit = [&](const RateInstruction& instruction) {
+    program.push_back(instruction);
+    return static_cast<std::uint32_t>(program.size() - 1);
+  };
+  const auto constant = [&](float value) {
+    return emit({.operation = RateOp::constant, .value = value});
+  };
+  const auto apply = [&](RateOp operation, std::uint32_t first, std::uint32_t second) {
+    return emit({.operation = operation, .first = first, .second = second});
+  };
+  std::vector<std::uint32_t> propensities;
+  std::vector<std::vector<CountChange>> changes;
+  for (std::size_t reaction = 0; reaction < constants.size(); ++reaction) {
+    auto propensity = constant(constants[reaction]);
+    auto& change = changes.emplace_back();
+    for (std::uint32_t kind = 0; kind < kinds; ++kind) {
+      const auto entry = (reaction * kinds) + kind;
+      if (molecules[entry] != 0.0F) {
+        const auto held = emit({.operation = RateOp::property, .first = kind});
+        propensity = apply(RateOp::multiply, propensity, held);
+        if (molecules[entry] == 2.0F) {
+          const auto others = apply(RateOp::subtract, held, constant(1.0F));
+          propensity = apply(RateOp::multiply, propensity,
+                             apply(RateOp::divide, others, constant(2.0F)));
+        }
+      }
+      if (amounts[entry] != 0.0F) {
+        change.push_back({.property = kind, .amount = amounts[entry]});
+      }
+    }
+    propensities.push_back(propensity);
+  }
+
+  WorldState state(0, 0, kinds);
+  std::vector<std::uint64_t> streams;
+  for (std::size_t cell = 0; cell < counts.size() / kinds; ++cell) {
+    const auto held = counts.begin() + static_cast<std::ptrdiff_t>(cell * kinds);
+    state.add_cell({.position = {4.0F * static_cast<float>(cell), 0.0F, 0.0F},
+                    .species = {},
+                    .properties = {held, held + static_cast<std::ptrdiff_t>(kinds)}});
+    auto& stream = streams.emplace_back(0);
+    for (std::size_t part = 0; part < 4; ++part) {
+      stream = (stream << 16U) | static_cast<std::uint64_t>(parts[(4 * cell) + part]);
+    }
+  }
+  backend.advance_reactions(
+      state, nullptr,
+      ReactionPlan(CellRulePlan(0, 0, kinds, std::move(program), std::move(propensities)), changes),
+      streams, probe.scalar("dt"));
+  const auto after = state.property_state().values;
+  return {{"counts", {after.begin(), after.end()}}};
+}
+
+ProbeOutputs probe_sharing(ComputeBackend& /*backend*/, const KernelProbe& probe) {
+  const auto& biomass = probe.input("biomass");
+  const auto& draws = probe.input("draws");
+  std::size_t draw = 0;
+  const auto taken = detail::dealt(draws.size(), biomass[0] / (biomass[0] + biomass[1]),
+                                   [&] { return draws[draw++]; });
+  return {{"first", {static_cast<double>(taken)}},
+          {"second", {static_cast<double>(draws.size() - taken)}}};
+}
+
 using Probe = std::function<ProbeOutputs(ComputeBackend&, const KernelProbe&)>;
 
 const std::map<std::string, Probe>& probes() {
@@ -487,7 +563,9 @@ const std::map<std::string, Probe>& probes() {
       {"transport_step", probe_transport_step},
       {"transport_step_by_sweeps", probe_transport_step_by_sweeps},
       {"link_binding", probe_link_binding},
-      {"dilution", probe_dilution}};
+      {"dilution", probe_dilution},
+      {"reactions", probe_reactions},
+      {"sharing", probe_sharing}};
   return table;
 }
 

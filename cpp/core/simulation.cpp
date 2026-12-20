@@ -169,6 +169,9 @@ void Simulation::set_rate_plan(const RatePlan& plan) {
   if (plan.species_count() != state_.species_count()) {
     throw std::invalid_argument("rate plan and simulation species counts disagree");
   }
+  if (plan.property_count() > state_.property_count()) {
+    throw std::invalid_argument("rate plan reads properties the simulation does not hold");
+  }
   if (plan.signal_count() != 0 &&
       (!signal_grid_.has_value() || plan.signal_count() != signal_grid_->spec().signal_count)) {
     throw std::invalid_argument("rate plan and signal grid counts disagree");
@@ -312,6 +315,14 @@ std::vector<float> Simulation::evaluate_cell_rules(const CellRulePlan& plan) {
   return backend_->evaluate_cell_rules(state_, signal_grid(), plan);
 }
 
+void Simulation::advance_reactions(const ReactionPlan& plan, std::span<const std::uint64_t> streams,
+                                   float dt) {
+  if (plan.size() == 0 || state_.empty()) {
+    return;
+  }
+  backend_->advance_reactions(state_, signal_grid(), plan, streams, dt);
+}
+
 ContactGraph Simulation::find_cell_contacts(const ContactParameters& parameters) {
   return detail::find_cell_contacts(backend_->contact_step_device(), state_, parameters);
 }
@@ -410,6 +421,9 @@ void Simulation::validate() const {
   }
   if (rate_plan_.species_count() != state_.species_count()) {
     throw std::logic_error("simulation rate plan and world species counts disagree");
+  }
+  if (rate_plan_.property_count() > state_.property_count()) {
+    throw std::logic_error("simulation rate plan reads properties the world does not hold");
   }
 }
 

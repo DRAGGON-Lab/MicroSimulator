@@ -51,7 +51,7 @@ void test_sample_and_scatter_share_trilinear_weights() {
   cell.species = {10.0F};
   const auto id = simulation.add_cell(cell);
   simulation.set_rate_plan(
-      microsimulator::RatePlan(1, 1, {signal(0), constant(-2.0F)}, {0}, {1}));
+      microsimulator::RatePlan(1, 1, 0, {signal(0), constant(-2.0F)}, {0}, {1}));
 
   simulation.step(0.5F);
 
@@ -76,7 +76,7 @@ void test_old_grid_sampling_follows_post_growth_dilution() {
   cell.species = {4.0F};
   const auto id = simulation.add_cell(cell);
   simulation.set_rate_plan(
-      microsimulator::RatePlan(1, 1, {signal(0), constant(0.0F)}, {0}, {1}));
+      microsimulator::RatePlan(1, 1, 0, {signal(0), constant(0.0F)}, {0}, {1}));
 
   simulation.step(0.25F);
 
@@ -96,7 +96,7 @@ void test_implicit_step_includes_coupled_sources() {
   cell.growth_rate = 0.0F;
   simulation.add_cell(cell);
   simulation.set_rate_plan(
-      microsimulator::RatePlan(0, 1, {constant(2.0F)}, {}, {0}));
+      microsimulator::RatePlan(0, 1, 0, {constant(2.0F)}, {}, {0}));
 
   simulation.step(1.0F);
 
@@ -115,7 +115,7 @@ void test_invalid_position_is_rejected_before_growth() {
   cell.species = {3.0F};
   const auto id = simulation.add_cell(cell);
   simulation.set_rate_plan(
-      microsimulator::RatePlan(1, 1, {constant(0.0F)}, {0}, {0}));
+      microsimulator::RatePlan(1, 1, 0, {constant(0.0F)}, {0}, {0}));
 
   assert_throws<std::out_of_range>([&] { simulation.step(0.25F); });
   assert(close(simulation.cell(id).length, 2.0F));
@@ -126,9 +126,9 @@ void test_invalid_position_is_rejected_before_growth() {
 
 void test_signal_inputs_are_reserved_for_coupled_plans() {
   assert_throws<std::invalid_argument>(
-      [&] { static_cast<void>(microsimulator::RatePlan(1, 0, {signal(0)}, {0}, {})); });
+      [&] { static_cast<void>(microsimulator::RatePlan(1, 0, 0, {signal(0)}, {0}, {})); });
   assert_throws<std::invalid_argument>(
-      [&] { static_cast<void>(microsimulator::RatePlan(1, 1, {signal(1)}, {0}, {0})); });
+      [&] { static_cast<void>(microsimulator::RatePlan(1, 1, 0, {signal(1)}, {0}, {0})); });
 }
 
 }  // namespace

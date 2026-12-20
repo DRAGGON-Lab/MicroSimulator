@@ -33,6 +33,9 @@ using microsimulator::shared::segment_minimization_iterations;
 
 static_assert(sizeof(ContactRowData) == 96);
 static_assert(sizeof(CellRuleData) == 80 && offsetof(CellRuleData, cell_count) == 48);
+static_assert(sizeof(ReactionData) == 16);
+static_assert(sizeof(CountChange) == 8);
+static_assert(sizeof(ReactionProgress) == 8);
 static_assert(sizeof(DepositGrid) == 80);
 static_assert(sizeof(DepositBox) == 32);
 static_assert(sizeof(ExternalConstraint) == 48);

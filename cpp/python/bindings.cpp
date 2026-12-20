@@ -413,13 +413,22 @@ NB_MODULE(_core, module) {
       .def_rw("value", &microsimulator::RateInstruction::value);
 
   nb::class_<microsimulator::RatePlan>(module, "RatePlan")
-      .def(nb::init<std::size_t, std::size_t, std::vector<microsimulator::RateInstruction>,
-                    std::vector<std::uint32_t>, std::vector<std::uint32_t>>(),
-           "species_count"_a, "signal_count"_a, "instructions"_a, "species_outputs"_a,
-           "signal_outputs"_a = std::vector<std::uint32_t>{})
+      .def(
+          "__init__",
+          [](microsimulator::RatePlan* self, std::size_t species_count, std::size_t signal_count,
+             std::vector<microsimulator::RateInstruction> instructions,
+             std::vector<std::uint32_t> species_outputs, std::vector<std::uint32_t> signal_outputs,
+             std::size_t property_count) {
+            new (self) microsimulator::RatePlan(species_count, signal_count, property_count,
+                                                std::move(instructions), std::move(species_outputs),
+                                                std::move(signal_outputs));
+          },
+          "species_count"_a, "signal_count"_a, "instructions"_a, "species_outputs"_a,
+          "signal_outputs"_a = std::vector<std::uint32_t>{}, "property_count"_a = 0)
       .def_static("zero", &microsimulator::RatePlan::zero, "species_count"_a)
       .def_prop_ro("species_count", &microsimulator::RatePlan::species_count)
       .def_prop_ro("signal_count", &microsimulator::RatePlan::signal_count)
+      .def_prop_ro("property_count", &microsimulator::RatePlan::property_count)
       .def_prop_ro("instructions",
                    [](const microsimulator::RatePlan& plan) {
                      return std::vector<microsimulator::RateInstruction>(

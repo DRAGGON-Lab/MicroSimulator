@@ -26,6 +26,8 @@
     "link_binding": [],
     "cell_growth": [],
     "cell_division": [],
+    "reactions": ["advance_reactions"],
+    "sharing": [],
     "wall_shear": [],
     "dilution": [],
     "transport_step": [

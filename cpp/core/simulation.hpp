@@ -77,6 +77,11 @@ class Simulation {
   // Every output of a cell rule plan for every cell, cell by cell, from the
   // state as it stands, on the selected backend.
   [[nodiscard]] std::vector<float> evaluate_cell_rules(const CellRulePlan& plan);
+  // Plays every cell's reactions out over `dt` on the selected backend, with
+  // one stream of random numbers per cell. A step that throws changes
+  // nothing.
+  void advance_reactions(const ReactionPlan& plan, std::span<const std::uint64_t> streams,
+                         float dt);
   [[nodiscard]] ContactGraph find_cell_contacts(
       const ContactParameters& parameters = ContactParameters{});
   [[nodiscard]] ExternalContactGraph find_external_contacts(
