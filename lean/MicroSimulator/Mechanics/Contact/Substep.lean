@@ -6,6 +6,7 @@ public import MicroSimulator.Growth.GrowthStep /- elongationRate -/
 public import MicroSimulator.Growth.YieldingLength /- yieldPerLoad, heldLoad -/
 public import MicroSimulator.Mechanics.Contact.Rows /- Colony, linkRow, contactLever, sphereLever -/
 public import MicroSimulator.Mechanics.Links /- LinkGroup -/
+public import MicroSimulator.Mechanics.Swimming /- DragBalance.swimming -/
 
 /-!
 # A substep in coordinates
@@ -24,8 +25,8 @@ links exert, and goes through these steps.
 3. *Resistance.* The walls that a cell overlaps rub it. A wall that presses with the force `P` rubs
    half the cell's length `L` with the force `κ P L / 2` per unit speed (`wallFriction`), which adds
    to the fluid's drags.
-4. *Motion.* The forces on a cell and the fluid's drag give its velocity and its turning, and its
-   axial load gives the rate at which its length changes.
+4. *Motion.* The forces on a cell, the fluid's drag and the cell's own thrust give its velocity and
+   its turning, and its axial load gives the rate at which its length changes.
 5. *Gaps.* The motion gives the gap of each row at the end of the substep.
 6. *The end of the substep.* The cell has moved, its length at rest has grown, and what its length
    falls short of that is compression.
@@ -49,6 +50,10 @@ variable {K : Type*} [Zero K] [One K] [Add K] [Sub K] [Mul K] [Div K] [Neg K] [O
 /-- **A map symmetric about an axis**, in coordinates: `a` along `p` and `c` across it. -/
 def axialThree (p : Fin 3 → K) (a c : K) (w : Fin 3 → K) : Fin 3 → K :=
   fun i => c * w i + (a - c) * dotThree p w * p i
+
+/-- **The velocity in which a cell that swims is carried**, `u + w p`: that of the fluid, and its
+own speed along its axis. -/
+def swimmingThree (p u : Fin 3 → K) (w : K) : Fin 3 → K := fun i => u i + w * p i
 
 /-- **A force held to a limit** `S` on its magnitude, in coordinates. -/
 def limitedForce [LE K] [DecidableLE K] (root : K → K) (S : K) (v : Fin 3 → K) : Fin 3 → K :=
@@ -118,6 +123,14 @@ theorem axialThree_eq (p w : Fin 3 → ℝ) (a c : ℝ) :
   ext i
   simp only [axialThree, PiLp.add_apply, PiLp.smul_apply, PiLp.sub_apply, smul_eq_mul]
   ring
+
+/-- **The velocity in which a cell that swims is carried** is that of `Swimming`. -/
+theorem swimmingThree_eq (cell : DragBalance) (u p : Fin 3 → ℝ) (w : ℝ)
+    (fluid : cell.u = WithLp.toLp 2 u) (axis : cell.p = WithLp.toLp 2 p) :
+    WithLp.toLp 2 (swimmingThree p u w) = (cell.swimming w).u := by
+  change _ = cell.u + w • cell.p
+  rw [fluid, axis]
+  rfl
 
 /-- **The limited force** is that of `Limits`. -/
 theorem limitedForce_eq (S : ℝ) (v : Fin 3 → ℝ) :
@@ -222,6 +235,8 @@ structure Cell where
   r : ℚ
   /-- the velocity of the fluid -/
   u : Fin 3 → ℚ
+  /-- the speed at which the cell swims along its axis -/
+  swim : ℚ := 0
   /-- the turning of the fluid, across the axis -/
   Ω : Fin 3 → ℚ
   /-- the nominal growth rate -/
@@ -373,7 +388,7 @@ def outcome (index : ℕ) (b : Cell) : Outcome :=
   let f := LoadResponse.linearFactor (state.free : Rounded) state.stall load
   let p (i : Fin 3) : Rounded := b.p i
   let pushed := axialThree p (1 / along) (1 / across) F
-  let carried := axialThree p (b.ζ 0 / along) (b.ζ 1 / across) (b.u ·)
+  let carried := axialThree p (b.ζ 0 / along) (b.ζ 1 / across) (swimmingThree p (b.u ·) b.swim)
   let twisted := axialThree p (1 / spin) (1 / tumble) T
   { v := fun i => if b.held then 0 else pushed i + carried i
     ω := fun i => if b.held then 0 else twisted i + b.ζ 3 / tumble * b.Ω i
@@ -410,6 +425,7 @@ def worked (name : String) : Example :=
       ("held", .list (state.cells.map fun b => if b.held then 1 else 0)),
       ("fluid", .list (state.cells.flatMap fun b => rational b.u ++ rational b.Ω)),
       ("drags", .list (state.cells.flatMap fun b => [b.ζ 0, b.ζ 1, b.ζ 2, b.ζ 3])),
+      ("swimming", .list (state.cells.map (·.swim))),
       ("growth", .list (state.cells.flatMap fun b => [b.growth, b.l + b.C, b.C, b.grown])),
       ("contact cells", .list (state.contacts.flatMap fun c =>
         [(c.first : ℚ), (c.second.map (Nat.cast : ℕ → ℚ)).getD (-1)])),
@@ -445,7 +461,8 @@ def worked (name : String) : Example :=
         remainingCompression ((b.l : Rounded) + b.C + grown b o) (length b o))),
       ("growth after", .ofList (outcomes.map fun (b, o) => (b.grown : Rounded) + grown b o)),
       ("force of the fluid", .ofList (outcomes.flatMap fun (b, o) =>
-        vector (axialThree (b.p ·) (b.ζ 0) (b.ζ 1) fun i => (b.u i : Rounded) - o.v i))),
+        vector (axialThree (b.p ·) (b.ζ 0) (b.ζ 1) fun i =>
+          swimmingThree (b.p ·) (b.u ·) b.swim i - o.v i))),
       ("tension", .ofList (state.links.zipIdx.map fun (_, index) =>
         let force (axis : ℕ) := (state.linkRows[3 * index + axis]?.map (·.g)).getD 0
         Rounded.sqrt (dotThree (force ·) (force ·))))] }
@@ -460,10 +477,10 @@ def colony : State where
       u := ![1 / 4, -1 / 2, 1 / 8], Ω := ![1 / 2, -1 / 4, 0], growth := 1 / 2, C := 1 / 4
       grown := 1 / 8, ζ := ![1 / 16, 17 / 16, 1 / 128, 61 / 256] },
     { x := ![3 / 4, 1 / 4, 2], p := ![5 / 8, 0, 3 / 4], l := 3 / 2, r := 1 / 4
-      u := ![-1 / 4, 1 / 8, 1 / 2], Ω := ![3 / 4, 1 / 2, -5 / 8], growth := 3 / 4, C := 1 / 2
-      ζ := ![3 / 8, 7 / 8, 3 / 256, 63 / 512] },
+      u := ![-1 / 4, 1 / 8, 1 / 2], swim := 2, Ω := ![3 / 4, 1 / 2, -5 / 8]
+      growth := 3 / 4, C := 1 / 2, ζ := ![3 / 8, 7 / 8, 3 / 256, 63 / 512] },
     { x := ![2, 1 / 2, 5 / 2], p := ![1, 0, 0], l := 0, r := 1 / 2
-      u := ![1 / 2, 1 / 4, -1 / 8], Ω := ![0, 0, 0], growth := 1 / 2, C := 0
+      u := ![1 / 2, 1 / 4, -1 / 8], swim := 3 / 4, Ω := ![0, 0, 0], growth := 1 / 2, C := 0
       ζ := ![1, 1, 1, 1], held := true }]
   contacts := [
     { first := 0, y := ![1 / 4, -1 / 2, -1], n := ![0, 0, -1], φ := -1 / 16, g := 1 },
@@ -485,8 +502,8 @@ bears no load, and one that a wall and its links press until it stalls. -/
 def pulledAndStalled : State where
   cells := [
     { x := ![0, 1 / 2, 0], p := ![0, 1, 0], l := 2, r := 1 / 2
-      u := ![1 / 8, 1 / 2, -1 / 4], Ω := ![-1 / 2, 0, 1 / 4], growth := 1 / 2, C := 1 / 4
-      ζ := ![1 / 16, 17 / 16, 1 / 128, 61 / 256] },
+      u := ![1 / 8, 1 / 2, -1 / 4], swim := 3 / 2, Ω := ![-1 / 2, 0, 1 / 4]
+      growth := 1 / 2, C := 1 / 4, ζ := ![1 / 16, 17 / 16, 1 / 128, 61 / 256] },
     { x := ![2, 0, 1], p := ![-1, 0, 0], l := 3 / 2, r := 1 / 4
       u := ![0, 0, 1 / 2], Ω := ![0, 1 / 2, 1], growth := 3 / 4, C := 1 / 2, grown := 1 / 4
       ζ := ![3 / 8, 7 / 8, 3 / 256, 63 / 512] }]

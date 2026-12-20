@@ -36,7 +36,7 @@ MicroSimulator/
   Example.lean         what a worked example holds
   Grid/                the sites and faces of a grid, and the grids of the examples
   Device/              a device, its boundary, and the divergence theorem
-  Cells/               a rod, and its division
+  Cells/               a rod, its division, and the runs and tumbles of one that swims
   Growth/              the nominal rate, the response to load, a length that yields
   Transport/           the equation, the fluxes between sites, the limiter, the time steps
   Flow/                Stokes/ Resolved/ Shallow/ Ports/ Drift/, and the drag on a cell

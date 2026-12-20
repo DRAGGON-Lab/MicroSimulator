@@ -13,6 +13,7 @@ public import MicroSimulator.Mechanics.Contact.Substep
 public import MicroSimulator.Mechanics.Drag.Crowded
 public import MicroSimulator.Mechanics.Drag.Mobility
 public import MicroSimulator.Mechanics.Drag.Spheroid
+public import MicroSimulator.Mechanics.Swimming
 
 /-!
 # Mechanics
