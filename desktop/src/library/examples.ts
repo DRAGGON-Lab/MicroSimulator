@@ -114,6 +114,12 @@ export const examples: Example[] = [
     "tutorial-sticky-mat",
   ),
   entry(
+    "A filament that folds",
+    "Growth and mechanics",
+    0.5,
+    "tutorial-filament",
+  ),
+  entry(
     "Three types competing",
     "Growth and mechanics",
     0.01,

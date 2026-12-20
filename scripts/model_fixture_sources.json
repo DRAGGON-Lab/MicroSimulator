@@ -148,6 +148,12 @@
     "parameters": {}
   },
   {
+    "fixture": "tutorial-filament",
+    "model": "examples/tutorials/filament.py",
+    "seed": 42,
+    "parameters": {}
+  },
+  {
     "fixture": "tutorial-pillar-channel",
     "model": "examples/tutorials/pillar_channel.py",
     "seed": 42,
