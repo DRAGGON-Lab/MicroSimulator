@@ -69,6 +69,20 @@ Without contact it moves at $(s + Z)^{-1} Z\,\mathbf u$: with the fluid when onl
 
 Forces are in piconewtons when the viscosity is in pN·T/µm² for model time T, which is how a model passes its fluid's viscosity. Water's drag on a bacterium is small on that scale, about $10^{-4}$ pN for each µm per minute. A colony that fills a closed space with nothing but that drag to resist it is a stiff problem, because its loads rise to the stall load of its growth response while almost nothing resists its motion. The rounding of binary32 then sets the cost: loads are resolved to little better than the drag that has to balance them. The force that plates press with enters the same sums as the loads, so a hard squeeze with little friction costs the most. On the CPU, 170 steps of eight cells filling a chamber whose plates rub them with 0.01 per unit length take about 370,000 solver iterations when the plates press on each end of a cell with 4 pN, twice the stall load, and 6.5 million when they press with 100 pN.
 
+### Cells that swim
+
+A cell that swims pushes the fluid backward along its axis $\mathbf p$ and is pushed forward as hard. A strain's `swims` states the speed $w$ that this thrust gives the cell through fluid that nothing else disturbs, so the thrust is $\zeta_\parallel w$, with $\zeta_\parallel$ the fluid's drag along the axis. It joins the balance of forces:
+
+$$
+s\,\mathbf v + Z\,(\mathbf v - \mathbf u) = \mathbf F + \zeta_\parallel w\,\mathbf p .
+$$
+
+Since $Z\mathbf p = \zeta_\parallel\mathbf p$, this is the balance of a cell that does not swim in fluid of velocity $\mathbf u + w\mathbf p$, and that is how the solver takes it. Contacts, friction and links act on a swimmer as they do on any cell, and a wall that stops one bears its thrust.
+
+The force reported for a cell that swims is the drag and the thrust together, $Z(\mathbf u + w\mathbf p - \mathbf v)$, because the fluid takes the opposite of both. A cell that nothing touches exerts no net force on the fluid at any speed. What it does stir, by pushing at one end and dragging at the other, falls off faster with distance than the flow a force makes, and the model leaves it out.
+
+A strain's `tumbles` turns cells at the start of a step, each with the probability $1 - e^{-\alpha\,\Delta t}$ for its rate $\alpha$. Two steps then leave a run whole as often as the one step that covers them. The new direction is drawn from all directions alike, or in the x/y plane with `tumbles_in_plane`. The turn is immediate and does not look for room.
+
 ### Compliance
 
 A contact is a one-sided linear spring solved implicitly. A resting contact under force $g$ overlaps by $g / k$, where $k$ is `contact_stiffness` (default $10^4$ pN/µm) between cells and `wall_stiffness` (default $2 \times 10^4$ pN/µm) against a wall, and the row's compliance is $c = 1/k$. The defaults are the stiffness of *E. coli* pressed across its width, which [Deng, Sun and Shaevitz](https://arxiv.org/abs/1104.1421) measured as 17,000 pN/µm: a cell against a rigid wall yields with its own stiffness, and two cells against each other with half of it.
@@ -105,7 +119,7 @@ The energy is minimized by projected gradient descent with Barzilai–Borwein st
 
 The iteration stops when the largest violation of the complementarity conditions, which is a length, falls below a quarter of the accepted overlap. Binary32 puts a floor under that violation: multipliers of root-mean-square size $g$ leave a gap of about $4\epsilon g$ times the largest diagonal entry of the system, for machine epsilon $\epsilon$. Every eighth iteration past the 256th measures it. A solve that has reached its floor is done if the floor is within four times the solve's tolerance, which is the accepted overlap and so the resolution of loads. The overlap that a substep accepts then includes the floor. A solve with a higher floor that does not converge fails, and its substep is tried again at half its length.
 
-A step is divided into substeps so that no cell end elongates by more than a quarter of its radius in one of them. Each substep runs the following rounds.
+A step is divided into substeps so that in none of them does a cell end elongate by more than a quarter of the cell's radius, or a cell swim farther than its radius. Each substep runs the following rounds.
 
 1. Find the cell pairs and walls within 0.1 of each other and build their rows at the current geometry.
 2. Solve for the multipliers and move the cells: centers by velocity, directions by rotation, lengths by the loaded elongation.

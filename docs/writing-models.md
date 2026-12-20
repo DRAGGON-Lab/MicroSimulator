@@ -197,6 +197,8 @@ A model with no `inside(...)` has no walls, and its cells grow in open space. [P
 | `inheriting(species, factor)` | each daughter takes the parent's level times a draw |
 | `partitioning(counts)` | doubles whole counts and deals them between the daughters |
 | `anchoring()` | a fixed lineage stays where it was fixed and releases its other daughters |
+| `swims(speed)` | swims along its axis at a speed, by a thrust that walls and neighbors can resist |
+| `tumbles(rate)`, `tumbles_in_plane(rate)` | turns to a new random direction, at a rate per unit time |
 | `dies_when(condition)` | the cell leaves the model |
 | `becomes(strain, trigger)` | the cell changes strain, on `ms.on_contact_with(...)` or `ms.when(condition)` |
 | `starting_with(symbol, level)`, `with_radius(radius)` | what a founder starts with |
