@@ -229,7 +229,7 @@ def test_sites_that_slow_diffusion_resist_in_series(backend: BackendKind) -> Non
     share = [1.0] * 5 + [0.2] * 6 + [0.0625]
     spec = _line_spec(len(share))
     spec.diffusion_share = share
-    spec.solver.relative_tolerance = 1.0e-7
+    spec.solver.relative_tolerance = 1.0e-6
     lower = GridBoundary()
     lower.kind = GridBoundaryKind.FIXED
     lower.values = [1.0]
