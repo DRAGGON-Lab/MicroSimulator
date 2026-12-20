@@ -405,6 +405,18 @@ void bind_model(nb::module_& module) {
           },
           "counts"_a, verb)
       .def(
+          "sharing",
+          [](ms::Strain& self, const std::vector<ms::Property>& counts) -> ms::Strain& {
+            return self.sharing(counts);
+          },
+          "counts"_a, verb)
+      .def(
+          "reacts",
+          [](ms::Strain& self, const nb::dict& changes, const ms::Expr& propensity) -> ms::Strain& {
+            return self.reacts(named_levels<ms::Property>(changes), propensity);
+          },
+          "changes"_a, "propensity"_a, verb)
+      .def(
           "anchoring", [](ms::Strain& self) -> ms::Strain& { return self.anchoring(); }, verb)
       .def(
           "swims",

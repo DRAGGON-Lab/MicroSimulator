@@ -260,6 +260,44 @@ export class Strain {
     return this;
   }
 
+  // Shares these counts out: each molecule goes to one daughter or the other
+  // at random, with the probability of that daughter's share of the biomass.
+  sharing(counts: readonly Property[]): this {
+    const shares = (this.#rules.shares ??= []);
+    for (const { name } of counts) {
+      if (!shares.includes(name)) {
+        shares.push(name);
+      }
+    }
+    return this;
+  }
+
+  // A reaction among molecules that a cell holds in whole numbers: what one
+  // occurrence adds to each property that counts a kind, by name, and its
+  // propensity, the probability per unit time that it happens next. One that
+  // would take a count below zero does not happen. Two molecules of one kind
+  // meet in n (n - 1) / 2 ways.
+  reacts(
+    changes: Readonly<Record<string, number>>,
+    propensity: ExprLike,
+  ): this {
+    const stated = Object.entries(changes).map(([name, value]) => ({
+      name,
+      value,
+    }));
+    if (
+      stated.length === 0 ||
+      !stated.every((c) => Number.isInteger(c.value))
+    ) {
+      throw new ModelError("a reaction changes counts by whole numbers");
+    }
+    (this.#rules.reactions ??= []).push({
+      changes: stated,
+      propensity: Expr.of(propensity).toJSON(),
+    });
+    return this;
+  }
+
   // When a fixed cell divides, the daughter nearer the place its lineage was
   // first fixed stays fixed and the other is released.
   anchoring(): this {

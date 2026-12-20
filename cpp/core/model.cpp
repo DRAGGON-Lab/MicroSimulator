@@ -69,12 +69,6 @@ void collect(const Expr& expression, SymbolTable& symbols) {
   }
 }
 
-// What an expression may read where it is used.
-struct Allowed {
-  bool properties{true};
-  bool volume_change{false};
-};
-
 // The path of a strain's member within a model document's spec.
 [[nodiscard]] std::string strain_path(std::size_t index, std::string_view member = {}) {
   auto path = ".strains[" + std::to_string(index) + "]";
@@ -86,8 +80,9 @@ struct Allowed {
 }
 
 // Checks one declared expression, and says where it was declared, in words
-// and as a document path, when it cannot run.
-void check(const Expr& expression, const SymbolTable& symbols, Allowed allowed,
+// and as a document path,
+// when it cannot run. Only the rates of a step may read the volume change.
+void check(const Expr& expression, const SymbolTable& symbols, bool in_step,
            const std::string& where, const std::string& path) {
   const auto fail = [&](const std::string& why) { throw ModelError(where + ": " + why, path); };
   const auto visit = [&](const auto& self, const Expr& node) -> void {
@@ -97,13 +92,8 @@ void check(const Expr& expression, const SymbolTable& symbols, Allowed allowed,
           fail("it reads signal '" + node.symbol() + "', which no device carries");
         }
         break;
-      case RateOp::property:
-        if (!allowed.properties) {
-          fail("it reads property '" + node.symbol() + "', and a rate cannot read a cell property");
-        }
-        break;
       case RateOp::cell_volume_change_rate:
-        if (!allowed.volume_change) {
+        if (!in_step) {
           fail("it reads the volume change rate, which exists only inside a step's rates");
         }
         break;
@@ -205,6 +195,7 @@ struct Model::Impl {
   CellRulePlan motility;
   std::optional<std::size_t> swimming_output;
   std::optional<std::size_t> tumbling_output;
+  ReactionPlan reactions;
   CellRulePlan assignments;
   std::vector<std::size_t> assigned_species;
   bool contact_transitions{false};
@@ -289,6 +280,8 @@ struct Model::Impl {
   // cell swims, by slot, or nothing where no strain swims.
   [[nodiscard]] std::vector<float> steer_cells(float dt);
   void sample_surroundings(ContactDynamicsParameters& motion);
+  // Plays the reactions of every cell out over `dt`.
+  void react(float dt);
   // Solves the device's flow with what its cells exert on it.
   void solve_flow(const FlowDrag& cells);
   // The flow through the ports of a layout's grid, with what cells exert.
@@ -421,6 +414,28 @@ void Model::Impl::validate_definition() const {
     for (const auto& group : rules.partitions) {
       for (const auto& property : group) {
         reject_reserved(property.name, "partitions");
+        if (std::ranges::find(rules.shares, property.name, &Property::name) != rules.shares.end()) {
+          throw ModelError("strain '" + rules.name + "' both copies and shares out '" +
+                               property.name + "' at division",
+                           strain_path(index, "shares"));
+        }
+      }
+    }
+    for (const auto& property : rules.shares) {
+      reject_reserved(property.name, "shares");
+    }
+    for (const auto& reaction : rules.reactions) {
+      if (reaction.changes.empty()) {
+        throw ModelError("a reaction of strain '" + rules.name + "' changes nothing",
+                         strain_path(index, "reactions"));
+      }
+      for (const auto& [property, amount] : reaction.changes) {
+        reject_reserved(property.name, "reactions");
+        if (!std::isfinite(amount) || amount != std::round(amount)) {
+          throw ModelError("a reaction of strain '" + rules.name + "' changes '" + property.name +
+                               "' by an amount that is not a whole number",
+                           strain_path(index, "reactions"));
+        }
       }
     }
     for (const auto& founder : definition.founders[index]) {
@@ -480,6 +495,15 @@ void Model::Impl::declare_symbols() {
       for (const auto& property : group) {
         add_name(symbols.properties, property.name);
       }
+    }
+    for (const auto& property : rules.shares) {
+      add_name(symbols.properties, property.name);
+    }
+    for (const auto& reaction : rules.reactions) {
+      for (const auto& [property, amount] : reaction.changes) {
+        add_name(symbols.properties, property.name);
+      }
+      collect(reaction.propensity, symbols);
     }
     for (const auto& [signal, rate] : rules.exchange) {
       collect(rate, symbols);
@@ -574,7 +598,7 @@ void Model::Impl::compile() {
 
   // The rates of a step: each species' rate of change and each signal's
   // exchange with the cells.
-  const Allowed rate{.properties = false, .volume_change = true};
+  constexpr bool rate = true;
   ExprCompiler rate_compiler(symbols);
   std::vector<std::uint32_t> species_outputs;
   for (const auto& species : symbols.species) {
@@ -610,12 +634,12 @@ void Model::Impl::compile() {
   }
   if (!symbols.signals.empty() || !symbols.species.empty()) {
     simulation->set_rate_plan(RatePlan(symbols.species.size(), symbols.signals.size(),
-                                       rate_compiler.take_instructions(),
+                                       symbols.properties.size(), rate_compiler.take_instructions(),
                                        std::move(species_outputs), std::move(signal_outputs)));
   }
 
   // What is decided for each cell before a step.
-  const Allowed rule{.properties = true, .volume_change = false};
+  constexpr bool rule = false;
   ExprCompiler compiler(symbols);
   std::vector<std::uint32_t> outputs;
   const auto emit = [&](const Expr& expression) {
@@ -723,6 +747,29 @@ void Model::Impl::compile() {
   tumbling_output = compile_motility(&StrainRules::tumbling, "tumbles", "tumbling");
   motility = CellRulePlan(symbols.species.size(), symbols.signals.size(), symbols.properties.size(),
                           motility_compiler.take_instructions(), std::move(motility_outputs));
+
+  ExprCompiler propensity_compiler(symbols);
+  std::vector<std::uint32_t> propensities;
+  std::vector<std::vector<CountChange>> changes;
+  for (std::size_t index = 0; index < strain_count; ++index) {
+    for (const auto& reaction : strain(index).reactions) {
+      check(reaction.propensity, symbols, rule, said(index, "reacts"),
+            strain_path(index, "reactions"));
+      std::vector<std::optional<Expr>> per_strain(strain_count);
+      per_strain[index] = reaction.propensity;
+      propensities.push_back(propensity_compiler.add(by_strain(per_strain, Expr(0.0F))));
+      auto& change = changes.emplace_back();
+      for (const auto& [property, amount] : reaction.changes) {
+        change.push_back(
+            {.property = static_cast<std::uint32_t>(index_of(symbols.properties, property.name)),
+             .amount = amount});
+      }
+    }
+  }
+  reactions = ReactionPlan(
+      CellRulePlan(symbols.species.size(), symbols.signals.size(), symbols.properties.size(),
+                   propensity_compiler.take_instructions(), std::move(propensities)),
+      changes);
 
   ExprCompiler assignment_compiler(symbols);
   std::vector<std::uint32_t> assignment_outputs;
@@ -1031,6 +1078,17 @@ void Model::Impl::add_founders() {
       for (const auto& [symbol, value] : founder.properties) {
         properties[index_of(symbols.properties, symbol.name)] = value;
       }
+      // A cell starts with a whole number of each kind of molecule.
+      const auto count = [&](const Property& property) {
+        auto& held = properties[index_of(symbols.properties, property.name)];
+        held = std::max(0.0F, std::round(held));
+      };
+      for (const auto& reaction : rules.reactions) {
+        for (const auto& [property, amount] : reaction.changes) {
+          count(property);
+        }
+      }
+      std::ranges::for_each(rules.shares, count);
       if (rules.division_length.has_value()) {
         const auto target = division_target(rules, id, founder.length);
         properties[*division_property] = target;
@@ -1199,6 +1257,22 @@ std::vector<float> Model::Impl::steer_cells(float dt) {
     }
   }
   return speeds;
+}
+
+void Model::Impl::react(float dt) {
+  const auto count = simulation->cell_count();
+  if (reactions.size() == 0 || count == 0) {
+    return;
+  }
+  const auto ids = simulation->world().geometry_state().ids;
+  std::vector<std::uint64_t> streams(count);
+  for (std::size_t cell = 0; cell < count; ++cell) {
+    streams[cell] = detail::draw_bits({.seed = definition.seed,
+                                       .cell = ids[cell],
+                                       .step = completed_steps,
+                                       .purpose = DrawPurpose::reaction});
+  }
+  simulation->advance_reactions(reactions, streams, dt);
 }
 
 void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion) {
@@ -1724,6 +1798,29 @@ void Model::Impl::divide(CellId parent_id) {
       simulation->set_property(second, indices[entry], static_cast<float>(remaining[entry]));
     }
   }
+
+  if (rules.shares.empty()) {
+    return;
+  }
+  const auto biomass = [&](CellId id) {
+    const auto daughter = simulation->cell(id);
+    return static_cast<double>(
+        effective_cell_volume(daughter.length + daughter.compression, daughter.radius));
+  };
+  const auto share = biomass(first) / (biomass(first) + biomass(second));
+  DrawKey share_key{.seed = definition.seed, .cell = first, .purpose = DrawPurpose::share};
+  for (const auto& property : rules.shares) {
+    const auto index = index_of(symbols.properties, property.name);
+    const auto held =
+        static_cast<std::uint64_t>(std::max(0.0F, std::round(parent.properties[index])));
+    const auto taken = detail::dealt(held, share, [&] {
+      const auto drawn = detail::draw_unit(share_key);
+      ++share_key.index;
+      return drawn;
+    });
+    simulation->set_property(first, index, static_cast<float>(taken));
+    simulation->set_property(second, index, static_cast<float>(held - taken));
+  }
 }
 
 void Model::Impl::step(float dt) {
@@ -1869,6 +1966,8 @@ void Model::Impl::step(float dt) {
   }
   report.divisions = dividing.size();
   report.removals = leaving.size();
+  auto counts = step.protect_properties(reactions.size() != 0);
+  react(dt);
 
   ContactDynamicsResult motion;
   std::vector<float> swim_speeds;

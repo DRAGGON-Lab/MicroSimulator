@@ -325,6 +325,8 @@ export const verbs: Record<string, Record<string, Signature>> = {
     reorienting: fn([{ enum: "division_axis" }], "strain"),
     inheriting: fn([{ list: "species" }, "dist"], "strain"),
     partitioning: fn([{ list: "property" }], "strain"),
+    sharing: fn([{ list: "property" }], "strain"),
+    reacts: fn([{ map: "property" }, "expr"], "strain"),
     anchoring: fn([], "strain"),
     swims: fn(["expr"], "strain"),
     tumbles: fn(["expr"], "strain"),
@@ -719,6 +721,25 @@ export function programOf(document: documents.Model | documents.Run): Program {
         k: "list",
         items: group.map((name) => symbol("property", name)),
       });
+    }
+    if (rules.shares !== undefined && rules.shares.length > 0) {
+      state("sharing", {
+        k: "list",
+        items: rules.shares.map((name) => symbol("property", name)),
+      });
+    }
+    for (const { changes, propensity } of rules.reactions ?? []) {
+      state(
+        "reacts",
+        {
+          k: "map",
+          entries: changes.map(({ name, value }) => [
+            symbol("property", name),
+            num(value),
+          ]),
+        },
+        expression(propensity),
+      );
     }
     if (rules.anchors === true) {
       state("anchoring");

@@ -656,6 +656,39 @@ impl Strain {
         self
     }
 
+    /// Shares these counts out: each molecule goes to one daughter or the
+    /// other at random, with the probability of that daughter's share of the
+    /// biomass.
+    pub fn sharing<'a>(mut self, counts: impl IntoIterator<Item = &'a Property>) -> Self {
+        let shares = self.rules.shares.get_or_insert_default();
+        for count in counts {
+            if !shares.contains(&count.name) {
+                shares.push(count.name.clone());
+            }
+        }
+        self
+    }
+
+    /// A reaction among molecules that a cell holds in whole numbers: what one
+    /// occurrence adds to each property that counts a kind, and its
+    /// propensity, the probability per unit time that it happens next. One
+    /// that would take a count below zero does not happen. Two molecules of
+    /// one kind meet in `n (n - 1) / 2` ways.
+    pub fn reacts(
+        mut self,
+        changes: impl IntoIterator<Item = Named<f64>>,
+        propensity: impl Into<Expr>,
+    ) -> Self {
+        self.rules
+            .reactions
+            .get_or_insert_default()
+            .push(documents::Reaction {
+                changes: changes.into_iter().collect(),
+                propensity: propensity.into().0,
+            });
+        self
+    }
+
     /// When a fixed cell divides, the daughter nearer the place its lineage
     /// was first fixed stays fixed and the other is released.
     pub fn anchoring(mut self) -> Self {

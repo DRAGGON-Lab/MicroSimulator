@@ -173,6 +173,8 @@ describe("a strain", () => {
       .reorienting("Any")
       .inheriting([gfp], noisy(0.4, 0.6))
       .partitioning([copies])
+      .sharing([property("mRNA")])
+      .reacts({ mRNA: 1 }, copies.times(2))
       .anchoring()
       .swims(20)
       .tumblesInPlane(gfp.times(3))
@@ -196,6 +198,13 @@ describe("a strain", () => {
       divisionAxis: "Any",
       inheritance: [{ name: "GFP", value: json(uniform(0.4, 0.6)) }],
       partitions: [["copies"]],
+      shares: ["mRNA"],
+      reactions: [
+        {
+          changes: [{ name: "mRNA", value: 1 }],
+          propensity: json(copies.times(2)),
+        },
+      ],
       anchors: true,
       swimming: 20,
       tumbling: json(gfp.times(3)),
@@ -243,6 +252,8 @@ describe("a strain", () => {
     expect(() => strain("")).toThrowError(ModelError);
     expect(() => strain("c").withRadius(0)).toThrowError(ModelError);
     expect(() => strain("c").partitioning([])).toThrowError(ModelError);
+    expect(() => strain("c").reacts({}, 1)).toThrowError(ModelError);
+    expect(() => strain("c").reacts({ n: 0.5 }, 1)).toThrowError(ModelError);
     expect(() => onContactWith([], 0.5)).toThrowError(ModelError);
     expect(() => onContactWith(["c"], 1.5)).toThrowError(ModelError);
   });

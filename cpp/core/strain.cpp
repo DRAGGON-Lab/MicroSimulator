@@ -224,6 +224,20 @@ Strain& Strain::partitioning(std::initializer_list<Property> counts) {
   return *this;
 }
 
+Strain& Strain::sharing(const std::vector<Property>& counts) {
+  for (const auto& property : counts) {
+    if (std::ranges::find(rules_.shares, property.name, &Property::name) == rules_.shares.end()) {
+      rules_.shares.push_back(property);
+    }
+  }
+  return *this;
+}
+
+Strain& Strain::reacts(std::vector<std::pair<Property, float>> changes, Expr propensity) {
+  rules_.reactions.push_back({.changes = std::move(changes), .propensity = std::move(propensity)});
+  return *this;
+}
+
 Strain& Strain::anchoring() {
   rules_.anchors = true;
   return *this;

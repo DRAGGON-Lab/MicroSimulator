@@ -106,6 +106,14 @@ struct Trigger {
 [[nodiscard]] Trigger on_contact_with(std::vector<std::string> neighbors, float probability);
 [[nodiscard]] Trigger when(Expr condition);
 
+// A reaction among molecules that a cell holds in whole numbers.
+struct Reaction {
+  // What one occurrence adds to each property that counts a kind.
+  std::vector<std::pair<Property, float>> changes;
+  // The probability per unit time that it happens next.
+  Expr propensity{0.0F};
+};
+
 // What a strain is declared to do. A `Strain` builds one.
 struct StrainRules {
   std::string name;
@@ -125,6 +133,10 @@ struct StrainRules {
   // A species a rule sets outright, after every step.
   std::vector<std::pair<Species, Expr>> assignment;
 
+  // Reactions that happen one at a time and at random among the counts a cell
+  // holds.
+  std::vector<Reaction> reactions;
+
   // A cell divides when it is longer than the length drawn for it, or when
   // the condition is not zero. With `adds_length` the drawn length is what
   // the cell grows by after its birth.
@@ -142,6 +154,9 @@ struct StrainRules {
   // Counts that are doubled and dealt between the daughters, each daughter
   // keeping as many in all as the parent had.
   std::vector<std::vector<Property>> partitions;
+  // Counts whose molecules each go to one of the daughters at random, to
+  // either with the probability of its share of the biomass.
+  std::vector<Property> shares;
 
   // When a fixed cell divides, the daughter nearer the place its lineage was
   // first fixed stays fixed and the other is released.
@@ -193,6 +208,14 @@ class Strain {
   // Holds a species at a value in place of a rate.
   Strain& reports(const Species& species, Expr value);
 
+  // A reaction among molecules that a cell holds in whole numbers: what one
+  // occurrence adds to each count, and its propensity, the probability per
+  // unit time that it happens next. Reactions happen one at a time, at random.
+  // One that would take a count below zero does not happen. Two molecules of
+  // one kind meet in n (n - 1) / 2 ways, and the propensity of a reaction
+  // between them has to say so.
+  Strain& reacts(std::vector<std::pair<Property, float>> changes, Expr propensity);
+
   // Divides in two on reaching a length drawn afresh for every cell. The
   // daughters are equal unless `splitting_at` says otherwise.
   Strain& divides_at(Distribution length, Jitter jitter = Jitter::xy);
@@ -213,6 +236,9 @@ class Strain {
   // it divides: each is doubled and the copies are dealt at random, so that
   // each daughter holds as many in all as its parent did.
   Strain& partitioning(std::initializer_list<Property> counts);
+  // Shares these counts out: each molecule goes to one daughter or the other
+  // at random, with the probability of that daughter's share of the biomass.
+  Strain& sharing(const std::vector<Property>& counts);
 
   // A fixed cell stays where it was first fixed through its divisions: the
   // daughter nearer that place stays fixed and the other is released into

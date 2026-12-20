@@ -191,6 +191,17 @@ export interface Transition {
   condition?: Expression;
 }
 
+/** A reaction among molecules that a cell holds in whole numbers, which happens at random, one occurrence at a time. */
+export interface Reaction {
+  /** What one occurrence adds to each property that counts a kind of molecule. Each amount is a whole number. Names are unique within the list, and their order is kept. */
+  changes: {
+    name: string;
+    value: number;
+  }[];
+  /** The probability per unit time that the reaction happens next, given the counts. A negative one is none. */
+  propensity: Expression;
+}
+
 /** A kind of cell and what it does. */
 export interface Strain {
   name: string;
@@ -233,6 +244,11 @@ export interface Strain {
     name: string;
     value: Expression;
   }[];
+  /**
+   * Reactions among the molecules that a cell holds in whole numbers.
+   * @default []
+   */
+  reactions?: Reaction[];
   /** A cell divides on reaching a length drawn afresh for every cell. */
   divisionLength?: Distribution;
   /**
@@ -267,6 +283,11 @@ export interface Strain {
    * @default []
    */
   partitions?: string[][];
+  /**
+   * Properties that are whole counts of molecules: at division each molecule goes to one of the daughters at random, with the probability of that daughter's share of the biomass.
+   * @default []
+   */
+  shares?: string[];
   /**
    * When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released.
    * @default false

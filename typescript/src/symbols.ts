@@ -81,6 +81,15 @@ export function symbolsOf(spec: ModelSpec): Symbols {
     for (const name of (strain.partitions ?? []).flat()) {
       add(symbols.properties, name);
     }
+    for (const name of strain.shares ?? []) {
+      add(symbols.properties, name);
+    }
+    for (const { changes, propensity } of strain.reactions ?? []) {
+      for (const { name } of changes) {
+        add(symbols.properties, name);
+      }
+      collect(propensity, symbols);
+    }
     for (const list of [strain.exchange ?? [], strain.degradation ?? []]) {
       for (const { value } of list) {
         collect(value, symbols);

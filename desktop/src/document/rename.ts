@@ -69,6 +69,9 @@ function renameInExpressions(
         entry.value = renamed(entry.value, key, from, to);
       }
     }
+    for (const reaction of strain.reactions ?? []) {
+      reaction.propensity = renamed(reaction.propensity, key, from, to);
+    }
     for (const transition of strain.transitions ?? []) {
       const next = change(transition.condition);
       if (next !== undefined) {
@@ -178,6 +181,14 @@ export function rename(
           strain.partitions = strain.partitions.map((group) =>
             group.map((name) => (name === from ? to : name)),
           );
+        }
+        if (strain.shares !== undefined) {
+          strain.shares = strain.shares.map((name) =>
+            name === from ? to : name,
+          );
+        }
+        for (const reaction of strain.reactions ?? []) {
+          renameIn(reaction.changes, from, to);
         }
         for (const founder of strain.founders ?? []) {
           renameIn(founder.properties, from, to);

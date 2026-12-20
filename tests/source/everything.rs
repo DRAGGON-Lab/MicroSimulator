@@ -7,6 +7,8 @@ pub fn build() -> ModelBuilder {
     let extracellular_cue = signal("Extracellular cue");
     let ratio = species("ratio");
     let copies = property("copies");
+    let messages = property("messages");
+    let a_pair = property("a pair");
     let e_coli_k_12 = strain("E. coli K-12")
         .with_radius(0.4)
         .grows(monod(&nutrient, 1.5, 2.0) * select(gfp.greater_than(2.0), 0.5, 1.0))
@@ -25,6 +27,12 @@ pub fn build() -> ModelBuilder {
         .reorienting(DivisionAxis::Across)
         .inheriting([&gfp], uniform(0.9, 1.1))
         .partitioning([&copies])
+        .sharing([&messages])
+        .reacts([Named::new("messages", 1.0)], &copies * 0.5)
+        .reacts(
+            [Named::new("messages", -2.0), Named::new("a pair", 1.0)],
+            &messages * (&messages - 1.0),
+        )
         .anchoring()
         .swims(cell::length() * 0.1)
         .tumbles_in_plane(select(gfp.greater_than(1.0), 0.1, 1.0))

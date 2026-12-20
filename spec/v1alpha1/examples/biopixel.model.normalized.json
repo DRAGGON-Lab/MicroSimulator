@@ -204,6 +204,8 @@
         "name": "recipient",
         "partitions": [],
         "radius": 0.44999998807907104,
+        "reactions": [],
+        "shares": [],
         "transitions": [
           {
             "neighbors": [
@@ -338,6 +340,8 @@
           ]
         ],
         "radius": 0.44999998807907104,
+        "reactions": [],
+        "shares": [],
         "transitions": [
           {
             "condition": {

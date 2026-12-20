@@ -404,6 +404,25 @@ void read_named(ObjectReader& reader, std::string_view key,
   });
 }
 
+[[nodiscard]] JsonValue reaction_json(const Reaction& reaction) {
+  Members members;
+  members.put("changes", named_json(reaction.changes, number));
+  members.put("propensity", expression_to_json(reaction.propensity));
+  return members.done();
+}
+
+[[nodiscard]] Reaction decode_reaction(const JsonValue& value, const JsonPath& path) {
+  ObjectReader reader(value, path);
+  Reaction reaction;
+  read_named(reader, "changes", reaction.changes, expect_float);
+  if (reaction.changes.empty()) {
+    fail(reader.at("changes"), "a reaction changes at least one count");
+  }
+  reaction.propensity = decode_expr(reader.require("propensity"), reader.at("propensity"));
+  reader.finish();
+  return reaction;
+}
+
 [[nodiscard]] JsonValue strain_json(const StrainRules& rules,
                                     const std::vector<Founder>& founders) {
   Members members;
@@ -414,6 +433,7 @@ void read_named(ObjectReader& reader, std::string_view key,
   members.put("exchange", named_json(rules.exchange, expression_to_json));
   members.put("degradation", named_json(rules.degradation, expression_to_json));
   members.put("assignment", named_json(rules.assignment, expression_to_json));
+  members.put("reactions", array_json(rules.reactions, reaction_json));
   if (rules.division_length.has_value()) {
     members.put("divisionLength", distribution_json(*rules.division_length));
   }
@@ -427,6 +447,8 @@ void read_named(ObjectReader& reader, std::string_view key,
               name_json(division_axis_names[static_cast<std::size_t>(rules.division_axis)]));
   members.put("inheritance", named_json(rules.inheritance, distribution_json));
   members.put("partitions", partitions_json(rules.partitions));
+  members.put("shares", array_json(rules.shares,
+                                   [](const Property& property) { return text(property.name); }));
   members.put("anchors", JsonValue::boolean(rules.anchors));
   put_expr(members, "swimming", rules.swimming);
   put_expr(members, "tumbling", rules.tumbling);
@@ -461,6 +483,9 @@ struct DecodedStrain {
   read_named(reader, "exchange", rules.exchange, decode_expr);
   read_named(reader, "degradation", rules.degradation, decode_expr);
   read_named(reader, "assignment", rules.assignment, decode_expr);
+  reader.read("reactions", rules.reactions, [](const JsonValue& items, const JsonPath& at) {
+    return decode_array(items, at, decode_reaction);
+  });
   if (const auto* length = reader.find("divisionLength"); length != nullptr) {
     rules.division_length = decode_distribution(*length, reader.at("divisionLength"));
   }
@@ -478,6 +503,13 @@ struct DecodedStrain {
   });
   read_named(reader, "inheritance", rules.inheritance, decode_distribution);
   reader.read("partitions", rules.partitions, decode_partitions);
+  reader.read("shares", rules.shares, [](const JsonValue& names, const JsonPath& at) {
+    std::vector<Property> counts;
+    for (auto& name : decode_names(names, at)) {
+      counts.push_back({std::move(name)});
+    }
+    return counts;
+  });
   read_flag(reader, "anchors", rules.anchors);
   read_expr(reader, "swimming", rules.swimming);
   read_expr(reader, "tumbling", rules.tumbling);

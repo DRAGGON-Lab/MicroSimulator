@@ -351,6 +351,8 @@
         "name": "E. coli",
         "partitions": [],
         "radius": 0.5,
+        "reactions": [],
+        "shares": [],
         "transitions": []
       }
     ],

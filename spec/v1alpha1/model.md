@@ -174,6 +174,7 @@ A strain is a kind of cell and what it does.
 | `exchange` | named expressions | `[]` | The amount per unit time each cell adds to a signal. Uptake is negative. |
 | `degradation` | named expressions | `[]` | The rate, per unit time and per unit of the signal, at which a cell's biomass removes a signal from the medium it sits in. |
 | `assignment` | named expressions | `[]` | Species held at a value after every step, in place of a rate. |
+| `reactions` | list | `[]` | See [Reactions](#reactions). |
 | `divisionLength` | [distribution](#distributions) | none | A cell divides in two on reaching a length drawn afresh for every cell. |
 | `addsLength` | boolean | `false` | The drawn length is what the cell grows by after its birth. |
 | `divisionCondition` | expression | none | A cell divides when this is not zero. |
@@ -182,6 +183,7 @@ A strain is a kind of cell and what it does.
 | `divisionAxis` | `Same`, `Across`, `Any` | `Same` | Which way a daughter's axis points, before the jitter turns it: along the parent's, across it, or any way. A new axis is drawn for each daughter, in the x/y plane where `jitter` is `XY` and in all three directions otherwise. |
 | `inheritance` | named distributions | `[]` | Each daughter takes the parent's level of a species times a draw. |
 | `partitions` | list of lists of strings | `[]` | Groups of properties that are whole counts of things a cell copies before dividing. Each is doubled and the copies are dealt at random, so each daughter holds as many in all as its parent did. A group holds at least one property. |
+| `shares` | list of strings | `[]` | Properties that are whole counts of molecules. At division each molecule goes to one of the daughters at random, with the probability of that daughter's share of the biomass. A property is not in both `shares` and `partitions`. |
 | `anchors` | boolean | `false` | When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released. Otherwise both daughters of a fixed cell are fixed. |
 | `swimming` | expression | none | The speed, in length per unit time, at which a cell swims along its axis through fluid that nothing else disturbs. A cell swims by a thrust, its drag along its axis times this speed, so friction and neighbors slow it and a wall can stop it. The cell pushes the fluid backward as hard as the fluid pushes it on. Needs the model's mechanics. |
 | `tumbling` | expression | none | The rate, per unit time, at which a cell turns to a new direction, as it does at once. Over a step `dt` a cell turns with the probability `1 - exp(-rate dt)`, at the start of the step. A negative rate is none. A fixed cell does not turn. Needs the model's mechanics. |
@@ -192,7 +194,18 @@ A strain is a kind of cell and what it does.
 | `initialProperties` | named distributions | `[]` | The value of a property in a founder that states none. |
 | `founders` | list | `[]` | See [Founders](#founders). |
 
-A species is an intracellular concentration that growth dilutes. A property is a number each cell carries that only rules change: a daughter inherits it and growth does not dilute it. The property names `division length`, `anchor x`, `anchor y`, and `anchor z` are reserved: a model MAY read them in an expression and MUST NOT name them in `initialProperties`, `partitions`, or a founder's `properties`.
+A species is an intracellular concentration that growth dilutes. A property is a number each cell carries that only rules and reactions change: a daughter inherits it and growth does not dilute it. The property names `division length`, `anchor x`, `anchor y`, and `anchor z` are reserved: a model MAY read them in an expression and MUST NOT name them in `initialProperties`, `partitions`, `shares`, a reaction's `changes`, or a founder's `properties`.
+
+### Reactions
+
+A reaction changes the molecules that a cell holds in whole numbers, each kind counted by a property. Reactions happen at random, one occurrence at a time.
+
+| Member | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `changes` | named reals | required | What one occurrence adds to each property. At least one, each a whole number. |
+| `propensity` | expression | required | The probability per unit time that the reaction happens next, given the counts. A negative one is none. |
+
+A reaction that would take a count below zero does not happen. Over a step the reactions of a cell are played out exactly, with each propensity read again after every occurrence, while everything but the counts holds still. Two molecules of one kind meet in `n (n - 1) / 2` ways, which the propensity of a reaction between them states. A founder starts with the whole number nearest to what it states of every property that a reaction of its strain changes or that its strain `shares`. A step fails in which a cell may expect more than 2^20 occurrences, or in which a count reaches 2^24.
 
 ### Founders
 
@@ -260,8 +273,8 @@ An expression object holds exactly the members of one form. `args` holds exactly
 
 Two kinds of expression are told apart by what they may read:
 
-- A **rate** is a value of `expression` or `exchange`. It MAY read `VolumeChangeRate` and MUST NOT read a property.
-- Every other expression is a **rule**. It MAY read properties and MUST NOT read `VolumeChangeRate`, which exists only inside a step.
+- A **rate** is a value of `expression` or `exchange`. It alone MAY read `VolumeChangeRate`, which exists only inside a step.
+- Every other expression is a **rule**, and MUST NOT read `VolumeChangeRate`.
 
 Any expression MAY read only signals the environment's media carry.
 
@@ -440,7 +453,7 @@ A model's signals, species, and properties are numbered in the order the documen
 
 - **Signals** take the order of `environment.media`.
 - **Properties** start with `division length` when any strain states a `divisionLength`, then `anchor x`, `anchor y`, `anchor z` when any strain has `anchors`.
-- **Species and properties** are then named strain by strain, in the order of `strains`. Within a strain the order is: `initialSpecies`; each `expression` entry's name and then what its value reads; each `assignment` entry's name and then what its value reads; `inheritance`; `initialProperties`; `partitions`; what the `exchange` values read; what the `degradation` values read; what `growth`, `swimming`, `tumbling`, `divisionCondition`, and `death` read; what the transitions' conditions read; and each founder's `species` and then `properties`.
+- **Species and properties** are then named strain by strain, in the order of `strains`. Within a strain the order is: `initialSpecies`; each `expression` entry's name and then what its value reads; each `assignment` entry's name and then what its value reads; `inheritance`; `initialProperties`; `partitions`; `shares`; the names in each reaction's `changes` and then what its `propensity` reads; what the `exchange` values read; what the `degradation` values read; what `growth`, `swimming`, `tumbling`, `divisionCondition`, and `death` read; what the transitions' conditions read; and each founder's `species` and then `properties`.
 - Last comes what `environment.removal` reads.
 
 An expression names what it reads depth first, an operation before its operands and the operands in order.
@@ -454,8 +467,9 @@ A model advances by a time step in this order:
 3. growth rates, the removal of signals by the cells, and strain changes;
 4. divisions, in ascending cell identifier;
 5. removals;
-6. growth with contact mechanics, species and exchange rates, and signal transport;
-7. assigned species, and the flow re-solved around the colony when it is due.
+6. reactions, with everything but the counts as the stages before left it;
+7. growth with contact mechanics, species and exchange rates, and signal transport;
+8. assigned species, and the flow re-solved around the colony when it is due.
 
 ### Randomness
 

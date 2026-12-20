@@ -283,6 +283,57 @@
             "copies"
           ]
         ],
+        "shares": [
+          "messages"
+        ],
+        "reactions": [
+          {
+            "changes": [
+              {
+                "name": "messages",
+                "value": 1
+              }
+            ],
+            "propensity": {
+              "op": "Multiply",
+              "args": [
+                {
+                  "property": "copies"
+                },
+                0.5
+              ]
+            }
+          },
+          {
+            "changes": [
+              {
+                "name": "messages",
+                "value": -2
+              },
+              {
+                "name": "a pair",
+                "value": 1
+              }
+            ],
+            "propensity": {
+              "op": "Multiply",
+              "args": [
+                {
+                  "property": "messages"
+                },
+                {
+                  "op": "Subtract",
+                  "args": [
+                    {
+                      "property": "messages"
+                    },
+                    1
+                  ]
+                }
+              ]
+            }
+          }
+        ],
         "anchors": true,
         "swimming": {
           "op": "Multiply",

@@ -414,6 +414,42 @@
       ],
       "additionalProperties": false
     },
+    "reaction": {
+      "type": "object",
+      "description": "A reaction among molecules that a cell holds in whole numbers, which happens at random, one occurrence at a time.",
+      "properties": {
+        "changes": {
+          "description": "What one occurrence adds to each property that counts a kind of molecule. Each amount is a whole number. Names are unique within the list, and their order is kept.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "value": {
+                "$ref": "#/$defs/real"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "propensity": {
+          "description": "The probability per unit time that the reaction happens next, given the counts. A negative one is none.",
+          "$ref": "#/$defs/expression"
+        }
+      },
+      "required": [
+        "changes",
+        "propensity"
+      ],
+      "additionalProperties": false
+    },
     "strain": {
       "type": "object",
       "description": "A kind of cell and what it does.",
@@ -515,6 +551,14 @@
           },
           "default": []
         },
+        "reactions": {
+          "description": "Reactions among the molecules that a cell holds in whole numbers.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reaction"
+          },
+          "default": []
+        },
         "divisionLength": {
           "description": "A cell divides on reaching a length drawn afresh for every cell.",
           "$ref": "#/$defs/distribution"
@@ -582,6 +626,14 @@
               "$ref": "#/$defs/name"
             },
             "minItems": 1
+          },
+          "default": []
+        },
+        "shares": {
+          "description": "Properties that are whole counts of molecules: at division each molecule goes to one of the daughters at random, with the probability of that daughter's share of the biomass.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/name"
           },
           "default": []
         },

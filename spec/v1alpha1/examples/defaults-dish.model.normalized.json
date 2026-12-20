@@ -96,6 +96,8 @@
         "name": "cell",
         "partitions": [],
         "radius": 0.5,
+        "reactions": [],
+        "shares": [],
         "transitions": []
       }
     ],

@@ -36,6 +36,7 @@ export function everything(): Model {
   const gfp = api.species("GFP");
   const ratio = api.species("ratio");
   const copies = api.property("copies");
+  const messages = api.property("messages");
   const other = api.strain("other").grows(0.25);
   const cell = api
     .strain("E. coli K-12")
@@ -60,6 +61,9 @@ export function everything(): Model {
     .reorienting("Across")
     .inheriting([gfp], api.noisy(0.9, 1.1))
     .partitioning([copies])
+    .sharing([messages])
+    .reacts({ messages: 1 }, copies.times(0.5))
+    .reacts({ messages: -2, "a pair": 1 }, messages.times(messages.minus(1)))
     .anchoring()
     .swims(api.cell.length.times(0.1))
     .tumblesInPlane(api.select(gfp.greaterThan(1), 0.1, 1))

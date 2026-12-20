@@ -428,9 +428,12 @@ void test_declaration_errors_name_what_was_written() {
          "strain 'E. coli' grows: it reads signal 'nutrient', which no device carries");
   assert(build(ms::Strain{"E. coli"}.consumes(nutrient, 1.0F)) ==
          "strain 'E. coli' exchanges signal 'nutrient', which no device carries");
-  assert(build(ms::Strain{"E. coli"}.expresses(gfp, target * 2.0F)) ==
-         "strain 'E. coli' expresses 'gfp': it reads property 'target', and a rate cannot read "
-         "a cell property");
+  assert(build(ms::Strain{"E. coli"}.reacts({}, 1.0F)) ==
+         "a reaction of strain 'E. coli' changes nothing");
+  assert(build(ms::Strain{"E. coli"}.reacts({{target, 0.5F}}, 1.0F)) ==
+         "a reaction of strain 'E. coli' changes 'target' by an amount that is not a whole number");
+  assert(build(ms::Strain{"E. coli"}.partitioning({target}).sharing({target})) ==
+         "strain 'E. coli' both copies and shares out 'target' at division");
   assert(build(ms::Strain{"E. coli"}.grows(ms::cell::volume_change_rate)) ==
          "strain 'E. coli' grows: it reads the volume change rate, which exists only inside a "
          "step's rates");
@@ -590,8 +593,14 @@ void test_definition_json_round_trip() {
       {R"({"environment": {"media": [{"signal": "s", "diffusion": 1}]}})", "$.spec"},
       // A strain that degrades a signal no medium carries.
       {R"({"strains": [{"name": "c", "degradation": [{"name": "s", "value": 1}]}]})", "$.spec.strains[0].degradation"},
+      // A reaction by half a molecule.
+      {R"({"strains": [{"name": "c", "reactions": [{"changes": [{"name": "n", "value": 0.5}], "propensity": 1}]}]})", "$.spec.strains[0].reactions"},
+      // A reaction whose propensity reads a signal no medium carries.
+      {R"({"strains": [{"name": "c", "reactions": [{"changes": [{"name": "n", "value": 1}], "propensity": {"signal": "x"}}]}]})", "$.spec.strains[0].reactions"},
+      // A property both copied and shared out.
+      {R"({"strains": [{"name": "c", "partitions": [["n"]], "shares": ["n"]}]})", "$.spec.strains[0].shares"},
       // An exchange that reads a property.
-      {R"({"strains": [{"name": "c", "exchange": [{"name": "s", "value": {"property": "p"}}]}], "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})", "$.spec.strains[0].exchange"},
+      {R"({"strains": [{"name": "c", "exchange": [{"name": "s", "value": {"property": "p"}}]}], "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})", ""},
       // A death that reads a signal no medium carries.
       {R"({"strains": [{"name": "c", "death": {"signal": "x"}}]})", "$.spec.strains[0].death"},
       // A division condition that reads a signal no medium carries.

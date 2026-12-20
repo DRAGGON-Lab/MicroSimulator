@@ -7,6 +7,8 @@ def build(context: ms.ModelContext) -> ms.Model:
     extracellular_cue = ms.Signal("Extracellular cue")
     ratio = ms.Species("ratio")
     copies = ms.Property("copies")
+    messages = ms.Property("messages")
+    a_pair = ms.Property("a pair")
     e_coli_k_12 = (
         ms.Strain("E. coli K-12")
         .with_radius(0.4)
@@ -26,6 +28,9 @@ def build(context: ms.ModelContext) -> ms.Model:
         .reorienting(ms.DivisionAxis.ACROSS)
         .inheriting([gfp], ms.uniform(0.9, 1.1))
         .partitioning([copies])
+        .sharing([messages])
+        .reacts({messages: 1}, copies * 0.5)
+        .reacts({messages: -2, a_pair: 1}, messages * (messages - 1))
         .anchoring()
         .swims(ms.cell.length * 0.1)
         .tumbles_in_plane(ms.select(gfp > 1, 0.1, 1))

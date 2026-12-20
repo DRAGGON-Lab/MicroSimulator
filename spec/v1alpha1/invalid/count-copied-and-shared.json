@@ -8,13 +8,13 @@
     "strains": [
       {
         "name": "cell",
-        "expression": [
-          {
-            "name": "LuxI",
-            "value": {
-              "property": "copies"
-            }
-          }
+        "partitions": [
+          [
+            "mRNA"
+          ]
+        ],
+        "shares": [
+          "mRNA"
         ]
       }
     ]

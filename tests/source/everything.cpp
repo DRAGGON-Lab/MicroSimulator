@@ -8,6 +8,8 @@ ms::ModelBuilder build() {
   const ms::Signal extracellular_cue{"Extracellular cue"};
   const ms::Species ratio{"ratio"};
   const ms::Property copies{"copies"};
+  const ms::Property messages{"messages"};
+  const ms::Property a_pair{"a pair"};
   auto e_coli_k_12 = ms::Strain{"E. coli K-12"}
     .with_radius(0.4F)
     .grows(
@@ -31,6 +33,9 @@ ms::ModelBuilder build() {
     .reorienting(ms::DivisionAxis::across)
     .inheriting({gfp}, ms::uniform(0.9F, 1.1F))
     .partitioning({copies})
+    .sharing({messages})
+    .reacts({{messages, 1.0F}}, copies * 0.5F)
+    .reacts({{messages, -2.0F}, {a_pair, 1.0F}}, messages * (messages - 1.0F))
     .anchoring()
     .swims(ms::cell::length * 0.1F)
     .tumbles_in_plane(ms::select(gfp > 1.0F, 0.1F, 1.0F))
