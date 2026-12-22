@@ -7,6 +7,8 @@ pub fn build() -> ModelBuilder {
     let extracellular_cue = signal("Extracellular cue");
     let ratio = species("ratio");
     let copies = property("copies");
+    let messages = property("messages");
+    let a_pair = property("a pair");
     let e_coli_k_12 = strain("E. coli K-12")
         .with_radius(0.4)
         .grows(monod(&nutrient, 1.5, 2.0) * select(gfp.greater_than(2.0), 0.5, 1.0))
@@ -22,9 +24,22 @@ pub fn build() -> ModelBuilder {
         )
         .with_jitter(Jitter::Xyz)
         .splitting_at(uniform(0.4, 0.6))
+        .reorienting(DivisionAxis::Across)
         .inheriting([&gfp], uniform(0.9, 1.1))
         .partitioning([&copies])
+        .sharing([&messages])
+        .reacts([Named::new(&messages, 1.0)], &copies * 0.5)
+        .reacts(
+            [Named::new(&messages, -2.0), Named::new(&a_pair, 1.0)],
+            &messages * (&messages - 1.0),
+        )
         .anchoring()
+        .swims(cell::length() * 0.1)
+        .tumbles_in_plane(select(gfp.greater_than(1.0), 0.1, 1.0))
+        .sticks_to(&strain("E. coli K-12"), 4.0)
+        .sticks_to(&strain("other"), 1.5)
+        .slows_diffusion(0.25)
+        .sheds(&strain("other"), 0.5)
         .dies_when(
             cell::length().at_most(0.5).or(copies.not_equals(3.0)).and(cell::y().not_equals(-2.0)),
         )
@@ -35,7 +50,9 @@ pub fn build() -> ModelBuilder {
             on_contact_with([&strain("other"), &strain("E. coli K-12")], 0.1),
         )
         .becomes(&strain("other"), when(copies.less_than(1.0)));
-    let other = strain("other").grows(0.25);
+    let other = strain("other")
+        .grows(0.25)
+        .chains(800.0);
     let device = layout(
         LayoutDevice::default()
             .boxes([
@@ -51,7 +68,7 @@ pub fn build() -> ModelBuilder {
                     .high(20.0)
                     .speed(5.0)
                     .schedule(PortSchedule::default().times([1.0, 2.0]).values([8.0, 5.0]).ramp(true))
-                    .media([Named::new("nutrient", 10.0)]),
+                    .media([Named::new(&nutrient, 10.0)]),
                 Port::default().side(Face::XUpper),
             ])
             .resolved_flow(true),
@@ -103,8 +120,8 @@ pub fn build() -> ModelBuilder {
                 .direction([0.0, 1.0, 0.0])
                 .length(2.5)
                 .fixed(true)
-                .species([Named::new("GFP", 2.0)])
-                .properties([Named::new("copies", 8.0)]),
+                .species([Named::new(&gfp, 2.0)])
+                .properties([Named::new(&copies, 8.0)]),
             Founder::default().position([12.5, 4.0, 0.5]),
         ])
         .inoculate(&other, [])

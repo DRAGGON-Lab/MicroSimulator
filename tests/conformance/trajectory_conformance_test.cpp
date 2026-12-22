@@ -90,7 +90,7 @@ microsimulator::Simulation make_simulation(microsimulator::BackendKind backend,
       operation(multiply, 0, 8),
   };
   simulation.set_rate_plan(
-      microsimulator::RatePlan(2, 1, std::move(instructions), {6, 7}, {9}));
+      microsimulator::RatePlan(2, 1, 0, std::move(instructions), {6, 7}, {9}));
   return simulation;
 }
 

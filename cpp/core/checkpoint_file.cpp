@@ -107,6 +107,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
            {"obstacles",
             array_json(spec.obstacles, [](std::uint8_t solid) { return unsigned_json(solid); })},
            {"wall_distance", floats_to_json(spec.wall_distance)},
+           {"diffusion_share", floats_to_json(spec.diffusion_share)},
            {"velocity_field", std::move(velocity_field)},
            {"advection_scheme", name_json(signal_advection_kind_name(spec.advection_scheme))},
            {"solver", JsonValue::object({
@@ -153,6 +154,13 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                                                {"count", unsigned_json(link.count)},
                                            });
                                          })},
+                    {"joints", array_json(checkpoint.world.joints,
+                                          [](const Joint& joint) {
+                                            return JsonValue::object({
+                                                {"cell", unsigned_json(joint.cell)},
+                                                {"next", unsigned_json(joint.next)},
+                                            });
+                                          })},
                 })},
       {"constraints",
        JsonValue::object({
@@ -276,7 +284,8 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   const auto spec_path = path["spec"];
   expect_object(spec_value, spec_path,
                 {"signal_count", "shape", "origin", "spacing", "diffusion", "reaction", "obstacles",
-                 "wall_distance", "velocity_field", "advection_scheme", "solver", "boundaries"});
+                 "wall_distance", "diffusion_share", "velocity_field", "advection_scheme", "solver",
+                 "boundaries"});
 
   SignalGridCheckpoint grid;
   auto& spec = grid.spec;
@@ -313,6 +322,8 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                      return static_cast<std::uint8_t>(expect_unsigned(item, item_path, 0, 1));
                    });
   spec.wall_distance = expect_floats(*spec_value.find("wall_distance"), spec_path["wall_distance"]);
+  spec.diffusion_share =
+      expect_floats(*spec_value.find("diffusion_share"), spec_path["diffusion_share"]);
   const auto& field = *spec_value.find("velocity_field");
   if (!field.is_null()) {
     const auto field_path = spec_path["velocity_field"];
@@ -365,8 +376,9 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
 
   const auto& world = *value.find("world");
   const auto world_path = path["world"];
-  expect_object(world, world_path,
-                {"species_count", "property_count", "next_id", "cells", "lineage", "links"});
+  expect_object(
+      world, world_path,
+      {"species_count", "property_count", "next_id", "cells", "lineage", "links", "joints"});
   checkpoint.world.species_count = static_cast<std::size_t>(
       expect_unsigned(*world.find("species_count"), world_path["species_count"], 0,
                       std::numeric_limits<std::size_t>::max()));
@@ -394,6 +406,15 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                          .point = expect_vec3(*item.find("point"), item_path["point"]),
                          .count = decode_uint32(*item.find("count"), item_path["count"]),
                          .tension = 0.0F,
+                     };
+                   });
+  checkpoint.world.joints =
+      decode_array(*world.find("joints"), world_path["joints"],
+                   [](const JsonValue& item, const JsonPath& item_path) {
+                     expect_object(item, item_path, {"cell", "next"});
+                     return Joint{
+                         .cell = decode_id(*item.find("cell"), item_path["cell"]),
+                         .next = decode_id(*item.find("next"), item_path["next"]),
                      };
                    });
 

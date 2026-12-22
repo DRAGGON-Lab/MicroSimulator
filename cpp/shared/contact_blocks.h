@@ -70,7 +70,8 @@ MS_BLOCK float contact_side_rate(float4 linear, float4 angular, ContactResponse 
 
 // The extension at the force limit supplies a displacement scale for all
 // three components. A moving pole may almost cancel the initial stretch or
-// the free drift. Keep the requested accuracy above roundoff in that sum.
+// the free drift. Keep the requested accuracy above roundoff in that sum. The
+// joints of chains have no limit and need no scale.
 MS_BLOCK float contact_block_scale(MS_INPUT ContactRowData* rows, ContactBodyData body, float dt) {
   ContactResponse free_motion = {body.drift_linear, body.drift_angular};
   free_motion.linear_length.w = body.rates.z + body.drift_linear.w * body.drift_angular.w;
@@ -88,9 +89,11 @@ MS_BLOCK float contact_block_scale(MS_INPUT ContactRowData* rows, ContactBodyDat
 // For any positive scale, the force at equilibrium is unchanged by a
 // projected step along the negative gap. Check its correction in both
 // displacement units and fractions of the breaking force. Otherwise a
-// short breaking extension can hide an unloaded but overstretched link.
+// short breaking extension can hide an unloaded but overstretched link. A
+// spring with no limit answers for displacement alone, as a contact does.
 MS_BLOCK float contact_block_error(ContactTriple force, ContactTriple gap, float scale, float limit,
                                    float tolerance) {
+  if (!(limit < INFINITY)) return contact_norm(gap);
   if (!(scale > 0.0f && scale < INFINITY)) return INFINITY;
   ContactTriple position, trial;
   for (uint j = 0; j < 3; ++j) {

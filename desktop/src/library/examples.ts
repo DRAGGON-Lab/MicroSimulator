@@ -102,6 +102,30 @@ export const examples: Example[] = [
     "tutorial-biophysics-short-cells",
   ),
   entry(
+    "Cocci in chains and clusters",
+    "Growth and mechanics",
+    0.02,
+    "tutorial-biophysics-cocci",
+  ),
+  entry(
+    "Cells that hold on in a stream",
+    "Growth and mechanics",
+    0.5,
+    "tutorial-sticky-mat",
+  ),
+  entry(
+    "A filament that folds",
+    "Growth and mechanics",
+    0.5,
+    "tutorial-filament",
+  ),
+  entry(
+    "A biofilm in its matrix",
+    "Growth and mechanics",
+    0.5,
+    "tutorial-biofilm",
+  ),
+  entry(
     "Three types competing",
     "Growth and mechanics",
     0.01,
@@ -154,6 +178,7 @@ export const examples: Example[] = [
     0.005,
     "tutorial-gene-expression-oscillator",
   ),
+  entry("One gene in two colors", "Gene circuits", 0.5, "tutorial-gene-noise"),
   entry(
     "BioBrick 0001: a reporter",
     "Gene circuits",
@@ -185,6 +210,12 @@ export const examples: Example[] = [
     "tutorial-simbol-circuits-bba-i5200",
   ),
 
+  entry(
+    "Cells that climb a gradient",
+    "Signals between cells",
+    0.1,
+    "tutorial-chemotaxis",
+  ),
   entry(
     "A signal every cell makes",
     "Signals between cells",

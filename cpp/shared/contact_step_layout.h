@@ -75,6 +75,8 @@
   X(remembered_rows, uint)               \
   X(links, ContactLinkData)              \
   X(link_tension, float)                 \
+  X(strains, uint)                       \
+  X(holds, float)                        \
   X(status, uint)                        \
   X(solve_state, ContactSolveState)
 
@@ -117,6 +119,8 @@ struct ContactStepBindings {
 // The first row of the first link group: a group has a row along each axis,
 // and link rows follow the rows of the touches a substep begins with.
 #define MS_STEP_LINK_ROWS 29u
+// The farthest a cell swims over the step, in radii.
+#define MS_STEP_SWUM 30u
 #define MS_STEP_WORDS 32u
 
 // Why an attempt at a substep failed: its solve did not converge, a cell
@@ -191,8 +195,12 @@ struct ContactStepParams {
   float viscosity;
   // The strain of a cell's length per unit of its axial load.
   float axial_compliance;
+  // The strains that `holds` has a row and a column for: the most that a cell
+  // of one pulls at a cell of another that it touches. Zero where no cell
+  // holds on to another.
+  uint strain_count;
   // Every byte is stated, so that equal parameters compare equal as bytes.
-  uint padding[3];
+  uint padding[2];
   ContactSolveData solve;
   FlowDriftData drift;
 };

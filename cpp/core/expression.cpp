@@ -77,32 +77,6 @@ constexpr auto cell_terminals = std::to_array<CellTerminalName>({
   return {};
 }
 
-[[nodiscard]] std::size_t operand_count(RateOp operation) {
-  switch (operation) {
-    case RateOp::negate:
-    case RateOp::exponential:
-    case RateOp::logarithm:
-      return 1;
-    case RateOp::add:
-    case RateOp::subtract:
-    case RateOp::multiply:
-    case RateOp::divide:
-    case RateOp::power:
-    case RateOp::minimum:
-    case RateOp::maximum:
-    case RateOp::less:
-    case RateOp::less_equal:
-    case RateOp::greater:
-    case RateOp::greater_equal:
-    case RateOp::equal:
-      return 2;
-    case RateOp::select:
-      return 3;
-    default:
-      return 0;
-  }
-}
-
 [[nodiscard]] std::string_view infix(RateOp operation) {
   switch (operation) {
     case RateOp::add:
@@ -224,14 +198,14 @@ Expr decode_expression(const JsonValue& value, const JsonPath& path) {
   expect_object(value, path, {"op", "args"});
   const std::string name = expect_string(*value.find("op"), path["op"]);
   const auto operation = parse_pascal(name, parse_rate_op);
-  if (!operation.has_value() || operand_count(*operation) == 0) {
+  if (!operation.has_value() || rate_operand_count(*operation) == 0) {
     fail(path["op"], "unknown operation '" + name + "'");
   }
   const auto arguments_path = path["args"];
   const auto& arguments = expect_array(*value.find("args"), arguments_path);
-  if (arguments.size() != operand_count(*operation)) {
+  if (arguments.size() != rate_operand_count(*operation)) {
     fail(arguments_path,
-         "expected exactly " + std::to_string(operand_count(*operation)) + " values");
+         "expected exactly " + std::to_string(rate_operand_count(*operation)) + " values");
   }
   std::vector<Expr> operands;
   operands.reserve(arguments.size());
@@ -276,14 +250,14 @@ Expr Expr::constant(double value) {
 }
 
 Expr Expr::unary(RateOp operation, Expr operand) {
-  if (operand_count(operation) != 1) {
+  if (rate_operand_count(operation) != 1) {
     throw ModelError("operation does not take one operand");
   }
   return Expr(make_node(operation, 0.0F, {}, {std::move(operand)}));
 }
 
 Expr Expr::binary(RateOp operation, Expr first, Expr second) {
-  if (operand_count(operation) != 2) {
+  if (rate_operand_count(operation) != 2) {
     throw ModelError("operation does not take two operands");
   }
   return Expr(make_node(operation, 0.0F, {}, {std::move(first), std::move(second)}));

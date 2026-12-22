@@ -187,7 +187,7 @@ void run_free_colony(BackendKind backend, std::uint32_t device_index) {
   std::uint32_t counter = 0;
   std::uint32_t reference_counter = 0;
   auto worst = 0.0F;
-  for (int step = 0; step < 110; ++step) {
+  for (int step = 0; step < 75; ++step) {
     divide_long_cells(simulation, 4.0F, counter);
     divide_long_cells(reference, 4.0F, reference_counter);
     const auto result = simulation.step(0.05F, parameters);

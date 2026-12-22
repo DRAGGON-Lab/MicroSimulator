@@ -170,9 +170,18 @@ describe("a strain", () => {
       .reports(species("report"), gfp)
       .dividesAfterAdding(2, "XYZ")
       .splittingAt(uniform(0.4, 0.6))
+      .reorienting("Any")
       .inheriting([gfp], noisy(0.4, 0.6))
       .partitioning([copies])
+      .sharing([property("mRNA")])
+      .sticksTo("cell", 4)
+      .chains(800)
+      .slowsDiffusion(0.25)
+      .sheds("slime", Expr.of(0.5))
+      .reacts({ mRNA: 1 }, copies.times(2))
       .anchoring()
+      .swims(20)
+      .tumblesInPlane(gfp.times(3))
       .diesWhen(gfp.greaterThan(9))
       .becomes(sender, onContactWith([sender], 0.25))
       .becomes("sender", when(copies.equals(0)))
@@ -190,9 +199,24 @@ describe("a strain", () => {
       addsLength: true,
       divisionFraction: json(uniform(0.4, 0.6)),
       jitter: "XYZ",
+      divisionAxis: "Any",
       inheritance: [{ name: "GFP", value: json(uniform(0.4, 0.6)) }],
       partitions: [["copies"]],
+      shares: ["mRNA"],
+      cohesion: [{ name: "cell", value: 4 }],
+      jointStrength: 800,
+      diffusionInside: 0.25,
+      shedding: [{ name: "slime", value: Expr.of(0.5).toJSON() }],
+      reactions: [
+        {
+          changes: [{ name: "mRNA", value: 1 }],
+          propensity: json(copies.times(2)),
+        },
+      ],
       anchors: true,
+      swimming: 20,
+      tumbling: json(gfp.times(3)),
+      tumblesInPlane: true,
       death: json(gfp.greaterThan(9)),
       transitions: [
         { target: "sender", neighbors: ["sender"], probability: 0.25 },
@@ -236,6 +260,8 @@ describe("a strain", () => {
     expect(() => strain("")).toThrowError(ModelError);
     expect(() => strain("c").withRadius(0)).toThrowError(ModelError);
     expect(() => strain("c").partitioning([])).toThrowError(ModelError);
+    expect(() => strain("c").reacts({}, 1)).toThrowError(ModelError);
+    expect(() => strain("c").reacts({ n: 0.5 }, 1)).toThrowError(ModelError);
     expect(() => onContactWith([], 0.5)).toThrowError(ModelError);
     expect(() => onContactWith(["c"], 1.5)).toThrowError(ModelError);
   });

@@ -26,12 +26,14 @@ struct RateInstruction {
   float value{0.0F};
 };
 
+// How many earlier instructions an operation reads.
+[[nodiscard]] std::size_t rate_operand_count(RateOp operation) noexcept;
+
 // Checks a program of rate instructions: every input refers to an earlier
 // instruction, every species, signal, and property it reads exists, and every
 // output names an instruction. `what` names the program in errors. A cell
-// rule, `for_cell_rule`, reads a cell's properties and not the volume change
-// rate, which exists only inside a step; the rates of a step read the
-// opposite.
+// rule, `for_cell_rule`, cannot read the volume change rate, which exists only
+// inside a step.
 void validate_rate_program(std::span<const RateInstruction> instructions,
                            std::span<const std::uint32_t> outputs, std::size_t species_count,
                            std::size_t signal_count, std::size_t property_count, bool for_cell_rule,
@@ -44,7 +46,7 @@ void validate_rate_program(std::span<const RateInstruction> instructions,
 class RatePlan {
  public:
   RatePlan() = default;
-  RatePlan(std::size_t species_count, std::size_t signal_count,
+  RatePlan(std::size_t species_count, std::size_t signal_count, std::size_t property_count,
            std::vector<RateInstruction> instructions, std::vector<std::uint32_t> species_outputs,
            std::vector<std::uint32_t> signal_outputs);
 
@@ -53,6 +55,8 @@ class RatePlan {
 
   [[nodiscard]] std::size_t species_count() const noexcept;
   [[nodiscard]] std::size_t signal_count() const noexcept;
+  // The properties of a cell that the program may read.
+  [[nodiscard]] std::size_t property_count() const noexcept;
   [[nodiscard]] std::span<const RateInstruction> instructions() const& noexcept;
   [[nodiscard]] std::span<const RateInstruction> instructions() && = delete;
   [[nodiscard]] std::span<const std::uint32_t> species_outputs() const& noexcept;
@@ -64,6 +68,7 @@ class RatePlan {
  private:
   std::size_t species_count_{0};
   std::size_t signal_count_{0};
+  std::size_t property_count_{0};
   std::vector<RateInstruction> instructions_;
   std::vector<std::uint32_t> species_outputs_;
   std::vector<std::uint32_t> signal_outputs_;
@@ -81,9 +86,10 @@ struct MaterialBalance {
 [[nodiscard]] MaterialBalance material_balance(float initial, float increment,
                                                float radius) noexcept;
 
-// Checks a step of a plan: the plan's counts match the state's and, when the
-// plan has signals, the grid's, there is one length and one increment per
-// cell, and every cell that samples the grid lies outside its obstacles.
+// Checks a step of a plan: the state holds the plan's species and the
+// properties it reads, the plan's signals are the grid's when it has any, there
+// is one length and one increment per cell, and every cell that samples the
+// grid lies outside its obstacles.
 void validate_rate_step(const WorldState& state, const SignalGrid* grid, const RatePlan& plan,
                         std::span<const float> previous_lengths, std::span<const float> increments,
                         float dt);

@@ -133,7 +133,7 @@ describe("a model as source text", () => {
 
     // A run keeps its own settings, and takes the model the text states.
     const held = fixture("examples", "colony.run.json") as unknown as Run;
-    const text = sourceOf(held, "rust").replace("grows(0.5)", "grows(0.75)");
+    const text = sourceOf(held, "rust").replace("grows(0.25)", "grows(0.75)");
     const edited = documentFrom(text, "rust", held);
     expect(edited.spec.seed).toBe(held.spec.seed);
     expect(edited.spec.stop).toEqual(held.spec.stop);

@@ -1,0 +1,25 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "reactions": [
+          {
+            "changes": [
+              {
+                "name": "mRNA",
+                "value": 0.5
+              }
+            ],
+            "propensity": 1
+          }
+        ]
+      }
+    ]
+  }
+}

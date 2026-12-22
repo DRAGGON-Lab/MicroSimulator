@@ -103,7 +103,7 @@ Serialized as RFC 8785 canonical JSON, the normalized form is the byte sequence 
 | `environment` | [environment](#environment) | its members' defaults | Where the cells live. |
 | `mechanics` | [mechanics](#mechanics) | its members' defaults | How cells push on each other and on walls. |
 | `flowFeedback` | [object](#flow-feedback) | its members' defaults | How the colony resists the device's flow. |
-| `degradation` | object | `{"averagingRadius": 4}` | `averagingRadius`, positive: the radius each cell's biomass is spread over when it degrades a signal. |
+| `degradation` | object | `{"averagingRadius": 4}` | `averagingRadius`, positive: the radius each cell's biomass is spread over when it degrades a signal or slows its diffusion. |
 | `numerics` | [numerics](#numerics) | its members' defaults | The discretization. |
 
 ### Units
@@ -169,26 +169,47 @@ A strain is a kind of cell and what it does.
 | --- | --- | --- | --- |
 | `name` | string | required | Not empty. |
 | `radius` | real | `0.5` | Positive. The radius of a founder that states none. |
-| `growth` | [expression](#expressions) | none | The elongation rate of a cell, per unit time, as a fraction of its length. |
+| `growth` | [expression](#expressions) | none | The rate, per unit time, at which a cell's biomass grows as a fraction of itself. The cell keeps its radius `r` and lengthens, at this rate times its length at rest plus `2r`. |
 | `expression` | named expressions | `[]` | The rate of change of each intracellular species. Growth dilutes the species besides. |
 | `exchange` | named expressions | `[]` | The amount per unit time each cell adds to a signal. Uptake is negative. |
 | `degradation` | named expressions | `[]` | The rate, per unit time and per unit of the signal, at which a cell's biomass removes a signal from the medium it sits in. |
 | `assignment` | named expressions | `[]` | Species held at a value after every step, in place of a rate. |
+| `reactions` | list | `[]` | See [Reactions](#reactions). |
 | `divisionLength` | [distribution](#distributions) | none | A cell divides in two on reaching a length drawn afresh for every cell. |
 | `addsLength` | boolean | `false` | The drawn length is what the cell grows by after its birth. |
 | `divisionCondition` | expression | none | A cell divides when this is not zero. |
 | `divisionFraction` | distribution | none | A division puts two new caps on the parent, which take two radii from its centerline. The daughter at the parent's lower end takes this share of what is left, drawn afresh at every division, and the other daughter the rest. Every draw lies strictly between zero and one, so a `Normal` distribution states a `minimum` and a `maximum`. Without it the daughters are equal. |
 | `jitter` | `None`, `XY`, `XYZ` | `XY` | The small random turn a daughter's axis takes at division: none, in the x/y plane, or in all three directions. |
+| `divisionAxis` | `Same`, `Across`, `Any` | `Same` | Which way a daughter's axis points, before the jitter turns it: along the parent's, across it, or any way. A new axis is drawn for each daughter, in the x/y plane where `jitter` is `XY` and in all three directions otherwise. |
 | `inheritance` | named distributions | `[]` | Each daughter takes the parent's level of a species times a draw. |
 | `partitions` | list of lists of strings | `[]` | Groups of properties that are whole counts of things a cell copies before dividing. Each is doubled and the copies are dealt at random, so each daughter holds as many in all as its parent did. A group holds at least one property. |
+| `shares` | list of strings | `[]` | Properties that are whole counts of molecules. At division each molecule goes to one of the daughters at random, with the probability of that daughter's share of the biomass. A property is not in both `shares` and `partitions`. |
 | `anchors` | boolean | `false` | When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released. Otherwise both daughters of a fixed cell are fixed. |
+| `swimming` | expression | none | The speed, in length per unit time, at which a cell swims along its axis through fluid that nothing else disturbs. A cell swims by a thrust, its drag along its axis times this speed, so friction and neighbors slow it and a wall can stop it. The cell pushes the fluid backward as hard as the fluid pushes it on. Needs the model's mechanics. |
+| `tumbling` | expression | none | The rate, per unit time, at which a cell turns to a new direction, as it does at once. Over a step `dt` a cell turns with the probability `1 - exp(-rate dt)`, at the start of the step. A negative rate is none. A fixed cell does not turn. Needs the model's mechanics. |
+| `tumblesInPlane` | boolean | `false` | Whether a tumble draws the new direction in the x/y plane. Otherwise it draws from all directions alike. |
+| `cohesion` | named reals | `[]` | The most force, in pN and positive, with which a cell and a touching cell of the strain an entry names pull at each other to stay together. A strain MAY name itself. A pair of strains is stated by one of the two. Two cells count as touching while their surfaces are at most 0.1 apart. Needs the model's mechanics. |
+| `jointStrength` | real | `0` | Not negative. The most force, in pN, that the joint between the two daughters of a division carries. A joint holds the tip of one daughter to the tip of the other, the daughters of a joined cell keep its joints, and a joint that is pulled this hard lets go. One between cells of two strains carries the less of the two. Zero parts daughters at division. Needs the model's mechanics, a `divisionAxis` of `Same`, and no `tumbling`. |
+| `diffusionInside` | real | `1` | From zero to one. How fast a signal diffuses inside a cell, as a share of its diffusivity in the medium. Where cells fill the volume fraction f, every signal diffuses (1 - 2S) / (1 + S) times as fast as in the medium, with S the sum of f (1 - d) / (2 + d) over the cells and d the share a cell states. Where the fractions add up to more than one, S is divided by their sum. Between two sites of the lattice the signal diffuses at the harmonic mean of theirs. One leaves diffusion as it is. |
+| `shedding` | named expressions | `[]` | The rate at which a cell sheds matrix, per unit time, as a fraction of its own biomass. Each entry names another strain, and a particle of matrix is a cell of that strain with no length and the strain's `radius`. Over a step a cell owes `rate dt` times its biomass over that of one particle. It sheds one of the two whole numbers about that, and that many on average. Each particle starts where it touches the cell, at a place drawn evenly from the cell's surface, across its axis within the x/y plane where `jitter` is `XY`. A place inside a wall is drawn again, up to eight times in all. Needs the model's mechanics. |
 | `death` | expression | none | A cell leaves the model when this is not zero. |
 | `transitions` | list | `[]` | See [Transitions](#transitions). |
 | `initialSpecies` | named distributions | `[]` | The level of a species in a founder that states none. |
 | `initialProperties` | named distributions | `[]` | The value of a property in a founder that states none. |
 | `founders` | list | `[]` | See [Founders](#founders). |
 
-A species is an intracellular concentration that growth dilutes. A property is a number each cell carries that only rules change: a daughter inherits it and growth does not dilute it. The property names `division length`, `anchor x`, `anchor y`, and `anchor z` are reserved: a model MAY read them in an expression and MUST NOT name them in `initialProperties`, `partitions`, or a founder's `properties`.
+A species is an intracellular concentration that growth dilutes. A property is a number each cell carries that only rules and reactions change: a daughter inherits it and growth does not dilute it. The property names `division length`, `anchor x`, `anchor y`, and `anchor z` are reserved: a model MAY read them in an expression and MUST NOT name them in `initialProperties`, `partitions`, `shares`, a reaction's `changes`, or a founder's `properties`.
+
+### Reactions
+
+A reaction changes the molecules that a cell holds in whole numbers, each kind counted by a property. Reactions happen at random, one occurrence at a time.
+
+| Member | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `changes` | named reals | required | What one occurrence adds to each property. At least one, each a whole number. |
+| `propensity` | expression | required | The probability per unit time that the reaction happens next, given the counts. A negative one is none. |
+
+A reaction that would take a count below zero does not happen. Over a step the reactions of a cell are played out exactly, with each propensity read again after every occurrence, while everything but the counts holds still. Two molecules of one kind meet in `n (n - 1) / 2` ways, which the propensity of a reaction between them states. A founder starts with the whole number nearest to what it states of every property that a reaction of its strain changes or that its strain `shares`. A step fails in which a cell may expect more than 2^20 occurrences, or in which a count reaches 2^24.
 
 ### Founders
 
@@ -256,8 +277,8 @@ An expression object holds exactly the members of one form. `args` holds exactly
 
 Two kinds of expression are told apart by what they may read:
 
-- A **rate** is a value of `expression` or `exchange`. It MAY read `VolumeChangeRate` and MUST NOT read a property.
-- Every other expression is a **rule**. It MAY read properties and MUST NOT read `VolumeChangeRate`, which exists only inside a step.
+- A **rate** is a value of `expression` or `exchange`. It alone MAY read `VolumeChangeRate`, which exists only inside a step.
+- Every other expression is a **rule**, and MUST NOT read `VolumeChangeRate`.
 
 Any expression MAY read only signals the environment's media carry.
 
@@ -426,7 +447,7 @@ The discretization the model is computed with. These settings change what the mo
 | `flow.resolveInterval` | count | `0` | Re-solves the flow around the colony at least every this many steps. Zero leaves the flow as it was first solved. Not zero only in a model with mechanics and a device that media flows through. |
 | `flow.tolerance` | real | `1e-6` | The relative tolerance of every flow solve. |
 | `flow.maxIterations` | count | `50000` | At least 1, at most 2^32 − 1. Resolved flow takes no more than 500. |
-| `degradation.interval` | count | `1` | At least 1. Refreshes what the cells degrade every this many steps. |
+| `degradation.interval` | count | `1` | At least 1. Refreshes what the cells degrade, and how they slow diffusion, every this many steps. |
 
 ## What a model computes
 
@@ -436,7 +457,7 @@ A model's signals, species, and properties are numbered in the order the documen
 
 - **Signals** take the order of `environment.media`.
 - **Properties** start with `division length` when any strain states a `divisionLength`, then `anchor x`, `anchor y`, `anchor z` when any strain has `anchors`.
-- **Species and properties** are then named strain by strain, in the order of `strains`. Within a strain the order is: `initialSpecies`; each `expression` entry's name and then what its value reads; each `assignment` entry's name and then what its value reads; `inheritance`; `initialProperties`; `partitions`; what the `exchange` values read; what the `degradation` values read; what `growth`, `divisionCondition`, and `death` read; what the transitions' conditions read; and each founder's `species` and then `properties`.
+- **Species and properties** are then named strain by strain, in the order of `strains`. Within a strain the order is: `initialSpecies`; each `expression` entry's name and then what its value reads; each `assignment` entry's name and then what its value reads; `inheritance`; `initialProperties`; `partitions`; `shares`; the names in each reaction's `changes` and then what its `propensity` reads; what the `exchange` values read; what the `degradation` values read; what the `shedding` values read; what `growth`, `swimming`, `tumbling`, `divisionCondition`, and `death` read; what the transitions' conditions read; and each founder's `species` and then `properties`.
 - Last comes what `environment.removal` reads.
 
 An expression names what it reads depth first, an operation before its operands and the operands in order.
@@ -450,8 +471,9 @@ A model advances by a time step in this order:
 3. growth rates, the removal of signals by the cells, and strain changes;
 4. divisions, in ascending cell identifier;
 5. removals;
-6. growth with contact mechanics, species and exchange rates, and signal transport;
-7. assigned species, and the flow re-solved around the colony when it is due.
+6. reactions, with everything but the counts as the stages before left it;
+7. growth with contact mechanics, species and exchange rates, and signal transport;
+8. assigned species, and the flow re-solved around the colony when it is due.
 
 ### Randomness
 
@@ -465,6 +487,7 @@ Beyond the rules stated with each member, a model MUST satisfy these to be run:
 
 - no two strains share a name;
 - a transition's `target` and each of its `neighbors` is a strain of the model;
+- each entry of a strain's `cohesion` names a strain of the model, and no two strains both name each other;
 - a strain's `exchange` and `degradation` name signals the media carry;
 - no strain both expresses and assigns one species;
 - a port's `media` name signals the media carry;

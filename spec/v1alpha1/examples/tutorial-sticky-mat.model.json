@@ -1,0 +1,314 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "sticky-mat"
+  },
+  "spec": {
+    "environment": {
+      "device": {
+        "boxes": [
+          {
+            "high": [
+              120.0,
+              40.0,
+              4.0
+            ],
+            "low": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "ports": [
+          {
+            "side": "XLower",
+            "speed": 10.0
+          },
+          {
+            "side": "XUpper"
+          }
+        ],
+        "size": [
+          120.0,
+          40.0
+        ],
+        "type": "Layout"
+      },
+      "fluid": {
+        "viscosity": 1.0
+      },
+      "media": [
+        {
+          "diffusion": 100.0,
+          "signal": "dye"
+        }
+      ],
+      "removal": {
+        "args": [
+          {
+            "cell": "X"
+          },
+          115.0
+        ],
+        "op": "Greater"
+      }
+    },
+    "numerics": {
+      "lattice": {
+        "spacing": [
+          4.0,
+          4.0,
+          4.0
+        ]
+      },
+      "timeStep": 0.5
+    },
+    "strains": [
+      {
+        "anchors": true,
+        "cohesion": [
+          {
+            "name": "cell",
+            "value": 100.0
+          }
+        ],
+        "divisionLength": {
+          "lower": 3.200000047683716,
+          "type": "Uniform",
+          "upper": 3.799999952316284
+        },
+        "founders": [
+          {
+            "direction": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              20.0,
+              11.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.6000000238418579,
+              0.800000011920929,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              20.0,
+              17.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              20.0,
+              23.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.6000000238418579,
+              0.800000011920929,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              20.0,
+              29.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.6000000238418579,
+              0.800000011920929,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              26.0,
+              11.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              26.0,
+              17.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.6000000238418579,
+              0.800000011920929,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              26.0,
+              23.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              26.0,
+              29.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              32.0,
+              11.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.6000000238418579,
+              0.800000011920929,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              32.0,
+              17.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              32.0,
+              23.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.6000000238418579,
+              0.800000011920929,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              32.0,
+              29.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.6000000238418579,
+              0.800000011920929,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              38.0,
+              11.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              38.0,
+              17.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.6000000238418579,
+              0.800000011920929,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              38.0,
+              23.0,
+              1.0
+            ]
+          },
+          {
+            "direction": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "fixed": true,
+            "length": 2.0,
+            "position": [
+              38.0,
+              29.0,
+              1.0
+            ]
+          }
+        ],
+        "growth": 0.02310490608215332,
+        "name": "cell"
+      }
+    ],
+    "title": "sticky mat"
+  }
+}

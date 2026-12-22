@@ -1,10 +1,12 @@
 module
 
+public import MicroSimulator.Coordinates /- dotThree, crossThree -/
 public import MicroSimulator.Example /- Example, Rounded -/
-public import MicroSimulator.Flow.Drift.Rates /- dotThree, crossThree -/
+public import MicroSimulator.Growth.GrowthStep /- elongationRate -/
 public import MicroSimulator.Growth.YieldingLength /- yieldPerLoad, heldLoad -/
-public import MicroSimulator.Mechanics.Contact.Rows /- Colony, linkRow, contactLever -/
+public import MicroSimulator.Mechanics.Contact.Rows /- Colony, linkRow, contactLever, sphereLever -/
 public import MicroSimulator.Mechanics.Links /- LinkGroup -/
+public import MicroSimulator.Mechanics.Swimming /- DragBalance.swimming -/
 
 /-!
 # A substep in coordinates
@@ -18,13 +20,17 @@ A substep of length `h` starts from where the cells are, with the forces `g` tha
 links exert, and goes through these steps.
 
 1. *Rows.* Each contact and each axis of each group of links gives a force, a torque and a lever on
-   the cells it acts on (`contactSide`, `linkSide`), with an offset and a compliance.
-2. *Limits.* The force of a group of links is held to its capacity (`limitedForce`).
+   the cells it acts on (`contactSide`, `linkSide`), with an offset and a compliance. So does each
+   axis of a joint between two cells of a chain (`jointSide`).
+2. *Limits.* A contact pulls at most with the force that the strains of its two cells hold on to
+   each other with (`State.hold`), and the force of a group of links is held to its capacity
+   (`limitedForce`). A joint has no limit. One that carries more than its strength over a step lets
+   go at its end.
 3. *Resistance.* The walls that a cell overlaps rub it. A wall that presses with the force `P` rubs
    half the cell's length `L` with the force `κ P L / 2` per unit speed (`wallFriction`), which adds
    to the fluid's drags.
-4. *Motion.* The forces on a cell and the fluid's drag give its velocity and its turning, and its
-   axial load gives the rate at which its length changes.
+4. *Motion.* The forces on a cell, the fluid's drag and the cell's own thrust give its velocity and
+   its turning, and its axial load gives the rate at which its length changes.
 5. *Gaps.* The motion gives the gap of each row at the end of the substep.
 6. *The end of the substep.* The cell has moved, its length at rest has grown, and what its length
    falls short of that is compression.
@@ -49,6 +55,10 @@ variable {K : Type*} [Zero K] [One K] [Add K] [Sub K] [Mul K] [Div K] [Neg K] [O
 def axialThree (p : Fin 3 → K) (a c : K) (w : Fin 3 → K) : Fin 3 → K :=
   fun i => c * w i + (a - c) * dotThree p w * p i
 
+/-- **The velocity in which a cell that swims is carried**, `u + w p`: that of the fluid, and its
+own speed along its axis. -/
+def swimmingThree (p u : Fin 3 → K) (w : K) : Fin 3 → K := fun i => u i + w * p i
+
 /-- **A force held to a limit** `S` on its magnitude, in coordinates. -/
 def limitedForce [LE K] [DecidableLE K] (root : K → K) (S : K) (v : Fin 3 → K) : Fin 3 → K :=
   if root (dotThree v v) ≤ S then v else fun i => S / root (dotThree v v) * v i
@@ -65,12 +75,14 @@ structure RowSide (K : Type*) where
 /-- **A contact on one of its cells**, of center `x`, axis `p`, centerline `l` and radius `r`. The
 contact is at `y` on the surface of the cell, with the normal `m` out of it, and its force acts at
 `place`. -/
-def contactSide [Max K] [Min K] (x p : Fin 3 → K) (l r : K) (place y m : Fin 3 → K) : RowSide K :=
+def contactSide [Max K] [Min K] [LE K] [DecidableLE K] (x p : Fin 3 → K) (l r : K)
+    (place y m : Fin 3 → K) : RowSide K :=
   let push i := -m i
   let t := dotThree p (fun i => y i - r * m i - x i) / l
   { force := push
     torque := crossThree (fun i => place i - x i) push
-    lever := max 0 (max (-(1 / 2)) (min (1 / 2) t) * dotThree p m) }
+    lever := if l ≤ 0 then sphereLever (dotThree p m)
+      else max 0 (max (-(1 / 2)) (min (1 / 2) t) * dotThree p m) }
 
 /-- **The end of the centerline** of a cell on the side `σ`. -/
 def poleEnd (x p : Fin 3 → K) (l σ : K) : Fin 3 → K := fun i => x i + σ * l / 2 * p i
@@ -81,6 +93,17 @@ def linkSide (p : Fin 3 → K) (l σ : K) (axis : Fin 3) : RowSide K :=
   { force := pull
     torque := crossThree (fun i => σ * l / 2 * p i) pull
     lever := σ / 2 * p axis }
+
+/-- **The tip of a cell** on the side `σ`, `r` beyond the end of its centerline. -/
+def tip (x p : Fin 3 → K) (l r σ : K) : Fin 3 → K := fun i => x i + σ * (l / 2 + r) * p i
+
+/-- **One axis of a joint on one of its cells**, at the upper tip of the first cell, `σ = 1`, or the
+lower tip of the second, `σ = -1`. -/
+def jointSide (p : Fin 3 → K) (l r σ : K) (axis : Fin 3) : RowSide K :=
+  let pull i := if i = axis then -σ else 0
+  { force := pull
+    torque := crossThree (fun i => σ * (l / 2 + r) * p i) pull
+    lever := p axis / 2 }
 
 /-- **The friction of a wall** that presses on a cell of full length `L` with the force `P`,
 `κ P L / 2` for the friction `κ` per unit of length and of force. -/
@@ -108,11 +131,6 @@ end Definitions
 
 variable {x p m y : Fin 3 → ℝ} {l r σ S : ℝ}
 
-/-- The inner product in coordinates. -/
-theorem inner_toLp (a b : Fin 3 → ℝ) : ⟪WithLp.toLp 2 a, WithLp.toLp 2 b⟫ = dotThree a b := by
-  simp only [PiLp.inner_apply, RCLike.inner_apply, conj_trivial, Fin.sum_univ_three, dotThree]
-  ring
-
 /-- **The map symmetric about an axis** is that of `Drag.Mobility`. -/
 theorem axialThree_eq (p w : Fin 3 → ℝ) (a c : ℝ) :
     WithLp.toLp 2 (axialThree p a c w) = axial (WithLp.toLp 2 p) a c (WithLp.toLp 2 w) := by
@@ -120,6 +138,14 @@ theorem axialThree_eq (p w : Fin 3 → ℝ) (a c : ℝ) :
   ext i
   simp only [axialThree, PiLp.add_apply, PiLp.smul_apply, PiLp.sub_apply, smul_eq_mul]
   ring
+
+/-- **The velocity in which a cell that swims is carried** is that of `Swimming`. -/
+theorem swimmingThree_eq (cell : DragBalance) (u p : Fin 3 → ℝ) (w : ℝ)
+    (fluid : cell.u = WithLp.toLp 2 u) (axis : cell.p = WithLp.toLp 2 p) :
+    WithLp.toLp 2 (swimmingThree p u w) = (cell.swimming w).u := by
+  change _ = cell.u + w • cell.p
+  rw [fluid, axis]
+  rfl
 
 /-- **The limited force** is that of `Limits`. -/
 theorem limitedForce_eq (S : ℝ) (v : Fin 3 → ℝ) :
@@ -137,11 +163,17 @@ theorem crossThree_eq_torqueOf (arm F : Fin 3 → ℝ) :
   rfl
 
 /-- **The lever of a contact** is that of `Rows`, at the place on the centerline nearest to it. -/
-theorem contactSide_lever (place : Fin 3 → ℝ) :
+theorem contactSide_lever (place : Fin 3 → ℝ) (l_pos : 0 < l) :
     (contactSide x p l r place y m).lever = contactLever (WithLp.toLp 2 p) (WithLp.toLp 2 m)
       (max (-(1 / 2)) (min (1 / 2) (dotThree p (fun i => y i - r * m i - x i) / l))) := by
   rw [contactLever, inner_toLp]
-  rfl
+  exact ite_eq_right l_pos.not_ge
+
+/-- **The lever of a contact on a sphere** is that of `Rows`. -/
+theorem contactSide_lever_sphere (place : Fin 3 → ℝ) :
+    (contactSide x p 0 r place y m).lever = sphereLever ⟪WithLp.toLp 2 p, WithLp.toLp 2 m⟫ := by
+  rw [inner_toLp]
+  exact ite_eq_left le_rfl
 
 /-- **One axis of a group of links** is the row of `Rows`. -/
 theorem linkSide_eq {κ : Type*} [DecidableEq κ] (cell : κ) (axis : Fin 3)
@@ -162,6 +194,48 @@ theorem linkSide_eq {κ : Type*} [DecidableEq κ] (cell : κ) (axis : Fin 3)
     simp only [linkRow, ite_true]
     rfl
   · simp [linkRow, linkSide]
+
+/-- **One axis of a joint** is the row of `Rows`, on both of its cells. -/
+theorem jointSide_eq {κ : Type*} [DecidableEq κ] {cell next : κ} (apart : next ≠ cell)
+    (p' : Fin 3 → ℝ) (l' r' : ℝ) (axis : Fin 3) (offset compliance : ℝ)
+    (compliance_nonneg : 0 ≤ compliance) :
+    let row := jointRow cell next (WithLp.toLp 2 p) (WithLp.toLp 2 p') (l + 2 * r) (l' + 2 * r')
+      axis offset compliance compliance_nonneg
+    (WithLp.toLp 2 (jointSide p l r 1 axis).force = row.force cell ∧
+      WithLp.toLp 2 (jointSide p l r 1 axis).torque = row.torque cell ∧
+      (jointSide p l r 1 axis).lever = row.lever cell) ∧
+    (WithLp.toLp 2 (jointSide p' l' r' (-1) axis).force = row.force next ∧
+      WithLp.toLp 2 (jointSide p' l' r' (-1) axis).torque = row.torque next ∧
+      (jointSide p' l' r' (-1) axis).lever = row.lever next) := by
+  have first : WithLp.toLp 2 (jointSide p l r 1 axis).force =
+      -(EuclideanSpace.single axis 1 : ℝ³) := by
+    ext i
+    by_cases same : i = axis <;> simp [jointSide, same]
+  have second : WithLp.toLp 2 (jointSide p' l' r' (-1) axis).force =
+      (EuclideanSpace.single axis 1 : ℝ³) := by
+    ext i
+    by_cases same : i = axis <;> simp [jointSide, same]
+  have arm : (WithLp.toLp 2 fun i => 1 * (l / 2 + r) * p i) =
+      ((l + 2 * r) / 2) • WithLp.toLp 2 p := by
+    ext i
+    simp only [PiLp.smul_apply, smul_eq_mul]
+    ring
+  have arm' : (WithLp.toLp 2 fun i => -1 * (l' / 2 + r') * p' i) =
+      -((l' + 2 * r') / 2) • WithLp.toLp 2 p' := by
+    ext i
+    simp only [PiLp.smul_apply, smul_eq_mul]
+    ring
+  have turns (q : Fin 3 → ℝ) (a b τ : ℝ) : (jointSide q a b τ axis).torque =
+      crossThree (fun i => τ * (a / 2 + b) * q i) (jointSide q a b τ axis).force := rfl
+  refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+  · simpa [jointRow] using first
+  · rw [turns, crossThree_eq_torqueOf, first, arm]
+    simp only [jointRow, ite_true]
+  · simp [jointRow, jointSide]
+  · simpa [jointRow, apart] using second
+  · rw [turns, crossThree_eq_torqueOf, second, arm']
+    simp only [jointRow, apart, ite_true, ite_false]
+  · simp [jointRow, jointSide, apart]
 
 /-- **The resistances** are those of `Drag.Mobility`. -/
 theorem spinResistance_eq (cell : Resistance) :
@@ -218,6 +292,8 @@ structure Cell where
   r : ℚ
   /-- the velocity of the fluid -/
   u : Fin 3 → ℚ
+  /-- the speed at which the cell swims along its axis -/
+  swim : ℚ := 0
   /-- the turning of the fluid, across the axis -/
   Ω : Fin 3 → ℚ
   /-- the nominal growth rate -/
@@ -228,6 +304,8 @@ structure Cell where
   grown : ℚ := 0
   /-- the drags of the fluid: along the axis, across it, to spin, and to tumbling -/
   ζ : Fin 4 → ℚ
+  /-- the strain of the cell -/
+  strain : ℕ := 0
   /-- whether the cell is held in place -/
   held : Bool := false
 
@@ -261,6 +339,17 @@ structure Links where
   /-- the multipliers, before they are held to the capacity -/
   g : Fin 3 → ℚ
 
+/-- **A joint of an example**, from the upper tip of a cell to the lower tip of the next. -/
+structure Joint where
+  /-- the cell whose upper tip it holds -/
+  cell : ℕ
+  /-- the cell whose lower tip it holds -/
+  next : ℕ
+  /-- the compliance -/
+  compliance : ℚ
+  /-- the multipliers -/
+  g : Fin 3 → ℚ
+
 /-- **A colony of an example.** -/
 structure State where
   /-- the length of the substep -/
@@ -273,6 +362,8 @@ structure State where
   recovery : ℚ := 1 / 8
   /-- the friction of a wall -/
   friction : ℚ := 1 / 2
+  /-- the force with which a cell of each strain holds on to one of each other -/
+  holds : List (List ℚ) := [[0]]
   /-- the axial stiffness of a cell -/
   stiffness : ℚ := 16
   /-- the load up to which growth is free -/
@@ -285,6 +376,8 @@ structure State where
   contacts : List Contact
   /-- the links -/
   links : List Links
+  /-- the joints -/
+  joints : List Joint := []
 
 /-- A row with what it does to each of its cells, in rounded numbers. -/
 structure Row where
@@ -296,6 +389,8 @@ structure Row where
   compliance : Rounded
   /-- the multiplier -/
   g : Rounded
+  /-- the most the row pulls, or none for a joint -/
+  limit : Option Rounded
 
 /-- What a substep does to one cell. -/
 structure Outcome where
@@ -321,6 +416,12 @@ def total (a : List Rounded) : Rounded := a.foldl (· + ·) 0
 def totals (a : List (Fin 3 → Rounded)) : Fin 3 → Rounded :=
   fun i => total (a.map (· i))
 
+/-- The force with which two cells hold on to each other, by their strains. A wall holds no cell. -/
+def hold (c : Contact) : ℚ :=
+  let strain (cell : ℕ) := (state.cells[cell]?.map (·.strain)).getD 0
+  (c.second.bind fun second =>
+    state.holds[strain c.first]?.bind (·[strain second]?)).getD 0
+
 /-- The rows of the contacts. -/
 def contactRows : List Row := state.contacts.map fun c =>
   let compliance : ℚ := if c.second.isSome then state.contactCompliance else state.wallCompliance
@@ -332,7 +433,8 @@ def contactRows : List Row := state.contacts.map fun c =>
   { sides := ([side c.first (c.y ·) (c.n ·), c.second.bind facing]).filterMap id
     offset := recoveredOffset c.φ state.recovery
     compliance := recoveredCompliance compliance c.φ state.recovery
-    g := c.g }
+    g := c.g
+    limit := state.hold c }
 
 /-- The rows of the links, each axis of each group. -/
 def linkRows : List Row := state.links.flatMap fun group =>
@@ -341,10 +443,27 @@ def linkRows : List Row := state.links.flatMap fun group =>
     { sides := [(group.cell, linkSide (b.p ·) b.l group.σ axis)]
       offset := group.anchor axis - poleEnd (b.x ·) (b.p ·) b.l group.σ axis
       compliance := group.compliance
-      g := force axis }
+      g := force axis
+      limit := group.capacity }
+
+/-- The rows of the joints, each axis of each joint. -/
+def jointRows : List Row := state.joints.flatMap fun joint =>
+  let force := fun axis => (joint.g axis : Rounded)
+  (List.finRange 3).filterMap fun axis => do
+    let a ← state.cells[joint.cell]?
+    let b ← state.cells[joint.next]?
+    return { sides := [(joint.cell, jointSide (a.p ·) a.l a.r 1 axis),
+                (joint.next, jointSide (b.p ·) b.l b.r (-1) axis)]
+             offset := tip (b.x ·) (b.p ·) b.l b.r (-1) axis - tip (a.x ·) (a.p ·) a.l a.r 1 axis
+             compliance := joint.compliance
+             g := force axis
+             limit := none }
+
+/-- The rows of the links and then of the joints, three to a group. -/
+def groupRows : List Row := state.linkRows ++ state.jointRows
 
 /-- All rows, the contacts first. -/
-def rows : List Row := state.contactRows ++ state.linkRows
+def rows : List Row := state.contactRows ++ state.groupRows
 
 /-- The force with which the walls that a cell overlaps press on it. -/
 def pressed (cell : ℕ) : Rounded :=
@@ -369,13 +488,13 @@ def outcome (index : ℕ) (b : Cell) : Outcome :=
   let f := LoadResponse.linearFactor (state.free : Rounded) state.stall load
   let p (i : Fin 3) : Rounded := b.p i
   let pushed := axialThree p (1 / along) (1 / across) F
-  let carried := axialThree p (b.ζ 0 / along) (b.ζ 1 / across) (b.u ·)
+  let carried := axialThree p (b.ζ 0 / along) (b.ζ 1 / across) (swimmingThree p (b.u ·) b.swim)
   let twisted := axialThree p (1 / spin) (1 / tumble) T
   { v := fun i => if b.held then 0 else pushed i + carried i
     ω := fun i => if b.held then 0 else twisted i + b.ζ 3 / tumble * b.Ω i
     load := load
-    rate := loadedRate (b.growth * R) f (yieldPerLoad R state.stiffness state.h)
-      (heldLoad R b.C state.stiffness) load
+    rate := loadedRate (elongationRate (b.growth : Rounded) b.r R) f
+      (yieldPerLoad R state.stiffness state.h) (heldLoad R b.C state.stiffness) load
     f := f }
 
 /-- **The worked example of a substep**, from the rows to the state it ends in. -/
@@ -391,7 +510,8 @@ def worked (name : String) : Example :=
   let opening (row : Row) := total (row.sides.filterMap fun (cell, side) =>
     outcomes[cell]?.map fun (_, o) => side.opening o.v o.ω o.rate)
   let length (b : Cell) (o : Outcome) := (b.l : Rounded) + h * o.rate
-  let grown (b : Cell) (o : Outcome) := h * (b.growth * ((b.l : Rounded) + b.C) * o.f)
+  let grown (b : Cell) (o : Outcome) :=
+    h * (elongationRate (b.growth : Rounded) b.r ((b.l : Rounded) + b.C) * o.f)
   { name := name, shape := ⟨1, 1, 1⟩, h := ![1, 1, 1]
     inputs := [
       ("substep", .number state.h), ("friction", .number state.friction),
@@ -405,7 +525,10 @@ def worked (name : String) : Example :=
       ("held", .list (state.cells.map fun b => if b.held then 1 else 0)),
       ("fluid", .list (state.cells.flatMap fun b => rational b.u ++ rational b.Ω)),
       ("drags", .list (state.cells.flatMap fun b => [b.ζ 0, b.ζ 1, b.ζ 2, b.ζ 3])),
+      ("swimming", .list (state.cells.map (·.swim))),
       ("growth", .list (state.cells.flatMap fun b => [b.growth, b.l + b.C, b.C, b.grown])),
+      ("strains", .list (state.cells.map fun b => (b.strain : ℚ))),
+      ("holds", .list state.holds.flatten),
       ("contact cells", .list (state.contacts.flatMap fun c =>
         [(c.first : ℚ), (c.second.map (Nat.cast : ℕ → ℚ)).getD (-1)])),
       ("contact places", .list (state.contacts.flatMap fun c => rational c.y ++ [c.φ])),
@@ -415,8 +538,10 @@ def worked (name : String) : Example :=
       ("link anchors", .list (state.links.flatMap fun group => rational group.anchor)),
       ("link compliances", .list (state.links.map (·.compliance))),
       ("link capacities", .list (state.links.map (·.capacity))),
+      ("joint cells", .list (state.joints.flatMap fun j => [(j.cell : ℚ), (j.next : ℚ)])),
+      ("joint compliances", .list (state.joints.map (·.compliance))),
       ("forces", .list (state.contacts.map (·.g) ++
-        state.links.flatMap fun group => rational group.g))]
+        (state.links.map (·.g) ++ state.joints.map (·.g)).flatMap rational))]
     answers := [
       ("force on the first cell", .ofList (sides 0 (·.force))),
       ("torque on the first cell", .ofList (sides 0 (·.torque))),
@@ -426,6 +551,7 @@ def worked (name : String) : Example :=
       ("lever on the second cell", .ofList (state.rows.map (side · 1 |>.lever))),
       ("offset", .ofList (state.rows.map (·.offset))),
       ("compliance", .ofList (state.rows.map (·.compliance))),
+      ("most pull", .ofList (state.rows.filterMap (·.limit))),
       ("limited forces", .ofList (state.rows.map (·.g))),
       ("velocity", .ofList (outcomes.flatMap fun (_, o) => vector o.v)),
       ("turning", .ofList (outcomes.flatMap fun (_, o) => vector o.ω)),
@@ -440,9 +566,10 @@ def worked (name : String) : Example :=
         remainingCompression ((b.l : Rounded) + b.C + grown b o) (length b o))),
       ("growth after", .ofList (outcomes.map fun (b, o) => (b.grown : Rounded) + grown b o)),
       ("force of the fluid", .ofList (outcomes.flatMap fun (b, o) =>
-        vector (axialThree (b.p ·) (b.ζ 0) (b.ζ 1) fun i => (b.u i : Rounded) - o.v i))),
-      ("tension", .ofList (state.links.zipIdx.map fun (_, index) =>
-        let force (axis : ℕ) := (state.linkRows[3 * index + axis]?.map (·.g)).getD 0
+        vector (axialThree (b.p ·) (b.ζ 0) (b.ζ 1) fun i =>
+          swimmingThree (b.p ·) (b.u ·) b.swim i - o.v i))),
+      ("tension", .ofList ((List.range (state.links.length + state.joints.length)).map fun index =>
+        let force (axis : ℕ) := (state.groupRows[3 * index + axis]?.map (·.g)).getD 0
         Rounded.sqrt (dotThree (force ·) (force ·))))] }
 
 end State
@@ -455,10 +582,10 @@ def colony : State where
       u := ![1 / 4, -1 / 2, 1 / 8], Ω := ![1 / 2, -1 / 4, 0], growth := 1 / 2, C := 1 / 4
       grown := 1 / 8, ζ := ![1 / 16, 17 / 16, 1 / 128, 61 / 256] },
     { x := ![3 / 4, 1 / 4, 2], p := ![5 / 8, 0, 3 / 4], l := 3 / 2, r := 1 / 4
-      u := ![-1 / 4, 1 / 8, 1 / 2], Ω := ![3 / 4, 1 / 2, -5 / 8], growth := 3 / 4, C := 1 / 2
-      ζ := ![3 / 8, 7 / 8, 3 / 256, 63 / 512] },
+      u := ![-1 / 4, 1 / 8, 1 / 2], swim := 2, Ω := ![3 / 4, 1 / 2, -5 / 8]
+      growth := 3 / 4, C := 1 / 2, ζ := ![3 / 8, 7 / 8, 3 / 256, 63 / 512] },
     { x := ![2, 1 / 2, 5 / 2], p := ![1, 0, 0], l := 0, r := 1 / 2
-      u := ![1 / 2, 1 / 4, -1 / 8], Ω := ![0, 0, 0], growth := 1 / 2, C := 0
+      u := ![1 / 2, 1 / 4, -1 / 8], swim := 3 / 4, Ω := ![0, 0, 0], growth := 1 / 2, C := 0
       ζ := ![1, 1, 1, 1], held := true }]
   contacts := [
     { first := 0, y := ![1 / 4, -1 / 2, -1], n := ![0, 0, -1], φ := -1 / 16, g := 1 },
@@ -480,8 +607,8 @@ bears no load, and one that a wall and its links press until it stalls. -/
 def pulledAndStalled : State where
   cells := [
     { x := ![0, 1 / 2, 0], p := ![0, 1, 0], l := 2, r := 1 / 2
-      u := ![1 / 8, 1 / 2, -1 / 4], Ω := ![-1 / 2, 0, 1 / 4], growth := 1 / 2, C := 1 / 4
-      ζ := ![1 / 16, 17 / 16, 1 / 128, 61 / 256] },
+      u := ![1 / 8, 1 / 2, -1 / 4], swim := 3 / 2, Ω := ![-1 / 2, 0, 1 / 4]
+      growth := 1 / 2, C := 1 / 4, ζ := ![1 / 16, 17 / 16, 1 / 128, 61 / 256] },
     { x := ![2, 0, 1], p := ![-1, 0, 0], l := 3 / 2, r := 1 / 4
       u := ![0, 0, 1 / 2], Ω := ![0, 1 / 2, 1], growth := 3 / 4, C := 1 / 2, grown := 1 / 4
       ζ := ![3 / 8, 7 / 8, 3 / 256, 63 / 512] }]
@@ -497,11 +624,70 @@ def pulledAndStalled : State where
     { cell := 1, σ := -1, anchor := ![5 / 2, 0, 1], compliance := 1 / 8, capacity := 8
       g := ![6, 2, 3] }]
 
-/-- **The worked examples of a substep.** The axes and normals need not be unit vectors for the
+/-- Three cells in a row, of two strains. The middle one holds on to both of the others, and its
+contact with one of them pulls, which takes off it some of the load of its contact with the other.
+A wall presses on each of them and holds none. -/
+def holding : State where
+  holds := [[3, 1 / 2], [1 / 2, 0]]
+  cells := [
+    { x := ![0, 0, 0], p := ![1, 0, 0], l := 2, r := 1 / 2, u := ![1 / 4, 0, 0]
+      Ω := ![0, 0, 1 / 2], growth := 1 / 2, C := 1 / 4
+      ζ := ![1 / 16, 5 / 16, 5 / 128, 25 / 256] },
+    { x := ![3, 0, 0], p := ![1, 0, 0], l := 2, r := 1 / 2, u := ![0, 1 / 2, 0]
+      Ω := ![0, 1 / 4, 0], growth := 3 / 4, C := 1 / 8, ζ := ![1 / 8, 5 / 8, 1 / 64, 25 / 128] },
+    { x := ![5, 1 / 4, 0], p := ![0, 1, 0], l := 1, r := 1 / 4, u := ![0, 0, 1 / 2]
+      Ω := ![1 / 2, 0, 0], growth := 1 / 2, C := 0, strain := 1
+      ζ := ![1 / 64, 5 / 64, 5 / 2048, 25 / 4096] }]
+  contacts := [
+    { first := 0, second := some 1, y := ![3 / 2, 0, 0], n := ![1, 0, 0], φ := 1 / 16
+      g := -5 / 2 },
+    { first := 2, second := some 1, y := ![19 / 4, 1 / 8, 0], n := ![-1, 0, 0], φ := 1 / 32
+      g := -1 / 4 },
+    { first := 0, y := ![1 / 2, 0, -1 / 2], n := ![0, 0, -1], φ := -1 / 16, g := 1 / 2 },
+    { first := 1, second := some 2, y := ![19 / 4, -1 / 8, 0], n := ![1, 0, 0], φ := 1 / 16
+      g := -1 / 2 },
+    { first := 1, y := ![7 / 2, 0, 1 / 2], n := ![0, 0, 1], φ := -1 / 8, g := 3 / 2 },
+    { first := 2, y := ![5, 0, -1 / 4], n := ![0, 0, -1], φ := -1 / 32, g := 1 / 4 },
+    { first := 1, second := some 0, y := ![9 / 4, 1 / 4, 0], n := ![-3 / 4, 1 / 4, 0], φ := -1 / 16
+      g := 4 }]
+  links := [
+    { cell := 2, σ := 1, anchor := ![5, 7 / 8, 0], compliance := 1 / 8, capacity := 2
+      g := ![1 / 2, -3 / 8, 0] }]
+
+/-- Three cells of a chain. The chain bends at its middle, where the caps of two cells press on each
+other, and links hold the pole it starts with. -/
+def chain : State where
+  cells := [
+    { x := ![0, 0, 0], p := ![1, 0, 0], l := 2, r := 1 / 2, u := ![1 / 4, 0, 0]
+      Ω := ![0, 0, 1 / 2], growth := 1 / 2, C := 1 / 4
+      ζ := ![1 / 16, 5 / 16, 5 / 128, 25 / 256] },
+    { x := ![11 / 4, 9 / 8, 1 / 8], p := ![3 / 4, 5 / 8, 0], l := 2, r := 1 / 2
+      u := ![0, 1 / 2, 0], Ω := ![0, 0, 1 / 4], growth := 3 / 4, C := 1 / 8
+      ζ := ![1 / 8, 5 / 8, 1 / 64, 25 / 128] },
+    { x := ![31 / 8, 23 / 8, 1 / 8], p := ![0, 1, 0], l := 1, r := 1 / 4
+      u := ![0, 0, 1 / 2], Ω := ![1 / 2, 0, 0], growth := 1 / 2, C := 0
+      ζ := ![1 / 64, 5 / 64, 5 / 2048, 25 / 4096] }]
+  contacts := [
+    { first := 0, second := some 1, y := ![11 / 8, 1 / 4, 0], n := ![3 / 4, 1 / 2, 0]
+      φ := -1 / 16, g := 2 },
+    { first := 0, y := ![1 / 2, 0, -1 / 2], n := ![0, 0, -1], φ := -1 / 16, g := 1 / 2 },
+    { first := 1, y := ![11 / 4, 9 / 8, -3 / 8], n := ![0, 0, -1], φ := -1 / 8, g := 3 / 2 },
+    { first := 2, y := ![31 / 8, 23 / 8, -1 / 8], n := ![0, 0, -1], φ := -1 / 32, g := 1 / 4 }]
+  links := [
+    { cell := 0, σ := -1, anchor := ![-7 / 8, 0, 0], compliance := 1 / 16, capacity := 4
+      g := ![1 / 2, -3 / 8, 0] }]
+  joints := [
+    { cell := 0, next := 1, compliance := 1 / 8, g := ![3 / 4, -1, 3] },
+    { cell := 1, next := 2, compliance := 1 / 16, g := ![2, -1, 2] }]
+
+/-- **The worked examples of a substep.** A wall presses on every cell that moves, so each has a
+wall's friction beside the fluid's drag. The axes and normals need not be unit vectors for the
 formulas to be asked, and some are not, so that every component has a part. -/
 def examples : List Example := [
   colony.worked "cells among walls, held by links",
-  pulledAndStalled.worked "a cell that is pulled and a cell that has stalled"]
+  pulledAndStalled.worked "a cell that is pulled and a cell that has stalled",
+  holding.worked "cells that hold on to each other",
+  chain.worked "a chain of cells"]
 
 end Substep
 

@@ -267,6 +267,7 @@
           "lower": 0.4,
           "upper": 0.6
         },
+        "divisionAxis": "Across",
         "inheritance": [
           {
             "name": "GFP",
@@ -282,7 +283,101 @@
             "copies"
           ]
         ],
+        "shares": [
+          "messages"
+        ],
+        "reactions": [
+          {
+            "changes": [
+              {
+                "name": "messages",
+                "value": 1
+              }
+            ],
+            "propensity": {
+              "op": "Multiply",
+              "args": [
+                {
+                  "property": "copies"
+                },
+                0.5
+              ]
+            }
+          },
+          {
+            "changes": [
+              {
+                "name": "messages",
+                "value": -2
+              },
+              {
+                "name": "a pair",
+                "value": 1
+              }
+            ],
+            "propensity": {
+              "op": "Multiply",
+              "args": [
+                {
+                  "property": "messages"
+                },
+                {
+                  "op": "Subtract",
+                  "args": [
+                    {
+                      "property": "messages"
+                    },
+                    1
+                  ]
+                }
+              ]
+            }
+          }
+        ],
         "anchors": true,
+        "swimming": {
+          "op": "Multiply",
+          "args": [
+            {
+              "cell": "Length"
+            },
+            0.1
+          ]
+        },
+        "tumbling": {
+          "op": "Select",
+          "args": [
+            {
+              "op": "Greater",
+              "args": [
+                {
+                  "species": "GFP"
+                },
+                1
+              ]
+            },
+            0.1,
+            1
+          ]
+        },
+        "tumblesInPlane": true,
+        "cohesion": [
+          {
+            "name": "E. coli K-12",
+            "value": 4
+          },
+          {
+            "name": "other",
+            "value": 1.5
+          }
+        ],
+        "diffusionInside": 0.25,
+        "shedding": [
+          {
+            "name": "other",
+            "value": 0.5
+          }
+        ],
         "death": {
           "op": "Select",
           "args": [
@@ -430,6 +525,7 @@
       {
         "name": "other",
         "growth": 0.25,
+        "jointStrength": 800,
         "founders": []
       }
     ],

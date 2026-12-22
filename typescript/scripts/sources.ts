@@ -36,7 +36,8 @@ export function everything(): Model {
   const gfp = api.species("GFP");
   const ratio = api.species("ratio");
   const copies = api.property("copies");
-  const other = api.strain("other").grows(0.25);
+  const messages = api.property("messages");
+  const other = api.strain("other").grows(0.25).chains(800);
   const cell = api
     .strain("E. coli K-12")
     .withRadius(0.4)
@@ -57,9 +58,19 @@ export function everything(): Model {
     .reports(ratio, copies.over(10))
     .dividesAfterAdding(api.normal(1.9, 0.45).atLeast(0.1).atMost(4), "XYZ")
     .splittingAt(api.uniform(0.4, 0.6))
+    .reorienting("Across")
     .inheriting([gfp], api.noisy(0.9, 1.1))
     .partitioning([copies])
+    .sharing([messages])
+    .reacts({ messages: 1 }, copies.times(0.5))
+    .reacts({ messages: -2, "a pair": 1 }, messages.times(messages.minus(1)))
     .anchoring()
+    .swims(api.cell.length.times(0.1))
+    .tumblesInPlane(api.select(gfp.greaterThan(1), 0.1, 1))
+    .sticksTo("E. coli K-12", 4)
+    .sticksTo(other, 1.5)
+    .slowsDiffusion(0.25)
+    .sheds(other, 0.5)
     .diesWhen(
       api.cell.length
         .atMost(0.5)

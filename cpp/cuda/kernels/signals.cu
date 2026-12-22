@@ -10,6 +10,14 @@ struct TransportPoint {
   float diagonal;
 };
 
+// The share of the diffusivity that a face between two sites keeps: the
+// harmonic mean of theirs, which carries the flux of two half spacings in
+// series.
+__device__ float face_share(float own, float other) {
+  const auto both = own + other;
+  return both > 0.0F ? 2.0F * own * other / both : 0.0F;
+}
+
 __device__ TransportPoint transport_point(const float* levels, const SignalOperatorGpu& grid,
                                           std::uint32_t index) {
   const auto& shape = grid.shape;
@@ -63,6 +71,22 @@ __device__ TransportPoint transport_point(const float* levels, const SignalOpera
   const float* face_lower = faces.lower;
   const float* face_upper = faces.upper;
   const float grid_spacing[3]{grid.spacing.x, grid.spacing.y, grid.spacing.z};
+  // A face on the exterior keeps the site's own share of the diffusivity.
+  float lower_share[3]{1.0F, 1.0F, 1.0F};
+  float upper_share[3]{1.0F, 1.0F, 1.0F};
+  if (grid.diffusion_share != nullptr) {
+    const auto site = site_index(shape, x, y, z);
+    const auto own = grid.diffusion_share[site];
+    const std::uint32_t coordinate[3]{x, y, z};
+    const std::uint32_t stride[3]{shape.y * shape.z, shape.z, 1};
+    for (std::uint32_t axis = 0; axis < 3; ++axis) {
+      lower_share[axis] =
+          coordinate[axis] == 0 ? own : face_share(own, grid.diffusion_share[site - stride[axis]]);
+      upper_share[axis] = coordinate[axis] + 1 == dimensions[axis]
+                              ? own
+                              : face_share(own, grid.diffusion_share[site + stride[axis]]);
+    }
+  }
   float rate = 0.0F;
   float diagonal = 0.0F;
   for (std::uint32_t axis = 0; axis < 3; ++axis) {
@@ -77,13 +101,14 @@ __device__ TransportPoint transport_point(const float* levels, const SignalOpera
     }
     const auto inverse_spacing = 1.0F / grid_spacing[axis];
     const auto diffusion_scale = grid.diffusion[signal] * inverse_spacing * inverse_spacing;
-    rate += diffusion_scale * (lower[axis] - 2.0F * current + upper[axis]);
-    diagonal -= 2.0F * diffusion_scale;
+    rate += diffusion_scale * (lower_share[axis] * (lower[axis] - current) +
+                               upper_share[axis] * (upper[axis] - current));
+    diagonal -= diffusion_scale * (lower_share[axis] + upper_share[axis]);
     if (closed_lower[axis]) {
-      diagonal += diffusion_scale;
+      diagonal += diffusion_scale * lower_share[axis];
     }
     if (closed_upper[axis]) {
-      diagonal += diffusion_scale;
+      diagonal += diffusion_scale * upper_share[axis];
     }
     auto lower_flux =
         face_lower[axis] >= 0.0F ? face_lower[axis] * lower[axis] : face_lower[axis] * current;

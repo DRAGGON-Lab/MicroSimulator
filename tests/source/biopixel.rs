@@ -49,7 +49,7 @@ pub fn build() -> ModelBuilder {
         .inoculate(&donor, [
             Founder::default()
                 .position([140.0, 145.0, 0.8])
-                .properties([Named::new("plasmids", 4.0)]),
+                .properties([Named::new(&plasmids, 4.0)]),
         ])
         .mechanics(
             Mechanics::default()

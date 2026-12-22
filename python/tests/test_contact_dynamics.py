@@ -317,9 +317,9 @@ def test_only_growth_dilutes_during_elastic_release(backend: BackendKind) -> Non
     cid = sim.add_cell(rod)
     result = sim.step(0.1, ContactDynamicsParameters())
     assert result.report.substeps > 1
-    assert math.isclose(result.length_increments[0], 0.42, abs_tol=1e-6)
-    assert math.isclose(result.rest_length_increments[0], 0.22, abs_tol=1e-6)
-    assert math.isclose(sim.cell(cid).species[0], 2.6 / 2.82, abs_tol=1e-6)
+    assert math.isclose(result.length_increments[0], 0.46, abs_tol=1e-6)
+    assert math.isclose(result.rest_length_increments[0], 0.26, abs_tol=1e-6)
+    assert math.isclose(sim.cell(cid).species[0], 2.6 / 2.86, abs_tol=1e-6)
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -430,7 +430,7 @@ def test_unconfined_colony_grows_in_full_without_overlap(backend: BackendKind) -
     # The same lineage with growth and division alone.
     reference = colony(BackendKind.CPU).without_mechanics().build()
     worst = 0.0
-    for _ in range(130):
+    for _ in range(90):
         reference.step(0.05)
         model.step(0.05)
         report = model.last_step.contacts
@@ -492,7 +492,7 @@ def test_free_colony_matches_the_continuum_pressure_profile(backend: BackendKind
     areas: list[float] = []
     step_length = 0.05
     result = simulation.step(0.0, parameters)
-    for _ in range(200):
+    for _ in range(140):
         for cell in simulation.cells():
             threshold = thresholds.setdefault(cell.id, 4.0 * (1.0 + 0.2 * (rng.random() - 0.5)))
             if cell.length < threshold:
@@ -537,8 +537,9 @@ def test_free_colony_matches_the_continuum_pressure_profile(backend: BackendKind
         position = (index + 0.5) / bin_count
         predicted = central * (1.0 - position**2)
         assert math.isclose(mean, predicted, rel_tol=0.35, abs_tol=0.05 * central)
-    # The few cells of the innermost bin are noisy; the fall toward the edge is not.
-    assert means[1:] == sorted(means[1:], reverse=True)
+    # The two innermost bins hold few cells, whose mean load varies by about as much
+    # as the pressure falls from one bin to the next. The fall toward the edge is steeper.
+    assert means[2:] == sorted(means[2:], reverse=True)
     assert means[0] > 3.0 * means[-1]
 
 
@@ -919,7 +920,7 @@ def test_growth_report_distinguishes_rest_growth_from_compression(backend: Backe
         rod = model.cells()[0]
         # The rate predicts the increase in rest length, including the part
         # temporarily stored as compression in this substep.
-        assert math.isclose(rod.length + rod.compression, 2 * (1 + 0.01 * rate), abs_tol=1e-6)
+        assert math.isclose(rod.length + rod.compression, 2 + 3 * 0.01 * rate, abs_tol=1e-6)
         assert rod.compression > 0
         model.run(steps=29, dt=0.01)
         assert model.last_step.axial_loads[0] > load
@@ -994,7 +995,7 @@ def test_growth_rate_survives_rounding_of_resting_length(
         else:
             sim.step(dt)
         observed = sim.cell(cid).species[0] / dt
-        assert math.isclose(observed, math.pi * 0.5**2 * 2.2 * rate, rel_tol=2e-6)
+        assert math.isclose(observed, math.pi * 0.5**2 * 3.2 * rate, rel_tol=2e-6)
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -1012,8 +1013,8 @@ def test_growth_only_releases_compression(backend: BackendKind, rate: float) -> 
     sim.step(1.0)
     seen = sim.cell(cid)
     assert seen.compression == 0.0
-    assert math.isclose(seen.length, 2.2 * (1 + rate), abs_tol=1e-6)
-    assert math.isclose(seen.species[0], 3.2 / (3.2 + 2.2 * rate), abs_tol=1e-6)
+    assert math.isclose(seen.length, 2.2 + 3.2 * rate, abs_tol=1e-6)
+    assert math.isclose(seen.species[0], 1 / (1 + rate), abs_tol=1e-6)
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -1037,7 +1038,7 @@ def test_growth_only_after_contact_and_restart(backend: BackendKind, tmp_path: P
         run.step(1.0)
         cell = run.cell(cid)
         assert cell.compression == 0.0
-        assert math.isclose(cell.length, 2.2, abs_tol=1e-6)
-        assert math.isclose(cell.species[0], 3.0 / 3.2, abs_tol=1e-6)
+        assert math.isclose(cell.length, 2.3, abs_tol=1e-6)
+        assert math.isclose(cell.species[0], 3.0 / 3.3, abs_tol=1e-6)
         uptake = (10 - run.signal_levels[0]) * spec.voxel_volume
-        assert math.isclose(uptake, math.pi * 0.5**2 * 0.2, abs_tol=4e-5)
+        assert math.isclose(uptake, math.pi * 0.5**2 * 0.3, abs_tol=4e-5)

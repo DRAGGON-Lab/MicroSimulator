@@ -10,13 +10,18 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/contact_step_device.hpp"
+#include "core/division.hpp"
 #include "core/flow_resolved_system.hpp"
 #include "core/links.hpp"
 #include "core/shared_constants.hpp"
+#include "core/crowding.hpp"
+#include "core/shedding.hpp"
 #include "microsimulator/rate_plan.hpp"
+#include "microsimulator/reactions.hpp"
 #include "microsimulator/world_state.hpp"
 
 namespace microsimulator::test {
@@ -93,7 +98,10 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
   const auto multipliers = probe.floats("multipliers");
   const auto cells = centers.size();
   const auto contacts = places.size();
-  const auto groups = link_cells.size();
+  const auto joint_cells = probe.indices("joint_cells");
+  const auto joint_compliances = probe.floats("joint_compliances");
+  const auto joints = joint_compliances.size();
+  const auto groups = link_cells.size() + joints;
   const auto rows = contacts + 3 * groups;
 
   std::vector<device::ContactTouch> touches(contacts);
@@ -108,13 +116,24 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
         .partner_high = 0};
   }
   std::vector<device::ContactLinkData> links(groups);
-  for (std::size_t index = 0; index < groups; ++index) {
+  for (std::size_t index = 0; index < joints; ++index) {
+    links[link_cells.size() + index] = {.point = {},
+                                        .slot = joint_cells[2 * index],
+                                        .pole = 1.0F,
+                                        .compliance = joint_compliances[index],
+                                        .lower = -std::numeric_limits<float>::infinity(),
+                                        .next = joint_cells[2 * index + 1],
+                                        .padding = {}};
+  }
+  for (std::size_t index = 0; index < link_cells.size(); ++index) {
     links[index] = {
         .point = {anchors[3 * index], anchors[3 * index + 1], anchors[3 * index + 2], 0.0F},
         .slot = link_cells[index],
         .pole = poles[index],
         .compliance = link_compliances[index],
-        .lower = -capacities[index]};
+        .lower = -capacities[index],
+        .next = MS_STEP_NO_SECOND,
+        .padding = {}};
   }
 
   device::ContactStepParams params{};
@@ -147,10 +166,21 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
   for (const auto buffer : {StepBuffer::base_axes, StepBuffer::trial_axes}) {
     step.upload(buffer, axes);
   }
-  step.upload(StepBuffer::cell_rates, vectors(probe.floats("rates")));
+  auto rates = vectors(probe.floats("rates"));
+  const auto swim_speeds = probe.floats("swim_speeds");
+  for (std::size_t cell = 0; cell < cells; ++cell) {
+    rates[cell].x = elongation_rate(rates[cell].x, rates[cell].y, axes[cell].w);
+    rates[cell].y = swim_speeds[cell];
+  }
+  step.upload(StepBuffer::cell_rates, rates);
   step.upload(StepBuffer::fixed_cells, probe.mask("fixed_cells"));
   step.upload(StepBuffer::crowding, std::vector<float>(cells, 0.0F));
   step.upload(StepBuffer::drift, probe.floats("drift"));
+  step.upload(StepBuffer::strains, probe.indices("strains"));
+  const auto holds = probe.floats("holds");
+  step.upload(StepBuffer::holds, holds);
+  params.strain_count =
+      static_cast<std::uint32_t>(std::lround(std::sqrt(static_cast<double>(holds.size()))));
   step.upload(StepBuffer::touches, touches);
   step.upload(StepBuffer::links, links);
   step.upload(StepBuffer::link_tension, std::vector<float>(groups, 0.0F));
@@ -187,7 +217,8 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
   step.run(StepKernel::round_begin, 1, params);
   step.run(StepKernel::bodies, cells, params);
   // The drags of the example stand for those of a spheroid, which are not
-  // rational.
+  // rational. The surface stage takes them up for the cells that a wall
+  // presses on, which is every cell of an example that moves.
   step.upload(StepBuffer::fluid_drag, vectors(probe.floats("drags")));
   status = step.download<std::uint32_t>(StepBuffer::status, MS_STEP_WORDS);
   status[MS_STEP_TOUCHES] = static_cast<std::uint32_t>(contacts);
@@ -235,6 +266,7 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
     outputs["first_lever"].push_back(row.first_linear.w);
     outputs["second_lever"].push_back(row.second_linear.w);
     outputs["offset"].push_back(row.first_angular.w);
+    if (std::isfinite(row.lower)) outputs["most_pull"].push_back(-row.lower);
     outputs["compliance"].push_back(row.second_angular.w);
   }
   outputs["multipliers"] = detail::widen(step.download<float>(StepBuffer::multipliers, rows));
@@ -312,10 +344,12 @@ ProbeOutputs probe_cell_growth(ComputeBackend& /*backend*/, const KernelProbe& p
   const auto lengths = probe.floats("lengths");
   const auto compressions = probe.floats("compressions");
   const auto rates = probe.floats("growth_rates");
+  const auto radii = probe.floats("radii");
   WorldState state;
   for (std::size_t index = 0; index < lengths.size(); ++index) {
     state.add_cell({.position = {4.0F * static_cast<float>(index), 0.0F, 0.0F},
                     .length = lengths[index],
+                    .radius = radii[index],
                     .growth_rate = rates[index],
                     .species = {},
                     .properties = {},
@@ -326,6 +360,66 @@ ProbeOutputs probe_cell_growth(ComputeBackend& /*backend*/, const KernelProbe& p
   return {{"lengths", {grown.begin(), grown.end()}}};
 }
 
+ProbeOutputs probe_division(ComputeBackend& /*backend*/, const KernelProbe& probe) {
+  const auto center = probe.floats("center");
+  const auto axis = probe.floats("axis");
+  const auto& draws = probe.input("draws");
+  const auto way = static_cast<DivisionAxis>(probe.indices("way").front());
+  WorldState state;
+  const auto parent = state.add_cell({.position = {center[0], center[1], center[2]},
+                                      .direction = {axis[0], axis[1], axis[2]},
+                                      .length = probe.scalar("length"),
+                                      .radius = probe.scalar("radius"),
+                                      .species = {},
+                                      .properties = {}});
+  const auto direction = state.cell(parent).direction;
+  const auto [first, second] = state.divide(parent, probe.scalar("fraction"));
+  ProbeOutputs outputs;
+  std::size_t draw = 0;
+  for (const auto id : {first, second}) {
+    const auto daughter = state.cell(id);
+    const auto turned =
+        detail::daughter_axis(way, direction, {draws[draw], draws[draw + 1], draws[draw + 2]});
+    draw += 3;
+    outputs["lengths"].push_back(daughter.length);
+    for (const auto value : {daughter.position.x, daughter.position.y, daughter.position.z}) {
+      outputs["centers"].push_back(value);
+    }
+    for (const auto value : {turned.x, turned.y, turned.z}) {
+      outputs["axes"].push_back(value);
+    }
+  }
+  return outputs;
+}
+
+ProbeOutputs probe_crowding(ComputeBackend& /*backend*/, const KernelProbe& probe) {
+  const auto& inside = probe.input("inside");
+  const auto& fractions = probe.input("fraction");
+  double hindered = 0.0;
+  double filled = 0.0;
+  for (std::size_t cell = 0; cell < inside.size(); ++cell) {
+    hindered += detail::hindrance(inside[cell]) * fractions[cell];
+    filled += fractions[cell];
+  }
+  return {{"share", {detail::crowded_diffusivity(hindered, filled)}}};
+}
+
+ProbeOutputs probe_shedding(ComputeBackend& /*backend*/, const KernelProbe& probe) {
+  const auto center = probe.floats("center");
+  const auto axis = probe.floats("axis");
+  const auto& way = probe.input("way");
+  const auto length = probe.scalar("length");
+  const auto radius = probe.scalar("radius");
+  const auto particle = probe.scalar("particle_radius");
+  const auto owed = detail::particles_owed(probe.input("share").front(), length, radius, particle);
+  const auto place = detail::shed_place(
+      {center[0], center[1], center[2]}, normalized({axis[0], axis[1], axis[2]}), length, radius,
+      particle, probe.input("height").front(), {way[0], way[1], way[2]});
+  return {
+      {"count", {static_cast<double>(detail::particles_shed(owed, probe.input("draw").front()))}},
+      {"place", {place.x, place.y, place.z}}};
+}
+
 ProbeOutputs probe_wall_shear(ComputeBackend& /*backend*/, const KernelProbe& probe) {
   auto spec = probe.spec;
   const auto fluid = probe.mask("fluid");
@@ -334,10 +428,9 @@ ProbeOutputs probe_wall_shear(ComputeBackend& /*backend*/, const KernelProbe& pr
     spec.obstacles[site] = fluid[site] == 0 ? 1 : 0;
   }
   const detail::FlowGridLayout layout(spec);
-  const auto shear =
-      detail::wall_shear_of(spec, layout,
-                            {.velocity = probe.floats("velocity"), .reach = probe.floats("reach")},
-                            probe.scalar("viscosity"));
+  const auto shear = detail::wall_shear_of(
+      spec, layout, {.velocity = probe.floats("velocity"), .reach = probe.floats("reach")},
+      probe.scalar("viscosity"));
   return {{"shear", detail::widen(shear)}};
 }
 
@@ -355,6 +448,7 @@ ProbeOutputs step_transport(ComputeBackend& backend, const KernelProbe& probe,
   spec.signal_count = signals;
   spec.obstacles = probe.mask("obstacles");
   spec.diffusion = copies(probe.floats("diffusion"));
+  spec.diffusion_share = probe.floats("diffusion_share");
   spec.reaction = SignalGridAffineReaction{.source_rates = copies(probe.floats("source_rates")),
                                            .loss_rates = copies(probe.floats("loss_rates"))};
   const auto faces = probe.floats("velocity");
@@ -433,6 +527,80 @@ ProbeOutputs probe_dilution(ComputeBackend& /*backend*/, const KernelProbe& prob
   return {{"dilution", dilution}};
 }
 
+// The propensity of each reaction is its constant times the ways in which the
+// molecules it takes meet: n for one of a kind, and n (n - 1) / 2 for two.
+ProbeOutputs probe_reactions(ComputeBackend& backend, const KernelProbe& probe) {
+  const auto counts = probe.floats("counts");
+  const auto parts = probe.input("streams");
+  const auto constants = probe.floats("constants");
+  const auto molecules = probe.floats("molecules");
+  const auto amounts = probe.floats("changes");
+  const auto kinds = molecules.size() / constants.size();
+
+  std::vector<RateInstruction> program;
+  const auto emit = [&](const RateInstruction& instruction) {
+    program.push_back(instruction);
+    return static_cast<std::uint32_t>(program.size() - 1);
+  };
+  const auto constant = [&](float value) {
+    return emit({.operation = RateOp::constant, .value = value});
+  };
+  const auto apply = [&](RateOp operation, std::uint32_t first, std::uint32_t second) {
+    return emit({.operation = operation, .first = first, .second = second});
+  };
+  std::vector<std::uint32_t> propensities;
+  std::vector<std::vector<CountChange>> changes;
+  for (std::size_t reaction = 0; reaction < constants.size(); ++reaction) {
+    auto propensity = constant(constants[reaction]);
+    auto& change = changes.emplace_back();
+    for (std::uint32_t kind = 0; kind < kinds; ++kind) {
+      const auto entry = (reaction * kinds) + kind;
+      if (molecules[entry] != 0.0F) {
+        const auto held = emit({.operation = RateOp::property, .first = kind});
+        propensity = apply(RateOp::multiply, propensity, held);
+        if (molecules[entry] == 2.0F) {
+          const auto others = apply(RateOp::subtract, held, constant(1.0F));
+          propensity =
+              apply(RateOp::multiply, propensity, apply(RateOp::divide, others, constant(2.0F)));
+        }
+      }
+      if (amounts[entry] != 0.0F) {
+        change.push_back({.property = kind, .amount = amounts[entry]});
+      }
+    }
+    propensities.push_back(propensity);
+  }
+
+  WorldState state(0, 0, kinds);
+  std::vector<std::uint64_t> streams;
+  for (std::size_t cell = 0; cell < counts.size() / kinds; ++cell) {
+    const auto held = counts.begin() + static_cast<std::ptrdiff_t>(cell * kinds);
+    state.add_cell({.position = {4.0F * static_cast<float>(cell), 0.0F, 0.0F},
+                    .species = {},
+                    .properties = {held, held + static_cast<std::ptrdiff_t>(kinds)}});
+    auto& stream = streams.emplace_back(0);
+    for (std::size_t part = 0; part < 4; ++part) {
+      stream = (stream << 16U) | static_cast<std::uint64_t>(parts[(4 * cell) + part]);
+    }
+  }
+  backend.advance_reactions(
+      state, nullptr,
+      ReactionPlan(CellRulePlan(0, 0, kinds, std::move(program), std::move(propensities)), changes),
+      streams, probe.scalar("dt"));
+  const auto after = state.property_state().values;
+  return {{"counts", {after.begin(), after.end()}}};
+}
+
+ProbeOutputs probe_sharing(ComputeBackend& /*backend*/, const KernelProbe& probe) {
+  const auto& biomass = probe.input("biomass");
+  const auto& draws = probe.input("draws");
+  std::size_t draw = 0;
+  const auto taken = detail::dealt(draws.size(), biomass[0] / (biomass[0] + biomass[1]),
+                                   [&] { return draws[draw++]; });
+  return {{"first", {static_cast<double>(taken)}},
+          {"second", {static_cast<double>(draws.size() - taken)}}};
+}
+
 using Probe = std::function<ProbeOutputs(ComputeBackend&, const KernelProbe&)>;
 
 const std::map<std::string, Probe>& probes() {
@@ -441,11 +609,16 @@ const std::map<std::string, Probe>& probes() {
       {"contact_substep_by_steps", probe_contact_substep_by_steps},
       {"drift_rates", probe_drift_rates},
       {"cell_growth", probe_cell_growth},
+      {"cell_division", probe_division},
+      {"matrix_shedding", probe_shedding},
+      {"crowded_diffusivity", probe_crowding},
       {"wall_shear", probe_wall_shear},
       {"transport_step", probe_transport_step},
       {"transport_step_by_sweeps", probe_transport_step_by_sweeps},
       {"link_binding", probe_link_binding},
-      {"dilution", probe_dilution}};
+      {"dilution", probe_dilution},
+      {"reactions", probe_reactions},
+      {"sharing", probe_sharing}};
   return table;
 }
 

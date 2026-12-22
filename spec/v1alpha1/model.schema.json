@@ -414,6 +414,42 @@
       ],
       "additionalProperties": false
     },
+    "reaction": {
+      "type": "object",
+      "description": "A reaction among molecules that a cell holds in whole numbers, which happens at random, one occurrence at a time.",
+      "properties": {
+        "changes": {
+          "description": "What one occurrence adds to each property that counts a kind of molecule. Each amount is a whole number. Names are unique within the list, and their order is kept.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "value": {
+                "$ref": "#/$defs/real"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "propensity": {
+          "description": "The probability per unit time that the reaction happens next, given the counts. A negative one is none.",
+          "$ref": "#/$defs/expression"
+        }
+      },
+      "required": [
+        "changes",
+        "propensity"
+      ],
+      "additionalProperties": false
+    },
     "strain": {
       "type": "object",
       "description": "A kind of cell and what it does.",
@@ -428,7 +464,7 @@
           "default": 0.5
         },
         "growth": {
-          "description": "The elongation rate of a cell, per unit time, as a fraction of its length.",
+          "description": "The rate, per unit time, at which a cell's biomass grows as a fraction of itself. The cell keeps its radius and lengthens.",
           "$ref": "#/$defs/expression"
         },
         "expression": {
@@ -515,6 +551,14 @@
           },
           "default": []
         },
+        "reactions": {
+          "description": "Reactions among the molecules that a cell holds in whole numbers.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reaction"
+          },
+          "default": []
+        },
         "divisionLength": {
           "description": "A cell divides on reaching a length drawn afresh for every cell.",
           "$ref": "#/$defs/distribution"
@@ -541,6 +585,16 @@
             "XYZ"
           ],
           "default": "XY"
+        },
+        "divisionAxis": {
+          "description": "Which way a daughter's axis points, before the jitter turns it: along the parent's, across it, or any way.",
+          "type": "string",
+          "enum": [
+            "Same",
+            "Across",
+            "Any"
+          ],
+          "default": "Same"
         },
         "inheritance": {
           "description": "Each daughter takes the parent's level of a species times a draw. Names are unique within the list, and their order is kept.",
@@ -575,10 +629,87 @@
           },
           "default": []
         },
+        "shares": {
+          "description": "Properties that are whole counts of molecules: at division each molecule goes to one of the daughters at random, with the probability of that daughter's share of the biomass.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/name"
+          },
+          "default": []
+        },
         "anchors": {
           "description": "When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released.",
           "type": "boolean",
           "default": false
+        },
+        "swimming": {
+          "description": "The speed, in length per unit time, at which a cell swims along its axis through fluid that nothing else disturbs.",
+          "$ref": "#/$defs/expression"
+        },
+        "tumbling": {
+          "description": "The rate, per unit time, at which a cell turns to a new direction. A negative rate is none.",
+          "$ref": "#/$defs/expression"
+        },
+        "tumblesInPlane": {
+          "description": "Whether a tumble draws the new direction in the x/y plane. Otherwise it draws from all directions alike.",
+          "type": "boolean",
+          "default": false
+        },
+        "cohesion": {
+          "description": "The most force, in pN, with which a cell and a touching cell of the strain an entry names pull at each other to stay together. A pair of strains is stated by one of the two. Names are unique within the list, and their order is kept.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "value": {
+                "$ref": "#/$defs/real",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "default": []
+        },
+        "jointStrength": {
+          "description": "The most force, in pN, that the joint between the two daughters of a division carries. Zero parts daughters at division.",
+          "$ref": "#/$defs/real",
+          "minimum": 0,
+          "default": 0
+        },
+        "diffusionInside": {
+          "description": "How fast a signal diffuses inside a cell, as a share of its diffusivity in the medium. One leaves diffusion as it is.",
+          "$ref": "#/$defs/real",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 1
+        },
+        "shedding": {
+          "description": "The rate at which a cell sheds matrix, per unit time, as a fraction of its own biomass. Each entry names the strain whose cells are the particles. Names are unique within the list, and their order is kept.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "value": {
+                "$ref": "#/$defs/expression"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "default": []
         },
         "death": {
           "description": "A cell leaves the model when this is not zero.",

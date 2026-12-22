@@ -74,6 +74,8 @@ The contact substep is evaluated at forces that the example gives, so it tests e
 
 The step of a signal grid is an iterative solve whose answer is known. Its example chooses the concentrations after a backward Euler step, and the equations of the step give those before it. Each row of the equations has a positive sum of at least one, so under the upwind scheme an error in the answer is no larger than the largest residual. The limited scheme is held to the same allowance. The solve is asked for a residual as small as binary32 allows. Its probe also runs twice: once on the example as it stands, and once on 128 copies of its signal, which is more than CUDA solves in one group.
 
+The reactions among a few molecules are random, and their example is exact all the same. It gives the stream of random bits that each cell draws from and the counts that the definition reaches with it, so a backend must use the same bits for the same purpose and end with the same molecules.
+
 ### Coverage
 
 `kernel_coverage.json` accounts for every kernel of the Metal and CUDA backends. A kernel is under the probe that compares its results with the Lean library, under the quantity it computes if no example covers that quantity, or among the kernels that hold no mathematics, which count, sort, and copy. A kernel that a probe covers in part is under both of the first two. `scripts/check_kernel_coverage.py` fails when a kernel is in none of them, when a name is no longer a kernel, when a probe lacks a kernel on one of the two backends, and when the table, the files, and the Lean library's list of them disagree. It runs with the pre-commit hooks:

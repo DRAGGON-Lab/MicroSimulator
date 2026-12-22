@@ -63,6 +63,18 @@ enum class Jitter : std::uint8_t {
   xyz,
 };
 
+// Which way a daughter's axis points, before the jitter turns it. A new axis
+// is drawn for each daughter, in the x/y plane where the jitter is and in all
+// three directions otherwise.
+enum class DivisionAxis : std::uint8_t {
+  // Along the parent's.
+  same,
+  // Across the parent's.
+  across,
+  // Any way.
+  any,
+};
+
 struct MonodParameters {
   // The rate where the signal is plentiful.
   float rate{1.0F};
@@ -94,11 +106,24 @@ struct Trigger {
 [[nodiscard]] Trigger on_contact_with(std::vector<std::string> neighbors, float probability);
 [[nodiscard]] Trigger when(Expr condition);
 
+// A reaction among molecules that a cell holds in whole numbers.
+struct Reaction {
+  // What one occurrence adds to each property that counts a kind.
+  std::vector<std::pair<Property, float>> changes;
+  // The probability per unit time that it happens next.
+  Expr propensity{0.0F};
+};
+
 // What a strain is declared to do. A `Strain` builds one.
 struct StrainRules {
   std::string name;
   float radius{0.5F};
   std::optional<Expr> growth;
+  // The speed at which a cell swims along its axis, and the rate at which it
+  // tumbles to a new direction, drawn in the x/y plane or from all.
+  std::optional<Expr> swimming;
+  std::optional<Expr> tumbling;
+  bool tumbles_in_plane{false};
   std::vector<std::pair<Species, Expr>> expression;
   // Amount per unit time each cell adds to a signal; uptake is negative.
   std::vector<std::pair<Signal, Expr>> exchange;
@@ -107,6 +132,10 @@ struct StrainRules {
   std::vector<std::pair<Signal, Expr>> degradation;
   // A species a rule sets outright, after every step.
   std::vector<std::pair<Species, Expr>> assignment;
+
+  // Reactions that happen one at a time and at random among the counts a cell
+  // holds.
+  std::vector<Reaction> reactions;
 
   // A cell divides when it is longer than the length drawn for it, or when
   // the condition is not zero. With `adds_length` the drawn length is what
@@ -119,15 +148,34 @@ struct StrainRules {
   // the daughters are equal.
   std::optional<Distribution> division_fraction;
   Jitter jitter{Jitter::xy};
+  DivisionAxis division_axis{DivisionAxis::same};
   // Each daughter takes the parent's level of a species times a draw.
   std::vector<std::pair<Species, Distribution>> inheritance;
   // Counts that are doubled and dealt between the daughters, each daughter
   // keeping as many in all as the parent had.
   std::vector<std::vector<Property>> partitions;
+  // Counts whose molecules each go to one of the daughters at random, to
+  // either with the probability of its share of the biomass.
+  std::vector<Property> shares;
 
   // When a fixed cell divides, the daughter nearer the place its lineage was
   // first fixed stays fixed and the other is released.
   bool anchors{false};
+
+  // The most that a cell pulls, in pN, at a touching cell of each strain named
+  // here to stay together with it. The other cell pulls back as hard.
+  std::vector<std::pair<std::string, float>> cohesion;
+  // The most, in pN, that the joint between two daughters carries. Zero parts
+  // them at division.
+  float joint_strength{0.0F};
+
+  // How fast a signal diffuses inside a cell, as a share of its diffusivity in
+  // the medium. One leaves diffusion as it is.
+  float diffusion_inside{1.0F};
+
+  // Strains whose cells are particles of matrix that a cell sheds, and the rate
+  // at which it sheds each, per unit time, as a fraction of its biomass.
+  std::vector<std::pair<std::string, Expr>> shedding;
 
   std::optional<Expr> death;
   std::vector<std::pair<std::string, Trigger>> transitions;
@@ -150,8 +198,18 @@ class Strain {
  public:
   explicit Strain(std::string name);
 
-  // The elongation rate of a cell, per unit time, as a fraction of its length.
+  // The rate, per unit time, at which a cell's biomass grows as a fraction of
+  // itself. A cell keeps its radius and lengthens.
   Strain& grows(Expr rate);
+  // Swims along its axis at this speed, in length per unit time, through fluid
+  // that nothing else disturbs. A cell swims by a thrust, so friction and
+  // neighbors slow it and a wall can stop it.
+  Strain& swims(Expr speed);
+  // Turns at once to a direction drawn from all directions alike, at this
+  // rate per unit time. A negative rate is none.
+  Strain& tumbles(Expr rate);
+  // Tumbles to a direction drawn in the x/y plane.
+  Strain& tumbles_in_plane(Expr rate);
   // The rate of change of an intracellular concentration. Growth dilutes the
   // concentration besides.
   Strain& expresses(const Species& species, Expr rate);
@@ -165,6 +223,14 @@ class Strain {
   // Holds a species at a value in place of a rate.
   Strain& reports(const Species& species, Expr value);
 
+  // A reaction among molecules that a cell holds in whole numbers: what one
+  // occurrence adds to each count, and its propensity, the probability per
+  // unit time that it happens next. Reactions happen one at a time, at random.
+  // One that would take a count below zero does not happen. Two molecules of
+  // one kind meet in n (n - 1) / 2 ways, and the propensity of a reaction
+  // between them has to say so.
+  Strain& reacts(std::vector<std::pair<Property, float>> changes, Expr propensity);
+
   // Divides in two on reaching a length drawn afresh for every cell. The
   // daughters are equal unless `splitting_at` says otherwise.
   Strain& divides_at(Distribution length, Jitter jitter = Jitter::xy);
@@ -177,17 +243,46 @@ class Strain {
   // and the other daughter takes the rest. Every draw has to lie strictly
   // between zero and one, so a normal draw needs bounds.
   Strain& splitting_at(Distribution fraction);
+  // Gives each daughter a new axis, as a coccus divides in a new plane.
+  Strain& reorienting(DivisionAxis axis);
   // Each daughter's level of these species is the parent's times a draw.
   Strain& inheriting(std::initializer_list<Species> species, Distribution factor);
   // Treats these properties as whole counts of things a cell copies before
   // it divides: each is doubled and the copies are dealt at random, so that
   // each daughter holds as many in all as its parent did.
   Strain& partitioning(std::initializer_list<Property> counts);
+  // Shares these counts out: each molecule goes to one daughter or the other
+  // at random, with the probability of that daughter's share of the biomass.
+  Strain& sharing(const std::vector<Property>& counts);
 
   // A fixed cell stays where it was first fixed through its divisions: the
   // daughter nearer that place stays fixed and the other is released into
   // the medium. Without this both daughters of a fixed cell are fixed.
   Strain& anchoring();
+
+  // Holds on to the cells of a strain that it touches, as through the polymers
+  // on their surfaces: it takes a pull of more than `force`, in pN, to part
+  // two of them. A strain may hold on to its own kind. Either strain of a pair
+  // states the force for both.
+  Strain& sticks_to(const Strain& other, float force);
+
+  // Grows as a chain: the daughters of a division stay joined end to end,
+  // until something pulls them apart with `strength`, in pN. A chain bends at
+  // its joints, where the caps of its cells press on each other.
+  Strain& chains(float strength);
+
+  // Slows the diffusion of every signal where the cells are, as the signal has
+  // to go around them or through them. Inside a cell it diffuses at the share
+  // `inside` of its diffusivity in the medium, from zero, which nothing enters,
+  // to one.
+  Strain& slows_diffusion(float inside);
+
+  // Sheds matrix, as a biofilm's cells shed the polymers they live in: round
+  // particles that are cells of the strain `matrix` and start where they touch
+  // the cell, anywhere on its surface. The rate is the biomass of matrix per
+  // unit time as a fraction of the cell's own. It takes nothing from the
+  // cell, whose rate of growth has to leave out what goes into the matrix.
+  Strain& sheds(const Strain& matrix, Expr rate);
 
   // A cell for which the condition is not zero leaves the model.
   Strain& dies_when(Expr condition);

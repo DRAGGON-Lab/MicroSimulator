@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Calculus
+public import MicroSimulator.Coordinates
 public import MicroSimulator.Grid
 public import MicroSimulator.WeightedGraph
 public import MicroSimulator.Example

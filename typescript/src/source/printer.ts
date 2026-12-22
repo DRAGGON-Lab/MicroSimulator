@@ -131,12 +131,14 @@ export const enumNames: Record<
 > = {
   python: {
     jitter: "ms.Jitter",
+    division_axis: "ms.DivisionAxis",
     face: "ms.GridFace",
     region: "ms.ConstraintRegion",
     advection: "ms.SignalAdvectionKind",
   },
   cpp: {
     jitter: "ms::Jitter",
+    division_axis: "ms::DivisionAxis",
     face: "ms::GridFace",
     region: "ms::ConstraintRegion",
     advection: "ms::SignalAdvectionKind",
@@ -145,6 +147,7 @@ export const enumNames: Record<
   },
   rust: {
     jitter: "Jitter",
+    division_axis: "DivisionAxis",
     face: "Face",
     region: "AllowedRegion",
     advection: "SignalAdvection",
@@ -737,7 +740,7 @@ class Printer {
             if (entries.length > 0) {
               this.used.add("Named");
             }
-            return `[${entries.map(([key, value]) => `Named::new(${this.#string(this.#named(key))}, ${value})`).join(", ")}]`;
+            return `[${entries.map(([key, value]) => `Named::new(${this.node(key, "symbol")}, ${value})`).join(", ")}]`;
           case "typescript":
             return entries.length === 0
               ? "{}"

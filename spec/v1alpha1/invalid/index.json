@@ -21,11 +21,46 @@
     "schemaRejects": false
   },
   {
+    "file": "chain-that-turns-its-daughters.json",
+    "reason": "The daughters of a cell in a chain keep its axis.",
+    "path": "$.spec.strains[0].jointStrength",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "chamber-port-with-a-span.json",
     "reason": "A chamber's port opens its whole side.",
     "path": "$.spec",
     "schema": "model",
     "schemaRejects": false
+  },
+  {
+    "file": "cohesion-stated-twice.json",
+    "reason": "One strain of a pair states how hard the two hold on to each other.",
+    "path": "$.spec.strains[1].cohesion[0].name",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "cohesion-with-no-force.json",
+    "reason": "The force that holds two cells together is positive.",
+    "path": "$.spec.strains[0].cohesion[0].value",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "count-copied-and-shared.json",
+    "reason": "A count is copied before division or shared out, not both.",
+    "path": "$.spec.strains[0].shares",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "diffusion-inside-above-one.json",
+    "reason": "A signal diffuses no faster inside a cell than in the medium.",
+    "path": "$.spec.strains[0].diffusionInside",
+    "schema": "model",
+    "schemaRejects": true
   },
   {
     "file": "distribution-as-a-number.json",
@@ -175,6 +210,13 @@
     "schemaRejects": false
   },
   {
+    "file": "matrix-that-no-strain-is.json",
+    "reason": "A cell sheds particles of a strain that the model names.",
+    "path": "$.spec.strains[0].shedding[0].name",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "missing-name.json",
     "reason": "A resource needs a name.",
     "path": "$.metadata",
@@ -238,11 +280,18 @@
     "schemaRejects": false
   },
   {
-    "file": "rate-reads-a-property.json",
-    "reason": "A rate of change cannot read a cell property.",
-    "path": "$.spec.strains[0].expression",
+    "file": "reaction-of-half-a-molecule.json",
+    "reason": "A reaction changes a count by a whole number.",
+    "path": "$.spec.strains[0].reactions",
     "schema": "model",
     "schemaRejects": false
+  },
+  {
+    "file": "reaction-that-changes-nothing.json",
+    "reason": "A reaction changes at least one count.",
+    "path": "$.spec.strains[0].reactions[0].changes",
+    "schema": "model",
+    "schemaRejects": true
   },
   {
     "file": "reference-model-with-a-name.json",

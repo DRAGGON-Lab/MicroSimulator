@@ -85,7 +85,7 @@ def test_growth_and_division_preserve_declared_semantics(backend: BackendKind) -
 
     parent = simulation.add_cell(initial)
     simulation.step(0.5)
-    assert math.isclose(simulation.cell(parent).length, 4.5)
+    assert math.isclose(simulation.cell(parent).length, 4.625)
 
     first, second = simulation.divide(parent)
     assert simulation.cell_count == 2
@@ -230,7 +230,7 @@ def test_species_step_dilutes_then_evaluates_typed_rates(backend: BackendKind) -
     simulation.step(0.25)
 
     result = simulation.cell(cell_id)
-    dilution = 3.0 / 3.25
+    dilution = 3.0 / 3.375
     assert simulation.species_count == 2
     assert math.isclose(result.species[0], 4.0 * dilution + 0.5, rel_tol=1.0e-6)
     assert math.isclose(

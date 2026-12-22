@@ -1,0 +1,38 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "filament"
+  },
+  "spec": {
+    "environment": {
+      "device": {
+        "type": "Chamber"
+      },
+      "fluid": {
+        "viscosity": 1.0
+      }
+    },
+    "numerics": {
+      "timeStep": 0.5
+    },
+    "strains": [
+      {
+        "divisionLength": {
+          "lower": 3.200000047683716,
+          "type": "Uniform",
+          "upper": 3.799999952316284
+        },
+        "founders": [
+          {
+            "length": 2.0
+          }
+        ],
+        "growth": 0.02310490608215332,
+        "jointStrength": 500.0,
+        "name": "cell"
+      }
+    ],
+    "title": "filament"
+  }
+}

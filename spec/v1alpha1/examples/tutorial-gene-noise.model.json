@@ -1,0 +1,167 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "gene-noise"
+  },
+  "spec": {
+    "numerics": {
+      "timeStep": 0.5
+    },
+    "strains": [
+      {
+        "assignment": [
+          {
+            "name": "cyan",
+            "value": {
+              "args": [
+                {
+                  "property": "cyan proteins"
+                },
+                {
+                  "cell": "Volume"
+                }
+              ],
+              "op": "Divide"
+            }
+          },
+          {
+            "name": "yellow",
+            "value": {
+              "args": [
+                {
+                  "property": "yellow proteins"
+                },
+                {
+                  "cell": "Volume"
+                }
+              ],
+              "op": "Divide"
+            }
+          }
+        ],
+        "divisionLength": {
+          "lower": 3.200000047683716,
+          "type": "Uniform",
+          "upper": 3.799999952316284
+        },
+        "founders": [
+          {}
+        ],
+        "growth": 0.02310490608215332,
+        "initialProperties": [
+          {
+            "name": "cyan proteins",
+            "value": {
+              "type": "Constant",
+              "value": 216.4042510986328
+            }
+          },
+          {
+            "name": "yellow proteins",
+            "value": {
+              "type": "Constant",
+              "value": 216.4042510986328
+            }
+          }
+        ],
+        "name": "cell",
+        "reactions": [
+          {
+            "changes": [
+              {
+                "name": "cyan messages",
+                "value": 1.0
+              }
+            ],
+            "propensity": 0.25
+          },
+          {
+            "changes": [
+              {
+                "name": "cyan messages",
+                "value": -1.0
+              }
+            ],
+            "propensity": {
+              "args": [
+                0.30000001192092896,
+                {
+                  "property": "cyan messages"
+                }
+              ],
+              "op": "Multiply"
+            }
+          },
+          {
+            "changes": [
+              {
+                "name": "cyan proteins",
+                "value": 1.0
+              }
+            ],
+            "propensity": {
+              "args": [
+                6.0,
+                {
+                  "property": "cyan messages"
+                }
+              ],
+              "op": "Multiply"
+            }
+          },
+          {
+            "changes": [
+              {
+                "name": "yellow messages",
+                "value": 1.0
+              }
+            ],
+            "propensity": 0.25
+          },
+          {
+            "changes": [
+              {
+                "name": "yellow messages",
+                "value": -1.0
+              }
+            ],
+            "propensity": {
+              "args": [
+                0.30000001192092896,
+                {
+                  "property": "yellow messages"
+                }
+              ],
+              "op": "Multiply"
+            }
+          },
+          {
+            "changes": [
+              {
+                "name": "yellow proteins",
+                "value": 1.0
+              }
+            ],
+            "propensity": {
+              "args": [
+                6.0,
+                {
+                  "property": "yellow messages"
+                }
+              ],
+              "op": "Multiply"
+            }
+          }
+        ],
+        "shares": [
+          "cyan messages",
+          "cyan proteins",
+          "yellow messages",
+          "yellow proteins"
+        ]
+      }
+    ],
+    "title": "gene noise"
+  }
+}

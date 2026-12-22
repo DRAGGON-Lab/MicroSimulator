@@ -5,6 +5,7 @@
 #include <ranges>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/parallel.hpp"
@@ -31,6 +32,9 @@ void validate_rate_step(const WorldState& state, const SignalGrid* grid, const R
   plan.validate();
   if (plan.species_count() != state.species_count()) {
     throw std::invalid_argument("rate plan and world state species counts disagree");
+  }
+  if (plan.property_count() > state.property_count()) {
+    throw std::invalid_argument("rate plan reads properties the world state does not hold");
   }
   if (plan.signal_count() != 0 &&
       (grid == nullptr || plan.signal_count() != grid->spec().signal_count)) {
@@ -71,6 +75,7 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
   const auto geometry = state.geometry_state();
   const auto attributes = state.cell_attributes();
   auto species_state = state.species_state();
+  const auto properties = std::as_const(state).property_state();
   // The cells meet the grid only through the plan's signals.
   const SignalGridSpec* grid_spec = plan.signal_count() != 0 ? &grid->spec() : nullptr;
   const auto old_grid = grid_spec != nullptr ? grid->levels() : std::span<const float>{};
@@ -113,7 +118,8 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
       const detail::RateInputs inputs{
           .species = cell_species,
           .signals = sampled,
-          .properties = {},
+          .properties = properties.values.subspan(cell * properties.property_count,
+                                                  properties.property_count),
           .geometry = geometry,
           .attributes = attributes,
           .cell = cell,

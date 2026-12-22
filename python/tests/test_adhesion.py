@@ -164,13 +164,14 @@ def test_both_poles_resist_elongation(backend: BackendKind) -> None:
         sim.set_links([_tether(cid, pole, Vec3(pole, 0, 0)) for pole in (-1, 1)])
         params = _parameters(stiffness=100, strength=1000)
         params.axial_stiffness = 100
+        params.overlap_tolerance = 1e-5
         response = params.growth
         response.law, response.stall_load = ms.GrowthLoadLaw.LINEAR, 5
         params.growth = response
         result = sim.step(dt, params)
         assert result.report.substeps == 1
         # Two spring extensions equal the growth under load minus compression.
-        expected = 0.2 * dt / (2 / 100 + 0.2 * dt / 5 + 2 / 100)
+        expected = 0.3 * dt / (2 / 100 + 0.3 * dt / 5 + 2 / 100)
         np.testing.assert_allclose(result.axial_loads, [expected], atol=5e-5)
         np.testing.assert_allclose(result.link_tensions, [expected, expected], atol=5e-5)
         sim.set_growth_rates([0.0])

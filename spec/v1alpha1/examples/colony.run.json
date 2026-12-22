@@ -11,7 +11,7 @@
         "strains": [
           {
             "name": "cell",
-            "growth": 0.5,
+            "growth": 0.25,
             "divisionLength": { "type": "Uniform", "lower": 3.2, "upper": 3.8 },
             "founders": [{}]
           }

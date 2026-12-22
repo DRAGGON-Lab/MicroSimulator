@@ -169,6 +169,9 @@ void Simulation::set_rate_plan(const RatePlan& plan) {
   if (plan.species_count() != state_.species_count()) {
     throw std::invalid_argument("rate plan and simulation species counts disagree");
   }
+  if (plan.property_count() > state_.property_count()) {
+    throw std::invalid_argument("rate plan reads properties the simulation does not hold");
+  }
   if (plan.signal_count() != 0 &&
       (!signal_grid_.has_value() || plan.signal_count() != signal_grid_->spec().signal_count)) {
     throw std::invalid_argument("rate plan and signal grid counts disagree");
@@ -207,6 +210,13 @@ void Simulation::set_signal_reaction(std::optional<SignalGridAffineReaction> rea
   signal_grid_->set_reaction(std::move(reaction));
 }
 
+void Simulation::set_diffusion_share(std::vector<float> share) {
+  if (!signal_grid_.has_value()) {
+    throw std::logic_error("simulation does not have a signal grid");
+  }
+  signal_grid_->set_diffusion_share(std::move(share));
+}
+
 void Simulation::set_signal_boundary_values(GridFace face, std::span<const float> values) {
   if (!signal_grid_.has_value()) {
     throw std::logic_error("simulation does not have a signal grid");
@@ -222,8 +232,8 @@ void Simulation::set_signal_boundary_patch_values(GridFace face, std::size_t pat
   signal_grid_->set_boundary_patch_values(face, patch, values);
 }
 
-std::pair<CellId, CellId> Simulation::divide(CellId parent_id, float first_fraction) {
-  return state_.divide(parent_id, first_fraction);
+std::pair<CellId, CellId> Simulation::divide(CellId parent_id, float first_fraction, bool joined) {
+  return state_.divide(parent_id, first_fraction, joined);
 }
 
 void Simulation::step(float dt) {
@@ -267,8 +277,13 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
       drift.grid = &*signal_grid_;
       drift.travel_limit = 0.25F * std::min({spacing.x, spacing.y, spacing.z});
     }
+    // A cell that has become one of a strain that forms no chains lets go.
+    detail::release_joints(state_, *dynamics, {});
     result =
         detail::advance_contact_dynamics(state_, constraints_, *backend_, dt, *dynamics, drift);
+    if (dt > 0.0F) {
+      detail::release_joints(state_, *dynamics, result.joint_tensions);
+    }
     const auto& adhesion = dynamics->adhesion;
     if (adhesion.strength > 0.0F && dt > 0.0F) {
       state_.set_link_tensions(result.link_tensions);
@@ -282,10 +297,12 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
     state_.advance_growth(dt);
     result.rest_length_increments.resize(initial_rest.size());
     const auto growth = state_.cell_attributes().growth_rates;
+    const auto radii = state_.geometry_state().radii;
     // Use the same increment as unloaded growth. Subtracting rounded
     // lengths can erase it, and the initial rest length includes recoil.
     for (std::size_t i = 0; i < initial_rest.size(); ++i) {
-      result.rest_length_increments[i] = dt > 0.0F ? growth[i] * initial_rest[i] * dt : 0.0F;
+      result.rest_length_increments[i] =
+          dt > 0.0F ? elongation_rate(growth[i], initial_rest[i], radii[i]) * dt : 0.0F;
     }
   }
   if (!std::ranges::all_of(state_.geometry_state().lengths,
@@ -310,6 +327,14 @@ std::vector<float> Simulation::evaluate_cell_rules(const CellRulePlan& plan) {
   return backend_->evaluate_cell_rules(state_, signal_grid(), plan);
 }
 
+void Simulation::advance_reactions(const ReactionPlan& plan, std::span<const std::uint64_t> streams,
+                                   float dt) {
+  if (plan.size() == 0 || state_.empty()) {
+    return;
+  }
+  backend_->advance_reactions(state_, signal_grid(), plan, streams, dt);
+}
+
 ContactGraph Simulation::find_cell_contacts(const ContactParameters& parameters) {
   return detail::find_cell_contacts(backend_->contact_step_device(), state_, parameters);
 }
@@ -318,6 +343,29 @@ ExternalContactGraph Simulation::find_external_contacts(
     const ConstraintContactParameters& parameters) {
   return detail::find_external_contacts(backend_->contact_step_device(), state_, constraints_,
                                         parameters);
+}
+
+std::vector<bool> Simulation::clear_of_walls(std::span<const Vec3> centers, float radius) {
+  std::vector<bool> clear(centers.size(), true);
+  if (centers.empty() || constraints_.empty()) {
+    return clear;
+  }
+  WorldState spheres(centers.size());
+  for (const auto& center : centers) {
+    CellInit sphere;
+    sphere.position = center;
+    sphere.length = 0.0F;
+    sphere.radius = radius;
+    static_cast<void>(spheres.add_cell(sphere));
+  }
+  const auto graph =
+      detail::find_external_contacts(backend_->contact_step_device(), spheres, constraints_, {});
+  for (const auto& contact : graph.contacts()) {
+    if (contact.signed_separation < -radius) {
+      clear[contact.cell_slot] = false;
+    }
+  }
+  return clear;
 }
 
 FlowResult Simulation::solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
@@ -357,6 +405,11 @@ std::vector<Link> Simulation::links() const {
 
 void Simulation::set_links(std::vector<Link> links) {
   state_.set_links(std::move(links));
+}
+
+std::vector<Joint> Simulation::joints() const {
+  const auto held = state_.joints();
+  return {held.begin(), held.end()};
 }
 
 std::optional<CellId> Simulation::lineage_parent(CellId id) const noexcept {
@@ -408,6 +461,9 @@ void Simulation::validate() const {
   }
   if (rate_plan_.species_count() != state_.species_count()) {
     throw std::logic_error("simulation rate plan and world species counts disagree");
+  }
+  if (rate_plan_.property_count() > state_.property_count()) {
+    throw std::logic_error("simulation rate plan reads properties the world does not hold");
   }
 }
 

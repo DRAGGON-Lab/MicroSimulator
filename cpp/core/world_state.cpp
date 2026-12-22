@@ -123,6 +123,29 @@ void order_links(std::vector<Link>& links, Holds&& holds) {
   }
 }
 
+// Orders joints by the cell whose upper tip they hold, and checks each
+// against the cells `holds` says are in the world.
+template <typename Holds>
+void order_joints(std::vector<Joint>& joints, Holds&& holds) {
+  std::ranges::sort(joints, {}, &Joint::cell);
+  std::unordered_set<CellId> joined;
+  for (std::size_t index = 0; index < joints.size(); ++index) {
+    const auto& joint = joints[index];
+    if (!holds(joint.cell) || !holds(joint.next)) {
+      throw std::invalid_argument("a joint names a cell that is not in the world");
+    }
+    if (joint.cell == joint.next) {
+      throw std::invalid_argument("a joint holds two cells together");
+    }
+    if (!std::isfinite(joint.tension)) {
+      throw std::invalid_argument("a joint's tension must be finite");
+    }
+    if ((index != 0 && joints[index - 1].cell == joint.cell) || !joined.insert(joint.next).second) {
+      throw std::invalid_argument("a tip of a cell is in at most one joint");
+    }
+  }
+}
+
 }  // namespace
 
 void WorldStateCheckpoint::validate() const {
@@ -198,6 +221,11 @@ void WorldStateCheckpoint::validate() const {
       throw std::invalid_argument("checkpoint links are not ordered by cell and pole");
     }
   }
+  auto chained = joints;
+  order_joints(chained, [&](CellId id) { return active_ids.contains(id); });
+  if (!std::ranges::equal(joints, chained, {}, &Joint::cell, &Joint::cell)) {
+    throw std::invalid_argument("checkpoint joints are not ordered by cell");
+  }
 }
 
 WorldState::WorldState(const WorldStateCheckpoint& checkpoint)
@@ -229,6 +257,10 @@ WorldState::WorldState(const WorldStateCheckpoint& checkpoint)
   for (auto& link : links_) {
     link.tension = 0.0F;
   }
+  joints_ = checkpoint.joints;
+  for (auto& joint : joints_) {
+    joint.tension = 0.0F;
+  }
   validate();
 }
 
@@ -248,6 +280,15 @@ void WorldState::set_link_tensions(std::span<const float> tensions) {
   for (std::size_t index = 0; index < links_.size(); ++index) {
     links_[index].tension = tensions[index];
   }
+}
+
+std::span<const Joint> WorldState::joints() const noexcept {
+  return joints_;
+}
+
+void WorldState::set_joints(std::vector<Joint> joints) {
+  order_joints(joints, [&](CellId id) { return contains(id); });
+  joints_ = std::move(joints);
 }
 
 std::size_t WorldState::size() const noexcept {
@@ -343,7 +384,7 @@ CellId WorldState::add_cell(const CellInit& cell) {
   return id;
 }
 
-std::pair<CellId, CellId> WorldState::divide(CellId parent_id, float first_fraction) {
+std::pair<CellId, CellId> WorldState::divide(CellId parent_id, float first_fraction, bool joined) {
   if (!(first_fraction > 0.0F && first_fraction < 1.0F)) {
     throw std::invalid_argument("first daughter fraction must lie between zero and one");
   }
@@ -397,12 +438,31 @@ std::pair<CellId, CellId> WorldState::divide(CellId parent_id, float first_fract
   if (moved) {
     order_links(links_, [&](CellId id) { return contains(id); });
   }
+  // The lower tip of the parent is its first daughter's and the upper tip its
+  // second's, so the joints to the cells before and after go to them.
+  moved = joined;
+  for (auto& joint : joints_) {
+    if (joint.next == parent_id) {
+      joint.next = first_id;
+    }
+    if (joint.cell == parent_id) {
+      joint.cell = second_id;
+      moved = true;
+    }
+  }
+  if (joined) {
+    joints_.push_back({.cell = first_id, .next = second_id});
+  }
+  if (moved) {
+    std::ranges::sort(joints_, {}, &Joint::cell);
+  }
   return {first_id, second_id};
 }
 
 void WorldState::remove_cell(CellId id) {
   const auto slot = slot_for(id);
   std::erase_if(links_, [id](const Link& link) { return link.cell == id; });
+  std::erase_if(joints_, [id](const Joint& joint) { return joint.cell == id || joint.next == id; });
   const auto last = ids_.size() - 1;
   if (slot != last) {
     ids_[slot] = ids_[last];
@@ -453,7 +513,7 @@ void WorldState::advance_growth(float dt) {
   }
   const auto grown = [&](std::size_t index) {
     const auto rest = length_[index] + compression_[index];
-    return rest + (growth_rate_[index] * rest * dt);
+    return rest + (elongation_rate(growth_rate_[index], rest, radius_[index]) * dt);
   };
   for (std::size_t index = 0; index < size(); ++index) {
     const auto candidate = grown(index);
@@ -665,9 +725,13 @@ WorldStateCheckpoint WorldState::checkpoint() const {
       .cells = cells(),
       .lineage = {},
       .links = links_,
+      .joints = joints_,
   };
   for (auto& link : result.links) {
     link.tension = 0.0F;
+  }
+  for (auto& joint : result.joints) {
+    joint.tension = 0.0F;
   }
   result.lineage.reserve(lineage_.size());
   for (const auto& [child, parent] : lineage_) {

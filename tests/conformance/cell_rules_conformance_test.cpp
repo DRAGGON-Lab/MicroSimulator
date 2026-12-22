@@ -172,9 +172,6 @@ void test_rejections(Backend backend) {
       [] { static_cast<void>(CellRulePlan(0, 0, 1, {operation(property, 1)}, {0})); });
   expect_throws<std::invalid_argument>(
       [] { static_cast<void>(CellRulePlan(0, 0, 0, {operation(signal, 0)}, {0})); });
-  expect_throws<std::invalid_argument>([] {
-    static_cast<void>(microsimulator::RatePlan(1, 0, {operation(property, 0)}, {0}, {}));
-  });
 
   auto simulation = make_simulation(backend, true);
   // A plan made for other channel counts.

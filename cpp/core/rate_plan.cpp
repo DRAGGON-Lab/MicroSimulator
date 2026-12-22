@@ -28,6 +28,32 @@ void validate_input(std::uint32_t input, std::size_t instruction_index, const ch
 
 }  // namespace
 
+std::size_t rate_operand_count(RateOp operation) noexcept {
+  switch (operation) {
+    case RateOp::negate:
+    case RateOp::exponential:
+    case RateOp::logarithm:
+      return 1;
+    case RateOp::add:
+    case RateOp::subtract:
+    case RateOp::multiply:
+    case RateOp::divide:
+    case RateOp::power:
+    case RateOp::minimum:
+    case RateOp::maximum:
+    case RateOp::less:
+    case RateOp::less_equal:
+    case RateOp::greater:
+    case RateOp::greater_equal:
+    case RateOp::equal:
+      return 2;
+    case RateOp::select:
+      return 3;
+    default:
+      return 0;
+  }
+}
+
 void validate_rate_program(std::span<const RateInstruction> instructions,
                            std::span<const std::uint32_t> outputs, std::size_t species_count,
                            std::size_t signal_count, std::size_t property_count, bool for_cell_rule,
@@ -62,9 +88,6 @@ void validate_rate_program(std::span<const RateInstruction> instructions,
         }
         break;
       case RateOp::property:
-        if (!for_cell_rule) {
-          fail("cannot read cell properties");
-        }
         if (instruction.first >= property_count) {
           fail("instruction uses an unknown property");
         }
@@ -120,12 +143,13 @@ void validate_rate_program(std::span<const RateInstruction> instructions,
   }
 }
 
-RatePlan::RatePlan(std::size_t species_count, std::size_t signal_count,
+RatePlan::RatePlan(std::size_t species_count, std::size_t signal_count, std::size_t property_count,
                    std::vector<RateInstruction> instructions,
                    std::vector<std::uint32_t> species_outputs,
                    std::vector<std::uint32_t> signal_outputs)
     : species_count_(species_count),
       signal_count_(signal_count),
+      property_count_(property_count),
       instructions_(std::move(instructions)),
       species_outputs_(std::move(species_outputs)),
       signal_outputs_(std::move(signal_outputs)) {
@@ -136,7 +160,7 @@ RatePlan RatePlan::zero(std::size_t species_count) {
   if (species_count == 0) {
     return {};
   }
-  return RatePlan(species_count, 0, {{.operation = RateOp::constant}},
+  return RatePlan(species_count, 0, 0, {{.operation = RateOp::constant}},
                   std::vector<std::uint32_t>(species_count, 0), {});
 }
 
@@ -146,6 +170,10 @@ std::size_t RatePlan::species_count() const noexcept {
 
 std::size_t RatePlan::signal_count() const noexcept {
   return signal_count_;
+}
+
+std::size_t RatePlan::property_count() const noexcept {
+  return property_count_;
 }
 
 std::span<const RateInstruction> RatePlan::instructions() const& noexcept {
@@ -167,10 +195,10 @@ void RatePlan::validate() const {
   if (signal_outputs_.size() != signal_count_) {
     throw std::invalid_argument("rate plan signal outputs must match its signal count");
   }
-  validate_rate_program(instructions_, species_outputs_, species_count_, signal_count_, 0, false,
-                        "rate plan");
-  validate_rate_program(instructions_, signal_outputs_, species_count_, signal_count_, 0, false,
-                        "rate plan");
+  validate_rate_program(instructions_, species_outputs_, species_count_, signal_count_,
+                        property_count_, false, "rate plan");
+  validate_rate_program(instructions_, signal_outputs_, species_count_, signal_count_,
+                        property_count_, false, "rate plan");
 }
 
 float effective_cell_volume(float length, float radius) noexcept {

@@ -77,7 +77,8 @@ pub use crate::documents::{
     ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
     NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
     NumericsSignalsSolver as SignalSolver, Port, PortSchedule, PortSide as Face,
-    ReferenceQualifier as Qualifier, StrainJitter as Jitter, SubstrateDevice,
+    ReferenceQualifier as Qualifier, StrainDivisionAxis as DivisionAxis, StrainJitter as Jitter,
+    SubstrateDevice,
 };
 
 /// An expression. A comparison is 1 where it holds and 0 elsewhere, and a
@@ -218,6 +219,12 @@ macro_rules! symbol {
         impl From<&$type> for Expr {
             fn from(symbol: &$type) -> Self {
                 symbol.expression.clone()
+            }
+        }
+
+        impl From<&$type> for String {
+            fn from(symbol: &$type) -> Self {
+                symbol.name.clone()
             }
         }
 
@@ -546,7 +553,7 @@ impl Strain {
         &self.rules
     }
 
-    /// Elongates at this rate, per unit time, as a fraction of its length.
+    /// Grows at this rate, per unit time, as a fraction of its biomass.
     pub fn grows(mut self, rate: impl Into<Expr>) -> Self {
         self.rules.growth = Some(rate.into().0);
         self
@@ -628,6 +635,12 @@ impl Strain {
         self
     }
 
+    /// Gives each daughter a new axis, as a coccus divides in a new plane.
+    pub fn reorienting(mut self, axis: DivisionAxis) -> Self {
+        self.rules.division_axis = Some(axis);
+        self
+    }
+
     /// Each daughter takes the parent's level of these species times a draw.
     pub fn inheriting<'a>(
         mut self,
@@ -649,10 +662,102 @@ impl Strain {
         self
     }
 
+    /// Shares these counts out: each molecule goes to one daughter or the
+    /// other at random, with the probability of that daughter's share of the
+    /// biomass.
+    pub fn sharing<'a>(mut self, counts: impl IntoIterator<Item = &'a Property>) -> Self {
+        let shares = self.rules.shares.get_or_insert_default();
+        for count in counts {
+            if !shares.contains(&count.name) {
+                shares.push(count.name.clone());
+            }
+        }
+        self
+    }
+
+    /// A reaction among molecules that a cell holds in whole numbers: what one
+    /// occurrence adds to each property that counts a kind, and its
+    /// propensity, the probability per unit time that it happens next. One
+    /// that would take a count below zero does not happen. Two molecules of
+    /// one kind meet in `n (n - 1) / 2` ways.
+    pub fn reacts(
+        mut self,
+        changes: impl IntoIterator<Item = Named<f64>>,
+        propensity: impl Into<Expr>,
+    ) -> Self {
+        self.rules
+            .reactions
+            .get_or_insert_default()
+            .push(documents::Reaction {
+                changes: changes.into_iter().collect(),
+                propensity: propensity.into().0,
+            });
+        self
+    }
+
     /// When a fixed cell divides, the daughter nearer the place its lineage
     /// was first fixed stays fixed and the other is released.
     pub fn anchoring(mut self) -> Self {
         self.rules.anchors = Some(true);
+        self
+    }
+
+    /// Swims along its axis at this speed, in length per unit time, through
+    /// fluid that nothing else disturbs. Friction and neighbors slow it, and
+    /// a wall can stop it.
+    pub fn swims(mut self, speed: impl Into<Expr>) -> Self {
+        self.rules.swimming = Some(speed.into().0);
+        self
+    }
+
+    /// Turns at once to a direction drawn from all directions alike, at this
+    /// rate per unit time. A negative rate is none.
+    pub fn tumbles(mut self, rate: impl Into<Expr>) -> Self {
+        self.rules.tumbling = Some(rate.into().0);
+        self.rules.tumbles_in_plane = None;
+        self
+    }
+
+    /// Tumbles to a direction drawn in the x/y plane.
+    pub fn tumbles_in_plane(mut self, rate: impl Into<Expr>) -> Self {
+        self.rules.tumbling = Some(rate.into().0);
+        self.rules.tumbles_in_plane = Some(true);
+        self
+    }
+
+    /// Holds on to the cells of a strain that it touches, as through the
+    /// polymers on their surfaces: it takes a pull of more than `force`, in
+    /// pN, to part two of them. A strain may hold on to its own kind. Either
+    /// strain of a pair states the force for both. The other strain is a
+    /// strain or the name of one.
+    pub fn sticks_to(mut self, other: impl Into<String>, force: f64) -> Self {
+        put(&mut self.rules.cohesion, &other.into(), force);
+        self
+    }
+
+    /// Grows as a chain: the daughters of a division stay joined end to end,
+    /// until something pulls them apart with `strength`, in pN. A chain bends
+    /// at its joints, where the caps of its cells press on each other.
+    pub fn chains(mut self, strength: f64) -> Self {
+        self.rules.joint_strength = Some(strength);
+        self
+    }
+
+    /// Slows the diffusion of every signal where the cells are, as the signal
+    /// has to go around them or through them. Inside a cell it diffuses at the
+    /// share `inside` of its diffusivity in the medium, from zero, which nothing
+    /// enters, to one.
+    pub fn slows_diffusion(mut self, inside: f64) -> Self {
+        self.rules.diffusion_inside = Some(inside);
+        self
+    }
+
+    /// Sheds matrix, as a biofilm's cells shed the polymers they live in: round
+    /// particles that are cells of the strain `matrix` and start where they touch
+    /// the cell, anywhere on its surface. The rate is the biomass of matrix per
+    /// unit time as a fraction of the cell's own. It takes nothing from the cell.
+    pub fn sheds(mut self, matrix: impl Into<String>, rate: impl Into<Expr>) -> Self {
+        put(&mut self.rules.shedding, &matrix.into(), rate.into().0);
         self
     }
 
@@ -1055,7 +1160,7 @@ impl ModelBuilder {
         self
     }
 
-    /// What the cells degrade is refreshed every this many steps, with each
+    /// What the cells degrade, and how they slow diffusion, is refreshed every this many steps, with each
     /// cell's biomass spread over a radius.
     pub fn refreshing_degradation_every(mut self, steps: u64, averaging_radius: f64) -> Self {
         self.degradation = Some(steps);

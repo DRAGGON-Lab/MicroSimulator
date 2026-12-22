@@ -13,7 +13,7 @@ namespace {
 
 microsimulator::RatePlan make_rate_plan() {
   using enum microsimulator::RateOp;
-  return microsimulator::RatePlan(2, 0,
+  return microsimulator::RatePlan(2, 0, 0,
                                          {
                                              {.operation = species, .first = 0},
                                              {.operation = species, .first = 1},

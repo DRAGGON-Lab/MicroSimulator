@@ -88,8 +88,13 @@
           {
             "addsLength": false,
             "anchors": false,
+            "cohesion": [],
+            "jointStrength": 0,
+            "diffusionInside": 1,
+            "tumblesInPlane": false,
             "assignment": [],
             "degradation": [],
+            "divisionAxis": "Same",
             "divisionLength": {
               "lower": 3.200000047683716,
               "type": "Uniform",
@@ -115,7 +120,7 @@
                 "species": []
               }
             ],
-            "growth": 0.5,
+            "growth": 0.25,
             "inheritance": [],
             "initialProperties": [],
             "initialSpecies": [],
@@ -123,6 +128,9 @@
             "name": "cell",
             "partitions": [],
             "radius": 0.5,
+            "reactions": [],
+            "shares": [],
+            "shedding": [],
             "transitions": []
           }
         ],

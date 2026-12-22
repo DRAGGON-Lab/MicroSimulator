@@ -20,6 +20,7 @@
 #include "core/boundary_values.hpp"
 #include "core/cell_rule_launch.hpp"
 #include "core/rate_launch.hpp"
+#include "core/reaction_launch.hpp"
 #include "core/shared_constants.hpp"
 #include "core/signal_jacobi.hpp"
 #include "cuda_buffer.cuh"
@@ -131,9 +132,10 @@ class CudaBackend final : public ComputeBackend {
       copy_to_device(coupled_species_levels_, species_levels,
                      "failed to upload CUDA coupled species levels");
     }
-    const auto [centers_device, shapes_device, growth_device, types_device] =
-        inputs_.upload<float4, float4, float, std::int32_t>(
-            stream_, launch.centers, launch.geometry, launch.growth_rates, launch.cell_types);
+    const auto [centers_device, shapes_device, growth_device, types_device, properties_device] =
+        inputs_.upload<float4, float4, float, std::int32_t, float>(
+            stream_, launch.centers, launch.geometry, launch.growth_rates, launch.cell_types,
+            launch.properties);
     upload_cached(coupled_instructions_, launch.instructions,
                   "failed to upload CUDA coupled instructions");
     upload_cached(coupled_species_outputs_, launch.species_outputs,
@@ -174,13 +176,14 @@ class CudaBackend final : public ComputeBackend {
     }
     check_cuda(
         cuda::launch_advance_coupled(
-            coupled_species_levels_.data(), centers_device, shapes_device, growth_device,
-            types_device, coupled_instructions_.data(), coupled_species_outputs_.data(),
-            coupled_signal_outputs_.data(), coupled_workspace_.data(), coupled_grid_levels_.data(),
-            coupled_grid_output_.data(), signal_obstacles_.data(),
-            coupled_cell_signal_rates_.data(), &signal_start_.data()->error, shape, origin, spacing,
-            dt, launch.species_count, launch.signal_count, launch.instruction_count,
-            launch.cell_count, launch.exchanges() ? launch.level_count : 0, scatter_ends,
+            coupled_species_levels_.data(), properties_device, centers_device, shapes_device,
+            growth_device, types_device, coupled_instructions_.data(),
+            coupled_species_outputs_.data(), coupled_signal_outputs_.data(),
+            coupled_workspace_.data(), coupled_grid_levels_.data(), coupled_grid_output_.data(),
+            signal_obstacles_.data(), coupled_cell_signal_rates_.data(),
+            &signal_start_.data()->error, shape, origin, spacing, dt, launch.species_count,
+            launch.property_count, launch.signal_count, launch.instruction_count, launch.cell_count,
+            launch.exchanges() ? launch.level_count : 0, scatter_ends,
             coupled_scatter_cells_.data(), stream_),
         "failed to launch the CUDA coupled kernels");
 
@@ -231,36 +234,19 @@ class CudaBackend final : public ComputeBackend {
       return results;
     }
 
-    // Sample scratch is unused when the plan reads no grid values.
-    const auto held = [](std::size_t count) { return std::max<std::size_t>(count, 1); };
-    cell_rule_instructions_.reserve(launch.instructions.size(), "cell rule instructions");
-    cell_rule_outputs_.reserve(launch.outputs.size(), "cell rule outputs");
-    cell_rule_samples_.reserve(held(launch.sample_count()), "cell rule signal samples");
-    cell_rule_workspace_.reserve(launch.workspace_count(), "cell rule workspace");
+    const auto rules = upload_cell_rules(launch);
     cell_rule_results_.reserve(results.size(), "cell rule results");
     cell_rule_error_.reserve(1, "cell rule error flag");
-
-    const bool reuse = matches_levels(launch.levels);
-    const auto [centers_device, shapes_device, growth_device, types_device, species_device,
-                properties_device, levels_device, solid_device] =
-        inputs_.upload<float4, float4, float, std::int32_t, float, float, float, std::uint8_t>(
-            stream_, launch.centers, launch.geometry, launch.growth_rates, launch.cell_types,
-            launch.species, launch.properties, reuse ? std::span<const float>{} : launch.levels,
-            launch.solid);
-    upload_cached(cell_rule_instructions_, launch.instructions,
-                  "failed to upload CUDA cell rule instructions");
-    upload_cached(cell_rule_outputs_, launch.outputs, "failed to upload CUDA cell rule outputs");
     check_cuda(cudaMemsetAsync(cell_rule_error_.data(), 0, sizeof(std::uint32_t), stream_),
                "failed to clear the CUDA cell rule error flag");
 
-    check_cuda(
-        cuda::launch_evaluate_cell_rules(
-            centers_device, shapes_device, growth_device, types_device, species_device,
-            properties_device, reuse ? resident_levels_ : levels_device, solid_device,
-            cell_rule_instructions_.data(), cell_rule_outputs_.data(), cell_rule_samples_.data(),
-            cell_rule_workspace_.data(), cell_rule_results_.data(), cell_rule_error_.data(),
-            as_cuda<cuda::device::CellRuleData>(launch.data), stream_),
-        "failed to launch the CUDA cell rule kernel");
+    check_cuda(cuda::launch_evaluate_cell_rules(
+                   rules.centers, rules.shapes, rules.growth_rates, rules.cell_types, rules.species,
+                   rules.properties, rules.levels, rules.solid, cell_rule_instructions_.data(),
+                   cell_rule_outputs_.data(), cell_rule_samples_.data(),
+                   cell_rule_workspace_.data(), cell_rule_results_.data(), cell_rule_error_.data(),
+                   as_cuda<cuda::device::CellRuleData>(launch.data), stream_),
+               "failed to launch the CUDA cell rule kernel");
 
     std::uint32_t error = 0;
     check_cuda(cudaMemcpyAsync(&error, cell_rule_error_.data(), sizeof(error),
@@ -271,6 +257,42 @@ class CudaBackend final : public ComputeBackend {
     check_cuda(cudaStreamSynchronize(stream_), "CUDA cell rule download failed");
     detail::check_cell_rule_status(error);
     return results;
+  }
+
+  void advance_reactions(WorldState& state, const SignalGrid* grid, const ReactionPlan& plan,
+                         std::span<const std::uint64_t> streams, float dt) override {
+    activate_device();
+    const DrainOnFailure drain{stream_};
+    const auto launch = detail::plan_reactions(state, grid, plan, streams, dt);
+    const auto rules = upload_cell_rules(launch.rules);
+    const auto [ends_device, changes_device, streams_device, progress_device] =
+        reaction_inputs_.upload<std::uint32_t, cuda::device::CountChange, std::uint64_t,
+                                cuda::device::ReactionProgress>(
+            stream_, launch.change_ends, launch.changes, launch.streams, launch.progress);
+    cell_rule_error_.reserve(1, "reaction status");
+    std::uint32_t status = 0;
+    do {
+      check_cuda(cudaMemsetAsync(cell_rule_error_.data(), 0, sizeof(std::uint32_t), stream_),
+                 "failed to clear the CUDA reaction status");
+      check_cuda(
+          cuda::launch_advance_reactions(
+              rules.centers, rules.shapes, rules.growth_rates, rules.cell_types, rules.species,
+              rules.properties, rules.levels, rules.solid, cell_rule_instructions_.data(),
+              cell_rule_outputs_.data(), cell_rule_samples_.data(), cell_rule_workspace_.data(),
+              ends_device, changes_device, streams_device, progress_device, cell_rule_error_.data(),
+              as_cuda<cuda::device::CellRuleData>(launch.rules.data),
+              as_cuda<cuda::device::ReactionData>(launch.data), stream_),
+          "failed to launch the CUDA reaction kernel");
+      check_cuda(cudaMemcpyAsync(&status, cell_rule_error_.data(), sizeof(status),
+                                 cudaMemcpyDeviceToHost, stream_),
+                 "failed to download the CUDA reaction status");
+      check_cuda(cudaStreamSynchronize(stream_), "CUDA reaction execution failed");
+    } while (detail::reactions_unfinished(status));
+    auto counts = state.property_state().values;
+    check_cuda(cudaMemcpyAsync(counts.data(), rules.properties, counts.size_bytes(),
+                               cudaMemcpyDeviceToHost, stream_),
+               "failed to download CUDA reaction counts");
+    check_cuda(cudaStreamSynchronize(stream_), "CUDA reaction download failed");
   }
 
   [[nodiscard]] detail::ContactStepDevice& contact_step_device() override {
@@ -295,6 +317,46 @@ class CudaBackend final : public ComputeBackend {
   }
 
  private:
+  // Where the device holds what the program of a cell rule plan reads.
+  struct CellRuleInputs {
+    float4* centers;
+    float4* shapes;
+    float* growth_rates;
+    std::int32_t* cell_types;
+    float* species;
+    float* properties;
+    const float* levels;
+    std::uint8_t* solid;
+  };
+
+  // Puts them there, and makes room for what the program samples and works
+  // out.
+  CellRuleInputs upload_cell_rules(const detail::CellRuleLaunch& launch) {
+    // Sample scratch is unused when the plan reads no grid values.
+    const auto held = [](std::size_t count) { return std::max<std::size_t>(count, 1); };
+    cell_rule_instructions_.reserve(launch.instructions.size(), "cell rule instructions");
+    cell_rule_outputs_.reserve(launch.outputs.size(), "cell rule outputs");
+    cell_rule_samples_.reserve(held(launch.sample_count()), "cell rule signal samples");
+    cell_rule_workspace_.reserve(launch.workspace_count(), "cell rule workspace");
+    const bool reuse = matches_levels(launch.levels);
+    const auto [centers, shapes, growth_rates, cell_types, species, properties, levels, solid] =
+        inputs_.upload<float4, float4, float, std::int32_t, float, float, float, std::uint8_t>(
+            stream_, launch.centers, launch.geometry, launch.growth_rates, launch.cell_types,
+            launch.species, launch.properties, reuse ? std::span<const float>{} : launch.levels,
+            launch.solid);
+    upload_cached(cell_rule_instructions_, launch.instructions,
+                  "failed to upload CUDA cell rule instructions");
+    upload_cached(cell_rule_outputs_, launch.outputs, "failed to upload CUDA cell rule outputs");
+    return {centers,
+            shapes,
+            growth_rates,
+            cell_types,
+            species,
+            properties,
+            reuse ? resident_levels_ : levels,
+            solid};
+  }
+
   void activate_device() {
     check_cuda(cudaSetDevice(device_index_), "failed to activate the CUDA device");
   }
@@ -337,6 +399,7 @@ class CudaBackend final : public ComputeBackend {
     // A refresh usually changes only values. Reuse the graph when all its
     // bindings survive. Value arguments are checked by the graph key.
     if (signal_count > signal_diffusion_.capacity() ||
+        spec.diffusion_share.size() > signal_diffusion_share_.capacity() ||
         level_count > signal_reaction_source_.capacity() ||
         spec.site_count() > signal_obstacles_.capacity() ||
         spec.x_face_count() > signal_x_faces_.capacity() ||
@@ -347,6 +410,8 @@ class CudaBackend final : public ComputeBackend {
       for (auto& graph : signal_graphs_) graph.reset();
     }
     signal_diffusion_.reserve(signal_count, "signal-grid diffusion");
+    signal_diffusion_share_.reserve(std::max<std::size_t>(spec.diffusion_share.size(), 1),
+                                    "signal-grid diffusion share");
     signal_reaction_source_.reserve(level_count, "signal-grid affine sources");
     signal_reaction_loss_.reserve(level_count, "signal-grid affine losses");
     signal_obstacles_.reserve(spec.site_count(), "signal-grid obstacles");
@@ -368,6 +433,10 @@ class CudaBackend final : public ComputeBackend {
     signal_fluid_sites_.reserve(std::max<std::size_t>(fluid.size(), 1), "signal-grid fluid sites");
 
     upload_cached(signal_diffusion_, spec.diffusion, "failed to upload CUDA signal-grid diffusion");
+    if (!spec.diffusion_share.empty()) {
+      upload_cached(signal_diffusion_share_, spec.diffusion_share,
+                    "failed to upload CUDA signal-grid diffusion share");
+    }
     upload_cached(signal_fixed_values_, boundary_table.values,
                   "failed to upload CUDA signal-grid boundary values");
     upload_cached(signal_reaction_source_, reaction_source,
@@ -413,6 +482,8 @@ class CudaBackend final : public ComputeBackend {
     grid_operator_.has_velocity_field = static_cast<std::uint32_t>(spec.velocity_field.has_value());
     grid_operator_.signal_count = static_cast<std::uint32_t>(signal_count);
     grid_operator_.diffusion = signal_diffusion_.data();
+    grid_operator_.diffusion_share =
+        spec.diffusion_share.empty() ? nullptr : signal_diffusion_share_.data();
     grid_operator_.fixed_values = signal_fixed_values_.data();
     grid_operator_.reaction_source = signal_reaction_source_.data();
     grid_operator_.reaction_loss = signal_reaction_loss_.data();
@@ -668,6 +739,7 @@ class CudaBackend final : public ComputeBackend {
   cuda::ResolvedFlowState resolved_flow_;
 
   PlanBuffer<float> signal_diffusion_;
+  PlanBuffer<float> signal_diffusion_share_;
   PlanBuffer<float> signal_fixed_values_;
   PlanBuffer<float> signal_reaction_source_;
   PlanBuffer<float> signal_reaction_loss_;
@@ -727,6 +799,7 @@ class CudaBackend final : public ComputeBackend {
   CudaBuffer<float> cell_rule_workspace_;
   CudaBuffer<float> cell_rule_results_;
   CudaBuffer<std::uint32_t> cell_rule_error_;
+  PackedInputs reaction_inputs_;
 
   CudaBuffer<cuda::SignalSweepStateGpu> signal_sweep_state_;
   // Three input bindings for each batch size, plus the initial norm graph.

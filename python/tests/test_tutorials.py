@@ -15,7 +15,7 @@ _TUTORIALS = _ROOT / "examples" / "tutorials"
 _MODELS: tuple[tuple[str, dict[str, JSONValue]], ...] = (
     *(
         ("biophysics.py", {"scenario": scenario})
-        for scenario in ("basics", "two_types", "short_cells", "competition", "box")
+        for scenario in ("basics", "two_types", "short_cells", "cocci", "competition", "box")
     ),
     *(
         ("gene_expression.py", {"scenario": scenario})
@@ -35,8 +35,13 @@ _MODELS: tuple[tuple[str, dict[str, JSONValue]], ...] = (
         ("simbol_circuits.py", {"circuit": circuit})
         for circuit in ("bba_0001", "bba_0002", "bba_0003", "bba_0004", "bba_0005", "bba_i5200")
     ),
+    ("gene_noise.py", {}),
+    ("sticky_mat.py", {}),
+    ("filament.py", {}),
+    ("biofilm.py", {}),
     ("plasmid_segregation.py", {"copies_per_cell": 10}),
     ("conjugation.py", {"transfer_probability": 0.1}),
+    ("chemotaxis.py", {}),
     ("danino_clock.py", {}),
     ("biopixel_trap.py", {}),
     ("pillar_channel.py", {}),
@@ -44,7 +49,7 @@ _MODELS: tuple[tuple[str, dict[str, JSONValue]], ...] = (
 
 # Every model whose cells divide at a length drawn for each of them.
 _FOUNDER_MODELS: tuple[tuple[str, dict[str, JSONValue]], ...] = (
-    *_MODELS,
+    *(entry for entry in _MODELS if entry[0] != "chemotaxis.py"),
     ("../culture_dish.py", {}),
     ("../microfluidic_trap.py", {}),
 )
@@ -118,7 +123,7 @@ def test_minimal_and_batch_examples_take_their_parameters() -> None:
     batch.run(steps=10, dt=0.1)
     assert batch.cell_count == 1
     assert batch.growth_rates().tolist() == [0.5]
-    assert math.isclose(float(batch.lengths()[0]), 2.0 * 1.05**10, rel_tol=1e-5)
+    assert math.isclose(float(batch.lengths()[0]), 3.0 * 1.05**10 - 1.0, rel_tol=1e-5)
     # The founder's place comes from the seed alone.
     again, _ = _build("../batch_model.py", 3)
     other, _ = _build("../batch_model.py", 4)
