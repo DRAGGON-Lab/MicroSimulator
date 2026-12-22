@@ -1,0 +1,232 @@
+% The template deck: one frame of every kind the MicroSimulator theme sets.
+% A new deck starts from a copy of the frames it needs. Build it from slides/
+% with `make template/template`.
+\documentclass[aspectratio=169, 11pt]{beamer}
+\usetheme{microsimulator}
+
+\deckseries{The MicroSimulator Beamer theme}
+\title[Slide template]{Slide Template}
+\subtitle{Every kind of frame the theme sets, to copy into a new deck}
+\author{Mike Arpaia}
+\institute{DRAGGON Lab}
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{frame}{What this deck holds}
+  Each frame below shows one thing the theme sets, with content taken from the model the engine implements. A new deck starts from a copy of the frames it needs.
+  \begin{itemize}
+    \item Text and lists, in Inter, under titles set in Outfit.
+    \item Mathematics in Libertinus Math, with definitions, theorems and their proofs.
+    \item Figures, TikZ diagrams and pgfplots plots in the kit's palette.
+    \item Tables, and code in Inconsolata LGC.
+    \item Frames set on the navy stage: the title, each section, and a standout.
+  \end{itemize}
+\end{frame}
+
+\section{Text}
+
+\begin{frame}{A colony in a device}{The question the model is built to answer}
+  A trap is a chamber cut into the side of a channel. Medium flows along the channel and past the mouth of the chamber, and a few bacteria placed in the chamber grow into a colony that fills it.
+  \begin{itemize}
+    \item The cells are rods. Each one lengthens and then divides in two.
+    \item A cell at the mouth is pushed out into the channel and carried away.
+    \begin{itemize}
+      \item A cell at the back stays where it is.
+      \item It grows more slowly. \alert{Why?}
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The four parts of the model}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{enumerate}
+        \item The flow of medium through the device.
+        \item The nutrient that the flow carries.
+        \item The growth of every cell.
+        \item The contacts between cells and walls.
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{description}
+        \item[Flow] needs the colony, an obstacle to it.
+        \item[Nutrient] needs the flow and the cells.
+        \item[Growth] needs nutrient and contact.
+        \item[Contact] needs growth and the flow.
+      \end{description}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{Mathematics}
+
+\begin{frame}{Equations}
+  The centerline of a cell, of length $l$, lengthens at a rate set by the nutrient it finds and the load it bears:
+  \[
+    \frac{dl}{dt} = \gamma(c)\, f(F)\, l, \qquad 0 \le f(F) \le 1 .
+  \]
+  The medium flows as a Stokes--Brinkman fluid in the device $\Omega$:
+  \begin{align*}
+    \mu\,\bigl(\Delta u - d\,u + s\bigr) - \nabla p &= 0 \qquad \text{in } \Omega,\\
+    \nabla \cdot u &= 0 \qquad \text{in } \Omega.
+  \end{align*}
+\end{frame}
+
+\begin{frame}{Definitions and theorems}
+  \begin{definition}[A flow of a device]
+    A pair $(u, p)$ that satisfies the Stokes--Brinkman equations in $\Omega$ with viscosity $\mu$, drag density $d$ and source $s$.
+  \end{definition}
+  \begin{theorem}[Flows superpose]
+    If $(u_a, p_a)$ and $(u_b, p_b)$ are flows of one device with the same $\mu$ and $d$ and sources $s_a$ and $s_b$, then $(u_a + u_b,\, p_a + p_b)$ is a flow with source $s_a + s_b$.
+  \end{theorem}
+  \source{In Lean: \code{StokesBrinkmanFlow.momentum\_add}, in \code{Flow/Stokes/Equation.lean}.}
+\end{frame}
+
+\begin{frame}{A theorem and its proof}
+  \begin{theorem}[A short step keeps a concentration non-negative]
+    Let $\Delta t > 0$, $k_1, k_2, \lambda \ge 0$ and $\Delta t\,(k_1 + k_2 + \lambda) \le 1$. If $c$, $c_1$ and $c_2$ are not negative, neither is $c'$.
+  \end{theorem}
+  \begin{proof}
+    Collect the update by concentration:
+    \[
+      c' = \underbrace{\bigl(1 - \Delta t\,(k_1 + k_2 + \lambda)\bigr)}_{w}\,c
+         + \underbrace{\Delta t\,k_1}_{w_1}\,c_1
+         + \underbrace{\Delta t\,k_2}_{w_2}\,c_2 .
+    \]
+    Every weight is non-negative, so $c' \ge 0$.
+  \end{proof}
+\end{frame}
+
+\begin{frame}{Examples and alerts}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{example}[Scales]
+        Medium at \qty{1}{\milli\metre\per\second} crosses a cell \qty{2}{\micro\metre} long in \qty{2}{\milli\second}. The colony doubles in about \qty{e3}{\second}.
+      \end{example}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{An assumption}
+        The flow is taken as steady between two steps of the colony.
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+  \begin{block}{}
+    A block with no title is a plain panel, for a remark.
+  \end{block}
+\end{frame}
+
+\section{Figures}
+
+\begin{frame}{A figure}
+  \begin{figure}
+    \includegraphics[height=0.62\textheight]{../../docs/assets/desktop-app-run.png}
+    \caption{A run in the desktop app: a colony in a microfluidic trap, colored by growth rate.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}[stage]{A frame on the stage}
+  \centering
+  \includegraphics[height=0.66\textheight]{../../docs/assets/website-home.png}
+\end{frame}
+
+\begin{frame}{A diagram}
+  \begin{columns}[c, onlytextwidth]
+    \begin{column}{0.4\textwidth}
+      No part of the model can be computed alone. Each hands a quantity to the next, and the model is right only if every quantity that leaves one calculation is the one that enters the next.
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \centering
+      \begin{tikzpicture}[node distance=15mm and 24mm]
+        \node[ms accent box] (flow) {Flow\\[-0.3mm]{\scriptsize$u,\ p$}};
+        \node[ms box, right=of flow] (solute) {Nutrient\\[-0.3mm]{\scriptsize$c$}};
+        \node[ms box, below=of solute] (growth) {Growth\\[-0.3mm]{\scriptsize$dl/dt$}};
+        \node[ms box, below=of flow] (contact) {Contact\\[-0.3mm]{\scriptsize$F$}};
+        \draw[ms arrow] (flow) -- node[ms label, above] {velocity} (solute);
+        \draw[ms arrow] (solute) -- node[ms label, right] {concentration} (growth);
+        \draw[ms arrow] (growth) -- node[ms label, below] {elongation} (contact);
+        \draw[ms arrow] (contact) -- node[ms label, left] {drag} (flow);
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{A plot}
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+        width=0.86\textwidth, height=0.6\textheight,
+        xlabel={depth into the chamber, $x/L$},
+        ylabel={relative value},
+        xmin=0, xmax=1, ymin=0, ymax=1.05,
+        legend pos=south west, domain=0:1, samples=80,
+      ]
+      \addplot {exp(-3*x)};
+      \addlegendentry{nutrient, $c/c_0$}
+      \addplot {exp(-3*x)/(0.2 + exp(-3*x)) * 1.2};
+      \addlegendentry{first factor, $\gamma(c)/\gamma_{\max}$}
+      \addplot {1 - 0.85*x^2};
+      \addlegendentry{second factor, $f(F)$}
+    \end{axis}
+  \end{tikzpicture}
+  \source{Schematic profiles, drawn to show the plot style; not computed by the engine.}
+\end{frame}
+
+\begin{frame}{A table}
+  \centering
+  \begin{tabular}{llr}
+    \toprule
+    Quantity & Symbol & Order of magnitude \\
+    \midrule
+    Width of a cell & $w$ & \qty{1}{\micro\metre} \\
+    Speed of the medium & $U$ & \qty{e3}{\micro\metre\per\second} \\
+    Kinematic viscosity of water & $\nu$ & \qty{e6}{\micro\metre\squared\per\second} \\
+    Diffusivity of glucose & $D$ & \qty{600}{\micro\metre\squared\per\second} \\
+    Doubling time & $T$ & \qty{e3}{\second} \\
+    \bottomrule
+  \end{tabular}
+  \vspace*{3mm}
+  \source{Values from the book's chapter on scales.}
+\end{frame}
+
+\section{Code}
+
+\begin{frame}{Lean}
+  The library states the model and proves what the engine relies on.
+  \sourcefile{momentum_add.lean}
+\end{frame}
+
+\begin{frame}{Python}
+  A model is written with the \code{microsimulator} package, as in \code{examples/tutorials/biophysics.py}.
+  \sourcefile{strain.py}
+\end{frame}
+
+\begin{frame}[standout]
+  Hunger shows in the first factor,\\
+  and load in the second.
+\end{frame}
+
+\appendix
+
+\begin{frame}{Notation}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{description}
+        \item[$u,\ p$] velocity and pressure
+        \item[$\mu,\ d$] viscosity and drag density
+        \item[$c$] concentration of nutrient
+      \end{description}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{description}
+        \item[$l$] length of a cell's centerline
+        \item[$F$] load along a cell's axis
+        \item[$\gamma,\ f$] the two factors of growth
+      \end{description}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}
