@@ -1,0 +1,220 @@
+module
+
+public import Mathlib.Analysis.ODE.Gronwall /- le_gronwallBound_of_liminf_deriv_right_le -/
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.AbsolutelyContinuousFun /- products -/
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus /- d/dt ∫ -/
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.LebesgueDifferentiationThm /- a.e. -/
+
+/-!
+# Quantities that are integrals of their rates
+
+The rate at which a quantity changes can jump, when two cells touch for example. The quantity then
+has no derivative at that time, but it is still the integral of its rate,
+
+  `f(t) = f(0) + ∫₀ᵗ rate`,
+
+and `Integrates` states a law of change in this form. Such quantities have what differentiable ones
+have: they are continuous, they obey the product rule, and one that decays at the rate `r` while it
+is fed is what is left of the start and of all that was fed since, `integrates_decay_iff`.
+
+A quantity that is at most `a` and `b` times its own integral over the time so far grows no faster
+than `a exp(b t)`. This is Grönwall's inequality, and `le_mul_exp_of_le_integral` states it for
+quantities that need not be continuous.
+-/
+
+@[expose] public section
+
+open MeasureTheory Set
+
+namespace MicroSimulator
+
+/-- **A quantity that changes at a rate** over the times from zero to `T`: it is the integral of its
+rate. -/
+structure Integrates {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (T : ℝ)
+    (f rate : ℝ → E) : Prop where
+  /-- the rate can be integrated -/
+  integrable : IntervalIntegrable rate volume 0 T
+  /-- the change of the quantity is the integral of its rate -/
+  eq : ∀ t ∈ Icc 0 T, f t = f 0 + ∫ s in 0..t, rate s
+
+/-- A quantity that is the integral of its rate varies continuously. -/
+theorem Integrates.continuousOn {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {T : ℝ}
+    {f rate : ℝ → E} (T_nonneg : 0 ≤ T) (integrates : Integrates T f rate) :
+    ContinuousOn f (Icc 0 T) := by
+  have primitive := intervalIntegral.continuousOn_primitive_interval (μ := volume)
+    (f := rate) (a := 0) (b := T) (by
+      rw [uIcc_of_le T_nonneg]
+      exact (intervalIntegrable_iff_integrableOn_Icc_of_le T_nonneg).mp integrates.integrable)
+  rw [uIcc_of_le T_nonneg] at primitive
+  exact (continuousOn_const.add primitive).congr integrates.eq
+
+/-- The rate of a quantity can be integrated up to every time. -/
+theorem Integrates.integrable_of_mem {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {T t : ℝ}
+    {f rate : ℝ → E} (integrates : Integrates T f rate) (t_mem : t ∈ Icc 0 T) :
+    IntervalIntegrable rate volume 0 t :=
+  integrates.integrable.mono_set (uIcc_subset_uIcc_left
+    (by rwa [uIcc_of_le (t_mem.1.trans t_mem.2)]))
+
+/-- A quantity whose rate is at most `h` rises by at most the integral of `h`. -/
+theorem Integrates.le {T t : ℝ} {f rate h : ℝ → ℝ} (integrates : Integrates T f rate)
+    (integrable : IntervalIntegrable h volume 0 T) (le : ∀ s ∈ Icc 0 T, rate s ≤ h s)
+    (t_mem : t ∈ Icc 0 T) : f t ≤ f 0 + ∫ s in 0..t, h s := by
+  rw [integrates.eq t t_mem]
+  refine add_le_add le_rfl (intervalIntegral.integral_mono_on t_mem.1
+    (integrates.integrable_of_mem t_mem) (integrable.mono_set (uIcc_subset_uIcc_left
+      (by rwa [uIcc_of_le (t_mem.1.trans t_mem.2)]))) fun s s_mem => ?_)
+  exact le s ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
+
+/-! ### Products -/
+
+/-- What a quantity that integrates its rate is near almost every time: a function with that
+rate. -/
+private theorem exists_primitive {T : ℝ} {f rate : ℝ → ℝ} (T_nonneg : 0 ≤ T)
+    (integrates : Integrates T f rate) :
+    ∃ F : ℝ → ℝ, (∀ t ∈ Icc 0 T, F t = f t) ∧ AbsolutelyContinuousOnInterval F 0 T ∧
+      ∀ᵐ t, t ∈ Icc 0 T → deriv F t = rate t := by
+  refine ⟨fun t => f 0 + ∫ s in 0..t, rate s, fun t t_mem => (integrates.eq t t_mem).symm, ?_, ?_⟩
+  · have constant : AbsolutelyContinuousOnInterval (fun _ : ℝ => f 0) 0 T :=
+      (LipschitzWith.const (f 0)).lipschitzOnWith.absolutelyContinuousOnInterval
+    exact constant.add
+      (integrates.integrable.absolutelyContinuousOnInterval_intervalIntegral left_mem_uIcc)
+  · filter_upwards [integrates.integrable.ae_hasDerivAt_integral] with t derivative t_mem
+    rw [← uIcc_of_le T_nonneg] at t_mem
+    exact ((derivative t_mem 0 left_mem_uIcc).const_add (f 0)).deriv
+
+/-- **The product rule.** The product of two quantities that integrate their rates integrates the
+rate `f' g + f g'`. -/
+theorem Integrates.mul {T : ℝ} {f f' g g' : ℝ → ℝ} (T_nonneg : 0 ≤ T) (f_law : Integrates T f f')
+    (g_law : Integrates T g g') :
+    Integrates T (fun t => f t * g t) fun t => f' t * g t + f t * g' t := by
+  have f_cont := f_law.continuousOn T_nonneg
+  have g_cont := g_law.continuousOn T_nonneg
+  rw [← uIcc_of_le T_nonneg] at f_cont g_cont
+  refine ⟨(f_law.integrable.mul_continuousOn g_cont).add
+    (g_law.integrable.continuousOn_mul f_cont), fun t t_mem => ?_⟩
+  obtain ⟨F, F_eq, F_ac, F_deriv⟩ := exists_primitive T_nonneg f_law
+  obtain ⟨G, G_eq, G_ac, G_deriv⟩ := exists_primitive T_nonneg g_law
+  have inside : uIcc 0 t ⊆ uIcc 0 T := uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg])
+  have product := (F_ac.mono inside).integral_deriv_mul_eq_sub (G_ac.mono inside)
+  have zero_mem : (0 : ℝ) ∈ Icc 0 T := ⟨le_rfl, T_nonneg⟩
+  rw [F_eq t t_mem, G_eq t t_mem, F_eq 0 zero_mem, G_eq 0 zero_mem] at product
+  have same : ∫ s in 0..t, deriv F s * G s + F s * deriv G s =
+      ∫ s in 0..t, f' s * g s + f s * g' s := by
+    refine intervalIntegral.integral_congr_ae ?_
+    filter_upwards [F_deriv, G_deriv] with s F_at G_at s_mem
+    rw [uIoc_of_le t_mem.1] at s_mem
+    have s_in : s ∈ Icc 0 T := ⟨s_mem.1.le, s_mem.2.trans t_mem.2⟩
+    rw [F_at s_in, G_at s_in, F_eq s s_in, G_eq s s_in]
+  rw [← same, product]
+  ring
+
+/-- An exponential integrates its rate. -/
+theorem integrates_exp (T r : ℝ) :
+    Integrates T (fun t => Real.exp (r * t)) fun t => r * Real.exp (r * t) := by
+  have continuous : Continuous fun t => r * Real.exp (r * t) := by fun_prop
+  refine ⟨continuous.intervalIntegrable _ _, fun t _ => ?_⟩
+  have derivative (s : ℝ) : HasDerivAt (fun t => Real.exp (r * t)) (r * Real.exp (r * s)) s := by
+    refine (((hasDerivAt_id s).const_mul r).exp).congr_deriv ?_
+    simp [mul_comm]
+  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (fun s _ => derivative s)
+    (continuous.intervalIntegrable _ _)]
+  ring
+
+/-- **A quantity that decays and is fed.** That `f` changes at the rate `g - r f` is the same as
+that it is what is left of the start and of all that was fed since,
+`f(t) = exp(-r t) f(0) + ∫₀ᵗ exp(-r (t - s)) g(s) ds`. -/
+theorem integrates_decay_iff {T r : ℝ} {f g : ℝ → ℝ} (T_nonneg : 0 ≤ T)
+    (integrable : IntervalIntegrable g volume 0 T) :
+    Integrates T f (fun t => -(r * f t) + g t) ↔ ∀ t ∈ Icc 0 T,
+      f t = Real.exp (-(r * t)) * f 0 + ∫ s in 0..t, Real.exp (-(r * (t - s))) * g s := by
+  have split (t s : ℝ) : Real.exp (-(r * (t - s))) = Real.exp (-(r * t)) * Real.exp (r * s) := by
+    rw [← Real.exp_add]
+    congr 1
+    ring
+  have cancel (t : ℝ) : Real.exp (-(r * t)) * Real.exp (r * t) = 1 := by
+    rw [← Real.exp_add, neg_add_cancel, Real.exp_zero]
+  have grown : IntervalIntegrable (fun t => Real.exp (r * t) * g t) volume 0 T :=
+    integrable.continuousOn_mul (Continuous.continuousOn (by fun_prop))
+  simp only [split, mul_assoc, intervalIntegral.integral_const_mul]
+  constructor
+  · intro law t t_mem
+    have product := ((integrates_exp T r).mul T_nonneg law).eq t t_mem
+    have rate (s : ℝ) : r * Real.exp (r * s) * f s + Real.exp (r * s) * (-(r * f s) + g s) =
+        Real.exp (r * s) * g s := by ring
+    simp only [rate, mul_zero, Real.exp_zero, one_mul] at product
+    rw [← mul_add, ← product, ← mul_assoc, cancel, one_mul]
+  · intro formula
+    have fed : Integrates T (fun t => f 0 + ∫ s in 0..t, Real.exp (r * s) * g s)
+        fun t => Real.exp (r * t) * g t := ⟨grown, fun t _ => by simp⟩
+    have product := (integrates_exp T (-r)).mul T_nonneg fed
+    have value : ∀ t ∈ Icc 0 T, f t = Real.exp (-r * t) *
+        (f 0 + ∫ s in 0..t, Real.exp (r * s) * g s) := by
+      intro t t_mem
+      rw [formula t t_mem, neg_mul]
+      ring
+    have rate : ∀ t ∈ Icc 0 T, -r * Real.exp (-r * t) *
+        (f 0 + ∫ s in 0..t, Real.exp (r * s) * g s) +
+          Real.exp (-r * t) * (Real.exp (r * t) * g t) = -(r * f t) + g t := by
+      intro t t_mem
+      rw [value t t_mem, ← mul_assoc (Real.exp (-r * t)) (Real.exp (r * t)), neg_mul r t, cancel]
+      ring
+    refine ⟨product.integrable.congr fun t t_mem => ?_, fun t t_mem => ?_⟩
+    · rw [uIoc_of_le T_nonneg] at t_mem
+      exact rate t ⟨t_mem.1.le, t_mem.2⟩
+    · refine (value t t_mem).trans ((product.eq t t_mem).trans (congrArg₂ (· + ·)
+        (value 0 ⟨le_rfl, T_nonneg⟩).symm (intervalIntegral.integral_congr fun s s_mem => ?_)))
+      rw [uIcc_of_le t_mem.1] at s_mem
+      exact rate s ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
+
+/-! ### Grönwall's inequality -/
+
+/-- **Grönwall's inequality** for a function that need not be continuous. -/
+theorem le_mul_exp_of_le_integral {S : ℝ → ℝ} {a b T : ℝ} (b_nonneg : 0 ≤ b)
+    (integrable : IntervalIntegrable S volume 0 T)
+    (bound : ∀ t ∈ Icc 0 T, S t ≤ a + b * ∫ s in 0..t, S s) :
+    ∀ t ∈ Icc 0 T, S t ≤ a * Real.exp (b * t) := by
+  intro t₀ t₀_mem
+  have T_nonneg : 0 ≤ T := t₀_mem.1.trans t₀_mem.2
+  have on : ∀ t ∈ Icc 0 T, IntervalIntegrable S volume 0 t := fun t t_mem =>
+    integrable.mono_set (uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg]))
+  -- a continuous bound of `S`
+  let M : ℝ → ℝ := fun t => a + b * ∫ s in 0..t, S s
+  have M_cont : ContinuousOn M (Icc 0 T) := by
+    have := intervalIntegral.continuousOn_primitive_interval (μ := volume)
+      ((intervalIntegrable_iff_integrableOn_Icc_of_le T_nonneg).mp integrable |>.mono_set
+        (by rw [uIcc_of_le T_nonneg]))
+    rw [uIcc_of_le T_nonneg] at this
+    exact continuousOn_const.add (continuousOn_const.mul this)
+  have M_int : ∀ t ∈ Icc 0 T, IntervalIntegrable M volume 0 t := fun t t_mem =>
+    (M_cont.mono (Icc_subset_Icc_right t_mem.2)).intervalIntegrable_of_Icc t_mem.1
+  let H : ℝ → ℝ := fun t => a + b * ∫ s in 0..t, M s
+  have M_le : ∀ t ∈ Icc 0 T, M t ≤ H t := fun t t_mem =>
+    add_le_add_right (mul_le_mul_of_nonneg_left (intervalIntegral.integral_mono_on t_mem.1
+      (on t t_mem) (M_int t t_mem)
+      fun s s_mem => bound s ⟨s_mem.1, s_mem.2.trans t_mem.2⟩) b_nonneg) a
+  have H_cont : ContinuousOn H (Icc 0 T) := by
+    have := intervalIntegral.continuousOn_primitive_interval (μ := volume) (f := M) (a := 0)
+      (b := T) (by rw [uIcc_of_le T_nonneg]; exact M_cont.integrableOn_Icc)
+    rw [uIcc_of_le T_nonneg] at this
+    exact continuousOn_const.add (continuousOn_const.mul this)
+  have derivative : ∀ t ∈ Ico 0 T, HasDerivWithinAt H (b * M t) (Ici t) t := by
+    intro t t_mem
+    have near : Icc 0 T ∈ nhdsWithin t (Ioi t) :=
+      Filter.mem_of_superset (Ioc_mem_nhdsGT t_mem.2)
+        fun s s_mem => ⟨t_mem.1.trans s_mem.1.le, s_mem.2⟩
+    have right : ContinuousWithinAt M (Ioi t) t :=
+      (M_cont t ⟨t_mem.1, t_mem.2.le⟩).mono_of_mem_nhdsWithin near
+    have measurable : StronglyMeasurableAtFilter M (nhdsWithin t (Ioi t)) volume :=
+      ⟨Icc 0 T, near, (M_cont.aestronglyMeasurable measurableSet_Icc)⟩
+    exact ((intervalIntegral.integral_hasDerivWithinAt_right
+      (M_int t ⟨t_mem.1, t_mem.2.le⟩) measurable right).const_mul b).const_add a
+  have H_le := le_gronwallBound_of_liminf_deriv_right_le (f := H) (f' := fun t => b * M t)
+    (δ := a) (K := b) (ε := 0) H_cont
+    (fun t t_mem r r_gt => (derivative t t_mem).liminf_right_slope_le r_gt)
+    (by simp [H])
+    (fun t t_mem => by
+      simpa using mul_le_mul_of_nonneg_left (M_le t ⟨t_mem.1, t_mem.2.le⟩) b_nonneg) t₀ t₀_mem
+  rw [gronwallBound_ε0, sub_zero] at H_le
+  exact ((bound t₀ t₀_mem).trans (M_le t₀ t₀_mem)).trans H_le
+
+end MicroSimulator

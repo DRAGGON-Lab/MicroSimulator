@@ -2,7 +2,7 @@ module
 
 public import MicroSimulator.Coupling.CoupledModel /- CoupledModel -/
 public import MicroSimulator.Growth.YieldingLength /- lengthUnderLoad -/
-public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic /- integrals over time -/
+public import MicroSimulator.Integrates /- Integrates -/
 
 /-!
 # Solutions between events
@@ -13,12 +13,8 @@ the laws, with one condition for each.
 
 ## Rates
 
-The rate at which a quantity changes can jump, when two cells touch for example. The quantity then
-has no derivative at that time, but it is still the integral of its rate,
-
-  `f(t) = f(0) + ∫₀ᵗ rate`,
-
-and `Integrates` states a law of change in this form.
+The rate at which a quantity changes can jump, when two cells touch for example. The quantity is
+still the integral of its rate, and `Integrates` states a law of change in this form.
 
 ## Species
 
@@ -41,15 +37,6 @@ smooth `φ` that vanishes near the ports. In the ports the signal stands at its 
 open MeasureTheory Set
 
 namespace MicroSimulator
-
-/-- **A quantity that changes at a rate** over the times from zero to `T`: it is the integral of its
-rate. -/
-structure Integrates {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (T : ℝ)
-    (f rate : ℝ → E) : Prop where
-  /-- the rate can be integrated -/
-  integrable : IntervalIntegrable rate volume 0 T
-  /-- the change of the quantity is the integral of its rate -/
-  eq : ∀ t ∈ Icc 0 T, f t = f 0 + ∫ s in 0..t, rate s
 
 /-- **Motions** of the cells `alive`: all that a colony does over a stretch of time, whose times
 count from its start. -/

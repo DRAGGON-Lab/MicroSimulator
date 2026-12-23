@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Gronwall /- le_mul_exp_of_le_integral -/
+public import MicroSimulator.Integrates /- le_mul_exp_of_le_integral -/
 public import Mathlib.MeasureTheory.Integral.DominatedConvergence /- continuity of integrals -/
 public import Mathlib.Topology.ContinuousMap.Compact /- the norm of C([0, T], E) -/
 public import Mathlib.Topology.MetricSpace.Contracting /- fixed points of contractions -/

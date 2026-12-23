@@ -2,7 +2,7 @@ module
 
 public import MicroSimulator.Document.Growth /- total, Within -/
 public import MicroSimulator.Document.Valid /- production, sources, loop, isTame -/
-public import MicroSimulator.Gronwall /- le_mul_exp_of_le_integral -/
+public import MicroSimulator.Integrates /- le_mul_exp_of_le_integral -/
 
 /-!
 # Nothing runs away

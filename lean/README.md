@@ -32,7 +32,7 @@ The test's own file, [`worked_examples_test.cpp`](../tests/conformance/worked_ex
 ```text
 MicroSimulator/
   Calculus.lean        fields on space, and their divergence
-  Gronwall.lean        what feeds itself grows at most exponentially
+  Integrates.lean      quantities that are integrals of their rates
   WeightedGraph.lean   the Laplacian of a graph, and when it is positive definite
   Example.lean         what a worked example holds
   Grid/                the sites and faces of a grid, and the grids of the examples

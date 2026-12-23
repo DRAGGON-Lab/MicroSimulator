@@ -31,34 +31,6 @@ namespace MicroSimulator
 
 open Document Monomial
 
-/-- A quantity that is the integral of its rate varies continuously. -/
-theorem Integrates.continuousOn {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {T : ℝ}
-    {f rate : ℝ → E} (T_nonneg : 0 ≤ T) (integrates : Integrates T f rate) :
-    ContinuousOn f (Icc 0 T) := by
-  have primitive := intervalIntegral.continuousOn_primitive_interval (μ := volume)
-    (f := rate) (a := 0) (b := T) (by
-      rw [uIcc_of_le T_nonneg]
-      exact (intervalIntegrable_iff_integrableOn_Icc_of_le T_nonneg).mp integrates.integrable)
-  rw [uIcc_of_le T_nonneg] at primitive
-  exact (continuousOn_const.add primitive).congr integrates.eq
-
-/-- The rate of a quantity can be integrated up to every time. -/
-theorem Integrates.integrable_of_mem {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {T t : ℝ}
-    {f rate : ℝ → E} (integrates : Integrates T f rate) (t_mem : t ∈ Icc 0 T) :
-    IntervalIntegrable rate volume 0 t :=
-  integrates.integrable.mono_set (uIcc_subset_uIcc_left
-    (by rwa [uIcc_of_le (t_mem.1.trans t_mem.2)]))
-
-/-- A quantity whose rate is at most `h` rises by at most the integral of `h`. -/
-theorem Integrates.le {T t : ℝ} {f rate h : ℝ → ℝ} (integrates : Integrates T f rate)
-    (integrable : IntervalIntegrable h volume 0 T) (le : ∀ s ∈ Icc 0 T, rate s ≤ h s)
-    (t_mem : t ∈ Icc 0 T) : f t ≤ f 0 + ∫ s in 0..t, h s := by
-  rw [integrates.eq t t_mem]
-  refine add_le_add le_rfl (intervalIntegral.integral_mono_on t_mem.1
-    (integrates.integrable_of_mem t_mem) (integrable.mono_set (uIcc_subset_uIcc_left
-      (by rwa [uIcc_of_le (t_mem.1.trans t_mem.2)]))) fun s s_mem => ?_)
-  exact le s ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
-
 /-- A sum of monomials of quantities that vary continuously does so. -/
 theorem Monomial.continuousOn_total {κ ξ : Type*} [Fintype κ] [Fintype ξ]
     (list : List (Monomial κ ξ)) {y : ℝ → Document.Quantity κ ξ → ℝ} {s : Set ℝ}

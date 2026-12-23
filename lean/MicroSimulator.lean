@@ -2,7 +2,7 @@ module
 
 public import MicroSimulator.Calculus
 public import MicroSimulator.Coordinates
-public import MicroSimulator.Gronwall
+public import MicroSimulator.Integrates
 public import MicroSimulator.Grid
 public import MicroSimulator.WeightedGraph
 public import MicroSimulator.Example
