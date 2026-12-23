@@ -6,7 +6,13 @@ Each feature has one of three states. A feature is **refused** when the check tu
 
 **No feature of the coupled model is proved.** The library proves that the systems solved within a step have one answer, which is a statement about the discrete problem at one instant and not about the model over time. The check is not in the engine, so the refusals below are what it will refuse.
 
-The library states what is to be proved. [`CoupledModel`](../../lean/MicroSimulator/Coupling/CoupledModel.lean) holds the laws of a model, [`History`](../../lean/MicroSimulator/Coupling/History.lean) says what it is to follow them through random and sudden events, and [`Statement`](../../lean/MicroSimulator/WellPosedness/Statement.lean) defines a well-posed model. These can express every feature below except reservoirs and ports whose media depend on the direction of the flow. The [roadmap](../../lean/ROADMAP.md#well-posedness) divides the proof into packages.
+The library states what is to be proved: every Model document that passes validation describes a well-posed model. [`Goal`](../../lean/MicroSimulator/WellPosedness/Goal.lean) is that proposition, [`Valid`](../../lean/MicroSimulator/Document/Valid.lean) the validation it speaks of, and [`Meaning`](../../lean/MicroSimulator/Document/Meaning.lean) the model that a document describes. The check in Lean accepts only documents whose features have a meaning there. Those are, so far:
+
+- strains with `radius`, `growth`, `expression`, `exchange`, `degradation`, `divisionLength`, `addsLength`, `divisionCondition`, `divisionFraction`, `jitter`, `inheritance`, `death`, `initialSpecies`, `initialProperties`, and founders, and the environment's `removal`;
+- a `Substrate`, or a `Chamber` without ports whose walls do not hold signals, and any number of media;
+- `mechanics.enabled` false.
+
+Three of the repository's 51 model documents use nothing else. Most of the others need cells that push, which is the first feature to add. The [roadmap](../../lean/ROADMAP.md#well-posedness) divides the work into packages.
 
 ## Strains
 

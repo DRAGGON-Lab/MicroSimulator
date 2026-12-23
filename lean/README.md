@@ -42,7 +42,7 @@ MicroSimulator/
   Flow/                Stokes/ Resolved/ Shallow/ Ports/ Drift/, and the drag on a cell
   Mechanics/           Contact/ Drag/, and the links that hold a cell to a surface
   Coupling/            the coupled model, its histories, and what cells and fluid pass to each other
-  Document/            the expressions a model is written in, and rules that have no solution
+  Document/            the model format, the check of a document, and the model it describes
   WellPosedness/       what it means for a model to have one answer
 MicroSimulatorTest/    cases that satisfy the hypotheses of the main theorems
 WriteExamples.lean     writes the worked examples as JSON
@@ -60,7 +60,9 @@ The directories of `MicroSimulator` are listed in an order in which each imports
 
 **Coupling.** Cells and fluid exert opposite forces on each other, and spreading a quantity over the grid conserves it. The coupled model is stated for any number of signals and species and for whatever laws of contact, drag, and flow a model chooses: [`CoupledModel`](MicroSimulator/Coupling/CoupledModel.lean) holds the laws, [`Solution`](MicroSimulator/Coupling/Solution.lean) says what a motion must satisfy between events, and [`History`](MicroSimulator/Coupling/History.lean) joins such motions by divisions and other events. Division conserves the biomass of a colony.
 
-**Well-posedness.** [`Statement`](MicroSimulator/WellPosedness/Statement.lean) says what it means for a model to have one answer: one history for the numbers that chance draws, and so one distribution, with continuous dependence on the start. That any class of models meets it is open. Two rates that no quantity can follow, one that runs away and one that switches, show why the expressions of a model must be restricted.
+**Well-posedness.** [`Statement`](MicroSimulator/WellPosedness/Statement.lean) says what it means for a model to have one answer: one history for the numbers that chance draws, and so one distribution, with continuous dependence on the start.
+
+The aim is that every Model document that passes validation describes a well-posed model, and [`Goal`](MicroSimulator/WellPosedness/Goal.lean) states it as a proposition about all documents. [`Model`](MicroSimulator/Document/Model.lean) holds what a document can state, [`Valid`](MicroSimulator/Document/Valid.lean) is the check, which a computer evaluates, and [`Meaning`](MicroSimulator/Document/Meaning.lean) is the coupled model that a document describes. The proof is open. The check covers colonies whose cells grow, exchange signals, divide, and die without pushing on each other. The library proves that the founders of a sound document are a state its model may start from, and that two rates which the check refuses, one that runs away and one that switches, have no solution.
 
 Every theorem is about real numbers, so none accounts for rounding. [ROADMAP.md](ROADMAP.md) lists open work, and [CONTRIBUTING.md](CONTRIBUTING.md) explains how to add to the library. The engine's chapters on [flow](../docs/engine/flow.md), [transport](../docs/engine/transport.md), [mechanics](../docs/engine/mechanics.md), and [growth](../docs/engine/growth.md) explain the same model without Lean, and [the Lean formalization](../docs/engine/formalization.md) is an introduction for readers new to it.
 

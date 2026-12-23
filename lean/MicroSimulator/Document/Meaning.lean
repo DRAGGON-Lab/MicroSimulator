@@ -1,0 +1,334 @@
+module
+
+public import MicroSimulator.Cells.Tent /- Kernel.tent -/
+public import MicroSimulator.Coupling.Change /- change, remove -/
+public import MicroSimulator.Coupling.CoupledModel /- CoupledModel, Events -/
+public import MicroSimulator.Coupling.Division /- divide -/
+public import MicroSimulator.Device.Boundless /- space, overFloor, nearestInBox -/
+public import MicroSimulator.Document.Model /- Model -/
+
+/-!
+# What a document means
+
+`Model.coupled` is the coupled model that a document describes. Each member of the document becomes
+a part of it: the region where signals live becomes a device, a rule becomes a function of what a
+cell reads, and a condition becomes the margin of an event.
+
+The features that are given a meaning here are those that `Model.isCovered` asks for, and the two
+definitions grow together. A document with other features has them left out of `Model.coupled`,
+which then is not its model, and `Model.validates` refuses it.
+
+## Cells that do not push
+
+Where mechanics is off, cells grow and divide where they are. Nothing moves them. They pass through
+each other, and there is no flow, since a covered device has no ports. Such a model still couples
+its cells, through the signals that they release and take up.
+
+## The surroundings of a cell
+
+A cell reads and exchanges signals through a tent of `5/2` of its radius. Its biomass, where it
+breaks a signal down, is spread over a tent of a radius that the document states.
+
+## The events of a cell
+
+Four kinds of condition end in an event: the length at which a cell divides, a condition on which it
+divides, its death, and its removal. A cell divides only when it has room for two new caps, so the
+margin of both divisions is at most `l - 2r`. Where a cell can divide and die at one instant, it
+divides.
+
+A division draws a share for the first daughter, and for each daughter a turn of its axis of at most
+a thousandth along each coordinate, a length at which to divide, and a factor for each species. The
+numbers drawn for an event form one sequence. The first is for the share, and the others alternate
+between the two daughters.
+-/
+
+@[expose] public section
+
+namespace MicroSimulator
+
+open Document
+
+/-! ### Marks and rules -/
+
+/-- **Marks** of the cells of a document: what only events change. -/
+structure Mark (names : Vocabulary) where
+  /-- the strain -/
+  strain : Fin names.strains
+  /-- the value of each property -/
+  property : Fin names.properties → ℝ
+  /-- the length at which the cell divides, where its strain has one -/
+  divisionLength : ℝ
+
+/-- **Marks are close** where their strains and properties are the same and their division lengths
+are close. A rule may switch on a property, so two values of one are never close. -/
+instance {names : Vocabulary} : TopologicalSpace (Mark names) :=
+  .induced (fun mark => (mark.strain, mark.divisionLength)) inferInstance ⊓
+    .induced Mark.property ⊥
+
+section Rules
+
+variable {names : Vocabulary}
+
+/-- What a cell of a document reads. -/
+abbrev Vocabulary.Reading (names : Vocabulary) :=
+  MicroSimulator.Reading (Fin names.signals) (Fin names.species) (Mark names)
+
+/-- **What a rule is evaluated on**, for a cell that grows at the rate `growth` with no load and
+gains biomass at the rate `gain`. -/
+noncomputable def scope (reading : names.Reading) (growth gain : ℝ) :
+    Scope (Fin names.signals) (Fin names.species) (Fin names.properties) where
+  signal := reading.c
+  species := reading.cell.q
+  property := reading.cell.mark.property
+  cell
+    | .x => reading.rod.x 0
+    | .y => reading.rod.x 1
+    | .z => reading.rod.x 2
+    | .length => reading.rod.l
+    | .radius => reading.rod.r
+    | .growthRate => growth
+    | .strain => (reading.cell.mark.strain : ℕ)
+    | .volume => reading.cell.rest.B
+    | .surfaceArea => 2 * Real.pi * reading.rod.r * reading.rod.L
+    | .volumeChangeRate => gain
+    | .divisionLength => reading.cell.mark.divisionLength
+    | .anchor _ => 0
+
+/-- **The rate at which a strain grows**, zero for one that states none. -/
+noncomputable def Document.Strain.growthRate (strain : Strain names) (reading : names.Reading) :
+    ℝ :=
+  strain.growth.elim 0 (Expression.value (scope reading 0 0))
+
+/-- The value of a rule that a strain may state, zero where it states none. -/
+noncomputable def Document.Strain.valueOf (strain : Strain names) (reading : names.Reading)
+    (gain : ℝ) (rule : Option (Rule names)) : ℝ :=
+  rule.elim 0 (Expression.value (scope reading (strain.growthRate reading) gain))
+
+/-- The margin of a condition that a strain may state, which is never reached where it states
+none. -/
+noncomputable def Document.Strain.marginOf (strain : Strain names) (reading : names.Reading)
+    (condition : Option (Rule names)) : ℝ :=
+  condition.elim (-1) (Expression.margin (scope reading (strain.growthRate reading) 0))
+
+end Rules
+
+/-! ### The device -/
+
+/-- **A region** for cells and signals, with no ports, and the nearest point of it to each place. -/
+structure Region where
+  /-- the device that the region is -/
+  device : Device Empty
+  /-- the nearest point of the region, or of its boundary -/
+  nearest : ℝ³ → ℝ³
+  /-- it is such a point -/
+  nearest_mem : ∀ x, nearest x ∈ closure device.Ω
+
+/-- **The region of a lattice**: the box that its sites fill, each the center of a cell of the
+lattice. -/
+noncomputable def Document.Lattice.region (lattice : Lattice) : Region :=
+  let low : Fin 3 → ℝ := fun i => lattice.origin i - (lattice.spacing i : ℚ) / 2
+  let high : Fin 3 → ℝ := fun i => low i + (lattice.shape i : ℕ) * (lattice.spacing i : ℚ)
+  have ordered : ∀ i, low i < high i := fun i =>
+    lt_add_of_pos_right _ (mul_pos (Nat.cast_pos.mpr (lattice.shape i).pos)
+      (Rat.cast_pos.mpr (lattice.spacing i).2))
+  ⟨.box low high nofun nofun, nearestInBox low high, nearestInBox_mem ordered⟩
+
+/-- **The region of a device.** A chamber without a lattice carries no signals, and is all of
+space. -/
+noncomputable def Document.Shape.region {names : Vocabulary} : Shape names → Region
+  | .chamber _ (some lattice) _ _ => lattice.region
+  | .substrate => ⟨.overFloor, nearestOverFloor, nearestOverFloor_mem⟩
+  | _ => ⟨.space, id, fun _ => subset_closure trivial⟩
+
+namespace Model
+
+variable (model : Model)
+
+/-- **The device of a document.** -/
+noncomputable def device : Device Empty :=
+  model.environment.device.region.device
+
+/-- A tent kernel in the device of a document. -/
+noncomputable def tentOf (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod) : Kernel model.device :=
+  .tent model.device model.environment.device.region.nearest
+    model.environment.device.region.nearest_mem R R_pos
+
+/-- **The kernel through which a cell reads and exchanges signals**, a tent of `5/2` of its
+radius. -/
+noncomputable def exchangeKernel : Kernel model.device :=
+  model.tentOf (fun rod => 5 / 2 * rod.r) fun rod => mul_pos (by norm_num) rod.r_pos
+
+/-! ### Events -/
+
+/-- Postures of the cells of a document. -/
+abbrev Posture :=
+  MicroSimulator.Posture model.device (Fin model.names.signals) (Fin model.names.species)
+    (Mark model.names)
+
+/-- States of a document. -/
+abbrev State :=
+  MicroSimulator.State model.device (Fin model.names.signals) (Fin model.names.species)
+    (Mark model.names)
+
+/-- The strain of a cell. -/
+def strainOf (now : model.Posture) (i : now.alive) : Strain model.names :=
+  model.strain (now.cell i).mark.strain
+
+/-- What the conditions of a cell see. -/
+noncomputable def reading (now : model.Posture) (i : now.alive) : model.names.Reading where
+  t := now.t
+  c k := model.exchangeKernel.read (now.rod i) (now.c k)
+  cell := now.cell i
+  rod := now.rod i
+
+/-- **The kinds of condition** that end in an event of a cell. -/
+inductive Condition where
+  /-- the cell reaches the length at which it divides -/
+  | divisionLength
+  /-- the cell meets the condition on which it divides -/
+  | divisionCondition
+  /-- the cell dies -/
+  | death
+  /-- the cell is removed -/
+  | removal
+
+/-- **The margin of each condition** of a cell. -/
+noncomputable def margin (now : model.Posture) (i : now.alive) : Condition → ℝ
+  | .divisionLength => (model.strainOf now i).divisionLength.elim (-1) fun _ =>
+    min ((now.cell i).rest.l - (now.cell i).mark.divisionLength)
+      ((now.cell i).rest.l - 2 * (now.cell i).rest.r)
+  | .divisionCondition => min
+    ((model.strainOf now i).marginOf (model.reading now i)
+      (model.strainOf now i).divisionCondition)
+    ((now.cell i).rest.l - 2 * (now.cell i).rest.r)
+  | .death => (model.strainOf now i).marginOf (model.reading now i) (model.strainOf now i).death
+  | .removal => (model.strainOf now i).marginOf (model.reading now i) model.environment.removal
+
+end Model
+
+section Daughters
+
+variable {names : Vocabulary} (strain : Strain names) (u : ℕ → unitInterval)
+
+/-- **The number `k` drawn for a daughter** of an event. -/
+def drawFor (second : Bool) (k : ℕ) : unitInterval :=
+  u (2 * k + second.toNat + 1)
+
+/-- **The turn of a daughter's axis**, of at most a thousandth along each coordinate it has one
+in. -/
+noncomputable def Document.Strain.turn (second : Bool) : ℝ³ :=
+  let along (k : ℕ) : ℝ := (2 * drawFor u second k - 1) / 1000
+  match strain.jitter with
+  | .none => 0
+  | .xy => WithLp.toLp 2 ![along 0, along 1, 0]
+  | .xyz => WithLp.toLp 2 ![along 0, along 1, along 2]
+
+/-- **The length at which a cell divides**, for one born with the length `l`. -/
+noncomputable def Document.Strain.nextDivision (number : unitInterval) (l : ℝ) : ℝ :=
+  strain.divisionLength.elim 0 fun length =>
+    (if strain.addsLength then l else 0) + length.sample number
+
+/-- **What a daughter inherits** of each species, at least nothing. -/
+noncomputable def Document.Strain.inherits (q : Fin names.species → ℝ) (second : Bool)
+    (s : Fin names.species) : ℝ :=
+  (strain.inheritance s).elim (q s) fun factor =>
+    max 0 (q s * factor.sample (drawFor u second (4 + s)))
+
+open Classical in
+/-- **The division of a rod** that has room for it, into the drawn shares. A share outside zero and
+one, which a sound strain never draws, is a half. -/
+noncomputable def Document.Strain.division (rod : Rod) (long_enough : 2 * rod.r ≤ rod.l) :
+    Division rod :=
+  let share : ℝ := strain.divisionFraction.elim (1 / 2) (·.sample (u 0))
+  if within : 0 < share ∧ share < 1 then ⟨share, within.1, within.2, long_enough⟩
+  else ⟨1 / 2, by norm_num, by norm_num, long_enough⟩
+
+end Daughters
+
+namespace Model
+
+variable (model : Model)
+
+open Classical in
+/-- **What an event leaves.** A cell that is due to divide, and has room, divides. One that is due
+to die or to be removed leaves the colony. -/
+noncomputable def jump (now : model.Posture) (i : now.alive) (u : ℕ → unitInterval) :
+    model.State :=
+  let cell := now.cell i
+  let strain := model.strainOf now i
+  if due : 2 * cell.rest.r ≤ cell.rest.l ∧
+      (0 ≤ model.margin now i .divisionLength ∨ 0 ≤ model.margin now i .divisionCondition) then
+    let division := strain.division u cell.rest due.1
+    let length (second : Bool) : ℝ := if second then division.second.l else division.first.l
+    now.toState.divide i division (strain.turn u) (strain.inherits u cell.q) fun second =>
+      { cell.mark with
+        divisionLength := strain.nextDivision (drawFor u second 3) (length second) }
+  else if 0 ≤ model.margin now i .death ∨ 0 ≤ model.margin now i .removal then
+    now.toState.remove i
+  else now.toState.change i cell.mark
+
+/-- **The events of a document.** No covered event happens at random, though a division draws what
+it leaves. -/
+noncomputable def events :
+    Events model.device (Fin model.names.signals) (Fin model.names.species)
+      (Mark model.names) where
+  Kind := Condition
+  hazard _ _ := 0
+  margin := model.margin
+  jump := model.jump
+  hazard_nonneg _ _ := le_rfl
+  after_jump now i u fresh := by
+    unfold jump
+    dsimp only
+    split_ifs
+    · exact now.toState.isAfterEvent_divide i _ _ _ _ fresh
+    · exact now.toState.isAfterEvent_remove i
+    · exact now.toState.isAfterEvent_change i _
+
+/-! ### The model -/
+
+/-- **The rules of the cells** of a document. -/
+noncomputable def rules :
+    CellRules (Fin model.names.signals) (Fin model.names.species) (Mark model.names) where
+  growth reading := (model.strain reading.cell.mark.strain).growthRate reading
+  swimming _ := 0
+  expression reading gain s :=
+    let strain := model.strain reading.cell.mark.strain
+    strain.valueOf reading gain (strain.expression s)
+  exchange reading gain k :=
+    let strain := model.strain reading.cell.mark.strain
+    strain.valueOf reading gain (strain.exchange k)
+  degradation reading k :=
+    let strain := model.strain reading.cell.mark.strain
+    strain.valueOf reading 0 (strain.degradation k)
+
+/-- **The coupled model that a document describes**, for the features that `Model.isCovered` asks
+for. -/
+noncomputable def coupled :
+    CoupledModel model.device (Fin model.names.signals) (Fin model.names.species)
+      (Mark model.names) where
+  rules := model.rules
+  Fixed _ := True
+  contact := .none
+  drag := .uniform 1 one_pos
+  flow := .still
+  dragKernel := model.tentOf (fun _ => (model.flowFeedback.averagingRadius : ℚ)) fun _ =>
+    Rat.cast_pos.mpr model.flowFeedback.averagingRadius.2
+  exchangeKernel := model.exchangeKernel
+  crowdKernel := model.tentOf (fun _ => (model.degradationRadius : ℚ)) fun _ =>
+    Rat.cast_pos.mpr model.degradationRadius.2
+  f := .none
+  stiffness := (model.mechanics.axialStiffness : ℚ)
+  D k := ((model.environment.media k).diffusion : ℚ)
+  slowing _ _ _ := 1
+  level _ _ := nofun
+  events := model.events
+  stiffness_pos := Rat.cast_pos.mpr model.mechanics.axialStiffness.2
+  D_pos k := Rat.cast_pos.mpr (model.environment.media k).diffusion.2
+  slowing_pos _ _ _ := one_pos
+  slowing_le_one _ _ _ := le_rfl
+  level_nonneg _ _ := nofun
+
+end Model
+
+end MicroSimulator

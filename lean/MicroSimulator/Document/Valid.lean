@@ -1,0 +1,246 @@
+module
+
+public import MicroSimulator.Document.Bound /- Bound, Expression.bound, isSoundCondition -/
+public import MicroSimulator.Document.Model /- Model -/
+
+/-!
+# Which documents are valid
+
+`Model.validates` is the check that a document passes before it runs. It is a computation on the
+document. The aim of the library is the theorem that every document that passes describes a
+well-posed model, so the check asks for what the proof needs and for what a document can show.
+
+It has two halves. `Model.isSound` holds the conditions that a model needs. `Model.isCovered` holds
+the document to the features whose meaning and proof the library has, and it is there to be taken
+away, feature by feature, until nothing is left of it.
+
+## What a sound model needs
+
+*Rates vary continuously.* `Expression.bound` gives up on a rule that does not.
+
+*Nothing becomes negative.* The rate of a species is not negative where its level is zero. Nor is
+the exchange of a signal, so that a cell takes up nothing where there is nothing. Growth is not
+negative, nor is the rate at which biomass breaks a signal down.
+
+*Conditions have boundaries.* A condition is built from comparisons of what varies continuously.
+
+*Nothing runs away.* A species that makes itself at the rate `y²` reaches infinity in finite time,
+and `Refused` proves it. Two species that each speed the other, `y' = y z` and `z' = y`, do so as
+well. Say that a quantity *feeds* another whose production grows with it. Quantities that feed each
+other, directly or through more, form a loop. Every monomial of the production of a quantity may
+then have the quantities of its loop only to a total power of one. The rest of the monomial depends
+on what is settled before the loop is, and a rate linear in the loop gives no more than exponential
+growth.
+
+The size of the colony is one of these quantities. It feeds every signal that a cell releases,
+because twice the cells release twice as much. So a model whose cells release a signal and grow in
+proportion to it, without a limit, is refused: with `B' = c B` and `c' = B` the colony is infinite
+in finite time, although neither rate is more than linear for one cell.
+-/
+
+@[expose] public section
+
+namespace MicroSimulator
+
+open Document
+
+namespace Document.Strain
+
+variable {names : Vocabulary} (strain : Strain names)
+
+/-- The radii of the founders of a strain, and its own. -/
+def radii : List ℚ :=
+  strain.radius :: strain.founders.map fun founder => (founder.radius.getD strain.radius : ℚ)
+
+/-- No cell of the strain is thinner. -/
+def leastRadius : ℚ :=
+  strain.radii.foldl min strain.radius
+
+/-- No cell of the strain is thicker. -/
+def greatestRadius : ℚ :=
+  strain.radii.foldl max strain.radius
+
+/-- What founders draw for a property: a stated value, the strain's distribution, or zero. -/
+def founderProperty (founder : Founder names) (p : Fin names.properties) : Distribution :=
+  match founder.properties p with
+  | some value => { spread := .constant value }
+  | none => (strain.initialProperties p).getD { spread := .constant 0 }
+
+/-- What founders draw for a species: a stated level, the strain's distribution, or zero. -/
+def founderSpecies (founder : Founder names) (s : Fin names.species) : Distribution :=
+  match founder.species s with
+  | some level => { spread := .constant level }
+  | none => (strain.initialSpecies s).getD { spread := .constant 0 }
+
+/-- What no cell of the strain has less of, for a property that its cells inherit unchanged. -/
+def leastProperty (p : Fin names.properties) : Option ℚ :=
+  (strain.founders.map fun founder => (strain.founderProperty founder p).least).foldl
+    (fun a b => a.bind fun a => b.map (min a)) (some 0)
+
+/-- What no cell of the strain has more of. -/
+def greatestProperty (p : Fin names.properties) : Option ℚ :=
+  (strain.founders.map fun founder => (strain.founderProperty founder p).greatest).foldl
+    (fun a b => a.bind fun a => b.map (max a)) (some 0)
+
+/-! ### What is known of a cell -/
+
+/-- Quantities of a document. -/
+abbrev _root_.MicroSimulator.Vocabulary.Quantity (names : Vocabulary) :=
+  Document.Quantity (Fin names.signals) (Fin names.species)
+
+/-- A level, which is not negative and may be arbitrarily large, unless it is `absent`. -/
+def level (absent : Option names.Quantity) (v : names.Quantity) :
+    Bound (Fin names.signals) (Fin names.species) :=
+  if absent = some v then .constant 0 else ⟨some 0, none, [.of v], [], [.of v]⟩
+
+/-- **What is known of a cell** of the strain, where the level `absent` is zero and the bound of its
+growth is `growth`. The volume and the surface of a rod of radius `r` are more than `6 r³` and
+`12 r²`. -/
+def known (absent : Option names.Quantity)
+    (growth : Option (Bound (Fin names.signals) (Fin names.species))) :
+    Known (Fin names.signals) (Fin names.species) (Fin names.properties) where
+  signal k := level absent (.signal k)
+  species s := level absent (.species s)
+  property p := { Bound.ofSteady with
+    least := strain.leastProperty p, greatest := strain.greatestProperty p }
+  cell
+    | .x | .y | .z | .divisionLength => some .ofSteady
+    | .length => some (level none .size)
+    | .radius => some
+      ⟨some strain.leastRadius, some strain.greatestRadius, [0], [], []⟩
+    | .volume => some { level none .size with least := some (6 * strain.leastRadius ^ 3) }
+    | .surfaceArea => some { level none .size with least := some (12 * strain.leastRadius ^ 2) }
+    | .strain => some ⟨some 0, some names.strains, [0], [], []⟩
+    | .growthRate => growth
+    | .volumeChangeRate | .anchor _ => none
+
+/-- **The bound of a rule**, which may read the rate of growth and not the rate at which the cell
+gains biomass. A strain without growth has the rate zero. -/
+def growthBound (absent : Option names.Quantity) :
+    Option (Bound (Fin names.signals) (Fin names.species)) :=
+  strain.growth.elim (some (.constant 0)) fun rule => rule.bound (strain.known absent none)
+
+/-- What a rule can read. -/
+def rules (absent : Option names.Quantity) :
+    Known (Fin names.signals) (Fin names.species) (Fin names.properties) :=
+  strain.known absent (strain.growthBound absent)
+
+/-- What a rate can read: also the rate at which the cell gains biomass. -/
+def rates (absent : Option names.Quantity) :
+    Known (Fin names.signals) (Fin names.species) (Fin names.properties) :=
+  { strain.rules absent with
+    cell := fun
+      | .volumeChangeRate => (strain.growthBound absent).map fun growth =>
+        (growth.mul (level none .size)).tidy
+      | terminal => (strain.rules absent).cell terminal }
+
+/-! ### The conditions on one strain -/
+
+/-- Whatever a rule states, its bound meets a condition. -/
+def meets (rule : Option (Rule names))
+    (known : Known (Fin names.signals) (Fin names.species) (Fin names.properties))
+    (condition : Bound (Fin names.signals) (Fin names.species) → Bool) : Bool :=
+  rule.all fun rule => (rule.bound known).any condition
+
+/-- **A rate keeps a level from becoming negative**: it has a bound, and is not negative where the
+level is zero. -/
+def keepsNonneg (rule : Option (Rule names)) (v : names.Quantity) : Bool :=
+  meets rule (strain.rates none) (fun _ => true) &&
+    meets rule (strain.rates (some v)) Bound.isNonneg
+
+/-- A distribution has no negative draw. -/
+def hasNonneg (distribution : Option Distribution) : Bool :=
+  distribution.all fun distribution => distribution.least.any (0 ≤ ·)
+
+/-- **A sound strain**: its rates vary continuously and make nothing negative, its conditions have
+boundaries, and what it draws can be used. -/
+def isSound (removal : Option (Rule names)) : Bool :=
+  (strain.growthBound none).any Bound.isNonneg &&
+  decide (∀ s, strain.keepsNonneg (strain.expression s) (.species s)) &&
+  decide (∀ k, strain.keepsNonneg (strain.exchange k) (.signal k)) &&
+  decide (∀ k, meets (strain.degradation k) (strain.rules none) Bound.isNonneg) &&
+  [strain.divisionCondition, strain.death, removal].all
+    (·.all fun condition => condition.isSoundCondition (strain.rules none)) &&
+  decide (∀ s, hasNonneg (strain.initialSpecies s) && hasNonneg (strain.inheritance s)) &&
+  strain.divisionFraction.all fun share => share.least.any (0 < ·) && share.greatest.any (· < 1)
+
+end Document.Strain
+
+namespace Model
+
+variable (model : Model)
+
+/-! ### Nothing runs away -/
+
+/-- What bounds the positive part of a rate. -/
+def rise (strain : Fin model.names.strains) (rule : Option (Rule model.names)) :
+    List (Monomial (Fin model.names.signals) (Fin model.names.species)) :=
+  (rule.bind (·.bound ((model.strain strain).rates none))).elim [] Bound.rise
+
+/-- **What the production of a quantity grows with.** A cell gives a signal what its rule states,
+and the colony gives as many times that as it has cells. -/
+def production : model.names.Quantity →
+    List (Monomial (Fin model.names.signals) (Fin model.names.species))
+  | .signal k => (List.finRange _).flatMap fun strain =>
+    (model.rise strain ((model.strain strain).exchange k)).map (· + .of .size)
+  | .species s => (List.finRange _).flatMap fun strain =>
+    model.rise strain ((model.strain strain).expression s)
+  | .size => (List.finRange _).flatMap fun strain =>
+    (model.rise strain (model.strain strain).growth).map (· + .of .size)
+  | .steady => []
+
+/-- What feeds a quantity directly. -/
+def feeders (v : model.names.Quantity) : Finset model.names.Quantity :=
+  {w | ∃ t ∈ model.production v, t w ≠ 0}
+
+/-- **What feeds a quantity**, directly or through others. -/
+def sources (v : model.names.Quantity) : Finset model.names.Quantity :=
+  (fun found => found ∪ found.biUnion model.feeders)^[Fintype.card model.names.Quantity]
+    (model.feeders v)
+
+/-- **The loop of a quantity**: itself, and what feeds it and is fed by it. -/
+def loop (v : model.names.Quantity) : Finset model.names.Quantity :=
+  {w | w = v ∨ w ∈ model.sources v ∧ v ∈ model.sources w}
+
+/-- **Nothing runs away**: every production is at most linear in the quantities of its loop. -/
+def isTame : Bool :=
+  decide (∀ v, ∀ t ∈ model.production v, ∑ w ∈ model.loop v, t w ≤ 1)
+
+/-- **Sound models.** The conditions that a model needs to be well posed. -/
+def isSound : Bool :=
+  decide (∀ s, (model.strain s).isSound model.environment.removal) && model.isTame
+
+/-! ### What is covered -/
+
+/-- A strain uses only what is covered: growth, chemistry, division, and death. -/
+def coversStrain (strain : Strain model.names) : Bool :=
+  decide (∀ s, (strain.assignment s).isNone) && strain.reactions.isEmpty &&
+  strain.divisionAxis = .same && strain.partitions.isEmpty && strain.shares.isEmpty &&
+  !strain.anchors && strain.swimming.isNone && strain.tumbling.isNone &&
+  decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
+  strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone) &&
+  strain.transitions.isEmpty
+
+/-- A device is covered: a floor, or a chamber with no ports, whose walls do not hold signals. A
+model with signals has a region for them. -/
+def coversDevice : Bool :=
+  match model.environment.device with
+  | .substrate => model.names.signals = 0
+  | .chamber _ lattice wallsBlockSignals ports =>
+    (lattice.isSome || model.names.signals = 0) && !wallsBlockSignals && ports.isEmpty
+  | .layout .. | .dish .. => false
+
+/-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
+exchange signals, divide, and die, and do not push on each other. -/
+def isCovered : Bool :=
+  decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
+  !model.mechanics.enabled && !model.flowFeedback.enabled &&
+  model.environment.reservoirs.isEmpty
+
+/-- **The check of a document.** -/
+def validates : Bool :=
+  model.isCovered && model.isSound
+
+end Model
+
+end MicroSimulator

@@ -1,0 +1,145 @@
+import MicroSimulator
+
+/-!
+# Documents that pass and documents that do not
+
+The check of a document is a computation, and here it is carried out. A culture that grows on a
+nutrient, holds a gene that represses itself, and divides at a drawn length passes. Each of the
+others breaks one condition.
+-/
+
+open MicroSimulator MicroSimulator.Document
+
+set_option linter.hashCommand false -- the checks are evaluated with `#guard`
+
+namespace Documents
+
+/-- `a / (K + a)` -/
+def saturating {κ ξ π : Type*} (K : ℚ) (a : Expression κ ξ π) : Expression κ ξ π :=
+  .binary .divide a (.binary .add (.constant K) a)
+
+/-- A chamber of ten sites a side. -/
+def chamber {names : Vocabulary} : Shape names :=
+  .chamber [] (some { shape := fun _ => 10 }) false []
+
+/-! ### A culture that passes -/
+
+/-- One signal, one species, and one strain. -/
+def names : Vocabulary := ⟨1, 1, 0, 1⟩
+
+/-- The level of the nutrient around a cell. -/
+def nutrient : Rule names := .signal (0 : Fin 1)
+
+/-- The level of the species in a cell. -/
+def y : Rule names := .species (0 : Fin 1)
+
+/-- Monod growth on the nutrient. -/
+def monodGrowth : Rule names := saturating 1 nutrient
+
+/-- A cell grows on the nutrient and takes up what it grows by. Its gene represses itself. -/
+def cell : Strain names where
+  growth := some monodGrowth
+  exchange _ := some (.unary .negate (.binary .multiply monodGrowth (.cell .volume)))
+  expression _ := some (.binary .subtract
+    (.binary .divide (.constant 4)
+      (.binary .add (.constant 1) (.binary .power y (.constant 2))))
+    y)
+  divisionLength := some { spread := .normal 3 (1 / 10) }
+  inheritance _ := some { spread := .uniform (9 / 10) (11 / 10) }
+  founders := [{}, { position := ![3, 0, 0], species := fun _ => some 2 }]
+
+/-- The culture, in a chamber where cells do not push. -/
+def culture : Model where
+  names := names
+  strain _ := cell
+  environment := { device := chamber, media := fun _ => { diffusion := ⟨50, by norm_num⟩ } }
+  mechanics := { enabled := false }
+
+#guard culture.validates
+
+/-- The founders of the culture are a start, for all draws. -/
+example (sound : culture.isSound) (u : ℕ → ℕ → unitInterval) :
+    culture.founding u ∈ culture.starts :=
+  Model.isStart_founding sound u
+
+/-- The same culture with cells that push is sound, and not covered. -/
+def pushing : Model := { culture with mechanics := {} }
+
+#guard pushing.isSound && !pushing.validates
+
+/-! ### One condition broken at a time -/
+
+/-- The culture with another strain. -/
+def cultureOf (strain : Strain names) : Model := { culture with strain := fun _ => strain }
+
+/-- The culture whose species follows a rate. -/
+def followed (rate : Rule names) : Model := cultureOf { cell with expression := fun _ => some rate }
+
+/-- A rate that runs away, `y²`. -/
+def square : Rule names := .binary .multiply y y
+
+#guard !(followed square).isSound
+
+/-- The same rate with a limit, `y² / (1 + y²)`. -/
+def hill : Rule names := saturating 1 (.binary .power y (.constant 2))
+
+#guard (followed hill).validates
+
+/-- A rate that jumps at a level. -/
+def switch : Rule names :=
+  .select (.binary .less y (.constant 1)) (.constant 1) (.constant 0)
+
+#guard !(followed switch).isSound
+
+/-- A power below one of what can be zero, `√y`. -/
+def root : Rule names := .binary .power y (.constant (1 / 2))
+
+#guard !(followed root).isSound
+
+/-- A level that falls though there is nothing left of it. -/
+def drain : Rule names := .constant (-1)
+
+#guard !(followed drain).isSound
+
+/-- A quotient by what can be zero. -/
+def inverse : Rule names := .binary .divide (.constant 1) y
+
+#guard !(followed inverse).isSound
+
+/-- Uptake that goes on where nothing is left. -/
+def hungry : Strain names := { cell with exchange := fun _ => some (.constant (-1)) }
+
+#guard !(cultureOf hungry).isSound
+
+/-- Growth that follows a signal without a limit. Cells that release the signal then run away,
+although each releases a constant amount: the more of them there are, the more they release. Cells
+that only take it up do not. -/
+def boundless (exchange : Rule names) : Strain names :=
+  { cell with growth := some nutrient, exchange := fun _ => some exchange }
+
+#guard !(cultureOf (boundless (.constant 1))).isSound
+
+/-- Uptake in proportion to the signal. -/
+def uptake : Rule names := .unary .negate nutrient
+
+#guard (cultureOf (boundless uptake)).validates
+
+/-- The culture whose cells die on a condition. Equality with a level that varies is not one, and a
+level that is passed is. -/
+def dies (condition : Rule names) : Model := cultureOf { cell with death := some condition }
+
+#guard !(dies (.binary .equal y (.constant 1))).isSound
+
+#guard (dies (.binary .greater y (.constant 3))).validates
+
+/-! ### Steady conditions -/
+
+/-- **A steady condition does not hold on its boundary**: a cell that dies when it has less than one
+copy of a plasmid lives when it has one. -/
+example {scope : Scope Empty Empty Unit} (one : scope.property () = 1) :
+    (Expression.binary .less (.property ()) (.constant 1) :
+      Expression Empty Empty Unit).margin scope < 0 := by
+  simp [Expression.margin, Expression.isSteady, Expression.value, BinaryOp.apply,
+    Expression.verdict, one]
+
+end Documents

@@ -22,28 +22,41 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 ### Well-posedness
 
-The aim is a theorem that every model the engine runs is well posed, in the sense of [`Statement`](MicroSimulator/WellPosedness/Statement.lean). [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a model, and [the status page](../docs/development/well-posedness.md) lists each feature that a proof has to reach.
+The aim is [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean): every Model document that passes validation describes a well-posed model. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that a proof has to reach.
 
-The first theorem is for a small case: a bounded device whose ports hold steady pressures, contact whose force is bounded and does not jump, smooth kernels, one nutrient with Monod growth, and division at a fixed length. The packages after it each remove one of its assumptions.
+The proposition speaks of every document that `Model.validates` accepts, and `Model.isCovered` keeps that to the features the library has a meaning for. Cells grow by any rules that pass, hold any number of species, exchange any number of signals, divide, and die, and do not push on each other. These packages prove the proposition for those documents.
 
 | Package | Delivers | Size |
 | --- | --- | --- |
-| documents | A document as a value in Lean, the model it describes, and the check of the conditions as a function that can be evaluated | large |
+| bounds-are-true | What `Expression.bound` says of a rule holds: its value stays in the range, its monomials bound it, and it is locally Lipschitz in all that varies between events | large |
+| nothing-runs-away | Where `Model.isTame` holds, every level and size is bounded on every finite time | large |
+| signals-among-cells | One weak solution for signals that diffuse and are released, taken up, and broken down by cells that stand still, never negative | large |
+| motion-between-events | One solution for a valid document between events, from every start and for every time | research |
+| continuous-dependence | That this solution depends continuously on its start | research |
+| events-that-do-not-pile-up | That a colony of bounded biomass divides boundedly often | medium |
+| histories | For any model with one solution between events and boundedly many events: one history for almost every draw, measurable in the draws | large |
+| valid-documents | `EveryValidModelIsWellPosed`, from the packages above | medium |
+| clean-crossings | That a cell which grows when it reaches the length at which it divides crosses that length cleanly, so that continuous dependence is not an empty promise | medium |
+| documents-in-lean | A reader of the format's JSON, so that Lean checks the repository's own documents and the engine's verdicts are compared with those of `Model.validates` | medium |
+
+Each package below gives a feature its meaning in `Model.coupled`, adds what the check must ask of it, proves the proposition again, and takes the feature out of `Model.isCovered`.
+
+| Package | Delivers | Size |
+| --- | --- | --- |
 | stokes-brinkman-weak-solutions | One weak Stokes-Brinkman flow for given bodies, which depends continuously on them, and that a classical flow is weak | large |
-| transport-equation-solutions | One weak solution of the transport of a signal by a given flow, never negative | large |
-| motion-between-events | One solution of the small case between events, from every start and for every time | research |
-| continuous-dependence | That the solution of the small case depends continuously on its start | research |
-| histories | For any model with one solution between events, a bounded hazard, and boundedly many forced events: one history for almost every draw, measurable in the draws | large |
-| events-that-do-not-pile-up | That a colony of bounded biomass divides boundedly often, and the same of deaths and of changes of strain without loops | medium |
-| dividing-colonies | The small case with division, as a well-posed model | large |
-| general-rules | Any number of signals and species, with rates that meet the conditions | large |
-| mechanics-only | Colonies in boundless space with no signals | large |
-| random-events | Tumbles, reactions, links, shedding, and changes of strain on contact | large |
-| crowded-media | Drag and diffusivity that depend on the other cells | large |
+| cells-that-push | Contact whose force is bounded and does not jump, in a chamber and over a floor | research |
 | contact-that-jumps | Contact between the closest points of two centerlines, whose force jumps where they cross, or a proof that the model needs another law | research |
-| shortening-cells | That a load leaves a cell a positive length | research |
+| shortening-cells | That a load leaves a cell a positive length, or a law of shortening that always does | research |
+| flow-through-ports | Speeds, pressures, and schedules at the ports, and signals that enter and leave with the flow | large |
 | shallow-flow-law | The shallow flow as a law of flow, whose velocity jumps where the depth does | research |
-| ports-in-time | Speeds, schedules, and reservoirs at the ports | large |
+| reservoirs | Concentrations that answer what the ports carry | large |
+| assigned-species | Species held at a value that rates read | medium |
+| strain-changes | Changes of strain, by a condition without loops and by a rate on contact | large |
+| molecule-counts | Reactions, partitions, and shares among whole counts | large |
+| swimming-and-tumbling | Thrust along the axis, and turns at random times | large |
+| links-and-joints | Links that bind and let go, joints, and cohesion | research |
+| shedding | Particles of matrix at random times and places | large |
+| crowded-media | Drag and diffusivity that depend on the other cells | large |
 | whole-step-error | A run approaches its model in distribution as the step and the lattice are refined | research |
 
 ### Worked examples
