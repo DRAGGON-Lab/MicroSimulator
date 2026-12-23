@@ -157,6 +157,7 @@ theorem isSolution_growing (start : State space Empty Empty Unit) (T : ℝ) :
     rw [max_eq_left t_mem.1, max_self, Real.exp_zero]
     ring
   expresses _ := nofun
+  species_nonneg _ _ _ := nofun
   waits i := integrates_zero T _ fun _ => rfl
   square_integrable := nofun
   c_mem := nofun

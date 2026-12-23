@@ -131,6 +131,8 @@ structure CoupledModel.IsSolution {σ κ ξ M : Type*} {device : Device σ}
     Integrates T (fun t => (motion.cell t i).q s * (motion.cell t i).rest.B) fun t =>
       model.rules.expression (model.reading (motion.instant start.t t) i)
         (model.gain (motion.instant start.t t) i) s * (motion.cell t i).rest.B
+  /-- no level of a species is negative -/
+  species_nonneg : ∀ t ∈ Icc 0 T, ∀ i s, 0 ≤ (motion.cell t i).q s
   /-- the wait for a random event passes at the rate of the hazard -/
   waits : ∀ i, Integrates T (fun t => (motion.cell t i).waited)
     fun t => model.events.hazard (motion.posture start.t t) i
