@@ -10,17 +10,9 @@ model, `isHistory`, for all draws whose waits take some time.
 -/
 
 open MicroSimulator MeasureTheory Set
+open MicroSimulator.Device (space)
 
 namespace Colony
-
-/-- Boundless fluid. -/
-def space : Device Empty where
-  Ω := univ
-  port := nofun
-  n _ := 0
-  area := 0
-  open_Ω := isOpen_univ
-  port_subset := nofun
 
 /-- A cell has the same weight at every place within one of its center. -/
 noncomputable def ball : Kernel space where
@@ -34,32 +26,28 @@ noncomputable def ball : Kernel space where
     exact (ENNReal.toReal_pos (Metric.measure_ball_pos _ _ one_pos).ne'
       measure_ball_lt_top.ne).ne'
 
-/-- Every drag is one. -/
-noncomputable def unitDrag : DragLaw where
-  resistance rod _ i :=
-    { p := (rod i).p, ζAlong := 1, ζAcross := 1, ζSpin := 1, ζTumble := 1, s := 0, L := (rod i).L,
-      r := (rod i).r, unit_p := (rod i).unit_p, ζAlong_pos := one_pos, ζAcross_pos := one_pos,
-      ζSpin_pos := one_pos, ζTumble_pos := one_pos, s_nonneg := le_rfl }
-  p_eq _ _ _ := rfl
-
 open Classical in
 /-- A cell divides in the middle when its length at rest is the width of its two new caps. -/
 noncomputable def dividing : Events space Empty Empty Unit where
+  Kind := Unit
   hazard _ _ := 0
-  margin now i := (now.cell i).rest.l - 2 * (now.cell i).rest.r
+  margin now i _ := (now.cell i).rest.l - 2 * (now.cell i).rest.r
   jump now i _ :=
     if long_enough : 2 * (now.cell i).rest.r ≤ (now.cell i).rest.l then
-      now.toState.divide i ⟨1 / 2, by norm_num, by norm_num, long_enough⟩ nofun fun _ => ()
-    else now.toState
+      now.toState.divide i ⟨1 / 2, by norm_num, by norm_num, long_enough⟩ 0 nofun fun _ => ()
+    else now.toState.change i ()
   hazard_nonneg _ _ := le_rfl
-  t_jump now i _ := by split_ifs <;> rfl
+  after_jump now i _ fresh := by
+    split_ifs
+    · exact now.toState.isAfterEvent_divide i _ _ _ _ fresh
+    · exact now.toState.isAfterEvent_change i _
 
 /-- Cells that grow at the rate one in still fluid, touch nothing, and divide. -/
 noncomputable def model : CoupledModel space Empty Empty Unit where
   rules := ⟨fun _ => 1, fun _ => 0, fun _ _ => nofun, fun _ _ => nofun, fun _ => nofun⟩
   Fixed _ := False
   contact := .none
-  drag := unitDrag
+  drag := .uniform 1 one_pos
   flow := .still
   dragKernel := ball
   exchangeKernel := ball
@@ -219,7 +207,7 @@ theorem long_enough : 2 * (grown coccus (Real.log 2)).r ≤ (grown coccus (Real.
 /-- The founder divides in the middle. -/
 theorem daughters_eq : dividing.jump (growth.posture growth.length) only (fun _ => 0) =
     (growth.posture growth.length).toState.divide only
-      ⟨1 / 2, by norm_num, by norm_num, long_enough⟩ nofun fun _ => () :=
+      ⟨1 / 2, by norm_num, by norm_num, long_enough⟩ 0 nofun fun _ => () :=
   dite_eq_left long_enough
 
 /-- The daughters are cocci as the founder was, and have waited for nothing. -/
@@ -264,32 +252,32 @@ theorem isHistory (draws : Draws) (waits : ∀ i, 0 < (draws i).1) :
     | _ + 1, _ => isSolution_growing _ _
   quiet
     | 0, _, t, t_mem, i => by
-      rintro (due | due)
+      rintro ⟨_ | _, due⟩
+      · exact absurd (sub_nonneg.mp due) (not_le.mpr (waits _))
       · change 0 ≤ (grown coccus t).l - 2 * 1 at due
         rw [l_grown t t_mem.1] at due
         have small := (Real.lt_log_iff_exp_lt two_pos).mp t_mem.2
         linarith
-      · exact absurd due (not_le.mpr (waits _))
     | _ + 1, _, _, t_mem, _ => absurd t_mem.2 (not_lt.mpr t_mem.1)
   jumps
     | 0, _ => by
-      refine ⟨only, ⟨.inl (sub_nonneg.mpr long_enough), fun i less => ?_⟩, rfl⟩
+      refine ⟨only, ⟨⟨some (), sub_nonneg.mpr long_enough⟩, fun i less => ?_⟩, rfl⟩
       have same : i = only := Subtype.ext (Finset.mem_singleton.mp i.2)
       exact absurd less (same ▸ lt_irrefl _)
     | _ + 1, less => absurd less (by omega)
   ends := by
-    refine (add_zero _).trans ((dividing.t_jump _ _ fun _ => 0).trans ?_)
+    refine (add_zero _).trans ((congrArg State.t daughters_eq).trans ?_)
     change (0 : ℝ) + Real.log 2 = _
     ring
   settled i := by
     obtain ⟨l_eq, r_eq, waited_eq⟩ := daughter_eq i
-    rintro (due | due)
+    rintro ⟨_ | _, due⟩
+    · refine absurd (sub_nonneg.mp due) (not_le.mpr ?_)
+      change Cell.waited _ < _
+      exact waited_eq.trans_lt (waits _)
     · change 0 ≤ (_ + 2 * _) * Real.exp (max 0 0) - 2 * _ - 2 * _ at due
       rw [l_eq, max_self, Real.exp_zero] at due
       have r_pos : 0 < (((stretches 1).posture (stretches 1).length).cell i).rest.r := Rod.r_pos _
       linarith
-    · refine absurd due (not_le.mpr ?_)
-      change Cell.waited _ < _
-      exact waited_eq.trans_lt (waits _)
 
 end Colony

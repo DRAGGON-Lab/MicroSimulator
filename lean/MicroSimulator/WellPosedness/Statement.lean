@@ -23,10 +23,10 @@ two samples from that distribution, and the distribution is the answer.
 2. *One distribution.* The state at a time is a measurable function of the draws, so that events
    such as "the colony has more than a hundred cells" have a probability.
 3. *Continuous dependence.* With the same draws, a start that is close enough to another leads to a
-   state that is as close as asked. This is demanded of every history that crosses its thresholds
-   cleanly. Of the others it is false, for any model with a threshold. If a cell comes exactly to
-   the length at which it divides and stalls there, it has divided, and one that starts any shorter
-   never does.
+   state, and one that is as close as asked. This is demanded of every history that crosses its
+   thresholds cleanly. Of the others it is false, for any model with a threshold. If a cell comes
+   exactly to the length at which it divides and stalls there, it has divided, and one that starts
+   any shorter never does.
 
 The demands are on the model and not on the engine. That a run comes close to the model as its step
 shortens is another statement.
@@ -54,7 +54,8 @@ structure IsWellPosed (model : CoupledModel device κ ξ M) (S : Set (State devi
   continuous : ∀ start ∈ S, ∀ᵐ draws ∂Draws.law, ∀ T ≥ start.t, ∀ N stretch,
     model.IsHistory draws start T N stretch → model.CrossesCleanly draws N stretch →
       ∀ U ∈ 𝓝 (stretch N).stop, ∀ᶠ near in 𝓝[S] start,
-        ∀ stop, model.Reaches draws near (T + (near.t - start.t)) stop → stop ∈ U
+        (∃ stop, model.Reaches draws near (T + (near.t - start.t)) stop) ∧
+          ∀ stop, model.Reaches draws near (T + (near.t - start.t)) stop → stop ∈ U
 
 /-- **The distribution of the state** at the time `T`, of the states that a function of the draws
 gives. -/

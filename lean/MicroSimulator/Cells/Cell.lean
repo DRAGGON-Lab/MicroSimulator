@@ -39,6 +39,16 @@ namespace MicroSimulator
 of descent. Names are ordered as words are in a dictionary. -/
 abbrev Name := List ℕ
 
+/-- **The name of a daughter**, the first or the second of the event `k` of its parent. The two
+names of one birth differ from each other and from those of every other birth. -/
+def Name.daughter (parent : Name) (k : ℕ) (second : Bool) : Name :=
+  parent ++ [2 * k + second.toNat]
+
+/-- The two daughters of a division have different names. -/
+theorem Name.daughter_ne (parent : Name) (k : ℕ) :
+    parent.daughter k true ≠ parent.daughter k false := by
+  simp [daughter]
+
 /-- **Cells**, with species indexed by `ξ` and marks of type `M`. -/
 structure Cell (ξ M : Type*) where
   /-- the rod of the cell with no load on it -/

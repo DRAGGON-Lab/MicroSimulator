@@ -53,14 +53,15 @@ describe the events of a model.
 * The *hazard* of a cell is the rate at which its random events happen, all together. A random
   number, its *wait*, is drawn for each event from the exponential distribution, and the event
   happens when the integral of the hazard reaches it.
-* The *margin* of a cell says how far past the boundary of a condition it is. The event of a
-  condition happens as soon as the margin is zero. A cell that divides at the length `L` has the
-  margin `l - L`.
+* The *margins* of a cell say how far past the boundary of each condition it is. A condition is of a
+  *kind*, such as division or death, and its event happens as soon as its margin is zero. A cell
+  that divides at the length `L` has the margin `l - L`.
 * The *jump* is the state that an event leaves. It draws on more random numbers for what they
   decide: which of the random events it is, where a division falls, how far a daughter turns.
 
 The numbers for each event are found by the name of the cell and how many events it has had. They do
-not depend on what other cells do in the meantime.
+not depend on what other cells do in the meantime, and since every event is counted, as
+`State.IsAfterEvent` says, no number is used twice.
 
 ## What a model does not hold yet
 
@@ -87,16 +88,18 @@ noncomputable def Draws.law : Measure Draws :=
 
 /-- **Events**: when they happen to each cell, and what they do. -/
 structure Events {σ : Type*} (device : Device σ) (κ ξ M : Type*) where
+  /-- the kinds of condition that end in an event -/
+  Kind : Type
   /-- the rate of a cell's random events -/
   hazard : ∀ now : Posture device κ ξ M, now.alive → ℝ
-  /-- how far a cell is past the boundary of a condition, negative before it -/
-  margin : ∀ now : Posture device κ ξ M, now.alive → ℝ
+  /-- how far a cell is past the boundary of a condition of each kind, negative before it -/
+  margin : ∀ now : Posture device κ ξ M, now.alive → Kind → ℝ
   /-- the state that an event of a cell leaves, by the numbers drawn for it -/
   jump : ∀ now : Posture device κ ξ M, now.alive → (ℕ → unitInterval) → State device κ ξ M
   /-- a rate is not negative -/
   hazard_nonneg : ∀ now i, 0 ≤ hazard now i
-  /-- an event takes no time -/
-  t_jump : ∀ now i u, (jump now i u).t = now.t
+  /-- an event is one event of its cell -/
+  after_jump : ∀ now i u, now.IsFresh i → (jump now i u).IsAfterEvent now.toState i
 
 /-- **The coupled model.** What a model states of a colony in a device, with signals indexed by
 `κ`, species by `ξ`, and marks of type `M`. -/

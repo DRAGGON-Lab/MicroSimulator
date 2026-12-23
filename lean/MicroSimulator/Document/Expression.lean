@@ -26,8 +26,16 @@ say that the margin has the sign of the condition, for every expression that is 
 comparisons in these ways, `IsCondition`. On the boundary itself, where the margin is zero, `<` and
 `≤` differ and the margin does not tell them apart, so a model cannot either.
 
-Equality has no margin that is positive where it holds, unless the two sides move in jumps. It is
-taken to be one where they are equal and minus one elsewhere.
+## What is steady
+
+Some of what a cell knows changes only in an event: its strain, and its properties, which are often
+whole counts. An expression that reads nothing else is *steady*. A comparison of steady things never
+reaches its boundary between events. It holds or it does not, and its margin is one or minus one. A
+cell that dies when it has `n < 1` copies of a plasmid must not die at `n = 1`, although `1 - n` is
+zero there.
+
+Equality has no margin that is positive where it holds, unless both sides are steady, so its margin
+is one or minus one as well.
 -/
 
 @[expose] public section
@@ -56,6 +64,11 @@ inductive Terminal where
   | surfaceArea
   /-- the rate at which the cell gains biomass -/
   | volumeChangeRate
+  /-- the length at which the cell will divide -/
+  | divisionLength
+  /-- a coordinate of the place where the cell's lineage was first fixed -/
+  | anchor (axis : Fin 3)
+  deriving DecidableEq
 
 /-- **Operations on one value.** -/
 inductive UnaryOp where
@@ -96,7 +109,7 @@ inductive BinaryOp where
 /-- **Expressions** over signals indexed by `κ`, species by `ξ`, and properties by `π`. -/
 inductive Expression (κ ξ π : Type*) where
   /-- a number -/
-  | constant (value : ℝ)
+  | constant (value : ℚ)
   /-- the level of a signal around the cell -/
   | signal (k : κ)
   /-- the level of a species in the cell -/
@@ -152,7 +165,7 @@ variable {κ ξ π : Type*}
 open Classical in
 /-- **The value of an expression.** -/
 noncomputable def value (scope : Scope κ ξ π) : Expression κ ξ π → ℝ
-  | constant value => value
+  | constant value => (value : ℝ)
   | signal k => scope.signal k
   | species s => scope.species s
   | property p => scope.property p
@@ -161,21 +174,38 @@ noncomputable def value (scope : Scope κ ξ π) : Expression κ ξ π → ℝ
   | binary op a b => op.apply (a.value scope) (b.value scope)
   | select condition a b => if condition.value scope ≠ 0 then a.value scope else b.value scope
 
+/-- **Steady expressions** read a cell's strain and properties, which only events change. -/
+def isSteady : Expression κ ξ π → Bool
+  | constant _ | property _ | cell .strain => true
+  | signal _ | species _ | cell _ => false
+  | unary _ a => a.isSteady
+  | binary _ a b => a.isSteady && b.isSteady
+  | select condition a b => condition.isSteady && a.isSteady && b.isSteady
+
 open Classical in
-/-- **The margin of a condition**: how far its boundary is behind, negative before it. An expression
-that compares nothing has the margin one where it is not zero, and minus one elsewhere. -/
+/-- The margin of what holds or does not and has no boundary: one where the value `v` is not
+zero, and minus one elsewhere. -/
+noncomputable def verdict (v : ℝ) : ℝ :=
+  if v ≠ 0 then 1 else -1
+
+/-- **The margin of a condition**: how far its boundary is behind, negative before it. A comparison
+of steady expressions, and an expression that compares nothing, has a verdict for its margin. -/
 noncomputable def margin (scope : Scope κ ξ π) : Expression κ ξ π → ℝ
-  | binary .less a b => b.value scope - a.value scope
-  | binary .lessEqual a b => b.value scope - a.value scope
-  | binary .greater a b => a.value scope - b.value scope
-  | binary .greaterEqual a b => a.value scope - b.value scope
+  | binary .less a b => if a.isSteady && b.isSteady then
+      verdict ((binary .less a b).value scope) else b.value scope - a.value scope
+  | binary .lessEqual a b => if a.isSteady && b.isSteady then
+      verdict ((binary .lessEqual a b).value scope) else b.value scope - a.value scope
+  | binary .greater a b => if a.isSteady && b.isSteady then
+      verdict ((binary .greater a b).value scope) else a.value scope - b.value scope
+  | binary .greaterEqual a b => if a.isSteady && b.isSteady then
+      verdict ((binary .greaterEqual a b).value scope) else a.value scope - b.value scope
   | binary .minimum a b => min (a.margin scope) (b.margin scope)
   | binary .multiply a b => min (a.margin scope) (b.margin scope)
   | binary .maximum a b => max (a.margin scope) (b.margin scope)
   | select condition a b =>
     max (min (condition.margin scope) (a.margin scope))
       (min (-condition.margin scope) (b.margin scope))
-  | other => if other.value scope ≠ 0 then 1 else -1
+  | other => verdict (other.value scope)
 
 /-- **Conditions**: what is built from comparisons and the numbers zero and one. -/
 inductive IsCondition : Expression κ ξ π → Prop
@@ -211,8 +241,8 @@ theorem IsCondition.value_eq (condition : IsCondition e) :
   | less | lessEqual | greater | greaterEqual | equal =>
     simp only [value, BinaryOp.apply]
     split_ifs <;> simp
-  | zero => exact .inl rfl
-  | one => exact .inr rfl
+  | zero => exact .inl (by simp [value])
+  | one => exact .inr (by simp [value])
   | minimum _ _ a b | multiply _ _ a b | maximum _ _ a b =>
     rcases a with a | a <;> rcases b with b | b <;> simp [value, BinaryOp.apply, a, b]
   | select _ _ _ c a b =>
@@ -221,19 +251,25 @@ theorem IsCondition.value_eq (condition : IsCondition e) :
     · exact a
     · exact b
 
+/-- A verdict on what is zero or one has the sign of it. -/
+private theorem verdict_sign {v : ℝ} (either : v = 0 ∨ v = 1) :
+    (0 < verdict v → v = 1) ∧ (verdict v < 0 → v = 0) := by
+  rcases either with rfl | rfl <;> norm_num [verdict]
+
 /-- **The margin has the sign of its condition.** -/
 private theorem IsCondition.margin_sign (condition : IsCondition e) :
     (0 < e.margin scope → e.value scope = 1) ∧ (e.margin scope < 0 → e.value scope = 0) := by
   induction condition with
-  | less | lessEqual | greater | greaterEqual =>
-    simp only [margin, value, BinaryOp.apply]
-    constructor <;> intro sign
-    · rw [ite_eq_left (by linarith)]
-    · rw [ite_eq_right (by linarith)]
-  | equal =>
-    simp only [margin, value, BinaryOp.apply]
-    split_ifs <;> norm_num at *
-  | zero | one => constructor <;> simp [margin, value]
+  | less a b | lessEqual a b | greater a b | greaterEqual a b =>
+    simp only [margin]
+    split_ifs
+    · exact verdict_sign (IsCondition.value_eq (by constructor))
+    · simp only [value, BinaryOp.apply]
+      constructor <;> intro sign
+      · rw [ite_eq_left (by linarith)]
+      · rw [ite_eq_right (by linarith)]
+  | equal => exact verdict_sign (IsCondition.value_eq (by constructor))
+  | zero | one => exact verdict_sign (IsCondition.value_eq (by constructor))
   | @minimum a b _ _ iha ihb | @multiply a b _ _ iha ihb =>
     simp only [margin, value, BinaryOp.apply, lt_min_iff, min_lt_iff]
     refine ⟨fun sign => by simp [iha.1 sign.1, ihb.1 sign.2], fun sign => ?_⟩

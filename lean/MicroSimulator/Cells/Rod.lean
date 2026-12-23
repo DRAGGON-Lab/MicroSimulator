@@ -104,6 +104,24 @@ theorem capsuleVolume_lt_B : rod.capsuleVolume < rod.B := by
     positivity
   linarith
 
+open Classical in
+/-- **The rod turned towards** the vector `d`, about its center. No vector leaves it as it is. -/
+noncomputable def towards (d : ℝ³) : Rod where
+  x := rod.x
+  p := if d = 0 then rod.p else ‖d‖⁻¹ • d
+  l := rod.l
+  r := rod.r
+  unit_p := by
+    split_ifs with none
+    · exact rod.unit_p
+    · rw [norm_smul, norm_inv, norm_norm, inv_mul_cancel₀ (norm_ne_zero_iff.mpr none)]
+  l_nonneg := rod.l_nonneg
+  r_pos := rod.r_pos
+
+/-- A turn does not change the biomass. -/
+theorem B_towards (d : ℝ³) : (rod.towards d).B = rod.B :=
+  rfl
+
 end Rod
 
 end MicroSimulator

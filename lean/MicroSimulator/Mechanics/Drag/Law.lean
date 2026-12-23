@@ -24,4 +24,13 @@ structure DragLaw where
   p_eq : ∀ {ι : Type} [Fintype ι] (rod : ι → Rod) (g : ι → ContactForce) (i : ι),
     (resistance rod g i).p = (rod i).p
 
+/-- **The same drag** `ζ` on every motion of every cell. It serves a model whose cells are held in
+place, where no drag matters. -/
+noncomputable def DragLaw.uniform (ζ : ℝ) (ζ_pos : 0 < ζ) : DragLaw where
+  resistance rod _ i :=
+    { p := (rod i).p, ζAlong := ζ, ζAcross := ζ, ζSpin := ζ, ζTumble := ζ, s := 0, L := (rod i).L,
+      r := (rod i).r, unit_p := (rod i).unit_p, ζAlong_pos := ζ_pos, ζAcross_pos := ζ_pos,
+      ζSpin_pos := ζ_pos, ζTumble_pos := ζ_pos, s_nonneg := le_rfl }
+  p_eq _ _ _ := rfl
+
 end MicroSimulator

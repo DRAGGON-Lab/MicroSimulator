@@ -1,15 +1,14 @@
 module
 
 public import MicroSimulator.Cells.Division /- Division -/
-public import MicroSimulator.Coupling.State /- State -/
+public import MicroSimulator.Coupling.State /- State, IsAfterEvent -/
 
 /-!
 # The division of a cell in a colony
 
 In a colony, a division takes one cell away and puts two in its place. They are the daughters of
-`Division`, and each is named for its parent and the number of the event that made it, so that the
-two names of one birth differ from each other and from those of every other birth. A daughter starts
-with no events and none of its wait over.
+`Division`, and each is named for its parent and the number of the event that made it. A daughter
+starts with no events and none of its wait over.
 
 The biomass of the colony is that of its cells together, and no division changes it. A division
 needs a cell with room for two new caps, whose biomass is more than that of two spheres of its
@@ -20,34 +19,77 @@ radius, so a colony whose biomass is bounded cannot divide without end.
 
 namespace MicroSimulator
 
-/-- **The name of a daughter**, the first or the second of the event `k` of its parent. -/
-def Name.daughter (parent : Name) (k : ℕ) (second : Bool) : Name :=
-  parent ++ [2 * k + second.toNat]
-
-/-- The two daughters of a division have different names. -/
-theorem Name.daughter_ne (parent : Name) (k : ℕ) :
-    parent.daughter k true ≠ parent.daughter k false := by
-  simp [daughter]
-
 namespace State
 
 variable {σ : Type*} {device : Device σ} {κ ξ M : Type*} (state : State device κ ξ M)
 
 /-- **Division.** The state in which two daughters stand in the place of cell `i`, with the species
-`q` and marks `mark` that they inherit. -/
+`q` and marks `mark` that they inherit. The axis of each is the parent's, turned by `turn`. -/
 noncomputable def divide (i : state.alive) (division : Division (state.cell i).rest)
-    (q : Bool → ξ → ℝ) (mark : Bool → M) : State device κ ξ M where
+    (turn : Bool → ℝ³) (q : Bool → ξ → ℝ) (mark : Bool → M) : State device κ ξ M where
   t := state.t
   alive := insert (Name.daughter i (state.cell i).events false)
     (insert (Name.daughter i (state.cell i).events true) (state.alive.erase i))
   cell j :=
     if j = Name.daughter i (state.cell i).events false then
-      ⟨division.first, q false, mark false, 0, 0⟩
+      ⟨division.first.towards ((state.cell i).rest.p + turn false), q false, mark false, 0, 0⟩
     else if j = Name.daughter i (state.cell i).events true then
-      ⟨division.second, q true, mark true, 0, 0⟩
+      ⟨division.second.towards ((state.cell i).rest.p + turn true), q true, mark true, 0, 0⟩
     else if alive : ↑j ∈ state.alive then state.cell ⟨j, alive⟩
     else state.cell i
   c := state.c
+
+/-- **A division is an event of the parent**, where the names of the daughters are new. -/
+theorem isAfterEvent_divide (i : state.alive) (division : Division (state.cell i).rest)
+    (turn : Bool → ℝ³) (q : Bool → ξ → ℝ) (mark : Bool → M) (fresh : state.IsFresh i) :
+    (state.divide i division turn q mark).IsAfterEvent state i := by
+  have name_ne : ∀ second, (i : Name) ≠ Name.daughter i (state.cell i).events second :=
+    fun second same => fresh second (by rw [← same]; exact i.2)
+  have acting_gone : ∀ j : (state.divide i division turn q mark).alive, (j : Name) ≠ i := by
+    intro j same
+    have j_mem := j.2
+    simp only [divide, Finset.mem_insert, Finset.mem_erase] at j_mem
+    rcases j_mem with first | second | old
+    · exact name_ne false (same.symm.trans first)
+    · exact name_ne true (same.symm.trans second)
+    · exact old.1 same
+  have other : ∀ (j : (state.divide i division turn q mark).alive) (before : ↑j ∈ state.alive),
+      (state.divide i division turn q mark).cell j = state.cell ⟨j, before⟩ := by
+    intro j before
+    have not_first : (j : Name) ≠ Name.daughter i (state.cell i).events false :=
+      fun same => fresh false (same ▸ before)
+    have not_second : (j : Name) ≠ Name.daughter i (state.cell i).events true :=
+      fun same => fresh true (same ▸ before)
+    simp only [divide, ite_eq_right not_first, ite_eq_right not_second, dite_eq_left before]
+  have born : ∀ j : (state.divide i division turn q mark).alive, ↑j ∉ state.alive →
+      ∃ second, (j : Name) = Name.daughter i (state.cell i).events second := by
+    intro j new
+    have j_mem := j.2
+    simp only [divide, Finset.mem_insert, Finset.mem_erase] at j_mem
+    rcases j_mem with first | second | old
+    · exact ⟨false, first⟩
+    · exact ⟨true, second⟩
+    · exact absurd old.2 new
+  have clocks : ∀ j : (state.divide i division turn q mark).alive, ↑j ∉ state.alive →
+      ((state.divide i division turn q mark).cell j).events = 0 ∧
+        ((state.divide i division turn q mark).cell j).waited = 0 := by
+    intro j new
+    obtain ⟨second, name⟩ := born j new
+    simp only [divide]
+    cases second
+    · rw [ite_eq_left name]
+      exact ⟨rfl, rfl⟩
+    · rw [ite_eq_right fun first => Name.daughter_ne _ _ (name.symm.trans first), ite_eq_left name]
+      exact ⟨rfl, rfl⟩
+  exact
+    { t_eq := rfl
+      events_acting := fun j same => absurd same (acting_gone j)
+      waited_acting := fun j same => absurd same (acting_gone j)
+      events_other := fun j before _ => by rw [other j before]
+      waited_other := fun j before _ => by rw [other j before]
+      name_born := born
+      events_born := fun j new => (clocks j new).1
+      waited_born := fun j new => (clocks j new).2 }
 
 /-- **The biomass of a colony.** -/
 noncomputable def biomass : ℝ :=
@@ -56,9 +98,9 @@ noncomputable def biomass : ℝ :=
 variable {state} in
 /-- **Division conserves the biomass of a colony**, where the names of the daughters are new. -/
 theorem biomass_divide {i : state.alive} (division : Division (state.cell i).rest)
-    (q : Bool → ξ → ℝ) (mark : Bool → M)
+    (turn : Bool → ℝ³) (q : Bool → ξ → ℝ) (mark : Bool → M)
     (new : ∀ second, Name.daughter i (state.cell i).events second ∉ state.alive) :
-    (state.divide i division q mark).biomass = state.biomass := by
+    (state.divide i division turn q mark).biomass = state.biomass := by
   classical
   set first := Name.daughter i (state.cell i).events false with first_eq
   set second := Name.daughter i (state.cell i).events true with second_eq
@@ -70,7 +112,7 @@ theorem biomass_divide {i : state.alive} (division : Division (state.cell i).res
   have total : state.biomass = ∑ j ∈ state.alive, before j := by
     refine Eq.trans ?_ (Finset.sum_coe_sort state.alive before)
     exact Finset.sum_congr rfl fun j _ => by simp [before]
-  have total' : (state.divide i division q mark).biomass =
+  have total' : (state.divide i division turn q mark).biomass =
       ∑ j ∈ insert first (insert second (state.alive.erase i)), after j := by
     refine Eq.trans ?_
       (Finset.sum_coe_sort (insert first (insert second (state.alive.erase i))) after)
