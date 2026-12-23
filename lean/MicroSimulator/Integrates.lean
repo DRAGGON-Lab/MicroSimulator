@@ -55,6 +55,20 @@ theorem Integrates.integrable_of_mem {E : Type*} [NormedAddCommGroup E] [NormedS
   integrates.integrable.mono_set (uIcc_subset_uIcc_left
     (by rwa [uIcc_of_le (t_mem.1.trans t_mem.2)]))
 
+/-- The rate counts only over the times of the law. -/
+theorem Integrates.congr {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {T : ℝ}
+    {f rate rate' : ℝ → E} (integrates : Integrates T f rate) (T_nonneg : 0 ≤ T)
+    (same : ∀ t ∈ Icc 0 T, rate t = rate' t) : Integrates T f rate' where
+  integrable := integrates.integrable.congr fun t t_mem => by
+    rw [uIoc_of_le T_nonneg] at t_mem
+    exact same t ⟨t_mem.1.le, t_mem.2⟩
+  eq t t_mem := by
+    rw [integrates.eq t t_mem]
+    congr 1
+    refine intervalIntegral.integral_congr fun s s_mem => ?_
+    rw [uIcc_of_le t_mem.1] at s_mem
+    exact same s ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
+
 /-- A quantity whose rate is at most `h` rises by at most the integral of `h`. -/
 theorem Integrates.le {T t : ℝ} {f rate h : ℝ → ℝ} (integrates : Integrates T f rate)
     (integrable : IntervalIntegrable h volume 0 T) (le : ∀ s ∈ Icc 0 T, rate s ≤ h s)

@@ -2,8 +2,7 @@ module
 
 public import MicroSimulator.Coupling.History /- Stretch -/
 public import MicroSimulator.Document.Production /- exists_length_le, exists_release_le -/
-public import Mathlib.Analysis.Calculus.BumpFunction.FiniteDimension /- a smooth cutoff -/
-public import Mathlib.Analysis.Calculus.BumpFunction.InnerProduct /- balls of space -/
+public import MicroSimulator.Transport.Diffusing /- exists_isTestSolute_one -/
 
 /-!
 # A colony between events
@@ -309,20 +308,6 @@ noncomputable def censusAt (limits : model.Limits) (reach : ℝ) (motion : Motio
     (t : ℝ) : model.names.Quantity → ℝ :=
   census (postureAt motion t).toState (reachAt limits reach motion t)
 
-/-- A test field that is one all over a bounded device. -/
-theorem exists_isTestSolute_one (bounded : Bornology.IsBounded model.device.Ω) :
-    ∃ φ, model.device.IsTestSolute 0 φ ∧ ∀ x ∈ model.device.Ω, φ x = 1 ∧ ∇ φ x = 0 := by
-  obtain ⟨R, inside⟩ := bounded.subset_ball 0
-  let bump : ContDiffBump (0 : ℝ³) :=
-    ⟨max R 1, max R 1 + 1, lt_max_of_lt_right one_pos, lt_add_one _⟩
-  refine ⟨bump, ⟨bump.contDiff, bump.hasCompactSupport, nofun⟩, fun x x_mem => ?_⟩
-  have near : x ∈ Metric.ball 0 (max R 1) :=
-    Metric.ball_subset_ball (le_max_left _ _) (inside x_mem)
-  have one := bump.eventuallyEq_one_of_mem_ball near
-  refine ⟨one.self_of_nhds, ?_⟩
-  rw [one.gradient_eq]
-  exact gradient_const x 1
-
 section Laws
 
 variable (solves : model.coupled.IsSolution T start motion)
@@ -336,7 +321,7 @@ theorem exists_amount (sound : model.isSound) (covered : model.coversDevice)
         ∑ i, max ((model.strainOf (postureAt motion t) i).valueOf
           (model.reading (postureAt motion t) i) (rateAt motion i t * (motion.cell t i).rest.B)
             ((model.strainOf (postureAt motion t) i).exchange k)) 0 := by
-  obtain ⟨φ, test, one⟩ := exists_isTestSolute_one (isBounded_device covered k)
+  obtain ⟨φ, test, one⟩ := Device.exists_isTestSolute_one (isBounded_device covered k)
   have law := solves.transports k φ test
   have measurable := model.device.open_Ω.measurableSet
   have same : (fun t => ∫ x in model.device.Ω, (motion.c t k).fst x * φ x) =

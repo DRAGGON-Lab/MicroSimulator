@@ -152,7 +152,7 @@ theorem exists_isMild_of_bound {S : ℝ → E →L[ℝ] E} {F : E → E} {K R T 
     (start : S 0 y₀ = y₀) (start_le : ‖y₀‖ ≤ R)
     (bound : ∀ t ∈ Icc 0 T, ∀ y, IsMild S (fun _ => F) t y₀ y →
       (∀ s ∈ Icc 0 t, ‖y s‖ ≤ R) → ‖y t‖ < R) :
-    ∃ y, IsMild S (fun _ => F) T y₀ y := by
+    ∃ y, IsMild S (fun _ => F) T y₀ y ∧ ∀ t ∈ Icc 0 T, ‖y t‖ ≤ R := by
   have R_nonneg : 0 ≤ R := (norm_nonneg _).trans start_le
   obtain ⟨y, mild⟩ := exists_isMild spreading (isReaction_retract K_nonneg R_nonneg lipschitz)
     (by positivity) T_nonneg y₀
@@ -161,6 +161,7 @@ theorem exists_isMild_of_bound {S : ℝ → E →L[ℝ] E} {F : E → E} {K R T 
     rwa [intervalIntegral.integral_same, add_zero, start] at this
   have below := lt_of_continuousOn mild.continuousOn.norm (by rwa [y_start])
     fun t t_mem within => bound t t_mem y (mild.of_retract t_mem within) within
-  exact ⟨y, mild.of_retract ⟨T_nonneg, le_rfl⟩ fun s s_mem => (below s s_mem).le⟩
+  exact ⟨y, mild.of_retract ⟨T_nonneg, le_rfl⟩ fun s s_mem => (below s s_mem).le,
+    fun t t_mem => (below t t_mem).le⟩
 
 end MicroSimulator

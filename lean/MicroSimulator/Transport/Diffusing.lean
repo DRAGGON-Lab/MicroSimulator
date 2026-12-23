@@ -1,6 +1,8 @@
 module
 
 public import MicroSimulator.Transport.Amounts /- toAmount, diffuseAmount -/
+public import Mathlib.Analysis.Calculus.BumpFunction.FiniteDimension /- a smooth cutoff -/
+public import Mathlib.Analysis.Calculus.BumpFunction.InnerProduct /- balls of space -/
 
 /-!
 # What diffusion gives a colony
@@ -35,6 +37,49 @@ structure Device.IsSignal (device : Device σ) (level : σ → ℝ) (D v T : ℝ
   weak : ∀ φ, device.IsTestSolute 0 φ → Integrates T (fun t => ∫ x in device.Ω, (p t).fst x * φ x)
     fun t => -(D * ∫ x in device.Ω, ⟪(p t).snd x, ∇ φ x⟫) -
       v * (∫ x in device.Ω, (p t).fst x * φ x) + ∫ x in device.Ω, g t x * φ x
+
+namespace Device.IsSignal
+
+variable {device : Device σ} {level : σ → ℝ} {D v T : ℝ} {p : ℝ → device.SoluteField}
+  {g g' : ℝ → Lp ℝ 2 device.volume}
+
+/-- What the signal is made at counts only over the times of the equation. -/
+theorem congr (signal : device.IsSignal level D v T p g) (T_nonneg : 0 ≤ T)
+    (same : ∀ t ∈ Icc 0 T, g t = g' t) : device.IsSignal level D v T p g' where
+  square_integrable := signal.square_integrable
+  mem := signal.mem
+  weak φ test := by
+    refine (signal.weak φ test).congr T_nonneg fun t t_mem => ?_
+    simp only [same t t_mem]
+
+/-- A test field times a square-integrable field can be integrated. -/
+theorem _root_.MicroSimulator.Device.IsTestSolute.integrable_mul [IsFiniteMeasure device.volume]
+    {φ : ℝ³ → ℝ} (test : device.IsTestSolute 0 φ) (f : Lp ℝ 2 device.volume) :
+    Integrable (fun x => f x * φ x) device.volume := by
+  obtain ⟨M, le⟩ := test.compact.exists_bound_of_continuous test.smooth.continuous
+  exact (((Lp.memLp f).integrable one_le_two).mul_bdd (c := M)
+    test.smooth.continuous.aestronglyMeasurable (.of_forall le))
+
+/-- **A loss is something made**, with the opposite sign. -/
+theorem shift [IsFiniteMeasure device.volume] (signal : device.IsSignal level D v T p g)
+    (T_nonneg : 0 ≤ T) (w : ℝ) :
+    device.IsSignal level D (v + w) T p fun t => w • (p t).fst + g t where
+  square_integrable := signal.square_integrable
+  mem := signal.mem
+  weak φ test := by
+    refine (signal.weak φ test).congr T_nonneg fun t _ => ?_
+    have more : ∫ x in device.Ω, (w • (p t).fst + g t) x * φ x =
+        w * (∫ x in device.Ω, (p t).fst x * φ x) + ∫ x in device.Ω, g t x * φ x := by
+      rw [← integral_const_mul, ← integral_add ((test.integrable_mul _).const_mul w)
+        (test.integrable_mul _)]
+      refine integral_congr_ae ?_
+      filter_upwards [Lp.coeFn_add (w • (p t).fst) (g t), Lp.coeFn_smul w (p t).fst] with x h₁ h₂
+      rw [h₁, Pi.add_apply, h₂, Pi.smul_apply, smul_eq_mul]
+      ring
+    rw [more]
+    ring
+
+end Device.IsSignal
 
 /-- **Duhamel's equation** for a rate that is given. -/
 def IsFed {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (S : ℝ → E →L[ℝ] E) (T : ℝ)
@@ -72,6 +117,21 @@ structure Device.IsDiffusion (device : Device σ) [IsFiniteMeasure device.volume
 def Device.Diffuses (device : Device σ) (level : σ → ℝ) : Prop :=
   ∃ _ : IsFiniteMeasure device.volume, ∀ D v : ℝ, 0 < D → 0 ≤ v →
     ∃ S S', device.IsDiffusion level D v S S'
+
+/-- A test field that is one all over a bounded device without ports. -/
+theorem Device.exists_isTestSolute_one [IsEmpty σ] {device : Device σ}
+    (bounded : Bornology.IsBounded device.Ω) :
+    ∃ φ, device.IsTestSolute 0 φ ∧ ∀ x ∈ device.Ω, φ x = 1 ∧ ∇ φ x = 0 := by
+  obtain ⟨R, inside⟩ := bounded.subset_ball 0
+  let bump : ContDiffBump (0 : ℝ³) :=
+    ⟨max R 1, max R 1 + 1, lt_max_of_lt_right one_pos, lt_add_one _⟩
+  refine ⟨bump, ⟨bump.contDiff, bump.hasCompactSupport, isEmptyElim⟩, fun x x_mem => ?_⟩
+  have near : x ∈ Metric.ball 0 (max R 1) :=
+    Metric.ball_subset_ball (le_max_left _ _) (inside x_mem)
+  have one := bump.eventuallyEq_one_of_mem_ball near
+  refine ⟨one.self_of_nhds, ?_⟩
+  rw [one.gradient_eq]
+  exact gradient_const x 1
 
 /-! ### A box without ports -/
 
