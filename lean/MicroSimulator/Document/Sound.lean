@@ -1,0 +1,165 @@
+module
+
+public import MicroSimulator.Document.Functions /- quotients, exponentials, powers -/
+
+/-!
+# What the analysis says of a rule is true
+
+`Expression.bound` works out a range, a growth, and a floor for a rule from what is known of the
+quantities it reads. `Expression.holds_of_bound` proves that the result holds of the value of the
+rule, whenever what is known holds of what is read. In particular a rule with a bound is locally
+Lipschitz in all that varies between events.
+
+The points at which the rule is read all have the same strain and properties. Those change only in
+events, so between events a rule is a function of the rest.
+-/
+
+@[expose] public section
+
+namespace MicroSimulator
+
+variable {κ ξ π : Type*} [Fintype κ] [Fintype ξ] {X : Type*} [PseudoEMetricSpace X]
+  {q : X → Document.Quantity κ ξ → ℝ} {still : X → ℝ}
+
+/-- **What is known holds** of what the rules read at each point, and the points have one strain and
+one value of each property. -/
+structure Known.Holds (known : Known κ ξ π) (q : X → Document.Quantity κ ξ → ℝ) (still : X → ℝ)
+    (scope : X → Scope κ ξ π) : Prop where
+  /-- each signal -/
+  signal : ∀ k, MicroSimulator.Holds q still (known.signal k) fun p => (scope p).signal k
+  /-- each species -/
+  species : ∀ s, MicroSimulator.Holds q still (known.species s) fun p => (scope p).species s
+  /-- each property -/
+  property : ∀ i, MicroSimulator.Holds q still (known.property i) fun p => (scope p).property i
+  /-- what the cell knows about itself -/
+  cell : ∀ terminal, ∀ x ∈ known.cell terminal,
+    MicroSimulator.Holds q still x fun p => (scope p).cell terminal
+  /-- the properties are the same at all points -/
+  property_eq : ∀ i p p', (scope p).property i = (scope p').property i
+  /-- the strain is the same at all points -/
+  strain_eq : ∀ p p', (scope p).cell .strain = (scope p').cell .strain
+
+/-- What a steady value falls back on holds. -/
+private theorem Holds.orSteady {steady : Bool} {f : X → ℝ} {x : Option (Bound κ ξ)} {z : Bound κ ξ}
+    (still_f : steady → ∀ p p', f p = f p') (holds : x = some z → Holds q still z f)
+    (eq : Bound.orSteady steady x = some z) : Holds q still z f := by
+  unfold Bound.orSteady at eq
+  rcases x with _ | y
+  · split_ifs at eq with sure
+    · exact Option.some.inj eq ▸ .ofSteady (still_f sure)
+    · simp at eq
+  · exact holds eq
+
+namespace Expression
+
+omit [Fintype κ] [Fintype ξ] in
+/-- **A steady expression** has one value where the strain and properties have one. -/
+theorem value_eq_of_isSteady {e : Expression κ ξ π} (steady : e.isSteady) {a b : Scope κ ξ π}
+    (property : ∀ i, a.property i = b.property i) (strain : a.cell .strain = b.cell .strain) :
+    e.value a = e.value b := by
+  induction e with
+  | constant => rfl
+  | signal | species => simp [isSteady] at steady
+  | property i => exact property i
+  | cell terminal => cases terminal <;> simp_all [isSteady, value]
+  | unary op e step => simp only [value, step steady]
+  | binary op e f step step' =>
+    simp only [isSteady, Bool.and_eq_true] at steady
+    simp only [value, step steady.1, step' steady.2]
+  | select c e f step step' step'' =>
+    simp only [isSteady, Bool.and_eq_true] at steady
+    simp only [value, step steady.1.1, step' steady.1.2, step'' steady.2]
+
+omit [Fintype κ] [Fintype ξ] in
+/-- The number that an expression states is its value. -/
+theorem value_of_number {e : Expression κ ξ π} {a : ℚ} (states : e.number = some a)
+    (scope : Scope κ ξ π) : e.value scope = a := by
+  induction e generalizing a with
+  | constant b => simp_all [number, value]
+  | unary op e step =>
+    cases op <;> simp only [number, reduceCtorEq, Option.map_eq_some_iff] at states
+    obtain ⟨b, b_eq, rfl⟩ := states
+    simp [value, UnaryOp.apply, step b_eq]
+  | _ => simp [number] at states
+
+variable [DecidableEq κ] [DecidableEq ξ]
+
+/-- A comparison is zero or one. -/
+private theorem comparison_mem (c : Prop) [Decidable c] :
+    (0 : ℝ) ≤ (if c then 1 else 0) ∧ (if c then (1 : ℝ) else 0) ≤ 1 := by
+  split_ifs <;> norm_num
+
+/-- **The bound of a rule holds of its value.** -/
+theorem holds_of_bound {known : Known κ ξ π} {scope : X → Scope κ ξ π} (q_nonneg : ∀ p, 0 ≤ q p)
+    (reads : known.Holds q still scope) {e : Expression κ ξ π} {x : Bound κ ξ}
+    (bounded : e.bound known = some x) : Holds q still x fun p => e.value (scope p) := by
+  have steadies {e : Expression κ ξ π} (steady : e.isSteady) (p p' : X) :
+      e.value (scope p) = e.value (scope p') :=
+    value_eq_of_isSteady steady (fun i => reads.property_eq i p p') (reads.strain_eq p p')
+  induction e generalizing x with
+  | constant a => exact Option.some.inj bounded ▸ (Holds.constant a).tidy
+  | signal k => exact Option.some.inj bounded ▸ (reads.signal k).tidy
+  | species s => exact Option.some.inj bounded ▸ (reads.species s).tidy
+  | property i => exact Option.some.inj bounded ▸ (reads.property i).tidy
+  | cell terminal =>
+    obtain ⟨y, y_mem, rfl⟩ := Option.map_eq_some_iff.mp bounded
+    exact (reads.cell terminal y y_mem).tidy
+  | unary op e step =>
+    obtain ⟨y, y_eq, bounded⟩ := Option.bind_eq_some_iff.mp bounded
+    obtain ⟨z, z_eq, rfl⟩ := Option.map_eq_some_iff.mp bounded
+    refine Holds.tidy ?_
+    have holds := step y_eq
+    cases op with
+    | negate => exact Option.some.inj z_eq ▸ holds.neg
+    | exponential => exact Option.some.inj z_eq ▸ holds.exp q_nonneg
+    | logarithm => exact .orSteady (steadies (e := .unary .logarithm e)) holds.log z_eq
+  | binary op e f step step' =>
+    obtain ⟨y, y_eq, bounded⟩ := Option.bind_eq_some_iff.mp bounded
+    obtain ⟨y', y'_eq, bounded⟩ := Option.bind_eq_some_iff.mp bounded
+    obtain ⟨z, z_eq, rfl⟩ := Option.map_eq_some_iff.mp bounded
+    refine Holds.tidy ?_
+    have first := step y_eq
+    have second := step' y'_eq
+    cases op with
+    | add => exact Option.some.inj z_eq ▸ first.add q_nonneg second
+    | subtract =>
+      simp only [value, BinaryOp.apply, sub_eq_add_neg]
+      exact Option.some.inj z_eq ▸ first.add q_nonneg second.neg
+    | multiply => exact Option.some.inj z_eq ▸ first.mul q_nonneg second
+    | divide =>
+      exact .orSteady (steadies (e := .binary .divide e f)) (first.div second q_nonneg) z_eq
+    | power =>
+      refine .orSteady (steadies (e := .binary .power e f)) (fun eq => ?_) z_eq
+      obtain ⟨a, a_eq, eq⟩ := Option.bind_eq_some_iff.mp eq
+      simp only [value, BinaryOp.apply, value_of_number a_eq]
+      exact first.pow q_nonneg eq
+    | minimum => exact Option.some.inj z_eq ▸ first.min q_nonneg second
+    | maximum => exact Option.some.inj z_eq ▸ first.max q_nonneg second
+    | less | lessEqual | greater | greaterEqual | equal =>
+      simp only [BinaryOp.bound] at z_eq
+      split_ifs at z_eq with steady
+      refine Option.some.inj z_eq ▸ .share (fun p p' => ?_) fun p => comparison_mem _
+      exact steadies (e := .binary _ e f) steady p p'
+  | select c e f _ step step' =>
+    simp only [bound] at bounded
+    split_ifs at bounded with sure
+    have steady := (Bool.and_eq_true_iff.mp sure).1
+    obtain ⟨y, y_eq, bounded⟩ := Option.bind_eq_some_iff.mp bounded
+    obtain ⟨y', y'_eq, rfl⟩ := Option.map_eq_some_iff.mp bounded
+    refine ((step y_eq).either q_nonneg (step' y'_eq) ?_).tidy
+    rcases isEmpty_or_nonempty X with empty | ⟨⟨p₀⟩⟩
+    · exact .inl fun p => (empty.false p).elim
+    by_cases holds : c.value (scope p₀) ≠ 0
+    · exact .inl fun p => ite_eq_left (by rwa [steadies steady p p₀])
+    · exact .inr fun p => ite_eq_right (by rwa [steadies steady p p₀])
+
+/-- **A rule with a bound is locally Lipschitz** in all that varies between events. -/
+theorem locallyLipschitz_of_bound {known : Known κ ξ π} {scope : X → Scope κ ξ π}
+    (q_nonneg : ∀ p, 0 ≤ q p) (reads : known.Holds q still scope) {e : Expression κ ξ π}
+    (bounded : (e.bound known).isSome) : LocallyLipschitz fun p => e.value (scope p) :=
+  have ⟨_, eq⟩ := Option.isSome_iff_exists.mp bounded
+  (holds_of_bound q_nonneg reads eq).lipschitz
+
+end Expression
+
+end MicroSimulator

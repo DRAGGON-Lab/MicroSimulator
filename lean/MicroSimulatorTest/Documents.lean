@@ -85,6 +85,13 @@ def hill : Rule names := saturating 1 (.binary .power y (.constant 2))
 
 #guard (followed hill).validates
 
+/-- A runaway behind a factor that bounds it only while the level is positive, `y² exp((-y)³)`, is
+beyond the check, and is refused. -/
+def damped : Rule names :=
+  .binary .multiply square (.unary .exponential (.binary .power (.unary .negate y) (.constant 3)))
+
+#guard !(followed damped).isSound
+
 /-- A rate that jumps at a level. -/
 def switch : Rule names :=
   .select (.binary .less y (.constant 1)) (.constant 1) (.constant 0)

@@ -26,8 +26,10 @@ theirs are taken from `eᵃ ≤ 3^⌈a⌉` and `1 - 1/a ≤ log a ≤ a - 1`.
 
 A rate that can be arbitrarily large is harmful or not by what makes it large. A *monomial* gives
 each quantity an exponent. A bound lists monomials for the positive part of a value and for the
-negative part, and means that a multiple of the sum of the monomials, plus a constant, bounds that
-part. So `k a b` has the monomial `a b`, and the Hill function `a² / (K + a²)` has the monomial `1`.
+negative part, and means that a multiple of the sum of the monomials bounds that part. So `k a b`
+has the monomial `a b`, and the Hill function `a² / (K + a²)` has the monomial `1`. A part with no
+monomials is zero. What only events change, such as a property or the place of a cell, is in no
+monomial, since it cannot drive a rate to infinity.
 
 To see the last, the analysis has to know that the divisor grows as fast as what is divided. A bound
 of a value that is not negative therefore also lists monomials of its *floor*, each of which has a
@@ -53,8 +55,6 @@ inductive Document.Quantity (κ ξ : Type*) where
   | species (s : ξ)
   /-- the size of a cell, and of the colony -/
   | size
-  /-- what changes only in events, such as a property -/
-  | steady
   deriving DecidableEq, Fintype
 
 /-- **Monomials**: an exponent for each quantity, which may be infinite. -/
@@ -79,10 +79,11 @@ def pow (t : Monomial κ ξ) (p : ℚ≥0) : Monomial κ ξ :=
 variable [Fintype κ] [Fintype ξ]
 
 /-- **What is left of a monomial over a floor.** A monomial of the floor that divides it is taken
-from it. One that is a higher power of the same single quantity leaves nothing to grow. -/
+from it, unless it has an infinite power of what the floor has. One that is a higher power of the
+same single quantity leaves nothing to grow. -/
 def over (t : Monomial κ ξ) (floor : List (Monomial κ ξ)) : Monomial κ ξ :=
   if floor.any fun f => decide (∃ v, (∀ w, w ≠ v → f w = 0) ∧ ∀ w, t w ≤ f w) then 0 else
-    match floor.find? fun f => decide (f ≠ 0 ∧ ∀ w, f w ≤ t w ∧ f w ≠ ⊤) with
+    match floor.find? fun f => decide (f ≠ 0 ∧ ∀ w, f w ≤ t w ∧ (f w = 0 ∨ t w ≠ ⊤)) with
     | some f => fun w => t w - f w
     | none => t
 
@@ -130,8 +131,8 @@ def constant (a : ℚ) : Bound κ ξ :=
   ⟨some a, some a, [0], [0], []⟩
 
 /-- A value that only events change, of which no range is known. -/
-def ofSteady [DecidableEq κ] [DecidableEq ξ] : Bound κ ξ :=
-  ⟨none, none, [.of .steady], [.of .steady], []⟩
+def ofSteady : Bound κ ξ :=
+  ⟨none, none, [0], [0], []⟩
 
 /-- A value between zero and one. -/
 def share : Bound κ ξ :=
@@ -184,8 +185,8 @@ def div (x y : Bound κ ξ) : Option (Bound κ ξ) :=
   | some b => if b ≤ 0 then none else
       let quotient := x.mul ⟨some (y.greatest.elim 0 (·⁻¹)), some b⁻¹, [0], [], []⟩
       some { quotient with
-        rise := (quotient.rise.map (·.over y.floor)).dedup
-        fall := (quotient.fall.map (·.over y.floor)).dedup }
+        rise := (x.rise.map (·.over y.floor)).dedup
+        fall := (x.fall.map (·.over y.floor)).dedup }
 
 /-- The bound of the lesser of two values. -/
 def min (x y : Bound κ ξ) : Bound κ ξ :=
@@ -209,7 +210,7 @@ def either (x y : Bound κ ξ) : Bound κ ξ :=
 /-- The bound of an exponential. -/
 def exp (x : Bound κ ξ) : Bound κ ξ :=
   ⟨some (x.least.elim 0 fun a => if 0 ≤ a then 1 else (3 ^ ⌈-a⌉₊)⁻¹),
-    x.greatest.map fun a => 3 ^ ⌈a⌉₊, (x.rise.map (·.unbounded)).dedup, [], []⟩
+    x.greatest.map fun a => 3 ^ ⌈a⌉₊, (0 :: x.rise.map (·.unbounded)).dedup, [], []⟩
 
 /-- The bound of a logarithm of a value above a positive number. -/
 def log (x : Bound κ ξ) : Option (Bound κ ξ) :=
@@ -260,6 +261,30 @@ def number : Expression κ ξ π → Option ℚ
   | unary .negate a => a.number.map (-·)
   | _ => none
 
+/-- What is steady may do anything. -/
+def _root_.MicroSimulator.Bound.orSteady (steady : Bool) (x : Option (Bound κ ξ)) :
+    Option (Bound κ ξ) :=
+  x <|> if steady then some .ofSteady else none
+
+/-- The bound of an operation on one value. -/
+def _root_.MicroSimulator.UnaryOp.bound (steady : Bool) (x : Bound κ ξ) :
+    UnaryOp → Option (Bound κ ξ)
+  | .negate => some x.neg
+  | .exponential => some x.exp
+  | .logarithm => Bound.orSteady steady x.log
+
+/-- The bound of an operation on two values, the second of which may be the number `exponent`. -/
+def _root_.MicroSimulator.BinaryOp.bound (steady : Bool) (exponent : Option ℚ) (x y : Bound κ ξ) :
+    BinaryOp → Option (Bound κ ξ)
+  | .add => some (x.add y)
+  | .subtract => some (x.add y.neg)
+  | .multiply => some (x.mul y)
+  | .divide => Bound.orSteady steady (x.div y)
+  | .power => Bound.orSteady steady (exponent.bind x.pow)
+  | .minimum => some (x.min y)
+  | .maximum => some (x.max y)
+  | .less | .lessEqual | .greater | .greaterEqual | .equal => if steady then some .share else none
+
 /-- **What an expression can reach**, or nothing where the analysis gives up. -/
 def bound (known : Known κ ξ π) : Expression κ ξ π → Option (Bound κ ξ)
   | constant a => some (Bound.constant a).tidy
@@ -267,39 +292,12 @@ def bound (known : Known κ ξ π) : Expression κ ξ π → Option (Bound κ ξ
   | species s => some (known.species s).tidy
   | property p => some (known.property p).tidy
   | cell terminal => (known.cell terminal).map Bound.tidy
-  | unary op a => do
-    let x ← a.bound known
-    let result ← match op with
-      | .negate => some x.neg
-      | .exponential => some x.exp
-      | .logarithm => x.log <|> orSteady a.isSteady
-    return result.tidy
-  | binary op a b => do
-    let x ← a.bound known
-    let y ← b.bound known
-    let steady := a.isSteady && b.isSteady
-    let result ← match op with
-      | .add => some (x.add y)
-      | .subtract => some (x.add y.neg)
-      | .multiply => some (x.mul y)
-      | .divide => x.div y <|> orSteady steady
-      | .power => (b.number.bind x.pow) <|> orSteady steady
-      | .minimum => some (x.min y)
-      | .maximum => some (x.max y)
-      | .less | .lessEqual | .greater | .greaterEqual | .equal =>
-        if steady then some Bound.share else none
-    return result.tidy
-  | select condition a b => do
-    let _ ← condition.bound known
-    if condition.isSteady then
-      let x ← a.bound known
-      let y ← b.bound known
-      return (x.either y).tidy
+  | unary op a => (a.bound known).bind fun x => (op.bound a.isSteady x).map Bound.tidy
+  | binary op a b => (a.bound known).bind fun x => (b.bound known).bind fun y =>
+    (op.bound (a.isSteady && b.isSteady) b.number x y).map Bound.tidy
+  | select condition a b => if condition.isSteady && (condition.bound known).isSome then
+      (a.bound known).bind fun x => (b.bound known).map fun y => (x.either y).tidy
     else none
-where
-  /-- what is steady may do anything -/
-  orSteady (steady : Bool) : Option (Bound κ ξ) :=
-    if steady then some Bound.ofSteady else none
 
 /-- **A condition is sound** where it is built from comparisons and the numbers zero and one, each
 comparison is of things that vary continuously, and equality is asked only of what is steady. -/

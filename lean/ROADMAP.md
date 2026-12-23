@@ -28,7 +28,6 @@ The proposition speaks of every document that `Model.validates` accepts, and `Mo
 
 | Package | Delivers | Size |
 | --- | --- | --- |
-| bounds-are-true | What `Expression.bound` says of a rule holds: its value stays in the range, its monomials bound it, and it is locally Lipschitz in all that varies between events | large |
 | nothing-runs-away | Where `Model.isTame` holds, every level and size is bounded on every finite time | large |
 | signals-among-cells | One weak solution for signals that diffuse and are released, taken up, and broken down by cells that stand still, never negative | large |
 | motion-between-events | One solution for a valid document between events, from every start and for every time | research |

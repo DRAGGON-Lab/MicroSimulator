@@ -93,6 +93,10 @@ def level (absent : Option names.Quantity) (v : names.Quantity) :
     Bound (Fin names.signals) (Fin names.species) :=
   if absent = some v then .constant 0 else ⟨some 0, none, [.of v], [], [.of v]⟩
 
+/-- What is known of a volume or a surface, which is above `least` and linear in the length. -/
+def extent (least : ℚ) : Bound (Fin names.signals) (Fin names.species) :=
+  ⟨some least, none, [0, .of .size], [], [.of .size]⟩
+
 /-- **What is known of a cell** of the strain, where the level `absent` is zero and the bound of its
 growth is `growth`. The volume and the surface of a rod of radius `r` are more than `6 r³` and
 `12 r²`. -/
@@ -108,8 +112,8 @@ def known (absent : Option names.Quantity)
     | .length => some (level none .size)
     | .radius => some
       ⟨some strain.leastRadius, some strain.greatestRadius, [0], [], []⟩
-    | .volume => some { level none .size with least := some (6 * strain.leastRadius ^ 3) }
-    | .surfaceArea => some { level none .size with least := some (12 * strain.leastRadius ^ 2) }
+    | .volume => some (extent (6 * strain.leastRadius ^ 3))
+    | .surfaceArea => some (extent (12 * strain.leastRadius ^ 2))
     | .strain => some ⟨some 0, some names.strains, [0], [], []⟩
     | .growthRate => growth
     | .volumeChangeRate | .anchor _ => none
@@ -131,7 +135,7 @@ def rates (absent : Option names.Quantity) :
   { strain.rules absent with
     cell := fun
       | .volumeChangeRate => (strain.growthBound absent).map fun growth =>
-        (growth.mul (level none .size)).tidy
+        (growth.mul (extent (6 * strain.leastRadius ^ 3)).tidy).tidy
       | terminal => (strain.rules absent).cell terminal }
 
 /-! ### The conditions on one strain -/
@@ -187,7 +191,6 @@ def production : model.names.Quantity →
     model.rise strain ((model.strain strain).expression s)
   | .size => (List.finRange _).flatMap fun strain =>
     (model.rise strain (model.strain strain).growth).map (· + .of .size)
-  | .steady => []
 
 /-- What feeds a quantity directly. -/
 def feeders (v : model.names.Quantity) : Finset model.names.Quantity :=

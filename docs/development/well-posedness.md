@@ -6,6 +6,8 @@ Each feature has one of three states. A feature is **refused** when the check tu
 
 **No feature of the coupled model is proved.** The library proves that the systems solved within a step have one answer, which is a statement about the discrete problem at one instant and not about the model over time. The check is not in the engine, so the refusals below are what it will refuse.
 
+The library proves that the check reads rules correctly. The range, the growth, and the continuity that it finds for a rule are those of its value ([`Sound`](../../lean/MicroSimulator/Document/Sound.lean)), for the readings of the cells of a document ([`Reads`](../../lean/MicroSimulator/Document/Reads.lean)).
+
 The library states what is to be proved: every Model document that passes validation describes a well-posed model. [`Goal`](../../lean/MicroSimulator/WellPosedness/Goal.lean) is that proposition, [`Valid`](../../lean/MicroSimulator/Document/Valid.lean) the validation it speaks of, and [`Meaning`](../../lean/MicroSimulator/Document/Meaning.lean) the model that a document describes. The check in Lean accepts only documents whose features have a meaning there. Those are, so far:
 
 - strains with `radius`, `growth`, `expression`, `exchange`, `degradation`, `divisionLength`, `addsLength`, `divisionCondition`, `divisionFraction`, `jitter`, `inheritance`, `death`, `initialSpecies`, `initialProperties`, and founders, and the environment's `removal`;
