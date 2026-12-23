@@ -37,7 +37,7 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | --- | --- | --- |
 | stokes-brinkman-weak-solutions | One weak Stokes-Brinkman flow for given bodies, which depends continuously on them, and that a classical flow is weak | large |
 | cells-that-push | Contact whose force is bounded and does not jump, in a chamber and over a floor | research |
-| contact-that-jumps | Contact between the closest points of two centerlines, whose force jumps where they cross, or a proof that the model needs another law | research |
+| contact-without-jumps | A law of contact whose force varies continuously as rods cross, turn parallel, and slide past each other's ends. The engine's law does not give crossing rods one motion ([`Crossing`](MicroSimulator/Mechanics/Contact/Crossing.lean)) | large |
 | shortening-cells | That a load leaves a cell a positive length, or a law of shortening that always does | research |
 | flow-through-ports | Speeds, pressures, and schedules at the ports, and signals that enter and leave with the flow | large |
 | shallow-flow-law | The shallow flow as a law of flow, whose velocity jumps where the depth does | research |
