@@ -17,6 +17,11 @@ public import MicroSimulator.Document.Count
 public import MicroSimulator.Document.Rates
 public import MicroSimulator.Document.Census
 public import MicroSimulator.Document.Production
+public import MicroSimulator.Document.Evolution
+public import MicroSimulator.Document.Passage
+public import MicroSimulator.Document.Joined
+public import MicroSimulator.Document.Run
+public import MicroSimulator.Document.Bounds
 public import MicroSimulator.Document.Refused
 
 /-!
@@ -33,7 +38,10 @@ monomials, `Holds` and `Functions` prove the arithmetic of bounds, `Sound` concl
 rule, and `Reads` for the rules of a document on the cells of its colony. `Bounded` proves that
 quantities that grow no faster than a sound document allows stay bounded, and `Count` that a colony
 of bounded biomass has boundedly many events. `Rates`, `Census`, and `Production` prove that a
-colony produces no more at an instant than the check says.
+colony produces no more at an instant than the check says, and `Evolution` that it grows no faster
+between events. `Passage` proves what an event leaves, `Joined` makes one function of time of the
+stretches of a run, and `Run` follows a colony over many events. `Bounds` concludes that every run
+of a sound document up to a time stays below one bound and has boundedly many events.
 
 `Refused` holds rules that the language can state and no colony can follow.
 -/

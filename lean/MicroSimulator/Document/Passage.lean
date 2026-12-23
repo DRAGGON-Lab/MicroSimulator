@@ -1,0 +1,224 @@
+module
+
+public import MicroSimulator.Document.Census /- InRange, census -/
+public import MicroSimulator.Document.Count /- jump_le -/
+
+/-!
+# What an event leaves
+
+An event keeps a colony in range, `Model.InRange.jump`, and takes no time. No cell is longer after
+it, and the signals and the reach stay as they are. So of the census only the species can rise, by
+the factor that a daughter inherits.
+
+`Model.IsDaughter` says all that the bounds of a colony need to know of a daughter, and
+`jump_cases` that each cell after an event is a daughter or was there before.
+-/
+
+@[expose] public section
+
+namespace MicroSimulator
+
+open Document
+
+/-- The center of a daughter is no farther from its parent's than half of what it is shorter. -/
+private theorem norm_shift_le {x p : ℝ³} (unit_p : ‖p‖ = 1) {l l' : ℝ} (shorter : l' ≤ l) :
+    ‖x - daughterShift l l' • p‖ ≤ ‖x‖ + (l - l') / 2 ∧
+      ‖x + daughterShift l l' • p‖ ≤ ‖x‖ + (l - l') / 2 := by
+  have shift : ‖daughterShift l l' • p‖ = (l - l') / 2 := by
+    rw [norm_smul, unit_p, mul_one, Real.norm_of_nonneg]
+    · rfl
+    · unfold daughterShift
+      linarith
+  exact ⟨(norm_sub_le _ _).trans_eq (by rw [shift]), (norm_add_le _ _).trans_eq (by rw [shift])⟩
+
+namespace Model
+
+variable {model : Model}
+
+/-- **What a daughter is**, of a parent with the name `name`, for the numbers `u`. -/
+structure IsDaughter (parent : Cell (Fin model.names.species) (Mark model.names)) (name : Name)
+    (u : ℕ → unitInterval) (daughter : Cell (Fin model.names.species) (Mark model.names))
+    (second : Bool) (name' : Name) : Prop where
+  /-- it is named for the event -/
+  name_eq : name' = Name.daughter name parent.events second
+  /-- nothing has happened to it -/
+  events_eq : daughter.events = 0
+  /-- it is of the strain of its parent -/
+  strain_eq : daughter.mark.strain = parent.mark.strain
+  /-- it has the properties of its parent -/
+  property_eq : daughter.mark.property = parent.mark.property
+  /-- it inherits the species -/
+  q_eq : daughter.q = (model.strain parent.mark.strain).inherits u parent.q second
+  /-- it is as thick as its parent -/
+  r_eq : daughter.rest.r = parent.rest.r
+  /-- the other daughter takes at least the length of two caps -/
+  L_le : daughter.rest.L + 2 * parent.rest.r ≤ parent.rest.L
+  /-- it lies within its parent -/
+  place_le : ‖daughter.rest.x‖ + daughter.rest.L ≤ ‖parent.rest.x‖ + parent.rest.L
+  /-- a length is drawn at which it divides -/
+  divisionLength_eq : daughter.mark.divisionLength =
+    (model.strain parent.mark.strain).nextDivision (drawFor u second 3) daughter.rest.l
+
+/-- **Each cell after an event** is a daughter, or was there before. -/
+theorem jump_cases {now : model.Posture} {i : now.alive}
+    (due : ∃ kind, 0 ≤ model.margin now i kind) (u : ℕ → unitInterval)
+    (j : (model.jump now i u).alive) :
+    (∃ alive : ↑j ∈ now.alive, (model.jump now i u).cell j = now.cell ⟨j, alive⟩) ∨
+      ∃ second, IsDaughter (now.cell i) i u ((model.jump now i u).cell j) second j := by
+  revert j
+  generalize next_eq : model.jump now i u = next
+  unfold jump at next_eq
+  dsimp only at next_eq
+  split_ifs at next_eq with divides leaves <;> subst next_eq
+  · generalize (model.strainOf now i).division u (now.cell i).rest divides.1 = division
+    intro j
+    have mem := j.2
+    have room := divides.1
+    have r_pos := (now.cell i).rest.r_pos
+    have l_nonneg := (now.cell i).rest.l_nonneg
+    have α_pos := division.α_pos
+    have α_lt_one := division.α_lt_one
+    simp only [State.divide, Finset.mem_insert, Finset.mem_erase] at mem
+    by_cases first : (j : Name) = Name.daughter i (now.cell i).events false
+    · refine .inr ⟨false, ?_⟩
+      simp only [State.divide, ite_eq_left first]
+      have shorter : division.first.l ≤ (now.cell i).rest.l - 2 * (now.cell i).rest.r := by
+        change division.α * ((now.cell i).rest.l - 2 * (now.cell i).rest.r) ≤ _
+        nlinarith
+      have near := (norm_shift_le (x := (now.cell i).rest.x) (now.cell i).rest.unit_p
+        (l := (now.cell i).rest.l) (l' := division.first.l) (by linarith)).1
+      rw [← division.x_first] at near
+      refine ⟨first, rfl, rfl, rfl, rfl, rfl, ?_, ?_, rfl⟩
+      · change division.first.l + 2 * (now.cell i).rest.r + 2 * (now.cell i).rest.r ≤
+          (now.cell i).rest.l + 2 * (now.cell i).rest.r
+        linarith
+      · change ‖division.first.x‖ + (division.first.l + 2 * (now.cell i).rest.r) ≤
+          _ + ((now.cell i).rest.l + 2 * (now.cell i).rest.r)
+        linarith
+    by_cases second : (j : Name) = Name.daughter i (now.cell i).events true
+    · refine .inr ⟨true, ?_⟩
+      simp only [State.divide, ite_eq_right first, ite_eq_left second]
+      have shorter : division.second.l ≤ (now.cell i).rest.l - 2 * (now.cell i).rest.r := by
+        change (1 - division.α) * ((now.cell i).rest.l - 2 * (now.cell i).rest.r) ≤ _
+        nlinarith
+      have near := (norm_shift_le (x := (now.cell i).rest.x) (now.cell i).rest.unit_p
+        (l := (now.cell i).rest.l) (l' := division.second.l) (by linarith)).2
+      rw [← division.x_second] at near
+      refine ⟨second, rfl, rfl, rfl, rfl, rfl, ?_, ?_, rfl⟩
+      · change division.second.l + 2 * (now.cell i).rest.r + 2 * (now.cell i).rest.r ≤
+          (now.cell i).rest.l + 2 * (now.cell i).rest.r
+        linarith
+      · change ‖division.second.x‖ + (division.second.l + 2 * (now.cell i).rest.r) ≤
+          _ + ((now.cell i).rest.l + 2 * (now.cell i).rest.r)
+        linarith
+    have old := (mem.resolve_left first).resolve_left second
+    refine .inl ⟨old.2, ?_⟩
+    simp only [State.divide, ite_eq_right first, ite_eq_right second, dite_eq_left old.2]
+  · exact fun j => .inl ⟨Finset.mem_of_mem_erase j.2, rfl⟩
+  · exact absurd due (not_due divides leaves)
+
+/-- An event leaves the signals as they are. -/
+theorem jump_c (now : model.Posture) (i : now.alive) (u : ℕ → unitInterval) :
+    (model.jump now i u).c = now.c := by
+  unfold jump
+  dsimp only
+  split_ifs <;> rfl
+
+/-- An event adds no biomass. -/
+theorem jump_biomass_le {now : model.Posture} {r₀ : ℝ} (orderly : now.IsOrderly r₀)
+    (i : now.alive) (u : ℕ → unitInterval) : (model.jump now i u).biomass ≤ now.biomass := by
+  unfold jump
+  dsimp only
+  split_ifs
+  · exact (State.biomass_divide _ _ _ _ (orderly.isFresh i)).le
+  · rw [State.biomass_remove]
+    refine sub_le_self _ ?_
+    have r_pos := (now.cell i).rest.r_pos
+    have l_nonneg := (now.cell i).rest.l_nonneg
+    unfold Rod.B
+    positivity
+  · refine (Finset.sum_congr rfl fun (j : now.alive) _ => ?_).le
+    by_cases same : j = i
+    · rw [same, State.cell_change_self]
+    · rw [State.cell_change_of_ne _ _ _ same]
+
+variable {limits : model.Limits} {reach : ℝ}
+
+/-- **An event keeps a colony in range.** -/
+theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.toState)
+    {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind) (u : ℕ → unitInterval) :
+    InRange limits reach (model.jump now i u) := by
+  have cases := jump_cases due u
+  have thin := limits.thinnest_pos
+  obtain ⟨orderly, _⟩ := jump_le thin within.orderly due u
+  refine ⟨orderly, fun j => ?_, fun j => ?_, fun j s => ?_, ?_, fun j => ?_, fun j => ?_,
+    fun j => ?_, ?_⟩
+  · rcases cases j with ⟨_, same⟩ | ⟨_, daughter⟩
+    · exact same ▸ within.least_radius _
+    · rw [daughter.strain_eq, daughter.r_eq]
+      exact within.least_radius i
+  · rcases cases j with ⟨_, same⟩ | ⟨_, daughter⟩
+    · exact same ▸ within.greatest_radius _
+    · rw [daughter.strain_eq, daughter.r_eq]
+      exact within.greatest_radius i
+  · rcases cases j with ⟨_, same⟩ | ⟨_, daughter⟩
+    · exact same ▸ within.species_nonneg _ s
+    · rw [daughter.q_eq]
+      unfold Strain.inherits
+      cases (model.strain (now.cell i).mark.strain).inheritance s with
+      | none => exact within.species_nonneg i s
+      | some factor => exact le_max_left _ _
+  · rw [jump_c]
+    exact within.c_nonneg
+  · rcases cases j with ⟨_, same⟩ | ⟨_, daughter⟩
+    · exact same ▸ within.mark_mem _
+    · rw [daughter.strain_eq, daughter.property_eq]
+      exact within.mark_mem i
+  · rcases cases j with ⟨_, same⟩ | ⟨_, daughter⟩
+    · exact same ▸ within.place_le _
+    · linarith [within.place_le i, daughter.place_le]
+  · rcases cases j with ⟨_, same⟩ | ⟨second, daughter⟩
+    · exact same ▸ within.divisionLength_le _
+    · rw [daughter.strain_eq, daughter.divisionLength_eq]
+      intro bounded
+      unfold Strain.nextDivision
+      cases length : (model.strain (now.cell i).mark.strain).divisionLength with
+      | none => simpa using within.reach_nonneg
+      | some length' =>
+        have drawn := limits.sample_le _ _ length bounded (drawFor u second 3)
+        have l_nonneg := ((model.jump now i u).cell j).rest.l_nonneg
+        have r_pos := ((model.jump now i u).cell j).rest.r_pos
+        have far := within.place_le i
+        have inside := daughter.place_le
+        have x_nonneg := norm_nonneg ((model.jump now i u).cell j).rest.x
+        unfold Rod.L at inside far
+        simp only [Option.elim]
+        refine (abs_add_le _ _).trans ?_
+        split_ifs
+        · rw [abs_of_nonneg l_nonneg]
+          linarith
+        · rw [abs_zero]
+          linarith
+  · exact (jump_biomass_le within.orderly i u).trans within.biomass_le
+
+/-- **No number of the census but the species rises at an event.** -/
+theorem census_jump_le {now : model.Posture} {i : now.alive}
+    (due : ∃ kind, 0 ≤ model.margin now i kind) (u : ℕ → unitInterval)
+    {v : model.names.Quantity} (other : ∀ s, v ≠ .species s) :
+    census (model.jump now i u) reach v ≤ census now.toState reach v := by
+  cases v with
+  | signal k => exact (congrArg (fun c => ∫ x in model.device.Ω, c k x) (jump_c now i u)).le
+  | species s => exact absurd rfl (other s)
+  | length =>
+    refine (pi_norm_le_iff_of_nonneg (norm_nonneg _)).mpr fun j => ?_
+    have each (i : now.alive) : (now.cell i).rest.L ≤ ‖fun i => (now.cell i).rest.L‖ :=
+      (le_abs_self _).trans (norm_le_pi_norm (fun i => (now.cell i).rest.L) i)
+    refine (abs_of_pos ((model.jump now i u).cell j).rest.L_pos).trans_le ?_
+    rcases jump_cases due u j with ⟨_, same⟩ | ⟨_, daughter⟩
+    · exact same ▸ each _
+    · linarith [daughter.L_le, (now.cell i).rest.r_pos, each i]
+  | colony => exact le_rfl
+
+end Model
+
+end MicroSimulator

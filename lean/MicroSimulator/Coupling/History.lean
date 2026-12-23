@@ -80,11 +80,10 @@ end Events
 
 variable {σ κ ξ M : Type*} {device : Device σ}
 
-/-- **Histories** of a model for given draws, from a state up to the time `T`: the stretches from
-`0` to `N`, joined by `N` events. -/
-structure CoupledModel.IsHistory (model : CoupledModel device κ ξ M) (draws : Draws)
-    (start : State device κ ξ M) (T : ℝ) (N : ℕ) (stretch : ℕ → Stretch device κ ξ M) :
-    Prop where
+/-- **Runs** of a model for given draws, from a state: the stretches from `0` to `N`, joined by `N`
+events. -/
+structure CoupledModel.IsRun (model : CoupledModel device κ ξ M) (draws : Draws)
+    (start : State device κ ξ M) (N : ℕ) (stretch : ℕ → Stretch device κ ξ M) : Prop where
   /-- the first stretch starts from the state -/
   starts : (stretch 0).start = start
   /-- no stretch lasts a negative time -/
@@ -99,6 +98,11 @@ structure CoupledModel.IsHistory (model : CoupledModel device κ ξ M) (draws : 
   jumps : ∀ j < N, ∃ i, model.events.IsNext draws ((stretch j).posture (stretch j).length) i ∧
     (stretch (j + 1)).start = model.events.jump ((stretch j).posture (stretch j).length) i
       (draws.next ((stretch j).posture (stretch j).length) i).2
+
+/-- **Histories** of a model up to the time `T`: runs that end at that time with no event due. -/
+structure CoupledModel.IsHistory (model : CoupledModel device κ ξ M) (draws : Draws)
+    (start : State device κ ξ M) (T : ℝ) (N : ℕ) (stretch : ℕ → Stretch device κ ξ M) : Prop
+    extends model.IsRun draws start N stretch where
   /-- the last stretch ends at the time `T` -/
   ends : (stretch N).stop.t = T
   /-- nothing is due when the last stretch ends -/

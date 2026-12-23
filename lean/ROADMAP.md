@@ -28,7 +28,6 @@ The proposition speaks of every document that `Model.validates` accepts, and `Mo
 
 | Package | Delivers | Size |
 | --- | --- | --- |
-| colonies-are-fed | A colony of a valid document meets `Model.IsFed`, across its divisions, so that `exists_bound_of_isTame` bounds its levels and its size on every finite time | large |
 | signals-among-cells | One weak solution for signals that diffuse and are released, taken up, and broken down by cells that stand still, never negative | large |
 | motion-between-events | One solution for a valid document between events, from every start and for every time | research |
 | continuous-dependence | That this solution depends continuously on its start | research |

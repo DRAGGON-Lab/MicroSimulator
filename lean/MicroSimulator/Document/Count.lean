@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Coupling.History /- IsHistory, Stretch -/
+public import MicroSimulator.Coupling.History /- IsRun, Stretch -/
 public import MicroSimulator.Document.Meaning /- Model.coupled, jump -/
 public import MicroSimulator.Document.Start /- IsStart -/
 
@@ -178,6 +178,32 @@ namespace Model
 
 variable {model : Model} {r₀ : ℝ}
 
+/-- **A cell that is due divides or leaves.** -/
+theorem not_due {now : model.Posture} {i : now.alive}
+    (divides : ¬ (2 * (now.cell i).rest.r ≤ (now.cell i).rest.l ∧
+      (0 ≤ model.margin now i .divisionLength ∨ 0 ≤ model.margin now i .divisionCondition)))
+    (leaves : ¬ (0 ≤ model.margin now i .death ∨ 0 ≤ model.margin now i .removal)) :
+    ¬ ∃ kind, 0 ≤ model.margin now i kind := by
+  rintro ⟨kind, past⟩
+  cases kind with
+  | divisionLength =>
+    unfold margin at past
+    cases states : (model.strainOf now i).divisionLength with
+    | none =>
+      rw [states] at past
+      norm_num at past
+    | some length =>
+      have room : 2 * (now.cell i).rest.r ≤ (now.cell i).rest.l := by
+        rw [states] at past
+        linarith [(le_min_iff.mp past).2]
+      exact divides ⟨room, .inl past⟩
+  | divisionCondition =>
+    have room : 2 * (now.cell i).rest.r ≤ (now.cell i).rest.l := by
+      linarith [(le_min_iff.mp past).2]
+    exact divides ⟨room, .inr past⟩
+  | death => exact leaves (.inl past)
+  | removal => exact leaves (.inr past)
+
 /-- **What an event leaves**: an orderly state, for which `2 B - m n` is less by at least `m`. -/
 theorem jump_le (r₀_pos : 0 < r₀) {now : model.Posture} (orderly : now.IsOrderly r₀)
     {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind) (u : ℕ → unitInterval) :
@@ -200,27 +226,21 @@ theorem jump_le (r₀_pos : 0 < r₀) {now : model.Posture} (orderly : now.IsOrd
       rw [Finset.card_erase_of_mem i.2, Nat.cast_sub (Finset.card_pos.mpr ⟨_, i.2⟩), Nat.cast_one]
     rw [State.biomass_remove, card]
     linarith
-  · -- a cell that is due divides or leaves
-    obtain ⟨kind, past⟩ := due
-    exfalso
-    cases kind with
-    | divisionLength =>
-      unfold margin at past
-      cases states : (model.strainOf now i).divisionLength with
-      | none =>
-        rw [states] at past
-        norm_num at past
-      | some length =>
-        have room : 2 * (now.cell i).rest.r ≤ (now.cell i).rest.l := by
-          rw [states] at past
-          linarith [(le_min_iff.mp past).2]
-        exact divides ⟨room, .inl past⟩
-    | divisionCondition =>
-      have room : 2 * (now.cell i).rest.r ≤ (now.cell i).rest.l := by
-        linarith [(le_min_iff.mp past).2]
-      exact divides ⟨room, .inr past⟩
-    | death => exact leaves (.inl past)
-    | removal => exact leaves (.inr past)
+  · exact absurd due (not_due divides leaves)
+
+/-- **An event that is due has a condition**, for draws whose waits are positive, since no cell of a
+document waits. -/
+theorem _root_.MicroSimulator.State.IsOrderly.exists_margin {draws : Draws}
+    (waits : ∀ name, 0 < (draws name).1) {now : model.Posture} (orderly : now.IsOrderly r₀)
+    {i : now.alive} (due : model.events.IsDue draws now i) :
+    ∃ kind, 0 ≤ model.margin now i kind := by
+  obtain ⟨cause, past⟩ := due
+  cases cause with
+  | some kind => exact ⟨kind, past⟩
+  | none =>
+    have wait := waits (i, (now.cell i).events)
+    simp only [Events.excess, Draws.next, orderly.waited_eq i] at past
+    linarith
 
 /-- A stretch keeps a state orderly. -/
 private theorem isOrderly_posture {stretch : Stretch model.device (Fin model.names.signals)
@@ -240,13 +260,13 @@ private theorem isOrderly_posture {stretch : Stretch model.device (Fin model.nam
   · exact (orderly.descends i j k rest descends).trans_eq
       (congrArg (2 * ·) (solves.events _ last i).symm)
 
-/-- **Events do not pile up.** A history whose stretches gain the biomass `G` in all has at most
+/-- **Events do not pile up.** A run whose stretches gain the biomass `G` in all has at most
 `2 (B₀ + G) / 2πr₀³` events, for draws whose waits are positive, as almost all are. -/
 theorem card_events_le (r₀_pos : 0 < r₀) {draws : Draws} (waits : ∀ name, 0 < (draws name).1)
-    {start : model.State} (orderly : start.IsOrderly r₀) {T : ℝ} {N : ℕ}
+    {start : model.State} (orderly : start.IsOrderly r₀) {N : ℕ}
     {stretch : ℕ → Stretch model.device (Fin model.names.signals) (Fin model.names.species)
       (Mark model.names)}
-    (history : model.coupled.IsHistory draws start T N stretch) {G : ℝ}
+    (run : model.coupled.IsRun draws start N stretch) {G : ℝ}
     (gain : ∑ j ∈ Finset.range (N + 1),
       ((stretch j).stop.biomass - (stretch j).start.biomass) ≤ G) :
     N * (2 * Real.pi * r₀ ^ 3) ≤ 2 * (start.biomass + G) := by
@@ -258,22 +278,14 @@ theorem card_events_le (r₀_pos : 0 < r₀) {draws : Draws} (waits : ∀ name, 
         2 * ∑ j ∈ Finset.range n, ((stretch j).stop.biomass - (stretch j).start.biomass) := by
     intro n
     induction n with
-    | zero => exact fun _ => by simpa [history.starts] using orderly
+    | zero => exact fun _ => by simpa [run.starts] using orderly
     | succ n ih =>
       intro n_lt
       have n_le := (Nat.lt_of_succ_le n_lt).le
       obtain ⟨before, count⟩ := ih n_le
-      have after := isOrderly_posture (history.solves n n_le) (history.length_nonneg n n_le) before
-      obtain ⟨i, next, start_eq⟩ := history.jumps n (Nat.lt_of_succ_le n_lt)
-      have due : ∃ kind, 0 ≤ model.margin ((stretch n).posture (stretch n).length) i kind := by
-        obtain ⟨cause, past⟩ := next.1
-        cases cause with
-        | some kind => exact ⟨kind, past⟩
-        | none =>
-          have waited := after.waited_eq i
-          have wait := waits (i, (((stretch n).posture (stretch n).length).cell i).events)
-          simp only [Events.excess, Draws.next, waited] at past
-          linarith
+      have after := isOrderly_posture (run.solves n n_le) (run.length_nonneg n n_le) before
+      obtain ⟨i, next, start_eq⟩ := run.jumps n (Nat.lt_of_succ_le n_lt)
+      have due := after.exists_margin waits next.1
       obtain ⟨left, less⟩ := jump_le r₀_pos after due
         (draws.next ((stretch n).posture (stretch n).length) i).2
       have start_eq' : (stretch (n + 1)).start = model.jump
@@ -292,7 +304,7 @@ theorem card_events_le (r₀_pos : 0 < r₀) {draws : Draws} (waits : ∀ name, 
       push_cast
       linarith
   obtain ⟨last, count⟩ := each N le_rfl
-  have full := (isOrderly_posture (history.solves N le_rfl) (history.length_nonneg N le_rfl)
+  have full := (isOrderly_posture (run.solves N le_rfl) (run.length_nonneg N le_rfl)
     last).card_le r₀_pos
   have full' : m * (stretch N).start.alive.card ≤ (stretch N).stop.biomass := full
   have cells : 0 ≤ m * (stretch N).start.alive.card := by positivity
