@@ -121,22 +121,46 @@ def CoupledModel.Reaches (model : CoupledModel device κ ξ M) (draws : Draws)
     (start : State device κ ξ M) (T : ℝ) (stop : State device κ ξ M) : Prop :=
   ∃ N stretch, model.IsHistory draws start T N stretch ∧ (stretch N).stop = stop
 
-/-- **A history crosses cleanly** if its thresholds are crossed and not only touched: at the end of
-each stretch that an event ends, the event has one cause, the motion could go on for a time, and the
-cell of the event would at once be past that cause. Where a cell reaches the length at which it
-divides just as it dies, the least change decides which comes first. The last stretch, unless it is
-the only one, lasts for some time, so no event falls just at the end. -/
+/-- **What events at one instant can leave** of a state, for given draws, when those that are due
+are taken one after another in any order, and any number of them. -/
+inductive CoupledModel.Leaves (model : CoupledModel device κ ξ M) (draws : Draws)
+    (state : State device κ ξ M) : State device κ ξ M → Prop
+  /-- none is taken -/
+  | none : model.Leaves draws state state
+  /-- one more is taken, of any cell to which one is due -/
+  | event {now : State device κ ξ M} (before : model.Leaves draws state now)
+    {motion : Motion device κ ξ M now.alive} (solves : model.IsSolution 0 now motion)
+    {i : now.alive} (due : model.events.IsDue draws (motion.posture now.t 0) i) :
+    model.Leaves draws state (model.events.jump (motion.posture now.t 0) i
+      (draws.next (motion.posture now.t 0) i).2)
+
+/-- **A state passes its events** if each that is due in it has one cause, and the cell of the event
+would at once be past that cause if the motion went on. -/
+def CoupledModel.PassesEvents (model : CoupledModel device κ ξ M) (draws : Draws)
+    (now : State device κ ξ M) : Prop :=
+  ∀ motion, model.IsSolution 0 now motion →
+    ∀ i, model.events.IsDue draws (motion.posture now.t 0) i →
+      ∃ cause : Option model.events.Kind,
+        (∀ other, 0 ≤ model.events.excess draws (motion.posture now.t 0) i other →
+          other = cause) ∧
+        ∃ δ > 0, ∃ further : Motion device κ ξ M now.alive, model.IsSolution δ now further ∧
+          ∀ t ∈ Ioc 0 δ, 0 < model.events.excess draws (further.posture now.t t) i cause
+
+/-- **A history crosses cleanly** if its thresholds are crossed and not only touched. Where a cell
+reaches the length at which it divides just as it dies, the least change decides which comes first.
+
+Events of several cells may fall at one instant, as those of sisters do that grow alike. A history
+takes them in the order of the names, and one from a near start takes them in any order, a moment
+apart. So each state that they can leave, in any order, has to pass its events. A cell may reach the
+level of a signal at which it dies just as the cell that releases the signal dies. The history does
+not cross cleanly, since the first cell lives if the other dies a moment before.
+
+The last stretch, unless it is the only one, lasts for some time, so no event falls just at the
+end. -/
 structure CoupledModel.CrossesCleanly (model : CoupledModel device κ ξ M) (draws : Draws) (N : ℕ)
     (stretch : ℕ → Stretch device κ ξ M) : Prop where
-  /-- each event has one cause, which would be passed -/
-  passes : ∀ j < N, ∃ δ > 0, ∃ further : Motion device κ ξ M (stretch j).start.alive,
-    model.IsSolution ((stretch j).length + δ) (stretch j).start further ∧
-      ∃ (i : (stretch j).start.alive) (cause : Option model.events.Kind),
-        model.events.IsNext draws ((stretch j).posture (stretch j).length) i ∧
-        (∀ other, 0 ≤ model.events.excess draws ((stretch j).posture (stretch j).length) i other →
-          other = cause) ∧
-        ∀ t ∈ Ioc (stretch j).length ((stretch j).length + δ),
-          0 < model.events.excess draws (further.posture (stretch j).start.t t) i cause
+  /-- the events at the end of a stretch are passed, in whatever order they come -/
+  passes : ∀ j < N, ∀ now, model.Leaves draws (stretch j).stop now → model.PassesEvents draws now
   /-- no event falls at the end -/
   length_pos : 0 < N → 0 < (stretch N).length
 

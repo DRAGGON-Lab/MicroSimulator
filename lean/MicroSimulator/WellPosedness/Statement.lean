@@ -26,7 +26,8 @@ two samples from that distribution, and the distribution is the answer.
    state, and one that is as close as asked. This is demanded of every history that crosses its
    thresholds cleanly. Of the others it is false, for any model with a threshold. If a cell comes
    exactly to the length at which it divides and stalls there, it has divided, and one that starts
-   any shorter never does.
+   any shorter never does. Nor can the order of events that fall at one instant decide what a clean
+   history leads to, because the least change to the start can reverse it.
 
 The demands are on the model and not on the engine. That a run comes close to the model as its step
 shortens is another statement.
