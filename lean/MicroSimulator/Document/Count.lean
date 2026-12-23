@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Coupling.History /- IsRun, Stretch -/
+public import MicroSimulator.Coupling.History /- IsJoined, Stretch -/
 public import MicroSimulator.Document.Meaning /- Model.coupled, jump -/
 public import MicroSimulator.Document.Start /- IsStart -/
 
@@ -266,7 +266,7 @@ theorem card_events_le (r₀_pos : 0 < r₀) {draws : Draws} (waits : ∀ name, 
     {start : model.State} (orderly : start.IsOrderly r₀) {N : ℕ}
     {stretch : ℕ → Stretch model.device (Fin model.names.signals) (Fin model.names.species)
       (Mark model.names)}
-    (run : model.coupled.IsRun draws start N stretch) {G : ℝ}
+    (run : model.coupled.IsJoined draws start N stretch) {G : ℝ}
     (gain : ∑ j ∈ Finset.range (N + 1),
       ((stretch j).stop.biomass - (stretch j).start.biomass) ≤ G) :
     N * (2 * Real.pi * r₀ ^ 3) ≤ 2 * (start.biomass + G) := by

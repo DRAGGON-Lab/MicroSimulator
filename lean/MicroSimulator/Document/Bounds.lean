@@ -164,7 +164,7 @@ theorem exists_made_le (sound : model.isSound) (covered : model.coversDevice)
     (waits : ∀ name, 0 < (draws name).1) (inRange : InRange limits reach start) (T : ℝ)
     (v : model.names.Quantity) (K : ℝ) :
     ∃ A C : ℝ, 0 ≤ A ∧ 0 ≤ C ∧ ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
-      model.coupled.IsRun draws start N stretch →
+      model.coupled.IsJoined draws start N stretch →
       beginning (fun j => (stretch j).length) (N + 1) ≤ T →
       (∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, ∀ w ∈ model.feeders v, w ∉ model.loop v →
         piece limits reach stretch j t w ≤ K) →
@@ -189,7 +189,7 @@ noncomputable def joinedCensus (limits : model.Limits) (reach : ℝ) (N : ℕ)
 theorem exists_piece_le (sound : model.isSound) (covered : model.coversDevice)
     (waits : ∀ name, 0 < (draws name).1) (inRange : InRange limits reach start) (T : ℝ) :
     ∃ B : ℝ, ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
-      model.coupled.IsRun draws start N stretch →
+      model.coupled.IsJoined draws start N stretch →
       beginning (fun j => (stretch j).length) (N + 1) ≤ T →
       ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, ∀ v, piece limits reach stretch j t v ≤ B := by
   have tame : model.isTame := (Bool.and_eq_true_iff.mp sound).2
@@ -263,7 +263,7 @@ no cell a greater level of any species, and there are at most `M` events. -/
 theorem exists_bound (valid : model.validates) (allowed : model.IsStart start)
     (waits : ∀ name, 0 < (draws name).1) (T : ℝ) :
     ∃ (limits : model.Limits) (B : ℝ) (M : ℕ), ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
-      model.coupled.IsRun draws start N stretch →
+      model.coupled.IsJoined draws start N stretch →
       beginning (fun j => (stretch j).length) (N + 1) ≤ T →
       N ≤ M ∧ ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length,
         InRange limits B ((stretch j).posture t).toState ∧

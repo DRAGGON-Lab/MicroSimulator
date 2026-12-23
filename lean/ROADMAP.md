@@ -24,12 +24,10 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 The aim is [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean): every Model document that passes validation describes a well-posed model. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that a proof has to reach.
 
-The proposition speaks of every document that `Model.validates` accepts, and `Model.isCovered` keeps that to the features the library has a meaning for. Cells grow by any rules that pass, hold any number of species, exchange any number of signals, divide, and die, and do not push on each other. These packages prove the proposition for those documents.
+The proposition speaks of every document that `Model.validates` accepts, and `Model.isCovered` keeps that to the features the library has a meaning for. Cells grow by any rules that pass, hold any number of species, exchange any number of signals, divide, and die, and do not push on each other. Between events such a document has one solution, from every state in range and for as long as is asked ([`Between`](MicroSimulator/Document/Between.lean)). These packages prove the proposition for those documents.
 
 | Package | Delivers | Size |
 | --- | --- | --- |
-| signals-among-cells | One weak solution for signals that diffuse and are released, taken up, and broken down by cells that stand still, never negative | large |
-| motion-between-events | One solution for a valid document between events, from every start and for every time | research |
 | continuous-dependence | That this solution depends continuously on its start | research |
 | histories | For any model with one solution between events and boundedly many events: one history for almost every draw, measurable in the draws | large |
 | valid-documents | `EveryValidModelIsWellPosed`, from the packages above | medium |

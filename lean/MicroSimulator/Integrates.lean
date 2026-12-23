@@ -55,19 +55,35 @@ theorem Integrates.integrable_of_mem {E : Type*} [NormedAddCommGroup E] [NormedS
   integrates.integrable.mono_set (uIcc_subset_uIcc_left
     (by rwa [uIcc_of_le (t_mem.1.trans t_mem.2)]))
 
+/-- **A law of change is about its times**: the quantity counts at each of them, and the rate at
+almost every one. -/
+theorem Integrates.congr_ae {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {T : ℝ}
+    {f f' rate rate' : ℝ → E} (integrates : Integrates T f rate) (T_nonneg : 0 ≤ T)
+    (same_f : ∀ t ∈ Icc 0 T, f t = f' t) (same : ∀ᵐ t, t ∈ Icc 0 T → rate t = rate' t) :
+    Integrates T f' rate' where
+  integrable := integrates.integrable.congr_ae <| by
+    refine (ae_restrict_iff' measurableSet_uIoc).mpr ?_
+    filter_upwards [same] with t t_same t_mem
+    rw [uIoc_of_le T_nonneg] at t_mem
+    exact t_same ⟨t_mem.1.le, t_mem.2⟩
+  eq t t_mem := by
+    rw [← same_f t t_mem, ← same_f 0 ⟨le_rfl, T_nonneg⟩, integrates.eq t t_mem]
+    congr 1
+    refine intervalIntegral.integral_congr_ae ?_
+    filter_upwards [same] with s s_same s_mem
+    rw [uIoc_of_le t_mem.1] at s_mem
+    exact s_same ⟨s_mem.1.le, s_mem.2.trans t_mem.2⟩
+
 /-- The rate counts only over the times of the law. -/
 theorem Integrates.congr {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {T : ℝ}
     {f rate rate' : ℝ → E} (integrates : Integrates T f rate) (T_nonneg : 0 ≤ T)
-    (same : ∀ t ∈ Icc 0 T, rate t = rate' t) : Integrates T f rate' where
-  integrable := integrates.integrable.congr fun t t_mem => by
-    rw [uIoc_of_le T_nonneg] at t_mem
-    exact same t ⟨t_mem.1.le, t_mem.2⟩
-  eq t t_mem := by
-    rw [integrates.eq t t_mem]
-    congr 1
-    refine intervalIntegral.integral_congr fun s s_mem => ?_
-    rw [uIcc_of_le t_mem.1] at s_mem
-    exact same s ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
+    (same : ∀ t ∈ Icc 0 T, rate t = rate' t) : Integrates T f rate' :=
+  integrates.congr_ae T_nonneg (fun _ _ => rfl) (.of_forall same)
+
+/-- What has the rate zero stays as it is. -/
+theorem integrates_const {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (T : ℝ) (a : E) :
+    Integrates T (fun _ => a) fun _ => 0 :=
+  ⟨intervalIntegrable_const, fun _ _ => by simp⟩
 
 /-- A quantity whose rate is at most `h` rises by at most the integral of `h`. -/
 theorem Integrates.le {T t : ℝ} {f rate h : ℝ → ℝ} (integrates : Integrates T f rate)

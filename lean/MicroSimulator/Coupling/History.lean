@@ -80,9 +80,10 @@ end Events
 
 variable {σ κ ξ M : Type*} {device : Device σ}
 
-/-- **Runs** of a model for given draws, from a state: the stretches from `0` to `N`, joined by `N`
-events. -/
-structure CoupledModel.IsRun (model : CoupledModel device κ ξ M) (draws : Draws)
+/-- **Stretches joined by events**, for given draws, from a state: those from `0` to `N`, each but
+the last ended by an event that is next. An event may have been due earlier, which a run rules
+out. -/
+structure CoupledModel.IsJoined (model : CoupledModel device κ ξ M) (draws : Draws)
     (start : State device κ ξ M) (N : ℕ) (stretch : ℕ → Stretch device κ ξ M) : Prop where
   /-- the first stretch starts from the state -/
   starts : (stretch 0).start = start
@@ -91,13 +92,19 @@ structure CoupledModel.IsRun (model : CoupledModel device κ ξ M) (draws : Draw
   /-- each stretch obeys the laws -/
   solves : ∀ j ≤ N,
     model.IsSolution (stretch j).length (stretch j).start (stretch j).motion
-  /-- nothing is due before a stretch ends -/
-  quiet : ∀ j ≤ N, ∀ t ∈ Ico 0 (stretch j).length, ∀ i,
-    ¬ model.events.IsDue draws ((stretch j).posture t) i
   /-- an event ends each stretch but the last, and the next starts from what it leaves -/
   jumps : ∀ j < N, ∃ i, model.events.IsNext draws ((stretch j).posture (stretch j).length) i ∧
     (stretch (j + 1)).start = model.events.jump ((stretch j).posture (stretch j).length) i
       (draws.next ((stretch j).posture (stretch j).length) i).2
+
+/-- **Runs** of a model for given draws, from a state: the stretches from `0` to `N`, joined by `N`
+events, each at the first time that an event is due. -/
+structure CoupledModel.IsRun (model : CoupledModel device κ ξ M) (draws : Draws)
+    (start : State device κ ξ M) (N : ℕ) (stretch : ℕ → Stretch device κ ξ M) : Prop
+    extends model.IsJoined draws start N stretch where
+  /-- nothing is due before a stretch ends -/
+  quiet : ∀ j ≤ N, ∀ t ∈ Ico 0 (stretch j).length, ∀ i,
+    ¬ model.events.IsDue draws ((stretch j).posture t) i
 
 /-- **Histories** of a model up to the time `T`: runs that end at that time with no event due. -/
 structure CoupledModel.IsHistory (model : CoupledModel device κ ξ M) (draws : Draws)

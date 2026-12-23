@@ -67,7 +67,7 @@ variable {draws : Draws} {start : model.State} {N : ℕ} {stretch : ℕ → mode
 
 /-- **A colony stays in range for all of a run**, and only events with a condition happen in it. -/
 theorem inRange_run (sound : model.isSound) (waits : ∀ name, 0 < (draws name).1)
-    (run : model.coupled.IsRun draws start N stretch) (inRange : InRange limits reach start) :
+    (run : model.coupled.IsJoined draws start N stretch) (inRange : InRange limits reach start) :
     ∀ j ≤ N, InRange limits (reaches limits reach stretch j) (stretch j).start := by
   intro j
   induction j with
@@ -83,7 +83,7 @@ theorem inRange_run (sound : model.isSound) (waits : ∀ name, 0 < (draws name).
 
 /-- At every time of a run the colony is in range. -/
 theorem inRange_run_at (sound : model.isSound) (waits : ∀ name, 0 < (draws name).1)
-    (run : model.coupled.IsRun draws start N stretch) (inRange : InRange limits reach start)
+    (run : model.coupled.IsJoined draws start N stretch) (inRange : InRange limits reach start)
     {j : ℕ} (j_le : j ≤ N) {t : ℝ} (t_mem : t ∈ Icc 0 (stretch j).length) :
     InRange limits (reachAt limits (reaches limits reach stretch j) (stretch j).motion t)
       (postureAt (stretch j).motion t).toState :=
@@ -91,7 +91,7 @@ theorem inRange_run_at (sound : model.isSound) (waits : ∀ name, 0 < (draws nam
 
 /-- What a run has made is not negative. -/
 theorem madeOf_nonneg (sound : model.isSound) (waits : ∀ name, 0 < (draws name).1)
-    (run : model.coupled.IsRun draws start N stretch) (inRange : InRange limits reach start)
+    (run : model.coupled.IsJoined draws start N stretch) (inRange : InRange limits reach start)
     (v : model.names.Quantity) {j : ℕ} (j_le : j ≤ N) {t : ℝ}
     (t_mem : t ∈ Icc 0 (stretch j).length) : 0 ≤ madeOf limits reach stretch v j t :=
   made_nonneg (N := N) (length := fun j => (stretch j).length) run.length_nonneg
@@ -113,7 +113,7 @@ theorem exists_made_le_of_ne (limits : model.Limits) (sound : model.isSound)
     (covered : model.coversDevice) {v : model.names.Quantity} (other : ∀ s, v ≠ .species s)
     (K : ℝ) : ∃ C : ℝ, 0 ≤ C ∧ ∀ (draws : Draws) (start : model.State) (N : ℕ)
       (stretch : ℕ → model.Stretch) (reach : ℝ), (∀ name, 0 < (draws name).1) →
-      model.coupled.IsRun draws start N stretch → InRange limits reach start →
+      model.coupled.IsJoined draws start N stretch → InRange limits reach start →
       (∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length,
         Within (model.production v) (piece limits reach stretch j t) K) →
       ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length,
@@ -397,7 +397,7 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDe
     (waits : ∀ name, 0 < (draws name).1) (inRange : InRange limits reach start) (T : ℝ)
     (s : Fin model.names.species) (K : ℝ) :
     ∃ A C : ℝ, 0 ≤ A ∧ 0 ≤ C ∧ ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
-      model.coupled.IsRun draws start N stretch →
+      model.coupled.IsJoined draws start N stretch →
       beginning (fun j => (stretch j).length) (N + 1) ≤ T →
       (∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, ∀ w ∈ model.feeders (.species s),
         w ∉ model.loop (.species s) → piece limits reach stretch j t w ≤ K) →

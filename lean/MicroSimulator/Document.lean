@@ -22,6 +22,9 @@ public import MicroSimulator.Document.Passage
 public import MicroSimulator.Document.Joined
 public import MicroSimulator.Document.Run
 public import MicroSimulator.Document.Bounds
+public import MicroSimulator.Document.Still
+public import MicroSimulator.Document.StillMotion
+public import MicroSimulator.Document.Between
 public import MicroSimulator.Document.Refused
 
 /-!
@@ -42,6 +45,10 @@ colony produces no more at an instant than the check says, and `Evolution` that 
 between events. `Passage` proves what an event leaves, `Joined` makes one function of time of the
 stretches of a run, and `Run` follows a colony over many events. `Bounds` concludes that every run
 of a sound document up to a time stays below one bound and has boundedly many events.
+
+Between events a document has one solution. `Still` reads its cells as a colony that stays where it
+is and shares signals, `StillMotion` shows that the laws of the two are the same, and `Between`
+concludes that a solution exists for as long as is asked and that there is only one.
 
 `Refused` holds rules that the language can state and no colony can follow.
 -/

@@ -222,6 +222,38 @@ theorem toAmount_signalRate (s : Senses κ ι J) (k : κ) (f : Lp ℝ 2 μ) :
     toAmount μ (colony.signalRate 2 s k f) = colony.signalRate 1 s k (toAmount μ f) := by
   simp only [signalRate, map_sum, map_sub, map_smul, Weight.toAmount_field, Weight.weigh_toAmount]
 
+/-- **The signal rate against a field `φ`**: each cell in turn, as it reads `φ` and the product of
+the signal with `φ`. -/
+theorem integral_signalRate_mul (s : Senses κ ι J) (k : κ) (f : Lp ℝ 2 μ) {φ : ℝ³ → ℝ}
+    (integrable : ∀ g : Lp ℝ 2 μ, Integrable (fun x => g x * φ x) μ) :
+    ∫ x, colony.signalRate 2 s k f x * φ x ∂μ =
+      ∑ i, (colony.releases s i k * ∫ x, (colony.near i).w x * φ x ∂μ -
+        colony.takes s i k / s.1 i k * ∫ x, (colony.near i).w x * (f x * φ x) ∂μ -
+        colony.breaks s i k * ∫ x, (colony.around i).w x * (f x * φ x) ∂μ) := by
+  let against : Lp ℝ 2 μ →ₗ[ℝ] ℝ :=
+    { toFun := fun g => ∫ x, g x * φ x ∂μ
+      map_add' := fun g h => by
+        rw [← integral_add (integrable g) (integrable h)]
+        refine integral_congr_ae ?_
+        filter_upwards [Lp.coeFn_add g h] with x same
+        rw [same, Pi.add_apply, add_mul]
+      map_smul' := fun a g => by
+        rw [RingHom.id_apply, smul_eq_mul, ← integral_const_mul]
+        refine integral_congr_ae ?_
+        filter_upwards [Lp.coeFn_smul a g] with x same
+        rw [same, Pi.smul_apply, smul_eq_mul, mul_assoc] }
+  have weighed (weight : Weight μ) :
+      against (weight.weigh 2 f) = ∫ x, weight.w x * (f x * φ x) ∂μ := by
+    refine integral_congr_ae ?_
+    filter_upwards [weight.coeFn_weigh 2 f] with x same
+    rw [same, mul_assoc]
+  have weights (weight : Weight μ) : against (weight.field 2) = ∫ x, weight.w x * φ x ∂μ := by
+    refine integral_congr_ae ?_
+    filter_upwards [weight.coeFn_field (p := 2)] with x same
+    rw [same]
+  change against (colony.signalRate 2 s k f) = _
+  simp only [signalRate, map_sum, map_sub, map_smul, smul_eq_mul, weighed, weights]
+
 /-! ### It is Lipschitz -/
 
 omit [IsFiniteMeasure μ] in
