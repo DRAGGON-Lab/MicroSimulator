@@ -1,0 +1,311 @@
+module
+
+public import MicroSimulator.Coupling.History /- IsHistory, Stretch -/
+public import MicroSimulator.Document.Meaning /- Model.coupled, jump -/
+public import MicroSimulator.Document.Start /- IsStart -/
+
+/-!
+# Events do not pile up
+
+A history could fail to reach a time because infinitely many events fall before it. In a colony of
+a document they do not. Division conserves the biomass of a colony, and a cell of radius `r` has a
+biomass of at least `2πr³`, so a colony of biomass `B` has at most `B / 2πr³` cells. Follow the
+number
+
+  `2 B - m n`,  with `m = 2πr₀³` for the least radius `r₀`,
+
+for a colony of `n` cells. It is at least `m n`. A division takes `m` from it, since it adds a cell
+and no biomass. A cell that leaves takes twice its own biomass from `2 B` and gives `m` back, which
+takes at least `m` as well. Only growth adds to it. So a colony that starts with the biomass `B₀`
+and gains `G` has at most `2 (B₀ + G) / m` events, and `Model.card_events_le` says so.
+
+This needs the names of daughters to be new, and `Model.IsOrderly` is what a history keeps to make
+them so.
+-/
+
+@[expose] public section
+
+open Set
+
+namespace MicroSimulator
+
+namespace State
+
+variable {σ : Type*} {device : Device σ} {κ ξ M : Type*} (state : State device κ ξ M)
+
+/-- **Orderly states.** No cell is thinner than `r₀`, none has waited, and a cell that descends from
+another comes from an event that has happened. -/
+structure IsOrderly (r₀ : ℝ) : Prop where
+  /-- no cell is thinner -/
+  thick : ∀ i, r₀ ≤ (state.cell i).rest.r
+  /-- no cell has waited -/
+  waited_eq : ∀ i, (state.cell i).waited = 0
+  /-- a cell that descends from another comes from an event that has happened -/
+  descends : ∀ i j : state.alive, ∀ k rest, (j : Name) = (i : Name) ++ k :: rest →
+    k < 2 * (state.cell i).events
+
+variable {state} {r₀ : ℝ}
+
+/-- The daughters of a cell of an orderly state have new names. -/
+theorem IsOrderly.isFresh (orderly : state.IsOrderly r₀) (i : state.alive) : state.IsFresh i := by
+  intro second mem
+  have := orderly.descends i ⟨_, mem⟩ (2 * (state.cell i).events + second.toNat) [] rfl
+  omega
+
+/-- The biomass of a cell of an orderly state is at least `2πr₀³`. -/
+theorem IsOrderly.le_B (orderly : state.IsOrderly r₀) (r₀_pos : 0 < r₀) (i : state.alive) :
+    2 * Real.pi * r₀ ^ 3 ≤ (state.cell i).rest.B := by
+  have thick := orderly.thick i
+  have l_nonneg := (state.cell i).rest.l_nonneg
+  have r_pos := (state.cell i).rest.r_pos
+  have cube := pow_le_pow_left₀ r₀_pos.le thick 3
+  have more : 0 ≤ Real.pi * (state.cell i).rest.r ^ 2 * (state.cell i).rest.l := by positivity
+  unfold Rod.B
+  nlinarith [Real.pi_pos]
+
+/-- An orderly state has biomass for all its cells. -/
+theorem IsOrderly.card_le (orderly : state.IsOrderly r₀) (r₀_pos : 0 < r₀) :
+    2 * Real.pi * r₀ ^ 3 * state.alive.card ≤ state.biomass := by
+  have := Finset.card_nsmul_le_sum Finset.univ (fun i => (state.cell i).rest.B) _
+    fun i _ => orderly.le_B r₀_pos i
+  rw [Finset.card_univ, Fintype.card_coe, nsmul_eq_mul, mul_comm] at this
+  exact this
+
+/-! ### A cell leaves -/
+
+/-- A cell that leaves takes its biomass with it. -/
+theorem biomass_remove (i : state.alive) :
+    (state.remove i).biomass = state.biomass - (state.cell i).rest.B := by
+  classical
+  let mass : Name → ℝ := fun j => if alive : j ∈ state.alive then (state.cell ⟨j, alive⟩).rest.B
+    else 0
+  have before : state.biomass = ∑ j ∈ state.alive, mass j :=
+    (Finset.sum_congr rfl fun j _ => by simp [mass]).trans (Finset.sum_coe_sort state.alive mass)
+  have after : (state.remove i).biomass = ∑ j ∈ state.alive.erase i, mass j := by
+    refine Eq.trans ?_ (Finset.sum_coe_sort (state.alive.erase i) mass)
+    exact Finset.sum_congr rfl fun j _ => by
+      simp only [mass, remove, dite_eq_left (Finset.mem_of_mem_erase j.2)]
+  rw [before, after, ← Finset.add_sum_erase _ _ i.2]
+  simp [mass]
+
+/-- A state stays orderly when a cell leaves. -/
+theorem IsOrderly.remove (orderly : state.IsOrderly r₀) (i : state.alive) :
+    (state.remove i).IsOrderly r₀ where
+  thick _ := orderly.thick _
+  waited_eq _ := orderly.waited_eq _
+  descends j k := orderly.descends ⟨j, Finset.mem_of_mem_erase j.2⟩
+    ⟨k, Finset.mem_of_mem_erase k.2⟩
+
+/-! ### A cell divides -/
+
+/-- What a cell is after a division: a daughter, or a cell that was there. -/
+private theorem divide_cases {i : state.alive} (division : Division (state.cell i).rest)
+    (turn : Bool → ℝ³) (q : Bool → ξ → ℝ) (mark : Bool → M)
+    (j : (state.divide i division turn q mark).alive) :
+    (∃ second, (j : Name) = Name.daughter i (state.cell i).events second ∧
+      ((state.divide i division turn q mark).cell j).rest.r = (state.cell i).rest.r ∧
+      ((state.divide i division turn q mark).cell j).waited = 0) ∨
+    ∃ alive : ↑j ∈ state.alive, (j : Name) ≠ i ∧
+      (state.divide i division turn q mark).cell j = state.cell ⟨j, alive⟩ := by
+  have j_mem := j.2
+  simp only [divide, Finset.mem_insert, Finset.mem_erase] at j_mem
+  by_cases first : (j : Name) = Name.daughter i (state.cell i).events false
+  · refine .inl ⟨false, first, ?_⟩
+    simp only [divide, ite_eq_left first]
+    exact ⟨rfl, trivial⟩
+  by_cases second : (j : Name) = Name.daughter i (state.cell i).events true
+  · refine .inl ⟨true, second, ?_⟩
+    simp only [divide, ite_eq_right first, ite_eq_left second]
+    exact ⟨rfl, trivial⟩
+  have old := (j_mem.resolve_left first).resolve_left second
+  refine .inr ⟨old.2, old.1, ?_⟩
+  simp only [divide, ite_eq_right first, ite_eq_right second, dite_eq_left old.2]
+
+/-- A state stays orderly when a cell divides. -/
+theorem IsOrderly.divide (orderly : state.IsOrderly r₀) (i : state.alive)
+    (division : Division (state.cell i).rest) (turn : Bool → ℝ³) (q : Bool → ξ → ℝ)
+    (mark : Bool → M) : (state.divide i division turn q mark).IsOrderly r₀ := by
+  have cases := divide_cases division turn q mark
+  refine ⟨fun j => ?_, fun j => ?_, fun a b k rest descends => ?_⟩
+  · rcases cases j with ⟨_, _, r_eq, _⟩ | ⟨_, _, same⟩
+    · exact r_eq ▸ orderly.thick i
+    · exact same ▸ orderly.thick _
+  · rcases cases j with ⟨_, _, _, waited⟩ | ⟨_, _, same⟩
+    · exact waited
+    · exact same ▸ orderly.waited_eq _
+  rcases cases a with ⟨second, a_eq, _⟩ | ⟨a_alive, a_ne, a_same⟩ <;>
+    rcases cases b with ⟨second', b_eq, _⟩ | ⟨b_alive, _, _⟩
+  · -- both are daughters, whose names are as long
+    have := congrArg List.length descends
+    simp [a_eq, b_eq, Name.daughter] at this
+  · -- a cell that was there does not descend from a new name
+    have := orderly.descends i ⟨b, b_alive⟩ (2 * (state.cell i).events + second.toNat) (k :: rest)
+      (by simp [descends, a_eq, Name.daughter])
+    omega
+  · -- a daughter descends from what its parent descends from
+    rw [a_same]
+    rcases rest.eq_nil_or_concat with rfl | ⟨rest, last, rfl⟩
+    · have : (i : Name) ++ [2 * (state.cell i).events + second'.toNat] = ↑a ++ [k] :=
+        b_eq.symm.trans descends
+      exact absurd (List.append_inj' this rfl).1.symm a_ne
+    · have : (i : Name) ++ [2 * (state.cell i).events + second'.toNat] =
+          (↑a ++ k :: rest) ++ [last] := by
+        refine b_eq.symm.trans (descends.trans ?_)
+        simp
+      exact orderly.descends ⟨a, a_alive⟩ i k rest (List.append_inj' this rfl).1
+  · rw [a_same]
+    exact orderly.descends ⟨a, a_alive⟩ ⟨b, b_alive⟩ k rest descends
+
+/-- A division makes one cell more, where the names of the daughters are new. -/
+theorem card_divide {i : state.alive} (division : Division (state.cell i).rest)
+    (turn : Bool → ℝ³) (q : Bool → ξ → ℝ) (mark : Bool → M) (fresh : state.IsFresh i) :
+    (state.divide i division turn q mark).alive.card = state.alive.card + 1 := by
+  have second_new : Name.daughter i (state.cell i).events true ∉ state.alive.erase i :=
+    fun mem => fresh true (Finset.mem_of_mem_erase mem)
+  have first_new : Name.daughter i (state.cell i).events false ∉
+      insert (Name.daughter i (state.cell i).events true) (state.alive.erase i) := by
+    rw [Finset.mem_insert, not_or]
+    exact ⟨(Name.daughter_ne _ _).symm, fun mem => fresh false (Finset.mem_of_mem_erase mem)⟩
+  change (insert _ (insert _ (state.alive.erase i))).card = _
+  rw [Finset.card_insert_of_notMem first_new, Finset.card_insert_of_notMem second_new,
+    Finset.card_erase_of_mem i.2]
+  have := Finset.card_pos.mpr ⟨_, i.2⟩
+  omega
+
+end State
+
+namespace Model
+
+variable {model : Model} {r₀ : ℝ}
+
+/-- **What an event leaves**: an orderly state, for which `2 B - m n` is less by at least `m`. -/
+theorem jump_le (r₀_pos : 0 < r₀) {now : model.Posture} (orderly : now.IsOrderly r₀)
+    {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind) (u : ℕ → unitInterval) :
+    (model.jump now i u).IsOrderly r₀ ∧
+      2 * (model.jump now i u).biomass -
+          2 * Real.pi * r₀ ^ 3 * (model.jump now i u).alive.card + 2 * Real.pi * r₀ ^ 3 ≤
+        2 * now.biomass - 2 * Real.pi * r₀ ^ 3 * now.alive.card := by
+  unfold jump
+  dsimp only
+  split_ifs with divides leaves
+  · refine ⟨orderly.divide _ _ _ _ _, ?_⟩
+    rw [State.biomass_divide _ _ _ _ (orderly.isFresh i),
+      State.card_divide _ _ _ _ (orderly.isFresh i)]
+    push_cast
+    linarith
+  · refine ⟨orderly.remove i, ?_⟩
+    have mass := orderly.le_B r₀_pos i
+    have card : ((now.toState.remove i).alive.card : ℝ) = now.alive.card - 1 := by
+      change ((now.alive.erase i).card : ℝ) = _
+      rw [Finset.card_erase_of_mem i.2, Nat.cast_sub (Finset.card_pos.mpr ⟨_, i.2⟩), Nat.cast_one]
+    rw [State.biomass_remove, card]
+    linarith
+  · -- a cell that is due divides or leaves
+    obtain ⟨kind, past⟩ := due
+    exfalso
+    cases kind with
+    | divisionLength =>
+      unfold margin at past
+      cases states : (model.strainOf now i).divisionLength with
+      | none =>
+        rw [states] at past
+        norm_num at past
+      | some length =>
+        have room : 2 * (now.cell i).rest.r ≤ (now.cell i).rest.l := by
+          rw [states] at past
+          linarith [(le_min_iff.mp past).2]
+        exact divides ⟨room, .inl past⟩
+    | divisionCondition =>
+      have room : 2 * (now.cell i).rest.r ≤ (now.cell i).rest.l := by
+        linarith [(le_min_iff.mp past).2]
+      exact divides ⟨room, .inr past⟩
+    | death => exact leaves (.inl past)
+    | removal => exact leaves (.inr past)
+
+/-- A stretch keeps a state orderly. -/
+private theorem isOrderly_posture {stretch : Stretch model.device (Fin model.names.signals)
+      (Fin model.names.species) (Mark model.names)}
+    (solves : model.coupled.IsSolution stretch.length stretch.start stretch.motion)
+    (length_nonneg : 0 ≤ stretch.length) (orderly : stretch.start.IsOrderly r₀) :
+    (stretch.posture stretch.length).IsOrderly r₀ := by
+  have last : stretch.length ∈ Icc 0 stretch.length := ⟨length_nonneg, le_rfl⟩
+  refine ⟨fun i => ?_, fun i => ?_, fun i j k rest descends => ?_⟩
+  · exact (orderly.thick i).trans_eq (solves.radius _ last i).symm
+  · refine ((solves.waits i).eq _ last).trans ?_
+    have still : ∀ s,
+        model.coupled.events.hazard (stretch.motion.posture stretch.start.t s) i = 0 :=
+      fun _ => rfl
+    simp only [still, intervalIntegral.integral_zero, add_zero, solves.cell_start]
+    exact orderly.waited_eq i
+  · exact (orderly.descends i j k rest descends).trans_eq
+      (congrArg (2 * ·) (solves.events _ last i).symm)
+
+/-- **Events do not pile up.** A history whose stretches gain the biomass `G` in all has at most
+`2 (B₀ + G) / 2πr₀³` events, for draws whose waits are positive, as almost all are. -/
+theorem card_events_le (r₀_pos : 0 < r₀) {draws : Draws} (waits : ∀ name, 0 < (draws name).1)
+    {start : model.State} (orderly : start.IsOrderly r₀) {T : ℝ} {N : ℕ}
+    {stretch : ℕ → Stretch model.device (Fin model.names.signals) (Fin model.names.species)
+      (Mark model.names)}
+    (history : model.coupled.IsHistory draws start T N stretch) {G : ℝ}
+    (gain : ∑ j ∈ Finset.range (N + 1),
+      ((stretch j).stop.biomass - (stretch j).start.biomass) ≤ G) :
+    N * (2 * Real.pi * r₀ ^ 3) ≤ 2 * (start.biomass + G) := by
+  set m := 2 * Real.pi * r₀ ^ 3 with m_eq
+  have m_pos : 0 < m := by positivity
+  let level (state : model.State) : ℝ := 2 * state.biomass - m * state.alive.card
+  have each : ∀ n ≤ N, (stretch n).start.IsOrderly r₀ ∧
+      level (stretch n).start + n * m ≤ level start +
+        2 * ∑ j ∈ Finset.range n, ((stretch j).stop.biomass - (stretch j).start.biomass) := by
+    intro n
+    induction n with
+    | zero => exact fun _ => by simpa [history.starts] using orderly
+    | succ n ih =>
+      intro n_lt
+      have n_le := (Nat.lt_of_succ_le n_lt).le
+      obtain ⟨before, count⟩ := ih n_le
+      have after := isOrderly_posture (history.solves n n_le) (history.length_nonneg n n_le) before
+      obtain ⟨i, next, start_eq⟩ := history.jumps n (Nat.lt_of_succ_le n_lt)
+      have due : ∃ kind, 0 ≤ model.margin ((stretch n).posture (stretch n).length) i kind := by
+        obtain ⟨cause, past⟩ := next.1
+        cases cause with
+        | some kind => exact ⟨kind, past⟩
+        | none =>
+          have waited := after.waited_eq i
+          have wait := waits (i, (((stretch n).posture (stretch n).length).cell i).events)
+          simp only [Events.excess, Draws.next, waited] at past
+          linarith
+      obtain ⟨left, less⟩ := jump_le r₀_pos after due
+        (draws.next ((stretch n).posture (stretch n).length) i).2
+      have start_eq' : (stretch (n + 1)).start = model.jump
+        ((stretch n).posture (stretch n).length) i
+        (draws.next ((stretch n).posture (stretch n).length) i).2 := start_eq
+      refine ⟨start_eq' ▸ left, ?_⟩
+      have alive : (stretch n).stop.alive.card = (stretch n).start.alive.card := rfl
+      have stop : level (stretch n).stop = level (stretch n).start +
+          2 * ((stretch n).stop.biomass - (stretch n).start.biomass) := by
+        simp only [level, alive]
+        ring
+      have less' : level (stretch (n + 1)).start + m ≤ level (stretch n).stop := by
+        rw [start_eq']
+        exact less
+      rw [Finset.sum_range_succ]
+      push_cast
+      linarith
+  obtain ⟨last, count⟩ := each N le_rfl
+  have full := (isOrderly_posture (history.solves N le_rfl) (history.length_nonneg N le_rfl)
+    last).card_le r₀_pos
+  have full' : m * (stretch N).start.alive.card ≤ (stretch N).stop.biomass := full
+  have cells : 0 ≤ m * (stretch N).start.alive.card := by positivity
+  have cells' : 0 ≤ m * start.alive.card := by positivity
+  rw [Finset.sum_range_succ] at gain
+  simp only [level] at count
+  linarith
+
+/-- **The starts of a sound model are orderly**, for the least of the radii of its strains. -/
+theorem IsStart.isOrderly {state : model.State} (allowed : model.IsStart state)
+    (thin : ∀ s, r₀ ≤ ((model.strain s).leastRadius : ℝ)) : state.IsOrderly r₀ :=
+  ⟨fun i => (thin _).trans (allowed.least_radius i), allowed.waited_eq, allowed.descends⟩
+
+end Model
+
+end MicroSimulator

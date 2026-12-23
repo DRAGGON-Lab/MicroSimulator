@@ -32,7 +32,6 @@ The proposition speaks of every document that `Model.validates` accepts, and `Mo
 | signals-among-cells | One weak solution for signals that diffuse and are released, taken up, and broken down by cells that stand still, never negative | large |
 | motion-between-events | One solution for a valid document between events, from every start and for every time | research |
 | continuous-dependence | That this solution depends continuously on its start | research |
-| events-that-do-not-pile-up | That a colony of bounded biomass divides boundedly often | medium |
 | histories | For any model with one solution between events and boundedly many events: one history for almost every draw, measurable in the draws | large |
 | valid-documents | `EveryValidModelIsWellPosed`, from the packages above | medium |
 | clean-crossings | That a cell which grows when it reaches the length at which it divides crosses that length cleanly, so that continuous dependence is not an empty promise | medium |
