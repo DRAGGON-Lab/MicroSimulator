@@ -25,6 +25,8 @@ public import MicroSimulator.Document.Bounds
 public import MicroSimulator.Document.Still
 public import MicroSimulator.Document.StillMotion
 public import MicroSimulator.Document.Between
+public import MicroSimulator.Document.Due
+public import MicroSimulator.Document.History
 public import MicroSimulator.Document.Refused
 
 /-!
@@ -48,7 +50,9 @@ of a sound document up to a time stays below one bound and has boundedly many ev
 
 Between events a document has one solution. `Still` reads its cells as a colony that stays where it
 is and shares signals, `StillMotion` shows that the laws of the two are the same, and `Between`
-concludes that a solution exists for as long as is asked and that there is only one.
+concludes that a solution exists for as long as is asked and that there is only one. `Due` proves
+that an event has a first time, and `History` that a valid document has one history for almost all
+draws.
 
 `Refused` holds rules that the language can state and no colony can follow.
 -/

@@ -260,27 +260,22 @@ theorem exists_piece_le (sound : model.isSound) (covered : model.coversDevice)
 are positive, as almost all are, and a time `T`, there are limits, a number `B`, and a number `M`
 that hold for every run up to `T`: the colony stays in range of `B`, no signal has a greater amount,
 no cell a greater level of any species, and there are at most `M` events. -/
-theorem exists_bound (valid : model.validates) (allowed : model.IsStart start)
-    (waits : ∀ name, 0 < (draws name).1) (T : ℝ) :
-    ∃ (limits : model.Limits) (B : ℝ) (M : ℕ), ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
+theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
+    (waits : ∀ name, 0 < (draws name).1) (inRange : InRange limits reach start) (T : ℝ) :
+    ∃ (B : ℝ) (M : ℕ), ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
       model.coupled.IsJoined draws start N stretch →
       beginning (fun j => (stretch j).length) (N + 1) ≤ T →
       N ≤ M ∧ ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length,
         InRange limits B ((stretch j).posture t).toState ∧
         (∀ k, ∫ x in model.device.Ω, ((stretch j).posture t).c k x ≤ B) ∧
         ∀ i s, (((stretch j).posture t).cell i).q s ≤ B := by
-  obtain ⟨cover, sound⟩ := Bool.and_eq_true_iff.mp valid
-  have covered : model.coversDevice := by
-    simp only [isCovered, Bool.and_eq_true] at cover
-    tauto
-  obtain ⟨limits, reach, inRange⟩ := allowed.exists_inRange
   obtain ⟨B, bound⟩ := exists_piece_le sound covered waits inRange T
   have thin := limits.thinnest_pos
   set m := 2 * Real.pi * limits.thinnest ^ 3
   set E := Real.pi * limits.thinnest ^ 2
   have E_pos : 0 < E := by positivity
   have m_pos : 0 < m := by positivity
-  refine ⟨limits, B, ⌈2 * (start.biomass + (B - reach) * E) / m⌉₊,
+  refine ⟨B, ⌈2 * (start.biomass + (B - reach) * E) / m⌉₊,
     fun N stretch run short => ⟨?_, fun j j_le t t_mem => ?_⟩⟩
   · -- the gain of the run
     have gains : ∀ n, ∑ j ∈ Finset.range n,

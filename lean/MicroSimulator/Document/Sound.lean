@@ -160,6 +160,51 @@ theorem locallyLipschitz_of_bound {known : Known κ ξ π} {scope : X → Scope 
   have ⟨_, eq⟩ := Option.isSome_iff_exists.mp bounded
   (holds_of_bound q_nonneg reads eq).lipschitz
 
+/-- **The margin of a sound condition is locally Lipschitz**, so an event has a first time. -/
+theorem locallyLipschitz_margin {known : Known κ ξ π} {scope : X → Scope κ ξ π}
+    (q_nonneg : ∀ p, 0 ≤ q p) (reads : known.Holds q scope) {e : Expression κ ξ π}
+    (sound : e.isSoundCondition known) : LocallyLipschitz fun p => e.margin (scope p) := by
+  -- what is steady has one value, and so one verdict
+  have verdicts {e : Expression κ ξ π} (steady : e.isSteady) :
+      LocallyLipschitz fun p : X => verdict (e.value (scope p)) := by
+    rcases isEmpty_or_nonempty X with _ | ⟨⟨p₀⟩⟩
+    · intro p
+      exact isEmptyElim p
+    · have same : (fun p => verdict (e.value (scope p))) = fun _ => verdict (e.value (scope p₀)) :=
+        funext fun p => congrArg verdict (value_eq_of_isSteady steady
+          (fun i => reads.property_eq i p p₀) (reads.strain_eq p p₀))
+      exact same ▸ .const _
+  have values {e : Expression κ ξ π} (bounded : (e.bound known).isSome) :=
+    locallyLipschitz_of_bound q_nonneg reads bounded
+  induction e with
+  | constant a => exact .const (verdict a)
+  | binary op a b iha ihb =>
+    cases op <;> simp only [isSoundCondition, Bool.and_eq_true, Bool.false_eq_true] at sound
+    · exact (iha sound.1).min (ihb sound.2)
+    · exact (iha sound.1).min (ihb sound.2)
+    · exact (iha sound.1).max (ihb sound.2)
+    · simp only [margin]
+      split_ifs with steady
+      · exact verdicts (e := binary .less a b) steady
+      · exact (values sound.2).sub (values sound.1)
+    · simp only [margin]
+      split_ifs with steady
+      · exact verdicts (e := binary .lessEqual a b) steady
+      · exact (values sound.2).sub (values sound.1)
+    · simp only [margin]
+      split_ifs with steady
+      · exact verdicts (e := binary .greater a b) steady
+      · exact (values sound.1).sub (values sound.2)
+    · simp only [margin]
+      split_ifs with steady
+      · exact verdicts (e := binary .greaterEqual a b) steady
+      · exact (values sound.1).sub (values sound.2)
+    · exact verdicts (e := binary .equal a b) (Bool.and_eq_true_iff.mpr sound)
+  | select c a b ihc iha ihb =>
+    simp only [isSoundCondition, Bool.and_eq_true] at sound
+    exact ((ihc sound.1.1).min (iha sound.1.2)).max ((ihc sound.1.1).neg.min (ihb sound.2))
+  | _ => simp [isSoundCondition] at sound
+
 end Expression
 
 end MicroSimulator
