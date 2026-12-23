@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Mechanics.Chains
+public import MicroSimulator.Mechanics.Contact.Law
 public import MicroSimulator.Mechanics.Contact.Complementarity
 public import MicroSimulator.Mechanics.Contact.TwoWalls
 public import MicroSimulator.Mechanics.Links
@@ -12,6 +13,7 @@ public import MicroSimulator.Mechanics.Contact.Normal
 public import MicroSimulator.Mechanics.Contact.Rows
 public import MicroSimulator.Mechanics.Contact.Substep
 public import MicroSimulator.Mechanics.Drag.Crowded
+public import MicroSimulator.Mechanics.Drag.Law
 public import MicroSimulator.Mechanics.Drag.Mobility
 public import MicroSimulator.Mechanics.Drag.Spheroid
 public import MicroSimulator.Mechanics.Swimming

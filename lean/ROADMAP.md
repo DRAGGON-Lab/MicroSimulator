@@ -20,6 +20,32 @@ A package is a piece of work that one person can take. Within a section the pack
 
 Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and *research* may end in a finding instead of a proof.
 
+### Well-posedness
+
+The aim is a theorem that every model the engine runs is well posed, in the sense of [`Statement`](MicroSimulator/WellPosedness/Statement.lean). [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a model, and [the status page](../docs/development/well-posedness.md) lists each feature that a proof has to reach.
+
+The first theorem is for a small case: a bounded device whose ports hold steady pressures, contact whose force is bounded and does not jump, smooth kernels, one nutrient with Monod growth, and division at a fixed length. The packages after it each remove one of its assumptions.
+
+| Package | Delivers | Size |
+| --- | --- | --- |
+| documents | A document as a value in Lean, the model it describes, and the check of the conditions as a function that can be evaluated | large |
+| stokes-brinkman-weak-solutions | One weak Stokes-Brinkman flow for given bodies, which depends continuously on them, and that a classical flow is weak | large |
+| transport-equation-solutions | One weak solution of the transport of a signal by a given flow, never negative | large |
+| motion-between-events | One solution of the small case between events, from every start and for every time | research |
+| continuous-dependence | That the solution of the small case depends continuously on its start | research |
+| histories | For any model with one solution between events, a bounded hazard, and boundedly many forced events: one history for almost every draw, measurable in the draws | large |
+| events-that-do-not-pile-up | That a colony of bounded biomass divides boundedly often, and the same of deaths and of changes of strain without loops | medium |
+| dividing-colonies | The small case with division, as a well-posed model | large |
+| general-rules | Any number of signals and species, with rates that meet the conditions | large |
+| mechanics-only | Colonies in boundless space with no signals | large |
+| random-events | Tumbles, reactions, links, shedding, and changes of strain on contact | large |
+| crowded-media | Drag and diffusivity that depend on the other cells | large |
+| contact-that-jumps | Contact between the closest points of two centerlines, whose force jumps where they cross, or a proof that the model needs another law | research |
+| shortening-cells | That a load leaves a cell a positive length | research |
+| shallow-flow-law | The shallow flow as a law of flow, whose velocity jumps where the depth does | research |
+| ports-in-time | Speeds, schedules, and reservoirs at the ports | large |
+| whole-step-error | A run approaches its model in distribution as the step and the lattice are refined | research |
+
 ### Worked examples
 
 The flow solvers' operators, their assembly, the resolved solve, the wall shear of a solved field, the combination of ports, the drift of cells, a step of transport, growth and dilution, the binding of links, and a contact substep at given forces have worked examples. [The coverage list](../tests/conformance/README.md#coverage) names the quantities that have none, which are tested by other means.
@@ -120,7 +146,3 @@ Theorems about the equations before they are put on a grid. Most are research.
 | shallow-flow-error | A bound on the shallow flow against Stokes flow, in the thinness and slope of the gap | research |
 | spheroid-drag-from-stokes | That the four resistances of a spheroid are the Stokes drag on it | research |
 | curved-walls | The divergence theorem for a box with a round pillar removed | research |
-| stokes-brinkman-weak-solutions | Existence and uniqueness of weak Stokes-Brinkman flow in a regular device | research |
-| transport-equation-solutions | Existence, uniqueness, and non-negativity for the transport equation in a device | research |
-| coupled-model-solutions | Existence of a solution of the coupled model | research |
-| whole-step-error | A step of the whole model: its splitting error, and convergence as the step shortens | research |

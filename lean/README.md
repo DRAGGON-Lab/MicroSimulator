@@ -41,7 +41,9 @@ MicroSimulator/
   Transport/           the equation, the fluxes between sites, the limiter, the time steps
   Flow/                Stokes/ Resolved/ Shallow/ Ports/ Drift/, and the drag on a cell
   Mechanics/           Contact/ Drag/, and the links that hold a cell to a surface
-  Coupling/            what cells and fluid pass to each other
+  Coupling/            the coupled model, its histories, and what cells and fluid pass to each other
+  Document/            the expressions a model is written in, and rules that have no solution
+  WellPosedness/       what it means for a model to have one answer
 MicroSimulatorTest/    cases that satisfy the hypotheses of the main theorems
 WriteExamples.lean     writes the worked examples as JSON
 ```
@@ -56,7 +58,9 @@ The directories of `MicroSimulator` are listed in an order in which each imports
 
 **Mechanics.** The contacts and links of a colony make a problem that, where each is a spring, has exactly one solution, the minimum of a convex energy. A contact pushes without limit and pulls no harder than its two cells hold on to each other, and a link group pulls in any direction up to its capacity. Particles of matrix are shed at the stated rate on average, each touching its cell. The tips of two daughters of a division coincide, so the joint that keeps them in a chain begins at rest, and each of a joint's rows pushes its two cells with opposite forces. The iteration that looks for it rests only at that solution. Nothing is proved about how fast it gets there, or about how far the point where it stops is from the solution.
 
-**Coupling.** Cells and fluid exert opposite forces on each other, and spreading a quantity over the grid conserves it. That the coupled model has a solution is open.
+**Coupling.** Cells and fluid exert opposite forces on each other, and spreading a quantity over the grid conserves it. The coupled model is stated for any number of signals and species and for whatever laws of contact, drag, and flow a model chooses: [`CoupledModel`](MicroSimulator/Coupling/CoupledModel.lean) holds the laws, [`Solution`](MicroSimulator/Coupling/Solution.lean) says what a motion must satisfy between events, and [`History`](MicroSimulator/Coupling/History.lean) joins such motions by divisions and other events. Division conserves the biomass of a colony.
+
+**Well-posedness.** [`Statement`](MicroSimulator/WellPosedness/Statement.lean) says what it means for a model to have one answer: one history for the numbers that chance draws, and so one distribution, with continuous dependence on the start. That any class of models meets it is open. Two rates that no quantity can follow, one that runs away and one that switches, show why the expressions of a model must be restricted.
 
 Every theorem is about real numbers, so none accounts for rounding. [ROADMAP.md](ROADMAP.md) lists open work, and [CONTRIBUTING.md](CONTRIBUTING.md) explains how to add to the library. The engine's chapters on [flow](../docs/engine/flow.md), [transport](../docs/engine/transport.md), [mechanics](../docs/engine/mechanics.md), and [growth](../docs/engine/growth.md) explain the same model without Lean, and [the Lean formalization](../docs/engine/formalization.md) is an introduction for readers new to it.
 

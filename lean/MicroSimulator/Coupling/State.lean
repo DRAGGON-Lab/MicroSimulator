@@ -1,0 +1,93 @@
+module
+
+public import MicroSimulator.Cells.Cell /- Name, Cell -/
+public import MicroSimulator.Device.Fields /- VelocityField, SoluteField -/
+public import MicroSimulator.Mechanics.Contact.Law /- ContactForce -/
+public import Mathlib.MeasureTheory.Constructions.BorelSpace.Basic /- borel -/
+
+/-!
+# The state of a colony
+
+Three structures hold what a colony and the fields around it are at one instant, each more than the
+last.
+
+* The *state* is what the future depends on: the time, the cells that are alive, and the
+  concentrations.
+* A *posture* adds what the state decides at once, with no memory: the rod of each cell under its
+  load and the forces of its contacts. An event may depend on these. A joint, for example, lets go
+  at a force.
+* An *instant* adds the flow and the gradients of the concentrations. These are known at almost
+  every time and not at each, so an event does not depend on them.
+
+A state is close to another when the same cells are alive, and their rods, species, marks, and
+clocks are close, and so are the concentrations, in the mean square. This is the topology that
+continuous dependence is about.
+-/
+
+@[expose] public section
+
+open MeasureTheory
+
+namespace MicroSimulator
+
+/-- **States** of a colony in a device, with signals indexed by `κ`, species by `ξ`, and marks of
+type `M`. -/
+structure State {σ : Type*} (device : Device σ) (κ ξ M : Type*) where
+  /-- the time -/
+  t : ℝ
+  /-- the names of the cells that are alive -/
+  alive : Finset Name
+  /-- the cell of each name -/
+  cell : alive → Cell ξ M
+  /-- `c`, the concentration of each signal -/
+  c : κ → Lp ℝ 2 device.volume
+
+/-- **Postures**: a state, with the rods that its loads leave and the forces of its contacts. -/
+structure Posture {σ : Type*} (device : Device σ) (κ ξ M : Type*) extends State device κ ξ M where
+  /-- the rod of each cell under its load -/
+  rod : alive → Rod
+  /-- what contacts do to each cell -/
+  g : alive → ContactForce
+
+/-- **Instants**: a posture, with the flow and the gradients of the concentrations. -/
+structure Instant {σ : Type*} (device : Device σ) (κ ξ M : Type*) extends
+    Posture device κ ξ M where
+  /-- `u`, the velocity of the fluid, with its gradient -/
+  u : device.VelocityField
+  /-- `∇c`, the gradient of each concentration -/
+  dc : κ → Lp ℝ³ 2 device.volume
+
+/-- What a cell is, as a point of a product of spaces. -/
+def Cell.coordinates {ξ M : Type*} (cell : Cell ξ M) :
+    (ℝ³ × ℝ³ × ℝ × ℝ) × (ξ → ℝ) × M × ℕ × ℝ :=
+  ((cell.rest.x, cell.rest.p, cell.rest.l, cell.rest.r), cell.q, cell.mark, cell.events,
+    cell.waited)
+
+/-- Cells are close where their coordinates are. -/
+instance {ξ M : Type*} [TopologicalSpace M] : TopologicalSpace (Cell ξ M) :=
+  .induced Cell.coordinates inferInstance
+
+namespace State
+
+variable {σ : Type*} {device : Device σ} {κ ξ M : Type*}
+
+/-- What a state is, as a point of a product of spaces, one for each set of living cells. -/
+def coordinates (state : State device κ ξ M) :
+    (Σ alive : Finset Name, alive → Cell ξ M) × ℝ × (κ → Lp ℝ 2 device.volume) :=
+  (⟨state.alive, state.cell⟩, state.t, state.c)
+
+/-- States are close where the same cells are alive and all else is close. -/
+noncomputable instance [TopologicalSpace M] : TopologicalSpace (State device κ ξ M) :=
+  .induced coordinates inferInstance
+
+/-- The sets of states that have a probability. -/
+noncomputable instance [TopologicalSpace M] : MeasurableSpace (State device κ ξ M) :=
+  borel _
+
+/-- The sets of states that have a probability are those that open sets generate. -/
+instance [TopologicalSpace M] : BorelSpace (State device κ ξ M) :=
+  ⟨rfl⟩
+
+end State
+
+end MicroSimulator

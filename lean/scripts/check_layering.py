@@ -9,7 +9,18 @@ import pathlib
 import re
 import sys
 
-SUBSYSTEMS = ["Grid", "Device", "Cells", "Growth", "Transport", "Flow", "Mechanics", "Coupling"]
+SUBSYSTEMS = [
+    "Grid",
+    "Device",
+    "Cells",
+    "Growth",
+    "Transport",
+    "Flow",
+    "Mechanics",
+    "Coupling",
+    "Document",
+    "WellPosedness",
+]
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 

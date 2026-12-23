@@ -1,7 +1,12 @@
 module
 
 public import MicroSimulator.Coupling.MixtureVelocity
+public import MicroSimulator.Coupling.State
 public import MicroSimulator.Coupling.CoupledModel
+public import MicroSimulator.Coupling.Solution
+public import MicroSimulator.Coupling.History
+public import MicroSimulator.Coupling.Division
+public import MicroSimulator.Coupling.Classical
 public import MicroSimulator.Coupling.Exchange
 public import MicroSimulator.Coupling.Uptake
 public import MicroSimulator.Coupling.Deposition
@@ -14,6 +19,9 @@ public import MicroSimulator.Coupling.MomentumExchange
 /-!
 # Coupling
 
-What the calculations pass to each other: the coupled model, the exchange of momentum and solute
-between cells and grid, and the force of the cells on the flow.
+What the calculations pass to each other. `State` is what a colony and its signals are at an
+instant, `CoupledModel` the laws a model puts together, `Solution` a motion that obeys them until an
+event, and `History` such motions joined by events, of which `Division` is one. `Classical` is the
+model for smooth fields. The rest is the exchange of momentum and solute between cells and grid, and
+the force of the cells on the flow.
 -/

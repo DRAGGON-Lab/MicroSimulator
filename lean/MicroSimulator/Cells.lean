@@ -1,6 +1,8 @@
 module
 
 public import MicroSimulator.Cells.Rod
+public import MicroSimulator.Cells.Cell
+public import MicroSimulator.Cells.Kernel
 public import MicroSimulator.Cells.Division
 public import MicroSimulator.Cells.Reactions
 public import MicroSimulator.Cells.Shedding

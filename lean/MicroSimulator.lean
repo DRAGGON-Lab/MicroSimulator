@@ -12,6 +12,8 @@ public import MicroSimulator.Transport
 public import MicroSimulator.Flow
 public import MicroSimulator.Mechanics
 public import MicroSimulator.Coupling
+public import MicroSimulator.Document
+public import MicroSimulator.WellPosedness
 
 /-!
 # MicroSimulator

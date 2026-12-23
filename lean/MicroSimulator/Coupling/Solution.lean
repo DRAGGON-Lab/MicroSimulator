@@ -1,0 +1,148 @@
+module
+
+public import MicroSimulator.Coupling.CoupledModel /- CoupledModel -/
+public import MicroSimulator.Growth.YieldingLength /- lengthUnderLoad -/
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic /- integrals over time -/
+
+/-!
+# Solutions between events
+
+Between two events the same cells are alive, and a colony moves by the laws of its model. A *motion*
+is what such a colony does over a stretch of time, and `CoupledModel.IsSolution` says that it obeys
+the laws, with one condition for each.
+
+## Rates
+
+The rate at which a quantity changes can jump, when two cells touch for example. The quantity then
+has no derivative at that time, but it is still the integral of its rate,
+
+  `f(t) = f(0) + ∫₀ᵗ rate`,
+
+and `Integrates` states a law of change in this form.
+
+## Species
+
+Growth dilutes the species of a cell. The law is stated of the amount `q B`, for the concentration
+`q` and the biomass `B`, which only the cell's own chemistry changes,
+
+  `d(q B)/dt = e B`,
+
+where `e` is the rate of its rule. Dilution by growth, `dq/dt = e - q (dB/dt) / B`, follows.
+
+## Signals
+
+The law of a signal is weak in space as well: it gives the rate of change of `∫ c φ` for every
+smooth `φ` that vanishes near the ports. In the ports the signal stands at its level, by
+`Device.solutes`.
+-/
+
+@[expose] public section
+
+open MeasureTheory Set
+
+namespace MicroSimulator
+
+/-- **A quantity that changes at a rate** over the times from zero to `T`: it is the integral of its
+rate. -/
+structure Integrates {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (T : ℝ)
+    (f rate : ℝ → E) : Prop where
+  /-- the rate can be integrated -/
+  integrable : IntervalIntegrable rate volume 0 T
+  /-- the change of the quantity is the integral of its rate -/
+  eq : ∀ t ∈ Icc 0 T, f t = f 0 + ∫ s in 0..t, rate s
+
+/-- **Motions** of the cells `alive`: all that a colony does over a stretch of time, whose times
+count from its start. -/
+structure Motion {σ : Type*} (device : Device σ) (κ ξ M : Type*) (alive : Finset Name) where
+  /-- each cell -/
+  cell : ℝ → alive → Cell ξ M
+  /-- the rod of each cell under its load -/
+  rod : ℝ → alive → Rod
+  /-- what contacts do to each cell -/
+  g : ℝ → alive → ContactForce
+  /-- the velocity of the fluid -/
+  u : ℝ → device.VelocityField
+  /-- the concentration of each signal, with its gradient -/
+  c : ℝ → κ → device.SoluteField
+
+namespace Motion
+
+variable {σ κ ξ M : Type*} {device : Device σ} {alive : Finset Name}
+  (motion : Motion device κ ξ M alive) (t₀ t : ℝ)
+
+/-- The posture of a motion that starts at `t₀`, after the time `t`. -/
+noncomputable def posture : Posture device κ ξ M where
+  t := t₀ + t
+  alive := alive
+  cell := motion.cell t
+  c k := (motion.c t k).fst
+  rod := motion.rod t
+  g := motion.g t
+
+/-- The instant of a motion that starts at `t₀`, after the time `t`. -/
+noncomputable def instant : Instant device κ ξ M where
+  toPosture := motion.posture t₀ t
+  u := motion.u t
+  dc k := (motion.c t k).snd
+
+end Motion
+
+/-- **Solutions between events.** A motion that starts from `start` and obeys the laws of the model
+for the time `T`. -/
+structure CoupledModel.IsSolution {σ κ ξ M : Type*} {device : Device σ}
+    (model : CoupledModel device κ ξ M) (T : ℝ) (start : State device κ ξ M)
+    (motion : Motion device κ ξ M start.alive) : Prop where
+  /-- the cells start as stated -/
+  cell_start : motion.cell 0 = start.cell
+  /-- the signals start as stated -/
+  c_start : ∀ k, (motion.c 0 k).fst = start.c k
+  /-- cells keep their marks -/
+  mark : ∀ t ∈ Icc 0 T, ∀ i, (motion.cell t i).mark = (start.cell i).mark
+  /-- nothing happens to a cell -/
+  events : ∀ t ∈ Icc 0 T, ∀ i, (motion.cell t i).events = (start.cell i).events
+  /-- cells keep their radius -/
+  radius : ∀ t ∈ Icc 0 T, ∀ i, (motion.cell t i).rest.r = (start.cell i).rest.r
+  /-- a load does not move the center -/
+  rod_x : ∀ t ∈ Icc 0 T, ∀ i, (motion.rod t i).x = (motion.cell t i).rest.x
+  /-- a load does not turn the axis -/
+  rod_p : ∀ t ∈ Icc 0 T, ∀ i, (motion.rod t i).p = (motion.cell t i).rest.p
+  /-- a load takes nothing from the radius -/
+  rod_r : ∀ t ∈ Icc 0 T, ∀ i, (motion.rod t i).r = (motion.cell t i).rest.r
+  /-- a load shortens the cell -/
+  rod_l : ∀ t ∈ Icc 0 T, ∀ i, (motion.rod t i).l =
+    lengthUnderLoad (motion.cell t i).rest.l (motion.g t i).load model.stiffness
+  /-- the contacts obey their law -/
+  contact : ∀ t ∈ Icc 0 T,
+    model.contact.Exerts (motion.rod t) (fun i => (motion.cell t i).mark) (motion.g t)
+  /-- the flow obeys its law among the cells -/
+  flow : ∀ᵐ t, t ∈ Icc 0 T →
+    model.flow.Solves (start.t + t) (model.body (motion.instant start.t t)) (motion.u t)
+  /-- the forces on a cell move it -/
+  moves : ∀ i, Integrates T (fun t => (motion.cell t i).rest.x)
+    fun t => model.velocity (motion.instant start.t t) i
+  /-- the fluid and the contacts of a cell turn it -/
+  turns : ∀ i, Integrates T (fun t => (motion.cell t i).rest.p)
+    fun t => model.turning (motion.instant start.t t) i
+  /-- growth lengthens a cell -/
+  elongates : ∀ i, Integrates T (fun t => (motion.cell t i).rest.l)
+    fun t => model.elongation (motion.instant start.t t) i
+  /-- the chemistry of a cell changes the amounts of its species -/
+  expresses : ∀ i s,
+    Integrates T (fun t => (motion.cell t i).q s * (motion.cell t i).rest.B) fun t =>
+      model.rules.expression (model.reading (motion.instant start.t t) i)
+        (model.gain (motion.instant start.t t) i) s * (motion.cell t i).rest.B
+  /-- the wait for a random event passes at the rate of the hazard -/
+  waits : ∀ i, Integrates T (fun t => (motion.cell t i).waited)
+    fun t => model.events.hazard (motion.posture start.t t) i
+  /-- the signals and their gradients are square-integrable in time -/
+  square_integrable : ∀ k, MemLp (fun t => motion.c t k) 2 (volume.restrict (Icc 0 T))
+  /-- the signals stand at their levels in the ports -/
+  c_mem : ∀ k, ∀ᵐ t, t ∈ Icc 0 T → motion.c t k ∈ device.solutes (model.level k (start.t + t))
+  /-- no concentration is negative -/
+  c_nonneg : ∀ k, ∀ t ∈ Icc 0 T, 0 ≤ (motion.c t k).fst
+  /-- the signals obey their law of transport -/
+  transports : ∀ k φ, device.IsTestSolute 0 φ →
+    Integrates T (fun t => ∫ x in device.Ω, (motion.c t k).fst x * φ x)
+      fun t => model.transport (motion.instant start.t t) k φ
+
+end MicroSimulator

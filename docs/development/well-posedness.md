@@ -6,6 +6,8 @@ Each feature has one of three states. A feature is **refused** when the check tu
 
 **No feature of the coupled model is proved.** The library proves that the systems solved within a step have one answer, which is a statement about the discrete problem at one instant and not about the model over time. The check is not in the engine, so the refusals below are what it will refuse.
 
+The library states what is to be proved. [`CoupledModel`](../../lean/MicroSimulator/Coupling/CoupledModel.lean) holds the laws of a model, [`History`](../../lean/MicroSimulator/Coupling/History.lean) says what it is to follow them through random and sudden events, and [`Statement`](../../lean/MicroSimulator/WellPosedness/Statement.lean) defines a well-posed model. These can express every feature below except reservoirs and ports whose media depend on the direction of the flow. The [roadmap](../../lean/ROADMAP.md#well-posedness) divides the proof into packages.
+
 ## Strains
 
 | Member | Refused | To prove |
@@ -25,7 +27,7 @@ Each feature has one of three states. A feature is **refused** when the check tu
 | `tumbling`, `tumblesInPlane` | A rate that jumps | Turns at a random time |
 | `cohesion` | | A pull that begins on touching and ends at a distance |
 | `jointStrength` | | Joints, and their letting go at a force |
-| `diffusionInside` | | Diffusivity that depends on where the cells are |
+| `diffusionInside` | Zero | Diffusivity that depends on where the cells are |
 | `shedding` | A rate that jumps or runs away | New cells at random times and places |
 | `transitions` by contact | A probability per step | Changes at a rate that jumps as contacts form |
 | `transitions` by condition | A loop of conditions | Changes on reaching a boundary |

@@ -25,7 +25,7 @@ The check asks for the following. The first six concern the expressions of a doc
 
 **A level never becomes negative.** The rate of a species is not negative where its level is zero, and no starting level or inherited factor is. The levels that a document states for its media are not negative either.
 
-**A cell takes up only what is there.** An `exchange` is not negative where its signal is zero. Uptake that follows growth by a yield satisfies this when growth stops without the nutrient, and constant uptake does not. A `degradation` is not negative.
+**A cell takes up only what is there.** An `exchange` is not negative where its signal is zero. Uptake that follows growth by a yield satisfies this when growth stops without the nutrient, and constant uptake does not. A `degradation` is not negative. The same holds from place to place: the amount a cell takes is spread over its surroundings in proportion to what each place holds, because an amount spread by distance alone would drive an empty place beside a full one below zero.
 
 **Nothing runs away.** The rate of a quantity is bounded by products of quantities that do not depend on it, times at most one that does. The check draws an arrow to each species, signal, count, and to the cells' size from everything its production grows with. Quantities that lie on a common loop may appear together only to the first power in total. Hill functions grow with nothing, so gene circuits with feedback pass, as do linear loss, passive exchange, and an enzyme that acts on a signal. Loss is not limited.
 
@@ -39,7 +39,7 @@ The check asks for the following. The first six concern the expressions of a doc
 
 **A change of strain on contact happens at a rate.** A transition states `rate`, per unit time and per touching neighbor, in place of `probability`. A cell that touches `n` such neighbors changes within a step `dt` with the probability `1 - exp(-rate n dt)`. A probability `p` that was fitted at a step `dt` is the rate `-ln(1 - p) / dt`.
 
-**A signal diffuses.** `diffusion` is stated and positive. A medium that is mixed so well, or diffuses so slowly, that its diffusion does not matter still has a value for it.
+**A signal diffuses.** `diffusion` is stated and positive. A medium that is mixed so well, or diffuses so slowly, that its diffusion does not matter still has a value for it. `diffusionInside` is positive too, because cells that fill the space around them and let nothing through would stop diffusion altogether.
 
 **A reservoir is never overdrawn.** The check compares what a reservoir's ports draw, over the whole of their schedules, with what its feed and other ports bring in. Where the flow answers the cells, the ports' fluxes are not known beforehand, and a model with a reservoir is accepted only if its ports state speeds or every port of the device opens onto that reservoir.
 

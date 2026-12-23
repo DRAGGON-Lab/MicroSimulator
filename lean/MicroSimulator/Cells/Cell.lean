@@ -1,0 +1,79 @@
+module
+
+public import MicroSimulator.Cells.Rod /- Rod -/
+
+/-!
+# A cell and its rules
+
+A *cell* is a rod with contents. Two kinds of quantity describe it. Its place, axis, length, and the
+concentrations `q` of its species change all the time. Its *mark* changes only when something
+happens to the cell: which strain it is, whether it is held in place, how many copies of a plasmid
+it holds, the length at which it will divide, and the links and joints it has. The library leaves
+the type `M` of marks open.
+
+## Names
+
+A cell is named for its descent. A founder has a name of one number, and a cell that comes from
+another adds a number to the name of that one. Two cells never share a name, and a name does not
+depend on the order in which cells far apart divide. That matters when two cells divide at one
+instant: a small change to the start decides which goes first, and the names, with the random draws
+that belong to them, stay the same.
+
+## Rules
+
+A cell's *rules* are the functions a model states for it. They see what `Reading` holds: the time,
+the concentrations around the cell, the cell, and its rod as its load has shortened it. The rates of
+its species, and of what it gives to the fluid, may also depend on the rate `dB/dt` at which the
+cell gains biomass, which is known only once its load is. This is how a cell takes up nutrient for
+the growth that it achieves.
+
+What a cell gives to the fluid is one number for each signal, its *exchange*. It is positive for a
+release and negative for an uptake.
+-/
+
+@[expose] public section
+
+namespace MicroSimulator
+
+/-- **The name of a cell**: the number of its founder, and then the number of each birth in its line
+of descent. Names are ordered as words are in a dictionary. -/
+abbrev Name := List ℕ
+
+/-- **Cells**, with species indexed by `ξ` and marks of type `M`. -/
+structure Cell (ξ M : Type*) where
+  /-- the rod of the cell with no load on it -/
+  rest : Rod
+  /-- `q`, the concentration of each species -/
+  q : ξ → ℝ
+  /-- what only events change -/
+  mark : M
+  /-- how many events have happened to the cell -/
+  events : ℕ
+  /-- how much of the wait for the cell's next random event is over -/
+  waited : ℝ
+
+/-- **What a cell's rules see**, with signals indexed by `κ`. -/
+structure Reading (κ ξ M : Type*) where
+  /-- the time -/
+  t : ℝ
+  /-- the concentration of each signal around the cell -/
+  c : κ → ℝ
+  /-- the cell -/
+  cell : Cell ξ M
+  /-- the rod of the cell under its load -/
+  rod : Rod
+
+/-- **The rules of a cell**, as functions of what it sees. -/
+structure CellRules (κ ξ M : Type*) where
+  /-- the rate at which biomass grows with no load, as a fraction of itself -/
+  growth : Reading κ ξ M → ℝ
+  /-- the speed at which the cell swims in fluid that nothing disturbs -/
+  swimming : Reading κ ξ M → ℝ
+  /-- the rate of change of each species, given `dB/dt`, besides its dilution by growth -/
+  expression : Reading κ ξ M → ℝ → ξ → ℝ
+  /-- the amount of each signal that the cell gives to the fluid per unit time, given `dB/dt` -/
+  exchange : Reading κ ξ M → ℝ → κ → ℝ
+  /-- the rate at which the cell's biomass breaks each signal down in the fluid it sits in -/
+  degradation : Reading κ ξ M → κ → ℝ
+
+end MicroSimulator

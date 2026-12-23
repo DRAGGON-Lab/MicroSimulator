@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Device.Basic
+public import MicroSimulator.Device.Fields
 public import MicroSimulator.Device.Box
 public import MicroSimulator.Device.Glue
 

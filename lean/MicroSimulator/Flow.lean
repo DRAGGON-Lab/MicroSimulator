@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Flow.Drag
+public import MicroSimulator.Flow.Law
 public import MicroSimulator.Flow.Stokes.ChannelFields
 public import MicroSimulator.Flow.Stokes.Equation
 public import MicroSimulator.Flow.Stokes.PipePoiseuille
