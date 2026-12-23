@@ -56,9 +56,22 @@ theorem nearestOverFloor_mem (x : ℝ³) : nearestOverFloor x ∈ closure Device
     rw [dist_eq_norm, sub_add_cancel_left, norm_neg, apart]
     linarith
 
+/-- The nearest point over a floor varies continuously. -/
+theorem continuous_nearestOverFloor : Continuous nearestOverFloor := by
+  refine (PiLp.continuous_toLp 2 _).comp (continuous_pi fun i => ?_)
+  fin_cases i
+  · exact PiLp.continuous_apply 2 _ 0
+  · exact PiLp.continuous_apply 2 _ 1
+  · exact continuous_const.max (PiLp.continuous_apply 2 _ 2)
+
 /-- **The nearest point of a box** with corners `a` and `b`. -/
 noncomputable def nearestInBox (a b : Fin 3 → ℝ) (x : ℝ³) : ℝ³ :=
   WithLp.toLp 2 fun i => max (a i) (min (x i) (b i))
+
+/-- The nearest point of a box varies continuously. -/
+theorem continuous_nearestInBox (a b : Fin 3 → ℝ) : Continuous (nearestInBox a b) :=
+  (PiLp.continuous_toLp 2 _).comp (continuous_pi fun i =>
+    continuous_const.max ((PiLp.continuous_apply 2 _ i).min continuous_const))
 
 /-- The nearest point of a box is in it or on its boundary. -/
 theorem nearestInBox_mem {a b : Fin 3 → ℝ} (ordered : ∀ i, a i < b i) (x : ℝ³) :

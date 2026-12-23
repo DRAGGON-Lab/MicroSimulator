@@ -27,6 +27,7 @@ public import MicroSimulator.Document.StillMotion
 public import MicroSimulator.Document.Between
 public import MicroSimulator.Document.Due
 public import MicroSimulator.Document.History
+public import MicroSimulator.Document.NearStart
 public import MicroSimulator.Document.Refused
 
 /-!
@@ -52,7 +53,7 @@ Between events a document has one solution. `Still` reads its cells as a colony 
 is and shares signals, `StillMotion` shows that the laws of the two are the same, and `Between`
 concludes that a solution exists for as long as is asked and that there is only one. `Due` proves
 that an event has a first time, and `History` that a valid document has one history for almost all
-draws.
+draws. `NearStart` proves that near starts have near solutions between events.
 
 `Refused` holds rules that the language can state and no colony can follow.
 -/

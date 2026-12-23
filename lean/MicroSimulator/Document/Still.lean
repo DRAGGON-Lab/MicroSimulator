@@ -16,6 +16,9 @@ The rates of a document are functions of the numbers and of what each cell reads
 them together to a `StillColony`. It is where the check of the document is used: a rate that the
 check accepts is locally Lipschitz and takes nothing from what is not there.
 
+Starts with the same cells may differ in where the cells lie and in their radii. `Alike` is the
+space of these starts, and the rates vary continuously over it as well as with what is sensed.
+
 A rate is stated for any numbers, and those of a solution are not negative. Where a number is, the
 cell has zero in its place, so that every rate is defined everywhere.
 -/
@@ -158,70 +161,159 @@ theorem locallyLipschitz_number (j : Number start) :
     LocallyLipschitz fun s : Sensed start => s.2 j :=
   ((LipschitzWith.eval j).comp LipschitzWith.prod_snd).locallyLipschitz
 
+/-- **Colonies alike**: states of the cells that `start` has, each of the same strain and with the
+same properties, in the range of the check. They differ in where the cells lie, in their radii and
+division lengths, and in all that the numbers of the cells and the signals say. -/
+structure Alike (limits : model.Limits) (reach : ℝ) (start : model.State) where
+  /-- the time -/
+  t : ℝ
+  /-- the cells -/
+  cell : start.alive → Cell (Fin model.names.species) (Mark model.names)
+  /-- the signals -/
+  c : Fin model.names.signals → Lp ℝ 2 model.device.volume
+  /-- the cells have the same strains -/
+  strain_eq : ∀ i, (cell i).mark.strain = (start.cell i).mark.strain
+  /-- the cells have the same properties -/
+  property_eq : ∀ i, (cell i).mark.property = (start.cell i).mark.property
+  /-- the state is in range -/
+  inRange : InRange limits reach ⟨t, start.alive, cell, c⟩
+
+variable {limits : model.Limits} {reach : ℝ}
+
+namespace Alike
+
+/-- The state that a colony alike is in. -/
+abbrev state (alike : Alike limits reach start) : model.State :=
+  ⟨alike.t, start.alive, alike.cell, alike.c⟩
+
+/-- A colony is alike itself. -/
+def self (inRange : InRange limits reach start) : Alike limits reach start :=
+  ⟨start.t, start.cell, start.c, fun _ => rfl, fun _ => rfl, inRange⟩
+
+/-- What the rates of the cells depend on, beside what they sense: for each cell its place, its
+radius, and its division length. -/
+def coordinates (alike : Alike limits reach start) : start.alive → (Fin 3 → ℝ) × ℝ × ℝ :=
+  fun i => (fun j => (alike.cell i).rest.x j, (alike.cell i).rest.r,
+    (alike.cell i).mark.divisionLength)
+
+/-- Colonies alike are close where these are. -/
+noncomputable instance : PseudoMetricSpace (Alike limits reach start) :=
+  .induced coordinates inferInstance
+
+/-- What the rates depend on varies continuously. -/
+theorem lipschitz_coordinates (i : start.alive) :
+    LipschitzWith 1 fun p : Alike limits reach start × Sensed start => p.1.coordinates i :=
+  (LipschitzWith.eval i).comp
+    ((LipschitzWith.of_edist_le fun _ _ => le_rfl : LipschitzWith 1 coordinates).comp
+      LipschitzWith.prod_fst) |>.weaken (by simp)
+
+end Alike
+
+/-- One number of the cells, in any colony alike. -/
+theorem locallyLipschitz_number_alike (j : Number start) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start => p.2.2 j :=
+  (locallyLipschitz_number j).comp LipschitzWith.prod_snd.locallyLipschitz
+
+/-- The radius of a cell. -/
+theorem locallyLipschitz_r (i : start.alive) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start => (p.1.cell i).rest.r :=
+  ((LipschitzWith.prod_fst.comp LipschitzWith.prod_snd).comp
+    (Alike.lipschitz_coordinates i)).locallyLipschitz
+
 /-- The biomass of a cell. -/
 theorem locallyLipschitz_B (i : start.alive) :
-    LocallyLipschitz fun s : Sensed start => (cellOf s.2 i).rest.B :=
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      (cellOf (start := p.1.state) p.2.2 i).rest.B :=
   LocallyLipschitz.contDiffAt_comp
-    (φ := fun l => Real.pi * (start.cell i).rest.r ^ 2 * (l + 2 * (start.cell i).rest.r))
-    (locallyLipschitz_max_zero (locallyLipschitz_number (i, none))) fun _ => by fun_prop
+    (φ := fun a : ℝ × ℝ => Real.pi * a.1 ^ 2 * (a.2 + 2 * a.1))
+    ((locallyLipschitz_r i).prodMk
+      (locallyLipschitz_max_zero (locallyLipschitz_number_alike (i, none))))
+    fun _ => by fun_prop
 
-variable {limits : model.Limits} {reach : ℝ} (inRange : InRange limits reach start)
-
-/-- **What a cell sees** at any numbers. -/
-noncomputable def sightOf (i : start.alive) (s : Sensed start) :
+/-- **What a cell sees** at any numbers, in a colony alike. -/
+noncomputable def sightOf (i : start.alive) (p : Alike limits reach start × Sensed start) :
     Sight (strainAt i) (start.cell i).mark.strain (start.cell i).mark.property where
-  reading := readingOf s i
+  reading := readingOf (start := p.1.state) p.2 i
   colony := reach
   rod_eq := rfl
-  strain_eq := rfl
-  property_eq := rfl
+  strain_eq := p.1.strain_eq i
+  property_eq := p.1.property_eq i
   levels_nonneg v := by
     cases v with
     | signal k => exact le_max_right _ _
-    | species q => exact div_nonneg (le_max_right _ _) (cellOf s.2 i).rest.B_pos.le
+    | species q =>
+      exact div_nonneg (le_max_right _ _) (cellOf (start := p.1.state) p.2.2 i).rest.B_pos.le
     | length => exact le_max_right _ _
-    | colony => exact inRange.reach_nonneg
-  least_radius := inRange.least_radius i
-  greatest_radius := inRange.greatest_radius i
+    | colony => exact p.1.inRange.reach_nonneg
+  least_radius := by
+    have least := p.1.inRange.least_radius i
+    rwa [show (p.1.state.cell i).mark.strain = _ from p.1.strain_eq i] at least
+  greatest_radius := by
+    have greatest := p.1.inRange.greatest_radius i
+    rwa [show (p.1.state.cell i).mark.strain = _ from p.1.strain_eq i] at greatest
   place_le j := by
-    have far := inRange.place_le i
-    have L_pos := (start.cell i).rest.L_pos
+    have far := p.1.inRange.place_le i
+    have L_pos := (p.1.cell i).rest.L_pos
     have longest := limits.longest_nonneg
-    have coordinate : |(start.cell i).rest.x j| ≤ ‖(start.cell i).rest.x‖ :=
-      PiLp.norm_apply_le (start.cell i).rest.x j
-    change |(start.cell i).rest.x j| ≤ reach
+    have coordinate : |(p.1.cell i).rest.x j| ≤ ‖(p.1.cell i).rest.x‖ :=
+      PiLp.norm_apply_le (p.1.cell i).rest.x j
+    change |(p.1.cell i).rest.x j| ≤ reach
+    change ‖(p.1.cell i).rest.x‖ + (p.1.cell i).rest.L + limits.longest ≤ reach at far
     linarith
-  divisionLength_le bounded := inRange.divisionLength_le i bounded
+  divisionLength_le bounded := by
+    refine p.1.inRange.divisionLength_le i ?_
+    rwa [show (p.1.state.cell i).mark.strain = _ from p.1.strain_eq i]
 
 /-- It varies continuously. -/
-theorem locallyLipschitz_sightOf (i : start.alive) : LocallyLipschitz (sightOf inRange i) := by
-  have coordinates : LocallyLipschitz fun s => (sightOf inRange i s).coordinates := by
+theorem locallyLipschitz_sightOf (i : start.alive) :
+    LocallyLipschitz (sightOf (limits := limits) (reach := reach) i) := by
+  have parts := Alike.lipschitz_coordinates (limits := limits) (reach := reach) i
+  have coordinates : LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      (sightOf i p).coordinates := by
     refine .prodMk (locallyLipschitz_pi fun k => ?_) (.prodMk (locallyLipschitz_pi fun q => ?_)
-      (.prodMk (.const fun j => (start.cell i).rest.x j) (.prodMk ?_
-        (.prodMk (.const (start.cell i).rest.r) (.const (start.cell i).mark.divisionLength)))))
-    · exact locallyLipschitz_max_zero ((LipschitzWith.eval k).comp
-        ((LipschitzWith.eval i).comp LipschitzWith.prod_fst)).locallyLipschitz
+      (.prodMk (LipschitzWith.prod_fst.comp parts).locallyLipschitz (.prodMk ?_
+        (.prodMk (locallyLipschitz_r i)
+          ((LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).comp parts).locallyLipschitz))))
+    · have read : LipschitzWith 1 fun s : Sensed start => s.1 i k :=
+        ((LipschitzWith.eval k).comp ((LipschitzWith.eval i).comp LipschitzWith.prod_fst)).weaken
+          (by simp)
+      exact locallyLipschitz_max_zero
+        (read.locallyLipschitz.comp LipschitzWith.prod_snd.locallyLipschitz)
     · refine LocallyLipschitz.contDiffAt_comp (φ := fun a : ℝ × ℝ => a.1 / a.2)
-        ((locallyLipschitz_max_zero (locallyLipschitz_number (i, some q))).prodMk
-          (locallyLipschitz_B i)) fun s => ?_
-      exact contDiffAt_fst.div contDiffAt_snd (cellOf s.2 i).rest.B_pos.ne'
-    · exact locallyLipschitz_max_zero (locallyLipschitz_number (i, none))
+        ((locallyLipschitz_max_zero (locallyLipschitz_number_alike (i, some q))).prodMk
+          (locallyLipschitz_B i)) fun p => ?_
+      exact contDiffAt_fst.div contDiffAt_snd (cellOf (start := p.1.state) p.2.2 i).rest.B_pos.ne'
+    · exact locallyLipschitz_max_zero (locallyLipschitz_number_alike (i, none))
   exact coordinates
 
+/-- The strain of a cell in a colony alike. -/
+theorem strainAt_alike (alike : Alike limits reach start) (i : start.alive) :
+    strainAt (start := alike.state) i = strainAt i :=
+  congrArg model.strain (alike.strain_eq i)
+
+/-- The growth of a cell in a colony alike. -/
+theorem growthOf_alike (alike : Alike limits reach start) (s : Sensed start) (i : start.alive) :
+    growthOf (start := alike.state) s i =
+      (strainAt i).growthRate (readingOf (start := alike.state) s i) := by
+  unfold growthOf
+  rw [strainAt_alike]
+
+variable (inRange : InRange limits reach start)
 include inRange
 
-/-- **The cell reads** as its strain does. -/
+/-- **The cells of all colonies alike read** as their strain does. -/
 theorem readsOf (i : start.alive) :
-    (strainAt i).Reads (fun s : Sensed start => readingOf s i) fun _ => reach :=
+    (strainAt i).Reads (fun p : Alike limits reach start × Sensed start =>
+      readingOf (start := p.1.state) p.2 i) fun _ => reach :=
   (Sight.reads (limits.least_property _ (inRange.mark_mem i))
-    (limits.greatest_property _ (inRange.mark_mem i))).comp (locallyLipschitz_sightOf inRange i)
+    (limits.greatest_property _ (inRange.mark_mem i))).comp (locallyLipschitz_sightOf i)
 
 /-- **What a rate that the check accepts takes of a level** is nothing where the level is zero. -/
 theorem rateOf_nonneg {i : start.alive} {rule : Option (Rule model.names)}
     {v : model.names.Quantity} (keeps : (strainAt i).keepsNonneg rule v) {s : Sensed start}
     (gone : levels (readingOf s i) reach v = 0) : 0 ≤ rateOf s i rule :=
-  ((readsOf inRange i).comp (f := fun _ : Unit => s) (.const _)).valueOf_nonneg
-    (fun _ => gone) keeps ()
+  ((readsOf inRange i).comp (f := fun _ : Unit => (Alike.self inRange, s))
+    (.const _)).valueOf_nonneg (fun _ => gone) keeps ()
 
 variable (sound : model.isSound)
 include sound
@@ -267,14 +359,71 @@ theorem exists_degradation {i : start.alive} {k : Fin model.names.signals} :
 
 /-- **Cells grow at a rate that varies continuously.** -/
 theorem locallyLipschitz_growthOf (i : start.alive) :
-    LocallyLipschitz fun s : Sensed start => growthOf s i := by
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      growthOf (start := p.1.state) p.2 i := by
   obtain ⟨x, x_eq, _⟩ := exists_growthBound sound (start.cell i).mark.strain
+  simp only [growthOf_alike]
   exact ((readsOf inRange i).growthRate (absent := none) (by simp) x_eq).lipschitz
 
 /-- No cell shrinks. -/
 theorem growthOf_nonneg (s : Sensed start) (i : start.alive) : 0 ≤ growthOf s i := by
   obtain ⟨x, x_eq, sign⟩ := exists_growthBound sound (start.cell i).mark.strain
-  exact ((readsOf inRange i).growthRate (absent := none) (by simp) x_eq).nonneg sign s
+  exact ((readsOf inRange i).growthRate (absent := none) (by simp) x_eq).nonneg sign
+    (Alike.self inRange, s)
+
+omit sound in
+/-- A rate that the check accepts varies continuously. -/
+theorem locallyLipschitz_rateOf {i : start.alive}
+    {rule : Strain model.names → Option (Rule model.names)} {v : model.names.Quantity}
+    (keeps : (strainAt i).keepsNonneg (rule (strainAt i)) v) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      rateOf (start := p.1.state) p.2 i (rule (strainAt (start := p.1.state) i)) := by
+  unfold rateOf
+  simp only [growthOf_alike, strainAt_alike]
+  exact (readsOf inRange i).locallyLipschitz_valueOf keeps
+
+/-- **The numbers change at rates that vary continuously**, with the colony and with what it
+senses. -/
+theorem locallyLipschitz_changeOf :
+    LocallyLipschitz (β := Number start → ℝ)
+      fun p : Alike limits reach start × Sensed start => changeOf (start := p.1.state) p.2 :=
+  locallyLipschitz_pi fun
+    | (i, none) => locallyLipschitz_mul (locallyLipschitz_growthOf inRange sound i)
+        ((locallyLipschitz_max_zero (locallyLipschitz_number_alike (i, none))).add
+          (locallyLipschitz_mul (.const 2) (locallyLipschitz_r i)))
+    | (i, some q) => locallyLipschitz_mul (locallyLipschitz_rateOf inRange
+        (rule := fun strain => strain.expression q) (keeps_expression sound _ q))
+          (locallyLipschitz_B i)
+
+/-- **What the cells give varies continuously.** -/
+theorem locallyLipschitz_givesOf :
+    LocallyLipschitz (β := start.alive → Fin model.names.signals → ℝ)
+      fun p : Alike limits reach start × Sensed start => givesOf (start := p.1.state) p.2 :=
+  locallyLipschitz_pi fun _ => locallyLipschitz_pi fun k => locallyLipschitz_rateOf inRange
+    (rule := fun strain => strain.exchange k) (keeps_exchange sound _ k)
+
+/-- **What the cells break down varies continuously.** -/
+theorem locallyLipschitz_breaksOf :
+    LocallyLipschitz (β := start.alive → Fin model.names.signals → ℝ)
+      fun p : Alike limits reach start × Sensed start => breaksOf (start := p.1.state) p.2 := by
+  refine locallyLipschitz_pi fun i => locallyLipschitz_pi fun k => ?_
+  unfold breaksOf
+  refine locallyLipschitz_mul ?_ (locallyLipschitz_B i)
+  simp only [strainAt_alike]
+  rcases exists_degradation (i := i) (k := k) sound with none | ⟨rule, x, rule_eq, x_eq, _⟩
+  · rw [none]
+    exact .const 0
+  · rw [rule_eq]
+    exact ((readsOf inRange i).valueOf (absent := Option.none) (by simp) (fun _ => 0)
+      x_eq).lipschitz
+
+omit inRange sound in
+/-- What varies continuously in all colonies alike does so in one. -/
+theorem _root_.LocallyLipschitz.at_self {F : Type*} [PseudoEMetricSpace F]
+    {f : Alike limits reach start × Sensed start → F} (hf : LocallyLipschitz f)
+    (inRange : InRange limits reach start) :
+    LocallyLipschitz fun s => f (Alike.self inRange, s) :=
+  hf.comp (LocallyLipschitz.const _ |>.prodMk .id)
 
 /-- **The cells of a document between events**, in a device of the volume `μ`, with the weights by
 which they read the signals and cover the space around them. -/
@@ -285,22 +434,9 @@ noncomputable def still {μ : Measure ℝ³} (near around : start.alive → Weig
   change := changeOf
   gives := givesOf
   breaks := breaksOf
-  change_lipschitz := locallyLipschitz_pi fun
-    | (i, none) => locallyLipschitz_mul (locallyLipschitz_growthOf inRange sound i)
-        ((locallyLipschitz_max_zero (locallyLipschitz_number (i, none))).add
-          (.const (2 * (start.cell i).rest.r)))
-    | (i, some q) => locallyLipschitz_mul ((readsOf inRange i).locallyLipschitz_valueOf
-        (keeps_expression sound _ q)) (locallyLipschitz_B i)
-  gives_lipschitz := locallyLipschitz_pi fun i => locallyLipschitz_pi fun k =>
-    (readsOf inRange i).locallyLipschitz_valueOf (keeps_exchange sound _ k)
-  breaks_lipschitz := locallyLipschitz_pi fun i => locallyLipschitz_pi fun k => by
-    refine locallyLipschitz_mul ?_ (locallyLipschitz_B i)
-    rcases exists_degradation (i := i) (k := k) sound with none | ⟨rule, x, rule_eq, x_eq, _⟩
-    · rw [none]
-      exact .const 0
-    · rw [rule_eq]
-      exact ((readsOf inRange i).valueOf (absent := Option.none) (by simp) (fun _ => 0)
-        x_eq).lipschitz
+  change_lipschitz := (locallyLipschitz_changeOf inRange sound).at_self inRange
+  gives_lipschitz := (locallyLipschitz_givesOf inRange sound).at_self inRange
+  breaks_lipschitz := (locallyLipschitz_breaksOf inRange sound).at_self inRange
   change_nonneg s j gone := by
     obtain ⟨i, _ | q⟩ := j
     · exact mul_nonneg (growthOf_nonneg inRange sound s i) (cellOf s.2 i).rest.L_pos.le
@@ -319,7 +455,7 @@ noncomputable def still {μ : Measure ℝ³} (near around : start.alive → Weig
       exact le_rfl
     · rw [rule_eq]
       exact ((readsOf inRange i).valueOf (absent := Option.none) (by simp) (fun _ => 0)
-        x_eq).nonneg sign s
+        x_eq).nonneg sign (Alike.self inRange, s)
 
 end Model
 

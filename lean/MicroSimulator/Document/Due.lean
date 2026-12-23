@@ -66,7 +66,10 @@ omit sound in
 /-- The margin of a sound condition varies continuously. -/
 theorem locallyLipschitz_conditionOf (i : start.alive) {condition : Option (Rule model.names)}
     (holds : condition.all fun rule => rule.isSoundCondition ((strainAt i).rules none)) :
-    LocallyLipschitz fun s : Sensed start => conditionOf s i condition := by
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      conditionOf (start := p.1.state) p.2 i condition := by
+  unfold conditionOf
+  simp only [strainAt_alike]
   cases condition with
   | none => exact .const _
   | some rule =>
@@ -74,25 +77,40 @@ theorem locallyLipschitz_conditionOf (i : start.alive) {condition : Option (Rule
     exact Expression.locallyLipschitz_margin reads.levels_nonneg
       (reads.known (absent := none) (by simp) fun _ mem => reads.growthRate (by simp) mem) holds
 
-/-- **Every margin varies continuously** with what the cells sense. -/
-theorem continuous_marginAt (i : start.alive) (kind : Condition) :
-    Continuous fun s : Sensed start => marginAt s i kind := by
+/-- **Every margin varies continuously** with the colony and with what its cells sense. -/
+theorem continuous_marginAt_alike (i : start.alive) (kind : Condition) :
+    Continuous fun p : Alike limits reach start × Sensed start =>
+      marginAt (start := p.1.state) p.2 i kind := by
   have strain := isSound_strain sound (start.cell i).mark.strain
   simp only [Strain.isSound, Bool.and_eq_true, List.all_cons, List.all_nil] at strain
   obtain ⟨division, death, removal, _⟩ := strain.1.1.2
-  have length : Continuous fun s : Sensed start => (cellOf s.2 i).rest.l :=
-    (locallyLipschitz_number (i, none)).continuous.max continuous_const
+  have length : Continuous fun p : Alike limits reach start × Sensed start =>
+      (cellOf (start := p.1.state) p.2.2 i).rest.l :=
+    (locallyLipschitz_number_alike (i, none)).continuous.max continuous_const
+  have room : Continuous fun p : Alike limits reach start × Sensed start =>
+      (cellOf (start := p.1.state) p.2.2 i).rest.l - 2 * (p.1.cell i).rest.r :=
+    length.sub (continuous_const.mul (locallyLipschitz_r i).continuous)
+  have divisionLength : Continuous fun p : Alike limits reach start × Sensed start =>
+      (p.1.cell i).mark.divisionLength :=
+    ((LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).comp
+      (Alike.lipschitz_coordinates i)).continuous
+  unfold marginAt
+  simp only [strainAt_alike]
   cases kind with
   | divisionLength =>
-    unfold marginAt
     cases (strainAt i).divisionLength with
     | none => exact continuous_const
-    | some => exact (length.sub continuous_const).min (length.sub continuous_const)
+    | some => exact (length.sub divisionLength).min room
   | divisionCondition =>
-    exact (locallyLipschitz_conditionOf inRange i division).continuous.min
-      (length.sub continuous_const)
+    exact (locallyLipschitz_conditionOf inRange i division).continuous.min room
   | death => exact (locallyLipschitz_conditionOf inRange i death).continuous
   | removal => exact (locallyLipschitz_conditionOf inRange i removal).continuous
+
+/-- Every margin of one colony varies continuously with what its cells sense. -/
+theorem continuous_marginAt (i : start.alive) (kind : Condition) :
+    Continuous fun s : Sensed start => marginAt s i kind :=
+  (continuous_marginAt_alike inRange sound i kind).comp
+    (Continuous.prodMk_right (Alike.self inRange))
 
 end Margins
 

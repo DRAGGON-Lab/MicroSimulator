@@ -28,7 +28,7 @@ The proposition speaks of every document that `Model.validates` accepts, and `Mo
 
 | Package | Delivers | Size |
 | --- | --- | --- |
-| continuous-dependence | That the history of a document depends continuously on its start, from [`NearCourse`](MicroSimulator/Coupling/NearCourse.lean), which proves it between events for a colony whose weights and rules are near | large |
+| continuous-dependence | That the history of a document depends continuously on its start. Near starts have near solutions between events ([`NearStart`](MicroSimulator/Document/NearStart.lean)). What is left is to carry this over the events, several of which may fall at one instant and come in another order from a near start | large |
 | measurable-outcomes | That the state a valid document reaches is a measurable function of the draws, so that it has a distribution | large |
 | valid-documents | `EveryValidModelIsWellPosed`, from the packages above | medium |
 | clean-crossings | That a cell which grows when it reaches the length at which it divides crosses that length cleanly, so that continuous dependence is not an empty promise | medium |

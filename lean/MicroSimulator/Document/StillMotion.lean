@@ -34,9 +34,8 @@ variable {model : Model} {start : model.State}
 
 /-- **The numbers of given cells.** -/
 noncomputable def numbersOf
-    (cell : start.alive → Cell (Fin model.names.species) (Mark model.names)) : Number start → ℝ
-  | (i, none) => (cell i).rest.l
-  | (i, some q) => (cell i).q q * (cell i).rest.B
+    (cell : start.alive → Cell (Fin model.names.species) (Mark model.names)) : Number start → ℝ :=
+  fun j => j.2.elim (cell j.1).rest.l fun q => (cell j.1).q q * (cell j.1).rest.B
 
 /-- **A cell that differs from the start only in its numbers is the one that has them.** -/
 theorem cellOf_numbersOf {cell : start.alive → Cell (Fin model.names.species) (Mark model.names)}
