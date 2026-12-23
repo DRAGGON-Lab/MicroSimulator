@@ -36,6 +36,12 @@ The size of the colony is one of these quantities. It feeds every signal that a 
 because twice the cells release twice as much. So a model whose cells release a signal and grow in
 proportion to it, without a limit, is refused: with `B' = c B` and `c' = B` the colony is infinite
 in finite time, although neither rate is more than linear for one cell.
+
+Division produces a species too, where a daughter may inherit more of it than its parent held. Let a
+cell grow at the rate `q`, and let its daughters hold three times the `q` of their parent. Each
+generation is then shorter than the last by a fixed share, and infinitely many divisions fall in a
+finite time. A line of cells divides as often as its growth allows, so such a species is counted as
+produced at the rate of growth times its level, which is `q²` here and is refused.
 -/
 
 @[expose] public section
@@ -181,14 +187,23 @@ def rise (strain : Fin model.names.strains) (rule : Option (Rule model.names)) :
     List (Monomial (Fin model.names.signals) (Fin model.names.species)) :=
   (rule.bind (·.bound ((model.strain strain).rates none))).elim [] Bound.rise
 
+/-- Some daughter may have more of a species than its parent had. -/
+def multiplies (strain : Fin model.names.strains) (s : Fin model.names.species) : Bool :=
+  ((model.strain strain).inheritance s).any fun factor => !factor.greatest.any (· ≤ 1)
+
 /-- **What the production of a quantity grows with.** A cell gives a signal what its rule states,
-and the colony gives as many times that as it has cells. -/
+and the colony gives as many times that as it has cells. A species is produced by its rule, and by
+division where daughters may have more of it than their parent. A line of cells divides as often as
+its growth allows, so division produces the species at the rate of growth times its level. -/
 def production : model.names.Quantity →
     List (Monomial (Fin model.names.signals) (Fin model.names.species))
   | .signal k => (List.finRange _).flatMap fun strain =>
     (model.rise strain ((model.strain strain).exchange k)).map (· + .of .size)
   | .species s => (List.finRange _).flatMap fun strain =>
-    model.rise strain ((model.strain strain).expression s)
+    model.rise strain ((model.strain strain).expression s) ++
+      if model.multiplies strain s then
+        (model.rise strain (model.strain strain).growth).map (· + .of (.species s))
+      else []
   | .size => (List.finRange _).flatMap fun strain =>
     (model.rise strain (model.strain strain).growth).map (· + .of .size)
 

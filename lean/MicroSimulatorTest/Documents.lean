@@ -131,6 +131,21 @@ def uptake : Rule names := .unary .negate nutrient
 
 #guard (cultureOf (boundless uptake)).validates
 
+/-- A cell that grows by what it holds of a species, whose daughters inherit `least` to `greatest`
+times the level of their parent. -/
+def heir (least greatest : ℚ) : Strain names :=
+  { cell with
+    growth := some y
+    exchange := fun _ => none
+    expression := fun _ => none
+    inheritance := fun _ => some { spread := .uniform least greatest } }
+
+/- Daughters that hold three times what their parent held divide sooner than it did, and theirs
+sooner still, so that infinitely many divisions fall in a finite time. -/
+#guard !(cultureOf (heir 3 5)).isSound
+
+#guard (cultureOf (heir (1 / 2) 1)).validates
+
 /-- The culture whose cells die on a condition. Equality with a level that varies is not one, and a
 level that is passed is. -/
 def dies (condition : Rule names) : Model := cultureOf { cell with death := some condition }

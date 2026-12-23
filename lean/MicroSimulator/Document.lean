@@ -12,6 +12,7 @@ public import MicroSimulator.Document.Holds
 public import MicroSimulator.Document.Functions
 public import MicroSimulator.Document.Sound
 public import MicroSimulator.Document.Reads
+public import MicroSimulator.Document.Bounded
 public import MicroSimulator.Document.Refused
 
 /-!
@@ -25,7 +26,8 @@ states that it may start from.
 
 What the check says of a rule is true. `Growth` says what it means for a value to grow with
 monomials, `Holds` and `Functions` prove the arithmetic of bounds, `Sound` concludes it for every
-rule, and `Reads` for the rules of a document on the cells of its colony.
+rule, and `Reads` for the rules of a document on the cells of its colony. `Bounded` proves that
+quantities that grow no faster than a sound document allows stay bounded.
 
 `Refused` holds rules that the language can state and no colony can
 follow.
